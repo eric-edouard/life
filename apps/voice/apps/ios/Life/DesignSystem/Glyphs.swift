@@ -5,7 +5,8 @@ import SwiftUI
 struct Glyph: View {
     enum Mark {
         case search, mic, send, close, fold, offline, mac, open, tick, bubble, calendar, pin, doc, person, undo, back,
-            stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play, shield,
+            stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play,
+            shield,
             settings
 
         fileprivate var path: (d: String, weight: CGFloat) {

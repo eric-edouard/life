@@ -106,6 +106,7 @@ export const drawnAs: Record<string, RegExp> = {
   "draft field: subject": /\bdraft\.subject\b/,
   "draft field: text": /\bdraft\.text\b/,
   "draft field: to": /\bdraft\.to\b/,
+  "draft field: translation": /\bdraft\.translation\b/,
   "item state: later": /case \.later:/,
   "item state: needs_you": /case \.needsYou\b/,
   "item state: outdated": /case \.outdated:/,

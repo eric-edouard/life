@@ -218,16 +218,75 @@
                             marker: .urgent
                         ) { _ in }
                         ChatLinkRow(
-                            title: "Bangkok trip",
+                            title: "Lisbon trip",
                             summary: "Hotel booked, flight return still open.",
                             marker: .bullet
                         ) { _ in }
                         ChatLinkRow(
-                            title: "Send invoice to Alex",
-                            summary: "Sent to Alex",
+                            title: "Send invoice to Kit",
+                            summary: "Sent to Kit",
                             marker: .settled
                         ) { _ in }
                     }
+                },
+                Sample("MatterSectionHeading") { MatterSectionHeading("Ending") },
+                Sample("MatterBreadcrumbLink") { MatterBreadcrumbLink(title: "Watch repair") { _ in } },
+                Sample("MatterControlBar") {
+                    MatterControlBar(
+                        matterId: "matter_demo",
+                        mover: .life,
+                        isOpen: true,
+                        isBusy: false,
+                        isDisabled: false,
+                        failureReason: nil
+                    ) {}
+                },
+                Sample("MatterWaitStrip") {
+                    MatterWaitStrip(
+                        expects: "Confirmation of quote and pickup day.",
+                        closesOnMatch: true,
+                        nextCheckLine: "Next check Tomorrow 09:00"
+                    )
+                },
+                Sample("MatterCodingStrip") {
+                    if let agent = try? LibraryStore.feedDecoder.decode(
+                        RegisteredAgent.self,
+                        from: Data(
+                            #"{"id":"agt_c1","title":"Export button fix","status":"running","runtime":"pi","notes":"Added regression test.","wakesOn":[],"amber":[]}"#
+                                .utf8))
+                    {
+                        MatterCodingStrip(agent: agent, isOwnerHolding: false, openLink: nil)
+                    }
+                },
+                Sample("MatterConversationList") {
+                    MatterConversationList(
+                        entries: [
+                            Matter.Told(
+                                at: Date(), words: "Keep the original crystal if still sealed.", kind: "redraft")
+                        ],
+                        formatTime: { _ in "Today 09:12" }
+                    )
+                },
+                Sample("MatterStepRow") {
+                    if let step = try? LibraryStore.feedDecoder.decode(
+                        MatterStep.self,
+                        from: Data(
+                            #"{"ref":"obs_1","at":"2026-12-03T10:00:00Z","day":"2026-12-03","kind":"to_do","text":"Approve service quote","quote":"Quote is $240"}"#
+                                .utf8))
+                    {
+                        MatterStepRow(step: step)
+                    }
+                },
+                Sample("MatterEvidenceRow") {
+                    MatterEvidenceRow(
+                        source: Matter.EvidenceSource(
+                            at: Date(),
+                            channel: "whatsapp",
+                            quote: "Service takes 5 days.",
+                            sourceRef: "msg:wa|1"
+                        ),
+                        formatTime: { _ in "Today 08:45" }
+                    )
                 },
             ] + devVariantSamples
         }

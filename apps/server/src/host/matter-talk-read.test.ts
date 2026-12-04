@@ -47,7 +47,7 @@ test("readMatterTalk includes wait, nextCheck, deadline, sources, unknowns and o
     unknowns: ["Whether the original crystal is still sealed"],
     wait: {
       ends: false,
-      events: [{ person: "person:test-sam" }],
+      events: [{ from_me: false, person: "person:test-sam" }],
       expects: "Quote and pickup day from the shop",
       since: "2026-12-03T10:00:00Z",
     },

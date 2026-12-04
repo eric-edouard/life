@@ -290,7 +290,8 @@ struct AskFullScreenView: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             // Easy one-tap jump from any Ask into its full-screen Matter view.
             if let matterId = check?.matterID ?? keptCheck?.matterID {
-                let matterName = matterRead.value?.row.name ?? check?.matter?.name ?? keptCheck?.matter?.name ?? "Matter"
+                let matterName =
+                    matterRead.value?.row.name ?? check?.matter?.name ?? keptCheck?.matter?.name ?? "Matter"
                 MatterBreadcrumbLink(title: matterName) { zoomID in
                     door?.open(.matter(MatterPresentation(matterId: matterId, title: matterName, sourceID: zoomID)))
                 }
@@ -482,7 +483,8 @@ struct AskFullScreenView: View {
 
         if let wordsOption {
             let isFailed = { if case .failed = action { true } else { false } }()
-            let label = isFailed && wordsOption.id == tapped ? "Not sent" : (look?.label(wordsOption) ?? wordsOption.label)
+            let label =
+                isFailed && wordsOption.id == tapped ? "Not sent" : (look?.label(wordsOption) ?? wordsOption.label)
             HStack(spacing: Metrics.Spacing.s) {
                 Field(prompt: "Your words", text: $words)
                     .onSubmit {

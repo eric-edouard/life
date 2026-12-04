@@ -71,7 +71,8 @@ struct ProfileView: View {
                         summary: matter.needsYou == true ? "Needs you" : nil,
                         marker: matter.needsYou == true ? .urgent : .bullet
                     ) { zoomID in
-                        door?.open(.matter(MatterPresentation(matterId: matter.id, title: matter.name, sourceID: zoomID)))
+                        door?.open(
+                            .matter(MatterPresentation(matterId: matter.id, title: matter.name, sourceID: zoomID)))
                     }
                 }
             }

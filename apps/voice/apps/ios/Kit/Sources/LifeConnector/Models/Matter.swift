@@ -174,6 +174,10 @@ public struct Matter: Decodable, Sendable, Equatable {
         public let at: Date
         public let words: String
         public let kind: String
+
+        public init(at: Date, words: String, kind: String) {
+            (self.at, self.words, self.kind) = (at, words, kind)
+        }
     }
 
     /// What a matter waits for (`StoredMatterWait`, `records/attention.ts`).
@@ -189,6 +193,10 @@ public struct Matter: Decodable, Sendable, Equatable {
         public let channel: String?
         public let quote: String?
         public let sourceRef: String
+
+        public init(at: Date, channel: String? = nil, quote: String? = nil, sourceRef: String) {
+            (self.at, self.channel, self.quote, self.sourceRef) = (at, channel, quote, sourceRef)
+        }
     }
 
     /// Who moves next on this matter: Life, the owner (holding it), waiting on someone else, or closed.
