@@ -1,4 +1,4 @@
-import { setSystemTime, spyOn } from "bun:test";
+import { expect, setSystemTime, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -377,3 +377,13 @@ export async function callDoorOf(
   );
   return await res.text();
 }
+
+/** A reply as the phone gets it: its Markdown, no acts or refs unless given. */
+export const reply = (text: string, more: Record<string, unknown> = {}) => ({
+  acts: [],
+  entry: expect.any(Number),
+  kind: "reply" as const,
+  refs: [],
+  text,
+  ...more,
+});
