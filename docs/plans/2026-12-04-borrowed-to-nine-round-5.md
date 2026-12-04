@@ -15,7 +15,7 @@ files go into the data repo only after the merge; a branch cut before another la
 **Needs his yes (through the orchestrator thread):** a migration of stored data or a `prompts/` change, if one turns
 out to be needed. A desk store step that only adds a nullable column is not a data migration.
 
-## D5: the desk (`desk/runtime-fallback.ts`, `desk/desk-store.ts`, `desk/store-step.ts`, `host/desk-shape.ts`, `desk/desk-helper.ts`, `desk/agent-wait.ts`, `desk/agent-turns/settle-agent-turn.ts`; gap 3 also `run-agent-turn.ts` after the steer thread lands)
+## D5: the desk (`desk/runtime-fallback.ts`, `desk/desk-store.ts`, `desk/store-step.ts`, `host/desk-shape.ts`, `desk/desk-helper.ts`, `desk/agent-wait.ts`, `desk/agent-turns/settle-agent-turn.ts`; never `run-agent-turn.ts`, `desk-clock.ts` or `main-session.ts`, the steer thread's)
 
 - [ ] **Gap 1, his model choice lost on a fallback.** Falling back to pi sets the agent's model and effort to null
   (`runtime-fallback.ts:47-51,117-123`), and `runtime_fallback` keeps only `from_runtime`. pi can't run his Claude or
@@ -29,8 +29,8 @@ out to be needed. A desk store step that only adds a nullable column is not a da
   (`settle-agent-turn.ts:357-374`), even if the model never read it. His words keep steering (the "waits steer, never
   queue" thread widens it to every wake, his decision): `finish` is refused once after any of his words were steered
   into the turn and not yet acknowledged by a refusal (Nod's revision counter: a steer raises it, a refused `finish`
-  applies it), the refusal quoting nothing and saying he spoke while it worked. Starts once that thread's PR merges,
-  built on it. Regression test: a reaction steered in while `finish` is in flight: `finish` is refused, and the next
+  applies it), the refusal quoting nothing and saying he spoke while it worked. This lands first: the steer thread keeps
+  workers' `ask.spoken` unsteered until it merges, then drops that exclusion on top of it (agreed with that thread). Regression test: a reaction steered in while `finish` is in flight: `finish` is refused, and the next
   `finish` passes only after a step that saw it.
 
 ## A5: attention (`memory/attention-store.ts`, `memory/attention-arrival.ts`, `memory/attention-state.ts`, `memory/attention-observer.ts`, their tests)
