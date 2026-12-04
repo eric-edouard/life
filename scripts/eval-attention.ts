@@ -1,7 +1,8 @@
 // Population Precision/Recall eval harness for the Unified Attention vertical.
 // Usage: bun scripts/eval-attention.ts [fixture.json|dir] [--engine <engine>] [--json] [--check]
 // `--check` (the gate `bun run check` runs for a diff touching the observer, its filter or their prompts): exits 1 under
-// `ATTENTION_EVAL_BAR`, and skips, passing, when the model provider can't be reached.
+// `ATTENTION_EVAL_BAR` or past `ATTENTION_EVAL_MOST`, and skips, passing, when the model provider can't be reached. A
+// fixture the provider refuses (its run throws) is skipped and named; too few judged fails the gate.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Engine } from "@life/server/src/core/names";
@@ -81,15 +82,23 @@ if (import.meta.main) {
 
   const files = fixtureFilesOf(opts.target);
   const rows: AttentionPopulationMetrics[] = [];
+  const skipped: string[] = [];
   for (const file of files) {
     const fixture = AttentionEvalFixture.parse(
       JSON.parse(readFileSync(file, "utf8"))
     );
-    // biome-ignore lint/performance/noAwaitInLoops: run eval fixtures sequentially to keep quota/logs readable
-    const { metrics } = await runAttentionFixture(fixture, {
-      engine: opts.engine,
-    });
-    rows.push(metrics);
+    try {
+      // biome-ignore lint/performance/noAwaitInLoops: run eval fixtures sequentially to keep quota/logs readable
+      const { metrics } = await runAttentionFixture(fixture, {
+        engine: opts.engine,
+      });
+      rows.push(metrics);
+    } catch (e) {
+      skipped.push(fixture.id);
+      console.error(
+        `attention eval skipped ${fixture.id}: ${(e as Error).message}`
+      );
+    }
   }
   const summary = summarizeAttentionPopulation(rows);
   if (opts.json) {
@@ -102,7 +111,7 @@ if (import.meta.main) {
     }
   }
   if (opts.check) {
-    const failures = attentionEvalFailuresOf(summary);
+    const failures = attentionEvalFailuresOf(summary, files.length, skipped);
     for (const f of failures) {
       console.error(`attention eval under its bar: ${f}`);
     }
