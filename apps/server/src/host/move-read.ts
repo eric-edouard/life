@@ -205,12 +205,12 @@ export const parkedSessionOf = (
     ) ?? null;
 
 /**
- * The session the trip home (`returnFromFallbacks`) parked just before agent `a`'s next fresh one: its newest session,
+ * The session the trip home (`returnFromFallbacks`) parked just before agent `agentId`'s next fresh one: its newest session,
  * ended `'fallback'` (his move's switch parks `'runtime'`, never told as a fallback), however long the agent waited
  * before that turn (`PARKED_FOR` bounds reopening a session, not telling of it). None once a session
  * started after it, so only the first fresh turn back is told of it.
  */
-export function parkedBeforeOf(db: Database, a: Pick<AgentRow, "id">) {
+export function parkedBeforeOf(db: Database, agentId: string) {
   const last = db
     .query<
       {
@@ -223,7 +223,7 @@ export function parkedBeforeOf(db: Database, a: Pick<AgentRow, "id">) {
     >(
       "select runtime, ref, link, why_ended from session where agent_id = ? order by started_at desc, rowid desc limit 1"
     )
-    .get(a.id);
+    .get(agentId);
   return last?.why_ended === "fallback" ? last : null;
 }
 
