@@ -17,7 +17,7 @@ import {
 
 // His photos and videos from the Mac's Photos library, opened read-only. Never written, never copied: Photos keeps its own
 // history (Recently Deleted, iCloud), and no image, face or face print is read, only what Apple's analysis and he wrote
-// about each photo. Photos' own store and its search index (`leo.sqlite`, where the scene labels and the text found in
+// about each photo (a paid card's slip, `readSlips`, gives an image's path only: it leaves as a card's draft file on his Send). Photos' own store and its search index (`leo.sqlite`, where the scene labels and the text found in
 // a photo are kept as numbered words) are macOS-versioned: a column Apple drops fails the read by its name.
 
 export const LIBRARY = join(
@@ -410,24 +410,107 @@ export function waitingPhotos(
       .all(toAppleS(since.getTime()))
       .filter((r) => !handled.has(r.uuid))
       .slice(0, limit)
-      .map(({ directory, file, uuid }) => {
-        const preview = PREVIEWS.map((suffix) =>
-          join(
-            root,
-            ...["resources", "derivatives", uuid.slice(0, 1).toUpperCase()],
-            `${uuid}${suffix}.jpeg`
-          )
-        ).find((p) => existsSync(p));
-        const original = join(root, "originals", directory, file);
-        return {
-          ...(existsSync(original) ? { original } : {}),
-          ...(preview ? { preview } : {}),
-          uuid,
-        };
-      });
+      .map((r) => ({ ...imageFilesOf(root, r), uuid: r.uuid }));
   } finally {
     db.close();
   }
+}
+
+/** The image files Photos holds of an asset under the library's `root`: its original when it is on this Mac, its preview when Photos made one. */
+function imageFilesOf(
+  root: string,
+  { directory, file, uuid }: { directory: string; file: string; uuid: string }
+): Omit<Waiting, "uuid"> {
+  const preview = PREVIEWS.map((suffix) =>
+    join(
+      root,
+      ...["resources", "derivatives", uuid.slice(0, 1).toUpperCase()],
+      `${uuid}${suffix}.jpeg`
+    )
+  ).find((p) => existsSync(p));
+  const original = join(root, "originals", directory, file);
+  return {
+    ...(existsSync(original) ? { original } : {}),
+    ...(preview ? { preview } : {}),
+  };
+}
+
+/** A payment's slip as Photos holds it: its file, when it was saved, the app that saved it, and whether its words show the amount (`unread`: Photos has not read them yet). */
+export interface Slip {
+  amount: "seen" | "unread";
+  at: string;
+  path: string;
+  savedBy?: string;
+}
+
+/** A word Photos found that reads as `amount`: `4,500.00`, `4500`, `4500thb`, `฿4,500` (never `14500`). */
+const isAmountWord = (word: string, amount: number) => {
+  const bare = word.toLowerCase().replace(CURRENCY, "");
+  return NUMBER.test(bare) && Number(bare) === amount;
+};
+const CURRENCY = /^฿|฿$|thb$|baht$|,/g;
+const NUMBER = /^\d+(\.\d{1,2})?$/;
+
+/**
+ * The images that may be the slip of a payment of `amount` made from `from` to `until`, newest first: a screenshot, or an
+ * image an app other than Apple's saved (a bank app saves its slip itself), not trashed or hidden. One whose words
+ * Photos read without the amount is not one. Its file is the original, else Photos' preview; one with neither is left out.
+ * Only its path is read here, never the image: it leaves the Mac only as a card's draft file, on his Send.
+ */
+export function readSlips(
+  q: { amount: number; from: Date; until: Date },
+  library = LIBRARY
+): Slip[] {
+  const root = dirname(library);
+  const db = openReadOnly(join(library, STORE));
+  const rows = (() => {
+    try {
+      return db
+        .query<
+          {
+            date: number;
+            directory: string;
+            file: string;
+            savedBy: string | null;
+            uuid: string;
+          },
+          [number, number]
+        >(
+          `select a.ZUUID as uuid, a.ZDIRECTORY as directory, a.ZFILENAME as file, a.ZDATECREATED as date,
+                  case when x.ZIMPORTEDBYBUNDLEIDENTIFIER like 'com.apple.%' then null else x.ZIMPORTEDBYDISPLAYNAME end as savedBy
+             from ZASSET a left join ZADDITIONALASSETATTRIBUTES x on x.ZASSET = a.Z_PK
+            where a.ZTRASHEDSTATE = 0 and a.ZHIDDEN = 0 and a.ZKIND != ${VIDEO}
+              and a.ZDATECREATED >= ? and a.ZDATECREATED < ?
+              and (a.ZISDETECTEDSCREENSHOT = 1 or x.ZIMPORTEDBYBUNDLEIDENTIFIER not like 'com.apple.%')
+            order by a.ZDATECREATED desc`
+        )
+        .all(toAppleS(q.from.getTime()), toAppleS(q.until.getTime()));
+    } finally {
+      db.close();
+    }
+  })();
+  const read = analysisOf(
+    library,
+    rows.map((r) => r.uuid)
+  );
+  return rows.flatMap((r) => {
+    const words = read.get(r.uuid)?.ocr;
+    const files = imageFilesOf(root, r);
+    const path = files.original ?? files.preview;
+    const seen = words?.some((w) => isAmountWord(w, q.amount));
+    // Words read without the amount rule it out; none read yet (or none at all) leave it unread.
+    if (!path || (words?.length && !seen)) {
+      return [];
+    }
+    return [
+      {
+        amount: seen ? "seen" : "unread",
+        at: fromAppleS(r.date).toISOString(),
+        path,
+        ...(r.savedBy ? { savedBy: r.savedBy } : {}),
+      },
+    ];
+  });
 }
 
 /** When the newest photo in Photos was taken. */

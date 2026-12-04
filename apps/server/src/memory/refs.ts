@@ -27,6 +27,7 @@ export type Ref = { id: string } & (
   | { kind: "observation" }
   | { from: string; kind: "payments"; to: string }
   | { kind: "person"; read: ReadPartRef }
+  | { card: string; kind: "slip" }
   | { jobId: string; kind: "turn"; turnIndex: number }
   | { kind: "unit" }
 );
@@ -40,6 +41,8 @@ const FILE = "file:";
 /** His payments of some days, as `read_payments` shows them: `payments-days:<from>/<to>`, real days, `to` included, a year at most. */
 const PAYMENTS = "payments-days:";
 const PAYMENT_DAYS_MAX = 366;
+/** A paid payment card's slip in his Photos (`readPaymentSlip`): `payment-slip:<dec_id>`. */
+const SLIP = "payment-slip:";
 /** A day that is on the calendar (`2026-02-30` is not). */
 const isRealDay = (d: string) => {
   const at = Date.parse(`${d}T00:00:00Z`);
@@ -99,6 +102,12 @@ export function parseRef(id: string): Ref | { error: string } {
       : {
           error: `"${id}" is not a payments ref (payments-days:<from>/<to>, real days, from first, a year at most)`,
         };
+  }
+  if (id.startsWith(SLIP)) {
+    const card = id.slice(SLIP.length);
+    return DecisionId.safeParse(card).success
+      ? { card, id, kind: "slip" }
+      : { error: `"${id}" is not a slip ref (payment-slip:<dec_id>)` };
   }
   const form = BY_FORM.find((f) => f.is(id));
   if (form) {

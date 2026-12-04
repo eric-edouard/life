@@ -12,6 +12,7 @@ import {
   readPhotoHolding,
   readPhotoOffsets,
   readPhotos,
+  readSlips,
   waitingPhotos,
 } from "./photos";
 
@@ -27,6 +28,8 @@ const lexemes = (...ids: number[]) => Buffer.from(new Int32Array(ids).buffer);
 
 interface Asset {
   address?: Buffer;
+  /** The app that saved it: its bundle id and name. */
+  app?: [string, string];
   burst?: boolean;
   caption?: string;
   date?: string;
@@ -45,6 +48,35 @@ interface Asset {
   zone?: string;
 }
 
+/** An asset's `ZASSET` row, its defaults filled. */
+const assetRow = (pk: number, a: Asset) => [
+  pk,
+  a.uuid,
+  atApple(a.date ?? "2026-10-10T10:00:00Z"),
+  a.kind ?? 0,
+  a.favorite ?? 0,
+  a.lat ?? -180,
+  a.lon ?? -180,
+  a.moment ?? 1,
+  a.trashed ?? 0,
+  a.hidden ?? 0,
+  a.screenshot ?? 0,
+  a.burst ? 2 : 0,
+  a.uuid.slice(0, 1).toUpperCase(),
+  `${a.uuid}.heic`,
+];
+
+/** An asset's `ZADDITIONALASSETATTRIBUTES` row: its zone, address and the app that saved it (the camera by default). */
+const attributesRow = (pk: number, a: Asset) => [
+  pk,
+  pk,
+  a.zone ?? "Europe/Paris",
+  a.offset ?? 7200,
+  a.address ?? null,
+  a.importedBy ?? 1,
+  ...(a.app ?? ["com.apple.camera", "Camera"]),
+];
+
 function library(assets: Asset[], faces: [string, number][] = []) {
   const dir = join(mkdtempSync(join(tmpdir(), "photos-")), "database");
   mkdirSync(join(dir, "search"), { recursive: true });
@@ -53,7 +85,7 @@ function library(assets: Asset[], faces: [string, number][] = []) {
     ZLATITUDE real, ZLONGITUDE real, ZMOMENT integer, ZTRASHEDSTATE integer, ZHIDDEN integer,
     ZISDETECTEDSCREENSHOT integer, ZVISIBILITYSTATE integer, ZDIRECTORY text, ZFILENAME text)`);
   db.run(
-    "create table ZADDITIONALASSETATTRIBUTES (Z_PK integer primary key, ZASSET integer, ZTIMEZONENAME text, ZTIMEZONEOFFSET integer, ZREVERSELOCATIONDATA blob, ZTITLE text, ZIMPORTEDBY integer)"
+    "create table ZADDITIONALASSETATTRIBUTES (Z_PK integer primary key, ZASSET integer, ZTIMEZONENAME text, ZTIMEZONEOFFSET integer, ZREVERSELOCATIONDATA blob, ZTITLE text, ZIMPORTEDBY integer, ZIMPORTEDBYBUNDLEIDENTIFIER text, ZIMPORTEDBYDISPLAYNAME text)"
   );
   db.run(
     "create table ZASSETDESCRIPTION (ZASSETATTRIBUTES integer, ZLONGDESCRIPTION text)"
@@ -75,38 +107,17 @@ function library(assets: Asset[], faces: [string, number][] = []) {
     "create table lexicon (lexeme_id integer, category integer, content text)"
   );
   search.run(`insert into lexicon values
-    (1, 4000, 'Beach'), (2, 4000, 'Sunset'), (3, 4120, 'open'), (4, 4120, 'daily'), (5, 3000, 'ignored')`);
+    (1, 4000, 'Beach'), (2, 4000, 'Sunset'), (3, 4120, 'open'), (4, 4120, 'daily'), (5, 3000, 'ignored'),
+    (6, 4120, '4,500.00'), (7, 4120, '14500thb'), (8, 4120, 'paid')`);
   for (const [i, a] of assets.entries()) {
     const pk = i + 1;
     db.run(
       "insert into ZASSET values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [
-        pk,
-        a.uuid,
-        atApple(a.date ?? "2026-10-10T10:00:00Z"),
-        a.kind ?? 0,
-        a.favorite ?? 0,
-        a.lat ?? -180,
-        a.lon ?? -180,
-        a.moment ?? 1,
-        a.trashed ?? 0,
-        a.hidden ?? 0,
-        a.screenshot ?? 0,
-        a.burst ? 2 : 0,
-        a.uuid.slice(0, 1).toUpperCase(),
-        `${a.uuid}.heic`,
-      ]
+      assetRow(pk, a)
     );
     db.run(
-      "insert into ZADDITIONALASSETATTRIBUTES values (?, ?, ?, ?, ?, null, ?)",
-      [
-        pk,
-        pk,
-        a.zone ?? "Europe/Paris",
-        a.offset ?? 7200,
-        a.address ?? null,
-        a.importedBy ?? 1,
-      ]
+      "insert into ZADDITIONALASSETATTRIBUTES values (?, ?, ?, ?, ?, null, ?, ?, ?)",
+      attributesRow(pk, a)
     );
     if (a.caption) {
       db.run("insert into ZASSETDESCRIPTION values (?, ?)", [pk, a.caption]);
@@ -358,4 +369,56 @@ test("a photo carries Life's description of it, in its facts and its text", () =
   );
   expect(plain?.photo?.description).toBeUndefined();
   expect(SourceEvent.parse(described)).toBeTruthy();
+});
+
+test("a payment's slips: a screenshot showing the amount, or an image a bank app saved; never a camera photo, another amount, or one outside the window", () => {
+  const bank: [string, string] = ["com.example.bank", "Example Bank"];
+  const dir = library([
+    { app: bank, date: "2026-10-10T10:05:00Z", uuid: "SL1" },
+    { date: "2026-10-10T10:06:00Z", lexemes: [6], screenshot: 1, uuid: "SS2" },
+    { date: "2026-10-10T10:07:00Z", lexemes: [7], screenshot: 1, uuid: "SS3" },
+    { date: "2026-10-10T10:08:00Z", lexemes: [8], screenshot: 1, uuid: "SS4" },
+    { date: "2026-10-10T10:09:00Z", uuid: "CA5" },
+    { app: bank, date: "2026-10-10T10:30:00Z", uuid: "SL6" },
+    { app: bank, date: "2026-10-10T10:10:00Z", trashed: 1, uuid: "SL7" },
+    { app: bank, date: "2026-10-10T10:11:00Z", uuid: "SL8" },
+  ]);
+  const original = keep(dir, "originals", "S", "SL1.heic");
+  const preview = keep(
+    dir,
+    "resources",
+    "derivatives",
+    "S",
+    "SS2_1_105_c.jpeg"
+  );
+  for (const uuid of ["SS3", "SS4", "CA5", "SL6", "SL7"]) {
+    keep(dir, "originals", uuid.slice(0, 1), `${uuid}.heic`);
+  }
+  const q = {
+    amount: 4500,
+    from: new Date("2026-10-10T10:00:00Z"),
+    until: new Date("2026-10-10T10:20:00Z"),
+  };
+  // SL8 has no file on this Mac: left out.
+  expect(readSlips(q, dir)).toEqual([
+    {
+      amount: "seen",
+      at: "2026-10-10T10:06:00.000Z",
+      path: preview,
+    },
+    {
+      amount: "unread",
+      at: "2026-10-10T10:05:00.000Z",
+      path: original,
+      savedBy: "Example Bank",
+    },
+  ]);
+  // Before Photos read any words, a screenshot is unread too.
+  rmSync(join(dir, "search", "leo.sqlite"));
+  expect(readSlips(q, dir).map((s) => [s.amount, s.path])).toEqual([
+    ["unread", join(dirname(dir), "originals", "S", "SS4.heic")],
+    ["unread", join(dirname(dir), "originals", "S", "SS3.heic")],
+    ["unread", preview],
+    ["unread", original],
+  ]);
 });

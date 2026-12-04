@@ -20,6 +20,7 @@ import { decisionsNow, settledAtOf, settledBetween } from "../memory/decisions";
 import { isBatchOf } from "../memory/draft";
 import { cardsHearingOf } from "../memory/draft-contest";
 import { hearVoiceNotes, readFiles, showFiles } from "../memory/message-files";
+import { isPaidCardOf, slipRefOf } from "../memory/payment-slip";
 import {
   deletedReadOf,
   enabledSources,
@@ -259,6 +260,12 @@ const DecisionPayload = z.object({
     .describe(
       "A batch's drafts, sent on his answer, in order: each one's event, or why not; ask a new card for those that did not go"
     ),
+  slip: z
+    .string()
+    .optional()
+    .describe(
+      "A paid payment card's slip: the ref `fetch` opens for the images in his Photos that may be its bank's slip (`payment-slip:<id>`), to put on a draft to whoever asked for proof (`fetch(\"ask/payment\")`)"
+    ),
   why: z
     .string()
     .optional()
@@ -274,8 +281,9 @@ const outcomesOf = (
   d: Decision
 ): Pick<
   z.infer<typeof DecisionPayload>,
-  "added" | "doneSeen" | "end" | "ran" | "send" | "sends"
+  "added" | "doneSeen" | "end" | "ran" | "send" | "sends" | "slip"
 > => ({
+  ...(isPaidCardOf(d) ? { slip: slipRefOf(d.id) } : {}),
   ...(d.ran
     ? { ran: d.ran.error ? { error: d.ran.error } : { runId: d.ran.runId } }
     : {}),

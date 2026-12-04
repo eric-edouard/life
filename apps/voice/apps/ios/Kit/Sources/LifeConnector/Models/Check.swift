@@ -128,7 +128,7 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
         /// What a ref names (`RefKind`, `memory/refs.ts`).
         public enum Kind: String, UnknownTolerant, Sendable {
             case appointment, ask, card, conversation, episode, file, matter, message, observation, payments, person,
-                turn, unit
+                slip, turn, unit
             case unknown
         }
         public let ref: String

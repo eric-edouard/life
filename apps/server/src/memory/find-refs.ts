@@ -70,6 +70,7 @@ export type Hit =
     }
   | { from: string; kind: "payments"; to: string }
   | { kind: "person" }
+  | { card: string; kind: "slip" }
   | { kind: "turn"; place: { conversation: string; offset: number } }
   | { kind: "unit"; unit: Unit };
 
@@ -128,6 +129,8 @@ export async function findRef(
       return payments()
         ? hit({ from: ref.from, kind: "payments", to: ref.to })
         : miss("payments are off");
+    case "slip":
+      return hit({ card: ref.card, kind: "slip" });
     case "card":
       return miss(`a card (${ref.id}) is his to answer in Life, not to fetch`);
     case "episode":
