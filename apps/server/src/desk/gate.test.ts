@@ -9,6 +9,7 @@ import { deliveryOf, recordDelivered } from "../memory/decision-delivery";
 import { DECISIONS } from "../memory/decision-lines";
 import { decisionsNow, requestDecision } from "../memory/decisions";
 import { replyHourOf } from "../memory/exchange-counts";
+import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as run from "../memory/run";
 import { openDesk } from "./desk-store";
@@ -323,8 +324,30 @@ test('a bad moment holds a card until it ends, never stretched by the model\'s o
     rules: ["bad moment"],
     until: iso(now.getTime() + HOUR / 4),
   });
+  // Past its 12 hours in a bad moment (Focus left on, re-read every 15 minutes): delivered, never held on nor pushed.
+  expect(
+    gateVerdictOf({
+      askedAt: now.getTime() - 13 * HOUR,
+      badUntil: now.getTime() + HOUR / 4,
+      deadline: at(48),
+      now,
+      readings: fine,
+      wasSentBack: false,
+    })
+  ).toMatchObject({
+    rules: ["bad moment", "longest hold"],
+    silent: true,
+    verdict: "deliver",
+  });
+  // A high urgency passes a meeting or Focus only for a deadline before it ends (Nod's interruption rule).
   expect(
     verdict({ urgency: "high" }, { badUntil: now.getTime() + 2 * HOUR })
+  ).toBe("hold");
+  expect(
+    verdict(
+      { urgency: "high" },
+      { badUntil: now.getTime() + 2 * HOUR, deadline: at(1) }
+    )
   ).toBe("deliver");
 });
 
@@ -446,6 +469,58 @@ test("a bad moment's hold that ended is read again in code, on its stored readin
   });
 });
 
+test("a batch hold that ended is read against the moment now only, never held again by its own batch rule", async () => {
+  const desk = {
+    db: openDesk(join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")),
+    runtimes: {},
+  };
+  // Regression (case ended-hold-held-again): re-running his `batch` line on the read again found the next batch moment
+  // and held it for good.
+  recordInstruction({
+    effect: "batch",
+    said: "made up",
+    scope: "all",
+    text: "9:00 and 18:00",
+  });
+  const d = await requestDecision("desk", {
+    agent: "agt_0123456789ab",
+    ask: "Pick a day",
+    context: "A made-up reason to ask.",
+    deadline: iso(clock().getTime() + 48 * HOUR),
+    options: [
+      { id: "tue", label: "Tuesday" },
+      { id: "wed", label: "Wednesday" },
+    ],
+    question: "Which day suits you?",
+    recommended: "tue",
+    title: "Book the plumber",
+  });
+  recordDelivered(d.id, {
+    readings: fine,
+    rules: ["batch"],
+    until: iso(clock().getTime() - 1000),
+    verdict: "hold",
+  });
+  const calls = spyOn(run, "begin");
+  try {
+    expect(
+      deliveryOf(decisionsNow().find((x) => x.id === d.id) as never)
+    ).toEqual({
+      state: "pending",
+    });
+    await gateCards(desk);
+    expect(calls).not.toHaveBeenCalled();
+  } finally {
+    calls.mockRestore();
+    rmSync(INSTRUCTIONS, { force: true });
+  }
+  expect(decisionsNow().find((x) => x.id === d.id)?.delivered).toMatchObject({
+    rules: ["good moment"],
+    verdict: "deliver",
+  });
+});
+
+// Case gate-times-out-live: the deep tier took 4.7 to 15 s on his provider; the instant tier answers in 2 s at most.
 test("the gate runs on the provider he chose: no engine pinned, so a Life with no OpenRouter key still gates", async () => {
   const begin = spyOn(run, "begin").mockRejectedValue(new Error("stop"));
   try {
@@ -464,7 +539,7 @@ test("the gate runs on the provider he chose: no engine pinned, so a Life with n
     );
     expect(begin.mock.calls[0]).toEqual([
       "desk-gate",
-      "deep",
+      "instant",
       { card: "dec_made_up" },
     ]);
   } finally {

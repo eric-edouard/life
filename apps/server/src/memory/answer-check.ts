@@ -1,4 +1,4 @@
-import { clock, daysBefore } from "../core/clock";
+import { clock } from "../core/clock";
 import { oneAtATime } from "../core/lock";
 import type { CheckGroup } from "../core/names";
 import { changeSetting, readMonthlyUsd } from "../core/settings";
@@ -9,7 +9,7 @@ import {
   readOwnerVoiceId,
   readVoiceNames,
 } from "../sources/voice-speakers";
-import { HOME_LATER_FOR, isHomeLaterOf } from "./arrival-home";
+import { isHomeLaterOf } from "./arrival-home";
 import {
   atOrganizationRefOf,
   readAtOrganizationPairs,
@@ -24,7 +24,12 @@ import {
   type EndByHisWord,
   type LookForDone,
 } from "./decisions";
-import { decidingOf, instructionsFor } from "./instructions";
+import {
+  laterInstructionOf,
+  laterOf,
+  laterOnOf,
+  laterTimeOf,
+} from "./later-time";
 import type { Check, LIFE_CHECKS } from "./life-checks";
 import { matterOfSteps } from "./matter-read";
 import { laterUntilOf, readMatterBook } from "./matters";
@@ -288,76 +293,6 @@ async function atOrganizationNow(c: Pick<Check, "ref">) {
 /** His Later, an answer every check takes (Later with no menu: his yes of 25 Nov 2026); a your move card's `not-now` is it too. */
 export const LATER = "later";
 
-/** The times of day a `later` instruction may name in words, as HH:MM. */
-const TIMES_OF_DAY: readonly [RegExp, string][] = [
-  [/\bmorning\b/i, "09:00"],
-  [/\b(?:noon|lunch)\b/i, "12:00"],
-  [/\bafternoon\b/i, "14:00"],
-  [/\bevening\b/i, "18:00"],
-  [/\b(?:tonight|night)\b/i, "20:00"],
-];
-const CLOCK_TIME = /\b(\d{1,2})(?::(\d\d))?\s*(am|pm)\b|\b(\d{1,2}):(\d\d)\b/i;
-
-/** The time of day a `later` instruction's words name ("this evening", "at 7pm", "19:30"), as HH:MM; none when they name none. Pure. */
-export function laterTimeOf(text: string) {
-  const m = CLOCK_TIME.exec(text);
-  if (m) {
-    const h = Number(m[1] ?? m[4]) % 12;
-    const hour = m[3]
-      ? h + (m[3].toLowerCase() === "pm" ? 12 : 0)
-      : Number(m[4]);
-    const minute = m[2] ?? m[5] ?? "00";
-    return hour < 24 ? `${String(hour).padStart(2, "0")}:${minute}` : undefined;
-  }
-  return TIMES_OF_DAY.find(([re]) => re.test(text))?.[1];
-}
-
-/** His `later` instruction in force on check `c` (`decidingOf`), its words: the matter's when both it and an older or newer one on everything stand. */
-function laterInstructionOf(c: Pick<Check, "matter">, now = clock()) {
-  const lines = decidingOf(instructionsFor({ matter: c.matter?.id }, now), [
-    "later",
-  ]);
-  return (lines.findLast((i) => i.scope !== "all") ?? lines.at(-1))?.text;
-}
-
-/** Life's time for his Later before a deadline: 3 hours before it, never sooner than 30 minutes from now. */
-const BEFORE_DEADLINE_MS = 3 * 3_600_000;
-const SOONEST_MS = 30 * 60_000;
-
-/**
- * Until when his Later holds check `c` from `now`: 24 hours when his newest `later` instruction on it names home
- * (`isHomeLaterOf`: his arrival home ends it sooner), else the next time of day it names (`laterTimeOf`), else tomorrow
- * 9:00 where he is; sooner before its deadline.
- */
-export function laterOf(
-  c: Pick<Check, "deadline" | "matter">,
-  now = clock(),
-  instruction = laterInstructionOf(c, now)
-) {
-  const zone = zoneNow();
-  const today = wall(now.toISOString(), zone).day;
-  const time = instruction && laterTimeOf(instruction);
-  const at = (day: string, hm: string) => dayStart(day, zone, hm).getTime();
-  const nextAt = time
-    ? [at(today, time), at(daysBefore(today, -1), time)].find(
-        (t) => t > now.getTime()
-      )
-    : at(daysBefore(today, -1), "09:00");
-  const next =
-    instruction && isHomeLaterOf(instruction)
-      ? now.getTime() + HOME_LATER_FOR
-      : nextAt;
-  const due = c.deadline
-    ? Math.max(
-        Date.parse(c.deadline) - BEFORE_DEADLINE_MS,
-        now.getTime() + SOONEST_MS
-      )
-    : Number.POSITIVE_INFINITY;
-  return new Date(
-    Math.min(next ?? now.getTime() + SOONEST_MS, due)
-  ).toISOString();
-}
-
 /** The first instant of next month where he is: a fix ask he kept is asked again then, if still due. */
 const monthEndOf = (now = clock()) => {
   const zone = zoneNow();
@@ -392,19 +327,19 @@ const checkUntilOf = ({ options, until }: CheckAnswer) => {
 };
 
 const deferOf = (c: Check, a: CheckAnswer) => {
-  const instruction = laterInstructionOf(c);
+  const on = laterOnOf(c);
+  const instruction = laterInstructionOf(on);
   const isHome = Boolean(instruction && isHomeLaterOf(instruction));
   const isDated = Boolean(
     a.until || isHome || (instruction && laterTimeOf(instruction)) || c.deadline
   );
-  const matterId =
-    c.matter?.id ?? (c.group === "new matter" ? c.ref : undefined);
+  const matterId = on.matter?.id;
   const deferred =
     matterId && !isDated
       ? recordAttentionControl(matterId, { kind: "defer" })?.matter
       : undefined;
   const until =
-    a.until ?? deferred?.nextCheck ?? laterOf(c, clock(), instruction);
+    a.until ?? deferred?.nextCheck ?? laterOf(on, clock(), instruction);
   if (matterId && !deferred) {
     recordAttentionControl(matterId, { kind: "snooze", until });
   }

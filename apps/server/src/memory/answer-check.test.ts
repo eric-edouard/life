@@ -7,12 +7,11 @@ import {
   answerCheck as answerWith,
   type CheckAnswer,
   LATER,
-  laterOf,
-  laterTimeOf,
 } from "./answer-check";
 import type { InboxCheck } from "./checks";
 import { DECISIONS } from "./decision-lines";
 import { decisionsNow, requestDecision } from "./decisions";
+import { laterOf, laterTimeOf } from "./later-time";
 import type { Check } from "./life-checks";
 import { laterUntilOf } from "./matters";
 import { CORRECTIONS, readCorrections } from "./memory-files";

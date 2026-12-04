@@ -13,6 +13,7 @@ import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { type RecentVoice, readRecentVoice } from "../memory/arrival-intake";
 import { runAttentionArrival } from "../memory/attention-arrival";
 import { markOfferedForInbox } from "../memory/attention-store";
+import { recordSignIns } from "../memory/fix-checks";
 import { gather } from "../memory/gather";
 import {
   readSearchedTexts,
@@ -668,6 +669,10 @@ function minute() {
   // The one process that signs a network back in with its remembered form (LINE): its PIN goes on the fix ask.
   signBackIn(afterLinked).catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "watch.sign-back-in" })
+  );
+  // The one process that reads who must sign in to a bridge: every process's fix asks read what it stores.
+  recordSignIns().catch((e: Error) =>
+    log("run.error", { ...errorOf(e), step: "watch.sign-ins" })
   );
   pushNewCardsIfChanged();
   if (isOwnLife()) {

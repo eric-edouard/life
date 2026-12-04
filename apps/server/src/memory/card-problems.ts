@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { apifyToken } from "../apify/backend";
-import { DAY, HOUR } from "../core/clock";
+import { clock, DAY, HOUR } from "../core/clock";
 import { isOn } from "../core/outputs";
 import { permissionsHelperPath } from "../core/platform";
 import { isLifeActIcon } from "../records/answer-icon";
@@ -496,27 +496,33 @@ const modeProblemOf = (
  * reader sees it (`subjectOfMatter`: its people, projects and channels), its drafts' chats, channels and people, its
  * agent's project when known, and everything's.
  */
-export function cardInstructionsOf(c: {
-  drafts: readonly Partial<Pick<StoredDraft, "channel" | "chat" | "to">>[];
-  matter?: string | null;
-  project?: string | null;
-}) {
+export function cardInstructionsOf(
+  c: {
+    drafts: readonly Partial<Pick<StoredDraft, "channel" | "chat" | "to">>[];
+    matter?: string | null;
+    project?: string | null;
+  },
+  now = clock()
+) {
   const m = c.matter ? findAttentionMatter(c.matter) : undefined;
   const of = m ? subjectOfMatter(m) : { matter: c.matter ?? undefined };
-  return instructionsFor({
-    ...of,
-    channels: [
-      ...(of.channels ?? []),
-      ...c.drafts.flatMap((d) =>
-        [d.channel, d.chat, d.to].filter((x): x is string => Boolean(x))
-      ),
-    ],
-    people: [
-      ...(of.people ?? []),
-      ...c.drafts.flatMap((d) => (d.to?.startsWith("person:") ? [d.to] : [])),
-    ],
-    projects: [...(of.projects ?? []), ...(c.project ? [c.project] : [])],
-  });
+  return instructionsFor(
+    {
+      ...of,
+      channels: [
+        ...(of.channels ?? []),
+        ...c.drafts.flatMap((d) =>
+          [d.channel, d.chat, d.to].filter((x): x is string => Boolean(x))
+        ),
+      ],
+      people: [
+        ...(of.people ?? []),
+        ...c.drafts.flatMap((d) => (d.to?.startsWith("person:") ? [d.to] : [])),
+      ],
+      projects: [...(of.projects ?? []), ...(c.project ? [c.project] : [])],
+    },
+    now
+  );
 }
 
 /**

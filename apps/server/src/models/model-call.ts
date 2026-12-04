@@ -28,10 +28,10 @@ export function extractJson(text: string): unknown {
 
 /**
  * What a step needs (each step names its tier in `begin`): files, repos, closeness and imports fast, pages main, episodes
- * and extract deep (~/Life/docs/evals/events-2026-10-18.md). The judge is the yardstick: it has its own tier and does not
- * follow the working ones.
+ * and extract deep (~/Life/docs/evals/events-2026-10-18.md), a call something waits on (the delivery gate) instant: no
+ * thinking. The judge is the yardstick: it has its own tier and does not follow the working ones.
  */
-export const TIERS = ["deep", "main", "fast", "judge"] as const;
+export const TIERS = ["deep", "main", "fast", "instant", "judge"] as const;
 export type Tier = (typeof TIERS)[number];
 
 /** The engine, model and reasoning effort one run uses (claude takes one only from `LIFE_LLM`; an API engine's model is its routes, `routesOf`). */

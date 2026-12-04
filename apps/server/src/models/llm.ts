@@ -38,6 +38,7 @@ import {
 const CLAUDE_MODELS: Record<Tier, string> = {
   deep: "opus",
   fast: "haiku",
+  instant: "haiku",
   judge: "sonnet",
   main: "sonnet",
 };
@@ -47,6 +48,7 @@ const CLAUDE_MODELS: Record<Tier, string> = {
 const SOL: Record<Tier, string> = {
   deep: "gpt-6.1-sol",
   fast: "gpt-6.1-sol",
+  instant: "gpt-6.1-sol",
   judge: "gpt-6.1-sol",
   main: "gpt-6.1-sol",
 };
@@ -60,6 +62,7 @@ export const CODEX_HOME = join(MACHINE_DIR, "codex");
 const CODEX_EFFORT: Record<Tier, string> = {
   deep: "high",
   fast: "low",
+  instant: "low",
   judge: "medium",
   main: "medium",
 };
@@ -125,6 +128,7 @@ const DEEPSEEK_FLASH =
 const ALLMODELS_MODELS: Record<Tier, string> = {
   deep: `${DEEPSEEK_FLASH}=low`,
   fast: `${DEEPSEEK_FLASH}=low`,
+  instant: `${DEEPSEEK_FLASH}=none`,
   judge: `${DEEPSEEK_FLASH}=high`,
   main: `${DEEPSEEK_FLASH}=high`,
 };
@@ -144,11 +148,13 @@ export type RouteSpeed = "cheap" | "fast";
  * tokens). The fast tier thinks at medium, the working main tier (pages, personas, the exchange reads) at high, and the
  * judge tier at high because it is the yardstick: the stored baselines were graded at high and it moves only on purpose.
  */
-const routed = (effort: string) =>
-  `${OPENROUTER_DEEPSEEK}@${OPENROUTER_CHEAP_HOSTS}=${effort} allmodels:${DEEPSEEK_FLASH}=high`;
+const routed = (effort: string, fallback = "high") =>
+  `${OPENROUTER_DEEPSEEK}@${OPENROUTER_CHEAP_HOSTS}=${effort} allmodels:${DEEPSEEK_FLASH}=${fallback}`;
 const OPENROUTER_MODELS: Record<Tier, string> = {
   deep: routed("low"),
   fast: routed("medium"),
+  // The gate's call, on his card's way to him: 0.7 to 2 s at none against 4.7 to 15 s at low (16 and 8 calls, 4 Dec 2026).
+  instant: routed("none", "none"),
   judge: routed("high"),
   main: routed("high"),
 };

@@ -1,5 +1,10 @@
+import { statSync } from "node:fs";
+import { join } from "node:path";
 import { clock, MIN } from "../core/clock";
+import { readJson } from "../core/files";
+import { writePrivate } from "../core/secret";
 import {
+  BRIDGES,
   isBridgeAdded,
   type Login,
   readLogins,
@@ -13,7 +18,7 @@ import { pinOf } from "../sources/remembered-sign-in";
 // the list. A health read that fails is never a change: neither a new fix ask nor one gone; only what the bridge itself
 // says, or what was spent.
 
-/** The bridges are asked at most this often: the inbox is read every minute. */
+/** The bridges are asked at most this often: the watcher's minute comes every minute. */
 const BRIDGES_EVERY = 5 * MIN;
 
 /** The month's spending against his amount, as host reads it (`monthBudgetOf`). */
@@ -104,12 +109,15 @@ export function fixesOf(
   ];
 }
 
-let bridges: { at: number; signIns: SignIn[] } = { at: 0, signIns: [] };
+/** The networks he must sign in, as the watcher last read them (`recordSignIns`): a restart keeps them. */
+const SIGN_INS = join(BRIDGES, "sign-ins.json");
+const readStoredSignIns = () => readJson<SignIn[]>(SIGN_INS) ?? [];
+const writeSignIns = (signIns: readonly SignIn[]) =>
+  writePrivate(SIGN_INS, JSON.stringify(signIns));
 
-/** Reads the bridges again at the next ask: he just linked one (`afterLinked`), so its card leaves at once. */
-export const forgetBridgeReads = () => {
-  bridges = { ...bridges, at: 0 };
-};
+/** He just linked or removed network `name` (`afterLinked`, its removal): its card leaves at once, before the next read. */
+export const forgetSignIn = (name: string) =>
+  writeSignIns(readStoredSignIns().filter((s) => s.name !== name));
 
 /**
  * The networks he must sign in after one read of each added bridge (`logins`, undefined when it could not be read):
@@ -127,12 +135,19 @@ export const signInsOf = (
     return state ? [{ label, name, state }] : [];
   });
 
-/** The networks he must sign in, read at most every 5 minutes (`signInsOf`). */
-async function readSignIns() {
+let readAt = 0;
+
+/**
+ * The watcher's minute, its one caller: each added bridge read at most every 5 minutes, and the networks he must sign in
+ * stored (`signInsOf` over the stored ones), so a failed read, even the first after a restart, hides no card.
+ */
+export async function recordSignIns() {
   const now = clock().getTime();
-  if (now - bridges.at < BRIDGES_EVERY) {
-    return bridges.signIns;
+  if (now - readAt < BRIDGES_EVERY) {
+    return;
   }
+  readAt = now;
+  const before = statSync(SIGN_INS, { throwIfNoEntry: false })?.mtimeMs;
   const reads = await Promise.all(
     NETWORKS.filter((n) => isBridgeAdded(n.name)).map(async (n) => ({
       label: n.label,
@@ -140,15 +155,17 @@ async function readSignIns() {
       name: n.name,
     }))
   );
-  bridges = { at: now, signIns: signInsOf(bridges.signIns, reads) };
-  return bridges.signIns;
+  // He linked or removed one meanwhile (`forgetSignIn`): these reads may predate it; the next ones won't.
+  if (statSync(SIGN_INS, { throwIfNoEntry: false })?.mtimeMs !== before) {
+    readAt = 0;
+    return;
+  }
+  writeSignIns(signInsOf(readStoredSignIns(), reads));
 }
 
-/** The fix asks now (`fixesOf`), with the month's spending host read (`budget`) and the PIN of a sign-in the watcher started (`pinOf`, read only). */
-export const fixesNow = async (
-  budget: MonthBudget | undefined,
-  today: string
-) => fixesOf(withPins(await readSignIns()), budget, today.slice(0, 7));
+/** The fix asks now (`fixesOf`), read only: the sign-ins the watcher stored, the month's spending host read (`budget`) and the PIN of a sign-in it started (`pinOf`). */
+export const fixesNow = (budget: MonthBudget | undefined, today: string) =>
+  fixesOf(withPins(readStoredSignIns()), budget, today.slice(0, 7));
 
 /**
  * Each signed-out network with the PIN the watcher got for it, read now: a PIN lasts 2 minutes, less than the bridges'

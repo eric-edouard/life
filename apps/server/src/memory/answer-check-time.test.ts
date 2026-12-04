@@ -1,8 +1,9 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { writeWhole } from "../core/files";
-import { answerCheck, laterOf } from "./answer-check";
+import { answerCheck } from "./answer-check";
 import { INSTRUCTIONS, recordInstruction } from "./instructions";
+import { laterOf } from "./later-time";
 import type { Check } from "./life-checks";
 import { CORRECTIONS, readCorrections, ZONES } from "./memory-files";
 import { localDate, noteZones } from "./zones";
@@ -65,6 +66,27 @@ test("his Later on a matter holds over a later one on everything (a broader line
     const c = { deadline: null, matter: { id: "m1" } } as never;
     expect(laterOf(c, now)).toBe(laterOf(c, now, "tonight"));
     expect(laterOf(c, now)).not.toBe(laterOf(c, now, "morning"));
+  } finally {
+    rmSync(INSTRUCTIONS, { force: true });
+  }
+});
+
+// Case later-misses-gate-instructions.
+test("his Later reads the instructions the gate reads: the card's agent's project and its draft's person, not its matter alone", () => {
+  const now = new Date("2026-11-02T08:00:00.000Z");
+  const later = (scope: string, text: string) =>
+    recordInstruction({ effect: "later", said: "made up", scope, text });
+  try {
+    later("project:p1", "tonight");
+    later("person:ana-example", "this afternoon");
+    const on = { deadline: null, matter: null };
+    expect(laterOf({ ...on, project: "p1" }, now)).toBe(
+      laterOf(on, now, "tonight")
+    );
+    expect(
+      laterOf({ ...on, drafts: [{ to: "person:ana-example" }] as never }, now)
+    ).toBe(laterOf(on, now, "this afternoon"));
+    expect(laterOf(on, now)).toBe(laterOf(on, now, undefined));
   } finally {
     rmSync(INSTRUCTIONS, { force: true });
   }
