@@ -158,6 +158,33 @@ test("with its bridge off, a text draft is still stored, its chat read from the 
   );
 });
 
+test("a draft to copy is never sent, even once its bridge is back", async () => {
+  const sent: unknown[] = [];
+  const back = source(
+    "elsewhere",
+    [line("!ana:life.local", "Test Ana")],
+    false,
+    async () => undefined,
+    (...a) => {
+      sent.push(a);
+      return Promise.resolve("$sent");
+    }
+  );
+  const stored = await resolveDraft(
+    { channel: "elsewhere", text: hi, to: "Test Ana" },
+    NOW,
+    [back]
+  );
+  const online = {
+    ...back,
+    send: { ...back.send, block: async () => undefined },
+  } as Descriptor;
+  await expect(
+    sendDraft(stored, "dec_000000000009", { since: NOW }, [online])
+  ).rejects.toThrow("his to copy");
+  expect(sent).toHaveLength(0);
+});
+
 test("a chat that doesn't exist yet opens by its id when the source can open it; a group it never saw, or a name, doesn't", async () => {
   const wa = source("whatsapp", [line("!ana:life.local", "Test Ana")], true);
   const read = (to: string) =>

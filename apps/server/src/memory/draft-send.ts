@@ -504,7 +504,11 @@ async function readySend(
 ) {
   const s = sources.find((x) => x.name === draft.channel);
   if (!isSendable(draft)) {
-    throw never("the card has no chat to send into");
+    throw never(
+      draft.sendBlocked
+        ? `Life couldn't send into it when asked (${draft.sendBlocked}): his to copy`
+        : "the card has no chat to send into"
+    );
   }
   if (!s?.send) {
     throw never(s ? `${s.label} doesn't send` : `${draft.channel} is off`);
