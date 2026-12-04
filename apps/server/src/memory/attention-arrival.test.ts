@@ -267,6 +267,50 @@ describe("runAttentionArrival", () => {
     expect((await run()).items).toBe(0);
   });
 
+  test("a rules change screens a unit again but never reads its appointments again", async () => {
+    const dir = tempDir();
+    const seenPath = join(dir, "attention-seen.json");
+    const read: number[] = [];
+    const run = () =>
+      runAttentionArrival(
+        { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
+        people,
+        {
+          appointments: (ready) => {
+            read.push(ready.length);
+            return Promise.resolve(ready.length);
+          },
+          file: join(dir, "attention-matters.jsonl"),
+          filterAsk: async () => ({ review: false }),
+          now: new Date("2026-12-02T10:20:00.000Z"),
+          online: async () => true,
+          readers: stubReaders,
+          seenPath,
+        }
+      );
+    expect((await run()).appointmentReads).toBe(1);
+    const seen = JSON.parse(readFileSync(seenPath, "utf8")) as Record<
+      string,
+      string
+    >;
+    writeFileSync(
+      seenPath,
+      JSON.stringify(
+        Object.fromEntries(
+          Object.entries(seen).map(([k, v]) => [
+            k,
+            `${v.split(" ")[0]} ffffffffffffffff`,
+          ])
+        )
+      )
+    );
+    const again = await run();
+    expect(again.items).toBe(1);
+    expect(again.appointmentReads).toBe(0);
+    expect(read).toEqual([1]);
+    expect((await run()).items).toBe(0);
+  });
+
   test("a unit longer than one tick's chunks screens only its unseen lines on the next tick", async () => {
     const dir = tempDir();
     const count = MAX_CHUNK_ITEMS * MAX_CHUNKS_PER_TICK + 1;

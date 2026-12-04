@@ -42,6 +42,7 @@ import { HANDED_KINDS } from "../host/desk-turn-reads";
 import { EVENT_CHANNELS } from "../host/event-channels";
 import { DOORS, READ_ONLY, tool, WRITES } from "../host/http/mcp-tool";
 import { shortNameOf } from "../host/move-read";
+import { startCatchUp } from "../memory/attention-catch";
 import { CardPreview } from "../memory/card-preview";
 import { CARD, DecisionRequest } from "../memory/card-request";
 import { requestDecision } from "../memory/decisions";
@@ -532,11 +533,12 @@ export function doorServer(desk: Desk, id: string) {
   );
   door(
     "record_instruction",
-    "The main session only, on his words (`said`, his own words of this ask, verbatim): how he wants Life to behave from now on. `scope`: `all`, or `person:<id>`, `project:<id>`, `matter:<id>` or `channel:<source or chat key>`; `text`: the instruction as Life holds it, one or two lines; `effect`, when code enforces it: `quiet` or `interrupt` (pushes), `batch` (held to set moments), `later` (what Later means), `drafts` or `no-drafts`, a mode, what Life may do there unasked: `handle` (the next step its powers allow; the default), `prepare` (stops at a draft or the facts he needs), `tell` (tells him what he asked, once) or `out` (nothing unasked), `intention`, `style` (how Life talks to him), `sensitive` (a subject never brought up), `budget`, `suppress` (do not create attention matters or interrupt about this topic), `catch` (always catch and surface this topic in attention matters); `until`, when it ends (ISO); `replaces`, the id of one it corrects. A `suppress` closes at once every open matter it covers. Returns the line kept and the matters it closed: tell him both; his Undo reopens a matter (never closed by this rule again) or replaces the line.",
+    "The main session only, on his words (`said`, his own words of this ask, verbatim): how he wants Life to behave from now on. `scope`: `all`, or `person:<id>`, `project:<id>`, `matter:<id>` or `channel:<source or chat key>`; `text`: the instruction as Life holds it, one or two lines; `effect`, when code enforces it: `quiet` or `interrupt` (pushes), `batch` (held to set moments), `later` (what Later means), `drafts` or `no-drafts`, a mode, what Life may do there unasked: `handle` (the next step its powers allow; the default), `prepare` (stops at a draft or the facts he needs), `tell` (tells him what he asked, once) or `out` (nothing unasked), `intention`, `style` (how Life talks to him), `sensitive` (a subject never brought up), `budget`, `suppress` (do not create attention matters or interrupt about this topic), `catch` (always catch and surface this topic in attention matters); `until`, when it ends (ISO); `replaces`, the id of one it corrects. A `suppress` closes at once every open matter it covers; a `catch` re-reads his last 14 days of chats and mail in its scope, in the background. Returns the line kept and the matters it closed: tell him both; his Undo reopens a matter (never closed by this rule again) or replaces the line.",
     InstructionRequest,
     async ({ said, ...r }, _, turn) => {
       const line = recordInstruction({ ...r, said: hisWordsOf(turn, said) });
       acted(turn, { kind: "done" });
+      startCatchUp(line);
       return { closed: await applyRuleToOpenMatters(line), line };
     }
   );
