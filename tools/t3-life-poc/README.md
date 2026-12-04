@@ -19,9 +19,10 @@ Life.app never ships it, never depends on it, and nothing in `apps/` imports it.
   the main session in one batch, once the stream has been quiet 3 minutes and never more than every 10 minutes.
 - **Ask Life** (`asks.ts`): with Life's `desk.asksAnsweredBy` set to `t3-life-poc`, his asks from the phone come here
   instead of Life's main session. Every second the watcher polls `ask.received`, picks each ask up (`answer_ask`), runs
-  it as one turn of the main thread (`t3 thread send --wait --output-schema`, his words and the talk before) and posts
-  the returned `answer` back (`answer_ask` with `text`): it shows in his Ask thread. Each ask runs on its own; a busy
-  main thread takes it as its next turn. `asks.jsonl` logs each ask's wait and time.
+  it as one turn of the main thread (`t3 thread send`, his words and the talk before) and streams the turn's reply
+  text back as it grows (`answer_ask` with `text` and `partial`, read every 300 ms from T3's store, read-only: the CLI
+  streams nothing), then whole when the turn completes: it shows in his Ask thread as T3 writes it. Each ask runs on its own; a busy
+  main thread takes it as its next turn. `asks.jsonl` logs each ask's wait, its first words' time and its whole time.
 - **Life down** (an update, a restart): the watcher sees it at its next tick, logs it and wakes no session, deadlines
   included, until Life answers again. Waits live here, not in Life, so none is lost: once Life is back each one is
   polled again past its cursor (what came meanwhile is caught up), and a wait Life now refuses wakes its session to set

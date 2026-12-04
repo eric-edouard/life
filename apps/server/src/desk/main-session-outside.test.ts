@@ -79,6 +79,57 @@ test("an ask runs no turn: Life's eyes at once, the answer picked up then given 
   expect(agentInRole(t.desk.db, "main")).toBeNull();
 });
 
+test("the answer so far streams what it adds; one that doesn't extend it starts again; the final is stored once", async () => {
+  const lines: MainSessionLine[] = [];
+  const end = askMainSession(t.desk, { words: "Plans?" }, (l) => lines.push(l));
+  await Bun.sleep(1);
+  const entry = lastEntry();
+  const soFar = (text: string) =>
+    receiveOutsideAnswer(t.desk, entry, text, true);
+  // A partial is a pick-up too.
+  expect(soFar("Let me look.")).toBeUndefined();
+  soFar("Lunch with");
+  soFar("Lunch with Test Ana");
+  // An older, shorter copy arriving late is dropped.
+  soFar("Lunch with");
+  soFar("Lunch with Test Ana at 1.");
+  expect(
+    receiveOutsideAnswer(t.desk, entry, "Lunch with Test Ana at 1. Then gym.")
+  ).toBeUndefined();
+  expect(await end).toMatchObject({
+    kind: "reply",
+    text: "Lunch with Test Ana at 1. Then gym.",
+  });
+  expect(lines.filter((l) => l.kind !== "thinking")).toEqual([
+    { kind: "reaction", with: "👀" },
+    { kind: "words", text: "Let me look." },
+    { kind: "step", verb: "Looking", what: "into it" },
+    { kind: "words", text: "Lunch with" },
+    { kind: "words", text: " Test Ana" },
+    { kind: "words", text: " at 1." },
+    { kind: "words", text: " Then gym." },
+  ]);
+  expect(entryOf(entry)?.answer).toBe("Lunch with Test Ana at 1. Then gym.");
+  expect(soFar("Lunch with Test Ana at 1. Then gym. More")).toContain(
+    "Not done"
+  );
+});
+
+test("a block split across partials is checked once it closes and drawn once", async () => {
+  const lines: MainSessionLine[] = [];
+  const end = askMainSession(t.desk, { words: "Lunch?" }, (l) => lines.push(l));
+  await Bun.sleep(1);
+  const entry = lastEntry();
+  const whole = 'Lunch at 1.\n```life:question\n{"answers":["Yes","No"]}\n```';
+  receiveOutsideAnswer(t.desk, entry, whole.slice(0, 30), true);
+  expect(lines.some((l) => l.kind === "block")).toBe(false);
+  receiveOutsideAnswer(t.desk, entry, whole);
+  expect(await end).toMatchObject({ kind: "reply", text: whole });
+  expect(lines.filter((l) => l.kind === "block")).toEqual([
+    { block: { answers: ["Yes", "No"] }, kind: "block", type: "question" },
+  ]);
+});
+
 test("two asks at once each wait on their own answer", async () => {
   const a = askMainSession(t.desk, { words: "First?" }, () => undefined);
   const b = askMainSession(t.desk, { words: "Second?" }, () => undefined);

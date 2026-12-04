@@ -615,6 +615,7 @@ async function watch() {
     dir: DIR,
     main: () => readMain()?.thread,
     poll: (cursor) => poll("ask.received", {}, cursor),
+    store: T3_STORE,
     t3: T3,
   });
   let lastMatters = 0;
