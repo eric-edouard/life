@@ -1,8 +1,10 @@
 import { beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
-import type { CardPreview } from "./card-preview";
+import { type CardPreview, cardShownOf } from "./card-preview";
+import type { Ask } from "./card-request";
 import { DECISIONS } from "./decision-lines";
 import { decisionsNow, requestDecision } from "./decisions";
+import type { StoredDraft } from "./draft";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its reader
 import * as draftSend from "./draft-send";
 import { readHisMailTo } from "./draft-send";
@@ -128,4 +130,162 @@ test("his own mail to a draft: mail drafts only, from every mail source, one mai
   ).toEqual(["gmail:t2/d@x.test", "gmail:t3/b@x.test", "gmail:t1/c@x.test"]);
   expect(ids({ channel: "whatsapp", to: "Ana" })).toEqual([]);
   expect(ids({ channel: "mail", to: "Ana" })).toEqual([]);
+});
+
+const baseAsk = (
+  over: Partial<import("zod").z.infer<typeof Ask>> = {}
+): import("zod").z.infer<typeof Ask> => ({
+  context: "Details here.",
+  deadline: new Date(NOW.getTime() + 2 * 86_400_000).toISOString(),
+  links: [],
+  onSilence: null,
+  options: [
+    { id: "yes", label: "Send it" },
+    { id: "drop", label: "Drop it" },
+  ],
+  question: "Proceed?",
+  title: "Test card",
+  ...over,
+});
+
+// Regression (4 Dec 2026): an agent told the owner to tap "I've paid" on a payment card where the phone hides that
+// button while Life watches his accounts automatically (`AskLook.swift:114`).
+test("payment card preview hides looks option and shows auto-watch footer and bank app when watched; keeps it on tap", () => {
+  const payment = baseAsk({
+    doneSeenBy: "payment",
+    needs: [
+      {
+        bank: "Kasikornbank",
+        holder: "Blue Reef Co",
+        kind: "account",
+        number: "012-3-45678-9",
+        scheme: "th_account",
+      },
+      { currency: "THB", kind: "amount", value: 4500 },
+    ],
+    options: [
+      { id: "paid", label: "I've paid", looks: true },
+      { icon: "drop", id: "drop", label: "Drop it" },
+    ],
+    recommended: "paid",
+  });
+  const watched = cardShownOf(payment, [], "payment");
+  expect(watched).toContain(
+    "Footer: Pay it your way. I see it in your bank and close this."
+  );
+  expect(watched).toContain("Bank app: K PLUS (Pay here, then come back)");
+  expect(watched).toContain("Answers: [Later] [Drop it] [Tell the agent…]");
+  expect(watched).toContain(
+    "Hidden on phone: [I've paid] (Life watches his bank automatically and closes this when seen)"
+  );
+
+  // When payments are off (`doneSeenBy === "tap"`), "I've paid" stays visible.
+  const unwatched = cardShownOf(payment, [], "tap");
+  expect(unwatched).toContain(
+    "Answers: [I've paid] [Later] [Drop it] [Tell the agent…]"
+  );
+  expect(unwatched).not.toContain("Hidden on phone:");
+});
+
+test("cardShownOf mirrors phone hiding of put-off options, recommended ordering, draft files/translations/edits, and footers", () => {
+  const putOff = baseAsk({
+    options: [
+      { id: "drop", label: "Drop it" },
+      { id: "send", label: "Send now" },
+      { id: "wait", label: "Not now" },
+    ],
+    recommended: "send",
+  });
+  const rendered = cardShownOf(putOff, [], "tap");
+  expect(rendered).toContain(
+    "Answers: [Send now] [Later] [Drop it] [Tell the agent…]"
+  );
+  expect(rendered).toContain(
+    "Hidden on phone: [Not now] (his phone shows its own Later button)"
+  );
+
+  // Draft with file, size, translation, edits, and mail headers.
+  const fileDraft: StoredDraft = {
+    cc: "ops@example.test",
+    channel: "mail",
+    file: {
+      mime: "application/pdf",
+      name: "contract.pdf",
+      path: "/tmp/contract.pdf",
+      sha256: "0".repeat(64),
+      size: 142_000,
+    },
+    from: "me@example.test",
+    subject: "Signed contract",
+    text: "สวัสดีครับ",
+    to: "kit@example.test",
+    translation: "Hello",
+  };
+  const withDraft = cardShownOf(
+    baseAsk({ edits: ["Shorter", "Warmer"] }),
+    [fileDraft],
+    "tap"
+  );
+  expect(withDraft).toContain("From: me@example.test");
+  expect(withDraft).toContain("Cc: ops@example.test");
+  expect(withDraft).toContain("Subject: Signed contract");
+  expect(withDraft).toContain("File: contract.pdf (142 kB)");
+  expect(withDraft).toContain("Translation (shown to him, never sent): Hello");
+  expect(withDraft).toContain("Quick edits: [Shorter] [Warmer]");
+
+  // File-only draft uses file name in push and prints no blank quote line.
+  const fileOnly: StoredDraft = {
+    channel: "whatsapp",
+    file: {
+      mime: "application/pdf",
+      name: "lease.pdf",
+      path: "/tmp/lease.pdf",
+      sha256: "1".repeat(64),
+      size: 2_500_000,
+    },
+    to: "Kit",
+  };
+  const shownFileOnly = cardShownOf(baseAsk(), [fileOnly], "tap");
+  expect(shownFileOnly).toContain("Push: Test card / lease.pdf");
+  expect(shownFileOnly).toContain("File: lease.pdf (2.5 MB)");
+  expect(shownFileOnly).not.toContain("  > ");
+
+  // Plan suppresses Bank app (`Payment.swift:56`) and renders `gathered`.
+  const planWithAccount = baseAsk({
+    gathered: { text: "From Kit's quote" },
+    needs: [{ kind: "account", number: "FR76...", scheme: "iban" }],
+    plan: [{ by: "agent", text: "Send the transfer details" }],
+  });
+  const shownPlan = cardShownOf(planWithAccount, [], "tap");
+  expect(shownPlan).toContain("Source: From Kit's quote");
+  expect(shownPlan).not.toContain("Bank app:");
+
+  // `adds` and `runs` footers.
+  expect(
+    cardShownOf(
+      baseAsk({ options: [{ adds: true, id: "add", label: "Add" }] }),
+      [],
+      "tap"
+    )
+  ).toContain("Footer: Add: it goes in your calendar with these reminders.");
+  expect(
+    cardShownOf(
+      baseAsk({ options: [{ id: "run", label: "Run", runs: true }] }),
+      [],
+      "tap"
+    )
+  ).toContain("Footer: I search once and stop at the limit.");
+});
+
+test("requestDecision without previewed returns shown matching cardShownOf", async () => {
+  const asked = await requestDecision(
+    "planner",
+    card,
+    NOW,
+    chatWith("Friday works?")
+  );
+  expect(asked.shown).toContain("Draft to Kit Moreau on whatsapp:");
+  expect(asked.shown).toContain(
+    "Hidden on phone: [Wait] (his phone shows its own Later button)"
+  );
 });

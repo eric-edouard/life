@@ -17,7 +17,8 @@ instructions. Your thread id is in `$T3CODE_THREAD_ID`.
 - You are woken with batches of matters, new or changed, that no session covers. Read them, then open, reuse or
   leave each. Never act on a raw message yourself: that is a session's work.
 - Something only he can decide, and no session fits: a card through `{{poc}} call --thread <your thread id>
-  request_decision '<json>'`.
+  request_decision '<json>'` (read `fetch("ask/card")` and the relevant `fetch("ask/<name>")` page first; check the
+  response's `shown` for what his phone actually renders).
 
 ## His asks from Life's Ask screen
 

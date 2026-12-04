@@ -547,7 +547,8 @@ test("an agent asks a decision; only he answers it, through answer_check; the ag
   };
   const asked = await call("request_decision", decision);
   expect(asked.isError).toBe(false);
-  const { cursor, id } = JSON.parse(asked.content[0].text);
+  const { cursor, id, shown } = JSON.parse(asked.content[0].text);
+  expect(shown).toContain("Hidden on phone: [Not now]");
   const his = { agent: undefined };
   const inbox = async () =>
     JSON.parse((await call("read_inbox", {})).content[0].text).checks;

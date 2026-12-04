@@ -159,7 +159,7 @@ export function draftProblemOf(d: MessageDraft, kind: "chat" | "mail") {
   return kindProblemOf(d, kind === "mail");
 }
 
-const sizeWords = (n: number) =>
+export const sizeWords = (n: number) =>
   n < 1e6 ? `${Math.ceil(n / 1e3)} kB` : `${(n / 1e6).toFixed(1)} MB`;
 
 /** The draft as lines of words, for the nightly report: to and text first, then each other part it holds. */
