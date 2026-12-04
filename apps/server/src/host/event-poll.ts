@@ -16,13 +16,14 @@ import {
   pollDecisions,
   pollMessagesReceived,
 } from "./events";
-import { conversationAroundOf } from "./life-thread";
+import { cardsAroundOf, conversationAroundOf } from "./life-thread";
 
 // `events/poll`'s one dispatcher (`pollEvents`), and its `ask.received` (his T3 trial, his yes of 4 Dec 2026): his asks to Life, for the one paired agent that answers them
 // (`desk.asksAnsweredBy`; `desk/main-session-outside.ts`). The event is his ask itself, so it carries his words and the
 // talk just before it (`conversationAroundOf`: his words and Life's answers, deleted ones hidden), as `ask_main_session`
-// hands them to the main session. Computed at poll from the desk's thread entries; the cursor is the last entry seen.
-// Privacy: his asks' words go only to the paired agent `desk.asksAnsweredBy` names; unset, none is polled.
+// hands them to the main session, and the cards in his thread around it (`cardsAroundOf`: what he just answered or sent,
+// drafts included, his yes of 4 Dec 2026). Computed at poll from the desk's thread entries; the cursor is the last entry seen.
+// Privacy: his asks' words, the talk and cards around them go only to the paired agent `desk.asksAnsweredBy` names; unset, none is polled.
 
 export const ASK_RECEIVED = "ask.received";
 /** How often the answerer polls: his phone waits on it. */
@@ -61,6 +62,7 @@ export function pollAsks(cursor: string | null, agent: string | undefined) {
             data: {
               around: around.filter((e) => e.id !== r.id),
               at: r.asked_at,
+              cards: cardsAroundOf(r.asked_at),
               entry: r.id,
               words: around.find((e) => e.id === r.id)?.words ?? "",
             },

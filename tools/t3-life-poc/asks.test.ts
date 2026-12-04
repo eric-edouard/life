@@ -3,7 +3,13 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { answerAsk, answerTextOf, type Run, readRun } from "./asks";
+import {
+  answerAsk,
+  answerTextOf,
+  askMessageOf,
+  type Run,
+  readRun,
+} from "./asks";
 
 // His asks relayed to the main thread: picked up before the turn, its text sent as it grows, then whole when it ends;
 // one nobody waits on, skipped; a turn with no text posts none. Made-up words.
@@ -121,4 +127,32 @@ test("a run read from T3's store: its latest reply text, and its status", () => 
   db.run("update orchestration_v2_projection_runs set status = 'completed'");
   expect(readRun(store, "r").status).toBe("completed");
   db.close();
+});
+
+// Regression (4 Dec 2026): "send it on WhatsApp too" right after a card he sent; the turn never named the card.
+test("the turn names the cards just before his ask, by time among the talk, with their drafts", () => {
+  const message = askMessageOf({
+    ...asked,
+    cards: [
+      {
+        answer: {
+          at: "2026-12-04T10:00:03.000Z",
+          note: null,
+          options: ["Send"],
+        },
+        at: "2026-12-04T09:50:00.000Z",
+        drafts: [{ channel: "line", text: "All green.", to: "Team" }],
+        ref: "dec_0000000000c1",
+        sent: true,
+        title: "Send the update in LINE",
+      },
+    ],
+    words: "Could you also send it on WhatsApp?",
+  });
+  expect(message).toContain(
+    '- 2026-12-04T10:00:03.000Z card dec_0000000000c1 "Send the update in LINE": he answered "Send", sent\n  draft to "Team" on line: "All green."'
+  );
+  expect(message.indexOf("Life answered")).toBeLessThan(
+    message.indexOf("card dec_")
+  );
 });

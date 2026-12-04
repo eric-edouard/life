@@ -2,10 +2,14 @@ import { Database } from "bun:sqlite";
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
+import { appendJsonl } from "../core/files";
 import { DESK_STORE } from "../core/paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../core/platform";
 import { setSettings } from "../core/settings";
+import { recordDelivered } from "../memory/decision-delivery";
+import { DECISIONS, DECISIONS_VERSION, Line } from "../memory/decision-lines";
+import { answerDecision } from "../memory/decisions";
 import { pollEvents } from "./event-poll";
 
 // `ask.received`: his asks still waiting, past the cursor, for the answerer alone, each with his words and the talk
@@ -15,6 +19,7 @@ const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
 let db: Database;
 beforeEach(() => {
   setSettings({ desk: { asksAnsweredBy: "t3-test", runtimes: {} } });
+  rmSync(DECISIONS, { force: true });
   rmSync(dirname(DESK_STORE), { force: true, recursive: true });
   mkdirSync(dirname(DESK_STORE), { recursive: true });
   db = new Database(DESK_STORE, { create: true, strict: true });
@@ -55,6 +60,7 @@ test("from its first poll on, each waiting ask once, with his words and the talk
           expect.objectContaining({ answer: "Hello.", words: "Hi" }),
         ],
         at: expect.any(String),
+        cards: [],
         entry: asked,
         words: "What's on today?",
       },
@@ -72,4 +78,57 @@ test("only the answerer the setting names polls his asks", async () => {
   );
   setSettings({ desk: { runtimes: {} } });
   await expect(poll(null)).rejects.toThrow("desk.asksAnsweredBy");
+});
+
+// Regression (4 Dec 2026): he answered a card, then asked "send it on WhatsApp too"; the answerer saw only the talk,
+// not the card, so it could not know what "it" was.
+test("each ask carries the cards around it: what was asked, his answer and the drafts", async () => {
+  const first = await poll(null);
+  const asked = new Date(Date.now() - 60_000);
+  const id = "dec_0000000000c1";
+  appendJsonl(DECISIONS, Line, [
+    {
+      asker: "planner",
+      at: asked.toISOString(),
+      context: "",
+      deadline: new Date(Date.now() + 86_400_000).toISOString(),
+      draft: {
+        channel: "line",
+        chat: "c1",
+        text: "Quick update: all green.",
+        to: "Team",
+      },
+      id,
+      kind: "asked",
+      links: [],
+      onSilence: null,
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { id: "skip", label: "Skip" },
+      ],
+      question: "Send this update?",
+      schemaVersion: DECISIONS_VERSION,
+      title: "Send the status update in LINE",
+    },
+  ]);
+  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, asked);
+  await answerDecision(id, ["skip"], undefined, { via: "connector" });
+  db.run("insert into thread_entry (asked_at, words) values (?, ?)", [
+    new Date().toISOString(),
+    "Could you also send it on WhatsApp?",
+  ]);
+  const [e] = (await poll(first.cursor)).events;
+  expect(e?.data).toHaveProperty("cards", [
+    {
+      answer: { at: expect.any(String), note: null, options: ["Skip"] },
+      ask: "Send this update?",
+      at: asked.toISOString(),
+      drafts: [
+        { channel: "line", text: "Quick update: all green.", to: "Team" },
+      ],
+      ref: id,
+      sent: false,
+      title: "Send the status update in LINE",
+    },
+  ]);
 });
