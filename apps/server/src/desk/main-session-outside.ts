@@ -1,0 +1,139 @@
+import { MIN } from "../core/clock";
+import { lifeRefsOf } from "../memory/refs";
+import type {
+  MainSessionAnswer,
+  MainSessionLine,
+} from "../records/main-session-wire";
+import type { Desk } from "./desk-store";
+import { hearAnswer } from "./main-session-lines";
+import type { Ask } from "./main-session-prompt";
+import { blankDeletedThreadEntries } from "./thread-deletions";
+import { answerEntry, endEntryWith } from "./thread-entries";
+
+// Ask Life answered from outside (his T3 trial, his yes of 4 Dec 2026): while `desk.asksAnsweredBy` names a paired
+// agent, his ask runs no turn of the main session. Life's eyes go on his words at once; the agent finds the ask by
+// polling `ask.received` (`host/event-poll.ts`), says it picked it up, then answers it, both through the connector's
+// `answer_ask` (`receiveOutsideAnswer`), once per ask. Its answer is heard like a native one (`hearAnswer`: blocks
+// checked, a reaction read) and stored the same way. Nothing picks it up within 20 s, or no answer within 5
+// minutes of the pick-up (`LIMITS`): the ask ends with `NO_ANSWER`, so his phone never hangs. What waits lives in this process
+// only: after a restart the entry reads as unanswered, like a turn a restart cut.
+// Privacy: his words of each ask and the talk just before go to the paired agent the setting names (his T3 on this
+// Mac, and from it to the model provider his T3 runs on); unset `desk.asksAnsweredBy` to turn it off.
+
+/**
+ * `pickUpMs`: how long the answerer has to pick an ask up (past it, it is taken as not running); `answerMs`: to answer
+ * once it did; `heartbeatMs`: how often his phone hears Life still thinking meanwhile (the connector's stream closes
+ * when idle 255 s).
+ */
+const LIMITS = { answerMs: 5 * MIN, heartbeatMs: MIN, pickUpMs: 20_000 };
+export const NO_ANSWER = "T3 didn't answer: say it again.";
+
+interface Waiting {
+  answer: (text: string) => void;
+  isPickedUp: boolean;
+  pickUp: () => void;
+}
+const waitingOf = new WeakMap<Desk["db"], Map<number, Waiting>>();
+const waitingIn = (db: Desk["db"]) => {
+  const byEntry = waitingOf.get(db) ?? new Map<number, Waiting>();
+  waitingOf.set(db, byEntry);
+  return byEntry;
+};
+
+/**
+ * His ask on entry `entry` (Life's eyes already on it), answered from outside: its lines `say`d as they come
+ * (`thinking` on the pick-up, then the answer's words and checked blocks; a leading reaction through `react`); its
+ * answer, or why not.
+ */
+export async function answerOutside(
+  desk: Desk,
+  ask: Ask,
+  entry: number,
+  say: (l: MainSessionLine) => void,
+  signal: AbortSignal,
+  react: (emoji: string) => void,
+  limits = LIMITS
+): Promise<MainSessionAnswer> {
+  const { db } = desk;
+  const heard = hearAnswer(desk, entry, ask.catalog, say, react);
+  const waiting = waitingIn(db);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  const ended = await new Promise<string | { text: string }>((resolve) => {
+    // Settled once, synchronously: a second word on this entry finds nothing waiting.
+    const finish = (result: string | { text: string }) => {
+      clearTimeout(timer);
+      clearInterval(heartbeat);
+      waiting.delete(entry);
+      signal.removeEventListener("abort", onAbort);
+      resolve(result);
+    };
+    const onAbort = () => finish("cancelled");
+    timer = setTimeout(() => finish(NO_ANSWER), limits.pickUpMs);
+    signal.addEventListener("abort", onAbort, { once: true });
+    const w: Waiting = {
+      answer: (answer) => finish({ text: answer }),
+      isPickedUp: false,
+      pickUp: () => {
+        w.isPickedUp = true;
+        clearTimeout(timer);
+        timer = setTimeout(() => finish(NO_ANSWER), limits.answerMs);
+        say({ kind: "thinking" });
+        heartbeat = setInterval(
+          () => say({ kind: "thinking" }),
+          limits.heartbeatMs
+        );
+      },
+    };
+    waiting.set(entry, w);
+    if (signal.aborted) {
+      onAbort();
+    }
+  });
+  if (typeof ended === "string") {
+    endEntryWith(db, entry, ended, true);
+    return { entry, kind: "error", what: ended };
+  }
+  heard.hear({ kind: "words", text: ended.text });
+  const text = await heard.text();
+  if (!(text || heard.reaction)) {
+    endEntryWith(db, entry, NO_ANSWER, true);
+    return { entry, kind: "error", what: NO_ANSWER };
+  }
+  const refs = [...new Set([...lifeRefsOf(text), ...heard.refs])];
+  db.transaction(() => {
+    // An entry his deletion named while it waited is blanked first, and takes no answer.
+    blankDeletedThreadEntries(db);
+    answerEntry(db, entry, { refs, text });
+  })();
+  return {
+    acts: [],
+    entry,
+    kind: "reply",
+    ...(heard.reaction ? { reaction: heard.reaction } : {}),
+    refs,
+    text,
+  };
+}
+
+/**
+ * The answerer's word on entry `entry` (`answer_ask`): with no `text`, it picked the ask up; with `text`, its answer,
+ * taken once. Why not, when no ask waits on that entry (unknown, answered, ended or Life restarted).
+ */
+export function receiveOutsideAnswer(
+  desk: Desk,
+  entry: number,
+  text: string | undefined
+) {
+  const w = waitingIn(desk.db).get(entry);
+  if (!w) {
+    return `Not done: no ask waits on entry ${entry} (answered, ended, or Life restarted).`;
+  }
+  if (text === undefined) {
+    if (!w.isPickedUp) {
+      w.pickUp();
+    }
+    return;
+  }
+  w.answer(text);
+}

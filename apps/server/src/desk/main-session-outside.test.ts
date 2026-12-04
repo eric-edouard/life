@@ -1,0 +1,186 @@
+import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as platform from "../core/platform";
+import { setSettings } from "../core/settings";
+import { agentInRole } from "../host/desk-read";
+import { MAIN_SESSION_PATH } from "../host/http/http";
+import { localKey } from "../host/http/local-key";
+import type { MainSessionLine } from "../records/main-session-wire";
+import { register } from "./agent-actions";
+import { doorFetch } from "./desk-door";
+import { askMainSession, stopMainSession } from "./main-session";
+import {
+  answerOutside,
+  NO_ANSWER,
+  receiveOutsideAnswer,
+} from "./main-session-outside";
+import { setup } from "./test-desk";
+
+// Ask Life answered from outside (his T3 trial): no turn of the main session, Life's eyes at once, the answer once,
+// heard and stored like a native one; nothing picked up or answered in time ends with a plain line. Made-up words.
+
+let t = setup();
+const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+beforeEach(() => {
+  t = setup();
+  t.desk.runtimes = { pi: t.fake.runtime };
+  setSettings({ desk: { asksAnsweredBy: "t3-test", runtimes: {} } });
+});
+afterAll(() => {
+  own.mockRestore();
+  setSettings({ desk: null });
+});
+
+const entryOf = (id: number) =>
+  t.desk.db
+    .query<
+      {
+        answer: string | null;
+        answered_at: string | null;
+        error: string | null;
+        reactions: string;
+      },
+      [number]
+    >(
+      "select answer, error, answered_at, reactions from thread_entry where id = ?"
+    )
+    .get(id);
+const lastEntry = () =>
+  t.desk.db
+    .query<{ id: number }, []>("select max(id) as id from thread_entry")
+    .get()?.id ?? 0;
+
+test("an ask runs no turn: Life's eyes at once, the answer picked up then given once, checked and stored", async () => {
+  const lines: MainSessionLine[] = [];
+  const end = askMainSession(
+    t.desk,
+    { key: "k1", words: "What's on today?" },
+    (l) => lines.push(l)
+  );
+  await Bun.sleep(1);
+  const entry = lastEntry();
+  expect(lines).toEqual([{ kind: "reaction", with: "👀" }]);
+  expect(receiveOutsideAnswer(t.desk, entry, undefined)).toBeUndefined();
+  expect(lines.at(-1)).toEqual({ kind: "thinking" });
+  expect(
+    receiveOutsideAnswer(t.desk, entry, "Lunch with Test Ana at 1.")
+  ).toBeUndefined();
+  expect(await end).toEqual({
+    acts: [],
+    entry,
+    kind: "reply",
+    refs: [],
+    text: "Lunch with Test Ana at 1.",
+  });
+  expect(entryOf(entry)?.answer).toBe("Lunch with Test Ana at 1.");
+  // Once per ask: a second answer finds nothing waiting.
+  expect(receiveOutsideAnswer(t.desk, entry, "Again.")).toContain("Not done");
+  // No native session was made or run.
+  expect(agentInRole(t.desk.db, "main")).toBeNull();
+});
+
+test("two asks at once each wait on their own answer", async () => {
+  const a = askMainSession(t.desk, { words: "First?" }, () => undefined);
+  const b = askMainSession(t.desk, { words: "Second?" }, () => undefined);
+  await Bun.sleep(1);
+  const second = lastEntry();
+  receiveOutsideAnswer(t.desk, second - 1, undefined);
+  receiveOutsideAnswer(t.desk, second, "Two.");
+  receiveOutsideAnswer(t.desk, second - 1, "One.");
+  expect(await b).toMatchObject({ kind: "reply", text: "Two." });
+  expect(await a).toMatchObject({ kind: "reply", text: "One." });
+});
+
+test("nothing picks it up, or no answer after the pick-up: the plain line, the entry ended", async () => {
+  const fast = { answerMs: 20, heartbeatMs: 5, pickUpMs: 10 };
+  const ask = { words: "Hello?" };
+  const run = (pick: boolean) => {
+    const entry = Number(
+      t.desk.db.run(
+        "insert into thread_entry (asked_at, words) values (?, ?)",
+        [new Date().toISOString(), "Hello?"]
+      ).lastInsertRowid
+    );
+    const lines: MainSessionLine[] = [];
+    const end = answerOutside(
+      t.desk,
+      ask,
+      entry,
+      (l) => lines.push(l),
+      new AbortController().signal,
+      () => undefined,
+      fast
+    );
+    if (pick) {
+      receiveOutsideAnswer(t.desk, entry, undefined);
+    }
+    return { end, entry, lines };
+  };
+  const unpicked = run(false);
+  expect(await unpicked.end).toEqual({
+    entry: unpicked.entry,
+    kind: "error",
+    what: NO_ANSWER,
+  });
+  expect(entryOf(unpicked.entry)).toMatchObject({ error: NO_ANSWER });
+  expect(entryOf(unpicked.entry)?.answered_at).not.toBeNull();
+  const picked = run(true);
+  expect(await picked.end).toMatchObject({ kind: "error", what: NO_ANSWER });
+  // His phone kept hearing Life think while it waited.
+  expect(
+    picked.lines.filter((l) => l.kind === "thinking").length
+  ).toBeGreaterThan(1);
+});
+
+test("his Stop, keyed or not, ends the ask; a late answer is refused", async () => {
+  for (const key of [undefined, "k-stop"]) {
+    const end = askMainSession(
+      t.desk,
+      { key, words: "Never mind?" },
+      () => undefined
+    );
+    // biome-ignore lint/performance/noAwaitInLoops: one ask, then the next
+    await Bun.sleep(1);
+    const entry = lastEntry();
+    expect(await stopMainSession(t.desk, key)).toBeUndefined();
+    expect(await end).toMatchObject({ kind: "error", what: "cancelled" });
+    expect(receiveOutsideAnswer(t.desk, entry, "Late.")).toContain("Not done");
+  }
+});
+
+test("the door: the answerer's pick-up and answer by the local key, once; never beside his words", async () => {
+  const post = (body: unknown) =>
+    doorFetch(t.desk)(
+      new Request(`http://127.0.0.1${MAIN_SESSION_PATH}`, {
+        body: JSON.stringify(body),
+        headers: { authorization: `Bearer ${localKey()}` },
+        method: "POST",
+      })
+    );
+  const end = askMainSession(t.desk, { words: "Where?" }, () => undefined);
+  await Bun.sleep(1);
+  const entry = lastEntry();
+  expect((await post({ answer: { entry }, words: "Hi" })).status).toBe(400);
+  expect(await (await post({ answer: { entry } })).json()).toEqual({
+    done: true,
+  });
+  expect(
+    await (await post({ answer: { entry, text: "Home." } })).json()
+  ).toEqual({ done: true });
+  expect(await end).toMatchObject({ kind: "reply", text: "Home." });
+  expect(
+    await (await post({ answer: { entry, text: "Again." } })).json()
+  ).toMatchObject({ done: false, why: expect.stringContaining("Not done") });
+});
+
+test("unset, a stopped main session says so plainly", async () => {
+  setSettings({ desk: { runtimes: {} } });
+  const id = register(t.desk, { brief: "main", role: "main", runtime: "pi" });
+  t.desk.db.run("update agent set status = 'stopped' where id = ?", [id]);
+  expect(
+    await askMainSession(t.desk, { words: "Hi again" }, () => undefined)
+  ).toMatchObject({
+    kind: "error",
+    what: "Life's main session is stopped.",
+  });
+});

@@ -10,7 +10,7 @@ import {
   WebSearchProviderName,
 } from "./names";
 import { LIFE_STATE_DIR } from "./paths";
-import { HOME } from "./platform";
+import { HOME, isOwnLife } from "./platform";
 
 // What makes one install differ from another, in one file: who it serves, where its parts are, what is turned on.
 // Secrets are not here: they stay in the environment (`.env` for a checkout, the app passes them to the helper). A
@@ -191,6 +191,9 @@ export const Settings = z
      * `t3Seat`: his own T3 Code install as the seat of a matter's coding step (plan step 7, #2040; `desk/t3-thread.ts`):
      * the T3 provider instance, model and model options its threads run on. Left out, no T3 code runs: pi codes in
      * its own worktree (`desk/coding-worktree.ts`).
+     * `asksAnsweredBy`: the paired agent (`bun life pair <name>`) that answers Ask Life instead of the main session
+     * (`desk/main-session-outside.ts`; his T3 trial, his yes of 4 Dec 2026): his asks reach it as `ask.received`, its
+     * answer comes back by `answer_ask`. Left out, the main session answers.
      */
     desk: z
       .object({
@@ -201,6 +204,7 @@ export const Settings = z
           .string()
           .refine(isAbsolute, "an absolute path")
           .optional(),
+        asksAnsweredBy: z.string().min(1).optional(),
         claudeApp: z.string().refine(isAbsolute, "an absolute path").optional(),
         defaultRuntime: RuntimeName.optional(),
         roleRuntimes: z.partialRecord(AgentRole, RuntimeName).optional(),
@@ -355,6 +359,10 @@ export function readSettings(path = SETTINGS): Settings {
   const raw = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
   return Settings.parse(withoutRetiredOf(raw));
 }
+
+/** The paired agent answering Ask Life (`desk.asksAnsweredBy`, his T3 trial), read afresh; never on a second Life's. */
+export const asksAnswererOf = (isOwn = isOwnLife()) =>
+  isOwn ? readSettings().desk?.asksAnsweredBy : undefined;
 
 /** Whole or not at all: a reader never parses half a file (a bad one stops the watcher and the nightly). */
 export function writeSettings(path: string, value: unknown) {

@@ -1,8 +1,9 @@
 import { afterAll, expect, test } from "bun:test";
-import { setSettings } from "../../core/settings";
+import { setSettings, settings } from "../../core/settings";
 import type { MainSessionLine } from "../../records/main-session-wire";
 import { localKey } from "./local-key";
 import { askDesk } from "./mcp-main-session";
+import { rpc, token } from "./mcp-test-harness";
 
 // `ask_main_session`'s relay against a made-up desk on a port of its own (never the live door): the key it shows, each
 // streamed line reported, the answer returned, presence (or Stop, or a reaction) as JSON, a desk gone or silent answering an error.
@@ -102,4 +103,26 @@ test("no words is his presence; a desk that is off, ends with no answer, or is g
     what: "Desk is off (settings: desk)",
   });
   setSettings({ desk: { runtimes: {} } });
+});
+
+test("answer_ask and ask.received refuse his token and any agent but the one `desk.asksAnsweredBy` names", async () => {
+  const was = settings();
+  setSettings({ ...was, desk: { asksAnsweredBy: "t3-test", runtimes: {} } });
+  const bearers = await Promise.all([token({ agent: undefined }), token()]);
+  for (const bearer of bearers) {
+    // biome-ignore lint/performance/noAwaitInLoops: two tokens, in turn
+    const { json } = await rpc(bearer, "tools/call", {
+      arguments: { entry: 1, text: "Hi." },
+      name: "answer_ask",
+    });
+    expect(json.result).toMatchObject({ isError: true });
+    expect(JSON.stringify(json.result)).toContain("desk.asksAnsweredBy");
+    const polled = await rpc(bearer, "events/poll", {
+      arguments: {},
+      cursor: null,
+      name: "ask.received",
+    });
+    expect(JSON.stringify(polled.json.error)).toContain("desk.asksAnsweredBy");
+  }
+  setSettings(was);
 });

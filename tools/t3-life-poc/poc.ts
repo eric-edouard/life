@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { watchAsks } from "./asks";
 import {
   holdChangesOf,
   logStepIns,
@@ -578,6 +579,13 @@ async function tick(state: State, readMatters: boolean) {
 }
 
 async function watch() {
+  watchAsks({
+    call: tool,
+    dir: DIR,
+    main: () => readMain()?.thread,
+    poll: (cursor) => poll("ask.received", {}, cursor),
+    t3: T3,
+  });
   let lastMatters = 0;
   for (;;) {
     const state = readState();

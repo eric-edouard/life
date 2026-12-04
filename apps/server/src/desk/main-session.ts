@@ -2,6 +2,7 @@ import { clock, MIN } from "../core/clock";
 import { digest } from "../core/hash";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
+import { asksAnswererOf } from "../core/settings";
 import { agentOf, assignmentOf, MAIN_ASK, openTurn } from "../host/desk-read";
 import { MOVE_REASONS } from "../host/move-read";
 import { type CHANGES, isRedraftOf } from "../memory/card-request";
@@ -17,6 +18,7 @@ import { sessionAgentOf } from "./agent-turns/settle-agent-turn";
 import type { Desk } from "./desk-store";
 import { carriedOf, freshenSession, isOutgrown } from "./main-session-fresh";
 import { hearAnswer } from "./main-session-lines";
+import { answerOutside } from "./main-session-outside";
 import {
   type Ask,
   MAIN_BRIEF,
@@ -70,6 +72,8 @@ const ASKS_KEPT = 20;
 
 /** The reactions Life puts on his words: the eyes when his ask waits or work is handed on, the thumb when an act is done. */
 const EYES = "👀";
+/** What his phone says while the main session is stopped (his T3 trial stopped it, 4 Dec 2026). */
+const MAIN_STOPPED = "Life's main session is stopped.";
 
 type AskPhase = "queued" | "opening" | "running" | "settled";
 
@@ -173,6 +177,9 @@ function lifeReacts(
 /** The main session's agent and its own assignment: registered when none stands, else why there is none. */
 async function mainOf(desk: Desk) {
   const { db } = desk;
+  if (standingAgentOf(db, "main")?.status === "stopped") {
+    return { why: MAIN_STOPPED };
+  }
   const blocked = await roleStartBlockOf(desk, "main", () =>
     clock().toISOString()
   );
@@ -192,11 +199,15 @@ async function mainOf(desk: Desk) {
  * first words make it; presence makes nothing). Why not, when it can't.
  */
 export async function keepMainSession(desk: Desk) {
+  // Asks answered from outside: no session of Life's to keep.
+  if (asksAnswererOf()) {
+    return;
+  }
   const a = standingAgentOf(desk.db, "main");
   const runtime = a && desk.runtimes[a.runtime];
   if (!(a?.status === "active" && a.session && runtime)) {
     if (a?.status === "stopped") {
-      return "Life's main session is stopped.";
+      return MAIN_STOPPED;
     }
     return a?.session && !runtime
       ? MOVE_REASONS.blocked(a.runtime)
@@ -263,6 +274,28 @@ async function answer(
   asked: () => void
 ): Promise<MainSessionAnswer> {
   const { db } = desk;
+  // Answered from outside (`main-session-outside.ts`): no turn and no queue, each ask waits on its own answer.
+  if (asksAnswererOf()) {
+    asked();
+    handle.phase = "running";
+    // A keyless Stop stops the latest ask.
+    currentAskOf.set(db, handle);
+    lifeReacts(desk, entry, EYES, say);
+    try {
+      return await answerOutside(
+        desk,
+        ask,
+        entry,
+        say,
+        handle.abort.signal,
+        (e) => lifeReacts(desk, entry, e, say)
+      );
+    } finally {
+      if (currentAskOf.get(db) === handle) {
+        currentAskOf.delete(db);
+      }
+    }
+  }
   const q = queueOf.get(db) ?? { last: Promise.resolve(), waiting: 0 };
   queueOf.set(db, q);
   // A second ask while one runs: Life's eyes on his words at once. Written words go into the running turn when its

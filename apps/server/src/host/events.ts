@@ -566,15 +566,6 @@ export async function readMessageEvents<T>(
   };
 }
 
-/** `events/poll`: the caller's decisions settled since `cursor` (`pollDecisions`), else its messages (`pollMessagesReceived`). */
-export const pollEvents = async (
-  p: z.infer<typeof PollParams>,
-  agent: string | undefined
-) =>
-  DECISION_EVENTS.includes(p.name)
-    ? pollDecisions(p.name, p.cursor, agent)
-    : pollMessagesReceived(p);
-
 /** The messages matching `arguments` past `cursor`. */
 export async function pollMessagesReceived(
   p: z.infer<typeof PollParams>,

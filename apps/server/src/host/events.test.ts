@@ -17,6 +17,7 @@ import { readEndedLineCalls } from "../sources/line-calls";
 import { NETWORKS } from "../sources/networks";
 import { proto, whatsappFixture } from "../sources/store-fixtures";
 import { copyWhatsapp, readEndedWhatsappCalls } from "../sources/whatsapp";
+import { pollEvents } from "./event-poll";
 import {
   callMatchableOf,
   DECISION_ANSWERED,
@@ -25,7 +26,6 @@ import {
   MESSAGE_RECEIVED,
   type Messaging,
   matcherOf,
-  pollEvents,
   pollMessagesReceived,
   readEndedCalls,
 } from "./events";
@@ -190,7 +190,7 @@ test("an app not on, an unknown person or an unknown event is refused", async ()
   );
   await expect(
     pollMessagesReceived(
-      { arguments: {}, cursor, name: "ask.received" },
+      { arguments: {}, cursor, name: "no.such.event" },
       sources
     )
   ).rejects.toMatchObject({ code: -32_023 });

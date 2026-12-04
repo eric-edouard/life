@@ -111,6 +111,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_check` and `cha
     name: string;
   }[] = json.result.tools;
   expect(tools.map((t) => t.name).sort()).toEqual([
+    "answer_ask",
     "answer_check",
     "ask_main_session",
     "change_appointment",
@@ -159,6 +160,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_check` and `cha
       )
       .sort()
   ).toEqual([
+    "answer_ask(entry,text)",
     "answer_check(edit,name,note,options,person,rate,ref,undo,value)",
     "ask_main_session(catalog,matter,phoneChanges,react,screen,stop,tap,words,wroteAt)",
     "change_appointment(action,appointment)",
@@ -262,7 +264,7 @@ test("Events: `events/poll` and `read_new_events` are one poll; an unknown event
     events: [],
   });
   const unknown = await rpc(bearer, "tools/call", {
-    arguments: { event: "ask.received" },
+    arguments: { event: "no.such.event" },
     name: "read_new_events",
   });
   expect(unknown.json.result).toMatchObject({ isError: true });

@@ -148,6 +148,12 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   CLI to his T3 server on this Mac, and from there, with the repo, to the provider his T3 runs that thread on. Life
   reads T3's store read-only for one fact: whether a message of the thread is his own typing. A T3 thread is outside
   Life's send guard: it is his own T3 session, under his T3's own permissions. Off: unset `desk.t3Seat`.
+- With `desk.asksAnsweredBy` set (his T3 trial, his yes of 4 Dec 2026; `desk/main-session-outside.ts`,
+  `host/event-poll.ts`): his Ask Life words, spoken or typed, and the talk just before them (his words and Life's
+  answers, deleted ones hidden), to the one paired agent the setting names, through its `ask.received` poll; here his
+  T3 main session on this Mac, and from it to the provider his T3 runs on. That agent alone may post the answer
+  (`answer_ask`, once per ask), shown to him as Life's, its blocks checked first; it sends nothing to anyone. Life's
+  main session then runs no turn. Off: unset `desk.asksAnsweredBy`.
 - In development only, the matters replay's outside agents (`scripts/replay-outside.ts`: Hermes Agent and Rakazo) on a
   replayed copy of his Life on this Mac: what they read through the copy's connector reaches OpenRouter
   (`openrouter.ai`) only on Life's pi route (`piRouteOf`: its model and hosts, `zdr`, no fallback), set on every request
