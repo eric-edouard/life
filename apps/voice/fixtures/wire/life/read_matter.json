@@ -453,6 +453,82 @@
       "contactsCard": null,
       "pushId": "a23260946067d0fe",
       "urgency": "blocks"
+    },
+    {
+      "about": [],
+      "asker": "life",
+      "at": "2026-10-13T09:00:00.000Z",
+      "clips": [],
+      "context": "A later step seems to show it done.\n\n> Called them.\n\n*an earlier message*",
+      "deadline": null,
+      "draft": null,
+      "goal": null,
+      "group": "ending",
+      "kind": "ending",
+      "likelyPeople": [],
+      "links": [],
+      "notSent": null,
+      "onMatters": [
+        {
+          "id": "matter_aaaaaaaaaaaa",
+          "important": true,
+          "name": "Mend Gran's watch"
+        }
+      ],
+      "onSilence": null,
+      "options": [
+        {
+          "icon": "done",
+          "id": "outdated",
+          "label": "Yes, done",
+          "takes": null
+        },
+        {
+          "icon": "later",
+          "id": "false",
+          "label": "Not yet",
+          "takes": null
+        }
+      ],
+      "preTicked": "outdated",
+      "question": "Is this done?",
+      "ref": "matter_aaaaaaaaaaaa",
+      "ridesOn": {
+        "matterIds": ["matter_aaaaaaaaaaaa"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "said": {
+        "at": null,
+        "by": null,
+        "channel": null,
+        "text": "The shop has fixed the strap",
+        "to": null
+      },
+      "since": {
+        "at": null,
+        "by": null,
+        "channel": null,
+        "text": "Called them.",
+        "to": null
+      },
+      "subject": null,
+      "title": "Close what is done",
+      "lifeLinks": [],
+      "matter": {
+        "id": "matter_aaaaaaaaaaaa",
+        "important": true,
+        "name": "Mend Gran's watch"
+      },
+      "misread": {
+        "cause": "b23e9f6aeed09f6b"
+      },
+      "confirm": [],
+      "networkIdentity": null,
+      "contactsCard": null,
+      "pushId": "e52ca6decc8abd30",
+      "urgency": "improves"
     }
   ]
 }
