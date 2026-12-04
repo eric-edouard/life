@@ -73,3 +73,22 @@ test("a turn that already set its wait takes no steer: the event stays for its n
   expect(fake.steered).toHaveLength(0);
   expect(eventRow(id, "whatsapp:m1")?.handed).toBe(0);
 });
+
+// steer-taken-as-turn-acts (#2167): a steer the runtime took while its turn set its wait is that turn's, consumed by
+// its end, never handed again by the next wake.
+test("steer-taken-as-turn-acts: a steer taken as its turn sets its wait is consumed by that turn's end", async () => {
+  const { desk, end, eventRow, fake, id, queue } = await running();
+  fake.duringSteer = async () => {
+    fake.duringSteer = undefined;
+    await setWait(desk, on(desk, id), {
+      events: [ANA],
+      reason: "Ana's reply",
+      until: ahead(60_000 * 60),
+    });
+  };
+  queue(id, "whatsapp:m1");
+  await steerRunningTurns(desk);
+  expect(fake.steered).toHaveLength(1);
+  await end(id);
+  expect(eventRow(id, "whatsapp:m1")?.consumed_at).not.toBeNull();
+});

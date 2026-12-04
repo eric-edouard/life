@@ -2,14 +2,31 @@
 // read by code for a move's delta (`moveDeltaOf`, `desk/agent-moves.ts`; after Cindy's delta handoff): what the session was told, what
 // its model said and each tool it called, with when. No model reads or summarizes them here.
 
-/** One exchange of a session: `told` (a message it was sent), `said` (its model's words), `did` (a tool call: its name and arguments, with the `files` it changed and the `command` it ran, when it did). */
+/**
+ * One exchange of a session: `told` (a message it was sent), `said` (its model's words), `did` (a tool call: its name
+ * and arguments, with the `files` it changed and the `command` it ran, when it did; a command's `outcome` from its
+ * result, `exit N`, `failed` or `ok`, and the test paths its failing output names, `failing`).
+ */
 export interface Exchange {
   at: string;
   command?: string;
+  failing?: string[];
   files?: string[];
   kind: "did" | "said" | "told";
+  outcome?: string;
   text: string;
 }
+
+/** A tool call's result as a runtime wrote it, read only for its command's outcome (`withOutcomes`). */
+interface ToolResult {
+  id: string;
+  isError?: boolean;
+  kind: "result";
+  text: string;
+}
+
+/** A parsed line: an exchange (a `did` keeping its call's `id` until its result is matched) or a tool result. */
+type Parsed = (Exchange & { id?: string }) | ToolResult;
 
 /** An exchange's text past this is cut: one long paste or file write never fills the delta. */
 const EXCHANGE_MAX = 600;
@@ -28,9 +45,21 @@ const parsed = (line: string): Record<string, unknown> | undefined => {
 const argsOf = (args: unknown) =>
   typeof args === "string" ? args : JSON.stringify(args ?? {});
 
-/** A tool that changes files, and one that runs a command, by its name: the same rule for every runtime's tools. */
-const CHANGES_FILES = /edit|write|patch/i;
-const RUNS_COMMAND = /bash|shell|exec/i;
+/** Each runtime's own tools that change files or run a command (Claude's, Codex's, pi's); any other tool is neither. */
+const TOOL_KINDS: Record<string, "changes_files" | "runs_command"> = {
+  apply_patch: "changes_files",
+  Bash: "runs_command",
+  bash: "runs_command",
+  Edit: "changes_files",
+  edit: "changes_files",
+  exec_command: "runs_command",
+  local_shell_call: "runs_command",
+  MultiEdit: "changes_files",
+  NotebookEdit: "changes_files",
+  shell: "runs_command",
+  Write: "changes_files",
+  write: "changes_files",
+};
 /** The files Codex's `apply_patch` text names. */
 const PATCH_FILE = /^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm;
 
@@ -42,17 +71,18 @@ function changesOf(
   const a = (typeof args === "object" && args) || {};
   const at = (k: string) => (a as Record<string, unknown>)[k];
   const patch = typeof args === "string" ? args : at("input");
-  const files = CHANGES_FILES.test(name)
-    ? [
-        ...["file_path", "path", "notebook_path"].map(at),
-        ...(typeof patch === "string"
-          ? [...patch.matchAll(PATCH_FILE)].map((m) => m[1])
-          : []),
-      ].filter((f): f is string => typeof f === "string" && f.length > 0)
-    : [];
-  const run = RUNS_COMMAND.test(name)
-    ? (at("command") ?? at("cmd"))
-    : undefined;
+  const kind = Object.hasOwn(TOOL_KINDS, name) ? TOOL_KINDS[name] : undefined;
+  const files =
+    kind === "changes_files"
+      ? [
+          ...["file_path", "path", "notebook_path"].map(at),
+          ...(typeof patch === "string"
+            ? [...patch.matchAll(PATCH_FILE)].map((m) => m[1])
+            : []),
+        ].filter((f): f is string => typeof f === "string" && f.length > 0)
+      : [];
+  const run =
+    kind === "runs_command" ? (at("command") ?? at("cmd")) : undefined;
   const command = Array.isArray(run) ? run.join(" ") : run;
   return {
     ...(files.length ? { files } : {}),
@@ -62,18 +92,97 @@ function changesOf(
   };
 }
 
-/** A tool call's exchange: its name and arguments as text, with what it changed and ran (`changesOf`); `args` as the runtime wrote them (an object, or JSON or a patch's text). */
+/** A tool call's exchange: its name and arguments as text, with what it changed and ran (`changesOf`) and its call `id`; `args` as the runtime wrote them (an object, or JSON or a patch's text). */
 const didOf = (
   at: unknown,
   name: string | undefined,
-  args: unknown
-): Exchange[] => {
+  args: unknown,
+  id: unknown
+): Parsed[] => {
   const parsedArgs = typeof args === "string" ? (parsed(args) ?? args) : args;
   return one(at, "did", `${name} ${argsOf(args)}`).map((e) => ({
     ...e,
     ...changesOf(name ?? "", parsedArgs),
+    ...(typeof id === "string" ? { id } : {}),
   }));
 };
+
+/** A tool result's content as text: a string, text blocks joined, anything else as JSON. */
+function resultTextOf(content: unknown) {
+  if (typeof content === "string") {
+    return content;
+  }
+  return Array.isArray(content) &&
+    content.every((c) => typeof c?.text === "string")
+    ? content.map((c) => c.text).join("\n")
+    : JSON.stringify(content ?? "");
+}
+
+/** A tool result of call `id` (`isError`: the runtime's error flag, when it writes one). */
+const resultOf = (
+  id: unknown,
+  content: unknown,
+  isError?: boolean
+): Parsed[] =>
+  typeof id === "string"
+    ? [
+        {
+          id,
+          kind: "result",
+          text: resultTextOf(content),
+          ...(isError === undefined ? {} : { isError }),
+        },
+      ]
+    : [];
+
+/** A command's exit status as each runtime writes it: Claude's `Exit code N`, Codex's `Process exited with code N` (or its old shell's JSON `exit_code`), pi's `Command exited with code N`. */
+const EXIT =
+  /^(?:Exit code|Process exited with code|Command exited with code) (-?\d+)\b|"exit_code"\s*:\s*(-?\d+)/m;
+/** A failing test's path in a runner's output: a `FAIL <path>` line, or a test file's path (Cindy's `extractFailedPathHints`). */
+const FAILING = /\bFAIL\s+([^\s"']+)|([^\s"']+\.(?:test|spec)\.\w+)/;
+const FAILING_MAX = 3;
+
+/** What a command's result says of it: `ok` on the runtime's clean flag, else `exit N` from its status line, else `failed` on its error flag; when it failed, the first test paths its output names. */
+function outcomeOf(r: ToolResult): Pick<Exchange, "failing" | "outcome"> {
+  // A runtime's clean flag is its word: its output, whatever it prints, is never read for a failure.
+  if (r.isError === false) {
+    return { outcome: "ok" };
+  }
+  const exit = r.text.match(EXIT);
+  const code = exit?.[1] ?? exit?.[2];
+  const outcome =
+    code === undefined ? r.isError === true && "failed" : `exit ${code}`;
+  if (!outcome) {
+    return {};
+  }
+  const failing =
+    outcome === "ok" || outcome === "exit 0"
+      ? []
+      : [
+          ...new Set(
+            r.text.split("\n").flatMap((l) => {
+              const m = l.match(FAILING);
+              return m ? [m[1] ?? m[2] ?? ""] : [];
+            })
+          ),
+        ].slice(0, FAILING_MAX);
+  return { outcome, ...(failing.length ? { failing } : {}) };
+}
+
+/** A session's parsed lines as exchanges: each command call given its result's outcome (`outcomeOf`), the results and call ids dropped. Pure. */
+function withOutcomes(items: readonly Parsed[]): Exchange[] {
+  const results = new Map(
+    items.flatMap((i) => (i.kind === "result" ? [[i.id, i] as const] : []))
+  );
+  return items.flatMap((i) => {
+    if (i.kind === "result") {
+      return [];
+    }
+    const { id, ...e } = i;
+    const r = id && e.command ? results.get(id) : undefined;
+    return [r ? { ...e, ...outcomeOf(r) } : e];
+  });
+}
 
 /** One exchange, none when it holds no words. */
 const one = (at: unknown, kind: Exchange["kind"], text: string): Exchange[] =>
@@ -83,87 +192,134 @@ const one = (at: unknown, kind: Exchange["kind"], text: string): Exchange[] =>
 
 interface Block {
   arguments?: unknown;
+  content?: unknown;
+  id?: string;
   input?: unknown;
+  is_error?: boolean;
   name?: string;
   text?: string;
+  tool_use_id?: string;
   type: string;
 }
 
-/** The text and tool calls of a message's `content` (a string, or blocks of `text`, Claude's `tool_use`, pi's `toolCall`). */
-function blocksOf(at: unknown, isAgent: boolean, content: unknown) {
+/** The text, tool calls and tool results of a message's `content` (a string, or blocks of `text`, Claude's `tool_use` and `tool_result`, pi's `toolCall`). */
+function blocksOf(at: unknown, isAgent: boolean, content: unknown): Parsed[] {
   if (typeof content === "string") {
     return one(at, isAgent ? "said" : "told", content);
   }
   if (!Array.isArray(content)) {
     return [];
   }
-  return (content as Block[]).flatMap((b) => {
+  return (content as Block[]).flatMap((b): Parsed[] => {
     if (b.type === "text") {
       return one(at, isAgent ? "said" : "told", b.text ?? "");
     }
     if (b.type === "tool_use" || b.type === "toolCall") {
-      return didOf(at, b.name, b.input ?? b.arguments);
+      return didOf(at, b.name, b.input ?? b.arguments, b.id);
+    }
+    if (b.type === "tool_result") {
+      return resultOf(b.tool_use_id, b.content, b.is_error ?? false);
     }
     return [];
   });
 }
 
-/** Claude's transcript lines: its top-level `user` and `assistant` messages (a sidechain's skipped; tool results carry no words). */
+/** Claude's transcript lines: its top-level `user` and `assistant` messages (a sidechain's skipped; tool results carry no words, only a command's outcome). */
 export const claudeExchangesOf = (lines: string[]) =>
-  lines.flatMap((l) => {
-    const e = parsed(l);
-    if (
-      !(e && (e.type === "user" || e.type === "assistant")) ||
-      e.isSidechain
-    ) {
-      return [];
-    }
-    const m = e.message as { content?: unknown } | undefined;
-    return blocksOf(e.timestamp, e.type === "assistant", m?.content);
-  });
+  withOutcomes(
+    lines.flatMap((l) => {
+      const e = parsed(l);
+      if (
+        !(e && (e.type === "user" || e.type === "assistant")) ||
+        e.isSidechain
+      ) {
+        return [];
+      }
+      const m = e.message as { content?: unknown } | undefined;
+      return blocksOf(e.timestamp, e.type === "assistant", m?.content);
+    })
+  );
 
 /** What Codex adds to a thread as a user message that no one told it (its environment, his instructions). */
 const CODEX_CONTEXT = /^<(environment_context|user_instructions|permissions)/;
 
-/** Codex's rollout lines: its `response_item` messages (the developer's skipped) and tool calls. */
-export const codexExchangesOf = (lines: string[]) =>
-  lines.flatMap((l) => {
-    const e = parsed(l);
-    const p = e?.payload as
-      | (Block & { content?: Block[]; role?: string })
-      | undefined;
-    if (!(e?.type === "response_item" && p)) {
-      return [];
-    }
-    if (p.type === "function_call" || p.type === "custom_tool_call") {
-      return didOf(e.timestamp, p.name, p.arguments ?? p.input);
-    }
-    if (
-      !(p.type === "message" && (p.role === "user" || p.role === "assistant"))
-    ) {
-      return [];
-    }
-    const text = (p.content ?? []).map((c) => c.text ?? "").join("\n");
-    return CODEX_CONTEXT.test(text.trim())
-      ? []
-      : one(e.timestamp, p.role === "assistant" ? "said" : "told", text);
-  });
+/** A Codex rollout item. */
+type CodexItem = Omit<Block, "content"> & {
+  action?: unknown;
+  call_id?: string;
+  content?: Block[];
+  output?: unknown;
+  role?: string;
+};
 
-/** pi's session lines: its `message` entries of role `user` and `assistant` (tool results carry no words). */
+/** A Codex tool item: a call (`local_shell_call`'s command its `action`'s) or its output; none for anything else. */
+function codexToolOf(at: unknown, p: CodexItem): Parsed[] | undefined {
+  if (p.type === "function_call" || p.type === "custom_tool_call") {
+    return didOf(at, p.name, p.arguments ?? p.input, p.call_id);
+  }
+  if (p.type === "local_shell_call") {
+    return didOf(at, p.type, p.action, p.call_id);
+  }
+  if (
+    p.type === "function_call_output" ||
+    p.type === "custom_tool_call_output"
+  ) {
+    return resultOf(p.call_id, p.output);
+  }
+}
+
+/** Codex's rollout lines: its `response_item` messages (the developer's skipped), tool calls and their outputs (`codexToolOf`). */
+export const codexExchangesOf = (lines: string[]) =>
+  withOutcomes(
+    lines.flatMap((l): Parsed[] => {
+      const e = parsed(l);
+      const p = e?.payload as CodexItem | undefined;
+      if (!(e?.type === "response_item" && p)) {
+        return [];
+      }
+      const tool = codexToolOf(e.timestamp, p);
+      if (tool) {
+        return tool;
+      }
+      if (
+        !(p.type === "message" && (p.role === "user" || p.role === "assistant"))
+      ) {
+        return [];
+      }
+      const text = (p.content ?? []).map((c) => c.text ?? "").join("\n");
+      return CODEX_CONTEXT.test(text.trim())
+        ? []
+        : one(e.timestamp, p.role === "assistant" ? "said" : "told", text);
+    })
+  );
+
+/** pi's session lines: its `message` entries of role `user` and `assistant` (tool results carry no words, only a command's outcome). */
 export const piExchangesOf = (lines: string[]) =>
-  lines.flatMap((l) => {
-    const e = parsed(l);
-    const m = e?.message as { content?: unknown; role?: string } | undefined;
-    if (
-      !(
-        e?.type === "message" &&
-        (m?.role === "user" || m?.role === "assistant")
-      )
-    ) {
-      return [];
-    }
-    return blocksOf(e.timestamp, m.role === "assistant", m.content);
-  });
+  withOutcomes(
+    lines.flatMap((l): Parsed[] => {
+      const e = parsed(l);
+      const m = e?.message as
+        | {
+            content?: unknown;
+            isError?: boolean;
+            role?: string;
+            toolCallId?: string;
+          }
+        | undefined;
+      if (e?.type === "message" && m?.role === "toolResult") {
+        return resultOf(m.toolCallId, m.content, m.isError ?? false);
+      }
+      if (
+        !(
+          e?.type === "message" &&
+          (m?.role === "user" || m?.role === "assistant")
+        )
+      ) {
+        return [];
+      }
+      return blocksOf(e.timestamp, m.role === "assistant", m.content);
+    })
+  );
 
 /** One turn of a session: each tool it called (its `did` text: name, then arguments) and its last words. */
 export interface SessionTurn {

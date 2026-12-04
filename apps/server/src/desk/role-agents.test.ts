@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock } from "../core/clock";
@@ -280,6 +280,15 @@ test("fallback-return-carries-delta: the first turn back home is told pi's sessi
   // pi's sessions have no link: none said.
   expect(told).toContain("where you stood.");
   expect(told).toContain("Files it changed:\n- plan.md");
+  // return-delta-after-long-wait (#2167): a first turn back two days on, after a long wait, is still told.
+  setSystemTime(new Date(clock().getTime() + 2 * 24 * 60 * 60 * 1000));
+  try {
+    expect((await movedLinesOf(d, null, s, home)).join("\n")).toContain(
+      "Files it changed:\n- plan.md"
+    );
+  } finally {
+    setSystemTime();
+  }
   // Its first session home started: nothing more told.
   d.db.run(
     "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'claude', 'ses_home', '', ?)",
