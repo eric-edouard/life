@@ -285,6 +285,26 @@ test("the door: his words by the local key stream NDJSON lines then the answer; 
   expect(
     t.desk.db.query("select reactions from thread_entry where id = 1").get()
   ).toEqual({ reactions: expect.stringContaining('"by":"owner","with":"❤️"') });
+  // A new one replaces it, null takes it off; an entry that isn't there says so.
+  const ownerReactions = () =>
+    (
+      JSON.parse(
+        t.desk.db
+          .query<{ reactions: string }, []>(
+            "select reactions from thread_entry where id = 1"
+          )
+          .get()?.reactions ?? "[]"
+      ) as { by: string; with: string }[]
+    )
+      .filter((r) => r.by === "owner")
+      .map((r) => r.with);
+  await post({ react: { entry: 1, with: "👍" } });
+  expect(ownerReactions()).toEqual(["👍"]);
+  await post({ react: { entry: 1, with: null } });
+  expect(ownerReactions()).toEqual([]);
+  expect(
+    await (await post({ react: { entry: 99, with: null } })).json()
+  ).toEqual({ done: false, why: "No entry 99 to react to." });
   expect(t.fake.said).toHaveLength(1);
   expect(await (await post({ stop: true })).json()).toEqual({
     done: false,

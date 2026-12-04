@@ -63,33 +63,40 @@ export const endEntryWith = (
     [why, isEnded ? clock().toISOString() : null, entry]
   );
 
-/** Puts reaction `r` by `by` on entry `entry`'s words (Life's) or answer (his), once each. Whether it was put. */
+/**
+ * Puts reaction `r` by `by` on entry `entry`'s words (Life's) or answer (his): one each, a new one replacing it, null
+ * taking it off. Whether it changed it, or `missing` when there is no such entry.
+ */
 export function react(
   db: Desk["db"],
   entry: number,
   by: "life" | "owner",
-  r: string
-) {
+  r: string | null
+): "changed" | "missing" | "unchanged" {
   const row = db
     .query<{ reactions: string }, [number]>(
       "select reactions from thread_entry where id = ? and deleted_at is null"
     )
     .get(entry);
   if (!row) {
-    return false;
+    return "missing";
   }
   const reactions = JSON.parse(row.reactions) as {
     at: string;
     by: string;
     with: string;
   }[];
-  if (reactions.some((x) => x.by === by && x.with === r)) {
-    return false;
+  const others = reactions.filter((x) => x.by !== by);
+  if (reactions.find((x) => x.by === by)?.with === (r ?? undefined)) {
+    return "unchanged";
   }
-  reactions.push({ at: clock().toISOString(), by, with: r });
   db.run("update thread_entry set reactions = ? where id = ?", [
-    JSON.stringify(reactions),
+    JSON.stringify(
+      r === null
+        ? others
+        : [...others, { at: clock().toISOString(), by, with: r }]
+    ),
     entry,
   ]);
-  return true;
+  return "changed";
 }

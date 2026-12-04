@@ -261,7 +261,7 @@ outside the lock, schemaVersion 3, by `kind`:
   `agent` (`agt_…`, a registered agent's, optional), `assignment` (the desk's `asg_…` that asked it, which owns it when
   the desk's `card` row is missing; optional), `subject` (a matter step's id, `project:<id>` or `area:<id>`,
   optional), `matter` (the matter it was asked on, as the ask resolved it: the finder's pick on a tie among the
-  matters its subject step rides on, which the inbox and his answer take; optional, cards before it have none), `title` (one line, 80 chars), `question` (one line, 120 chars), `draft` (optional, `memory/draft.ts`. What the
+  matters its subject step rides on, which the inbox and his answer take; optional, cards before it have none), `project` (the asking agent's project, whose instructions the door, the gate and the push read on it; optional: his own cards, a projectless agent's, and cards before 4 Dec 2026 have none), `title` (one line, 80 chars), `question` (one line, 120 chars), `draft` (optional, `memory/draft.ts`. What the
   agent gives: `channel`, the source it goes through; `to`, the chat's name once stored; one of `text`, `file` (an
   absolute path) or `reaction` (an emoji, with `onMessage` and nothing else); `onMessage`, a message's id as `read_chats`
   gives it (replied to, or reacted to); `mentions` (`[{name, sender}]`, each an `@name` of `text`, in order); for mail,
@@ -307,7 +307,7 @@ outside the lock, schemaVersion 3, by `kind`:
   line is `pending` (open until the gate's tick); a card before the gate is delivered.
 - `answer-withdrawn` (`withdrawAnswer`, his Undo through `answer_check`): `id`, `at`, `unsent` (the sent message Life
   deleted for everyone first). It voids his answer as `not sent:` does: the card is open again.
-- `rated` (`rateDecision`): `id`, `at`, `mark` (`bad`, `okay`, `good`), his "How am I doing?"; the latest stands.
+- `rated` (`rateDecision`): `id`, `at`, `mark` (`bad`, `okay`, `good`, or null: taken back), his "How am I doing?"; the latest stands.
 - `done-seen` (`recordDoneSeen`): `id`, `at`, `state` (`seen` with the payment's `eventId`, none on an access card, or `not_found`, with `error`
   when the look failed), Life's outcome of looking for the card's step done, never his answer. A `not_found` voids the
   answer it follows: the card is open again. A `seen` settles the card even with no answer of his. A look with no outcome
