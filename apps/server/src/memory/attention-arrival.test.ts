@@ -334,10 +334,10 @@ describe("runAttentionArrival", () => {
         {
           appointments: false,
           file: join(dir, "attention-matters.jsonl"),
-          filterAsk: async (input) => {
+          filterAsk: (input) => {
             const n = (input as { items: unknown[] }).items.length;
             sizes.push(n);
-            return { review: n === 1 };
+            return Promise.resolve({ review: n === 1 });
           },
           now: new Date("2026-12-02T10:20:00.000Z"),
           observerAsk: () => Promise.reject(new Error("provider down")),
