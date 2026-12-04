@@ -115,6 +115,7 @@ import { blockOf, runnableAgentOf } from "./runtime-fallback";
 import { PrePromptCancelled } from "./runtimes/contract";
 import { type SpendingStop, spendingStopNow } from "./spending-stop";
 import { receiveSpokenAsks } from "./spoken-ask-intake";
+import { pollT3Threads } from "./t3-thread";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 
 // The desk's clock (the desk spec, sections 6 and 7): one tick polls his answers and the messages its agents wait for
@@ -709,6 +710,10 @@ export async function tick(desk: Desk, isPollDue = true) {
     await pollCalls(desk, people);
     await pollChannels(desk, people);
     await pollRecordings(desk, people);
+    // Each `t3` call is bounded (`t3-seat.ts`); a failure never holds the tick.
+    await pollT3Threads(desk).catch((error: unknown) =>
+      log("desk.t3", { ...errorOf(error), ok: false })
+    );
     await endAgentsOnOverMatters(desk, people);
     await foldAssignments(desk, people);
     await endAgentsWithoutCard(desk);

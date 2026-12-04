@@ -13,6 +13,27 @@ import type { AgentRow } from "../host/desk-read";
 /** The runtime whose project agents get a worktree: Claude and Codex find a session by its folder, so theirs stay put. */
 const CODING_RUNTIME = "pi";
 
+/** Whether agent `a` may hold a coding step: no standing role, its folder outside Life's own folders and his agents repo. */
+const isCodingAgent = (a: Pick<AgentRow, "folder" | "role">) => {
+  const agentsRepo = settings().desk?.agentsRepo;
+  return !(
+    a.role ||
+    [LIFE_STATE_DIR, agentsRepo].some(
+      (own) => own && pathInside(own, a.folder) !== null
+    )
+  );
+};
+
+/** The top of the git repo folder `folder` is in; none outside git. */
+function repoOf(folder: string) {
+  const top = git(folder, ["rev-parse", "--show-toplevel"]);
+  return top.exitCode === 0 ? top.stdout.toString().trim() : undefined;
+}
+
+/** The repo of agent `a`'s coding step (`isCodingAgent`, its folder in git), whatever its runtime: the T3 seat's (`t3-thread.ts`). None: it has none. */
+export const codingRepoOf = (a: Pick<AgentRow, "folder" | "role">) =>
+  isCodingAgent(a) ? repoOf(a.folder) : undefined;
+
 /**
  * Where a session of agent `a` runs: a pi agent with no standing role whose folder is in a git repo outside Life's own
  * folders and his agents repo runs in its own worktree (`<root>/<agent id>`, branch `life/<agent id>`, from `origin/HEAD`, else `HEAD`); any other,
@@ -23,24 +44,16 @@ export function codingFolderOf(
   root = DESK_WORKTREES
 ) {
   const tree = join(root, a.id);
-  const agentsRepo = settings().desk?.agentsRepo;
-  if (
-    a.runtime !== CODING_RUNTIME ||
-    a.role ||
-    [LIFE_STATE_DIR, agentsRepo].some(
-      (own) => own && pathInside(own, a.folder) !== null
-    )
-  ) {
+  if (a.runtime !== CODING_RUNTIME || !isCodingAgent(a)) {
     return a.folder;
   }
   if (existsSync(tree)) {
     return tree;
   }
-  const top = git(a.folder, ["rev-parse", "--show-toplevel"]);
-  if (top.exitCode !== 0) {
+  const repo = repoOf(a.folder);
+  if (!repo) {
     return a.folder;
   }
-  const repo = top.stdout.toString().trim();
   const branch = `life/${a.id}`;
   const hasBranch =
     git(repo, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])

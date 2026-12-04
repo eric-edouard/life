@@ -65,7 +65,7 @@ message or recording, or which payment, with its amount, in EUR too, its currenc
 his Mac and the web an agent of his own Life is free (his decision of 19 Nov 2026): the desk runs it in the runtime's
 no-ask mode, approves every ask, and gives it his login environment. It can run any command, read, change or delete any
 file, install software, browse, read his mail and messages, and read his secrets (his shell's keys, 1Password). Life's
-own Keychain secrets are not handed to it. A pi agent whose folder is one of his repos works in its own git worktree of it (`desk/coding-worktree.ts`), never his checkout, and pi starts no run whose OpenRouter route may keep data (`zdr` and `data_collection: deny` on every request, `pi-runtime.ts`): nothing new leaves the Mac. His "Continue on your Mac" runs pi's own interface on an agent's session in Terminal with Life's extension, so the guard below holds there too; its launch file (Life's part of the run's environment: the engine's key, the door's key) is written only he reads and deleted by the launcher as it reads it, or by the desk when the Mac does not answer (`desk/runtimes/pi-terminal.ts`). Its one gate is his rule: anything outward in his name waits for his yes on
+own Keychain secrets are not handed to it. A pi agent whose folder is one of his repos works in its own git worktree of it (`desk/coding-worktree.ts`), never his checkout, and pi starts no run whose OpenRouter route may keep data (`zdr` and `data_collection: deny` on every request, `pi-runtime.ts`): nothing new leaves the Mac. With his `desk.t3Seat` set, such an agent may hand its edits to one thread of his own T3 Code instead (`code_in_t3`, `desk/t3-thread.ts`); that thread gets no door and no send guard of Life's, and Life follows it only by reading it ("What leaves the Mac"). His "Continue on your Mac" runs pi's own interface on an agent's session in Terminal with Life's extension, so the guard below holds there too; its launch file (Life's part of the run's environment: the engine's key, the door's key) is written only he reads and deleted by the launcher as it reads it, or by the desk when the Mac does not answer (`desk/runtimes/pi-terminal.ts`). Its one gate is his rule: anything outward in his name waits for his yes on
 the exact thing. One part of that gate is enforced, sending (his word of 20 Nov 2026, "yes you can add it"): Life's send
 guard (`desk/send-guard.ts`, its rules in `SEND_RULES`) runs before every tool call of an agent of his own Life —
 on Claude via the SDK's `hooks.PreToolUse` callback (never `canUseTool`, which `bypassPermissions` skips), on Codex via a startup `-c hooks=...` command hook trusted by hash (`readCodexHooksTrust`), and on pi inside its extension (nothing written into his `~/.claude` or `~/.codex`) — and refuses: a connector's send,
@@ -143,6 +143,11 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   read only, Life's own left out) that overlap it: each guest it offers as a possible speaker (a name, or an address no
   one is known by), with the event's title and time in their brief (his yes of 22 Nov 2026: that provider already gets his
   messages).
+- With `desk.t3Seat` set, his own T3 Code install (`desk/t3-thread.ts`, `desk/t3-seat.ts`): a project's agent's brief for
+  a matter's coding step (its goal, repo, acceptance condition and the references it gives), through the local `t3`
+  CLI to his T3 server on this Mac, and from there, with the repo, to the provider his T3 runs that thread on. Life
+  reads T3's store read-only for one fact: whether a message of the thread is his own typing. A T3 thread is outside
+  Life's send guard: it is his own T3 session, under his T3's own permissions. Off: unset `desk.t3Seat`.
 - In development only, the matters replay's outside agents (`scripts/replay-outside.ts`: Hermes Agent and Rakazo) on a
   replayed copy of his Life on this Mac: what they read through the copy's connector reaches OpenRouter
   (`openrouter.ai`) only on Life's pi route (`piRouteOf`: its model and hosts, `zdr`, no fallback), set on every request
