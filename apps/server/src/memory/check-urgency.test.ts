@@ -114,7 +114,7 @@ const ask = (
     subject: null,
   }) as never;
 
-test("the order: deadlines soonest, then important, then the longest waiting, whatever the kind; a matter's asks together", () => {
+test("the order: his agents' asks first, then deadlines soonest, then important, then the longest waiting; a matter's asks together", () => {
   const order = inboxOrderOf([
     ask("ending", "ending", { day: "2026-11-01" }),
     ask("offer", "new matter", { day: "2026-11-04" }),
@@ -133,13 +133,13 @@ test("the order: deadlines soonest, then important, then the longest waiting, wh
     ask("name-on-m1", "name", { day: "2026-11-02", matter: "m1" }),
   ]).map((c: { ref: string }) => c.ref);
   expect(order).toEqual([
-    "due-soon",
     "due-late",
     "high",
+    "decision-new",
+    "due-soon",
     "marked",
     "name-on-m1",
     "ending",
-    "decision-new",
     "offer",
   ]);
 });

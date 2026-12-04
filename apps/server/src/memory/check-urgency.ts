@@ -81,6 +81,7 @@ const byMatterRank = (a: Orderable, b: Orderable) =>
 const before = (a: Orderable, b: Orderable) =>
   Number(Boolean(a.beingFixed)) - Number(Boolean(b.beingFixed)) ||
   Number(b.group === "fix") - Number(a.group === "fix") ||
+  Number(b.group === "decision") - Number(a.group === "decision") ||
   byMatterRank(a, b) ||
   Number(b.deadline !== null) - Number(a.deadline !== null) ||
   (a.deadline ?? "").localeCompare(b.deadline ?? "") ||
@@ -95,10 +96,10 @@ const matterKeyOf = (c: Orderable) => {
 };
 
 /**
- * His inbox's order, the one rule (the v4 plan, bundle E: no ranks by kind): what is broken first, then by deadline,
- * soonest first, then what is important (`isImportant`), then the longest waiting (two your move cards: his ranking of
- * their matters first, `byMatterRank`); the asks the caretaker is fixing
- * last. Then a matter's asks follow its first one; an ask with no matter keeps its place.
+ * His inbox's order, the one rule: what is broken first, then the decisions his agents ask (his pick of 4 Dec 2026:
+ * old steps of his own buried them), then by deadline, soonest first, then what is important (`isImportant`), then the
+ * longest waiting (two your move cards: his ranking of their matters first, `byMatterRank`); the asks the caretaker is
+ * fixing last. Then a matter's asks follow its first one; an ask with no matter keeps its place.
  */
 export const inboxOrderOf = <C extends Orderable>(list: C[]): C[] => {
   const sorted = list.toSorted(before);
