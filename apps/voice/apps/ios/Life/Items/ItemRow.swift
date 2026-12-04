@@ -291,14 +291,12 @@ struct ItemRow: View {
         handEditTake = Task { await life.takeMatterToEdit(matter) }
     }
 
-    /// The field closed with his text unchanged (Cancel, Send of the same words, the row folding): a matter its opening
-    /// took goes back to Life, once the take has ended.
+    /// The field closed with no edit sent (Cancel, Send of the same words, the row folding): the draft is unchanged, so a
+    /// matter its opening took goes back to Life, once the take has ended.
     private func leaveHandEdit(_ check: Check) {
-        let isUnchanged = handEdit == check.draft?.text
         handEdit = nil
         guard let take = handEditTake, let matter = check.conversationMatter else { return }
         handEditTake = nil
-        guard isUnchanged else { return }
         Task { if await take.value { await life.holdMatter(matter, isHis: false) } }
     }
 
