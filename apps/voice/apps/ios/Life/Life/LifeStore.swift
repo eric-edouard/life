@@ -267,13 +267,15 @@ final class LifeStore {
     func retryFirstReads() async { if items.needsRetry { await refreshItems() } }
 
     /// Whether a tapped notification's read is under way: the thread says so until it lands.
-    private(set) var isReadingForTap = false
+    var isReadingForTap: Bool { tapReads > 0 }
+    /// Tapped notifications' reads under way: two taps close together keep the notice until both land.
+    private var tapReads = 0
 
     /// A tapped notification that opens the thread: its read, shown as under way.
     func readForTap() async {
-        isReadingForTap = true
+        tapReads += 1
+        defer { tapReads -= 1 }
         await refreshItems()
-        isReadingForTap = false
     }
 
     /// `sparingResults`: a read on Life's push naming the cards that left keeps his answers' results, as that push does.

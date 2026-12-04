@@ -189,6 +189,7 @@ struct AskFullScreenView: View {
                     TintPill(title: "Answer")
                 }
                 .redacted(reason: .placeholder)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Opening")
                 .padding(.top, Metrics.Spacing.s)
             }
