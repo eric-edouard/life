@@ -103,15 +103,16 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
   event or the hand-out; low-confidence words run no turn. His words are its prompt as he sent them (a fresh
   session's opens with his last exchanges, as data). It stays small and quick (glossary, "main session"): on Claude and pi,
   never give it his connectors, global instruction files or skills back (only shell/read tools: `MAIN_SESSION_TOOLS` on Claude, `bash`/`read` + `LIFE_PI_MAIN` on pi); a session that outgrows itself starts fresh, never compacted.
-  A written ask while its turn runs steers that turn (`steeredOf`, Nod's wrapper sentence; 3 Dec 2026) when the runtime
-  takes it, its words then the turn's `said`; else, and a spoken ask, it waits its turn.
   Its door's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`, `record_instruction`) are no other
   agent's, but the caretaker's `correct_memory`.
-- A worker's running turn is steered too: its assignment's queued events that would wake it but his own asks (those wait for
-  `refuseWhileHisWordsUnread` and a fresh wake), as facts
-  (`steerRunningTurns`, 4 Dec 2026), handed to that turn once its runtime takes them. His words steered in refuse the
-  `finish` and card calls of its next step (`steered_word`; the step: `ONE_STEP_MS` after the first refusal, the door
-  seeing no step), and are never consumed unread at its end.
+- **A wake for a busy agent steers its running turn; it never queues** (his ruling of 4 Dec 2026), on every runtime, main
+  session and workers alike. The main session: every ask while its turn opens or runs, written or spoken, however many,
+  goes into it (`steeredOf`), its words then the turn's `said`; spoken words never set his phone (`isSpokenWords`). A
+  worker (`steerRunningTurns`): its own assignment's waking events, his words included, handed to the turn (his words
+  then refuse the `finish` and card calls of its next step, `steered_word`: `ONE_STEP_MS` after the first
+  refusal, the door seeing no step; never consumed unread at its end); what is due on its other assignments (`assignmentWakeOf`,
+  the clock's one wake rule) as facts, never handed, its door acts staying on this assignment. Only a runtime that
+  refuses the steer leaves a wake for the next turn; never add a path that waits behind a running turn instead.
 - Each such act takes `said` from his words of that ask (`hisWordsIn`): proof the words are his, not that the act
   matches them. `tell_agent` goes to one assignment, never routed by meaning. The send guard still applies.
 - Its answer's blocks are checked as they close and dropped when wrong (`records/answer-blocks.ts`).

@@ -1,11 +1,12 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { agentOf } from "../host/desk-read";
-import { finish, register, setWait } from "./agent-actions";
-import { steerRunningTurns } from "./agent-turns/run-agent-turn";
+import { finish, openAssignment, register, setWait } from "./agent-actions";
 import { wakeDue } from "./desk-clock";
+import { steerRunningTurns } from "./steer-running-turns";
 import { ANA, ahead, on, setup } from "./test-desk";
 
-// A message arriving while a worker's turn runs steers that turn (Nod's steer), not only the main session's.
+// A wake for a busy worker steers its running turn; it never queues (his ruling of 4 Dec 2026): what came for its own
+// assignment, and what is due on its other ones.
 
 afterEach(() => setSystemTime());
 
@@ -53,12 +54,12 @@ test("a refused steer leaves the event queued for the next wake", async () => {
   });
 });
 
-test("his own ask is never steered: it waits for the fresh wake that reads it", async () => {
+test("his own spoken ask steers the running turn too, handed to it like any event", async () => {
   const { desk, eventRow, fake, id, queue } = await running();
   queue(id, "ask_1", "ask.spoken");
   await steerRunningTurns(desk);
-  expect(fake.steered).toHaveLength(0);
-  expect(eventRow(id, "ask_1")?.handed).toBe(0);
+  expect(fake.steered).toHaveLength(1);
+  expect(eventRow(id, "ask_1")?.handed).toBe(1);
 });
 
 test("a turn that already set its wait takes no steer: the event stays for its next wake", async () => {
@@ -167,4 +168,55 @@ test("steered-parallel-finish: both finish calls of one step are refused; the ne
   setSystemTime(step + 60_000);
   await finish(desk, on(desk, id), "done");
   expect(on(desk, id).closed_at).not.toBeNull();
+});
+
+test("steered-parallel-finish: his spoken ask steered in refuses both finish calls of one step", async () => {
+  const { desk, id, queue } = await running();
+  queue(id, "ask_1", "ask.spoken");
+  await steerRunningTurns(desk);
+  const step = Date.now();
+  setSystemTime(step);
+  const both = await Promise.allSettled([
+    finish(desk, on(desk, id), "done"),
+    finish(desk, on(desk, id), "done"),
+  ]);
+  expect(both.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+  expect(on(desk, id).closed_at).toBeNull();
+});
+
+test("what is due on the busy agent's other assignment goes into its running turn as a fact, once, never handed: that assignment still gets its own turn", async () => {
+  const { desk, end, eventRow, fake, id, queue } = await running();
+  const other = openAssignment(desk, id, {
+    openedBy: "owner",
+    steps: ["obs_b1"],
+  });
+  desk.db.run(
+    "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'whatsapp:m2', 'message.received', '{}', ?)",
+    [other, new Date().toISOString()]
+  );
+  queue(id, "whatsapp:m1");
+  await steerRunningTurns(desk);
+  await steerRunningTurns(desk);
+  expect(fake.said).toHaveLength(1);
+  expect(fake.steered).toHaveLength(1);
+  const text = fake.steered[0]?.text ?? "";
+  expect(text).toContain("This came while you were working.");
+  expect(text).toContain("Your door acts stay on this assignment");
+  expect(text).toContain(`Assignment ${other}: its first turn is due.`);
+  expect(eventRow(id, "whatsapp:m1")?.handed).toBe(1);
+  expect(
+    desk.db
+      .query<{ handed: number }, [string]>(
+        "select handed from event where assignment_id = ?"
+      )
+      .get(other)?.handed
+  ).toBe(0);
+  await setWait(desk, on(desk, id), {
+    events: [ANA],
+    reason: "Ana's reply",
+    until: ahead(60_000 * 60),
+  });
+  await end(id);
+  await wakeDue(desk);
+  expect(fake.said).toHaveLength(2);
 });

@@ -5,13 +5,12 @@ import { join } from "node:path";
 import type {
   HookCallback,
   Options,
-  Query,
-  SDKMessage,
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { RULES_HEADING } from "../../core/names";
 import { AGENT_ACTS } from "../../core/paths";
 import { doorOf } from "../door-keys";
+import { fakeQueryFactory } from "./claude-fake-query";
 import {
   agentActHook,
   claudeOutputOf,
@@ -262,309 +261,6 @@ test("sendGuardHookOf denies sends under bypassPermissions, fails closed on erro
   });
 });
 
-/** Fake SDK Query that consumes streaming user messages and emits synthetic SDKMessages. */
-function fakeQueryFactory(captured: Options[], stats = { interrupts: 0 }) {
-  return (params: {
-    options?: Options;
-    prompt: string | AsyncIterable<SDKUserMessage>;
-  }): Query => {
-    if (params.options) {
-      captured.push(params.options);
-    }
-    let closed = false;
-    let pendingCancel: (() => void) | undefined;
-    const promptIter = (params.prompt as AsyncIterable<SDKUserMessage>)[
-      Symbol.asyncIterator
-    ]();
-    const outQueue: SDKMessage[] = [];
-    let outWait: ((r: IteratorResult<SDKMessage>) => void) | undefined;
-    const emit = (m: SDKMessage) => {
-      if (outWait) {
-        const w = outWait;
-        outWait = undefined;
-        w({ done: false, value: m });
-      } else {
-        outQueue.push(m);
-      }
-    };
-    const finish = () => {
-      closed = true;
-      pendingCancel?.();
-      outWait?.({ done: true, value: undefined });
-      outWait = undefined;
-    };
-
-    (async () => {
-      while (!closed) {
-        // biome-ignore lint/performance/noAwaitInLoops: sequential streaming prompts
-        const next = await promptIter.next();
-        if (next.done || closed) {
-          break;
-        }
-        const text = String(next.value.message.content);
-        if (text.includes("[hang]")) {
-          emit({
-            event: {
-              delta: { text: "starting...", type: "text_delta" },
-              type: "content_block_delta",
-            },
-            parent_tool_use_id: null,
-            session_id: next.value.session_id,
-            type: "stream_event",
-            uuid: "00000000-0000-0000-0000-000000000005",
-          } as unknown as SDKMessage);
-          await new Promise<void>((resolve) => {
-            pendingCancel = resolve;
-          });
-          pendingCancel = undefined;
-          if (!closed) {
-            emit({
-              duration_api_ms: 10,
-              duration_ms: 10,
-              is_error: false,
-              modelUsage: {},
-              num_turns: 1,
-              permission_denials: [],
-              result: "",
-              session_id: next.value.session_id,
-              stop_reason: "interrupted",
-              subtype: "success",
-              total_cost_usd: 0,
-              type: "result",
-              usage: {
-                cache_creation_input_tokens: 0,
-                cache_read_input_tokens: 0,
-                input_tokens: 0,
-                output_tokens: 0,
-              },
-              uuid: "00000000-0000-0000-0000-000000000006",
-            } as unknown as SDKMessage);
-          }
-          continue;
-        }
-        if (text.includes("[wrong]")) {
-          // Read called wrong five times, then the model runs on until interrupted; it ends "success".
-          for (let i = 0; i < 5; i += 1) {
-            emit({
-              event: {
-                content_block: {
-                  id: `tu_w${i}`,
-                  name: "Read",
-                  type: "tool_use",
-                },
-                type: "content_block_start",
-              },
-              parent_tool_use_id: null,
-              type: "stream_event",
-            } as unknown as SDKMessage);
-            emit({
-              message: {
-                content: [
-                  {
-                    content:
-                      "<tool_use_error>InputValidationError: Read failed due to the following issue:\nThe required parameter `file_path` is missing</tool_use_error>",
-                    is_error: true,
-                    tool_use_id: `tu_w${i}`,
-                    type: "tool_result",
-                  },
-                ],
-              },
-              parent_tool_use_id: null,
-              type: "user",
-            } as unknown as SDKMessage);
-          }
-          await new Promise<void>((resolve) => {
-            pendingCancel = resolve;
-          });
-          emit({
-            is_error: false,
-            result: "",
-            subtype: "success",
-            type: "result",
-          } as unknown as SDKMessage);
-          continue;
-        }
-        if (text.includes("[tool]")) {
-          emit({
-            event: {
-              content_block: {
-                id: "tu_1",
-                input: {},
-                name: "mcp__life_connector__search",
-                type: "tool_use",
-              },
-              type: "content_block_start",
-            },
-            parent_tool_use_id: null,
-            session_id: next.value.session_id,
-            type: "stream_event",
-            uuid: "00000000-0000-0000-0000-000000000007",
-          } as unknown as SDKMessage);
-          emit({
-            message: {
-              content: [
-                {
-                  id: "tu_1",
-                  input: { query: "coffee" },
-                  name: "mcp__life_connector__search",
-                  type: "tool_use",
-                },
-              ],
-              usage: {
-                cache_creation_input_tokens: 0,
-                cache_read_input_tokens: 0,
-                input_tokens: 10,
-                output_tokens: 5,
-              },
-            },
-            parent_tool_use_id: null,
-            session_id: next.value.session_id,
-            type: "assistant",
-            uuid: "00000000-0000-0000-0000-000000000008",
-          } as unknown as SDKMessage);
-          emit({
-            message: {
-              content: [
-                {
-                  is_error: false,
-                  tool_use_id: "tu_1",
-                  type: "tool_result",
-                },
-              ],
-            },
-            parent_tool_use_id: null,
-            session_id: next.value.session_id,
-            type: "user",
-            uuid: "00000000-0000-0000-0000-000000000009",
-          } as unknown as SDKMessage);
-          emit({
-            duration_api_ms: 10,
-            duration_ms: 10,
-            is_error: false,
-            modelUsage: {},
-            num_turns: 1,
-            permission_denials: [],
-            result: "done",
-            session_id: next.value.session_id,
-            stop_reason: "end_turn",
-            subtype: "success",
-            total_cost_usd: 0,
-            type: "result",
-            usage: {
-              cache_creation_input_tokens: 0,
-              cache_read_input_tokens: 0,
-              input_tokens: 10,
-              output_tokens: 5,
-            },
-            uuid: "00000000-0000-0000-0000-000000000010",
-          } as unknown as SDKMessage);
-          continue;
-        }
-        if (text.includes("[fail]")) {
-          emit({
-            duration_api_ms: 10,
-            duration_ms: 10,
-            errors: ["rate_limit"],
-            is_error: true,
-            modelUsage: {},
-            num_turns: 1,
-            permission_denials: [],
-            session_id: next.value.session_id,
-            stop_reason: "error",
-            subtype: "error_during_execution",
-            total_cost_usd: 0,
-            type: "result",
-            usage: {
-              cache_creation_input_tokens: 0,
-              cache_read_input_tokens: 0,
-              input_tokens: 0,
-              output_tokens: 0,
-            },
-            uuid: "00000000-0000-0000-0000-000000000001",
-          } as unknown as SDKMessage);
-          continue;
-        }
-        emit({
-          event: {
-            delta: { text: `echo:${text}`, type: "text_delta" },
-            type: "content_block_delta",
-          },
-          parent_tool_use_id: null,
-          session_id: next.value.session_id,
-          type: "stream_event",
-          uuid: "00000000-0000-0000-0000-000000000002",
-        } as unknown as SDKMessage);
-        emit({
-          message: {
-            content: [{ text: `echo:${text}`, type: "text" }],
-            usage: {
-              cache_creation_input_tokens: 5,
-              cache_read_input_tokens: 20,
-              input_tokens: 100,
-              output_tokens: 10,
-            },
-          },
-          parent_tool_use_id: null,
-          session_id: next.value.session_id,
-          type: "assistant",
-          uuid: "00000000-0000-0000-0000-000000000003",
-        } as unknown as SDKMessage);
-        emit({
-          duration_api_ms: 10,
-          duration_ms: 10,
-          is_error: false,
-          modelUsage: {},
-          num_turns: 1,
-          permission_denials: [],
-          result: `echo:${text}`,
-          session_id: next.value.session_id,
-          stop_reason: "end_turn",
-          subtype: "success",
-          total_cost_usd: 0,
-          type: "result",
-          usage: {
-            cache_creation_input_tokens: 5,
-            cache_read_input_tokens: 20,
-            input_tokens: 100,
-            output_tokens: 10,
-          },
-          uuid: "00000000-0000-0000-0000-000000000004",
-        } as unknown as SDKMessage);
-      }
-      finish();
-    })();
-
-    return {
-      [Symbol.asyncIterator]() {
-        return {
-          next() {
-            const m = outQueue.shift();
-            if (m) {
-              return Promise.resolve({ done: false, value: m });
-            }
-            if (closed) {
-              return Promise.resolve({ done: true, value: undefined });
-            }
-            return new Promise((resolve) => {
-              outWait = resolve;
-            });
-          },
-        };
-      },
-      close() {
-        finish();
-      },
-      initializationResult: () =>
-        Promise.resolve({ mcp_servers_applied: true } as never),
-      interrupt: () => {
-        stats.interrupts += 1;
-        pendingCancel?.();
-        return Promise.resolve(undefined);
-      },
-    } as unknown as Query;
-  };
-}
-
 test("claudeSdkRuntime drives start, talk (kept session), cancel, stop, usage accounting, and providerPause", async () => {
   const captured: Options[] = [];
   const stats = { interrupts: 0 };
@@ -781,5 +477,36 @@ test("an agent's call beyond reading is kept as its act under its session; a rea
     .map((l) => JSON.parse(l));
   expect(mine).toEqual([
     expect.objectContaining({ session, target: "rm", tool: "Bash" }),
+  ]);
+});
+
+test('Claude: a steer goes into the running turn as its next input (`priority: "next"`), on `start` and on `talk`; never a new prompt', async () => {
+  const seen: SDKUserMessage[] = [];
+  const rt = claudeSdkRuntime(false, 5000, 5000, {
+    query: fakeQueryFactory([], { interrupts: 0, seen }),
+    readBlock: async () => undefined,
+    readProgram: () => "/usr/local/bin/claude",
+  });
+  const steered = async (
+    run: { begun: Promise<unknown>; ended: Promise<unknown> },
+    text: string
+  ) => {
+    await run.begun;
+    expect(await rt.steer(s.ref, text)).toBe(true);
+    await rt.cancel(s.ref);
+    await run.ended;
+  };
+  const s = await rt.start(agent, "[hang] first");
+  await steered(s, "News one.");
+  await steered(
+    await rt.talk(agent, s.ref, "[hang] two", () => 0),
+    "News two."
+  );
+  await rt.stop(s.ref);
+  expect(seen.map((m) => [m.priority ?? null, m.message.content])).toEqual([
+    [null, expect.stringContaining("first")],
+    ["next", "News one."],
+    [null, expect.stringContaining("two")],
+    ["next", "News two."],
   ]);
 });

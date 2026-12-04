@@ -81,7 +81,7 @@ import {
   entryOfTurn,
   eyesOn,
   hisWordsIn,
-  isSpokenTurn,
+  isSpokenWords,
   keepAct,
 } from "./main-session";
 import {
@@ -498,7 +498,7 @@ export function doorServer(desk: Desk, id: string) {
     }),
     ({ phone, said, ...change }, _, turn) => {
       hisWordsOf(turn, said);
-      if (phone && isSpokenTurn(desk, turn?.id)) {
+      if (phone && isSpokenWords(desk, turn?.id, said ?? "")) {
         throw new Error(
           "Not done: his phone sets a setting only from an answer in Ask Life; tell him to ask there."
         );

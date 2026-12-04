@@ -119,6 +119,8 @@ process.stdin.on("data", (chunk) => {
       send({ method: "item/agentMessage/delta", params: { delta: "codex:" + text, itemId: "i1", threadId: msg.params.threadId, turnId } });
       send({ method: "thread/tokenUsage/updated", params: { threadId: msg.params.threadId, tokenUsage: { last: { cachedInputTokens: 10, cacheWriteInputTokens: 0, inputTokens: 60, outputTokens: 8, reasoningOutputTokens: 3, totalTokens: 68 }, modelContextWindow: 200000, total: { cachedInputTokens: cumCached, cacheWriteInputTokens: 0, inputTokens: cumInput, outputTokens: cumOutput, reasoningOutputTokens: cumReasoning, totalTokens: cumInput + cumOutput } }, turnId } });
       send({ method: "turn/completed", params: { threadId: msg.params.threadId, turn: { error: null, id: turnId, status: "completed" } } });
+    } else if (msg.method === "turn/steer") {
+      send({ id: msg.id, result: {} });
     } else if (msg.method === "thread/unsubscribe") {
       send({ id: msg.id, result: { status: "unsubscribed" } });
     } else if (msg.method === "turn/interrupt") {
@@ -421,4 +423,43 @@ test("a server let go once idle is never handed out again, and a request to it r
   await Bun.sleep(30);
   await expect(one.request("thread/start", {})).rejects.toThrow("exited");
   expect(await serverOf()).not.toBe(one);
+});
+
+const TURN_ID = /^turn_/;
+test("a steer goes into the running turn by `turn/steer`, even right after launch, before `turn/start` names it; never a new turn", async () => {
+  const rt = codexAppRuntime(false, 5000, 5000, {
+    readProgram: () => fakeCodex,
+  });
+  // Thread ids repeat across this file's servers: only what this test sent.
+  const from = readFileSync(logFile, "utf8").length;
+  const steersOf = (thread: string) =>
+    readFileSync(logFile, "utf8")
+      .slice(from)
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l).msg)
+      .filter((m) => m.params?.threadId === thread)
+      .filter((m) => m.method === "turn/steer" || m.method === "turn/start");
+  // `start`, then `talk`: each steered while `turn/start` is still on its way.
+  const s = await rt.start(agent, "[slow-start] first");
+  expect(await rt.steer(s.ref, "news one")).toBe(true);
+  await rt.cancel(s.ref);
+  await s.ended;
+  const t = await rt.talk(agent, s.ref, "[slow-start] second", () => undefined);
+  expect(await rt.steer(s.ref, "news two")).toBe(true);
+  await rt.cancel(s.ref);
+  await t.ended;
+  expect(
+    steersOf(s.ref).map((m) => [
+      m.method,
+      m.params.expectedTurnId ?? null,
+      m.params.input[0].text,
+    ])
+  ).toEqual([
+    ["turn/start", null, expect.stringContaining("first")],
+    ["turn/steer", expect.stringMatching(TURN_ID), "news one"],
+    ["turn/start", null, expect.stringContaining("second")],
+    ["turn/steer", expect.stringMatching(TURN_ID), "news two"],
+  ]);
+  await rt.stop(s.ref);
 });

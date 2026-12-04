@@ -39,7 +39,6 @@ import {
   pollDecisions,
   readMessageEvents,
 } from "../host/events";
-import { moveOn } from "../host/move-read";
 import { monthBudgetOf } from "../host/spending";
 import { MAX_PAGE } from "../memory/changes";
 import { decisionsNow } from "../memory/decisions";
@@ -58,21 +57,12 @@ import {
   endUnbegunTurns,
   stopWithdrawn,
 } from "./agent-turns/recover-agent-turns";
-import {
-  runAgentTurn,
-  selectQueuedEvents,
-  steerRunningTurns,
-} from "./agent-turns/run-agent-turn";
+import { runAgentTurn } from "./agent-turns/run-agent-turn";
 import {
   type SelectedEvent,
   sessionAgentFor,
 } from "./agent-turns/settle-agent-turn";
-import {
-  eventLineOf,
-  nextWakeOf,
-  STARTS_PER_TICK,
-  wakingEventsOf,
-} from "./agent-wait";
+import { eventLineOf, STARTS_PER_TICK } from "./agent-wait";
 import { pollArrivals } from "./arrival-route";
 import { codingFolderOf, isSessionElsewhere } from "./coding-worktree";
 import {
@@ -115,6 +105,7 @@ import { blockOf, runnableAgentOf } from "./runtime-fallback";
 import { PrePromptCancelled } from "./runtimes/contract";
 import { type SpendingStop, spendingStopNow } from "./spending-stop";
 import { receiveSpokenAsks } from "./spoken-ask-intake";
+import { assignmentWakeOf, steerRunningTurns } from "./steer-running-turns";
 import { pollT3Threads } from "./t3-thread";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 
@@ -380,9 +371,9 @@ const wakeMessageOf = (
   ].join("\n");
 
 /**
- * When assignment `s` of agent `a` is next due and why (`nextWakeOf`), as read now, with its rank: his answer 0, a first
- * turn 1, any other 2. Null unless `a` is active and holds `s`, `s` is open and `a` runs no desk turn (its session takes
- * one at a time; `isOwnerHolding` read once a tick). The one due rule: the tick's choice (`wakeDue`) and the turn's write (`wake`) both read it.
+ * When assignment `s` of agent `a` is next due (`assignmentWakeOf`), or null unless `a` is active and holds `s`, `s` is
+ * open and `a` runs no desk turn (its session takes one at a time). The tick's choice (`wakeDue`) and the turn's write
+ * (`wake`) both read it.
  */
 function dueOf(
   db: Desk["db"],
@@ -399,37 +390,8 @@ function dueOf(
   ) {
     return null;
   }
-  const m = moveOn(db, s);
-  if (m && !m.moved_at) {
-    // Before a move's commit nothing runs on what it moves.
-    return null;
-  }
-  // A committed move's turns name it until one begins (`unfinishedMoves`): its first, or a fresh one after a failed resume.
-  const move = m ? m.ask : null;
-  const turns = lastTurns(db, s.id);
-  // On a matter he holds, only his own words or answer wake it and are handed: no deadline, no arrival; the rest stays
-  // queued for after his hand-back.
-  const isHeld = isOwnerHolding(s.matter_id);
-  const selectedEvents = wakingEventsOf(selectQueuedEvents(db, s.id), isHeld);
-  const events: EventRow[] = selectedEvents.map((e) => ({
-    event_id: e.eventId,
-    handed: e.handed,
-    name: e.name,
-    payload: e.payload,
-    received_at: e.receivedAt,
-  }));
-  const d = isHeld && events.length === 0 ? null : nextWakeOf(s, turns, events);
-  if (!d) {
-    return null;
-  }
-  // His answer first; a contest or a lapse (also at once) goes with the first turns.
-  let rank = 2;
-  if (events.some((e) => e.name === DECISION_ANSWERED)) {
-    rank = 0;
-  } else if (d.cause === "answer" || turns.length === 0 || move) {
-    rank = 1;
-  }
-  return { ...d, a, events, move, rank, s, selectedEvents };
+  const d = assignmentWakeOf(db, s, isOwnerHolding);
+  return d && { ...d, a };
 }
 
 /**
@@ -696,5 +658,7 @@ export async function tick(desk: Desk, isPollDue = true) {
     await foldAssignments(desk, people);
     await endAgentsWithoutCard(desk);
     await endLostTurns(desk);
+    // What the polls brought for a running turn reaches it this tick.
+    await steerRunningTurns(desk);
   }
 }
