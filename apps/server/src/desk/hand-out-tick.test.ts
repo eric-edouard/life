@@ -17,6 +17,7 @@ import { DECISION_ANSWERED } from "../host/events";
 import * as checks from "../memory/checks";
 import { DECISIONS } from "../memory/decision-lines";
 import { decisionsNow } from "../memory/decisions";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as findRefs from "../memory/find-refs";
 import { readCorrections, recordCorrection } from "../memory/memory-files";
 import { handOutGateOf, readHandOutMatters } from "../memory/read-matters";

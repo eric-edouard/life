@@ -91,6 +91,9 @@ export function readHermesSession(path: string, session: string): SessionRead {
   }
 }
 
+/** The mark ending a `did` text cut at its length (`session-exchanges.ts`). */
+const CUT_MARK = /…$/;
+
 /** What a pi session's lines show, turn by turn (`turnsOf`): each tool it called (its MCP server's prefix aside) and its arguments, with its own turn's last words, then the last words. Pure. */
 const piReadOf = (lines: string[]): SessionRead => {
   const turns = turnsOf(piExchangesOf(lines));
@@ -100,7 +103,7 @@ const piReadOf = (lines: string[]): SessionRead => {
       t.calls.map((c) => {
         const name = c.split(" ")[0] ?? "?";
         return {
-          args: c.slice(name.length + 1).replace(/…$/, ""),
+          args: c.slice(name.length + 1).replace(CUT_MARK, ""),
           tool: name.split("__").at(-1) ?? name,
           why: t.said,
         };
