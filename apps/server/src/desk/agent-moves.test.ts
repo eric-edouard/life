@@ -594,15 +594,17 @@ test("a move's delta lists the files changed and commands run, then the newest e
   ];
   const whole = deltaTextOf(exchanges, 10_000);
   expect(whole.isWhole).toBe(true);
-  expect(whole.text.split("\n").slice(0, 3)).toEqual([
-    "Files it changed: a.ts, b.ts",
+  expect(whole.text.split("\n").slice(0, 5)).toEqual([
+    "Files it changed:",
+    "- b.ts",
+    "- a.ts",
     "Commands it ran:",
     "- bun test",
   ]);
   // Too small for every exchange: the lists stay, the newest exchanges are kept.
   const cut = deltaTextOf(exchanges, 300);
   expect(cut.isWhole).toBe(false);
-  expect(cut.text).toContain("Files it changed: a.ts, b.ts");
+  expect(cut.text).toContain("Files it changed:\n- b.ts\n- a.ts");
   expect(cut.text).toContain("x".repeat(200));
   expect(cut.text).not.toContain("fix the parser");
   // Sized from the receiving runtime's window, never one fixed length: pi's million holds more than Claude Code's.

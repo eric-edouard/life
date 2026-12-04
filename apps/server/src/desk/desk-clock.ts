@@ -539,7 +539,7 @@ async function dispatchWake(
   const { session } = a;
   const isFresh = !session || state === "gone";
   const moved = [
-    ...(move ? await movedLinesOf(desk, move, s, a) : []),
+    ...(await movedLinesOf(desk, move, s, a)),
     ...(said ? [said] : []),
   ];
   const record = isFresh
