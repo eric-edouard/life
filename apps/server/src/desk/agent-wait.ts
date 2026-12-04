@@ -94,7 +94,7 @@ export const BEGIN_WITHIN_MS = 5 * MIN;
 export const isBeginLate = (t: TurnRow, now: number) =>
   !(t.begun_at || t.ended_at) && now - at(t.started_at) > BEGIN_WITHIN_MS;
 
-const AT_ONCE = [
+export const AT_ONCE = [
   ...DECISION_EVENTS,
   DRAFT_CONTESTED,
   DRAFT_KEPT,

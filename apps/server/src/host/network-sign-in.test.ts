@@ -20,6 +20,7 @@ const seen: { body: string; path: string }[] = [];
 let state = "LOGGED_OUT";
 let refuseStep = false;
 let unreadableWhoami = false;
+let whoamiWithoutList = false;
 let release: (() => void) | undefined;
 
 const bridge = Bun.serve({
@@ -32,6 +33,9 @@ const bridge = Bun.serve({
     if (path === "whoami") {
       if (unreadableWhoami) {
         return new Response("<html>proxy page</html>");
+      }
+      if (whoamiWithoutList) {
+        return Response.json({ logins: {} });
       }
       return Response.json({
         logins: [{ state: { state_event: state } }],
@@ -357,4 +361,13 @@ test('an unreadable whoami (a 200 that is not its JSON) is a failed read, never 
     unreadableWhoami = false;
   }
   expect(await readLogins("line")).toHaveLength(1);
+});
+
+test('a whoami JSON whose logins is not a list is a failed read, never "never linked"', async () => {
+  whoamiWithoutList = true;
+  try {
+    await expect(readLogins("line")).rejects.toThrow("no logins list");
+  } finally {
+    whoamiWithoutList = false;
+  }
 });

@@ -65,6 +65,7 @@ import {
   sessionAgentFor,
 } from "./agent-turns/settle-agent-turn";
 import {
+  AT_ONCE,
   eventLineOf,
   nextWakeOf,
   STARTS_PER_TICK,
@@ -419,11 +420,16 @@ function dueOf(
   if (!d) {
     return null;
   }
-  // His answer first; a contest or a lapse (also at once) goes with the first turns.
+  // His answer first; his other words and the main session's question (`AT_ONCE`, a retry of them too), a contest or a
+  // lapse go with the first turns; the rest is background work.
   let rank = 2;
   if (events.some((e) => e.name === DECISION_ANSWERED)) {
     rank = 0;
-  } else if (d.cause === "answer" || turns.length === 0 || move) {
+  } else if (
+    events.some((e) => AT_ONCE.includes(e.name)) ||
+    turns.length === 0 ||
+    move
+  ) {
     rank = 1;
   }
   return { ...d, a, events, move, rank, s, selectedEvents };
@@ -592,13 +598,13 @@ async function dispatchWake(
 /** How much later a wake that is not his answer comes once the month's amount is passed. */
 const SLOW_BY = HOUR;
 
-/** Background work, Nod's `due()`: an agent's own scheduled wake (its `deadline`, not a first turn), which waits out a bad moment. */
-const isBackground = (d: { cause: string; rank: number }) =>
-  d.rank > 1 && d.cause === "deadline";
+/** Background work, Nod's `due()`: any wake but his words, his answer, a first turn or a move (an arriving event, a wait's deadline, a retry), which waits out a bad moment. */
+const isBackground = (d: { rank: number }) => d.rank > 1;
 
 /**
  * Starts the turns due now: his answers and new assignments' first turns first, then the oldest deadline, until 3 have
- * started this tick; background work (`isBackground`) waits while now is a bad moment for him (`ownerMomentNow`, read
+ * started this tick; background work (`isBackground`) waits while now is a bad moment for him and stays due, so it runs
+ * on the first tick after (`ownerMomentNow`, read
  * at most once a tick, only when such a wake is due) (an agent whose session runs a turn, of the desk's or his, or whose runtime is blocked, takes no
  * place; one with no session yet takes pi first, `runnableAgentOf`). Each is read again as its turn is written.
  */

@@ -10,7 +10,8 @@ import { deliveryOf } from "../memory/decision-delivery";
 import { DECISIONS } from "../memory/decision-lines";
 import { decisionsNow } from "../memory/decisions";
 import { draftsOf, type StoredDraft } from "../memory/draft";
-import { effectOf, instructionsFor } from "../memory/instructions";
+import { cardInstructionsOf } from "../memory/card-problems";
+import { effectOf } from "../memory/instructions";
 import { isLocked } from "../memory/memory-lock";
 import { cardSubjectOf } from "../memory/voice-guesses";
 import { dayNow } from "../memory/zones";
@@ -76,18 +77,6 @@ function gateStatesOf(now: Date) {
     ),
   };
 }
-
-/** His instructions in force on a card: its matter's, its drafts' chats' and channels', and everything's. */
-export const cardInstructionsOf = (c: {
-  drafts: readonly Pick<StoredDraft, "channel" | "chat">[];
-  matter?: string | null;
-}) =>
-  instructionsFor({
-    channels: c.drafts.flatMap((d) =>
-      [d.channel, d.chat].filter((x): x is string => Boolean(x))
-    ),
-    matter: c.matter ?? undefined,
-  });
 
 /**
  * A delivered card's push, the one rule: time-sensitive within 3 hours of its deadline; else raised by an `interrupt`

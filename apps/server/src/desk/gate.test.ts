@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { clock, HOUR, iso } from "../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as deskRead from "../host/desk-read";
-import { recordDelivered } from "../memory/decision-delivery";
+import { deliveryOf, recordDelivered } from "../memory/decision-delivery";
 import { DECISIONS } from "../memory/decision-lines";
 import { decisionsNow, requestDecision } from "../memory/decisions";
 import { replyHourOf } from "../memory/exchange-counts";
@@ -17,6 +17,7 @@ import {
   gateCards,
   gateVerdictOf,
   nextBatchAtOf,
+  readGate,
 } from "./gate";
 
 const now = new Date("2026-11-25T12:00:00.000Z");
@@ -281,7 +282,7 @@ test('a bad moment holds a card until it ends, never stretched by the model\'s o
 
 afterEach(() => rmSync(DECISIONS, { force: true }));
 
-test("a failing gate never keeps a card from him: a failed call delivers it, and so does a card whose gating throws", async () => {
+test("a failing gate never keeps a card from him nor pushes it: a failed call delivers it with no push, and so does a card whose gating throws", async () => {
   const desk = {
     db: openDesk(join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")),
     runtimes: {},
@@ -320,10 +321,10 @@ test("a failing gate never keeps a card from him: a failed call delivers it, and
   }
   const lines = decisionsNow().filter((d) => d.id === a.id || d.id === b.id);
   expect(
-    lines.map((d) => [d.id, d.delivered?.verdict, d.delivered?.rules])
+    lines.map((d) => [d.id, deliveryOf(d), d.delivered?.rules])
   ).toEqual([
-    [a.id, "deliver", ["gate failed"]],
-    [b.id, "deliver", ["failed open"]],
+    [a.id, { silent: true, state: "delivered" }, ["gate failed"]],
+    [b.id, { silent: true, state: "delivered" }, ["failed: no push"]],
   ]);
 });
 
@@ -397,4 +398,30 @@ test("a bad moment's hold that ended is read again in code, on its stored readin
     rules: ["good moment"],
     verdict: "deliver",
   });
+});
+
+test("the gate runs on the provider he chose: no engine pinned, so a Life with no OpenRouter key still gates", async () => {
+  const begin = spyOn(run, "begin").mockRejectedValue(new Error("stop"));
+  try {
+    await readGate(
+      {
+        context: "A made-up reason.",
+        deadline: iso(clock().getTime() + 48 * HOUR),
+        id: "dec_made_up",
+        options: [],
+        question: "Test?",
+        title: "a test",
+      },
+      [],
+      0,
+      "local time 10:00"
+    );
+    expect(begin.mock.calls[0]).toEqual([
+      "desk-gate",
+      "deep",
+      { card: "dec_made_up" },
+    ]);
+  } finally {
+    begin.mockRestore();
+  }
 });

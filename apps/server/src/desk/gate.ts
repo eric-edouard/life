@@ -3,10 +3,10 @@ import { clock, daysBefore, HOUR, iso } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { Level } from "../core/names";
-import { cardInstructionsOf } from "../host/card-push";
 import { assignmentOfCard, lastTurns, MAIN_ASK } from "../host/desk-read";
 import { ownerMomentNow } from "../host/owner-state";
 import { recordArrivalHome } from "../memory/arrival-home";
+import { cardInstructionsOf } from "../memory/card-problems";
 import { deliveryOf, recordDelivered } from "../memory/decision-delivery";
 import type { Decision } from "../memory/decision-lines";
 import { decisionsNow } from "../memory/decisions";
@@ -28,11 +28,11 @@ type Instruction = ReturnType<typeof instructionsFor>[number];
 
 // The gate on every agent's card (the v4 plan, verdict 1, bundle E): one model call with no tools, on the agents' own
 // model, reads the card as he would see it with what he is doing now (`ownerMomentNow`) and returns five readings;
-// code alone turns them into deliver, hold or send back, inside fixed limits (`gateVerdictOf`). Those limits, and
-// failing open, are the safety: a model can't talk a card past them.
+// code alone turns them into deliver, hold or send back, inside fixed limits (`gateVerdictOf`). Those limits, and a
+// failed call delivering with no push, are the safety: a model can't talk a card past them, nor its failure push one.
 
 export const GATE_PROMPT = "desk-gate.v2";
-/** A call that takes longer lets the card through. */
+/** A call that takes longer delivers the card with no push. */
 const GATE_WITHIN_MS = 10_000;
 /** The longest hold, and how near its deadline a card is never held. */
 const MAX_HOLD = 12 * HOUR;
@@ -90,7 +90,8 @@ const WEAK_NOTE =
  * supported card, or one of low importance, is delivered with no push; a high urgency delivers unless he said `quiet`.
  * Then the holds: his `quiet`, a `batch` moment ahead, a bad moment (`badUntil`), his usual reply hour in a draft's chat
  * within 12 hours, or not a good moment (or not one he can act in, and Life's app not open). A failed call (no
- * readings) skips the readings' steps: only his instructions and a bad moment hold it, else it fails open. A hold lasts
+ * readings) skips the readings' steps: only his instructions and a bad moment hold it, else it is delivered with no push
+ * (never a fail-open push; his `interrupt` still pushes). A hold lasts
  * 12 hours at most (or to the batch moment), never into the 3 hours before the deadline; one that would end now delivers.
  */
 export function gateVerdictOf(f: GateFacts): GateVerdict {
@@ -108,15 +109,22 @@ export function gateVerdictOf(f: GateFacts): GateVerdict {
   const latest = Date.parse(f.deadline) - DEADLINE_MARGIN;
   const wanted = holdsWantedOf(f, r);
   if (wanted.length === 0) {
-    return { rules: [r ? "good moment" : "failed open"], verdict: "deliver" };
+    return r
+      ? { rules: ["good moment"], verdict: "deliver" }
+      : { rules: ["failed: no push"], silent: true, verdict: "deliver" };
   }
   // 12 hours at most, or to his next batch moment when one holds on it.
   const cap = Math.max((f.askedAt ?? now) + MAX_HOLD, f.batchAt ?? 0);
   const until = Math.min(Math.max(...wanted.map((w) => w.at)), cap, latest);
   const rules = [...(r ? [] : ["failed"]), ...wanted.map((w) => w.rule)];
-  return until <= now
-    ? { rules: [...rules, "deadline near"], verdict: "deliver" }
-    : { rules, until: iso(until), verdict: "hold" };
+  if (until > now) {
+    return { rules, until: iso(until), verdict: "hold" };
+  }
+  return {
+    rules: [...rules, "deadline near"],
+    verdict: "deliver",
+    ...(r ? {} : { silent: true as const }),
+  };
 }
 
 /** What decides before any hold: a send-back once, his `interrupt`, a silent delivery, an urgent one; none, the holds decide. */
@@ -250,7 +258,7 @@ export async function readGate(
 ): Promise<GateReadings | null> {
   let step: Awaited<ReturnType<typeof begin>> | undefined;
   try {
-    step = await begin("desk-gate", "deep", { card: card.id }, "openrouter");
+    step = await begin("desk-gate", "deep", { card: card.id });
     const run = step;
     const input = {
       card: {
@@ -354,9 +362,13 @@ export async function gateCards(desk: Desk, now = clock()) {
   await Promise.all(
     pending.map((d) =>
       gateCard(desk, d, all, waiting, moment, now).catch((error: unknown) => {
-        // One card that fails never holds the others, nor itself: it goes through.
+        // One card that fails never holds the others, nor itself: it goes through, with no push.
         log("desk.gate", { ...errorOf(error), card: d.id, ok: false });
-        recordDelivered(d.id, { rules: ["gate failed"], verdict: "deliver" });
+        recordDelivered(d.id, {
+          rules: ["gate failed"],
+          silent: true,
+          verdict: "deliver",
+        });
       })
     )
   );

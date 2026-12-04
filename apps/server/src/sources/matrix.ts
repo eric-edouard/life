@@ -333,10 +333,16 @@ export function signInOf(
 export const hasStates = (logins: Login[]) =>
   logins.every((l) => l.state?.state_event);
 
-/** His logins, as the bridge itself says; throws when it isn't answering. 3 s: the status snapshot waits for it. */
-export const readLogins = async (bridge: string) =>
-  ((await provision(bridge, "whoami", { signal: AbortSignal.timeout(3000) }))
-    .logins ?? []) as Login[];
+/** His logins, as the bridge itself says; throws when it isn't answering or answers without a list (never "never linked"). 3 s: the status snapshot waits for it. */
+export async function readLogins(bridge: string) {
+  const { logins } = await provision(bridge, "whoami", {
+    signal: AbortSignal.timeout(3000),
+  });
+  if (!Array.isArray(logins)) {
+    throw new Error(`${bridge}: whoami answered 200 with no logins list`);
+  }
+  return logins as Login[];
+}
 
 /**
  * Why the bridge isn't working now, as the bridge itself says (its logins and their state): not running, never linked,
