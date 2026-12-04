@@ -35,12 +35,9 @@ import { wakeDue } from "./desk-clock";
 import { doorFetch } from "./desk-door";
 import { openDesk } from "./desk-store";
 import { doorOf } from "./door-keys";
-import {
-  askMainSession,
-  endWithinLimit,
-  keepMainSession,
-} from "./main-session";
+import { askMainSession, keepMainSession } from "./main-session";
 import { MAIN_BRIEF, SETUP_INTERVIEW } from "./main-session-prompt";
+import { endWithinLimit } from "./main-turn-limit";
 import { ownAssignmentOf } from "./role-agents";
 import { SessionLive } from "./runtimes/contract";
 import { readSpokenAsk, receiveSpokenAsks } from "./spoken-ask-intake";

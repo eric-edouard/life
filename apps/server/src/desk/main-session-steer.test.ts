@@ -3,10 +3,16 @@ import { setSettings } from "../core/settings";
 import { agentInRole, openTurn } from "../host/desk-read";
 import type { MainSessionLine } from "../records/main-session-wire";
 import { openDesk } from "./desk-store";
-import { askMainSession, hisWordsIn, stopMainSession } from "./main-session";
+import {
+  askMainSession,
+  hisWordsIn,
+  isSpokenWords,
+  stopMainSession,
+} from "./main-session";
 import { reply, setup } from "./test-desk";
 
-// Steering (Nod's, 3 Dec 2026): his written ask while the main session's turn runs goes into that turn; a runtime that can't steer queues it (`main-session.test.ts`). Made-up words.
+// Steering (Nod's, 3 Dec 2026; every ask, his ruling of 4 Dec 2026): his ask while the main session's turn opens or runs
+// goes into that turn; only a runtime that refuses it makes it wait. Made-up words.
 
 let t = setup();
 beforeEach(() => {
@@ -50,6 +56,51 @@ test("an ask while one runs goes into its turn (steered, his words of it now the
   expect(steered).toMatchObject({ kind: "reply", text: "" });
   expect(steered).not.toHaveProperty("reaction");
   expect(t.fake.said).toHaveLength(1);
+});
+
+test("every ask while a turn opens or runs steers it: one sent while it opens, a spoken one, a third in line; spoken words never set his phone", async () => {
+  const first = askMainSession(
+    t.desk,
+    { words: "Book the plumber" },
+    () => undefined
+  );
+  // Sent before the turn's runtime has it: waits for the launch, then steers.
+  const opening = askMainSession(
+    t.desk,
+    { words: "Tuesday, not Monday" },
+    () => undefined
+  );
+  await Bun.sleep(5);
+  const spoken = askMainSession(
+    t.desk,
+    { spoken: {}, words: "Make it the morning" },
+    () => undefined
+  );
+  const third = askMainSession(
+    t.desk,
+    { words: "And ask for a quote" },
+    () => undefined
+  );
+  await Bun.sleep(5);
+  expect(t.fake.said).toHaveLength(1);
+  expect(t.fake.steered.map((s) => s.text)).toEqual([
+    expect.stringContaining("Tuesday, not Monday"),
+    expect.stringContaining("Make it the morning"),
+    expect.stringContaining("And ask for a quote"),
+  ]);
+  const turn = openTurn(
+    t.desk.db,
+    agentInRole(t.desk.db, "main")?.id ?? ""
+  )?.id;
+  expect(isSpokenWords(t.desk, turn, "Make it the morning")).toBe(true);
+  expect(isSpokenWords(t.desk, turn, "And ask for a quote")).toBe(false);
+  const ref = t.fake.said[0]?.ref ?? "";
+  t.fake.hear(ref, { kind: "words", text: "Booked." });
+  t.fake.exit(ref);
+  expect(await first).toMatchObject({ kind: "reply", text: "Booked." });
+  for (const steered of await Promise.all([opening, spoken, third])) {
+    expect(steered).toMatchObject({ kind: "reply", text: "" });
+  }
 });
 
 test("a steered ask's words are the turn's `said` while it runs; Stop under its key, even while the steer is on its way, stops that turn", async () => {

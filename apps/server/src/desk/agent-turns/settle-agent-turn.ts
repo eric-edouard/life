@@ -78,6 +78,8 @@ export interface ActiveTurn {
   isWatched?: boolean;
   /** Exact event rows revalidated and handed to this turn's prompt. */
   selectedEvents?: SelectedEvent[];
+  /** What its agent's other assignments woke on, already steered into it (`steerRunningTurns`): each goes once. */
+  steeredFacts?: Set<string>;
 }
 
 /** Whether a session started by this turn is interactive (Ask Life, user-initiated agent/matter, card answer, main question, or work handed from Ask Life). */

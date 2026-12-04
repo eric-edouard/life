@@ -1,4 +1,4 @@
-import { clock, MIN } from "../core/clock";
+import { clock } from "../core/clock";
 import { digest } from "../core/hash";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -25,18 +25,14 @@ import {
   messageOf,
   steeredOf,
 } from "./main-session-prompt";
+import { endWithinLimitTracked } from "./main-turn-limit";
 import {
   roleAssignmentOf,
   roleStartBlockOf,
   standingAgentOf,
 } from "./role-agents";
 import { runnableAgentOf } from "./runtime-fallback";
-import {
-  PrePromptCancelled,
-  type Run,
-  type RunEnd,
-  type Runtime,
-} from "./runtimes/contract";
+import { PrePromptCancelled } from "./runtimes/contract";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 import {
   answerEntry,
@@ -54,18 +50,12 @@ import {
 // the runtime keeps open across asks (`Runtime.talk`), made again once gone (deleted, archived) or outgrown
 // (`main-session-fresh.ts`, its first message then opening with his last exchanges): its brief is never a
 // message but its standing instructions, sent from code on every open (`mainAgentOf`), so a brief changed by an update
-// reaches the same session and its conversation; an ask while one runs waits its turn. His presence on the Ask
+// reaches the same session and its conversation; an ask while one opens or runs steers it (`answer`). His presence on the Ask
 // Life screen keeps the session open (`keepMainSession`). Its answer is its Markdown, with Life's blocks
 // (`records/answer-blocks.ts`) checked before he sees them. It runs as one of his own sessions in full and acts on his
 // word with full power (his yes of 21 Nov 2026): its door's acts (`door-mcp.ts`) each take `said`, his words of this
 // ask found by `hisWordsIn`; the send guard still refuses its sends and his connector's writes, so anything outward in
 // his name stays a card he taps.
-
-/** How long one ask's turn may run: past it, its run is cancelled, the entry ends with `COULD_NOT_FINISH` and the next ask runs. */
-const MAIN_TURN_LIMIT = 5 * MIN;
-const COULD_NOT_FINISH = "I couldn't finish that.";
-/** How long a cancelled run has to end before its session is stopped. */
-const STOP_WAIT = 30_000;
 
 /** How many asks are kept by his app's key: a retry of one replays its lines and ends as it does, never asks twice. */
 const ASKS_KEPT = 20;
@@ -82,6 +72,8 @@ interface ActiveAsk {
   cancelRun?: () => Promise<void>;
   /** Its answer, once its turn is under way. */
   ended?: Promise<MainSessionAnswer>;
+  /** Settles once its turn is running (its `steer` set) or never will: what an ask during `opening` waits on. */
+  launched?: PromiseWithResolvers<void>;
   phase: AskPhase;
   /** Gives its running turn his next ask's words (`Runtime.steer`): whether the runtime took them. */
   steer?: (next: Ask) => Promise<boolean>;
@@ -102,13 +94,11 @@ interface TurnState {
   /** Client-provided durable ask key (`MainSessionAsk.key`), if any. */
   askKey?: string;
   entry: number;
-  /** His words were spoken to Life (`Ask.spoken`): its answer never reaches his phone's ask, so no `setting` act does. */
-  isSpoken: boolean;
   /** His words are what he tapped (`MainSessionAsk.tap`). */
   isTap: boolean;
   say: (l: MainSessionLine) => void;
-  /** His words of the ask, then of each ask steered into its turn. */
-  words: string[];
+  /** His words of the ask, then of each ask steered into its turn; spoken ones (`Ask.spoken`) never reach his phone's ask. */
+  words: { isSpoken: boolean; text: string }[];
 }
 const turnsOf = new WeakMap<Desk["db"], Map<number, TurnState>>();
 const turnsIn = (db: Desk["db"]) => {
@@ -125,7 +115,14 @@ const NOT_HIS =
  * quote style or spacing; 8 characters at least, or his whole words, like "Done" on a matter), returned as he said them. It proves the words are his, sent this
  * ask, never that the act matches them: anything outward stays a card he taps. Throws when they are not there.
  */
-export function hisWordsIn(desk: Desk, turn: number | undefined, said: string) {
+export const hisWordsIn = (
+  desk: Desk,
+  turn: number | undefined,
+  said: string
+) => hisWordOf(desk, turn, said).verbatim;
+
+/** `hisWordsIn`'s find: his words holding `said`, as he said them, and whether any of them were spoken. */
+function hisWordOf(desk: Desk, turn: number | undefined, said: string) {
   const words =
     turn === undefined ? undefined : turnsIn(desk.db).get(turn)?.words;
   if (words === undefined) {
@@ -134,16 +131,24 @@ export function hisWordsIn(desk: Desk, turn: number | undefined, said: string) {
   // His whole words of one message (an ask, or one steered into its turn), however short.
   const wanted = folded(said).out.trim();
   const whole = wanted
-    ? words.find((w) => folded(w).out.trim() === wanted)
+    ? words.find((w) => folded(w.text).out.trim() === wanted)
     : undefined;
   if (whole !== undefined) {
-    return whole;
+    return { isSpoken: whole.isSpoken, verbatim: whole.text };
   }
-  const found = locate(said, words);
+  const found = locate(
+    said,
+    words.map((w) => w.text)
+  );
   if (!found) {
     throw new Error(NOT_HIS);
   }
-  return found.verbatim;
+  return {
+    isSpoken: words
+      .slice(found.line, found.lastLine + 1)
+      .some((w) => w.isSpoken),
+    verbatim: found.verbatim,
+  };
 }
 
 /**
@@ -165,9 +170,17 @@ export function changedOn(
   return [...new Set(changed?.map((c) => (c.startsWith("edit:") ? by : c)))];
 }
 
-/** Whether turn `turn`'s words were spoken to Life, not sent from his phone's Ask Life. */
-export const isSpokenTurn = (desk: Desk, turn: number | undefined) =>
-  turn !== undefined && turnsIn(desk.db).get(turn)?.isSpoken === true;
+/**
+ * Whether `said`, his words of turn `turn`, came spoken to Life, or the turn opened on spoken words: either way its
+ * answer never reaches his phone's Ask Life. Throws when they are not his (`hisWordsIn`).
+ */
+export const isSpokenWords = (
+  desk: Desk,
+  turn: number | undefined,
+  said: string
+) =>
+  turnsIn(desk.db).get(turn ?? -1)?.words[0]?.isSpoken === true ||
+  hisWordOf(desk, turn, said).isSpoken;
 
 /** What the main session did on its turn `turn`, by one of its door's acts, in order. */
 export function keepAct(desk: Desk, turn: number, act: MainSessionAct) {
@@ -252,13 +265,7 @@ const mainAgentOf = (a: Parameters<typeof sessionAgentOf>[0]) => ({
   rules: MAIN_BRIEF,
 });
 
-/** The asks of the main session waiting or running, in order, per desk: each runs once the one before it ends. */
-const queueOf = new WeakMap<
-  Desk["db"],
-  { last: Promise<unknown>; waiting: number }
->();
-
-/** Resolves when `before` finishes, or immediately with `"aborted"` if `signal` aborts while queued. */
+/** Resolves when `before` settles, or at once with `"aborted"` if `signal` aborts while it waits. */
 function waitForTurn(
   before: Promise<unknown>,
   signal: AbortSignal
@@ -269,14 +276,72 @@ function waitForTurn(
   return new Promise((resolve) => {
     const onAbort = () => resolve("aborted");
     signal.addEventListener("abort", onAbort, { once: true });
-    before.then(() => {
+    const done = () => {
       signal.removeEventListener("abort", onAbort);
       resolve(signal.aborted ? "aborted" : "ready");
-    });
+    };
+    before.then(done, done);
   });
 }
 
-/** One ask, as one turn of the main session once the asks before it end: each line `say`s as it comes; its answer. */
+/**
+ * A wake for a busy agent steers its running turn; it never queues (his ruling of 4 Dec 2026): ask `ask` goes into the
+ * main session's turn opening or running, and ends with it. Only a turn whose runtime refuses his words is waited out,
+ * and then its successor, if one began meanwhile, is steered. Undefined when no turn is left to steer: the ask has
+ * claimed the next (`opening`) and opens it.
+ */
+async function steerIntoTurn(
+  db: Desk["db"],
+  ask: Ask,
+  entry: number,
+  say: (l: MainSessionLine) => void,
+  handle: ActiveAsk,
+  asked: () => void
+): Promise<MainSessionAnswer | undefined> {
+  let isWaiting = false;
+  for (
+    let running = currentAskOf.get(db);
+    running?.launched;
+    running = currentAskOf.get(db)
+  ) {
+    const opening = running.phase === "opening" && running.launched;
+    // biome-ignore lint/performance/noAwaitInLoops: each try is on the turn the last wait found
+    if (!opening && running.ended && (await running.steer?.(ask))) {
+      asked();
+      say({ kind: "thinking" });
+      handle.phase = "running";
+      handle.cancelRun = running.cancelRun;
+      // A Stop that came while the steer was on its way stops the turn it went into.
+      if (handle.abort.signal.aborted) {
+        await handle.cancelRun?.();
+      }
+      return steeredEnd(db, entry, await running.ended);
+    }
+    if (!(opening || isWaiting)) {
+      isWaiting = true;
+      say({ kind: "status", state: "queued" });
+    }
+    const waited = await waitForTurn(
+      opening ? opening.promise : (running.ended ?? running.launched.promise),
+      handle.abort.signal
+    );
+    if (waited === "aborted") {
+      // Keyed Stop while waiting: end now, claiming no turn.
+      endEntryWith(db, entry, "cancelled", true);
+      return { entry, kind: "error", what: "cancelled" };
+    }
+  }
+  // No turn: this ask claims the next before any await, so the asks woken with it steer into it.
+  handle.launched = Promise.withResolvers<void>();
+  handle.phase = "opening";
+  currentAskOf.set(db, handle);
+  return undefined;
+}
+
+/**
+ * One ask: steered into the main session's turn when one is opening or running, whatever came before it, else its own
+ * turn. Each line `say`s as it comes; its answer.
+ */
 async function answer(
   desk: Desk,
   ask: Ask,
@@ -309,47 +374,11 @@ async function answer(
       }
     }
   }
-  const q = queueOf.get(db) ?? { last: Promise.resolve(), waiting: 0 };
-  queueOf.set(db, q);
-  // A second ask while one runs: written words go into the running turn when its runtime takes them (Nod's steering,
-  // 3 Dec 2026), and his phone shows Life thinking; else, and behind a queued ask, they wait their turn (`queued`).
-  const running = currentAskOf.get(db);
-  if (
-    q.waiting === 1 &&
-    !ask.spoken &&
-    running?.phase === "running" &&
-    running.ended &&
-    (await running.steer?.(ask))
-  ) {
-    asked();
-    say({ kind: "thinking" });
-    handle.phase = "running";
-    handle.cancelRun = running.cancelRun;
-    // A Stop that came while the steer was on its way stops the turn it went into.
-    if (handle.abort.signal.aborted) {
-      await handle.cancelRun?.();
-    }
-    return steeredEnd(db, entry, await running.ended);
+  const steered = await steerIntoTurn(db, ask, entry, say, handle, asked);
+  if (steered) {
+    return steered;
   }
-  const before = q.last;
-  if (q.waiting > 0) {
-    say({ kind: "status", state: "queued" });
-  }
-  const slot = Promise.withResolvers<void>();
-  q.waiting += 1;
-  q.last = slot.promise.finally(() => {
-    q.waiting -= 1;
-  });
-  const waited = await waitForTurn(before, handle.abort.signal);
-  if (waited === "aborted") {
-    // Keyed Stop while queued: end immediately without waiting on `before` or claiming a turn.
-    before.then(() => slot.resolve());
-    endEntryWith(db, entry, "cancelled", true);
-    return { entry, kind: "error", what: "cancelled" };
-  }
-  handle.phase = "opening";
   say({ kind: "thinking" });
-  currentAskOf.set(db, handle);
   try {
     handle.ended = answerNow(desk, ask, entry, say, handle, asked);
     return await handle.ended;
@@ -357,7 +386,8 @@ async function answer(
     if (currentAskOf.get(db) === handle) {
       currentAskOf.delete(db);
     }
-    slot.resolve();
+    // Waiters wake after it is gone, so they open the next turn rather than wait on this one again.
+    handle.launched?.resolve();
   }
 }
 
@@ -376,43 +406,6 @@ function steeredEnd(
   }
   answerEntry(db, entry, { refs: [], text: "" });
   return { acts: [], entry, kind: "reply", refs: [], text: "" };
-}
-
-/**
- * How run `run` ends: past `limit` it is cancelled (`Runtime.cancel`), and when that does not end it within `stopWait`,
- * its session is stopped (`Runtime.stop`); either way it ends `COULD_NOT_FINISH` and the queue moves on.
- */
-async function endWithinLimitTracked(
-  runtime: Pick<Runtime, "cancel" | "stop">,
-  run: Run & { ref: string },
-  limit = MAIN_TURN_LIMIT,
-  stopWait = STOP_WAIT
-): Promise<{ end: RunEnd; isEndedSettled: boolean }> {
-  const within = (ms: number) =>
-    Promise.race([run.ended, Bun.sleep(ms).then(() => null)]);
-  const end = await within(limit);
-  if (end) {
-    return { end, isEndedSettled: true };
-  }
-  await runtime.cancel(run.ref).catch(() => undefined);
-  let cancelled = await within(stopWait);
-  if (!cancelled) {
-    await runtime.stop(run.ref).catch(() => undefined);
-    cancelled = await within(stopWait);
-  }
-  return {
-    end: { ...cancelled, ok: false, why: COULD_NOT_FINISH },
-    isEndedSettled: cancelled !== null,
-  };
-}
-
-export async function endWithinLimit(
-  runtime: Pick<Runtime, "cancel" | "stop">,
-  run: Run & { ref: string },
-  limit = MAIN_TURN_LIMIT,
-  stopWait = STOP_WAIT
-) {
-  return (await endWithinLimitTracked(runtime, run, limit, stopWait)).end;
 }
 
 /** One ask's turn, run now through the unified agent-turn lifecycle. */
@@ -451,10 +444,9 @@ async function answerNow(
     acts: [],
     askKey: ask.key,
     entry,
-    isSpoken: ask.spoken !== undefined,
     isTap: ask.tap === true,
     say,
-    words: [ask.words ?? ""],
+    words: [{ isSpoken: ask.spoken !== undefined, text: ask.words ?? "" }],
   };
   const heard = hearAnswer(desk, entry, ask.catalog, say, (emoji) =>
     lifeReacts(desk, entry, emoji, say)
@@ -493,16 +485,20 @@ async function answerNow(
         handle.cancelRun = cancelRun;
         handle.steer = async (next) => {
           // His words of the steered ask count as this ask's (`hisWordsIn`) from before the turn can act on them.
-          const words = next.words ?? "";
+          const words = {
+            isSpoken: next.spoken !== undefined,
+            text: next.words ?? "",
+          };
           state.words.push(words);
           const isTaken = await runtime
             .steer(run.ref, steeredOf(db, next))
             .catch(() => false);
           if (!isTaken) {
-            state.words.splice(state.words.lastIndexOf(words), 1);
+            state.words.splice(state.words.indexOf(words), 1);
           }
           return isTaken;
         };
+        handle.launched?.resolve();
         if (signal.aborted) {
           await cancelRun();
         }

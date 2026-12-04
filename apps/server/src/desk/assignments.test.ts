@@ -36,6 +36,7 @@ import {
 } from "./desk-clock";
 import { type Desk, openDesk, writeWait } from "./desk-store";
 import { agentWakesOf, routeOf, type WakeWhy } from "./event-queue";
+import { steerRunningTurns } from "./steer-running-turns";
 import {
   ANA,
   advance,
@@ -227,8 +228,11 @@ test("an assignment whose deadline passes gets a deadline turn naming its matter
           "select assignment_id, cause from turn order by id"
         )
         .all();
-    // One turn at a time: b is due too, and waits for a's to end.
+    // One turn at a time: b is due too; a's running turn is told so, and b's own turn comes once a's ends.
     expect(turns().slice(1)).toEqual([{ assignment_id: a, cause: "deadline" }]);
+    await Bun.sleep(0);
+    await steerRunningTurns(desk);
+    expect(fake.steered.at(-1)?.text).toContain(`Assignment ${b}: `);
     const wake = fake.said.at(-1)?.message ?? "";
     expect(wake).toContain("Woken by the desk: deadline.");
     expect(wake).toContain('"id":"mat_a"');

@@ -221,7 +221,7 @@ test("words heard with low confidence run no turn: they end with a line asking h
   }
 });
 
-test("spoken asks received while the first runs are each asked once, in turn; none is taken for cut", async () => {
+test("spoken asks received while the first runs are each steered into it once, never a turn of their own; none is taken for cut", async () => {
   const d = deskOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
@@ -234,7 +234,8 @@ test("spoken asks received while the first runs are each asked once, in turn; no
     d.s.fake.hear(ref, { kind: "words", text: "Done." });
     d.s.fake.exit(ref, true);
     await settle();
-    expect(d.s.fake.said).toHaveLength(2);
+    expect(d.s.fake.said).toHaveLength(1);
+    expect(d.s.fake.steered).toHaveLength(ids.length - 1);
     await d.receive();
     expect(ids.map((id) => d.entryOf(id)?.error ?? null)).not.toContain(
       CUT_BY_RESTART

@@ -36,6 +36,8 @@ export interface ActiveTurn extends ActiveTurnBase {
   invalidCalls: ReturnType<typeof invalidCallsOf>;
   /** The spending stop's line was steered into it. */
   isStopSteered?: boolean;
+  /** Its id once `turn/start` answers (undefined when it fails): what a steer right after launch waits on. */
+  named?: Promise<string | undefined>;
   /** Its items begun and not yet ended: the silent-model timer runs only while none is. */
   openItems: Set<string>;
   prevTotal?: TokenBreakdown;

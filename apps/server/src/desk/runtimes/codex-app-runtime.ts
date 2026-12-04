@@ -443,6 +443,8 @@ const openOf =
         openItems: new Set(),
         prevTotal: lastThreadTotal,
       });
+      const named = Promise.withResolvers<string | undefined>();
+      turn.named = named.promise;
       server
         .request("turn/start", {
           input: [{ text: message, text_elements: [], type: "text" }],
@@ -452,6 +454,7 @@ const openOf =
         })
         .then((res) => {
           const t = res.turn as { id?: string } | undefined;
+          named.resolve(t?.id);
           if (!t?.id) {
             if (turn.isCancelled) {
               turn.resolve(CANCELLED);
@@ -467,6 +470,7 @@ const openOf =
           }
         })
         .catch((error) => {
+          named.resolve(undefined);
           turn.resolve({
             end: { ok: false, why: (error as Error).message || String(error) },
             isProviderError: false,
@@ -500,10 +504,11 @@ const openOf =
       turn.resolve(CANCELLED);
     };
 
-    /** His words into the running turn (`turn/steer`): only once Codex named it. */
+    /** His words into the running turn (`turn/steer`): right after launch, once `turn/start` names it, never refused for that. */
     const steer = async (text: string) => {
-      const turnId = turns.current?.turnId;
-      if (!turnId) {
+      const turn = turns.current;
+      const turnId = turn && (turn.turnId ?? (await turn.named));
+      if (!turnId || turns.current !== turn) {
         return false;
       }
       return await server

@@ -3,21 +3,12 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import {
   type AgentRow,
-  agentOf,
-  assignmentOf,
   openTurn,
   type TurnRow,
   turnModelOf,
   turnOf,
 } from "../../host/desk-read";
-import { ASK_SPOKEN } from "../../host/events";
-import { moveOn } from "../../host/move-read";
-import { readIsOwnerHolding } from "../../memory/matter-folds";
-import {
-  isWokenOnlyByHisWords,
-  type TurnOutcome,
-} from "../../records/registered-agent";
-import { eventLineOf, wakingEventsOf } from "../agent-wait";
+import type { TurnOutcome } from "../../records/registered-agent";
 import { type Desk, recordSession } from "../desk-store";
 import { pendingHandedOf } from "../packet-records";
 import {
@@ -27,8 +18,6 @@ import {
   SessionLive,
 } from "../runtimes/contract";
 import {
-  activeTurnOf,
-  handEventsTo,
   markTurnBegun,
   type SelectedEvent,
   settleAgentTurn,
@@ -387,88 +376,5 @@ export async function runAgentTurn(
     return { end, kind: "settled", turn };
   } finally {
     options.signal?.removeEventListener("abort", onExternalAbort);
-  }
-}
-
-/**
- * What came for a worker's assignment while its turn ran, given to that turn mid-run (`Runtime.steer`), with Nod's
- * wrapper sentence: the events' facts, as a wake hands them (`eventLineOf`), never their words.
- */
-export const steeredEventsOf = (events: readonly SelectedEvent[]) =>
-  [
-    "This came while you were working. If it changes the work in progress, apply it and continue; else carry on and take it up before you end your turn.",
-    ...events.map(eventLineOf),
-  ].join("\n");
-
-/** Whether turn `t` may still take a steer: under way, no act has ended it (`set_wait`, `finish`), no reminder runs. */
-const isSteerableTurn = (db: Desk["db"], id: number) => {
-  const t = turnOf(db, id);
-  return Boolean(
-    t?.begun_at &&
-      !(t.ended_at || t.outcome || t.reminded_at) &&
-      !activeTurnOf(db, id)?.isReminding
-  );
-};
-
-/**
- * Steers each running worker turn this process drives (the main session steers its own) with the events queued for
- * its assignment that would wake it and it was not handed (`wakingEventsOf`, `turn_event`), but his own asks: those
- * reach a worker by `refuseWhileHisWordsUnread` and a fresh wake. Taken, they are handed to that turn
- * (`handEventsTo`), so its settlement consumes them; refused, they wait for its next wake.
- */
-export async function steerRunningTurns(desk: Desk) {
-  const { db } = desk;
-  const running = db
-    .query<Pick<TurnRow, "agent_id" | "assignment_id" | "id">, []>(
-      "select id, agent_id, assignment_id from turn where begun_at is not null and ended_at is null"
-    )
-    .all()
-    .filter((t) => activeTurnOf(db, t.id)?.isWatched);
-  if (running.length === 0) {
-    return;
-  }
-  const isOwnerHolding = readIsOwnerHolding();
-  const handed = db.prepare<{ n: number }, [number, number]>(
-    "select 1 as n from turn_event where turn_id = ? and event_rowid = ?"
-  );
-  for (const t of running) {
-    const a = agentOf(db, t.agent_id);
-    const s = assignmentOf(db, t.assignment_id);
-    const runtime = a && desk.runtimes[a.runtime];
-    const move = s && moveOn(db, s);
-    if (
-      !(a?.session && a.status === "active" && runtime) ||
-      isWokenOnlyByHisWords(a.role) ||
-      !(s && s.closed_at === null && s.agent_id === a.id) ||
-      (move && !move.moved_at) ||
-      !isSteerableTurn(db, t.id)
-    ) {
-      continue;
-    }
-    const events = wakingEventsOf(
-      selectQueuedEvents(db, s.id),
-      isOwnerHolding(s.matter_id)
-    ).filter((e) => e.name !== ASK_SPOKEN && !handed.get(t.id, e.rowid));
-    if (events.length === 0) {
-      continue;
-    }
-    // biome-ignore lint/performance/noAwaitInLoops: one turn's steer at a time, each handed in its own transaction
-    const isTaken = await runtime
-      .steer(a.session, steeredEventsOf(events))
-      .catch(() => false);
-    // Taken, they are this turn's even if it acted meanwhile (`set_wait`, `finish`, a reminder: its run saw them), so
-    // its settlement consumes them and no wake hands them again; a turn already ended leaves them queued.
-    const isHanded =
-      isTaken &&
-      db.transaction(() => {
-        if (turnOf(db, t.id)?.ended_at) {
-          return false;
-        }
-        handEventsTo(db, t.id, events);
-        return true;
-      })();
-    if (isHanded) {
-      log("desk.turn", { events: events.length, phase: "steered", turn: t.id });
-    }
   }
 }
