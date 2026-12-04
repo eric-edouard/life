@@ -19,7 +19,12 @@ import { inForceOf } from "../../memory/instructions";
 import type { TurnOutcome } from "../../records/registered-agent";
 import { commitAgentFiles, rulesOf, stopOpenRun } from "../agent-actions";
 import { MAIN_QUESTION } from "../agent-questions";
-import { defaultWaitOf, failuresOf, MAX_HANDED } from "../agent-wait";
+import {
+  defaultWaitOf,
+  failuresOf,
+  HIS_WORDS,
+  MAX_HANDED,
+} from "../agent-wait";
 import { codingFolderOf } from "../coding-worktree";
 import { closeAssignmentRow, type Desk, writeWait } from "../desk-store";
 import { doorOf } from "../door-keys";
@@ -236,18 +241,20 @@ export const markTurnBegun = (db: Desk["db"], turn: number) =>
     }
     db.run("update turn set begun_at = ? where id = ?", [now(), turn]);
     log("desk.turn", { assignment: t.assignment_id, phase: "begun", turn });
-    handEventsTo(db, turn, activeTurnOf(db, turn)?.selectedEvents ?? []);
+    handEventsTo(db, turn, activeTurnOf(db, turn)?.selectedEvents ?? [], false);
     return true;
   })();
 
 /**
  * Hands the exact event rows `events` to turn `turn` (call inside a transaction): `handed` + 1 on each still queued,
- * and a `turn_event` row, so the turn's settlement consumes or drops only them.
+ * and a `turn_event` row, so the turn's settlement consumes or drops only them. A steer (`isSteer`, mid-run) also keeps
+ * his words among them in `steered_word`, until a refusal applies them.
  */
 export function handEventsTo(
   db: Desk["db"],
   turn: number,
-  events: readonly SelectedEvent[]
+  events: readonly SelectedEvent[],
+  isSteer = true
 ) {
   for (const e of events) {
     const { changes } = db.run(
@@ -259,6 +266,12 @@ export function handEventsTo(
         "insert or ignore into turn_event (turn_id, assignment_id, event_rowid, event_id, received_at) values (?, ?, ?, ?, ?)",
         [turn, e.assignmentId, e.rowid, e.eventId, e.receivedAt]
       );
+      if (isSteer && HIS_WORDS.includes(e.name)) {
+        db.run(
+          "insert or ignore into steered_word (turn_id, event_rowid) values (?, ?)",
+          [turn, e.rowid]
+        );
+      }
     }
   }
 }
@@ -357,7 +370,17 @@ export function closeTurnInTx(
       "select assignment_id, event_rowid, event_id, received_at from turn_event where turn_id = ?"
     )
     .all(t.id);
+  // His words steered in that no refusal applied stay queued: never consumed unread.
+  const unread = new Set(
+    db
+      .query<{ event_rowid: number }, [number]>(
+        "select event_rowid from steered_word where turn_id = ?"
+      )
+      .all(t.id)
+      .map((r) => r.event_rowid)
+  );
   db.run("delete from turn_event where turn_id = ?", [t.id]);
+  db.run("delete from steered_word where turn_id = ?", [t.id]);
   applyUsage(db, t, usage);
   log("desk.turn", {
     assignment: t.assignment_id,
@@ -372,7 +395,7 @@ export function closeTurnInTx(
       outcome === "waited" || outcome === "finished"
         ? "update event set consumed_at = ? where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null"
         : `update event set dropped_at = ? where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and handed >= ${MAX_HANDED} and consumed_at is null and dropped_at is null`;
-    for (const e of handed) {
+    for (const e of handed.filter((h) => !unread.has(h.event_rowid))) {
       db.run(sql, [
         at,
         e.assignment_id,

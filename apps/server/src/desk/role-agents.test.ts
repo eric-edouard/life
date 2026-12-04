@@ -241,6 +241,37 @@ test("an agent on pi by the fallback goes back home once its runtime runs, betwe
   expect(parkedSessionOf(d.db, id, "pi")?.ref).toBe("ses_pi");
 });
 
+// fallback-keeps-model (round 4, gap 1): pi can't run his chosen model, so the fallback clears it; the trip home
+// restores the model and effort he chose, none of a parked session being reused.
+test("fallback-keeps-model: an agent on his chosen model falls back to pi and comes home on that model and effort", async () => {
+  const claude = fakeRuntime();
+  const pi = fakeRuntime();
+  const d: Desk = {
+    db: desk.db,
+    runtimes: { claude: claude.runtime, pi: pi.runtime },
+  };
+  claude.blocked = "claude is not signed in";
+  const { id } = insertAgent(d.db, { brief: "his model", runtime: "claude" });
+  d.db.run("update agent set model = 'opus', effort = 'high' where id = ?", [
+    id,
+  ]);
+  const a = agentOf(d.db, id);
+  expect(await (a && runnableAgentOf(d, a))).toMatchObject({
+    effort: null,
+    model: null,
+    runtime: "pi",
+  });
+  expect(agentOf(d.db, id)).toMatchObject({ effort: null, model: null });
+  claude.blocked = undefined;
+  await writeRuntimeBlocks(d);
+  await returnFromFallbacks(d);
+  expect(agentOf(d.db, id)).toMatchObject({
+    effort: "high",
+    model: "opus",
+    runtime: "claude",
+  });
+});
+
 // fallback-return-carries-delta (life#2114): the trip home told what pi did, as a move's handover; only its first turn.
 test("fallback-return-carries-delta: the first turn back home is told pi's session's delta, files and commands included; later turns are not", async () => {
   const claude = fakeRuntime();
