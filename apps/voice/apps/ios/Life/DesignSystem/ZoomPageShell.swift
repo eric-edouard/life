@@ -31,24 +31,18 @@ extension EnvironmentValues {
     @Entry var zoomSources: ZoomSourceRegistry?
     /// Closes the enclosing in-chat overlay with its smooth zoom-out and progressive unblur animation.
     @Entry var closeOverlay = OverlayDismissAction {}
-    /// True when the system rail owns top-level navigation chrome (iPhone Duo vertical side bar).
-    @Entry var hasOverlaySystemBackBar: Bool = false
 }
 
 /// Reusable full-screen page shell for focused in-chat overlays (Asks, Matters, People):
 /// - Renders full-bleed inside `RootView`'s chat `ZStack` over `ZoomOverlayStage`'s 120fps GPU material backdrop,
-///   strictly above `ThreadView` and strictly below the ONE persistent floating `AskField` (with zero `.clipShape`
-///   or redundant empty bottom safe-area bars so scrolled content glides seamlessly behind the top edge and behind
-///   `AskField` via `.scrollEdgeEffectStyle(.soft, for: .vertical)`).
-/// - On regular iPhones, shows a true circular Liquid Glass `<` back button top-left and optional metadata top-right.
-/// - On iPhone Duo (`hasOverlaySystemBackBar`), the `<` back button lives in the native vertical right system rail,
-///   so only the subtle metadata label appears at the top of the scroll content.
+///   strictly above `ThreadView` and strictly beneath `RootView`'s persistent top bar (Liquid Glass morphing
+///   Pendant ↔ Back) and bottom `AskField`.
+/// - Zero `.clipShape` and zero nested safe-area bars so scrolled content glides seamlessly behind both floating bars
+///   via `.scrollEdgeEffectStyle(.soft, for: .vertical)` and keeps its exact scroll offset during close animations.
 struct ZoomPageShell<Content: View>: View {
     var sourceID: String?
     var trailingLabel: String?
     @ViewBuilder var content: () -> Content
-    @Environment(\.closeOverlay) private var closeOverlay
-    @Environment(\.hasOverlaySystemBackBar) private var hasSystemBackBar
 
     init(
         sourceID: String? = nil,
@@ -61,20 +55,9 @@ struct ZoomPageShell<Content: View>: View {
     }
 
     var body: some View {
-        if hasSystemBackBar {
-            scrollBody
-        } else {
-            scrollBody
-                .safeAreaBar(edge: .top, spacing: 0) {
-                    topBar
-                }
-        }
-    }
-
-    private var scrollBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                if hasSystemBackBar, let trailingLabel, !trailingLabel.isEmpty {
+                if let trailingLabel, !trailingLabel.isEmpty {
                     Text(trailingLabel)
                         .font(.line)
                         .foregroundStyle(Palette.muted)
@@ -91,32 +74,6 @@ struct ZoomPageShell<Content: View>: View {
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollDismissesKeyboard(.interactively)
     }
-
-    private var topBar: some View {
-        HStack(spacing: Metrics.Spacing.m) {
-            Button {
-                closeOverlay()
-            } label: {
-                Glyph(.back, size: 24)
-                    .foregroundStyle(Palette.fg)
-                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                    .glassEffect(.regular.interactive(), in: .circle)
-                    .contentShape(.circle)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Back")
-
-            Spacer(minLength: 0)
-
-            if let trailingLabel, !trailingLabel.isEmpty {
-                Text(trailingLabel)
-                    .font(.line)
-                    .foregroundStyle(Palette.muted)
-            }
-        }
-        .padding(.horizontal, Metrics.Spacing.l)
-        .padding(.vertical, Metrics.Spacing.xs)
-    }
 }
 
 extension View {
@@ -126,7 +83,7 @@ extension View {
     }
 
     /// Presents an in-chat overlay layer with 120fps GPU-composited progressive backdrop blur (`.thinMaterial`),
-    /// source-frame zoom entrance/exit, and interactive sideways swipe-to-dismiss with zero safe-area clipping.
+    /// centered zoom entrance/exit (preserving exact scroll position on close), and interactive sideways swipe-to-dismiss.
     func zoomOverlayStage(
         sourceID: String?,
         animated: Bool,
@@ -166,10 +123,9 @@ private struct ZoomSourceModifier: ViewModifier {
 }
 
 /// Drives one continuous `progress` (0 = closed, 1 = open) across entrance, interactive swipe-to-dismiss, and exit:
-/// - 120fps GPU-composited `.thinMaterial` backdrop + subtle adaptive `Palette.bg` veil (no per-frame Gaussian kernel
-///   recompilation and no offscreen `.clipShape` mask pass)
-/// - Full-bleed `ScrollView` edge-to-edge behind top safe area and behind `RootView`'s floating `AskField`
-/// - Smooth zoom from/to the tapped link's frame (or instant opaque mount with zero flash for push notifications)
+/// - 120fps GPU-composited `.thinMaterial` backdrop + subtle adaptive `Palette.bg` veil
+/// - True `.center`-anchored scaling (never drifts sideways) + gentle clamped vertical lift from the tapped link
+/// - Continuous modifier identity across open → rest → close so `ScrollView` never resets its offset when closing
 private struct ZoomOverlayStageModifier: ViewModifier {
     let sourceID: String?
     let animated: Bool
@@ -219,33 +175,23 @@ private struct ZoomOverlayStageModifier: ViewModifier {
         return p * p
     }
 
-    /// Compares global source frame against global container center so scaling stays centered without safe-area drift.
-    private var sourceDelta: CGSize {
+    /// Subtle clamped vertical travel from the tapped link (zero horizontal skew so scale stays strictly centered).
+    private var verticalTravel: CGFloat {
         guard !reduceMotion, let sourceID, let rect = zoomSources?.frame(for: sourceID),
-            containerFrame.width > 0, containerFrame.height > 0
+            containerFrame.height > 0
         else {
-            return .zero
+            return 0
         }
-        return CGSize(
-            width: rect.midX - containerFrame.midX,
-            height: rect.midY - containerFrame.midY
-        )
+        let raw = (rect.midY - containerFrame.midY) * 0.16
+        return min(max(raw, -40), 40)
     }
 
     func body(content: Content) -> some View {
         let p = effectiveProgress
         let blur = blurFraction
-        let isAtRest = !isDragging && p >= 0.999
-        let scale: CGFloat = reduceMotion || isAtRest ? 1 : (0.90 + 0.10 * p)
-        let delta = sourceDelta
-        let offsetX: CGFloat =
-            reduceMotion || isAtRest
-            ? 0
-            : (dragOffset.width * 0.45 + (1 - p) * delta.width * 0.22)
-        let offsetY: CGFloat =
-            reduceMotion || isAtRest
-            ? 0
-            : (dragOffset.height * 0.10 + (1 - p) * delta.height * 0.28)
+        let scale: CGFloat = reduceMotion ? 1 : (0.92 + 0.08 * p)
+        let offsetX: CGFloat = reduceMotion ? 0 : (dragOffset.width * 0.45)
+        let offsetY: CGFloat = reduceMotion ? 0 : (dragOffset.height * 0.08 + (1 - p) * verticalTravel)
 
         ZStack {
             // Layer 1: 120fps GPU-composited progressive backdrop blur (or solid bg for push notification launch).
@@ -264,12 +210,12 @@ private struct ZoomOverlayStageModifier: ViewModifier {
                     .allowsHitTesting(p > 0.05)
             }
 
-            // Layer 2: Full-bleed overlay content with zero clipShape so it flows seamlessly behind the top
-            // safe area and behind RootView's floating Liquid Glass AskField.
+            // Layer 2: Centered scale/fade with stable identity so closing never resets scroll position.
             content
-                .scaleEffect(scale)
+                .scaleEffect(scale, anchor: .center)
                 .offset(x: offsetX, y: offsetY)
-                .opacity(isAtRest ? 1 : min(1, p * 1.35))
+                .opacity(min(1, p * 1.35))
+                .allowsHitTesting(!hasTriggeredDismiss)
         }
         .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .global)

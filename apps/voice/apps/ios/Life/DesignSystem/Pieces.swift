@@ -573,7 +573,7 @@ extension Row where Trailing == EmptyView {
 }
 
 /// A row's value in `note` and a chevron: for a row that opens a page or a menu.
-private struct RowValue: View {
+struct RowValue: View {
     var text: String?
 
     var body: some View {
@@ -775,17 +775,28 @@ private struct CloseButton: View {
     }
 }
 
-/// `CloseButton` in the bar the system draws, for a sheet whose top is its own (the pendant's).
+/// Native iOS Liquid Glass close button (`Button(role: .close)`), placed automatically on iPhone Duo's right-side
+/// vertical rail (`axisBehavior(.verticalPreferred)`) and top-trailing on regular iPhones.
 struct CloseItem: ToolbarContent {
     let close: () -> Void
 
     var body: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) { CloseButton(close: close) }.sharedBackgroundVisibility(.hidden)
+        if #available(iOS 27.1, *) {
+            item.axisBehavior(.verticalPreferred)
+        } else {
+            item
+        }
+    }
+
+    @ToolbarContentBuilder private var item: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button(role: .close, action: close)
+        }
     }
 }
 
 extension View {
-    /// A sheet in its own stack, for what it pushes and the pendant's Close (`CloseItem`) in the bar the system draws.
+    /// A sheet in its own stack, for what it pushes and its Close (`CloseItem`) in the bar the system draws.
     func sheetStack() -> some View {
         NavigationStack { self }
     }

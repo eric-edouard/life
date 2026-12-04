@@ -14,8 +14,8 @@ import UniformTypeIdentifiers
 /// What may open over the thread: contextual in-chat overlays (Ask, Matter, Profile — beneath the persistent `AskField`),
 /// modal sheets (Settings, Pendant, Pairing options — over `AskField`), confirmations, and iOS system pickers.
 enum OutsideThread {
-    /// Native Settings sheet (root or pushed to Connection / Diagnostics / Backup / Pair).
-    case settings(SettingsDestination?)
+    /// Native Settings sheet, opened on Connection / Diagnostics / Backup / Pair (its root is inside the Pendant).
+    case settings(SettingsDestination)
     /// Full-screen Ask view (zoomed from a chat link, or opened immediately from a push notification).
     case ask(AskPresentation)
     /// Full-screen Matter view (zoomed from a chat link, ask breadcrumb, or profile).
@@ -156,19 +156,6 @@ enum OutsideThread {
         gone.reversed().forEach { $0.closed?() }
     }
 
-    /// Replaces the current modal stack with `what` (used when switching from one sheet to another, e.g. Pendant -> Settings).
-    @discardableResult func replaceAll(
-        with what: OutsideThread, closed: (() -> Void)? = nil
-    ) -> UUID {
-        let gone = modals
-        let removeIDs = Set(gone.map(\.id))
-        shown.removeAll { removeIDs.contains($0.id) }
-        let new = Shown(what: what, animated: true, closed: closed)
-        shown.append(new)
-        gone.reversed().forEach { $0.closed?() }
-        return new.id
-    }
-
     /// Closes everything: back to the thread alone.
     func closeAll(animated: Bool = true) {
         closingOverlayIDs.removeAll()
@@ -254,10 +241,16 @@ private struct ModalLevel: ViewModifier {
         if case .filesPicker(let picked)? = top?.what { picked } else { nil }
     }
 
+    private var fullScreen: OutsideThreadDoor.Shown? {
+        guard let top else { return nil }
+        if case .pendant = top.what { return top }
+        return nil
+    }
+
     private var sheet: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .confirm, .filesPicker: return nil
+        case .pendant, .confirm, .filesPicker: return nil
         default: return top
         }
     }
@@ -270,6 +263,11 @@ private struct ModalLevel: ViewModifier {
         let picked = picked
         return
             content
+            .fullScreenCover(
+                item: Binding(get: { fullScreen }, set: { if $0 == nil { door.closeModal(from: level) } })
+            ) { shown in
+                AnyView(sheetPage(shown.what).modifier(ModalLevel(level: level + 1)))
+            }
             .sheet(item: Binding(get: { sheet }, set: { if $0 == nil { door.closeModal(from: level) } })) { shown in
                 AnyView(sheetPage(shown.what).modifier(ModalLevel(level: level + 1)))
             }
@@ -288,7 +286,7 @@ private struct ModalLevel: ViewModifier {
     @ViewBuilder private func sheetPage(_ what: OutsideThread) -> some View {
         switch what {
         case .settings(let initial): SettingsScreen(initial: initial)
-        case .pendant: PendantView().sheetStack()
+        case .pendant: PendantView()
         case .pendantPair: PairPendantSheet().sheetStack()
         case .pendantReplace:
             ReplaceSheet {

@@ -67,11 +67,11 @@ test("the views holding the thread layer only its fixed frame", () => {
       .filter((line) => LAYERS.test(line))
       .map((line) => `${file}: ${line.trim()}`)
   );
-  // The thread's top controls, persistent bottom ask field (over zoom overlays), and edge glow.
+  // The thread's persistent Liquid Glass top bar, persistent bottom ask field, and edge glow.
   expect(layered).toEqual([
+    "RootView.swift: .safeAreaBar(edge: .top, spacing: 0) { topControls }",
     "RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { askField }",
     "RootView.swift: .overlay { if aura.isOn { halo } }",
-    "Thread/ThreadView.swift: .safeAreaBar(edge: .top, spacing: 0) { top() }",
   ]);
 });
 
@@ -126,7 +126,7 @@ test("the thread is only turns: its scroll content draws the turn list and the o
   expect(
     children(
       thread,
-      "struct ThreadView<Top: View>: View {",
+      "struct ThreadView: View {",
       "@ViewBuilder private var openingRows: some View {"
     )
   ).toEqual([

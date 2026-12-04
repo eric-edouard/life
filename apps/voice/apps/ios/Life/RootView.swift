@@ -18,6 +18,8 @@ struct RootView: View {
     @State private var door = OutsideThreadDoor()
     /// Shared source-frame registry connecting chat link rows with in-chat zoom overlays.
     @State private var zoomSources = ZoomSourceRegistry()
+    /// Shared namespace for native Liquid Glass morphing between the single Pendant button and Back button.
+    @Namespace private var navGlass
     /// A phrase is shown to someone (`PhraseShown`): the field and the top controls fade.
     @State private var isPhraseShown = false
     @State private var text = ""
@@ -87,15 +89,14 @@ struct RootView: View {
                             thread: thread, screen: screen, actions: actions,
                             hasTrailingSideBar: sideBar == .trailing,
                             onDismissKeyboard: dismissKeyboard,
-                            top: { topControls },
                             isInterviewShown: $isInterviewShown
                         )
                         .id(life.parties.generation.current)
 
                         InChatOverlayStack(door: door)
                     }
+                    .safeAreaBar(edge: .top, spacing: 0) { topControls }
                     .safeAreaBar(edge: .bottom, spacing: 0) { askField }
-                    .environment(\.hasOverlaySystemBackBar, hasControlsInSystemBar)
                     .environment(\.fillAsk, FillAsk(fill: fillAsk))
                     .selectionMenu { words in
                         [
@@ -377,85 +378,105 @@ struct RootView: View {
         if case .recording = capture.status.recording { true } else { false }
     }
 
-    /// Option A top bar: Settings on the top-left (with a coral "!" connection shortcut only when offline),
-    /// and the Pendant dot on the top-right.
+    /// Unified Liquid Glass top bar on regular iPhones: one persistent round Liquid Glass button (Pendant with Settings
+    /// folded inside) inside `GlassEffectContainer` that glides and morphs smoothly into the circular `<` Back button
+    /// when an Ask, Matter, or Profile overlay opens.
     private var buttons: some View {
-        HStack(spacing: Metrics.Spacing.s) {
-            settingsButton
-            if life.isOutOfReach {
-                Button {
-                    door.open(.settings(.connection))
-                } label: {
-                    Text("!")
-                        .font(.rowTitle)
-                        .foregroundStyle(Palette.flag)
-                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+        let isOverlayOpen = door.topOverlay != nil
+        return GlassEffectContainer(spacing: Metrics.Spacing.xl) {
+            HStack(spacing: Metrics.Spacing.s) {
+                if !isOverlayOpen {
+                    if life.isOutOfReach {
+                        offlineButton
+                            .glassEffect(.regular.interactive(), in: .circle)
+                            .glassEffectID("offline", in: navGlass)
+                    }
+                    Spacer(minLength: 0)
+                    #if DEV_VARIANT
+                        DevVariantBarPill()
+                        Spacer(minLength: 0)
+                    #endif
+                    #if DEBUG
+                        galleryButton
+                            .glassEffect(.regular.interactive(), in: .circle)
+                            .glassEffectID("gallery", in: navGlass)
+                    #endif
                 }
-                .accessibilityLabel("Life is out of reach")
+                primaryNavButton
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .glassEffectID("primary-nav", in: navGlass)
+                if isOverlayOpen {
+                    Spacer(minLength: 0)
+                }
             }
-            Spacer()
-            #if DEV_VARIANT
-                DevVariantBarPill()
-                Spacer()
-            #endif
-            #if DEBUG
-                galleryButton
-            #endif
-            pendantButton
+            .padding(.horizontal, Metrics.Spacing.l)
+            .padding(.vertical, Metrics.Spacing.xs)
         }
-        .buttonStyle(.glass).buttonBorderShape(.circle).padding(.horizontal, Metrics.Spacing.l)
+        .motion(Motion.zoomOpen, value: isOverlayOpen)
     }
 
-    /// The iPhone Duo's controls in the system bar: Back while an in-chat overlay is open, else Settings & Pendant.
-    @ToolbarContentBuilder private var rightControls: some ToolbarContent {
-        if door.topOverlay != nil {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    door.requestCloseTopOverlay()
-                } label: {
+    /// The one top button: the Pendant (Settings folded inside) on the chat, `<` Back while an overlay is open.
+    private var primaryNavButton: some View {
+        let isOverlayOpen = door.topOverlay != nil
+        return Button {
+            if isOverlayOpen {
+                door.requestCloseTopOverlay()
+            } else {
+                door.open(.pendant)
+            }
+        } label: {
+            ZStack {
+                if isOverlayOpen {
                     Glyph(.back, size: 24)
                         .foregroundStyle(Palette.fg)
+                        .transition(.scale.combined(with: .opacity))
+                } else {
+                    pendantMark
+                        .transition(.scale.combined(with: .opacity))
                 }
-                .accessibilityLabel("Back")
             }
-        } else {
-            #if DEBUG
+            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+            .contentShape(.circle)
+            .motion(Motion.standard, value: isOverlayOpen)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isOverlayOpen ? "Back" : (isRecording ? "Pendant, recording" : "Pendant, not recording"))
+    }
+
+    /// The iPhone Duo's vertical system rail: one stable `ToolbarItem` that morphs smoothly in place between the
+    /// single Pendant button (with Settings folded inside) and the `<` Back button without rebuilding the toolbar.
+    @ToolbarContentBuilder private var rightControls: some ToolbarContent {
+        let isOverlayOpen = door.topOverlay != nil
+        #if DEBUG
+            if !isOverlayOpen {
                 ToolbarItem(placement: .topBarTrailing) { galleryButton }
-            #endif
-            if life.isOutOfReach {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        door.open(.settings(.connection))
-                    } label: {
-                        Text("!")
-                            .font(.rowTitle)
-                            .foregroundStyle(Palette.flag)
-                            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                    }
-                    .accessibilityLabel("Life is out of reach")
-                }
             }
-            ToolbarItem(placement: .topBarTrailing) { settingsButton }
-            ToolbarItem(placement: .topBarTrailing) { pendantButton }
-            #if DEV_VARIANT
+        #endif
+        if !isOverlayOpen, life.isOutOfReach {
+            ToolbarItem(placement: .topBarTrailing) { offlineButton }
+        }
+        ToolbarItem(placement: .topBarTrailing) { primaryNavButton }
+        #if DEV_VARIANT
+            if !isOverlayOpen {
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     DevVariantRailButtons()
                 }
-            #endif
-        }
+            }
+        #endif
     }
 
-    private var settingsButton: some View {
+    private var offlineButton: some View {
         Button {
-            door.open(.settings(nil))
+            door.open(.settings(.connection))
         } label: {
-            Glyph(.settings)
-                .foregroundStyle(Palette.fg)
+            Text("!")
+                .font(.rowTitle)
+                .foregroundStyle(Palette.flag)
                 .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
         }
-        .accessibilityLabel("Settings")
-        .accessibilityIdentifier("top.settings")
+        .buttonStyle(.plain)
+        .accessibilityLabel("Life is out of reach")
     }
 
     #if DEBUG
@@ -464,27 +485,23 @@ struct RootView: View {
                 door.open(.gallery)
             } label: {
                 Glyph(.paintbrush)
+                    .foregroundStyle(Palette.fg)
+                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
             }
+            .buttonStyle(.plain)
             .accessibilityLabel("Component gallery")
         }
     #endif
 
-    /// The pendant: its dot; a tap opens it.
-    private var pendantButton: some View {
-        Button {
-            door.open(.pendant)
-        } label: {
-            Group {
-                if isRecording {
-                    StateDot(color: Palette.fg, isLit: true)
-                } else {
-                    Circle().strokeBorder(Palette.muted, lineWidth: 1.6).frame(
-                        width: Metrics.dot, height: Metrics.dot)
-                }
+    private var pendantMark: some View {
+        Group {
+            if isRecording {
+                StateDot(color: Palette.fg, isLit: true)
+            } else {
+                Circle().strokeBorder(Palette.muted, lineWidth: 1.6).frame(
+                    width: Metrics.dot, height: Metrics.dot)
             }
-            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
         }
-        .accessibilityLabel(isRecording ? "Pendant, recording" : "Pendant, not recording")
     }
 }
 

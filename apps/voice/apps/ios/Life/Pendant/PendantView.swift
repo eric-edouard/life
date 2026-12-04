@@ -9,7 +9,7 @@ import SwiftUI
 import Timeline
 import Upload
 
-/// The Pendant sheet: what state it is in, what to do about it, its facts, and what is not on the Mac yet. Reads the
+/// The Pendant, full screen: what state it is in, what to do about it, its facts, and what is not on the Mac yet. Reads the
 /// stores; `PendantScreen` draws plain values so previews can show every state.
 struct PendantView: View {
     @Environment(CaptureStore.self) private var capture
@@ -41,49 +41,70 @@ struct PendantScreen: View {
     /// The recovery button tapped last, and what came of it (`RowState.tap`).
     @State private var recovering: Recovery?
     @State private var recovered = RowState.known
+    @State private var path = NavigationPath()
+
+    private enum Route: Hashable {
+        case settings
+    }
 
     var body: some View {
-        TimelineView(.explicit(capture.boundaries(after: .now))) { timeline in
-            let now = timeline.date
-            let settings = Settings.shared.alerts
-            let reading = PendantReading(
-                status: capture.status, context: capture.context, recordingSince: capture.recordingSince,
-                lowBatteryPercent: settings.lowBattery ? settings.lowBatteryPercent : nil, now: now)
-            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Metrics.gutter) {
-                        status(reading, now: now)
-                        if reading.state != .noPendant { boxes }
-                    }
-                    .padding(.horizontal, Metrics.gutter)
-                    .padding(.bottom, Metrics.Spacing.l)
-                    .readingWidth()
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .scrollEdgeEffectStyle(.soft, for: .vertical)
-                .refreshable { await actions.refresh() }
-                footer(reading)
-            }
-            .padding(.top, Metrics.Spacing.l)
-            .background(Palette.sheet)
-            .presentationBackground(Palette.sheet)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        if let door {
-                            door.replaceAll(with: .settings(nil))
-                        } else {
-                            dismiss()
+        NavigationStack(path: $path) {
+            TimelineView(.explicit(capture.boundaries(after: .now))) { timeline in
+                let now = timeline.date
+                let settings = Settings.shared.alerts
+                let reading = PendantReading(
+                    status: capture.status, context: capture.context, recordingSince: capture.recordingSince,
+                    lowBatteryPercent: settings.lowBattery ? settings.lowBatteryPercent : nil, now: now)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: Metrics.gutter) {
+                            status(reading, now: now)
+                            if reading.state != .noPendant { boxes }
+                            settingsEntry
                         }
-                    } label: {
-                        Glyph(.settings)
+                        .padding(.horizontal, Metrics.gutter)
+                        .padding(.bottom, Metrics.Spacing.l)
+                        .readingWidth()
                     }
-                    .accessibilityLabel("Settings")
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollEdgeEffectStyle(.soft, for: .vertical)
+                    .refreshable { await actions.refresh() }
+                    footer(reading)
                 }
-                CloseItem { dismiss() }
+                .padding(.top, Metrics.Spacing.l)
+                .background(Palette.sheet)
+                .toolbar {
+                    CloseItem { dismiss() }
+                }
+            }
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .settings:
+                    SettingsContent { path.append($0) }
+                        .toolbar { CloseItem { dismiss() } }
+                }
+            }
+            .navigationDestination(for: SettingsDestination.self) { destination in
+                SettingsContent.destinationView(destination) { path.append($0) }
+                    .toolbar { CloseItem { dismiss() } }
             }
         }
+        .background(Palette.sheet)
+        .presentationBackground(Palette.sheet)
         .accessibilityIdentifier("pendant.sheet")
+    }
+
+    /// Single unified entry point into native Settings, pushed natively inside Pendant's `NavigationStack`.
+    private var settingsEntry: some View {
+        SettingsBlock {
+            Button {
+                path.append(Route.settings)
+            } label: {
+                Row(title: "Settings") { RowValue() }.contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("pendant.settings")
+        }
     }
 
     // MARK: Status
