@@ -160,8 +160,8 @@ const checks: Record<string, () => void> = {
     expect(door).toContain("struct InChatOverlayStack");
     expect(door).toContain(".zoomOverlayStage(");
     const shell = app("DesignSystem/ZoomPageShell");
-    expect(shell).toContain("struct AnimatableProgressiveBlur");
-    expect(shell).toContain("UIViewPropertyAnimator(");
+    expect(shell).toContain("Rectangle().fill(.thinMaterial)");
+    expect(shell).toContain(".opacity(blur)");
     const rootView = app("RootView");
     expect(rootView).toContain("InChatOverlayStack(door: door)");
     expect(rootView).toContain(

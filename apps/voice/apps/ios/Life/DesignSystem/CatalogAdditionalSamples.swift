@@ -331,7 +331,7 @@
 
     private struct ZoomPageShellSample: View {
         var body: some View {
-            ZoomPageShell(sourceID: "sample", bottomBar: { EmptyView() }) {
+            ZoomPageShell(sourceID: "sample") {
                 Text("Focus page content")
             }
             .frame(height: 200)

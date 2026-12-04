@@ -36,15 +36,16 @@ extension EnvironmentValues {
 }
 
 /// Reusable full-screen page shell for focused in-chat overlays (Asks, Matters, People):
-/// - Renders transparently inside `RootView`'s chat `ZStack` directly over `ZoomOverlayStage`'s progressive backdrop
-///   blur, strictly above `ThreadView` and strictly below the ONE persistent `AskField`.
+/// - Renders full-bleed inside `RootView`'s chat `ZStack` over `ZoomOverlayStage`'s 120fps GPU material backdrop,
+///   strictly above `ThreadView` and strictly below the ONE persistent floating `AskField` (with zero `.clipShape`
+///   or redundant empty bottom safe-area bars so scrolled content glides seamlessly behind the top edge and behind
+///   `AskField` via `.scrollEdgeEffectStyle(.soft, for: .vertical)`).
 /// - On regular iPhones, shows a true circular Liquid Glass `<` back button top-left and optional metadata top-right.
 /// - On iPhone Duo (`hasOverlaySystemBackBar`), the `<` back button lives in the native vertical right system rail,
 ///   so only the subtle metadata label appears at the top of the scroll content.
-struct ZoomPageShell<Content: View, BottomBar: View>: View {
+struct ZoomPageShell<Content: View>: View {
     var sourceID: String?
     var trailingLabel: String?
-    @ViewBuilder var bottomBar: () -> BottomBar
     @ViewBuilder var content: () -> Content
     @Environment(\.closeOverlay) private var closeOverlay
     @Environment(\.hasOverlaySystemBackBar) private var hasSystemBackBar
@@ -52,16 +53,25 @@ struct ZoomPageShell<Content: View, BottomBar: View>: View {
     init(
         sourceID: String? = nil,
         trailingLabel: String? = nil,
-        @ViewBuilder bottomBar: @escaping () -> BottomBar = { EmptyView() },
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.sourceID = sourceID
         self.trailingLabel = trailingLabel
-        self.bottomBar = bottomBar
         self.content = content
     }
 
     var body: some View {
+        if hasSystemBackBar {
+            scrollBody
+        } else {
+            scrollBody
+                .safeAreaBar(edge: .top, spacing: 0) {
+                    topBar
+                }
+        }
+    }
+
+    private var scrollBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 if hasSystemBackBar, let trailingLabel, !trailingLabel.isEmpty {
@@ -74,20 +84,12 @@ struct ZoomPageShell<Content: View, BottomBar: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Metrics.Spacing.l)
             .padding(.top, Metrics.Spacing.s)
-            .padding(.bottom, Metrics.Spacing.xl)
+            .padding(.bottom, Metrics.Spacing.l)
         }
-        .scrollBounceBehavior(.always, axes: .vertical)
+        .scrollBounceBehavior(.basedOnSize, axes: .vertical)
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaBar(edge: .top, spacing: 0) {
-            if !hasSystemBackBar {
-                topBar
-            }
-        }
-        .safeAreaBar(edge: .bottom, spacing: 0) {
-            bottomBar()
-        }
     }
 
     private var topBar: some View {
@@ -123,8 +125,8 @@ extension View {
         modifier(ZoomSourceModifier(id: id))
     }
 
-    /// Presents an in-chat overlay layer with 120fps progressive backdrop blur (`UIViewPropertyAnimator.fractionComplete`),
-    /// source-frame zoom entrance/exit, and interactive sideways swipe-to-dismiss without conflicting with vertical scroll.
+    /// Presents an in-chat overlay layer with 120fps GPU-composited progressive backdrop blur (`.thinMaterial`),
+    /// source-frame zoom entrance/exit, and interactive sideways swipe-to-dismiss with zero safe-area clipping.
     func zoomOverlayStage(
         sourceID: String?,
         animated: Bool,
@@ -162,8 +164,9 @@ private struct ZoomSourceModifier: ViewModifier {
 }
 
 /// Drives one continuous `progress` (0 = closed, 1 = open) across entrance, interactive swipe-to-dismiss, and exit:
-/// - Real-time progressive `UIVisualEffectView` blur interpolated frame-by-frame via `Animatable` + `fractionComplete`
-/// - Subtle adaptive `Palette.bg` veil so foreground typography remains crisp over blurred layers underneath
+/// - 120fps GPU-composited `.thinMaterial` backdrop + subtle adaptive `Palette.bg` veil (no per-frame Gaussian kernel
+///   recompilation and no offscreen `.clipShape` mask pass)
+/// - Full-bleed `ScrollView` edge-to-edge behind top safe area and behind `RootView`'s floating `AskField`
 /// - Smooth zoom from/to the tapped link's frame (or instant opaque mount with zero flash for push notifications)
 private struct ZoomOverlayStageModifier: ViewModifier {
     let sourceID: String?
@@ -219,25 +222,26 @@ private struct ZoomOverlayStageModifier: ViewModifier {
     func body(content: Content) -> some View {
         let p = effectiveProgress
         let blur = blurFraction
-        let scale: CGFloat = reduceMotion ? 1 : (0.90 + 0.10 * p)
+        let isAtRest = !isDragging && p >= 0.999
+        let scale: CGFloat = reduceMotion || isAtRest ? 1 : (0.90 + 0.10 * p)
         let delta = sourceDelta
         let offsetX: CGFloat =
-            reduceMotion
+            reduceMotion || isAtRest
             ? 0
-            : (dragOffset.width * 0.42 + (1 - p) * delta.width * 0.22)
+            : (dragOffset.width * 0.45 + (1 - p) * delta.width * 0.22)
         let offsetY: CGFloat =
-            reduceMotion
+            reduceMotion || isAtRest
             ? 0
-            : (dragOffset.height * 0.12 + (1 - p) * delta.height * 0.30)
-        let cornerRadius: CGFloat = reduceMotion ? 0 : (1 - p) * Metrics.Radius.sheet
+            : (dragOffset.height * 0.10 + (1 - p) * delta.height * 0.28)
 
         ZStack {
-            // Layer 1: True progressive gesture-interpolated backdrop blur (or opaque bg for push launch).
+            // Layer 1: 120fps GPU-composited progressive backdrop blur (or solid bg for push notification launch).
             if usesBlur {
                 ZStack {
-                    AnimatableProgressiveBlur(progress: blur)
-                    Palette.bg.opacity(0.42 * blur)
+                    Rectangle().fill(.thinMaterial)
+                    Palette.bg.opacity(0.38)
                 }
+                .opacity(blur)
                 .ignoresSafeArea()
                 .allowsHitTesting(p > 0.05)
             } else {
@@ -247,12 +251,12 @@ private struct ZoomOverlayStageModifier: ViewModifier {
                     .allowsHitTesting(p > 0.05)
             }
 
-            // Layer 2: The overlay page itself, scaling & shifting smoothly from/to its link origin.
+            // Layer 2: Full-bleed overlay content with zero clipShape so it flows seamlessly behind the top
+            // safe area and behind RootView's floating Liquid Glass AskField.
             content
-                .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
                 .scaleEffect(scale)
                 .offset(x: offsetX, y: offsetY)
-                .opacity(min(1, p * 1.35))
+                .opacity(isAtRest ? 1 : min(1, p * 1.35))
         }
         .onGeometryChange(for: CGSize.self) {
             $0.size
@@ -283,7 +287,7 @@ private struct ZoomOverlayStageModifier: ViewModifier {
                     guard dx > 12, dx > abs(dy) * 1.3 else { return }
                     isDragging = true
                 }
-                dragOffset = CGSize(width: max(0, dx), height: dy * 0.35)
+                dragOffset = CGSize(width: max(0, dx), height: dy * 0.30)
             }
             .onEnded { value in
                 guard isDragging else { return }
@@ -315,95 +319,5 @@ private struct ZoomOverlayStageModifier: ViewModifier {
             try? await Task.sleep(for: .milliseconds(270))
             onDismissed()
         }
-    }
-}
-
-/// Bridges SwiftUI's 120fps `Animatable` interpolation to UIKit's `UIVisualEffectView` blur radius via
-/// `UIViewPropertyAnimator.fractionComplete` so both programmatic animations and interactive swipes interpolate blur.
-private struct AnimatableProgressiveBlur: View, Animatable {
-    var progress: CGFloat
-
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    var body: some View {
-        ProgressiveBlurRepresentable(fraction: progress)
-    }
-}
-
-private struct ProgressiveBlurRepresentable: UIViewRepresentable {
-    let fraction: CGFloat
-
-    func makeUIView(context: Context) -> ProgressiveBlurHostView {
-        ProgressiveBlurHostView()
-    }
-
-    func updateUIView(_ uiView: ProgressiveBlurHostView, context: Context) {
-        uiView.setBlurFraction(fraction)
-    }
-}
-
-private final class ProgressiveBlurHostView: UIView {
-    private let effectView = UIVisualEffectView(effect: nil)
-    private var animator: UIViewPropertyAnimator?
-    private var latestFraction: CGFloat = 0
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        backgroundColor = .clear
-        isUserInteractionEnabled = false
-        effectView.frame = bounds
-        effectView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        addSubview(effectView)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
-            self.rebuildAnimator()
-        }
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func willMove(toWindow newWindow: UIWindow?) {
-        super.willMove(toWindow: newWindow)
-        if newWindow == nil {
-            animator?.stopAnimation(true)
-            animator = nil
-        }
-    }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        if window != nil {
-            rebuildAnimator()
-        }
-    }
-
-    func setBlurFraction(_ value: CGFloat) {
-        let clamped = min(max(value, 0), 0.99)
-        latestFraction = clamped
-        if clamped <= 0.001 {
-            effectView.isHidden = true
-            animator?.fractionComplete = 0
-            return
-        }
-        effectView.isHidden = false
-        if animator == nil || animator?.state == .inactive {
-            rebuildAnimator()
-        }
-        animator?.fractionComplete = clamped
-    }
-
-    private func rebuildAnimator() {
-        animator?.stopAnimation(true)
-        effectView.effect = nil
-        let next = UIViewPropertyAnimator(duration: 1, curve: .linear) { [weak effectView] in
-            effectView?.effect = UIBlurEffect(style: .systemThinMaterial)
-        }
-        next.pausesOnCompletion = true
-        next.fractionComplete = latestFraction
-        animator = next
-        effectView.isHidden = latestFraction <= 0.001
     }
 }
