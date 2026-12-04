@@ -261,6 +261,16 @@ create table if not exists project_handoff (
   notes text,
   agent_id text
 );
+-- A matter's coding step in T3 Code (\`desk/t3-thread.ts\`): its one thread, Life's last send, and what Life last saw of it.
+create table if not exists t3_thread (
+  assignment_id text primary key,
+  thread_id text not null,
+  link text not null,
+  sent_at text not null,
+  sent_turn integer,
+  taken_at text,
+  seen text not null default ''
+);
 ${MOVE_TABLES}`;
 
 /** The desk: its store, the runtimes it drives by name, and the message sources it polls (all that are on, unless a test gives its own). */
