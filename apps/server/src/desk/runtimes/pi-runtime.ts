@@ -200,14 +200,10 @@ const reserveOf = (window: number) =>
   Math.min(PI_RESERVE_TOKENS, Math.floor(window / 2));
 
 /**
- * Where a session on an agent's window of `window` tokens (`agentWindowOf`) compacts, one point: inside a turn by pi's
- * own trigger, and at a turn that ended well past it (`compactedAfter`), between wakes where nothing is lost (the
- * owner's word of 4 Dec 2026, his 300k, replacing his 400k of 22 Nov). Unknown: never at the end, pi's trigger alone.
+ * pi's compaction on an agent's window of `window` tokens (`agentWindowOf`): one point, the window less its reserve,
+ * which pi checks inside a turn and at its end (the owner's word of 4 Dec 2026, his 300k, replacing his 400k of 22 Nov);
+ * an eighth of the window kept whole, never pi's 20k, which would leave nothing to summarize (as Nod's `modelContext`).
  */
-export const compactAtOf = (window: number | undefined) =>
-  window ? window - reserveOf(window) : Number.POSITIVE_INFINITY;
-
-/** pi's compaction on a window of `window` tokens: its reserve, and an eighth of the window kept whole, never pi's 20k, which would leave nothing to summarize (as Nod's `modelContext`). */
 export const compactionOf = (window: number) => ({
   keepRecentTokens: Math.min(PI_KEEP_RECENT_TOKENS, Math.floor(window / 8)),
   reserveTokens: reserveOf(window),
@@ -449,7 +445,6 @@ export function piRowOf(
       const run = runOfMode(a, ref, isNew, true, isAsk);
       return {
         command: run.command,
-        compactAt: compactAtOf(run.window),
         env: { ...(isOwn ? await loginEnvLess([KEY]) : {}), ...run.env },
         inForceFile: run.inForceFile,
       };

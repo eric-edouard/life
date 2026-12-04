@@ -8,7 +8,6 @@ import {
 import { dirname, join } from "node:path";
 import { PI_EXTENSION_ENV } from "./pi-extension";
 import {
-  compactAtOf,
   compactionOf,
   outputTokensOf,
   PI_CLI,
@@ -49,7 +48,7 @@ test("a first turn makes the session, ends with its usage, and the next turn res
   expect(await pi.state("no-such-session")).toBe("gone");
 });
 
-test("a turn that ends past its compaction point compacts its session before it ends, the summary in its spend", async () => {
+test("a turn that ends past its compaction point: pi compacts its session before the turn ends, the summary in its spend", async () => {
   // This short session has something to compact only when pi keeps no recent turn.
   const pi = piRuntime({
     ...row,
@@ -78,12 +77,6 @@ test("a turn that ends past its compaction point compacts its session before it 
     false
   );
   expect(env[PI_EXTENSION_ENV.rules]).toBe("Made-up rules.");
-});
-
-test("a session compacts at one point, its window less pi's reserve; with no window known, only pi's own trigger does", () => {
-  expect(COMPACT_AT).toBe(1_048_576 - 16_384);
-  expect(compactAtOf(300_000)).toBe(283_616);
-  expect(compactAtOf(undefined)).toBe(Number.POSITIVE_INFINITY);
 });
 
 test("a rate limit, a quota or a server error is never read as a context overflow; an overflow still is (the patched pi)", async () => {

@@ -3,7 +3,6 @@ import { clock, MIN } from "../core/clock";
 import { asDataOf } from "../core/data-tag";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import { CHARS_PER_TOKEN } from "../core/names";
 import type { Exchange } from "../core/session-exchanges";
 import {
   type AgentRow,
@@ -49,6 +48,7 @@ import {
   setRuntime,
   switchRuntime,
 } from "./runtime-fallback";
+import { keepOutAtOf } from "./runtimes/tool-results";
 
 // A move (decision 78, his `hand_over`): a matter's assignment to a new agent on another runtime or to the agent he
 // names (a matter move), or a whole agent to another runtime (a runtime switch). Every transition is here: apply, the
@@ -510,10 +510,8 @@ export async function writeRuntimeBlocks(desk: Desk) {
   }
 }
 
-/** The characters a move's delta may fill: a sixteenth of an agent's window (Nod keeps one tool result under it). */
-export const MOVE_DELTA_CHARS = Math.floor(
-  (AGENT_CONTEXT_TOKENS / 16) * CHARS_PER_TOKEN
-);
+/** The characters a move's delta may fill: as much as a tool result read whole in an agent's window (`keepOutAtOf`). */
+export const MOVE_DELTA_CHARS = keepOutAtOf(AGENT_CONTEXT_TOKENS);
 
 /** The newest of `lines` within `chars`, in their order. Pure. */
 function newestWithin(lines: readonly string[], chars: number) {
