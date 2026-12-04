@@ -115,7 +115,7 @@ test("a draft names one chat its bridge holds: a chat key, or a person with one 
   await expect(read("Nobody Known")).rejects.toThrow("no chat");
 });
 
-test("a draft is refused when asked: two chats for one person, a source that doesn't send, or a bridge not on this Mac", async () => {
+test("a draft is refused when asked: two chats for one person, or a source that doesn't send", async () => {
   const two = source("sendnet", [
     line("!ana:life.local", "Test Ana"),
     line("!ana2:life.local", "Test Ana"),
@@ -129,12 +129,33 @@ test("a draft is refused when asked: two chats for one person, a source that doe
   await expect(ask("mail", [mail as Descriptor, two])).rejects.toThrow(
     "one of sendnet"
   );
-  await expect(ask("elsewhere", [source("elsewhere", [])])).rejects.toThrow(
-    "elsewhere's bridge isn't on this Mac"
-  );
   await expect(
     resolveDraft({ channel: "sendnet", to: "Test Ana" }, NOW, [two])
   ).rejects.toThrow("needs `text`");
+});
+
+// Regression case draft-1-bridge-off-copy-card.
+test("with its bridge off, a text draft is still stored, its chat read from the archive alone, his to copy; anything but text is refused", async () => {
+  const elsewhere = source("elsewhere", [
+    line("ana-export-id", "Test Ana"),
+    line("!ana:life.local", "Test Ana"),
+  ]);
+  const ask = (over: object) =>
+    resolveDraft(
+      { channel: "elsewhere", text: hi, to: "Test Ana", ...over },
+      NOW,
+      [elsewhere]
+    );
+  expect(await ask({})).toMatchObject({
+    chat: "!ana:life.local",
+    sendBlocked: "elsewhere's bridge isn't on this Mac",
+    text: hi,
+    to: "Test Ana",
+  });
+  await expect(ask({ to: "Nobody Known" })).rejects.toThrow("no chat");
+  await expect(ask({ onMessage: "!ana:life.local:1" })).rejects.toThrow(
+    "his to copy and send himself: text only"
+  );
 });
 
 test("a chat that doesn't exist yet opens by its id when the source can open it; a group it never saw, or a name, doesn't", async () => {

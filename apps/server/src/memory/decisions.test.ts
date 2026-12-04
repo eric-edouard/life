@@ -18,7 +18,7 @@ import {
   requestDecision,
   settledBetween,
 } from "./decisions";
-import type { StoredDraft } from "./draft";
+import { isSendable, type StoredDraft } from "./draft";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "./draft-send";
 
@@ -99,7 +99,9 @@ test("only its asker withdraws a decision, while it is open", async () => {
 
 test("a request is one card: one-line title and question, a draft only with its sending option outgoing, never outgoing on silence", async () => {
   const refused = (over: object, why: string) =>
-    expect(requestDecision("planner", ask(over), NOW)).rejects.toThrow(why);
+    expect(
+      requestDecision("planner", ask(over), NOW, readChat)
+    ).rejects.toThrow(why);
   await refused({ title: "x".repeat(81) }, "title");
   await refused({ title: "Fix\nthe boiler" }, "one line");
   await refused({ question: "x".repeat(121) }, "question");
@@ -154,6 +156,44 @@ test("a request is one card: one-line title and question, a draft only with its 
       () => Promise.reject(new Error("Not done: Kit has 2 chats on whatsapp"))
     )
   ).rejects.toThrow("2 chats");
+});
+
+// Regression case draft-1-bridge-off-copy-card: a draft into a chat Life can't send into now still goes on his card, his to copy.
+test("a draft whose bridge is off is still asked: his to copy, with no outgoing option and nothing ever sent", async () => {
+  const blocked = () =>
+    readChat().then((d) => ({
+      ...d,
+      sendBlocked: "the whatsapp bridge isn't on this Mac",
+    }));
+  const send = { id: "send", label: "Send it", outgoing: true as const };
+  const wait = { id: "wait", label: "Not now" };
+  await expect(
+    requestDecision(
+      "planner",
+      ask({ draft, options: [send, wait] }),
+      NOW,
+      blocked
+    )
+  ).rejects.toThrow(
+    "Life can't send into Kit Moreau now (the whatsapp bridge isn't on this Mac): the draft is his to copy"
+  );
+  const { id } = await requestDecision(
+    "planner",
+    ask({
+      draft,
+      onSilence: "wait",
+      options: [wait, { ...wait, id: "drop", label: "Drop it" }],
+    }),
+    NOW,
+    blocked
+  );
+  const card = decisionsNow(NOW).find((d) => d.id === id);
+  expect(card?.drafts[0]).toMatchObject({
+    chat: "155@s.whatsapp.net",
+    sendBlocked: "the whatsapp bridge isn't on this Mac",
+    text: draft.text,
+  });
+  expect(isSendable(card?.drafts[0])).toBe(false);
 });
 
 /** A card whose draft Life resolved to a made-up chat, its sending option first. */

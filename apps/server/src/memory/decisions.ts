@@ -9,6 +9,7 @@ import {
   cardProblemOf,
   endsProblemOf,
   notBuiltOf,
+  outgoingProblemOf,
   pageHintOf,
 } from "./card-problems";
 import { Ask, Keep, type Option, Withdrawal } from "./card-request";
@@ -473,6 +474,10 @@ async function askCard(
   const subject =
     matter && matter.id === ask.subject ? newest?.ref : ask.subject;
   const drafts = await resolveDrafts(ask, readChat, now);
+  const outgoingProblem = outgoingProblemOf(ask.options, drafts);
+  if (outgoingProblem) {
+    throw new Error(`Not done: ${outgoingProblem}.`);
+  }
   if (seen !== undefined) {
     previewUnlessSeen(ask, drafts, seen, now);
   }
