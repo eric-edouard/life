@@ -26,7 +26,13 @@ test("static words and the chat’s named slot match on both platforms", () => {
   for (const [file, keys] of Object.entries({
     "DesignSystem/AskComponents": ["later", "tell"],
     "DesignSystem/SentLine": ["keep", "deleteForBoth", "undoing", "deleted"],
-    "DesignSystem/StepsLine": ["thinking"],
+    "DesignSystem/StepsLine": [
+      "thinking",
+      "sending",
+      "received",
+      "queuedAsk",
+      "handed",
+    ],
     "DesignSystem/TableBlock": ["total"],
     "Items/AskFullScreenView": ["queued", "later"],
     "Items/ItemRow": ["queued"],

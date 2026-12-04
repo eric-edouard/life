@@ -289,6 +289,9 @@ import SwiftUI
                 Sample("StepsLine", route: ("thread", 5)) {
                     StepsLine(verb: "Looking at", what: "your calendar")
                     StepsLine()
+                    StepsLine(stage: .sending)
+                    StepsLine(stage: .queued)
+                    StepsLine(stage: .handed)
                 },
                 Sample("ThreadItemRow", route: ("items", 0)) { items },
                 Sample("ThinkingMark") { ThinkingMark() },

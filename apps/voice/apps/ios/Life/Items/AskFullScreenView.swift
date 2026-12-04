@@ -527,7 +527,7 @@ struct AskFullScreenView: View {
                 action.isRunning ? tapped.flatMap { id in options.first { $0.id == id }.map(shown) } : nil
             let handedPassed = action.steps.contains { $0.id == "handed" && $0.passedAt != nil }
             let liveBusyLabel: String? =
-                isSend && action.isRunning ? (handedPassed ? "Confirming…" : "Sending…") : nil
+                isSend && action.isRunning ? (handedPassed ? "Confirming…" : UICopy.sending) : nil
             let confirmedPill: (answer: String, label: String)? =
                 isConfirmed
                 ? tapped.flatMap { id in options.first { $0.id == id }.map(shown) }.map {

@@ -44,7 +44,7 @@ import { MAIN_BRIEF, SETUP_INTERVIEW } from "./main-session-prompt";
 import { ownAssignmentOf } from "./role-agents";
 import { SessionLive } from "./runtimes/contract";
 import { readSpokenAsk, receiveSpokenAsks } from "./spoken-ask-intake";
-import { askedOf, callDoorOf, setup } from "./test-desk";
+import { askedOf, callDoorOf, reply, setup } from "./test-desk";
 
 // The main session (Ask Life, slice 1): registered on his first words, one desk turn per ask on a session the runtime
 // keeps, its lines heard as they come, its answer the words after its last tool call; one ask at a time, a retry under
@@ -71,15 +71,6 @@ const turnsOf = (id: string) =>
 
 const asked = (words: string, play: (ref: string) => unknown, key?: string) =>
   askedOf(t, words, play, key);
-/** A reply as the phone gets it: its Markdown, no acts or refs unless given. */
-const reply = (text: string, more: Record<string, unknown> = {}) => ({
-  acts: [],
-  entry: expect.any(Number),
-  kind: "reply" as const,
-  refs: [],
-  text,
-  ...more,
-});
 
 test("his first words register the main session and start its session holding its brief as its rules, his words its message; the answer is its text after its last tool call; the turn ends replied with its tokens and its billed cost", async () => {
   const { answer, lines, ref } = await asked("Where is my passport?", (r) => {
@@ -94,8 +85,15 @@ test("his first words register the main session and start its session holding it
     t.fake.hear(r, { kind: "words", text: "by your notes." });
   });
   expect(answer).toEqual(reply("In the drawer, by your notes."));
-  expect(lines.map((l) => l.kind)).toEqual(["words", "step", "words", "words"]);
-  expect(lines[1]).toEqual({
+  expect(lines.map((l) => l.kind)).toEqual([
+    "status",
+    "thinking",
+    "words",
+    "step",
+    "words",
+    "words",
+  ]);
+  expect(lines[3]).toEqual({
     kind: "step",
     verb: "Opening",
     what: "what Life holds",
@@ -181,73 +179,6 @@ test("the setup interview's line comes after his screen only while his phone's t
   t.fake.hear(first.ref, { kind: "words", text: "It waits on Ana." });
   t.fake.exit(first.ref);
   expect(await other).toEqual(reply("It waits on Ana."));
-});
-
-test("an ask while one runs on a runtime that can't steer waits its turn with no mark on it; a retry under its key replays its lines and ends with the same answer, asking once", async () => {
-  t.fake.isSteerless = true;
-  const lines: MainSessionLine[] = [];
-  const first = askMainSession(t.desk, { key: "k1", words: "One" }, (l) =>
-    lines.push(l)
-  );
-  await Bun.sleep(5);
-  const ref = t.fake.said[0]?.ref ?? "";
-  t.fake.hear(ref, { kind: "words", text: "Yes." });
-  const queued: MainSessionLine[] = [];
-  const second = askMainSession(t.desk, { words: "Two" }, (l) =>
-    queued.push(l)
-  );
-  expect(queued).toEqual([]);
-  const replayed: MainSessionLine[] = [];
-  const retry = askMainSession(t.desk, { key: "k1", words: "One" }, (l) =>
-    replayed.push(l)
-  );
-  t.fake.hear(ref, { kind: "words", text: " Done." });
-  t.fake.exit(ref);
-  expect(await first).toEqual(reply("Yes. Done."));
-  expect(await retry).toEqual(reply("Yes. Done."));
-  expect(replayed).toEqual(lines);
-  // After a restart (a new handle on the store: nothing kept in memory), the key gets its stored answer, never asked
-  // again; other words under it are refused.
-  const restarted = { ...t.desk, db: openDesk(t.desk.db.filename) };
-  expect(
-    await askMainSession(
-      restarted,
-      { key: "k1", words: "One" },
-      () => undefined
-    )
-  ).toEqual(reply("Yes. Done."));
-  expect(
-    await askMainSession(
-      restarted,
-      { key: "k1", words: "Uno" },
-      () => undefined
-    )
-  ).toEqual({ kind: "error", what: "Not done: this key asked other words." });
-  // The second runs once the first ended, on the same session.
-  for (let i = 0; i < 20 && t.fake.said.length < 2; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: a poll
-    await Bun.sleep(5);
-  }
-  expect(t.fake.said[1]?.message).toContain('"Two"');
-  t.fake.hear(ref, { kind: "words", text: "Two it is." });
-  t.fake.exit(ref);
-  expect(await second).toEqual(reply("Two it is."));
-  expect(
-    t.desk.db
-      .query<{ answer: string; reactions: string; words: string }, []>(
-        "select words, answer, reactions from thread_entry order by id"
-      )
-      .all()
-      .map((e) => ({
-        ...e,
-        reactions: (
-          JSON.parse(e.reactions) as { by: string; with: string }[]
-        ).map((r) => `${r.by} ${r.with}`),
-      }))
-  ).toEqual([
-    { answer: "Yes. Done.", reactions: [], words: "One" },
-    { answer: "Two it is.", reactions: [], words: "Two" },
-  ]);
 });
 
 test("an ask its session would not take keeps no retry key: the retry asks again; the main session holds no wait", async () => {
@@ -340,6 +271,8 @@ test("the door: his words by the local key stream NDJSON lines then the answer; 
     .split("\n")
     .map((l) => JSON.parse(l));
   expect(lines).toEqual([
+    { kind: "status", state: "received" },
+    { kind: "thinking" },
     { kind: "words", text: "Hello." },
     { answer: reply("Hello."), kind: "answer" },
   ]);

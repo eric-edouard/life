@@ -59,7 +59,11 @@ test("an ask runs no turn and no mark goes on his words; the answer picked up th
   );
   await Bun.sleep(1);
   const entry = lastEntry();
-  expect(lines).toEqual([]);
+  // Until it is picked up, his phone says where it waits, never "thinking".
+  expect(lines).toEqual([
+    { kind: "status", state: "received" },
+    { kind: "status", state: "handed" },
+  ]);
   expect(receiveOutsideAnswer(t.desk, entry, undefined)).toBeUndefined();
   expect(lines.at(-1)).toEqual({ kind: "thinking" });
   expect(
@@ -101,6 +105,8 @@ test("the answer so far streams what it adds; one that doesn't extend it starts 
     text: "Lunch with Test Ana at 1. Then gym.",
   });
   expect(lines.filter((l) => l.kind !== "thinking")).toEqual([
+    { kind: "status", state: "received" },
+    { kind: "status", state: "handed" },
     { kind: "words", text: "Let me look." },
     { kind: "step", verb: "Looking", what: "into it" },
     { kind: "words", text: "Lunch with" },

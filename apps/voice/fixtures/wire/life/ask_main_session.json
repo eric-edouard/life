@@ -1,5 +1,9 @@
 [
   {
+    "kind": "status",
+    "state": "handed"
+  },
+  {
     "kind": "thinking"
   },
   {
