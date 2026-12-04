@@ -11,8 +11,8 @@ import type { Desk } from "./desk-store";
 
 // The runtime fallback (the owner's word of 22 Nov 2026: a new user may have no Claude or Codex, and everything must
 // still work through pi). A start is refused only when pi can't run either; an agent with no session yet whose runtime
-// can't run takes pi at its wake, its home runtime kept (`runtime_fallback`), and goes back home on its own once that
-// runs again (`returnFromFallbacks`). An agent with a session never falls back here (one agent, one session: a session
+// can't run takes pi at its wake, its home runtime, model and effort kept (`runtime_fallback`), and goes back home to
+// them on its own once that runs again (`returnFromFallbacks`). An agent with a session never falls back here (one agent, one session: a session
 // can't change runtime): it waits on its runtime, its health says so, and his move (`hand_over`) offers another.
 
 const now = () => clock().toISOString();
@@ -119,8 +119,8 @@ export async function runnableAgentOf(
   desk.db.transaction(() => {
     setRuntime(desk.db, a.id, BUILT_IN_RUNTIME);
     desk.db.run(
-      "insert or replace into runtime_fallback (agent_id, from_runtime, at) values (?, ?, ?)",
-      [a.id, a.runtime, now()]
+      "insert or replace into runtime_fallback (agent_id, from_runtime, from_model, from_effort, at) values (?, ?, ?, ?, ?)",
+      [a.id, a.runtime, a.model, a.effort, now()]
     );
   })();
   log("desk.runtime_fallback", {
@@ -141,7 +141,7 @@ export async function runnableAgentOf(
 /**
  * Each tick: every agent on pi by the fallback goes back to its home runtime once the desk's last look says that runs
  * (`runtime_block` null, never unchecked), between turns and with no move under way, its pi session parked: its next
- * wake starts fresh there on its notes. One his move took elsewhere is no longer a fallback.
+ * wake starts fresh there on its notes, on the model and effort it left. One his move took elsewhere is no longer a fallback.
  */
 export async function returnFromFallbacks(desk: Desk) {
   const { db } = desk;
@@ -150,8 +150,16 @@ export async function returnFromFallbacks(desk: Desk) {
     unfinishedMoves(db).flatMap((m) => [m.agent_id, m.to_agent ?? ""])
   );
   const rows = db
-    .query<{ agent_id: string; from_runtime: string }, []>(
-      "select agent_id, from_runtime from runtime_fallback"
+    .query<
+      {
+        agent_id: string;
+        from_effort: string | null;
+        from_model: string | null;
+        from_runtime: string;
+      },
+      []
+    >(
+      "select agent_id, from_runtime, from_model, from_effort from runtime_fallback"
     )
     .all();
   for (const f of rows) {
@@ -175,6 +183,11 @@ export async function returnFromFallbacks(desk: Desk) {
         return false;
       }
       switchRuntime(db, a.id, f.from_runtime, null, "fallback");
+      db.run("update agent set model = ?, effort = ? where id = ?", [
+        f.from_model,
+        f.from_effort,
+        a.id,
+      ]);
       return true;
     })();
     if (!isBack) {

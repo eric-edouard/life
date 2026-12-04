@@ -59,6 +59,8 @@ create table if not exists runtime_block (
 create table if not exists runtime_fallback (
   agent_id text primary key,
   from_runtime text not null,
+  from_model text,
+  from_effort text,
   at text not null
 );
 `;
@@ -170,6 +172,13 @@ create table if not exists turn_event (
   event_rowid integer not null,
   event_id text not null,
   received_at text not null,
+  primary key (turn_id, event_rowid)
+);
+-- His words steered into a running turn (\`handEventsTo\`) that no refusal of its \`finish\` or card has applied yet
+-- (\`refuseWhileHisWordsUnread\`): Nod's revision counter. Its settlement never consumes them.
+create table if not exists steered_word (
+  turn_id integer not null,
+  event_rowid integer not null,
   primary key (turn_id, event_rowid)
 );
 create table if not exists cursor (name text primary key, value text not null);

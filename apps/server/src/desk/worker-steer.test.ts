@@ -115,3 +115,35 @@ test("reaction-finished-away: his reaction mid-turn refuses finish; the turn it 
   await finish(desk, on(desk, id), "done");
   expect(on(desk, id).closed_at).not.toBeNull();
 });
+
+// steered-finish-refused (round 4, gap 3): his reaction steered into a turn whose `finish` is already in flight is
+// handed to it, so the unread check skipped it: `finish` is refused once, and the next try, after that step, passes.
+test("steered-finish-refused: his words steered in refuse the next finish once; the one after passes", async () => {
+  const { desk, fake, id, queue } = await running();
+  queue(id, "react_1", "reply.reacted");
+  await steerRunningTurns(desk);
+  expect(fake.steered).toHaveLength(1);
+  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow(
+    "he spoke while you worked"
+  );
+  await finish(desk, on(desk, id), "done");
+  expect(on(desk, id).closed_at).not.toBeNull();
+});
+
+// steered-words-kept (round 4, gap 3): his words steered in that no refusal applied are never consumed unread at
+// settle: they stay queued for the next wake.
+test("steered-words-kept: his steered words no refusal applied stay queued when the turn ends", async () => {
+  const { desk, end, eventRow, id, queue } = await running();
+  queue(id, "react_1", "reply.reacted");
+  await steerRunningTurns(desk);
+  await setWait(desk, on(desk, id), {
+    events: [ANA],
+    reason: "Ana's reply",
+    until: ahead(60_000 * 60),
+  });
+  await end(id);
+  expect(eventRow(id, "react_1")?.consumed_at).toBeNull();
+  await wakeDue(desk);
+  await Bun.sleep(0);
+  expect(eventRow(id, "react_1")?.handed).toBe(2);
+});

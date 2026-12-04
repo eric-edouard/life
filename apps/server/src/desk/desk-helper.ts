@@ -23,6 +23,7 @@ import { codexAppRuntime } from "./runtimes/codex-app-runtime";
 import type { Runtime } from "./runtimes/contract";
 import { piRuntime } from "./runtimes/pi-runtime";
 import {
+  stepFallbackModel,
   stepFollowsAndStops,
   stepGithubWaits,
   stepMatterIds,
@@ -125,6 +126,10 @@ export async function openDeskHelper(): Promise<Desk> {
     log("desk.store_step", {
       done: stepGithubWaits(),
       step: "github waits",
+    });
+    log("desk.store_step", {
+      done: stepFallbackModel(),
+      step: "fallback model",
     });
   } catch (error) {
     log("desk.store_step", { ...errorOf(error), ok: false });

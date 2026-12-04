@@ -107,7 +107,7 @@ const AT_ONCE = [
 ];
 
 /** His words to an agent: told (`tell_agent`), asked (the main session's question) or reacted to (its late reply). */
-const HIS_WORDS = [ASK_SPOKEN, MAIN_QUESTION, REPLY_REACTED];
+export const HIS_WORDS = [ASK_SPOKEN, MAIN_QUESTION, REPLY_REACTED];
 
 /** What still wakes an agent on a matter he holds: his own words or answer, never an arrival, a lapse or its deadline. */
 const HIS_OWN = [DECISION_ANSWERED, ...HIS_WORDS];
@@ -193,7 +193,8 @@ export function nextWakeOf(
 /**
  * Refuses an act of a desk turn on assignment `s` while his words wait unread (`isHoldingHisWords` since the turn
  * began: told, asked or reacted to), or his hand edit of one of its cards came since the turn began (`edit:hand`): the
- * worker reads his latest words and text before it proposes or finishes. His own session on the Mac (no desk turn) is
+ * worker reads his latest words and text before it proposes or finishes. His words steered into the turn
+ * (`steered_word`) refuse it once. His own session on the Mac (no desk turn) is
  * never refused. Its next turn reads them.
  */
 export function refuseWhileHisWordsUnread({ db }: Desk, s: AssignmentRow) {
@@ -212,6 +213,14 @@ export function refuseWhileHisWordsUnread({ db }: Desk, s: AssignmentRow) {
   if (unread) {
     throw new Error(
       "Not done: he said more since this turn began. End this turn with `set_wait`: his words wake your next one at once."
+    );
+  }
+  // His words steered into this turn: refused once, which applies them, so the next try passes.
+  if (
+    db.run("delete from steered_word where turn_id = ?", [turn.id]).changes > 0
+  ) {
+    throw new Error(
+      "Not done: he spoke while you worked. Read what came in and take it up before you finish or ask."
     );
   }
 }

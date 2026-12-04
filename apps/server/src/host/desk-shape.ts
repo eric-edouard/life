@@ -55,6 +55,11 @@ export const isBeforeMoves = (db: Database) =>
       .get() && hasColumn(db, "turn", "move")
   );
 
+/** Whether the store's fallbacks predate his model kept (`stepFallbackModel` adds it): `runtime_fallback` and no `from_model`. */
+export const isBeforeFallbackModel = (db: Database) =>
+  hasColumn(db, "runtime_fallback", "agent_id") &&
+  !hasColumn(db, "runtime_fallback", "from_model");
+
 /** Only rows whose filters actually name GitHub, not whose text mentions GitHub. */
 export const GITHUB_WAIT_ROWS = `select id, wait_events from assignment
   where exists (
@@ -77,7 +82,8 @@ export const isOldShape = (db: Database) =>
   isBeforeMoves(db) ||
   isBeforeTurnSearchCost(db) ||
   isBeforeFollowsAndStops(db) ||
-  isBeforeGithubWaits(db);
+  isBeforeGithubWaits(db) ||
+  isBeforeFallbackModel(db);
 
 /** Why a store of the old shape is not read: the desk helper's store step has not run on it (its log says why). */
 export const NOT_MIGRATED =

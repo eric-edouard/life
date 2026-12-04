@@ -29,6 +29,7 @@ import {
   SCHEMA,
 } from "./desk-store";
 import {
+  stepFallbackModel,
   stepFollowsAndStops,
   stepGithubWaits,
   stepMatterIds,
@@ -473,6 +474,39 @@ test("a store from before turn models is refused by openDesk; the step adds `tur
   expect(after.query("select tokens_in, model from turn").all()).toEqual([
     { model: null, tokens_in: 10 },
   ]);
+  after.close();
+});
+
+test("a store from before fallbacks kept his model is refused by openDesk; the step adds `from_model` and `from_effort` behind its own copy, once, older rows null; skipped on a checkout's app state", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-step-"));
+  const path = join(dir, "desk.sqlite");
+  const db = new Database(path);
+  db.run(
+    SCHEMA.replace(
+      "from_runtime text not null,\n  from_model text,\n  from_effort text,",
+      "from_runtime text not null,"
+    )
+  );
+  db.run(
+    "insert into runtime_fallback (agent_id, from_runtime, at) values ('agt_000000000001', 'claude', ?)",
+    [T]
+  );
+  db.close();
+  expect(() => openDesk(path)).toThrow(NOT_MIGRATED);
+  expect(stepFallbackModel(path, APP_FOLDERS.state)).toBe("skipped");
+  expect(stepFallbackModel(path, dir)).toBe("migrated");
+  expect(stepFallbackModel(path, dir)).toBe("in shape");
+  expect(
+    readdirSync(dir).filter((f) => f.startsWith("desk-before-fallback-model-"))
+  ).toHaveLength(1);
+  const after = openDesk(path);
+  expect(
+    after
+      .query(
+        "select from_runtime, from_model, from_effort from runtime_fallback"
+      )
+      .all()
+  ).toEqual([{ from_effort: null, from_model: null, from_runtime: "claude" }]);
   after.close();
 });
 

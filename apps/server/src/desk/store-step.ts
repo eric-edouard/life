@@ -11,6 +11,7 @@ import {
   GITHUB_WAIT_ROWS,
   hasColumn,
   isBeforeAssignments,
+  isBeforeFallbackModel,
   isBeforeFollowsAndStops,
   isBeforeGithubWaits,
   isBeforeMatterIds,
@@ -36,7 +37,7 @@ import {
 // caretaker: the Personal agent's flag becomes a role (`personal`, `caretaker`). `stepTurnModel`, of model spending: a
 // turn keeps the model it ran on (`turn.model`; older turns null). `stepMatterIds` (life#826): an assignment keeps the
 // matter he chose. `stepMoves`, of decision 78: a move's tables and `turn.move`. `stepRoleCheck`, of the main session: the
-// agents' role check goes, so a new role needs no step. `stepTurnSearchCost`, of spending: a turn keeps what its web searches cost, apart. `stepFollowsAndStops`, of v4.1: a thread entry keeps the ask a late reply follows, and a turn whether the spending stop ended it inside. `stepGithubWaits`, of GitHub leaving: an assignment's wait keeps every filter but `github_activity`. Only the desk helper runs them, at its
+// agents' role check goes, so a new role needs no step. `stepTurnSearchCost`, of spending: a turn keeps what its web searches cost, apart. `stepFollowsAndStops`, of v4.1: a thread entry keeps the ask a late reply follows, and a turn whether the spending stop ended it inside. `stepGithubWaits`, of GitHub leaving: an assignment's wait keeps every filter but `github_activity`. `stepFallbackModel`, of round 5: a fallback keeps the model and effort it left. Only the desk helper runs them, at its
 // start, in that order (any order ends in one shape); `openDesk` never migrates. Delete each once it has run on his store.
 
 /** The tables rebuilt: renamed aside, made again in the new shape (`SCHEMA`), filled, then dropped. */
@@ -278,6 +279,22 @@ export const stepFollowsAndStops = (
       if (!hasColumn(db, "turn", "stopped_spending")) {
         db.run("alter table turn add column stopped_spending integer");
       }
+    }
+  );
+
+/**
+ * Gives the store's fallbacks the model and effort the agent left (`stepFallbackModel`, his yes of 4 Dec 2026): `runtime_fallback.from_model`
+ * and `from_effort` added, null on every older row (its trip home takes the runtime's default, as before).
+ */
+export const stepFallbackModel = (path = DESK_STORE, state = LIFE_STATE_DIR) =>
+  stepOnce(
+    path,
+    state,
+    isBeforeFallbackModel,
+    "desk-before-fallback-model-",
+    (db) => {
+      db.run("alter table runtime_fallback add column from_model text");
+      db.run("alter table runtime_fallback add column from_effort text");
     }
   );
 
