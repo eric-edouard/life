@@ -204,6 +204,36 @@ export const parkedSessionOf = (
       new Date(clock().getTime() - PARKED_FOR).toISOString()
     ) ?? null;
 
+/**
+ * The session a runtime change parked just before agent `a`'s next fresh one (`returnFromFallbacks`' trip home, the
+ * one switch made with no move): its newest session, ended `runtime` within `PARKED_FOR`, on another runtime than its
+ * own. None once a session started after it, so only the first fresh turn back is told of it.
+ */
+export function parkedBeforeOf(
+  db: Database,
+  a: Pick<AgentRow, "id" | "runtime">
+) {
+  const last = db
+    .query<
+      {
+        ended_at: string | null;
+        link: string;
+        ref: string;
+        runtime: string;
+        why_ended: string | null;
+      },
+      [string]
+    >(
+      "select runtime, ref, link, ended_at, why_ended from session where agent_id = ? order by started_at desc, rowid desc limit 1"
+    )
+    .get(a.id);
+  return last?.why_ended === "runtime" &&
+    last.runtime !== a.runtime &&
+    Date.parse(last.ended_at ?? "") >= clock().getTime() - PARKED_FOR
+    ? last
+    : null;
+}
+
 /** The runtime agent `agentId` fell back to pi from (`runtime_fallback`, `desk/runtime-fallback.ts`), if it did and is not back yet. */
 export const runtimeFallbackOf = (db: Database, agentId: string) =>
   // A store the desk hasn't opened since the table came has none yet.

@@ -4,14 +4,19 @@ import { dirname } from "node:path";
 import { clock } from "../core/clock";
 import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
-import { agentInRole, agentOf, runtimeOf } from "../host/desk-read";
+import {
+  agentInRole,
+  agentOf,
+  currentAssignmentOf,
+  runtimeOf,
+} from "../host/desk-read";
 import {
   agentMoveReadOf,
   parkedSessionOf,
   runtimeFallbackOf,
 } from "../host/move-read";
-import { insertAgent } from "./agent-actions";
-import { writeRuntimeBlocks } from "./agent-moves";
+import { insertAgent, openAssignment } from "./agent-actions";
+import { movedLinesOf, writeRuntimeBlocks } from "./agent-moves";
 import { sessionAgentOf } from "./agent-turns/settle-agent-turn";
 import { type Desk, openDesk } from "./desk-store";
 import { roleAssignmentOf, roleStartBlockOf, standUp } from "./role-agents";
@@ -233,4 +238,54 @@ test("an agent on pi by the fallback goes back home once its runtime runs, betwe
   expect(agentOf(d.db, id)).toMatchObject({ runtime: "claude", session: null });
   expect(runtimeFallbackOf(d.db, id)).toBeNull();
   expect(parkedSessionOf(d.db, id, "pi")?.ref).toBe("ses_pi");
+});
+
+// fallback-return-carries-delta (life#2114): the trip home told what pi did, as a move's handover; only its first turn.
+test("fallback-return-carries-delta: the first turn back home is told pi's session's delta, files and commands included; later turns are not", async () => {
+  const claude = fakeRuntime();
+  const pi = fakeRuntime();
+  const d: Desk = {
+    db: desk.db,
+    runtimes: { claude: claude.runtime, pi: pi.runtime },
+  };
+  claude.blocked = "claude is not signed in";
+  const { id } = insertAgent(d.db, { brief: "a trip home", runtime: "claude" });
+  openAssignment(d, id, { openedBy: "owner" });
+  const a = agentOf(d.db, id);
+  await (a && runnableAgentOf(d, a));
+  d.db.run("update agent set session = 'ses_trip' where id = ?", [id]);
+  d.db.run(
+    "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'pi', 'ses_trip', '', ?)",
+    [id, clock().toISOString()]
+  );
+  pi.sessions.set("ses_trip", { running: false });
+  pi.exchanges.set("ses_trip", [
+    {
+      at: clock().toISOString(),
+      files: ["plan.md"],
+      kind: "did",
+      text: 'write {"path":"plan.md"}',
+    },
+  ]);
+  claude.blocked = undefined;
+  await writeRuntimeBlocks(d);
+  await returnFromFallbacks(d);
+  const home = agentOf(d.db, id);
+  const s = currentAssignmentOf(d.db, id);
+  if (!(home && s)) {
+    throw new Error("no agent or assignment");
+  }
+  const told = (await movedLinesOf(d, null, s, home)).join("\n");
+  expect(told).toContain("you are back on it from pi");
+  // pi's sessions have no link: none said.
+  expect(told).toContain("where you stood.");
+  expect(told).toContain("Files it changed:\n- plan.md");
+  // Its first session home started: nothing more told.
+  d.db.run(
+    "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'claude', 'ses_home', '', ?)",
+    [id, new Date(clock().getTime() + 1000).toISOString()]
+  );
+  expect(await movedLinesOf(d, null, s, { ...home, session: null })).toEqual(
+    []
+  );
 });

@@ -87,7 +87,7 @@ test("Codex's rollout: messages and tool calls; the developer's and Codex's own 
     ])
   ).toEqual([
     { at: AT, kind: "told", text: "Test: book the plumber" },
-    { at: AT, kind: "did", text: 'shell {"cmd":"ls"}' },
+    { at: AT, command: "ls", kind: "did", text: 'shell {"cmd":"ls"}' },
     { at: AT, kind: "said", text: "Booked." },
   ]);
 });
@@ -119,6 +119,73 @@ test("pi's session: user and assistant messages with tool calls; a long text is 
   expect(out).toHaveLength(2);
   expect(out[0]?.text).toHaveLength(601);
   expect(out[1]).toEqual({ at: AT, kind: "did", text: 'read {"path":"a.md"}' });
+});
+
+test("a tool call's changed files and command, read the same way from each runtime's shapes", () => {
+  const claude = claudeExchangesOf([
+    line({
+      message: {
+        content: [
+          {
+            input: { file_path: "src/a.ts", new_string: "x" },
+            name: "Edit",
+            type: "tool_use",
+          },
+          { input: { command: "bun test" }, name: "Bash", type: "tool_use" },
+          { input: { file_path: "src/a.ts" }, name: "Read", type: "tool_use" },
+        ],
+      },
+      timestamp: AT,
+      type: "assistant",
+    }),
+  ]);
+  const item = (payload: unknown) =>
+    line({ payload, timestamp: AT, type: "response_item" });
+  const codex = codexExchangesOf([
+    item({
+      input:
+        "*** Begin Patch\n*** Update File: src/b.ts\n@@\n*** Add File: src/c.ts\n*** End Patch",
+      name: "apply_patch",
+      type: "custom_tool_call",
+    }),
+    item({
+      arguments: '{"command":["bash","-lc","git status"]}',
+      name: "shell",
+      type: "function_call",
+    }),
+  ]);
+  const pi = piExchangesOf([
+    line({
+      message: {
+        content: [
+          {
+            arguments: { content: "y", path: "d.md" },
+            name: "write",
+            type: "toolCall",
+          },
+          { arguments: { command: "ls" }, name: "bash", type: "toolCall" },
+        ],
+        role: "assistant",
+      },
+      timestamp: AT,
+      type: "message",
+    }),
+  ]);
+  const changes = (xs: { command?: string; files?: string[] }[]) =>
+    xs.map(({ command, files }) => ({ command, files }));
+  expect(changes(claude)).toEqual([
+    { command: undefined, files: ["src/a.ts"] },
+    { command: "bun test", files: undefined },
+    { command: undefined, files: undefined },
+  ]);
+  expect(changes(codex)).toEqual([
+    { command: undefined, files: ["src/b.ts", "src/c.ts"] },
+    { command: "bash -lc git status", files: undefined },
+  ]);
+  expect(changes(pi)).toEqual([
+    { command: undefined, files: ["d.md"] },
+    { command: "ls", files: undefined },
+  ]);
 });
 
 // replay-reason-of-its-turn (life#2086): a session's calls keep their own turn's last words, never a later turn's.

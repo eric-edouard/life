@@ -3,6 +3,8 @@ import { clock, MIN } from "../core/clock";
 import { asDataOf } from "../core/data-tag";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
+import { Engine } from "../core/names";
+import type { Exchange } from "../core/session-exchanges";
 import {
   type AgentRow,
   type AssignmentRow,
@@ -23,6 +25,7 @@ import {
   type MoveRow,
   moveLatestTurnOf,
   type ParkedSession,
+  parkedBeforeOf,
   parkedSessionOf,
   runtimeBlocksOf,
   runtimeWordOf,
@@ -35,6 +38,7 @@ import { readMatterBook } from "../memory/matters";
 import { oneMatter } from "../memory/read-matters";
 import { readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
+import { CHARS_PER_TOKEN, contextTokensOf, piRouteOf } from "../models/llm";
 import { type AgentChange, hasFixedSubject } from "../records/registered-agent";
 import { insertAgent } from "./agent-actions";
 import { fenceOpenTurn } from "./agent-turns/recover-agent-turns";
@@ -506,8 +510,55 @@ export async function writeRuntimeBlocks(desk: Desk) {
   }
 }
 
-/** The most of the old session's exchanges a move's delta carries, newest first kept. */
-const MOVE_DELTA_CHARS = 8000;
+/** The share of the receiving runtime's window a move's delta may fill (Nod keeps one tool result under a sixteenth). */
+const MOVE_DELTA_SHARE = 1 / 16;
+
+/** The characters a move's delta to runtime `runtime` may fill: `MOVE_DELTA_SHARE` of its model's window (Claude Code's and Codex's engines'; pi's route for pi and any other). */
+export const deltaCharsOf = (runtime: string) => {
+  const engine = Engine.safeParse(runtime);
+  const tokens = engine.success
+    ? contextTokensOf(engine.data)
+    : piRouteOf().contextTokens;
+  return Math.floor(tokens * MOVE_DELTA_SHARE * CHARS_PER_TOKEN);
+};
+
+/** The newest of `lines` within `chars`, in their order. Pure. */
+function newestWithin(lines: readonly string[], chars: number) {
+  const kept: string[] = [];
+  let size = 0;
+  for (const l of lines.toReversed()) {
+    size += l.length + 1;
+    if (size > chars) {
+      break;
+    }
+    kept.unshift(l);
+  }
+  return kept;
+}
+
+/**
+ * A move's delta from `exchanges`, within `chars` (`deltaCharsOf`): the files they changed and the commands they ran,
+ * the newest of each within a quarter, then the newest exchanges within what is left. Pure.
+ */
+export function deltaTextOf(exchanges: readonly Exchange[], chars: number) {
+  const newestUnique = (xs: string[]) =>
+    newestWithin(
+      [...new Set(xs.toReversed())].toReversed().map((x) => `- ${x}`),
+      chars / 4
+    );
+  const files = newestUnique(exchanges.flatMap((e) => e.files ?? []));
+  const commands = newestUnique(exchanges.flatMap((e) => e.command ?? []));
+  const head = [
+    ...(files.length ? ["Files it changed:", ...files] : []),
+    ...(commands.length ? ["Commands it ran:", ...commands] : []),
+  ];
+  const lines = exchanges.map((e) => `${e.at} ${e.kind}: ${e.text}`);
+  const kept = newestWithin(lines, chars - head.join("\n").length);
+  return {
+    isWhole: kept.length === lines.length,
+    text: [...head, ...kept].join("\n"),
+  };
+}
 
 /** When assignment `s`'s notes were last written (`write_notes`), as ms; none before any. */
 const notesWrittenAt = (s: AssignmentRow) => {
@@ -528,75 +579,104 @@ const turnWindowsOf = (db: Desk["db"], s: string, ref: string) =>
     }));
 
 /**
- * Move `m`'s delta for assignment `s` (after Cindy's delta handoff; it replaced the old agent's notes turn, 3 Dec 2026):
- * the old session's exchanges since its notes were last written (a switch: the oldest of its assignments') and since the receiving session last spoke (a parked
- * session a switch back reopens), on a matter move only within that matter's turns; the newest within
- * `MOVE_DELTA_CHARS`, as data. Read by code from the session's own file (`Runtime.readExchanges`), no model; none when
- * nothing is new or the file can't be read.
+ * The delta for assignment `s` of session `from` (after Cindy's delta handoff; it replaced the old agent's notes turn,
+ * 3 Dec 2026): its exchanges since the notes were last written (a whole agent's: the oldest of its open assignments')
+ * and since the receiving session last spoke (a parked session a switch back reopens), on a matter move (`isMatter`)
+ * only within that matter's turns; its files and commands, then the newest of it, within the receiving runtime's
+ * share (`deltaTextOf`, `deltaCharsOf`), as data. Read by code from the session's own file (`Runtime.readExchanges`),
+ * no model; none when nothing is new or the file can't be read.
  */
-async function moveDeltaOf(
+async function deltaOf(
   desk: Desk,
-  m: MoveRow,
+  from: { agent: string; isMatter: boolean; ref: string; runtime: string },
   s: AssignmentRow,
   to: AgentRow
 ) {
-  const from = agentOf(desk.db, m.agent_id);
-  const runtime = m.assignment_id ? from?.runtime : m.from_runtime;
-  const ref = m.assignment_id ? from?.session : m.from_session;
-  if (!(ref && runtime)) {
-    return [];
-  }
   const read = async (r: string, session: string | null) =>
     session
       ? ((await desk.runtimes[r]?.readExchanges(session).catch(() => [])) ?? [])
       : [];
   // A switch back reopens a parked session: it knows the work up to when it last spoke.
-  const heard = m.assignment_id
+  const heard = from.isMatter
     ? undefined
     : (await read(to.runtime, to.session)).at(-1)?.at;
-  // A switch moves every open assignment: its delta starts at the oldest of their notes.
-  const notesAt = m.assignment_id
+  // A whole agent carries every open assignment: its delta starts at the oldest of their notes.
+  const notesAt = from.isMatter
     ? notesWrittenAt(s)
     : Math.min(
         notesWrittenAt(s),
-        ...openAssignmentsOf(desk.db, m.agent_id).map(notesWrittenAt)
+        ...openAssignmentsOf(desk.db, from.agent).map(notesWrittenAt)
       );
   const since = Math.max(notesAt, heard ? Date.parse(heard) : 0);
-  const windows = m.assignment_id ? turnWindowsOf(desk.db, s.id, ref) : null;
-  const lines = (await read(runtime, ref))
-    .filter((e) => {
-      const at = Date.parse(e.at);
-      return (
-        at > since &&
-        (!windows || windows.some((w) => at >= w.from && at <= w.to))
-      );
-    })
-    .map((e) => `${e.at} ${e.kind}: ${e.text}`);
-  const kept: string[] = [];
-  let size = 0;
-  for (const l of lines.toReversed()) {
-    size += l.length + 1;
-    if (size > MOVE_DELTA_CHARS) {
-      break;
-    }
-    kept.unshift(l);
+  const windows = from.isMatter ? turnWindowsOf(desk.db, s.id, from.ref) : null;
+  const exchanges = (await read(from.runtime, from.ref)).filter((e) => {
+    const at = Date.parse(e.at);
+    return (
+      at > since &&
+      (!windows || windows.some((w) => at >= w.from && at <= w.to))
+    );
+  });
+  if (!exchanges.length) {
+    return [];
   }
-  return kept.length
-    ? [
-        `What its last session did since those notes (${kept.length < lines.length ? "the newest of it" : "all of it"}: what it was told, what it said, what it did), read from that session:`,
-        asDataOf("move_delta", kept.join("\n")),
-      ]
-    : [];
+  const { isWhole, text } = deltaTextOf(exchanges, deltaCharsOf(to.runtime));
+  return [
+    `What its last session did since those notes (${isWhole ? "all of it" : "the newest of it"}: the files it changed, the commands it ran, what it was told, what it said, what it did), read from that session:`,
+    asDataOf("move_delta", text),
+  ];
 }
 
-/** What the new holder's first turn is told of move `ask` on assignment `s`: from whom, from which runtime, the old session's link, and its delta (`moveDeltaOf`). */
+/** Move `m`'s delta for assignment `s` (`deltaOf`): a matter move's from the old agent's session, a switch's from the session it parked. */
+function moveDeltaOf(desk: Desk, m: MoveRow, s: AssignmentRow, to: AgentRow) {
+  const from = agentOf(desk.db, m.agent_id);
+  const runtime = m.assignment_id ? from?.runtime : m.from_runtime;
+  const ref = m.assignment_id ? from?.session : m.from_session;
+  return ref && runtime
+    ? deltaOf(
+        desk,
+        { agent: m.agent_id, isMatter: Boolean(m.assignment_id), ref, runtime },
+        s,
+        to
+      )
+    : Promise.resolve([]);
+}
+
+/**
+ * What agent `to`'s first turn back on its home runtime after the fallback is told (`returnFromFallbacks`): which
+ * runtime ran it meanwhile, that session's link and its delta (`deltaOf`); none on any other turn.
+ */
+async function returnedLinesOf(desk: Desk, s: AssignmentRow, to: AgentRow) {
+  const parked = to.session ? null : parkedBeforeOf(desk.db, to);
+  if (!parked) {
+    return [];
+  }
+  return [
+    `${runtimeWordOf(to.runtime)} runs again: you are back on it from ${runtimeWordOf(parked.runtime)}, which ran you while it could not. Your notes above and what follows carry where you stood${parked.link ? `; your last session: ${parked.link}` : ""}.`,
+    ...(await deltaOf(
+      desk,
+      {
+        agent: to.id,
+        isMatter: false,
+        ref: parked.ref,
+        runtime: parked.runtime,
+      },
+      s,
+      to
+    )),
+  ];
+}
+
+/** What holder `to`'s turn on assignment `s` is told of a move or a return: move `ask`'s handover (`moveDeltaOf`) while its first turn hasn't begun, else the first turn back from the fallback (`returnedLinesOf`). */
 export async function movedLinesOf(
   desk: Desk,
-  ask: string,
+  ask: string | null,
   s: AssignmentRow,
   to: AgentRow
 ) {
   const { db } = desk;
+  if (!ask) {
+    return await returnedLinesOf(desk, s, to);
+  }
   const m = unfinishedMoves(db).find((x) => x.ask === ask);
   const from = m && agentOf(db, m.agent_id);
   if (!(m && from)) {
