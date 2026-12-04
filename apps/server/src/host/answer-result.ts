@@ -5,6 +5,7 @@ import {
   answerCheck,
   type CheckAnswer,
   LATER,
+  liftLaterOf,
   type StartAgent,
 } from "../memory/answer-check";
 import { atOrganizationPairOf } from "../memory/at-organization";
@@ -752,6 +753,16 @@ export function undoAnswer(ref: string) {
 async function undo(ref: string) {
   const d = decisionsNow().find((x) => x.id === ref);
   if (!d?.answer) {
+    // His Later is the one answer to a check that isn't a decision Undo takes back.
+    const lifted = await liftLaterOf(ref);
+    if (lifted) {
+      return {
+        changed: { answer: LATER, state: "open" },
+        done: lifted,
+        kind: "later",
+        ref,
+      };
+    }
     throw new Error(`Not done: ${ref} has no answer of his to undo.`);
   }
   if (!undoOf(d)) {

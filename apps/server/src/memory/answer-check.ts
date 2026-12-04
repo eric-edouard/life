@@ -27,7 +27,7 @@ import {
 import { decidingOf, instructionsFor } from "./instructions";
 import type { Check, LIFE_CHECKS } from "./life-checks";
 import { matterOfSteps } from "./matter-read";
-import { readMatterBook } from "./matters";
+import { laterUntilOf, readMatterBook } from "./matters";
 import { recordCorrection } from "./memory-files";
 import { OWNER } from "./read-truth";
 import { samePersonPairOf } from "./same-person";
@@ -55,6 +55,8 @@ export interface CheckAnswer {
   options: string[];
   /** Who it is (`person:<id>`, or a name Life knows), for an option that names someone. */
   person?: string;
+  /** His Later's own time (ISO, in the future): the check and its matter wait until then, never Life's pick. */
+  until?: string;
 }
 
 /** Asks the desk to start an agent on the new matter `c` with the goal he saw, saved as his goal and its brief (host: `changeRegisteredAgent`); gives the ask's ledger line id. */
@@ -374,17 +376,24 @@ const monthEndOf = (now = clock()) => {
  * check waits for the matter's private recheck instead of tomorrow 9:00.
  */
 const deferOf = (c: Check, a: CheckAnswer) => {
+  if (a.until && Date.parse(a.until) <= clock().getTime()) {
+    throw new Error("Not done: `until` is not in the future.");
+  }
   const instruction = laterInstructionOf(c);
   const isHome = Boolean(instruction && isHomeLaterOf(instruction));
   const isDated =
-    isHome || Boolean(instruction && laterTimeOf(instruction)) || !!c.deadline;
+    !!a.until ||
+    isHome ||
+    Boolean(instruction && laterTimeOf(instruction)) ||
+    !!c.deadline;
   const matterId =
     c.matter?.id ?? (c.group === "new matter" ? c.ref : undefined);
   const deferred =
     matterId && !isDated
       ? recordAttentionControl(matterId, { kind: "defer" })?.matter
       : undefined;
-  const until = deferred?.nextCheck ?? laterOf(c, clock(), instruction);
+  const until =
+    a.until ?? deferred?.nextCheck ?? laterOf(c, clock(), instruction);
   if (matterId && !deferred) {
     recordAttentionControl(matterId, { kind: "snooze", until });
   }
@@ -394,12 +403,34 @@ const deferOf = (c: Check, a: CheckAnswer) => {
         kind: "deferred",
         ref: c.ref,
         until,
-        ...(isHome ? { home: true } : {}),
+        ...(isHome && !a.until ? { home: true } : {}),
       },
     ],
     a
   );
 };
+
+/**
+ * His Undo of his Later on check `ref` (a your move card's `move:<matter>/…`, a new matter's own id, any other check):
+ * the hold lifted now, one `deferred` line until now and its matter snoozed until now; none while nothing holds it.
+ */
+export async function liftLaterOf(ref: string) {
+  if (!laterUntilOf(ref)) {
+    return;
+  }
+  const at = clock().toISOString();
+  const matterId = ref.startsWith("move:")
+    ? ref.slice("move:".length).split("/")[0]
+    : ref.startsWith("matter_")
+      ? ref
+      : undefined;
+  if (matterId) {
+    recordAttentionControl(matterId, { kind: "snooze", until: at });
+  }
+  return await correct([{ kind: "deferred", ref, until: at }], {
+    options: [],
+  });
+}
 
 /** His answer to an ending check: written on its attention matter (`write`), the one kind of ending check left. */
 function endingOf<T>(ref: string, write: (id: string) => T | null | undefined) {
@@ -671,6 +702,9 @@ export async function answerCheck(
       recordedAs: undefined,
       ref,
     };
+  }
+  if (a.until && a.options[0] !== "not-now") {
+    throw new Error("Not done: `until` goes with `later` or `not-now` alone.");
   }
   if (check.group === "decision") {
     return {
