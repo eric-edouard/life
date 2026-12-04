@@ -89,11 +89,10 @@ struct PersonCards: View {
 /// A box of rows: a glyph, a fact, a copy or open mark when it has one. A copy shows a tick for 2 s: copied.
 struct NeedRows: View {
     let rows: [NeedRow]
-    @State private var copied: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: Metrics.Spacing.m) {
                     Image(systemName: symbol(row.glyph)).font(.line).foregroundStyle(Palette.muted)
                         .frame(width: 20).accessibilityHidden(true)
@@ -103,23 +102,7 @@ struct NeedRows: View {
                     }
                     Spacer(minLength: 0)
                     switch row.action {
-                    case .copy(let text, let label)?:
-                        Button {
-                            UIPasteboard.general.string = text
-                            copied = i
-                        } label: {
-                            Group {
-                                if copied == i {
-                                    Glyph(.tick, size: 16)
-                                } else {
-                                    Image(systemName: "doc.on.doc").font(.line)
-                                }
-                            }
-                            .foregroundStyle(Palette.muted)
-                            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                        }
-                        .buttonStyle(.plain).accessibilityLabel(copied == i ? "Copied" : label)
-                        .sensoryFeedback(.success, trigger: copied == i) { _, isCopied in isCopied }
+                    case .copy(let text, let label)?: CopyButton(text: text, label: label)
                     case .open(let url, let label)?:
                         Link(destination: url) {
                             Glyph(.open, size: 16).foregroundStyle(Palette.muted)
@@ -130,14 +113,6 @@ struct NeedRows: View {
                     }
                 }
             }
-        }
-        // One clock for the tick: a second copy restarts it, and a cancelled wait clears nothing.
-        .task(id: copied) {
-            guard copied != nil else { return }
-            do {
-                try await Task.sleep(for: .seconds(2))
-                copied = nil
-            } catch {}
         }
         .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s).frame(
             maxWidth: .infinity, alignment: .leading
@@ -160,16 +135,49 @@ struct NeedRows: View {
 /// The amount to pay, large (the original prototype's payment box).
 struct AmountBox: View {
     let text: String
+    /// The figure to paste in his bank app ("29606.50"); nil: nothing to copy.
+    var copy: String?
 
     var body: some View {
-        // "240 EUR": the number large, its currency small beside it.
+        // "240 EUR": the number large, its currency small beside it, the copy mark at the end.
         let parts = text.split(separator: " ", maxSplits: 1).map(String.init)
         HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.xs) {
             Text(parts.first ?? text).font(.profileName)
             if parts.count > 1 { Text(parts[1]).font(.line).foregroundStyle(Palette.muted) }
         }
         .padding(Metrics.Spacing.l).frame(maxWidth: .infinity)
+        .overlay(alignment: .trailing) {
+            if let copy { CopyButton(text: copy, label: "Copy the amount").padding(.trailing, Metrics.Spacing.s) }
+        }
         .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+    }
+}
+
+/// A copy mark: copies `text`, then shows a tick for 2 s, with a tap of the haptics.
+private struct CopyButton: View {
+    let text: String
+    let label: String
+    @State private var isCopied = false
+
+    var body: some View {
+        Button {
+            UIPasteboard.general.string = text
+            isCopied = true
+        } label: {
+            Glyph(isCopied ? .tick : .copy, size: 16)
+                .foregroundStyle(Palette.muted)
+                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+        }
+        .buttonStyle(.plain).accessibilityLabel(isCopied ? "Copied" : label)
+        .sensoryFeedback(.success, trigger: isCopied) { _, isCopied in isCopied }
+        // One clock for the tick: a second copy restarts it, and a cancelled wait clears nothing.
+        .task(id: isCopied) {
+            guard isCopied else { return }
+            do {
+                try await Task.sleep(for: .seconds(2))
+                isCopied = false
+            } catch {}
+        }
     }
 }
 

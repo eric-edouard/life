@@ -41,8 +41,11 @@ struct LinkCard: View {
         Kind(
             hosts: ["lydia-app.com", "lydia.me"], name: "Lydia", background: 0x0080FF, foreground: 0xFFFFFF, letter: "L"
         ),
+        // A bank app by its own scheme (`BankApp`).
+        Kind(hosts: ["kbank.kplus"], name: "K PLUS", background: 0x00A950, foreground: 0xFFFFFF, letter: "K"),
         Kind(
-            hosts: ["revolut.com", "revolut.me"], name: "Revolut", background: 0xFFFFFF, foreground: 0x000000,
+            hosts: ["revolut.com", "revolut.me", "revolut"], name: "Revolut", background: 0xFFFFFF,
+            foreground: 0x000000,
             letter: "R"),
         Kind(hosts: ["wise.com"], name: "Wise", background: 0x9FE870, foreground: 0x163300, letter: "W"),
         Kind(
@@ -79,7 +82,9 @@ struct LinkCard: View {
     ]
 
     private var kind: Kind {
-        if let known = Self.kinds.first(where: { $0.hosts.contains { LinkHost.matches(url, entry: $0) } }) {
+        if let known = Self.kinds.first(where: {
+            $0.hosts.contains { LinkHost.matches(url, entry: $0) || url.scheme?.lowercased() == $0 }
+        }) {
             return known
         }
         let host = (url.host() ?? "link").replacingOccurrences(of: "www.", with: "")

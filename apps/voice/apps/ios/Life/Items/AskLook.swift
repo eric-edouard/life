@@ -176,11 +176,16 @@ private struct AskBody: View {
             ForEach(Array(specials.enumerated()), id: \.offset) { _, need in special(need) }
             let rows = needs.filter { ![.link, .event, .apify].contains($0.kind) }.flatMap(\.rows)
             ForEach(Array(rows.filter { $0.glyph == .amount }.enumerated()), id: \.offset) { _, row in
-                AmountBox(text: row.text)
+                if case .copy(let figure, _)? = row.action {
+                    AmountBox(text: row.text, copy: figure)
+                } else {
+                    AmountBox(text: row.text)
+                }
             }
             let others = rows.filter { $0.glyph != .amount }
             if !others.isEmpty { NeedRows(rows: others) }
         }
+        if let app = check.bankApp { BankAppCard(app: app) }
         if let foot { AskFoot(text: foot) }
     }
 
@@ -219,4 +224,28 @@ extension String {
         replacingOccurrences(of: #",?\s*\d{4}-\d{2}-\d{2}(\s+\d{2}:\d{2})?"#, with: "", options: .regularExpression)
     }
     var nilIfEmpty: String? { isEmpty ? nil : self }
+}
+
+/// The card's bank app (`Check.bankApp`) as a link card: his tap tries its links in turn, the App Store page last.
+private struct BankAppCard: View {
+    let app: BankApp
+
+    var body: some View {
+        if let first = app.links.first {
+            LinkCard(url: first, line: "Pay here, then come back")
+                .environment(
+                    \.openURL,
+                    OpenURLAction { _ in
+                        Self.open(app.links[...])
+                        return .handled
+                    })
+        }
+    }
+
+    private static func open(_ links: ArraySlice<URL>) {
+        guard let url = links.first else { return }
+        UIApplication.shared.open(url) { opened in
+            if !opened { open(links.dropFirst()) }
+        }
+    }
 }

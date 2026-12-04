@@ -17,6 +17,7 @@ const RESERVED = [".test", ".example", ".invalid", ".localhost"];
 
 // Hosts the code names but sends nothing to, each with its reason.
 const NOT_CALLED: Record<string, string> = {
+  "apps.apple.com": "a bank app's App Store page, opened by his tap",
   "brave.com": "a price's source, cited",
   "designs.ericedouard.com": "the designs app, a developer's tool",
   "docs.perplexity.ai": "a price's source, cited",

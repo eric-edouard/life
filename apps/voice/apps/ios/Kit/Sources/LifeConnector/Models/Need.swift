@@ -12,7 +12,7 @@ extension Check {
             case unknown
         }
 
-        /// How an account is paid (`scheme`, the asks contract): his phone picks the bank app by it (`Check.transfers`).
+        /// How an account is paid (`scheme`, the asks contract): his phone picks the bank app by it (`Check.bankApp`).
         public enum Scheme: String, UnknownTolerant, Sendable {
             case thAccount = "th_account"
             case promptpay, iban, swift, other

@@ -11,7 +11,6 @@
   {"count": 1, "detail": "undo", "file": "apps/voice/apps/ios/Life/DesignSystem/Glyphs.swift", "rule": "native-only mark", "view": "Glyph"},
   {"count": 1, "detail": "wave", "file": "apps/voice/apps/ios/Life/DesignSystem/Glyphs.swift", "rule": "native-only mark", "view": "Glyph"},
   {"count": 1, "detail": "symbol(row.glyph)", "file": "apps/voice/apps/ios/Life/DesignSystem/AskParts.swift", "rule": "system symbol", "view": "NeedRows"},
-  {"count": 1, "detail": "\"doc.on.doc\"", "file": "apps/voice/apps/ios/Life/DesignSystem/AskParts.swift", "rule": "system symbol", "view": "NeedRows"},
   {"count": 1, "detail": "\"bell\"", "file": "apps/voice/apps/ios/Life/DesignSystem/AskParts.swift", "rule": "system symbol", "view": "EventBox"},
   {"count": 1, "detail": "\"magnifyingglass\"", "file": "apps/voice/apps/ios/Life/DesignSystem/AskParts.swift", "rule": "system symbol", "view": "SpendLine"},
   {"count": 1, "detail": "\"chevron.up\"", "file": "apps/voice/apps/ios/Life/DesignSystem/DictationField.swift", "rule": "system symbol", "view": "DictationMic"},

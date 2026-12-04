@@ -24,60 +24,20 @@ public struct PayCode: Sendable, Equatable {
     }
 }
 
-/// The kinds of transfer a bank app takes, by the account's `scheme`.
-public enum Transfers: String, CaseIterable, Sendable {
-    case thai, iban
-
-    /// Its group on Settings > Apps.
-    public var title: String {
-        switch self {
-        case .thai: "Thai bank transfers open in"
-        case .iban: "IBAN and SWIFT transfers open in"
-        }
-    }
-
-    /// Where this phone keeps his pick (`@AppStorage`): which app opens is this phone's, never Life's.
-    public var storageKey: String { "bankApp.\(rawValue)" }
-
-    /// The app a transfer opens until he picks one.
-    public var usual: BankApp {
-        switch self {
-        case .thai: .kplus
-        case .iban: .revolut
-        }
-    }
-}
-
-/// The bank apps a transfer card opens, one table: Settings > Apps lists them, the card's filled answer opens his pick.
+/// The bank app a transfer card opens, by its account's `scheme` (`Check.bankApp`).
 public enum BankApp: String, CaseIterable, Sendable {
-    case kplus, scbEasy, revolut, wise
+    case kplus, revolut
 
-    public var name: String {
-        switch self {
-        case .kplus: "K PLUS"
-        case .scbEasy: "SCB Easy"
-        case .revolut: "Revolut"
-        case .wise: "Wise"
-        }
-    }
-
-    public var transfers: Transfers {
-        switch self {
-        case .kplus, .scbEasy: .thai
-        case .revolut, .wise: .iban
-        }
-    }
-
-    /// The app's own link to its home: no public link fills a transfer (only-you catalogue, 20 Nov).
-    /// ponytail: the Thai banks publish no scheme; these are the ones in use, unverified on a device. A failed open says
-    /// so on the card; verify on his phone, then add them to `LSApplicationQueriesSchemes` if a probe is ever needed.
-    public var url: URL? {
-        switch self {
-        case .kplus: URL(string: "kbank.kplus://")
-        case .scbEasy: URL(string: "scbeasy://")
-        case .revolut: URL(string: "revolut://")
-        case .wise: URL(string: "wise://")
-        }
+    /// Where his tap tries, in order: the app's own links (no public link fills a transfer, only-you catalogue, 20 Nov),
+    /// then its App Store page, whose Open always reaches it.
+    /// ponytail: the Thai banks publish no scheme; K PLUS's two are guesses, the App Store page is the floor.
+    public var links: [URL] {
+        let links =
+            switch self {
+            case .kplus: ["kbank.kplus://", "kplus://", "https://apps.apple.com/app/id361170631"]
+            case .revolut: ["revolut://", "https://apps.apple.com/app/id932493382"]
+            }
+        return links.compactMap(URL.init(string:))
     }
 }
 
@@ -90,13 +50,13 @@ extension Check {
     private var account: Need? { need(at: accountIndex) }
     private var invoice: Need? { need(at: invoiceIndex) }
 
-    /// Which bank app the card's filled answer opens, by its account's `scheme`; nil when it names none it knows, and on
-    /// a plan, whose start is the filled answer.
-    public var transfers: Transfers? {
+    /// The bank app the card offers to open, by its account's `scheme`; nil when it names none it knows, and on a plan,
+    /// whose start leads.
+    public var bankApp: BankApp? {
         guard filled?.role != .start else { return nil }
         return switch account?.scheme {
-        case .thAccount?, .promptpay?: .thai
-        case .iban?, .swift?: .iban
+        case .thAccount?, .promptpay?: .kplus
+        case .iban?, .swift?: .revolut
         default: nil
         }
     }
@@ -174,43 +134,5 @@ extension Check {
         let cents = value.rounded() == value ? 0 : 2
         return value.formatted(.number.precision(.fractionLength(cents)).locale(Locale(identifier: "en_US")))
             + " \(currency)"
-    }
-}
-
-/// His trip to the bank app from one card: the QR saved to Photos, the app opened, a press under way, or why the last
-/// one did not go. Kept per card (by its ref), so a view drawn again never starts a second trip.
-public struct BankTrip: Equatable, Sendable {
-    public var isCodeSaved = false
-    public var hasOpenedApp = false
-    public var isUnderWay = false
-    public var problem: String?
-
-    public init() {}
-
-    /// One press: saves the QR the first time (`save` gives his words for why it did not go, nil when saved), then
-    /// opens the app. A press while one is under way does nothing; after a failed open, only the open is tried again.
-    /// `get` and `set` read and write this card's trip, which may outlive the view that pressed.
-    @MainActor
-    public static func press(
-        get: @MainActor () -> BankTrip, set: @MainActor (BankTrip) -> Void,
-        save: (@MainActor () async -> String?)?, open: @MainActor () async -> Bool, appName: String
-    ) async {
-        func change(_ edit: (inout BankTrip) -> Void) {
-            var trip = get()
-            edit(&trip)
-            set(trip)
-        }
-        guard !get().isUnderWay else { return }
-        change { $0.isUnderWay = true }
-        defer { change { $0.isUnderWay = false } }
-        if let save, !get().isCodeSaved {
-            if let problem = await save() { return change { $0.problem = problem } }
-            change { $0.isCodeSaved = true }
-        }
-        let opened = await open()
-        change {
-            $0.hasOpenedApp = $0.hasOpenedApp || opened
-            $0.problem = opened ? nil : "\(appName) did not open. Is it on this phone?"
-        }
     }
 }

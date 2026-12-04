@@ -6,7 +6,7 @@ struct Glyph: View {
     enum Mark {
         case search, mic, send, close, fold, offline, mac, open, tick, bubble, calendar, pin, doc, person, undo, back,
             stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play,
-            shield,
+            shield, copy,
             settings
 
         fileprivate var path: (d: String, weight: CGFloat) {
@@ -26,6 +26,7 @@ struct Glyph: View {
                 ("M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11", 1.8)
             case .open: ("M8 16 16 8M9.5 8H16v6.5", 1.8)
             case .tick: ("m5 12.5 4.5 4.5L19 7.5", 2.2)
+            case .copy: ("M9 9h11v11H9zM15 9V4H4v11h5", 1.8)
             case .bubble: ("M4 5.5h16v10H9l-5 4z", 1.8)
             case .calendar:
                 (
