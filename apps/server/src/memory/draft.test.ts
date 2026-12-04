@@ -152,4 +152,10 @@ test("a draft may carry a plain translation shown beneath it in the report and p
     'Draft to Sam: "สวัสดีครับ"',
     'Translation: "Hello"',
   ]);
+  expect(
+    draftProblemOf(
+      { onMessage: "m1", reaction: "👍", to: "Sam", translation: "Thumbs up" },
+      "chat"
+    )
+  ).toContain("with `text` only");
 });

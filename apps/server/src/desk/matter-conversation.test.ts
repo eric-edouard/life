@@ -202,7 +202,37 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
     "withdrawn"
   );
 
-  // His hand edit (typed or dictated): his text is the card's draft, the old card never sends, the matter is his.
+  // His hand edit (typed or dictated): his text is the card's draft, the old card never sends, the matter is his,
+  // and any earlier agent translation is cleared so stale translations never sit under his edited words.
+  const translated = await requestDecision("t1", {
+    ask: "Reply to Ana",
+    context: "Photos arrived.",
+    deadline: new Date(clock().getTime() + 60 * MIN).toISOString(),
+    draft: {
+      channel: "whatsapp",
+      text: "สวัสดีครับ",
+      to: CHATS.Ana,
+      translation: "Hello",
+    },
+    onSilence: null,
+    options: [
+      { id: "send", label: "Send", outgoing: true },
+      { id: "skip", label: "Don't send" },
+    ],
+    question: "Send this?",
+    recommended: "send",
+    subject: MATTER,
+    title: "Reply to Ana",
+  });
+  const editedTranslated = editDraftByHand(translated.id, "Hi Ana, thanks!");
+  expect(
+    decisionsNow().find((d) => d.id === editedTranslated)?.drafts[0]
+      ?.translation
+  ).toBeUndefined();
+  expect(decisionsNow().find((d) => d.id === translated.id)?.state).toBe(
+    "withdrawn"
+  );
+
   advance(MIN);
   const edited = editDraftByHand(
     third.id,

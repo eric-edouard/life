@@ -300,6 +300,19 @@ struct RootView: View {
         #if DEBUG
             ToolbarItem(placement: .topBarTrailing) { galleryButton }
         #endif
+        if life.isOutOfReach {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    door.open(.settings(.connection))
+                } label: {
+                    Text("!")
+                        .font(.rowTitle)
+                        .foregroundStyle(Palette.flag)
+                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                }
+                .accessibilityLabel("Life is out of reach")
+            }
+        }
         ToolbarItem(placement: .topBarTrailing) { settingsButton }
         ToolbarItem(placement: .topBarTrailing) { pendantButton }
         #if DEV_VARIANT

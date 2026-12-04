@@ -70,8 +70,11 @@ struct PendantScreen: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        dismiss()
-                        door?.open(.settings(nil))
+                        if let door {
+                            door.replaceAll(with: .settings(nil))
+                        } else {
+                            dismiss()
+                        }
                     } label: {
                         Glyph(.settings)
                     }

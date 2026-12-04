@@ -31,12 +31,11 @@ struct AskPresentation: Identifiable {
 
 /// Full-screen Ask view: clean editorial hierarchy with zero duplicated lines and zero generic icon-disc clutter.
 /// Draft Messages open with a spacious chat strip, inline hand-edit/dictation, matter jump link, who-moves-next control,
-/// and floating bottom action bar. Never auto-opens the keyboard.
+/// and floating bottom action bar. Follows `replacedBy` on hand-edits and redrafts. Never auto-opens the keyboard.
 struct AskFullScreenView: View {
     let presentation: AskPresentation
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @Environment(\.zoomNamespace) private var zoomNamespace
     @Environment(\.dismiss) private var dismiss
 
     @State private var resolvedRef: String?
@@ -65,8 +64,22 @@ struct AskFullScreenView: View {
         return nil
     }
 
+    /// Follows any `closed.withdrawn.replacedBy` chain (hand-edit or redraft) to the latest live card.
+    private var latestReplacementRef: String? {
+        guard var current = activeRef else { return nil }
+        var seen: Set<String> = [current]
+        while let next = life.ask(current)?.closed?.withdrawn?.replacedBy, !seen.contains(next),
+            life.ask(next) != nil
+        {
+            seen.insert(next)
+            current = next
+        }
+        return current == activeRef ? nil : current
+    }
+
     private var ask: ThreadAsk? {
-        activeRef.flatMap { life.ask($0) }
+        let ref = latestReplacementRef ?? activeRef
+        return ref.flatMap { life.ask($0) }
     }
 
     private var activeMatterID: String? {
@@ -76,7 +89,7 @@ struct AskFullScreenView: View {
     private var topRightMeta: String? {
         guard let ask else { return nil }
         if let deadline = ask.check?.deadline {
-            return when(deadline)
+            return deadline.relativeDay(now: life.now())
         }
         if ask.check?.draft != nil {
             return "Draft"
@@ -87,7 +100,7 @@ struct AskFullScreenView: View {
     var body: some View {
         switch presentation.kind {
         case .voices(let selectedRef):
-            ZoomPageShell(sourceID: presentation.sourceID, namespace: zoomNamespace, trailingLabel: "Voices") {
+            ZoomPageShell(sourceID: presentation.sourceID, trailingLabel: "Voices") {
                 VoicesFullScreenContent(initialRef: selectedRef)
             }
             .onAppear { resignKeyboard() }
@@ -103,6 +116,23 @@ struct AskFullScreenView: View {
                         leaveHandEdit(check)
                     }
                 }
+                .onChange(of: latestReplacementRef, initial: true) { _, next in
+                    guard let next else { return }
+                    if let previous = keptCheck?.draft?.text,
+                        let incoming = life.ask(next)?.check?.draft?.text,
+                        previous != incoming
+                    {
+                        Motion.animate { earlierDraft = previous }
+                    }
+                    resolvedRef = next
+                    life.openedAskRef = next
+                }
+                .onChange(of: ask.map(hasRating) ?? false, initial: true) { _, showing in
+                    guard showing, let ref = ask?.ref else { return }
+                    let defaults = UserDefaults.standard
+                    defaults.set(life.now().formatted(.iso8601.year().month().day()), forKey: "ratingDay")
+                    defaults.set(ref, forKey: "ratingRef")
+                }
                 .task(id: presentation.id) {
                     await resolveIfNeeded()
                 }
@@ -116,7 +146,6 @@ struct AskFullScreenView: View {
     private var askShell: some View {
         ZoomPageShell(
             sourceID: presentation.sourceID,
-            namespace: zoomNamespace,
             trailingLabel: topRightMeta,
             bottomBar: { floatingActions }
         ) {
@@ -214,7 +243,9 @@ struct AskFullScreenView: View {
             editorialHeader(ask: ask, check: check, look: look, title: title, state: state)
 
             if let matter = matterRead.value, matter.isOpen {
-                matterControl(matter)
+                LiveMatterControlBar(matter: matter) {
+                    await refreshMatter(matter.row.id)
+                }
             }
 
             if let earlierDraft, ask.isAnswerable {
@@ -223,8 +254,12 @@ struct AskFullScreenView: View {
 
             if let check, check.draft != nil {
                 draftContent(ask: ask, check: check, action: action)
+                if ask.isAnswerable, !life.isQueued(ask.ref) {
+                    askExtras(ask: ask, check: check, look: look)
+                }
             } else if let check, ask.isAnswerable, !life.isQueued(ask.ref) {
-                nonDraftContent(ask: ask, check: check, look: look, title: title)
+                nonDraftLead(check: check, title: title)
+                askExtras(ask: ask, check: check, look: look)
             } else if !ask.question.isEmpty, ask.question != title {
                 Text(ask.question)
                     .font(.threadBody)
@@ -290,8 +325,8 @@ struct AskFullScreenView: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             // Easy one-tap jump from any Ask into its full-screen Matter view.
             if let matterId = check?.matterID ?? keptCheck?.matterID {
-                let matterName =
-                    matterRead.value?.row.name ?? check?.matter?.name ?? keptCheck?.matter?.name ?? "Matter"
+                let fallback = check?.matter?.name ?? keptCheck?.matter?.name ?? "Matter"
+                let matterName = matterRead.value?.row.name ?? fallback
                 MatterBreadcrumbLink(title: matterName) { zoomID in
                     door?.open(.matter(MatterPresentation(matterId: matterId, title: matterName, sourceID: zoomID)))
                 }
@@ -318,27 +353,6 @@ struct AskFullScreenView: View {
 
             if let badge = stateBadgeLine(of: ask, look: look, state: state) {
                 statusSubtitle(line: badge, state: state)
-            }
-        }
-    }
-
-    private func matterControl(_ matter: Matter) -> some View {
-        let id = matter.row.id
-        let isHis = matter.ownerHoldsSince != nil
-        let holdState = life.state(of: .matterHolder(id))
-        let failure: String? =
-            if case .failed(let err, _) = holdState { err.reason } else { nil }
-        return MatterControlBar(
-            matterId: id,
-            mover: matter.whoMovesNext,
-            isOpen: matter.isOpen,
-            isBusy: holdState.isRunning,
-            isDisabled: life.isOutOfReach,
-            failureReason: failure
-        ) {
-            Task {
-                _ = await life.holdMatter(id, isHis: !isHis)
-                await refreshMatter(id)
             }
         }
     }
@@ -449,17 +463,12 @@ struct AskFullScreenView: View {
         }
     }
 
-    @ViewBuilder private func nonDraftContent(
-        ask: ThreadAsk, check: Check, look: AskLook?, title: String
-    ) -> some View {
-        let key = LifeStore.ActionKey.answer(ref: ask.ref)
-        let action = life.state(of: key)
-        let options = answers(of: check)
-        let wordsOption = options.first { $0.takes == .note || $0.takes == .personOrName }
-
-        // Deduplicated lead statement (shown once, in crisp readable body type).
+    /// Lead question and supporting context for non-draft asks (never duplicates `AskLook`'s person-picker prompt).
+    @ViewBuilder private func nonDraftLead(check: Check, title: String) -> some View {
         let questionText = check.question.trimmingCharacters(in: .whitespacesAndNewlines)
-        let showsLeadQuestion = !questionText.isEmpty && questionText != title && check.group != .ending
+        let hasPersonPicker = check.options.contains { $0.takes == .person }
+        let showsLeadQuestion =
+            !questionText.isEmpty && questionText != title && check.group != .ending && !hasPersonPicker
         if showsLeadQuestion {
             Text(questionText)
                 .font(.threadBody)
@@ -467,11 +476,19 @@ struct AskFullScreenView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
 
-        // Supporting context/evidence below, deduplicated against the title and lead statement.
         if let contextText = deduplicatedContext(of: check, excluding: [title, questionText]) {
             MarkdownView(text: contextText, paragraph: .body15)
                 .foregroundStyle(Palette.muted)
         }
+    }
+
+    /// Interactive body parts (`plan`, `needs`, `clips`, `takes == .person`, `wordsOption`) rendered for both
+    /// draft and non-draft asks when present.
+    @ViewBuilder private func askExtras(ask: ThreadAsk, check: Check, look: AskLook?) -> some View {
+        let key = LifeStore.ActionKey.answer(ref: ask.ref)
+        let action = life.state(of: key)
+        let options = answers(of: check)
+        let wordsOption = options.first { $0.takes == .note || $0.takes == .personOrName }
 
         if let look {
             look.body { party in
@@ -483,8 +500,8 @@ struct AskFullScreenView: View {
 
         if let wordsOption {
             let isFailed = { if case .failed = action { true } else { false } }()
-            let label =
-                isFailed && wordsOption.id == tapped ? "Not sent" : (look?.label(wordsOption) ?? wordsOption.label)
+            let fallback = look?.label(wordsOption) ?? wordsOption.label
+            let label = isFailed && wordsOption.id == tapped ? "Not sent" : fallback
             HStack(spacing: Metrics.Spacing.s) {
                 Field(prompt: "Your words", text: $words)
                     .onSubmit {
@@ -660,7 +677,8 @@ struct AskFullScreenView: View {
         let recipient = ask.check?.draft?.to ?? keptTo
         return switch ask.state {
         case .needsYou, .unknown: nil
-        case .later: ask.later.map { "\(UICopy.later) · \(when($0, withTime: true))" } ?? UICopy.later
+        case .later:
+            ask.later.map { "\(UICopy.later) · \($0.relativeDay(now: life.now(), withTime: true))" } ?? UICopy.later
         case .waitingOnSomeone: waitingLine(ask: ask, look: look)
         case .settled: ask.closed?.sent == nil ? "Done" : recipient.map { "Sent to \($0)" } ?? "Sent"
         case .outdated: ask.closed?.withdrawn?.why ?? "Out of date"
@@ -670,14 +688,9 @@ struct AskFullScreenView: View {
 
     private func waitingLine(ask: ThreadAsk, look: AskLook?) -> String {
         let on = look?.face.flatMap { face in if case .party(let party) = face { party.name } else { nil } }
-        let day = ask.at.map { when($0) }
+        let day = ask.at.map { $0.relativeDay(now: life.now()) }
         return [on.map { "Waiting on \($0)" } ?? "Waiting for a reply", day]
             .compactMap(\.self).joined(separator: " · ")
-    }
-
-    private func when(_ date: Date, withTime: Bool = false) -> String {
-        let day = DeadlineWords.day(date, now: life.now())
-        return withTime ? "\(day) \(date.clock)" : day
     }
 
     private func hasRating(_ ask: ThreadAsk) -> Bool {

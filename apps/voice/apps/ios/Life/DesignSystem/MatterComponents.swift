@@ -42,7 +42,7 @@ struct MatterBreadcrumbLink: View {
             .background(Palette.tint, in: .capsule)
         }
         .buttonStyle(.plain)
-        .modifier(MatterZoomSource(id: zoomID, namespace: zoomNamespace))
+        .zoomSource(zoomID, in: zoomNamespace)
         .accessibilityLabel("Open matter \(title)")
     }
 }
@@ -363,18 +363,5 @@ struct MatterEvidenceRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-private struct MatterZoomSource: ViewModifier {
-    let id: String
-    let namespace: Namespace.ID?
-
-    func body(content: Content) -> some View {
-        if let namespace {
-            content.matchedTransitionSource(id: id, in: namespace)
-        } else {
-            content
-        }
     }
 }

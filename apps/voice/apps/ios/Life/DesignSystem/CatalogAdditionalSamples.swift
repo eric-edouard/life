@@ -1,5 +1,6 @@
 #if DEBUG
     import Incidents
+    import Library
     import LifeConnector
     import SwiftUI
 
@@ -332,7 +333,7 @@
         @Namespace private var namespace
 
         var body: some View {
-            ZoomPageShell(sourceID: "sample", namespace: namespace, bottomBar: { EmptyView() }) {
+            ZoomPageShell(sourceID: "sample", bottomBar: { EmptyView() }) {
                 Text("Focus page content")
             }
             .frame(height: 200)

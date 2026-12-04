@@ -15,7 +15,6 @@ extension EnvironmentValues {
 ///   chat flash underneath.
 struct ZoomPageShell<Content: View, BottomBar: View>: View {
     var sourceID: String?
-    var namespace: Namespace.ID?
     var trailingLabel: String?
     @ViewBuilder var bottomBar: () -> BottomBar
     @ViewBuilder var content: () -> Content
@@ -25,13 +24,11 @@ struct ZoomPageShell<Content: View, BottomBar: View>: View {
 
     init(
         sourceID: String? = nil,
-        namespace: Namespace.ID? = nil,
         trailingLabel: String? = nil,
         @ViewBuilder bottomBar: @escaping () -> BottomBar = { EmptyView() },
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.sourceID = sourceID
-        self.namespace = namespace
         self.trailingLabel = trailingLabel
         self.bottomBar = bottomBar
         self.content = content
@@ -85,6 +82,17 @@ struct ZoomPageShell<Content: View, BottomBar: View>: View {
                     .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
             }
             .accessibilityLabel("Back")
+        }
+    }
+}
+
+extension View {
+    /// Marks this view as a `.matchedTransitionSource` when a zoom namespace is present.
+    @ViewBuilder func zoomSource(_ id: String, in namespace: Namespace.ID?) -> some View {
+        if let namespace {
+            matchedTransitionSource(id: id, in: namespace)
+        } else {
+            self
         }
     }
 }

@@ -61,23 +61,10 @@ struct PicturesBlock: View {
                             .frame(minWidth: Metrics.tapTarget)
                         }
                         .buttonStyle(.plain)
-                        .modifier(PictureZoomSource(sourceID: sourceID, namespace: zoomNamespace))
+                        .zoomSource(sourceID, in: zoomNamespace)
                     }
                 }
             }
-        }
-    }
-}
-
-private struct PictureZoomSource: ViewModifier {
-    let sourceID: String
-    let namespace: Namespace.ID?
-
-    func body(content: Content) -> some View {
-        if let namespace {
-            content.matchedTransitionSource(id: sourceID, in: namespace)
-        } else {
-            content
         }
     }
 }

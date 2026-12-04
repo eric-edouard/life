@@ -12,10 +12,9 @@ struct ProfilePresentation: Identifiable {
 /// Full-screen Person profile wrapped in `ZoomPageShell`.
 struct ProfileFullScreenView: View {
     let presentation: ProfilePresentation
-    @Environment(\.zoomNamespace) private var zoomNamespace
 
     var body: some View {
-        ZoomPageShell(sourceID: presentation.sourceID, namespace: zoomNamespace) {
+        ZoomPageShell(sourceID: presentation.sourceID) {
             ProfileView(ref: presentation.ref)
         }
     }

@@ -9,6 +9,34 @@ struct MatterPresentation: Identifiable {
     let sourceID: String?
 }
 
+/// Store-wired `MatterControlBar` shared by `AskFullScreenView` and `MatterFullScreenView`.
+struct LiveMatterControlBar: View {
+    let matter: Matter
+    let onChanged: () async -> Void
+    @Environment(LifeStore.self) private var life
+
+    var body: some View {
+        let id = matter.row.id
+        let isHis = matter.ownerHoldsSince != nil
+        let state = life.state(of: .matterHolder(id))
+        let failure: String? =
+            if case .failed(let err, _) = state { err.reason } else { nil }
+        MatterControlBar(
+            matterId: id,
+            mover: matter.whoMovesNext,
+            isOpen: matter.isOpen,
+            isBusy: state.isRunning,
+            isDisabled: life.isOutOfReach,
+            failureReason: failure
+        ) {
+            Task {
+                _ = await life.holdMatter(id, isHis: !isHis)
+                await onChanged()
+            }
+        }
+    }
+}
+
 /// Full-screen Matter view in the same editorial grammar as `AskFullScreenView` (`ZoomPageShell`):
 /// shows the ending, who moves next ("I'm handling it" / "Hand back"), active draft & open asks,
 /// wait and next check, coding/worker progress, durable conversation, steps, and cited evidence.
@@ -16,7 +44,6 @@ struct MatterFullScreenView: View {
     let presentation: MatterPresentation
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @Environment(\.zoomNamespace) private var zoomNamespace
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @State private var read = ReadState<Matter>()
@@ -32,7 +59,7 @@ struct MatterFullScreenView: View {
             case .done, .probablyDone: "Done"
             case .unknown: "Matter"
             }
-        let deadline = matter.deadline.map { "Due \(when($0))" }
+        let deadline = matter.deadline.map { "Due \($0.relativeDay(now: life.now()))" }
         let project = matter.row.project?.name
         return [status, project, deadline].compactMap(\.self).joined(separator: " · ")
     }
@@ -40,7 +67,6 @@ struct MatterFullScreenView: View {
     var body: some View {
         ZoomPageShell(
             sourceID: presentation.sourceID,
-            namespace: zoomNamespace,
             trailingLabel: topMeta,
             bottomBar: { floatingBottomBar }
         ) {
@@ -66,6 +92,9 @@ struct MatterFullScreenView: View {
         .task(id: presentation.matterId) {
             await reread()
         }
+        .onChange(of: life.items.value?.version) {
+            Task { await reread() }
+        }
     }
 
     // MARK: Matter Body
@@ -81,7 +110,9 @@ struct MatterFullScreenView: View {
                 .foregroundStyle(Palette.fg)
                 .fixedSize(horizontal: false, vertical: true)
 
-            controlBar(matter)
+            LiveMatterControlBar(matter: matter) {
+                await reread()
+            }
         }
 
         // 2. The Ending (goal)
@@ -102,7 +133,9 @@ struct MatterFullScreenView: View {
                     MatterSectionHeading("Current draft")
                     Spacer(minLength: 0)
                     QuietChip("Review & edit") {
-                        door?.open(.ask(.ref(draftCheck.ref)))
+                        door?.open(.ask(.ref(draftCheck.ref))) {
+                            Task { await reread() }
+                        }
                     }
                 }
                 draft
@@ -153,7 +186,7 @@ struct MatterFullScreenView: View {
         if !matter.told.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 MatterSectionHeading("Conversation")
-                MatterConversationList(entries: matter.told) { when($0, withTime: true) }
+                MatterConversationList(entries: matter.told) { $0.relativeDay(now: life.now(), withTime: true) }
             }
         }
 
@@ -175,7 +208,9 @@ struct MatterFullScreenView: View {
                 MatterSectionHeading("Evidence")
                 VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                     ForEach(matter.sources.indices, id: \.self) { i in
-                        MatterEvidenceRow(source: matter.sources[i]) { when($0, withTime: true) }
+                        MatterEvidenceRow(source: matter.sources[i]) {
+                            $0.relativeDay(now: life.now(), withTime: true)
+                        }
                     }
                 }
             }
@@ -198,27 +233,6 @@ struct MatterFullScreenView: View {
     }
 
     // MARK: Controls & Helpers
-
-    private func controlBar(_ matter: Matter) -> some View {
-        let id = matter.row.id
-        let isHis = matter.ownerHoldsSince != nil
-        let state = life.state(of: .matterHolder(id))
-        let failure: String? =
-            if case .failed(let err, _) = state { err.reason } else { nil }
-        return MatterControlBar(
-            matterId: id,
-            mover: matter.whoMovesNext,
-            isOpen: matter.isOpen,
-            isBusy: state.isRunning,
-            isDisabled: life.isOutOfReach,
-            failureReason: failure
-        ) {
-            Task {
-                _ = await life.holdMatter(id, isHis: !isHis)
-                await reread()
-            }
-        }
-    }
 
     @ViewBuilder private var floatingBottomBar: some View {
         if let matter = read.value, matter.isOpen {
@@ -263,7 +277,7 @@ struct MatterFullScreenView: View {
         }
 
         let checkDate = matter.nextCheck ?? matter.primaryAgent?.wait?.until
-        let nextCheckLine = checkDate.map { "Next check \(when($0, withTime: true))" }
+        let nextCheckLine = checkDate.map { "Next check \($0.relativeDay(now: life.now(), withTime: true))" }
 
         if let expects, !expects.isEmpty {
             return (expects, closesOnMatch, nextCheckLine)
@@ -272,11 +286,6 @@ struct MatterFullScreenView: View {
             return (nextCheckLine, false, nil)
         }
         return nil
-    }
-
-    private func when(_ date: Date, withTime: Bool = false) -> String {
-        let day = DeadlineWords.day(date, now: life.now())
-        return withTime ? "\(day) \(date.clock)" : day
     }
 
     private func reread() async {

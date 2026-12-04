@@ -90,6 +90,17 @@ enum OutsideThread {
         if let at = shown.firstIndex(where: { $0.id == id }) { close(from: at) }
     }
 
+    /// Replaces the current presentation stack with `what` (used when switching from one sheet to another, e.g. Pendant -> Settings).
+    @discardableResult func replaceAll(
+        with what: OutsideThread, closed: (() -> Void)? = nil
+    ) -> UUID {
+        let gone = shown
+        let new = Shown(what: what, closed: closed)
+        shown = [new]
+        gone.reversed().forEach { $0.closed?() }
+        return new.id
+    }
+
     /// Closes everything: back to the thread alone.
     func closeAll(animated: Bool = true) {
         if animated {

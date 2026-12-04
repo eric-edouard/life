@@ -27,7 +27,10 @@ const checks: Record<string, () => void> = {
     const linkRow = app("DesignSystem/ChatLinkRow");
     expect(linkRow).toContain("struct ChatLinkRow");
     expect(linkRow).toContain("OffsetUnderlineRenderer");
-    expect(linkRow).toContain(".matchedTransitionSource(");
+    expect(linkRow).toContain(".zoomSource(");
+    expect(app("DesignSystem/ZoomPageShell")).toContain(
+      "matchedTransitionSource("
+    );
     const item = app("Items/ItemRow");
     expect(item).toContain("ChatLinkRow(");
     expect(item).toContain("door?.open(.ask(");

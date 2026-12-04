@@ -143,6 +143,9 @@ export function draftProblemOf(d: MessageDraft, kind: "chat" | "mail") {
   if (!(d.text || d.file || d.reaction)) {
     return "a draft needs `text`, a `file` or a `reaction`";
   }
+  if (d.translation && !d.text) {
+    return "`translation` goes with `text` only";
+  }
   if (d.reaction && !(d.onMessage && !d.text && !d.file && !d.mentions)) {
     return "a `reaction` is an emoji on `onMessage` and nothing else";
   }

@@ -93,7 +93,7 @@ struct ChatLinkRow: View {
             }
         }
         .opacity(isFaded ? Metrics.Opacity.faded : 1)
-        .modifier(OptionalZoomSource(sourceID: zoomID, namespace: zoomNamespace))
+        .zoomSource(zoomID, in: zoomNamespace)
         .motion(Motion.standard, value: isExpanded)
     }
 
@@ -142,19 +142,6 @@ private struct OffsetUnderlineRenderer: TextRenderer {
             path.move(to: CGPoint(x: rect.minX, y: y))
             path.addLine(to: CGPoint(x: rect.maxX, y: y))
             ctx.stroke(path, with: .color(color), lineWidth: thickness)
-        }
-    }
-}
-
-private struct OptionalZoomSource: ViewModifier {
-    let sourceID: String
-    let namespace: Namespace.ID?
-
-    func body(content: Content) -> some View {
-        if let namespace {
-            content.matchedTransitionSource(id: sourceID, in: namespace)
-        } else {
-            content
         }
     }
 }
