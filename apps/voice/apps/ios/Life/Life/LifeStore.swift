@@ -292,6 +292,9 @@ final class LifeStore {
         // Only a whole read says what is no longer open: a cached or failed one does not.
         if items.loadedAt != before, let asked = items.loadedAt, let read = items.value {
             pushedCards.reconcile(read, asked: asked, scroll: &thread.scroll)
+            // Once Life's read has it closed, its state is Life's again; one Life no longer lists stays as he left it.
+            // ponytail: one Life reopens on its own reads settled until the next pairing; drop answeredAsks with #2224.
+            answeredAsks = answeredAsks.filter { read.ask($0.key).map { $0.state == .needsYou } ?? true }
             thread.adopt(read.entries, asked: asked)
             let open = Set(read.asks.compactMap { $0.isAnswerable ? $0.check?.pushId : nil })
             await Self.removeNotifications(deliveredBefore: asked, sparingResults: sparingResults) {
@@ -479,9 +482,10 @@ final class LifeStore {
 
     // MARK: Asks
 
-    /// The ask `ref`, as the newest read has it.
+    /// The ask `ref`: as he left it once Life took his answer, else as the newest read has it.
     func ask(_ ref: String) -> ThreadAsk? {
-        items.value?.ask(ref) ?? pushedCards.asks.first { $0.ref == ref } ?? answeredAsks[ref]
+        // His answer Life took shows at once, before Life's next read says so.
+        answeredAsks[ref] ?? items.value?.ask(ref) ?? pushedCards.asks.first { $0.ref == ref }
     }
 
     var voiceAsks: [ThreadAsk] {
@@ -641,14 +645,15 @@ final class LifeStore {
         // Leaving the app mid-request does not stop the send.
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "answer") { awake.end() }
+        if request.isUndo { answeredAsks[request.ref] = nil }
         let shown = ask(request.ref)
         await send(request, for: life ?? pairedLife)
         awake.end()
-        keepAnswered(request, shown: shown)
-        // The button shows its done for a moment, then the ask takes the state Life gives it.
+        // The button shows its done for a moment; then, as the card closes, its row is settled at once, before Life's read.
         if life == nil, case .succeeded = state(of: .answer(ref: request.ref)) {
             try? await Task.sleep(for: .seconds(1))
         }
+        keepAnswered(request, shown: shown)
         await refreshItems()
     }
 
