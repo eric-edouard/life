@@ -115,6 +115,8 @@ Trace concretely: can one yes from the owner drive two payments? Can an agent lo
   quiet hours he states himself (the owner, 4 Dec, keeping v4 verdict 12). Never score a night floor as a gap.
 - Wake checks with no model (area 7 item 8): Life's waits cover only Life's own sources (the owner, 4 Dec); the page
   watch of #2024 is deleted.
+- A spending amount or a default for it: the spending stop stays off until he sets an amount himself (the owner,
+  4 Dec). Score area 1 item 5 and 6.6 on the code alone; never count the stop being off live as a gap.
 
 ## Owned by the owner's later plans (score n/a, 3 Dec)
 
