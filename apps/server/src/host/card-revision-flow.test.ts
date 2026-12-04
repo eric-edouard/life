@@ -10,6 +10,7 @@ import {
   requestDecision,
 } from "../memory/decisions";
 import {
+  DECISION_ANSWERED,
   DECISION_REVISION_ASKED,
   DECISION_WITHDRAWN,
   decisionCursorOf,
@@ -153,4 +154,16 @@ test("his change of a card that merged another agent's is heard by its own asker
   expect(
     pollDecisions(DECISION_REVISION_ASKED, cursor, "another-agent").events
   ).toEqual([]);
+  // Its revision settles for both: the merged card's asker still hears his answer.
+  const revised = await card(AGENT, {
+    changed: ["edit:words"],
+    revises: merged.id,
+  });
+  await answerDecision(revised.id, ["no"]);
+  setSystemTime(at(3));
+  expect(
+    pollDecisions(DECISION_ANSWERED, cursor, "another-agent").events.map(
+      (e) => e.data.id
+    )
+  ).toEqual([revised.id]);
 });

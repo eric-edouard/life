@@ -31,10 +31,20 @@ export const isAsked = (d: Pick<Decision, "state" | "withdrawn">) =>
 
 /**
  * The cards whose askers hear card `d` settle (his answer, its lapse, its withdrawal), `d`'s own first: `d`, and the card
- * it merged (`merges`), whose asker hears it too, never its words. The one rule for the polls and `wakesOn`.
+ * it merged (`merges`, or the card it `revises` merged), whose asker hears it too, never its words. The one rule for the
+ * polls and `wakesOn`.
  */
 export const cardsHearingOf = (d: Decision, list: readonly Decision[]) => {
-  const merged = d.merges ? list.find((x) => x.id === d.merges) : undefined;
+  let first: Decision | undefined = d;
+  const seen = new Set<string>();
+  while (first?.revises && !first.merges && !seen.has(first.id)) {
+    seen.add(first.id);
+    const id: string = first.revises;
+    first = list.find((x) => x.id === id);
+  }
+  const merged = first?.merges
+    ? list.find((x) => x.id === first?.merges)
+    : undefined;
   return merged ? [d, merged] : [d];
 };
 
