@@ -60,9 +60,8 @@ struct AskFullScreenView: View {
     @State private var isAskingChange = false
     @State private var changeWords = ""
     @State private var sentChange: (words: String, isRedoing: Bool)?
-    // ponytail: preview build only, so he can compare the two looks before Life takes `revise`; drop both at merge.
+    // ponytail: preview only until Life takes `revise` (server PR): no call, "Not changed" after 20 s; drop at merge.
     private static let isChangePreview = true
-    @AppStorage("changeLook") private var changeLook = "A"
 
     private var isEditingThisDraft: Bool {
         guard let ref = ask?.ref ?? activeRef else { return false }
@@ -415,14 +414,7 @@ struct AskFullScreenView: View {
     ) -> some View {
         let delivery: DraftDelivery = ask.closed?.sent != nil ? .sent : DraftDelivery(action)
         let change = change(of: check)
-        if Self.isChangePreview, ask.isAnswerable {
-            Picker("Look", selection: $changeLook) {
-                Text("Look A").tag("A")
-                Text("Look B").tag("B")
-            }
-            .pickerStyle(.segmented)
-        }
-        if let change, changeLook == "A" {
+        if let change {
             changeAbove(change)
         }
         if let draft = DraftBlock(
@@ -431,9 +423,6 @@ struct AskFullScreenView: View {
             isBoxed: false
         ) {
             draft
-        }
-        if let change, changeLook == "B" {
-            changeBelow(change)
         }
 
         let isOpen = ask.isAnswerable && !life.isQueued(ask.ref) && !isEditingThisDraft && !action.isRunning
@@ -504,7 +493,7 @@ struct AskFullScreenView: View {
         }
     }
 
-    /// Look A: his words over the draft, with where they stand.
+    /// His words over the draft, with where they stand.
     private func changeAbove(_ change: (words: String, state: ChangeState)) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             HStack(spacing: Metrics.Spacing.xs) {
@@ -518,19 +507,6 @@ struct AskFullScreenView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// Look B: a short exchange under the draft, his words then Life's.
-    private func changeBelow(_ change: (words: String, state: ChangeState)) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            ThreadTurnQuestion(words: change.words)
-            HStack(spacing: Metrics.Spacing.xs) {
-                changeMark(change.state)
-                Text(change.state == .notChanged ? "Not changed. This draft stays." : changeLine(change.state))
-                    .font(.line)
-            }
-            .foregroundStyle(Palette.muted)
-        }
     }
 
     private func sendChange(_ ask: ThreadAsk) {
