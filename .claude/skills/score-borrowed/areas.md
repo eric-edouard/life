@@ -107,6 +107,8 @@ Trace concretely: can one yes from the owner drive two payments? Can an agent lo
 - Repeated statistical gates on evals: a pass/fail set is enough for one owner.
 - Suggested asks on agent cards (Nod `schedule-ideas.ts`, Life's card `follow`): the owner chose to drop them
   (3 Dec, #2006).
+- Page watching for outside or paired agents (his T3 sessions on `events/poll`): Life's waits cover only what Life
+  itself reads; such an agent watches pages with its own harness (the owner, 4 Dec).
 
 ## Owned by the owner's later plans (score n/a, 3 Dec)
 
