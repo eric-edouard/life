@@ -586,12 +586,23 @@ export function buildServer(readsOnly = false) {
     server,
     "change_setting",
     "His app's token only, on his word: the monthly amount Life may spend, in billed dollars (`monthlyUsd`; his subscriptions don't count; past it, background work slows; one piece of work stops and asks at 2% of it), or the edge's look as his halo settings save it (`aura`, every value whole), or the apps he pays with (`payWith`, the whole list: each `{currency, app: {name, url}, payer?}`, `url` an https link into the app, `payer` a `project:` or `person:` ref of his directory when he pays as it, absent for himself; a payment card in that currency for that payer shows the app), or the local day the backfill reads his history from (`backfillFrom`, `YYYY-MM-DD`; his pick of a range in setup is its approval, bounded by the monthly amount and his quota; `null` stops the backfill). Returns the settings as they now stand.",
-    SettingChange,
-    (a, agent) => {
+    SettingChange.extend({
+      said: z
+        .string()
+        .min(1)
+        .max(2000)
+        .optional()
+        .describe(
+          "His words of this ask, verbatim; left out: his tap in his app"
+        ),
+    }),
+    ({ said, ...change }, agent) => {
       if (agent) {
         throw new Error(NOT_HIS);
       }
-      return Promise.resolve(changeSetting(a));
+      return Promise.resolve(
+        changeSetting(change, said ?? "his tap in his app")
+      );
     },
     REVERSIBLE
   );

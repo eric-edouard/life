@@ -4,6 +4,7 @@ import { apifyToken, findActors } from "../apify/backend";
 import { clock } from "../core/clock";
 import { OWNER_ASKER } from "../core/names";
 import { isOn } from "../core/outputs";
+import { recordOwnerChange } from "../core/owner-changes";
 import { isOwnLife } from "../core/platform";
 import { changeSetting, SettingChange } from "../core/settings";
 import {
@@ -492,7 +493,7 @@ export function doorServer(desk: Desk, id: string) {
         );
       }
       const isMacChange = Object.values(change).some((v) => v !== undefined);
-      const now = isMacChange || !phone ? changeSetting(change) : {};
+      const now = isMacChange || !phone ? changeSetting(change, said) : {};
       if (isMacChange) {
         acted(turn, { kind: "done" });
       }
@@ -503,6 +504,12 @@ export function doorServer(desk: Desk, id: string) {
         return now;
       }
       acted(turn, { kind: "setting", ...phone });
+      recordOwnerChange({
+        act: "setting",
+        allowedBy: said,
+        ref: `phone.${phone.key}`,
+        what: `his phone's ${phone.key} set to ${JSON.stringify(phone.value)}, applied by his phone`,
+      });
       return {
         ...now,
         phone:

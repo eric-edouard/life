@@ -96,7 +96,7 @@ test("a settings file that still holds the retired hand-out pace parses, without
 test("his change_setting writes the monthly amount and keeps every other part; nothing else, and no amount of zero, is taken", () => {
   const before = readSettings();
   try {
-    expect(changeSetting({ monthlyUsd: 40 }).budget).toEqual({
+    expect(changeSetting({ monthlyUsd: 40 }, "test").budget).toEqual({
       monthlyUsd: 40,
     });
     const { budget, ...rest } = readSettings();
@@ -114,9 +114,9 @@ test("his change_setting writes the monthly amount and keeps every other part; n
 test("his halo settings are saved whole beside his amount; a value past its safe range, a light that ends before it peaks, an unknown knob or an empty change is refused", () => {
   const before = readSettings();
   try {
-    expect(changeSetting({ aura: AURA }).aura).toEqual(AURA);
+    expect(changeSetting({ aura: AURA }, "test").aura).toEqual(AURA);
     // A change of the amount keeps the aura.
-    expect(changeSetting({ monthlyUsd: 40 }).aura).toEqual(AURA);
+    expect(changeSetting({ monthlyUsd: 40 }, "test").aura).toEqual(AURA);
     const { aura, budget, ...rest } = readSettings();
     expect(aura).toEqual(AURA);
     expect(rest).toEqual(before);
@@ -130,17 +130,19 @@ test("his halo settings are saved whole beside his amount; a value past its safe
   refused({ ...AURA, colour: 10 });
   refused({ ...AURA, wobble: 1 });
   refused({ ...AURA, states: { ...AURA.states, still: undefined } });
-  expect(() => changeSetting({})).toThrow("Not done");
+  expect(() => changeSetting({}, "test")).toThrow("Not done");
 });
 
 test("his word sets the day the backfill reads from, a real local day, or stops it; the backfill runs on his engine unless he names another", () => {
   const before = readSettings();
   try {
-    expect(changeSetting({ backfillFrom: "2021-03-04" }).backfillFrom).toBe(
-      "2021-03-04"
-    );
+    expect(
+      changeSetting({ backfillFrom: "2021-03-04" }, "test").backfillFrom
+    ).toBe("2021-03-04");
     // His word stops it: no day, no backfill.
-    expect(changeSetting({ backfillFrom: null }).backfillFrom).toBeNull();
+    expect(
+      changeSetting({ backfillFrom: null }, "test").backfillFrom
+    ).toBeNull();
     expect(readSettings().backfillFrom).toBeUndefined();
     setSettings({ backfillEngine: "openrouter", engine: "claude" });
     expect(readBackfillEngine()).toBe("openrouter");
@@ -169,7 +171,7 @@ test("his word sets the apps he pays with, the whole list, keeping his payments'
     },
   ];
   try {
-    expect(changeSetting({ payWith }).payWith).toEqual(payWith);
+    expect(changeSetting({ payWith }, "test").payWith).toEqual(payWith);
     const { payments, ...rest } = readSettings();
     expect(payments).toEqual({ ...before.payments, payWith });
     expect(rest).toEqual(before);

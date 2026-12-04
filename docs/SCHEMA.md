@@ -752,6 +752,16 @@ each status `done`, `missing` or `refused`, as the permissions helper last read 
 on the watcher's minute while an access card is open, and on his "I'm at my Mac"). Rewritten whole when it changes, never
 migrated: machine state, from which an access card's steps are worked out when read (`memory/access.ts`).
 
+## The owner changes (not in memory/)
+
+`LIFE_STATE_DIR/owner-changes.jsonl`, append-only, one line per change to his settings or his directory:
+`{act: "setting"|"directory", what, ref, allowedBy, at, schemaVersion: 1}`, `ref` the setting's key or the file of
+`truth/` written, `allowedBy` his words (`said`), his app's tap, or his answer to a card. Written only inside
+`changeSetting` (`core/settings.ts`), `changeDirectoryEntry` (`host/change-directory-entry.ts`) and, for his phone's
+settings (applied by his phone), the main session's `change_setting` door, through
+`recordOwnerChange` (`core/owner-changes.ts`); read only by the action log (`host/action-log.ts`). Never rewritten or
+migrated.
+
 ## The desk's store (not in memory/)
 
 `LIFE_STATE_DIR/desk/desk.sqlite` (WAL; backed up whole with Life's state) is the desk's one state, written only by the
