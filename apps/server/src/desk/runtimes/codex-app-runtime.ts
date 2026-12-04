@@ -478,6 +478,7 @@ const openOf =
           });
         });
       const tracked = ended.then((end) => {
+        named.resolve(undefined);
         clearTimeout(turn.silence);
         clearTimeout(turn.stopFallback);
         if (turn.total) {
@@ -508,7 +509,7 @@ const openOf =
     const steer = async (text: string) => {
       const turn = turns.current;
       const turnId = turn && (turn.turnId ?? (await turn.named));
-      if (!turnId || turns.current !== turn) {
+      if (!turnId || turns.current !== turn || turn.isCancelled) {
         return false;
       }
       return await server

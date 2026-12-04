@@ -179,7 +179,8 @@ export const isSpokenWords = (
   turn: number | undefined,
   said: string
 ) =>
-  turnsIn(desk.db).get(turn ?? -1)?.words[0]?.isSpoken === true ||
+  (turn !== undefined &&
+    turnsIn(desk.db).get(turn)?.words[0]?.isSpoken === true) ||
   hisWordOf(desk, turn, said).isSpoken;
 
 /** What the main session did on its turn `turn`, by one of its door's acts, in order. */
