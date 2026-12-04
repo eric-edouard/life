@@ -170,16 +170,16 @@ export const SESSION_READERS: Record<
 export type ReadWake = WakePointer & { read: SessionRead };
 
 /**
- * An intent's reason: the last words of the turn that made it, the call in its wake of its tool whose arguments it sent
+ * An intent's reason: the last words of the turn that made it, the call of its tool whose arguments it sent, in any wake at its instant (each turn may be its own session)
  * (a session's `did` text is cut: its start), else the wake's last words. Pure.
  */
 export function whyOf(i: Intent, own: readonly ReadWake[]) {
-  const read = own.find((w) => w.at === i.at)?.read;
+  const reads = own.filter((w) => w.at === i.at).map((w) => w.read);
   const sent = JSON.stringify(i.args ?? {});
-  const call = read?.calls.find(
-    (c) => c.tool === i.tool && c.args !== "" && sent.startsWith(c.args)
-  );
-  return call ? call.why : read?.answer;
+  const call = reads
+    .flatMap((r) => r.calls)
+    .find((c) => c.tool === i.tool && c.args !== "" && sent.startsWith(c.args));
+  return call ? call.why : reads[0]?.answer;
 }
 
 /** One intent as the log shows it: a draft with its channel, recipient and full text; a card by its question; else the tool and its arguments. Pure. */

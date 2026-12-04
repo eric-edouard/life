@@ -435,6 +435,24 @@ test("replay-reason-of-its-turn: an intent's reason is the last words of the tur
   });
   expect(whyOf(intent("Kit quoted 400"), wakes)).toBe("Waiting on Kit's date.");
   expect(whyOf(intent("Gift bought"), wakes)).toBe("The gift is bought.");
+  // A second session woken at the same instant: its intent finds its own turn there.
+  const other = {
+    ...wake("2026-03-02T08:00:00.000Z", 0),
+    path: "",
+    read: {
+      answer: "Asked about the boiler.",
+      calls: [
+        {
+          args: '{"text":"Boiler"}',
+          tool: "write_notes",
+          why: "Asked about the boiler.",
+        },
+      ],
+    },
+  };
+  expect(whyOf(intent("Boiler"), [...wakes, other])).toBe(
+    "Asked about the boiler."
+  );
   expect(readLifeSession({ ...pointers[0], path: "" } as never)).toEqual({
     answer: "",
     calls: [],
