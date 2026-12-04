@@ -47,6 +47,8 @@ export const MessageDraft = z
     text: z.string().min(1).max(4000).optional(),
     /** A chat key on `channel`, or a person with one 1:1 chat there; stored as the chat's name. */
     to: oneLine(400),
+    /** Plain translation of `text` into the owner's memory language when `text` is in another language he reads with effort; shown beneath the draft, never sent. */
+    translation: z.string().min(1).max(4000).optional(),
   })
   .strict();
 
@@ -158,6 +160,7 @@ const sizeWords = (n: number) =>
 /** The draft as lines of words, for the nightly report: to and text first, then each other part it holds. */
 export const draftWords = (d: StoredDraft) => [
   `Draft to ${d.to}${d.text ? `: "${d.text}"` : ""}`,
+  ...(d.translation ? [`Translation: "${d.translation}"`] : []),
   ...(d.file ? [`File ${d.file.name} (${sizeWords(d.file.size)})`] : []),
   ...(d.quoted
     ? [

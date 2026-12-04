@@ -752,3 +752,12 @@ private func asks(
     #expect(held.whoMovesNext == .owner)
     #expect(held.whoMovesNext.label == "You're handling it")
 }
+
+/// A draft's optional plain translation decodes cleanly alongside the exact sent text.
+@Test func draftDecodesOptionalTranslation() throws {
+    let json =
+        #"{"ref":"dec_t1","group":"decision","title":"Reply","question":"Send?","asker":"a","draft":{"to":"Sam","channel":"whatsapp","text":"สวัสดีครับ","translation":"Hello"},"options":[{"id":"send","label":"Send","outgoing":true}],"clips":[],"likelyPeople":[],"links":[]}"#
+    let check = try decoded(Check.self, json)
+    #expect(check.draft?.text == "สวัสดีครับ")
+    #expect(check.draft?.translation == "Hello")
+}

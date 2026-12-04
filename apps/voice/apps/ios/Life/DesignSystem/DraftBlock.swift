@@ -59,6 +59,23 @@ struct DraftBlock: View {
                 .frame(maxHeight: maxChatHeight)
                 .fixedSize(horizontal: false, vertical: true)
             }
+            if let translation = draft.translation?.trimmingCharacters(in: .whitespacesAndNewlines),
+                !translation.isEmpty
+            {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    Text("Translation")
+                        .font(.metaStrong)
+                        .foregroundStyle(Palette.muted)
+                    Text(translation)
+                        .font(.body15)
+                        .foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Metrics.Spacing.m)
+                .background(Palette.paper, in: .rect(cornerRadius: Metrics.Radius.control))
+                .padding(.top, Metrics.Spacing.s)
+            }
         }
         .padding(isBoxed ? Metrics.Spacing.l : 0)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -153,6 +153,8 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
         public let to: String
         public let channel: String?
         public let text: String?
+        /// Plain translation of `text` in the owner's reading language when `text` is in another language; never sent.
+        public let translation: String?
         public let reaction: String?
         public let file: File?
         public let quoted: Quoted?

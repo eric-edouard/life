@@ -3,8 +3,8 @@ import SwiftUI
 import UIKit
 
 /// SF Pro (system font) for all legible reading and UI text (`<= 19 pt`) with continuous optical sizing and true
-/// italics; display/accent face (`Manrope`, `isDisplay: true`) for large titles (`>= 24 pt`); system monospace for
-/// code and timestamps. Every text uses one step of this scale via `.font(.step)` so Dynamic Type updates live.
+/// italics; DM Sans (`isDisplay: true`, variable `opsz` + `wght` with true italics) for large titles (`>= 24 pt`);
+/// system monospace for code and timestamps. Every text uses one step of this scale via `.font(.step)` so Dynamic Type updates live.
 struct TypeStep: Equatable {
     let size: CGFloat
     let weight: CGFloat
@@ -98,12 +98,15 @@ struct TypeStep: Equatable {
                 ofSize: self.size, weight: UIFont.Weight(rawValue: (weight - 450) / 500))
             base = italic ? UIFont(descriptor: mono.fontDescriptor.withMatrix(slant), size: self.size) : mono
         } else if isDisplay {
-            var descriptor = UIFontDescriptor(fontAttributes: [
-                .family: "Manrope",
-                // The variation axis `wght` by its four-character tag.
-                kCTFontVariationAttribute as UIFontDescriptor.AttributeName: [0x7767_6874: weight],
+            let opsz = min(max(self.size, 9), 40)
+            let descriptor = UIFontDescriptor(fontAttributes: [
+                .name: italic ? "DMSans-9ptItalic" : "DMSans-9ptRegular",
+                // Variation axes by four-character tags: `wght` and `opsz`.
+                kCTFontVariationAttribute as UIFontDescriptor.AttributeName: [
+                    0x7767_6874: weight,
+                    0x6F70_737A: opsz,
+                ],
             ])
-            if italic { descriptor = descriptor.withMatrix(slant) }
             base = UIFont(descriptor: descriptor, size: self.size)
         } else {
             let system = UIFont.systemFont(ofSize: self.size, weight: systemWeight)

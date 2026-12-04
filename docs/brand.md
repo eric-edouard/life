@@ -26,13 +26,13 @@ No other file writes a colour: the test also fails on a hex colour anywhere else
   filled button, and three that mean something: `flag` needs him, a deadline or a failure, `ai` an agent or a guess of
   Life's, `ok` it worked (a vivid green: his ask of 20 Nov 2026, "a bit more vivid … to really describe success"). Most of a screen is black and cream (dark `bg` pure black `#000000`, `fg` `#fff8ea`; light `bg`
   `#f3f4f5`, `fg` `#0d0e11`). Never a hex in a screen; the values are tokens.css's.
-- **Type** (owner, 26 Nov 2026). Manrope uses three weights (450, 600, 650). The general scale uses 26 a
+- **Type** (owner, 4 Dec 2026). Apple SF Pro for all legible reading and UI text (`<= 19 px`, continuous optical sizing and true italics); DM Sans (variable `opsz` + `wght` with true italics, weights 450, 600, 650) for large display titles (`>= 24 px`). The general scale uses 26 a
   profile's name, 19 an unfolded header, 16 a row's title, 15 body, 13.5 a row's line, 13 a section heading, 11.5
   meta (`--text-*` in tokens.css). The opening greeting and H1 share 64 semibold (600). H2 uses
   32 semibold, H3 and deeper use 24 semibold. His messages and Life's answers default to 17 regular (450), secondary copy to 15, and captions to 13. All follow Dynamic Type.
   Bold (650) for what the person reads or answers. A heading in a list is small
-  (13 px, 600), muted, in sentence case: no capitals anywhere (owner, 19 Nov 2026). Web pages load it from Google Fonts
-  through tokens.css; mail loads no web font, so it shows Manrope only where installed. The phone bundles Manrope.
+  (13 px, 600), muted, in sentence case: no capitals anywhere (owner, 19 Nov 2026). Web pages load DM Sans from Google Fonts
+  through tokens.css; mail loads no web font, so it shows DM Sans where installed and the system sans elsewhere. The phone and Mac apps bundle DM Sans (`DMSans.ttf`, `DMSans-Italic.ttf`).
 - **Hierarchy.** Size and weight carry it, not colour: one recommended action, the alternatives quiet. Active selections, the live microphone, Send and armed Tell Life may also be filled.
 - **Minimal** (owner, 23 Nov 2026: "minimalism is our brand"): a control shows a mark or a number, never a word
   label, wherever a mark or a number can say it (the waiting count, the pendant's dot, the microphone, Send). Use accessible
@@ -124,5 +124,5 @@ move, and a long task is a still ring, never a spinner (owner, 26 Nov 2026). It 
 
 Give the words room. Keep the source close: show where a memory came from. Make colour useful: status only.
 
-Fonts are under the SIL Open Font License. Web pages load Manrope from Google Fonts, through
-`tokens.css`; the parked Mac app still bundles its old fonts in `apps/mac/Fonts`.
+Fonts are under the SIL Open Font License. Web pages load DM Sans from Google Fonts, through
+`tokens.css`; the iPhone and Mac apps bundle DM Sans (`DMSans.ttf`, `DMSans-Italic.ttf`) beside its OFL license.
