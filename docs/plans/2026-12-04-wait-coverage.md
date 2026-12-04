@@ -112,5 +112,10 @@ One issue per PR, in order. Each change goes to all three listeners through the 
    control above, and `after`/`before` on every filter (his yes of 4 Dec 2026).
 4. **Accounts and groups.** `is_group` where the source can tell (`isDirect`), and an `account` filter (the mailbox's address of his a mail reached; a chat app's account), once the
    readers carry it on `SourceEvent`.
+5. **Page watching for paired agents and matter waits** (#2103). `watch.changed` on the connector's poll (pages only,
+   never files: a pattern on a file's text would let an outside agent read it by guessing) and in matter waits, one
+   shared fetch per address per beat; safe fetches (public HTTPS only, checked on the resolved address, redirects
+   included; watched files only inside his repos); a changed PDF changes its digest. Needs his yes on paired agents'
+   page watching before it merges.
 
 Later, when asked: calendar and to-do events, departures from a place.
