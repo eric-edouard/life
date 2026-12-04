@@ -141,13 +141,19 @@ test("a step is Life's own line for the tool, at most one a second, and its word
   receiveOutsideStep(t.desk, entry, "read_inbox");
   now += 1000;
   receiveOutsideStep(t.desk, entry, "some_tool_life_has_no_line_for");
-  receiveOutsideAnswer(t.desk, entry, "Yes, at 9.", true);
+  // Words extending the ones before the step still start again whole: the step ended them.
+  receiveOutsideAnswer(t.desk, entry, "Checking. Yes, at 9.", true);
+  now += 1000;
+  // A name off the wire that is an object's own key on any table is still no tool Life has a line for.
+  receiveOutsideStep(t.desk, entry, "constructor");
   receiveOutsideAnswer(t.desk, entry, "Yes, at 9.");
   expect(await end).toMatchObject({ kind: "reply", text: "Yes, at 9." });
   time.mockRestore();
   expect(lines.filter((l) => l.kind !== "thinking").slice(2)).toEqual([
     { kind: "step", verb: "Reading", what: "your chats" },
     { kind: "words", text: "Checking." },
+    { kind: "step", verb: "Looking", what: "into it" },
+    { kind: "words", text: "Checking. Yes, at 9." },
     { kind: "step", verb: "Looking", what: "into it" },
     { kind: "words", text: "Yes, at 9." },
   ]);

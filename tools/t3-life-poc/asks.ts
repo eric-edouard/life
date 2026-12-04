@@ -95,7 +95,7 @@ export interface Run {
   tools?: string[];
 }
 
-const CALLED_TOOL = / call ([a-z_]+)/;
+const CALLED_TOOL = /\bpoc\.ts call ([a-z][a-z0-9_]{0,63})\b/;
 const NOT_A_NAME = /[^a-z0-9_]/g;
 const STARTS_WITH_LETTER = /^[a-z]/;
 
@@ -242,16 +242,20 @@ export async function answerAsk(a: Asked, thread: string, d: Deps) {
     return took;
   };
   /**
-   * The newest tool the turn called since the last read, as a step (Life shows its own line for it): its words then start
-   * again on Life's side, so the next text is sent whole.
+   * The newest tool the turn called since the last read, as a step (Life shows its own line for it; the words after it,
+   * a new message, start again on Life's side): Life's word on it, true when there was none to send.
    */
   const step = async (tools: string[], from: number) => {
     const tool = tools.length > from ? tools.at(-1) : undefined;
-    if (tool && (await tryAnswer({ step: tool }))) {
+    if (!tool) {
+      return true;
+    }
+    const took = await tryAnswer({ step: tool });
+    if (took) {
       steps += 1;
       firstStepMs ??= Date.now() - started;
-      sent = undefined;
     }
+    return took;
   };
   /** One turn on `message`: its last read, its tools shown as steps and its text sent as they come. */
   const turn = async (message: string) => {
@@ -266,9 +270,12 @@ export async function answerAsk(a: Asked, thread: string, d: Deps) {
     ) {
       const isBeat = Date.now() - beat >= d.retryMs;
       // biome-ignore lint/performance/noAwaitInLoops: each word in turn, never two at once
-      await step(r.tools ?? [], stepped);
+      const stepTook = await step(r.tools ?? [], stepped);
       stepped = r.tools?.length ?? 0;
-      if ((await say(answerTextOf(r.text), isBeat)) === false) {
+      if (
+        stepTook === false ||
+        (await say(answerTextOf(r.text), isBeat)) === false
+      ) {
         isRefused = true;
         break;
       }

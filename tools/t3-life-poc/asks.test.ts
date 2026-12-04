@@ -132,10 +132,28 @@ test("each new tool the turn calls is a step; its words are sent whole again aft
   expect(calls.slice(1)).toEqual([
     ["answer_ask", { entry: 7, partial: true, text: "Looking" }],
     ["answer_ask", { entry: 7, step: "read_chats" }],
-    ["answer_ask", { entry: 7, partial: true, text: "Looking" }],
     ["answer_ask", { entry: 7, step: "read_inbox" }],
     ["answer_ask", { entry: 7, partial: true, text: "Yes," }],
     ["answer_ask", { entry: 7, text: "Yes, at 9." }],
+  ]);
+});
+
+test("a step Life refuses (the ask stopped or ended) stops the turn's posting", async () => {
+  const { calls } = await run(
+    [
+      { status: "running", text: undefined, tools: ["read_chats"] },
+      {
+        status: "running",
+        text: "🫡 Yes",
+        tools: ["read_chats", "read_inbox"],
+      },
+      { status: "completed", text: "🫡 Yes.", tools: ["read_chats"] },
+    ],
+    1
+  );
+  expect(calls).toEqual([
+    ["answer_ask", { entry: 7 }],
+    ["answer_ask", { entry: 7, step: "read_chats" }],
   ]);
 });
 
@@ -174,6 +192,7 @@ test("a run read from T3's store: its latest reply text, its status, and the too
   item(2, "dynamic_tool", { toolName: "ToolSearch" });
   item(4, "command_execution", { input: "bun poc.ts call read_inbox '{}'" });
   item(5, "command_execution", { input: "ls" });
+  item(7, "command_execution", { input: "echo call _x" });
   item(6, "reasoning", { text: "hm" });
   say("1", "Let me look.");
   say("2", "His words", "user");
@@ -181,7 +200,7 @@ test("a run read from T3's store: its latest reply text, its status, and the too
   expect(readRun(store, "r")).toEqual({
     status: "running",
     text: "Lunch at 1.",
-    tools: ["toolsearch", "read_chats", "read_inbox", "shell"],
+    tools: ["toolsearch", "read_chats", "read_inbox", "shell", "shell"],
   });
   db.run("update orchestration_v2_projection_runs set status = 'completed'");
   expect(readRun(store, "r").status).toBe("completed");
