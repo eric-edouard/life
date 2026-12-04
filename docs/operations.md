@@ -566,7 +566,8 @@ when that folder exists:
   of 10. A fact with a `date` (every answered fact check has one) is judged as of that day, against the memory lines said by then:
   true then is never wrong because it changed later;
 
-Cases only accumulate. The stage letters: capture (C), hearing and routing (H), extraction (E), ownership (O), task
+Cases only accumulate. A case file goes into the live data repo only after its fix merges: `cases` reads that one
+folder from every worktree, so a case committed early fails the check for every other branch. The stage letters: capture (C), hearing and routing (H), extraction (E), ownership (O), task
 lifecycle (T), retrieval (R), agent judgment (J), follow-through (F), delivery and notification (N), expectation versus
 policy (P).
 
