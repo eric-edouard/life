@@ -10,7 +10,7 @@ import { daysFrom } from "./matter-read";
 
 /** One candidate open item, with the line `read_day` shows for it. */
 export interface Candidate {
-  /** When it was said or made: older first at the same rank. */
+  /** When it was said or made: newer first at the same rank. */
   at: string;
   /** Life's id: a matter's (`matter_`, or the observation's or to-do item's of a matter of one), a chat message's. */
   id: string;
@@ -67,6 +67,14 @@ function timely(c: Candidate, date: string, today: string, shown: string[]) {
   );
 }
 
+/**
+ * Whether a day lifts an item in the rank on `date`: due that day or missed at most `OVERDUE_DAYS` ago. A day missed
+ * longer ago stays overdue (labelled, and still blocking) but no longer leads the order: his pick of 4 Dec 2026, so a
+ * fresh step is not buried under October's.
+ */
+const isDueNow = (when: string | undefined, date: string) =>
+  when !== undefined && when <= date && daysFrom(when, date) <= OVERDUE_DAYS;
+
 const PRIORITY = ["high", "medium", "low"];
 /** Who owes whom: a reply he owes and his promise first, owed to him last (he can only chase it). */
 const KIND = {
@@ -78,10 +86,10 @@ const KIND = {
 };
 
 /**
- * Every open item, ranked: his urgent flag or important mark, then his priority; an overdue one (its day is before `date`) before one
- * that is not; who owes whom; the first of his goals it serves (`goals`: each goal's project ids, his order);
- * closeness to whoever it is with (`levels`: 0 inner); older first. Candidates sharing an id (a matter's open
- * steps) are one item, ranked as the most pressing of them.
+ * Every open item, ranked: his urgent flag or important mark, then his priority; one due now (`isDueNow`) before one
+ * that is not; one said in the last `OVERDUE_DAYS` (its newest step) before an older one (#2141: recency over age); who owes whom; the first of his goals it
+ * serves (`goals`: each goal's project ids, his order); closeness to whoever it is with (`levels`: 0 inner); newer
+ * first. Candidates sharing an id (a matter's open steps) are one item, ranked as the most pressing of them.
  */
 export function rankedItems(
   candidates: Candidate[],
@@ -97,12 +105,22 @@ export function rankedItems(
     );
     return g < 0 ? goals.length : g;
   };
+  // When an item (all its candidates: a matter's open steps) was last said: a matter is as fresh as its newest step.
+  const newest = new Map<string, string>();
+  for (const c of candidates) {
+    if (c.at > (newest.get(c.id) ?? "")) {
+      newest.set(c.id, c.at);
+    }
+  }
   const key = (c: OpenItem): number[] => [
     c.urgent || c.important ? 0 : 1,
     c.priority && PRIORITY.includes(c.priority)
       ? PRIORITY.indexOf(c.priority)
       : PRIORITY.length,
-    c.overdue ? 0 : 1,
+    isDueNow(c.when, date) ? 0 : 1,
+    daysFrom((newest.get(c.id) ?? c.at).slice(0, 10), date) <= OVERDUE_DAYS
+      ? 0
+      : 1,
     KIND[c.kind],
     goal(c),
     (c.person ? levels.get(c.person) : undefined) ?? 4,
@@ -110,7 +128,7 @@ export function rankedItems(
   const rank = (a: OpenItem, b: OpenItem) => {
     const [x, y] = [key(a), key(b)];
     const i = x.findIndex((v, k) => v !== y[k]);
-    return i < 0 ? a.at.localeCompare(b.at) : (x[i] ?? 0) - (y[i] ?? 0);
+    return i < 0 ? b.at.localeCompare(a.at) : (x[i] ?? 0) - (y[i] ?? 0);
   };
   const seen = new Set<string>();
   return candidates

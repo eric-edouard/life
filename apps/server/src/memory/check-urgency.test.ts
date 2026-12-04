@@ -144,6 +144,23 @@ test("the order: his agents' asks first, then deadlines soonest, then important,
   ]);
 });
 
+// #2124: ranked moves compared by rank and every other pair by deadline was no consistent sort (A<B, B<C, C<A). One key
+// per card: his ranked moves first, then the rest by deadline, whatever order they come in.
+test("the order is a consistent sort: ranked your move cards first, then a name check by its deadline", () => {
+  const move = (ref: string, matterRank: number, deadline: string) =>
+    Object.assign(ask(ref, "your move", { deadline }), { matterRank });
+  const list = [
+    move("move-a", 1, "2026-11-20"),
+    move("move-b", 2, "2026-11-05"),
+    ask("name-c", "name", { deadline: "2026-11-10" }),
+  ];
+  for (const turn of [list, list.toReversed(), [list[2], list[0], list[1]]]) {
+    expect(
+      inboxOrderOf(turn as never[]).map((c: { ref: string }) => c.ref)
+    ).toEqual(["move-a", "move-b", "name-c"]);
+  }
+});
+
 // Review of #782: matter grouping pulled a card the caretaker is fixing back ahead of an actionable one.
 test("a card the caretaker is fixing comes after every actionable card of its tier, its matter's included", () => {
   const order = inboxOrderOf([

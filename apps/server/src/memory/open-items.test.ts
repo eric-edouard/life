@@ -179,7 +179,7 @@ test("ranked alone, every open item stays, however old, overdue against the day"
 
 // audit-late-promise-buried: a promise to his sister, 11 days late, ranked 145th of 156 because its matter's newest
 // open step was a shop owing him a price. A matter ranks as its most pressing open step, and an overdue one first.
-test("a matter's open steps are one item, ranked as the most pressing; overdue before what is not", () => {
+test("a matter's open steps are one item, ranked as the most pressing; due by the day before what is not", () => {
   const late = { id: "matter_beads", when: "2026-10-12" };
   const ranked = rankedItems(
     [
@@ -200,10 +200,11 @@ test("a matter's open steps are one item, ranked as the most pressing; overdue b
     ],
     { date: DATE, levels: new Map([["person:sister", 0]]) }
   );
+  // Due today ranks with a day missed this week (#2141); then his promise before his to-do.
   expect(ranked.map((i) => [i.id, i.kind])).toEqual([
     ["matter_beads", "promise"],
-    ["todo-late", "to_do"],
     ["promise-today", "promise"],
+    ["todo-late", "to_do"],
   ]);
   expect(ranked[0]?.person).toBe("person:sister");
   // In the day's Due it shows as his late promise (up to a week late), where a wait alone shows on its day only.
@@ -226,6 +227,44 @@ test("a matter's open steps are one item, ranked as the most pressing; overdue b
   // Its line is the step it ranks as.
   expect(openItems(steps, { date: DATE })[0]?.line).toBe("promise");
   expect(ids(steps.slice(0, 1))).toEqual([]);
+});
+
+// #2141 (4 Dec 2026): a step said weeks ago with a day long missed led "what's open" over his father's ask of that
+// day. A day missed more than a week ago stays overdue but no longer leads (his pick); a step said this week leads an
+// older one; of the same rank, the newer first.
+test("stack-4-old-dates-over-fresh: due now, then said this week, then the rest; a day missed weeks ago stays overdue but leads nothing", () => {
+  const ranked = rankedItems(
+    [
+      item({
+        at: "2026-08-01T10:00:00.000Z",
+        id: "old-late",
+        kind: "promise",
+        when: "2026-08-02",
+      }),
+      item({
+        at: "2026-10-17T10:00:00.000Z",
+        id: "fresh-undated",
+        when: undefined,
+      }),
+      item({
+        at: "2026-10-18T10:00:00.000Z",
+        id: "fresher-undated",
+        when: undefined,
+      }),
+      item({
+        at: "2026-09-01T10:00:00.000Z",
+        id: "late-this-week",
+        when: "2026-10-15",
+      }),
+    ],
+    { date: DATE }
+  );
+  expect(ranked.map((i) => [i.id, i.overdue])).toEqual([
+    ["late-this-week", true],
+    ["fresher-undated", false],
+    ["fresh-undated", false],
+    ["old-late", true],
+  ]);
 });
 
 // His important mark (20 Nov 2026): it ranks with his urgent flag.

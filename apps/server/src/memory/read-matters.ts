@@ -254,7 +254,8 @@ export async function rankedMatters<R extends { book: MatterView[] }>(
       (!ref || ROLES.some((role) => v[role].includes(ref))) &&
       isIn(v)
   );
-  const base = { ...r, decisions: openDecisions(), people, project };
+  const decisions = openDecisions();
+  const base = { ...r, decisions, people, project };
   if (q.state === "closed") {
     const [at, id] = (q.before ?? "").split("|");
     const before = at ? closedKeyOf(at, id) : undefined;
@@ -273,12 +274,10 @@ export async function rankedMatters<R extends { book: MatterView[] }>(
   return {
     ...base,
     nextBefore: undefined,
-    ranked: rankedMattersOf(
-      picked,
-      people.nameOf,
-      today,
-      rankContextOf(people)
-    ).toSorted((a, b) => sunk(a) - sunk(b)),
+    ranked: rankedMattersOf(picked, people.nameOf, today, {
+      ...rankContextOf(people),
+      decisions,
+    }).toSorted((a, b) => sunk(a) - sunk(b)),
   };
 }
 

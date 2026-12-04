@@ -295,8 +295,8 @@ test("a lone open observation or to-do item is a matter of one; a to-do item mad
     date: "2026-10-19",
     today: "2026-10-19",
   });
-  // Undated: shown the day after it was said (18 Oct); the urgent one first.
-  expect(ranked.map((i) => i.id.slice(-2))).toEqual(["21", "26", "23", "02"]);
+  // Undated: shown the day after it was said (18 Oct); the urgent one first, then his promise, then newer first.
+  expect(ranked.map((i) => i.id.slice(-2))).toEqual(["21", "26", "02", "23"]);
   expect(dayLines({ due: ranked.map((i) => i.line) })[0]).toStartWith(
     "Due (open items"
   );
@@ -408,24 +408,25 @@ test("audit-1-apple-open-loop: day lists the open to-dos and promises of the day
       today: "2026-10-19",
     }
   );
-  // Ranked: what is overdue first, then his promises, then his to-dos, then what he waits on.
+  // Ranked: what is due by today (on its day or late, however late) first, his promises before his to-dos; then what
+  // he waits on and what has no day.
   expect(lines.map((l) => l.id.slice(-2))).toEqual([
-    "11",
-    "15",
     "02",
     "10",
     "01",
     "05",
     "08",
-    "16",
+    "11",
+    "15",
     "13",
+    "16",
   ]);
   expect(lines.filter((l) => l.overdue).map((l) => l.id.slice(-2))).toEqual([
     "11",
     "15",
   ]);
   // Who it is owed to, when not him, is named.
-  expect(lines[2]?.line).toContain("owed to jean");
+  expect(lines[0]?.line).toContain("owed to jean");
   expect(dayLines({ due: lines.map((l) => l.line) })[0]).toStartWith(
     "Due (open items"
   );

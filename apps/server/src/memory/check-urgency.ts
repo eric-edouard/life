@@ -71,18 +71,15 @@ interface Orderable extends Rankable {
   ridesOn: { matterIds: string[] };
 }
 
-/** Two your move cards: by their matters' place in his ranking (regression cases stack-2 and stack-3: his ranking beats a deadline and age); any other pair ties. */
-const byMatterRank = (a: Orderable, b: Orderable) =>
-  isMove(a) && isMove(b)
-    ? (a.matterRank ?? Number.MAX_SAFE_INTEGER) -
-      (b.matterRank ?? Number.MAX_SAFE_INTEGER)
-    : 0;
+/** A card's place by his ranking of its matter (`matterRank`; regression cases stack-2 and stack-3: his ranking beats a deadline and age): a ranked your move card's rank; every other card, and a move with none, after every ranked move. One key per card, so the order is a consistent sort. */
+const matterRankOf = (c: Orderable) =>
+  (isMove(c) ? c.matterRank : undefined) ?? Number.MAX_SAFE_INTEGER;
 
 const before = (a: Orderable, b: Orderable) =>
   Number(Boolean(a.beingFixed)) - Number(Boolean(b.beingFixed)) ||
   Number(b.group === "fix") - Number(a.group === "fix") ||
   Number(b.group === "decision") - Number(a.group === "decision") ||
-  byMatterRank(a, b) ||
+  matterRankOf(a) - matterRankOf(b) ||
   Number(b.deadline !== null) - Number(a.deadline !== null) ||
   (a.deadline ?? "").localeCompare(b.deadline ?? "") ||
   Number(!isImportant(a)) - Number(!isImportant(b)) ||
@@ -97,8 +94,8 @@ const matterKeyOf = (c: Orderable) => {
 
 /**
  * His inbox's order, the one rule: what is broken first, then the decisions his agents ask (his pick of 4 Dec 2026:
- * old steps of his own buried them), then by deadline, soonest first, then what is important (`isImportant`), then the
- * longest waiting (two your move cards: his ranking of their matters first, `byMatterRank`); the asks the caretaker is
+ * old steps of his own buried them), then his your move cards by his ranking of their matters (`matterRankOf`), then by
+ * deadline, soonest first, then what is important (`isImportant`), then the longest waiting; the asks the caretaker is
  * fixing last. Then a matter's asks follow its first one; an ask with no matter keeps its place.
  */
 export const inboxOrderOf = <C extends Orderable>(list: C[]): C[] => {

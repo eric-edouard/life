@@ -76,6 +76,22 @@ describe("attentionBookOf", () => {
     expect(v?.with).toEqual(["person:p-one"]);
   });
 
+  // stale-6-replaced-fact-as-step (#2120): the observer named a September fact, since replaced, as a to-do due in
+  // September; the book made it a step from the matter's newest source, so a card quoted December words with a
+  // September deadline. A step with no record and no source of its own is never made up.
+  test("stale-6-replaced-fact-as-step: a step with no record and no source of its own is left out", () => {
+    const m = baseAttention({
+      steps: [
+        { due: "2026-12-04", kind: "to_do", ref: "msg:whatsapp|m1" },
+        { due: "2026-09-16", kind: "to_do", ref: "obs_000000000916" },
+      ],
+    });
+    const [v] = attentionBookOf([m], baseRecords(), "2026-12-02");
+    expect(v?.steps.map((s) => [s.ref, s.when])).toEqual([
+      ["msg:whatsapp|m1", "2026-12-04"],
+    ]);
+  });
+
   test("maps done, dismissed, and probably_done states cleanly", () => {
     const done = baseAttention({
       closedAt: "2026-12-02T08:00:00.000Z",
