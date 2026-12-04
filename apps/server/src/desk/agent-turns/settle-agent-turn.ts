@@ -248,7 +248,8 @@ export const markTurnBegun = (db: Desk["db"], turn: number) =>
 /**
  * Hands the exact event rows `events` to turn `turn` (call inside a transaction): `handed` + 1 on each still queued,
  * and a `turn_event` row, so the turn's settlement consumes or drops only them. A steer (`isSteer`, mid-run) also keeps
- * his words among them in `steered_word`, until a refusal applies them.
+ * his words among them in `steered_word`, until a refusal applies them. A steer by default: `steerRunningTurns` calls it
+ * with three arguments; only `markTurnBegun` hands a wake's own events.
  */
 export function handEventsTo(
   db: Desk["db"],
