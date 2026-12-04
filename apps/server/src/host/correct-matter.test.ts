@@ -598,3 +598,74 @@ test("his matter-feedback word marks a matter useful or not, or takes the mark b
     rmSync(ATTENTION_MATTERS, { force: true });
   }
 });
+
+// His Later on a whole matter (4 Dec 2026): with a time, off his list until then; without, until something changes;
+// its your move card hidden meanwhile. A past time, an agent or a closed matter is refused.
+test("his matter-later word snoozes a matter to his time or defers it until something changes, hiding its move; a past or unreadable time, an agent or a closed matter is refused", async () => {
+  const { appendAttentionMatter, findAttentionMatter } = await import(
+    "../memory/attention-store"
+  );
+  const { isAttentionMoveHidden } = await import("../memory/attention-book");
+  const { ATTENTION_MATTERS } = await import("../memory/memory-files");
+  rmSync(ATTENTION_MATTERS, { force: true });
+  const at = "2026-11-18T10:00:00.000Z";
+  appendAttentionMatter({
+    areas: [],
+    at,
+    deadline: null,
+    delivery: "offer",
+    evidence: "strong",
+    feedback: null,
+    goal: "The boiler works",
+    id: matter.id,
+    impact: "medium",
+    materialChange: "none",
+    matterKey: matter.id,
+    nextCheck: null,
+    notifiedAt: null,
+    notifiedDeadline: null,
+    notifiedVersions: null,
+    people: [],
+    policyHash: "0123456789abcdef",
+    projects: [],
+    rev: 1,
+    schemaVersion: 1,
+    snoozedUntil: null,
+    sources: [{ at, sourceRef: "msg:gmail|c002" }],
+    state: "open",
+    steps: [],
+    title: "Boiler",
+    unknowns: [],
+  });
+  const later = (until?: string) => ({
+    correction: { kind: "matter-later", matter: matter.id, until },
+    kind: "memory" as const,
+  });
+  const now = () => findAttentionMatter(matter.id);
+  const hidden = () => {
+    const m = now();
+    return m ? isAttentionMoveHidden(m, new Date()) : false;
+  };
+  try {
+    expect(hidden()).toBe(false);
+    const until = new Date(Date.now() + 3_600_000).toISOString();
+    await correct(later(until));
+    expect(now()?.snoozedUntil).toBe(until);
+    expect(hidden()).toBe(true);
+    await correct(later());
+    expect(now()?.deferredAt).toBeDefined();
+    expect(now()?.snoozedUntil).toBeNull();
+    expect(hidden()).toBe(true);
+    await expect(correct(later("2020-01-01T00:00:00.000Z"))).rejects.toThrow(
+      "a time to come"
+    );
+    await expect(correct(later("next week"))).rejects.toThrow("a time to come");
+    await expect(correct(later(), "agt_000000000001")).rejects.toThrow(
+      "an agent's words are not his"
+    );
+    book.mockResolvedValue([{ ...matter, open: false }] as never);
+    await expect(correct(later())).rejects.toThrow("is closed");
+  } finally {
+    rmSync(ATTENTION_MATTERS, { force: true });
+  }
+});

@@ -221,7 +221,16 @@ export function shouldInterrupt(m: AttentionMatter, now: Date): boolean {
 }
 
 /** New source versions since it was last shown, with a material change (a deadline only when it moved earlier). Pure. */
-function hasChangedSinceShown(m: AttentionMatter): boolean {
+export function hasChangedSinceShown(
+  m: Pick<
+    AttentionMatter,
+    | "deadline"
+    | "materialChange"
+    | "notifiedDeadline"
+    | "notifiedVersions"
+    | "sources"
+  >
+): boolean {
   if (
     m.notifiedVersions === sourceVersionsOf(m.sources) ||
     m.materialChange === "none"
@@ -622,6 +631,8 @@ export function applyControl(
         ...base,
         deferredAt: opts.at,
         nextCheck: recheckOf(base),
+        // The deadline as he deferred it: one moved earlier after is a change that brings it back.
+        notifiedDeadline: current.deadline,
         notifiedVersions: sourceVersionsOf(current.sources),
         snoozedUntil: null,
       };

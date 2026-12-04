@@ -3,6 +3,7 @@ import type {
   AttentionSource,
   AttentionStep,
 } from "../records/attention";
+import { hasChangedSinceShown } from "./attention-state";
 import { readAttentionMatters } from "./attention-store";
 import {
   chosenIconsOf,
@@ -69,15 +70,31 @@ export const liveMatterBook = (records: MatterRecords, today: string) =>
     today
   );
 
-/** Whether `m` is hidden from inbox interruptions (matter page only: private, uncertain, low impact, or snoozed). */
+/**
+ * Whether `m` is hidden from inbox interruptions (matter page only: private, uncertain, low impact, snoozed, or deferred
+ * by his Later while nothing about it changed since, `hasChangedSinceShown`, whoever is told of the change).
+ */
 export function isAttentionMoveHidden(
-  m: Pick<AttentionMatter, "delivery" | "evidence" | "impact" | "snoozedUntil">,
+  m: Pick<
+    AttentionMatter,
+    | "deadline"
+    | "deferredAt"
+    | "delivery"
+    | "evidence"
+    | "impact"
+    | "materialChange"
+    | "notifiedDeadline"
+    | "notifiedVersions"
+    | "snoozedUntil"
+    | "sources"
+  >,
   now: Date
 ): boolean {
   if (
     m.delivery === "private" ||
     m.evidence === "uncertain" ||
-    m.impact === "low"
+    m.impact === "low" ||
+    (m.deferredAt && !hasChangedSinceShown(m))
   ) {
     return true;
   }

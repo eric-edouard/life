@@ -21,6 +21,7 @@ import { recordCorrection } from "../memory/memory-files";
 import { type People, readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
 import { AttentionFeedback } from "../records/attention";
+import { isoDateTime } from "../records/fields";
 import { Correction } from "../records/observation";
 import { changeMatterTodoItems, TICK_LIMIT_MS } from "./change-todo-item";
 import type { ToolCall } from "./http/mcp-tool";
@@ -169,6 +170,37 @@ function markByHisWord(id: string, feedback: unknown) {
 }
 
 /**
+ * His Later on open matter `v` (`matter-later`): with `until` (ISO, in the future), off his list and quiet until then
+ * (`snooze`); without, until something about it changes (`defer`: new evidence re-offers it). Either way its your move
+ * card is hidden meanwhile (`isAttentionMoveHidden`). The revision written. Refused on a closed matter, a past `until`,
+ * or a matter outside the attention store.
+ */
+function laterByHisWord(v: MatterView, until: unknown) {
+  if (!v.open) {
+    throw new Error(`Not done: ${v.id} is closed; reopen it first.`);
+  }
+  if (
+    until !== undefined &&
+    !(
+      isoDateTime.safeParse(until).success &&
+      Date.parse(String(until)) > clock().getTime()
+    )
+  ) {
+    throw new Error("Not done: `until` is a time to come (ISO), or left out.");
+  }
+  const later = recordAttentionControl(
+    v.id,
+    until === undefined
+      ? { kind: "defer" }
+      : { kind: "snooze", until: String(until) }
+  );
+  if (!later) {
+    throw new Error(`Not done: ${v.id} is not a matter Life works on.`);
+  }
+  return [later.matter];
+}
+
+/**
  * His Reopen of the closed matter `v`: its ticked to-do items unticked (`changeMatterTodoItems`), then one
  * `matter-reopened` line pinned to all its steps, which lifts the words and links that closed them. Refused while it
  * is open, and when it would still read closed (`matterBookOf` with the line, its steps ended only by newer records or
@@ -277,12 +309,15 @@ export async function correctMatter(
   if (said.kind === "matter-feedback") {
     return markByHisWord(v.id, said.feedback);
   }
+  if (said.kind === "matter-later") {
+    return laterByHisWord(v, said.until);
+  }
   if (said.kind === "matter-reopened") {
     return await reopenMatter(v, said, people, report);
   }
   if (said.kind !== "outdated") {
     throw new Error(
-      "Not done: `matter` goes with kind `outdated` (it is done), `matter-reopened`, `matter-holder`, `matter-feedback`, `matter-direction`, `matter-important`, `matter-icon` or `matter-project`."
+      "Not done: `matter` goes with kind `outdated` (it is done), `matter-reopened`, `matter-holder`, `matter-later`, `matter-feedback`, `matter-direction`, `matter-important`, `matter-icon` or `matter-project`."
     );
   }
   const open = openStepsOf(v);
