@@ -226,7 +226,11 @@ function appointmentActs(deleted: Deletions): Act[] {
     const last = lastOf.get(e.appointment);
     lastOf.set(e.appointment, e);
     if (e.op === "refused" && last?.op === "restored" && last.at === e.at) {
-      acts.pop();
+      // The sync between the two may have written another appointment's line: drop this one's Undo by its ref.
+      acts.splice(
+        acts.findLastIndex((a) => a.ref === e.appointment && a.at === e.at),
+        1
+      );
       continue;
     }
     const [act, allowedBy] = APPOINTMENT_ACTS[e.op];

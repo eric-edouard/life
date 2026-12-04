@@ -173,6 +173,14 @@ test("his settings, his agents, his corrections and deletions, and his calendar'
     { ...event, at: "2026-12-02T10:00:00Z", op: "refused" },
     // A failed Undo: his no written again at the same instant is no act.
     { ...event, at: "2026-12-02T11:00:00Z", op: "restored" },
+    // The Undo's sync wrote another appointment between the two lines: that one stays an act.
+    {
+      ...event,
+      appointment: "apt_bbbbbbbbbbbb",
+      at: "2026-12-02T11:00:00Z",
+      event: "ev2",
+      op: "created",
+    },
     { ...event, at: "2026-12-02T11:00:00Z", op: "refused" },
   ]);
 
@@ -180,6 +188,7 @@ test("his settings, his agents, his corrections and deletions, and his calendar'
   const { acts } = readActionLog({}, deletionsOf([]));
   expect(acts.map((a) => a.act)).toEqual([
     "setting",
+    "appointment added",
     "appointment removed",
     "appointment added",
     "deleted",
