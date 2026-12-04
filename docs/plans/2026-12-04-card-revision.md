@@ -55,7 +55,7 @@ Designed and built in the app by the iOS UI thread (the designs page is retired)
 Track: strict (`memory/decisions.ts`, the send path's refusal, a new connector write)
 Signed: anthropic/claude-opus-5-5 (effort: medium)
 Inventory: `rg "contests|editReplacesOf|replacedBy|DECISION_EVENT_OF"`: `memory/decisions.ts`, `draft-contest.ts`,
-`decision-fold.ts`, `decision-lines.ts`, `checks.ts`, `host/events.ts`, `desk/desk-clock.ts`, `desk/agent-wait.ts`,
+`decision-fold.ts`, `decision-lines.ts`, `checks.ts`, `host/events.ts`, `desk/steer-running-turns.ts`, `desk/agent-wait.ts`,
 `host/http/mcp-answer-check.ts`, `tools/t3-life-poc/poc.ts`.
 Shape: one writer (`askRevision`), one line kind, one event in the existing decision events list, the replacement in
 `draft-contest.ts` beside the redraft's (`contestOfAskIn`, moved out of `decisions.ts`).
@@ -63,4 +63,4 @@ State: `revision-asked` lines in `decisions.jsonl` (lock-free single-line append
 migration (an optional field old lines lack).
 Deletes: the contest logic leaves `decisions.ts` for `draft-contest.ts`; a redraft no longer sends its own asker a
 spurious `decision.withdrawn`. The ask-routing fallback for card words (#2148) stays: it is the other gesture.
-Net lines: about +300 / −40 (tests and docs included).
+Net lines: +686 / −261 (tests, fixtures and docs included; about −200 is #2207's retired design page).
