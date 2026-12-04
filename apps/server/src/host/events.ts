@@ -378,7 +378,7 @@ export function eventTypes() {
       {
         delivery: ["poll"],
         description:
-          "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). By default others' messages to him; `from_me` for his own. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never his name or common words; when a wake brought nothing for your work, tighten the wait.",
+          "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). By default others' messages to him; `from_me` for his own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never his name or common words; when a wake brought nothing for your work, tighten the wait.",
         inputSchema: z.toJSONSchema(argumentsOf(channels), { io: "input" }),
         name: MESSAGE_RECEIVED,
         payloadSchema: z.toJSONSchema(MessagePayload),
