@@ -26,7 +26,7 @@ import {
   type EndByHisWord,
   type LookForDone,
 } from "./decisions";
-import type { StoredDraft } from "./draft";
+import { draftsOf, type StoredDraft } from "./draft";
 import { decidingOf } from "./instructions";
 import type { Check, LIFE_CHECKS } from "./life-checks";
 import { matterOfSteps } from "./matter-read";
@@ -316,10 +316,22 @@ export function laterTimeOf(text: string) {
 }
 
 /** What his Later's timing reads of a check: its deadline, matter, drafts and asking agent's project. */
-type LaterOn = Pick<Check, "deadline" | "matter"> & {
+type LaterOn = Pick<Check, "deadline"> & {
   drafts?: readonly StoredDraft[];
+  matter: { id: string } | null;
   project?: string | null;
 };
+
+/** Check `c` as his Later reads it: its matter (a new matter's is its ref), its drafts, its decision's agent's project. */
+const laterOnOf = (c: Check): LaterOn => ({
+  deadline: c.deadline,
+  drafts: draftsOf(c),
+  matter: c.matter ?? (c.group === "new matter" ? { id: c.ref } : null),
+  project:
+    c.kind === "decision"
+      ? decisionsNow().find((d) => d.id === c.ref)?.project
+      : undefined,
+});
 
 /**
  * His `later` instruction in force on check `c` (`decidingOf`), its words, read as the gate reads his instructions
@@ -408,28 +420,20 @@ const checkUntilOf = ({ options, until }: CheckAnswer) => {
   }
 };
 
-const deferOf = (check: Check, a: CheckAnswer) => {
-  const c = {
-    ...check,
-    drafts: check.drafts ?? (check.draft ? [check.draft] : []),
-    project:
-      check.kind === "decision"
-        ? decisionsNow().find((d) => d.id === check.ref)?.project
-        : undefined,
-  };
-  const instruction = laterInstructionOf(c);
+const deferOf = (c: Check, a: CheckAnswer) => {
+  const on = laterOnOf(c);
+  const instruction = laterInstructionOf(on);
   const isHome = Boolean(instruction && isHomeLaterOf(instruction));
   const isDated = Boolean(
     a.until || isHome || (instruction && laterTimeOf(instruction)) || c.deadline
   );
-  const matterId =
-    c.matter?.id ?? (c.group === "new matter" ? c.ref : undefined);
+  const matterId = on.matter?.id;
   const deferred =
     matterId && !isDated
       ? recordAttentionControl(matterId, { kind: "defer" })?.matter
       : undefined;
   const until =
-    a.until ?? deferred?.nextCheck ?? laterOf(c, clock(), instruction);
+    a.until ?? deferred?.nextCheck ?? laterOf(on, clock(), instruction);
   if (matterId && !deferred) {
     recordAttentionControl(matterId, { kind: "snooze", until });
   }

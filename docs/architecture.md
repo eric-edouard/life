@@ -203,7 +203,7 @@ someone else is capped at 0.6 confidence.
 
 | Part | What it is |
 |---|---|
-| Reading | The owner's Claude or ChatGPT subscription (Life runs `claude` or `codex`, with no tools), or an OpenRouter or allmodels.io key, each in four tiers: fast, main, deep and judge. Outputs are cached by input and prompt, so a night re-reads only what changed. |
+| Reading | The owner's Claude or ChatGPT subscription (Life runs `claude` or `codex`, with no tools), or an OpenRouter or allmodels.io key, each in five tiers: fast, instant, main, deep and judge. Outputs are cached by input and prompt, so a night re-reads only what changed. |
 | Search by meaning | [EmbeddingGemma 300M](https://huggingface.co/google/embeddinggemma-300m), run by llama.cpp in voice's `embedder` job, for voice and memory alike (`core/embedder.ts`). No text leaves the Mac to be embedded; without it, search is by words only. |
 | Transcription | The voice server's: ElevenLabs Scribe by default, paid by the hour of speech; or its speech service on the Mac (Nemotron 3 for who speaks when, VoxLingua107 for the language, Parakeet Ultra for the words), with Scribe only for Thai ([the voice server's processing](../apps/voice/docs/processing.md)). |
 | Voices | The MECT-B2 model, on the Mac, learning only from the names the owner gives. |

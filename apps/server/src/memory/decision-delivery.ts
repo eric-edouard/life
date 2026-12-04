@@ -1,4 +1,4 @@
-import { clock, HOUR, MIN } from "../core/clock";
+import { clock, MIN } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import {
   DECISIONS,
@@ -19,8 +19,6 @@ import {
  */
 /** How long an agent's card waits for the gate before it counts as delivered all the same: the desk off or failing, never a slow tick (the gate reads a whole burst at once). */
 const PENDING_FOR = 10 * MIN;
-/** A hold is read again by the gate when it ends (the moment then), until this long after the card was asked. */
-const READ_AGAIN_FOR = 12 * HOUR;
 
 export function deliveryOf(
   d: Pick<Decision, "agent" | "ask" | "at" | "delivered">,
@@ -45,12 +43,12 @@ export function deliveryOf(
     return { state: "held", until: l.until };
   }
   // A hold ended ("not now", `quiet`, `batch`, a reply hour, a bad moment): the gate looks at the moment again (in code,
-  // on its readings) before it pushes, never a push while he still sleeps.
-  if (
-    l.verdict === "hold" &&
-    now.getTime() - Date.parse(d.at) < READ_AGAIN_FOR
-  ) {
-    return { state: "pending" };
+  // on its readings) before it pushes, never a push while he still sleeps; not read again by `PENDING_FOR` after it
+  // ended (the desk off), delivered with no push, like an ungated card.
+  if (l.verdict === "hold") {
+    return l.until && now.getTime() - Date.parse(l.until) < PENDING_FOR
+      ? { state: "pending" }
+      : { silent: true, state: "delivered" };
   }
   if (l.verdict === "send_back") {
     return { state: "sent_back", ...(l.note ? { note: l.note } : {}) };

@@ -430,7 +430,9 @@ async function gateCard(
   const replyAt = isReadAgain ? undefined : replyAtOf(onlyDraftOf(d), now);
   const v = gateVerdictOf({
     ...(moment.badUntil === undefined ? {} : { badUntil: moment.badUntil }),
-    askedAt: Date.parse(d.at),
+    // A hold read again is a hold of its own: 12 hours at most from now. Only a bad moment can hold it again (its rule
+    // and its readings' moment are left out), and every bad moment ends.
+    askedAt: isReadAgain ? now.getTime() : Date.parse(d.at),
     deadline: d.deadline,
     isAppOpen: moment.appOpenSince !== undefined,
     isNotUseful:

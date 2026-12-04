@@ -74,7 +74,7 @@ test("an agent's card not gated yet is pending yet open; held it is in no list u
   );
   expect(stateOf(id)).toBe("held");
   expect(stateOf(id, later(HOUR))).toBe("open");
-  // Any hold that ended goes back to the gate (pending), never straight to his phone; 12 hours on, delivered.
+  // Any hold that ended goes back to the gate (pending), never straight to his phone.
   expect(deliveryOf(read(), later(HOUR))).toEqual({ state: "pending" });
   recordDelivered(
     id,
@@ -86,7 +86,11 @@ test("an agent's card not gated yet is pending yet open; held it is in no list u
     NOW
   );
   expect(deliveryOf(read(), later(HOUR))).toEqual({ state: "pending" });
-  expect(deliveryOf(read(), later(13 * HOUR))).toEqual({ state: "delivered" });
+  // Not read again 10 minutes after it ended (the desk off): delivered, with no push.
+  expect(deliveryOf(read(), later(HOUR + 10 * 60_000))).toEqual({
+    silent: true,
+    state: "delivered",
+  });
   recordDelivered(id, { silent: true, verdict: "deliver" }, NOW);
   expect(deliveryOf(read(), NOW)).toEqual({
     silent: true,

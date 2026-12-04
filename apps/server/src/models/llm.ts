@@ -148,13 +148,13 @@ export type RouteSpeed = "cheap" | "fast";
  * tokens). The fast tier thinks at medium, the working main tier (pages, personas, the exchange reads) at high, and the
  * judge tier at high because it is the yardstick: the stored baselines were graded at high and it moves only on purpose.
  */
-const routed = (effort: string) =>
-  `${OPENROUTER_DEEPSEEK}@${OPENROUTER_CHEAP_HOSTS}=${effort} allmodels:${DEEPSEEK_FLASH}=high`;
+const routed = (effort: string, fallback = "high") =>
+  `${OPENROUTER_DEEPSEEK}@${OPENROUTER_CHEAP_HOSTS}=${effort} allmodels:${DEEPSEEK_FLASH}=${fallback}`;
 const OPENROUTER_MODELS: Record<Tier, string> = {
   deep: routed("low"),
   fast: routed("medium"),
   // The gate's call, on his card's way to him: 0.7 to 2 s at none against 4.7 to 15 s at low (16 and 8 calls, 4 Dec 2026).
-  instant: routed("none"),
+  instant: routed("none", "none"),
   judge: routed("high"),
   main: routed("high"),
 };

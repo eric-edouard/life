@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import { join } from "node:path";
 import { clock, MIN } from "../core/clock";
 import { readJson } from "../core/files";
@@ -146,6 +147,7 @@ export async function recordSignIns() {
     return;
   }
   readAt = now;
+  const before = statSync(SIGN_INS, { throwIfNoEntry: false })?.mtimeMs;
   const reads = await Promise.all(
     NETWORKS.filter((n) => isBridgeAdded(n.name)).map(async (n) => ({
       label: n.label,
@@ -153,6 +155,11 @@ export async function recordSignIns() {
       name: n.name,
     }))
   );
+  // He linked or removed one meanwhile (`forgetSignIn`): these reads may predate it; the next ones won't.
+  if (statSync(SIGN_INS, { throwIfNoEntry: false })?.mtimeMs !== before) {
+    readAt = 0;
+    return;
+  }
   writeSignIns(signInsOf(readStoredSignIns(), reads));
 }
 
