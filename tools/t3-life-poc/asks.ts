@@ -130,7 +130,7 @@ export const resumedMessageOf = (a: Asked) =>
   `Life was down while you answered his ask below and is back now. Redo the Life reads that failed, then answer it again in full: your earlier reply never reached him.\n\n${askMessageOf(a)}`;
 
 /**
- * One ask: picked up (Life refuses one nobody waits on: skipped), then one turn of `thread`, its reply text sent as it
+ * One ask: picked up (Life refuses one nobody waits on: skipped, false), then one turn of `thread`, its reply text sent as it
  * grows (`partial`), then whole when the turn completes. A turn with no text, or not completed, posts nothing, and a
  * refusal (the ask ended or stopped) stops it: Life ends the ask with its own line. Life down (his ruling of 4 Dec 2026)
  * is never an end: each word is tried again until Life is back, the pick-up repeats while the turn runs (a restarted
@@ -168,7 +168,7 @@ export async function answerAsk(a: Asked, thread: string, d: Deps) {
     }
   };
   if (!(await answer({}))) {
-    return;
+    return false;
   }
   let sent: string | undefined;
   let firstWordsMs: number | undefined;
@@ -209,11 +209,29 @@ export async function answerAsk(a: Asked, thread: string, d: Deps) {
   };
   let r = await turn(askMessageOf(a));
   let turns = 1;
-  while (wasDown && !isRefused && turns < TURNS) {
-    // Back once Life takes the pick-up again (a restarted Life resumed the ask), then one more turn.
+  let answered = false;
+  for (;;) {
+    // Only a completed turn answers: a failed or cancelled one's text so far is not an answer.
+    const text =
+      !isRefused && r.status === "completed" ? answerTextOf(r.text) : undefined;
+    // Its answer, tried once: Life down now means its reads may have failed too (`wasDown`).
     // biome-ignore lint/performance/noAwaitInLoops: one turn after another
+    const took = text !== undefined && !wasDown && (await tryAnswer({ text }));
+    if (took !== undefined && took !== false) {
+      answered = true;
+      break;
+    }
+    // Life down during the turn or its answer, or a completed turn with no text (the brief's word for Life down).
+    const isCut = wasDown || (r.status === "completed" && text === undefined);
+    if (isRefused || !isCut) {
+      break;
+    }
+    if (turns >= TURNS) {
+      answered = text !== undefined && (await answer({ text }));
+      break;
+    }
+    // Back once Life takes the pick-up again (a restarted Life resumed the ask), then one more turn.
     if (!(await answer({}))) {
-      isRefused = true;
       break;
     }
     wasDown = false;
@@ -221,10 +239,6 @@ export async function answerAsk(a: Asked, thread: string, d: Deps) {
     r = await turn(resumedMessageOf(a));
     turns += 1;
   }
-  // Only a completed turn answers: a failed or cancelled one's text so far is not an answer.
-  const text =
-    !isRefused && r.status === "completed" ? answerTextOf(r.text) : undefined;
-  const answered = text !== undefined && (await answer({ text }));
   d.log({
     answered,
     entry: a.entry,
@@ -233,6 +247,7 @@ export async function answerAsk(a: Asked, thread: string, d: Deps) {
     ms: Date.now() - started,
     turns,
   });
+  return true;
 }
 
 /** How often his asks are polled: his phone waits on it. */
@@ -296,6 +311,7 @@ export async function watchAsks(w: Watch) {
           continue;
         }
         taken.add(a.entry);
+        // Refused at pick-up (not waiting yet, like a spoken ask before its intake resumes it): taken again later.
         answerAsk(a, main as string, {
           call: w.call,
           everyMs: READ_MS,
@@ -303,12 +319,14 @@ export async function watchAsks(w: Watch) {
           read: (run) => readRun(w.store, run),
           retryMs: DOWN_MS,
           send: (thread, message) => sendTurn(w.t3, thread, message),
-        }).catch((err) =>
-          console.error(
-            new Date().toISOString(),
-            "ask:",
-            (err as Error).message
-          )
+        }).then(
+          (isPickedUp) => isPickedUp || taken.delete(a.entry),
+          (err) =>
+            console.error(
+              new Date().toISOString(),
+              "ask:",
+              (err as Error).message
+            )
         );
       }
     } catch (err) {

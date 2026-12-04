@@ -29,7 +29,8 @@ Life.app never ships it, never depends on it, and nothing in `apps/` imports it.
   polled again past its cursor (what came meanwhile is caught up), and a wait Life now refuses wakes its session to set
   a new one. A refusal is only Life's own (`INVALID_PARAMS`); an outage is never told as one. An ask Life went down
   during is kept: its words are tried again until Life is back, then T3 gets one more turn to answer it whole (asks
-  polled every 5 s while Life is down). Life gives every ask still waiting on each poll; the watcher runs each once.
+  polled every 5 s while Life is down); a turn ended with no text counts as Life down. Life gives every ask still
+  waiting on each poll; the watcher runs each once, or again when Life refused its pick-up (not waiting yet).
 - **Usage log**: every wake goes to `wakes.jsonl`; `poc.ts summary` prints wakes per day, session and cause, with
   the time from the event to the wake.
 - **Where he steps in** (`step-ins.jsonl`, also in `poc.ts summary`): his own messages in the sessions (`typed`: T3's

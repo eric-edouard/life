@@ -84,9 +84,12 @@ test("picked up, one turn with his words and the talk before, its text as it gro
 
 test("an ask nobody waits on runs no turn; a turn with no text, or failed, posts none; a refusal stops it", async () => {
   expect((await run([], 0)).turns).toEqual([]);
-  expect((await run([{ status: "completed", text: "🫡 " }])).calls).toEqual([
-    ["answer_ask", { entry: 7 }],
-  ]);
+  // A turn with no text is the brief's word for Life down: tried again, three turns at most, never posted.
+  const empty = await run([{ status: "completed", text: "🫡 " }]);
+  expect(empty.turns).toHaveLength(3);
+  expect(empty.calls).toEqual(
+    Array.from({ length: 3 }, () => ["answer_ask", { entry: 7 }])
+  );
   expect(
     (
       await run(
@@ -221,4 +224,31 @@ test("words with an item open must change its matter, not only the card", () => 
     askMessageOf({ ...asked, screen: { open: "dec_1", tab: "thread" } })
   ).toContain("must change it, never only the card");
   expect(askMessageOf(asked)).not.toContain("must change it");
+});
+
+// Review of #2156: Life restarted between two pick-up beats; T3 ended its turn with no text, as its brief says, or with
+// words about Life being down that Life, still down, could not take. Either way one more turn answers.
+test("a turn ended empty while Life restarted, or whose answer Life was down for, gets one more turn", async () => {
+  const empty = await run([
+    { status: "completed", text: "" },
+    { status: "completed", text: "Lunch at 1." },
+  ]);
+  expect(empty.turns).toEqual([expect.any(String), resumedMessageOf(asked)]);
+  expect(empty.calls.at(-1)).toEqual([
+    "answer_ask",
+    { entry: 7, text: "Lunch at 1." },
+  ]);
+  const cut = await run(
+    [
+      { status: "completed", text: "I can't reach Life." },
+      { status: "completed", text: "Lunch at 1." },
+    ],
+    Number.POSITIVE_INFINITY,
+    new Set([2])
+  );
+  expect(cut.turns).toHaveLength(2);
+  expect(cut.calls.at(-1)).toEqual([
+    "answer_ask",
+    { entry: 7, text: "Lunch at 1." },
+  ]);
 });
