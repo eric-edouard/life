@@ -192,7 +192,10 @@ const STEPS: Record<
 /** A tool call as a step on his screen, by its tool's name (a runtime's prefix dropped) and its arguments when given. */
 export function stepOf(title: string, args: Record<string, unknown> = {}) {
   const name = title.split("__").at(-1) ?? title;
-  const [verb, what] = STEPS[name]?.(args) ?? ["Looking", "into it"];
+  // Own keys only: a name off the wire (`answer_ask` `step`) may be `constructor`.
+  const [verb, what] = Object.hasOwn(STEPS, name)
+    ? (STEPS[name]?.(args) ?? ["Looking", "into it"])
+    : ["Looking", "into it"];
   return { kind: "step" as const, verb, what };
 }
 

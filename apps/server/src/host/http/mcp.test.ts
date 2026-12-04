@@ -160,7 +160,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_check` and `cha
       )
       .sort()
   ).toEqual([
-    "answer_ask(entry,follows,partial,text)",
+    "answer_ask(entry,follows,partial,step,text)",
     "answer_check(edit,name,note,options,person,rate,ref,undo,until,value)",
     "ask_main_session(catalog,matter,phoneChanges,react,screen,stop,tap,words,wroteAt)",
     "change_appointment(action,appointment)",

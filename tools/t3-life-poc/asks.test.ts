@@ -117,7 +117,47 @@ test("an ask nobody waits on runs no turn; a turn with no text, or failed, posts
   expect(answerTextOf(" 🫡\nHi ")).toBe("Hi");
 });
 
-test("a run read from T3's store: its latest reply text, and its status", () => {
+test("each new tool the turn calls is a step; its words are sent whole again after it", async () => {
+  const { calls } = await run([
+    { status: "running", text: undefined, tools: [] },
+    { status: "running", text: "🫡 Looking", tools: [] },
+    { status: "running", text: "🫡 Looking", tools: ["read_chats"] },
+    { status: "running", text: "🫡 Yes,", tools: ["read_chats", "read_inbox"] },
+    {
+      status: "completed",
+      text: "🫡 Yes, at 9.",
+      tools: ["read_chats", "read_inbox"],
+    },
+  ]);
+  expect(calls.slice(1)).toEqual([
+    ["answer_ask", { entry: 7, partial: true, text: "Looking" }],
+    ["answer_ask", { entry: 7, step: "read_chats" }],
+    ["answer_ask", { entry: 7, step: "read_inbox" }],
+    ["answer_ask", { entry: 7, partial: true, text: "Yes," }],
+    ["answer_ask", { entry: 7, text: "Yes, at 9." }],
+  ]);
+});
+
+test("a step Life refuses (the ask stopped or ended) stops the turn's posting", async () => {
+  const { calls } = await run(
+    [
+      { status: "running", text: undefined, tools: ["read_chats"] },
+      {
+        status: "running",
+        text: "🫡 Yes",
+        tools: ["read_chats", "read_inbox"],
+      },
+      { status: "completed", text: "🫡 Yes.", tools: ["read_chats"] },
+    ],
+    1
+  );
+  expect(calls).toEqual([
+    ["answer_ask", { entry: 7 }],
+    ["answer_ask", { entry: 7, step: "read_chats" }],
+  ]);
+});
+
+test("a run read from T3's store: its latest reply text, its status, and the tools it called as Life's step names", () => {
   const store = join(mkdtempSync(join(tmpdir(), "t3-store-")), "s.sqlite");
   const db = new Database(store);
   db.run(
@@ -127,6 +167,9 @@ test("a run read from T3's store: its latest reply text, and its status", () => 
     "create table orchestration_v2_projection_messages (run_id text, role text, created_at text, payload_json text)"
   );
   db.run(
+    "create table orchestration_v2_projection_turn_items (run_id text, ordinal integer, type text, payload_json text)"
+  );
+  db.run(
     "insert into orchestration_v2_projection_runs values ('r', 'running')"
   );
   const say = (at: string, text: string, role = "assistant") =>
@@ -134,13 +177,30 @@ test("a run read from T3's store: its latest reply text, and its status", () => 
       "insert into orchestration_v2_projection_messages values ('r', ?, ?, ?)",
       [role, at, JSON.stringify({ text })]
     );
-  expect(readRun(store, "r")).toEqual({ status: "running", text: undefined });
+  expect(readRun(store, "r")).toEqual({
+    status: "running",
+    text: undefined,
+    tools: [],
+  });
+  const item = (ordinal: number, type: string, payload: object) =>
+    db.run(
+      "insert into orchestration_v2_projection_turn_items values ('r', ?, ?, ?)",
+      [ordinal, type, JSON.stringify(payload)]
+    );
+  item(1, "command_execution", { input: "Preparing workspace" });
+  item(3, "dynamic_tool", { toolName: "mcp__Life_MCP__read_chats" });
+  item(2, "dynamic_tool", { toolName: "ToolSearch" });
+  item(4, "command_execution", { input: "bun poc.ts call read_inbox '{}'" });
+  item(5, "command_execution", { input: "ls" });
+  item(7, "command_execution", { input: "echo call _x" });
+  item(6, "reasoning", { text: "hm" });
   say("1", "Let me look.");
   say("2", "His words", "user");
   say("3", "Lunch at 1.");
   expect(readRun(store, "r")).toEqual({
     status: "running",
     text: "Lunch at 1.",
+    tools: ["toolsearch", "read_chats", "read_inbox", "shell", "shell"],
   });
   db.run("update orchestration_v2_projection_runs set status = 'completed'");
   expect(readRun(store, "r").status).toBe("completed");
@@ -281,4 +341,13 @@ test("a follow-up's arguments: his ask's entry, T3's salute off; a follow-up in 
       around: [{ answer: "Found it: which way?", at: asked.at, words: null }],
     })
   ).toContain('Life followed up: "Found it: which way?"');
+});
+
+// Regression (4 Dec 2026): a family member's asks were listed from his inbox as if her chat had been read.
+test("his ask's turn says what it read, never a check it didn't make, and does simple work in the ask", () => {
+  const message = askMessageOf(asked);
+  expect(message).toContain("Never say you checked what you didn't read");
+  expect(message).toContain("I haven't opened the chat");
+  expect(message).toContain("sees each tool you call as Life's progress");
+  expect(message).not.toContain("seconds, not minutes");
 });

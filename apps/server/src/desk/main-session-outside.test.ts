@@ -15,6 +15,7 @@ import {
   followOutsideAnswer,
   NO_ANSWER,
   receiveOutsideAnswer,
+  receiveOutsideStep,
 } from "./main-session-outside";
 import { resumeOutsideAsks } from "./main-session-resume";
 import { CUT_BY_RESTART } from "./spoken-ask-intake";
@@ -122,6 +123,71 @@ test("the answer so far streams what it adds; one that doesn't extend it starts 
   expect(soFar("Lunch with Test Ana at 1. Then gym. More")).toContain(
     "Not done"
   );
+});
+
+test("a step is Life's own line for the tool, at most one a second, and its words start again after it", async () => {
+  let now = 1_000_000;
+  const time = spyOn(Date, "now").mockImplementation(() => now);
+  const lines: MainSessionLine[] = [];
+  const end = askMainSession(t.desk, { words: "Did she write?" }, (l) =>
+    lines.push(l)
+  );
+  await Bun.sleep(1);
+  const entry = lastEntry();
+  // A step is a pick-up too.
+  expect(receiveOutsideStep(t.desk, entry, "read_chats")).toBeUndefined();
+  receiveOutsideAnswer(t.desk, entry, "Checking.", true);
+  // Within the second: dropped.
+  receiveOutsideStep(t.desk, entry, "read_inbox");
+  now += 1000;
+  receiveOutsideStep(t.desk, entry, "some_tool_life_has_no_line_for");
+  // Words extending the ones before the step still start again whole: the step ended them.
+  receiveOutsideAnswer(t.desk, entry, "Checking. Yes, at 9.", true);
+  now += 1000;
+  // A name off the wire that is an object's own key on any table is still no tool Life has a line for.
+  receiveOutsideStep(t.desk, entry, "constructor");
+  receiveOutsideAnswer(t.desk, entry, "Yes, at 9.");
+  expect(await end).toMatchObject({ kind: "reply", text: "Yes, at 9." });
+  time.mockRestore();
+  expect(lines.filter((l) => l.kind !== "thinking").slice(2)).toEqual([
+    { kind: "step", verb: "Reading", what: "your chats" },
+    { kind: "words", text: "Checking." },
+    { kind: "step", verb: "Looking", what: "into it" },
+    { kind: "words", text: "Checking. Yes, at 9." },
+    { kind: "step", verb: "Looking", what: "into it" },
+    { kind: "words", text: "Yes, at 9." },
+  ]);
+  expect(receiveOutsideStep(t.desk, entry, "read_chats")).toContain("Not done");
+});
+
+test("a step goes alone, a bare tool name: anything else is no answer", async () => {
+  const post = (answer: unknown) =>
+    doorFetch(t.desk)(
+      new Request(`http://127.0.0.1${MAIN_SESSION_PATH}`, {
+        body: JSON.stringify({ answer }),
+        headers: { authorization: `Bearer ${localKey()}` },
+        method: "POST",
+      })
+    );
+  const end = askMainSession(t.desk, { words: "Where?" }, () => undefined);
+  await Bun.sleep(1);
+  const entry = lastEntry();
+  const bad = [
+    { entry, step: "Reading Sam's chat" },
+    { entry, step: "read_chats", text: "Hi" },
+    { entry, partial: true, step: "read_chats", text: "Hi" },
+    { entry, follows: true, step: "read_chats", text: "Hi" },
+    { entry, step: "x".repeat(65) },
+  ];
+  const statuses = await Promise.all(
+    bad.map(async (b) => (await post(b)).status)
+  );
+  expect(statuses).toEqual(bad.map(() => 400));
+  expect(await (await post({ entry, step: "read_day" })).json()).toEqual({
+    done: true,
+  });
+  receiveOutsideAnswer(t.desk, entry, "Home.");
+  await end;
 });
 
 test("a block split across partials is checked once it closes and drawn once", async () => {

@@ -104,12 +104,12 @@ export function mainSessionTool(server: McpServer, notHis: string) {
     REVERSIBLE
   );
   // Ask Life answered from outside (his yes of 4 Dec 2026): the one paired agent `desk.asksAnsweredBy` names, and no
-  // other token, posts an answer to his ask, once, its words streamed as it grows, then up to 5 follow-ups within a
-  // day (`desk/main-session-outside.ts`).
+  // other token, posts an answer to his ask, once, its words streamed as it grows and the tools it calls meanwhile shown as
+  // Life's steps, then up to 5 follow-ups within a day (`desk/main-session-outside.ts`).
   tool(
     server,
     "answer_ask",
-    "Only the paired agent Life's `desk.asksAnsweredBy` setting names: answer his ask `entry` (from `ask.received`). Without `text`, you picked it up (his phone shows Life is on it; within 20 s of his ask, or 5 minutes for one Life resumed after a restart, else it ends unanswered); with `text`, your answer, once, within 5 minutes of the pick-up: Markdown in his language, Life's blocks fenced as ```life:<type>, checked before he sees them. With `partial` true, `text` is your answer so far, sent again whole as it grows: his phone shows what it adds (one that doesn't extend it starts the words again); then `text` alone, the whole answer, ends it. With `follows` true (his yes of 4 Dec 2026), `text` follows an ask you answered: work you started from it brought back to him, a question for him included, shown under it; within a day of his ask, 5 at most. It sends nothing to anyone: anything for someone else is a card's draft (`request_decision`).",
+    "Only the paired agent Life's `desk.asksAnsweredBy` setting names: answer his ask `entry` (from `ask.received`). Without `text`, you picked it up (his phone shows Life is on it; within 20 s of his ask, or 5 minutes for one Life resumed after a restart, else it ends unanswered); with `text`, your answer, once, within 5 minutes of the pick-up: Markdown in his language, Life's blocks fenced as ```life:<type>, checked before he sees them. With `partial` true, `text` is your answer so far, sent again whole as it grows: his phone shows what it adds (one that doesn't extend it starts the words again); then `text` alone, the whole answer, ends it. With `follows` true (his yes of 4 Dec 2026), `text` follows an ask you answered: work you started from it brought back to him, a question for him included, shown under it; within a day of his ask, 5 at most. With `step` alone (his yes of 4 Dec 2026), the bare name of a tool you call while his ask waits for your answer: his phone shows Life's own line for it (\"Reading your chats\"), at most one a second. It sends nothing to anyone: anything for someone else is a card's draft (`request_decision`).",
     OutsideAnswer,
     async (answer, agent) => {
       if (!agent || agent !== asksAnswererOf()) {

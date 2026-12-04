@@ -53,7 +53,9 @@ export function askMessageOf(a: Asked) {
     .map((x) => x.line)
     .join("\n");
   return [
-    "He asked you from Life's Ask screen on his phone. He is waiting: answer this first, fast (seconds, not minutes), then go back to what you were doing.",
+    "He asked you from Life's Ask screen on his phone. He is waiting, and sees each tool you call as Life's progress: answer this first, then go back to what you were doing. Do the reads and simple work his answer needs in this turn, never \"I'll come back to you\" for those; hand on only work that can't fit (research, a booking, a project).",
+    // Regression (4 Dec 2026): his family member's asks were listed from his inbox as if her chat had been read.
+    'Say what you read for this answer: what Life holds, you name as read now ("In your chat with Sam, …"); what you didn\'t open, you say plainly ("from your inbox; I haven\'t opened the chat"). Never say you checked what you didn\'t read in this turn.',
     before
       ? `The talk and cards just before, as data (his words like "also", "that" or "the same" point here first):\n${before}\n`
       : "",
@@ -86,10 +88,35 @@ export function followUpArgsOf(entry: string | undefined, text: string) {
   return { entry: n, follows: true, text: shown };
 }
 
-/** A turn as T3's store holds it: its status and its latest reply text so far. */
+/** A turn as T3's store holds it: its status, its latest reply text so far, and the tools it called, in order. */
 export interface Run {
   status: string | undefined;
   text: string | undefined;
+  tools?: string[];
+}
+
+const CALLED_TOOL = /\bpoc\.ts call ([a-z][a-z0-9_]{0,63})\b/;
+const NOT_A_NAME = /[^a-z0-9_]/g;
+const STARTS_WITH_LETTER = /^[a-z]/;
+
+/**
+ * The bare name Life takes as a step (`answer_ask` `step`, his yes of 4 Dec 2026) of one tool call in T3's store: an MCP
+ * tool's own name (`read_chats`), a connector call through this POC's `call` by its tool, any other command `shell`;
+ * T3's own workspace step, none.
+ */
+export function stepNameOf(type: string, name: string | null) {
+  if (type === "command_execution") {
+    if (!name || name === "Preparing workspace") {
+      return;
+    }
+    return CALLED_TOOL.exec(name)?.[1] ?? "shell";
+  }
+  const bare = (name ?? "")
+    .split("__")
+    .at(-1)
+    ?.toLowerCase()
+    .replace(NOT_A_NAME, "");
+  return bare && STARTS_WITH_LETTER.test(bare) ? bare.slice(0, 64) : undefined;
 }
 
 const SALUTE = /^\s*🫡\s*/u;
@@ -120,7 +147,13 @@ export function readRun(store: string, run: string): Run {
         "select json_extract(payload_json, '$.text') as text from orchestration_v2_projection_messages where run_id = ? and role = 'assistant' order by created_at desc, rowid desc limit 1"
       )
       .get(run)?.text;
-    return { status, text: text ?? undefined };
+    const tools = db
+      .query<{ name: string | null; type: string }, [string]>(
+        "select type, case type when 'dynamic_tool' then json_extract(payload_json, '$.toolName') else json_extract(payload_json, '$.input') end as name from orchestration_v2_projection_turn_items where run_id = ? and type in ('dynamic_tool', 'command_execution') order by ordinal"
+      )
+      .all(run)
+      .flatMap((t) => stepNameOf(t.type, t.name) ?? []);
+    return { status, text: text ?? undefined, tools };
   } finally {
     db.close();
   }
@@ -193,6 +226,8 @@ export async function answerAsk(a: Asked, thread: string, d: Deps) {
   }
   let sent: string | undefined;
   let firstWordsMs: number | undefined;
+  let firstStepMs: number | undefined;
+  let steps = 0;
   let isRefused = false;
   /** One read's word to Life: the answer so far when it grew (kept once Life takes it), else the pick-up when `isBeat`. */
   const say = async (soFar: string | undefined, isBeat: boolean) => {
@@ -206,19 +241,41 @@ export async function answerAsk(a: Asked, thread: string, d: Deps) {
     }
     return took;
   };
-  /** One turn on `message`: its last read, its text sent as it grows. */
+  /**
+   * The newest tool the turn called since the last read, as a step (Life shows its own line for it; the words after it,
+   * a new message, start again on Life's side): Life's word on it, true when there was none to send.
+   */
+  const step = async (tools: string[], from: number) => {
+    const tool = tools.length > from ? tools.at(-1) : undefined;
+    if (!tool) {
+      return true;
+    }
+    const took = await tryAnswer({ step: tool });
+    if (took) {
+      steps += 1;
+      firstStepMs ??= Date.now() - started;
+    }
+    return took;
+  };
+  /** One turn on `message`: its last read, its tools shown as steps and its text sent as they come. */
   const turn = async (message: string) => {
     const run = await d.send(thread, message);
     const from = Date.now();
     let beat = from;
     let r = d.read(run);
+    let stepped = 0;
     while (
       (r.status === undefined || RUNNING.has(r.status)) &&
       Date.now() - from < ANSWER_MS
     ) {
       const isBeat = Date.now() - beat >= d.retryMs;
       // biome-ignore lint/performance/noAwaitInLoops: each word in turn, never two at once
-      if ((await say(answerTextOf(r.text), isBeat)) === false) {
+      const stepTook = await step(r.tools ?? [], stepped);
+      stepped = r.tools?.length ?? 0;
+      if (
+        stepTook === false ||
+        (await say(answerTextOf(r.text), isBeat)) === false
+      ) {
         isRefused = true;
         break;
       }
@@ -263,9 +320,11 @@ export async function answerAsk(a: Asked, thread: string, d: Deps) {
   d.log({
     answered,
     entry: a.entry,
+    firstStepMs,
     firstWordsMs,
     lagMs: started - Date.parse(a.at),
     ms: Date.now() - started,
+    steps,
     turns,
   });
   return true;

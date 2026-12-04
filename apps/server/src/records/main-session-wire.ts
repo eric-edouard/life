@@ -109,7 +109,7 @@ export type PhoneChange = z.infer<typeof PhoneChange>;
 
 /**
  * The outside answerer's word on his ask (`answer_ask`): picked up, or with `text` its answer (so far, with `partial`),
- * or with `follows` a follow-up to the ask it answered (his yes of 4 Dec 2026).
+ * or with `follows` a follow-up to the ask it answered, or with `step` the tool it calls now (both his yes of 4 Dec 2026).
  */
 export const OutsideAnswer = z
   .object({
@@ -128,6 +128,13 @@ export const OutsideAnswer = z
       .literal(true)
       .optional()
       .describe("`text` is the answer so far: more comes, then the whole"),
+    step: z
+      .string()
+      .regex(/^[a-z][a-z0-9_]{0,63}$/)
+      .optional()
+      .describe(
+        "The bare name of the tool you call now (`read_chats`): Life shows his phone its own line for it, never your words"
+      ),
     text: z
       .string()
       .trim()
@@ -139,7 +146,13 @@ export const OutsideAnswer = z
   .strict()
   .refine((a) => !a.follows || (a.text !== undefined && !a.partial), {
     message: "`follows` goes with `text`, never `partial`",
-  });
+  })
+  .refine(
+    (a) => !a.step || (a.text === undefined && !a.partial && !a.follows),
+    {
+      message: "`step` goes alone",
+    }
+  );
 
 /** A reaction: one emoji. */
 const Reaction = z.string().min(1).max(16);

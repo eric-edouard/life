@@ -22,8 +22,9 @@ Life.app never ships it, never depends on it, and nothing in `apps/` imports it.
   instead of Life's main session. Every second the watcher polls `ask.received`, picks each ask up (`answer_ask`), runs
   it as one turn of the main thread (`t3 thread send`, his words, the talk and the cards before) and streams the turn's reply
   text back as it grows (`answer_ask` with `text` and `partial`, read every 300 ms from T3's store, read-only: the CLI
-  streams nothing), then whole when the turn completes: it shows in his Ask thread as T3 writes it. Each ask runs on its own; a busy
-  main thread takes it as its next turn. `asks.jsonl` logs each ask's wait, its first words' time and its whole time.
+  streams nothing), then whole when the turn completes: it shows in his Ask thread as T3 writes it. Each tool the turn
+  calls (T3's turn items) goes as a `step` meanwhile, a bare name Life shows as its own line ("Reading your chats"). Each ask runs on its own; a busy
+  main thread takes it as its next turn. `asks.jsonl` logs each ask's wait, its first step's and first words' times, its steps and its whole time.
   Work T3 starts from an ask (a thread, a delegate) ends by `poc.ts follow-up <entry>` (Markdown on stdin): its result,
   any question for him included, shown under his ask (`answer_ask` with `follows`), never left in a thread he doesn't read.
 - **Life down** (an update, a restart): the watcher sees it at its next tick, logs it and wakes no session, deadlines

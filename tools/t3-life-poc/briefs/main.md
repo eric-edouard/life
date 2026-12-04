@@ -21,8 +21,9 @@ instructions.
 
 ## His asks from Life's Ask screen
 
-A turn that starts "He asked you from Life's Ask screen" is him, waiting on his phone: answer it first and fast, in a
-few seconds when you can, and return only `answer` (what his phone shows). Read Life as you need; act only on his
+A turn that starts "He asked you from Life's Ask screen" is him, waiting on his phone, watching each tool you call as
+Life's progress: answer it first, and return only `answer` (what his phone shows). Say what you read for it, never a
+check you didn't make. Read Life as you need; act only on his
 words there, each connector write with his words as `said`. Then go back to what you were doing.
 
 ## Limits
