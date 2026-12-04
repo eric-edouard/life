@@ -1,6 +1,6 @@
 import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { clock, DAY, isMeasuredCopy } from "../core/clock";
+import { clock, isMeasuredCopy } from "../core/clock";
 import { DEFAULT_RADIUS_M, distanceM } from "../core/distance";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -20,14 +20,13 @@ import { decisionsNow, settledAtOf, settledBetween } from "../memory/decisions";
 import { isBatchOf } from "../memory/draft";
 import { cardsHearingOf } from "../memory/draft-contest";
 import { hearVoiceNotes, readFiles, showFiles } from "../memory/message-files";
-import { overlappingPhoneCallsOf } from "../memory/naming-context";
 import {
   deletedReadOf,
   enabledSources,
   readySources,
   SOURCES,
 } from "../memory/sources";
-import { callSpanOf, isLifeOutput, speakerOf } from "../memory/units";
+import { isLifeOutput, speakerOf } from "../memory/units";
 import { meant, nameRefusalOf, type People, readPeople } from "../memory/who";
 import { EventFilter } from "../records/registered-agent";
 import { eventKey, type SourceEvent } from "../records/source";
@@ -49,7 +48,7 @@ export const DECISION_WITHDRAWN = "decision.withdrawn";
 export const DRAFT_CONTESTED = "draft.contested";
 /** The holder kept its card against the waiting card of the agent woken: the desk's event alone, with the holder's why. */
 export const DRAFT_KEPT = "draft.kept";
-/** A call of his that ended, once the voice server holds its words: the desk's event alone (`pollCalls`), never the connector's. */
+/** A call of his that ended, once the voice server holds its words (`ended-calls.ts`). */
 export const CALL_ENDED = "call.ended";
 /** His complaint (his words through Ask Life), received for the caretaker: the desk's event alone, its payload the ask's id, never his words (`desk/complaint-intake.ts`). */
 export const COMPLAINT_RECEIVED = "complaint.received";
@@ -61,8 +60,6 @@ export const MATTER_HANDED_BACK = "matter.handed_back";
 export const T3_THREAD_CHANGED = "t3_thread.changed";
 /** His words the main session told one agent (`tell_agent`): the desk's event alone, facts only (where his words are, never them; `desk/spoken-ask-intake.ts`). */
 export const ASK_SPOKEN = "ask.spoken";
-/** How far back an ended call can be recovered: the desk asks again each poll, so a late pendant sync still wakes. */
-export const CALLS_BACK = 7 * DAY;
 /** Each decision event: the state it reports and what it tells its asker. */
 const DECISION_EVENT_OF: Record<
   string,
@@ -92,7 +89,7 @@ const NEXT_POLL_MS = 30_000;
 /** How long a poll waits for its page's voice notes to be heard. */
 const HEAR_VOICE_NOTES_MS = 60_000;
 // The extension's provisional error code for an unknown event name.
-const NOT_FOUND = -32_023;
+export const NOT_FOUND = -32_023;
 
 export type Messaging = Descriptor & {
   incoming: NonNullable<Descriptor["incoming"]>;
@@ -139,7 +136,7 @@ const argumentsOf = (channels: string[]) =>
     })
     .strict();
 
-const Payload = z.object({
+export const MessagePayload = z.object({
   at: z.iso.datetime(),
   chat: z.string(),
   chatName: z.string().optional(),
@@ -151,7 +148,7 @@ const Payload = z.object({
   source: z.string(),
 });
 
-export type MessagePayload = z.infer<typeof Payload>;
+export type MessagePayload = z.infer<typeof MessagePayload>;
 
 /** A message as an event says it: who wrote it (his own: the 1:1 chat's person, when it is one by its id or name alone, never by who else wrote in this read), where and when. */
 export function messagePayloadOf(
@@ -384,7 +381,7 @@ export function eventTypes() {
           "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). By default others' messages to him; `from_me` for his own. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never his name or common words; when a wake brought nothing for your work, tighten the wait.",
         inputSchema: z.toJSONSchema(argumentsOf(channels), { io: "input" }),
         name: MESSAGE_RECEIVED,
-        payloadSchema: z.toJSONSchema(Payload),
+        payloadSchema: z.toJSONSchema(MessagePayload),
       },
       ...Object.entries(DECISION_EVENT_OF).map(([name, { about }]) => ({
         delivery: ["poll"],
@@ -625,22 +622,8 @@ export async function pollMessagesReceived(
   };
 }
 
-/** A call that ended, as `call.ended` says it: its message's payload, when it ended, whether it had video, who was on it. */
-export interface CallPayload extends MessagePayload {
-  people: string[];
-  until: string;
-  video: boolean;
-}
-
-/** A call as a filter sees it: who was on it, never who dialed; not his own message and no text. */
-export const callMatchableOf = (c: CallPayload): Matchable => ({
-  channel: c.source,
-  chat: c.chat,
-  people: c.people,
-});
-
 /** Whether a source can wake a desk wait: a listened app, or a chat app whose calls end (`call.ended`); never GitHub, stored only. */
-const isWaitable = (s: Descriptor) =>
+export const isWaitable = (s: Descriptor) =>
   isListened(s) || (s.kind === "chat" && !s.isWorkTracker);
 
 /**
@@ -661,78 +644,3 @@ export const waitChannelsOf = (
     ...channels.filter((c) => !c.block()).map((c) => c.name),
   ],
 });
-
-/** The chat apps that are on, readable and waitable: where calls are, whether or not they say what came after a row (the phone's don't). */
-const chatSources = () =>
-  readySources().filter(
-    (s): s is Descriptor & { kind: "chat"; read: Messaging["read"] } =>
-      s.kind === "chat" && isWaitable(s)
-  );
-
-type CallSource = Pick<Messaging, "name" | "read"> & {
-  readEnded?: (since: Date, through: Date) => SourceEvent[];
-};
-
-/** Calls ending in the past week, newest first. Sources with an end reader recover them regardless of when they started. */
-export function readEndedCalls(
-  people: People,
-  sources: CallSource[] = chatSources(),
-  now = clock().getTime()
-): CallPayload[] {
-  const contextSince = new Date(now - CALLS_BACK - DAY);
-  const contextStart = contextSince.toISOString();
-  return sources
-    .flatMap((s) => {
-      let events: SourceEvent[];
-      try {
-        const { readEnded } = s;
-        events = readEnded
-          ? deletedReadOf(s.name, (since) => readEnded(since, new Date(now)))(
-              new Date(now - CALLS_BACK)
-            )
-          : deletedReadOf(s.name, s.read)(contextSince, new Date(now + 1));
-      } catch (error) {
-        log("source.read", {
-          ...errorOf(error),
-          ok: false,
-          source: s.name,
-          what: "calls",
-        });
-        return [];
-      }
-      // One source's read: its events' chats are keyed by `chat` alone.
-      const chats = Map.groupBy(events, (e) => e.chat);
-      return events.flatMap((e) => {
-        if (!e.phoneCall?.seconds) {
-          return [];
-        }
-        const span = callSpanOf(e);
-        if (
-          !span ||
-          Date.parse(span.until) > now ||
-          Date.parse(span.until) < now - CALLS_BACK
-        ) {
-          return [];
-        }
-        const { at, until } = span;
-        return [
-          {
-            ...messagePayloadOf(e, people),
-            at,
-            people: overlappingPhoneCallsOf(
-              (chats.get(e.chat) ?? []).filter(
-                (other) => other === e || other.at >= contextStart
-              ),
-              at,
-              until,
-              people,
-              e
-            ).people.map((p) => people.refOf(p)),
-            until,
-            video: e.phoneCall.video,
-          },
-        ];
-      });
-    })
-    .sort((a, b) => b.until.localeCompare(a.until));
-}

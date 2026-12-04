@@ -17,9 +17,9 @@ import { readEndedLineCalls } from "../sources/line-calls";
 import { NETWORKS } from "../sources/networks";
 import { proto, whatsappFixture } from "../sources/store-fixtures";
 import { copyWhatsapp, readEndedWhatsappCalls } from "../sources/whatsapp";
+import { callMatchableOf, readEndedCalls } from "./ended-calls";
 import { pollEvents } from "./event-poll";
 import {
-  callMatchableOf,
   DECISION_ANSWERED,
   DECISION_LAPSED,
   DECISION_WITHDRAWN,
@@ -27,7 +27,6 @@ import {
   type Messaging,
   matcherOf,
   pollMessagesReceived,
-  readEndedCalls,
 } from "./events";
 
 /** A source whose store holds `list`, row by row from 1, as `incoming` and `read` see it. */

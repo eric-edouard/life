@@ -6,7 +6,7 @@ import { DAY } from "../core/clock";
 import { readPeople } from "../memory/who";
 import { openBridged, readEndedBridgedCalls } from "../sources/bridged";
 import { NETWORKS } from "../sources/networks";
-import { readEndedCalls } from "./events";
+import { readEndedCalls } from "./ended-calls";
 
 test("Instagram call recovery keeps 24h participant context and walks ambiguity chains past the scan edge", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-ig-chain-"));

@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { clock, HOUR } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -20,10 +19,15 @@ import {
   readCursor,
   SPENDING_STOP,
 } from "../host/desk-read";
+import {
+  callMatchableOf,
+  canHearCalls,
+  heardCallsOf,
+  readEndedCalls,
+} from "../host/ended-calls";
 import { isOnOrAfter } from "../host/event-channels";
 import {
   CALL_ENDED,
-  callMatchableOf,
   DECISION_ANSWERED,
   DECISION_EVENTS,
   DRAFT_CONTESTED,
@@ -33,7 +37,6 @@ import {
   matcherOf,
   messageMatchableOf,
   pollDecisions,
-  readEndedCalls,
   readMessageEvents,
 } from "../host/events";
 import { moveOn } from "../host/move-read";
@@ -44,16 +47,9 @@ import { decisionsNow } from "../memory/decisions";
 import { onlyDraftOf } from "../memory/draft";
 import { CONTEST_WAIT, cardsHearingOf } from "../memory/draft-contest";
 import { readIsOwnerHolding } from "../memory/matter-folds";
-import { enabledSources } from "../memory/sources";
 import { type People, readPeople } from "../memory/who";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
-import {
-  readStore,
-  storeFiles,
-  WATCH,
-  withStore,
-} from "../sources/voice-server";
-import { recordingsOf } from "../sources/voice-server-speech";
+import { WATCH } from "../sources/voice-server";
 import { readPacket } from "./agent-actions";
 import { applyAgentChanges } from "./agent-changes";
 import { advanceMoves, movedLinesOf, writeRuntimeBlocks } from "./agent-moves";
@@ -221,11 +217,7 @@ export async function pollCalls(
 ) {
   const { db } = desk;
   const assignments = openAssignments(db);
-  if (
-    assignments.length === 0 ||
-    !enabledSources().some((s) => s.kind === "voice") ||
-    !existsSync(storeFiles(watchDir).file)
-  ) {
+  if (assignments.length === 0 || !canHearCalls(watchDir)) {
     return;
   }
   const people = await readPeopleNow();
@@ -240,37 +232,22 @@ export async function pollCalls(
       payload: call,
     }))
   );
-  if (wakes.length === 0) {
-    return;
-  }
   try {
-    const recordings = await withStore(
-      (store) => {
-        const found = new Map<string, ReturnType<typeof recordingsOf>>();
-        for (const { payload: call } of wakes) {
-          if (!found.has(call.id)) {
-            found.set(call.id, recordingsOf(store, call.at, call.until));
-          }
-        }
-        return found;
-      },
-      () => readStore(watchDir)
+    const heard = new Map(
+      (
+        await heardCallsOf(
+          [...new Map(wakes.map((w) => [w.payload.id, w.payload])).values()],
+          watchDir
+        )
+      ).map((c) => [c.id, c])
     );
     db.transaction(() =>
       queue(
         db,
         CALL_ENDED,
-        wakes.flatMap(({ assignment, eventId, payload: call }) => {
-          const found = recordings.get(call.id);
-          return found
-            ? [
-                {
-                  assignment,
-                  eventId,
-                  payload: { ...call, recordings: found },
-                },
-              ]
-            : [];
+        wakes.flatMap(({ assignment, eventId, payload }) => {
+          const call = heard.get(payload.id);
+          return call ? [{ assignment, eventId, payload: call }] : [];
         })
       )
     )();

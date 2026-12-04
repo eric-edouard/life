@@ -15,6 +15,7 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { watchAsks } from "./asks";
+import { factOf, pollsOf } from "./event-routes";
 import {
   holdChangesOf,
   logStepIns,
@@ -382,31 +383,56 @@ async function logHisSteps(
   );
 }
 
-/** What a message event says, facts only: where, who, when, its id. */
-export const factOf = (d: Record<string, unknown>) =>
-  `- ${d.source} ${d.chatName ?? d.chat}, from ${d.person ?? "?"}, at ${d.at}, id ${d.id}`;
-
 const lagOf = (stamps: string[]) =>
   Math.max(...stamps.map((t) => Date.now() - Date.parse(t)));
 
-/** Each wait's filters, past its own cursor; a match wakes its thread, with every match in one message. */
-async function wakeOnMessages(state: State, thread: string, wait: Wait) {
+/** One event's matches past `cursor`, every page; none on a first poll (no cursor: it starts at now). */
+async function pollPast(
+  name: string,
+  args: Record<string, unknown>,
+  from: string | undefined
+) {
+  const events: Polled["events"] = [];
+  let cursor = from;
+  let more = true;
+  while (more) {
+    // biome-ignore lint/performance/noAwaitInLoops: a page's cursor starts the next
+    const page = await poll(name, args, cursor);
+    if (from !== undefined) {
+      events.push(...page.events);
+    }
+    // A channel's first poll that could not read answers a null cursor.
+    ({ cursor, hasMore: more } = page);
+  }
+  return { cursor, events };
+}
+
+/**
+ * Each wait's filters, past their own cursors; a match wakes its thread, with every match in one message. Messages poll
+ * every tick; calls, payments and arrivals (minutes after the fact, each read looking back days) only on `slow` ones.
+ */
+async function wakeOnEvents(
+  state: State,
+  thread: string,
+  wait: Wait,
+  slow: boolean
+) {
   const hits: Polled["events"] = [];
   const next: Record<string, string> = {};
   for (const filter of wait.events ?? []) {
-    const key = `${thread}:${JSON.stringify(filter)}`;
-    let cursor = state.cursors[key];
-    let more = true;
-    while (more) {
-      // biome-ignore lint/performance/noAwaitInLoops: a page's cursor starts the next
-      const page = await poll("message.received", filter, cursor);
-      // A first poll has no cursor: it starts at now and wakes nothing.
-      if (state.cursors[key] !== undefined) {
-        hits.push(...page.events);
+    for (const { args, name } of pollsOf(filter)) {
+      if (name === "message.received" || slow) {
+        // A message's key stays as it was, so a running wait keeps its place.
+        const key = `${thread}:${name === "message.received" ? "" : `${name}:`}${JSON.stringify(filter)}`;
+        // biome-ignore lint/performance/noAwaitInLoops: one poll at a time keeps the connector calm
+        const read = await pollPast(name, args, state.cursors[key]);
+        hits.push(...read.events);
+        // A first poll that could not read returns no cursor: the next one starts again.
+        if (read.cursor) {
+          next[key] = read.cursor;
+        }
       }
-      ({ cursor, hasMore: more } = page);
     }
-    next[key] = cursor as string;
   }
   const unique = [...new Map(hits.map((e) => [e.eventId, e])).values()];
   if (unique.length > 0) {
@@ -417,7 +443,7 @@ async function wakeOnMessages(state: State, thread: string, wait: Wait) {
         lagMs: lagOf(unique.map((e) => e.timestamp)),
         thread,
       },
-      `Life: what you wait for happened (${wait.reason ?? "your wait"}). Read it through Life, then work on and write your next wait. Events woke you ${wakesOfDay(readWakes(DIR), thread, Date.now()) + 1} times in 24 hours: if this one brought nothing for your outcome, tighten the wait.\n${unique.map((e) => factOf(e.data)).join("\n")}`
+      `Life: what you wait for happened (${wait.reason ?? "your wait"}). Read it through Life, then work on and write your next wait. Events woke you ${wakesOfDay(readWakes(DIR), thread, Date.now()) + 1} times in 24 hours: if this one brought nothing for your outcome, tighten the wait.\n${unique.map(factOf).join("\n")}`
     );
   }
   Object.assign(state.cursors, next);
@@ -573,7 +599,7 @@ async function tick(state: State, readMatters: boolean) {
   for (const { thread, wait } of waits) {
     try {
       // biome-ignore lint/performance/noAwaitInLoops: one session at a time keeps the connector calm
-      await wakeOnMessages(state, thread, wait);
+      await wakeOnEvents(state, thread, wait, readMatters);
     } catch (e) {
       const why = (e as Error).message;
       const key = `${JSON.stringify(wait.events)} ${why}`;
@@ -769,7 +795,9 @@ const COMMANDS: Record<string, (rest: string[]) => unknown> = {
     }
     // Each filter is tried once (no cursor: from now, nothing read), so Life's refusal reaches the session now.
     await Promise.all(
-      (wait.events ?? []).map((f) => poll("message.received", f, undefined))
+      (wait.events ?? []).flatMap((f) =>
+        pollsOf(f).map(({ args, name }) => poll(name, args, undefined))
+      )
     );
     mkdirSync(WAITS, { recursive: true });
     writeJson(join(WAITS, `${rest[0]}.json`), wait);

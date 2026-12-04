@@ -3,9 +3,15 @@ import type { z as Z } from "zod";
 import { z } from "zod";
 import { asksAnswererOf } from "../core/settings";
 import { decode, encode } from "../memory/changes";
+import {
+  channelEventTypes,
+  isChannelEvent,
+  pollChannelEvents,
+} from "./channel-events-poll";
 import { readDesk } from "./desk-read";
 import {
   DECISION_EVENTS,
+  eventTypes,
   type PollParams,
   pollDecisions,
   pollMessagesReceived,
@@ -85,13 +91,22 @@ export function pollAsks(cursor: string | null, agent: string | undefined) {
   };
 }
 
-/** `events/poll`: the caller's decisions settled since `cursor` (`pollDecisions`), his asks for their answerer (`pollAsks`), else its messages (`pollMessagesReceived`). */
+/** `events/list`: messages and decisions (`eventTypes`), calls, payments and arrivals (`channelEventTypes`). */
+export const listEvents = () => {
+  const list = eventTypes();
+  return { ...list, events: [...list.events, ...channelEventTypes()] };
+};
+
+/** `events/poll`: the caller's decisions settled since `cursor` (`pollDecisions`), his asks for their answerer (`pollAsks`), calls, payments and arrivals (`pollChannelEvents`), else its messages (`pollMessagesReceived`). */
 export const pollEvents = async (
   p: Z.infer<typeof PollParams>,
   agent: string | undefined
 ) => {
   if (p.name === ASK_RECEIVED) {
     return pollAsks(p.cursor, agent);
+  }
+  if (isChannelEvent(p.name)) {
+    return await pollChannelEvents(p);
   }
   return DECISION_EVENTS.includes(p.name)
     ? pollDecisions(p.name, p.cursor, agent)

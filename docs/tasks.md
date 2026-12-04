@@ -256,7 +256,11 @@ permission.
   Recently Deleted, nothing is lost), so the agent uses it unattended.
 - **Events:** MCP's Events extension (`io.modelcontextprotocol/events`, a draft), by poll: `events/list` names
   `message.received` with the arguments an agent filters on (`person`, `channels`, `chat`, `from_me`, `text_matches`),
-  `events/poll` returns what matched past the agent's cursor: who, where and when, never the text (`events.ts`). Its
+  `events/poll` returns what matched past the agent's cursor: who, where and when, never the text (`events.ts`).
+  `call.ended`, `payment.booked` and `stay.arrived` are the desk's own events, for any paired agent (his yes of 4 Dec
+  2026; `channel-events-poll.ts`): the same readers, filter check (`filterRefusalOf`, `wait-filters.ts`) and facts as
+  a desk wake; a call goes once its words are heard, with its turn refs (`fetch` one with `at`/`until`). Their reads
+  look back days, so their cursor is the poll's start and the ids already handed, each kept 36 days. Its
   `channels` are the apps he turned on, readable this second or not (one briefly unreadable keeps its place). Any
   paired app may poll. `decision.answered`, `decision.lapsed` and `decision.withdrawn`: a paired agent's own decisions settled since its cursor (an
   instant; `request_decision` returns one), with his answer, its `onSilence`, or why Life withdrew it (another card took its place, `replacedBy`, or he answered in its

@@ -4,6 +4,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pollsOf } from "./event-routes";
 import {
   collectMatters,
   isBatchDue,
@@ -165,4 +166,30 @@ test("a wait's cost: the message wakes of its thread in the last 24 hours", () =
     w("2026-12-04T11:30:00Z", "message"),
   ];
   expect(wakesOfDay(wakes, "t1", now)).toBe(2);
+});
+
+test("a filter polls its events: payments alone their own, a chat its messages and calls, words its messages only", () => {
+  const names = (f: Record<string, unknown>) =>
+    pollsOf(f).map((p) => [p.name, p.args]);
+  expect(
+    names({ above: 100, channels: ["payments"], quantity: "eur_out" })
+  ).toEqual([["payment.booked", { above: 100, quantity: "eur_out" }]]);
+  expect(names({ chat: "1@s.whatsapp.net" })).toEqual([
+    ["message.received", { chat: "1@s.whatsapp.net" }],
+    ["call.ended", { chat: "1@s.whatsapp.net" }],
+  ]);
+  expect(names({ channels: ["mail", "whatsapp"], person: "Test Ana" })).toEqual(
+    [
+      [
+        "message.received",
+        { channels: ["mail", "whatsapp"], person: "Test Ana" },
+      ],
+      ["call.ended", { channels: ["whatsapp"], person: "Test Ana" }],
+    ]
+  );
+  expect(names({ channels: ["mail"], person: "Test Ana" })).toHaveLength(1);
+  expect(names({ chat: "x", text_matches: "zort" })).toHaveLength(1);
+  expect(names({ channels: ["phone"], person: "Test Ana" })).toEqual([
+    ["call.ended", { channels: ["phone"], person: "Test Ana" }],
+  ]);
 });
