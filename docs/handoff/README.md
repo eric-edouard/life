@@ -91,7 +91,9 @@ notification center, the "Last night" page.
 ## Swap scripts
 
 Copy to a scratch folder, set `S` to it and `HEAVY` to wherever `heavy.sh` lives, and run with `zsh`. The signing
-identity is the Developer ID in his keychain (`security find-identity -v -p codesigning`).
+identity is `LIFE_SIGN_IDENTITY` in `~/Work/life/.env` (bun loads it): the day-to-day Apple Development certificate. Never
+sign a swap with the Developer ID: his Keychain items trust the installed app's designated requirement, so a different
+certificate makes macOS ask for his login password on every read (4 Dec 2026).
 
 `build-and-swap.sh` (Life.app from main; waits until no agent turn is open):
 
@@ -100,7 +102,7 @@ identity is the Developer ID in his keychain (`security find-identity -v -p code
 cd ~/Work/life && git pull -q --ff-only origin main || { echo PULL_FAILED; exit 1; }
 bun install >/dev/null 2>&1 || { echo INSTALL_FAILED; exit 1; }
 rm -rf $S/life-build && mkdir -p $S/life-build
-HEAVY_LANE=release LIFE_SIGN_IDENTITY=<identity> $HEAVY bun scripts/app.ts $S/life-build > $S/build.log 2>&1
+HEAVY_LANE=release $HEAVY bun scripts/app.ts $S/life-build > $S/build.log 2>&1
 codesign --verify --deep --strict $S/life-build/Life.app || { echo BUILD_BAD; exit 1; }
 D="$HOME/Library/Application Support/Life/state/desk/desk.sqlite"
 for i in {1..90}; do n=$(sqlite3 "$D" "select count(*) from turn where ended_at is null"); [ "$n" = "0" ] && break; sleep 10; done
@@ -112,6 +114,8 @@ zsh $S/swap-life.sh $S/life-build/Life.app 2>&1 | tail -1
 ```sh
 #!/bin/zsh
 NEW=$1
+req() { codesign -d -r- "$1" 2>&1 | tail -1; }
+[ "$(req "$NEW")" = "$(req /Applications/Life.app)" ] || { echo "SIGNATURE_CHANGED: Keychain would prompt; not swapping"; exit 1; }
 LOG="$HOME/Library/Application Support/Life/state/log/$(date -u +%Y-%m-%d).jsonl"
 rollback() {
   echo "$1: rolling back"
