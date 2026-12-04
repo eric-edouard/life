@@ -17,14 +17,14 @@ out to be needed. A desk store step that only adds a nullable column is not a da
 
 ## D5: the desk (`desk/runtime-fallback.ts`, `desk/desk-store.ts`, `desk/store-step.ts`, `host/desk-shape.ts`, `desk/desk-helper.ts`, `desk/agent-wait.ts`, `desk/agent-turns/settle-agent-turn.ts`; never `run-agent-turn.ts`, `desk-clock.ts` or `main-session.ts`, the steer thread's)
 
-- [ ] **Gap 1, his model choice lost on a fallback.** Falling back to pi sets the agent's model and effort to null
+- [x] **Gap 1, his model choice lost on a fallback.** Falling back to pi sets the agent's model and effort to null
   (`runtime-fallback.ts:47-51,117-123`), and `runtime_fallback` keeps only `from_runtime`. pi can't run his Claude or
   Codex model (`pi-runtime.ts:382-386`) and there is no parked session to read it from (`:112`), so `runtime_fallback`
   gains nullable `from_model` and `from_effort` (a store step), and `switchRuntime` restores them on the trip home when
   no parked session is reused (`:63-70,177`). The store step adds only nullable columns: the orchestrator confirms it
   needs no yes from him before it lands; build it meanwhile. Regression test: an agent on a chosen model falls back
   and returns on that model and effort.
-- [ ] **Gap 3, his words steered in while `finish` runs.** A steered event is marked handed and joins the turn's
+- [x] **Gap 3, his words steered in while `finish` runs.** A steered event is marked handed and joins the turn's
   `turn_event` rows, so `refuseWhileHisWordsUnread` skips it and `settleAgentTurn` consumes it at the end
   (`settle-agent-turn.ts:357-374`), even if the model never read it. His words keep steering (the "waits steer, never
   queue" thread widens it to every wake, his decision): `finish` is refused once after any of his words were steered
@@ -35,7 +35,7 @@ out to be needed. A desk store step that only adds a nullable column is not a da
 
 ## A5: attention (`memory/attention-store.ts`, `memory/attention-arrival.ts`, `memory/attention-state.ts`, `memory/attention-observer.ts`, their tests)
 
-- [ ] **Gap 2, a whole-matter deletion lets him be pinged again.** When a matter's first source is deleted, every
+- [x] **Gap 2, a whole-matter deletion lets him be pinged again.** When a matter's first source is deleted, every
   revision is hidden. A new message on that thread cites only itself, so the observer makes a new matter with a new id
   (`attention-state.ts:75-76`, `attention-observer.ts:360-374`), and nothing stops its push. His closure must keep
   its effect without any deleted words: a matter he closed (Done, dismissed, a not-useful mark) that a deletion hid
@@ -46,7 +46,7 @@ out to be needed. A desk store step that only adds a nullable column is not a da
 
 ## Then
 
-- [ ] Rerun `score-borrowed` on the areas touched; write the new report.
+- [x] Rerun `score-borrowed` on the areas touched; write the new report.
 
 ## Debt plan
 
