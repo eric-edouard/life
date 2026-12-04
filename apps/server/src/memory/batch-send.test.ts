@@ -57,13 +57,15 @@ const askBatch = () =>
     },
   ]);
 
-/** A send that answers each chat in turn: `outcomes[chat]` is its message's id, or the error it throws. */
-const deliverer = (outcomes: Record<string, string | Error>) => {
+/** A send that answers each chat in turn: `outcomes[chat]` is its message's id (or its parts' ids), or the error it throws. */
+const deliverer = (outcomes: Record<string, string | string[] | Error>) => {
   const sent: [string | undefined, string][] = [];
   const deliver: typeof sendDraft = (d, txn) => {
     sent.push([d.chat, txn]);
     const o = outcomes[d.chat ?? ""];
-    return o instanceof Error ? Promise.reject(o) : Promise.resolve(o ?? "$x");
+    return o instanceof Error
+      ? Promise.reject(o)
+      : Promise.resolve([o ?? "$x"].flat());
   };
   return { deliver, sent };
 };
@@ -103,7 +105,8 @@ test("his one Send sends every draft in order, each once under its own id, one l
   expect(read(NOW)?.drafts).toEqual(DRAFTS);
   const { deliver, sent } = deliverer({
     "111@s.whatsapp.net": "$a",
-    "222@s.whatsapp.net": "$b",
+    // Its files went as two messages.
+    "222@s.whatsapp.net": ["$b", "$b2"],
   });
   await sendAll(deliver);
   expect(sent).toEqual([
@@ -114,8 +117,9 @@ test("his one Send sends every draft in order, each once under its own id, one l
   expect(d?.state).toBe("answered");
   expect(d?.sends).toMatchObject([
     { eventId: "$a", kind: "sent" },
-    { draftIndex: 1, eventId: "$b", kind: "sent" },
+    { draftIndex: 1, eventId: "$b", kind: "sent", moreEventIds: ["$b2"] },
   ]);
+  expect(d?.sends[0]).not.toHaveProperty("moreEventIds");
   expect(d && actOutcomeOf(d, "send")).toMatchObject({ eventId: "$b" });
   await expect(sendAll(deliver)).rejects.toThrow("answered");
   expect(sent).toHaveLength(2);
@@ -161,8 +165,8 @@ test("a batch send that never ended reads as may have gone for each draft with n
   // Ben's send hangs (the process died with it): only Ana's line is in.
   const deliver: typeof sendDraft = (x) =>
     x.chat === "111@s.whatsapp.net"
-      ? Promise.resolve("$a")
-      : new Promise<string>(() => undefined);
+      ? Promise.resolve(["$a"])
+      : new Promise<string[]>(() => undefined);
   sendAll(deliver);
   await Bun.sleep(0);
   expect(read()?.sends).toHaveLength(1);
@@ -210,7 +214,7 @@ test("a first draft not sent while the next still runs leaves the card answered 
   const deliver: typeof sendDraft = (x) =>
     x.chat === "111@s.whatsapp.net"
       ? Promise.reject(new Error("not sent: WhatsApp is off"))
-      : new Promise<string>(() => undefined);
+      : new Promise<string[]>(() => undefined);
   sendAll(deliver);
   await Bun.sleep(0);
   expect(read()?.state).toBe("answered");

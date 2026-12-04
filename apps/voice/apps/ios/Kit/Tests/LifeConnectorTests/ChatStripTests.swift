@@ -142,14 +142,14 @@ private var utc: Calendar {
             (#"{"ref":"dec_mail","group":"decision","title":"Lease","question":"Send this to Helene?","asker":"desk","#
                 + #""options":[],"clips":[],"likelyPeople":[],"links":[],"confirm":[\#(guess)],"draft":{"to":"Helene","#
                 + #""channel":"mail","from":"me@example.test","subject":"Re: Lease","text":"Signed.","#
-                + #""file":{"name":"lease.pdf","size":640000,"mime":"application/pdf"},"#
+                + #""files":[{"name":"lease.pdf","size":640000,"mime":"application/pdf"}],"#
                 + #""quoted":{"sender":"helene@example.test","subject":"Lease","text":"Can you send it back?"}}}"#)
                 .utf8))
     let sheet = try #require(card.mailSheet)
     #expect(sheet.thread == .init(sender: "helene@example.test", at: nil, text: "Can you send it back?"))
     #expect(sheet.fields.map(\.label) == ["From", "To", "Subject"])
     #expect(sheet.fields.map(\.value) == ["me@example.test", "~ Helene", "Re: Lease"])
-    #expect(card.draft?.file?.size == 640000)
+    #expect(card.draft?.files?.first?.size == 640000)
 }
 
 @Test func aCardThatReplacesAnOlderDraftSaysWhich() throws {

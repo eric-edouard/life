@@ -99,7 +99,7 @@ const benChat = (at: Date) =>
       holds: (chats: string[]) => chats,
       limitMs: () => 1000,
       refusal: async () => undefined,
-      send: async () => "$sent",
+      send: async () => ["$sent"],
       takes: () => ({
         file: true,
         mentions: true,
@@ -271,7 +271,7 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
   await answerDecision(edited, ["send"], undefined, {
     deliver: (d, _txn, { since }) => {
       sent.push({ since, text: d.text });
-      return Promise.resolve("$mine");
+      return Promise.resolve(["$mine"]);
     },
     via: "connector",
   });

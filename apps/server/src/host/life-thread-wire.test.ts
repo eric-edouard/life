@@ -125,9 +125,9 @@ beforeEach(async () => {
       await import("../memory/matters"),
       "readMatterBook"
     ).mockResolvedValue([]),
-    spyOn(await import("../memory/draft-send"), "sendDraft").mockResolvedValue(
-      "$ev1"
-    ),
+    spyOn(await import("../memory/draft-send"), "sendDraft").mockResolvedValue([
+      "$ev1",
+    ]),
     spyOn(await import("../memory/checks"), "checksNow").mockResolvedValue([])
   );
   rmSync(DECISIONS, { force: true });

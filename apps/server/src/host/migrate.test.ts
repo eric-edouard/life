@@ -121,6 +121,59 @@ test("the corrections step: a Not now becomes Later on its card's ref, line for 
   expect(readFileSync(path, "utf8")).toBe(before);
 });
 
+test("the draft files step: a card's one stamped file becomes its files, a batch's too; a recent message's file and every other line stay byte for byte", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
+  mkdirSync(join(dir, "memory"));
+  const path = join(dir, "memory", "decisions.jsonl");
+  const stamp = {
+    mime: "application/pdf",
+    name: "quote.pdf",
+    path: "/tmp/quote.pdf",
+    sha256: "0".repeat(64),
+    size: 52_000,
+  };
+  const recent = [
+    { at: "2026-11-15T09:00:00.000Z", file: { kind: "pdf", name: "a.pdf" } },
+  ];
+  const textOnly = JSON.stringify({
+    draft: { recent, text: "Hi", to: "Kit" },
+    id: "dec_000000000001",
+    kind: "asked",
+  });
+  const sent = '{"eventId":"$e","id":"dec_000000000001","kind":"sent"}';
+  const one = JSON.stringify({
+    draft: { file: stamp, recent, text: "Here", to: "Kit" },
+    id: "dec_000000000002",
+    kind: "asked",
+  });
+  const batch = JSON.stringify({
+    drafts: [
+      { file: stamp, to: "Kit" },
+      { text: "Hi", to: "Ana" },
+    ],
+    id: "dec_000000000003",
+    kind: "asked",
+  });
+  writeFileSync(path, `${textOnly}\n${one}\n${sent}\n${batch}\n`);
+  await migrateSettings(mkdtempSync(join(tmpdir(), "life-migrate-")), dir);
+  const lines = readFileSync(path, "utf8").split("\n");
+  expect(lines).toHaveLength(5);
+  expect([lines[0], lines[2]]).toEqual([textOnly, sent]);
+  expect(JSON.parse(lines[1] ?? "")).toEqual({
+    draft: { files: [stamp], recent, text: "Here", to: "Kit" },
+    id: "dec_000000000002",
+    kind: "asked",
+  });
+  expect(JSON.parse(lines[3] ?? "").drafts).toEqual([
+    { files: [stamp], to: "Kit" },
+    { text: "Hi", to: "Ana" },
+  ]);
+  // Run again, nothing changes.
+  const before = readFileSync(path, "utf8");
+  await migrateSettings(mkdtempSync(join(tmpdir(), "life-migrate-")), dir);
+  expect(readFileSync(path, "utf8")).toBe(before);
+});
+
 test("the voice disk step stops voice jobs, atomically moves lifelog folders and watch sqlite, rewrites server.env as 0600, and is idempotent", async () => {
   const root = mkdtempSync(join(tmpdir(), "life-migrate-disk-"));
   const appData = join(root, "AppSupport");

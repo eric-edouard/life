@@ -25,8 +25,7 @@ function gog(
   const files: boolean[] = [];
   const run = (cmd: string[]) => {
     calls.push(cmd);
-    const attach = cmd.find((a) => a.startsWith("--attach="));
-    if (attach) {
+    for (const attach of cmd.filter((a) => a.startsWith("--attach="))) {
       files.push(existsSync(attach.slice(9)));
     }
     const ok = { code: 0, killed: null, stderr: "", stdout: "" };
@@ -63,7 +62,7 @@ test("a new mail: exact argv, never reply-all, quote, signature or tracking", as
     await g.path.send({ ...mail, cc: "bo@example.com" }, "t", () => {
       handed += 1;
     })
-  ).toBe("gmail:g2");
+  ).toEqual(["gmail:g2"]);
   expect(handed).toBe(1);
   const send = g.calls.at(-1) as string[];
   expect(send).toEqual([
@@ -101,19 +100,23 @@ test("a message the Gmail source read replies by its Message-ID, its thread's id
   ).toContain("isn't a mail's id");
 });
 
-test("a file is staged for gog, then removed", async () => {
+test("files are staged for gog, each apart (two of one name never overwrite each other), in one mail, then removed", async () => {
   const g = gog();
   const file = {
     bytes: new Uint8Array([1]),
     mime: "application/pdf",
     name: "a.pdf",
   };
-  await g.path.send({ ...mail, file }, "t");
-  expect(g.files).toEqual([true]);
-  const staged = (g.calls.at(-1) as string[]).find((a) =>
-    a.startsWith("--attach=")
-  );
-  expect(existsSync((staged as string).slice(9))).toBe(false);
+  const other = { ...file, bytes: new Uint8Array([2]) };
+  await g.path.send({ ...mail, files: [file, other] }, "t");
+  expect(g.files).toEqual([true, true]);
+  const staged = (g.calls.at(-1) as string[])
+    .filter((a) => a.startsWith("--attach="))
+    .map((a) => a.slice(9));
+  expect(staged).toHaveLength(2);
+  expect(new Set(staged).size).toBe(2);
+  expect(staged.every((p) => p.endsWith("/a.pdf"))).toBe(true);
+  expect(staged.some(existsSync)).toBe(false);
 });
 
 test("refused: an address that isn't his, a bad address, a search miss, an account gog lacks, a reaction", async () => {
@@ -179,15 +182,15 @@ test("an answer that isn't JSON still counts as sent; a comma in a file name and
     mime: "text/plain",
     name: "a,b.txt",
   };
-  expect(await g.path.send({ ...mail, file }, "t")).toBe(
-    "gmail: no id came back"
-  );
+  expect(await g.path.send({ ...mail, files: [file] }, "t")).toEqual([
+    "gmail: no id came back",
+  ]);
   const staged = (g.calls.at(-1) as string[]).find((a) =>
     a.startsWith("--attach=")
   );
   expect(staged).toEndWith("a_b.txt");
   const big = { ...file, bytes: new Uint8Array(25_000_001) };
-  expect(await g.path.refusal({ ...mail, file: big })).toContain(
+  expect(await g.path.refusal({ ...mail, files: [big] })).toContain(
     "at most 25 MB"
   );
 });

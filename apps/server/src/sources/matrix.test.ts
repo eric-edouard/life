@@ -10,7 +10,6 @@ import {
   ghostOf,
   hasStates,
   matrixSend,
-  pastedValues,
   readBlock,
   readHomeserverRooms,
   roomFeaturesOf,
@@ -19,6 +18,7 @@ import {
   startLogin,
   submitLoginStep,
 } from "./matrix";
+import { pastedValues } from "./pasted-request";
 
 test("a bridge that isn't set up or running is a reason it is blocked, never a throw", async () => {
   expect(await readBlock("nowhere")).toContain("nowhere bridge not answering");
@@ -251,13 +251,13 @@ test("a send joins the room, then puts exactly the text once under its transacti
         "dec_000000000001",
         () => handed.push(seen.length)
       )
-    ).toBe("fake:!r:life.local/1234");
+    ).toEqual(["fake:!r:life.local/1234"]);
     // Handed once the PUT returned (join and PUT seen), before the bridge's confirmation.
     expect(handed).toEqual([2]);
     expect(
       matrixSend("fake", { at, roomsOf: () => (c) => c }).limitMs({
         chat: "!r:life.local",
-        file: { bytes: new Uint8Array(), mime: "text/plain", name: "a.txt" },
+        files: [{ bytes: new Uint8Array(), mime: "text/plain", name: "a.txt" }],
       })
     ).toBe(2 * 10_000 + 60_000 + 1000);
   } finally {
@@ -376,7 +376,7 @@ test("a chat the bridge holds no room for opens by its handle: the network says 
     expect(await path.opens?.("a-group")).toBeUndefined();
     expect(
       await path.send({ chat: "kit-chat", text: "hi" }, "dec_000000000005")
-    ).toBe("provnet:kit-chat/55");
+    ).toEqual(["provnet:kit-chat/55"]);
     expect(homeserver.seen.map((r) => r.path)).toContain(
       "/_matrix/client/v3/rooms/!NewDm0001/send/m.room.message/dec_000000000005"
     );
@@ -546,7 +546,7 @@ test("a room takes what its features say, and text when they say nothing: a refu
   expect(await refusal("!none", { onMessage: ref(7) })).toContain(
     "takes text only"
   );
-  expect(await refusal("!none", { file: file("x") })).toContain(
+  expect(await refusal("!none", { files: [file("x")] })).toContain(
     "takes text only"
   );
   expect(await refusal("!bare", { onMessage: "fake:!bare/$t1" })).toContain(
@@ -589,20 +589,31 @@ test("a file needs its kind among the room's, its type, its size under max_size,
   const path = pathWith({ "!full": FULL });
   const refusal = (over: object) => path.refusal({ chat: ROOM_, ...over });
   expect(
-    await refusal({ file: file("x".repeat(1000)), text: "Menu" })
+    await refusal({ files: [file("x".repeat(1000))], text: "Menu" })
   ).toBeUndefined();
-  expect(await refusal({ file: file("x".repeat(1001)) })).toContain(
+  expect(await refusal({ files: [file("x".repeat(1001))] })).toContain(
     "up to 1000 bytes"
   );
-  expect(await refusal({ file: file("x", "video/mp4", "a.mp4") })).toContain(
+  expect(await refusal({ files: [file("x", "video/mp4", "a.mp4")] })).toContain(
     "takes no video/mp4 files"
   );
   expect(
-    await refusal({ file: file("x", "application/pdf", "a.pdf") })
+    await refusal({ files: [file("x", "application/pdf", "a.pdf")] })
   ).toBeUndefined();
   expect(
-    await refusal({ file: file("x", "application/pdf", "a.pdf"), text: "Menu" })
+    await refusal({
+      files: [file("x", "application/pdf", "a.pdf")],
+      text: "Menu",
+    })
   ).toContain("send the text as its own card");
+  // Every file is checked; the caption rule is the first's alone.
+  const pdf = file("x", "application/pdf", "a.pdf");
+  expect(
+    await refusal({ files: [file("x"), pdf], text: "Menu" })
+  ).toBeUndefined();
+  expect(
+    await refusal({ files: [file("x"), file("x".repeat(1001))] })
+  ).toContain("up to 1000 bytes");
 });
 
 test("a message or sender the bridge doesn't know is refused: another chat's id, one it never held, a sender with no ghost", async () => {
@@ -631,7 +642,7 @@ test("each event goes as its exact body: a reply, a mention (escaped, linked, li
         { chat: ROOM_, onMessage: ref(7), text: "Yes" },
         "dec_000000000011"
       )
-    ).toBe(ref(101));
+    ).toEqual([ref(101)]);
     expect(put()).toEqual({
       body: "Yes",
       "m.relates_to": { "m.in_reply_to": { event_id: "$t1" } },
@@ -654,7 +665,7 @@ test("each event goes as its exact body: a reply, a mention (escaped, linked, li
       msgtype: "m.text",
     });
     await path.send(
-      { chat: ROOM_, file: file("lunch menu"), text: "The menu" },
+      { chat: ROOM_, files: [file("lunch menu")], text: "The menu" },
       "dec_000000000013"
     );
     const upload = home.seen.findLast((r) =>
@@ -673,17 +684,58 @@ test("each event goes as its exact body: a reply, a mention (escaped, linked, li
       url: "mxc://life.local/abc",
     });
     await path.send(
-      { chat: ROOM_, file: file("lunch menu") },
+      { chat: ROOM_, files: [file("lunch menu")] },
       "dec_000000000014"
     );
     expect(put().body).toBe("menu.png");
+    // Several files: the text rides on the first, each next goes alone, its own transaction; every event comes back.
+    const before = home.seen.length;
+    expect(
+      await path.send(
+        {
+          chat: ROOM_,
+          files: [
+            file("lunch menu"),
+            file("the bill", "text/plain", "bill.txt"),
+          ],
+          onMessage: ref(7),
+          text: "The menu",
+        },
+        "dec_000000000018"
+      )
+    ).toEqual([ref(101), ref(101)]);
+    const puts = home.seen.slice(before).filter((r) => r.method === "PUT");
+    expect(puts.map((r) => r.path.split("/").at(-1))).toEqual([
+      "dec_000000000018",
+      "dec_000000000018.f1",
+    ]);
+    expect(JSON.parse(puts[0]?.body ?? "")).toMatchObject({
+      body: "The menu",
+      "m.relates_to": { "m.in_reply_to": { event_id: "$t1" } },
+    });
+    expect(JSON.parse(puts[1]?.body ?? "")).toEqual({
+      body: "bill.txt",
+      filename: "bill.txt",
+      info: { mimetype: "text/plain", size: 8 },
+      msgtype: "m.file",
+      url: "mxc://life.local/abc",
+    });
+    // Both uploads come before the first event.
+    expect(
+      home.seen.slice(before).map((r) => {
+        if (r.method === "PUT") {
+          return "put";
+        }
+        return r.path.endsWith("upload") ? "upload" : "join";
+      })
+    ).toEqual(["join", "upload", "upload", "put", "put"]);
     // A reaction is its own event type, confirmed by the bridge's own reaction record.
     expect(
       await path.send(
         { chat: ROOM_, onMessage: ref(7), reaction: "👍" },
         "dec_000000000015"
       )
-    ).toBe("$ev1");
+    ).toEqual(["$ev1"]);
     expect(home.seen.at(-1)?.path).toBe(
       "/_matrix/client/v3/rooms/!full/send/m.reaction/dec_000000000015"
     );
@@ -708,7 +760,7 @@ test("a reaction the bridge never recorded may have gone, though a message of th
       )
     ).rejects.toThrow("may have gone: the homeserver took it ($ev1)");
     await expect(
-      big.send({ chat: ROOM_, file: file("x") }, "dec_000000000017")
+      big.send({ chat: ROOM_, files: [file("x")] }, "dec_000000000017")
     ).rejects.toThrow("not sent: the homeserver refused the file: 413");
     expect(refused.seen.some((r) => r.method === "PUT")).toBe(false);
   } finally {

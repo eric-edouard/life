@@ -87,7 +87,7 @@ test("Undo before its agent acted: the answer is withdrawn and the card open aga
 test("Undo of a sent draft: refused where the chat allows no delete, nothing tried", async () => {
   const { id } = await card();
   await answerDecision(id, ["send"], undefined, {
-    deliver: () => Promise.resolve("whatsapp:155/1"),
+    deliver: () => Promise.resolve(["whatsapp:155/1"]),
     via: "connector",
   });
   expect(read(id).sends[0]?.kind).toBe("sent");
@@ -99,8 +99,8 @@ test("Undo of a sent draft: refused where the chat allows no delete, nothing tri
 
 test("Undo while the send his answer started is under way: refused with nothing written, so it can never send twice", async () => {
   const { id } = await card();
-  let deliver = (_: string) => undefined as unknown;
-  const handed = new Promise<string>((r) => {
+  let deliver = (_: string[]) => undefined as unknown;
+  const handed = new Promise<string[]>((r) => {
     deliver = r as never;
   });
   let started = () => undefined as unknown;
@@ -121,7 +121,7 @@ test("Undo while the send his answer started is under way: refused with nothing 
   expect(undoOf(read(id))).toBeNull();
   await expect(undoAnswer(id)).rejects.toThrow("under way");
   expect(readFileSync(DECISIONS, "utf8")).toBe(before);
-  deliver("whatsapp:155/1");
+  deliver(["whatsapp:155/1"]);
   await sending;
   expect(read(id).sends[0]?.kind).toBe("sent");
 });

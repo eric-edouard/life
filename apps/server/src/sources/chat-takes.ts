@@ -1,6 +1,6 @@
 import type { ChatTakes, Outgoing } from "./contract";
 
-// What a chat takes besides text (a file, mentions, a reaction, a reply), as its send path knows it: a bridge's room
+// What a chat takes besides text (files, mentions, a reaction, a reply), as its send path knows it: a bridge's room
 // features (`chatTakesOf`, matrix-content.ts), else the app's own limits. One rule refuses a draft by it
 // (`takesProblemOf`, in every send path's `refusal`) and `read_chats` shows it to the agent drafting: they never disagree.
 
@@ -19,9 +19,9 @@ export function takesProblemOf(d: Outgoing, t: ChatTakes) {
   if (d.mentions && !t.mentions) {
     return "this chat takes no mentions";
   }
-  return d.file && !t.file ? "this chat takes no files" : undefined;
+  return d.files && !t.file ? "this chat takes no files" : undefined;
 }
 
 /** What a chat takes, in words for the agent drafting into it (`read_chats` with its chat). */
 export const takesWordsOf = (t: ChatTakes) =>
-  `a draft into this chat takes text${t.file ? ", a file" : ""}${t.reply ? ", a reply (`onMessage`)" : ""}${t.reaction ? `, a reaction (an emoji on \`onMessage\`${Array.isArray(t.reaction) ? `: only ${t.reaction.join(" ")}` : ""})` : ""}${t.mentions ? ", mentions" : ""}; nothing else`;
+  `a draft into this chat takes text${t.file ? ", files" : ""}${t.reply ? ", a reply (`onMessage`)" : ""}${t.reaction ? `, a reaction (an emoji on \`onMessage\`${Array.isArray(t.reaction) ? `: only ${t.reaction.join(" ")}` : ""})` : ""}${t.mentions ? ", mentions" : ""}; nothing else`;

@@ -64,9 +64,9 @@ His decision of 18 Nov 2026: exactly as shown, on his answer to its outgoing opt
 - Through Life's own bridges (a new 1:1 WhatsApp chat by its number), Messages.app for iMessage (no reply, reaction or
   mention), or `gog gmail send` for mail (`sources/gmail.ts`; never reply-all, a quote, a signature or tracking).
   GitHub left: no card's draft goes there.
-- A draft is text, one file or a reaction, with its reply target and mentions (`memory/draft.ts`). The chat is resolved
+- A draft is text, files (up to 10, sent in order; life#2215) or a reaction, with its reply target and mentions (`memory/draft.ts`). The chat is resolved
   when the card is asked (refused unless exactly one) and what he sees is stamped; the send reads only that stored
-  line, and a file must hash to its digest or nothing goes.
+  line, and each file must hash to its digest or nothing goes.
 - A draft to copy (life#2088): when its send path is blocked when asked (its bridge isn't on this Mac), a text draft
   is still stored, its chat read from the archive alone, with `sendBlocked`; Life never sends it (`isSendable`) and its
   card has no outgoing option (`outgoingProblemOf`). He copies it and sends it himself.

@@ -101,7 +101,7 @@ export const drawnAs: Record<string, RegExp> = {
   "check group: voice": /case \.voice:/,
   "decision line: sent": /\bSentLine\(/,
   "draft field: channel": /\bdraft\.channel\b/,
-  "draft field: file": /\bdraft\.file\b/,
+  "draft field: files": /\bdraft\.files\b/,
   "draft field: reaction": /\bdraft\.reaction\b/,
   "draft field: subject": /\bdraft\.subject\b/,
   "draft field: text": /\bdraft\.text\b/,

@@ -101,7 +101,7 @@ const draftLinesOf = (d: StoredDraft) => [
   ...(d.from ? [`  From: ${d.from}`] : []),
   ...(d.cc ? [`  Cc: ${d.cc}`] : []),
   ...(d.subject ? [`  Subject: ${d.subject}`] : []),
-  ...(d.file ? [`  File: ${d.file.name} (${sizeWords(d.file.size)})`] : []),
+  ...(d.files ?? []).map((f) => `  File: ${f.name} (${sizeWords(f.size)})`),
   ...(d.reaction || d.text ? [`  > ${d.reaction ?? d.text}`] : []),
   ...(d.translation
     ? [`  Translation (shown to him, never sent): ${d.translation}`]
@@ -183,7 +183,7 @@ export function cardShownOf(
   const isPaymentLookedFor = doneSeenBy === "payment";
   const tile = tileLinesOf(ask, drafts, isPaymentLookedFor);
   const pushBody = draft
-    ? (draft.reaction ?? draft.text ?? draft.file?.name ?? ask.question)
+    ? (draft.reaction ?? draft.text ?? draft.files?.[0]?.name ?? ask.question)
     : ask.question;
   return [
     `Push: ${ask.title} / ${pushBody}`,

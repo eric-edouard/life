@@ -51,31 +51,37 @@ export function chatTakesOf(f?: RoomFeatures): ChatTakes {
   };
 }
 
-/** What of a draft's file the room can't take: its kind, its size, words with it. */
+/** What of a draft's files the room can't take: a kind, a size, words with the first (its caption). */
 function fileProblemOf(d: Outgoing, f?: RoomFeatures) {
-  if (!d.file) {
-    return;
-  }
-  const ff = f?.file?.[msgtypeOf(d.file.mime)];
-  const types = ff?.mime_types ?? {};
-  const level =
-    types[d.file.mime] ??
-    types[`${d.file.mime.split("/")[0]}/*`] ??
-    types["*/*"];
-  if (!(ff && takes(level))) {
-    return `this chat takes no ${d.file.mime} files`;
-  }
-  if (ff.max_size && d.file.bytes.length > ff.max_size) {
-    return `this chat takes files up to ${ff.max_size} bytes`;
-  }
-  if (d.text && !takes(ff.caption)) {
-    return "this chat takes no caption on a file: send the text as its own card";
+  for (const file of d.files ?? []) {
+    const ff = f?.file?.[msgtypeOf(file.mime)];
+    const types = ff?.mime_types ?? {};
+    const level =
+      types[file.mime] ?? types[`${file.mime.split("/")[0]}/*`] ?? types["*/*"];
+    if (!(ff && takes(level))) {
+      return `this chat takes no ${file.mime} files`;
+    }
+    if (ff.max_size && file.bytes.length > ff.max_size) {
+      return `this chat takes files up to ${ff.max_size} bytes`;
+    }
+    if (file === d.files?.[0] && d.text && !takes(ff.caption)) {
+      return "this chat takes no caption on a file: send the text as its own card";
+    }
   }
 }
 
+/**
+ * The messages a draft goes as, in order: its text (its reply, its mentions) with its first file, as its caption; then
+ * each next file alone.
+ */
+export const partsOf = (d: Outgoing): Outgoing[] => [
+  { ...d, ...(d.files ? { files: d.files.slice(0, 1) } : {}) },
+  ...(d.files ?? []).slice(1).map((f) => ({ chat: d.chat, files: [f] })),
+];
+
 /** What of a draft the room can't take, in words for the asking agent; none when it takes all of it. */
 export function featureProblemOf(d: Outgoing, f?: RoomFeatures) {
-  if (!f && (d.onMessage || d.file || d.mentions)) {
+  if (!f && (d.onMessage || d.files || d.mentions)) {
     return "this chat takes text only: its bridge hasn't said what else it takes (a chat opened and used on the bridge does)";
   }
   return takesProblemOf(d, chatTakesOf(f)) ?? fileProblemOf(d, f);
@@ -126,7 +132,7 @@ function htmlOf(text: string, mentions: { name: string }[], users: string[]) {
 }
 
 /**
- * The event content a draft becomes: a reaction on `target`; else a text or a file (its caption in `body`, its name in
+ * The event content one part of a draft becomes (`partsOf`): a reaction on `target`; else a text or a file (its caption in `body`, its name in
  * `filename`, uploaded as `mxc`), replying to `target` when it is one, with its `users` (the Matrix users mentioned)
  * as links in `formatted_body` and in `m.mentions`.
  */
@@ -143,13 +149,14 @@ export function contentOf(
       },
     };
   }
+  const file = d.files?.[0];
   return {
-    body: d.text ?? d.file?.name,
-    ...(d.file
+    body: d.text ?? file?.name,
+    ...(file
       ? {
-          filename: d.file.name,
-          info: { mimetype: d.file.mime, size: d.file.bytes.length },
-          msgtype: msgtypeOf(d.file.mime),
+          filename: file.name,
+          info: { mimetype: file.mime, size: file.bytes.length },
+          msgtype: msgtypeOf(file.mime),
           url: mxc,
         }
       : { msgtype: "m.text" }),

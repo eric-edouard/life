@@ -15,7 +15,7 @@ import {
 } from "../memory/changes";
 import { directChats } from "../memory/closeness";
 import { sendOf } from "../memory/decision-fold";
-import type { Decision } from "../memory/decision-lines";
+import { type Decision, eventIdsOf, sentIdsOf } from "../memory/decision-lines";
 import { decisionsNow, settledAtOf, settledBetween } from "../memory/decisions";
 import { isBatchOf } from "../memory/draft";
 import { cardsHearingOf } from "../memory/draft-contest";
@@ -187,6 +187,12 @@ export function messagePayloadOf(
 const SentShown = z.object({
   error: z.string().optional(),
   eventId: z.string().optional(),
+  moreEventIds: z
+    .array(z.string())
+    .optional()
+    .describe(
+      "Its later parts' ids, in order, when its files went as several messages"
+    ),
 });
 const DecisionPayload = z.object({
   added: z
@@ -261,7 +267,7 @@ const DecisionPayload = z.object({
 
 /** One draft's send as its asker hears it: the event, or why not (none while it runs). */
 const sentShownOf = (s?: Decision["sends"][number]) =>
-  s?.kind === "sent" ? { eventId: s.eventId } : { error: s?.error };
+  s?.kind === "sent" ? sentIdsOf(eventIdsOf(s)) : { error: s?.error };
 
 /** What came of a settled decision besides his answer: Life saw its step done (`doneSeen`), its end, its send. */
 const outcomesOf = (

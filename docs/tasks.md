@@ -313,12 +313,12 @@ reads the rest of its settings. How the report and the alerts go out:
   Life's own checks wait in the inbox and push nothing. Each kind's level is his `notifications` setting (off sends
   nothing), and no push carries a badge: the app counts its own inbox. The first run pushes nothing. Never a title,
   name, question or ref: his phone reads the card and writes the notification's text.
-- Into a chat: only a card's draft (text, or a file, a reply, a reaction, mentions, as the chat allows), exactly as shown, into the one chat Life resolved when the card was asked, once, when
+- Into a chat: only a card's draft (text, files, a reply, a reaction, mentions, as the chat allows; a chat gets each file as its own message, the text on the first), exactly as shown, into the one chat Life resolved when the card was asked, once, when
   he picks its one `outgoing` option alone through `answer_check` (in the app, or with Send on the card's notification, on his phone or Watch) (`answerDecision`, `memory/draft-send.ts`), through
   Life's own bridge for that network (a new 1:1 WhatsApp chat is opened by its number first), or, for iMessage, through
-  Messages.app (text, or one file then its text as a second message; no reply, reaction or mention; confirmed by the
-  sent row in chat.db), or, for mail, through gog's Gmail from one of his accounts (a new mail or a reply in the thread of one message; never reply-all, quote, signature or tracking; `bun life connect-google <account>` if gog says it lacks Gmail send). What the chat takes besides text is its send path's `takes` (a bridge's room features, Messages.app's, mail's), the one rule its refusal and `read_chats` (with a `chat`) both read, checked when asked and again before the send; a file is read once more and must match the
-  digest the card showed. The outcome (`sent` with the sent message's id, or `send-failed` with why, which may
+  Messages.app (text, or each file then its text, each its own message; no reply, reaction or mention; confirmed by the
+  sent row in chat.db), or, for mail, through gog's Gmail from one of his accounts (a new mail or a reply in the thread of one message; never reply-all, quote, signature or tracking; `bun life connect-google <account>` if gog says it lacks Gmail send). What the chat takes besides text is its send path's `takes` (a bridge's room features, Messages.app's, mail's), the one rule its refusal and `read_chats` (with a `chat`) both read, checked when asked and again before the send; each file is read once more and must match the
+  digest the card showed. The outcome (`sent` with the sent message's id and, for a draft whose files went as several messages, `moreEventIds`; or `send-failed` with why, which may
   say it may have gone) is written on the decision and reaches its asker in `decision.answered`. A send that ended `not sent:`
   (nothing went) voids his answer: the card is open again, and only his own new answer sends it (once per answer; a
   repeat of the same tap, by its `answerKey`, returns the stored result and sends nothing); a send that ended `may have

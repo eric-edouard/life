@@ -219,7 +219,7 @@ public struct CardNotification: Sendable, Equatable {
         let reacts = draft.reaction.map { "Reaction \($0)" }
         return
             ([to + (draft.text.map { ": \"\($0)\"" } ?? "")]
-            + [draft.file.map { "File \($0.name) (\($0.size.formatted(.byteCount(style: .file))))" }]
+            + (draft.files ?? []).map { "File \($0.name) (\($0.size.formatted(.byteCount(style: .file))))" }
             + [
                 draft.quoted.map { "\(reacts.map { "\($0) to" } ?? "Reply to") \($0.sender): \"\($0.text)\"" }
                     ?? reacts

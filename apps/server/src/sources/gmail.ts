@@ -34,7 +34,7 @@ interface Options {
 const MESSAGE_ID = /^\w[\w.#$%&'*+/=?^`~@-]*$/;
 /** Gmail takes 35 MB a message, its encoding included. ponytail: 25 MB of file; raise it if one is ever refused wrongly. */
 const FILE_MAX = 25_000_000;
-/** What a mail takes besides text: one file, a reply into the thread `onMessage` names; no reaction or mention. */
+/** What a mail takes besides text: files, a reply into the thread `onMessage` names; no reaction or mention. */
 const TAKES: ChatTakes = {
   file: true,
   mentions: false,
@@ -42,7 +42,7 @@ const TAKES: ChatTakes = {
   reply: true,
 };
 /** How long gog is given to send: a file takes longer to upload. */
-const sendMs = (d: Outgoing) => (d.file ? 3 * MIN : 45_000);
+const sendMs = (d: Outgoing) => (d.files ? 3 * MIN : 45_000);
 const ADDRESS = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
 /** Whether a handle is a mail address (local@domain.tld): a Matrix id (`@line__u9:beeper.local`) is not. */
 export const isMailAddress = (h: string) => ADDRESS.test(h);
@@ -147,8 +147,8 @@ export function gmailSend({
       if (!(d.from && d.to && d.subject)) {
         return "a mail needs `from`, `to` and `subject`";
       }
-      if (d.file && d.file.bytes.length > FILE_MAX) {
-        return `a mail's file is at most ${FILE_MAX / 1e6} MB`;
+      if ((d.files ?? []).reduce((n, f) => n + f.bytes.length, 0) > FILE_MAX) {
+        return `a mail's files are at most ${FILE_MAX / 1e6} MB together`;
       }
       if (!(await addresses()).includes(d.from.toLowerCase())) {
         return `${d.from} isn't one of his mail addresses`;
@@ -164,15 +164,21 @@ export function gmailSend({
         throw new Error(`not sent: ${found.problem}`);
       }
       const from = d.from as string;
-      const folder = d.file
+      const folder = d.files
         ? await mkdtemp(join(staging, "life-mail-"))
         : undefined;
       try {
-        let attach: string[] = [];
-        if (d.file && folder) {
-          const path = join(folder, basename(d.file.name).replaceAll(",", "_"));
-          await Bun.write(path, d.file.bytes);
-          attach = [`--attach=${path}`];
+        const attach: string[] = [];
+        for (const [i, file] of (d.files ?? []).entries()) {
+          // Each in a folder of its own: two files of one name never overwrite each other.
+          const path = join(
+            folder as string,
+            String(i),
+            basename(file.name).replaceAll(",", "_")
+          );
+          // biome-ignore lint/performance/noAwaitInLoops: staged one at a time
+          await Bun.write(path, file.bytes);
+          attach.push(`--attach=${path}`);
         }
         const r = await gog(
           from,
@@ -191,7 +197,7 @@ export function gmailSend({
         if (r.code === 0) {
           onHanded?.();
         }
-        return answerOf(r, from);
+        return [answerOf(r, from)];
       } finally {
         if (folder) {
           await rm(folder, { force: true, recursive: true });

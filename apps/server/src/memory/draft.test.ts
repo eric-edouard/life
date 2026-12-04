@@ -11,12 +11,14 @@ const chat = (over: Partial<MessageDraft> = {}): MessageDraft => ({
 test("a chat draft holds text, a file or a reaction; a reaction is an emoji on a message and nothing else", () => {
   expect(draftProblemOf(chat(), "chat")).toBeUndefined();
   expect(draftProblemOf({ to: "Test Ana" }, "chat")).toContain("needs `text`");
-  expect(draftProblemOf({ file: "/a.pdf", to: "x" }, "chat")).toBeUndefined();
+  expect(
+    draftProblemOf({ files: ["/a.pdf"], to: "x" }, "chat")
+  ).toBeUndefined();
   const react = { onMessage: "m1", reaction: "👍", to: "x" };
   expect(draftProblemOf(react, "chat")).toBeUndefined();
   for (const more of [
     { text: "no" },
-    { file: "/a" },
+    { files: ["/a"] },
     { onMessage: undefined },
   ]) {
     expect(draftProblemOf({ ...react, ...more }, "chat")).toContain(
@@ -77,13 +79,15 @@ test("the report words a draft in lines: to and text, then its file, the message
   expect(
     draftWords({
       chat: "!r",
-      file: {
-        mime: "application/pdf",
-        name: "menu.pdf",
-        path: "/a/menu.pdf",
-        sha256: "0".repeat(64),
-        size: 2_500_000,
-      },
+      files: [
+        {
+          mime: "application/pdf",
+          name: "menu.pdf",
+          path: "/a/menu.pdf",
+          sha256: "0".repeat(64),
+          size: 2_500_000,
+        },
+      ],
       mentions: [{ name: "Ana", sender: "a" }],
       quoted: { sender: "Ana", text: "Friday?" },
       text: "Yes @Ana",

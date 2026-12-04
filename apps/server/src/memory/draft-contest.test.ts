@@ -144,7 +144,7 @@ test("silent 10 minutes, the waiting card is asked replacing the held one; his S
   await answerDecision(waiting.id, ["send"], undefined, {
     deliver: () => {
       sentWhile.push(String(of(held.id, at)?.state));
-      return Promise.resolve("$sent");
+      return Promise.resolve(["$sent"]);
     },
     now: at,
     via: "connector",
@@ -163,7 +163,7 @@ test("his Send of the held card withdraws the card waiting on it, replaced by it
   const held = await ask(HOLDER);
   const waiting = await ask(ASKER);
   await answerDecision(held.id, ["send"], undefined, {
-    deliver: () => Promise.resolve("$sent"),
+    deliver: () => Promise.resolve(["$sent"]),
     now: later(MIN),
     via: "connector",
   });
@@ -177,7 +177,7 @@ test("a card asked while his Send of the held card runs waits on it; a merged ca
     deliver: async () => {
       const w = await ask(ASKER, later(MIN));
       during = `${of(w.id, later(2 * MIN))?.state} on ${of(w.id, later(2 * MIN))?.contests}`;
-      return "$sent";
+      return ["$sent"];
     },
     now: later(MIN),
     via: "connector",
@@ -202,7 +202,7 @@ test("three askers in turn: his Send withdraws every other open card into the ch
   const at = later(2 * CONTEST_WAIT);
   expect(of(c.id, at)).toMatchObject({ replaces: b.id, state: "open" });
   await answerDecision(c.id, ["send"], undefined, {
-    deliver: () => Promise.resolve("$sent"),
+    deliver: () => Promise.resolve(["$sent"]),
     now: at,
     via: "connector",
   });
@@ -232,7 +232,7 @@ test("no merge happens while the held card's send runs", async () => {
       refused = await ask(HOLDER, later(MIN), { merges: w.id }).catch(
         (e: Error) => e.message
       );
-      return "$sent";
+      return ["$sent"];
     },
     now: later(MIN),
     via: "connector",

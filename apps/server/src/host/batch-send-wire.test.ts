@@ -47,7 +47,7 @@ test("a partly sent batch: its asker hears `sends`, each draft's event or why no
   setSystemTime(at);
   const deliver: typeof sendDraft = (d) =>
     d.chat === chats[0]
-      ? Promise.resolve("$a")
+      ? Promise.resolve(["$a"])
       : Promise.reject(new Error("not sent: someone wrote since"));
   await answerDecision(ID, ["send"], undefined, {
     deliver,

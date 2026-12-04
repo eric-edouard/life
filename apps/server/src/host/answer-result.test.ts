@@ -119,7 +119,7 @@ test("a send: the plan first, the steps in order, the lines written, the send an
       o.onStep?.("chat_checked");
       o.onStep?.("handed");
       o.onStep?.("confirmed", { eventId: "$ev1" });
-      return Promise.resolve("$ev1");
+      return Promise.resolve(["$ev1"]);
     }
   );
   const { id } = await card();
@@ -158,7 +158,7 @@ test("a send: the plan first, the steps in order, the lines written, the send an
 
 // 19 Nov 2026: the phone showed a failed send that had gone out; the second tap carried a new key and was refused.
 test("an answered decision asked the same answer again under a new key: its first result, nothing sent, nothing written; another answer is refused", async () => {
-  sends.mockResolvedValue("$ev9");
+  sends.mockResolvedValue(["$ev9"]);
   const { id } = await card();
   const first = await call(id, ["send"], "tap-1").result;
   const lines = readFileSync(DECISIONS, "utf8");
@@ -207,7 +207,7 @@ test("a not-sent outcome reopens the card: the result says so and whether to try
   expect(sends).toHaveBeenCalledTimes(1);
   expect(decisionsNow()[0]?.notSent).toBeDefined();
   // His new tap sends, with the attempt's instant as its baseline.
-  sends.mockResolvedValueOnce("$ev2");
+  sends.mockResolvedValueOnce(["$ev2"]);
   const second = await call(id, ["send"], "tap-2").result;
   expect(second).toMatchObject({ send: { eventId: "$ev2", state: "sent" } });
   expect(sends).toHaveBeenCalledTimes(2);
@@ -236,7 +236,7 @@ test("an older not-sent tap replayed returns its own stored result and sends not
   });
   expect(sends).toHaveBeenCalledTimes(2);
   sends.mockImplementation(
-    () => new Promise((r) => setTimeout(() => r("$e"), 50))
+    () => new Promise((r) => setTimeout(() => r(["$e"]), 50))
   );
   const first = call(id, ["send"], "x").result;
   await expect(call(id, ["wait"], "y").result).rejects.toThrow("Not done");
@@ -280,7 +280,7 @@ test("a never-retryable not-sent says canRetry false; may have gone stays answer
 });
 
 test("two calls at once on one check: one answer, both get its result", async () => {
-  sends.mockResolvedValue("$ev3");
+  sends.mockResolvedValue(["$ev3"]);
   const { id } = await card();
   const [a, b] = await Promise.all([
     call(id, ["send"]).result,
@@ -293,7 +293,7 @@ test("two calls at once on one check: one answer, both get its result", async ()
 // 19 Nov 2026 (review A, B2): two keyless calls with different answers: the second was handed the first's result as its own.
 test("two calls at once with different answers: the second is refused, keyed or not; only the first is written", async () => {
   sends.mockImplementation(
-    () => new Promise((r) => setTimeout(() => r("$e"), 50))
+    () => new Promise((r) => setTimeout(() => r(["$e"]), 50))
   );
   const { id } = await card();
   const first = call(id, ["send"]).result;
