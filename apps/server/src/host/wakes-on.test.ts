@@ -333,3 +333,41 @@ test("a narrowed line says so: the mail account it waits on, and group chats or 
     },
   ]);
 });
+
+test("a voice filter with a person and a window is one voice line with the party, the window and the words; no one gives a broken line", () => {
+  const f = filter({
+    after: "2026-11-20T09:00:00.000Z",
+    before: "2026-11-20T18:00:00.000Z",
+    channels: ["voice"],
+    person: "Test Ana",
+    text_matches: "boat",
+  });
+  expect(wakesOnOf([f], ctx())).toEqual([
+    {
+      after: "2026-11-20T09:00:00.000Z",
+      before: "2026-11-20T18:00:00.000Z",
+      kind: "voice",
+      party: ana,
+      personAsWritten: "Test Ana",
+      words: "boat",
+    },
+  ]);
+  const conversation: Matchable = {
+    at: "2026-11-20T10:00:00.000Z",
+    channel: "voice",
+    isNamedOnly: true,
+    people: [`person:${meant("Test Ana", people).known}`],
+    text: "the boat leaves at noon",
+    until: "2026-11-20T10:30:00.000Z",
+  };
+  expect(fires(f, conversation)).toBe(true);
+  expect(
+    wakesOnOf([filter({ channels: ["voice"], person: "Nobody Madeup" })], ctx())
+  ).toEqual([
+    {
+      broken: "unknown_person",
+      kind: "voice",
+      personAsWritten: "Nobody Madeup",
+    },
+  ]);
+});

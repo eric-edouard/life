@@ -14,12 +14,14 @@ const isPattern = (source: string) => {
 
 /**
  * Which events an agent waits for: one filter for the connector's poll and a registered agent's wait, matched in one
- * place (`matcherOf` over `Matchable`, `host/events.ts`, whose rules say what a field an event cannot answer does).
+ * place (`matcherOf` over `Matchable`, `host/event-match.ts`, whose rules say what a field an event cannot answer does).
  * Messages (`message.received`): who wrote it, in which apps or chat, the account of his it reached, group or 1:1, his own or others', and a pattern on its text;
  * the calls that ended in the same chats (`call.ended`); and, for a registered agent's wait, an event channel's
  * events, by name in `channels`, by `quantity` between `above` and `below`, by a pattern (a payment's,
- * `payment.booked`; an arrival's line, `stay.arrived`), and by a place (`latitude`, `longitude`, `radius_m`: an
- * arrival's point within the radius). The connector's poll takes the message keys only.
+ * `payment.booked`; an arrival's line, `stay.arrived`; a recorded conversation's words, `conversation.recorded`), by
+ * who was on it (`person`, on a channel that says so), and by a place (`latitude`, `longitude`, `radius_m`: an
+ * arrival's point within the radius); every event by a window (`after`, `before`). The connector's poll takes, per
+ * event, the keys it can answer.
  */
 export const EventFilter = z
   .object({

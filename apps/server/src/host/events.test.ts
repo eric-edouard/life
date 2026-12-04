@@ -208,13 +208,18 @@ test("his own message in a group: no person, however many others wrote in the sa
   expect(page.events.map((e) => e.data.person)).toEqual([null]);
 });
 
-test("a bad or overlong `text_matches` is the client's error", async () => {
+test("a bad or overlong `text_matches`, or a window running backwards, is the client's error", async () => {
   const { cursor, sources } = await stores();
+  const after = "2026-11-20T10:00:00.000Z";
   await Promise.all(
-    ["(", "a".repeat(201)].map((pattern) =>
-      expect(
-        at({ text_matches: pattern }, cursor, sources)
-      ).rejects.toMatchObject({ code: -32_602 })
+    [
+      { text_matches: "(" },
+      { text_matches: "a".repeat(201) },
+      { after, before: after },
+    ].map((args) =>
+      expect(at(args, cursor, sources)).rejects.toMatchObject({
+        code: -32_602,
+      })
     )
   );
 });
