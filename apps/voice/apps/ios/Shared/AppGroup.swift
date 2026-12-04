@@ -15,19 +15,24 @@ nonisolated enum AppGroup {
 
     static var asksFaceIDToSend: Bool { defaults.bool(forKey: Key.asksFaceIDToSend) }
 
-    /// An event another process of the app recorded (the notification extension's: ids, states and counts only), with
-    /// when it happened; the app sends it on as its own at its next start in the foreground (`sendKeptEvents`).
+    /// An event another process of the app recorded (the notification extension's: ids, states and counts only), as it
+    /// happened; the app sends it on at its next start in the foreground (`takeKeptEvents`, in `LifeApp`).
+    struct KeptEvent: Codable {
+        let name: String
+        let at: Date
+        let fields: [String: String]
+    }
+
     static func keep(event name: String, _ fields: [String: String]) {
         // ponytail: read-modify-write across processes may lose one event of two kept at the same instant; a log line.
-        let kept = defaults.array(forKey: Key.keptEvents) as? [[String: String]] ?? []
-        let event = fields.merging(["event": name, "at": Date.now.ISO8601Format()]) { $1 }
-        defaults.set(Array((kept + [event]).suffix(50)), forKey: Key.keptEvents)
+        let kept = takeKeptEvents() + [KeptEvent(name: name, at: .now, fields: fields)]
+        defaults.set(try? JSONEncoder().encode(kept.suffix(50)), forKey: Key.keptEvents)
     }
 
     /// The events kept by `keep`, oldest first, taken once.
-    static func takeKeptEvents() -> [[String: String]] {
+    static func takeKeptEvents() -> [KeptEvent] {
         defer { defaults.removeObject(forKey: Key.keptEvents) }
-        return defaults.array(forKey: Key.keptEvents) as? [[String: String]] ?? []
+        return defaults.data(forKey: Key.keptEvents).flatMap { try? JSONDecoder().decode([KeptEvent].self, from: $0) } ?? []
     }
 
     /// People's pictures (`PictureCache`), in the group's caches, where they have always been kept; the target's own

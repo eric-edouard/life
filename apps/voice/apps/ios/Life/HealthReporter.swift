@@ -52,12 +52,15 @@ nonisolated func report(_ error: any Error, file: StaticString = #fileID, line: 
 /// Activity push arriving: logged with `Logger` under the name's first part ("activity", "push",
 /// "processing") and sent as an app event (`EventReporter`), read with `bun run events`. Ids, states and counts only,
 /// never content. Sent only once `HealthReporter.start()` ran, like errors.
-nonisolated func appEvent(_ name: String, _ fields: [String: String] = [:]) {
+nonisolated func appEvent(_ name: String, _ fields: [String: String] = [:]) { appEvent(name, fields, at: nil) }
+
+/// An event as it happened `at` (one the notification extension kept, `AppGroup.keep`); `nil`: now.
+nonisolated func appEvent(_ name: String, _ fields: [String: String], at: Date?) {
     Logger(subsystem: Bundle.main.bundleIdentifier ?? "Life", category: String(name.prefix { $0 != "." }))
         .notice("\(name, privacy: .public) \(fields.description, privacy: .public)")
     guard HealthReporter.reporting.load(ordering: .relaxed) else { return }
     Task { @concurrent in
-        guard (try? await HealthReporter.events.record(name, fields)) == true else { return }
+        guard (try? await HealthReporter.events.record(name, fields, at: at)) == true else { return }
         await HealthReporter.deliver(HealthReporter.eventOutbox)
     }
 }

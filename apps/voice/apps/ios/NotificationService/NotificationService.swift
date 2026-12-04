@@ -60,30 +60,31 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
     /// Delivers once, whichever of the read and the time limit comes first: the card's words and the badge, or the push
     /// as it came.
     /// A push shown as it came is a `notification.fallback` event: why (`timedOut`: iOS's time limit, `unread`: no card
-    /// came back; the library's own events say why) and after how long, read with `bun run events notification`.
+    /// came back; the library's own events say why) and after how long, read with `bun run events notification`. Kept
+    /// before the push is delivered: iOS may end the extension right after.
     private func finish(with card: CardNotification?, life: URL?, badge: Int?, timedOut: Bool = false) {
-        guard
-            let held = deliver({ original in card.map { original.written(by: $0, life: life, badge: badge) } ?? original }),
-            card == nil
-        else { return }
-        AppEvents.record("notification.fallback", [
-            "reason": timedOut ? "timedOut" : "unread",
-            "ms": String(Int((ContinuousClock.now - held.received) / .milliseconds(1))),
-        ])
+        guard let held = take() else { return }
+        if card == nil {
+            AppEvents.record("notification.fallback", [
+                "reason": timedOut ? "timedOut" : "unread",
+                "ms": String(Int((ContinuousClock.now - held.received) / .milliseconds(1))),
+            ])
+        }
+        held.deliver(card.map { held.original.written(by: $0, life: life, badge: badge) } ?? held.original)
     }
 
-    /// Delivers the push as `write` makes it of what came, once, and returns what was held; the time limit delivers it
-    /// as it came.
-    @discardableResult
-    private func deliver(_ write: (UNNotificationContent) -> UNNotificationContent) -> Pending? {
-        guard
-            let held = lock.withLock({ () -> Pending? in
-                defer { pending = nil }
-                return pending
-            })
-        else { return nil }
+    /// Delivers the push as `write` makes it of what came, once; the time limit delivers it as it came.
+    private func deliver(_ write: (UNNotificationContent) -> UNNotificationContent) {
+        guard let held = take() else { return }
         held.deliver(write(held.original))
-        return held
+    }
+
+    /// The push waiting, taken once: whichever of the read and the time limit comes first.
+    private func take() -> Pending? {
+        lock.withLock {
+            defer { pending = nil }
+            return pending
+        }
     }
 }
 
