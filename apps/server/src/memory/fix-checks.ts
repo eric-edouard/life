@@ -6,6 +6,7 @@ import {
   signInOf,
 } from "../sources/matrix";
 import { NETWORKS } from "../sources/networks";
+import { pinOf } from "../sources/remembered-sign-in";
 
 // The fix asks (the v4 plan, bundle E): what is broken and needs him, written by code from a fixed list, never by a
 // model: a network's bridge signed out or never linked, and the month's amount about to be passed. The caretaker takes what is not on
@@ -27,6 +28,8 @@ export interface MonthBudget {
 export interface SignIn {
   label: string;
   name: string;
+  /** The PIN to confirm in the network's app: a sign-in the watcher started with his remembered form (`signBackIn`). */
+  pin?: string;
   state: "never-linked" | "signed-out";
 }
 
@@ -46,8 +49,18 @@ export interface Fix {
 const dollars = (n: number) => `$${n.toFixed(n < 10 ? 2 : 0)}`;
 
 /** A network's sign-in ask: signed out, or never linked since its bridge was added. */
-const signInFixOf = (n: SignIn): Fix =>
-  n.state === "signed-out"
+const signInFixOf = (n: SignIn): Fix => {
+  if (n.state === "signed-out" && n.pin) {
+    return {
+      context: `${n.label} signed Life out. Life is signing back in with the email and password you gave it; ${n.label} asks you to confirm with this PIN in the next 2 minutes.`,
+      network: n.name,
+      options: ["later"],
+      question: `Open ${n.label} on your phone and enter ${n.pin}.`,
+      ref: `fix:signed-out/${n.name}`,
+      title: `Sign ${n.label} back in`,
+    };
+  }
+  return n.state === "signed-out"
     ? {
         context: `${n.label} signed Life out, so its messages stop reaching Life until you sign back in from the Life menu bar on your Mac.`,
         network: n.name,
@@ -64,6 +77,7 @@ const signInFixOf = (n: SignIn): Fix =>
         ref: `fix:not-linked/${n.name}`,
         title: `Connect ${n.label}`,
       };
+};
 
 /**
  * The fix asks, the one list (pure): each network he must sign in, and the month's amount when its pace
@@ -130,8 +144,21 @@ async function readSignIns() {
   return bridges.signIns;
 }
 
-/** The fix asks now (`fixesOf`), with the month's spending host read (`budget`). */
+/** The fix asks now (`fixesOf`), with the month's spending host read (`budget`) and the PIN of a sign-in the watcher started (`pinOf`, read only). */
 export const fixesNow = async (
   budget: MonthBudget | undefined,
   today: string
-) => fixesOf(await readSignIns(), budget, today.slice(0, 7));
+) => fixesOf(withPins(await readSignIns()), budget, today.slice(0, 7));
+
+/**
+ * Each signed-out network with the PIN the watcher got for it, read now: a PIN lasts 2 minutes, less than the bridges'
+ * read here (`BRIDGES_EVERY`), so a network with one is signed out even before that read sees it.
+ */
+export function withPins(signIns: readonly SignIn[]): SignIn[] {
+  const pinned = NETWORKS.filter(
+    (n) => pinOf(n.name) && !signIns.some((s) => s.name === n.name)
+  ).map((n): SignIn => ({ label: n.label, name: n.name, state: "signed-out" }));
+  return [...signIns, ...pinned].map((s) =>
+    s.state === "signed-out" ? { ...s, pin: pinOf(s.name) } : s
+  );
+}

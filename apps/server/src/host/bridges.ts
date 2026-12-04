@@ -37,6 +37,7 @@ import {
   unlinkBridge,
 } from "../sources/matrix";
 import { NETWORKS, type Network } from "../sources/networks";
+import { forgetForm, rememberForm } from "../sources/remembered-sign-in";
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
 import { forgetBridgeChecks } from "./bridge-check";
 import { messagingStatus } from "./messaging-status";
@@ -551,7 +552,10 @@ async function link(n: Network, flow?: string) {
   while (step.type !== "complete") {
     show(step);
     // biome-ignore lint/performance/noAwaitInLoops: each step follows the last
-    step = await submitLoginStep(n.name, step, await answersOf(step));
+    const answers = await answersOf(step);
+    const next = await submitLoginStep(n.name, step, answers);
+    rememberForm(n, step.step_id, answers, next);
+    step = next;
   }
   if (afterLinked(n)) {
     console.log(`${n.label} is on: Life copies it from now on.`);
@@ -569,6 +573,7 @@ async function remove(n: Network) {
       console.error(`logout: ${e.message}`)
     );
     rmSync(join(BRIDGES, n.name), { force: true, recursive: true });
+    forgetForm(n.name);
     if (existsSync(HOMESERVER_YAML)) {
       setRegistration(n.name, false);
       await restartBridges();

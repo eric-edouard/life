@@ -33,6 +33,8 @@ export const SECRETS = {
    * sets the homeserver up. Beside the homeserver, which every install on this Mac shares (`MACHINE_DIR`).
    */
   matrix: join(MACHINE_DIR, "bridges", "owner.json"),
+  /** His sign-in form for a network that remembers it (`remembersForm`; LINE's email and password), by network: written by `rememberForm` alone. */
+  networkForms: join(MACHINE_DIR, "bridges", "sign-in-forms.json"),
   /** Life's own sign-in: its key, the apps and their tokens. */
   oauth: join(LIFE_STATE_DIR, "oauth", "state.json"),
   /** A pi session's launch in Terminal (`continue_on_mac`): Life's part of its environment, deleted by the launcher as it reads it (`desk/runtimes/pi-terminal.ts`). */

@@ -499,7 +499,7 @@ their formats are in [SCHEMA.md](SCHEMA.md).
 | under way | The state of an item while Life is doing it: a line of what, a small spinner (a still ring when the work is long), Undo while Life can still stop it. Not "waiting on someone". | |
 | held | The state of an ask that waits behind another open ask into the same chat (`contests`): shown as a held separator with its line, never as a second open card. | |
 | notice | A short block of Life's words about something that happened between items (a stop, a lapse, a limit): a line and, when there is one, one button. Not a card and not an ask. | |
-| fix ask | The ask Life brings when something it needs from him is broken (a sign-in, a permission, a limit): one button that fixes it, or a notice pointing him to Life on his Mac. Shown as a notice. | |
+| fix ask | The ask Life brings when something it needs from him is broken (a sign-in, a permission, a limit): one button that fixes it, a notice pointing him to Life on his Mac, or, for a network that remembers its sign-in form (`remembersForm`, LINE), the PIN to confirm in its app for the sign-in Life started itself. Shown as a notice. | |
 | reaction | A mark on his question that Life or a person gave it (`Reaction`, `ReactionMark`). Not an answer and not a rating. | |
 | rated | A reply he rated with the thumbs (`RatingRow`): kept as a label, never an action. | |
 | edits | The quick changes a draft ask offers as chips (shorter, warmer, other words; `EditChips`): each is one tap, and the draft stays his to send. | |

@@ -33,7 +33,10 @@ During Mac setup ("Any messaging apps?") or later from Life's menu bar ("Sign ba
 on your Mac (`POST /network/sign-in` on `LOCAL_PORT`), one step at a time: a QR code (with phone fallback for WhatsApp
 and Telegram), Telegram's API keys, a short form and phone PIN (LINE), or a non-persistent web window (Instagram,
 Messenger, LinkedIn — macOS Passwords and 1Password autofill work, and the session is never written to disk). When a
-bridge signs you out, the phone card tells you to sign back in in Life on your Mac. A network that is already signed in
+bridge signs you out, the phone card tells you to sign back in in Life on your Mac. LINE is the exception: Life keeps
+the email and password you signed in with (a private file on your Mac, never sent anywhere but LINE), signs back in by
+itself, and the card shows the PIN to enter in LINE on your phone; a new one at most every 3 hours while you don't. If
+LINE refuses the password, Life forgets it and the card asks you to sign in on your Mac again. A network that is already signed in
 can't be signed in again through this flow.
 
 While a bridge was signed out, its network keeps your messages: once it is back, the bridge catches up on them (up to

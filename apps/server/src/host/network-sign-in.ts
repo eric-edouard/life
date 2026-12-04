@@ -10,13 +10,14 @@ import {
   submitLoginStep,
 } from "../sources/matrix";
 import { NETWORKS, type Network } from "../sources/networks";
+import { rememberForm } from "../sources/remembered-sign-in";
 import { pendingAppKeys } from "./app-keys";
 import { afterLinked, ensureBridgeAdded, saveAppKeys } from "./bridges";
 
 // The Mac app's local sign-in to a messaging network (`POST /network/sign-in` on `LOCAL_PORT`, never `/mcp`):
 // one bridge login step per call, by the network's `loginFlow` (or `fallbackLoginFlow`), on loopback. Life keeps no
 // login of its own: the app carries `loginId`, `stepId` and `type` between calls, and the answers live only in the call
-// (never logged, never stored). A display-and-wait step's call to the bridge is held in `waits` so short HTTP polls
+// (never logged, never stored), but the one form a network remembers (`rememberForm`: LINE's email and password). A display-and-wait step's call to the bridge is held in `waits` so short HTTP polls
 // observe QR scans / PIN confirmations without duplicating bridge calls.
 
 /** An id the bridge gave, sent back in its URL's path: one segment, never `.` or `..`. */
@@ -328,11 +329,11 @@ export async function signInToNetwork(
   if (a.type === "display_and_wait") {
     return heldWait(n, step, report);
   }
-  return answerOf(
+  const next = await linkedOf(
     n,
-    await linkedOf(
-      n,
-      submitLoginStep(n.name, { ...step, type: a.type }, a.answers ?? {})
-    )
+    submitLoginStep(n.name, { ...step, type: a.type }, a.answers ?? {})
   );
+  // Taken (the bridge moved on): the form LINE remembers is kept, so Life signs it back in itself next time.
+  rememberForm(n, a.stepId, a.answers ?? {}, next);
+  return answerOf(n, next);
 }
