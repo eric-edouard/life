@@ -1,11 +1,15 @@
 import { expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LIFE_CODE_DIR } from "../core/paths";
+import { readOwnerName } from "../models/prompt-parts";
 import { AttentionUpsert } from "../records/attention";
+import { firstNameOf } from "../records/truth";
 import {
   AttentionEvalFixture,
   attentionEvalFailuresOf,
+  readAttentionFixture,
   runAttentionFixture,
   scoreAttentionRun,
   summarizeAttentionPopulation,
@@ -435,14 +439,13 @@ test("runAttentionFixture gates offers via shouldInterrupt/markOffered across ba
   expect(metrics.falsePrepared).toBe(1);
 });
 
+// `namesake-relative.json` is regression case observer-namesake-relative's fixture, judged by `bun scripts/eval-attention.ts`.
 test("the committed made-up fixtures (scripts/attention-fixtures, the model-judged eval's sample) parse and score in code", async () => {
   const folder = join(LIFE_CODE_DIR, "scripts", "attention-fixtures");
   const names = readdirSync(folder).filter((n) => n.endsWith(".json"));
   expect(names.length).toBeGreaterThanOrEqual(2);
   for (const name of names) {
-    const fixture = AttentionEvalFixture.parse(
-      JSON.parse(readFileSync(join(folder, name), "utf8"))
-    );
+    const fixture = readAttentionFixture(join(folder, name));
     // An observer that proposes nothing: code alone never invents, closes or nudges again.
     // biome-ignore lint/performance/noAwaitInLoops: one fixture at a time keeps failures readable
     const { metrics } = await runAttentionFixture(fixture, {
@@ -455,4 +458,85 @@ test("the committed made-up fixtures (scripts/attention-fixtures, the model-judg
     expect(metrics.falseCloses).toBe(0);
     expect(metrics.duplicateNudges).toBe(0);
   }
+});
+
+test("misworded counts a forbidden word only whole, any case, and the gate fails on one", () => {
+  const fixtureSaying = (word: string) =>
+    AttentionEvalFixture.parse({
+      arm: "engine",
+      batches: [
+        [
+          {
+            at: NOW,
+            channel: "gmail",
+            sourceRef: "msg:gmail|b-1",
+            text: "Can we start Monday?",
+          },
+        ],
+      ],
+      cohort: 1,
+      expectedMatters: [
+        {
+          critical: false,
+          id: "builder",
+          matterKey: "builder",
+          mustNotSay: [word],
+          shouldOffer: false,
+          sourceRefs: ["msg:gmail|b-1"],
+        },
+      ],
+      id: "words",
+      initialMatters: [],
+      name: "Forbidden words",
+      now: NOW,
+    });
+  const matter = {
+    ...makeInitialMatter("builder", "msg:gmail|b-1"),
+    title: "Ask his SON which Person signs",
+  };
+  const scored = (word: string) =>
+    scoreAttentionRun(fixtureSaying(word), {
+      costUsd: 0,
+      finalMatters: [matter],
+      offerCounts: new Map(),
+      rejected: [],
+      rounds: 1,
+      seconds: 1,
+    });
+  expect(scored("son").misworded).toBe(1);
+  expect(scored("pers").misworded).toBe(0);
+  expect(
+    attentionEvalFailuresOf(summarizeAttentionPopulation([scored("son")]))
+  ).toContain("misworded 1 over 0");
+});
+
+test("readAttentionFixture fills the owner's name and first name", () => {
+  const dir = mkdtempSync(join(tmpdir(), "fixture-"));
+  const file = join(dir, "f.json");
+  writeFileSync(
+    file,
+    JSON.stringify({
+      arm: "engine",
+      batches: [
+        [
+          {
+            at: NOW,
+            channel: "gmail",
+            sourceRef: "msg:gmail|b-1",
+            text: "Can we start Monday?",
+          },
+        ],
+      ],
+      cohort: 1,
+      expectedMatters: [],
+      id: "names",
+      initialMatters: [],
+      name: "{{owner}} / {{ownerFirst}}",
+      now: NOW,
+    })
+  );
+  const owner = readOwnerName();
+  expect(readAttentionFixture(file).name).toBe(
+    `${owner} / ${firstNameOf(owner)}`
+  );
 });

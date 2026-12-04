@@ -196,19 +196,11 @@ const deadlineOf = (due?: string) =>
       ).toISOString()
     : null;
 
-const FULL_STOP = /\.$/;
-
-/** What the card says beside its step: what the matter also waits on, else Life's next step when it is not the step itself. */
-function contextOf(
-  next: { text: string; waitsOn?: string } | undefined,
-  step: string
-) {
+/** What the card says beside its step: what the matter also waits on. Never the matter's next step: its title is his step, and memory's next step names him in the third person (his word, 4 Dec 2026). */
+function contextOf(next: { waitsOn?: string } | undefined) {
   const base = LIFE_CHECKS["your move"].context;
-  if (next?.waitsOn) {
-    return `${base} Also waiting on: ${literalOf(next.waitsOn)}.`;
-  }
-  return next && next.text !== step
-    ? `${base} Next step: ${literalOf(next.text.replace(FULL_STOP, ""))}.`
+  return next?.waitsOn
+    ? `${base} Also waiting on: ${literalOf(next.waitsOn)}.`
     : base;
 }
 
@@ -264,7 +256,7 @@ export function yourMoveChecksOf(
       asker: LIFE_ASKER,
       at: null,
       clips: [],
-      context: contextOf(v.nextStep, step.text),
+      context: contextOf(v.nextStep),
       deadline: deadlineOf(due),
       draft: null,
       goal: v.goal?.text ?? v.name,

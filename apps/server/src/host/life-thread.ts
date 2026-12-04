@@ -11,6 +11,7 @@ import type {
   DeletionCopy,
   ThreadEntriesHolding,
 } from "../memory/delete-from-memory";
+import { ABOUT, type Check } from "../memory/life-checks";
 import {
   iconNow,
   MATTER_ICON_PICKS,
@@ -20,7 +21,7 @@ import type { MatterView } from "../memory/matter-read";
 import { laterUntilOf, readMatterBook } from "../memory/matters";
 import { deletionsNow } from "../memory/memory-files";
 import { readPeople } from "../memory/who";
-import { dayNow, readEventZone } from "../memory/zones";
+import { dayNow, dayStart, isDay, readEventZone } from "../memory/zones";
 import { readOwnerName } from "../models/prompt-parts";
 import { firstNameOf } from "../records/truth";
 import { undoOf } from "./answer-result";
@@ -243,10 +244,11 @@ const closedCardOf = (
 /**
  * `read_thread`: the thread's page of `PAGE_DAYS` days ending at `before` (none: now), oldest first: his entries (but
  * one whose answer cites what he deleted) and the cards delivered in it, each with its state (`itemStateOf`); the
- * first page also holds Life's own open checks that were never asked at an instant. `earlier`: pass it as `before` for
+ * first page also holds Life's own open checks, each at the time of what it is about (`ABOUT`), never a your move card
+ * (on its matter's page only) or a decision. `earlier`: pass it as `before` for
  * the page before, null when there is none. The first page also says what his phone's opening screen shows (his yes of
  * 26 Nov 2026): `owner`, what he is called (its greeting), and `openingAsks`, the refs of the open asks that block him,
- * fixes aside, in his inbox's order (`inboxOrderOf`, `urgencyOf`). With `ifNot` its version, only `unchangedOf` it.
+ * fixes and your move cards aside, in his inbox's order (`inboxOrderOf`, `urgencyOf`). With `ifNot` its version, only `unchangedOf` it.
  */
 export async function readThread(o: { before?: string; ifNot?: string } = {}) {
   const now = clock();
@@ -321,23 +323,23 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
         timeZone: readEventZone(d.at),
       };
     }),
-    // Life's own checks, never asked at an instant: on the first page, as now.
+    // Life's own checks, never asked at an instant: on the first page, at the time of what each is about, so none
+    // falls under his newest ask (4 Dec 2026). His your move cards are on their matters' pages only (his pick, 4 Dec 2026).
     ...(o.before
       ? []
-      : [...open.values()]
-          .filter((c) => c.group !== "decision")
-          .map((c) => {
-            const later = laterUntilOf(c.ref, now);
-            return {
-              at: c.at ?? to,
-              card: withMatterIcons(checkWithEventZones(c), looks),
-              kind: "ask" as const,
-              later: later ?? null,
-              ref: c.ref,
-              state: itemStateOf({ isOpen: true, later, running: false }),
-              timeZone: readEventZone(c.at),
-            };
-          })),
+      : [...open.values()].filter(isLifesThreadCheck).map((c) => {
+          const at = aboutAtOf(c) ?? to;
+          const later = laterUntilOf(c.ref, now);
+          return {
+            at,
+            card: withMatterIcons(checkWithEventZones(c), looks),
+            kind: "ask" as const,
+            later: later ?? null,
+            ref: c.ref,
+            state: itemStateOf({ isOpen: true, later, running: false }),
+            timeZone: readEventZone(at),
+          };
+        })),
   ].toSorted(
     // What is broken and needs him comes before anything else (docs/product.md): open fix checks lead the page.
     (a, b) => Number(isFix(b)) - Number(isFix(a)) || a.at.localeCompare(b.at)
@@ -346,7 +348,12 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
     ? undefined
     : {
         openingAsks: [...open.values()]
-          .filter((c) => c.urgency === "blocks" && c.group !== "fix")
+          .filter(
+            (c) =>
+              c.urgency === "blocks" &&
+              c.group !== "fix" &&
+              c.group !== "your move"
+          )
           .map((c) => c.ref),
         owner: ownerNameOf(),
       };
@@ -370,6 +377,19 @@ const ownerNameOf = () => {
   } catch {
     return null;
   }
+};
+
+/** Life's own check that shows in his thread: every one but an agent's decision (its card is placed by its delivery) and his your move card. */
+const isLifesThreadCheck = (c: Check) =>
+  c.group !== "decision" && c.group !== "your move";
+
+/** When a Life's own check's subject happened, as an instant (a local day: its start where he was); null when unknown. */
+export const aboutAtOf = (c: Check) => {
+  const about = c[ABOUT];
+  if (!about) {
+    return null;
+  }
+  return isDay(about) ? dayStart(about).toISOString() : about;
 };
 
 /** An open fix check no one is on yet (the inbox puts one the caretaker is at work on last, `before`). */
