@@ -3,6 +3,7 @@ import {
   claudeExchangesOf,
   codexExchangesOf,
   piExchangesOf,
+  turnsOf,
 } from "./session-exchanges";
 
 // Each runtime's own session file read as exchanges for a move's delta. Made-up lines, the shapes each runtime writes.
@@ -118,4 +119,22 @@ test("pi's session: user and assistant messages with tool calls; a long text is 
   expect(out).toHaveLength(2);
   expect(out[0]?.text).toHaveLength(601);
   expect(out[1]).toEqual({ at: AT, kind: "did", text: 'read {"path":"a.md"}' });
+});
+
+// replay-reason-of-its-turn (life#2086): a session's calls keep their own turn's last words, never a later turn's.
+test("replay-reason-of-its-turn: a session's turns cut at each message it was told, each with its calls and last words", () => {
+  expect(
+    turnsOf([
+      { at: AT, kind: "said", text: "Left from the turn before." },
+      { at: AT, kind: "told", text: "Woken: the plumber." },
+      { at: AT, kind: "did", text: 'write_notes {"text":"Kit"}' },
+      { at: AT, kind: "said", text: "Waiting on Kit." },
+      { at: AT, kind: "told", text: "Woken: the gift." },
+      { at: AT, kind: "said", text: "The gift is bought." },
+    ])
+  ).toEqual([
+    { calls: [], said: "Left from the turn before." },
+    { calls: ['write_notes {"text":"Kit"}'], said: "Waiting on Kit." },
+    { calls: [], said: "The gift is bought." },
+  ]);
 });

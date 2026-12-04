@@ -17,6 +17,8 @@ import { DECISION_ANSWERED } from "../host/events";
 import * as checks from "../memory/checks";
 import { DECISIONS } from "../memory/decision-lines";
 import { decisionsNow } from "../memory/decisions";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as findRefs from "../memory/find-refs";
 import { readCorrections, recordCorrection } from "../memory/memory-files";
 import { handOutGateOf, readHandOutMatters } from "../memory/read-matters";
 import {
@@ -299,6 +301,10 @@ test("Done on an `ends: matter` card closes the matter: off the matters to do; i
   const desk = deskOf();
   const step = "obs_00000000f001";
   const matterId = "matter_00000000f001";
+  // The made-up step a card links opens nothing here: whether its links open is `find-refs.test.ts`'s.
+  const refs = spyOn(findRefs, "cardRefsProblemOf").mockResolvedValue(
+    undefined
+  );
   await withBook(
     [toDo(step, "I'll pay the plumber")],
     { id: matterId, steps: [step] },
@@ -316,7 +322,7 @@ test("Done on an `ends: matter` card closes the matter: off the matters to do; i
       pollAnswers(desk);
       const { id } = await askDecision(desk, byId(desk, handed), {
         ...fields("done"),
-        context: "A made-up reason to ask.",
+        context: `[The transfer](life:${step}) went out.`,
         deadline: iso(clock().getTime() + DAY),
         onSilence: null,
         options: [
@@ -344,7 +350,7 @@ test("Done on an `ends: matter` card closes the matter: off the matters to do; i
       expect(byId(desk, handed).outcome).toBe(MATTER_DONE_OUTCOME);
       expect(agentOf(desk.db, personal)?.status).toBe("active");
     }
-  );
+  ).finally(() => refs.mockRestore());
 });
 
 // Regression, 20 Nov 2026 (the debt verdict on PR 1): until the door checks a card's subject and the fold moves matters,

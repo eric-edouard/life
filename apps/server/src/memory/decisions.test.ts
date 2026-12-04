@@ -577,15 +577,24 @@ const OPEN_MATTER = {
   ],
 };
 const DONE = { ends: "step", id: "done", label: "Done" };
-const withMatter = async <T>(run: () => Promise<T>) => {
+const withMatter = async <T>(
+  run: () => Promise<T>,
+  matters: object[] = [OPEN_MATTER]
+) => {
   const book = spyOn(
     await import("./matters"),
     "readMatterBook"
-  ).mockResolvedValue([OPEN_MATTER] as never);
+  ).mockResolvedValue(matters as never);
+  // The made-up steps a card links open nothing here: whether its links open is `find-refs.test.ts`'s.
+  const refs = spyOn(
+    await import("./find-refs"),
+    "cardRefsProblemOf"
+  ).mockResolvedValue(undefined);
   try {
     return await run();
   } finally {
     book.mockRestore();
+    refs.mockRestore();
   }
 };
 const endsAsk = (over = {}) =>
@@ -622,6 +631,7 @@ test("an `ends` option is checked when asked: on an open step or matter, never o
     requestDecision(
       "planner",
       endsAsk({
+        context: "[The boiler](life:obs_000000000001) is mended.",
         options: [matter, { id: "no", label: "No" }],
         subject: "matter_aaaaaaaaaaaa",
       }),
@@ -633,6 +643,50 @@ test("an `ends` option is checked when asked: on an open step or matter, never o
     "matter",
     "step",
   ]);
+});
+
+// close-each-open-step (life#2087): a card asked to close a birthday matter as "everything paid", citing the dinner's
+// payments, while the matter's open promise was another one (paying her dress rental) no evidence covered.
+test("close-each-open-step: a done option ending a whole matter must link each open step in its context; a drop needs none", async () => {
+  const birthday = {
+    id: "matter_bbbbbbbbbbbb",
+    open: true,
+    steps: [
+      { kind: "promise", ref: "obs_00000000000c", text: "Pay for the dinner" },
+      {
+        kind: "promise",
+        ref: "obs_00000000000d",
+        text: "Pay for Mira's dress rental",
+      },
+    ],
+  };
+  const close = (context: string, icon?: string) =>
+    withMatter(
+      () =>
+        requestDecision(
+          "planner",
+          endsAsk({
+            context,
+            options: [
+              { ends: "matter", icon, id: "close", label: "Close it" },
+              { id: "no", label: "Not yet" },
+            ],
+            subject: birthday.id,
+          }),
+          NOW
+        ),
+      [birthday]
+    );
+  await expect(
+    close("[The dinner](life:obs_00000000000c) is paid: 1,200 THB.")
+  ).rejects.toThrow(
+    'shows no evidence for "Pay for Mira\'s dress rental" (obs_00000000000d)'
+  );
+  await close(
+    "[The dinner](life:obs_00000000000c) and [the rental](life:obs_00000000000d) are paid."
+  );
+  await close("Nothing shows either paid.", "drop");
+  expect(decisionsNow(NOW)).toHaveLength(2);
 });
 
 test("his pick of an `ends` option alone ends it once; with his words, another option or from a session, nothing ends", async () => {

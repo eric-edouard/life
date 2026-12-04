@@ -7,7 +7,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import type { Intent, WakePointer } from "@life/server/src/core/replay";
-import { piExchangesOf } from "@life/server/src/core/session-exchanges";
+import {
+  piExchangesOf,
+  turnsOf,
+} from "@life/server/src/core/session-exchanges";
 import { episodesNow } from "@life/server/src/memory/memory-files";
 import type { Episode } from "@life/server/src/records/episode";
 import type { Row } from "./replay";
@@ -54,10 +57,10 @@ export function latestHermesSession(home: string) {
   }
 }
 
-/** What one wake's session shows: the tools it called (lookups and writes, in order) and its last words. */
+/** What one wake's session shows: the tools it called (lookups and writes, in order), each with its own turn's last words, and the wake's last words. */
 export interface SessionRead {
   answer: string;
-  calls: string[];
+  calls: { args: string; tool: string; why: string }[];
 }
 
 /** One Hermes Agent session from its store: each tool it called, then its final answer (`[SILENT]` when it stayed quiet). */
@@ -72,41 +75,64 @@ export function readHermesSession(path: string, session: string): SessionRead {
         "SELECT role, content, tool_calls FROM messages WHERE session_id = ? ORDER BY id"
       )
       .all(session);
+    const answer = (
+      rows.findLast((r) => r.role === "assistant" && r.content)?.content ?? ""
+    ).trim();
     const calls = rows.flatMap((r) =>
       r.tool_calls
         ? (JSON.parse(r.tool_calls) as { function?: { name?: string } }[]).map(
-            (c) => c.function?.name ?? "?"
+            (c) => ({ args: "", tool: c.function?.name ?? "?", why: answer })
           )
         : []
     );
-    const answer =
-      rows.findLast((r) => r.role === "assistant" && r.content)?.content ?? "";
-    return { answer: answer.trim(), calls };
+    return { answer, calls };
   } finally {
     db.close();
   }
 }
 
-/** What a pi session's exchanges show: each tool it called, then its last words. Pure. */
+/** The mark ending a `did` text cut at its length (`session-exchanges.ts`). */
+const CUT_MARK = /…$/;
+
+/** What a pi session's lines show, turn by turn (`turnsOf`): each tool it called (its MCP server's prefix aside) and its arguments, with its own turn's last words, then the last words. Pure. */
 const piReadOf = (lines: string[]): SessionRead => {
-  const exchanges = piExchangesOf(lines);
+  const turns = turnsOf(piExchangesOf(lines));
   return {
-    answer: exchanges.findLast((e) => e.kind === "said")?.text ?? "",
-    calls: exchanges
-      .filter((e) => e.kind === "did")
-      .map((e) => e.text.split(" ")[0] ?? "?"),
+    answer: turns.findLast((t) => t.said)?.said ?? "",
+    calls: turns.flatMap((t) =>
+      t.calls.map((c) => {
+        const name = c.split(" ")[0] ?? "?";
+        return {
+          args: c.slice(name.length + 1).replace(CUT_MARK, ""),
+          tool: name.split("__").at(-1) ?? name,
+          why: t.said,
+        };
+      })
+    ),
   };
 };
 
+/** Where wake `w`'s lines end in a session file several wakes share: the next wake's start on it, else the file's end. Pure. */
+export const wakeEndOf = (w: WakePointer, wakes: readonly WakePointer[]) =>
+  Math.min(
+    ...wakes
+      .filter((o) => o.path === w.path && (o.since ?? 0) > (w.since ?? 0))
+      .map((o) => o.since ?? 0)
+  );
+
 /**
- * One of Life's desk turns from pi's own session file (`piExchangesOf`), its lines past `since` (a session lives across
- * wakes): each tool it called, then its last words. A wake that woke no turn reads as nothing.
+ * One of Life's desk wakes from pi's own session file (`piExchangesOf`), its lines from `since` to `end` (a session lives
+ * across wakes: `wakeEndOf`): each tool it called with its turn's last words, then its last words. A wake that woke no
+ * turn reads as nothing.
  */
-export function readLifeSession(w: WakePointer): SessionRead {
+export function readLifeSession(
+  w: WakePointer,
+  end = Number.POSITIVE_INFINITY
+): SessionRead {
   if (!w.path) {
     return { answer: "", calls: [] };
   }
-  return piReadOf(readFileSync(w.path, "utf8").split("\n").slice(w.since));
+  return piReadOf(readFileSync(w.path, "utf8").split("\n").slice(w.since, end));
 }
 
 /**
@@ -134,15 +160,30 @@ interface RakazoEntry {
 }
 
 /** Each agent's session reader, by its column: one per log format. */
-export const SESSION_READERS: Record<string, (w: WakePointer) => SessionRead> =
-  {
-    hermes: (w) => readHermesSession(w.path, w.session),
-    [LIFE_COLUMN]: readLifeSession,
-    rakazo: readRakazoSession,
-  };
+export const SESSION_READERS: Record<
+  string,
+  (w: WakePointer, end?: number) => SessionRead
+> = {
+  hermes: (w) => readHermesSession(w.path, w.session),
+  [LIFE_COLUMN]: readLifeSession,
+  rakazo: readRakazoSession,
+};
 
 /** A wake with what its session shows. */
 export type ReadWake = WakePointer & { read: SessionRead };
+
+/**
+ * An intent's reason: the last words of the turn that made it, the call of its tool whose arguments it sent, in any wake at its instant (each turn may be its own session)
+ * (a session's `did` text is cut: its start), else the wake's last words. Pure.
+ */
+export function whyOf(i: Intent, own: readonly ReadWake[]) {
+  const reads = own.filter((w) => w.at === i.at).map((w) => w.read);
+  const sent = JSON.stringify(i.args ?? {});
+  const call = reads
+    .flatMap((r) => r.calls)
+    .find((c) => c.tool === i.tool && c.args !== "" && sent.startsWith(c.args));
+  return call ? call.why : reads[0]?.answer;
+}
 
 /** One intent as the log shows it: a draft with its channel, recipient and full text; a card by its question; else the tool and its arguments. Pure. */
 export function intentLineOf(i: Intent) {
@@ -225,7 +266,7 @@ export function decisionLogOf({
           .map((i) => ({
             at: i.at,
             text: intentLineOf(i),
-            why: own.find((w) => w.at === i.at)?.read.answer,
+            why: whyOf(i, own),
           })),
         ...own
           .filter(

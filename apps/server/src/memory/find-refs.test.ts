@@ -44,9 +44,14 @@ const LONE = "obs_bbbbbbbbbbbb";
 const OBS = "obs_cccccccccccc";
 const reads: SharedReads = {
   book: () =>
-    Promise.resolve([{ id: MATTER }, { id: LONE }] as Awaited<
-      ReturnType<SharedReads["book"]>
-    >),
+    Promise.resolve([
+      { id: MATTER, steps: [] },
+      { id: LONE, steps: [] },
+      {
+        id: "matter_eeeeeeeeeeee",
+        steps: [{ kind: "todo_item", ref: "entry_eeeeeeeeeeee" }],
+      },
+    ] as unknown as Awaited<ReturnType<SharedReads["book"]>>),
   people: readsOnce().people,
 };
 const open = () => {
@@ -85,6 +90,11 @@ test("each kind: a live ref is found, a dead one says why", async () => {
   );
   // A lone observation's matter has its id: found as the matter.
   expect(await found(LONE)).toBe(true);
+  // A to-do item held in a larger matter opens that matter (life#2087: a card closing it links each open step).
+  expect(await found("entry_eeeeeeeeeeee")).toBe(true);
+  expect(await found("entry_ffffffffffff")).toBe(
+    "no matter entry_ffffffffffff"
+  );
   expect(await found("job-1:0@2026-10-14T10:00:00.000Z")).toBe(true);
   expect(await found("job-9:0@2026-10-14T10:00:00.000Z")).toContain(
     "no turn job-9"
