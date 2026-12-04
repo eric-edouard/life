@@ -72,6 +72,7 @@ const found = async (id: string) => {
 };
 
 test("each kind: a live ref is found, a dead one says why", async () => {
+  expect(await found("ask/card")).toBe(true);
   expect(await found("ask/draft")).toBe(true);
   expect(await found("ask/nope")).toContain("no page ask/nope");
   expect(await found("person:test-ana/now")).toBe(true);
@@ -201,7 +202,7 @@ test("fetch prints a miss as before", async () => {
     await openById("unit_000000000000", undefined, undefined, none)
   ).toContain("(no unit unit_000000000000)");
   expect(await openById("ask/nope", undefined, undefined, none)).toContain(
-    "(no page ask/nope: ask/draft"
+    "(no page ask/nope: ask/card, ask/draft"
   );
 });
 

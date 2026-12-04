@@ -4,7 +4,7 @@ import { clock, MIN } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { newId } from "../core/hash";
 import { log } from "../core/log";
-import { previewUnlessSeen } from "./card-preview";
+import { previewOrShown } from "./card-preview";
 import {
   cardProblemOf,
   endsProblemOf,
@@ -351,8 +351,11 @@ export function requestDecision(
   now = clock(),
   readChat = resolveDraft,
   held?: Partial<Held>
-): Promise<{ id: string; waits?: { on: string; until: string; why: string } }> {
-  // A withdrawal or a keep refuses as a rejection too, like an ask.
+): Promise<{
+  id: string;
+  shown?: string;
+  waits?: { on: string; until: string; why: string };
+}> {
   if (request.withdraw) {
     return Promise.try(() => withdrawDecision(asker, request, now));
   }
@@ -467,9 +470,7 @@ async function askCard(
   const subject =
     matter && matter.id === ask.subject ? newest?.ref : ask.subject;
   const drafts = await resolveDrafts(ask, readChat, now);
-  if (seen !== undefined) {
-    previewUnlessSeen(ask, drafts, seen, now);
-  }
+  const shown = previewOrShown(ask, drafts, seen, now);
   const { at, claims, contests, merged, replacing, revised } = contestOfAskIn(
     decisionsNow(now),
     ask,
@@ -506,7 +507,7 @@ async function askCard(
   logAsked(ask, asker, id, drafts.length > 0, [
     ...(merged ? [merged.held, merged.waiting] : (replacing ?? [])),
   ]);
-  return { id, ...waitsOf(contests, drafts, now) };
+  return { id, ...shown, ...waitsOf(contests, drafts, now) };
 }
 
 /** A card's `decision.asked` line, after the `decision.withdrawn` lines of the cards a merge or a redraft withdraws. */
