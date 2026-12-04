@@ -2,7 +2,7 @@ import { clock } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { LIFE_ASKER, OWNER_ASKER } from "../core/names";
 import { DECISIONS, DECISIONS_VERSION, Line } from "./decision-lines";
-import { decisionsNow } from "./decisions";
+import { openCardOf } from "./hand-edit";
 
 // His "Change something…" on a draft card (his ruling of 4 Dec 2026): his words go to the agent that asked it, never
 // to Ask Life, and the card stays where it is, being redone, until its asker's card `revises` it in its place
@@ -14,10 +14,7 @@ import { decisionsNow } from "./decisions";
  * batch, or asked by no agent (his own app's, Life's).
  */
 export function askRevision(id: string, words: string, now = clock()) {
-  const d = decisionsNow(now).find((x) => x.id === id);
-  if (d?.state !== "open") {
-    throw new Error(`Not done: ${id} is ${d ? d.state : "no card"}.`);
-  }
+  const d = openCardOf(id, now);
   if (d.drafts.length !== 1) {
     throw new Error(
       "Not done: only a card with one draft is changed this way."

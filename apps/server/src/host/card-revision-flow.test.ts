@@ -1,16 +1,20 @@
 import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY, MIN } from "../core/clock";
+import { askRevision } from "../memory/card-revision";
+import { decisionCardOf } from "../memory/checks";
+import { DECISIONS } from "../memory/decision-lines";
+import {
+  answerDecision,
+  decisionsNow,
+  requestDecision,
+} from "../memory/decisions";
 import {
   DECISION_REVISION_ASKED,
   DECISION_WITHDRAWN,
   decisionCursorOf,
   pollDecisions,
-} from "../host/events";
-import { askRevision } from "./card-revision";
-import { decisionCardOf } from "./checks";
-import { DECISIONS } from "./decision-lines";
-import { answerDecision, decisionsNow, requestDecision } from "./decisions";
+} from "./events";
 
 // Regression case (4 Dec 2026, made-up names): a paired agent's card held a French draft to a supplier; he asked for
 // it in Thai. His words went to Ask Life, a second card appeared elsewhere in his list and the French one stayed up.

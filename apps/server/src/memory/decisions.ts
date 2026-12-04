@@ -249,7 +249,7 @@ const contestOfAsk = (
   asker: string,
   drafts: Decision["drafts"],
   now: Date
-) => contestOfAskIn(decisionsNow(now), ask, asker, drafts, isSendingOf);
+) => contestOfAskIn(decisionsNow(now), ask, asker, drafts, isSendingOf, now);
 
 /** Whether his answer to `d` started sending its draft and its outcome is not in: its chat is still held. */
 const isSendingOf = (d: Decision) =>
@@ -478,7 +478,7 @@ async function askCard(
   if (seen !== undefined) {
     previewUnlessSeen(ask, drafts, seen, now);
   }
-  const { contests, merged, replacing, revised } = contestOfAsk(
+  const { at, claims, contests, merged, replacing, revised } = contestOfAsk(
     ask,
     asker,
     drafts,
@@ -499,8 +499,7 @@ async function askCard(
         ...storedDraftsOf(drafts),
         ...(subject ? { subject } : {}),
         asker,
-        // A revision keeps its card's place: "someone wrote since" still counts from the card he asked to change.
-        at: revised?.at ?? now.toISOString(),
+        at,
         // In UTC, so deadlines sort as strings (`checksOf`).
         deadline: new Date(ask.deadline).toISOString(),
         id,
@@ -509,7 +508,7 @@ async function askCard(
       },
       ...revisionDeliveryOf(revised, id, now),
     ]);
-  claim(subject, matter?.id, id, merged?.held.id ?? revised?.id, write);
+  claim(subject, matter?.id, id, claims, write);
   logAsked(ask, asker, id, drafts.length > 0, [
     ...(merged ? [merged.held, merged.waiting] : (replacing ?? [])),
   ]);

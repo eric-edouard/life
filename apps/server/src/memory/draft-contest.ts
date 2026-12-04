@@ -214,7 +214,8 @@ export function contestOfAskIn(
   ask: Pick<Decision, "agent" | "changed" | "merges" | "revises">,
   asker: string,
   drafts: StoredDraft[],
-  isSending: (d: Decision) => boolean
+  isSending: (d: Decision) => boolean,
+  now: Date
 ) {
   const by = { agent: ask.agent, asker };
   const revised = ask.revises
@@ -223,7 +224,7 @@ export function contestOfAskIn(
   // A redraft takes the place of the cards into its chat at once (his yes of 25 Nov 2026, question 10).
   const replacing = editReplacesOf(all, ask.changed, drafts, by, isSending);
   if (replacing && !revised) {
-    return { replacing };
+    return { at: now.toISOString(), replacing };
   }
   const merged = ask.merges ? waitingOnOf(all, ask.merges, by) : undefined;
   const merging = merged ? [merged.held.id, merged.waiting.id] : [];
@@ -231,6 +232,9 @@ export function contestOfAskIn(
     merging.push(revised.id);
   }
   return {
+    // A revision keeps its card's place: "someone wrote since" still counts from the card he asked to change.
+    at: revised?.at ?? now.toISOString(),
+    claims: merged?.held.id ?? revised?.id,
     contests: heldChatOf(all, drafts, by, merging, isSending),
     merged,
     replacing: revised && [revised],
