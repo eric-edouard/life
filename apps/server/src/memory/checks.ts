@@ -533,7 +533,8 @@ const checksKeyOf = (
   fixes: readonly Fix[]
 ) =>
   JSON.stringify([
-    fixes.map((f) => f.ref),
+    // The question too: a PIN Life got for a sign-in changes it under the same ref.
+    fixes.map((f) => [f.ref, f.question]),
     // His Contacts, which the at organization cards read (`readAtOrganizationPairs`).
     readChangeStamp([...CHECKS_READ, ...readContactStores()]),
     dayNow(),

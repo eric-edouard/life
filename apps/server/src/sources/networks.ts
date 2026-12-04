@@ -65,6 +65,8 @@ export const NETWORKS = [
     label: "LINE",
     loginFlow: "dev.highest.matrix.line.email_login",
     name: "line",
+    // His email and password, kept so Life signs LINE back in itself and he only confirms its PIN (his yes of 4 Dec 2026).
+    remembersForm: "dev.highest.matrix.line.enter_creds",
     repo: "beeper/line",
     tag: "1.2.0",
   },
@@ -189,4 +191,6 @@ export type Network = (typeof NETWORKS)[number] & {
   chatLinkOf?: (handle: string) => string | undefined;
   fallbackLoginFlow?: string;
   readByItsApp?: true;
+  /** The login step whose answers Life keeps (`sources/remembered-sign-in.ts`), to sign the network back in itself. */
+  remembersForm?: string;
 };

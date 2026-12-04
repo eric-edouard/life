@@ -72,3 +72,13 @@ test("a failed bridge read is never a change: it keeps the network's last good s
     { label: "LINE", name: "line", state: "never-linked" },
   ]);
 });
+
+test("a sign-in Life started itself puts its PIN on the card, under the same ref", () => {
+  const [fix] = fixesOf(
+    [{ label: "LINE", name: "line", pin: "482913", state: "signed-out" }],
+    undefined,
+    "2026-12"
+  );
+  expect(fix?.question).toBe("Open LINE on your phone and enter 482913.");
+  expect(fix?.ref).toBe("fix:signed-out/line");
+});

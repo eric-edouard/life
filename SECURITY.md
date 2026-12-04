@@ -289,8 +289,9 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   is involved). The file's sha256 and size are checked against the feed before it is installed.
 - To a messaging network, through its bridge, on his sign-in from Life on his Mac (`POST /network/sign-in` on
   `LOCAL_PORT`, never `/mcp`): the cookies, password and codes he gives there, once, on loopback from `Life.app` to the
-  bridge (with cookie steps running in a non-persistent `WKWebsiteDataStore` torn down on close); Life stores none and
-  logs none; the bridge keeps its session as when he links via the CLI (his yes of 26 Nov 2026; moved to host-only on
+  bridge (with cookie steps running in a non-persistent `WKWebsiteDataStore` torn down on close); Life logs none and
+  stores none but LINE's email and password (`SECRETS.networkForms`, mode 600, beside the bridges), with which it signs
+  LINE back in itself on loopback once LINE signs it out, so he only confirms the PIN its card shows (his yes of 4 Dec 2026); the bridge keeps its session as when he links via the CLI (his yes of 26 Nov 2026; moved to host-only on
   2 Dec 2026).
 
 ## Known risks
