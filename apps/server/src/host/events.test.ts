@@ -89,7 +89,8 @@ const at = (
   args: Record<string, unknown>,
   cursor: string,
   sources: Messaging[],
-  maxEvents?: number
+  maxEvents?: number,
+  turnedOn?: Messaging[]
 ) =>
   pollMessagesReceived(
     {
@@ -98,7 +99,8 @@ const at = (
       name: MESSAGE_RECEIVED,
       ...(maxEvents ? { maxEvents } : {}),
     },
-    sources
+    sources,
+    turnedOn
   );
 
 test("a first poll starts at now: nothing written before it comes", async () => {
@@ -249,16 +251,14 @@ test("a poll reads at most 500 rows of a source: a backfill pages through", asyn
   expect([second.events.length, second.hasMore]).toEqual([1, false]);
 });
 
-test("a source missing from a poll keeps its place: what it wrote meanwhile comes once it is back", async () => {
+test("a source on but unreadable for a while is still a channel and keeps its place: what it wrote meanwhile comes once it is back", async () => {
   const { cursor, lists, sources } = await stores();
   lists.whatsapp.push(message("whatsapp"));
-  const without = await at(
-    {},
-    cursor,
-    sources.filter((s) => s.name !== "whatsapp")
-  );
+  const only = { channels: ["whatsapp"] };
+  const readable = sources.filter((s) => s.name !== "whatsapp");
+  const without = await at(only, cursor, readable, 0, sources);
   expect(
-    (await at({}, without.cursor, sources)).events.map((e) => e.eventId)
+    (await at(only, without.cursor, sources)).events.map((e) => e.eventId)
   ).toEqual([lists.whatsapp[1]?.id ?? ""]);
 });
 

@@ -21,7 +21,12 @@ import { isBatchOf } from "../memory/draft";
 import { cardsHearingOf } from "../memory/draft-contest";
 import { hearVoiceNotes, readFiles, showFiles } from "../memory/message-files";
 import { overlappingPhoneCallsOf } from "../memory/naming-context";
-import { deletedReadOf, readySources, SOURCES } from "../memory/sources";
+import {
+  deletedReadOf,
+  enabledSources,
+  readySources,
+  SOURCES,
+} from "../memory/sources";
 import { callSpanOf, isLifeOutput, speakerOf } from "../memory/units";
 import { meant, nameRefusalOf, type People, readPeople } from "../memory/who";
 import { EventFilter } from "../records/registered-agent";
@@ -95,12 +100,21 @@ export type Messaging = Descriptor & {
   read: (since: Date) => SourceEvent[];
 };
 
-/** The sources with events now: on, readable, chat or mail, and able to say what they wrote after a row. */
-const messaging = () =>
-  readySources().filter(
-    (s): s is Messaging =>
-      (s.kind === "chat" || s.kind === "mail") && Boolean(s.incoming)
-  );
+/** Whether a source's new messages can wake a wait: a chat or mail app that says what it wrote after a row. */
+const isListened = (s: Descriptor): s is Messaging =>
+  (s.kind === "chat" || s.kind === "mail") && Boolean(s.incoming);
+
+/** The sources with events now: on, readable and listened. */
+const messaging = () => readySources().filter(isListened);
+
+/**
+ * The apps a message wait may name: every listened source he turned on, readable this second or not. One that cannot
+ * be read for a while (a lost permission) keeps its cursor and stays quiet until it reads again, never refused.
+ */
+const listenedNames = () =>
+  enabledSources()
+    .filter(isListened)
+    .map((s) => s.name);
 
 /** The arguments an agent polls with: an `EventFilter` (its apps among the sources on now). */
 const argumentsOf = (channels: string[]) =>
@@ -361,13 +375,13 @@ export function pollDecisions(
 
 /** `events/list`: the event types an agent can poll now, built from the sources that are on (a plugin's come with it). */
 export function eventTypes() {
-  const channels = messaging().map((s) => s.name);
+  const channels = listenedNames();
   return {
     events: [
       {
         delivery: ["poll"],
         description:
-          "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). By default others' messages to him; `from_me` for his own.",
+          "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). By default others' messages to him; `from_me` for his own. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never his name or common words; when a wake brought nothing for your work, tighten the wait.",
         inputSchema: z.toJSONSchema(argumentsOf(channels), { io: "input" }),
         name: MESSAGE_RECEIVED,
         payloadSchema: z.toJSONSchema(Payload),
@@ -569,12 +583,17 @@ export async function readMessageEvents<T>(
 /** The messages matching `arguments` past `cursor`. */
 export async function pollMessagesReceived(
   p: z.infer<typeof PollParams>,
-  sources = messaging()
+  readable?: Messaging[],
+  turnedOn?: Messaging[]
 ) {
+  const sources = readable ?? messaging();
+  const names =
+    turnedOn?.map((s) => s.name) ??
+    (readable ? sources.map((s) => s.name) : listenedNames());
   if (p.name !== MESSAGE_RECEIVED) {
     throw new ProtocolError(NOT_FOUND, `No event ${p.name}`, { kind: "event" });
   }
-  const parsed = argumentsOf(sources.map((s) => s.name)).safeParse(p.arguments);
+  const parsed = argumentsOf(names).safeParse(p.arguments);
   if (!parsed.success) {
     throw new ProtocolError(INVALID_PARAMS, z.prettifyError(parsed.error));
   }
@@ -620,19 +639,21 @@ export const callMatchableOf = (c: CallPayload): Matchable => ({
   people: c.people,
 });
 
+/** Whether a source can wake a desk wait: a listened app, or a chat app whose calls end (`call.ended`); never GitHub, stored only. */
+const isWaitable = (s: Descriptor) =>
+  isListened(s) || (s.kind === "chat" && !s.isWorkTracker);
+
 /**
- * The channels a wait may name: those Life knows (every chat and mail app, and the event channels) and those on now
- * (the apps whose messages or calls the desk reads, and the event channels that can be read), so "off" and "unknown"
- * differ.
+ * The channels a wait may name: those Life knows (every app that can wake one, and the event channels) and those on
+ * (the apps he turned on, readable this second or not, as `listenedNames`; the event channels that can be read), so
+ * "off" and "unknown" differ.
  */
 export const waitChannelsOf = (
-  sources: { name: string }[] = [...messaging(), ...chatSources()],
+  sources: { name: string }[] = enabledSources().filter(isWaitable),
   channels = EVENT_CHANNELS
 ) => ({
   known: [
-    ...SOURCES.filter((s) => s.kind === "chat" || s.kind === "mail").map(
-      (s) => s.name
-    ),
+    ...SOURCES.filter(isWaitable).map((s) => s.name),
     ...channels.map((c) => c.name),
   ],
   on: [
@@ -641,11 +662,11 @@ export const waitChannelsOf = (
   ],
 });
 
-/** The chat apps that are on and readable: where calls are, whether or not they say what came after a row (the phone's don't). */
+/** The chat apps that are on, readable and waitable: where calls are, whether or not they say what came after a row (the phone's don't). */
 const chatSources = () =>
   readySources().filter(
     (s): s is Descriptor & { kind: "chat"; read: Messaging["read"] } =>
-      s.kind === "chat"
+      s.kind === "chat" && isWaitable(s)
   );
 
 type CallSource = Pick<Messaging, "name" | "read"> & {

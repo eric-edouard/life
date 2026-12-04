@@ -223,7 +223,6 @@ const LISTED: Descriptor[] = [
     chatDays: 30,
     // Every issue is a thread of many: never a 1:1 chat.
     group: () => true,
-    incoming: (from?: number) => incomingArchived("github", "eventId", from),
     integration: {
       privacy:
         "Read from the archive of your GitHub issues; what Life read went to the AI you chose.",

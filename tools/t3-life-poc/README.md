@@ -22,6 +22,10 @@ Life.app never ships it, never depends on it, and nothing in `apps/` imports it.
   it as one turn of the main thread (`t3 thread send --wait --output-schema`, his words and the talk before) and posts
   the returned `answer` back (`answer_ask` with `text`): it shows in his Ask thread. Each ask runs on its own; a busy
   main thread takes it as its next turn. `asks.jsonl` logs each ask's wait and time.
+- **Life down** (an update, a restart): the watcher sees it at its next tick, logs it and wakes no session, deadlines
+  included, until Life answers again. Waits live here, not in Life, so none is lost: once Life is back each one is
+  polled again past its cursor (what came meanwhile is caught up), and a wait Life now refuses wakes its session to set
+  a new one. A refusal is only Life's own (`INVALID_PARAMS`); an outage is never told as one.
 - **Usage log**: every wake goes to `wakes.jsonl`; `poc.ts summary` prints wakes per day, session and cause, with
   the time from the event to the wake.
 - **Where he steps in** (`step-ins.jsonl`, also in `poc.ts summary`): his own messages in the sessions (`typed`: T3's
