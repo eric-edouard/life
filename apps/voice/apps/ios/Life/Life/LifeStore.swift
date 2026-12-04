@@ -660,8 +660,8 @@ final class LifeStore {
         }
     }
 
-    /// His Later on an ask: Life picks until when.
-    func later(_ ref: String) async { await answer(.later(ref)) }
+    /// His Later on an ask: until his own time, or (none) Life picks until when.
+    func later(_ ref: String, until: Date? = nil) async { await answer(.later(ref, until: until)) }
 
     /// His Undo of an answer or a send (`answer_check`'s `undo`): an attempt; the ask says how it went.
     func undo(_ ref: String) async { await answer(.undoing(ref)) }

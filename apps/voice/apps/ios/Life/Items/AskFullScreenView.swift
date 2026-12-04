@@ -45,6 +45,9 @@ struct AskFullScreenView: View {
     @State private var words = ""
     @State private var isConfirmingUndo = false
     @State private var tapped: String?
+    /// "Pick a time…" on Later: the date picker in place under the answers, and the time he is picking.
+    @State private var isPickingLater = false
+    @State private var laterPick = Date()
     @State private var rated: Reaction?
     @State private var isRatingClosed = false
     @State private var usedEdits: Set<String> = []
@@ -296,7 +299,7 @@ struct AskFullScreenView: View {
                     undoID: AID.askUndo(ask.ref)
                 )
                 .appears(Motion.fade)
-            } else if ask.undoLine != nil, !action.isRunning {
+            } else if ask.undoLine != nil || ask.state == .later, !action.isRunning {
                 Button("Undo") { undoTapped(ask) }
                     .buttonStyle(.pill(.quiet, size: .compact))
                     .accessibilityIdentifier(AID.askUndo(ask.ref))
@@ -524,7 +527,10 @@ struct AskFullScreenView: View {
             let recommended = guess != nil ? "Yes" : options.first { $0.id == pick }.map(shown)
             let allAnswers = (guess != nil ? ["Yes"] : []) + options.map(shown)
             let busyOptionLabel =
-                action.isRunning ? tapped.flatMap { id in options.first { $0.id == id }.map(shown) } : nil
+                !action.isRunning
+                ? nil
+                : tapped == Self.later
+                    ? UICopy.later : tapped.flatMap { id in options.first { $0.id == id }.map(shown) }
             let handedPassed = action.steps.contains { $0.id == "handed" && $0.passedAt != nil }
             let liveBusyLabel: String? =
                 isSend && action.isRunning ? (handedPassed ? "Confirming…" : UICopy.sending) : nil
@@ -558,9 +564,26 @@ struct AskFullScreenView: View {
                 confirmed: confirmedPill,
                 disabled: disabledSet,
                 identify: { byLabel[$0].map { AID.askAnswer(ask.ref, $0.id) } },
-                say: { label in answerLabel(label, ask: ask, check: check) }
+                say: { label in answerLabel(label, ask: ask, check: check) },
+                laterChoices: LaterChoice.choices(
+                    now: life.now(), calendar: .current, isOnMatter: check.matter != nil),
+                pickLater: { choice in
+                    if let choice { later(ask, until: choice.until) } else { isPickingLater = true }
+                }
             )
             .padding(.top, Metrics.Spacing.s)
+            if isPickingLater {
+                HStack(spacing: Metrics.Spacing.s) {
+                    DatePicker(UICopy.pickTime, selection: $laterPick, in: life.now()...)
+                        .labelsHidden()
+                    Button(UICopy.later) {
+                        isPickingLater = false
+                        later(ask, until: laterPick)
+                    }
+                    .buttonStyle(.pill(.filled, size: .compact))
+                }
+                .appears(Motion.fade)
+            }
         }
     }
 
@@ -584,11 +607,7 @@ struct AskFullScreenView: View {
         let guess = check.group == .contactsCard ? check.likelyPeople.first : nil
 
         if label == UICopy.later {
-            tapped = nil
-            Task {
-                await life.later(ask.ref)
-                closeOverlay()
-            }
+            later(ask, until: nil)
         } else if label == "Yes", let guess, let request = check.answer(naming: .person(guess.ref)) {
             tapped = request.options.first
             Task { await life.answer(request) }
@@ -605,6 +624,15 @@ struct AskFullScreenView: View {
                 )
             }
         }
+    }
+
+    /// The id `tapped` holds while his Later is recorded: its pill spins, then the ask says when it is back.
+    private static let later = "later"
+
+    /// His Later until `until` (none: Life picks); the ask stays open on its new state with Undo, never closed under him.
+    private func later(_ ask: ThreadAsk, until: Date?) {
+        tapped = Self.later
+        Task { await life.later(ask.ref, until: until) }
     }
 
     private func undoTapped(_ ask: ThreadAsk) {
@@ -684,7 +712,7 @@ struct AskFullScreenView: View {
         return switch ask.state {
         case .needsYou, .unknown: nil
         case .later:
-            ask.later.map { "\(UICopy.later) · \($0.relativeDay(now: life.now(), withTime: true))" } ?? UICopy.later
+            ask.later.map { "Back \($0.relativeDay(now: life.now(), withTime: true))" } ?? UICopy.later
         case .waitingOnSomeone: waitingLine(ask: ask, look: look)
         case .settled: ask.closed?.sent == nil ? "Done" : recipient.map { "Sent to \($0)" } ?? "Sent"
         case .outdated: ask.closed?.withdrawn?.why ?? "Out of date"

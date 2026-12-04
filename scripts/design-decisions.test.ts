@@ -129,6 +129,13 @@ const checks: Record<string, () => void> = {
     expect(view).toContain("isOpen: whyOpen == access");
     expect(app("DesignSystem/ZoomPageShell")).toContain("struct ZoomPageShell");
   },
+  "later-asks-when": () => {
+    const pills = app("DesignSystem/AskComponents");
+    expect(pills).toContain("Button(UICopy.pickTime) { pickLater(nil) }");
+    const ask = app("Items/AskFullScreenView");
+    expect(ask).toContain("LaterChoice.choices(");
+    expect(ask).toContain('"Back \\(');
+  },
   "latest-suggestions": () => {
     expect(read(".claude/skills/life-design/SKILL.md")).toContain(
       "follow-ups only under latest answer; no rotating empty-field suggestions"
