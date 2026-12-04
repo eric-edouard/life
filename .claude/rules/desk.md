@@ -62,7 +62,7 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
   pending cards at once. His hand edit of a card also holds the matter, and refuses the worker's ask or finish until
   a turn begun after it (`edit:hand`).
 - A matter's conversation (`tellMatter`, `ask_main_session` with `matter`): his words go by code to its open
-  assignment, a `redraft` while one of its cards holds a draft; no main session turn, never routed by meaning. A
+  assignment, a `redraft` while one of its cards holds a draft; no main session turn, never routed by meaning; with none open, an ask about that matter, answered like any (4 Dec 2026). A
   redraft's wake lists every change he asked of its drafts and his hand-edited card (`hisDraftChangesOf`).
 - Cards never block one another: an agent keeps one pending card per matter, any number across matters.
 - The fold (20 Nov 2026): a matter's open assignment moves to its agent; an agent left with nothing open ends. A

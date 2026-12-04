@@ -15,18 +15,19 @@ import { readMatterNow } from "../memory/matter-folds";
 import type {
   MainSessionAnswer,
   MainSessionAsk,
+  MainSessionLine,
 } from "../records/main-session-wire";
 import { pendingCardsOf } from "./agent-actions";
 import { askAssignment, QUESTION_WAIT } from "./agent-questions";
 import { type Desk, recordToldWork } from "./desk-store";
-import { askLifeRefOf, entryOfTurn, eyesOn } from "./main-session";
-import { ownAssignmentOf } from "./role-agents";
 import {
-  answerEntry,
-  askEntryOf,
-  endEntryWith,
-  openEntry,
-} from "./thread-entries";
+  askLifeRefOf,
+  askMainSession,
+  entryOfTurn,
+  eyesOn,
+} from "./main-session";
+import { ownAssignmentOf } from "./role-agents";
+import { answerEntry, askEntryOf, openEntry } from "./thread-entries";
 
 // Ask Life's handed-work and assignment-read door helpers (`tell_agent`, `read_assignment`): routes his words or
 // questions to an active agent's open assignment and reads an assignment's record as data.
@@ -114,17 +115,17 @@ async function handOn(
   return line.id;
 }
 
-/** Why his words in a matter's conversation went to no one: the matter has no worker. */
-export const NO_WORKER = "No agent works on this yet: start one on it first.";
-
 /**
- * His words in matter `matter`'s conversation (`ask_main_session` with `matter`): told to its worker, the open assignment
- * on it, never routed by meaning and with no main session turn: a change he asks while one of its cards holds a draft
- * (`redraft`, which withdraws it), else `other`. His thread entry keeps them under his ask's key, so a retry tells once.
+ * His words in matter `matter`'s conversation (`ask_main_session` with `matter`): with a worker, told to it, the open
+ * assignment on it, never routed by meaning and with no main session turn: a change he asks while one of its cards holds
+ * a draft (`redraft`, which withdraws it), else `other`. His thread entry keeps them under his ask's key, so a retry
+ * tells once. With none, they are an ask about that matter, answered like any (`askMainSession`, its lines `hear`d):
+ * his word on a matter always changes it, never a dead end (4 Dec 2026).
  */
 export async function tellMatter(
   desk: Desk,
-  ask: MainSessionAsk & { matter: string; words: string }
+  ask: MainSessionAsk & { matter: string; words: string },
+  hear: (l: MainSessionLine) => void
 ): Promise<MainSessionAnswer> {
   const known = ask.key ? askEntryOf(desk.db, ask.key) : undefined;
   if (known && known.words !== ask.words) {
@@ -141,13 +142,16 @@ export async function tellMatter(
           text: known.answer ?? "",
         };
   }
-  const entry = known?.id ?? openEntry(desk.db, ask);
   const s = openAssignmentOfMatter(desk.db, readMatterNow()(ask.matter));
   const a = s && agentOf(desk.db, s.agent_id);
   if (!(s && a?.status === "active")) {
-    endEntryWith(desk.db, entry, NO_WORKER, true);
-    return { entry, kind: "error", what: NO_WORKER };
+    return await askMainSession(
+      desk,
+      { ...ask, screen: ask.screen ?? { open: ask.matter } },
+      hear
+    );
   }
+  const entry = known?.id ?? openEntry(desk.db, ask);
   const isDrafting = pendingCardsOf(desk.db, s).some(
     (d) => d.drafts.length > 0
   );

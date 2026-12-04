@@ -133,7 +133,7 @@ export const OutsideAnswer = z
 const Reaction = z.string().min(1).max(16);
 
 /**
- * His ask (`MainSessionAskFields`, its fields; `MainSessionAsk`, checked whole): his words, his screen, the catalog version his phone draws, and the key that makes a retry ask once; `tap`: his words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`; with his words only, `phoneChanges`, `wroteAt` (when he wrote them, his phone's clock: words sent late, offline) and `matter` (his words in that matter's conversation: told to its worker, no main session turn, `tellMatter`). Or, with
+ * His ask (`MainSessionAskFields`, its fields; `MainSessionAsk`, checked whole): his words, his screen, the catalog version his phone draws, and the key that makes a retry ask once; `tap`: his words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`; with his words only, `phoneChanges`, `wroteAt` (when he wrote them, his phone's clock: words sent late, offline) and `matter` (his words in that matter's conversation: told to its worker, no main session turn, `tellMatter`; with none, an ask about that matter). Or, with
  * no words: `stop` (the running ask cancelled), `react` (his reaction to one of Life's entries: kept on it, never his
  * word for an act, and it starts no turn), or nothing (he is on the screen: the session is kept warm).
  */
