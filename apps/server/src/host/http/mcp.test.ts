@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createMcpHandler } from "@modelcontextprotocol/server";
@@ -159,8 +159,8 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_check` and `cha
       )
       .sort()
   ).toEqual([
-    "answer_check(name,note,options,person,rate,ref,undo,value)",
-    "ask_main_session(catalog,phoneChanges,react,screen,stop,tap,words,wroteAt)",
+    "answer_check(edit,name,note,options,person,rate,ref,undo,value)",
+    "ask_main_session(catalog,matter,phoneChanges,react,screen,stop,tap,words,wroteAt)",
     "change_appointment(action,appointment)",
     "change_directory_entry(action,aliases,area,domains,goal,handles,id,kind,language,name,number,people,pictureFrom,projects,relation,repos,said,status,text)",
     "change_registered_agent(action,agent,effort,folder,model,name,project,role,runtime,said,step)",
@@ -546,6 +546,7 @@ test("an agent asks a decision; only he answers it, through answer_check; the ag
   const asked = await call("request_decision", decision);
   expect(asked.isError).toBe(false);
   const { cursor, id } = JSON.parse(asked.content[0].text);
+  const his = { agent: undefined };
   const inbox = async () =>
     JSON.parse((await call("read_inbox", {})).content[0].text).checks;
   const [listed] = await inbox();
@@ -558,12 +559,17 @@ test("an agent asks a decision; only he answers it, through answer_check; the ag
   expect(
     await call("answer_check", { options: ["yes"], ref: id })
   ).toMatchObject({ isError: true });
+  // His edit comes alone: never silently beside a pick.
   expect(
-    await call(
-      "answer_check",
-      { note: "go", options: ["yes"], ref: id },
-      { agent: undefined }
-    )
+    await call("answer_check", { edit: "Hi", options: ["yes"], ref: id }, his)
+  ).toMatchObject({ isError: true });
+  // His edit alone answers with the new card's ref, the shape his phone decodes.
+  const hand = await import("../../memory/hand-edit");
+  using _edit = spyOn(hand, "editDraftByHand").mockReturnValue("dec_new");
+  const edited = await call("answer_check", { edit: "Hi", ref: id }, his);
+  expect(edited.content[0].text).toBe('{"kind":"edited","ref":"dec_new"}');
+  expect(
+    await call("answer_check", { note: "go", options: ["yes"], ref: id }, his)
   ).toMatchObject({ isError: false });
   expect(logged().at(-1)).toMatchObject({
     steps: [{ step: "plan" }, { step: "recorded" }],

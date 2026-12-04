@@ -351,11 +351,13 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
     /// What a card that replaces an earlier one on its subject says changed; a redraft says how he asked it.
     public let changed: [Change]?
 
-    /// What changed on a replacing card (`CHANGES`, `memory/card-request.ts`): `edit:tap` and `edit:words` mark a redraft.
+    /// What changed on a replacing card (`CHANGES`, `memory/card-request.ts`): `edit:tap` and `edit:words` mark a redraft,
+    /// `edit:hand` his own text in the draft.
     public enum Change: String, UnknownTolerant, Sendable {
         case deadline, condition, option, message
         case editTap = "edit:tap"
         case editWords = "edit:words"
+        case editHand = "edit:hand"
         case unknown
     }
 
@@ -397,6 +399,13 @@ extension Check {
     public var isLifesOwn: Bool {
         agent == nil && ["life", "owner"].contains { asker.caseInsensitiveCompare($0) == .orderedSame }
     }
+
+    /// Whether he can write its draft himself (`answer_check` `edit`): one text draft, no file or reaction.
+    public var canHandEdit: Bool { draft.map { $0.text != nil && $0.file == nil && $0.reaction == nil } ?? false }
+
+    /// The matter whose conversation his words on it go to: an agent's card on a matter (its worker hears them); nil on
+    /// Life's own question, which Ask Life answers.
+    public var conversationMatter: String? { isLifesOwn ? nil : matterID }
 
     /// Who hears his own words on it (decision 75), as the answer names it ("Tell the Personal agent"): its holder by
     /// its standing role, any other agent "the agent"; Life on Life's own question.

@@ -43,6 +43,7 @@ import { MAX_PAGE } from "../memory/changes";
 import { decisionsNow } from "../memory/decisions";
 import { onlyDraftOf } from "../memory/draft";
 import { CONTEST_WAIT, cardsHearingOf } from "../memory/draft-contest";
+import { readIsOwnerHolding } from "../memory/matter-folds";
 import { enabledSources } from "../memory/sources";
 import { type People, readPeople } from "../memory/who";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
@@ -67,7 +68,12 @@ import {
   type SelectedEvent,
   sessionAgentFor,
 } from "./agent-turns/settle-agent-turn";
-import { eventLineOf, nextWakeOf, STARTS_PER_TICK } from "./agent-wait";
+import {
+  eventLineOf,
+  nextWakeOf,
+  STARTS_PER_TICK,
+  wakingEventsOf,
+} from "./agent-wait";
 import { pollArrivals } from "./arrival-route";
 import {
   CARETAKER_BRIEF,
@@ -87,6 +93,7 @@ import {
   type WakeWhy,
 } from "./event-queue";
 import { gateCards } from "./gate";
+import { pollHandBacks } from "./hand-back";
 import {
   endAgentsWithoutCard,
   handOutNext,
@@ -393,9 +400,14 @@ const wakeMessageOf = (
 /**
  * When assignment `s` of agent `a` is next due and why (`nextWakeOf`), as read now, with its rank: his answer 0, a first
  * turn 1, any other 2. Null unless `a` is active and holds `s`, `s` is open and `a` runs no desk turn (its session takes
- * one at a time). The one due rule: the tick's choice (`wakeDue`) and the turn's write (`wake`) both read it.
+ * one at a time; `isOwnerHolding` read once a tick). The one due rule: the tick's choice (`wakeDue`) and the turn's write (`wake`) both read it.
  */
-function dueOf(db: Desk["db"], agent: string, assignment: string) {
+function dueOf(
+  db: Desk["db"],
+  agent: string,
+  assignment: string,
+  isOwnerHolding = readIsOwnerHolding()
+) {
   const a = agentOf(db, agent);
   const s = assignmentOf(db, assignment);
   if (
@@ -413,7 +425,10 @@ function dueOf(db: Desk["db"], agent: string, assignment: string) {
   // A committed move's turns name it until one begins (`unfinishedMoves`): its first, or a fresh one after a failed resume.
   const move = m ? m.ask : null;
   const turns = lastTurns(db, s.id);
-  const selectedEvents = selectQueuedEvents(db, s.id);
+  // On a matter he holds, only his own words or answer wake it and are handed: no deadline, no arrival; the rest stays
+  // queued for after his hand-back.
+  const isHeld = isOwnerHolding(s.matter_id);
+  const selectedEvents = wakingEventsOf(selectQueuedEvents(db, s.id), isHeld);
   const events: EventRow[] = selectedEvents.map((e) => ({
     event_id: e.eventId,
     handed: e.handed,
@@ -421,7 +436,7 @@ function dueOf(db: Desk["db"], agent: string, assignment: string) {
     payload: e.payload,
     received_at: e.receivedAt,
   }));
-  const d = nextWakeOf(s, turns, events);
+  const d = isHeld && events.length === 0 ? null : nextWakeOf(s, turns, events);
   if (!d) {
     return null;
   }
@@ -608,9 +623,10 @@ export async function wakeDue(desk: Desk) {
   const month = monthBudgetOf();
   // Past the month's amount, background work slows: his answers still wake at once (recording and answering never stop).
   const slowBy = month?.isPassed ? SLOW_BY : 0;
+  const isOwnerHolding = readIsOwnerHolding();
   const due = openAssignments(desk.db)
     .flatMap((s) => {
-      const d = dueOf(desk.db, s.agent_id, s.id);
+      const d = dueOf(desk.db, s.agent_id, s.id, isOwnerHolding);
       return d && d.at + (d.rank > 0 ? slowBy : 0) <= t ? [d] : [];
     })
     .toSorted((x, y) => x.rank - y.rank || x.at - y.at);
@@ -678,6 +694,7 @@ export async function tick(desk: Desk, isPollDue = true) {
   // His Undo (or Undo + rapid re-answer) stops any unbegun turn on the superseded answer before new answers queue.
   await stopWithdrawn(desk);
   pollAnswers(desk);
+  pollHandBacks(desk);
   await endUnbegunTurns(desk);
   await wakeDue(desk);
   await gateCards(desk).catch((error: unknown) =>

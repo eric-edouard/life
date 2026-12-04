@@ -18,13 +18,15 @@ public struct AnswerRequest: Encodable, Sendable, Equatable {
     public var undo: Bool?
     /// His mark on how Life did on an answered card ("How am I doing?"): one `rated` line, no options.
     public var rate: RatingMark?
+    /// His own text for the card's draft, typed or dictated: the card is replaced by its copy with his text.
+    public var edit: String?
 
     public init(
         ref: String, options: [String], note: String? = nil, person: String? = nil, name: String? = nil,
-        undo: Bool? = nil, rate: RatingMark? = nil
+        undo: Bool? = nil, rate: RatingMark? = nil, edit: String? = nil
     ) {
         (self.ref, self.options, self.note) = (ref, options, note)
-        (self.person, self.name, self.undo, self.rate) = (person, name, undo, rate)
+        (self.person, self.name, self.undo, self.rate, self.edit) = (person, name, undo, rate, edit)
     }
 
     /// His mark on how Life did on the answered card `ref`.
@@ -34,6 +36,8 @@ public struct AnswerRequest: Encodable, Sendable, Equatable {
     public static func later(_ ref: String) -> Self { Self(ref: ref, options: ["later"]) }
     public var isUndo: Bool { undo == true }
     public static func undoing(_ ref: String) -> Self { Self(ref: ref, options: [], undo: true) }
+    /// His hand edit of the draft card `ref`.
+    public static func editing(_ ref: String, to text: String) -> Self { Self(ref: ref, options: [], edit: text) }
 }
 
 /// Life's connector, typed: the one place tool names appear. Each gives the tool's JSON text, which `LibraryStore.feedDecoder` reads into
@@ -71,6 +75,9 @@ public protocol LifeAPI: Sendable {
     func changeAppointment(_ appointment: String, isOn: Bool, at origin: URL?) async throws -> String
     /// His halo settings saved (`change_setting` with `aura`): the settings as they now stand.
     func changeSetting(aura: AuraSetting) async throws -> String
+    /// Who moves next on matter `id` (`correct_memory` `matter-holder`): he (`isHis`, his "I'm handling it") or Life
+    /// (his hand-back).
+    func holdMatter(_ id: String, isHis: Bool) async throws -> String
     /// Ask Life (`ask_main_session`): his words, his Stop, his reaction or his presence. The lines of an ask stream to
     /// `onProgress`; the call ends on its answer.
     func askMainSession(
@@ -148,10 +155,21 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.call("change_setting", ["aura": aura])
     }
 
+    public func holdMatter(_ id: String, isHis: Bool) async throws -> String {
+        let correction = ["kind": "matter-holder", "matter": id, "holder": isHis ? "owner" : "life"]
+        return try await client.call("correct_memory", MatterHolding(correction: correction))
+    }
+
     public func askMainSession(
         _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String {
         // Even his presence takes the stream's 15 s idle limit: a cold session opens in about 8.
         try await client.call("ask_main_session", request, answerKey: answerKey, onProgress: onProgress)
     }
+}
+
+/// `correct_memory`'s arguments for a correction on a whole matter.
+private struct MatterHolding: Encodable {
+    let kind = "memory"
+    let correction: [String: String]
 }

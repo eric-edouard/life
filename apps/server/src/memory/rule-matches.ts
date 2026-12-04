@@ -1,0 +1,104 @@
+import { join } from "node:path";
+import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
+import { callCharsOf } from "../models/llm";
+import type { AttentionMatter } from "../records/attention";
+import { recordAttentionControl } from "./attention-controls";
+import { subjectOfMatter } from "./attention-filter";
+import { readAttentionMatters } from "./attention-store";
+import { instructionsOn, type OwnerInstruction } from "./instructions";
+import { oneCallOf } from "./matter-endings";
+import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
+import { begin, readsOf } from "./run";
+import { readPeople } from "./who";
+
+// A standing rule applies at once to the work already open (plan step 4, 3 Dec 2026): his `suppress` ("close and don't
+// ask me about X") closes every open matter it covers the moment it is recorded, each closure citing the rule
+// (`closingRefs`), so his Undo (`reopenAttentionMatter`) rejects that closure for good. The model judges which matters
+// the rule covers (`matchesOfRule`, one call over every open matter); code closes them. Matters it does not name stay as
+// they were. New arrivals meet the rule in the attention filter and observer, as before.
+
+export const RULE_MATCHES_PROMPT = "memory-rule-matches.v1";
+const CALL_ID = /^m(\d+)$/;
+
+const isOpen = (m: AttentionMatter) =>
+  m.state === "open" || m.state === "offered";
+
+/** The open matters among `live` (oldest first) the model says rule `rule` covers, in one call (`oneCallOf`). Writes nothing. */
+export async function matchesOfRule(
+  rule: Pick<OwnerInstruction, "said" | "scope" | "text">,
+  live: readonly AttentionMatter[]
+) {
+  const open = live.filter(isOpen);
+  if (open.length === 0) {
+    return [];
+  }
+  const step = await begin("rule-matches", "main", {
+    prompt: RULE_MATCHES_PROMPT,
+  });
+  const ids = new Set<string>();
+  await step.attempt(async () => {
+    const reply = await step.ask({
+      dir: join(step.dir, "call-1"),
+      input: {
+        matters: oneCallOf(open, callCharsOf(step.llm)),
+        rule: { said: rule.said, scope: rule.scope, text: rule.text },
+      },
+      prompt: RULE_MATCHES_PROMPT,
+      reads: readsOf(open.map((m) => ({ source: "memory", unit: m.id }))),
+    });
+    const list = (reply as { matters?: unknown } | null)?.matters;
+    for (const key of Array.isArray(list) ? list : []) {
+      const m = open[Number(CALL_ID.exec(String(key))?.[1]) - 1];
+      if (m) {
+        ids.add(m.id);
+      }
+    }
+  });
+  await step.end({ matched: ids.size });
+  return open.filter((m) => ids.has(m.id));
+}
+
+/**
+ * Applies his just-recorded rule `line` to the open work: a `suppress` closes, through his own dismiss control, each
+ * open matter of its scope it covers (`matchesOfRule`) but one whose closure by it he rejected. Fails open: a failed
+ * call closes nothing and the rule stays recorded. Returns the matters closed (the echo; his Undo reopens one).
+ */
+export async function applyRuleToOpenMatters(
+  line: OwnerInstruction,
+  {
+    file = ATTENTION_MATTERS,
+    match = matchesOfRule,
+    refOf,
+  }: {
+    file?: string;
+    match?: typeof matchesOfRule;
+    /** People as folded now (`readPeople`), so a rule on a person reaches a matter that names an older ref of them. */
+    refOf?: (ref: string) => string;
+  } = {}
+) {
+  if (line.effect !== "suppress") {
+    return [];
+  }
+  const fold = refOf ?? (await readPeople()).refOf;
+  const live = readAttentionMatters(deletionsNow(), fold, file).filter(
+    (m) =>
+      isOpen(m) &&
+      !m.rejectedClosures?.includes(line.id) &&
+      instructionsOn([line], subjectOfMatter(m)).length > 0
+  );
+  let matched: readonly AttentionMatter[] = [];
+  try {
+    matched = await match(line, live);
+  } catch (e) {
+    log("run.error", { ...errorOf(e), rule: line.id, step: "rule-matches" });
+  }
+  return matched.flatMap((m) => {
+    const next = recordAttentionControl(
+      m.id,
+      { by: line.id, kind: "dismiss" },
+      { file }
+    );
+    return next ? [{ id: next.id, title: next.title }] : [];
+  });
+}

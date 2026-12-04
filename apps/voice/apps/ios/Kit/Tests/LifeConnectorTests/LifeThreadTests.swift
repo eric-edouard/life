@@ -142,6 +142,23 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     #expect(thread.entries.first?.answer == "Done.")
 }
 
+@MainActor @Test func tellingAMatterSendsHisWordsAsWrittenToItsConversation() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"reply","entry":4,"text":"Told the Planner agent.","refs":[],"acts":[]}"# }
+    let thread = LifeThread(api: life)
+    thread.note(.appearance, .dark)
+    #expect(thread.tell(about: "dec_a", titled: "Dentist", matter: "matter_a", " Make it Friday ") == "Make it Friday")
+    try await until { thread.entries.first?.phase == .answered }
+    let sent = try #require(life.askedRequests.withLock { $0.first })
+    #expect(sent.words == "Make it Friday" && sent.matter == "matter_a")
+    // His phone's changes are Ask Life's: they wait for his next ask of it.
+    #expect(sent.phoneChanges == nil)
+    thread.ask("Hello", screen: MainSessionScreen())
+    try await until { life.askedRequests.withLock { $0.count } == 2 }
+    let next = try #require(life.askedRequests.withLock { $0.last })
+    #expect(next.matter == nil && next.phoneChanges?.count == 1)
+}
+
 @MainActor @Test func retryingAFailedTellShowsProgressInTheThread() async throws {
     let life = FakeLife()
     life.asked = { _ in #"{"kind":"error","what":"Try again."}"# }

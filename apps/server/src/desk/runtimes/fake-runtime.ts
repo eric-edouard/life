@@ -1,3 +1,4 @@
+import type { Exchange } from "../../core/session-exchanges";
 import {
   PrePromptCancelled,
   type Run,
@@ -6,7 +7,6 @@ import {
   SessionLive,
   type Update,
 } from "./contract";
-import type { Exchange } from "./session-exchanges";
 
 // A runtime for tests: sessions in memory. The test plays the agent (its door calls and its turn's end) and sets what
 // the runtime does: fail, forget a session, run a turn of his, end a run (with the usage it reports).

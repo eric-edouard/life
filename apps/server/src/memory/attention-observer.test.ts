@@ -516,6 +516,33 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
   expect(carryRes.rejected).toHaveLength(0);
   expect(carryRes.applied).toHaveLength(1);
 
+  // A source the matter cites, given back with another instant and no quote, is taken as stored, not as a new read.
+  const reCited = await observeAttention(
+    { items: [], matters: [created] },
+    {
+      ask: () =>
+        Promise.resolve({
+          upserts: [
+            {
+              evidence: "strong",
+              goal: "Pay invoice 42 soon",
+              id: created.id,
+              impact: "high",
+              matterKey: created.matterKey,
+              sources: [
+                { at: "2026-12-02T00:00:00Z", sourceRef: "msg:whatsapp|m1" },
+              ],
+              title: created.title,
+            },
+          ],
+        }),
+      now: NOW,
+      readers: fakeReaders(),
+    }
+  );
+  expect(reCited.rejected).toHaveLength(0);
+  expect(reCited.applied[0]?.sources).toEqual(created.sources);
+
   const fabricatedUnquoted = await observeAttention(
     { items: [], matters: [created] },
     {
@@ -589,9 +616,9 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
   expect(sameTurn.applied[1]?.state).toBe("done");
 });
 
-test("memory-attention-observer.v2 prompt JSON examples validate against strict Zod schemas", () => {
+test("memory-attention-observer.v3 prompt JSON examples validate against strict Zod schemas", () => {
   const prompt = readFileSync(
-    join(LIFE_CODE_DIR, "prompts", "memory-attention-observer.v2.md"),
+    join(LIFE_CODE_DIR, "prompts", "memory-attention-observer.v3.md"),
     "utf8"
   );
   const blocks = [...prompt.matchAll(/```json\n([\s\S]*?)```/g)].map(

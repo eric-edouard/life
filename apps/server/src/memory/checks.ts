@@ -94,7 +94,13 @@ import { isLocked } from "./memory-lock";
 import { needsShownOf } from "./needs";
 import { withNetworkIdentities } from "./network-identity";
 import { PERSON_PICTURES_INDEX } from "./party";
-import { isOneOfHis, isParkedMatterOf, projectOf } from "./read-matters";
+import {
+  isOneOfHis,
+  isParkedMatterOf,
+  ownerHeldIdsOf,
+  projectOf,
+  waitingIdsOf,
+} from "./read-matters";
 import { rankContextOf, rankedMattersOf } from "./read-open-items";
 import { lifeLinksOf } from "./refs";
 import {
@@ -639,8 +645,10 @@ async function readChecks(
   );
   const isParked = isParkedMatterOf(people.truth);
   const parked = new Set(matters.filter(isParked).map((v) => v.id));
+  const waiting = waitingIdsOf(attentionMatters, clock());
+  const owned = ownerHeldIdsOf(attentionMatters);
   const forHandOut = new Set(
-    settings().desk?.handOut
+    settings().desk
       ? matters.filter((v) => isOneOfHis(v, people)).map((v) => v.id)
       : []
   );
@@ -695,7 +703,9 @@ async function readChecks(
     heldByAgents: held?.read() ?? null,
     isAttentionHidden: ask.isAttentionHidden,
     isForHandOut: (id) => forHandOut.has(id),
+    isOwnerHolding: (id) => owned.has(id),
     isParked: (id) => parked.has(id),
+    isWaiting: (id) => waiting.has(id),
     // Kept: shown, not retired, at or above KEEP_AT (what `observationStatusOf` calls active).
     kept,
     lines,

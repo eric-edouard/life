@@ -20,7 +20,7 @@ import type { EventFilter } from "../records/registered-agent";
 import {
   askDecision,
   openAssignment,
-  pendingCardOf,
+  pendingCardsOf,
   register,
   setWait,
   withdrawOpenCards,
@@ -280,7 +280,7 @@ test("a matter's card takes its matter as subject (stored as its newest step), r
     expect(d?.subject).toBe("obs_a2");
     expect(assignmentOfCard(desk.db, d ?? { id: asked })).toBe(a);
     // The agent's own assignment has no card yet: its own first card is its own.
-    expect(pendingCardOf(desk.db, on(desk, id))).toBeUndefined();
+    expect(pendingCardsOf(desk.db, on(desk, id))).toEqual([]);
     await withdrawOpenCards(desk.db, row, "test over");
   });
 });
@@ -563,7 +563,7 @@ test("a card on a step another assignment of its agent is anchored on is filed u
   await withMatters(MATTERS, async () => {
     const { id: card } = await askDecision(desk, own(), yesNo("obs_a1"));
     expect(assignmentOfCard(desk.db, { agent: id, id: card })).toBe(onA().id);
-    expect(pendingCardOf(desk.db, own())).toBeUndefined();
+    expect(pendingCardsOf(desk.db, own())).toEqual([]);
     await withdrawOpenCards(desk.db, onA(), "test over");
   });
 });
@@ -692,7 +692,7 @@ test("a step goes to its sibling assignment while that one is open, and is free 
     );
     await closeAssignment(desk, onA().id, "test: its matter is done");
     const { id: card } = await askDecision(desk, own(), yesNo("obs_a1"));
-    expect(pendingCardOf(desk.db, own())?.id).toBe(card);
+    expect(pendingCardsOf(desk.db, own()).map((d) => d.id)).toEqual([card]);
   });
 });
 
@@ -711,4 +711,45 @@ test("two asks at once on one assignment give it exactly one card", async () => 
     decisionsNow().filter((d) => d.agent === id && d.title === "a test")
   ).toHaveLength(1);
   expect(desk.db.query("select * from card").all()).toHaveLength(plans + 1);
+});
+
+// Regression (28 Nov 2026): the tax card was withdrawn so a bill's could be asked, both on the agent's own assignment.
+// One card at a time is per matter: cards on no matter, or on another, never wait on each other.
+test("independent cards on one assignment are all asked; a second on the same matter waits until the first lapses", async () => {
+  const { desk, onA, own } = await twoAssignments();
+  await withMatters(MATTERS, async () => {
+    const tax = await askDecision(desk, own(), {
+      ...yesNo(),
+      title: "tax details",
+    });
+    const bill = await askDecision(desk, own(), { ...yesNo(), title: "bill" });
+    expect(
+      pendingCardsOf(desk.db, own())
+        .map((d) => d.id)
+        .sort()
+    ).toEqual([tax.id, bill.id].sort());
+    const first = await askDecision(desk, onA(), {
+      ...yesNo(),
+      deadline: ahead(HOUR),
+    });
+    await expect(askDecision(desk, onA(), yesNo())).rejects.toThrow(
+      "already asks"
+    );
+    // A card expires on its own: once its deadline passes, the matter takes another.
+    setSystemTime(new Date(Date.now() + 2 * HOUR));
+    try {
+      const next = await askDecision(desk, onA(), {
+        ...yesNo(),
+        changed: ["deadline"],
+      });
+      expect(pendingCardsOf(desk.db, onA()).map((d) => d.id)).toEqual([
+        next.id,
+      ]);
+      expect(decisionsNow().find((d) => d.id === first.id)?.state).toBe(
+        "lapsed"
+      );
+    } finally {
+      setSystemTime();
+    }
+  });
 });

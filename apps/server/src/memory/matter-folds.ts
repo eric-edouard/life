@@ -1,5 +1,6 @@
 import { readAppended } from "../core/files";
 import { AttentionMatter } from "../records/attention";
+import { isOpen } from "./attention-state";
 import { readAttentionMatters } from "./attention-store";
 import type { Deletions } from "./deletions";
 import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
@@ -48,3 +49,27 @@ export function readMatterNow(
     return now;
   };
 }
+
+/**
+ * Whether he holds a matter now (`ownerHoldsSince`), read once: a folded id answers for the matter it went into
+ * (`readMatterNow`), so an assignment still naming it keeps his hold.
+ */
+export function readIsOwnerHolding(file = ATTENTION_MATTERS) {
+  const d = deletionsNow();
+  const held = new Set(
+    readAttentionMatters(d, undefined, file)
+      .filter((m) => m.ownerHoldsSince)
+      .map((m) => m.id)
+  );
+  const matterNow = readMatterNow(d, file);
+  return (id: string | null | undefined) =>
+    Boolean(id && held.has(matterNow(id)));
+}
+
+/** Each open matter by its id, with since when he holds it (`ownerHoldsSince`; null: Life holds it), read once. */
+export const readOpenMatterHolders = (file = ATTENTION_MATTERS) =>
+  new Map(
+    readAttentionMatters(deletionsNow(), undefined, file)
+      .filter(isOpen)
+      .map((m) => [m.id, m.ownerHoldsSince ?? null])
+  );

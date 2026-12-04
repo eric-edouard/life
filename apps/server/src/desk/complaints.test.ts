@@ -301,6 +301,18 @@ test("the caretaker reads a complaint through its door only on the assignment th
     });
     expect(fixed.isError).toBeFalsy();
     expect(recorded).toHaveBeenCalledWith(correction);
+    // Who moves next on a matter is his word alone, never the caretaker's.
+    const holder = await call("correct_memory", {
+      correction: {
+        holder: "owner",
+        kind: "matter-holder",
+        matter: "matter_00000000c001",
+      },
+      said: "Dre is my cousin Mina",
+    });
+    expect(holder.content[0]?.text).toContain(
+      "who moves next on a matter is his word"
+    );
   } finally {
     recorded.mockRestore();
   }

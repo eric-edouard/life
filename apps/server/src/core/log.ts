@@ -43,6 +43,7 @@ type LogKind =
   | "email.sent"
   | "file.read"
   | "matter.icons"
+  | "matter.wait_matched"
   | "mcp.call"
   | "memory.deleted"
   | "model.local"

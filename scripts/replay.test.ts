@@ -1,13 +1,26 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Intent } from "@life/server/src/core/replay";
 import {
+  answersScoreOf,
   baselineOf,
   groupScoreOf,
-  isUsefulIntent,
+  keptOf,
+  ownTailsOf,
   ReplayCases,
-  scoresOf,
+  ruleScoreOf,
+  sizesOf,
   timelineOf,
 } from "./replay";
+import { readEpisodeUnitsAt } from "./replay-log";
+import {
+  handleReportOf,
+  isAsked,
+  isUsefulIntent,
+  scoresOf,
+} from "./replay-scores";
 
 // Made-up cases: two outcomes, one his answers cover.
 const cases = ReplayCases.parse({
@@ -72,6 +85,8 @@ test("the timeline: the window's arrivals but the screen's, then his answers, in
     "unit_2",
     "answers",
   ]);
+  // An arrival comes once its chat is quiet (`ARRIVAL_QUIET`), as Life's arrival gate first reads it.
+  expect(events[0]?.at).toBe("2026-03-02T10:02:00.000Z");
 });
 
 const intent = (
@@ -178,4 +193,192 @@ test("grouping answers: one in one group, fine kept apart, a lone matter inappli
     "inapplicable",
   ]);
   expect(wrong.crossed).toEqual([{ group: 1, rows: ["dispute", "other"] }]);
+});
+
+test("his answers read back through the modes: each row's act and timing, a matter two rows share takes the later word", () => {
+  const [plumber] = cases.rows;
+  if (!plumber) {
+    throw new Error("no row");
+  }
+  const tiler = {
+    ...plumber,
+    answer: { act: "out" as const, when: "day" },
+    key: "tiler",
+    life: {
+      matters: [{ id: "matter_dddddddddddd" }],
+      verdict: "has it" as const,
+    },
+  };
+  const rows = [...cases.rows, tiler];
+  const apart = answersScoreOf({ ...cases, rows });
+  expect(apart.act).toEqual([
+    { key: "plumber", outcome: "pass" },
+    { key: "tiler", outcome: "pass" },
+  ]);
+  expect(apart.when.map((w) => w.outcome)).toEqual(["pass", "pass"]);
+  // Both rows' matters folded into one: the later row's word holds, the earlier row fails.
+  const folded = answersScoreOf(
+    { ...cases, rows },
+    () => "matter_bbbbbbbbbbbb"
+  );
+  expect(folded.act.map((a) => a.outcome)).toEqual(["fail", "pass"]);
+});
+
+test("a rule's closures scored per row and elsewhere", () => {
+  expect(
+    ruleScoreOf(cases.rows, ["matter_bbbbbbbbbbbb", "matter_eeeeeeeeeeee"])
+  ).toEqual({
+    elsewhere: 1,
+    rows: [{ closed: 1, key: "plumber", of: 1 }],
+  });
+});
+
+test("a morning's swap keeps what the copy appended since the last: a grown file's tail, a new file whole, never a rewrite", () => {
+  const dir = mkdtempSync(join(tmpdir(), "replay-own-"));
+  mkdirSync(join(dir, "episodes"));
+  writeFileSync(join(dir, "decisions.jsonl"), '{"id":"dec_1"}\n');
+  writeFileSync(join(dir, "episodes", "2026-03-01.jsonl"), "x".repeat(40));
+  const sizes = sizesOf(dir);
+  writeFileSync(join(dir, "decisions.jsonl"), '{"id":"dec_2"}\n', {
+    flag: "a",
+  });
+  writeFileSync(join(dir, "instructions.jsonl"), '{"id":"ins_1"}\n');
+  mkdirSync(join(dir, "units"));
+  writeFileSync(join(dir, "units", "2026-03-01.jsonl"), '{"id":"unit_1"}\n');
+  writeFileSync(join(dir, "episodes", "2026-03-01.jsonl"), "y");
+  expect(
+    ownTailsOf(dir, sizes)
+      .map(([p, b]) => [p, b.toString()])
+      .toSorted()
+  ).toEqual([
+    ["decisions.jsonl", '{"id":"dec_2"}\n'],
+    ["instructions.jsonl", '{"id":"ins_1"}\n'],
+  ]);
+});
+
+test("a Life card's preview is not an intent; its ask and an outside agent's card are", () => {
+  const card = (agent: string, previewed?: boolean) => ({
+    agent,
+    args: { question: "Send it?", ...(previewed ? { previewed } : {}) },
+    at: "2026-03-02T08:00:00.000Z",
+    tool: "request_decision",
+  });
+  expect(
+    [card("agt_aaaaaaaaaaaa"), card("agt_aaaaaaaaaaaa", true), card("hermes")]
+      .filter(isAsked)
+      .map((i) => i.agent)
+  ).toEqual(["agt_aaaaaaaaaaaa", "hermes"]);
+});
+
+test("the copy's own lines are kept from its first morning on, never only the last day's", () => {
+  const day1 = keptOf(new Map(), [["decisions.jsonl", Buffer.from("a\n")]]);
+  const day2 = keptOf(day1, [
+    ["decisions.jsonl", Buffer.from("b\n")],
+    ["instructions.jsonl", Buffer.from("c\n")],
+  ]);
+  expect([...day2].map(([p, b]) => [p, b.toString()])).toEqual([
+    ["decisions.jsonl", "a\nb\n"],
+    ["instructions.jsonl", "c\n"],
+  ]);
+});
+
+test("a case's arrivals come from the episodes at the window's last commit, every day of each", async () => {
+  const repo = mkdtempSync(join(tmpdir(), "replay-episodes-"));
+  const git = (...args: string[]) =>
+    Bun.$`git -C ${repo} -c user.name=t -c user.email=t@example.com ${args}`.quiet();
+  await git("init", "-q");
+  const day = (d: string, id: string, unit: string) => {
+    mkdirSync(join(repo, "memory", "episodes"), { recursive: true });
+    writeFileSync(
+      join(repo, "memory", "episodes", `${d}.jsonl`),
+      `${JSON.stringify({ copies: [], id, units: [unit] })}\n`
+    );
+  };
+  day("2026-01-01", "ep_morning", "unit_a");
+  await git("add", "-A");
+  await git("commit", "-qm", "Memory: 2026-01-01");
+  day("2026-01-02", "ep_morning", "unit_b");
+  await git("add", "-A");
+  await git("commit", "-qm", "Memory: 2026-01-02");
+  const last = (await git("rev-parse", "HEAD").text()).trim();
+  const units = await readEpisodeUnitsAt(last, repo);
+  expect(units.get("ep_morning")).toEqual(["unit_a", "unit_b"]);
+});
+
+test("a close earns nothing before the row's evidence shows a step done, then counts", () => {
+  const { rows } = ReplayCases.parse({
+    ...cases,
+    rows: [
+      {
+        answer: {},
+        items: [
+          {
+            dates: ["2026-03-04"],
+            evidence: ["obs_dddddddddddd"],
+            how: "by hand",
+            outcome: "done",
+          },
+        ],
+        key: "refusal",
+        life: { matters: [{ id: "matter_eeeeeeeeeeee" }], verdict: "has it" },
+      },
+    ],
+  });
+  const closeAt = (at: string) =>
+    intent(at, "correct_memory", {
+      correction: { kind: "outdated", matter: "matter_eeeeeeeeeeee" },
+    });
+  expect(
+    scoresOf(rows, [closeAt("2026-03-02T09:00:00.000Z")])[0]?.counts
+  ).toEqual({ none: 1 });
+  expect(
+    scoresOf(rows, [
+      closeAt("2026-03-02T09:00:00.000Z"),
+      closeAt("2026-03-04T18:00:00.000Z"),
+    ])[0]?.rows[0]
+  ).toMatchObject({ at: "2026-03-04T18:00:00.000Z", mark: "ahead" });
+});
+
+test("the handle report: each handle row's best result, and cards given up for another, Life's own column included", () => {
+  const life = (at: string, tool: string, args: object) =>
+    intent(at, tool, args, "agt_x");
+  const [column] = handleReportOf(
+    cases.rows,
+    [
+      life("2026-03-02T09:00:00.000Z", "set_wait", {
+        reason: "the plumber's quote on matter_bbbbbbbbbbbb",
+      }),
+      // Its preview, then the card asked as seen.
+      life("2026-03-03T08:59:00.000Z", "request_decision", {
+        question: "matter_bbbbbbbbbbbb",
+      }),
+      life("2026-03-03T09:00:00.000Z", "request_decision", {
+        draft: { text: "Hi" },
+        previewed: "abc",
+        subject: "matter_bbbbbbbbbbbb",
+      }),
+      life("2026-03-03T10:00:00.000Z", "request_decision", {
+        why: "the bill goes first",
+        withdraw: "dec_aaaaaaaaaaaa",
+      }),
+      life("2026-03-03T10:00:05.000Z", "request_decision", {
+        previewed: "def",
+        question: "Pay the bill?",
+      }),
+      // A withdrawal with no card after it gives up nothing for another.
+      life("2026-03-03T12:00:00.000Z", "request_decision", {
+        why: "done",
+        withdraw: "dec_bbbbbbbbbbbb",
+      }),
+      // The gift row is not labelled handle: never counted.
+      life("2026-03-04T09:00:00.000Z", "finish", {
+        outcome: "obs_cccccccccccc",
+      }),
+    ].filter(isAsked)
+  );
+  expect(column).toEqual({
+    agent: "life",
+    counts: { ready: 1 },
+    withdrawnForSlot: 1,
+  });
 });

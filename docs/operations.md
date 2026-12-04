@@ -72,7 +72,7 @@ the Keychain comes in its environment:
 | `archive` (kept running) | Every 5 s copies WhatsApp, the bridged networks (LINE, Instagram, Messenger, LinkedIn, Telegram, from the bridges' homeserver), and each new version of every Apple Note into `MACHINE_DIR/archive/`, opening a closed app hidden. A busy store is waited for up to 5 s; a store failing for an hour turns the archive card and the source cards red (the nightly email lists every open incident). See `docs/sources.md`. |
 | `watch` (kept running) | Long-polls the voice server's change feed into its store, rewrites the voice units from where a page touched and their index rows (the whole index when a unit went or a code rule dropped or took one back, or a file under memory/ or truth/ is newer than it; every voice unit again after a truth/ edit), hears "hey Life", runs the minute pass. |
 | `gateway` (kept running) | The phone's path in: serves the connector, its issuer and the brand on the public port, the voice server's `/voice` routes, and the app's status reads on the local port (`serve`, `host/http/server.ts`), so a batch step in the watcher never freezes the phone's reads. |
-| `desk` (kept running while his `desk` setting is set) | The desk (`apps/server/src/desk/`): every 5 s starts the registered agents' turns that are due (his answer and a new agent's first turn first, then an event (`nextWakeOf`: once its queue has been quiet 5 minutes, at most 10 after the first, and never sooner than 10 after the assignment's last turn), a deadline, a retry), at most 3 a tick, before its polls, none while its runtime's `block` says it can't run; a failed turn is retried after 5, 10 and 20 minutes, and an event is dropped only after 4 turns that began failed to take it (a turn that never began, offline or out of quota, counts none), while his answer, its retries spent, is tried again every 20 minutes, never at once, and is still dropped after `MAX_HANDED` (4) turns that began failed to take it; every 5 s reads his answers to their decisions (and their lapses), every 30 s the new messages and his pendant's new recordings (the voice units of today and yesterday), into their queues (an agent's wait, and the wide net for an agent on a matter: `matter.related`, `desk/matter-net.ts`), and ends the turns a restart left behind. It serves the door on `127.0.0.1:46202`. Its store is `LIFE_STATE_DIR/desk/desk.sqlite`, its key `LIFE_STATE_DIR/desk/desk.key`, each agent session's door file in `LIFE_STATE_DIR/desk/doors/` (rewritten at its start). Every 5 s it applies his word about his agents (`change_registered_agent`, his asks of `desk`), each once (a start asks its runtime's `block` first; an agent whose first turn never begins, or not within the desk's begin limit, is ended and its run stopped, why in `why_not_started`); every 5 s, before the hand-out, it receives his new complaints for the caretaker (`receiveComplaints`; at most 1,000 ledger lines a tick); with `desk.handOut` set, at most every 10 minutes it looks for a matter to start an agent on (`handOutNext`; under either cap it reads no matter). A scheduled task posts a line for the report with `bun life desk report-line '{"source":…,"line":…,"link":…}'`. A tick over 5 minutes exits it, and the app starts it again. Off, the app starts none. |
+| `desk` (kept running while his `desk` setting is set) | The desk (`apps/server/src/desk/`): every 5 s starts the registered agents' turns that are due (his answer and a new agent's first turn first, then an event (`nextWakeOf`: once its queue has been quiet 5 minutes, at most 10 after the first, and never sooner than 10 after the assignment's last turn), a deadline, a retry), at most 3 a tick, before its polls, none while its runtime's `block` says it can't run; a failed turn is retried after 5, 10 and 20 minutes, and an event is dropped only after 4 turns that began failed to take it (a turn that never began, offline or out of quota, counts none), while his answer, its retries spent, is tried again every 20 minutes, never at once, and is still dropped after `MAX_HANDED` (4) turns that began failed to take it; every 5 s reads his answers to their decisions (and their lapses), every 30 s the new messages and his pendant's new recordings (the voice units of today and yesterday), into their queues (an agent's wait, and the wide net for an agent on a matter: `matter.related`, `desk/matter-net.ts`), and ends the turns a restart left behind. It serves the door on `127.0.0.1:46202`. Its store is `LIFE_STATE_DIR/desk/desk.sqlite`, its key `LIFE_STATE_DIR/desk/desk.key`, each agent session's door file in `LIFE_STATE_DIR/desk/doors/` (rewritten at its start). Every 5 s it applies his word about his agents (`change_registered_agent`, his asks of `desk`), each once (a start asks its runtime's `block` first; an agent whose first turn never begins, or not within the desk's begin limit, is ended and its run stopped, why in `why_not_started`); every 5 s, before the hand-out, it receives his new complaints for the caretaker (`receiveComplaints`; at most 1,000 ledger lines a tick); at most every 10 minutes it hands out matters (`handOutNext`: while fewer than 3 of its assignments still work and the month's amount is not passed; otherwise it reads no matter). A scheduled task posts a line for the report with `bun life desk report-line '{"source":…,"line":…,"link":…}'`. A tick over 5 minutes exits it, and the app starts it again. Off, the app starts none. |
 | `memory nightly` (every 30 min) | A tick: its schedule (`schedule.ts`) decides what is due (below). |
 
 **One Life per Mac.** The archive, the gateway, the watcher and the desk each hold a lock in `MACHINE_DIR` (`hold`, `apps/server/src/core/lock.ts`), so a second
@@ -473,31 +473,50 @@ first.
   last (never migrated, an older one may not parse), each morning brought to today's shape (`scripts/replay-upgrade.ts`:
   the deleted steps its window spans, then today's), his `deleted` corrections of today laid over, the question-case
   snapshot's settings strip, the index, passages and vectors copied (a replayed copy's `search` ends at the clock's
-  day), and the archive's stores without media (today's: a chat read past the clock can see later messages). Its driver walks the window's arrivals (the last commit's units
-  but the screen's, each at its end) and his answers at their recorded instant, in time order: each morning's commit
+  day), and the archive's stores without media (today's, read only up to the clock). Its driver walks the window's arrivals (the last commit's units
+  but the screen's, each once quiet past its end, `ARRIVAL_QUIET`) and his answers at their recorded instant, in time order: each morning's commit
   swapped in, the clock file moved, each agent's command run on the event (JSON on stdin; the copy's
   `LIFE_OWNER_DATA_DIR`, `LIFE_STATE_DIR`, `LIFE_MACHINE_DIR` and `LIFE_REPLAY_CLOCK` in its environment). In a
   replayed copy every write an agent calls through `tool()` is an intent (`state/replay/intents.jsonl`, by its agent
   claim): at the connector it is only kept (`Recorded (replay): not done.`), at the desk's door it also runs inside the
-  copy; a read's day or instant past the clock is brought back to it, and the event poll stops at the clock. In any
+  copy; a read's day or instant past the clock is brought back to it, and every source read stops at the clock (`readEndOf`). In any
   measured copy (`isMeasuredCopy`: frozen or replayed) the outward exits refuse (`refuseOutwardInCopy`: a send, its
   delete, his to-do list, his calendars, an Apify run, a report, a write to the voice server). The score, per agent, in his data
   (`docs/evals/matters-replay/<run>.json`): on each row its first useful intent (a draft for his tap, a to-do item
   done, a matter closed; an offer, a wake or a reminder alone earns nothing) citing one of the row's ids, against his
-  first step by hand: `ahead`, `late` or `none`. About 1.5 minutes for the 15 days with a no-op agent, no model.
+  first step by hand: `ahead`, `late` or `none`; a matter closed before the row's evidence shows a step done earns
+  nothing. About 1.5 minutes for the 15 days with a no-op agent, no model.
   `--until <instant>` cuts the window short (prove an agent on a day first); the run ends with an `end` event.
   **Outside agents** reach the copy only through its connector: the driver serves it on a loopback port for the run
   (`scripts/replay-connector.ts`, `createMcp` in the copy's environment, restarted each morning), each agent with its
   own random token whose claim is the agent's name (`LIFE_REPLAY_MCP_URL`, `LIFE_REPLAY_MCP_TOKEN`); a connector write
   is only kept, never applied to the copy, so an agent never sees its own earlier writes there. `bun
-  scripts/replay-outside.ts <agent>` is that agent's command (Hermes Agent today: `uv tool install
-  'hermes-agent[mcp]'`): it wakes the agent every `LIFE_REPLAY_WAKE_HOURS` (3) of replay time, on his answers and at
-  the end, with one wake text, on Life's pi route (SECURITY.md), and keeps a pointer per wake (`wakes.jsonl` in the
-  copy: agent, arrivals, session id and path, cost). The run's **decision log** (`docs/evals/matters-replay/<run>/decisions.md`
+  scripts/replay-outside.ts <agent>` is that agent's command (`hermes`: `uv tool install 'hermes-agent[mcp]'`;
+  `rakazo`, below): it wakes the agent every `LIFE_REPLAY_WAKE_HOURS` (3) of replay time, on his answers and at the
+  end, with one wake text, through one loopback pass-through on port 8791 (`/v1` on Life's pi route, `/mcp` the copy's
+  connector; it adds the key and token, SECURITY.md), and keeps a pointer per wake (`wakes.jsonl` in the copy: agent,
+  arrivals, session id and path, cost). **Rakazo** runs once set up on this Mac: `colima start`, `brew install docker
+  docker-compose`, its `install-images.sh` in a folder of its own, `.env` with `CONTENT_ENCRYPTION=off`,
+  `SANDBOX_PROVIDER=none`, `RAKAZO_LOCAL_MODELS`/`PI_DEFAULT_MODEL` the pi route's model,
+  `RAKAZO_LOCAL_MODELS_URL=http://host.docker.internal:8791/v1`, `PI_DEFAULT_PROVIDER=local`,
+  `PI_DEFAULT_CREDENTIALS=host`, `MCP_ALLOW_PRIVATE_ENDPOINT=true`, `PI_SESSION_RECORDING=true`,
+  `RAKAZO_LIVE_MODEL_CATALOG=off`; an owner account (`bootstrap-owner.js`) and API key (1Password `Rakazo replay`),
+  one bot `life` with the MCP `http://host.docker.internal:8791/mcp` only, every built-in tool off, approvals off
+  (`/rpc/autoReview/set` `never`), and `bun add -g @rakazo/cli`. A run's first wake empties the bot's one chat; each wake
+  is one `rakazo task create life … --wait`, its newest pi session copied into the copy. The pass-through swaps
+  Rakazo's line of the real present for the wake's instant. Rakazo caps no turn (a first morning's wake ran past 90 minutes
+  and 2,000 reads), so its turn is stopped after `LIFE_REPLAY_WAKE_MINUTES` (20); what it decided by then is its wake. The run's **decision log** (`docs/evals/matters-replay/<run>/decisions.md`
   in his data, `scripts/replay-log.ts`): per case his steps and its arrivals, then per agent each decision (a draft in
   full with its recipient, a card, any other write) and each wake that saw its arrival and stayed quiet, with the
-  agent's last words from its own session (one reader per log format). Life's own column waits on its desk running in
-  the copy (#2042).
+  agent's last words from its own session (one reader per log format). **Life's own column:** `--agent life='bun
+  scripts/replay-life.ts'` runs Life's desk in the copy on every event (`desk/replay-desk.ts`: the watcher's today, its
+  units published and the attention pass, then the desk's ticks until its turns settle), its desk on pi on the outside
+  agents' route and key; its door's writes are intents (claims `agt_…`, the `life` column) and run in the copy, which
+  each morning's swap keeps (the copy's own appended lines laid back over the new commit). A pointer per turn (pi's own
+  session file, its lines before the turn), or an empty one for an arrival it woke no turn on: it stayed quiet.
+  `bun scripts/replay-checks.ts --rows <keys> [--defer <keys>]` sweeps those rows' matters on a copy at the window's last commit (`bun life
+  memory sweep-matters`, measured copies only; the `--defer` rows' matters given his Not now first) and keeps each
+  one's state, wait, next check and deferral (`checks-<run>.json`); it costs observer calls.
 - To trace a wrong observation to its step: `bun life memory observation <obs_id>`, and `day` for an episode.
 
 ## Audits

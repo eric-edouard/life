@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { routingOf } from "../../models/routers";
 import { readsOf } from "./connector-reads";
 import { runHeard } from "./pi-connection";
 import { PI_EXTENSION_ENV } from "./pi-extension";
@@ -64,7 +65,7 @@ test("his own agent's spawn carries his instructions, hooks, own mark and the co
   const place = {
     claude,
     dir: mkdtempSync(join(tmpdir(), "life-pi-place-")),
-    provider: provider.providerOf({}),
+    provider: provider.providerOf(routingOf(["host/fp8"])),
   };
   const own = await piRowOf(true, place).spawn(agent, "ref-own", true);
   expect(own.env[PI_EXTENSION_ENV.own]).toBe("1");
@@ -100,7 +101,7 @@ test("every role's agent on pi gets the same powers: its door, the connector's r
   const place = {
     claude: mkdtempSync(join(tmpdir(), "life-pi-claude-")),
     dir: mkdtempSync(join(tmpdir(), "life-pi-roles-")),
-    provider: provider.providerOf({}),
+    provider: provider.providerOf(routingOf(["host/fp8"])),
   };
   const keys = [
     PI_EXTENSION_ENV.doorKey,
@@ -175,7 +176,7 @@ test("a spending tool's model usage adds to the turn's billed dollars and tokens
 test("piRowOf routes fast sessions to fastProvider and background sessions to cheap provider, both zero-retention", async () => {
   const cheap = lifeProviderOf("cheap");
   const fast = lifeProviderOf("fast");
-  const routingOf = (p: ReturnType<typeof lifeProviderOf>) => {
+  const routingIn = (p: ReturnType<typeof lifeProviderOf>) => {
     const model = p.models?.[0];
     return model && "compat" in model
       ? (
@@ -185,8 +186,8 @@ test("piRowOf routes fast sessions to fastProvider and background sessions to ch
         )?.openRouterRouting
       : undefined;
   };
-  const cheapRouting = routingOf(cheap);
-  const fastRouting = routingOf(fast);
+  const cheapRouting = routingIn(cheap);
+  const fastRouting = routingIn(fast);
   expect(cheapRouting?.zdr).toBe(true);
   expect(fastRouting?.zdr).toBe(true);
   expect(cheapRouting?.only).toEqual(["deepinfra/fp8", "morph/fp8"]);
@@ -200,8 +201,8 @@ test("piRowOf routes fast sessions to fastProvider and background sessions to ch
   const place = {
     claude: mkdtempSync(join(tmpdir(), "life-pi-claude-")),
     dir: mkdtempSync(join(tmpdir(), "life-pi-speed-")),
-    fastProvider: provider.providerOf({ only: ["morph/fast"], zdr: true }),
-    provider: provider.providerOf({ only: ["deepinfra/fp8"], zdr: true }),
+    fastProvider: provider.providerOf(routingOf(["morph/fast"])),
+    provider: provider.providerOf(routingOf(["deepinfra/fp8"])),
   };
   const row = piRowOf(false, place);
   const bg = await row.spawn({ ...agent, routeSpeed: "cheap" }, "ref-bg", true);
@@ -218,7 +219,7 @@ test("main session on pi runs with isolated tools, no skills or context files, n
   const place = {
     claude,
     dir: mkdtempSync(join(tmpdir(), "life-pi-main-")),
-    provider: provider.providerOf({}),
+    provider: provider.providerOf(routingOf(["host/fp8"])),
   };
   const stale = sessionConfigOf(place.dir, "ref-stale");
   mkdirSync(stale, { recursive: true });
@@ -296,4 +297,22 @@ test("the failures stop counts only invalid calls and resets on a success (bug A
   expect(c.stopWhy).toBeUndefined();
   end(true, 'Invalid arguments for tool "bash": bad JSON');
   expect(c.stopWhy).toBe("bash was called wrong 5 times");
+});
+
+test("pi refuses a run whose route may keep data: no zdr, or data collection allowed", async () => {
+  const place = mkdtempSync(join(tmpdir(), "life-pi-zdr-"));
+  for (const routing of [
+    { only: ["host/fp8"] },
+    { ...routingOf(["host/fp8"]), data_collection: "allow" },
+  ]) {
+    const row = piRowOf(false, {
+      claude: place,
+      dir: place,
+      provider: provider.providerOf(routing),
+    });
+    // biome-ignore lint/performance/noAwaitInLoops: one case at a time
+    await expect(row.spawn(agent, "ref-zdr", true)).rejects.toThrow(
+      "keep nothing"
+    );
+  }
 });

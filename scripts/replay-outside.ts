@@ -1,27 +1,37 @@
 // `bun scripts/replay-outside.ts <agent>`: an outside agent on his matters replay (docs/operations.md, "The replay"),
 // the command `scripts/replay.ts --run --agent <agent>=…` runs per event. It keeps the arrivals in the copy and wakes
 // the agent once the replay clock has moved `LIFE_REPLAY_WAKE_HOURS` (3) past its last wake, on his answers, or at the
-// window's end, with one wake text for every agent. The agent reaches his Life only through the copy's connector
-// (`LIFE_REPLAY_MCP_URL`, its own token), on the model and hosts Life's pi agents run (`piRouteOf`), every model call
-// through a loopback pass-through to OpenRouter that sets Life's routing (`routingOf`: those hosts only, no data
-// kept), whatever the agent asked. It gets only `cliEnv()` and its own variables. Each wake is kept as a pointer to the
-// agent's own session (`wakes.jsonl` in the copy: agent, instant, arrivals, session id and path, cost off the key's
-// usage), read back by the run's decision log.
+// window's end, with one wake text for every agent. The agent holds no key and no token: for the wake, one loopback
+// pass-through on a fixed port (`PASS_PORT`, so an agent in Docker is set up once) serves `/mcp`, the copy's connector
+// (`LIFE_REPLAY_MCP_URL`, the agent's own token added), and `/v1`, OpenRouter on the model and hosts Life's pi agents
+// run (`piRouteOf`, `routingOf`: those hosts only, no data kept, the capped key added), whatever the agent asked. It
+// gets only `cliEnv()` and its own variables. Each wake is kept as a pointer to the agent's own session (`wakes.jsonl`
+// in the copy: agent, instant, arrivals, session id and path, cost off the key's usage), read back by the run's
+// decision log.
 
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { appendJsonl, readJson, writeJson } from "@life/server/src/core/files";
 import { cliEnv } from "@life/server/src/core/platform";
+import { WakePointer } from "@life/server/src/core/replay";
 import { piRouteOf } from "@life/server/src/models/llm";
 import { routingOf } from "@life/server/src/models/routers";
 import type { ReplayEvent } from "./replay";
-import { latestHermesSession, WakePointer } from "./replay-log";
+import { latestHermesSession } from "./replay-log";
 
-/** The pass-through's own path prefix, dropped before OpenRouter's. */
-const V1 = /^\/v1/;
+/** The pass-through's model prefix, dropped before OpenRouter's path. */
+const V1 = /^\/v1(?=\/|$)/;
+/** The pass-through's fixed loopback port: Rakazo's `.env` names it (`RAKAZO_LOCAL_MODELS_URL`, its MCP's endpoint). */
+const PASS_PORT = 8791;
+/** Rakazo's web address on this Mac, and its bot for the replay (docs/operations.md, "The replay"). */
+const RAKAZO_URL = "http://127.0.0.1:5173";
+const RAKAZO_BOT = "life";
+/** Rakazo's worker container, where its pi sessions are written (`PI_SESSION_RECORDING`). */
+const RAKAZO_WORKER = "rakazo-worker-1";
 const OPENROUTER = "https://openrouter.ai/api/v1";
 /** The key the replay's outside agents spend: development work's own, capped, never Life's agents' key. */
-const KEY_ITEM = "op://Agents/OpenRouter work-on-code/credential";
+export const KEY_ITEM = "op://Agents/OpenRouter work-on-code/credential";
+const RAKAZO_ITEM = "op://Agents/Rakazo replay";
 
 type Arrival = Extract<ReplayEvent, { kind: "arrival" }>;
 type Answers = Extract<ReplayEvent, { kind: "answers" }>;
@@ -99,19 +109,51 @@ export function onLifeRoute(
   };
 }
 
-/** A loopback pass-through to OpenRouter that puts every request on `onLifeRoute`, for the length of `run`. */
-async function throughLifeRoute<T>(run: (url: string) => Promise<T>) {
+/** Rakazo's line telling its model the real present (`formatCurrentTimeInstruction`), with or without his zone. */
+const REAL_NOW = /Current date and time[^"\\]*?\(UTC\)\./g;
+
+/** A model request's text with the runtime's real present replaced by the wake's replay instant. Pure. */
+export function atReplayInstant(body: string, at: string) {
+  return body.replace(REAL_NOW, `Current date and time: ${at} (UTC).`);
+}
+
+/**
+ * The wake's loopback pass-through, for the length of `run`: `/mcp` to the copy's connector with the agent's token,
+ * `/v1` to OpenRouter on `onLifeRoute` with the key, at the wake's instant. Whatever the agent sends as its own
+ * credentials is replaced.
+ */
+export async function throughPass<T>(
+  to: { at: string; key: string; mcpToken: string; mcpUrl: string },
+  run: (url: string) => Promise<T>,
+  { openRouter = OPENROUTER, port = PASS_PORT } = {}
+) {
   const server = Bun.serve({
     async fetch(req) {
-      const path = new URL(req.url).pathname.replace(V1, "");
-      const isJson = req.method === "POST";
-      const body = isJson
-        ? JSON.stringify(onLifeRoute(await req.json()))
-        : undefined;
+      const path = new URL(req.url).pathname;
+      const isModel = V1.test(path);
       const headers = new Headers(req.headers);
       headers.delete("host");
       headers.delete("content-length");
-      return fetch(`${OPENROUTER}${path}`, {
+      headers.set("authorization", `Bearer ${isModel ? to.key : to.mcpToken}`);
+      if (!(isModel || path === "/mcp")) {
+        return new Response("not found", { status: 404 });
+      }
+      if (!isModel) {
+        // A call cut off mid-way (a stopped turn, a connector restarting) answers 502, never fails the wake.
+        return fetch(to.mcpUrl, {
+          body: req.body,
+          headers,
+          method: req.method,
+        }).catch(() => new Response("connector unreachable", { status: 502 }));
+      }
+      const body =
+        req.method === "POST"
+          ? atReplayInstant(
+              JSON.stringify(onLifeRoute(await req.json())),
+              to.at
+            )
+          : undefined;
+      return fetch(`${openRouter}${path.replace(V1, "")}`, {
         body,
         headers,
         method: req.method,
@@ -119,17 +161,17 @@ async function throughLifeRoute<T>(run: (url: string) => Promise<T>) {
     },
     hostname: "127.0.0.1",
     idleTimeout: 255,
-    port: 0,
+    port,
   });
   try {
-    return await run(`http://127.0.0.1:${server.port}/v1`);
+    return await run(`http://127.0.0.1:${server.port}`);
   } finally {
     server.stop(true);
   }
 }
 
 /** What the key has spent so far, in dollars. */
-async function spentOf(key: string) {
+export async function spentOf(key: string) {
   const r = await fetch(`${OPENROUTER}/key`, {
     headers: { authorization: `Bearer ${key}` },
   });
@@ -140,29 +182,125 @@ async function spentOf(key: string) {
 async function runHermes(
   text: string,
   env: Record<string, string>,
-  dir: string
+  dir: string,
+  pass: string
 ) {
   const home = join(dir, "hermes.home");
   const { model } = piRouteOf();
   mkdirSync(home, { recursive: true });
-  // Written each wake: the copy's connector moves to a new port each morning.
   writeFileSync(
     join(home, "config.yaml"),
     `${JSON.stringify({
-      mcp_servers: {
-        life: {
-          headers: { Authorization: `Bearer ${env.LIFE_REPLAY_MCP_TOKEN}` },
-          url: env.LIFE_REPLAY_MCP_URL,
-        },
-      },
+      mcp_servers: { life: { url: `${pass}/mcp` } },
       model: { default: model, provider: "openrouter" },
     })}\n`
   );
   // Its answer is read back from its session; what it says on stderr goes to the agent's log.
   await Bun.$`hermes -z ${text} -m ${model} --provider openrouter -t life > /dev/null`.env(
-    { ...env, HERMES_HOME: home, HERMES_YOLO_MODE: "1" }
+    {
+      ...env,
+      HERMES_HOME: home,
+      HERMES_YOLO_MODE: "1",
+      OPENROUTER_API_KEY: "replay",
+      OPENROUTER_BASE_URL: `${pass}/v1`,
+    }
   );
   return { path: join(home, "state.db"), session: latestHermesSession(home) };
+}
+
+/**
+ * One of the app's acts on the bot's chat, signed in as its account: `clear` (it keeps one chat across runs: a run's
+ * first wake empties it, so each run starts fresh like Hermes') or `stop` (its running turn).
+ */
+async function onRakazoChat(key: string, act: "clear" | "stop") {
+  const bots = (await (
+    await fetch(`${RAKAZO_URL}/api/v1/models`, {
+      headers: { authorization: `Bearer ${key}` },
+    })
+  ).json()) as { data: { id: string; name: string }[] };
+  const bot = bots.data.find((b) => b.name === RAKAZO_BOT);
+  if (!bot) {
+    throw new Error(`Rakazo has no bot ${RAKAZO_BOT}`);
+  }
+  const password = (
+    await Bun.$`op read ${`${RAKAZO_ITEM}/password`}`.text()
+  ).trim();
+  const email = (
+    await Bun.$`op read ${`${RAKAZO_ITEM}/username`}`.text()
+  ).trim();
+  const post = (path: string, body: unknown, session = "") =>
+    fetch(`${RAKAZO_URL}${path}`, {
+      body: JSON.stringify(body),
+      headers: {
+        "content-type": "application/json",
+        cookie: session,
+        origin: RAKAZO_URL,
+      },
+      method: "POST",
+    });
+  const signIn = await post("/api/auth/sign-in/email", { email, password });
+  const cookie = signIn.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .join("; ");
+  const done = await post(
+    `/rpc/threads/${act}`,
+    { json: { botId: bot.id } },
+    cookie
+  );
+  if (!done.ok) {
+    throw new Error(`Rakazo's chat: ${act} refused (${done.status})`);
+  }
+}
+
+/**
+ * Rakazo, its bot `life` set up once on this Mac with only the Life MCP (docs/operations.md, "The replay"): one task,
+ * waited on, then its newest pi session (this wake's: one bot, one wake at a time) copied into the copy. Its chat
+ * carries the run's earlier wakes, as Rakazo's bots work. Rakazo caps no turn (a first morning's wake ran past 90
+ * minutes), so a wake's turn is stopped after `LIFE_REPLAY_WAKE_MINUTES` (20): what it decided by then is its wake.
+ */
+async function runRakazo(
+  text: string,
+  env: Record<string, string>,
+  dir: string
+) {
+  const newest = async () =>
+    (
+      await Bun.$`docker exec ${RAKAZO_WORKER} sh -c ${"ls -t /data/pi-sessions/*/*/*.jsonl 2>/dev/null | head -1"}`.text()
+    ).trim();
+  const key = (await Bun.$`op read ${`${RAKAZO_ITEM}/api key`}`.text()).trim();
+  const sessions = join(dir, "rakazo.sessions");
+  if (!existsSync(sessions)) {
+    await onRakazoChat(key, "clear");
+  }
+  const before = await newest();
+  const task =
+    Bun.$`rakazo task create ${RAKAZO_BOT} ${text} --wait --json > /dev/null`
+      .env({ ...env, RAKAZO_API_KEY: key, RAKAZO_URL })
+      .nothrow();
+  const budget = Number(process.env.LIFE_REPLAY_WAKE_MINUTES ?? 20) * 60_000;
+  /** The budget's stop, once it fired: its refusal, or nothing. */
+  let stop: Promise<unknown> | undefined;
+  const timer = setTimeout(() => {
+    stop = onRakazoChat(key, "stop").then(
+      () => undefined,
+      (e: unknown) => e
+    );
+  }, budget);
+  const { exitCode } = await task.finally(() => clearTimeout(timer));
+  const refused = await stop;
+  // A stopped turn ends its task cancelled (exit 1); any other failure, or a refused stop of a failed task, fails the wake.
+  if (exitCode !== 0 && !(stop && !refused)) {
+    throw refused ?? new Error(`Rakazo's task failed (exit ${exitCode})`);
+  }
+  const session = await newest();
+  if (!session || session === before) {
+    throw new Error("Rakazo's task wrote no session");
+  }
+  mkdirSync(sessions, { recursive: true });
+  const path = join(sessions, basename(session));
+  await Bun.$`docker cp ${`${RAKAZO_WORKER}:${session}`} ${path}`.quiet();
+  return { path, session: basename(session, ".jsonl") };
 }
 
 /** The outside agents, each from its own CLI, each returning the session it wrote. */
@@ -171,9 +309,10 @@ const AGENTS: Record<
   (
     text: string,
     env: Record<string, string>,
-    dir: string
+    dir: string,
+    pass: string
   ) => Promise<{ path: string; session: string }>
-> = { hermes: runHermes };
+> = { hermes: runHermes, rakazo: runRakazo };
 
 if (import.meta.main) {
   const name = process.argv[2] ?? "";
@@ -199,18 +338,15 @@ if (import.meta.main) {
   if (wake) {
     const key = (await Bun.$`op read ${KEY_ITEM}`.text()).trim();
     const before = await spentOf(key);
-    const session = await throughLifeRoute((url) =>
-      run(
-        wakeTextOf(wake),
-        {
-          ...(cliEnv() as Record<string, string>),
-          LIFE_REPLAY_MCP_TOKEN: env.LIFE_REPLAY_MCP_TOKEN ?? "",
-          LIFE_REPLAY_MCP_URL: env.LIFE_REPLAY_MCP_URL ?? "",
-          OPENROUTER_API_KEY: key,
-          OPENROUTER_BASE_URL: url,
-        },
-        dir
-      )
+    const session = await throughPass(
+      {
+        at: wake.at,
+        key,
+        mcpToken: env.LIFE_REPLAY_MCP_TOKEN ?? "",
+        mcpUrl: env.LIFE_REPLAY_MCP_URL ?? "",
+      },
+      (pass) =>
+        run(wakeTextOf(wake), cliEnv() as Record<string, string>, dir, pass)
     );
     appendJsonl(join(dir, "wakes.jsonl"), WakePointer, [
       {

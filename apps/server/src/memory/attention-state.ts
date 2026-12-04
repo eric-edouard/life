@@ -7,6 +7,7 @@ import type {
   AttentionSource,
   AttentionStep,
   AttentionUpsert,
+  StoredMatterWait,
 } from "../records/attention";
 import type { MadeBy } from "../records/fields";
 import { locate } from "./quote-check";
@@ -21,6 +22,30 @@ const MINIMUM_CHECK_MS = 15 * MIN;
 const HORIZON_MS = 30 * DAY;
 /** Lead time before a deadline when an unnotified matter auto-schedules its check. */
 const DEADLINE_LEAD_MS = 24 * HOUR;
+/** An open matter given no check is looked at again within this many days of its revision, spread by id. */
+const RECHECK_SPREAD_DAYS = 14;
+
+export const isOpen = (m: Pick<AttentionMatter, "state">) =>
+  m.state === "open" || m.state === "offered";
+
+/**
+ * The private recheck of an open matter given no check of its own: 1 to `RECHECK_SPREAD_DAYS` days after its revision,
+ * the day fixed by its id, so unscheduled matters spread over the nights. Never itself a reason to interrupt. Pure.
+ */
+export function recheckOf(m: Pick<AttentionMatter, "at" | "id">): string {
+  const offset =
+    1 + (Number.parseInt(digest("sha256", m.id, 8), 16) % RECHECK_SPREAD_DAYS);
+  return iso(Date.parse(m.at) + offset * DAY);
+}
+
+/** `m` as stored: an open matter always carries its next check (`recheckOf` when none was set), a closed one none. Pure. */
+export function withNextCheck(m: AttentionMatter): AttentionMatter {
+  if (!isOpen(m)) {
+    const { deferredAt: _d, ownerHoldsSince: _o, wait: _w, ...closed } = m;
+    return { ...closed, nextCheck: null };
+  }
+  return m.nextCheck === null ? { ...m, nextCheck: recheckOf(m) } : m;
+}
 
 /** Deterministic fingerprint of sorted `(sourceRef, at)` source versions. */
 export function sourceVersionsOf(sources: readonly AttentionSource[]): string {
@@ -160,14 +185,18 @@ function resolveNextCheck(
 
 /**
  * Server-enforced delivery gate: returns true iff `m` should interrupt the inbox or wake an agent at `now`.
- * Requires `delivery === "offer"`, `evidence === "strong"`, `impact !== "low"`, not snoozed, and either
+ * Requires `delivery === "offer"`, `evidence === "strong"`, `impact !== "low"`, not snoozed, not his to move
+ * (`ownerHoldsSince`), and either
  * never offered before, snooze just ended, or a real material change with new source versions.
  */
 export function shouldInterrupt(m: AttentionMatter, now: Date): boolean {
-  if (m.state !== "open" && m.state !== "offered") {
-    return false;
-  }
-  if (m.delivery !== "offer" || m.evidence !== "strong" || m.impact === "low") {
+  if (
+    !isOpen(m) ||
+    m.ownerHoldsSince ||
+    m.delivery !== "offer" ||
+    m.evidence !== "strong" ||
+    m.impact === "low"
+  ) {
     return false;
   }
   const nowMs = now.getTime();
@@ -175,33 +204,41 @@ export function shouldInterrupt(m: AttentionMatter, now: Date): boolean {
   if (snoozedMs !== null && snoozedMs > nowMs) {
     return false;
   }
-  const snoozeEnded = snoozedMs !== null && snoozedMs <= nowMs;
-  const alreadyShown = m.notifiedAt !== null;
-  if (!alreadyShown || snoozeEnded) {
-    return true;
+  // Deferred by his Not now: only new evidence that changed something brings it back, never time alone.
+  if (m.deferredAt) {
+    return hasChangedSinceShown(m);
   }
-  const versions = sourceVersionsOf(m.sources);
-  if (m.notifiedVersions === versions || m.materialChange === "none") {
+  const snoozeEnded = snoozedMs !== null;
+  return m.notifiedAt === null || snoozeEnded || hasChangedSinceShown(m);
+}
+
+/** New source versions since it was last shown, with a material change (a deadline only when it moved earlier). Pure. */
+function hasChangedSinceShown(m: AttentionMatter): boolean {
+  if (
+    m.notifiedVersions === sourceVersionsOf(m.sources) ||
+    m.materialChange === "none"
+  ) {
     return false;
   }
-  if (m.materialChange === "deadline_advanced") {
-    const deadlineMs = m.deadline ? Date.parse(m.deadline) : null;
-    const prevDeadlineMs = m.notifiedDeadline
-      ? Date.parse(m.notifiedDeadline)
-      : null;
-    return (
-      deadlineMs !== null &&
-      prevDeadlineMs !== null &&
-      deadlineMs < prevDeadlineMs
-    );
+  if (m.materialChange !== "deadline_advanced") {
+    return true;
   }
-  return true;
+  const deadlineMs = m.deadline ? Date.parse(m.deadline) : null;
+  const prevDeadlineMs = m.notifiedDeadline
+    ? Date.parse(m.notifiedDeadline)
+    : null;
+  return (
+    deadlineMs !== null &&
+    prevDeadlineMs !== null &&
+    deadlineMs < prevDeadlineMs
+  );
 }
 
 /** Marks an attention matter as offered/notified at `at`, recording `notifiedVersions` and clearing `snoozedUntil`. */
 export function markOffered(m: AttentionMatter, at: string): AttentionMatter {
+  const { deferredAt: _d, ...rest } = m;
   return {
-    ...m,
+    ...rest,
     at,
     notifiedAt: at,
     notifiedDeadline: m.deadline,
@@ -266,20 +303,48 @@ function carriedMatterOf(
   };
 }
 
+/**
+ * The wait an upsert leaves on its matter: the one it gives, holding since `at` unless it is the same wait the matter
+ * already held (then since then); none given, the open matter's own. A closed matter's wait ended with it.
+ */
+function waitOf(
+  upsert: AttentionUpsert,
+  current: AttentionMatter | undefined,
+  at: string
+): StoredMatterWait | undefined {
+  const held = current && isOpen(current) ? current.wait : undefined;
+  if (!upsert.wait) {
+    return held;
+  }
+  const { since: _s, ...heldFields } = held ?? {};
+  const isSame =
+    held !== undefined &&
+    JSON.stringify(heldFields) === JSON.stringify(upsert.wait);
+  return { ...upsert.wait, since: isSame ? held.since : at };
+}
+
 /** Optional fields carried onto an upserted `AttentionMatter` without undefined keys. */
 const optionalUpsertFieldsOf = (
   upsert: AttentionUpsert,
   current: AttentionMatter | undefined,
-  madeBy: MadeBy | undefined
-) => ({
-  ...(upsert.benefit ? { benefit: upsert.benefit } : {}),
-  ...(upsert.delayCost ? { delayCost: upsert.delayCost } : {}),
-  ...(madeBy ? { madeBy } : {}),
-  ...(upsert.nextStep ? { nextStep: upsert.nextStep } : {}),
-  ...(current?.rejectedClosures?.length
-    ? { rejectedClosures: current.rejectedClosures }
-    : {}),
-});
+  opts: { at: string; madeBy?: MadeBy }
+) => {
+  const wait = waitOf(upsert, current, opts.at);
+  const { deferredAt, ownerHoldsSince } =
+    current && isOpen(current) ? current : {};
+  return {
+    ...(upsert.benefit ? { benefit: upsert.benefit } : {}),
+    ...(upsert.delayCost ? { delayCost: upsert.delayCost } : {}),
+    ...(deferredAt ? { deferredAt } : {}),
+    ...(opts.madeBy ? { madeBy: opts.madeBy } : {}),
+    ...(ownerHoldsSince ? { ownerHoldsSince } : {}),
+    ...(upsert.nextStep ? { nextStep: upsert.nextStep } : {}),
+    ...(current?.rejectedClosures?.length
+      ? { rejectedClosures: current.rejectedClosures }
+      : {}),
+    ...(wait ? { wait } : {}),
+  };
+};
 
 /** Pure reducer applying an Observer upsert to `current` (or creating a new matter). */
 export function applyUpsert(
@@ -305,7 +370,7 @@ export function applyUpsert(
   return {
     matter: {
       ...carriedMatterOf(current, upsert, isClosed),
-      ...optionalUpsertFieldsOf(upsert, current, opts.madeBy),
+      ...optionalUpsertFieldsOf(upsert, current, opts),
       areas: upsert.areas,
       at: opts.at,
       deadline: upsert.deadline,
@@ -337,8 +402,79 @@ export type ResolveResult =
     };
 
 /**
- * Pure reducer applying an Observer `resolve` with fresh-read verification,
- * pair-scoped rejection check, and two-tier closure (`strong` -> `done`, `uncertain` -> `probably_done`).
+ * The sources a model gave for matter `m`, as checked: one read fresh in this run stays as read (a newer version
+ * advances the matter's versions); one not read but already in `m.sources` is taken as stored (whatever instant or
+ * quote came back); `unread` lists the rest, which must not be used. One per `(sourceRef, at)`. Pure.
+ */
+export function sourcesCheckedOf(
+  m: AttentionMatter | undefined,
+  given: readonly AttentionSource[],
+  readInRun: ReadonlyMap<string, FreshRead>
+) {
+  const sources = new Map<string, AttentionSource>();
+  const unread: string[] = [];
+  for (const s of given) {
+    const isFresh = verifySources([s], readInRun).ok;
+    // The exact version it cites first: a matter may hold two versions of one ref.
+    const stored =
+      m?.sources.find((x) => x.sourceRef === s.sourceRef && x.at === s.at) ??
+      m?.sources.find((x) => x.sourceRef === s.sourceRef);
+    const kept = isFresh ? s : stored;
+    if (kept) {
+      sources.set(`${kept.sourceRef}\0${kept.at}`, kept);
+    } else {
+      unread.push(s.sourceRef);
+    }
+  }
+  return { sources: [...sources.values()], unread };
+}
+
+/** `m` without what only an open matter holds: its wait and his deferral. */
+const openPartsDropped = (m: AttentionMatter) => {
+  const { deferredAt: _d, ownerHoldsSince: _o, wait: _w, ...rest } = m;
+  return rest;
+};
+
+/** The one closing revision of `current` on `sources` (`strong` -> `done`, `uncertain` -> `probably_done`). Pure. */
+function closedRevisionOf(
+  current: AttentionMatter,
+  sources: readonly AttentionSource[],
+  opts: {
+    at: string;
+    evidence: AttentionMatter["evidence"];
+    madeBy?: MadeBy;
+    policyHash: string;
+  }
+): AttentionMatter {
+  const nextState = opts.evidence === "strong" ? "done" : "probably_done";
+  const mergedSources = [
+    ...new Map(
+      [...current.sources, ...sources].map((s) => [
+        `${s.sourceRef}\0${s.at}`,
+        s,
+      ])
+    ).values(),
+  ];
+  return {
+    ...openPartsDropped(current),
+    at: opts.at,
+    closedAt: opts.at,
+    closingRefs: sources.map((s) => s.sourceRef),
+    evidence: opts.evidence,
+    ...(opts.madeBy ? { madeBy: opts.madeBy } : {}),
+    nextCheck: null,
+    policyHash: opts.policyHash,
+    rev: current.rev + 1,
+    snoozedUntil: null,
+    sources: mergedSources,
+    state: nextState,
+    steps: current.steps.map((step) => ({ ...step, ending: nextState })),
+  };
+}
+
+/**
+ * Pure reducer applying an Observer `resolve` with fresh-read verification (a source the matter already cites needs
+ * none: it was verified when cited), pair-scoped rejection check, and two-tier closure (`closedRevisionOf`).
  */
 export function applyResolve(
   current: AttentionMatter,
@@ -350,51 +486,63 @@ export function applyResolve(
     readInRun: ReadonlyMap<string, FreshRead>;
   }
 ): ResolveResult {
-  if (current.state === "done" || current.state === "dismissed") {
+  if (!isOpen(current) && current.state !== "probably_done") {
     return { ok: false, reason: "already_closed" };
   }
   const rejected = new Set(current.rejectedClosures ?? []);
   if (resolve.sources.some((s) => rejected.has(s.sourceRef))) {
     return { ok: false, reason: "closure_rejected" };
   }
-  const check = verifySources(resolve.sources, opts.readInRun);
-  if (!check.ok) {
+  const checked = sourcesCheckedOf(current, resolve.sources, opts.readInRun);
+  if (checked.unread.length > 0) {
     return {
-      missing: check.missing,
+      missing: checked.unread,
       ok: false,
       reason: "unverified_sources",
     };
   }
-  const nextState = resolve.evidence === "strong" ? "done" : "probably_done";
-  const mergedSources = [
-    ...new Map(
-      [...current.sources, ...resolve.sources].map((s) => [
-        `${s.sourceRef}\0${s.at}`,
-        s,
-      ])
-    ).values(),
-  ];
   return {
-    matter: {
-      ...current,
+    matter: closedRevisionOf(current, checked.sources, {
       at: opts.at,
-      closedAt: opts.at,
-      closingRefs: resolve.sources.map((s) => s.sourceRef),
       evidence: resolve.evidence,
-      ...(opts.madeBy ? { madeBy: opts.madeBy } : {}),
-      nextCheck: null,
+      madeBy: opts.madeBy,
       policyHash: opts.policyHash,
-      rev: current.rev + 1,
-      snoozedUntil: null,
-      sources: mergedSources,
-      state: nextState,
-      steps: current.steps.map((step) => ({ ...step, ending: nextState })),
-    },
+    }),
     ok: true,
   };
 }
 
-/** Pure reducer applying an owner control (`handled`, `dismiss`, `snooze`, `useful`, `not_useful`, `reject_closure`). */
+/**
+ * The revision when event `source` matches `current`'s wait (`host/matter-waits.ts` matched it): closed, strong, on it
+ * when the wait `ends` the matter; else due now, so the observer rereads the evidence and resumes only if work remains.
+ * None when the matter is not open, has no wait, or he rejected closing on it (that the event came at or after the wait
+ * began is `matchesOf`'s test, by day for a payment booked without an instant). No model call. Pure.
+ */
+export function onWaitMatched(
+  current: AttentionMatter,
+  source: AttentionSource,
+  opts: { at: string; policyHash: string }
+): AttentionMatter | undefined {
+  const { wait } = current;
+  if (
+    !(isOpen(current) && wait) ||
+    current.rejectedClosures?.includes(source.sourceRef)
+  ) {
+    return;
+  }
+  if (wait.ends) {
+    return closedRevisionOf(current, [source], {
+      at: opts.at,
+      evidence: "strong",
+      policyHash: opts.policyHash,
+    });
+  }
+  return current.nextCheck !== null && current.nextCheck <= opts.at
+    ? undefined
+    : { ...current, at: opts.at, nextCheck: opts.at, rev: current.rev + 1 };
+}
+
+/** Pure reducer applying an owner control (`handled`, `dismiss`, `snooze`, `defer`, `take`, `hand_back`, `useful`, `not_useful`, `reject_closure`); `take` and `hand_back` return `current` itself when they change nothing. */
 export function applyControl(
   current: AttentionMatter,
   control: AttentionControl,
@@ -409,7 +557,7 @@ export function applyControl(
   switch (control.kind) {
     case "handled":
       return {
-        ...base,
+        ...openPartsDropped(base),
         closedAt: opts.at,
         nextCheck: null,
         snoozedUntil: null,
@@ -418,19 +566,38 @@ export function applyControl(
       };
     case "dismiss":
       return {
-        ...base,
+        ...openPartsDropped(base),
+        ...(control.by ? { closingRefs: [control.by] } : {}),
         closedAt: opts.at,
         nextCheck: null,
         snoozedUntil: null,
         state: "dismissed",
         steps: current.steps.map((s) => ({ ...s, ending: "dismissed" })),
       };
-    case "snooze":
+    case "snooze": {
+      const { deferredAt: _d, ...undeferred } = base;
       return {
-        ...base,
+        ...undeferred,
         nextCheck: control.until,
         snoozedUntil: control.until,
       };
+    }
+    case "defer":
+      return {
+        ...base,
+        deferredAt: opts.at,
+        nextCheck: recheckOf(base),
+        notifiedVersions: sourceVersionsOf(current.sources),
+        snoozedUntil: null,
+      };
+    case "take":
+      return current.ownerHoldsSince || !isOpen(current)
+        ? current
+        : { ...base, ownerHoldsSince: opts.at };
+    case "hand_back": {
+      const { ownerHoldsSince: _o, ...handed } = base;
+      return current.ownerHoldsSince ? handed : current;
+    }
     case "useful":
     case "not_useful":
       return {
@@ -438,7 +605,12 @@ export function applyControl(
         feedback: control.kind,
       };
     case "reject_closure": {
-      const { closedAt: _c, closingRefs: _k, ...openBase } = base;
+      const {
+        closedAt: _c,
+        closingRefs: _k,
+        deferredAt: _d,
+        ...openBase
+      } = base;
       const rejected = [
         ...new Set([...(current.rejectedClosures ?? []), control.closingRef]),
       ];

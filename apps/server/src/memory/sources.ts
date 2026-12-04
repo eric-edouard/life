@@ -1,4 +1,4 @@
-import { HOUR } from "../core/clock";
+import { HOUR, readEndOf } from "../core/clock";
 import { FULL_DISK, unreadable } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -28,7 +28,12 @@ import { bridgedSource } from "../sources/bridged";
 import type { AppStore, Descriptor } from "../sources/contract";
 import { newestGithub, readGithub } from "../sources/github";
 import { gmailSend } from "../sources/gmail";
-import { copyGmail, newestGmail, readGmail } from "../sources/gmail-archive";
+import {
+  copyGmail,
+  newestGmail,
+  readGmail,
+  readGmailSentTo,
+} from "../sources/gmail-archive";
 import {
   DB,
   handleOf,
@@ -49,6 +54,7 @@ import {
   readMail,
   readMailAt,
   readMailHolding,
+  readMailSentTo,
 } from "../sources/mail";
 import { matrixSend } from "../sources/matrix";
 import { messagesAppSend } from "../sources/messages-app";
@@ -269,6 +275,7 @@ const LISTED: Descriptor[] = [
     name: "mail",
     newest: newestMail,
     read: (since, before) => readMail(since, undefined, undefined, before),
+    readSentTo: (addresses, since) => readMailSentTo(addresses, since),
     send: gmailSend(),
     silentAfter: 12 * HOUR,
   },
@@ -293,6 +300,7 @@ const LISTED: Descriptor[] = [
     name: "gmail",
     newest: newestGmail,
     read: (since, before) => readGmail(since, undefined, before),
+    readSentTo: (addresses, since) => readGmailSentTo(addresses, since),
     send: gmailSend(),
     silentAfter: 12 * HOUR,
     store: { copies: "messages", copy: copyGmail },
@@ -547,13 +555,13 @@ const withFiles =
     showFiles(read(since, before), readFiles());
 
 /**
- * A source's reader with what he deleted applied (`deletedEventsOf`): the one way a source's words come in, the send paths
- * aside (`draft-send.ts`, which must send exactly what he approved).
+ * A source's reader with what he deleted applied (`deletedEventsOf`), never past a replayed copy's clock (`readEndOf`):
+ * the one way a source's words come in, the send paths aside (`draft-send.ts`, which must send exactly what he approved).
  */
 export const deletedReadOf =
   (name: string, read: (since: Date, before?: Date) => SourceEvent[]) =>
   (since: Date, before?: Date): SourceEvent[] =>
-    deletedEventsOf(name, read(since, before), deletionsNow());
+    deletedEventsOf(name, read(since, readEndOf(before)), deletionsNow());
 
 /** Whether search reads a source's text as passages (`passages.ts`): chats, mail, his own writing and his photos, one passage each. */
 export const isSearched = (s: Pick<Descriptor, "kind">) =>

@@ -1,6 +1,6 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
-import { clock, DAY, HOUR } from "../core/clock";
-import { handedOutSince, heldByAgents } from "../host/desk-read";
+import { clock } from "../core/clock";
+import { heldByAgents } from "../host/desk-read";
 import { isHeldOf } from "../memory/held-matters";
 import { dismissedIdsOf } from "../memory/matter-pins";
 import { matterFinderOf } from "../memory/matter-read";
@@ -10,11 +10,10 @@ import {
   FIRST_TURN_WAIT,
   handOutOf,
   isCardOverdue,
-  paceRefusalOf,
 } from "./hand-out";
 import { setup } from "./test-desk";
 
-// What the desk starts an agent on, and how fast. Made-up matters, steps and agents.
+// What the desk starts an agent on. Made-up matters, steps and agents.
 
 afterEach(() => {
   setSystemTime();
@@ -50,7 +49,9 @@ const pick = (
   over: {
     dismissed?: string[][];
     isHeld?: ReturnType<typeof isHeldOf>;
+    isWaiting?: (id: string) => boolean;
     matters?: typeof book;
+    room?: number;
   } = {}
 ) => {
   const matters = over.matters ?? book;
@@ -62,9 +63,11 @@ const pick = (
       isHeld: over.isHeld ?? heldOn(),
       isHis: () => true,
       isParked: () => false,
+      isWaiting: over.isWaiting,
     },
     matters,
-  })?.id;
+    room: over.room ?? 1,
+  })[0]?.id;
 };
 
 test("the top matter is the first of his ranking, and none when the ranking is empty", () => {
@@ -100,35 +103,26 @@ test("no matter qualifies: none", () => {
   ).toBeUndefined();
 });
 
-const pace = { aDay: 3, cardsWaiting: 2 };
-
-test("enough cards waiting stop the hand-out", () => {
-  expect(paceRefusalOf(pace, { cardsOpen: 1, startedToday: 0 })).toBeNull();
-  expect(paceRefusalOf(pace, { cardsOpen: 2, startedToday: 0 })).toContain(
-    "cards wait"
-  );
+test("a look takes the first matters that qualify, as many as its room", () => {
+  const ids = (room: number) =>
+    handOutOf({
+      facts: {
+        decisions: [],
+        dismissed: new Set(),
+        isHeld: heldOn("obs_b1"),
+        isHis: () => true,
+        isParked: () => false,
+      },
+      matters: book,
+      room,
+    }).map((v) => v.id);
+  expect(ids(2)).toEqual(["mat_a", "mat_c"]);
+  expect(ids(0)).toEqual([]);
 });
 
-test("enough started today stop the hand-out", () => {
-  expect(paceRefusalOf(pace, { cardsOpen: 0, startedToday: 2 })).toBeNull();
-  expect(paceRefusalOf(pace, { cardsOpen: 0, startedToday: 3 })).toContain(
-    "started"
-  );
-});
-
-test("hand-outs count from a given instant only", () => {
-  const { desk } = setup();
-  const id = register(desk, { brief: "Test brief", runtime: "fake" });
-  desk.db.run(
-    "update assignment set opened_by = 'desk', opened_at = ? where agent_id = ?",
-    [new Date(clock().getTime() - 2 * DAY - HOUR).toISOString(), id]
-  );
-  expect(
-    handedOutSince(desk.db, new Date(clock().getTime() - DAY).toISOString())
-  ).toBe(0);
-  expect(
-    handedOutSince(desk.db, new Date(clock().getTime() - 3 * DAY).toISOString())
-  ).toBe(1);
+// A matter waiting on its expected fact (step 3's wait) is the matter's own wait: no agent starts on it before a match or its next check.
+test("a matter that waits until its next check is skipped", () => {
+  expect(pick({ isWaiting: (id) => id === "mat_a" })).toBe("mat_b");
 });
 
 test("a handed-out agent whose first turn began 2 hours ago is overdue when it neither asked a card nor waits", () => {

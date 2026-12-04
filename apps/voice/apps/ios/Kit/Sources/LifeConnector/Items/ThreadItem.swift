@@ -216,7 +216,7 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
 }
 
 extension AnswerRequest: Decodable {
-    private enum Key: String, CodingKey { case ref, options, note, person, name, undo, rate }
+    private enum Key: String, CodingKey { case ref, options, note, person, name, undo, rate, edit }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
@@ -226,6 +226,7 @@ extension AnswerRequest: Decodable {
             person: try c.decodeIfPresent(String.self, forKey: .person),
             name: try c.decodeIfPresent(String.self, forKey: .name),
             undo: try c.decodeIfPresent(Bool.self, forKey: .undo),
-            rate: try c.decodeIfPresent(RatingMark.self, forKey: .rate))
+            rate: try c.decodeIfPresent(RatingMark.self, forKey: .rate),
+            edit: try c.decodeIfPresent(String.self, forKey: .edit))
     }
 }

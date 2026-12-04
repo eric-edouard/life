@@ -327,12 +327,20 @@ test("a matter that passes every gate has none", () => {
   expect(gate({})).toBeNull();
 });
 
-// Card sort (28 Nov 2026): his own work done elsewhere, or someone else's, is never handed to an agent; no reading, no gate.
-test("a matter whose your move card is hidden is not handed out, after a hands-off project", () => {
-  expect(gate({ isMoveHidden: () => true })).toBe("move_hidden");
-  expect(gate({ isHandsOff: () => true, isMoveHidden: () => true })).toBe(
-    "hands_off"
+test("a matter he holds is not handed out until his hand-back, after an agent's hold and before its wait", () => {
+  expect(gate({ isOwnerHolding: () => true })).toBe("owner_holds");
+  expect(
+    gate({ isHeld: () => ({}) as never, isOwnerHolding: () => true })
+  ).toBe("held");
+  expect(gate({ isOwnerHolding: () => true, isWaiting: () => true })).toBe(
+    "owner_holds"
   );
+});
+
+// Card sort (28 Nov 2026): his own work done elsewhere, or someone else's, is never handed to an agent; no reading, no gate.
+test("a matter whose your move card is hidden is not handed out, after one whose mode is out", () => {
+  expect(gate({ isMoveHidden: () => true })).toBe("move_hidden");
+  expect(gate({ isMoveHidden: () => true, isOut: () => true })).toBe("out");
   expect(gate({ isMoveHidden: () => false })).toBeNull();
 });
 

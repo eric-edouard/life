@@ -2,6 +2,7 @@ import { afterAll, beforeAll } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { routingOf } from "../../models/routers";
 import type { Agent } from "./contract";
 import { fakePiProvider } from "./fake-pi-provider";
 import { compactAtOf, piRowOf } from "./pi-runtime";
@@ -43,7 +44,7 @@ export function setupPiRuntime() {
   const row = piRowOf(false, {
     claude: dir,
     dir,
-    provider: provider.providerOf({ only: ["host/fp8"], zdr: true }),
+    provider: provider.providerOf(routingOf(["host/fp8"])),
   });
   const agent: Agent = {
     door: { key: "door-key", url: `http://127.0.0.1:${provider.port}/door` },

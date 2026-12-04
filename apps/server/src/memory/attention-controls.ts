@@ -6,11 +6,11 @@ import { appendAttentionMatter, findAttentionMatter } from "./attention-store";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 import { ATTENTION_MATTERS } from "./memory-files";
 
-// His controls on a matter (handled, dismiss, snooze, ends, reopen), each one revision appended to the store with the
+// His controls on a matter (handled, dismiss, snooze, defer, ends, reopen), each one revision appended to the store with the
 // policy hash of his rules now. Apart from the store, which instructions read through folds (`matter-folds.ts`).
 
 /**
- * Applies an owner `AttentionControl` (`handled`, `dismiss`, `snooze`, `useful`, `not_useful`, `reject_closure`)
+ * Applies an owner `AttentionControl` (`handled`, `dismiss`, `snooze`, `defer`, `useful`, `not_useful`, `reject_closure`)
  * to `matterId` if it exists in `file`, persisting one validated revision. Returns the new revision or undefined.
  */
 export function recordAttentionControl(
@@ -32,8 +32,8 @@ export function recordAttentionControl(
     at: now.toISOString(),
     policyHash,
   });
-  appendAttentionMatter(next, file);
-  return next;
+  // A control that changes nothing (his second take, a hand-back of what Life holds) writes no revision.
+  return next === current ? current : appendAttentionMatter(next, file);
 }
 
 /**
@@ -88,8 +88,7 @@ export function endAttentionSteps(
         state: ending,
         steps: updatedSteps,
       };
-  appendAttentionMatter(next, file);
-  return next;
+  return appendAttentionMatter(next, file);
 }
 
 /**
@@ -127,6 +126,5 @@ export function reopenAttentionMatter(
     state: "open",
     steps: current.steps.map(({ ending: _e, ...s }) => s),
   };
-  appendAttentionMatter(next, file);
-  return next;
+  return appendAttentionMatter(next, file);
 }

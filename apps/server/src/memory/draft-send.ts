@@ -1,6 +1,6 @@
 import { realpath, stat } from "node:fs/promises";
 import { basename } from "node:path";
-import { clock, DAY } from "../core/clock";
+import { clock, DAY, readEndOf } from "../core/clock";
 import { digest } from "../core/hash";
 import { log } from "../core/log";
 import type { SourceName } from "../core/names";
@@ -8,7 +8,14 @@ import { redact } from "../core/redact";
 import { refuseOutwardInCopy } from "../core/replay";
 import type { SourceEvent, SourceFile } from "../records/source";
 import { takesWordsOf } from "../sources/chat-takes";
-import type { Descriptor, Outgoing, SendPath } from "../sources/contract";
+import type {
+  Descriptor,
+  Outgoing,
+  SendPath,
+  SentMail,
+} from "../sources/contract";
+import { isMailAddress } from "../sources/gmail";
+import { messageIdOfMail } from "../sources/mail";
 import { directOf } from "./closeness";
 import {
   draftProblemOf,
@@ -201,8 +208,11 @@ const isSending = (s: Descriptor): s is Sending =>
 
 interface ChatSource {
   name: string;
-  read: (since: Date) => SourceEvent[];
+  read: (since: Date, before?: Date) => SourceEvent[];
 }
+
+/** A send path's raw read of `s` (no deletions applied: it sends exactly what he approved), never past a replayed copy's clock. */
+const readRaw = (s: ChatSource, since: Date) => s.read(since, readEndOf());
 
 /** The one chat a draft names on source `s`, and the events read to find it. Throws `Not done: …`. */
 async function chatOf(
@@ -211,7 +221,7 @@ async function chatOf(
   send: SendPath,
   now: Date
 ) {
-  const events = s.read(new Date(now.getTime() - KNOWN_FOR));
+  const events = readRaw(s, new Date(now.getTime() - KNOWN_FOR));
   const byKey = events.filter((e) => e.chat === draft.to);
   const [person] = byKey.length
     ? []
@@ -257,7 +267,7 @@ async function readWhere(
     ? {
         chat: undefined,
         events: draft.onMessage
-          ? s.read(new Date(now.getTime() - KNOWN_FOR))
+          ? readRaw(s, new Date(now.getTime() - KNOWN_FOR))
           : [],
         name: draft.to,
       }
@@ -339,6 +349,58 @@ export async function resolveDraft(
   return stored;
 }
 
+/** A mail he sent, with the source that read it: `msg:<source>|<id>` opens it. */
+export type HisMail = SentMail & { source: string };
+
+/** How far back a mail draft's check reads his own mail to its recipients (`readHisMailTo`). */
+const HIS_MAIL_DAYS = 14;
+
+/**
+ * His own mail to any of a mail draft's recipients (`to`, `cc`) in the last `HIS_MAIL_DAYS`, from every source that
+ * reads his sent mail (`readSentTo`: Mail's every account, the Gmail archive's), newest first, at most 3; none for a
+ * chat draft. Read before a card is asked, so he is never asked to send what he already sent from another inbox (the
+ * shop report, 3 Dec 2026), and by the watcher to withdraw an open card he answered himself (`withdrawDraftsAnsweredInChat`). A source that can't read now says nothing.
+ */
+export function readHisMailTo(
+  drafts: readonly Pick<MessageDraft, "cc" | "channel" | "to">[],
+  now = clock(),
+  sources = enabledSources()
+): HisMail[] {
+  const addresses = drafts.flatMap((d) =>
+    sources.some((x) => x.name === d.channel && x.kind === "mail")
+      ? [d.to, d.cc ?? ""]
+          .flatMap((a) => a.split(","))
+          .map((a) => a.trim())
+          .filter(isMailAddress)
+      : []
+  );
+  if (addresses.length === 0) {
+    return [];
+  }
+  const since = new Date(now.getTime() - HIS_MAIL_DAYS * DAY);
+  const end = readEndOf(now)?.toISOString() ?? now.toISOString();
+  const found = sources.flatMap((x) => {
+    try {
+      return x.kind === "mail"
+        ? (x.readSentTo?.(addresses, since) ?? []).map((m) => ({
+            ...m,
+            source: x.name,
+          }))
+        : [];
+    } catch {
+      // A mail store it can't read now (no Full Disk Access, no archive yet): it says nothing.
+      return [];
+    }
+  });
+  // One mail read by two sources (Mail and the Gmail archive) is one: keyed by its Message-ID.
+  return [
+    ...new Map(found.map((m) => [messageIdOfMail(m.id) ?? m.id, m])).values(),
+  ]
+    .filter((m) => m.at <= end)
+    .toSorted((a, b) => b.at.localeCompare(a.at))
+    .slice(0, 3);
+}
+
 /**
  * What a draft into `chat` takes, by the send path of each source that holds it (`holds`, `takes`), whatever messages
  * were read; none when no source can send into it, or one can't tell now.
@@ -376,7 +438,7 @@ export function wroteSince(
         .filter((c) => c.draft.channel === s.name && c.draft.chat)
         .map((c) => c.since.getTime());
       return since.length > 0
-        ? [[s.name, s.read(new Date(Math.min(...since)))] as const]
+        ? [[s.name, readRaw(s, new Date(Math.min(...since)))] as const]
         : [];
     })
   );

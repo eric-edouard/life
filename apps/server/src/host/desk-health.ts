@@ -130,14 +130,16 @@ const REASONS: readonly [HandOutGate | null, string][] = [
   ["project_parked", "project parked"],
   ["dismissed", "dismissed"],
   ["held", "held by a stopped or ended agent"],
-  ["hands_off", "its project is hands-off: Life helps there only when asked"],
+  ["out", "his mode on it is out: Life does nothing there unasked"],
   [
     "move_hidden",
     "its your move card is hidden: his own work elsewhere, someone else's, or his words say not to ask",
   ],
+  ["owner_holds", "he holds it: Life starts nothing until he hands it back"],
+  ["waiting", "waits on its expected fact until its next check"],
   ["not_his", "not one of his"],
   ["no_agent", "no agent takes it: no agent of its project, no Personal agent"],
-  [null, "ready: waits for the hand-out's pace or his Start"],
+  [null, "ready: the hand-out takes it once fewer are at work"],
 ];
 
 /**

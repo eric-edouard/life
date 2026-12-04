@@ -14,6 +14,7 @@ import { LIFE_CODE_DIR, PI_DIR } from "../../core/paths";
 import { HOME, isOwnLife } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { SECRETS, writeSecret } from "../../core/secret";
+import { piExchangesOf } from "../../core/session-exchanges";
 import { settings } from "../../core/settings";
 import {
   readOpenSessionRecords,
@@ -43,7 +44,6 @@ import { PI_EXTENSION_ENV, PI_PROVIDER, type PiProvider } from "./pi-extension";
 import { closeDanglingCalls } from "./pi-session-repair";
 import type { PiTerminalLaunch } from "./pi-terminal";
 import { providerPause } from "./provider-pause";
-import { piExchangesOf } from "./session-exchanges";
 import { LAUNCH_WITHIN_MS, sessionRuntime } from "./session-runtime";
 
 /** The session file of `ref` under `sessions`, if pi wrote one (`<time>_<ref>.jsonl`). */
@@ -171,6 +171,19 @@ export function lifeProviderOf(speed: RouteSpeed = "cheap"): PiProvider {
       },
     ],
   };
+}
+
+/** Refuses pi's `model` unless it asks its router for hosts that keep nothing (`routingOf`'s `zdr`, `data_collection: deny`): no pi run starts without it (#2065). */
+function refuseKeepingData(model: NonNullable<PiProvider["models"]>[number]) {
+  const compat = "compat" in model ? model.compat : undefined;
+  const routing = (
+    compat && "openRouterRouting" in compat ? compat.openRouterRouting : {}
+  ) as { data_collection?: string; zdr?: boolean } | undefined;
+  if (!(routing?.zdr === true && routing.data_collection === "deny")) {
+    throw new Error(
+      "pi asks only hosts that keep nothing: its route must carry zdr and deny data collection"
+    );
+  }
 }
 
 /**
@@ -366,6 +379,7 @@ export function piRowOf(
     if (!(PI_EXTENSION && model)) {
       throw new Error("Life's pi extension or its model is missing");
     }
+    refuseKeepingData(model);
     if (a.model && a.model !== PI_MODEL_WORD) {
       throw new Error(
         `pi runs its one model (${PI_MODEL_WORD}), not ${a.model}`

@@ -45,6 +45,12 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     let askedKeys = Mutex<[String?]>([])
     let askedRequests = Mutex<[MainSessionRequest]>([])
     func changeSetting(aura: AuraSetting) async throws -> String { "{}" }
+    /// Each `matter-holder` correction asked: the matter, and whether he takes it.
+    let holds = Mutex<[(String, Bool)]>([])
+    func holdMatter(_ id: String, isHis: Bool) async throws -> String {
+        holds.withLock { $0.append((id, isHis)) }
+        return #"{"done":[]}"#
+    }
     func askMainSession(
         _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String {
@@ -96,6 +102,20 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
     #expect(result.send?.state == .sent)
     #expect(steps.map(\.id) == ["recorded", "handed", "confirmed"])
     #expect(steps.map { $0.passedAt != nil } == [true, true, false])
+}
+
+@Test func hisHandEditGoesAloneAndSucceedsWithTheNewCard() async throws {
+    let life = FakeLife()
+    life.answers = [{ _ in #"{"kind":"edited","ref":"dec_b"}"# }]
+    let edit = AnswerRequest.editing("dec_a", to: "See you Friday")
+    let state = await run { await LifeActions(api: life).answer(edit, key: "k", at: lifeA, emit: $0) }
+    guard case .succeeded(.answered(let result), _) = state else {
+        Issue.record("\(state)")
+        return
+    }
+    #expect(result.ref == "dec_b")
+    let sent = try #require(life.requests.withLock { $0.first })
+    #expect(sent.edit == "See you Friday" && sent.options.isEmpty && sent.note == nil)
 }
 
 @Test func aNotSentAnswerFailsAndItsNextTapIsAFreshOne() async throws {

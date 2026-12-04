@@ -2,6 +2,9 @@ import { join } from "node:path";
 import { LIFE_CODE_DIR } from "../core/paths";
 import type { AgentRow, AssignmentRow } from "../host/desk-read";
 import { shownEntryOf } from "../host/life-thread";
+import { subjectOfMatter } from "../memory/attention-filter";
+import { findAttentionMatter } from "../memory/attention-store";
+import { instructionsFor, type Mode, modeOf } from "../memory/instructions";
 import type { Project } from "../records/truth";
 import { type Desk, handoffOf } from "./desk-store";
 
@@ -17,6 +20,15 @@ const GIVEN = {
 /** What any first turn does, after who gave it. */
 const FIRST_TURN =
   ' Your first turn starts the work: read and gather what bears on it (his chats, mail, files, the web) and do whatever needs no card. Ask him only what is his, as one card on the exact thing: the next step prepared (a draft he can send as it is, in the channel the talk is already in, never mail when they talk in a chat); what only he can do (the step in a few words and every fact he needs: amount, account, address, phone, reference); or that it looks over (what shows it). On a card for what only he can do, or that it looks over, mark the option that means done `ends: "step"` (the step as `subject`) or `ends: "matter"` (nothing is left): his pick closes it in Life. Such a card also offers Drop it, marked `ends: "matter"` with `icon: "drop"`, for a matter he does not care about (when the matter has no open step left, Life refuses it: leave it out). When nothing needs him, `set_wait` on what comes next or `finish`: a finish with no card sends nothing and asks nothing.';
+
+/** What his mode on the matter (`modeOf`) adds to the work; `handle` adds nothing, `out` reaches no first turn unasked. */
+const MODE_LINE: Record<Mode, string> = {
+  handle: "",
+  out: " His mode here is out: do only what he asked, nothing more.",
+  prepare:
+    " His mode here is prepare: stop at the prepared step (the draft, or the facts he needs) on one card; close, book, mark done or start nothing yourself.",
+  tell: " His mode here is tell: find what he asked and tell him once, on one card with no draft; do nothing else.",
+};
 
 /** ... and the caretaker's (by its role): his complaint's words are its plan (his yes of 20 Nov 2026). */
 const CARETAKER_FIRST_TURN =
@@ -67,7 +79,7 @@ export function handedProjectOf(
 export const firstTurnOf = (
   db: Desk["db"],
   a: Pick<AgentRow, "project" | "role">,
-  s: Pick<AssignmentRow, "id" | "opened_by">,
+  s: Pick<AssignmentRow, "id" | "matter_id" | "opened_by">,
   projects: readonly Pick<Project, "goal" | "id">[] = []
 ) => {
   if (a.role === "caretaker") {
@@ -83,5 +95,13 @@ export const firstTurnOf = (
       projects.find((p) => p.id === a.project)
     );
   const oneOff = handed ? oneOffFirstTurnOf(handed) : "";
-  return `${GIVEN[s.opened_by]}${oneOff}${FIRST_TURN}`;
+  const m = s.matter_id ? findAttentionMatter(s.matter_id) : undefined;
+  const of = m ? subjectOfMatter(m) : { matter: s.matter_id ?? undefined };
+  const mode = modeOf(
+    instructionsFor({
+      ...of,
+      projects: [...(of.projects ?? []), ...(a.project ? [a.project] : [])],
+    })
+  );
+  return `${GIVEN[s.opened_by]}${oneOff}${FIRST_TURN}${MODE_LINE[mode]}`;
 };

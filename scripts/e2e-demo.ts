@@ -57,22 +57,13 @@ interface Step {
   waitS?: number;
 }
 
-/** The new matter the demo holds, found to closed: Start, the agent's work (no plan card since 25 Nov 2026), Mark as done. */
+/** The new matter the demo holds, found to closed: the hand-out gives it to an agent (no Start since 4 Dec 2026), its work, Mark as done. */
 const FOUND_TO_CLOSED: Step[] = [
-  // Nothing blocks yet, so the offer, which only improves, is the first ask.
   {
-    name: "inbox: the offer",
-    refresh: true,
-    until: "Start an agent on this?",
+    name: "the hand-out's agent ends its first turn",
+    turnsEnded: 1,
+    waitS: 900,
   },
-  {
-    name: "Start: goal saved, runtime, session, first turn",
-    tap: "Start an agent",
-    until: "Its first turn has begun, done",
-    waitS: 180,
-  },
-  { name: "back to the inbox", tap: "Done", until: "Inbox" },
-  { name: "the agent's first turn ends", turnsEnded: 1, waitS: 600 },
   { name: "what the agent asked, if anything", refresh: true, until: "Inbox" },
   {
     name: "the matters list",

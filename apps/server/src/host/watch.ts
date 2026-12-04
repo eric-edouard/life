@@ -9,10 +9,10 @@ import { isOwnLife } from "../core/platform";
 import { readRunning, untilNewCode } from "../core/proc";
 import { rotateProcessLogs } from "../core/service";
 import { readSettings, setSettings, settings } from "../core/settings";
+import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { type RecentVoice, readRecentVoice } from "../memory/arrival-intake";
 import { runAttentionArrival } from "../memory/attention-arrival";
 import { markOfferedForInbox } from "../memory/attention-store";
-import { withdrawDraftsAnsweredInChat } from "../memory/decisions";
 import { gather } from "../memory/gather";
 import {
   readSearchedTexts,
@@ -51,6 +51,7 @@ import { lookForAccessDone, lookForPaymentsDone } from "./done-seen";
 import { HEALTH, type Health, polling, readHealth } from "./health";
 import { hear, speechIn } from "./hear";
 import { inbound } from "./inbound";
+import { lookForMatterWaitsLogged } from "./matter-waits";
 import { lockReport, sendReport } from "./report";
 import { sampleResources } from "./resource-sample";
 
@@ -376,6 +377,22 @@ function withdrawAnsweredEvery() {
   }
 }
 /**
+ * Today's units as the watcher keeps them: gathered from today's chats and mail, published and reindexed under memory's
+ * lock. Its evidence and people, for the readers on arrival (and the replay's desk, `desk/replay-desk.ts`).
+ */
+export async function publishToday() {
+  const day = dayNow();
+  const people = await readPeople();
+  const evidence = await gather({ from: day, to: day }, people, {
+    files: false,
+    log: quietly,
+    voice: false,
+  });
+  await locked(async () => reindexFor(await publishTodayUnits(evidence)));
+  return { evidence, people };
+}
+
+/**
  * On its own timer, one at a time: today's units read outside the lock, written (passages prepared) and indexed under it,
  * then the files that arrived described un-awaited (`startFileDescriptions`): the next tick shows them. When a run holds
  * the lock this turn is skipped; the other way round, a night that finds the lock held waits for the next tick.
@@ -387,14 +404,7 @@ async function syncToday() {
   }
   syncing = true;
   try {
-    const day = dayNow();
-    const people = await readPeople();
-    const evidence = await gather({ from: day, to: day }, people, {
-      files: false,
-      log: quietly,
-      voice: false,
-    });
-    await locked(async () => reindexFor(await publishTodayUnits(evidence)));
+    const { evidence, people } = await publishToday();
     startFileDescriptions(evidence.fileEvents);
     const voice = voiceOnce(people.truth);
     startArrivalReader(evidence, people, voice);
@@ -652,6 +662,7 @@ function minute() {
   lookForAccessDone().catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "watch.access-seen" })
   );
+  lookForMatterWaitsLogged();
   pushNewCardsIfChanged();
   if (isOwnLife()) {
     rotateProcessLogs();

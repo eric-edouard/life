@@ -4,7 +4,7 @@ import { clock, MIN } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { newId } from "../core/hash";
 import { log } from "../core/log";
-import { CardPreview, cardDigestOf, cardPreviewOf } from "./card-preview";
+import { previewUnlessSeen } from "./card-preview";
 import {
   cardProblemOf,
   endsProblemOf,
@@ -40,7 +40,7 @@ import {
   Withdrawn,
   withdrawnOf,
 } from "./decision-lines";
-import { sendOnAnswer, sendsNeverEndedOf, sinceOf } from "./decision-send";
+import { sendOnAnswer, sendsNeverEndedOf } from "./decision-send";
 import { draftsOf, isSendable, type StoredDraft } from "./draft";
 import {
   contestOf,
@@ -53,7 +53,7 @@ import {
   waitingOnOf,
   waitsOf,
 } from "./draft-contest";
-import { resolveDraft, sendDraft, sendLimitMs, wroteSince } from "./draft-send";
+import { resolveDraft, sendDraft, sendLimitMs } from "./draft-send";
 import { cardRefsProblemOf, readsOnce } from "./find-refs";
 import { readMatterNow } from "./matter-folds";
 import { isAwaitingHisWord, matterOfSteps, openStepsOf } from "./matter-read";
@@ -283,42 +283,6 @@ export const isOnMatter = (subject?: string): subject is string =>
 const isWithdrawnForIt = (w?: Withdrawn) =>
   w?.answeredInChatAt !== undefined || w?.replacedBy !== undefined;
 
-/** Why Life withdraws a card whose chat he answered himself, as its asker reads it. */
-const ANSWERED_IN_CHAT = "he answered in the chat himself";
-
-/**
- * Withdraws each open card whose draft's chat he wrote in since it was asked (`sinceOf`), by code: only that he wrote
- * acts (`fromMe`), never what; anyone else's message leaves it open (its send is refused). Its asker hears
- * `decision.withdrawn`. Run by the watcher every 30 s. Returns the ids withdrawn.
- * ponytail: a mail draft, or a new 1:1 chat by its number, has no chat key, so it is never withdrawn.
- */
-export function withdrawDraftsAnsweredInChat(
-  now = clock(),
-  wrote = wroteSince
-) {
-  // Each draft's chat: his message in any one of a batch's withdraws the whole card.
-  const open = decisionsNow(now).flatMap((d) =>
-    d.state === "open"
-      ? d.drafts.flatMap((draft) => (draft.chat ? [{ d, draft }] : []))
-      : []
-  );
-  const found = wrote(
-    open.map(({ d, draft }) => ({ draft, since: sinceOf(d) }))
-  );
-  const his = new Map<string, string>();
-  open.forEach(({ d }, i) => {
-    const at = found[i]?.find((e) => e.fromMe)?.at;
-    if (at && !his.has(d.id)) {
-      his.set(d.id, at);
-    }
-  });
-  const lines = [...his].map(([id, at]) =>
-    withdrawnOf(id, now, ANSWERED_IN_CHAT, { answeredInChatAt: at })
-  );
-  appendWithdrawals(lines, "life");
-  return lines.map((l) => l.id);
-}
-
 /** Why Life withdraws a card whose step or words he deleted, as its asker reads it. */
 const STEP_DELETED = "he deleted what it rests on";
 
@@ -338,7 +302,7 @@ export function withdrawDeletedCards(ids: readonly string[], now = clock()) {
 }
 
 /** Withdrawals appended in one write, each one `decision.withdrawn` line by `by` (who withdrew it). */
-function appendWithdrawals(lines: Withdrawn[], by: string) {
+export function appendWithdrawals(lines: Withdrawn[], by: string) {
   appendJsonl(DECISIONS, Withdrawn, lines);
   logWithdrawn(by, lines);
 }
@@ -419,9 +383,10 @@ interface Held {
   seen?: string | null;
 }
 
-/** Whose a card is (the desk's claim): handed the subject Life will store, the card's id, the asker's own card a merge withdraws and the card's write, which it runs at once inside its own writes (whose card it is, its matter's sources' stamp), or refuses by throwing. */
+/** Whose a card is (the desk's claim): handed the subject Life will store, the matter it files the card under, the card's id, the asker's own card a merge withdraws and the card's write, which it runs at once inside its own writes (whose card it is, its matter's sources' stamp), or refuses by throwing. */
 type Claim = (
   subject: string | undefined,
+  matter: string | undefined,
   id: string,
   replacing: string | undefined,
   write: (stamps: Pick<Asked, "assignment" | "sourceVersions">) => void
@@ -453,7 +418,7 @@ async function askCard(
   now: Date,
   readChat: typeof resolveDraft,
   {
-    claim = (_subject, _id, _replacing, write) => write({}),
+    claim = (_subject, _matter, _id, _replacing, write) => write({}),
     instructions = [],
     prefer,
     seen,
@@ -470,7 +435,10 @@ async function askCard(
     );
   }
   const ask = parsed.data;
-  const problem = cardProblemOf(ask, now);
+  const problem =
+    (ask.changed?.includes("edit:hand") &&
+      "`edit:hand` is his own edit, never an asker's") ||
+    cardProblemOf(ask, now);
   if (problem) {
     throw new Error(`Not done: ${problem}.`);
   }
@@ -505,9 +473,8 @@ async function askCard(
   const subject =
     matter && matter.id === ask.subject ? newest?.ref : ask.subject;
   const drafts = await resolveDrafts(ask, readChat, now);
-  const digest = seen !== undefined && cardDigestOf(ask, drafts);
-  if (digest && digest !== seen) {
-    throw new CardPreview(cardPreviewOf(ask, drafts, digest), digest);
+  if (seen !== undefined) {
+    previewUnlessSeen(ask, drafts, seen, now);
   }
   const { contests, merged, replacing } = contestOfAsk(ask, asker, drafts, now);
   const id = newId("dec");
@@ -532,7 +499,7 @@ async function askCard(
         schemaVersion: DECISIONS_VERSION,
       },
     ]);
-  claim(subject, id, merged?.held.id, write);
+  claim(subject, matter?.id, id, merged?.held.id, write);
   logAsked(ask, asker, id, drafts.length > 0, [
     ...(merged ? [merged.held, merged.waiting] : (replacing ?? [])),
   ]);

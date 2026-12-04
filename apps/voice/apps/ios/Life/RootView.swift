@@ -242,7 +242,7 @@ struct RootView: View {
         }
         // "Tell Life about this" sends a normal turn about the armed item.
         if let telling = life.telling {
-            if thread.tell(about: telling.ref, titled: telling.title, text) != nil {
+            if thread.tell(about: telling.ref, titled: telling.title, matter: telling.matter, text) != nil {
                 life.telling = nil
                 isAsking = false
             }

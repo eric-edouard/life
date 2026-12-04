@@ -1,9 +1,10 @@
-import { clock, DAY, iso } from "../core/clock";
-import { digest } from "../core/hash";
+import { clock, DAY, isMeasuredCopy, iso } from "../core/clock";
+import { writeJson } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { Engine } from "../core/names";
 import type { AttentionMatter } from "../records/attention";
+import { recordAttentionControl } from "./attention-controls";
 import { isPolicyStale, subjectOfMatter } from "./attention-filter";
 import {
   type ObserveResult,
@@ -11,6 +12,7 @@ import {
   type ObserverReaders,
   observeAttention,
 } from "./attention-observer";
+import { recheckOf, shouldInterrupt } from "./attention-state";
 import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
@@ -22,25 +24,12 @@ import { readPeople } from "./who";
 // never starves newer due work.
 
 export const MAX_SWEEP_MATTERS = 25;
-/** A matter with no `nextCheck` is looked at again within this many days of its last revision, spread by id. */
-const UNSCHEDULED_SPREAD_DAYS = 14;
 /** How far a rejected inspection pushes the matter's next look. */
 const RETRY_AFTER = DAY;
 
-/**
- * When an open matter is next due: its `nextCheck`, else 1 to `UNSCHEDULED_SPREAD_DAYS` days after its last
- * revision, the day fixed by its id so a set of unscheduled matters spreads over the nights instead of
- * waiting forever or all coming due at once.
- */
-export function dueAtOf(m: AttentionMatter): number {
-  if (m.nextCheck !== null) {
-    return Date.parse(m.nextCheck);
-  }
-  const offset =
-    1 +
-    (Number.parseInt(digest("sha256", m.id, 8), 16) % UNSCHEDULED_SPREAD_DAYS);
-  return Date.parse(m.at) + offset * DAY;
-}
+/** When an open matter is next due: its `nextCheck`, else (a revision stored before every open one carried one) its private recheck. */
+export const dueAtOf = (m: AttentionMatter) =>
+  Date.parse(m.nextCheck ?? recheckOf(m));
 
 /**
  * Pure selector of due open/offered matters:
@@ -100,8 +89,8 @@ export interface SweepResult {
  */
 /**
  * The revision after an inspection that changed nothing: advances `policyHash` and moves a due matter on, its
- * `nextCheck` cleared on a clean no-op (#1951, its next look then comes from `dueAtOf`) or pushed `RETRY_AFTER`
- * on a rejected one, so a matter the model keeps getting wrong is never due again every night.
+ * `nextCheck` its next private recheck on a clean no-op (#1951; never itself a reason to interrupt) or pushed
+ * `RETRY_AFTER` on a rejected one, so a matter the model keeps getting wrong is never due again every night.
  */
 function inspectedRevisionOf(
   m: AttentionMatter,
@@ -113,10 +102,13 @@ function inspectedRevisionOf(
   if (!(isDue || m.policyHash !== policyHash)) {
     return undefined;
   }
-  const nextCheck = isRejected ? iso(now.getTime() + RETRY_AFTER) : null;
+  const at = now.toISOString();
+  const nextCheck = isRejected
+    ? iso(now.getTime() + RETRY_AFTER)
+    : recheckOf({ at, id: m.id });
   return {
     ...m,
-    at: now.toISOString(),
+    at,
     nextCheck: isDue ? nextCheck : m.nextCheck,
     policyHash,
     rev: m.rev + 1,
@@ -130,6 +122,8 @@ export async function sweepAttentionMatters(
     engine?: Engine;
     file?: string;
     now?: Date;
+    /** These open matters only, each looked at now whether due or not (a measured copy's checks). */
+    only?: readonly string[];
     persist?: boolean;
     readers?: ObserverReaders;
     refOf?: (ref: string) => string;
@@ -142,11 +136,17 @@ export async function sweepAttentionMatters(
   const rules = attentionRulesNow(now);
   const policyHashFor = (m: AttentionMatter) =>
     attentionPolicyHash(subjectOfMatter(m), rules);
-  const due = dueAttentionMatters(matters, {
-    cap: opts.cap,
-    now,
-    policyHashFor,
-  });
+  const { only } = opts;
+  const due = only
+    ? matters.filter(
+        (m) =>
+          only.includes(m.id) && (m.state === "open" || m.state === "offered")
+      )
+    : dueAttentionMatters(matters, {
+        cap: opts.cap,
+        now,
+        policyHashFor,
+      });
 
   const applied: AttentionMatter[] = [];
   const failed: string[] = [];
@@ -162,13 +162,14 @@ export async function sweepAttentionMatters(
 
   for (const queued of due) {
     const m = pool.get(queued.id) ?? queued;
+    const lookedAt = only ? { ...m, nextCheck: now.toISOString() } : m;
     if (m.rev !== queued.rev) {
       continue; // revised earlier in this sweep: its next look waits for its new nextCheck
     }
     try {
       // biome-ignore lint/performance/noAwaitInLoops: isolated per-matter sweep so one failure never starves the rest
       const res: ObserveResult = await observeAttention(
-        { items: [], lookup: [...pool.values()], matters: [m] },
+        { items: [], lookup: [...pool.values()], matters: [lookedAt] },
         {
           ask: opts.ask,
           engine: opts.engine,
@@ -181,7 +182,7 @@ export async function sweepAttentionMatters(
       }
       if (res.applied.length === 0) {
         const advanced = inspectedRevisionOf(
-          m,
+          lookedAt,
           policyHashFor(m),
           now,
           res.rejected.length > 0
@@ -201,4 +202,42 @@ export async function sweepAttentionMatters(
   }
 
   return { applied, checked: due.length, failed };
+}
+
+/**
+ * `sweep-matters <out> --only <ids> [--defer <ids>]`, a measured copy's only (the replay's `--checks`): his Not now with
+ * no date on `defer`, then `only` looked at now by the observer, then each as it stands written to `out` (its state,
+ * wait, next check, deferral and whether it would interrupt now), with the open matters still lacking a next check.
+ */
+export async function writeWaitChecks(
+  out: string,
+  only: readonly string[],
+  defer: readonly string[] = []
+) {
+  if (!isMeasuredCopy()) {
+    throw new Error("sweep-matters runs on a measured copy only");
+  }
+  for (const id of defer) {
+    recordAttentionControl(id, { kind: "defer" });
+  }
+  const res = await sweepAttentionMatters({ only });
+  const now = clock();
+  const live = readAttentionMatters();
+  const open = live.filter((m) => m.state === "open" || m.state === "offered");
+  writeJson(out, {
+    matters: live
+      .filter((m) => only.includes(m.id))
+      .map((m) => ({
+        closingRefs: m.closingRefs ?? [],
+        deferredAt: m.deferredAt ?? null,
+        id: m.id,
+        interrupts: shouldInterrupt(m, now),
+        nextCheck: m.nextCheck,
+        state: m.state,
+        wait: m.wait ?? null,
+      })),
+    open: open.length,
+    openWithoutNextCheck: open.filter((m) => m.nextCheck === null).length,
+  });
+  return { failed: res.failed.length };
 }

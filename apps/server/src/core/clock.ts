@@ -70,6 +70,16 @@ export function minutes(ms: number) {
 
 /** Whether this Life is a copy replayed (`LIFE_REPLAY_CLOCK`: a replay's second Life), its clock moving. */
 export const isReplayedCopy = () => Boolean(process.env.LIFE_REPLAY_CLOCK);
+/** A source read's end (exclusive): in a replayed copy never past its clock, its archive being today's; else as asked. */
+export const readEndOf = (before?: Date) =>
+  isReplayedCopy()
+    ? new Date(
+        Math.min(
+          before?.getTime() ?? Number.POSITIVE_INFINITY,
+          clock().getTime() + 1
+        )
+      )
+    : before;
 /**
  * Whether this Life is a copy measured, never his own: frozen (`LIFE_NOW`, a question case's second Life) or replayed
  * (`isReplayedCopy`). Nothing it does leaves the Mac or reaches his own Life.

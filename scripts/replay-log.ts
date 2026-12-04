@@ -3,23 +3,38 @@
 // format. Written beside the run's scores in his data, never this repo.
 
 import { Database } from "bun:sqlite";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Intent } from "@life/server/src/core/replay";
-import { z } from "zod";
+import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
+import type { Intent, WakePointer } from "@life/server/src/core/replay";
+import { piExchangesOf } from "@life/server/src/core/session-exchanges";
+import { episodesNow } from "@life/server/src/memory/memory-files";
+import type { Episode } from "@life/server/src/records/episode";
 import type { Row } from "./replay";
 
-/** One wake of an outside agent, as the replay keeps it: a pointer to the session it wrote, never its words. */
-export const WakePointer = z
-  .object({
-    agent: z.string(),
-    arrivals: z.array(z.string()),
-    at: z.iso.datetime(),
-    dollars: z.number(),
-    path: z.string(),
-    session: z.string(),
-  })
-  .strict();
-export type WakePointer = z.infer<typeof WakePointer>;
+/** Life's own column: its desk's agents, whose door claims are their ids (`agt_…`), and its wakes' pointers. */
+export const LIFE_COLUMN = "life";
+
+/** The column an intent's agent claim goes in: Life's for a desk agent, the outside agent's own name, else his app. Pure. */
+export const columnOf = (agent?: string) =>
+  agent?.startsWith("agt_") ? LIFE_COLUMN : (agent ?? "his app");
+
+/**
+ * The episodes' units at his data's commit `sha` (the window's last, which the cases were built on), by episode id:
+ * never the copy's, whose last morning lacks the episodes of its own day's units, so a case would show no arrival. An
+ * episode spanning days holds every day's units (`episodesNow`).
+ */
+export async function readEpisodeUnitsAt(sha: string, repo = OWNER_DATA_DIR) {
+  const text =
+    await Bun.$`git -C ${repo} archive ${sha} memory/episodes | tar -xO`
+      .quiet()
+      .text();
+  const lines = text
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as Episode);
+  return new Map(episodesNow(lines, []).map((e) => [e.id, e.units]));
+}
 
 /** Hermes Agent's newest session in its home's store (`state.db`), none before its first. */
 export function latestHermesSession(home: string) {
@@ -72,11 +87,59 @@ export function readHermesSession(path: string, session: string): SessionRead {
   }
 }
 
-/** Each outside agent's session reader, by agent name: one per log format. */
-export const SESSION_READERS: Record<
-  string,
-  (path: string, session: string) => SessionRead
-> = { hermes: readHermesSession };
+/** What a pi session's exchanges show: each tool it called, then its last words. Pure. */
+const piReadOf = (lines: string[]): SessionRead => {
+  const exchanges = piExchangesOf(lines);
+  return {
+    answer: exchanges.findLast((e) => e.kind === "said")?.text ?? "",
+    calls: exchanges
+      .filter((e) => e.kind === "did")
+      .map((e) => e.text.split(" ")[0] ?? "?"),
+  };
+};
+
+/**
+ * One of Life's desk turns from pi's own session file (`piExchangesOf`), its lines past `since` (a session lives across
+ * wakes): each tool it called, then its last words. A wake that woke no turn reads as nothing.
+ */
+export function readLifeSession(w: WakePointer): SessionRead {
+  if (!w.path) {
+    return { answer: "", calls: [] };
+  }
+  return piReadOf(readFileSync(w.path, "utf8").split("\n").slice(w.since));
+}
+
+/**
+ * One Rakazo wake's pi session (`PI_SESSION_RECORDING`), read as pi's: Rakazo writes a line as one entry or an array
+ * of them, each message's time inside it.
+ */
+export function readRakazoSession(w: WakePointer): SessionRead {
+  return piReadOf(
+    readFileSync(w.path, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .flatMap((l) => [JSON.parse(l) as RakazoEntry | RakazoEntry[]].flat())
+      .map((e) =>
+        JSON.stringify({
+          ...e,
+          timestamp: new Date(e.message?.timestamp ?? 0).toISOString(),
+        })
+      )
+  );
+}
+
+/** A Rakazo session entry, as far as the log reads it. */
+interface RakazoEntry {
+  message?: { timestamp?: number };
+}
+
+/** Each agent's session reader, by its column: one per log format. */
+export const SESSION_READERS: Record<string, (w: WakePointer) => SessionRead> =
+  {
+    hermes: (w) => readHermesSession(w.path, w.session),
+    [LIFE_COLUMN]: readLifeSession,
+    rakazo: readRakazoSession,
+  };
 
 /** A wake with what its session shows. */
 export type ReadWake = WakePointer & { read: SessionRead };
@@ -123,7 +186,7 @@ export function decisionLogOf({
   const agents = [
     ...new Set([
       ...wakes.map((w) => w.agent),
-      ...intents.map((i) => i.agent ?? "his app"),
+      ...intents.map((i) => columnOf(i.agent)),
     ]),
   ].toSorted();
   const out = [`# Decision log, replay run ${run}`, ""];
@@ -158,7 +221,7 @@ export function decisionLogOf({
       const own = wakes.filter((w) => w.agent === agent);
       const lines = [
         ...intents
-          .filter((i) => (i.agent ?? "his app") === agent && cites(i.args))
+          .filter((i) => columnOf(i.agent) === agent && cites(i.args))
           .map((i) => ({
             at: i.at,
             text: intentLineOf(i),
@@ -170,9 +233,7 @@ export function decisionLogOf({
               w.arrivals.some((u) => units.includes(u)) &&
               !intents.some(
                 (i) =>
-                  (i.agent ?? "his app") === agent &&
-                  i.at === w.at &&
-                  cites(i.args)
+                  columnOf(i.agent) === agent && i.at === w.at && cites(i.args)
               )
           )
           .map((w) => ({

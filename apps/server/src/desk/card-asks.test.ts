@@ -13,8 +13,12 @@ import {
   QUESTION_WAIT,
   readQuestion,
 } from "./agent-questions";
-import { endTurnsCutByRestart } from "./agent-turns/recover-agent-turns";
+import {
+  closeAssignment,
+  endTurnsCutByRestart,
+} from "./agent-turns/recover-agent-turns";
 import { openDesk } from "./desk-store";
+import { firstTurnOf } from "./first-turns";
 import {
   advance,
   ahead,
@@ -116,6 +120,147 @@ test("a plan is an optional body of any card: its steps and what they were gathe
     })
   ).rejects.toThrow("`gathered` goes with `plan`");
   setSystemTime();
+});
+
+test("his mode on the matter: `tell` refuses a draft, `out` refuses a card Life started itself", async () => {
+  const { desk } = setup();
+  const agent = register(desk, { brief: "Test brief", runtime: "fake" });
+  const s = assignmentOf(
+    desk.db,
+    openAssignment(desk, agent, { openedBy: "desk", steps: ["obs_test_kit"] })
+  );
+  if (!s) {
+    throw new Error("no assignment");
+  }
+  const views = [matterView("mat_test_kit", ["obs_test_kit"])];
+  const card = (over: Record<string, unknown> = {}) => ({
+    ...FIELDS,
+    context: "Kit asked for the deposit.",
+    deadline: ahead(DAY),
+    draft: { channel: "whatsapp", text: "Hi Kit", to: "person:kit" },
+    onSilence: null,
+    options: [
+      { id: "go", label: "Send it", outgoing: true },
+      { id: "no", label: "Not now" },
+    ],
+    question: "Pay the deposit?",
+    subject: "obs_test_kit",
+    title: "Mend the watch",
+    ...over,
+  });
+  recordInstruction({
+    effect: "tell",
+    said: "made-up words of his",
+    scope: "matter:mat_test_kit",
+    text: "Just tell me",
+  });
+  await expect(
+    withMatters(views, () => askDecision(desk, s, card()))
+  ).rejects.toThrow("his mode here is tell");
+  recordInstruction({
+    effect: "out",
+    said: "made-up words of his",
+    scope: "matter:mat_test_kit",
+    text: "Stay out of it",
+  });
+  await expect(
+    withMatters(views, () =>
+      askDecision(
+        desk,
+        s,
+        card({
+          draft: undefined,
+          options: [
+            { id: "go", label: "Go" },
+            { id: "no", label: "Not now" },
+          ],
+        })
+      )
+    )
+  ).rejects.toThrow("his mode here is out");
+});
+
+test("his mode allows what it allows: `tell` a card without a draft, `out` a card on work he asked for", async () => {
+  const { desk } = setup();
+  const agent = register(desk, { brief: "Test brief", runtime: "fake" });
+  const views = [matterView("mat_test_kit", ["obs_test_kit"])];
+  const card = {
+    ...FIELDS,
+    context: "Kit asked for the deposit.",
+    deadline: ahead(DAY),
+    onSilence: null,
+    options: [
+      { id: "go", label: "Go" },
+      { id: "no", label: "Not now" },
+    ],
+    question: "Pay the deposit?",
+    subject: "obs_test_kit",
+    title: "Mend the watch",
+  };
+  recordInstruction({
+    effect: "tell",
+    said: "made-up words of his",
+    scope: "matter:mat_test_kit",
+    text: "Just tell me",
+  });
+  const byDesk = assignmentOf(
+    desk.db,
+    openAssignment(desk, agent, { openedBy: "desk", steps: ["obs_test_kit"] })
+  );
+  if (!byDesk) {
+    throw new Error("no assignment");
+  }
+  const told = await withMatters(views, () => askDecision(desk, byDesk, card));
+  await askDecision(desk, byDesk, { why: "made-up", withdraw: told.id });
+  await closeAssignment(desk, byDesk.id, "made-up");
+  recordInstruction({
+    effect: "out",
+    said: "made-up words of his",
+    scope: "matter:mat_test_kit",
+    text: "Stay out of it",
+  });
+  const asked = assignmentOf(
+    desk.db,
+    openAssignment(desk, agent, { openedBy: "owner", steps: ["obs_test_kit"] })
+  );
+  if (!asked) {
+    throw new Error("no assignment");
+  }
+  expect(
+    (await withMatters(views, () => askDecision(desk, asked, card))).id
+  ).toBeString();
+});
+
+test("the first turn names his mode on its matter: prepare and tell, nothing for handle", () => {
+  const { desk } = setup();
+  const agent = register(desk, { brief: "Test brief", runtime: "fake" });
+  const s = assignmentOf(
+    desk.db,
+    openAssignment(desk, agent, {
+      matter: "mat_test_kit",
+      openedBy: "desk",
+      steps: ["obs_test_kit"],
+    })
+  );
+  if (!s) {
+    throw new Error("no assignment");
+  }
+  const first = () => firstTurnOf(desk.db, { project: null, role: null }, s);
+  expect(first()).not.toContain("His mode here");
+  recordInstruction({
+    effect: "prepare",
+    said: "made-up words of his",
+    scope: "matter:mat_test_kit",
+    text: "Prepare it",
+  });
+  expect(first()).toContain("His mode here is prepare");
+  recordInstruction({
+    effect: "tell",
+    said: "made-up words of his",
+    scope: "matter:mat_test_kit",
+    text: "Just tell me",
+  });
+  expect(first()).toContain("His mode here is tell");
 });
 
 test("his `no-drafts` refuses a draft to that person; the same subject unanswered is asked again only with `changed`", async () => {

@@ -1,8 +1,11 @@
 import { clock } from "../core/clock";
+import type { AttentionMatter } from "../records/attention";
 import type { MatterIconKey } from "../records/matter-icon";
 import { isUnderway, type Project } from "../records/truth";
 import { attentionMoveHiddenOf } from "./attention-book";
+import { subjectOfMatter } from "./attention-filter";
 import { readAttentionMatters } from "./attention-store";
+import { dueAtOf } from "./attention-sweep";
 import { communicationStylesOf } from "./communication-styles";
 import { decisionsNow } from "./decisions";
 import {
@@ -11,7 +14,7 @@ import {
   isHeldOf,
   type StandingAgent,
 } from "./held-matters";
-import { instructionsFor } from "./instructions";
+import { instructionsNow, instructionsOn, modeOf } from "./instructions";
 import { matterEndOf } from "./matter-end";
 import { iconNow, readLifeIcons } from "./matter-icons";
 import { dismissedIdsOf } from "./matter-pins";
@@ -389,10 +392,12 @@ const ids = (list: readonly { id: string }[]) => new Set(list.map((v) => v.id));
 export type HandOutGate =
   | "not_do"
   | "project_parked"
-  | "hands_off"
+  | "out"
   | "move_hidden"
   | "dismissed"
   | "held"
+  | "owner_holds"
+  | "waiting"
   | "not_his"
   | "no_agent";
 
@@ -406,20 +411,24 @@ export interface HandOutFacts {
   agentFor?: (v: HandOutMatter) => string | undefined;
   decisions: Parameters<typeof nextStepNow>[1];
   dismissed: ReadonlySet<string>;
-  /** Whether his `hands-off` instruction holds on the matter's project: Life helps there only when asked (absent: none). */
-  isHandsOff?: (id: string) => boolean;
   isHeld: (v: HandOutMatter) => AgentHold | undefined;
   isHis: (id: string) => boolean;
   /** Whether the matter's your move card is hidden, every step he owes on it on its page only (`isMoveHiddenOf`; absent or no reading: no). */
   isMoveHidden?: (id: string) => boolean;
+  /** Whether his mode on the matter is `out` (`modeOf`): Life does nothing there unasked (absent: no). */
+  isOut?: (id: string) => boolean;
+  /** Whether he holds the matter (`AttentionMatter.ownerHoldsSince`): Life starts nothing on it until his hand-back (absent: no). */
+  isOwnerHolding?: (id: string) => boolean;
   isParked: (id: string) => boolean;
+  /** Whether the matter waits on its expected fact (`AttentionMatter.wait`) until its next check, not yet due (`dueAtOf`): a match or the check makes it due (absent: no). */
+  isWaiting?: (id: string) => boolean;
 }
 
 /**
  * The first gate a running matter fails for the hand-out, or null when it passes every one: its next step is not `do`
- * as it reads now (`nextStepNow`), its project is parked or hands off (his `hands-off` instruction), its your move card is
+ * as it reads now (`nextStepNow`), its project is parked, his mode on it is `out` (`modeOf`), its your move card is
  * hidden (`isMoveHiddenOf`), its direction is due (news may have overtaken it), he
- * dismissed it, an agent holds it, it is not one of his (`isOneOfHis`, so a stranger's matter reads "not his"), no
+ * dismissed it, an agent holds it, he holds it, it waits on its expected fact until its next check, it is not one of his (`isOneOfHis`, so a stranger's matter reads "not his"), no
  * agent takes it (`agentFor`: no agent of its project and no Personal agent). The one rule of the hand-out, the new
  * matter check and the report's agent coverage. Pure.
  */
@@ -433,8 +442,8 @@ export function handOutGateOf(
   if (f.isParked(v.id)) {
     return "project_parked";
   }
-  if (f.isHandsOff?.(v.id)) {
-    return "hands_off";
+  if (f.isOut?.(v.id)) {
+    return "out";
   }
   if (f.isMoveHidden?.(v.id)) {
     return "move_hidden";
@@ -444,6 +453,12 @@ export function handOutGateOf(
   }
   if (f.isHeld(v)) {
     return "held";
+  }
+  if (f.isOwnerHolding?.(v.id)) {
+    return "owner_holds";
+  }
+  if (f.isWaiting?.(v.id)) {
+    return "waiting";
   }
   if (!f.isHis(v.id)) {
     return "not_his";
@@ -486,22 +501,23 @@ export async function readHandOutMatters(
   const isParked = isParkedMatterOf(people.truth);
   const his = ids(ranked.filter((v) => isOneOfHis(v, people)));
   const parked = ids(ranked.filter(isParked));
-  const shown = projectOf(people.truth);
-  const handsOff = new Set(
-    instructionsFor({ projects: people.truth.projects.map((p) => p.id) })
-      .filter((i) => i.effect === "hands-off")
-      .map((i) => i.scope)
+  const attention = readAttentionMatters(deletionsNow(), people.refOf);
+  const byId = new Map(attention.map((m) => [m.id, m]));
+  const live = instructionsNow();
+  const outIds = ids(
+    ranked.filter((v) => {
+      const m = byId.get(v.id);
+      // Its projects as the book reads them (his pin, its steps'), the rest as every mode reader builds it.
+      const subject = m
+        ? { ...subjectOfMatter(m), projects: v.projects }
+        : { matter: v.id, people: v.with, projects: v.projects };
+      return modeOf(instructionsOn(live, subject)) === "out";
+    })
   );
-  const offIds = ids(
-    ranked.filter(
-      (v) => handsOff.has("all") || handsOff.has(`project:${shown(v)?.id}`)
-    )
-  );
+  const waiting = waitingIdsOf(attention, clock());
+  const owned = ownerHeldIdsOf(attention);
   const today = dayNow();
-  const hiddenByAttention = attentionMoveHiddenOf(
-    readAttentionMatters(deletionsNow(), people.refOf),
-    clock()
-  );
+  const hiddenByAttention = attentionMoveHiddenOf(attention, clock());
   const hidden = ids(
     ranked.filter(
       isMoveHiddenOf({
@@ -517,10 +533,12 @@ export async function readHandOutMatters(
         matterFinderOf(book),
         readDismissedMatterPins()
       ),
-      isHandsOff: (id: string) => offIds.has(id),
       isHis: (id: string) => his.has(id),
       isMoveHidden: (id: string) => hidden.has(id),
+      isOut: (id: string) => outIds.has(id),
+      isOwnerHolding: (id: string) => owned.has(id),
       isParked: (id: string) => parked.has(id),
+      isWaiting: (id: string) => waiting.has(id),
     },
     matters: ranked,
   };
@@ -625,13 +643,31 @@ export async function oneMatter<A, S = undefined>(
  * by no agent (`isHeldOf`), not dismissed, and, while the hand-out is on, not one of his own (`isOneOfHis`); none while
  * the desk is off or unreadable. Pure.
  */
+/** The matters waiting on their expected fact: a stored `wait` whose next check is ahead (`dueAtOf`). Pure. */
+export const waitingIdsOf = (
+  attention: readonly Parameters<typeof dueAtOf>[0][],
+  now: Date
+) =>
+  new Set(
+    attention.flatMap((m) =>
+      m.wait && dueAtOf(m) > now.getTime() ? [m.id] : []
+    )
+  );
+
+/** The ids of the matters he holds (`ownerHoldsSince`): his "I'm handling it" or his own send, until his hand-back. */
+export const ownerHeldIdsOf = (
+  attention: readonly Pick<AttentionMatter, "id" | "ownerHoldsSince">[]
+) => new Set(attention.flatMap((m) => (m.ownerHoldsSince ? [m.id] : [])));
+
 export function newMatterOffersOf(
   c: StepReadings & {
     decisions: HandOutFacts["decisions"];
     dismissed: readonly (readonly string[])[];
     heldByAgents: readonly AgentHold[] | null;
     isForHandOut: (matter: string) => boolean;
+    isOwnerHolding?: (matter: string) => boolean;
     isParked: (matter: string) => boolean;
+    isWaiting?: (matter: string) => boolean;
     matters: readonly (HandOutMatter &
       Pick<
         MatterView,
@@ -652,7 +688,9 @@ export function newMatterOffersOf(
     isHeld: isHeldOf(c.heldByAgents ?? []),
     isHis: () => true,
     isMoveHidden: (id: string) => hidden.has(id),
+    isOwnerHolding: c.isOwnerHolding,
     isParked: c.isParked,
+    isWaiting: c.isWaiting,
   };
   return new Map(
     c.matters.flatMap((v) => {

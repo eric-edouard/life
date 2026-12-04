@@ -77,6 +77,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     }
     /// The version of Life's blocks this phone draws (`BLOCK_KINDS` in `AnswerBlocks.swift`).
     public var catalog: Int?
+    /// The matter his words are in the conversation of: told by code to its worker, no main session turn.
+    public var matter: String?
     /// What changed on his phone since his last ask: only with his words.
     public var phoneChanges: [PhoneChange]?
     public var react: Reaction?
@@ -89,10 +91,12 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public var wroteAt: String?
 
     public static func ask(
-        _ words: String, screen: MainSessionScreen, tap: Bool = false, wroteAt: Date, phoneChanges: [PhoneChange] = []
+        _ words: String, screen: MainSessionScreen, tap: Bool = false, wroteAt: Date, phoneChanges: [PhoneChange] = [],
+        matter: String? = nil
     ) -> Self {
         Self(
-            catalog: LifeBlock.catalog, phoneChanges: phoneChanges.isEmpty ? nil : phoneChanges, screen: screen,
+            catalog: LifeBlock.catalog, matter: matter, phoneChanges: phoneChanges.isEmpty ? nil : phoneChanges,
+            screen: screen,
             tap: tap ? true : nil, words: words, wroteAt: wroteAt.formatted(.iso8601))
     }
     public static let stop = Self(stop: true)

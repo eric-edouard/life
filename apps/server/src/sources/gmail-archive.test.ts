@@ -5,7 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openReadOnly } from "../core/sqlite";
 import { archiveCheckpointPath, archiveDb, incomingArchived } from "./archived";
-import { gmailCopier, readGmail, readGmailAccounts } from "./gmail-archive";
+import {
+  gmailCopier,
+  readGmail,
+  readGmailAccounts,
+  readGmailSentTo,
+} from "./gmail-archive";
 
 afterAll(() => setSystemTime());
 
@@ -388,7 +393,7 @@ test("a mail from his other address reads as his, not as the account it was copi
   ]);
 });
 
-test("recipients are To, Cc and Bcc one a line; a self-mail with someone else on it is no note to himself", async () => {
+test("recipients are To, Cc and Bcc one a line; a self-mail with someone else on it is no note to himself; his mail by whom it went to", async () => {
   const g = fakeGog();
   g.live.set(ME, ["g1", "g2"]);
   g.messages.set(
@@ -407,10 +412,12 @@ test("recipients are To, Cc and Bcc one a line; a self-mail with someone else on
   const archive = dir();
   at(0);
   await gmailCopier({ accounts: () => [ME], archive, run: g.run })();
-  expect(readGmail(EPOCH, archive).map((e) => e.marked)).toEqual([
-    undefined,
-    true,
-  ]);
+  const read = readGmail(EPOCH, archive);
+  expect(read.map((e) => e.marked)).toEqual([undefined, true]);
+  // His sent mail by recipient, by the id `fetch` opens (`msg:gmail|<id>`): the archive's own read's.
+  const sent = readGmailSentTo(["ANA@example.com"], EPOCH, archive);
+  expect(sent.map((m) => m.id)).toEqual(read.slice(0, 1).map((e) => e.id));
+  expect(readGmailSentTo(["kit@example.com"], EPOCH, archive)).toEqual([]);
   expect(storedRows(archive)).toEqual([
     {
       fromMe: 0,
