@@ -19,7 +19,10 @@ import {
   stopMainSession,
 } from "./main-session";
 import { tellMatter } from "./main-session-handed-work";
-import { receiveOutsideAnswer } from "./main-session-outside";
+import {
+  followOutsideAnswer,
+  receiveOutsideAnswer,
+} from "./main-session-outside";
 import { isReadingThisLife } from "./runtimes/connector-reads";
 import { readSendFacts } from "./runtimes/host-sessions";
 import { type SendFacts, sendRefusalOf } from "./send-guard";
@@ -74,7 +77,9 @@ async function mainSessionFetch(
   if (!ask.data.words) {
     const { answer, react, stop } = ask.data;
     let why: string | undefined;
-    if (answer) {
+    if (answer?.follows && answer.text) {
+      why = await followOutsideAnswer(desk, answer.entry, answer.text);
+    } else if (answer) {
       why = receiveOutsideAnswer(
         desk,
         answer.entry,

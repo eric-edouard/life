@@ -7,6 +7,7 @@ import {
   answerAsk,
   answerTextOf,
   askMessageOf,
+  followUpArgsOf,
   Refused,
   type Run,
   readRun,
@@ -254,4 +255,30 @@ test("a turn ended empty while Life restarted, or whose answer Life was down for
     "answer_ask",
     { entry: 7, text: "Lunch at 1." },
   ]);
+});
+
+// Regression (4 Dec 2026): his ask 61 started a T3 thread that ended with a question to him in a thread he never reads.
+test("work started from his ask is told to bring its result back under it, by the follow-up command", () => {
+  expect(askMessageOf(asked)).toContain(
+    `poc.ts follow-up ${asked.entry}\` with that Markdown on stdin`
+  );
+  expect(askMessageOf(asked)).toContain(
+    "never ends in a thread he doesn't read"
+  );
+});
+
+test("a follow-up's arguments: his ask's entry, T3's salute off; a follow-up in the talk reads as Life's", () => {
+  expect(followUpArgsOf("61", "🫡 Found it: which way?")).toEqual({
+    entry: 61,
+    follows: true,
+    text: "Found it: which way?",
+  });
+  expect(() => followUpArgsOf("x", "Hi")).toThrow("follow-up <entry>");
+  expect(() => followUpArgsOf("61", "🫡 ")).toThrow("follow-up <entry>");
+  expect(
+    askMessageOf({
+      ...asked,
+      around: [{ answer: "Found it: which way?", at: asked.at, words: null }],
+    })
+  ).toContain('Life followed up: "Found it: which way?"');
 });

@@ -11,6 +11,8 @@ import { doorFetch } from "./desk-door";
 import { askMainSession, stopMainSession } from "./main-session";
 import {
   answerOutside,
+  FOLLOW_UPS,
+  followOutsideAnswer,
   NO_ANSWER,
   receiveOutsideAnswer,
 } from "./main-session-outside";
@@ -315,4 +317,86 @@ test("a late ask gets the whole answer time to be picked up, a fresh one only th
   await Bun.sleep(50);
   expect(receiveOutsideAnswer(t.desk, entry, "Hi.")).toBeUndefined();
   expect(await end).toMatchObject({ kind: "reply", text: "Hi." });
+});
+
+// Regression (4 Dec 2026): his ask 61 started a T3 thread, which ended with a question to him in a thread he never
+// reads. The answerer now follows his ask up in his thread (his yes of 4 Dec 2026).
+test("a follow-up lands under the ask it answered, through the door; never on one unanswered, deleted, a day old, or past 5", async () => {
+  const ask = (words: string, answer: string | null, ago = 60_000) =>
+    Number(
+      t.desk.db.run(
+        "insert into thread_entry (asked_at, words, answer) values (?, ?, ?)",
+        [new Date(Date.now() - ago).toISOString(), words, answer]
+      ).lastInsertRowid
+    );
+  const answered = ask("Start a thread on it", "Started.");
+  const post = async (body: object) =>
+    (await doorFetch(t.desk)(
+      new Request(`http://127.0.0.1${MAIN_SESSION_PATH}`, {
+        body: JSON.stringify(body),
+        headers: { authorization: `Bearer ${localKey()}` },
+        method: "POST",
+      })
+    ).then((r) => r.json())) as { done: boolean; why?: string };
+  expect(
+    await post({
+      answer: { entry: answered, follows: true, text: "Found it: which way?" },
+    })
+  ).toEqual({ done: true });
+  expect(
+    t.desk.db
+      .query(
+        "select words, answer, follows from thread_entry where follows = ?"
+      )
+      .all(answered)
+  ).toEqual([
+    { answer: "Found it: which way?", follows: answered, words: null },
+  ]);
+  // `follows` with no text, or with `partial`, is no answer.
+  expect(
+    (
+      await doorFetch(t.desk)(
+        new Request(`http://127.0.0.1${MAIN_SESSION_PATH}`, {
+          body: JSON.stringify({
+            answer: {
+              entry: answered,
+              follows: true,
+              partial: true,
+              text: "A",
+            },
+          }),
+          headers: { authorization: `Bearer ${localKey()}` },
+          method: "POST",
+        })
+      )
+    ).status
+  ).toBe(400);
+  const refused = (entry: number) =>
+    followOutsideAnswer(t.desk, entry, "More.");
+  expect(await refused(ask("Still thinking?", null))).toStartWith("Not done");
+  // One the main session answered in a desk turn is not the answerer's to follow up.
+  const native = ask("Where?", "Here.");
+  t.desk.db.run("update thread_entry set turn_id = 1 where id = ?", [native]);
+  expect(await refused(native)).toStartWith("Not done");
+  // Nor his words told to a matter's agent (`tellMatter`: "Told the … agent."), which it never answered.
+  const told = ask("Sam has it", "Told the Personal agent.");
+  t.desk.db.run(
+    "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (?, 'a1', 'other', ?)",
+    [told, new Date().toISOString()]
+  );
+  expect(await refused(told)).toStartWith("Not done");
+  expect(await refused(ask("Old", "Yes.", 2 * FOLLOW_UPS.within))).toStartWith(
+    "Not done"
+  );
+  const gone = ask("Deleted", "Yes.");
+  t.desk.db.run("update thread_entry set deleted_at = ? where id = ?", [
+    new Date().toISOString(),
+    gone,
+  ]);
+  expect(await refused(gone)).toStartWith("Not done");
+  for (let i = 1; i < FOLLOW_UPS.per; i += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: one follow-up after another
+    expect(await refused(answered)).toBeUndefined();
+  }
+  expect(await refused(answered)).toContain(`${FOLLOW_UPS.per} follow-ups`);
 });

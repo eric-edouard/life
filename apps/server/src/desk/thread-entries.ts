@@ -5,9 +5,9 @@ import type { Desk } from "./desk-store";
 import { queue } from "./event-queue";
 
 // The thread entries of his asks (`thread_entry`, the desk's store: `desk-store.ts`): the one place that opens one,
-// reads one by its key, ends one with a line and puts a reaction on one (his, on an agent's late reply, also to that agent). The main session writes its answers
-// (`main-session.ts`); a late reply of an agent and his deletions have their own writers (`agent-questions.ts`,
-// `thread-deletions.ts`).
+// reads one by its key, ends one with a line, writes one that follows his ask (an agent's late reply, the asks
+// answerer's follow-up) and puts a reaction on one (his, on an agent's late reply, also to that agent). The main session
+// writes its answers (`main-session.ts`); his deletions have their own writer (`thread-deletions.ts`).
 
 /** His ask as a new thread entry: its id. */
 export const openEntry = (db: Desk["db"], ask: MainSessionAsk) =>
@@ -22,6 +22,28 @@ export const openEntry = (db: Desk["db"], ask: MainSessionAsk) =>
       ]
     ).lastInsertRowid
   );
+
+/**
+ * An entry with no words of his that follows his ask `entry` while it stands (not deleted): `checked`, its words and
+ * the refs it cites, already checked (`checkedTextOf`); `assignment`, the agent whose running desk turn wrote it (his
+ * reaction on it reaches that assignment), none for the asks answerer's. Whether it was written.
+ */
+export const followEntry = (
+  db: Desk["db"],
+  entry: number,
+  checked: { refs: string[]; text: string },
+  assignment: string | null = null
+) =>
+  db.run(
+    "insert into thread_entry (asked_at, answer, refs, answered_at, follows, turn_id) select ?1, ?2, ?3, ?1, id, (select id from turn where assignment_id = ?5 and ended_at is null) from thread_entry where id = ?4 and deleted_at is null",
+    [
+      clock().toISOString(),
+      checked.text,
+      JSON.stringify(checked.refs),
+      entry,
+      assignment,
+    ]
+  ).changes > 0;
 
 interface StoredEntry {
   answer: string | null;

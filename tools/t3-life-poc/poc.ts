@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Refused, watchAsks } from "./asks";
+import { followUpArgsOf, Refused, watchAsks } from "./asks";
 import { factOf, pollsOf } from "./event-routes";
 import {
   holdChangesOf,
@@ -746,6 +746,7 @@ const USAGE = `bun tools/t3-life-poc/poc.ts <command>
   wait <thread> '<json>'           save a session's wait (events, matters, until, reason)
   done <thread>                    drop a session's wait (its outcome is done)
   call [--thread <id>] <tool> '<json>'   call a Life tool as this POC (request_decision: --thread routes his answer)
+  follow-up <entry> < text         bring work started from his ask back under it in his Ask thread (Markdown on stdin)
   watch                            run the watcher (the LaunchAgent runs this)
   summary                          wakes per day, session and cause; his step-ins per day and kind
   install | uninstall [--all]      start or stop the watcher's LaunchAgent (--all also deletes the state)`;
@@ -763,6 +764,8 @@ const COMMANDS: Record<string, (rest: string[]) => unknown> = {
     console.log(typeof r === "string" ? r : JSON.stringify(r, null, 2));
   },
   done: (rest) => rmSync(join(WAITS, `${rest[0]}.json`), { force: true }),
+  "follow-up": async ([entry]) =>
+    tool("answer_ask", followUpArgsOf(entry, await Bun.stdin.text())),
   install,
   async main(rest) {
     const project = rest[0] ?? ".";

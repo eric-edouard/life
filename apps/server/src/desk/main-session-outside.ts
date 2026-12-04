@@ -1,4 +1,5 @@
-import { clock, MIN } from "../core/clock";
+import { clock, DAY, MIN } from "../core/clock";
+import { log } from "../core/log";
 import { shownEntryOf } from "../host/life-thread";
 import { lifeRefsOf } from "../memory/refs";
 import type {
@@ -6,10 +7,10 @@ import type {
   MainSessionLine,
 } from "../records/main-session-wire";
 import type { Desk } from "./desk-store";
-import { hearAnswer } from "./main-session-lines";
+import { checkedTextOf, hearAnswer } from "./main-session-lines";
 import type { Ask } from "./main-session-prompt";
 import { blankDeletedThreadEntries } from "./thread-deletions";
-import { answerEntry, endEntryWith } from "./thread-entries";
+import { answerEntry, endEntryWith, followEntry } from "./thread-entries";
 
 // Ask Life answered from outside (his T3 trial, his yes of 4 Dec 2026): while `desk.asksAnsweredBy` names a paired
 // agent, his ask runs no turn of the main session. The agent finds the ask by
@@ -175,4 +176,46 @@ export function receiveOutsideAnswer(
   if (text !== undefined) {
     w.hearSoFar(text);
   }
+}
+
+/** How long after his ask, and how many times, the answerer may follow it up (his yes of 4 Dec 2026). */
+export const FOLLOW_UPS = { per: 5, within: DAY };
+
+/**
+ * `answer_ask` with `follows` (his yes of 4 Dec 2026): `text`, work the answerer started from his ask `entry` brought
+ * back (a question for him included), as an entry with no words that follows the ask, like an agent's late reply
+ * (`agent-questions.ts`): its blocks checked (`checkedTextOf`), shown under the ask. Only on his ask it answered, not
+ * deleted, within `FOLLOW_UPS.within` of it, `FOLLOW_UPS.per` at most. Why not, when it can't be.
+ */
+export async function followOutsideAnswer(
+  { db }: Desk,
+  entry: number,
+  text: string
+) {
+  const checked = await checkedTextOf(db, text);
+  if (!checked.text) {
+    return "Not done: nothing to show him once its blocks were checked.";
+  }
+  const at = clock();
+  // The checks and the entry in one write: two follow-ups at once never pass the limit.
+  return db.transaction(() => {
+    blankDeletedThreadEntries(db);
+    const ask = db
+      .query<{ asked_at: string; follow_ups: number }, [number]>(
+        // His ask the answerer answered: his words, its answer, no desk turn, not ended or deleted, not his words told to a matter's agent (`tellMatter`).
+        "select asked_at, (select count(*) from thread_entry f where f.follows = e.id) follow_ups from thread_entry e where id = ? and words != '' and answer != '' and turn_id is null and error is null and deleted_at is null and not exists (select 1 from handed_work h where h.entry_id = e.id)"
+      )
+      .get(entry);
+    if (!ask) {
+      return `Not done: entry ${entry} is no ask of his you answered (unanswered, deleted, or not his).`;
+    }
+    if (at.getTime() - Date.parse(ask.asked_at) > FOLLOW_UPS.within) {
+      return `Not done: his ask ${entry} is over a day old: answer him in a new ask's answer.`;
+    }
+    if (ask.follow_ups >= FOLLOW_UPS.per) {
+      return `Not done: his ask ${entry} already has ${FOLLOW_UPS.per} follow-ups.`;
+    }
+    followEntry(db, entry, checked);
+    log("desk.turn", { entry, what: "ask.follow_up" });
+  })();
 }

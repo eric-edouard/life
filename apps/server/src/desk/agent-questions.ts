@@ -6,6 +6,7 @@ import type { Desk } from "./desk-store";
 import { queue } from "./event-queue";
 import { checkedTextOf } from "./main-session-lines";
 import { blankDeletedThreadEntries } from "./thread-deletions";
+import { followEntry } from "./thread-entries";
 
 // The main session's question to an agent about its matter (agents together, his yes of 25 Nov 2026): the agent's
 // side. One turn at once (`main_question`, woken like his answer), his words read at the door as data
@@ -161,19 +162,8 @@ export async function answerQuestion(
     if (!(done().changes > 0 && checked?.text)) {
       return false;
     }
-    return (
-      db.run(
-        // Its `turn_id`, the agent's desk turn that wrote it (none from its own session on the Mac): his reaction on it reaches that assignment (`react`).
-        "insert into thread_entry (asked_at, answer, refs, answered_at, follows, turn_id) select ?1, ?2, ?3, ?1, id, (select id from turn where assignment_id = ?5 and ended_at is null) from thread_entry where id = ?4 and deleted_at is null",
-        [
-          clock().toISOString(),
-          checked.text,
-          JSON.stringify(checked.refs),
-          q.entry,
-          s.id,
-        ]
-      ).changes > 0
-    );
+    // Its `turn_id`, the agent's desk turn that wrote it (none from its own session on the Mac): his reaction on it reaches that assignment (`react`).
+    return q.entry !== null && followEntry(db, q.entry, checked, s.id);
   })();
   if (isWritten) {
     log("desk.turn", { entry: q.entry, what: "question.late_reply" });
