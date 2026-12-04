@@ -5,7 +5,7 @@ import { SourceName } from "../core/names";
 import { markOffered, shouldInterrupt } from "../memory/attention-state";
 import {
   appendUnlessMoved,
-  readAttentionMatters,
+  readAttentionMattersForGate,
 } from "../memory/attention-store";
 import { wroteSince } from "../memory/draft-send";
 import {
@@ -195,7 +195,8 @@ function loadArrivalFacts(
   const matterByEventId = new Map<string, AttentionMatter>();
   const file = o.attentionFile ?? ATTENTION_MATTERS;
   const offerable = (
-    o.attentionMatters ?? readAttentionMatters(deletionsNow(), refOf, file)
+    o.attentionMatters ??
+    readAttentionMattersForGate(deletionsNow(), refOf, file)
   ).filter((m) => shouldInterrupt(m, now));
   const facts = offerable.flatMap((m) => {
     const f = attentionArrivalFactsOf(m, unitList, refOf);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DAY, iso, MIN } from "../core/clock";
+import { clock, DAY, iso, MIN } from "../core/clock";
 import {
   type AssignmentRow,
   assignmentOfCard,
@@ -194,7 +194,7 @@ export function nextWakeOf(
  * Refuses an act of a desk turn on assignment `s` while his words wait unread (`isHoldingHisWords` since the turn
  * began: told, asked or reacted to), or his hand edit of one of its cards came since the turn began (`edit:hand`): the
  * worker reads his latest words and text before it proposes or finishes. His words steered into the turn
- * (`steered_word`) refuse it once. His own session on the Mac (no desk turn) is
+ * (`steered_word`) refuse the acts of its next step. His own session on the Mac (no desk turn) is
  * never refused. Its next turn reads them.
  */
 export function refuseWhileHisWordsUnread({ db }: Desk, s: AssignmentRow) {
@@ -215,12 +215,39 @@ export function refuseWhileHisWordsUnread({ db }: Desk, s: AssignmentRow) {
       "Not done: he said more since this turn began. End this turn with `set_wait`: his words wake your next one at once."
     );
   }
-  // His words steered into this turn: refused once, which applies them, so the next try passes.
+  // His words steered into this turn: refused once, which applies them, and so is every act of that same step (its
+  // parallel calls, `ONE_STEP_MS`); the next step's passes. Words steered in meanwhile wait for the step after.
+  const refusals = stepRefusalsIn(db);
+  const nowMs = clock().getTime();
+  const refusedAt = refusals.get(turn.id);
+  const isSameStep = refusedAt !== undefined && nowMs - refusedAt < ONE_STEP_MS;
   if (
+    isSameStep ||
     db.run("delete from steered_word where turn_id = ?", [turn.id]).changes > 0
   ) {
+    if (!isSameStep) {
+      refusals.set(turn.id, nowMs);
+    }
     throw new Error(
       "Not done: he spoke while you worked. Read what came in and take it up before you finish or ask."
     );
   }
 }
+
+/**
+ * How long the acts after a steered-word refusal count as the same step: the desk sees no step at the door, and a model's
+ * next step comes only after the refusal's tool result has gone back to it, a model call away.
+ */
+const ONE_STEP_MS = 2000;
+
+/** When each open turn's last steered-word refusal was, in this process (a restart cuts the turn anyway). */
+const stepRefusalsByDb = new WeakMap<Desk["db"], Map<number, number>>();
+function stepRefusalsIn(db: Desk["db"]) {
+  const refusals = stepRefusalsByDb.get(db) ?? new Map<number, number>();
+  stepRefusalsByDb.set(db, refusals);
+  return refusals;
+}
+
+/** Forgets turn `turn`'s refusal when it closes. */
+export const forgetStepRefusal = (db: Desk["db"], turn: number) =>
+  stepRefusalsIn(db).delete(turn);

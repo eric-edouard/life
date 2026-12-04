@@ -322,6 +322,12 @@ test("fallback-return-carries-delta: the first turn back home is told pi's sessi
   } finally {
     setSystemTime();
   }
+  // fallback-twice-wording (round 5, gap 5): a second fallback's first pi turn gets the delta, never "back on it from pi".
+  const again = (
+    await movedLinesOf(d, null, s, { ...home, runtime: "pi", session: null })
+  ).join("\n");
+  expect(again).not.toContain("back on it");
+  expect(again).toContain("Files it changed:\n- plan.md");
   // Its first session home started: nothing more told.
   d.db.run(
     "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'claude', 'ses_home', '', ?)",

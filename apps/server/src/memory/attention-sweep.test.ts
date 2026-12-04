@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY } from "../core/clock";
+import { appendJsonl } from "../core/files";
 import type { AttentionMatter } from "../records/attention";
+import { Correction } from "../records/observation";
 import { recordAttentionControl } from "./attention-controls";
 import { subjectOfMatter } from "./attention-filter";
 import type { ObserverReaders } from "./attention-observer";
@@ -12,6 +14,7 @@ import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
 import { dueAtOf, sweepAttentionMatters } from "./attention-sweep";
 import { deletionsOf } from "./deletions";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
+import { CORRECTIONS } from "./memory-files";
 
 const dirs: string[] = [];
 const tempFile = () => {
@@ -310,4 +313,71 @@ describe("sweepAttentionMatters (#1951)", () => {
     const gone = await closeOn(() => Promise.resolve(undefined));
     expect(gone?.state).toBe("open");
   });
+});
+
+// Regression case attention-private-mark-stored (round 5, gap 1): the hidden closure's `private` is a read-time mark; the
+// sweep's re-check and his control copied it into the revisions they stored, so the matter stayed silent for good.
+test("a hidden closure's private mark is never stored: the sweep's revision and his control keep the model's delivery", async () => {
+  const file = tempFile();
+  const people = ["person:ana-test"];
+  const closed: AttentionMatter = { ...dueMatter(), people };
+  appendAttentionMatter(closed, file);
+  recordAttentionControl(
+    closed.id,
+    { kind: "handled" },
+    { file, now: new Date("2026-12-01T11:00:00.000Z") }
+  );
+  appendJsonl(CORRECTIONS, Correction, [
+    {
+      at: "2026-12-01T12:00:00.000Z",
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs: ["msg:whatsapp|m1"],
+      said: "delete that",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    },
+  ]);
+  const echo: AttentionMatter = {
+    ...dueMatter(),
+    at: "2026-12-02T10:00:00.000Z",
+    id: "matter_222222222222",
+    people,
+    sources: [
+      {
+        at: "2026-12-02T10:00:00.000Z",
+        channel: "whatsapp",
+        quote: "Parcel again",
+        sourceRef: "msg:whatsapp|m2",
+      },
+    ],
+    steps: [{ kind: "waiting_on_someone", ref: "msg:whatsapp|m2" }],
+  };
+  appendAttentionMatter(echo, file);
+  try {
+    await sweepAttentionMatters({
+      ask: async () => ({ resolves: [], upserts: [] }),
+      file,
+      now: new Date("2026-12-02T12:00:00.000Z"),
+      only: [echo.id],
+      readers: stubReaders,
+      refOf: (r) => r,
+    });
+    recordAttentionControl(
+      echo.id,
+      { kind: "defer" },
+      { file, now: new Date("2026-12-02T13:00:00.000Z") }
+    );
+    const stored = readFileSync(file, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as AttentionMatter)
+      .filter((m) => m.id === echo.id);
+    expect(stored.map((m) => m.rev)).toEqual([1, 2, 3]);
+    expect(stored.every((m) => m.delivery === "offer")).toBe(true);
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+  }
 });

@@ -661,15 +661,21 @@ const WORKSPACE_FIRST =
 
 /**
  * What agent `to`'s first turn back on its home runtime after the fallback is told (`returnFromFallbacks`): which
- * runtime ran it meanwhile, that session's link and its delta (`deltaOf`); none on any other turn.
+ * runtime ran it meanwhile (unless that is its runtime now: a second fallback), that session's link and its delta
+ * (`deltaOf`); none on any other turn.
  */
 async function returnedLinesOf(desk: Desk, s: AssignmentRow, to: AgentRow) {
   const parked = to.session ? null : parkedBeforeOf(desk.db, to.id);
   if (!parked) {
     return [];
   }
+  // A second fallback parks a session on the runtime it runs on now: no "back on it" line, only the delta.
   return [
-    `${runtimeWordOf(to.runtime)} runs again: you are back on it from ${runtimeWordOf(parked.runtime)}, which ran you while it could not. Your notes above and what follows carry where you stood${parked.link ? `; your last session: ${parked.link}` : ""}.`,
+    ...(parked.runtime === to.runtime
+      ? []
+      : [
+          `${runtimeWordOf(to.runtime)} runs again: you are back on it from ${runtimeWordOf(parked.runtime)}, which ran you while it could not. Your notes above and what follows carry where you stood${parked.link ? `; your last session: ${parked.link}` : ""}.`,
+        ]),
     ...(await deltaOf(
       desk,
       {

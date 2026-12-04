@@ -21,6 +21,7 @@ import {
   appendAllUnlessMoved,
   findAttentionMatter,
   readAttentionMatters,
+  readAttentionMattersForGate,
 } from "./attention-store";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
@@ -163,6 +164,7 @@ export async function sweepAttentionMatters(
 
   const applied: AttentionMatter[] = [];
   const failed: string[] = [];
+  const inspected = new Set<string>();
   // The pool as this sweep leaves it: a look at one matter may revise another that comes later.
   const pool = new Map(matters.map((x) => [x.id, x]));
   // A stale write (he acted during the look) is dropped with every later revision of its matter, the pool holding the
@@ -202,6 +204,7 @@ export async function sweepAttentionMatters(
           readers: opts.readers,
         }
       );
+      inspected.add(m.id);
       record(res.applied);
       if (res.applied.length === 0) {
         const advanced = inspectedRevisionOf(
@@ -224,6 +227,19 @@ export async function sweepAttentionMatters(
     }
   }
 
+  // One line on success too, so a quiet night and a missing sweep differ.
+  log("attention.sweep", {
+    closed: new Set(
+      applied
+        .filter(
+          (m) => m.closedAt && !matters.find((x) => x.id === m.id)?.closedAt
+        )
+        .map((m) => m.id)
+    ).size,
+    due: due.length,
+    failed: failed.length,
+    lookedAt: inspected.size,
+  });
   return { applied, checked: due.length, failed };
 }
 
@@ -245,7 +261,7 @@ export async function writeWaitChecks(
   }
   const res = await sweepAttentionMatters({ only });
   const now = clock();
-  const live = readAttentionMatters();
+  const live = readAttentionMattersForGate();
   const open = live.filter((m) => m.state === "open" || m.state === "offered");
   writeJson(out, {
     matters: live

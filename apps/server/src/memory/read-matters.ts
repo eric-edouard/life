@@ -4,7 +4,7 @@ import type { MatterIconKey } from "../records/matter-icon";
 import { isUnderway, type Project } from "../records/truth";
 import { attentionMoveHiddenOf } from "./attention-book";
 import { subjectOfMatter } from "./attention-filter";
-import { readAttentionMatters } from "./attention-store";
+import { readAttentionMattersForGate } from "./attention-store";
 import { dueAtOf } from "./attention-sweep";
 import { communicationStylesOf } from "./communication-styles";
 import { decisionsNow } from "./decisions";
@@ -500,7 +500,7 @@ export async function readHandOutMatters(
   const isParked = isParkedMatterOf(people.truth);
   const his = ids(ranked.filter((v) => isOneOfHis(v, people)));
   const parked = ids(ranked.filter(isParked));
-  const attention = readAttentionMatters(deletionsNow(), people.refOf);
+  const attention = readAttentionMattersForGate(deletionsNow(), people.refOf);
   const byId = new Map(attention.map((m) => [m.id, m]));
   const live = instructionsNow();
   const outIds = ids(

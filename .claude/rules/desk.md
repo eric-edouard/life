@@ -109,8 +109,9 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
   agent's, but the caretaker's `correct_memory`.
 - A worker's running turn is steered too: its assignment's queued events that would wake it but his own asks (those wait for
   `refuseWhileHisWordsUnread` and a fresh wake), as facts
-  (`steerRunningTurns`, 4 Dec 2026), handed to that turn once its runtime takes them. His words steered in refuse its
-  next `finish` or card once (`steered_word`), and are never consumed unread at its end.
+  (`steerRunningTurns`, 4 Dec 2026), handed to that turn once its runtime takes them. His words steered in refuse the
+  `finish` and card calls of its next step (`steered_word`; the step: `ONE_STEP_MS` after the first refusal, the door
+  seeing no step), and are never consumed unread at its end.
 - Each such act takes `said` from his words of that ask (`hisWordsIn`): proof the words are his, not that the act
   matches them. `tell_agent` goes to one assignment, never routed by meaning. The send guard still applies.
 - Its answer's blocks are checked as they close and dropped when wrong (`records/answer-blocks.ts`).
