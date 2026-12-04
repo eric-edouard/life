@@ -347,8 +347,8 @@ export async function answerAsk(a: Asked, thread: string, d: Deps) {
     turns += 1;
   }
   d.log({
-    // Steered: answered only once Life refused a step for it (the session's `poc.ts answer` came), never assumed.
-    answered: isSteered ? isRefused : answered,
+    // Steered: not known here; `poc.ts answer` logs its own line for the entry when Life takes the session's answer.
+    answered: isSteered ? null : answered,
     entry: a.entry,
     firstStepMs,
     firstWordsMs,

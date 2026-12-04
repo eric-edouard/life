@@ -82,18 +82,9 @@ test("steered into a running turn: its steps from then on, never the run's text;
     ["answer_ask", { entry: 7, step: "read_day" }],
   ]);
   expect(askMessageOf(asked)).toContain(`poc.ts answer ${asked.entry}\``);
-  // Regression (4 Dec 2026): a steered ask the session never answered is logged unanswered, never "by the session".
-  expect(logs.at(-1)).toMatchObject({ answered: false, steered: true });
-});
-
-test("a steered ask is logged answered once Life refuses a step for it: the session's answer came", async () => {
-  const { logs } = await run(
-    [{ status: "running", text: "Earlier work.", tools: ["read_day"] }],
-    1,
-    new Set(),
-    "steered"
-  );
-  expect(logs.at(-1)).toMatchObject({ answered: true, steered: true });
+  // Regression (4 Dec 2026): a steered ask is never logged answered here ("by the session" was a guess); `poc.ts answer`
+  // logs the real one.
+  expect(logs.at(-1)).toMatchObject({ answered: null, steered: true });
 });
 
 test("a queued ask runs as a turn of its own: answered by its text", async () => {
