@@ -42,7 +42,7 @@ struct LinkCard: View {
             hosts: ["lydia-app.com", "lydia.me"], name: "Lydia", background: 0x0080FF, foreground: 0xFFFFFF, letter: "L"
         ),
         // A bank app by its own scheme (`BankApp`).
-        Kind(hosts: ["kbank.kplus"], name: "K PLUS", background: 0x00A950, foreground: 0xFFFFFF, letter: "K"),
+        Kind(hosts: ["kplus"], name: "K PLUS", background: 0x00A950, foreground: 0xFFFFFF, letter: "K"),
         Kind(
             hosts: ["revolut.com", "revolut.me", "revolut"], name: "Revolut", background: 0xFFFFFF,
             foreground: 0x000000,

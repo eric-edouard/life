@@ -30,11 +30,11 @@ public enum BankApp: String, CaseIterable, Sendable {
 
     /// Where his tap tries, in order: the app's own links (no public link fills a transfer, only-you catalogue, 20 Nov),
     /// then its App Store page, whose Open always reaches it.
-    /// ponytail: the Thai banks publish no scheme; K PLUS's two are guesses, the App Store page is the floor.
+    /// K PLUS: `kplus://` opens it clean (tried on his phone, 4 Dec 2026); its `kbank.kplus://` lands on an error.
     public var links: [URL] {
         let links =
             switch self {
-            case .kplus: ["kbank.kplus://", "kplus://", "https://apps.apple.com/app/id361170631"]
+            case .kplus: ["kplus://", "https://apps.apple.com/app/id361170631"]
             case .revolut: ["revolut://", "https://apps.apple.com/app/id932493382"]
             }
         return links.compactMap(URL.init(string:))
