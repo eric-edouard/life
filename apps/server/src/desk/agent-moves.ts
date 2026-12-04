@@ -537,17 +537,40 @@ function newestWithin(lines: readonly string[], chars: number) {
 }
 
 /**
- * A move's delta from `exchanges`, within `chars` (`deltaCharsOf`): the files they changed and the commands they ran,
- * the newest of each within a quarter, then the newest exchanges within what is left. Pure.
+ * A move's delta from `exchanges`, within `chars` (`deltaCharsOf`): the files they changed and the commands they ran
+ * (each with its newest run's outcome and failing test paths, after Cindy's delta handoff), the newest of each within a
+ * quarter, then the newest exchanges within what is left. Pure.
  */
 export function deltaTextOf(exchanges: readonly Exchange[], chars: number) {
-  const newestUnique = (xs: string[]) =>
-    newestWithin(
-      [...new Set(xs.toReversed())].toReversed().map((x) => `- ${x}`),
+  // The newest line of each key, in the order of their newest.
+  const newestUnique = (xs: [key: string, line: string][]) => {
+    const seen = new Set<string>();
+    return newestWithin(
+      xs
+        .toReversed()
+        .filter(([key]) => !seen.has(key) && Boolean(seen.add(key)))
+        .toReversed()
+        .map(([, line]) => `- ${line}`),
       chars / 4
     );
-  const files = newestUnique(exchanges.flatMap((e) => e.files ?? []));
-  const commands = newestUnique(exchanges.flatMap((e) => e.command ?? []));
+  };
+  const files = newestUnique(
+    exchanges.flatMap((e) =>
+      (e.files ?? []).map((f): [string, string] => [f, f])
+    )
+  );
+  const commands = newestUnique(
+    exchanges.flatMap(({ command, failing, outcome }): [string, string][] =>
+      command
+        ? [
+            [
+              command,
+              `${command}${outcome ? ` → ${outcome}` : ""}${failing ? ` (failing: ${failing.join(", ")})` : ""}`,
+            ],
+          ]
+        : []
+    )
+  );
   const head = [
     ...(files.length ? ["Files it changed:", ...files] : []),
     ...(commands.length ? ["Commands it ran:", ...commands] : []),

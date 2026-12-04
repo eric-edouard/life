@@ -206,8 +206,9 @@ export const parkedSessionOf = (
 
 /**
  * The session a runtime change parked just before agent `a`'s next fresh one (`returnFromFallbacks`' trip home, the
- * one switch made with no move): its newest session, ended `runtime` within `PARKED_FOR`, on another runtime than its
- * own. None once a session started after it, so only the first fresh turn back is told of it.
+ * one switch made with no move): its newest session, ended `runtime`, on another runtime than its own, however long
+ * the agent waited before that turn (`PARKED_FOR` bounds reopening a session, not telling of it). None once a session
+ * started after it, so only the first fresh turn back is told of it.
  */
 export function parkedBeforeOf(
   db: Database,
@@ -216,7 +217,6 @@ export function parkedBeforeOf(
   const last = db
     .query<
       {
-        ended_at: string | null;
         link: string;
         ref: string;
         runtime: string;
@@ -224,12 +224,10 @@ export function parkedBeforeOf(
       },
       [string]
     >(
-      "select runtime, ref, link, ended_at, why_ended from session where agent_id = ? order by started_at desc, rowid desc limit 1"
+      "select runtime, ref, link, why_ended from session where agent_id = ? order by started_at desc, rowid desc limit 1"
     )
     .get(a.id);
-  return last?.why_ended === "runtime" &&
-    last.runtime !== a.runtime &&
-    Date.parse(last.ended_at ?? "") >= clock().getTime() - PARKED_FOR
+  return last?.why_ended === "runtime" && last.runtime !== a.runtime
     ? last
     : null;
 }

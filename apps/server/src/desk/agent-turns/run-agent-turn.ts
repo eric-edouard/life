@@ -456,11 +456,12 @@ export async function steerRunningTurns(desk: Desk) {
     const isTaken = await runtime
       .steer(a.session, steeredEventsOf(events))
       .catch(() => false);
-    // A turn that ended or acted meanwhile settles without them: they stay queued for the next wake.
+    // Taken, they are this turn's even if it acted meanwhile (`set_wait`, `finish`, a reminder: its run saw them), so
+    // its settlement consumes them and no wake hands them again; a turn already ended leaves them queued.
     const isHanded =
       isTaken &&
       db.transaction(() => {
-        if (!isSteerableTurn(db, t.id)) {
+        if (turnOf(db, t.id)?.ended_at) {
           return false;
         }
         handEventsTo(db, t.id, events);

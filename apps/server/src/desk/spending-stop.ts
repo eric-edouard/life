@@ -29,60 +29,20 @@ export interface SpendingStop {
   line: string;
 }
 
-const SPENDING_STOP_DECLINE = /\b(stop|cancel|drop|no|don't|abort|halt)\b/i;
+/** The spending card's options, by fixed id whatever their labels' language: his "keep going" raises the stop one step. */
+const KEEP_GOING = "keep_going";
+const STOP_HERE = "stop_here";
 
 /**
- * Picks the "keep going" (spending-approval) option id of a spending-stop card: prefers `recommended` when it is not a
- * stop/drop/ends option, else the first non-stop option; null if none clearly authorizes continuing.
- */
-function spendingApproveOptionOf(
-  options: readonly {
-    ends?: string;
-    icon?: string;
-    id: string;
-    label: string;
-  }[],
-  recommended?: string
-): string | null {
-  const isStop = (o: {
-    ends?: string;
-    icon?: string;
-    id: string;
-    label: string;
-  }) =>
-    Boolean(o.ends) ||
-    o.icon === "no" ||
-    o.icon === "drop" ||
-    SPENDING_STOP_DECLINE.test(o.label) ||
-    SPENDING_STOP_DECLINE.test(o.id);
-  const nonStop = options.filter((o) => !isStop(o));
-  if (nonStop.length === 0) {
-    return null;
-  }
-  const rec = recommended
-    ? nonStop.find((o) => o.id === recommended)
-    : undefined;
-  return (rec ?? nonStop[0])?.id ?? null;
-}
-
-/**
- * Binds decision `decision` in `spending_stop_card` when `agentId`'s open turn on `assignmentId` is at a spending stop
- * (`SPENDING_STOP` or `stopped_spending`). Called inside `askDecision`'s card transaction so `spending_stop_card` has
- * one module owner.
+ * Binds decision `decision` in `spending_stop_card`, its approve option `KEEP_GOING`, when `agentId`'s open turn on
+ * `assignmentId` is at a spending stop (`SPENDING_STOP` or `stopped_spending`); refuses (throws) such a card whose
+ * options lack it. Called inside `askDecision`'s card transaction so `spending_stop_card` has one module owner.
  */
 export function recordSpendingStopCard(
   db: Desk["db"],
   decision: string,
   home: { agent_id: string; id: string },
-  ask: {
-    options?: readonly {
-      ends?: string;
-      icon?: string;
-      id: string;
-      label: string;
-    }[];
-    recommended?: string;
-  }
+  ask: { options?: readonly { id: string }[] }
 ) {
   const turn = openTurn(db, home.agent_id);
   if (
@@ -95,13 +55,15 @@ export function recordSpendingStopCard(
   ) {
     return;
   }
-  const approveOption = spendingApproveOptionOf(ask.options, ask.recommended);
-  if (approveOption) {
-    db.run(
-      "insert or replace into spending_stop_card (decision_id, assignment_id, turn_id, approve_option, asked_at) values (?, ?, ?, ?, ?)",
-      [decision, home.id, turn.id, approveOption, clock().toISOString()]
+  if (!ask.options.some((o) => o.id === KEEP_GOING)) {
+    throw new Error(
+      `Not done: at the spending stop, the card's options are \`${KEEP_GOING}\` and \`${STOP_HERE}\`.`
     );
   }
+  db.run(
+    "insert or replace into spending_stop_card (decision_id, assignment_id, turn_id, approve_option, asked_at) values (?, ?, ?, ?, ?)",
+    [decision, home.id, turn.id, KEEP_GOING, clock().toISOString()]
+  );
 }
 
 /** What turn `t` cost: what its provider billed (pi on OpenRouter, its searches too), else its model's list price (a plan's runtime: Claude, Codex). */
@@ -191,7 +153,7 @@ export async function spendingStopNow(
   return usd < stop
     ? null
     : {
-        line: `This work has used ${usd.toFixed(2)} dollars (billed, or at list price on a plan), past its spending stop of ${stop.toFixed(2)}. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options: keep going, up to ${(stop + step).toFixed(2)} dollars, and stop here; what was spent and that new stop as its context's last line. Until it is answered, nothing wakes you but the answer. If he picks stop here, \`finish\` with what you have.`,
+        line: `This work has used ${usd.toFixed(2)} dollars (billed, or at list price on a plan), past its spending stop of ${stop.toFixed(2)}. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options, labelled in his language: id \`${KEEP_GOING}\`, keep going up to ${(stop + step).toFixed(2)} dollars, and id \`${STOP_HERE}\`, stop here; what was spent and that new stop as its context's last line. Until it is answered, nothing wakes you but the answer. If he picks \`${STOP_HERE}\`, \`finish\` with what you have.`,
       };
 }
 

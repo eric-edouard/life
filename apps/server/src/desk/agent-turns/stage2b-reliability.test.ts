@@ -65,11 +65,11 @@ const spendingCardInput = (title = "Test bakery spending stop") => ({
   context: "Spent 2.50 of 2.00; next stop 4.00.",
   deadline: new Date(clock().getTime() + 24 * HOUR).toISOString(),
   options: [
-    { id: "keep", label: "Keep going" },
-    { id: "stop", label: "Stop here" },
+    { id: "keep_going", label: "Keep going" },
+    { id: "stop_here", label: "Stop here" },
   ],
   question: "Keep working on the bakery search?",
-  recommended: "keep",
+  recommended: "keep_going",
   title,
 });
 
@@ -247,7 +247,7 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
 
   // Answer v0 ("keep"), then pollAnswers queues dec_...answered.
   advance(1000);
-  await answerDecision(card.id, ["keep"]);
+  await answerDecision(card.id, ["keep_going"]);
   advance(1000);
   pollAnswers(desk);
   const v0Row = desk.db
@@ -261,7 +261,7 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
   advance(1000);
   withdrawAnswer(card.id);
   advance(1000);
-  await answerDecision(card.id, ["keep"], "updated note");
+  await answerDecision(card.id, ["keep_going"], "updated note");
   advance(1000);
   const d1 = decisionsNow().find((d) => d.id === card.id);
   if (!d1) {
@@ -297,7 +297,7 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
   advance(1000);
   withdrawAnswer(card.id);
   advance(1000);
-  await answerDecision(card.id, ["stop"]);
+  await answerDecision(card.id, ["stop_here"]);
   advance(1000);
   await stopWithdrawn(desk);
   pollAnswers(desk);
@@ -308,7 +308,7 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
     .all(s.id);
   expect(v2Rows.map((r) => r.event_id)).toEqual([`${card.id}.answered#v2`]);
   expect(JSON.parse(v2Rows[0]?.payload ?? "{}").answer.options).toEqual([
-    "stop",
+    "stop_here",
   ]);
 });
 
@@ -414,7 +414,7 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
   expect(fake.said.length).toBe(saidBeforeWait);
 
   // Owner picks "stop" instead of "keep".
-  await answerDecision(declinedCard.id, ["stop"]);
+  await answerDecision(declinedCard.id, ["stop_here"]);
   const t3 = Number(
     desk.db.run(
       "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'answer', ?)",
@@ -439,7 +439,7 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
     spendingCardInput("Unrelated question")
   );
   recordDelivered(unrelatedCard.id, { rules: ["test"], verdict: "deliver" });
-  await answerDecision(unrelatedCard.id, ["keep"]);
+  await answerDecision(unrelatedCard.id, ["keep_going"]);
   expect(await spendingStopInTurn(desk, agent, 0.1)).toContain(
     "past its spending stop of 2.00"
   );
@@ -452,7 +452,7 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
   );
   recordDelivered(approvedCard.id, { rules: ["test"], verdict: "deliver" });
   await settleAgentTurn(desk, normalTurn, { ok: false });
-  await answerDecision(approvedCard.id, ["keep"]);
+  await answerDecision(approvedCard.id, ["keep_going"]);
   desk.db.run(
     "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'answer', ?)",
     [agent, s.id, clock().toISOString()]
@@ -551,7 +551,7 @@ test("stopWithdrawn preserves doneSeen (state === 'seen') delivery after a prior
 
   // Answer v0 then Undo.
   advance(1000);
-  await answerDecision(card.id, ["keep"]);
+  await answerDecision(card.id, ["keep_going"]);
   advance(1000);
   withdrawAnswer(card.id);
   // Life later sees the step done itself (state === "seen", answer === undefined, voided has undone).

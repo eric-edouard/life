@@ -394,24 +394,42 @@ test("a project's cap is its latest budget: at it the line offers one more step;
     // Its cap, not 2% of the month's 100 dollars.
     expect(await spent(4)).toBeNull();
     expect(await spent(6)).toContain(
-      'past its spending stop of 5.00. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options: keep going, up to 10.00 dollars, and stop here'
+      'past its spending stop of 5.00. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options, labelled in his language: id `keep_going`, keep going up to 10.00 dollars, and id `stop_here`, stop here'
     );
-    // Ask and approve the spending-stop card during the stopped turn.
-    const card = await askDecision(desk, s, {
-      ask: "Keep working on the bakery site?",
-      context: "Spent 6.00 of 5.00; next stop 10.00.",
-      deadline: new Date(Date.now() + 86_400_000).toISOString(),
-      options: [
-        { id: "keep", label: "Keep going" },
-        { id: "stop", label: "Stop here" },
+    // spending-card-option-by-id (#2167): his "keep going" is known by its id, whatever the labels' language or order.
+    const card = (
+      options: { id: string; label: string }[],
+      recommended: string
+    ) =>
+      askDecision(desk, s, {
+        ask: "Continuer le site de la boulangerie ?",
+        context: "Spent 6.00 of 5.00; next stop 10.00.",
+        deadline: new Date(Date.now() + 86_400_000).toISOString(),
+        options,
+        question: "Continuer le site de la boulangerie ?",
+        recommended,
+        title: "Bakery site spending stop",
+      });
+    // A stop card without the fixed ids is refused.
+    await expect(
+      card(
+        [
+          { id: "oui", label: "Continuer" },
+          { id: "non", label: "Arrêter là" },
+        ],
+        "oui"
+      )
+    ).rejects.toThrow("`keep_going` and `stop_here`");
+    const asked = await card(
+      [
+        { id: "stop_here", label: "Arrêter là" },
+        { id: "keep_going", label: "Continuer" },
       ],
-      question: "Keep working on the bakery site?",
-      recommended: "keep",
-      title: "Bakery site spending stop",
-    });
-    recordDelivered(card.id, { rules: ["test"], verdict: "deliver" });
+      "stop_here"
+    );
+    recordDelivered(asked.id, { rules: ["test"], verdict: "deliver" });
     end(first, 6);
-    await answerDecision(card.id, ["keep"]);
+    await answerDecision(asked.id, ["keep_going"]);
     // His approval gives one more step: 6 + 3 is under 10.
     const answer = turn("answer");
     expect(await spent(3)).toBeNull();

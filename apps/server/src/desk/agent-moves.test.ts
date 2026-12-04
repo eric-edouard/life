@@ -576,9 +576,17 @@ test("the store step gives a store of the shape before moves its tables, behind 
   expect(existsSync(path)).toBe(true);
 });
 
-test("a move's delta lists the files changed and commands run, then the newest exchanges, within the receiving runtime's share of its window", () => {
+test("a move's delta lists the files changed and commands run with their newest outcome, then the newest exchanges, within the receiving runtime's share of its window", () => {
   const at = "2026-11-18T09:00:00.000Z";
-  const did = (text: string, more: { command?: string; files?: string[] }) => ({
+  const did = (
+    text: string,
+    more: {
+      command?: string;
+      failing?: string[];
+      files?: string[];
+      outcome?: string;
+    }
+  ) => ({
     at,
     kind: "did" as const,
     text,
@@ -587,22 +595,32 @@ test("a move's delta lists the files changed and commands run, then the newest e
   const exchanges = [
     { at, kind: "told" as const, text: "Test: fix the parser" },
     did("Edit a.ts", { files: ["a.ts"] }),
-    did("Bash bun test", { command: "bun test" }),
+    did("Bash bun test", {
+      command: "bun test",
+      failing: ["a.test.ts"],
+      outcome: "exit 1",
+    }),
+    did("Bash bun lint", { command: "bun lint", outcome: "exit 1" }),
     did("Edit b.ts", { files: ["b.ts", "a.ts"] }),
-    did("Bash bun test", { command: "bun test" }),
+    did("Bash bun test", { command: "bun test", outcome: "exit 0" }),
     { at, kind: "said" as const, text: "x".repeat(200) },
   ];
   const whole = deltaTextOf(exchanges, 10_000);
   expect(whole.isWhole).toBe(true);
-  expect(whole.text.split("\n").slice(0, 5)).toEqual([
+  // Each command once, with its newest run's outcome: the lint still failing, the tests passing again.
+  expect(whole.text.split("\n").slice(0, 6)).toEqual([
     "Files it changed:",
     "- b.ts",
     "- a.ts",
     "Commands it ran:",
-    "- bun test",
+    "- bun lint → exit 1",
+    "- bun test → exit 0",
   ]);
+  expect(deltaTextOf(exchanges.slice(0, 3), 10_000).text.split("\n")).toContain(
+    "- bun test → exit 1 (failing: a.test.ts)"
+  );
   // Too small for every exchange: the lists stay, the newest exchanges are kept.
-  const cut = deltaTextOf(exchanges, 300);
+  const cut = deltaTextOf(exchanges, 340);
   expect(cut.isWhole).toBe(false);
   expect(cut.text).toContain("Files it changed:\n- b.ts\n- a.ts");
   expect(cut.text).toContain("x".repeat(200));

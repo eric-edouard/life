@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   claudeExchangesOf,
   codexExchangesOf,
+  type Exchange,
   piExchangesOf,
   turnsOf,
 } from "./session-exchanges";
@@ -185,6 +186,177 @@ test("a tool call's changed files and command, read the same way from each runti
   expect(changes(pi)).toEqual([
     { command: undefined, files: ["d.md"] },
     { command: "ls", files: undefined },
+  ]);
+});
+
+// delta-command-outcomes (#2167): a handoff carries each command's outcome and failing test paths, Codex's
+// `local_shell_call` included; a tool is known by its runtime's own name for it, so the door's `write_notes` and a
+// `execute_sql` change no file and run no command.
+test("delta-command-outcomes: each runtime's command result read as its outcome, with failing test paths", () => {
+  const outcomes = (xs: Exchange[]) =>
+    xs
+      .filter((e) => e.kind === "did")
+      .map(({ command, failing, files, outcome }) => ({
+        command,
+        failing,
+        files,
+        outcome,
+      }));
+  const claude = claudeExchangesOf([
+    line({
+      message: {
+        content: [
+          {
+            id: "t1",
+            input: { command: "bun test" },
+            name: "Bash",
+            type: "tool_use",
+          },
+          {
+            id: "t2",
+            input: { command: "ls" },
+            name: "Bash",
+            type: "tool_use",
+          },
+          {
+            id: "t3",
+            input: { text: "Kit" },
+            name: "mcp__desk__write_notes",
+            type: "tool_use",
+          },
+        ],
+      },
+      timestamp: AT,
+      type: "assistant",
+    }),
+    line({
+      message: {
+        content: [
+          {
+            content:
+              "Exit code 1\n(fail) parses a date\nsrc/a.test.ts:\nFAIL src/b.test.ts",
+            is_error: true,
+            tool_use_id: "t1",
+            type: "tool_result",
+          },
+          {
+            content: [{ text: "a.ts", type: "text" }],
+            tool_use_id: "t2",
+            type: "tool_result",
+          },
+        ],
+      },
+      timestamp: AT,
+      type: "user",
+    }),
+  ]);
+  expect(outcomes(claude)).toEqual([
+    {
+      command: "bun test",
+      failing: ["src/a.test.ts", "src/b.test.ts"],
+      files: undefined,
+      outcome: "exit 1",
+    },
+    { command: "ls", failing: undefined, files: undefined, outcome: "ok" },
+    {
+      command: undefined,
+      failing: undefined,
+      files: undefined,
+      outcome: undefined,
+    },
+  ]);
+  const item = (payload: unknown) =>
+    line({ payload, timestamp: AT, type: "response_item" });
+  const codex = codexExchangesOf([
+    item({
+      action: { command: ["bash", "-lc", "bun test"], type: "exec" },
+      call_id: "c1",
+      status: "completed",
+      type: "local_shell_call",
+    }),
+    item({
+      call_id: "c1",
+      output: '{"output":"FAIL src/c.test.ts","metadata":{"exit_code":1}}',
+      type: "function_call_output",
+    }),
+    item({
+      arguments: '{"cmd":"git status"}',
+      call_id: "c2",
+      name: "exec_command",
+      type: "function_call",
+    }),
+    item({
+      call_id: "c2",
+      output:
+        "Chunk ID: 1\nWall time: 0.1 seconds\nProcess exited with code 0\nOutput:\nclean",
+      type: "function_call_output",
+    }),
+    item({
+      arguments: '{"query":"select 1"}',
+      call_id: "c3",
+      name: "execute_sql",
+      type: "function_call",
+    }),
+  ]);
+  expect(outcomes(codex)).toEqual([
+    {
+      command: "bash -lc bun test",
+      failing: ["src/c.test.ts"],
+      files: undefined,
+      outcome: "exit 1",
+    },
+    {
+      command: "git status",
+      failing: undefined,
+      files: undefined,
+      outcome: "exit 0",
+    },
+    {
+      command: undefined,
+      failing: undefined,
+      files: undefined,
+      outcome: undefined,
+    },
+  ]);
+  const pi = piExchangesOf([
+    line({
+      message: {
+        content: [
+          {
+            arguments: { command: "bun test" },
+            id: "p1",
+            name: "bash",
+            type: "toolCall",
+          },
+        ],
+        role: "assistant",
+      },
+      timestamp: AT,
+      type: "message",
+    }),
+    line({
+      message: {
+        content: [
+          {
+            text: "src/d.test.ts:\n\nCommand exited with code 1",
+            type: "text",
+          },
+        ],
+        isError: true,
+        role: "toolResult",
+        toolCallId: "p1",
+      },
+      timestamp: AT,
+      type: "message",
+    }),
+  ]);
+  expect(outcomes(pi)).toEqual([
+    {
+      command: "bun test",
+      failing: ["src/d.test.ts"],
+      files: undefined,
+      outcome: "exit 1",
+    },
   ]);
 });
 
