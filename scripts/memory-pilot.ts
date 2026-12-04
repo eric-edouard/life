@@ -7,7 +7,7 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { readJson } from "@life/server/src/core/files";
-import { Engine } from "@life/server/src/core/names";
+import { CHARS_PER_TOKEN, Engine } from "@life/server/src/core/names";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { callOf, type With } from "@life/server/src/memory/exchange-reads";
 import { checkedOf } from "@life/server/src/memory/moves";
@@ -22,12 +22,7 @@ import {
 } from "@life/server/src/memory/read-replies";
 import { begin } from "@life/server/src/memory/run";
 import { spareQuota } from "@life/server/src/memory/schedule";
-import {
-  askOnce,
-  CHARS_PER_TOKEN,
-  llmFor,
-  llmSpec,
-} from "@life/server/src/models/llm";
+import { askOnce, llmFor, llmSpec } from "@life/server/src/models/llm";
 import { promptText } from "@life/server/src/models/prompt-parts";
 import type { MoveRead } from "@life/server/src/records/read-reply";
 import { eventKey, type SourceEvent } from "@life/server/src/records/source";

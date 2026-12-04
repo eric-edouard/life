@@ -3,7 +3,7 @@ import { clock, MIN } from "../core/clock";
 import { asDataOf } from "../core/data-tag";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import { Engine } from "../core/names";
+import { CHARS_PER_TOKEN, Engine } from "../core/names";
 import type { Exchange } from "../core/session-exchanges";
 import {
   type AgentRow,
@@ -38,7 +38,7 @@ import { readMatterBook } from "../memory/matters";
 import { oneMatter } from "../memory/read-matters";
 import { readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
-import { CHARS_PER_TOKEN, contextTokensOf, piRouteOf } from "../models/llm";
+import { contextTokensOf, piRouteOf } from "../models/llm";
 import { type AgentChange, hasFixedSubject } from "../records/registered-agent";
 import { insertAgent } from "./agent-actions";
 import { fenceOpenTurn } from "./agent-turns/recover-agent-turns";

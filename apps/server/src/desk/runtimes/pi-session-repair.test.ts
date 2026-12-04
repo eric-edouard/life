@@ -34,3 +34,36 @@ test("an answer cut by an abort or an error is left alone: pi drops it, so a res
     );
   }
 });
+
+test("only pi's active branch counts: a call on an abandoned branch is never closed (round 2's session-repair bug)", () => {
+  const file = join(mkdtempSync(join(tmpdir(), "repair-")), "s.jsonl");
+  const call = (id: string, callId: string) => ({
+    id,
+    message: {
+      content: [{ id: callId, name: "bash", type: "toolCall" }],
+      role: "assistant",
+      stopReason: "toolUse",
+    },
+    parentId: "u1",
+    type: "message",
+  });
+  const lines = [
+    {
+      id: "u1",
+      message: { content: "go", role: "user" },
+      parentId: null,
+      type: "message",
+    },
+    call("a1", "call_1"),
+    // An answer on a branch pi left, written after the one it resumes.
+    call("a2", "call_2"),
+    {
+      id: "r1",
+      message: { role: "toolResult", toolCallId: "call_1" },
+      parentId: "a1",
+      type: "message",
+    },
+  ];
+  writeFileSync(file, lines.map((l) => `${JSON.stringify(l)}\n`).join(""));
+  expect(closeDanglingCalls(file)).toBe(0);
+});

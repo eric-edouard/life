@@ -7,7 +7,8 @@ import { clock } from "../../core/clock";
 // result that says what is known: it was interrupted, and whether it ran is unknown. Only the session's trailing calls:
 // a dangling call further back was answered by the talk after it. An answer that ended aborted or failed is left alone:
 // pi drops it from the request but sends its results, so a result for its calls would answer a call that isn't there,
-// which a strict provider refuses on every resume (Nod's `checkpoint.ts`).
+// which a strict provider refuses on every resume (Nod's `checkpoint.ts`). A session file is a tree: only the branch pi
+// resumes counts, from its leaf (the last entry) up its parents, as pi's `buildSessionPath`, never the file's order.
 
 /** The result a dangling call is closed with. */
 export const INTERRUPTED =
@@ -21,6 +22,7 @@ interface Entry {
     stopReason?: string;
     toolCallId?: string;
   };
+  parentId?: string | null;
   type: string;
 }
 
@@ -33,10 +35,24 @@ const parsed = (line: string): Entry | undefined => {
   }
 };
 
+/** The branch pi resumes: from the leaf (the last entry but the header) up its parents, root first. */
+function activeBranchOf(all: Entry[]) {
+  const byId = new Map(all.flatMap((e) => (e.id ? [[e.id, e] as const] : [])));
+  const branch: Entry[] = [];
+  let at = all.findLast((e) => e.type !== "session" && e.id);
+  while (at && branch.length <= all.length) {
+    branch.unshift(at);
+    at = at.parentId ? byId.get(at.parentId) : undefined;
+  }
+  return branch;
+}
+
 /** Closes session file `file`'s trailing tool calls that have no result, appending one result each; how many it closed. */
 export function closeDanglingCalls(file: string, now = clock()) {
   const text = readFileSync(file, "utf8");
-  const entries = text.split("\n").flatMap((l) => parsed(l) ?? []);
+  const entries = activeBranchOf(
+    text.split("\n").flatMap((l) => parsed(l) ?? [])
+  );
   const at = entries.findLastIndex(
     (e) => e.type === "message" && e.message?.role === "assistant"
   );
@@ -57,7 +73,7 @@ export function closeDanglingCalls(file: string, now = clock()) {
   const dangling = asked.filter(
     (c) => c.type === "toolCall" && c.id && !answered.has(c.id)
   );
-  let parentId = entries.findLast((e) => e.id)?.id ?? null;
+  let parentId = entries.at(-1)?.id ?? null;
   const lines = dangling.map((c) => {
     const id = crypto.randomUUID().replaceAll("-", "").slice(0, 8);
     const line = {

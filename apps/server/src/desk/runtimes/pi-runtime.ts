@@ -151,6 +151,10 @@ export interface PiPlace {
   provider: PiProvider;
 }
 
+/** The longest answer a model of `window` tokens may give: a quarter of a small window (below 64k), else half, never past `MAX_TOKENS` (Nod's `modelContext`). */
+export const outputTokensOf = (window: number) =>
+  Math.min(MAX_TOKENS, Math.floor(window / (window < 65_536 ? 4 : 2)));
+
 /** The provider every pi agent asks: the memory's OpenRouter route (`cheap` for background, `fast` for interactive), its hosts as Life's routing on every request. */
 export function lifeProviderOf(speed: RouteSpeed = "cheap"): PiProvider {
   const route = piRouteOf(speed);
@@ -165,7 +169,7 @@ export function lifeProviderOf(speed: RouteSpeed = "cheap"): PiProvider {
         cost: { cacheRead: 0, cacheWrite: 0, input: 0, output: 0 },
         id: route.model,
         input: ["text", "image"],
-        maxTokens: MAX_TOKENS,
+        maxTokens: outputTokensOf(route.contextTokens),
         name: route.model,
         reasoning: true,
       },

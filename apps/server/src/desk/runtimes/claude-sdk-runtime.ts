@@ -238,9 +238,13 @@ export async function claudeQueryOptionsOf(
     resume?: string;
     /** The connection's own hooks on the running turn (`turnHooksOf`): its spending stop, his context again. */
     turnHooks?: { post: HookCallback; pre: HookCallback };
+    /** The running model's window in tokens (`windowOfQuery`); none: Claude's row (`contextTokensOf`). */
+    windowOf?: () => Promise<number | undefined>;
   }
 ): Promise<Options> {
   const { isAsk, isOwn, program, ref, resume, turnHooks } = opts;
+  const windowOf =
+    opts.windowOf ?? (() => Promise.resolve(contextTokensOf("claude")));
   const reads = hostReadsOf(a, isOwn);
   const allowedPrefixes = isOwn
     ? undefined
@@ -261,7 +265,7 @@ export async function claudeQueryOptionsOf(
     hooks: {
       PostToolUse: [
         {
-          hooks: [resultHookOf(CLAUDE_RESULTS, contextTokensOf("claude"))],
+          hooks: [resultHookOf(CLAUDE_RESULTS, windowOf)],
           matcher: OUTSIDE_MATCHER,
         },
         ...(turnHooks ? [{ hooks: [turnHooks.post], matcher: ".*" }] : []),
@@ -605,6 +609,20 @@ function handleSdkMessage(msg: SDKMessage, turn: ActiveTurn) {
   }
 }
 
+/** The window of the model `q` runs on, asked once (`getContextUsage`); unanswered: Claude's row (`contextTokensOf`). */
+function windowOfQuery(q: () => Query) {
+  let window: Promise<number> | undefined;
+  return () => {
+    window ??= q()
+      .getContextUsage({ detail: "summary" })
+      .then(
+        (u) => u.rawMaxTokens,
+        () => contextTokensOf("claude")
+      );
+    return window;
+  };
+}
+
 const openOf =
   (
     isOwn: boolean,
@@ -637,6 +655,7 @@ const openOf =
           q.interrupt().catch(() => undefined);
         }
       ),
+      windowOf: windowOfQuery(() => q),
     });
     const input = userMessageQueue();
     const q: Query = (deps.query ?? query)({

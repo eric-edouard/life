@@ -444,8 +444,10 @@ export const lifeDeskOf =
     }
     pruneResults(config.results, clock().getTime());
     pi.on("tool_result", (event, ctx) => {
+      const { path } = event.input;
       const text = resultTextOf(
         {
+          ...(typeof path === "string" ? { path } : {}),
           text: event.content
             .filter((c) => c.type === "text")
             .map((c) => c.text)

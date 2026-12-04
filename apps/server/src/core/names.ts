@@ -12,6 +12,13 @@ export const Engine = z.enum(["claude", "codex", "allmodels", "openrouter"]);
 export type Engine = z.infer<typeof Engine>;
 
 /**
+ * The fewest characters a token holds, a low bound on purpose: a text of n characters is at most n / CHARS_PER_TOKEN
+ * tokens. So what is sized by it fits, and a count of tokens made with it is a ceiling. Here, not in `models/`, so the
+ * guard's and pi's bundles read it without the model layer.
+ */
+export const CHARS_PER_TOKEN = 3;
+
+/**
  * The word stored for his agent, whatever its name: an ask's `target`, its source's name and its units' sender. Never
  * shown (what Life shows is the agent's name, an ask's `after.agent`).
  */
