@@ -111,12 +111,15 @@ export function heldChatOf(
   merging: string[],
   isSending: (d: Decision) => boolean
 ) {
+  const byId = new Map(list.map((d) => [d.id, d]));
   const same = list.filter(
     (d) =>
       (isPending(d) || isSending(d)) &&
       !merging.includes(d.id) &&
       // A card waiting on one a revision replaces waits on the revision next (`heldNowOf`).
-      !(d.contests && merging.includes(d.contests)) &&
+      !(
+        d.contests && merging.includes(heldNowOf(byId, d.contests)?.id ?? "")
+      ) &&
       isSameChat(d, { drafts })
   );
   const blocking =
@@ -218,6 +221,9 @@ export function contestOfAskIn(
   now: Date
 ) {
   const by = { agent: ask.agent, asker };
+  if (ask.revises && ask.merges) {
+    throw new Error("Not done: a revision merges nothing; ask it alone.");
+  }
   const revised = ask.revises
     ? revisedOf(all, ask.revises, ask.changed, by)
     : undefined;
@@ -268,7 +274,8 @@ export const revisionDeliveryOf = (
 /** The card `id`, waiting on an open card of `asker`'s, with that card (a keep's or a merge's); throws when there is none. */
 export function waitingOnOf(list: Decision[], id: string, asker: Asker) {
   const waiting = list.find((d) => d.id === id && d.state === "waiting");
-  const held = waiting && list.find((d) => d.id === waiting.contests);
+  const held =
+    waiting && heldNowOf(new Map(list.map((d) => [d.id, d])), waiting.contests);
   // The desk checks its agents' cards at its door (an assignment's, folds included): its agents ask as `desk`.
   const isHolder =
     held &&

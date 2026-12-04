@@ -355,7 +355,10 @@ export function pollDecisions(
   ).filter(
     (d) =>
       states.includes(d.state) &&
-      cardsHearingOf(d, all).some((c) => c.asker === agent)
+      // His change is for the card's own asker alone: a merged card's asker never hears the holder's words.
+      (isRevision
+        ? d.asker === agent
+        : cardsHearingOf(d, all).some((c) => c.asker === agent))
   );
   return {
     cursor: decisionCursorOf(now),

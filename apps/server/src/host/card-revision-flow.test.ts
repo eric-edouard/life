@@ -118,7 +118,12 @@ test("with no revision in 10 minutes the card shows not changed and his Send is 
   setSystemTime(at(11));
   const d = decisionsNow().find((x) => x.id === id);
   expect(decisionCardOf(d as never).revision?.state).toBe("not_changed");
-  expect(() => answerDecision(id, ["no"])).not.toThrow();
+  // His Send is no longer refused for the revision (here it fails further on: no bridge in a test).
+  const sent = await Promise.try(() => answerDecision(id, ["send"])).then(
+    () => "",
+    (e: Error) => e.message
+  );
+  expect(sent).not.toContain("change its draft");
 });
 
 test("a card no agent asked can't be sent back to one", async () => {
@@ -131,4 +136,21 @@ test("an agent can't swap a card he never asked to change", async () => {
   await expect(
     card(AGENT, { changed: ["edit:words"], revises: id })
   ).rejects.toThrow("no open card of yours he asked to change");
+});
+
+test("his change of a card that merged another agent's is heard by its own asker alone", async () => {
+  const cursor = decisionCursorOf(START);
+  const held = await card(AGENT);
+  const other = await card("another-agent");
+  setSystemTime(at(1));
+  const merged = await card(AGENT, { merges: other.id });
+  expect(held.id).not.toBe(merged.id);
+  askRevision(merged.id, "In Thai, please");
+  setSystemTime(at(2));
+  expect(
+    pollDecisions(DECISION_REVISION_ASKED, cursor, AGENT).events
+  ).toHaveLength(1);
+  expect(
+    pollDecisions(DECISION_REVISION_ASKED, cursor, "another-agent").events
+  ).toEqual([]);
 });

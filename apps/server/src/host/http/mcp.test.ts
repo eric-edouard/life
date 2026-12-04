@@ -561,9 +561,9 @@ test("an agent asks a decision; only he answers it, through answer_check; the ag
   expect(
     await call("answer_check", { options: ["yes"], ref: id })
   ).toMatchObject({ isError: true });
-  // His edit comes alone: never silently beside a pick.
+  // His edit or change comes alone (one check for both): never silently beside a pick.
   expect(
-    await call("answer_check", { edit: "Hi", options: ["yes"], ref: id }, his)
+    await call("answer_check", { options: ["yes"], ref: id, revise: "Hi" }, his)
   ).toMatchObject({ isError: true });
   // His edit alone answers with the new card's ref, the shape his phone decodes.
   const hand = await import("../../memory/hand-edit");

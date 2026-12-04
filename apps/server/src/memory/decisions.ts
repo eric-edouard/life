@@ -243,14 +243,6 @@ export function decisionsNow(now = clock()): Decision[] {
   });
 }
 
-/** A new card's place among the cards into its chats now (`contestOfAskIn`). */
-const contestOfAsk = (
-  ask: Pick<Decision, "agent" | "changed" | "merges" | "revises">,
-  asker: string,
-  drafts: Decision["drafts"],
-  now: Date
-) => contestOfAskIn(decisionsNow(now), ask, asker, drafts, isSendingOf, now);
-
 /** Whether his answer to `d` started sending its draft and its outcome is not in: its chat is still held. */
 const isSendingOf = (d: Decision) =>
   d.state === "answered" && actDueOf(d) === "send" && !isSendEndedOf(d);
@@ -478,10 +470,12 @@ async function askCard(
   if (seen !== undefined) {
     previewUnlessSeen(ask, drafts, seen, now);
   }
-  const { at, claims, contests, merged, replacing, revised } = contestOfAsk(
+  const { at, claims, contests, merged, replacing, revised } = contestOfAskIn(
+    decisionsNow(now),
     ask,
     asker,
     drafts,
+    isSendingOf,
     now
   );
   const id = newId("dec");
@@ -564,12 +558,14 @@ function answerProblemOf(
     canEnd,
     canLook,
     canRun,
+    now,
     via,
   }: {
     canAdd: boolean;
     canEnd: boolean;
     canLook: boolean;
     canRun: boolean;
+    now: Date;
     via: Answered["via"];
   }
 ) {
@@ -585,7 +581,7 @@ function answerProblemOf(
       "pick an option or give his words as `note`.") ||
     (d.plan && new Set(options).size > 1 && "a plan card takes one pick.") ||
     (acts.includes("send") &&
-      isRevisingOf(d, clock()) &&
+      isRevisingOf(d, now) &&
       "he asked to change its draft: the new one comes first.") ||
     actProblemOf(acts, via, { canAdd, canEnd, canLook, canRun }) ||
     (wordless && `${wordless.id} takes his words: give them as \`note\`.`)
@@ -699,6 +695,7 @@ export async function answerDecision(
     canEnd: Boolean(end),
     canLook: Boolean(look),
     canRun: Boolean(run),
+    now,
     via,
   });
   if (problem) {
