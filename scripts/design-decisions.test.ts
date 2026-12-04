@@ -193,7 +193,7 @@ const checks: Record<string, () => void> = {
     const ask = app("Items/AskFullScreenView");
     expect(ask).toContain("struct AskFullScreenView");
     expect(ask).toContain("DraftDelivery(action)");
-    expect(ask).toContain("try? await Task.sleep(for: .seconds(2))");
+    expect(ask).toContain("try? await Task.sleep(for: .seconds(1))");
     expect(ask).toContain("resignKeyboard()");
   },
   "phone-appearance": () => {
