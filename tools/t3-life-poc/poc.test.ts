@@ -1,5 +1,9 @@
 // Proof of concept: not part of Life (README.md). The watcher's decisions without the connector or T3.
+import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   collectMatters,
   isBatchDue,
@@ -9,10 +13,12 @@ import {
   type State,
   summaryOf,
 } from "./poc";
+import { holdChangesOf, readHisMessages } from "./step-ins";
 
 const fresh = (): State => ({
   cursors: {},
   fired: {},
+  held: {},
   matters: {},
   pending: {},
   refused: {},
@@ -78,5 +84,67 @@ test("the summary counts wakes per day, thread and cause", () => {
   ).toEqual([
     "2030-01-01  t1  message  2 wakes  lag median 8s, max 8s",
     "2030-01-01  t1  deadline  1 wakes",
+  ]);
+});
+
+test("his holds on owned matters: logged when they begin and end, once each", () => {
+  const s = fresh();
+  const threads = () => ["t1"];
+  expect(holdChangesOf(s.held, { m1: undefined }, threads, "x")).toEqual([]);
+  expect(
+    holdChangesOf(s.held, { m1: "2030-01-01T08:00:00Z" }, threads, "x")
+  ).toEqual([
+    { at: "2030-01-01T08:00:00Z", kind: "took", matter: "m1", threads: ["t1"] },
+  ]);
+  expect(
+    holdChangesOf(s.held, { m1: "2030-01-01T08:00:00Z" }, threads, "x")
+  ).toEqual([]);
+  expect(
+    holdChangesOf(s.held, { m1: undefined }, threads, "2030-01-02T00:00:00Z")
+  ).toEqual([
+    {
+      at: "2030-01-02T00:00:00Z",
+      kind: "handed_back",
+      matter: "m1",
+      threads: ["t1"],
+    },
+  ]);
+});
+
+test("his own messages: only his typing in this POC's sessions, after the cursor", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "poc-")), "store.sqlite");
+  const db = new Database(path);
+  db.run(
+    "create table orchestration_v2_projection_threads (thread_id text, project_id text, title text)"
+  );
+  db.run(
+    "create table orchestration_v2_projection_messages (message_id text, thread_id text, role text, created_at text, payload_json text)"
+  );
+  db.run(
+    "insert into orchestration_v2_projection_threads values ('t1', 'p', 'Life: errand'), ('t2', 'p', 'Other'), ('t3', 'q', 'Life: x')"
+  );
+  const msg = (id: string, thread: string, at: string, by: string) =>
+    db.run(
+      "insert into orchestration_v2_projection_messages values (?, ?, 'user', ?, ?)",
+      [id, thread, at, JSON.stringify({ createdBy: by, text: `hi ${id}` })]
+    );
+  msg("a", "t1", "2030-01-01T01:00:00Z", "user");
+  msg("b", "t1", "2030-01-01T02:00:00Z", "agent");
+  msg("c", "t2", "2030-01-01T03:00:00Z", "user");
+  msg("d", "t3", "2030-01-01T04:00:00Z", "user");
+  msg("e", "t1", "2030-01-01T05:00:00Z", "user");
+  db.close();
+  expect(readHisMessages(path, "p", "").map((m) => m.text)).toEqual([
+    "hi a",
+    "hi e",
+  ]);
+  expect(readHisMessages(path, "p", "2030-01-01T01:00:00Z")).toEqual([
+    {
+      at: "2030-01-01T05:00:00Z",
+      kind: "typed",
+      text: "hi e",
+      thread: "t1",
+      title: "Life: errand",
+    },
   ]);
 });
