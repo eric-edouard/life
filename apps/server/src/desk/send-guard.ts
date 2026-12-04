@@ -9,7 +9,8 @@
 
 import { FILE_TOOLS } from "../../../claude-plugin/hooks/door";
 import { AGENT_POST_SIGNATURE, CONNECTOR_WRITES } from "../core/names";
-import { DOOR_TOOL } from "./runtimes/tool-results";
+import { changesOf } from "../core/session-exchanges";
+import { CONNECTOR_TOOL, DOOR_TOOL } from "./runtimes/tool-results";
 
 /** A tool call as both runtimes hand it to a `PreToolUse` hook. */
 export interface GuardedCall {
@@ -223,5 +224,96 @@ export function sendRefusalOf(c: GuardedCall, f: SendFacts) {
     if (why) {
       return `Life's send guard refused this (${rule.name}): ${why}`;
     }
+  }
+}
+
+/** Programs that only read: a shell call running nothing else is no act. */
+const READ_PROGRAMS = new Set([
+  "[",
+  "cat",
+  "cd",
+  "date",
+  "diff",
+  "echo",
+  "file",
+  "git diff",
+  "git log",
+  "git show",
+  "git status",
+  "grep",
+  "head",
+  "jq",
+  "ls",
+  "printf",
+  "pwd",
+  "rg",
+  "sleep",
+  "sort",
+  "stat",
+  "tail",
+  "test",
+  "tree",
+  "true",
+  "wc",
+  "which",
+]);
+/** A subcommand (`push` of `git push`): a short lowercase word, never a path, a flag, or a value with digits. */
+const SUBCOMMAND = /^[a-z][a-z-]{0,19}$/;
+const PROGRAM = /^[\w.+-]+$/;
+const SETS_ENV = /^\w+=/;
+/** What separates the commands of one shell line. */
+const COMMANDS = /&&|\|\||[;|&\n()`]/;
+const SPACES = /\s+/;
+const SHELL_TOOLS = new Set(["Bash", "bash", "powershell"]);
+/** An outside tool that only reads, by its name's start. */
+const READ_TOOL =
+  /^(read|get|list|search|find|fetch|query|describe|show|view)/i;
+
+/** The programs `command` runs, each with its subcommand (`git push`), the read-only ones left out; never an argument. */
+export function programsOf(command: string) {
+  const programs = command.split(COMMANDS).flatMap((part) => {
+    const words = part.trim().split(SPACES);
+    const at = words.findIndex((w) => !SETS_ENV.test(w));
+    const program = words[at]?.split("/").at(-1) ?? "";
+    if (at < 0 || !PROGRAM.test(program)) {
+      return [];
+    }
+    const sub = words[at + 1] ?? "";
+    const run = SUBCOMMAND.test(sub) ? `${program} ${sub}` : program;
+    return READ_PROGRAMS.has(run) || READ_PROGRAMS.has(program) ? [] : [run];
+  });
+  return [...new Set(programs)];
+}
+
+/**
+ * What a call that ran did beyond reading (`core/agent-acts.ts`): a shell's programs, the files a writer changed, an
+ * outside tool's name; none for a read, the door's or the connector's. Never a command's arguments or a tool's input.
+ */
+export function agentActOf(c: GuardedCall) {
+  const tool = c.tool_name;
+  if (tool.startsWith(DOOR_TOOL) || tool.startsWith(CONNECTOR_TOOL)) {
+    return;
+  }
+  const input = (c.tool_input ?? {}) as { command?: unknown };
+  if (SHELL_TOOLS.has(tool)) {
+    const programs =
+      typeof input.command === "string" ? programsOf(input.command) : [];
+    return programs.length > 0
+      ? { target: programs.join(", "), tool }
+      : undefined;
+  }
+  // Codex's `apply_patch` hands its patch as `command` (live, 4 Dec 2026).
+  const { files } = changesOf(
+    tool,
+    tool === "apply_patch" ? input.command : c.tool_input
+  );
+  if (files) {
+    return { target: files.join(", "), tool };
+  }
+  if (
+    tool.startsWith("mcp__") &&
+    !READ_TOOL.test(tool.split("__").at(-1) ?? "")
+  ) {
+    return { target: "", tool };
   }
 }

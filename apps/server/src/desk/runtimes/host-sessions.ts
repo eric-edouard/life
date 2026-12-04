@@ -1,10 +1,11 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { APIFY_KEY_ENV } from "../../apify/backend";
+import { AGENT_ACTS_ENV } from "../../core/agent-acts";
 import { isMeasuredCopy, MIN, realTime } from "../../core/clock";
 import { linesOf } from "../../core/files";
 import { log } from "../../core/log";
-import { LIFE_CODE_DIR } from "../../core/paths";
+import { AGENT_ACTS, LIFE_CODE_DIR } from "../../core/paths";
 import { cliEnv, HOME } from "../../core/platform";
 import { exec, firstLine, readLoginEnv, readProgram } from "../../core/proc";
 import {
@@ -87,6 +88,7 @@ export function guardEnv() {
     [SEND_FACTS_ENV]: JSON.stringify(readSendFacts()),
     LIFE_SEND_GUARD: SEND_GUARD,
     [SPENDING_STOPS_ENV]: SPENDING_STOPS_DIR,
+    [AGENT_ACTS_ENV]: AGENT_ACTS,
   };
 }
 

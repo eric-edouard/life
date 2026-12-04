@@ -8,7 +8,9 @@ import { exec } from "../core/proc";
 import { CODEX_GUARD_KEY, readCodexHooksTrust } from "./runtimes/host-sessions";
 import { markTurnStopped } from "./runtimes/plan-spending";
 import {
+  agentActOf,
   type GuardedCall,
+  programsOf,
   SEND_GUARD_HOOK,
   SPENDING_STOPS_ENV,
   sendRefusalOf,
@@ -332,3 +334,49 @@ test.skipIf(!(await Bun.file(CODEX).exists()))(
   },
   30_000
 );
+
+test("an agent's act names the programs a shell ran and the files written, never an argument; reads are no act", () => {
+  expect(
+    programsOf(
+      "cd /x && API_KEY=s3cr3t git push origin main; ls -la | rg foo && /usr/bin/curl -X POST https://a.test"
+    )
+  ).toEqual(["git push", "curl"]);
+  expect(programsOf('echo "hi" && cat f | wc -l')).toEqual([]);
+  // A secret in a subcommand's place has digits: never kept.
+  expect(programsOf("deploy tok3n")).toEqual(["deploy"]);
+  expect(
+    agentActOf({ tool_input: { command: "rm -rf build" }, tool_name: "Bash" })
+  ).toEqual({ target: "rm", tool: "Bash" });
+  expect(
+    agentActOf({ tool_input: { command: "git status" }, tool_name: "bash" })
+  ).toBeUndefined();
+  expect(
+    agentActOf({
+      tool_input: { content: "a secret", file_path: "/r/a.ts" },
+      tool_name: "Write",
+    })
+  ).toEqual({ target: "/r/a.ts", tool: "Write" });
+  expect(
+    agentActOf({
+      tool_input: {
+        command: "*** Begin Patch\n*** Add File: made.txt\n+hi\n*** End Patch",
+      },
+      tool_name: "apply_patch",
+    })
+  ).toEqual({ target: "made.txt", tool: "apply_patch" });
+  expect(
+    agentActOf({
+      tool_input: { body: "x" },
+      tool_name: "mcp__made_up__create_issue",
+    })
+  ).toEqual({ target: "", tool: "mcp__made_up__create_issue" });
+  for (const tool_name of [
+    "mcp__made_up__read_page",
+    "mcp__desk__finish",
+    "mcp__life_connector__read_chats",
+    "Read",
+    "WebFetch",
+  ]) {
+    expect(agentActOf({ tool_input: { url: "u" }, tool_name })).toBeUndefined();
+  }
+});

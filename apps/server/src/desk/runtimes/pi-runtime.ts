@@ -8,9 +8,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { AGENT_ACTS_ENV } from "../../core/agent-acts";
 import { clock, DAY } from "../../core/clock";
 import { linesOf, writeWhole } from "../../core/files";
-import { LIFE_CODE_DIR, PI_DIR } from "../../core/paths";
+import { AGENT_ACTS, LIFE_CODE_DIR, PI_DIR } from "../../core/paths";
 import { HOME, isOwnLife } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { SECRETS, writeSecret } from "../../core/secret";
@@ -519,6 +520,8 @@ export function piRowOf(
         [PI_EXTENSION_ENV.doorUrl]: a.door.url,
         [PI_EXTENSION_ENV.facts]: JSON.stringify(readSendFacts()),
         [PI_EXTENSION_ENV.inForce]: inForceFile,
+        [PI_EXTENSION_ENV.session]: ref,
+        [AGENT_ACTS_ENV]: AGENT_ACTS,
         // His own Life's agents read it, and a frozen copy's read that copy (`isSecondLifeReading`); a demo's, none.
         ...(isOwn || isSecondLifeReading()
           ? {

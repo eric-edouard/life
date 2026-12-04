@@ -64,7 +64,7 @@ const TOOL_KINDS: Record<string, "changes_files" | "runs_command"> = {
 const PATCH_FILE = /^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm;
 
 /** What tool call `name` changed and ran, read from its arguments' shape (`file_path`, `path`, `notebook_path`; a patch's text; `command` or `cmd`, a string or an argv). */
-function changesOf(
+export function changesOf(
   name: string,
   args: unknown
 ): Pick<Exchange, "command" | "files"> {

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type {
   ContextEvent,
   ExtensionAPI,
@@ -7,10 +7,16 @@ import type {
   SessionEntry,
 } from "@earendil-works/pi-coding-agent";
 import { callDoor } from "../../../../claude-plugin/hooks/door";
+import { recordAgentAct } from "../../core/agent-acts";
 import { clock } from "../../core/clock";
 import type { WebSearchProviderName } from "../../core/names";
 import { searchableOf } from "../../web-search/backend";
-import { SEND_FACTS_ENV, type SendFacts, sendRefusalOf } from "../send-guard";
+import {
+  agentActOf,
+  SEND_FACTS_ENV,
+  type SendFacts,
+  sendRefusalOf,
+} from "../send-guard";
 import { type ClaudeHookGroup, runClaudeHooks } from "./claude-hooks";
 import { DOOR_KEY_ENV, READS_SERVER } from "./contract";
 import { registerSubagent } from "./pi-subagent";
@@ -56,6 +62,8 @@ export const PI_EXTENSION_ENV = {
   rules: "LIFE_PI_RULES",
   /** The providers `web_search` asks, in order (JSON, `desk.webSearch`), for his own Life. */
   search: "LIFE_PI_SEARCH",
+  /** The desk's session ref: its agents' acts are kept under it (`core/agent-acts.ts`), its subagents' too. */
+  session: "LIFE_PI_SESSION",
 } as const;
 
 /** The provider as the runtime gives it (`LIFE_PI_PROVIDER`): everything but its key. */
@@ -95,6 +103,8 @@ export interface LifeDeskConfig {
   rules?: string;
   /** The providers `web_search` asks, in order; none, no `web_search`. */
   search: WebSearchProviderName[];
+  /** The desk's session ref (`PI_EXTENSION_ENV.session`); none outside the desk. */
+  session?: string;
 }
 
 const required = (name: string) => {
@@ -140,6 +150,7 @@ export function configOfEnv(): LifeDeskConfig {
   const reads = taken(env.reads);
   const rules = process.env[env.rules];
   const inForce = process.env[env.inForce];
+  const session = process.env[env.session];
   return {
     apiKey,
     door: { key: doorKey, url: required(env.doorUrl) },
@@ -154,6 +165,7 @@ export function configOfEnv(): LifeDeskConfig {
     results: join(process.env.PI_CODING_AGENT_DIR ?? ".", "results"),
     ...(rules ? { rules } : {}),
     search: isOwn ? JSON.parse(process.env[env.search] ?? "[]") : [],
+    ...(session ? { session } : {}),
   };
 }
 
@@ -444,10 +456,16 @@ export const lifeDeskOf =
     }
     pruneResults(config.results, clock().getTime());
     pi.on("tool_result", (event, ctx) => {
+      const act = config.isOwn
+        ? agentActOf({ tool_input: event.input, tool_name: event.toolName })
+        : undefined;
+      if (act && config.session) {
+        recordAgentAct({ ...act, session: config.session });
+      }
       const { path } = event.input;
       const text = resultTextOf(
         {
-          ...(typeof path === "string" ? { path } : {}),
+          ...(typeof path === "string" ? { path: resolve(ctx.cwd, path) } : {}),
           text: event.content
             .filter((c) => c.type === "text")
             .map((c) => c.text)

@@ -1,5 +1,7 @@
-import { rowsOf } from "../core/files";
+import { AgentAct } from "../core/agent-acts";
+import { readAppended, rowsOf } from "../core/files";
 import { readOwnerChanges } from "../core/owner-changes";
+import { AGENT_ACTS } from "../core/paths";
 import { readAppointments } from "../memory/appointments";
 import { decisionsNow } from "../memory/decisions";
 import { type Deletions, isCut, isGone } from "../memory/deletions";
@@ -22,7 +24,8 @@ import { agentChangeOf, readDesk } from "./desk-read";
 // item changed, an ask handed to the desk, a change to his agents with what the desk did, with his words quoted), his
 // instructions (with his words), his cards' answers that acted (a draft sent, a calendar event written, an Apify run
 // started), the owner changes (his settings and directory), his corrections and deletions, and the appointments Life
-// wrote to his calendar, his Remove and Undo. What he deleted is left out. In host/: it reads the desk's store.
+// wrote to his calendar, his Remove and Undo; and what his agents did on his Mac beyond reading (`core/agent-acts.ts`),
+// each with the words he gave its assignment. What he deleted is left out. In host/: it reads the desk's store.
 
 /** One act: when, what kind, what it did, the words or answer of his that allowed it, and its record's id. */
 export interface Act {
@@ -85,6 +88,64 @@ function ledgerActs(deleted: Deletions): Act[] {
         e.kind === "ask" || e.kind === "auto_add" ? e.kind : `todo ${e.kind}`,
       what: clip(e.why, MAX_WHAT),
     };
+  });
+}
+
+/** The assignment an act's session was working on at its instant: its agent, and his words or its matter. */
+interface ActTurn {
+  agent: string;
+  assignment: string;
+  matter: string | null;
+  name: string | null;
+  said: string | null;
+}
+
+/** Every agent's act, oldest first. ponytail: read whole (incrementally); split by month once it passes a few MB. */
+const readAgentActs = () =>
+  readAppended(
+    AGENT_ACTS,
+    AgentAct,
+    (last?: AgentAct[]) => [...(last ?? [])],
+    (all, a) => {
+      all.push(a);
+    }
+  );
+
+/** What his agents did beyond reading, each with the words he gave its assignment; an act no turn holds is left out. */
+function agentActs(): Act[] {
+  const acts = readAgentActs();
+  const read = readDesk((db) => {
+    const turnAt = db.query<ActTurn, [string, string]>(
+      `select t.agent_id as agent, t.assignment_id as assignment, s.matter_id as matter, g.name, s.said
+       from turn t join assignment s on s.id = t.assignment_id join agent g on g.id = t.agent_id
+       where t.session = ? and t.started_at <= ? order by t.id desc limit 1`
+    );
+    return acts.map((a) => turnAt.get(a.session, a.at));
+  }, []);
+  const turns = read.state === "ok" ? read.value : [];
+  return acts.flatMap((a, i) => {
+    const t = turns[i];
+    if (!t) {
+      return [];
+    }
+    let allowedBy = "its brief";
+    if (t.said) {
+      allowedBy = clip(t.said, MAX_WHAT);
+    } else if (t.matter) {
+      allowedBy = `Life's hand-out of matter ${t.matter}`;
+    }
+    return [
+      {
+        act: "agent act",
+        allowedBy,
+        at: a.at,
+        ref: t.assignment,
+        what: clip(
+          `${t.name ?? t.agent}: ${a.tool}${a.target ? ` ${a.target}` : ""}`,
+          MAX_WHAT
+        ),
+      },
+    ];
   });
 }
 
@@ -261,6 +322,7 @@ export function readActionLog(
     ...ownerChangeActs(),
     ...correctionActs(deleted),
     ...appointmentActs(deleted),
+    ...agentActs(),
   ]
     .filter((a) => (!q.before || a.at < q.before) && !isGone(a.ref, deleted))
     .sort((a, b) => b.at.localeCompare(a.at));

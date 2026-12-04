@@ -1,10 +1,13 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
+import { AgentAct } from "../core/agent-acts";
 import { clock, DAY } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { OWNER_CHANGES } from "../core/owner-changes";
-import { changeSetting } from "../core/settings";
+import { AGENT_ACTS, DESK_STORE } from "../core/paths";
+import { changeSetting, setSettings } from "../core/settings";
 import { DECISIONS } from "../memory/decision-lines";
 import { answerDecision, requestDecision } from "../memory/decisions";
 import { cutOf, deletionsOf } from "../memory/deletions";
@@ -31,6 +34,7 @@ const clear = () => {
     OWNER_CHANGES,
     CORRECTIONS,
     APPOINTMENT_EVENTS,
+    AGENT_ACTS,
   ]) {
     rmSync(f, { force: true });
   }
@@ -220,4 +224,64 @@ test("his settings, his agents, his corrections and deletions, and his calendar'
       .acts.map((a) => a.act)
       .filter((a) => a.startsWith("correction") || a.startsWith("appointment"))
   ).toEqual([]);
+});
+
+test("what his agents did beyond reading is an act, with the words he gave its assignment; an act no turn holds is not", () => {
+  setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
+  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+  mkdirSync(dirname(DESK_STORE), { recursive: true });
+  const db = new Database(DESK_STORE, { create: true, strict: true });
+  // Only the columns the act's reader asks, and those the store's shape check looks for.
+  db.run("create table agent (id text, name text, role text)");
+  db.run("create table move (id text)");
+  db.run("create table assignment (id text, said text, matter_id text)");
+  db.run(
+    "create table turn (id integer primary key, agent_id text, assignment_id text, session text, started_at text, model text, search_usd real, stopped_spending integer, move text)"
+  );
+  db.run(
+    "insert into agent (id, name) values ('agt_0a', 'Garden'), ('agt_0b', null)"
+  );
+  db.run(
+    "insert into assignment values ('asg_1', 'fix the gate page', null), ('asg_2', null, 'mat_9'), ('asg_3', 'older ask', null)"
+  );
+  db.run(
+    "insert into turn (agent_id, assignment_id, session, started_at) values ('agt_0a', 'asg_3', 's1', '2026-12-03T08:00:00.000Z'), ('agt_0a', 'asg_1', 's1', '2026-12-03T09:00:00.000Z'), ('agt_0b', 'asg_2', 's2', '2026-12-03T09:00:00.000Z')"
+  );
+  db.close();
+  const act = (session: string, at: string, tool: string, target: string) => ({
+    at,
+    schemaVersion: 1 as const,
+    session,
+    target,
+    tool,
+  });
+  appendJsonl(AGENT_ACTS, AgentAct, [
+    act("s1", "2026-12-03T09:30:00.000Z", "Bash", "git push"),
+    act("s2", "2026-12-03T09:40:00.000Z", "Write", "/r/a.ts"),
+    act("s9", "2026-12-03T09:50:00.000Z", "Bash", "rm"),
+  ]);
+  try {
+    expect(
+      readActionLog({}, deletionsOf([])).acts.filter(
+        (a) => a.act === "agent act"
+      )
+    ).toEqual([
+      {
+        act: "agent act",
+        allowedBy: "Life's hand-out of matter mat_9",
+        at: "2026-12-03T09:40:00.000Z",
+        ref: "asg_2",
+        what: "agt_0b: Write /r/a.ts",
+      },
+      {
+        act: "agent act",
+        allowedBy: "fix the gate page",
+        at: "2026-12-03T09:30:00.000Z",
+        ref: "asg_1",
+        what: "Garden: Bash git push",
+      },
+    ]);
+  } finally {
+    rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+  }
 });
