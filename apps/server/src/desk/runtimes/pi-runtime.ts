@@ -520,8 +520,6 @@ export function piRowOf(
         [PI_EXTENSION_ENV.doorUrl]: a.door.url,
         [PI_EXTENSION_ENV.facts]: JSON.stringify(readSendFacts()),
         [PI_EXTENSION_ENV.inForce]: inForceFile,
-        [PI_EXTENSION_ENV.session]: ref,
-        [AGENT_ACTS_ENV]: AGENT_ACTS,
         // His own Life's agents read it, and a frozen copy's read that copy (`isSecondLifeReading`); a demo's, none.
         ...(isOwn || isSecondLifeReading()
           ? {
@@ -534,6 +532,8 @@ export function piRowOf(
                 readClaudeHooks(place.claude)
               ),
               [PI_EXTENSION_ENV.own]: "1",
+              [PI_EXTENSION_ENV.session]: ref,
+              [AGENT_ACTS_ENV]: AGENT_ACTS,
               ...(a.isMainSession
                 ? { [PI_EXTENSION_ENV.main]: "1" }
                 : {

@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AGENT_ACTS_ENV } from "../core/agent-acts";
 import { AGENT_POST_SIGNATURE } from "../core/names";
 import { CODEX } from "../core/platform";
 import { exec } from "../core/proc";
@@ -282,6 +283,44 @@ test("a helper's call to the door is refused, the agent's own and a helper's oth
     0
   );
   expect((await run(join(dir, "missing.jsonl"))).code).toBe(0);
+});
+
+test("the hook keeps a call it let through as an act, a helper's under its parent thread; a refused call or a read is none", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-agent-acts-"));
+  const acts = join(dir, "agent-acts.jsonl");
+  const helper = join(dir, "helper.jsonl");
+  writeFileSync(
+    helper,
+    `${JSON.stringify({ payload: { id: "t2", parent_thread_id: "t1", thread_source: "subagent" }, type: "session_meta" })}\n`
+  );
+  const run = (call: object) =>
+    exec(["sh", "-c", SEND_GUARD_HOOK.command], {
+      env: {
+        [AGENT_ACTS_ENV]: acts,
+        LIFE_BUN: process.execPath,
+        LIFE_SEND_FACTS: JSON.stringify(facts),
+        LIFE_SEND_GUARD: join(import.meta.dir, "send-guard-hook.ts"),
+        PATH: process.env.PATH ?? "",
+      },
+      stdin: JSON.stringify(call),
+    });
+  await run({ ...bash("rm a.txt"), session_id: "t1" });
+  await run({ ...bash("rm b.txt"), session_id: "t2", transcript_path: helper });
+  await run({ ...bash("ls"), session_id: "t1" });
+  expect(
+    (await run({ ...bash("imsg send --to +15550100 hi"), session_id: "t1" }))
+      .code
+  ).toBe(2);
+  expect(
+    readFileSync(acts, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l))
+      .map((a) => [a.session, a.target])
+  ).toEqual([
+    ["t1", "rm"],
+    ["t1", "rm"],
+  ]);
 });
 
 test("a Codex turn past its spending stop has every call but the door's refused with its line, by its mark; any other turn's pass", async () => {

@@ -111,8 +111,8 @@ const readAgentActs = () =>
     }
   );
 
-/** What his agents did beyond reading, each with the words he gave its assignment; an act no turn holds is left out. */
-function agentActs(): Act[] {
+/** What his agents did beyond reading, each with the words he gave its assignment; an act no turn holds, or on a matter he deleted, is left out. */
+function agentActs(deleted: Deletions): Act[] {
   const acts = readAgentActs();
   const read = readDesk((db) => {
     const turnAt = db.query<ActTurn, [string, string]>(
@@ -125,7 +125,7 @@ function agentActs(): Act[] {
   const turns = read.state === "ok" ? read.value : [];
   return acts.flatMap((a, i) => {
     const t = turns[i];
-    if (!t) {
+    if (!t || (t.matter && isGone(t.matter, deleted))) {
       return [];
     }
     let allowedBy = "its brief";
@@ -322,7 +322,7 @@ export function readActionLog(
     ...ownerChangeActs(),
     ...correctionActs(deleted),
     ...appointmentActs(deleted),
-    ...agentActs(),
+    ...agentActs(deleted),
   ]
     .filter((a) => (!q.before || a.at < q.before) && !isGone(a.ref, deleted))
     .sort((a, b) => b.at.localeCompare(a.at));

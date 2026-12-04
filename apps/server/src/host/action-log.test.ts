@@ -281,6 +281,25 @@ test("what his agents did beyond reading is an act, with the words he gave its a
         what: "Garden: Bash git push",
       },
     ]);
+    // An act on a matter he deleted is left out with the matter.
+    const gone = deletionsOf([
+      {
+        at: "2026-12-03T10:00:00Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: ["mat_9"],
+        said: "remove that",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    expect(
+      readActionLog({}, gone)
+        .acts.filter((a) => a.act === "agent act")
+        .map((a) => a.ref)
+    ).toEqual(["asg_1"]);
   } finally {
     rmSync(dirname(DESK_STORE), { force: true, recursive: true });
   }
