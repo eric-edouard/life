@@ -210,10 +210,10 @@ test("a wait refuses payments off, an unknown or off channel, and keys its chann
     "`quantity` needs `channels`",
     "`above` and `below` need a `quantity`",
     "no channel named holds kcal",
+    expect.stringContaining("`person` needs a channel that says who"),
     expect.stringContaining(
-      "`person`, `chat`, `from_me`, `account` and `is_group` are a message's"
+      "`chat`, `from_me`, `account` and `is_group` are a message's"
     ),
-    expect.stringContaining("are a message's"),
     "nobody@example.com is no account of his; his accounts: none",
   ]);
   money.isOn = false;

@@ -34,6 +34,14 @@ export const EventFilter = z
       .describe(
         "Only mail that reached this account of his: any of its addresses, aliases included (an unknown one is refused with his accounts)"
       ),
+    after: z.iso
+      .datetime()
+      .optional()
+      .describe("Only events still going at or after this instant (ISO)"),
+    before: z.iso
+      .datetime()
+      .optional()
+      .describe("Only events begun before this instant (ISO)"),
     below: z
       .number()
       .optional()
@@ -98,14 +106,10 @@ export const EventFilter = z
   .strict();
 export type EventFilter = z.infer<typeof EventFilter>;
 
-/** Whether `f` holds a key only a message answers: an event channel's event never matches it. */
+/** Whether `f` holds a key only a message answers (its chat, his own, his account, group or 1:1): an event channel's event never matches it. */
 export const hasMessageKeys = (f: EventFilter) =>
   Boolean(
-    f.person ||
-      f.chat ||
-      f.from_me ||
-      f.account !== undefined ||
-      f.is_group !== undefined
+    f.chat || f.from_me || f.account !== undefined || f.is_group !== undefined
   );
 
 /** What an active registered agent waits for: messages, and one deadline (`until`), with its reason. */

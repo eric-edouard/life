@@ -1,0 +1,190 @@
+import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { HOUR, iso, MIN } from "../core/clock";
+import { setSettings, settings } from "../core/settings";
+import { readPeople } from "../memory/who";
+import type { transcripts } from "../memory/words";
+import {
+  conversation,
+  pageFixture,
+  turnFixture,
+} from "../sources/store-fixtures";
+import { apply, openStore, Page } from "../sources/voice-server";
+import { pollChannelEvents } from "./channel-events-poll";
+import { voiceChannelOf } from "./event-channels";
+import { matcherOf } from "./event-match";
+import { filterRefusalOf } from "./wait-filters";
+
+// The lifelog channel (`conversation.recorded`): one event per conversation the voice server closed, matched by who was
+// on it, a window, or words read on the Mac only for a filter whose other keys pass; never words in a payload.
+// Made-up people, conversations and words; the watcher's store is a fresh one in a temp folder.
+
+afterEach(() => setSystemTime());
+
+const START = Date.parse("2026-11-20T10:00:00Z");
+const PERSON = /^person:/;
+const at = (min: number) => iso(START + min * MIN);
+
+/** A watcher store, the channel over it, and how many times words were read per recording. */
+function lifelog() {
+  const watch = mkdtempSync(join(tmpdir(), "life-voice-"));
+  const store = openStore(watch);
+  const reads: string[] = [];
+  const readWords = ((turns: { jobId: string }[]) => {
+    reads.push(...new Set(turns.map((t) => t.jobId)));
+    return Promise.resolve(
+      new Map([
+        ["j1", [{ text: "the boat leaves at noon" }, { text: "fine" }]],
+        ["j2", [{ text: "lunch tomorrow?" }]],
+      ])
+    );
+  }) as unknown as typeof transcripts;
+  const channel = voiceChannelOf(watch, readWords);
+  /** Conversation `id` from `from` to `to` minutes, its turns in recording `job`, closed or not, with Test Ana on it. */
+  const said = (
+    id: string,
+    job: string,
+    from: number,
+    to: number,
+    closed = true
+  ) =>
+    apply(
+      store,
+      Page.parse(
+        pageFixture({
+          conversations: [
+            conversation(id, { closed, endAt: at(to), startAt: at(from) }),
+          ],
+          turns: [
+            { ...turnFixture(0, at(from), null, null, id, true), jobId: job },
+            {
+              ...turnFixture(1, at(from + 1), null, "Test Ana", id),
+              jobId: job,
+            },
+          ],
+        })
+      )
+    );
+  return { channel, reads, said };
+}
+
+test("one event per closed conversation, none while it is open; facts only, never words", async () => {
+  setSystemTime(START + 2 * HOUR);
+  const { channel, said } = lifelog();
+  said("c1", "j1", 0, 10);
+  said("c2", "j2", 20, 30, false);
+  const people = await readPeople();
+  const events = await channel.read(
+    START + 2 * HOUR,
+    [{ channels: ["voice"], from_me: false, text_matches: "boat" }],
+    people
+  );
+  expect(events.map((x) => x.eventId)).toEqual([`j1:0@${at(0)}`]);
+  const [e] = events;
+  expect(e?.at).toBe(at(10));
+  expect(Object.keys(e?.payload ?? {}).sort()).toEqual([
+    "at",
+    "id",
+    "people",
+    "source",
+    "turn",
+    "until",
+  ]);
+  expect(e?.payload.people).toEqual([expect.stringMatching(PERSON)]);
+  expect(JSON.stringify(e?.payload)).not.toContain("boat");
+});
+
+test("words are read only for a filter whose other keys pass, once per conversation, and only tested", async () => {
+  setSystemTime(START + 2 * HOUR);
+  const { channel, reads, said } = lifelog();
+  said("c1", "j1", 0, 10);
+  const people = await readPeople();
+  const read = (f: Record<string, unknown>) =>
+    channel.read(
+      START + 2 * HOUR,
+      [{ channels: ["voice"], from_me: false, ...f }],
+      people
+    );
+  // Its window is after the conversation: no words read.
+  await read({ after: at(60), text_matches: "boat" });
+  expect(reads).toEqual([]);
+  // A person and no words: none read either.
+  await read({ person: "Test Ana" });
+  expect(reads).toEqual([]);
+  const [e] = await read({ text_matches: "boat" });
+  await read({ text_matches: "boat" });
+  expect(reads).toEqual(["j1"]);
+  const filter = { channels: ["voice"], from_me: false };
+  expect(
+    matcherOf(
+      { ...filter, text_matches: "boat" },
+      people
+    )?.(e?.matchable ?? { channel: "voice" })
+  ).toBe(true);
+  expect(
+    matcherOf(
+      { ...filter, text_matches: "lunch" },
+      people
+    )?.(e?.matchable ?? { channel: "voice" })
+  ).toBe(false);
+  expect(
+    matcherOf(
+      { ...filter, person: "Test Ana" },
+      people
+    )?.(e?.matchable ?? { channel: "voice" })
+  ).toBe(true);
+});
+
+test("a bare filter on voice is refused as too wide; a person, words or a window narrow it; a window must run forward", () => {
+  const channels = [voiceChannelOf()];
+  const lists = { known: ["voice"], on: ["voice"] };
+  const refusal = (f: Record<string, unknown>) =>
+    filterRefusalOf(
+      { channels: ["voice"], from_me: false, ...f },
+      lists,
+      channels
+    );
+  expect(refusal({})).toContain("too wide");
+  expect(refusal({ person: "Test Ana" })).toBeNull();
+  expect(refusal({ text_matches: "boat" })).toBeNull();
+  expect(refusal({ before: at(60) })).toBeNull();
+  expect(refusal({ chat: "Test Ana", person: "x" })).toContain("`chat`");
+  expect(refusal({ after: at(60), before: at(0) })).toContain(
+    "`after` must come before `before`"
+  );
+});
+
+test("conversation.recorded on the connector: a closed conversation with the words named comes once", async () => {
+  setSystemTime(START);
+  const before = settings();
+  setSettings({ ...before, sources: [...before.sources, "voice"] });
+  try {
+    const { channel, said } = lifelog();
+    const poll = async (cursor: string | null) =>
+      await pollChannelEvents(
+        {
+          arguments: { text_matches: "boat" },
+          cursor,
+          name: "conversation.recorded",
+        },
+        [channel]
+      );
+    await expect(
+      pollChannelEvents(
+        { arguments: {}, cursor: null, name: "conversation.recorded" },
+        [channel]
+      )
+    ).rejects.toThrow("too wide");
+    const first = await poll(null);
+    setSystemTime(START + HOUR);
+    said("c1", "j1", 10, 20);
+    const second = await poll(first.cursor);
+    expect(second.events.map((e) => e.eventId)).toEqual([`j1:0@${at(10)}`]);
+    expect(JSON.stringify(second.events)).not.toContain("boat");
+    expect((await poll(second.cursor)).events).toEqual([]);
+  } finally {
+    setSettings(before);
+  }
+});

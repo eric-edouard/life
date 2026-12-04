@@ -18,6 +18,7 @@ import { NETWORKS } from "../sources/networks";
 import { proto, whatsappFixture } from "../sources/store-fixtures";
 import { copyWhatsapp, readEndedWhatsappCalls } from "../sources/whatsapp";
 import { callMatchableOf, readEndedCalls } from "./ended-calls";
+import { matcherOf } from "./event-match";
 import { pollEvents } from "./event-poll";
 import {
   DECISION_ANSWERED,
@@ -25,7 +26,6 @@ import {
   DECISION_WITHDRAWN,
   MESSAGE_RECEIVED,
   type Messaging,
-  matcherOf,
   pollMessagesReceived,
 } from "./events";
 

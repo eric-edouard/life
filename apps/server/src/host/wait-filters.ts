@@ -26,7 +26,41 @@ function placeRefusalOf(
         .join(" or ")}`;
 }
 
-/** Why a wait may not hold filter `f`, or null: a channel unknown, off or unreadable, or keys its channels cannot answer (a message's on event channels only, a quantity or a place none of them holds). */
+/** Why filter `f`'s window can match nothing, or null: it ends before it begins. Every listener checks it, the message poll too. */
+export const windowRefusalOf = ({ after, before }: EventFilter) =>
+  after && before && Date.parse(after) >= Date.parse(before)
+    ? "`after` must come before `before`"
+    : null;
+
+/**
+ * Why filter `f`'s keys don't fit the channels it names, or null: on event channels only, a key only a message answers (`hasMessageKeys`), or `person` on none that says who was on its events; a filter on a
+ * busy channel (`isBusy`, the lifelog) that names no person, words or window.
+ */
+function eventKeysRefusalOf(
+  f: EventFilter,
+  named: string[],
+  channels: EventChannel[]
+) {
+  const events = channels.filter((c) => named.includes(c.name));
+  const busy = events.find((c) => c.isBusy);
+  if (busy && !(f.person || f.text_matches || f.after || f.before)) {
+    return `a filter on \`${busy.name}\` is too wide alone: name \`person\`, \`text_matches\` or a window (\`after\`, \`before\`)`;
+  }
+  if (named.length === 0 || events.length < named.length) {
+    return null;
+  }
+  if (hasMessageKeys(f)) {
+    return "`chat`, `from_me`, `account` and `is_group` are a message's: a filter on event channels only takes `person` (where they say who was on them), `text_matches`, `quantity`, a place, and a window";
+  }
+  return f.person && !events.some((c) => c.hasPeople)
+    ? `\`person\` needs a channel that says who was on its events: ${channels
+        .filter((c) => c.hasPeople)
+        .map((c) => `\`${c.name}\``)
+        .join(" or ")}`
+    : null;
+}
+
+/** Why a wait may not hold filter `f`, or null: a channel unknown, off or unreadable, or keys its channels cannot answer (`eventKeysRefusalOf`, a quantity or a place none of them holds). */
 export function filterRefusalOf(
   f: EventFilter,
   { known, on }: { known: string[]; on: string[] },
@@ -41,14 +75,10 @@ export function filterRefusalOf(
   if (off) {
     return channels.find((c) => c.name === off)?.block() ?? `${off} is off`;
   }
-  if (
-    named.length > 0 &&
-    named.every((n) => channels.some((c) => c.name === n)) &&
-    hasMessageKeys(f)
-  ) {
-    return "`person`, `chat`, `from_me`, `account` and `is_group` are a message's: a filter on event channels only takes `text_matches`, `quantity` and a place";
-  }
-  const keys = placeRefusalOf(f, named, channels);
+  const keys =
+    windowRefusalOf(f) ??
+    eventKeysRefusalOf(f, named, channels) ??
+    placeRefusalOf(f, named, channels);
   if (keys) {
     return keys;
   }

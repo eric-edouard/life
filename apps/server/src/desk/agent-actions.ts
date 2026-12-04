@@ -30,7 +30,8 @@ import {
   siblingOn,
 } from "../host/desk-read";
 import { EVENT_CHANNELS } from "../host/event-channels";
-import { unknownInFilterOf, waitChannelsOf } from "../host/events";
+import { unknownInFilterOf } from "../host/event-match";
+import { waitChannelsOf } from "../host/events";
 import { countsAsAskedOf } from "../host/move-read";
 import { filterRefusalOf } from "../host/wait-filters";
 import { agentCardOf } from "../memory/card-problems";

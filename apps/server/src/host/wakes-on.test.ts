@@ -3,13 +3,9 @@ import { meant, type People, readPeople } from "../memory/who";
 import type { EventFilter } from "../records/registered-agent";
 import type { SourceEvent } from "../records/source";
 import { callMatchableOf } from "./ended-calls";
-import { EVENT_CHANNELS, type Matchable } from "./event-channels";
-import {
-  matcherOf,
-  messageMatchableOf,
-  messagePayloadOf,
-  unknownInFilterOf,
-} from "./events";
+import { EVENT_CHANNELS } from "./event-channels";
+import { type Matchable, matcherOf, unknownInFilterOf } from "./event-match";
+import { messageMatchableOf, messagePayloadOf } from "./events";
 import { type WakesOnContext, wakesOnOf } from "./registered-agents";
 
 // What will wake an agent (`wakesOn`): each line is checked against the real `matcherOf`, over made-up people, chats
