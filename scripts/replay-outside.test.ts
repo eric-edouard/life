@@ -218,6 +218,28 @@ test("the pass-through adds the key on /v1, the token on /mcp, whatever the agen
   }
 });
 
+test("a connector call that fails answers 502 and leaves the pass-through serving", async () => {
+  const gone = Bun.serve({
+    fetch: () => new Response(),
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+  const mcpUrl = `http://127.0.0.1:${gone.port}/mcp`;
+  gone.stop(true);
+  await throughPass(
+    { at: "2026-03-02T08:00:00.000Z", key: "k", mcpToken: "t", mcpUrl },
+    async (pass) => {
+      for (const _ of [1, 2]) {
+        // biome-ignore lint/performance/noAwaitInLoops: the second call proves the first left it serving
+        expect((await fetch(`${pass}/mcp`, { method: "POST" })).status).toBe(
+          502
+        );
+      }
+    },
+    { port: 0 }
+  );
+});
+
 test("a Rakazo pi session reads as the tools its model called and its last words", () => {
   const path = join(mkdtempSync(join(tmpdir(), "rakazo-")), "run.jsonl");
   const entry = (role: string, content: unknown[]) => ({

@@ -139,11 +139,12 @@ export async function throughPass<T>(
         return new Response("not found", { status: 404 });
       }
       if (!isModel) {
+        // A call cut off mid-way (a stopped turn, a connector restarting) answers 502, never fails the wake.
         return fetch(to.mcpUrl, {
           body: req.body,
           headers,
           method: req.method,
-        });
+        }).catch(() => new Response("connector unreachable", { status: 502 }));
       }
       const body =
         req.method === "POST"
