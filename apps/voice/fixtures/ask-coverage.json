@@ -145,6 +145,12 @@
       "issue": 1411
     },
     {
+      "kind": "decision line: revision-asked",
+      "lacks": ["fixture", "decode", "view"],
+      "reason": "read as a card's `revision`, never shown as a line; the card's look is the iOS UI thread's (4 Dec 2026)",
+      "issue": 1411
+    },
+    {
       "kind": "main-session act: agent",
       "lacks": ["view"],
       "reason": "awaiting the owner's design approval (design lab, PR #1410)",

@@ -3,7 +3,6 @@
   "items": [
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "timeZone": "Africa/Lagos",
       "card": {
         "about": [],
         "agent": null,
@@ -61,6 +60,8 @@
         "plan": null,
         "recommended": "send",
         "replaces": null,
+        "revised": null,
+        "revision": null,
         "confirm": [],
         "pushId": "push-dec_000000000001",
         "question": "Send Kit the message?",
@@ -88,7 +89,8 @@
       "kind": "ask",
       "later": "2026-11-18T10:00:00.000Z",
       "ref": "dec_000000000001",
-      "state": "later"
+      "state": "later",
+      "timeZone": "Africa/Lagos"
     }
   ],
   "openingAsks": ["dec_000000000001"],

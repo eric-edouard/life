@@ -53,6 +53,9 @@ final class LifeStore {
         return FocusRequest(id: thread.scroll.request, ref: ref)
     }
     private var pushedCards = PushedCards()
+    /// The asks he answered, as he left them: Life's own checks leave its read once answered, and a row keeps its place
+    /// settled, like an agent's card Life still lists.
+    private var answeredAsks: [String: ThreadAsk] = [:]
     private(set) var rowSlots = ThreadRowSlots()
     /// Ref of the ask currently shown in the full-screen Ask view.
     var openedAskRef: String?
@@ -478,7 +481,7 @@ final class LifeStore {
 
     /// The ask `ref`, as the newest read has it.
     func ask(_ ref: String) -> ThreadAsk? {
-        items.value?.ask(ref) ?? pushedCards.asks.first { $0.ref == ref }
+        items.value?.ask(ref) ?? pushedCards.asks.first { $0.ref == ref } ?? answeredAsks[ref]
     }
 
     var voiceAsks: [ThreadAsk] {
@@ -638,8 +641,10 @@ final class LifeStore {
         // Leaving the app mid-request does not stop the send.
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "answer") { awake.end() }
+        let shown = ask(request.ref)
         await send(request, for: life ?? pairedLife)
         awake.end()
+        keepAnswered(request, shown: shown)
         // The button shows its done for a moment, then the ask takes the state Life gives it.
         if life == nil, case .succeeded = state(of: .answer(ref: request.ref)) {
             try? await Task.sleep(for: .seconds(1))
@@ -712,6 +717,14 @@ final class LifeStore {
 
     /// Back in reach, each answer taken meanwhile goes in order with its own tap's key and to the Life it was decided
     /// for; Life itself drops one whose ask went out of date. What went and what was dropped is said once (`caughtUp`).
+    /// Keeps the ask he settled as he left it, once Life took his answer (never one that `leavesOpen`, nor a goal edit).
+    private func keepAnswered(_ request: AnswerRequest, shown: ThreadAsk?) {
+        guard case .succeeded = state(of: .answer(ref: request.ref)), let shown, !request.leavesOpen,
+            shown.check?.keepsOpen(after: request) != true
+        else { return }
+        answeredAsks[request.ref] = shown.answered
+    }
+
     func flushQueued() async {
         guard !isFlushing, !isOutOfReach, pairedOrigin != nil, !queued.entries.isEmpty else { return }
         isFlushing = true
@@ -720,6 +733,7 @@ final class LifeStore {
         for entry in queued.entries {
             guard entry.origin == pairedOrigin else { queued.remove(entry.request.ref); dropped += 1; continue }
             let key = ActionKey.answer(ref: entry.request.ref)
+            let shown = ask(entry.request.ref)
             let generation = parties.generation
             let life = PairedLife(origin: entry.origin, generation: generation.current)
             await perform(key, tap: entry.key) { [runner] in
@@ -727,6 +741,7 @@ final class LifeStore {
                     entry.request, key: entry.key, at: life.origin,
                     whilePaired: { generation.current == life.generation }, emit: $0)
             }
+            keepAnswered(entry.request, shown: shown)
             switch state(of: key) {
             case .succeeded: sent += 1
             case .failed(let failure, _) where failure.retry == .allowed && failure.mayHaveHappened == false: continue
@@ -769,8 +784,8 @@ final class LifeStore {
         designRead = ReadState()
         draftEditTake?.cancel()
         draftEditTake = nil
-        (pushedCards, rowSlots, telling, naming, draftEdit, openedAskRef) = (
-            PushedCards(), ThreadRowSlots(), nil, nil, nil, nil
+        (pushedCards, answeredAsks, rowSlots, telling, naming, draftEdit, openedAskRef) = (
+            PushedCards(), [:], ThreadRowSlots(), nil, nil, nil, nil
         )
         thread.scroll.go(.resumeFollowing)
     }
@@ -788,8 +803,8 @@ final class LifeStore {
         thread.startOver()
         draftEditTake?.cancel()
         draftEditTake = nil
-        (pushedCards, rowSlots, telling, naming, draftEdit, openedAskRef) = (
-            PushedCards(), ThreadRowSlots(), nil, nil, nil, nil
+        (pushedCards, answeredAsks, rowSlots, telling, naming, draftEdit, openedAskRef) = (
+            PushedCards(), [:], ThreadRowSlots(), nil, nil, nil, nil
         )
         (items, person, queued, caughtUp, integrations) = (
             ReadState(), [:], QueuedAnswers(), nil, ReadState()

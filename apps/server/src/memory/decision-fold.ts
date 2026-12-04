@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { MIN } from "../core/clock";
 import { readAppended } from "../core/files";
 import {
   type AnswerWithdrawn,
@@ -48,6 +49,14 @@ export const voidedBy = (
   };
 };
 
+/** How long the card he asked to change shows it being redone: past it, "Not changed", and his Send is back. */
+export const REVISION_WAIT = 10 * MIN;
+
+/** Whether `d`'s draft is being redone at `now`: he asked a change (`revision`) within `REVISION_WAIT`; its Send waits. */
+export const isRevisingOf = (d: Pick<Decision, "revision">, now: Date) =>
+  d.revision !== undefined &&
+  now.getTime() < Date.parse(d.revision.at) + REVISION_WAIT;
+
 /** Draft `i`'s send outcome among `sends` (`draftIndex`, absent for the first), if it has one. */
 export const sendOf = (sends: Decision["sends"], i: number) =>
   sends.find((s) => (s.draftIndex ?? 0) === i);
@@ -80,9 +89,10 @@ const FIELD_OF = {
   kept: "kept",
   ran: "ran",
   rated: "rated",
+  "revision-asked": "revision",
   withdrawn: "withdrawn",
 } as const;
-const LATEST = new Set(["delivered", "rated"]);
+const LATEST = new Set(["delivered", "rated", "revision-asked"]);
 
 /** `d` with its line `l` read: the first answer, withdrawal and end stand; a `not sent:` outcome voids the answer. */
 function withLine(

@@ -31,6 +31,7 @@ import {
   CALL_ENDED,
   DECISION_ANSWERED,
   DECISION_EVENTS,
+  DECISION_REVISION_ASKED,
   DRAFT_CONTESTED,
   DRAFT_KEPT,
   decisionAnswerEventIdOf,
@@ -303,7 +304,11 @@ export function pollAnswers({ db }: Desk) {
             name === DECISION_ANSWERED && card
               ? decisionAnswerEventIdOf(card)
               : e.eventId;
-          const [, ...merged] = card ? cardsHearingOf(card, all) : [];
+          // His change of a card is for its own agent alone (`pollDecisions`).
+          const [, ...merged] =
+            card && name !== DECISION_REVISION_ASKED
+              ? cardsHearingOf(card, all)
+              : [];
           return [
             ...wakesOf([e.data.id], deliveryId, e.data),
             // The merged card's agent hears his answer, never the holder's words or its `onSilence`.

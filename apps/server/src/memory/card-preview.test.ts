@@ -148,9 +148,8 @@ const baseAsk = (
   ...over,
 });
 
-// Regression (4 Dec 2026): an agent told the owner to tap "I've paid" on a payment card where the phone hides that
-// button while Life watches his accounts automatically (`AskLook.swift:114`).
-test("payment card preview hides looks option and shows auto-watch footer and bank app when watched; keeps it on tap", () => {
+// Payment card preview shows "I've paid" alongside the auto-watch footer and bank app (`AskLook.swift:109-118, 210`).
+test("payment card preview shows looks option, auto-watch footer, and bank app when watched; omits footer on tap", () => {
   const payment = baseAsk({
     doneSeenBy: "payment",
     needs: [
@@ -171,20 +170,20 @@ test("payment card preview hides looks option and shows auto-watch footer and ba
   });
   const watched = cardShownOf(payment, [], "payment");
   expect(watched).toContain(
-    "Footer: Pay it your way. I see it in your bank and close this."
+    "Footer: I watch your bank and close this when the transfer shows."
   );
   expect(watched).toContain("Bank app: K PLUS (Pay here, then come back)");
-  expect(watched).toContain("Answers: [Later] [Drop it] [Tell the agent…]");
   expect(watched).toContain(
-    "Hidden on phone: [I've paid] (Life watches his bank automatically and closes this when seen)"
+    "Answers: [I've paid] [Later] [Drop it] [Tell the agent…]"
   );
+  expect(watched).not.toContain("Hidden on phone:");
 
-  // When payments are off (`doneSeenBy === "tap"`), "I've paid" stays visible.
+  // When payments are off (`doneSeenBy === "tap"`), no auto-watch footer is shown.
   const unwatched = cardShownOf(payment, [], "tap");
   expect(unwatched).toContain(
     "Answers: [I've paid] [Later] [Drop it] [Tell the agent…]"
   );
-  expect(unwatched).not.toContain("Hidden on phone:");
+  expect(unwatched).not.toContain("Footer:");
 });
 
 test("cardShownOf mirrors phone hiding of put-off options, recommended ordering, draft files/translations/edits, and footers", () => {

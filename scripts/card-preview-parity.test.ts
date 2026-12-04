@@ -50,9 +50,7 @@ test("cardShownOf stays aligned with iOS option hiding, footers, and bank apps",
     '["Not now", "Not yet"].contains(option.label) || option.id == "wait"'
   );
   expect(askFullScreen).toContain('$0.icon != .later && $0.id != "not-now"');
-  expect(askLook).toContain(
-    "if option.looks == true, isLookedFor { return false }"
-  );
+  expect(askLook).not.toContain("if option.looks == true");
 
   const base = {
     context: "Details.",
@@ -95,7 +93,7 @@ test("cardShownOf stays aligned with iOS option hiding, footers, and bank apps",
       "tap",
     ],
     [
-      "Pay it your way. I see it in your bank and close this.",
+      "I watch your bank and close this when the transfer shows.",
       {
         ...base,
         doneSeenBy: "payment",

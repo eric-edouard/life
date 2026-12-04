@@ -12,6 +12,7 @@ import {
   ASK_SPOKEN,
   DECISION_ANSWERED,
   DECISION_EVENTS,
+  DECISION_REVISION_ASKED,
   DRAFT_CONTESTED,
   DRAFT_KEPT,
   MATTER_HANDED_BACK,
@@ -110,7 +111,7 @@ const AT_ONCE = [
 export const HIS_WORDS = [ASK_SPOKEN, MAIN_QUESTION, REPLY_REACTED];
 
 /** What still wakes an agent on a matter he holds: his own words or answer, never an arrival, a lapse or its deadline. */
-const HIS_OWN = [DECISION_ANSWERED, ...HIS_WORDS];
+const HIS_OWN = [DECISION_ANSWERED, DECISION_REVISION_ASKED, ...HIS_WORDS];
 
 /**
  * Whether assignment `s` holds his words (`HIS_WORDS`) its worker has not ended a turn on: an event neither consumed

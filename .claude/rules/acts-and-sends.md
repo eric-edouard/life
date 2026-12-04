@@ -96,7 +96,8 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `answer_check`, his token only, through each kind's own writer: a draft's send, Start on a new matter (asks the
   desk), `adds` (`addEventByHisWord`), `runs` (`runApifyByHisWord`), an access card's `looks` (`lookAtMac`), `ends` and his Mark as done or Drop on a your move
   card (`endByHisWord`), a new directory entry, his hand edit of a draft (`editDraftByHand`: the card's copy with his
-  text, sent only on his later pick)
+  text, sent only on his later pick), his "Change something…" on a draft card (`askRevision`: his words to its asker,
+  which may then ask a card that `revises` it, in its place; 4 Dec 2026)
 - `change_registered_agent`: his word, as an ask of the desk
 - `change_todo_item`; `correct_memory` with `matter`, his token only: `correctMatter` ticks its to-do items, removes
   them on Drop, unticks them on `matter-reopened` (22 Nov 2026)

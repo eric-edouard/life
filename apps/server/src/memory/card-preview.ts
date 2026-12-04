@@ -47,13 +47,7 @@ const HIDDEN_PUTOFF_LABELS = new Set(["Not now", "Not yet"]);
 const HIDDEN_PUTOFF_IDS = new Set(["wait", "not-now"]);
 
 /** Why the phone hides `option` when the card opens, or undefined if it is drawn (`AskLook.shows`, `AskFullScreenView.answers`). */
-const hiddenReasonOf = (
-  option: z.infer<typeof Option>,
-  isPaymentLookedFor: boolean
-): string | undefined => {
-  if (option.looks && isPaymentLookedFor) {
-    return "Life watches his bank automatically and closes this when seen";
-  }
+const hiddenReasonOf = (option: z.infer<typeof Option>): string | undefined => {
   if (
     option.icon === "later" ||
     HIDDEN_PUTOFF_IDS.has(option.id) ||
@@ -92,7 +86,7 @@ const footerLineOf = (
     return "Footer: I search once and stop at the limit.";
   }
   if (isPaymentLookedFor) {
-    return "Footer: Pay it your way. I see it in your bank and close this.";
+    return "Footer: I watch your bank and close this when the transfer shows.";
   }
 };
 
@@ -130,11 +124,11 @@ const hisMailLinesOf = (hisMail: readonly HisMail[]) =>
       ];
 
 /** Answer pills and any phone-hidden options with reasons (`AskLook.swift`, `AskFullScreenView.swift`, `AskComponents.swift`). */
-function answerLinesOf(ask: z.infer<typeof Ask>, isPaymentLookedFor: boolean) {
+function answerLinesOf(ask: z.infer<typeof Ask>) {
   const shown: z.infer<typeof Option>[] = [];
   const hidden: string[] = [];
   for (const o of ask.options) {
-    const why = hiddenReasonOf(o, isPaymentLookedFor);
+    const why = hiddenReasonOf(o);
     if (why) {
       hidden.push(`[${o.label}] (${why})`);
     } else {
@@ -197,7 +191,7 @@ export function cardShownOf(
     ...(tile.length > 0
       ? [...tile, `"Why?" opens: ${ask.context}`]
       : [ask.context]),
-    ...answerLinesOf(ask, isPaymentLookedFor),
+    ...answerLinesOf(ask),
   ].join("\n");
 }
 
