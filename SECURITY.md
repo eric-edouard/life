@@ -159,7 +159,9 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   T3 main session on this Mac, and from it to the provider his T3 runs on. That agent alone may post the answer
   (`answer_ask`, once per ask, its words streamed to his phone as they grow), shown to him as Life's, its blocks
   checked first, then follow-ups under an ask it answered (`follows`, within a day, 5 at most, his yes of 4 Dec 2026:
-  work it started brought back to his thread, nothing leaving the Mac); it sends nothing to anyone. Life's
+  work it started brought back to his thread, nothing leaving the Mac), and while his ask waits, the bare names of the
+  tools it calls (`step`, his yes of 4 Dec 2026), shown as Life's own step lines, nothing stored; it sends nothing to
+  anyone. Life's
   main session then runs no turn. Off: unset `desk.asksAnsweredBy`.
 - To a paired agent that polls the connector's `call.ended`, `payment.booked`, `stay.arrived` or
   `conversation.recorded` (his yes of 4 Dec 2026; `host/channel-events-poll.ts`, `voiceChannelOf`, `host/event-channels.ts`): the facts

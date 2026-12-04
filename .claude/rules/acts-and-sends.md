@@ -111,7 +111,9 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `answer_ask` (his T3 trial, his yes of 4 Dec 2026): only the paired agent `desk.asksAnsweredBy` names, over the door's
   loopback: picks up, may send its answer so far as it grows (`partial`, only his phone's words of that ask), then
   answers, his ask once (`desk/main-session-outside.ts`); with `follows` (his yes of 4 Dec 2026), up to 5 follow-ups
-  under an ask it answered, within a day of it (`followOutsideAnswer`: work it started brought back); it sends nothing
+  under an ask it answered, within a day of it (`followOutsideAnswer`: work it started brought back); with `step` alone
+  (his yes of 4 Dec 2026), the bare name of a tool it calls while his ask waits for its answer, which Life shows as its
+  own step line (`receiveOutsideStep`, `stepOf`), never its words, at most one a second, nothing stored; it sends nothing
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session at the door on his words; preview,
   then the write on its digest)
 

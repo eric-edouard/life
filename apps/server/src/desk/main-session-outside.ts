@@ -1,4 +1,4 @@
-import { clock, DAY, MIN } from "../core/clock";
+import { clock, DAY, MIN, realTime } from "../core/clock";
 import { log } from "../core/log";
 import { shownEntryOf } from "../host/life-thread";
 import { lifeRefsOf } from "../memory/refs";
@@ -32,9 +32,13 @@ import { answerEntry, endEntryWith, followEntry } from "./thread-entries";
 const LIMITS = { answerMs: 5 * MIN, heartbeatMs: MIN, pickUpMs: 20_000 };
 export const NO_ANSWER = "T3 didn't answer: say it again.";
 
+/** At most one step a second counts from the answerer; the rest are dropped (his yes of 4 Dec 2026). */
+const STEP_EVERY_MS = 1000;
+
 interface Waiting {
   answer: (text: string) => void;
   hearSoFar: (text: string) => void;
+  hearStep: (tool: string) => void;
   isPickedUp: boolean;
   pickUp: () => void;
 }
@@ -78,6 +82,20 @@ export async function answerOutside(
     }
     heardText = soFar;
   };
+  let lastStepAt = Number.NEGATIVE_INFINITY;
+  /**
+   * Hears `tool`, the tool the answerer calls now, as a native tool call: Life's own step line for it (`stepOf`), and the
+   * words so far were not the answer, so its next text starts them again.
+   */
+  const hearStep = (tool: string) => {
+    const at = realTime();
+    if (at - lastStepAt < STEP_EVERY_MS) {
+      return;
+    }
+    lastStepAt = at;
+    heard.hear({ id: "", kind: "working", state: "in_progress", title: tool });
+    heardText = "";
+  };
   const waiting = waitingIn(db);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
@@ -105,6 +123,7 @@ export async function answerOutside(
     const w: Waiting = {
       answer: (answer) => finish({ text: answer }),
       hearSoFar: (soFar) => hearSoFar(soFar, false),
+      hearStep,
       isPickedUp: false,
       pickUp: () => {
         w.isPickedUp = true;
@@ -176,6 +195,22 @@ export function receiveOutsideAnswer(
   if (text !== undefined) {
     w.hearSoFar(text);
   }
+}
+
+/**
+ * `answer_ask` with `step` (his yes of 4 Dec 2026): `tool`, the bare name of the tool the answerer calls while his ask
+ * `entry` waits for its answer, shown as Life's step line for it, never its words; nothing stored. Picks the ask up
+ * when not yet. Why not, when no ask waits.
+ */
+export function receiveOutsideStep(desk: Desk, entry: number, tool: string) {
+  const w = waitingIn(desk.db).get(entry);
+  if (!w) {
+    return `Not done: no ask waits on entry ${entry} (answered, ended, or Life restarted).`;
+  }
+  if (!w.isPickedUp) {
+    w.pickUp();
+  }
+  w.hearStep(tool);
 }
 
 /** How long after his ask, and how many times, the answerer may follow it up (his yes of 4 Dec 2026). */
