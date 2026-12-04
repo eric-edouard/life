@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { log } from "../core/log";
 import { errorOf, fromModel } from "../core/log-line";
-import { Engine } from "../core/names";
+import { CHARS_PER_TOKEN, Engine } from "../core/names";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { CODEX, cliEnv, isOwnLife, MACHINE_DIR } from "../core/platform";
 import { OPENROUTER_DEEPSEEK } from "../core/prices";
@@ -578,12 +578,6 @@ export const providerOf = (engine: Engine) => {
 /** Tokens one call of `engine` can hold (`Provider.contextTokens`). */
 export const contextTokensOf = (engine: Engine) =>
   PROVIDERS[engine].contextTokens;
-
-/**
- * The fewest characters a token holds, a low bound on purpose: a text of n characters is at most n / CHARS_PER_TOKEN
- * tokens. So what is sized by it fits, and a count of tokens made with it is a ceiling.
- */
-export const CHARS_PER_TOKEN = 3;
 
 /**
  * Characters of input one call of `llm` can take: its context less room for the answer (the API engines' cap, taken

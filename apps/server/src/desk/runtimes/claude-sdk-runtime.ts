@@ -15,12 +15,13 @@ import { errorOf, fromModel } from "../../core/log-line";
 import { RULES_HEADING } from "../../core/names";
 import { cliEnv, isOwnLife, WINDOWS } from "../../core/platform";
 import { exec, readProgram } from "../../core/proc";
-import { contextTokensOf } from "../../models/llm";
 import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "../send-guard";
 import {
+  agentActHook,
   CLAUDE_RESULTS,
   OUTSIDE_MATCHER,
   resultHookOf,
+  windowOfSession,
 } from "./claude-result-hook";
 import { denyPreToolUse, turnHooksOf } from "./claude-turn-hooks";
 import { hostReadsOf, isSecondLifeReading } from "./connector-reads";
@@ -238,9 +239,11 @@ export async function claudeQueryOptionsOf(
     resume?: string;
     /** The connection's own hooks on the running turn (`turnHooksOf`): its spending stop, his context again. */
     turnHooks?: { post: HookCallback; pre: HookCallback };
+    /** The running model's window in tokens (`windowOfSession`). */
+    windowOf?: () => Promise<number | undefined>;
   }
 ): Promise<Options> {
-  const { isAsk, isOwn, program, ref, resume, turnHooks } = opts;
+  const { isAsk, isOwn, program, ref, resume, turnHooks, windowOf } = opts;
   const reads = hostReadsOf(a, isOwn);
   const allowedPrefixes = isOwn
     ? undefined
@@ -261,10 +264,11 @@ export async function claudeQueryOptionsOf(
     hooks: {
       PostToolUse: [
         {
-          hooks: [resultHookOf(CLAUDE_RESULTS, contextTokensOf("claude"))],
+          hooks: [resultHookOf(CLAUDE_RESULTS, windowOf)],
           matcher: OUTSIDE_MATCHER,
         },
         ...(turnHooks ? [{ hooks: [turnHooks.post], matcher: ".*" }] : []),
+        ...(isOwn ? [{ hooks: [agentActHook], matcher: ".*" }] : []),
       ],
       PreToolUse: [
         { hooks: [hook], matcher: SEND_GUARD_HOOK.matcher },
@@ -637,6 +641,7 @@ const openOf =
           q.interrupt().catch(() => undefined);
         }
       ),
+      windowOf: windowOfSession(() => q),
     });
     const input = userMessageQueue();
     const q: Query = (deps.query ?? query)({

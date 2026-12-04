@@ -10,6 +10,7 @@ import { PI_EXTENSION_ENV } from "./pi-extension";
 import {
   compactAtOf,
   compactionOf,
+  outputTokensOf,
   PI_CLI,
   piRuntime,
   sessionConfigOf,
@@ -123,6 +124,12 @@ test("a small window compacts inside its window and keeps only part of it whole;
     keepRecentTokens: 20_000,
     reserveTokens: 1_048_576 - 2 * COMPACT_AT,
   });
+});
+
+test("a small window leaves room to read: its answer takes at most a quarter of it, a large one half, never past the cap", () => {
+  expect(outputTokensOf(32_768)).toBe(8192);
+  expect(outputTokensOf(131_072)).toBe(65_536);
+  expect(outputTokensOf(1_048_576)).toBe(131_072);
 });
 
 test("a session left with a call that has no result resumes with that call closed as interrupted, its outcome unknown", async () => {

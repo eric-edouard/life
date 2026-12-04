@@ -1,15 +1,18 @@
 import { join } from "node:path";
-import { LIFE_STATE_DIR } from "../../core/paths";
+import { recordAgentAct } from "../../core/agent-acts";
+import { AGENT_ACTS, LIFE_STATE_DIR } from "../../core/paths";
+import { contextTokensOf } from "../../models/llm";
+import { agentActOf } from "../send-guard";
 import { resultTextOf } from "./tool-results";
 
-// Claude's outside results (the shell, the web, MCP servers) as `claude-sdk-runtime.ts`'s `PostToolUse` hook rewrites
-// them, in each tool's own shape.
+// Claude's `PostToolUse` hooks (`claude-sdk-runtime.ts`): its outside results (the shell, the web, MCP servers, a read of
+// a kept result) rewritten in each tool's own shape, and each call that ran kept as an agent's act.
 
 /** Where Claude's long outside results are kept (`tool-results.ts`), a day each. */
 export const CLAUDE_RESULTS = join(LIFE_STATE_DIR, "desk", "claude-results");
 
-/** The tools whose output `resultHookOf` rewrites: the shell, the web, and MCP servers. */
-export const OUTSIDE_MATCHER = "Bash|WebFetch|WebSearch|mcp__.*";
+/** The tools whose output `resultHookOf` rewrites: the shell, the web, MCP servers, and `Read` (of a kept result only). */
+export const OUTSIDE_MATCHER = "Bash|WebFetch|WebSearch|Read|mcp__.*";
 
 /** A WebSearch result as Claude gives it: summaries, and each search's titles and links. */
 type SearchResult = string | { content?: { title?: string; url?: string }[] };
@@ -21,13 +24,19 @@ type SearchResult = string | { content?: { title?: string; url?: string }[] };
 export function claudeOutputOf(
   tool: string,
   output: unknown,
-  rewrite: (text: string) => string | undefined
+  rewrite: (text: string, path?: string) => string | undefined
 ): unknown {
   if (tool === "Bash") {
     const o = output as { isImage?: boolean; stderr?: string; stdout?: string };
     const text =
       !o.isImage && rewrite([o.stdout, o.stderr].filter(Boolean).join("\n"));
     return text ? { ...o, stderr: "", stdout: text } : undefined;
+  }
+  if (tool === "Read") {
+    const o = output as { file?: { content?: string; filePath?: string } };
+    const text =
+      o.file?.content !== undefined && rewrite(o.file.content, o.file.filePath);
+    return text ? { ...o, file: { ...o.file, content: text } } : undefined;
   }
   if (tool === "WebFetch") {
     const o = output as { result?: string };
@@ -61,27 +70,74 @@ export function claudeOutputOf(
   }
 }
 
-/** What `resultHookOf` reads of Claude's hook input (the SDK's `PostToolUseHookInput`; this file stays off the SDK, `MODEL_SPAWN`). */
+/** What these hooks read of Claude's hook input (the SDK's `PostToolUseHookInput`; this file stays off the SDK, `MODEL_SPAWN`). */
 interface ResultHeard {
   hook_event_name: string;
+  session_id?: string;
+  tool_input?: unknown;
   tool_name?: string;
   tool_response?: unknown;
   tool_use_id?: string;
 }
 
+/** The window of the model a Claude session runs on, asked of it once (`getContextUsage`); unanswered: Claude's row. */
+export function windowOfSession(
+  session: () => {
+    getContextUsage: (o: {
+      detail: "summary";
+    }) => Promise<{ rawMaxTokens: number }>;
+  }
+) {
+  let window: Promise<number> | undefined;
+  return () => {
+    window ??= session()
+      .getContextUsage({ detail: "summary" })
+      .then(
+        (u) => u.rawMaxTokens,
+        () => contextTokensOf("claude")
+      );
+    return window;
+  };
+}
+
+/** The `PostToolUse` hook keeping each call that ran as an agent's act (`core/agent-acts.ts`), a helper's under its session. */
+// biome-ignore lint/suspicious/useAwait: a hook returns a promise (the SDK's HookCallback)
+export const agentActHook = async (input: ResultHeard) => {
+  const act =
+    input.hook_event_name === "PostToolUse" && input.session_id
+      ? agentActOf({
+          tool_input: input.tool_input,
+          tool_name: input.tool_name ?? "",
+        })
+      : undefined;
+  if (act && input.session_id) {
+    recordAgentAct({ ...act, session: input.session_id }, AGENT_ACTS);
+  }
+  return {};
+};
+
 /**
  * The `PostToolUse` hook passing outside results through `tool-results.ts`: data with its notice, a long one (past its
- * share of a model of `window` tokens) kept in `dir`.
+ * share of the running model's window, `windowOf`, in tokens) kept in `dir`.
  */
-export function resultHookOf(dir: string, window?: number) {
-  // biome-ignore lint/suspicious/useAwait: a hook returns a promise (the SDK's HookCallback)
+export function resultHookOf(
+  dir: string,
+  windowOf: () => Promise<number | undefined> = async () => undefined
+) {
   return async (input: ResultHeard) => {
     const tool = input.tool_name ?? "";
+    const window =
+      input.hook_event_name === "PostToolUse" ? await windowOf() : undefined;
     const output =
       input.hook_event_name === "PostToolUse"
-        ? claudeOutputOf(tool, input.tool_response, (text) =>
+        ? claudeOutputOf(tool, input.tool_response, (text, path) =>
             resultTextOf(
-              { text, toolCallId: input.tool_use_id ?? "", toolName: tool },
+              {
+                ...(path === undefined ? {} : { path }),
+                text,
+                toolCallId: input.tool_use_id ?? "",
+                toolName: tool,
+              },
               dir,
               window
             )

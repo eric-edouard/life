@@ -1,14 +1,17 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AGENT_ACTS_ENV } from "../core/agent-acts";
 import { AGENT_POST_SIGNATURE } from "../core/names";
 import { CODEX } from "../core/platform";
 import { exec } from "../core/proc";
 import { CODEX_GUARD_KEY, readCodexHooksTrust } from "./runtimes/host-sessions";
 import { markTurnStopped } from "./runtimes/plan-spending";
 import {
+  agentActOf,
   type GuardedCall,
+  programsOf,
   SEND_GUARD_HOOK,
   SPENDING_STOPS_ENV,
   sendRefusalOf,
@@ -282,6 +285,44 @@ test("a helper's call to the door is refused, the agent's own and a helper's oth
   expect((await run(join(dir, "missing.jsonl"))).code).toBe(0);
 });
 
+test("the hook keeps a call it let through as an act, a helper's under its parent thread; a refused call or a read is none", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-agent-acts-"));
+  const acts = join(dir, "agent-acts.jsonl");
+  const helper = join(dir, "helper.jsonl");
+  writeFileSync(
+    helper,
+    `${JSON.stringify({ payload: { id: "t2", parent_thread_id: "t1", thread_source: "subagent" }, type: "session_meta" })}\n`
+  );
+  const run = (call: object) =>
+    exec(["sh", "-c", SEND_GUARD_HOOK.command], {
+      env: {
+        [AGENT_ACTS_ENV]: acts,
+        LIFE_BUN: process.execPath,
+        LIFE_SEND_FACTS: JSON.stringify(facts),
+        LIFE_SEND_GUARD: join(import.meta.dir, "send-guard-hook.ts"),
+        PATH: process.env.PATH ?? "",
+      },
+      stdin: JSON.stringify(call),
+    });
+  await run({ ...bash("rm a.txt"), session_id: "t1" });
+  await run({ ...bash("rm b.txt"), session_id: "t2", transcript_path: helper });
+  await run({ ...bash("ls"), session_id: "t1" });
+  expect(
+    (await run({ ...bash("imsg send --to +15550100 hi"), session_id: "t1" }))
+      .code
+  ).toBe(2);
+  expect(
+    readFileSync(acts, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l))
+      .map((a) => [a.session, a.target])
+  ).toEqual([
+    ["t1", "rm"],
+    ["t1", "rm"],
+  ]);
+});
+
 test("a Codex turn past its spending stop has every call but the door's refused with its line, by its mark; any other turn's pass", async () => {
   const stops = mkdtempSync(join(tmpdir(), "life-spending-stops-"));
   markTurnStopped("turn-1", "This work has used 2.50 dollars.", stops);
@@ -332,3 +373,49 @@ test.skipIf(!(await Bun.file(CODEX).exists()))(
   },
   30_000
 );
+
+test("an agent's act names the programs a shell ran and the files written, never an argument; reads are no act", () => {
+  expect(
+    programsOf(
+      "cd /x && API_KEY=s3cr3t git push origin main; ls -la | rg foo && /usr/bin/curl -X POST https://a.test"
+    )
+  ).toEqual(["git push", "curl"]);
+  expect(programsOf('echo "hi" && cat f | wc -l')).toEqual([]);
+  // A secret in a subcommand's place has digits: never kept.
+  expect(programsOf("deploy tok3n")).toEqual(["deploy"]);
+  expect(
+    agentActOf({ tool_input: { command: "rm -rf build" }, tool_name: "Bash" })
+  ).toEqual({ target: "rm", tool: "Bash" });
+  expect(
+    agentActOf({ tool_input: { command: "git status" }, tool_name: "bash" })
+  ).toBeUndefined();
+  expect(
+    agentActOf({
+      tool_input: { content: "a secret", file_path: "/r/a.ts" },
+      tool_name: "Write",
+    })
+  ).toEqual({ target: "/r/a.ts", tool: "Write" });
+  expect(
+    agentActOf({
+      tool_input: {
+        command: "*** Begin Patch\n*** Add File: made.txt\n+hi\n*** End Patch",
+      },
+      tool_name: "apply_patch",
+    })
+  ).toEqual({ target: "made.txt", tool: "apply_patch" });
+  expect(
+    agentActOf({
+      tool_input: { body: "x" },
+      tool_name: "mcp__made_up__create_issue",
+    })
+  ).toEqual({ target: "", tool: "mcp__made_up__create_issue" });
+  for (const tool_name of [
+    "mcp__made_up__read_page",
+    "mcp__desk__finish",
+    "mcp__life_connector__read_chats",
+    "Read",
+    "WebFetch",
+  ]) {
+    expect(agentActOf({ tool_input: { url: "u" }, tool_name })).toBeUndefined();
+  }
+});

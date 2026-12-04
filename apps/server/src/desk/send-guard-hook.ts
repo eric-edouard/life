@@ -1,6 +1,8 @@
 import { join } from "node:path";
+import { recordAgentAct } from "../core/agent-acts";
 import { DOOR_TOOL } from "./runtimes/tool-results";
 import {
+  agentActOf,
   SEND_FACTS_ENV,
   SPENDING_STOPS_ENV,
   sendRefusalOf,
@@ -11,21 +13,22 @@ import {
 // from Life's command line so a tool call waits for this file alone (`scripts/helper.ts` bundles it). A Codex helper's
 // call is told by its session file (`transcript_path`), whose first line (`session_meta`) names its parent thread. A Codex
 // turn past its spending stop (`turn_id` marked by `markTurnStopped`) has every call but the door's refused with its line.
+// A call let through is an agent's act (`core/agent-acts.ts`), a helper's under its parent's session.
 
 /** The head of a Codex session file's first line: its parent comes before its long instructions. */
 const HEAD_BYTES = 64 * 1024;
-const PARENT = /"parent_thread_id":"/;
+const PARENT = /"parent_thread_id":"([\w-]+)"/;
 
-/** Whether the session file at `path` is a helper's (a thread with a parent); unreadable: not one. */
-const isHelperSession = async (path: unknown) => {
+/** The parent thread of the session file at `path` when it is a helper's (a thread with a parent); unreadable: none. */
+const parentThreadOf = async (path: unknown) => {
   if (typeof path !== "string") {
-    return false;
+    return;
   }
   const head = await Bun.file(path)
     .slice(0, HEAD_BYTES)
     .text()
     .catch(() => "");
-  return PARENT.test(head.split("\n")[0] ?? "");
+  return PARENT.exec(head.split("\n")[0] ?? "")?.[1];
 };
 
 const TURN_ID = /^[\w-]+$/;
@@ -53,13 +56,19 @@ try {
     console.error(stopped);
     process.exit(2);
   }
+  const parent = await parentThreadOf(call.transcript_path);
   const why = sendRefusalOf(
-    { ...call, isHelper: await isHelperSession(call.transcript_path) },
+    { ...call, isHelper: parent !== undefined },
     JSON.parse(process.env[SEND_FACTS_ENV] ?? "")
   );
   if (why) {
     console.error(why);
     process.exit(2);
+  }
+  const act = agentActOf(call);
+  const session = parent ?? call.session_id;
+  if (act && typeof session === "string") {
+    recordAgentAct({ ...act, session });
   }
 } catch (e) {
   console.error(`Life's send guard failed, so this call is refused: ${e}`);

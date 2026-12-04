@@ -82,6 +82,9 @@ checkout. It also refuses a little too much: any call that names a messaging sit
 instruction only, as does a one-off project's first look staying read-only on his things until he approves a preview (the owner's decision of 28 Nov 2026): the guard cannot tell a read from a change on his Mac. A turn that fails keeps the adapter's last error lines in the desk's store; with his environment passed
 in, those lines may hold whatever the adapter printed. Its door
 is on loopback only; each agent's key is derived from the desk's key and reaches the sessions the desk starts in their environment, and the Life plugin's module (never the model) for a session he opens himself, from that session's door file (`LIFE_STATE_DIR/desk/doors/`, mode 600 beside `desk.key`, never exported): any process of his can read it, as it can `desk.key`. The key names an agent; it is no wall between his own processes.
+What an agent of his own did beyond reading is kept on his Mac as one line per call (`core/agent-acts.ts`, beside the
+guard on every runtime): the programs a shell ran with their subcommand, the files a writer changed, an outside tool's
+name; never a command's arguments, a file's contents or a tool's input. Only his action log reads it; nothing leaves the Mac.
 His complaint (his words through Ask Life; "Wrong…" on a card of Life's opens it) is his hand-over to the caretaker, a
 registered agent like the others, which the desk keeps standing from its start: it reads his words and the card on
 his screen as Life read it through its door,

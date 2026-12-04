@@ -752,6 +752,15 @@ each status `done`, `missing` or `refused`, as the permissions helper last read 
 on the watcher's minute while an access card is open, and on his "I'm at my Mac"). Rewritten whole when it changes, never
 migrated: machine state, from which an access card's steps are worked out when read (`memory/access.ts`).
 
+## Agents' acts (not in memory/)
+
+`LIFE_STATE_DIR/desk/agent-acts.jsonl`, append-only, one line per agent call that did something beyond reading:
+`{at, session, tool, target, schemaVersion: 1}`, `session` the runtime's session ref (the desk's `session.ref`; a Codex
+helper's, its parent thread), `target` the programs a shell ran with their subcommand, or the files a writer changed
+(empty for an outside tool); never a command's arguments, a file's contents or a tool's input. Written beside the send
+guard (`recordAgentAct`, `core/agent-acts.ts`; Claude's `PostToolUse`, the Codex hook, pi's `tool_result`); read only by
+the action log, which finds each line's turn by session and instant. Never rewritten or migrated.
+
 ## The owner changes (not in memory/)
 
 `LIFE_STATE_DIR/owner-changes.jsonl`, append-only, one line per change to his settings or his directory:

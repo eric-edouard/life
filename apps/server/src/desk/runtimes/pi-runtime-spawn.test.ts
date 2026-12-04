@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AGENT_ACTS_ENV } from "../../core/agent-acts";
 import { routingOf } from "../../models/routers";
 import { readsOf } from "./connector-reads";
 import { runHeard } from "./pi-connection";
@@ -81,6 +82,8 @@ test("his own agent's spawn carries his instructions, hooks, own mark and the co
   expect(second.env[PI_EXTENSION_ENV.hooks]).toBeUndefined();
   expect(second.env[PI_EXTENSION_ENV.reads]).toBeUndefined();
   expect(second.env[PI_EXTENSION_ENV.search]).toBeUndefined();
+  expect(second.env[PI_EXTENSION_ENV.session]).toBeUndefined();
+  expect(second.env[AGENT_ACTS_ENV]).toBeUndefined();
   // Its door's tools alone: no built-in tool, no `web_fetch` or `subagent`.
   expect(second.command.join(" ")).toContain("--tools mcp__desk__*");
   const copy = await asFrozenCopy(() =>

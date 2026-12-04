@@ -87,7 +87,7 @@ Reference: the existing helper for each need in the server. Before adding a help
 | The one-to-one messages of people named on a command line | `directOf` (`closeness.ts`) |
 | A reply checked for the points it must hold and must not say | `judge` then `tally` (`memory/tally.ts`): the points as true and false facts, the reply as the one memory line; a misgrade becomes a judge case |
 | Packing items into calls by size | `packed` (`core/lists.ts`): in order, an item never split; a step passes its own size |
-| Tokens from characters | `CHARS_PER_TOKEN` (`models/llm.ts`), a low bound: a count made with it is a ceiling |
+| Tokens from characters | `CHARS_PER_TOKEN` (`core/names.ts`), a low bound: a count made with it is a ceiling |
 | A text's vector for search by meaning (model, prompts, dimensions, the key it is kept under) | `apps/server/src/core/embedder.ts`, the voice server's search and Life's alike |
 | Merging two rankings (by meaning, by words) | `fuse` (`apps/server/src/core/fusion.ts`) |
 | A memory text's vector, the query's | `memory/vectors.ts` (`embedQuery`, `readNearest`; the watcher's `embedNew`); Life reaches voice's embedder at `EMBEDDER_URL` (loopback, one constant for the voice server and Life), the one call into the voice server's side that is not its REST contract |

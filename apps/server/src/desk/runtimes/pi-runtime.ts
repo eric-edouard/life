@@ -8,9 +8,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { AGENT_ACTS_ENV } from "../../core/agent-acts";
 import { clock, DAY } from "../../core/clock";
 import { linesOf, writeWhole } from "../../core/files";
-import { LIFE_CODE_DIR, PI_DIR } from "../../core/paths";
+import { AGENT_ACTS, LIFE_CODE_DIR, PI_DIR } from "../../core/paths";
 import { HOME, isOwnLife } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { SECRETS, writeSecret } from "../../core/secret";
@@ -151,6 +152,10 @@ export interface PiPlace {
   provider: PiProvider;
 }
 
+/** The longest answer a model of `window` tokens may give: a quarter of a small window (below 64k), else half, never past `MAX_TOKENS` (Nod's `modelContext`). */
+export const outputTokensOf = (window: number) =>
+  Math.min(MAX_TOKENS, Math.floor(window / (window < 65_536 ? 4 : 2)));
+
 /** The provider every pi agent asks: the memory's OpenRouter route (`cheap` for background, `fast` for interactive), its hosts as Life's routing on every request. */
 export function lifeProviderOf(speed: RouteSpeed = "cheap"): PiProvider {
   const route = piRouteOf(speed);
@@ -165,7 +170,7 @@ export function lifeProviderOf(speed: RouteSpeed = "cheap"): PiProvider {
         cost: { cacheRead: 0, cacheWrite: 0, input: 0, output: 0 },
         id: route.model,
         input: ["text", "image"],
-        maxTokens: MAX_TOKENS,
+        maxTokens: outputTokensOf(route.contextTokens),
         name: route.model,
         reasoning: true,
       },
@@ -527,6 +532,8 @@ export function piRowOf(
                 readClaudeHooks(place.claude)
               ),
               [PI_EXTENSION_ENV.own]: "1",
+              [PI_EXTENSION_ENV.session]: ref,
+              [AGENT_ACTS_ENV]: AGENT_ACTS,
               ...(a.isMainSession
                 ? { [PI_EXTENSION_ENV.main]: "1" }
                 : {
