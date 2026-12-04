@@ -16,6 +16,7 @@ import { endTurnsCutByRestart } from "./agent-turns/recover-agent-turns";
 import { tick } from "./desk-clock";
 import { openDoor } from "./desk-door";
 import { type Desk, openDesk, postReportLine } from "./desk-store";
+import { resumeOutsideAsks } from "./main-session-resume";
 import { catchUpHandoffs } from "./one-off-projects";
 import { claudeSdkRuntime } from "./runtimes/claude-sdk-runtime";
 import { codexAppRuntime } from "./runtimes/codex-app-runtime";
@@ -132,6 +133,7 @@ export async function openDeskHelper(): Promise<Desk> {
   }
   const d: Desk = { db: openDesk(), runtimes: RUNTIMES };
   endTurnsCutByRestart(d);
+  resumeOutsideAsks(d);
   // Before the door opens and any agent wakes: each one-off project's agent holds its handoff.
   await catchUpHandoffs(d).catch((error: unknown) =>
     log("desk.one_off_project", { ...errorOf(error), ok: false })

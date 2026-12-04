@@ -1,8 +1,7 @@
 import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
 import type { z as Z } from "zod";
-import { z } from "zod";
+import { clock, MIN } from "../core/clock";
 import { asksAnswererOf } from "../core/settings";
-import { decode, encode } from "../memory/changes";
 import {
   channelEventTypes,
   isChannelEvent,
@@ -22,42 +21,44 @@ import { cardsAroundOf, conversationAroundOf } from "./life-thread";
 // (`desk.asksAnsweredBy`; `desk/main-session-outside.ts`). The event is his ask itself, so it carries his words and the
 // talk just before it (`conversationAroundOf`: his words and Life's answers, deleted ones hidden), as `ask_main_session`
 // hands them to the main session, and the cards in his thread around it (`cardsAroundOf`: what he just answered or sent,
-// drafts included, his yes of 4 Dec 2026). Computed at poll from the desk's thread entries; the cursor is the last entry seen.
+// drafts included, his yes of 4 Dec 2026). Computed at poll from the desk's thread entries: every ask still waiting, whatever the cursor.
 // Privacy: his asks' words, the talk and cards around them go only to the paired agent `desk.asksAnsweredBy` names; unset, none is polled.
 
 export const ASK_RECEIVED = "ask.received";
 /** How often the answerer polls: his phone waits on it. */
 const ASK_POLL_MS = 1000;
 
-/** His thread entries past `after` still waiting on an answer: no answer, no error, not deleted. */
-const WAITING =
-  "select id, asked_at, screen from thread_entry where id > ? and words != '' and answer is null and error is null and deleted_at is null order by id";
+/** How long an ask still waiting on its answerer is kept: delivered again on each poll, and resumed after a restart. */
+export const ASK_KEPT_FOR = 30 * MIN;
 
-/** The asks past `cursor` (none: from now) for `agent`, which must be the answerer `desk.asksAnsweredBy` names. */
-export function pollAsks(cursor: string | null, agent: string | undefined) {
+/**
+ * His thread entries asked after `?` still waiting on an answer from outside: words, no answer, no error, no turn (a
+ * native turn's entry is the main session's), not deleted. The desk resumes these after a restart (`resumeOutsideAsks`).
+ */
+export const WAITING_ASKS =
+  "select id, ask_key, asked_at, screen, words from thread_entry where asked_at > ? and words != '' and answer is null and error is null and turn_id is null and deleted_at is null order by id";
+
+/**
+ * Every ask still waiting on an answer, for `agent`, which must be the answerer `desk.asksAnsweredBy` names: delivered
+ * again on each poll until answered or ended (its event id `ask:<entry>` the same each time), so one a restart caught
+ * reaches the answerer again once Life is back (his ruling of 4 Dec 2026). The answerer runs each entry once.
+ */
+export function pollAsks(agent: string | undefined) {
   if (!agent || agent !== asksAnswererOf()) {
     throw new ProtocolError(
       INVALID_PARAMS,
       "Only the agent that answers his asks (`desk.asksAnsweredBy`) polls them"
     );
   }
+  const since = new Date(clock().getTime() - ASK_KEPT_FOR).toISOString();
   const read = readDesk(
     (db) => {
-      const last =
-        db
-          .query<{ id: number | null }, []>(
-            "select max(id) as id from thread_entry"
-          )
-          .get()?.id ?? 0;
-      const after = decode(cursor ?? undefined, z.object({ entry: z.int() }), {
-        entry: last,
-      }).entry;
       const rows = db
         .query<
           { asked_at: string; id: number; screen: string | null },
-          [number]
-        >(WAITING)
-        .all(after);
+          [string]
+        >(WAITING_ASKS)
+        .all(since);
       return {
         events: rows.map((r) => {
           const around = conversationAroundOf(db, r.id);
@@ -76,10 +77,9 @@ export function pollAsks(cursor: string | null, agent: string | undefined) {
             timestamp: r.asked_at,
           };
         }),
-        last: Math.max(after, last),
       };
     },
-    { events: [], last: 0 }
+    { events: [] }
   );
   if (read.state !== "ok") {
     throw new ProtocolError(
@@ -88,7 +88,8 @@ export function pollAsks(cursor: string | null, agent: string | undefined) {
     );
   }
   return {
-    cursor: encode({ entry: read.value.last }),
+    // Nothing to resume from: each poll gives every ask still waiting.
+    cursor: "",
     // An entry he deleted before it was read carries no words: never handed on.
     events: read.value.events.filter((e) => e.data.words),
     hasMore: false,
@@ -110,7 +111,7 @@ export const pollEvents = async (
   agent: string | undefined
 ) => {
   if (p.name === ASK_RECEIVED) {
-    return pollAsks(p.cursor, agent);
+    return pollAsks(agent);
   }
   if (isChannelEvent(p.name)) {
     return await pollChannelEvents(p);

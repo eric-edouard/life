@@ -12,8 +12,8 @@ import { DECISIONS, DECISIONS_VERSION, Line } from "../memory/decision-lines";
 import { answerDecision, withdrawDeletedCards } from "../memory/decisions";
 import { pollEvents } from "./event-poll";
 
-// `ask.received`: his asks still waiting, past the cursor, for the answerer alone, each with his words and the talk
-// just before; none from before its first poll. A made-up thread.
+// `ask.received`: every ask of his still waiting (asked within 30 min), on every poll, for the answerer alone, each with
+// his words, the talk and cards just before, and his screen. A made-up thread.
 
 const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
 let db: Database;
@@ -32,60 +32,65 @@ afterAll(() => {
   setSettings({ desk: null });
 });
 
-const entry = (words: string, more = "") =>
-  Number(
+let asked = 0;
+/** One entry of his, asked a second after the one before, starting a minute ago. */
+const entry = (words: string, more = "null, null, null, null") => {
+  asked += 1;
+  return Number(
     db.run(
-      `insert into thread_entry (asked_at, words, answer, error, deleted_at) values ('2026-12-04T10:00:0${Number(db.query<{ n: number }, []>("select count(*) as n from thread_entry").get()?.n ?? 0)}.000Z', ?, ${more || "null, null, null"})`,
-      [words]
+      `insert into thread_entry (asked_at, words, answer, error, deleted_at, turn_id) values (?, ?, ${more})`,
+      [new Date(Date.now() - 60_000 + 1000 * asked).toISOString(), words]
     ).lastInsertRowid
   );
-const poll = (cursor: string | null, agent = "t3-test") =>
-  pollEvents({ arguments: {}, cursor, name: "ask.received" }, agent);
+};
+const poll = (agent = "t3-test") =>
+  pollEvents({ arguments: {}, cursor: null, name: "ask.received" }, agent);
 
-test("from its first poll on, each waiting ask once, with his words and the talk before; answered, failed and deleted ones never", async () => {
-  entry("Before the first poll?");
-  const first = await poll(null);
-  expect(first.events).toEqual([]);
-  entry("Hi", "'Hello.', null, null");
-  const asked = entry("What's on today?");
-  entry("Failed", "null, 'no', null");
-  entry("Gone", "null, null, '2026-12-04T10:01:00.000Z'");
-  const next = await poll(first.cursor);
-  expect(next.nextPollMs).toBe(1000);
-  expect(next.events).toEqual([
+// Regression (4 Dec 2026): a restart cut his ask after the answerer's cursor had passed it; asked again under its key,
+// nothing picked it up and it ended "T3 didn't answer". Every ask still waiting is given on every poll.
+test("every ask still waiting, on every poll, with his words and the talk before; answered, failed, deleted, a native turn's and old ones never", async () => {
+  entry("Hi", "'Hello.', null, null, null");
+  const waiting = entry("What's on today?");
+  entry("Failed", "null, 'no', null, null");
+  entry("Gone", "null, null, '2026-12-04T10:01:00.000Z', null");
+  entry("A native turn's", "null, null, null, 3");
+  db.run("insert into thread_entry (asked_at, words) values (?, ?)", [
+    new Date(Date.now() - 31 * 60_000).toISOString(),
+    "Long ago",
+  ]);
+  const first = await poll();
+  expect(first.nextPollMs).toBe(1000);
+  expect(first.events).toEqual([
     {
       data: {
         around: [
-          expect.objectContaining({ words: "Before the first poll?" }),
+          expect.objectContaining({ words: "Long ago" }),
           expect.objectContaining({ answer: "Hello.", words: "Hi" }),
         ],
         at: expect.any(String),
         cards: [],
-        entry: asked,
+        entry: waiting,
         screen: null,
         words: "What's on today?",
       },
-      eventId: `ask:${asked}`,
+      eventId: `ask:${waiting}`,
       name: "ask.received",
       timestamp: expect.any(String),
     },
   ]);
-  expect((await poll(next.cursor)).events).toEqual([]);
+  expect((await poll()).events).toEqual(first.events);
 });
 
 test("only the answerer the setting names polls his asks", async () => {
-  await expect(poll(null, "someone-else")).rejects.toThrow(
-    "desk.asksAnsweredBy"
-  );
+  await expect(poll("someone-else")).rejects.toThrow("desk.asksAnsweredBy");
   setSettings({ desk: { runtimes: {} } });
-  await expect(poll(null)).rejects.toThrow("desk.asksAnsweredBy");
+  await expect(poll()).rejects.toThrow("desk.asksAnsweredBy");
 });
 
 // Regression (4 Dec 2026): he answered a card, then asked "send it on WhatsApp too"; the answerer saw only the talk,
 // not the card, so it could not know what "it" was.
 test("each ask carries the cards around it: what was asked, his answer and the drafts; none withdrawn", async () => {
-  const first = await poll(null);
-  const asked = new Date(Date.now() - 60_000);
+  const cardAt = new Date(Date.now() - 60_000);
   const id = "dec_0000000000c1";
   // Regression (PR review, 4 Dec): a withdrawn card read "not answered yet" though gone from his thread.
   const gone = "dec_0000000000c2";
@@ -94,7 +99,7 @@ test("each ask carries the cards around it: what was asked, his answer and the d
     Line,
     [id, gone].map((cardId) => ({
       asker: "planner",
-      at: asked.toISOString(),
+      at: cardAt.toISOString(),
       context: "",
       deadline: new Date(Date.now() + 86_400_000).toISOString(),
       draft: {
@@ -117,7 +122,7 @@ test("each ask carries the cards around it: what was asked, his answer and the d
     }))
   );
   for (const c of [id, gone]) {
-    recordDelivered(c, { rules: ["good moment"], verdict: "deliver" }, asked);
+    recordDelivered(c, { rules: ["good moment"], verdict: "deliver" }, cardAt);
   }
   await answerDecision(id, ["skip"], undefined, { via: "connector" });
   withdrawDeletedCards([gone]);
@@ -129,12 +134,12 @@ test("each ask carries the cards around it: what was asked, his answer and the d
       JSON.stringify({ open: id, tab: "thread" }),
     ]
   );
-  const [e] = (await poll(first.cursor)).events;
+  const [e] = (await poll()).events;
   expect(e?.data).toHaveProperty("screen", { open: id, tab: "thread" });
   expect(e?.data).toHaveProperty("cards", [
     {
       answer: { at: expect.any(String), note: null, options: ["Skip"] },
-      at: asked.toISOString(),
+      at: cardAt.toISOString(),
       drafts: [
         { channel: "line", text: "Quick update: all green.", to: "Team" },
       ],

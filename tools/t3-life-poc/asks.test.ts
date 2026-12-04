@@ -7,8 +7,10 @@ import {
   answerAsk,
   answerTextOf,
   askMessageOf,
+  Refused,
   type Run,
   readRun,
+  resumedMessageOf,
 } from "./asks";
 
 // His asks relayed to the main thread: picked up before the turn, its text sent as it grows, then whole when it ends;
@@ -21,16 +23,26 @@ const asked = {
   words: "What's on today?",
 };
 
-/** One ask over the turn's reads in order (the last one repeats); `refuseFrom`: the call from which Life refuses. */
-const run = async (reads: Run[], refuseFrom = Number.POSITIVE_INFINITY) => {
+/**
+ * One ask over the turn's reads in order (the last one repeats); `refuseFrom`: the call from which Life refuses;
+ * `down`: the calls (1-based) Life can't be reached for.
+ */
+const run = async (
+  reads: Run[],
+  refuseFrom = Number.POSITIVE_INFINITY,
+  down = new Set<number>()
+) => {
   const calls: unknown[] = [];
   const turns: string[] = [];
   let i = 0;
   await answerAsk(asked, "thread-1", {
     call: (name, args) => {
       calls.push([name, args]);
+      if (down.has(calls.length)) {
+        return Promise.reject(new Error("Unable to connect"));
+      }
       return calls.length > refuseFrom
-        ? Promise.reject(new Error("Not done"))
+        ? Promise.reject(new Refused("answer_ask: Not done"))
         : Promise.resolve({ done: true });
     },
     everyMs: 0,
@@ -40,6 +52,8 @@ const run = async (reads: Run[], refuseFrom = Number.POSITIVE_INFINITY) => {
       i += 1;
       return r;
     },
+    // No pick-up beats in these runs; a retry after an outage comes at once.
+    retryMs: down.size ? 0 : Number.POSITIVE_INFINITY,
     send: (_thread, message) => {
       turns.push(message);
       return Promise.resolve("run-1");
@@ -159,4 +173,52 @@ test("the turn names the cards just before his ask, by time among the talk, with
   expect(message.indexOf("Life answered")).toBeLessThan(
     message.indexOf("card dec_")
   );
+});
+
+// Regression (4 Dec 2026): Life restarted while T3 answered his ask; T3's reads failed ("I can't do that right now"),
+// and its answer, posted while Life was down, was lost. Now Life down is never an end.
+test("Life down during the turn: its words tried again until Life is back, then one more turn answers, whole", async () => {
+  const { calls, turns } = await run(
+    [
+      { status: "running", text: "🫡 I can't" },
+      { status: "completed", text: "🫡 I can't do that right now." },
+      {
+        status: "completed",
+        text: "Drafted the WhatsApp update: tap to send.",
+      },
+    ],
+    Number.POSITIVE_INFINITY,
+    new Set([2, 3])
+  );
+  expect(turns.length).toBe(2);
+  expect(turns[1]).toBe(resumedMessageOf(asked));
+  expect(calls.at(-1)).toEqual([
+    "answer_ask",
+    { entry: 7, text: "Drafted the WhatsApp update: tap to send." },
+  ]);
+  expect(calls).not.toContainEqual([
+    "answer_ask",
+    { entry: 7, text: "I can't do that right now." },
+  ]);
+});
+
+test("a final answer Life can't take while down is tried again until it does", async () => {
+  const { calls } = await run(
+    [{ status: "completed", text: "Lunch at 1." }],
+    Number.POSITIVE_INFINITY,
+    new Set([2])
+  );
+  expect(calls.at(-1)).toEqual([
+    "answer_ask",
+    { entry: 7, text: "Lunch at 1." },
+  ]);
+});
+
+// Regression (4 Dec 2026): "Remy is taking care of that" on a matter's card; T3 answered the card only and the matter
+// stayed open, so its "your move" could come back.
+test("words with an item open must change its matter, not only the card", () => {
+  expect(
+    askMessageOf({ ...asked, screen: { open: "dec_1", tab: "thread" } })
+  ).toContain("must change it, never only the card");
+  expect(askMessageOf(asked)).not.toContain("must change it");
 });

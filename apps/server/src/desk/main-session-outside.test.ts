@@ -14,6 +14,8 @@ import {
   NO_ANSWER,
   receiveOutsideAnswer,
 } from "./main-session-outside";
+import { resumeOutsideAsks } from "./main-session-resume";
+import { CUT_BY_RESTART } from "./spoken-ask-intake";
 import { setup } from "./test-desk";
 
 // Ask Life answered from outside (his T3 trial): no turn of the main session, no mark on his words, the answer once,
@@ -248,4 +250,63 @@ test("unset, a stopped main session says so plainly", async () => {
     kind: "error",
     what: "Life's main session is stopped.",
   });
+});
+
+// Regression (4 Dec 2026): a Life restart caught his ask while T3 answered it; his phone's retry found no one picking
+// it up and it ended "T3 didn't answer". Now the desk resumes it at start, his retry joins it, and it is answered.
+test("after a restart, a waiting ask resumes: his retry joins it, its answerer has the whole answer time, and it is answered once", async () => {
+  const asked = (key: string | null, ago: number) =>
+    Number(
+      t.desk.db.run(
+        "insert into thread_entry (ask_key, asked_at, words) values (?, ?, 'Send it on WhatsApp too?')",
+        [key, new Date(Date.now() - ago).toISOString()]
+      ).lastInsertRowid
+    );
+  const cut = asked("k-cut", 30_000);
+  const old = asked("k-old", 31 * 60_000);
+  const keyless = asked(null, 30_000);
+  resumeOutsideAsks(t.desk);
+  expect(entryOf(old)?.error).toBe(CUT_BY_RESTART);
+  expect(entryOf(keyless)?.error).toBe(CUT_BY_RESTART);
+  const lines: MainSessionLine[] = [];
+  const retry = askMainSession(
+    t.desk,
+    { key: "k-cut", words: "Send it on WhatsApp too?" },
+    (l) => lines.push(l)
+  );
+  await Bun.sleep(5);
+  expect(entryOf(cut)?.error).toBeNull();
+  expect(receiveOutsideAnswer(t.desk, cut, undefined)).toBeUndefined();
+  expect(receiveOutsideAnswer(t.desk, cut, "Drafted, tap to send.")).toBe(
+    undefined
+  );
+  expect(await retry).toMatchObject({
+    entry: cut,
+    kind: "reply",
+    text: "Drafted, tap to send.",
+  });
+  expect(lines[0]).toEqual({ kind: "thinking" });
+  expect(entryOf(cut)?.answer).toBe("Drafted, tap to send.");
+});
+
+test("a late ask gets the whole answer time to be picked up, a fresh one only the pick-up time", async () => {
+  const fast = { answerMs: 200, heartbeatMs: 1000, pickUpMs: 10 };
+  const entry = Number(
+    t.desk.db.run("insert into thread_entry (asked_at, words) values (?, ?)", [
+      new Date(Date.now() - 1000).toISOString(),
+      "Hello?",
+    ]).lastInsertRowid
+  );
+  const end = answerOutside(
+    t.desk,
+    { words: "Hello?" },
+    entry,
+    () => undefined,
+    new AbortController().signal,
+    () => undefined,
+    fast
+  );
+  await Bun.sleep(50);
+  expect(receiveOutsideAnswer(t.desk, entry, "Hi.")).toBeUndefined();
+  expect(await end).toMatchObject({ kind: "reply", text: "Hi." });
 });
