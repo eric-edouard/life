@@ -397,3 +397,9 @@ test("his ask's turn says what it read, never a check it didn't make, and does s
   expect(message).toContain("sees each tool you call as Life's progress");
   expect(message).not.toContain("seconds, not minutes");
 });
+
+test("his ask opens with its answer, a card it asked linked after, never retold", () => {
+  const message = askMessageOf(asked);
+  expect(message).toContain("open with the answer to the question he asked");
+  expect(message).toContain("Never restate what a card shows");
+});

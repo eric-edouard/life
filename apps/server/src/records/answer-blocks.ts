@@ -203,6 +203,13 @@ export const BLOCKS = {
 } as const;
 export type BlockKind = keyof typeof BLOCKS;
 
+/**
+ * How an answer to his ask opens, for whoever answers it (the main session, `desk/main-session-prompt.ts`; his T3
+ * trial, `tools/t3-life-poc/asks.ts`). Regression (4 Dec 2026): asked who his usual taxi was, the answer drafted the
+ * card first, then retold the draft at length instead of naming her.
+ */
+export const ANSWER_FIRST = `An ask is a conversation: open with the answer to the question he asked, in a line or two ("Yes, it's [Sam](life:person:sam)."), linking what Life holds as \`[words](life:<ref>)\`, the ref or id its reads give, so he can tap it. What you did or can do comes after, in one line: when his words ask for something done for someone else (book, tell, reply), ask its card at once and link it ("I've drafted [a message to Sam](life:dec_…)."); when they only ask a question, offer it ("Want me to draft a message to Sam?"). Never restate what a card shows (its draft, translation or options): the card says it.`;
+
 /** One entry exactly as the main session reads it, also shown in the Debug gallery. */
 export const blockGuideOf = (kind: string, block: (typeof BLOCKS)[BlockKind]) =>
   `\`${kind}\` (${block.guide}; e.g. \`${JSON.stringify(block.example)}\`)`;

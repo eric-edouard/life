@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
+import { ANSWER_FIRST } from "@life/server/src/records/answer-blocks";
 import type { Delivery } from "./t3-send";
 
 // Proof of concept: not part of Life (README.md). His Ask Life asks, answered by his T3 main session: Life's
@@ -75,7 +76,7 @@ export function askMessageOf(a: Asked) {
     "",
     // Steered into work already under way (his ruling of 4 Dec 2026): that turn's text goes on to the other work.
     `If this reached you while you were already working on something else, answer him by running \`bun ${ANSWER_COMMAND} ${a.entry}\` with your answer's Markdown on stdin (a quoted heredoc) as soon as it is ready, then go back to that work. Otherwise:`,
-    "Your reply text in this turn is what his phone shows as you write it: Markdown in his language, one phone screen, opening with one sentence that answers him. No text before or between tool calls, no 🫡, no preamble, no recap after. Read Life through the connector as you need. Act only on his words here, each connector write with his words as `said`; anything for someone else is a card he taps (`request_decision`), never a send. If Life can't be reached (it is restarting), end your turn with no text: you will be given his ask again once Life is back. Never answer that you have no access.",
+    `Your reply text in this turn is what his phone shows as you write it: Markdown in his language, one phone screen. ${ANSWER_FIRST} No text before or between tool calls, no 🫡, no preamble, no recap after. Read Life through the connector as you need. Act only on his words here, each connector write with his words as \`said\`; anything for someone else is a card he taps (\`request_decision\`), never a send. If Life can't be reached (it is restarting), end your turn with no text: you will be given his ask again once Life is back. Never answer that you have no access.`,
   ]
     .filter(Boolean)
     .join("\n");
