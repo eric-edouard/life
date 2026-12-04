@@ -109,8 +109,12 @@ Trace concretely: can one yes from the owner drive two payments? Can an agent lo
   (3 Dec, #2006).
 - Page watching for outside or paired agents (his T3 sessions on `events/poll`): Life's waits cover only what Life
   itself reads; such an agent watches pages with its own harness (the owner, 4 Dec).
-- A default night or fixed quiet hours: background work is held only by Focus, a meeting, a call, a recent phone
-  check-in, or quiet hours he states himself (the owner, 4 Dec, keeping v4 verdict 12). Never score a night floor as a gap.
+- No background model work at a bad moment (area 1 item 6, and holding attention's own interrupts): the owner chose
+  the card hold at the gate only (4 Dec); holding the work itself never caused a real problem.
+- A default night or fixed quiet hours: the card hold rests on Focus, a meeting, a call, a recent phone check-in, or
+  quiet hours he states himself (the owner, 4 Dec, keeping v4 verdict 12). Never score a night floor as a gap.
+- Wake checks with no model (area 7 item 8): Life's waits cover only Life's own sources (the owner, 4 Dec); the page
+  watch of #2024 is deleted.
 
 ## Owned by the owner's later plans (score n/a, 3 Dec)
 
@@ -121,4 +125,4 @@ These are separate features the owner will build later; never count them here.
 - Procedural Skill Memory, Aggregate Recall & Eval Rigor: area 7 items 4, 5 and 7.
 - Zero-Secret Credential Handoff: area 7 item 6.
 
-What is left to score in areas 6 and 7: spending on every runtime (6.6) and wake checks with no model (7.8).
+What is left to score in areas 6 and 7: spending on every runtime (6.6). Area 7 has nothing left to score.

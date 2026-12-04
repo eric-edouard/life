@@ -20,15 +20,13 @@ under about 1,500 changed lines.
 primary record for old matters, if a backfill is needed), a prompt version bump (B2 if the attention prompts change), a
 new connector write (none planned). The PR builds everything else and stops at that part until the answer comes.
 
-## Lane A: delivery (`desk/gate.ts`, `host/owner-state.ts`, `host/card-push.ts`, `memory/instructions.ts`, `desk/desk-clock.ts` `wakeDue`)
+## Lane A: delivery (`desk/gate.ts`, `host/owner-state.ts`, `host/card-push.ts`, `memory/instructions.ts`, `sources/matrix.ts`, `desk/desk-clock.ts` `wakeDue`)
 
-- [ ] **A, one bad moment, one provider, every instruction.** Gaps 1, 2, 7; area 1 items 2, 6; area 3 item 1.
-  - Background work waits out a bad moment whatever woke it: an arriving event, a wait's wake and a deadline alike
-    (`desk-clock.ts:612-650` holds only `cause === "deadline"`). His own asks and answers never wait. A held wake runs
-    once the moment passes, never lost (Nod's `due()`).
-  - Quiet hours he states himself hold background work in his zone (`zoneAt`). **No default night** (the owner, 4 Dec,
-    keeping "no fixed quiet hours", v4 verdict 12): only Focus, a meeting, a call, a recent phone check-in or his own
-    quiet hours hold work. Never raise a night floor again.
+- [ ] **A, one provider, every instruction.** Gaps 2, 7; area 1 items 1, 4; area 3 item 1.
+  - **The card hold is the only hold** (the owner, 4 Dec): gap 1 and area 1 item 6 are not taken. Background work is
+    never held at a bad moment; the gate's card hold stays as it is (held at a meeting, call or Focus, released early
+    near a deadline). Remove the scheduled-wake hold (`desk-clock.ts:612-650`) if that makes the code simpler and the
+    rule clearer; the PR says which. **No default night** either (4 Dec, keeping v4 verdict 12). Never raise either.
   - The gate runs on the provider he chose: drop the `"openrouter"` pin (`gate.ts:253`). A failed gate read delivers
     quietly, with no push, never a fail-open push (check Nod's failure path and match it).
   - One instructions reader for cards: `cardInstructionsOf` takes the matter's subject (`subjectOfMatter`), so the
@@ -37,7 +35,7 @@ new connector write (none planned). The PR builds everything else and stops at t
     alone (Nod `owner-instructions.ts`).
   - A failed read is never a change: `readLogins` throws on a 200 whose `logins` is not an array, instead of reading
     "never linked" (`sources/matrix.ts:337`). Area 1 item 4.
-  - Regression cases: an event wake inside a meeting waits; a gate with no OpenRouter key still gates; a project's
+  - Regression cases: a gate with no OpenRouter key still gates; a project's
     "never push" reaches the push.
 
 ## Lane B: attention (`memory/attention-*.ts`, `memory/rule-matches.ts`, the night step that runs the sweep, `desk/thread-entries.ts`)
@@ -54,14 +52,12 @@ new connector write (none planned). The PR builds everything else and stops at t
     (`attention-observer.ts:633-685`; one run from 03:55Z has none).
   - The population eval: the PR that changes an attention prompt or the observer runs `scripts/eval-attention.ts` on
     its small sample and reports pass/fail; written into `docs/operations.md` "Measuring".
-- [ ] **B2, attention learns.** Waits for A and B1. Gap 5; area 4 items 4, 7; area 3 item 5. Round 1's A2.
+- [ ] **B2, attention learns.** Waits for A and B1. Gap 5; area 4 item 7; area 3 item 5. Round 1's A2.
   - Reactions on Life's cards and agent lines become replaceable and removable, and reach the agent's next turn.
   - Feedback writers: useful and not useful from those reactions and from his own words; a wrong closure rejected
     through Undo; each kept where the observer and the gate read it.
   - A new "catch" rule re-checks the last 14 days of already-seen items, never the whole archive
     (`rule-matches.ts:80` reads only open matters today).
-  - Attention's interrupt honours A's bad moment: its `desk/` callers (`arrival-route.ts:199`) pass the moment into
-    `shouldInterrupt`, since `memory/` may not import `host/`. Quiet hours no longer live at the card gate alone.
   - If the attention prompts or `memory-rule-matches.v1` must change, that is a prompt version bump: ask first.
 
 ## Lane C: runtimes (`desk/runtimes/*`, `desk/spending-stop.ts`, `core/prices.ts`, `desk/coding-worktree.ts`, `desk/door-mcp.ts`; C3: `desk/agent-moves.ts`, `desk/runtime-fallback.ts`, `core/session-exchanges.ts`, `host/move-read.ts`)
