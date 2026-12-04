@@ -33,7 +33,10 @@ test("an ask while one runs goes into its turn (steered, his words of it now the
     queued.push(l)
   );
   await Bun.sleep(5);
-  expect(queued).toEqual([{ kind: "status", state: "received" }]);
+  expect(queued).toEqual([
+    { kind: "status", state: "received" },
+    { kind: "thinking" },
+  ]);
   expect(t.fake.steered).toEqual([
     { ref, text: expect.stringMatching(STEERED) },
   ]);

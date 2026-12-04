@@ -163,7 +163,7 @@ enum MainSessionLine: Equatable {
             switch o["state"] as? String {
             case "received": self = .status(.received)
             case "queued": self = .status(.queued)
-            case "handed": self = .status(.handed(to: o["to"] as? String ?? ""))
+            case "handed": self = .status(.handed)
             default: return nil
             }
         case "thinking": self = .thinking

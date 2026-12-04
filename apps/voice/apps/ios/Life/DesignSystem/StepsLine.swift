@@ -11,10 +11,10 @@ struct StepsLine: View {
 
     private var standing: String {
         switch stage {
-        case .sending: "Sending…"
-        case .received: "Life has it"
-        case .queued: "Waiting for your last ask"
-        case .handed(let to): "Waiting for \(to) to pick it up"
+        case .sending: UICopy.sending
+        case .received: UICopy.received
+        case .queued: UICopy.queuedAsk
+        case .handed: UICopy.handed
         case .thinking: UICopy.thinking
         }
     }

@@ -809,4 +809,3 @@ struct TintPill: View {
             .background(Palette.tint, in: .capsule)
     }
 }
-

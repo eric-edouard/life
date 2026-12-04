@@ -213,13 +213,13 @@ export type MainSessionAnswer =
 
 /**
  * A streamed line before the answer: where his ask stands (`status`: Life holds it, it waits behind his last ask, or it
- * waits for the outside answerer `to` to pick it up), that it thinks, a step (`verb` and `what`, written by code from the tool it calls),
+ * waits for the outside answerer to pick it up), that it thinks, a step (`verb` and `what`, written by code from the tool it calls),
  * a chunk of its words, a block once checked, Life's reaction to his words (the eyes when work is handed on, the thumb when
  * an act is done); a `step` after words starts them, and the blocks, again: the answer is its text after its last tool
  * call. Then `answer`.
  */
 export type MainSessionLine =
-  | { kind: "status"; state: "received" | "queued" | "handed"; to?: string }
+  | { kind: "status"; state: "received" | "queued" | "handed" }
   | { kind: "thinking" }
   | { kind: "step"; verb: string; what: string }
   | { kind: "words"; text: string }

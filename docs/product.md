@@ -74,6 +74,9 @@ that safe.
    is said to be one before it is built (his ask of 23 Nov 2026).
 10. Every ask gets a reply (his "Yes, always reply" of 27 Nov 2026). A spoken "hey Life" shows in the thread as heard at
    once, then ends in the answer, a card, or a plain line saying what Life couldn't do and why; never silence.
+   Until the answer, one line under his words says where it stands, never "Thinking…" before something thinks:
+   "Sending…", "Life has it", "Waiting for your last ask", "Waiting for T3 to pick it up", then "Thinking…" and
+   each step (4 Dec 2026).
 
 ## Money
 

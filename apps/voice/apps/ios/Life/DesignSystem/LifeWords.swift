@@ -272,7 +272,8 @@ extension [Inline] {
             attributes[.font] =
                 run.isCode
                 ? faces.code
-                : isBold && run.isItalic ? faces.boldItalic : isBold ? faces.bold : run.isItalic ? faces.italic : faces.body
+                : isBold && run.isItalic
+                    ? faces.boldItalic : isBold ? faces.bold : run.isItalic ? faces.italic : faces.body
             if run.isStrikethrough { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             switch run.link {
             case .web(let url), .system(let url):

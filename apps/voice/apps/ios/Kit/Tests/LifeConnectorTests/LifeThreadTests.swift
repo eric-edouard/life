@@ -547,14 +547,14 @@ extension JSONDecoder {
     defer { hold.finish() }
     life.asked = { progress in
         progress(Data(#"{"kind":"status","state":"received"}"#.utf8))
-        progress(Data(#"{"kind":"status","state":"handed","to":"T3"}"#.utf8))
+        progress(Data(#"{"kind":"status","state":"handed"}"#.utf8))
         for await _ in stream {}
         return replyText
     }
     let thread = LifeThread(api: life)
     thread.ask("Help", screen: MainSessionScreen())
     let id = try #require(thread.entries.first?.id)
-    try await until { thread.live[id]?.stage == .handed(to: "T3") }
+    try await until { thread.live[id]?.stage == .handed }
     hold.finish()
     try await until { thread.entries.first?.phase == .answered }
 }

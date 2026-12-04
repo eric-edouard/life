@@ -62,7 +62,7 @@ test("an ask runs no turn and no mark goes on his words; the answer picked up th
   // Until it is picked up, his phone says where it waits, never "thinking".
   expect(lines).toEqual([
     { kind: "status", state: "received" },
-    { kind: "status", state: "handed", to: "t3-test" },
+    { kind: "status", state: "handed" },
   ]);
   expect(receiveOutsideAnswer(t.desk, entry, undefined)).toBeUndefined();
   expect(lines.at(-1)).toEqual({ kind: "thinking" });
@@ -106,7 +106,7 @@ test("the answer so far streams what it adds; one that doesn't extend it starts 
   });
   expect(lines.filter((l) => l.kind !== "thinking")).toEqual([
     { kind: "status", state: "received" },
-    { kind: "status", state: "handed", to: "t3-test" },
+    { kind: "status", state: "handed" },
     { kind: "words", text: "Let me look." },
     { kind: "step", verb: "Looking", what: "into it" },
     { kind: "words", text: "Lunch with" },

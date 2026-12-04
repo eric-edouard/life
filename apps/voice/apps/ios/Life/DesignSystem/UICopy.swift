@@ -10,6 +10,11 @@ enum UICopy {
     static let show = "Show it"
     static let tell = "Tell Life"
     static let thinking = "Thinking…"
+    // Where his ask stands before anything thinks (`StepsLine`).
+    static let sending = "Sending…"
+    static let received = "Life has it"
+    static let queuedAsk = "Waiting for your last ask"
+    static let handed = "Waiting for T3 to pick it up"
     static let total = "Total"
     static let undoing = "Undoing…"
 }

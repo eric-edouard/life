@@ -289,7 +289,7 @@ async function answer(
   // Answered from outside (`main-session-outside.ts`): no turn and no queue, each ask waits on its own answer.
   const answerer = asksAnswererOf();
   if (answerer) {
-    say({ kind: "status", state: "handed", to: answerer });
+    say({ kind: "status", state: "handed" });
     asked();
     handle.phase = "running";
     // A keyless Stop stops the latest ask.
@@ -312,8 +312,7 @@ async function answer(
   const q = queueOf.get(db) ?? { last: Promise.resolve(), waiting: 0 };
   queueOf.set(db, q);
   // A second ask while one runs: written words go into the running turn when its runtime takes them (Nod's steering,
-  // 3 Dec 2026); else, and behind a queued ask, they wait their turn. No mark says Life got them: it always does (his
-  // word of 4 Dec 2026), and his phone shows Life thinking.
+  // 3 Dec 2026), and his phone shows Life thinking; else, and behind a queued ask, they wait their turn (`queued`).
   const running = currentAskOf.get(db);
   if (
     q.waiting === 1 &&
@@ -323,6 +322,7 @@ async function answer(
     (await running.steer?.(ask))
   ) {
     asked();
+    say({ kind: "thinking" });
     handle.phase = "running";
     handle.cancelRun = running.cancelRun;
     // A Stop that came while the steer was on its way stops the turn it went into.

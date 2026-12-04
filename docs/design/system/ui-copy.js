@@ -10,6 +10,10 @@ export const uiCopy = {
   show: "Show it",
   tell: "Tell Life",
   thinking: "Thinking…",
+  handed: "Waiting for T3 to pick it up",
+  queuedAsk: "Waiting for your last ask",
+  received: "Life has it",
+  sending: "Sending…",
   total: "Total",
   undoing: "Undoing…",
 };

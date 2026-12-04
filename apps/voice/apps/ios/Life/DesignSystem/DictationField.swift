@@ -528,7 +528,7 @@ private struct ListeningLine: View {
     private func status(at now: Date) -> String {
         let onTheMac = LiveWords.shared.hasFailed
         if dictation.phase == .writing {
-            if dictation.isSending { return "Sending…" }
+            if dictation.isSending { return UICopy.sending }
             return onTheMac ? "Writing on your Mac…" : "Writing…"
         }
         return onTheMac ? "\(elapsed(at: now)) · On your Mac" : elapsed(at: now)
