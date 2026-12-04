@@ -6,7 +6,6 @@ import { LIFE_ASKER } from "../core/names";
 import { secretIn } from "../core/secret";
 import { type PayWith, settings } from "../core/settings";
 import { answerIconOf } from "../records/answer-icon";
-import { isEndingCheck } from "../records/fact-check";
 import { KEEP_AT } from "../records/unit";
 import { readContactStores } from "../sources/contacts";
 import { pushIdOf } from "../sources/voice-server-push";
@@ -43,7 +42,6 @@ import {
 } from "./check-context";
 import { literalOf, withQuoteOf } from "./check-quotes";
 import {
-  isEndingOpen,
   nameGroupsOf,
   readSentences,
   saidOfLine,
@@ -85,8 +83,6 @@ import {
   deletionsNow,
   PAGES,
   readDismissedMatterPins,
-  readFactCheckAnswers,
-  readFactChecks,
   readUnitsWithHisWords,
   ZONES,
 } from "./memory-files";
@@ -113,8 +109,8 @@ import { voiceChecksOf } from "./voice-checks";
 import { withConversations, withVoiceGuesses } from "./voice-guesses";
 import { readPeople, readUnresolvedPeople } from "./who";
 import {
+  type MoveGate,
   readPlaces,
-  type StepReadings,
   yourMoveChecksOf,
   yourMoveStepsOf,
 } from "./your-move";
@@ -203,37 +199,11 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
         matter: d.matter,
       }));
   },
-  /** Every open step a link says ended and he has not answered, plus uncertain (`probably_done`) attention closures. */
+  /** Every uncertain (`probably_done`) attention closure. */
   ending: (c) => [
-    ...[...c.endings].flatMap(([ref, link]) => {
-      const o = c.byId.get(ref);
-      const later = c.byId.get(link.later);
-      return o && isEndingOpen(ref, c, later)
-        ? ranked(
-            c,
-            "ending",
-            {
-              about: [],
-              question: "Is this done?",
-              ref,
-              said: saidOfLine(o, c.people, c.titles),
-              since: later
-                ? saidOfLine(later, c.people, c.titles)
-                : saidOfQuote(link.quote, null),
-            },
-            [o],
-            [],
-            {
-              text: link.quote,
-              unit: later?.unit,
-              where: later ? whereOf(later) : c.where.get(link.later),
-            }
-          ).map((r) => ({ ...r, basis: link.later }))
-        : [];
-    }),
     ...(c.probablyDoneAttention ?? []).flatMap((m) => {
       const closingRef = m.closingRefs?.[0];
-      if (!closingRef || c.deleted.has(m.id) || c.answered.has(m.id)) {
+      if (!closingRef || c.deleted.has(m.id)) {
         return [];
       }
       const closingSource = m.sources.find((s) => s.sourceRef === closingRef);
@@ -637,12 +607,6 @@ async function readChecks(
   const today = dayNow();
   const attentionMatters = readAttentionMatters(deletionsNow(), people.refOf);
   const matters = attentionBookOf(attentionMatters, records, today);
-  const attentionStepRefs = new Set(
-    attentionMatters.flatMap((m) => m.steps.map((s) => s.ref))
-  );
-  const endings = new Map(
-    [...records.linkEndings].filter(([ref]) => !attentionStepRefs.has(ref))
-  );
   const isParked = isParkedMatterOf(people.truth);
   const parked = new Set(matters.filter(isParked).map((v) => v.id));
   const waiting = waitingIdsOf(attentionMatters, clock());
@@ -658,12 +622,6 @@ async function readChecks(
       .filter((o) => o.importance >= KEEP_AT && !records.retired.has(o.id))
       .map((o) => o.id)
   );
-  const answered = new Set(
-    [...readFactCheckAnswers()].flatMap(([ref, a]) => (a.answer ? [ref] : []))
-  );
-  const doubted = new Set(
-    readFactChecks().flatMap((s) => (isEndingCheck(s) ? [] : [s.ref]))
-  );
   const nameGroups = nameGroupsOf({
     hisUnitsOf: readUnitsWithHisWords,
     kept,
@@ -671,18 +629,11 @@ async function readChecks(
     people,
     unresolved,
   });
-  const ask: StepReadings = {
+  const ask: MoveGate = {
     isAttentionHidden: attentionMoveHiddenOf(attentionMatters, clock()),
     today,
   };
-  const steps = shownStepsOf({
-    answered,
-    doubted,
-    endings,
-    lines,
-    matters,
-    today,
-  });
+  const steps = shownStepsOf({ matters, today });
   const { nameContexts, titles, where } = await readSentences({
     lines,
     names: nameGroups,
@@ -691,13 +642,10 @@ async function readChecks(
   });
   const key = secretIn("pushIdKey");
   const checks = checksOf({
-    answered,
     atOrganizations: readAtOrganizationPairs(people),
     decisions,
     deleted: deletionsNow().refs,
     dismissed: readDismissedMatterPins(),
-    doubted,
-    endings,
     fixes,
     fixing: fixingOf(held?.complaints?.(all) ?? []),
     heldByAgents: held?.read() ?? null,

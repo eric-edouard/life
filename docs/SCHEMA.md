@@ -329,7 +329,7 @@ titles (schemaVersion 2, with `recommended` and `why`; none in his data on 18 No
 
 ## links.jsonl (legacy)
 
-Retired in Phase 5 (replaced by `attention-matters.jsonl` `closingRefs` and `rejectedClosures`). Historical lines remain read-only for one-time migration.
+Retired in Phase 5 (replaced by `attention-matters.jsonl` `closingRefs` and `rejectedClosures`). Only the replay's past step reads its lines (`scripts/replay-attention-migrate.ts`, until the replay window starts after 4 Dec 2026).
 
 ## attention-matters.jsonl
 
@@ -359,11 +359,11 @@ matter (`readMatterNow`, `memory/matter-folds.ts`).
 
 ## matters.jsonl (legacy)
 
-Retired in Phase 5 (replaced by `attention-matters.jsonl`). Historical lines remain read-only for one-time migration (`migrateAttention`).
+Retired in Phase 5 (replaced by `attention-matters.jsonl`; migrated on 4 Dec 2026). Only the replay's past step reads its lines (`scripts/replay-attention-migrate.ts`, until the replay window starts after 4 Dec 2026).
 
 ## matter-directions.jsonl (legacy)
 
-Retired in Phase 5 (replaced by `attention-matters.jsonl`, which holds `goal`, `nextStep`, and `closingRefs` directly). Historical lines remain read-only for one-time migration.
+Retired in Phase 5 (replaced by `attention-matters.jsonl`, which holds `goal`, `nextStep`, and `closingRefs` directly). Only the replay's past step reads its lines (`scripts/replay-attention-migrate.ts`, until the replay window starts after 4 Dec 2026).
 
 ## matter-icons.jsonl
 
@@ -640,14 +640,14 @@ whole JSON that is not a row, or a bad earlier line, stops it, kept as it is.
 
 ## fact-checks.jsonl
 
-The fact checks he answered, as he was shown them, append-only. Nothing is drawn ahead: a line is written by
-`recordFactCheckAnswer` (`memory/fact-checks.ts`) just before his answer, never at the night's run:
-`{schemaVersion: 1, ref, text, group, kind, source, date, units, at}` and an optional `endedBy` (`ref`: the observation's or episode's id). A line with `endedBy` is an ending check (an open step `checksNow` lists): `ref` is the open step, `endedBy` the step a link says ended it, `text` "Life thinks this is done: <the step>" (`endingGuessOf`) (lines before this PR's day, 14 Nov 2026, read "Done? <the step>"), `source` the channel of the later step (null for an episode); the later step's words are not stored; his answer is about that link: true or outdated is the existing `outdated` correction on the step (his word it is done), false removes the link between those two ids for good (a step re-read under a new id can be tied again), partly and skip say nothing. The record is frozen (what the owner was shown), so it copies what it needs:
+The fact checks he answered, as he was shown them, append-only; no longer written (4 Dec 2026: an ending check is now
+an attention matter's, answered by `recordAttentionControl` or `reopenAttentionMatter`). Its lines, as written then:
+`{schemaVersion: 1, ref, text, group, kind, source, date, units, at}` and an optional `endedBy` (`ref`: the observation's or episode's id). A line with `endedBy` is an ending check (an open step `checksNow` lists): `ref` is the open step, `endedBy` the step a link says ended it, `text` "Life thinks this is done: <the step>" (lines before this PR's day, 14 Nov 2026, read "Done? <the step>"), `source` the channel of the later step (null for an episode); the later step's words are not stored; his answer is about that link: true or outdated is the existing `outdated` correction on the step (his word it is done), false removes the link between those two ids for good (a step re-read under a new id can be tied again), partly and skip say nothing. The record is frozen (what the owner was shown), so it copies what it needs:
 `kind` (`fact`, `plan`, `reported`: the observation's `modality`; or `episode`), `source` (its channel; null for an episode), `date` (the observation's day) and `units` (what it was read from). Lines drawn at the night until 14 Nov 2026 (the doubtful memory lines, at most 5 open, drawn by `drawFactChecks`) stay as they are; those never answered are not open.
 
 ## fact-check-answers.jsonl
 
-The owner's answers to the fact checks (a `FactCheckAnswer`), append-only, written by `recordFactCheckAnswer` (his answer to an ending check, `answer_check` or by hand `bun life memory answer-check <ref> <option> [why]`; `correct_memory` `fact_check` until 18 Nov 2026, his decisions-page tap before 8 Nov 2026, his fact-check loop before 30 Oct, and the check page before 29 Oct): `{schemaVersion: 1, ref, answer,
+The owner's answers to the fact checks (a `FactCheckAnswer`), append-only, read only (written by `recordFactCheckAnswer` until 4 Dec 2026: his answer to an ending check through `answer_check`; `correct_memory` `fact_check` until 18 Nov 2026, his decisions-page tap before 8 Nov 2026, his fact-check loop before 30 Oct, and the check page before 29 Oct): `{schemaVersion: 1, ref, answer,
 at, note?}`, `answer` `true`, `false`, `partly` (from 29 Oct), `outdated` (true when Life recorded it, not anymore),
 `skip` or null (the owner took their last answer back); `note` his why, in his words. Only an ending check open now can be answered (from 18 Nov 2026; before, any line here too). What each answer means is one table (`ANSWERS`, `memory-files.ts`). The latest line for an observation is the owner's answer. A `false` hides the observation as a `wrong` correction would
 (`readCorrections` adds it, note `rated false` and his why), so an undo or a later `true` lifts it; a `partly` does the

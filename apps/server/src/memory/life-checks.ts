@@ -318,10 +318,6 @@ export interface BeingFixed {
   since: string;
 }
 
-/** The guess an ending check's answer stores in the fact-check line (the card asks "Is this done?" with the step's own sentence). */
-export const endingGuessOf = (step: string) =>
-  `Life thinks this is done: ${step}`;
-
 /**
  * The pre-ticked answer (`Check.preTicked`): the option a bulk card starts a row ticked with; he unticks the wrong ones.
  * An ending reads probably done; a voice whose guess is in use (`subject`) and whose sound alone names them (the voice server's

@@ -5,7 +5,6 @@ import { LIFE_CODE_DIR } from "../core/paths";
 import { AttentionUpsert } from "../records/attention";
 import {
   AttentionEvalFixture,
-  diffShadowMatters,
   runAttentionFixture,
   scoreAttentionRun,
   summarizeAttentionPopulation,
@@ -223,43 +222,6 @@ test("scoreAttentionRun and summarizeAttentionPopulation catch criticalMissed, f
   expect(summary.arms[0]?.unnecessaryAsks).toBe(1);
   expect(summary.arms[0]?.duplicates).toBe(2);
   expect(summary.arms[0]?.costUsd).toBe(0.04);
-});
-
-test("diffShadowMatters compares shadow AttentionMatters against legacy Matters by id or ref", () => {
-  const shared = makeInitialMatter("shared-inv", "msg:gmail|inv-1");
-  const shadowOnly = makeInitialMatter(
-    "new-voice",
-    "job_1:1@2026-12-02T09:00:00Z"
-  );
-  const closedShadow = {
-    ...makeInitialMatter("old-done", "msg:gmail|done-1"),
-    state: "done" as const,
-  };
-
-  const diff = diffShadowMatters(
-    [shared, shadowOnly, closedShadow],
-    [
-      {
-        id: shared.id,
-        name: "Shared invoice",
-        steps: [
-          { day: "2026-12-01", quote: "Invoice 1", ref: "msg:gmail|inv-1" },
-        ],
-      },
-      {
-        id: "matter_111111111111",
-        name: "Legacy only item",
-        steps: [{ day: "2026-12-01", quote: "Legacy", ref: "obs_legacy" }],
-      },
-    ]
-  );
-
-  expect(diff.shadowOpen).toBe(2);
-  expect(diff.shadowClosed).toBe(1);
-  expect(diff.legacyCount).toBe(2);
-  expect(diff.matched).toBe(1);
-  expect(diff.shadowOnlyOpen).toHaveLength(1);
-  expect(diff.legacyOnly).toHaveLength(1);
 });
 
 test("runAttentionFixture gates offers via shouldInterrupt/markOffered across batches and catches falsely closed initialMatters and split duplicates", async () => {

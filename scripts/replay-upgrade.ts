@@ -6,12 +6,13 @@
 
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { isReplayedCopy } from "@life/server/src/core/clock";
+import { clock, isReplayedCopy } from "@life/server/src/core/clock";
 import { linesOf, writeWhole } from "@life/server/src/core/files";
+import { migrateCorrections } from "@life/server/src/host/migrate";
 import {
-  migrateAttention,
-  migrateCorrections,
-} from "@life/server/src/host/migrate";
+  hasPendingAttentionMigration,
+  runAttentionMigrationInDir,
+} from "./replay-attention-migrate";
 
 /** The voice source's stored name before `voice-source-2026-12` (28 Nov 2026) and after. */
 const OLD_VOICE = "lifelog";
@@ -83,5 +84,8 @@ export async function upgradeCopy(dir: string) {
   }
   renameVoiceSource(join(dir, "memory"));
   await migrateCorrections(dir);
-  await migrateAttention(dir);
+  // The attention migration (ran on his data 4 Dec 2026): a morning before it still holds only the legacy matters.
+  if (hasPendingAttentionMigration(dir, clock())) {
+    runAttentionMigrationInDir(dir, clock());
+  }
 }

@@ -53,22 +53,12 @@ const lone = step(8, { importance: 1 });
 const ITEM = "entry_000000000009";
 
 const records: MatterRecords = {
-  current: new Set(),
-  directions: [
-    {
-      at: "2026-11-01T02:00:00Z",
-      by: "life",
-      endingRecords: [],
-      goal: "Errand 6 is sorted",
-      steps: [overNoProof.id],
-    },
-  ],
+  directions: [],
   episodeOf: new Map(),
   icons: [],
   important: [],
   isMailer: (r) => r === mailer.speaker,
   ledger: [],
-  linkEndings: new Map(),
   observations: succeedsOf(
     [reread, missed, quiet, mailer, overNoProof, byStopped, lone],
     [first]
@@ -87,18 +77,14 @@ const records: MatterRecords = {
 
 test("every open step of his is asked, or has a recorded ending", () => {
   const book = matterBookOf(
-    {
-      matters: [
-        matter(1, [first.id]),
-        matter(3, [missed.id]),
-        matter(4, [quiet.id]),
-        matter(5, [mailer.id]),
-        matter(6, [overNoProof.id]),
-        matter(7, [byStopped.id]),
-      ],
-      // The first reading was shown to a matters call: its successor counts as shown.
-      offered: new Set([first.id]),
-    },
+    [
+      matter(1, [first.id]),
+      matter(3, [missed.id]),
+      matter(4, [quiet.id]),
+      matter(5, [mailer.id]),
+      matter(6, [overNoProof.id]),
+      matter(7, [byStopped.id]),
+    ],
     records,
     TODAY
   );
@@ -139,7 +125,7 @@ test("his word on an earlier reading ends its re-read: a re-read never reopens a
   const observations = succeedsOf([reread], [first]);
   inheritEndings(retired, observations);
   const [v] = matterBookOf(
-    { matters: [matter(1, [first.id])], offered: new Set([first.id]) },
+    [matter(1, [first.id])],
     { ...records, observations, retired },
     TODAY
   );

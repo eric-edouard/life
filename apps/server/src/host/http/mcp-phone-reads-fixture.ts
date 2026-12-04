@@ -105,7 +105,6 @@ export const kitOnWhatsapp = new Map([
 ]);
 /** One check of every kind: a decision with a draft to a guessed person, an ending, a new matter, a guessed person, a Contacts card, a name, a voice, a same person. */
 export const madeUpBase: Omit<CheckInputs, "nameGroups"> = {
-  answered: new Set(),
   atOrganizations: [
     {
       evidence: "Their Contacts card says “Owner, Test Bakery”.",
@@ -255,10 +254,6 @@ export const madeUpBase: Omit<CheckInputs, "nameGroups"> = {
   ],
   deleted: new Set(),
   dismissed: [],
-  doubted: new Set(),
-  endings: new Map([
-    ["obs_000000000005", { later: "ep_000000000001", quote: "Called them." }],
-  ]),
   heldByAgents: [
     {
       agent: "agt_000000000001",

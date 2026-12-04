@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import type { CheckInputs } from "./check-context";
 import { readSentences } from "./check-sentences";
 import { checksOf } from "./checks";
-import { about, inputs, line, nameRow, stepsOf } from "./checks-test-inputs";
+import { about, inputs, line, nameRow } from "./checks-test-inputs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as files from "./memory-files";
 import type { People } from "./who";
@@ -41,38 +41,6 @@ test("recorded words stay literal in a guess's context; only where it was said l
     lifeLinks: [{ kind: "unit", ref: "unit_000000000001" }],
   });
   expect(linksOf(new Map())).toEqual({ hrefs: [], lifeLinks: [] });
-});
-
-test("an ending quotes its later words: an episode's where plain and dated, a later line's linked to its unit read", () => {
-  const o = line({ text: "Send the quote." });
-  const later = line({ quote: "Sent it today.", unit: "unit_000000000002" });
-  const matter = {
-    id: "matter_aaaaaaaaaaaa",
-    lone: false,
-    name: "Send the quote",
-    open: true,
-    owedTo: [],
-    projects: [] as string[],
-    status: "moving" as const,
-    steps: stepsOf(o.id),
-    waitingOn: [],
-    with: [],
-  };
-  const endedBy = (by: string, where: CheckInputs["where"]) =>
-    checksOf(
-      inputs([o, later], {
-        endings: new Map([[o.id, { later: by, quote: "Sent it." }]]),
-        kept: new Set(),
-        matters: [matter],
-        where,
-      })
-    )[0]?.context;
-  expect(
-    endedBy("ep_000000000001", new Map([["ep_000000000001", "a day, 2 Oct"]]))
-  ).toEndWith("\n\n> Sent it.\n\n*a day, 2 Oct*");
-  expect(
-    endedBy(later.id, new Map([["unit_000000000002", "whatsapp, 1 Oct"]]))
-  ).toEndWith("\n\n> Sent it.\n\n*[whatsapp, 1 Oct](life:unit_000000000002)*");
 });
 
 test("a name's unit is read once, with the cards' sentences, and its quote links it", async () => {

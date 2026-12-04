@@ -47,8 +47,6 @@ export type Where = string;
 
 /** Everything the checks are worked out from; `checksNow` reads it, `checksOf` is pure over it. */
 export interface CheckInputs {
-  /** Refs of the fact-check answers he gave (any answer settles that line's check). */
-  answered: ReadonlySet<string>;
   /** The people of his directory who may be at an organization of it (`atOrganizationPairsOf`), worked out once by the reader. */
   atOrganizations: readonly AtOrganization[];
   /** The open decisions (`decisionsNow`), each as asked by the agent holding it now, with its session (`HeldRead.cardHolders`). */
@@ -57,10 +55,6 @@ export interface CheckInputs {
   deleted: ReadonlySet<string>;
   /** The matters he dismissed as new matter checks, each as the steps it was pinned to (`readDismissedMatterPins`). */
   dismissed: readonly (readonly string[])[];
-  /** Refs of the old doubt lines drawn before 14 Nov 2026 (stored fact checks that are not ending checks): an answer by ref would land on them. */
-  doubted: ReadonlySet<string>;
-  /** Each step a link ended, not yet his word (`endingsRead`): it reads probably ended until he answers. */
-  endings: ReadonlyMap<string, { later: string; quote: string }>;
   /** The fix asks now (`fixesNow`), code's fixed list. */
   fixes?: readonly Fix[];
   /** His complaints at work with the caretaker, by the cause each names (`causeOf`): that card shows it being fixed. */

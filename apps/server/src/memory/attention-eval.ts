@@ -1,7 +1,6 @@
 import { z } from "zod";
 import type { Engine } from "../core/names";
 import { AttentionMatter } from "../records/attention";
-import type { Matter } from "../records/matter";
 import {
   type AttentionBatchItem,
   type FilterAsk,
@@ -19,7 +18,6 @@ import {
   markOffered,
   shouldInterrupt,
 } from "./attention-state";
-import { sourceRefOf } from "./deletions";
 
 // Population Precision/Recall evaluation harness for the Unified Attention vertical,
 // modeled on Nod's `evals/src/proactivity.ts` (`summarizePopulation`) with Life's closure
@@ -534,69 +532,5 @@ export function summarizeAttentionPopulation(
     claim:
       "Controlled fixture evidence only. Fixed multi-channel populations measure precision/recall/closure regressions, not live human value.",
     rows,
-  };
-}
-
-export interface ShadowDiff {
-  legacyCount: number;
-  legacyOnly: string[];
-  matched: number;
-  shadowClosed: number;
-  shadowOffered: number;
-  shadowOnlyOpen: string[];
-  shadowOpen: number;
-  shadowPrivate: number;
-}
-
-/** Diffs shadow `AttentionMatter[]` against legacy `Matter[]` by id or overlapping step/source refs. */
-export function diffShadowMatters(
-  shadow: readonly AttentionMatter[],
-  legacy: readonly Pick<Matter, "id" | "name" | "steps">[]
-): ShadowDiff {
-  const shadowOpen = shadow.filter(
-    (m) => m.state === "open" || m.state === "offered"
-  );
-
-  const refsOfShadow = (m: AttentionMatter) =>
-    new Set([
-      m.id,
-      ...m.sources.flatMap((s) => {
-        const canonical = s.channel ? sourceRefOf(s.channel, s.sourceRef) : "";
-        return canonical ? [s.sourceRef, canonical] : [s.sourceRef];
-      }),
-      ...m.steps.map((s) => s.ref),
-    ]);
-  const refsOfLegacy = (m: Pick<Matter, "id" | "steps">) =>
-    new Set([m.id, ...m.steps.map((s) => s.ref)]);
-
-  const matchedLegacy = new Set<string>();
-  const shadowOnlyOpen: string[] = [];
-
-  for (const sm of shadowOpen) {
-    const sRefs = refsOfShadow(sm);
-    const match = legacy.find((lm) => {
-      const lRefs = refsOfLegacy(lm);
-      return [...sRefs].some((r) => lRefs.has(r));
-    });
-    if (match) {
-      matchedLegacy.add(match.id);
-    } else {
-      shadowOnlyOpen.push(`${sm.id}: ${sm.title}`);
-    }
-  }
-
-  const legacyOnly = legacy
-    .filter((lm) => !matchedLegacy.has(lm.id))
-    .map((lm) => `${lm.id}: ${lm.name}`);
-
-  return {
-    legacyCount: legacy.length,
-    legacyOnly,
-    matched: matchedLegacy.size,
-    shadowClosed: shadow.length - shadowOpen.length,
-    shadowOffered: shadowOpen.filter((m) => m.delivery === "offer").length,
-    shadowOnlyOpen,
-    shadowOpen: shadowOpen.length,
-    shadowPrivate: shadowOpen.filter((m) => m.delivery === "private").length,
   };
 }

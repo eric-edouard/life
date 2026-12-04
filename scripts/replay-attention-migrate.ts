@@ -1,52 +1,67 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { z } from "zod";
-import { DAY, iso, MIN } from "../core/clock";
+import { DAY, iso, MIN } from "@life/server/src/core/clock";
 import {
   appendJsonl,
   readAppended,
-  writeJson,
   writeWhole,
-} from "../core/files";
-import { newId } from "../core/hash";
+} from "@life/server/src/core/files";
+import { newId } from "@life/server/src/core/hash";
+import { subjectOfMatter } from "@life/server/src/memory/attention-filter";
+import { sourceVersionsOf } from "@life/server/src/memory/attention-state";
+import { readAttentionMatters } from "@life/server/src/memory/attention-store";
+import { deletionsOf } from "@life/server/src/memory/deletions";
+import {
+  attentionPolicyHash,
+  InstructionRequest,
+  OwnerInstruction,
+} from "@life/server/src/memory/instructions";
+import {
+  chosenProjectsOf,
+  importantIdsOf,
+  pinnedOf,
+} from "@life/server/src/memory/matter-pins";
+import { matterFinderOf } from "@life/server/src/memory/matter-read";
+import { OWNER } from "@life/server/src/memory/read-truth";
+import { outdatedBy, reopenedAtOf } from "@life/server/src/memory/retirements";
+import { clip } from "@life/server/src/memory/units";
+import { isPromptVersion } from "@life/server/src/models/prompt-parts";
 import {
   AttentionMatter,
   type AttentionSource,
   type AttentionStep,
   AttentionStepKind,
-} from "../records/attention";
-import { FactCheckAnswer } from "../records/fact-check";
-import { isoDate, MadeBy, PersonRef, slug } from "../records/fields";
-import { LedgerEntry } from "../records/ledger-entry";
-import { LinkBatch } from "../records/link";
+} from "@life/server/src/records/attention";
+import { FactCheckAnswer } from "@life/server/src/records/fact-check";
 import {
-  type DirectionPin,
-  MatterBatch,
-  MatterDirectionBatch,
+  EpisodeId,
+  isoDate,
+  isoDateTime,
+  MadeBy,
+  PersonRef,
+  SubjectRef,
+  slug,
+} from "@life/server/src/records/fields";
+import { LedgerEntry } from "@life/server/src/records/ledger-entry";
+import {
+  GoalText,
+  LATER_SHOWN,
   MatterId,
   NextStep,
-} from "../records/matter";
-import { Correction, Observation, Supersession } from "../records/observation";
+  PINNED,
+  type Pin,
+} from "@life/server/src/records/matter";
+import {
+  Correction,
+  Observation,
+  ObservationId,
+  Supersession,
+} from "@life/server/src/records/observation";
 import {
   isOpenTodoItem,
   todoItemsOf,
-} from "../todo-list/todo-items-from-ledger";
-import { subjectOfMatter } from "./attention-filter";
-import { sourceVersionsOf } from "./attention-state";
-import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
-import { deletionsOf } from "./deletions";
-import {
-  attentionPolicyHash,
-  InstructionRequest,
-  OwnerInstruction,
-} from "./instructions";
-import { FoldGroup, foldOf } from "./matter-endings";
-import { chosenProjectsOf, importantIdsOf, pinnedOf } from "./matter-pins";
-import { matterFinderOf } from "./matter-read";
-import { mattersNow } from "./matters";
-import { OWNER } from "./read-truth";
-import { outdatedBy, reopenedAtOf } from "./retirements";
-import { clip } from "./units";
+} from "@life/server/src/todo-list/todo-items-from-ledger";
+import { z } from "zod";
 
 // Pure & dir-scoped one-time migration builders for Phase 4 cutover:
 // 1) Seed currently open legacy matters into `memory/attention-matters.jsonl`,
@@ -54,6 +69,129 @@ import { clip } from "./units";
 // 2) Replace live `what-to-ask` instructions with append-only `suppress` instructions.
 // 3) Restore what the seed of 2 Dec 2026 dropped from the migrated matters (it read observations from a file that
 //    does not exist): each open step's due date and kind, the matter's deadline and people (the owner's OK, 3 Dec 2026).
+
+// The legacy stores this step reads (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`), gone from the server
+// once the step ran on his data (4 Dec 2026, life#2051): kept here only for the replay's copies older than that.
+// Delete this file once the replay window starts after 4 Dec 2026.
+
+const MatterStep = z
+  .object({
+    day: isoDate,
+    quote: z.string().min(1).max(300),
+    ref: z.string().min(1),
+  })
+  .strict();
+type MatterStep = z.infer<typeof MatterStep>;
+
+const Matter = z
+  .object({
+    areas: z.array(slug),
+    id: MatterId,
+    name: z.string().trim().min(1).max(120),
+    projects: z.array(slug),
+    steps: z.array(MatterStep).min(1),
+  })
+  .strict();
+type Matter = z.infer<typeof Matter>;
+
+export const MatterBatch = z
+  .object({
+    at: isoDateTime,
+    madeBy: MadeBy,
+    matters: z.array(Matter),
+    offered: z.array(z.string().min(1)),
+    schemaVersion: z.literal(1),
+  })
+  .strict();
+type MatterBatch = z.infer<typeof MatterBatch>;
+
+const MatterDirectionFields = z.object({
+  endingRecords: z.array(z.string().min(1)).max(3).optional(),
+  goal: GoalText,
+  nextStep: NextStep.optional(),
+});
+
+const isNextStepOrOver = (d: { endingRecords?: unknown; nextStep?: unknown }) =>
+  (d.nextStep === undefined) !== (d.endingRecords === undefined);
+
+const ONE_OF =
+  "a direction gives a next step or the records that show it is over";
+
+const MatterDirectionDraft = MatterDirectionFields.extend({
+  laterShown: z.array(z.string().min(1)).max(LATER_SHOWN).optional(),
+  ...PINNED,
+})
+  .strict()
+  .refine(isNextStepOrOver, ONE_OF);
+
+export const MatterDirectionBatch = z
+  .object({
+    at: isoDateTime,
+    directions: z.array(MatterDirectionDraft),
+    madeBy: MadeBy,
+    schemaVersion: z.literal(1),
+  })
+  .strict();
+
+interface DirectionPin extends Pin {
+  by: "life" | "owner";
+  endingRecords?: readonly string[];
+  goal?: string;
+  laterShown?: readonly string[];
+  nextStep?: NextStep;
+  prompt?: string;
+}
+
+const Link = z
+  .object({
+    earlier: ObservationId,
+    later: z.union([ObservationId, EpisodeId]),
+    quote: z.string().min(1).max(300),
+    relation: z.literal("ends"),
+  })
+  .strict();
+
+const LinkBatch = z
+  .object({
+    at: isoDateTime,
+    links: z.array(Link),
+    madeBy: MadeBy,
+    offered: z.array(z.union([ObservationId, EpisodeId])),
+    open: z.array(ObservationId),
+    schemaVersion: z.literal(1),
+    subject: z.union([MatterId, SubjectRef]),
+  })
+  .strict();
+
+export const MATTERS_PROMPT = "memory-matters.v2";
+
+/** The legacy matters as `matters.jsonl` read: the latest line naming a step's matter holds it. */
+function mattersNow(all: MatterBatch[], deleted: ReadonlySet<string>) {
+  const byId = new Map<string, Matter & { steps: MatterStep[] }>();
+  const placedIn = new Map<string, string>();
+  for (const b of all.filter((x) =>
+    isPromptVersion(x.madeBy.prompt, MATTERS_PROMPT)
+  )) {
+    for (const m of b.matters) {
+      const steps = new Map(byId.get(m.id)?.steps.map((x) => [x.ref, x]));
+      for (const step of m.steps) {
+        const was = placedIn.get(step.ref);
+        const from = was && was !== m.id ? byId.get(was) : undefined;
+        if (from) {
+          from.steps = from.steps.filter((x) => x.ref !== step.ref);
+        }
+        placedIn.set(step.ref, m.id);
+        steps.set(step.ref, step);
+      }
+      byId.set(m.id, { ...m, steps: [...steps.values()] });
+    }
+  }
+  return {
+    matters: [...byId.values()].filter(
+      (m) => m.steps.length > 0 && !deleted.has(m.id)
+    ),
+  };
+}
 
 /** Minimal shape of a stored instruction needed for `what-to-ask` -> `suppress` migration. */
 export interface MigratableInstruction {
@@ -665,61 +803,4 @@ export function runAttentionMigrationInDir(
     mattersRestored,
     mattersSeeded,
   };
-}
-
-/** The fold list he approved (life#2035, 3 Dec 2026) in his data repo, and what applying it did, written once it ran. */
-export const FOLD_PLAN = join("docs", "matter-folds-2026-12-03.json");
-export const FOLD_APPLIED = join(
-  "docs",
-  "matter-folds-2026-12-03.applied.json"
-);
-const FoldPlan = z
-  .object({ groups: z.array(FoldGroup), madeBy: MadeBy })
-  .strict();
-
-export const hasPendingFoldPlan = (dir: string) =>
-  existsSync(join(dir, FOLD_PLAN)) && !existsSync(join(dir, FOLD_APPLIED));
-
-/**
- * Folds each group of the approved plan in `dir` (`foldOf`; caller holds `memory-lock.ts`, after the attention
- * migration): of each group, the matters still live, open and in no earlier group fold, or nothing under two. What it
- * did goes to `FOLD_APPLIED`, so it runs once.
- */
-export function runFoldPlanInDir(dir: string, now: Date) {
-  const plan = FoldPlan.parse(
-    JSON.parse(readFileSync(join(dir, FOLD_PLAN), "utf8"))
-  );
-  const file = join(dir, "memory", "attention-matters.jsonl");
-  const deletions = deletionsOf(readDirCorrections(dir));
-  const rules = liveRulesOf(readDirInstructions(dir), deletions.refs, now);
-  const live = readAttentionMatters(deletions, undefined, file);
-  const open = new Set(
-    live
-      .filter((m) => m.state === "open" || m.state === "offered")
-      .map((m) => m.id)
-  );
-  let groups = 0;
-  let folded = 0;
-  for (const g of plan.groups) {
-    const matters = [...new Set(g.matters)].filter((id) => open.has(id));
-    for (const id of matters.length < 2 ? [] : matters) {
-      open.delete(id);
-    }
-    const revs =
-      matters.length < 2
-        ? []
-        : foldOf({ ...g, matters }, live, now.toISOString(), plan.madeBy, (m) =>
-            attentionPolicyHash(subjectOfMatter(m), rules)
-          );
-    for (const r of revs) {
-      appendAttentionMatter(r, file);
-    }
-    if (revs.length > 0) {
-      groups += 1;
-      folded += revs.length - 1;
-    }
-  }
-  const result = { folded, groups, planned: plan.groups.length };
-  writeJson(join(dir, FOLD_APPLIED), { ...result, at: now.toISOString() });
-  return result;
 }

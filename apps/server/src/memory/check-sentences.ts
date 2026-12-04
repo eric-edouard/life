@@ -252,7 +252,7 @@ type NameLine = SaidLine & { id: string };
 
 /**
  * What the cards that show a sentence need read: each name's context, and the titles (chat or thread) of the units the
- * lines come from: a name's, the inferred people's evidence, and `steps`, the open endings' and new matters' steps;
+ * lines come from: a name's, the inferred people's evidence, and `steps`, the new matters' first steps;
  * where each was said is read from the same units, so a card's quote links only a unit read here.
  */
 export async function readSentences(c: {
@@ -281,33 +281,14 @@ export async function readSentences(c: {
   };
 }
 
-/**
- * Whether an open step with an ending found is an ending check: no old doubt line holds its ref, he has not answered,
- * and the link's later record (when it is a line) is not his own words: then it stays probably done, no card.
- */
-export const isEndingOpen = (
-  ref: string,
-  c: { answered: ReadonlySet<string>; doubted: ReadonlySet<string> },
-  later?: { speaker: string }
-) => !(c.doubted.has(ref) || c.answered.has(ref) || later?.speaker === OWNER);
-
-/** The steps a card shows the sentence of: the open endings' (a step and what ended it) and the new matters' first steps; a closed ending's or an old matter's are never read. */
+/** The steps a card shows the sentence of: the new matters' first steps; an old matter's are never read. */
 export const shownStepsOf = (c: {
-  answered: ReadonlySet<string>;
-  doubted: ReadonlySet<string>;
-  endings: ReadonlyMap<string, { later: string }>;
-  lines: readonly { id: string; speaker: string }[];
   today: string;
   matters: readonly { steps: readonly { day: string; ref: string }[] }[];
-}) => {
-  const lineById = new Map(c.lines.map((l) => [l.id, l]));
-  return new Set([
-    ...[...c.endings].flatMap(([ref, e]) =>
-      isEndingOpen(ref, c, lineById.get(e.later)) ? [ref, e.later] : []
-    ),
-    ...c.matters.flatMap((m) => {
+}) =>
+  new Set(
+    c.matters.flatMap((m) => {
       const end = offerEndOf(m);
       return end && c.today <= end && m.steps[0] ? [m.steps[0].ref] : [];
-    }),
-  ]);
-};
+    })
+  );

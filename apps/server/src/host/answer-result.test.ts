@@ -414,9 +414,9 @@ test("a registered agent's asker: not yet without a desk, queued then woken as t
 
 test("each kind says what changed: an ending, a person (two parallel calls write once), a voice with its counts", async () => {
   const record = spyOn(
-    await import("../memory/fact-checks"),
-    "recordFactCheckAnswer"
-  ).mockResolvedValue({} as never);
+    await import("../memory/attention-controls"),
+    "recordAttentionControl"
+  ).mockReturnValue({ matter: {} } as never);
   const item: NamingQueueItem = {
     clips: [],
     conversations: 2,
@@ -438,8 +438,8 @@ test("each kind says what changed: an ending, a person (two parallel calls write
   guesses = [
     asCheck({
       group: "ending",
-      matter: { id: "matter_1", name: "Boiler" },
-      ref: "obs_000000000001",
+      matter: { id: "matter_000000000001", name: "Boiler" },
+      ref: "matter_000000000001",
     }),
     asCheck({
       about: ["Kit", "+33600000001"],
@@ -457,20 +457,20 @@ test("each kind says what changed: an ending, a person (two parallel calls write
     "answerNamingQueue"
   ).mockResolvedValue({ personId: "p1" });
   try {
-    const ended = await call("obs_000000000001", ["outdated"], "tap-e", {
+    const ended = await call("matter_000000000001", ["outdated"], "tap-e", {
       note: "paid",
     }).result;
     // The same tap again after a dropped connection: its stored result, not "no longer open".
     expect(
-      await call("obs_000000000001", ["outdated"], "tap-e", { note: "paid" })
+      await call("matter_000000000001", ["outdated"], "tap-e", { note: "paid" })
         .result
     ).toBe(ended);
     expect(ended).toMatchObject({
       asker: { told: "recorded" },
       changed: {
         ending: "done",
-        matter: { id: "matter_1" },
-        step: "obs_000000000001",
+        matter: { id: "matter_000000000001" },
+        step: "matter_000000000001",
       },
       kind: "ending",
       send: null,

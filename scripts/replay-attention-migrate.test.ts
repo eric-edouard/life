@@ -2,19 +2,20 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appendJsonl } from "../core/files";
-import { AttentionMatter } from "../records/attention";
-import { MatterBatch, MatterDirectionBatch } from "../records/matter";
-import { Correction, Observation } from "../records/observation";
+import { appendJsonl } from "@life/server/src/core/files";
+import { readAttentionMatters } from "@life/server/src/memory/attention-store";
+import { deletionsOf } from "@life/server/src/memory/deletions";
+import { OwnerInstruction } from "@life/server/src/memory/instructions";
+import { AttentionMatter } from "@life/server/src/records/attention";
+import { Correction, Observation } from "@life/server/src/records/observation";
 import {
   hasPendingAttentionMigration,
+  MATTERS_PROMPT,
+  MatterBatch,
+  MatterDirectionBatch,
   migratedWhatToAskOf,
   runAttentionMigrationInDir,
-} from "./attention-migrate";
-import { readAttentionMatters } from "./attention-store";
-import { deletionsOf } from "./deletions";
-import { OwnerInstruction } from "./instructions";
-import { MATTERS_PROMPT } from "./matters";
+} from "./replay-attention-migrate";
 
 const dirs: string[] = [];
 const tempDir = () => {

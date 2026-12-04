@@ -269,11 +269,7 @@ export function attentionBookOf(
     projects: m.projects,
     steps: m.steps.map((s) => ({ ref: s.ref })),
   }));
-  const legacyBook = matterBookOf(
-    { matters: seedLines, offered: new Set() },
-    rec,
-    today
-  );
+  const legacyBook = matterBookOf(seedLines, rec, today);
   const resolvedById = new Map(
     legacyBook.filter((v) => !v.lone).map((v) => [v.id, v])
   );
@@ -288,7 +284,7 @@ export function attentionBookOf(
   const find = matterFinderOf(book);
 
   // Fold owner pins on top of AttentionMatter defaults (owner word wins over model output).
-  const ownerDirs = rec.directions.filter((d) => d.by === "owner");
+  const ownerDirs = rec.directions;
   const ownerDirByMatter = new Map<
     string,
     { goal?: MatterView["goal"]; nextStep?: MatterView["nextStep"] }

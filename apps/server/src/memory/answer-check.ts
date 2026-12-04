@@ -24,7 +24,6 @@ import {
   type EndByHisWord,
   type LookForDone,
 } from "./decisions";
-import { recordFactCheckAnswer } from "./fact-checks";
 import { decidingOf, instructionsFor } from "./instructions";
 import type { Check, LIFE_CHECKS } from "./life-checks";
 import { matterOfSteps } from "./matter-read";
@@ -399,6 +398,15 @@ const deferOf = (c: Check, a: CheckAnswer) => {
   );
 };
 
+/** His answer to an ending check: written on its attention matter (`write`), the one kind of ending check left. */
+function endingOf<T>(ref: string, write: (id: string) => T | null | undefined) {
+  const done = ref.startsWith("matter_") ? write(ref) : null;
+  if (!done) {
+    throw new Error(`Not done: no open ending check ${ref}.`);
+  }
+  return done;
+}
+
 /** Mark as done or Drop on a your move card: only through his own answer_check, which gives `endYourMove`. */
 function endYourMoveOf(x: WriterExtras) {
   if (!x.endYourMove) {
@@ -446,26 +454,13 @@ const WRITERS: {
       ),
   },
   ending: {
-    false: async (c, a) => {
-      if (c.ref.startsWith("matter_")) {
-        const reopened = reopenAttentionMatter(c.ref);
-        if (reopened) {
-          return [reopened];
-        }
-      }
-      return [await recordFactCheckAnswer(c.ref, "false", a.note)];
-    },
-    outdated: async (c, a) => {
-      if (c.ref.startsWith("matter_")) {
-        const confirmed = recordAttentionControl(c.ref, {
-          kind: "handled",
-        })?.matter;
-        if (confirmed) {
-          return [confirmed];
-        }
-      }
-      return [await recordFactCheckAnswer(c.ref, "outdated", a.note)];
-    },
+    false: async (c) => [endingOf(c.ref, reopenAttentionMatter)],
+    outdated: async (c) => [
+      endingOf(
+        c.ref,
+        (id) => recordAttentionControl(id, { kind: "handled" })?.matter
+      ),
+    ],
   },
   // A fix ask: Raise doubles the monthly amount (his `change_setting`); Keep holds it until the month's end; Later, Life's
   // time. Messaging sign-ins happen on his Mac and clear the card automatically once the bridge reconnects.

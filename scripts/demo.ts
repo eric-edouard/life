@@ -10,8 +10,10 @@ import {
   pathInside,
 } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
+import { subjectOfMatter } from "@life/server/src/memory/attention-filter";
+import { withNextCheck } from "@life/server/src/memory/attention-state";
 import { EPISODES_PROMPT } from "@life/server/src/memory/episodes";
-import { MATTERS_PROMPT } from "@life/server/src/memory/matters";
+import { attentionPolicyHash } from "@life/server/src/memory/instructions";
 import {
   layoutOf,
   type PageLine,
@@ -21,6 +23,7 @@ import {
 import { ownerHold } from "@life/server/src/memory/pages";
 import { readMe } from "@life/server/src/memory/read-truth";
 import { madeBy, unit } from "@life/server/src/memory/record-fixtures";
+import { AttentionMatter } from "@life/server/src/records/attention";
 
 // A made-up Life for the README and docs/examples.md: `bun scripts/demo.ts <new folder>` writes `data/` and `state/` there (the tests'
 // apps/server/src/test-data, plus a week of invented memory: a landlord, a plumber, a friend, runs, a side project and the owner's goals) and builds its search index.
@@ -444,47 +447,44 @@ for (const d of [...DEMO, TAP]) {
     ]);
   }
 }
-// The tap as the night leaves it: one matter (the matters step) and its goal and next step (the directions step).
-const tapSteps = TAP.observations.map((o) => ({
-  day: tapDay,
-  quote: o[2],
-  ref: observationIdOf(TAP, o),
-}));
+// The tap as the attention pipeline leaves it: one open matter, its goal and next step.
 const tapAt = `${tapDay}T23:00:00.000Z`;
-write(join(data, "memory/matters.jsonl"), [
-  {
-    at: tapAt,
-    madeBy: { ...madeBy, prompt: MATTERS_PROMPT },
-    matters: [
-      {
-        areas: [],
-        id: `matter_${hex(TAP.ref, 12)}`,
-        name: "The leaking kitchen tap at the flat",
-        projects: [],
-        steps: tapSteps,
-      },
-    ],
-    offered: [unitIdOf(TAP)],
-    schemaVersion: 1,
+const tapMatter = AttentionMatter.parse({
+  areas: [],
+  at: tapAt,
+  delivery: "offer",
+  evidence: "strong",
+  goal: "Get the kitchen tap at the flat fixed",
+  id: `matter_${hex(TAP.ref, 12)}`,
+  impact: "medium",
+  matterKey: "repair:kitchen-tap",
+  nextStep: {
+    kind: "do",
+    text: "Find a time with Hans for him to come and fix the tap",
   },
-]);
-write(join(data, "memory/matter-directions.jsonl"), [
-  {
+  people: ["person:jean-dupont", "person:hans"],
+  policyHash: "0000000000000000",
+  projects: [],
+  rev: 1,
+  schemaVersion: 1,
+  sources: TAP.observations.map((o) => ({
     at: tapAt,
-    directions: [
-      {
-        goal: "Get the kitchen tap at the flat fixed",
-        laterShown: [],
-        nextStep: {
-          kind: "do",
-          text: "Find a time with Hans for him to come and fix the tap",
-        },
-        steps: tapSteps.map((s) => s.ref),
-      },
-    ],
-    madeBy: { ...madeBy, prompt: "memory-matter-directions.v5" },
-    schemaVersion: 1,
-  },
+    channel: TAP.source,
+    quote: o[2],
+    sourceRef: observationIdOf(TAP, o),
+  })),
+  state: "open",
+  steps: TAP.observations.map((o) => ({
+    kind: o[0] === "to_do" ? "to_do" : "waiting_on_someone",
+    ref: observationIdOf(TAP, o),
+  })),
+  title: "The leaking kitchen tap at the flat",
+});
+write(join(data, "memory/attention-matters.jsonl"), [
+  withNextCheck({
+    ...tapMatter,
+    policyHash: attentionPolicyHash(subjectOfMatter(tapMatter), []),
+  }),
 ]);
 // NODE_ENV=test (a `bun test` run) would point the CLI at the tests' own copy instead.
 await execOk(
