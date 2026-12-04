@@ -7,7 +7,6 @@ import {
   INSTRUCTIONS,
   inForceOf,
   instructionsFor,
-  interruptOf,
   modeOf,
   recordInstruction,
 } from "./instructions";
@@ -226,15 +225,4 @@ test("the one precedence is by time: a later line changes only what it addresses
   expect(modeOf([line("handle", "matter:m1", 1), line("out", "all", 2)])).toBe(
     "out"
   );
-});
-
-test("his night line is no quiet all day: it holds only as a bad moment at night", () => {
-  const night = {
-    at: "2026-01-01T00:00:00.000Z",
-    effect: "quiet" as const,
-    scope: "all",
-    text: "Quiet from 23:00 to 07:00",
-  };
-  expect(interruptOf([night])).toBeUndefined();
-  expect(interruptOf([{ ...night, text: "Quiet this week" }])).toBe(false);
 });

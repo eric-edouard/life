@@ -239,37 +239,6 @@ export function effectOf(
     : !deciding.some((i) => i.effect === refusal);
 }
 
-const HM = /\b([01]?\d|2[0-3])[:h]([0-5]\d)\b/g;
-
-/** The times a line names ("9:00 and 18:00"), as `HH:MM`, in its order. Pure. */
-export const timesOf = (text: string) =>
-  [...text.matchAll(HM)].map(
-    ([, h = "0", m = "0"]) => `${h.padStart(2, "0")}:${m}`
-  );
-
-/** A `quiet` on everything that names two times ("quiet from 23:00 to 07:00"): his night, never a quiet all day. */
-const isNightLine = (i: Pick<Instruction, "effect" | "scope" | "text">) =>
-  i.effect === "quiet" && i.scope === "all" && timesOf(i.text).length === 2;
-
-/** His night, `HH:MM` to `HH:MM` where he is: the latest night line among `list`; none when he named none (no default night, v4 plan verdict 12). Pure. */
-export function nightOf(
-  list: readonly Pick<Instruction, "effect" | "scope" | "text">[]
-) {
-  const line = list.filter(isNightLine).at(-1);
-  const [from, to] = line ? timesOf(line.text) : [];
-  return from && to ? { from, to } : undefined;
-}
-
-/** Whether his `interrupt` (true) or `quiet` (false) holds (`effectOf`), his night lines left out: those hold only at night, as a bad moment (`ownerMomentNow`). Pure. */
-export const interruptOf = (
-  list: readonly (Ranked & Pick<Instruction, "text">)[]
-) =>
-  effectOf(
-    list.filter((i) => !isNightLine(i)),
-    "interrupt",
-    "quiet"
-  );
-
 /**
  * What Life may do on a matter unasked, by his word (a mode, the most restrained first): `out` stays silent, `tell`
  * delivers what he asked once, `prepare` stops at a draft or the facts he needs, `handle` does the next step its powers

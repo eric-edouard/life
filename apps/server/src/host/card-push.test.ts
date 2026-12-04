@@ -136,7 +136,6 @@ test("a delivered card's push: time-sensitive within 3 hours of its deadline, el
     at: "2026-12-01T09:00:00.000Z",
     effect: "quiet",
     scope: "all",
-    text: "Quiet for now",
   } as const;
   const interrupt = {
     ...quiet,

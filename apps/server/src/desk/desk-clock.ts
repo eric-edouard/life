@@ -40,7 +40,6 @@ import {
   readMessageEvents,
 } from "../host/events";
 import { moveOn } from "../host/move-read";
-import { ownerMomentNow } from "../host/owner-state";
 import { monthBudgetOf } from "../host/spending";
 import { MAX_PAGE } from "../memory/changes";
 import { decisionsNow } from "../memory/decisions";
@@ -65,7 +64,6 @@ import {
   sessionAgentFor,
 } from "./agent-turns/settle-agent-turn";
 import {
-  AT_ONCE,
   eventLineOf,
   nextWakeOf,
   STARTS_PER_TICK,
@@ -420,16 +418,11 @@ function dueOf(
   if (!d) {
     return null;
   }
-  // His answer first; his other words and the main session's question (`AT_ONCE`, a retry of them too), a contest or a
-  // lapse go with the first turns; the rest is background work.
+  // His answer first; a contest or a lapse (also at once) goes with the first turns.
   let rank = 2;
   if (events.some((e) => e.name === DECISION_ANSWERED)) {
     rank = 0;
-  } else if (
-    events.some((e) => AT_ONCE.includes(e.name)) ||
-    turns.length === 0 ||
-    move
-  ) {
+  } else if (d.cause === "answer" || turns.length === 0 || move) {
     rank = 1;
   }
   return { ...d, a, events, move, rank, s, selectedEvents };
@@ -598,15 +591,9 @@ async function dispatchWake(
 /** How much later a wake that is not his answer comes once the month's amount is passed. */
 const SLOW_BY = HOUR;
 
-/** Background work, Nod's `due()`: every wake but on his own words or answer (`AT_ONCE`): an arriving event, a wait's deadline, a retry, a first turn, a move; it waits out a bad moment. */
-const isBackground = (d: { events: readonly { name: string }[] }) =>
-  !d.events.some((e) => AT_ONCE.includes(e.name));
-
 /**
  * Starts the turns due now: his answers and new assignments' first turns first, then the oldest deadline, until 3 have
- * started this tick; background work (`isBackground`) waits while now is a bad moment for him and stays due, so it runs
- * on the first tick after (`ownerMomentNow`, read
- * at most once a tick, only when such a wake is due) (an agent whose session runs a turn, of the desk's or his, or whose runtime is blocked, takes no
+ * started this tick (an agent whose session runs a turn, of the desk's or his, or whose runtime is blocked, takes no
  * place; one with no session yet takes pi first, `runnableAgentOf`). Each is read again as its turn is written.
  */
 export async function wakeDue(desk: Desk) {
@@ -628,15 +615,10 @@ export async function wakeDue(desk: Desk) {
     blocks.set(runtime, b);
     return b;
   };
-  const isBad =
-    due.some(isBackground) && (await ownerMomentNow()).badUntil !== undefined;
   let started = 0;
   for (const d of due) {
     if (started === STARTS_PER_TICK) {
       break;
-    }
-    if (isBad && isBackground(d)) {
-      continue;
     }
     // biome-ignore lint/performance/noAwaitInLoops: whether one started decides whether the next may
     const a = await runnableAgentOf(desk, d.a, blockOnce);
