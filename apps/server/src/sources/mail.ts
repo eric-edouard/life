@@ -664,11 +664,13 @@ export const isToSelf = (
 const chatOf = (r: Row, subject: string) =>
   r.conversation ? `mail:${r.conversation}` : `${r.mailbox}#${subject}`;
 
+/** His mail since `since`, less the accounts in `gmailReads`: gog reads those (`accountsGmailReads`). */
 export function readMail(
   since: Date,
   root = mailRoot(),
   accountsDb = ACCOUNTS_DB,
-  before?: Date
+  before?: Date,
+  gmailReads: readonly string[] = []
 ): SourceEvent[] {
   const accounts = mailAccounts(root, accountsDb);
   const mine = new Set(
@@ -678,7 +680,11 @@ export function readMail(
     )
   );
   const addressOf = new Map(accounts.map((a) => [a.id, a.address]));
-  const rows = messagesSince(since, root, before);
+  const accountOf = (r: Row) =>
+    addressOf.get(parseMailboxUrl(r.mailbox)?.account ?? "");
+  const rows = messagesSince(since, root, before).filter(
+    (r) => !gmailReads.includes(accountOf(r) ?? "")
+  );
   // A message in a skipped mailbox is skipped everywhere: Gmail keeps a draft's copy in All Mail too.
   const seen = new Set(
     rows.filter((r) => SKIP.test(mailboxName(r.mailbox))).map(idOf)
@@ -694,7 +700,7 @@ export function readMail(
     const path = emlxPath(root, r.mailbox, r.rowid);
     const read = path ? (parsed.get(path) ?? parse(path, id)) : null;
     const sender = (r.sender ?? "unknown").toLowerCase();
-    const account = addressOf.get(parseMailboxUrl(r.mailbox)?.account ?? "");
+    const account = accountOf(r);
     events.push({
       ...(account ? { account } : {}),
       at: new Date(r.received * 1000).toISOString(),

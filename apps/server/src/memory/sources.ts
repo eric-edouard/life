@@ -29,6 +29,7 @@ import type { AppStore, Descriptor } from "../sources/contract";
 import { newestGithub, readGithub } from "../sources/github";
 import { gmailSend } from "../sources/gmail";
 import {
+  accountsGmailReads,
   copyGmail,
   newestGmail,
   readGmail,
@@ -273,7 +274,8 @@ const LISTED: Descriptor[] = [
     },
     name: "mail",
     newest: newestMail,
-    read: (since, before) => readMail(since, undefined, undefined, before),
+    read: (since, before) =>
+      readMail(since, undefined, undefined, before, accountsGmailReads()),
     readSentTo: (addresses, since) => readMailSentTo(addresses, since),
     send: gmailSend(),
     silentAfter: 12 * HOUR,

@@ -11,6 +11,7 @@ import {
 } from "../core/gog";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
+import { settings } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent, SourceFile } from "../records/source";
 import {
@@ -25,12 +26,7 @@ import {
   readArchived,
 } from "./archived";
 import { isSentToAny, type SentMail } from "./contract";
-import {
-  isToSelf,
-  ownWordsOf,
-  readMailAddressesOrNone,
-  readOwnMailAddresses,
-} from "./mail";
+import { isToSelf, ownWordsOf, readOwnMailAddresses } from "./mail";
 
 // The Gmail source: every account he signed in with Google (`readGoogleAccounts`) copied into `archive/gmail.sqlite` and
 // read from there, never from Google. One row a message (Gmail's never change): its Message-ID is its id, so a reply
@@ -98,27 +94,20 @@ interface Page {
   nextPageToken?: string;
 }
 
-/**
- * The accounts Gmail reads, of those given: less the ones Apple Mail already reads while Mail is readable, so a mailbox
- * both see is never counted twice. Mail unreadable leaves them all.
- */
-export function readGmailAccounts(
-  accounts: readonly string[],
-  mailOf: () => string[] = readMailAddressesOrNone
-): string[] {
-  const inMail = new Set(mailOf().map((a) => a.toLowerCase()));
-  return [...new Set(accounts.map((a) => a.toLowerCase()))].filter(
-    (a) => !inMail.has(a)
-  );
-}
-
-/** The accounts the copier copies: those gog holds a working Gmail grant for, less those Apple Mail reads. */
+/** The accounts the copier copies: every one gog holds a working Gmail grant for. */
 const signedInGmailAccounts = async () =>
-  readGmailAccounts(
-    (await readGoogleAccounts())
-      .filter((a) => hasGrant(a, GMAIL_SCOPE))
-      .map((a) => a.address)
-  );
+  (await readGoogleAccounts())
+    .filter((a) => hasGrant(a, GMAIL_SCOPE))
+    .map((a) => a.address.toLowerCase());
+
+/**
+ * The accounts Gmail reads while its source is on: every one its copy holds, lower-cased, Apple Mail's too, so Mail
+ * leaves those out (`readMail`) and gog is the one reader of a Google account. Off, none.
+ */
+export const accountsGmailReads = (
+  archive = ARCHIVE,
+  on = settings().sources.includes("gmail")
+) => (on ? [...new Set(accountsIn(archive).map((a) => a.toLowerCase()))] : []);
 
 /** A message's headers by lower-cased name: the payload's, which carry List-Id and List-Unsubscribe. */
 const headersOf = (m: Message) =>
@@ -340,7 +329,7 @@ async function insertNew(
 }
 
 interface Options {
-  /** The accounts Gmail copies, as `readGmailAccounts` keeps them. */
+  /** The accounts Gmail copies (`signedInGmailAccounts`). */
   accounts?: () => string[] | Promise<string[]>;
   archive?: string;
   /** Where per-account catch-up checkpoints live (defaults to `LIFE_STATE_DIR`). */
@@ -570,7 +559,7 @@ export function accountsIn(archive: string) {
 }
 
 /**
- * Its mail since `since`, from the archive's copy, for the accounts Gmail reads (`readGmailAccounts`): `bulk` from a
+ * Its mail since `since`, from the archive's copy, for every account it holds: `bulk` from a
  * list header, its text its own words (the quoted history stays stored), his own mail to himself marked as his words
  * to Life. Whether he wrote a message is his own addresses'
  * (Mail's, gog's, and the accounts the copy holds), not the account it was copied under.
@@ -581,15 +570,13 @@ export function readGmail(
   before?: Date
 ): SourceEvent[] {
   const accounts = accountsIn(archive);
-  const kept = readGmailAccounts(accounts);
-  if (!kept.length) {
+  if (!accounts.length) {
     return [];
   }
   const mine = new Set([...readOwnMailAddresses(), ...accounts]);
-  const only = sqlTextOf(kept);
   return readArchived<GmailRow>(
     "gmail",
-    `${rowsSql([...mine])} and m.account in (${only})`,
+    rowsSql([...mine]),
     since,
     archive,
     (raw) => raw,
@@ -606,15 +593,14 @@ export function readGmail(
   );
 }
 
-/** His own mail since `since`, of the accounts Gmail reads, to any of `addresses` (`SentMail`); none before its first copy. */
+/** His own mail since `since`, of every account the copy holds, to any of `addresses` (`SentMail`); none before its first copy. */
 export function readGmailSentTo(
   addresses: readonly string[],
   since: Date,
   archive = ARCHIVE
 ): SentMail[] {
   const accounts = accountsIn(archive);
-  const kept = readGmailAccounts(accounts);
-  if (!kept.length) {
+  if (!accounts.length) {
     return [];
   }
   const mine = [...new Set([...readOwnMailAddresses(), ...accounts])];
@@ -633,7 +619,6 @@ export function readGmailSentTo(
       >(
         `select m.id, m.chat, m.at, m.chatName, m.recipients from messages m
           where m.at >= ? and m.recipients is not null and m.sender in (${sqlTextOf(mine)})
-            and m.account in (${sqlTextOf(kept)})
             and m.rowid = (select min(x.rowid) from messages x where x.id = m.id)`
       )
       .all(since.toISOString())

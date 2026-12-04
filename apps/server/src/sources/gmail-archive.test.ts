@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { openReadOnly } from "../core/sqlite";
 import { archiveCheckpointPath, archiveDb, incomingArchived } from "./archived";
 import {
+  accountsGmailReads,
   gmailCopier,
   readGmail,
-  readGmailAccounts,
   readGmailSentTo,
 } from "./gmail-archive";
 
@@ -297,21 +297,17 @@ test("bulk mail is the list header's, and a mail he sent only to himself is mark
   const archive = dir();
   at(0);
   await gmailCopier({ accounts: () => [ME], archive, run: g.run })();
+  // Gmail reads every account its copy holds while its source is on, so Mail leaves them out.
+  expect([true, false].map((on) => accountsGmailReads(archive, on))).toEqual([
+    [ME],
+    [],
+  ]);
   expect(
     readGmail(EPOCH, archive).map((e) => [e.bulk, e.marked, e.fromMe])
   ).toEqual([
     [true, undefined, false],
     [undefined, true, true],
   ]);
-});
-
-test("an account Apple Mail already reads is left out, and none is when Mail can't be read", () => {
-  expect(
-    readGmailAccounts([ME, "Ana@Example.com"], () => ["ME@example.com"])
-  ).toEqual(["ana@example.com"]);
-  expect(readGmailAccounts([ME], () => ["ana@example.com"])).toEqual([ME]);
-  // Mail unreadable: its reader gives none (and logs it once, where it reads it).
-  expect(readGmailAccounts([ME], () => [])).toEqual([ME]);
 });
 
 test("a gap bigger than one page is copied whole in one pass", async () => {

@@ -1,6 +1,5 @@
 import { clock } from "../core/clock";
-import { ARCHIVE } from "./archived";
-import { accountsIn, readGmailAccounts } from "./gmail-archive";
+import { accountsGmailReads } from "./gmail-archive";
 import { type MailAccount, readMailAccountsOrNone } from "./mail";
 
 // His mail accounts, each as the address mail reaching it carries (`SourceEvent.account`): what a wait's `account` names.
@@ -12,23 +11,27 @@ export interface OwnMailAccount {
 }
 
 /**
- * His mail accounts, the one reader of them: Apple Mail's (none while Mail can't be read), then the ones Gmail reads
- * (`readGmail`: the archive's accounts Mail doesn't read), read on the Mac with no network, so a fresh process knows them.
+ * His mail accounts, the one reader of them: the ones Gmail reads (`accountsGmailReads`), with Mail's aliases of each,
+ * then Mail's others (none while Mail can't be read), read on the Mac with no network, so a fresh process knows them.
  */
 export function readOwnMailAccounts(
-  gmail: () => string[] = () => accountsIn(ARCHIVE),
+  gmail: () => string[] = accountsGmailReads,
   mail: () => MailAccount[] = readMailAccountsOrNone
 ): OwnMailAccount[] {
   const fromMail = mail();
-  const inMail = fromMail.flatMap((a) => a.addresses);
+  const read = gmail();
   return [
-    ...fromMail.flatMap(({ address, addresses }) =>
-      address ? [{ address, addresses }] : []
-    ),
-    ...readGmailAccounts(gmail(), () => inMail).map((address) => ({
+    ...read.map((address) => ({
       address,
-      addresses: [address],
+      addresses: fromMail.find((a) => a.address === address)?.addresses ?? [
+        address,
+      ],
     })),
+    ...fromMail.flatMap(({ address, addresses }) =>
+      address && !read.includes(address)
+        ? [{ address, addresses: addresses.filter((x) => !read.includes(x)) }]
+        : []
+    ),
   ];
 }
 
