@@ -85,7 +85,7 @@ export const AttentionSources = z
   ]);
 
 /** The event channels a matter's wait is never matched on (`host/matter-waits.ts` reads messages and payments only). */
-const UNWATCHED_CHANNELS = ["pages", "places"];
+const UNWATCHED_CHANNELS = ["places"];
 
 /** Whether `f` names who or what alone can supply the ending: a person or a chat, or a payment's amount within bounds. */
 const isNarrowFilter = (f: EventFilter) =>

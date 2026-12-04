@@ -12,7 +12,7 @@ three listeners:
 | Listener | Who | What it can hear |
 |---|---|---|
 | The connector's `events/poll` (`read_new_events`) | Paired agents: his T3 sessions (`tools/t3-life-poc`) | `message.received` (chat and mail apps), `decision.*`, `ask.received` |
-| The desk's `set_wait` | Life's own agents | messages, `call.ended` (with the call's recorded turns), `payment.booked`, `stay.arrived`, `watch.changed` |
+| The desk's `set_wait` | Life's own agents | messages, `call.ended` (with the call's recorded turns), `payment.booked`, `stay.arrived` |
 | A matter's wait (`host/matter-waits.ts`) | The attention observer | messages, payments |
 
 Message filters: `channels` (apps), `chat` (one chat's key), `person` (who wrote it; on his own, the 1:1 chat's other
@@ -55,7 +55,7 @@ side), `from_me`, `text_matches` (a pattern on its text). Channel filters add `q
 | **The lifelog (recorded conversations)** | **no** (only through a call) | **no** | The biggest gap: no wait on what was said, by whom, or when |
 | Places (GPS) | `stay.arrived` | **no** | Arrivals only; departures are not events |
 | Payments | `payment.booked` | **no** | |
-| Pages and files | `watch.changed` | no | Not a source of Life's: agents watch them themselves (the owner's ruling below) |
+| Pages and files | no (removed) | no | Not a source of Life's: agents watch them themselves (the owner's ruling above) |
 | Calendar (Life's appointments) | no | no | Later: "an appointment starts or is added" |
 | To-do list | no | no | Later: "an item is ticked or added" (the ledger) |
 | Apple Notes, Photos, Apple Health, Screen Time, Told Life | no | no | Memory only, never arrivals; no wait asked for yet |

@@ -84,8 +84,6 @@ interface ListenLine {
   /** The filter's `person` as the agent wrote it, always beside `party`: the words to show when it no longer resolves. */
   personAsWritten?: string;
   quantity?: string;
-  /** The page or file a watched channel's line is about (`pages`). */
-  watch?: string;
   words?: string;
 }
 
@@ -176,7 +174,6 @@ function eventLinesOf(
       ...(f.quantity && f.below !== undefined ? { below: f.below } : {}),
       kind: x.name,
       ...(near ? { near } : {}),
-      ...(f.watch ? { watch: f.watch } : {}),
       ...(f.text_matches ? { words: f.text_matches } : {}),
     }));
 }

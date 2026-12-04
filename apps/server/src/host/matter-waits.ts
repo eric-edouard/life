@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { clock, DAY } from "../core/clock";
+import { clock } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -21,6 +21,7 @@ import {
   type EventChannel,
   isOnOrAfter,
   type Matchable,
+  SEEN_FOR,
 } from "./event-channels";
 import { matcherOf, messageMatchableOf, readMessageEvents } from "./events";
 
@@ -36,8 +37,6 @@ interface Cursor {
   cursor: string | null;
   seen?: Record<string, string>;
 }
-/** How long a matched pair is kept: past payments' 35-day look-back and a day of zones. */
-const SEEN_FOR = 36 * DAY;
 
 /** A matter and an event it matched, kept so the same event never matches it again. */
 export const seenKeyOf = (matterId: string, sourceRef: string) =>

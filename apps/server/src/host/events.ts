@@ -129,7 +129,6 @@ const argumentsOf = (channels: string[]) =>
     longitude: true,
     quantity: true,
     radius_m: true,
-    watch: true,
   })
     .extend({
       channels: z
@@ -516,7 +515,6 @@ export function matcherOf(
     // ponytail: a backtracking pattern stalls the desk's message poll for every agent (200 characters and a compile check bound its size, not its match time; the author is his own agent or paired app). A linear-time engine at this one call if it ever bites.
     (!text || (x.text !== undefined && text.test(x.text))) &&
     (!quantity || isInRange(x.quantities?.[quantity], above, below)) &&
-    (!filter.watch || x.watch === filter.watch) &&
     isNear(x.point, filter);
 }
 
