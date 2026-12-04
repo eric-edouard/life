@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { clock, DAY } from "../core/clock";
 import { writeWhole } from "../core/files";
 import { digest } from "../core/hash";
+import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { isOnline } from "../models/llm";
@@ -439,8 +441,17 @@ export async function runAttentionArrival(
   let applied = 0;
   let reviewed = false;
   for (const chunk of chunksOf(items).slice(0, MAX_CHUNKS_PER_TICK)) {
-    // biome-ignore lint/performance/noAwaitInLoops: chunks run in order, each seeing the last one's revisions
-    const res = await screenChunk(chunk, file, people.refOf, { ...opts, now });
+    // A chunk that throws stops the tick, keeping what the earlier chunks saw: they never run twice.
+    // ponytail: the failed chunk retries every tick, no backoff; add one if a chunk keeps throwing while online.
+    const res = await screenChunk(chunk, file, people.refOf, {
+      ...opts,
+      now,
+    }).catch((e: unknown) => {
+      log("run.error", { ...errorOf(e), step: "attention.arrival" });
+    });
+    if (!res) {
+      break;
+    }
     applied += res.applied;
     reviewed ||= res.reviewed;
     if (res.isSeen) {
