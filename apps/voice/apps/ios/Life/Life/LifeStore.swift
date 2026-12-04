@@ -53,6 +53,9 @@ final class LifeStore {
         return FocusRequest(id: thread.scroll.request, ref: ref)
     }
     private var pushedCards = PushedCards()
+    /// The asks he answered, as he left them: Life's own checks leave its read once answered, and a row keeps its place
+    /// settled, like an agent's card Life still lists.
+    private var answeredAsks: [String: ThreadAsk] = [:]
     private(set) var rowSlots = ThreadRowSlots()
     /// Ref of the ask currently shown in the full-screen Ask view.
     var openedAskRef: String?
@@ -478,7 +481,7 @@ final class LifeStore {
 
     /// The ask `ref`, as the newest read has it.
     func ask(_ ref: String) -> ThreadAsk? {
-        items.value?.ask(ref) ?? pushedCards.asks.first { $0.ref == ref }
+        items.value?.ask(ref) ?? pushedCards.asks.first { $0.ref == ref } ?? answeredAsks[ref]
     }
 
     var voiceAsks: [ThreadAsk] {
@@ -638,8 +641,12 @@ final class LifeStore {
         // Leaving the app mid-request does not stop the send.
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "answer") { awake.end() }
+        let shown = ask(request.ref)
         await send(request, for: life ?? pairedLife)
         awake.end()
+        if case .succeeded = state(of: .answer(ref: request.ref)), !request.isUndo, request.options != ["later"] {
+            answeredAsks[request.ref] = shown?.answered
+        }
         // The button shows its done for a moment, then the ask takes the state Life gives it.
         if life == nil, case .succeeded = state(of: .answer(ref: request.ref)) {
             try? await Task.sleep(for: .seconds(1))

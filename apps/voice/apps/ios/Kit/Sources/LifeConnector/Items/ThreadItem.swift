@@ -53,7 +53,7 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     public let ref: String
     public let at: Date?
     public let timeZone: String?
-    public let state: State
+    public private(set) var state: State
     /// Until when his Later holds it.
     public let later: Date?
     /// The open card, while it can be answered.
@@ -87,6 +87,12 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     public var question: String { check?.question ?? closed?.question ?? "" }
     /// Whether he can answer it now.
     public var isAnswerable: Bool { state == .needsYou && check != nil }
+    /// This ask as he left it once his answer went through: settled, in place.
+    public var answered: Self {
+        var ask = self
+        ask.state = .settled
+        return ask
+    }
     /// What his Undo does, when it has one.
     public var undoLine: String? { closed?.undo.map { $0.line ?? "" } }
 }
