@@ -18,13 +18,16 @@ import {
   recordAttentionControl,
   reopenAttentionMatter,
 } from "./attention-controls";
+import { cardInstructionsOf } from "./card-problems";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
 import {
   answerDecision,
+  decisionsNow,
   type EndByHisWord,
   type LookForDone,
 } from "./decisions";
-import { decidingOf, instructionsFor } from "./instructions";
+import type { StoredDraft } from "./draft";
+import { decidingOf } from "./instructions";
 import type { Check, LIFE_CHECKS } from "./life-checks";
 import { matterOfSteps } from "./matter-read";
 import { laterUntilOf, readMatterBook } from "./matters";
@@ -312,11 +315,25 @@ export function laterTimeOf(text: string) {
   return TIMES_OF_DAY.find(([re]) => re.test(text))?.[1];
 }
 
-/** His `later` instruction in force on check `c` (`decidingOf`), its words: the matter's when both it and an older or newer one on everything stand. */
-function laterInstructionOf(c: Pick<Check, "matter">, now = clock()) {
-  const lines = decidingOf(instructionsFor({ matter: c.matter?.id }, now), [
-    "later",
-  ]);
+/** What his Later's timing reads of a check: its deadline, matter, drafts and asking agent's project. */
+type LaterOn = Pick<Check, "deadline" | "matter"> & {
+  drafts?: readonly StoredDraft[];
+  project?: string | null;
+};
+
+/**
+ * His `later` instruction in force on check `c` (`decidingOf`), its words, read as the gate reads his instructions
+ * (`cardInstructionsOf`: its matter's people and projects, its drafts' chats and people, its agent's project): the
+ * narrower one when both it and an older or newer one on everything stand.
+ */
+function laterInstructionOf(c: LaterOn, now = clock()) {
+  const lines = decidingOf(
+    cardInstructionsOf(
+      { drafts: c.drafts ?? [], matter: c.matter?.id, project: c.project },
+      now
+    ),
+    ["later"]
+  );
   return (lines.findLast((i) => i.scope !== "all") ?? lines.at(-1))?.text;
 }
 
@@ -330,7 +347,7 @@ const SOONEST_MS = 30 * 60_000;
  * 9:00 where he is; sooner before its deadline.
  */
 export function laterOf(
-  c: Pick<Check, "deadline" | "matter">,
+  c: LaterOn,
   now = clock(),
   instruction = laterInstructionOf(c, now)
 ) {
@@ -391,7 +408,15 @@ const checkUntilOf = ({ options, until }: CheckAnswer) => {
   }
 };
 
-const deferOf = (c: Check, a: CheckAnswer) => {
+const deferOf = (check: Check, a: CheckAnswer) => {
+  const c = {
+    ...check,
+    drafts: check.drafts ?? (check.draft ? [check.draft] : []),
+    project:
+      check.kind === "decision"
+        ? decisionsNow().find((d) => d.id === check.ref)?.project
+        : undefined,
+  };
   const instruction = laterInstructionOf(c);
   const isHome = Boolean(instruction && isHomeLaterOf(instruction));
   const isDated = Boolean(

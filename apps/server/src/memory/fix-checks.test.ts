@@ -1,10 +1,23 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { BRIDGES } from "../sources/matrix";
 import { checksOf } from "./checks";
 import { inputs } from "./checks-test-inputs";
-import { fixesOf, signInsOf, withPins } from "./fix-checks";
+import {
+  fixesNow,
+  fixesOf,
+  forgetSignIn,
+  recordSignIns,
+  signInsOf,
+  withPins,
+} from "./fix-checks";
 
 const budget = (spent: number, projected: number) => ({
   isPassed: spent >= 50,
@@ -101,5 +114,38 @@ test("a PIN the watcher got shows at once, before the bridges' read sees LINE si
     ]);
   } finally {
     rmSync(started, { force: true });
+  }
+});
+
+test("the last good sign-in survives a restart: a failed first read keeps the stored one, and every process reads only that", async () => {
+  // Regression: the sign-ins lived in one process's memory, so a restart's failed first read hid a needed card.
+  const config = join(BRIDGES, "line", "config.yaml");
+  const kept = existsSync(config) ? readFileSync(config, "utf8") : undefined;
+  const stored = join(BRIDGES, "sign-ins.json");
+  mkdirSync(join(BRIDGES, "line"), { recursive: true });
+  // A bridge that doesn't answer: nothing listens on port 9.
+  writeFileSync(
+    config,
+    "appservice:\n  port: 9\nprovisioning:\n  shared_secret: s3cret\n"
+  );
+  writeFileSync(
+    stored,
+    JSON.stringify([{ label: "LINE", name: "line", state: "signed-out" }])
+  );
+  try {
+    await recordSignIns();
+    expect(fixesNow(undefined, "2026-12-04").map((f) => f.ref)).toEqual([
+      "fix:signed-out/line",
+    ]);
+    // He linked it: its card leaves at once, before the watcher's next read.
+    forgetSignIn("line");
+    expect(fixesNow(undefined, "2026-12-04")).toEqual([]);
+  } finally {
+    rmSync(stored, { force: true });
+    if (kept === undefined) {
+      rmSync(config, { force: true });
+    } else {
+      writeFileSync(config, kept);
+    }
   }
 });

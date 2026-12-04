@@ -69,3 +69,23 @@ test("his Later on a matter holds over a later one on everything (a broader line
     rmSync(INSTRUCTIONS, { force: true });
   }
 });
+
+test("his Later reads the instructions the gate reads: the card's agent's project and its draft's person, not its matter alone", () => {
+  const now = new Date("2026-11-02T08:00:00.000Z");
+  const later = (scope: string, text: string) =>
+    recordInstruction({ effect: "later", said: "made up", scope, text });
+  try {
+    later("project:p1", "tonight");
+    later("person:ana-example", "this afternoon");
+    const on = { deadline: null, matter: null };
+    expect(laterOf({ ...on, project: "p1" }, now)).toBe(
+      laterOf(on, now, "tonight")
+    );
+    expect(
+      laterOf({ ...on, drafts: [{ to: "person:ana-example" }] as never }, now)
+    ).toBe(laterOf(on, now, "this afternoon"));
+    expect(laterOf(on, now)).toBe(laterOf(on, now, undefined));
+  } finally {
+    rmSync(INSTRUCTIONS, { force: true });
+  }
+});

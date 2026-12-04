@@ -33,8 +33,8 @@ type Instruction = ReturnType<typeof instructionsFor>[number];
 // failed call delivering with no push, are the safety: a model can't talk a card past them, nor its failure push one.
 
 export const GATE_PROMPT = "desk-gate.v2";
-/** A call that takes longer delivers the card with no push. */
-const GATE_WITHIN_MS = 10_000;
+/** A call that takes longer delivers the card with no push: the instant tier answers in 2 s at most (4 Dec 2026). */
+const GATE_WITHIN_MS = 5000;
 /** The longest hold, and how near its deadline a card is never held. */
 const MAX_HOLD = 12 * HOUR;
 const DEADLINE_MARGIN = 3 * HOUR;
@@ -158,8 +158,13 @@ function readingsVerdictOf(
   if (silent.length > 0) {
     return { rules: silent, silent: true, verdict: "deliver" };
   }
-  // His `quiet` beats the model's urgency: only a near deadline lets such a card through.
-  if (r.urgency === "high" && f.effect !== "quiet") {
+  // His `quiet` beats the model's urgency: only a near deadline lets such a card through. A bad moment (a meeting, Focus,
+  // sleep) only for a deadline before it ends (Nod's interruption rule); evidence is strong here, weak went silent above.
+  if (
+    r.urgency === "high" &&
+    f.effect !== "quiet" &&
+    (f.badUntil === undefined || Date.parse(f.deadline) < f.badUntil)
+  ) {
     return { rules: ["urgent"], verdict: "deliver" };
   }
 }
@@ -256,7 +261,7 @@ export interface GateCard {
   title: string;
 }
 
-/** The five readings of `card` now, with what he is doing (`state`), or null when the call failed or took over 10 seconds. */
+/** The five readings of `card` now, with what he is doing (`state`), or null when the call failed or took over 5 seconds. */
 export async function readGate(
   card: GateCard,
   instructions: readonly Instruction[],
@@ -265,7 +270,7 @@ export async function readGate(
 ): Promise<GateReadings | null> {
   let step: Awaited<ReturnType<typeof begin>> | undefined;
   try {
-    step = await begin("desk-gate", "deep", { card: card.id });
+    step = await begin("desk-gate", "instant", { card: card.id });
     const run = step;
     const input = {
       card: {
@@ -294,7 +299,7 @@ export async function readGate(
         reads: readsOf([{ source: "memory", unit: card.id }]),
       }),
       Bun.sleep(GATE_WITHIN_MS).then(() => {
-        throw new Error("the gate took over 10 seconds");
+        throw new Error("the gate took over 5 seconds");
       }),
     ]);
     step.end({ ok: 1 });
@@ -349,7 +354,7 @@ const gateCardOf = (d: Decision): GateCard => ({
  * `delivered` line (`recordDelivered`); a follow-up to what he just did is delivered unread. First, his last arrival home
  * is kept while a Later waits for it. A card sent back wakes its
  * agent (`SENT_BACK`, facts only). A hold ends by itself at its time (`deliveryOf`). Every pending card at once, each
- * call within 10 seconds, his moment read once: a burst is gated in one tick, never let through by `PENDING_FOR`.
+ * call within 5 seconds, his moment read once: a burst is gated in one tick, never let through by `PENDING_FOR`.
  */
 export async function gateCards(desk: Desk, now = clock()) {
   // His Laters that wait for home end at his arrival there (`recordArrivalHome`, read by `laterUntilOf`).
@@ -382,8 +387,8 @@ export async function gateCards(desk: Desk, now = clock()) {
 }
 
 /**
- * A bad moment's hold read again: code only, on the readings it had (`deliveryOf`), never a second call; their moment
- * readings were of that bad moment, so only `ownerMomentNow` says now. None stored (a failed call): none.
+ * A hold that ended, read again: code only, on the readings it had (`deliveryOf`), never a second call; their moment
+ * readings were of the moment it was held in, so only `ownerMomentNow` says now. None stored (a failed call): none.
  */
 function momentReadAgainOf(stored: unknown): GateReadings | null {
   const r = GateReadings.safeParse(stored).data;
@@ -408,8 +413,11 @@ async function gateCard(
     matter: d.matter,
     project: d.project,
   });
-  const readings = d.delivered?.rules?.includes("bad moment")
-    ? momentReadAgainOf(d.delivered.readings)
+  // A hold that ended is checked against the moment now only: its own rule (a batch moment, a reply hour, his `quiet`)
+  // would hold it again for good.
+  const isReadAgain = d.delivered?.verdict === "hold";
+  const readings = isReadAgain
+    ? momentReadAgainOf(d.delivered?.readings)
     : await readGate(gateCardOf(d), instructions, waiting, moment.line);
   const assignment = assignmentOfCard(desk.db, d);
   const wasSentBack = all.some(
@@ -419,7 +427,7 @@ async function gateCard(
       assignmentOfCard(desk.db, o) === assignment &&
       deliveryOf(o, now).state === "sent_back"
   );
-  const replyAt = replyAtOf(onlyDraftOf(d), now);
+  const replyAt = isReadAgain ? undefined : replyAtOf(onlyDraftOf(d), now);
   const v = gateVerdictOf({
     ...(moment.badUntil === undefined ? {} : { badUntil: moment.badUntil }),
     askedAt: Date.parse(d.at),
@@ -432,7 +440,7 @@ async function gateCard(
     ...(replyAt === undefined ? {} : { replyAt }),
     readings,
     wasSentBack,
-    ...effectsOf(instructions, now),
+    ...(isReadAgain ? {} : effectsOf(instructions, now)),
   });
   const { verdict: _, ...line } = v;
   recordDelivered(

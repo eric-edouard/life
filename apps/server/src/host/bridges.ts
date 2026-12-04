@@ -16,7 +16,7 @@ import { execOk, untilAnswers } from "../core/proc";
 import { writeSecret } from "../core/secret";
 import { keepRunning } from "../core/service";
 import { readSettings, setSettings, settings } from "../core/settings";
-import { forgetBridgeReads } from "../memory/fix-checks";
+import { forgetSignIn } from "../memory/fix-checks";
 import {
   BRIDGES,
   type CookieStep,
@@ -520,7 +520,7 @@ async function answersOf(step: LoginStep) {
  * the bridges again, and its source is on. Whether it turned the source on: the archive starts again on the change (`readRunning`).
  */
 export function afterLinked(n: Network) {
-  forgetBridgeReads();
+  forgetSignIn(n.name);
   forgetBridgeChecks();
   forgetCached("integration mac");
   const { sources } = readSettings();
@@ -581,7 +581,7 @@ async function remove(n: Network) {
     if (!n.readByItsApp) {
       setSettings({ sources: settings().sources.filter((s) => s !== n.name) });
     }
-    forgetBridgeReads();
+    forgetSignIn(n.name);
     forgetBridgeChecks();
     forgetCached("integration mac");
   });

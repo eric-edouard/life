@@ -548,7 +548,7 @@ export async function checksAndKeyNow(
   held: HeldRead | null,
   budget?: MonthBudget
 ) {
-  const fixes = await fixesNow(budget, dayNow());
+  const fixes = fixesNow(budget, dayNow());
   const queue = await readNamingQueue();
   // Guesses that cannot be read leave the cards as the voice server suggests; the answer reads them again and refuses then.
   const guessed = await (queue.length > 0
