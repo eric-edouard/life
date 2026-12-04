@@ -568,16 +568,11 @@ test("a matter he closed, hidden whole by a deletion, keeps a new matter on its 
     "2027-01-15T08:00:00.000Z",
     people
   );
-  expect(
-    shouldInterrupt(
-      readAttentionMatters(
-        d,
-        undefined,
-        (appendAttentionMatter(late, file), file)
-      ).find((m) => m.id === late.id) as AttentionMatter,
-      now
-    )
-  ).toBe(true);
+  appendAttentionMatter(late, file);
+  const lateRead = readAttentionMatters(d, undefined, file).find(
+    (m) => m.id === late.id
+  ) as AttentionMatter;
+  expect(shouldInterrupt(lateRead, now)).toBe(true);
 });
 
 test("probably_done attention matter emits an ending check (#1988)", () => {
