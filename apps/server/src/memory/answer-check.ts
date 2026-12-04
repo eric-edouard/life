@@ -420,13 +420,12 @@ export async function liftLaterOf(ref: string, matter?: string) {
     return;
   }
   const at = clock().toISOString();
-  const matterId =
-    matter ??
-    (ref.startsWith("move:")
-      ? ref.slice("move:".length).split("/")[0]
-      : ref.startsWith("matter_")
-        ? ref
-        : undefined);
+  let matterId = matter;
+  if (!matterId && ref.startsWith("move:")) {
+    matterId = ref.slice("move:".length).split("/")[0];
+  } else if (!matterId && ref.startsWith("matter_")) {
+    matterId = ref;
+  }
   if (matterId) {
     recordAttentionControl(matterId, { kind: "snooze", until: at });
   }
