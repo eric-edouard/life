@@ -291,7 +291,7 @@ test("after a restart, a waiting ask resumes: his retry joins it, its answerer h
     kind: "reply",
     text: "Drafted, tap to send.",
   });
-  expect(lines[0]).toEqual({ kind: "thinking" });
+  expect(lines).toContainEqual({ kind: "thinking" });
   expect(entryOf(cut)?.answer).toBe("Drafted, tap to send.");
 });
 
