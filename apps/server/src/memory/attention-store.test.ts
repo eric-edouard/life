@@ -453,14 +453,12 @@ test("probably_done attention matter emits an ending check (#1988)", () => {
   const book = attentionBookOf(
     [prob],
     {
-      current: new Set(),
       directions: [],
       episodeOf: new Map(),
       icons: [],
       important: [],
       isMailer: () => false,
       ledger: [],
-      linkEndings: new Map(),
       observations: [],
       projects: [],
       refOf: (r) => r,

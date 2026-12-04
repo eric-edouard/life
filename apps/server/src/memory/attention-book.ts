@@ -269,11 +269,7 @@ export function attentionBookOf(
     projects: m.projects,
     steps: m.steps.map((s) => ({ ref: s.ref })),
   }));
-  const legacyBook = matterBookOf(
-    { matters: seedLines, offered: new Set() },
-    rec,
-    today
-  );
+  const legacyBook = matterBookOf(seedLines, rec, today);
   const resolvedById = new Map(
     legacyBook.filter((v) => !v.lone).map((v) => [v.id, v])
   );

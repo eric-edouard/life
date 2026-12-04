@@ -5,8 +5,6 @@ import {
   HOW_ASKED,
   inboxOrderOf,
   isInboxCheck,
-  type StepFacts,
-  type StepReading,
   urgencyOf,
 } from "./check-urgency";
 import { checksOnMatterOf } from "./checks";
@@ -72,98 +70,20 @@ test("a your move card blocks only when `askOfStep` says so (`isBlocking`); a bl
   ]);
 });
 
-// Card sort (his words of 28 Nov 2026): Life asks only what needs him, and when. Regression cases of the one rule,
-// made-up steps: the readings are the model's, the dates and the floor code's.
+// Card sort (his words of 28 Nov 2026): his step blocks only when due within 3 days.
 const TODAY = "2026-11-28";
-const reading = (over: Partial<StepReading> = {}): StepReading => ({
-  by: null,
-  handledBy: "owner",
-  money: "none",
-  urgency: "normal",
-  ...over,
-});
-const todo = (over: Partial<StepFacts> = {}): StepFacts => ({
-  first: "2026-11-20",
-  isPromiseToPerson: false,
-  ...over,
-});
-const NO_WORDS = new Set<string>();
-const STOCK = "ins_0000000000a1";
 
-test("card sort: his own code work elsewhere and an ask to his assistant are hidden; a code promise to a person stays asked", () => {
-  const elsewhere = reading({ handledBy: "owner_elsewhere" });
-  expect(askOfStep(elsewhere, todo(), NO_WORDS, TODAY)).toEqual({
-    isBlocking: false,
-    isMoveHidden: true,
+test("card sort: a step due within 3 days or overdue blocks; a later one or none does not; none is hidden here", () => {
+  expect(askOfStep("2026-11-01", TODAY)).toEqual({
+    isBlocking: true,
+    isMoveHidden: false,
   });
-  expect(
-    askOfStep(reading({ handledBy: "someone_else" }), todo(), NO_WORDS, TODAY)
-      .isMoveHidden
-  ).toBe(true);
-  // "I'll fix the login bug for Dana": the work is code, the person waits.
-  expect(
-    askOfStep(elsewhere, todo({ isPromiseToPerson: true }), NO_WORDS, TODAY)
-  ).toEqual({ isBlocking: false, isMoveHidden: false });
-});
-
-test("card sort: a bill for goods delivered with no due day is asked at day 6, blocks from day 7 on, day 40 too, until done", () => {
-  const bill = reading({ money: "due_on_receipt" });
-  const at = (first: string) =>
-    askOfStep(bill, todo({ first }), NO_WORDS, TODAY);
-  expect(at("2026-11-22")).toEqual({ isBlocking: false, isMoveHidden: false });
-  expect(at("2026-11-21").isBlocking).toBe(true);
-  expect(at("2026-11-20").isBlocking).toBe(true);
-  expect(at("2026-10-19").isBlocking).toBe(true);
-  // Someone else's move with money and no words of his: never hidden.
-  expect(
-    askOfStep(
-      reading({ handledBy: "someone_else", money: "some" }),
-      todo(),
-      NO_WORDS,
-      TODAY
-    ).isMoveHidden
-  ).toBe(false);
-});
-
-test("card sort: any due day protects; urgent blocks, a good-moment errand does not; no reading blocks only by its due day", () => {
-  // An overdue to-do the model reads as someone else's: asked, and blocking.
-  expect(
-    askOfStep(
-      reading({ handledBy: "someone_else" }),
-      todo({ due: "2026-11-01" }),
-      NO_WORDS,
-      TODAY
-    )
-  ).toEqual({ isBlocking: true, isMoveHidden: false });
-  expect(
-    askOfStep(reading({ urgency: "high" }), todo(), NO_WORDS, TODAY).isBlocking
-  ).toBe(true);
-  // Buy oranges at the market: a good moment, nobody waits.
-  expect(
-    askOfStep(reading({ urgency: "low" }), todo(), NO_WORDS, TODAY)
-  ).toEqual({ isBlocking: false, isMoveHidden: false });
-  expect(
-    askOfStep(undefined, todo({ due: "2026-11-30" }), NO_WORDS, TODAY)
-  ).toEqual({ isBlocking: true, isMoveHidden: false });
-  expect(
-    askOfStep(undefined, todo({ due: "2026-12-02" }), NO_WORDS, TODAY)
-  ).toEqual({ isBlocking: false, isMoveHidden: false });
-});
-
-test("card sort: his stock-orders words hide a supplier invoice they cite, never rent, tax or a DIY bill; replacing them un-hides at once", () => {
-  const words = new Set([STOCK]);
-  const invoice = reading({ by: STOCK, money: "some" });
-  expect(askOfStep(invoice, todo(), words, TODAY).isMoveHidden).toBe(true);
-  // Rent, the property tax, a DIY shop's bill: no `by`, money protects them, even read as someone else's.
-  for (const r of [
-    reading({ money: "some" }),
-    reading({ handledBy: "someone_else", money: "some" }),
-    reading({ money: "due_on_receipt" }),
-  ]) {
-    expect(askOfStep(r, todo(), words, TODAY).isMoveHidden).toBe(false);
-  }
-  // His words replaced: their id is no longer in force, the invoice is asked again before any night.
-  expect(askOfStep(invoice, todo(), NO_WORDS, TODAY).isMoveHidden).toBe(false);
+  expect(askOfStep("2026-12-01", TODAY).isBlocking).toBe(true);
+  expect(askOfStep("2026-12-02", TODAY).isBlocking).toBe(false);
+  expect(askOfStep(undefined, TODAY)).toEqual({
+    isBlocking: false,
+    isMoveHidden: false,
+  });
 });
 
 const ask = (

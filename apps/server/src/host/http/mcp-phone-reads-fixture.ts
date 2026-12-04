@@ -255,10 +255,6 @@ export const madeUpBase: Omit<CheckInputs, "nameGroups"> = {
   ],
   deleted: new Set(),
   dismissed: [],
-  doubted: new Set(),
-  endings: new Map([
-    ["obs_000000000005", { later: "ep_000000000001", quote: "Called them." }],
-  ]),
   heldByAgents: [
     {
       agent: "agt_000000000001",

@@ -54,16 +54,14 @@ const bookOf = (
   } = {}
 ) =>
   matterBookOf(
-    { matters: [{ ...line, id }], offered: new Set() },
+    [{ ...line, id }],
     {
-      current: new Set(),
       directions,
       episodeOf: new Map(),
       icons,
       important,
       isMailer: () => false,
       ledger: [],
-      linkEndings: new Map(),
       observations: [promise],
       projects,
       refOf: (r) => r,
@@ -147,16 +145,14 @@ test("his project for a matter is its one project, the latest by instant; a re-g
   const filed = { ...promise, subjects: [...promise.subjects, "project:shop"] };
   const of = (projects: MatterRecords["projects"], id = line.id) =>
     matterBookOf(
-      { matters: [{ ...line, id }], offered: new Set() },
+      [{ ...line, id }],
       {
-        current: new Set(),
         directions: [],
         episodeOf: new Map(),
         icons: [],
         important: [],
         isMailer: () => false,
         ledger: [],
-        linkEndings: new Map(),
         observations: [filed],
         projects,
         refOf: (r) => r,

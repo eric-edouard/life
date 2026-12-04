@@ -13,10 +13,6 @@ import {
   deletionsNow,
   readUnitsOf,
 } from "../memory/memory-files";
-import {
-  type ConfirmedArrival,
-  readConfirmedArrivals,
-} from "../memory/read-replies";
 import { localDate } from "../memory/zones";
 import type { AttentionMatter } from "../records/attention";
 import type { SourceEvent } from "../records/source";
@@ -46,27 +42,6 @@ export interface ArrivalFacts {
   id: string;
   people: string[];
   source: Unit["source"];
-}
-
-/** The facts of `arrival` from its unit, or nothing when the unit is gone (a re-cut day). */
-export function arrivalFactsOf(
-  arrival: ConfirmedArrival,
-  unit: Unit | undefined,
-  refOf: (ref: string) => string
-): ArrivalFacts | undefined {
-  const newest = arrival.messages.at(-1);
-  if (!(unit && newest)) {
-    return;
-  }
-  return {
-    at: arrival.at,
-    chat: unit.key,
-    // The stored key is `source|id`; the desk names a message by its id, as `message.received` does.
-    id: newest.slice(newest.indexOf("|") + 1),
-    // Never `map(refOf)`: map's index would land in `refOf`'s second argument (where a name was read) and crash.
-    people: arrival.people.map((p) => refOf(p)),
-    source: unit.source,
-  };
 }
 
 /**
@@ -198,10 +173,9 @@ export const arrivalNetsOf = (
  * agent is woken twice and a restart, or a recipient that closed, routes nothing anew; one with nowhere to go now (the
  * Personal agent stopped, or none can be started) is tried again at the next poll.
  */
-/** Loads arrival facts (from `attention-matters.jsonl` when active, else legacy `readConfirmedArrivals`). */
+/** Loads arrival facts from the open matters that interrupt (`attention-matters.jsonl`). */
 function loadArrivalFacts(
   o: {
-    arrivals?: ConfirmedArrival[];
     attentionFile?: string;
     attentionMatters?: AttentionMatter[];
     units?: Unit[];
@@ -219,32 +193,18 @@ function loadArrivalFacts(
   ];
   const unitList = o.units ?? readUnitsOf([...new Set(days)]);
   const matterByEventId = new Map<string, AttentionMatter>();
-  const useAttention = o.arrivals === undefined;
-
-  if (useAttention) {
-    const file = o.attentionFile ?? ATTENTION_MATTERS;
-    const offerable = (
-      o.attentionMatters ?? readAttentionMatters(deletionsNow(), refOf, file)
-    ).filter((m) => shouldInterrupt(m, now));
-    const facts = offerable.flatMap((m) => {
-      const f = attentionArrivalFactsOf(m, unitList, refOf);
-      if (!f) {
-        return [];
-      }
-      matterByEventId.set(f.id, m);
-      return [f];
-    });
-    return { facts, matterByEventId };
-  }
-
-  // A low-priority one wakes no one (his decision of 21 Nov 2026); the night still reads its unit.
-  const arrivals = (o.arrivals ?? readConfirmedArrivals(since)).filter(
-    (a) => a.wakes
-  );
-  const units = new Map(unitList.map((u) => [u.id, u]));
-  const facts = arrivals.flatMap(
-    (a) => arrivalFactsOf(a, units.get(a.unit), refOf) ?? []
-  );
+  const file = o.attentionFile ?? ATTENTION_MATTERS;
+  const offerable = (
+    o.attentionMatters ?? readAttentionMatters(deletionsNow(), refOf, file)
+  ).filter((m) => shouldInterrupt(m, now));
+  const facts = offerable.flatMap((m) => {
+    const f = attentionArrivalFactsOf(m, unitList, refOf);
+    if (!f) {
+      return [];
+    }
+    matterByEventId.set(f.id, m);
+    return [f];
+  });
   return { facts, matterByEventId };
 }
 
@@ -252,7 +212,6 @@ export async function pollArrivals(
   desk: Desk,
   readPeopleNow: ReadPeople,
   o: {
-    arrivals?: ConfirmedArrival[];
     attentionFile?: string;
     attentionMatters?: AttentionMatter[];
     now?: Date;

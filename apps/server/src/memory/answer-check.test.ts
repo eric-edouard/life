@@ -272,17 +272,10 @@ test("same person: Same person folds the guess into the other; Different people 
   ]);
 });
 
-test("an ending goes to its fact-check answer", async () => {
-  const record = spyOn(
-    await import("./fact-checks"),
-    "recordFactCheckAnswer"
-  ).mockResolvedValue({} as never);
-  try {
-    await answerCheck(ending, { note: "paid", options: ["outdated"] });
-    expect(record).toHaveBeenCalledWith(ending.ref, "outdated", "paid");
-  } finally {
-    record.mockRestore();
-  }
+test("an ending on anything but an attention matter is refused, writing nothing", async () => {
+  await expect(
+    answerCheck(ending, { note: "paid", options: ["outdated"] })
+  ).rejects.toThrow("Not done: no open ending check");
 });
 
 test("one option of the check's own; an unknown option or a second option is refused, writing nothing", async () => {

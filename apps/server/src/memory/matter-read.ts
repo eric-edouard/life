@@ -11,7 +11,6 @@ import {
   type IconPin,
   type ImportantPin,
   LATER_SHOWN,
-  type Matter,
   type NextStep,
   type ProjectPin,
 } from "../records/matter";
@@ -30,15 +29,14 @@ import {
   importantIdsOf,
   pinnedOf,
 } from "./matter-pins";
-import { offeredNowOf, successorsOf } from "./re-read-succession";
+import { successorsOf } from "./re-read-succession";
 import { OWNER } from "./read-truth";
 import { dayStart, localDate } from "./zones";
 
 // A matter as it reads now (docs/glossary.md: matter, matter status): everything about it is worked out here from the
-// stored line (its steps, `matters.ts`) and the records as they stand, never stored. One rule for "open": a matter is
+// stored matter (its steps, `attention-book.ts`) and the records as they stand, never stored. One rule for "open": a matter is
 // open while any of its to-dos, promises or waits has no ending; one with none of them (a trip, an event) is open until
-// it has been quiet `QUIET_DAYS` past its last step and date. Life's latest direction reading it over, with nothing newer,
-// closes it as probably done (`matterBookOf`). A lone open observation or to-do item that no matter holds
+// it has been quiet `QUIET_DAYS` past its last step and date. A lone open observation or to-do item that no matter holds
 // is a matter of one.
 
 const STATUSES = [
@@ -78,15 +76,17 @@ type StepTodoItem = Pick<
   LedgerTodoItem,
   "at" | "closedAt" | "fields" | "key" | "ref"
 >;
-type Line = Pick<Matter, "areas" | "id" | "name" | "projects"> & {
-  steps: Pick<Matter["steps"][number], "ref">[];
-};
+interface Line {
+  areas: readonly string[];
+  id: string;
+  name: string;
+  projects: readonly string[];
+  steps: readonly { ref: string }[];
+}
 
 /** The records a matter's steps are read from, as they stand today. */
 export interface MatterRecords {
-  /** Every record id as it stands now: observations and episodes (what a link's two ends must be). */
-  current: ReadonlySet<string>;
-  /** The directions pinned to matters' steps: Life's drafts (memory/matter-directions.jsonl) and his word (`matter-direction`). */
+  /** The directions pinned to matters' steps: his word (`matter-direction`). */
   directions: readonly DirectionPin[];
   /** Each unit's episode (`readBy`). */
   episodeOf: ReadonlyMap<string, Episode>;
@@ -97,11 +97,6 @@ export interface MatterRecords {
   /** A person ref that is a mail sender no one answers: a no-reply address or his agents' reports (`isMailerHandle`). */
   isMailer: (ref: string) => boolean;
   ledger: readonly LedgerEntry[];
-  /** The links' endings not yet his word (`endingsRead`), by the observation they end: it ends "probably". `at`: the later record's instant. */
-  linkEndings: ReadonlyMap<
-    string,
-    { at: string; later: string; quote: string }
-  >;
   observations: readonly StepObservation[];
   /** His word of which project a matter is of, pinned to its steps (`matter-project`). */
   projects: readonly ProjectPin[];
@@ -215,8 +210,8 @@ export const openStepsOf = (
 export const isAwaitingHisWord = (v: Pick<MatterView, "open" | "status">) =>
   v.open || v.status === "probably_done";
 
-/** The lookups over the records, built once for every matter. `offered`: every record a matters call was shown (`mattersNow`). */
-function indexOf(rec: MatterRecords, offered: ReadonlySet<string>) {
+/** The lookups over the records, built once for every matter. */
+function indexOf(rec: MatterRecords) {
   return {
     byId: new Map(rec.observations.map((o) => [o.id, o])),
     byRef: Map.groupBy(
@@ -224,7 +219,6 @@ function indexOf(rec: MatterRecords, offered: ReadonlySet<string>) {
       (t) => t.ref as string
     ),
     byUnit: Map.groupBy(rec.observations, (o) => o.unit),
-    offered: offeredNowOf(offered, rec.observations),
     rec,
     successors: successorsOf(rec.observations),
     todo: new Map(rec.todoItems.map((t) => [t.key, t])),
@@ -232,7 +226,7 @@ function indexOf(rec: MatterRecords, offered: ReadonlySet<string>) {
 }
 type Index = ReturnType<typeof indexOf>;
 
-/** The records a matter line names: the episodes holding its unit steps (an observation step is itself and brings none), the observations (any placed, and those at `KEEP_AT` or more of its units that no matters call was shown: one it was shown and left out stays out), the to-do items (placed, or made from one of those observations). */
+/** The records a matter line names: the episodes holding its unit steps (an observation step is itself and brings none), the observations (any placed, and those at `KEEP_AT` or more of its units), the to-do items (placed, or made from one of those observations). */
 function recordsOf(line: Line, ix: Index) {
   const episodes = new Map<string, Episode>();
   const observations = new Map<string, StepObservation>();
@@ -249,7 +243,7 @@ function recordsOf(line: Line, ix: Index) {
       episodes.set(episode.id, episode);
     }
     for (const o of ix.byUnit.get(ref) ?? []) {
-      if (o.importance >= KEEP_AT && !ix.offered.has(o.id)) {
+      if (o.importance >= KEEP_AT) {
         observations.set(o.id, o);
       }
     }
@@ -272,7 +266,7 @@ function recordsOf(line: Line, ix: Index) {
   };
 }
 
-/** Where a matter stands on `today`: done when ended, probably done when a link ended one of its steps; stuck when the newest open step's date has passed, or another open step's within `STUCK_DAYS`; waiting when the newest open step is a wait (never the drafted `nextStep`); moving with a step in `MOVING_DAYS`; else dormant. Silence alone is never stuck. */
+/** Where a matter stands on `today`: done when ended; stuck when the newest open step's date has passed, or another open step's within `STUCK_DAYS`; waiting when the newest open step is a wait (never the drafted `nextStep`); moving with a step in `MOVING_DAYS`; else dormant. Silence alone is never stuck. */
 function statusOf(
   open: boolean,
   steps: MatterStepNow[],
@@ -280,9 +274,7 @@ function statusOf(
   today: string
 ): MatterStatus {
   if (!open) {
-    return steps.some((s) => s.ending?.by === "link")
-      ? "probably_done"
-      : "done";
+    return "done";
   }
   const passed = (s: MatterStepNow) => Boolean(s.when && s.when < today);
   if (
@@ -303,14 +295,10 @@ function statusOf(
   return daysFrom(newest.day, today) <= MOVING_DAYS ? "moving" : "dormant";
 }
 
-/** How a step ended, as the records say now: an observation retired or found ended by a link, a to-do item ticked. */
+/** How a step ended, as the records say now: an observation retired. */
 function endingOf(ref: string, rec: MatterRecords): StepEnding | undefined {
   const retired = rec.retired.get(ref);
-  if (retired) {
-    return { by: "record", ...retired };
-  }
-  const link = rec.linkEndings.get(ref);
-  return link && { at: link.at, by: "link", quote: link.quote };
+  return retired && { by: "record", ...retired };
 }
 
 /** The steps of a matter's records, in time order. */
@@ -479,7 +467,7 @@ export function endedStepsOf(
   const line = { areas: [], id: "", name: "", projects: [] };
   const v = matterOf(
     { ...line, steps: refs.map((ref) => ({ ref })) },
-    indexOf(rec, new Set()),
+    indexOf(rec),
     today,
     true
   );
@@ -560,22 +548,6 @@ export const matterOfSteps = <V extends Found>(
   prefer?: string
 ) => matterFinderOf(book)(refs, prefer);
 
-/** Whether `v` got a step, or a step's ending, that `pin` was not drafted on: its next step is then out of date. Pure. */
-export const isNewerThan = (
-  v: { steps: readonly MatterStepNow[] },
-  pin: DirectionPin,
-  today: string
-) =>
-  v.steps.some(
-    (s) =>
-      !pin.steps.includes(s.ref) ||
-      (s.ending && s.ending.at > pin.at) ||
-      // An open step's date passed since the pin: his rule of 21 Nov 2026, a dated thing past is looked into again.
-      (isOpenStep(s) &&
-        localDate(pin.at) <= (s.when ?? "") &&
-        (s.when ?? "") < today)
-  );
-
 /** How many days from its first step a new matter is offered: Life's "Start an agent on this?" lapses after them, and nothing starts. */
 export const NEW_MATTER_DAYS = 7;
 /** The last day of a matter's offer window (`NEW_MATTER_DAYS` from its first step's day); none for a matter with no step. Pure. */
@@ -637,37 +609,26 @@ export function laterShownOf<T extends LaterObservation>(
 }
 
 /**
- * Each matter's goal and next step from the pins as written (`directionsOf`): a pin belongs to the matter its steps find
- * (`matterFinderOf`), so a re-group keeps it. The goal: his latest word, else Life's latest draft. The next step: the
- * latest pin's, his or Life's (a Life draft replaces it even with none: the matter looks over); Life drafts again once
- * `isDirectionDue`. Pure.
+ * Each matter's goal and next step from his pins (`directionsOf`): a pin belongs to the matter its steps find
+ * (`matterFinderOf`), so a re-group keeps it. His latest goal and his latest next step win. Pure.
  */
 export function directionsOf<V extends Found>(
   find: Finder<V>,
   pins: readonly DirectionPin[]
 ) {
-  const out = new Map<
-    V,
-    Pick<MatterView, "goal" | "nextStep"> & { latest?: DirectionPin }
-  >();
+  const out = new Map<V, Pick<MatterView, "goal" | "nextStep">>();
   for (const [v, p] of pinnedOf(find, pins)) {
     const was = out.get(v) ?? {};
     out.set(v, {
-      goal:
-        p.goal && !(was.goal?.by === "owner" && p.by === "life")
-          ? { at: p.at, by: p.by, text: p.goal }
-          : was.goal,
-      ...(p.nextStep || p.by === "life"
+      goal: p.goal ? { at: p.at, by: p.by, text: p.goal } : was.goal,
+      nextStep: p.nextStep
         ? {
-            latest: p,
-            nextStep: p.nextStep && {
-              ...contextKeptOf(p, was.nextStep),
-              ...p.nextStep,
-              at: p.at,
-              by: p.by,
-            },
+            ...contextKeptOf(p, was.nextStep),
+            ...p.nextStep,
+            at: p.at,
+            by: p.by,
           }
-        : { latest: was.latest, nextStep: was.nextStep }),
+        : was.nextStep,
     });
   }
   return out;
@@ -679,7 +640,6 @@ export function directionsOf<V extends Found>(
  * its own. ponytail: a `do` reworded into another action keeps the old context; telling them apart needs a model.
  */
 const contextKeptOf = (p: DirectionPin, was: NextStep | undefined) =>
-  p.by === "owner" &&
   p.nextStep &&
   p.nextStep.context === undefined &&
   was?.context !== undefined &&
@@ -717,18 +677,15 @@ export function nextStepNow(
 }
 
 /**
- * Every matter as it reads on `today`, the newest step first: the stored ones (`mattersNow`'s), then a matter of one for each
+ * Every matter as it reads on `today`, the newest step first: the stored ones (the attention book's), then a matter of one for each
  * open observation and open to-do item no matter holds (a to-do item made from an observation joins it). Pure.
  */
 export function matterBookOf(
-  {
-    matters: lines,
-    offered,
-  }: { matters: readonly Line[]; offered: ReadonlySet<string> },
+  lines: readonly Line[],
   rec: MatterRecords,
   today: string
 ) {
-  const ix = indexOf(rec, offered);
+  const ix = indexOf(rec);
   const views = lines.flatMap((l) => matterOf(l, ix, today) ?? []);
   const held = new Set(views.flatMap((v) => v.steps.map((s) => s.ref)));
   const lone = (id: string, name: string) => {
@@ -764,23 +721,15 @@ export function matterBookOf(
   return book
     .map((v) => {
       const d = directions.get(v);
-      const hasProof = Boolean(d?.latest?.endingRecords?.length);
-      // Life's latest draft reads it over citing a record (none is no evidence, his rule of 27 Nov 2026), and nothing came since: probably done, like a link's ending (his word of 21 Nov 2026).
-      const over =
-        d?.latest?.by === "life" &&
-        hasProof &&
-        !isNewerThan(v, d.latest, today);
       const ownerIcon = icons.get(v.id);
       const project = projects.get(v.id);
       return {
         ...v,
-        ...(over ? { open: false, status: "probably_done" as const } : {}),
-        important: !over && v.open && marked.has(v.id),
+        important: v.open && marked.has(v.id),
         // His word of its project is its one project: what it shows under and the agent that takes it follow.
         ...(project ? { projects: [project] } : {}),
         ...(d?.goal ? { goal: d.goal } : {}),
         ...(d?.nextStep ? { nextStep: d.nextStep } : {}),
-        ...(hasProof ? { endingRecords: d?.latest?.endingRecords } : {}),
         ...(ownerIcon ? { ownerIcon } : {}),
       };
     })

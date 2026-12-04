@@ -25,7 +25,6 @@ import type { Check } from "./life-checks";
 import * as matters from "./matters";
 import { OBSERVATIONS, UNITS } from "./memory-files";
 import { locked } from "./memory-lock";
-import { OWNER } from "./read-truth";
 import type { GuessedQueueItem } from "./voice-guesses";
 
 /** One registered agent anchored on `step`, active unless `over` says otherwise (`heldByAgents`' facts). */
@@ -184,48 +183,6 @@ test("a person two guesses fold into is asked once, through the one they fold in
     })
   );
   expect(checks.map((x) => x.ref)).toEqual(["person:inf_a"]);
-});
-
-test("an ending rides on its open matter and goes with his answer", () => {
-  const o = line({ text: "Send the quote." });
-  const matter = {
-    id: "matter_aaaaaaaaaaaa",
-    lone: false,
-    name: "Send the quote",
-    open: true,
-    owedTo: [],
-    projects: [] as string[],
-    status: "moving" as const,
-    steps: stepsOf(o.id),
-    waitingOn: [],
-    with: [],
-  };
-  const base = inputs([o], {
-    endings: new Map([[o.id, { later: "ep_000000000001", quote: "Sent it." }]]),
-    kept: new Set(),
-    matters: [matter],
-    titles: new Map([[o.unit, "Camille and Kit"]]),
-  });
-  const [ending] = checksOf(base);
-  expect(ending).toMatchObject({
-    kind: "ending",
-    matter: { id: "matter_aaaaaaaaaaaa", name: "Send the quote" },
-    // The open step is `said` (who, to whom, when) and what came since is `since`; the question stays short.
-    question: "Is this done?",
-    ref: o.id,
-    ridesOn: { matters: 1, observations: 0 },
-    said: {
-      at: "2026-10-01",
-      by: "Camille",
-      channel: "whatsapp",
-      text: "I'll bring it Friday",
-      to: "Camille and Kit",
-    },
-    since: { at: null, by: null, text: "Sent it." },
-  });
-  expect(checksOf({ ...base, answered: new Set([o.id]) })).toEqual([]);
-  // An old doubt line on the same ref: an answer by ref would land on it, so no ending check.
-  expect(checksOf({ ...base, doubted: new Set([o.id]) })).toEqual([]);
 });
 
 test("open decisions come first, soonest deadline first, each naming the agent that asked; one on a step leaves with its matter, one on a project stays", () => {
@@ -777,20 +734,11 @@ test("a guessed person's check riding on an open matter through its saved line i
   expect(checksOnMatterOf([guess as Check], m.id)).toEqual([guess as Check]);
 });
 
-test("only the open endings' and the new matters' steps are read for their sentences: a closed ending's or an old matter's never", () => {
-  const link = { later: "obs_b", quote: "it is done" };
+test("only the new matters' steps are read for their sentences: an old matter's never", () => {
   const matter = (day: string, ref: string) => ({ steps: [{ day, ref }] });
   const shown = shownStepsOf({
-    answered: new Set(["obs_closed"]),
-    doubted: new Set(),
-    endings: new Map([
-      ["obs_open", link],
-      ["obs_closed", { later: "obs_c", quote: "x" }],
-      ["obs_his", { later: "obs_hers", quote: "y" }],
-    ]),
-    lines: [{ id: "obs_hers", speaker: OWNER }],
     matters: [matter("2026-11-17", "obs_new"), matter("2026-10-01", "obs_old")],
     today: "2026-11-18",
   });
-  expect([...shown].sort()).toEqual(["obs_b", "obs_new", "obs_open"]);
+  expect([...shown]).toEqual(["obs_new"]);
 });

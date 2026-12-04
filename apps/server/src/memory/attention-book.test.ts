@@ -9,14 +9,12 @@ import type { MatterRecords } from "./matter-read";
 import { threadPlanOf } from "./matter-thread";
 
 const baseRecords = (): MatterRecords => ({
-  current: new Set(),
   directions: [],
   episodeOf: new Map(),
   icons: [],
   important: [],
   isMailer: () => false,
   ledger: [],
-  linkEndings: new Map(),
   observations: [],
   projects: [],
   refOf: (r) => r,

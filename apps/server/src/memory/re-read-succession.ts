@@ -83,15 +83,3 @@ export const successorsOf = (
       ),
     ].map(([was, list]) => [was, list.map((s) => s.id)])
   );
-
-/** What a matters call was shown (`mattersNow`'s `offered`), and each observation taking over an offered one (`succeeds`): the one test of "offered", for the book and the night's matters step. Pure. */
-export const offeredNowOf = (
-  offered: ReadonlySet<string>,
-  observations: readonly (Succeeding & { id: string })[]
-): ReadonlySet<string> =>
-  new Set([
-    ...offered,
-    ...observations.flatMap((o) =>
-      o.succeeds?.some((id) => offered.has(id)) ? [o.id] : []
-    ),
-  ]);

@@ -24,27 +24,22 @@ const said = (n: number, speaker: string) =>
 
 const hasOwnOpenStep = (...list: Observation[]) =>
   matterBookOf(
+    [
+      {
+        areas: [],
+        id: "matter_bbbbbbbbbbbb",
+        name: "Test errand",
+        projects: [],
+        steps: list.map((o) => ({ ref: o.id })),
+      },
+    ],
     {
-      matters: [
-        {
-          areas: [],
-          id: "matter_bbbbbbbbbbbb",
-          name: "Test errand",
-          projects: [],
-          steps: list.map((o) => ({ ref: o.id })),
-        },
-      ],
-      offered: new Set(),
-    },
-    {
-      current: new Set(),
       directions: [],
       episodeOf: new Map(),
       icons: [],
       important: [],
       isMailer: () => false,
       ledger: [],
-      linkEndings: new Map(),
       observations: list,
       projects: [],
       refOf: (r) => r,

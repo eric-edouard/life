@@ -43,22 +43,11 @@ export interface StepReadings {
   today: string;
 }
 
-const NONE: ReadonlySet<string> = new Set();
-
 /** How each of matter `matter`'s steps is asked (`askOfStep`) over `c`'s attention gate. Pure. */
 const askOf =
   (c: StepReadings, matter: string) =>
-  (s: Step & MoveStep, due: string | undefined) => {
-    const base = askOfStep(
-      undefined,
-      {
-        due,
-        first: s.day,
-        isPromiseToPerson: s.kind === "promise" && Boolean(s.with),
-      },
-      NONE,
-      c.today
-    );
+  (_s: Step & MoveStep, due: string | undefined) => {
+    const base = askOfStep(due, c.today);
     if (!c.isAttentionHidden) {
       return base;
     }

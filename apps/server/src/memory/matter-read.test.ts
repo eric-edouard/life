@@ -111,14 +111,12 @@ const MAILERS = new Set([
   "unknown:alerts@agents.test",
 ]);
 const records = (over: Partial<MatterRecords> = {}): MatterRecords => ({
-  current: new Set(),
   directions: [],
   episodeOf: new Map(episodes.flatMap((m) => m.units.map((u) => [u, m]))),
   icons: [],
   important: [],
   isMailer: (r) => MAILERS.has(r),
   ledger: [],
-  linkEndings: new Map(),
   observations,
   projects: [],
   refOf: (r) => r,
@@ -131,13 +129,8 @@ const gone = (...ids: string[]) =>
   new Map(
     ids.map((id) => [id, { at: "2026-10-19T09:00:00Z", why: "outdated" }])
   );
-/** Stored matter lines as `mattersNow` gives them: `offered`, the records a matters call was shown. */
-const stored = (
-  matters: Parameters<typeof matterBookOf>[0]["matters"],
-  offered: string[] = []
-) => ({ matters, offered: new Set(offered) });
 const book = (over: Partial<MatterRecords> = {}, today = "2026-10-20") =>
-  matterBookOf(stored([line]), records(over), today);
+  matterBookOf([line], records(over), today);
 
 test("the errand: moving, next 'call the shop', owed to Gran; the partner's old suggestion and the episodes' casts are not its people", () => {
   const [errand, ...rest] = book();
@@ -194,7 +187,7 @@ test("a matter's people are its open steps' people: never a sitting's cast, neve
     [NEIGHBOUR, "told"],
   ]);
   const [court] = matterBookOf(
-    stored([
+    [
       {
         areas: [],
         id: "matter_cccccccccccc",
@@ -202,7 +195,7 @@ test("a matter's people are its open steps' people: never a sitting's cast, neve
         projects: [],
         steps: steps.map((o) => ({ ref: o.id })),
       },
-    ]),
+    ],
     records({
       episodeOf: new Map([[dinner.units[0] as string, dinner]]),
       observations: steps,
@@ -276,7 +269,7 @@ test("a lone open observation or to-do item is a matter of one; a to-do item mad
     obs(26, "2026-10-18", { importance: 1, type: "promise" }),
   ];
   const all = matterBookOf(
-    stored([]),
+    [],
     records({
       observations: lone,
       retired: gone(lone[3]?.id as string),
@@ -322,7 +315,7 @@ test("an episode and an observation of one day order by instant, in his zone", (
     at(23, null, "Untimed"),
   ];
   const [view] = matterBookOf(
-    stored([
+    [
       {
         areas: [],
         id: "matter_bbbbbbbbbbbb",
@@ -333,7 +326,7 @@ test("an episode and an observation of one day order by instant, in his zone", (
           { ref: obs(5, "", {}).id },
         ],
       },
-    ]),
+    ],
     records({
       episodeOf: new Map(eps.flatMap((m) => m.units.map((u) => [u, m]))),
     }),
@@ -397,7 +390,7 @@ test("audit-1-apple-open-loop: day lists the open to-dos and promises of the day
     loop(17, { date: "2026-10-17", when: null }),
   ];
   const all = matterBookOf(
-    stored([]),
+    [],
     records({
       episodeOf: new Map(),
       observations: loops,
@@ -454,7 +447,7 @@ test("a unit no episode holds still gives its observations; a retired one is end
     unit,
   });
   const [view] = matterBookOf(
-    stored([
+    [
       {
         areas: [],
         id: "matter_cccccccccccc",
@@ -462,7 +455,7 @@ test("a unit no episode holds still gives its observations; a retired one is end
         projects: [],
         steps: [{ ref: unit }],
       },
-    ]),
+    ],
     records({
       episodeOf: new Map(),
       observations: [own, retired, small, ask],
@@ -482,49 +475,22 @@ test("a unit no episode holds still gives its observations; a retired one is end
     text: "Mend the gate",
   });
   const [other] = matterBookOf(
-    stored([]),
+    [],
     records({ observations: [mine] }),
     "2026-10-19"
   );
   expect(other?.owedTo).toEqual([]);
 });
 
-test("a link ends its step at once: the matter reads probably done, the step shows the words that ended it", () => {
-  const [ask, promise] = [obs(1, "", {}).id, obs(5, "", {}).id];
-  const linked = new Map([
-    [
-      promise,
-      {
-        at: "2026-10-16T09:00:00Z",
-        later: "ep_000000000005",
-        quote: "I called the shop",
-      },
-    ],
-  ]);
-  // Another step still open: the matter stays open, its next step the open one.
-  const [open] = book({ linkEndings: linked });
-  expect(open).toMatchObject({ newestOpenStep: { ref: ask }, open: true });
-  expect(open?.steps.find((s) => s.ref === promise)?.ending).toEqual({
-    at: "2026-10-16T09:00:00Z",
-    by: "link",
-    quote: "I called the shop",
-  });
-  const [probably] = book({ linkEndings: linked, retired: gone(ask) });
-  expect(probably).toMatchObject({ open: false, status: "probably_done" });
-  // His word (the step retired) makes it done.
-  const [done] = book({ retired: gone(ask, promise) });
-  expect(done?.status).toBe("done");
-});
-
 test("a placed observation brings no episode: only a unit step does", () => {
   const [view] = matterBookOf(
-    stored([{ ...line, steps: [{ ref: obs(5, "", {}).id }] }]),
+    [{ ...line, steps: [{ ref: obs(5, "", {}).id }] }],
     records(),
     "2026-10-20"
   );
   expect(view?.steps.map((s) => s.text)).toEqual(["Call the shop"]);
   const [byUnit] = matterBookOf(
-    stored([{ ...line, steps: [{ ref: obs(5, "", {}).unit }] }]),
+    [{ ...line, steps: [{ ref: obs(5, "", {}).unit }] }],
     records(),
     "2026-10-20"
   );
@@ -543,7 +509,7 @@ test("stale-1-finished-matter-offered, stale-5-second-phantom-of-one-meeting: an
     [FRIEND, "with"],
   ]);
   const [view] = matterBookOf(
-    stored([{ ...line, steps: [{ ref: said.id }] }]),
+    [{ ...line, steps: [{ ref: said.id }] }],
     records({
       episodeOf: new Map([[said.unit, swim]]),
       observations: [said],
@@ -562,47 +528,11 @@ test("a placed observation whose unit no episode holds attaches no episode", () 
     unit: `unit_${pad(99)}`,
   });
   const [view] = matterBookOf(
-    stored([{ ...line, steps: [{ ref: lost.id }] }]),
+    [{ ...line, steps: [{ ref: lost.id }] }],
     records({ observations: [lost] }),
     "2026-10-20"
   );
   expect(view?.steps.map((s) => s.text)).toEqual(["Call the shop again"]);
-});
-
-// matters-study-2026-11-16 (P1): a recording placed in a matter pulled in every kept fact of it, even those the matters
-// call was shown and left out ("call the nanny" inside "Send the builder a notice letter"). A fact the call saw and did
-// not place stays out; one no call has seen yet still comes with its unit.
-test("matters-study P1: a fact the matters call was shown and left out is not pulled back with its unit", () => {
-  const unit = `unit_${pad(40)}`;
-  const letter = obs(40, "2026-10-18", {
-    text: "Send the builder the letter",
-    unit,
-  });
-  const nanny = obs(41, "2026-10-18", { text: "Call the nanny", unit });
-  const fresh = obs(42, "2026-10-18", {
-    text: "Add the photos to the letter",
-    unit,
-  });
-  const [view] = matterBookOf(
-    stored(
-      [
-        {
-          areas: [],
-          id: "matter_dddddddddddd",
-          name: "Letter",
-          projects: [],
-          steps: [{ ref: unit }, { ref: letter.id }],
-        },
-      ],
-      [unit, letter.id, nanny.id]
-    ),
-    records({ episodeOf: new Map(), observations: [letter, nanny, fresh] }),
-    "2026-10-19"
-  );
-  expect(view?.steps.map((s) => s.text).toSorted()).toEqual([
-    "Add the photos to the letter",
-    "Send the builder the letter",
-  ]);
 });
 
 // matters-study-2026-11-16 (P2): a trip or an event holds no to-do, promise or wait, so nothing could ever end it
@@ -617,7 +547,7 @@ test("matters-study P2: a matter with nothing to do is done once a week has pass
   };
   const at = (today: string, over: Partial<Observation> = {}) =>
     matterBookOf(
-      stored([trip]),
+      [trip],
       records({
         observations: [
           obs(2, "2026-10-03", { importance: 2, type: "choice", ...over }),
@@ -650,13 +580,13 @@ test("matters-study P5: owed to never names a no-reply sender or his agents' rep
     text: "Decide on the shop's quote",
   });
   const views = matterBookOf(
-    stored([]),
+    [],
     records({ observations: [bill, report] }),
     "2026-10-19"
   );
   // His own top to-dos only are lone matters; build them as a stored matter to read their people.
   const [view] = matterBookOf(
-    stored([
+    [
       {
         areas: [],
         id: "matter_ffffffffffff",
@@ -664,7 +594,7 @@ test("matters-study P5: owed to never names a no-reply sender or his agents' rep
         projects: [],
         steps: [{ ref: bill.id }, { ref: report.id }],
       },
-    ]),
+    ],
     records({ episodeOf: new Map(), observations: [bill, report] }),
     "2026-10-19"
   );
@@ -694,7 +624,7 @@ test("matters-study P5: a mailer handle is a no-reply spelling or a failed-payme
 test("what got done on a day: closed matters by the instant their last step ended, with how", () => {
   const [ask, promise] = [obs(1, "", {}).id, obs(5, "", {}).id];
   const ended = matterBookOf(
-    stored([line]),
+    [line],
     records({
       retired: new Map([
         [ask, { at: "2026-10-17T08:00:00Z", why: "outdated" }],
@@ -720,7 +650,7 @@ test("what got done on a day: closed matters by the instant their last step ende
   });
   // A matter still open is never listed, whatever its steps' endings.
   const open = matterBookOf(
-    stored([line]),
+    [line],
     records({ retired: gone(promise) }),
     "2026-10-20"
   );
@@ -742,7 +672,7 @@ test("a dropped step closes its matter as done would, and reads as dropped", () 
   ]);
   expect(drop).toMatchObject({ dropped: true, observation: promise });
   const ended = matterBookOf(
-    stored([line]),
+    [line],
     records({
       retired: new Map([
         [ask, { at: "2026-10-17T08:00:00Z", why: "outdated" }],
@@ -765,12 +695,12 @@ test("a to-do item removed unticked reads as dropped; one ticked, then cleared f
     key: `entry_${pad(n)}`,
   });
   const [v] = matterBookOf(
-    stored([
+    [
       {
         ...line,
         steps: [{ ref: `entry_${pad(31)}` }, { ref: `entry_${pad(32)}` }],
       },
-    ]),
+    ],
     records({
       todoItems: [
         item(31, { deleted: true }),

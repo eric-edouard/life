@@ -7,6 +7,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, daysBefore, MIN } from "../core/clock";
 import { logEvents, logFileOf } from "../core/log";
@@ -14,13 +15,13 @@ import { setSettings } from "../core/settings";
 import { queuedEvents } from "../host/desk-read";
 import { UNITS } from "../memory/memory-files";
 import { dayStart, localDate } from "../memory/zones";
+import type { AttentionMatter } from "../records/attention";
 import type { Unit } from "../records/unit";
 import type { Descriptor } from "../sources/contract";
 import { insertAgent } from "./agent-actions";
 import {
   ARRIVAL_CONFIRMED,
   type ArrivalFacts,
-  arrivalFactsOf,
   arrivalNetsOf,
   attentionArrivalFactsOf,
   hasAnsweredOf,
@@ -43,6 +44,82 @@ afterEach(() => {
   setSystemTime();
 });
 
+/** An open matter that interrupts (`shouldInterrupt`): offered, strong, high, never shown. */
+const ARRIVAL_BASE: AttentionMatter = {
+  areas: [],
+  at: "2026-12-02T10:00:00.000Z",
+  deadline: null,
+  delivery: "offer",
+  evidence: "strong",
+  feedback: null,
+  goal: "Reply to P One",
+  id: "matter_111111111111",
+  impact: "high",
+  materialChange: "none",
+  matterKey: "reply:p-one",
+  nextCheck: null,
+  notifiedAt: null,
+  notifiedDeadline: null,
+  notifiedVersions: null,
+  people: ["person:p-one"],
+  policyHash: "0000000000000000",
+  projects: [],
+  rev: 1,
+  schemaVersion: 1,
+  snoozedUntil: null,
+  sources: [
+    {
+      at: "2026-12-02T09:50:00.000Z",
+      channel: "whatsapp",
+      quote: "Need confirmation",
+      sourceRef: "msg:whatsapp|whatsapp:9",
+    },
+  ],
+  state: "open",
+  steps: [{ kind: "to_do", ref: "msg:whatsapp|whatsapp:9" }],
+  title: "Confirmation",
+  unknowns: [],
+};
+
+/** An open attention matter that interrupts, its newest source message `msg` (`source|id`) at `at`. */
+const arrivalMatterOf = (
+  msg: string,
+  people: string[],
+  at: string,
+  n: number
+): AttentionMatter => ({
+  ...ARRIVAL_BASE,
+  at,
+  id: `matter_${n.toString(16).padStart(12, "0")}`,
+  people,
+  sources: [
+    {
+      at,
+      channel: msg.slice(0, msg.indexOf("|")),
+      quote: "A line",
+      sourceRef: `msg:${msg}`,
+    },
+  ],
+  steps: [{ kind: "to_do", ref: `msg:${msg}` }],
+});
+
+const ARRIVAL_FILE = join(tmpdir(), `arrival-route-${process.pid}.jsonl`);
+
+/** Arrivals (`[msg, people, at]`) as the attention matters the desk polls; each message's id joins its unit's refs. */
+function arrivalsOf(list: [string, string[], string][], units: Unit[] = []) {
+  const withRefs = units.map((u) => ({
+    ...u,
+    refs: [...u.refs, ...list.map(([m]) => m.slice(m.indexOf("|") + 1))],
+  }));
+  return {
+    attentionFile: ARRIVAL_FILE,
+    attentionMatters: list.map(([msg, people, at], i) =>
+      arrivalMatterOf(msg, people, at, i + 1)
+    ),
+    units: withRefs,
+  };
+}
+
 const facts: ArrivalFacts = {
   at: "2026-11-18T09:00:00.000Z",
   chat: "Test Ana",
@@ -57,13 +134,9 @@ test("an arrival of two people resolves each by its ref alone (regression: map's
     }
     return `person:${ref}`;
   };
-  const got = arrivalFactsOf(
-    {
-      at: facts.at,
-      messages: ["whatsapp|8", "whatsapp|9"],
-      people: ["ana", "bo"],
-    } as unknown as Parameters<typeof arrivalFactsOf>[0],
-    { key: "Test Ana", source: "whatsapp" } as unknown as Unit,
+  const got = attentionArrivalFactsOf(
+    { ...ARRIVAL_BASE, people: ["ana", "bo"] },
+    [],
     refOf
   );
   expect(got?.people).toEqual(["person:ana", "person:bo"]);
@@ -108,16 +181,10 @@ test("the first arrival no matter's agent takes, with no agent at all, starts th
   try {
     const poll = (id: string) =>
       pollArrivals(s.desk, readPeopleOnce(), {
-        arrivals: [
-          {
-            at: clock().toISOString(),
-            messages: [`whatsapp|${id}`],
-            people: ["person:ana"],
-            unit: "unit_0000000000a1",
-            wakes: true,
-          },
-        ],
-        units: [unitOf()],
+        ...arrivalsOf(
+          [[`whatsapp|${id}`, ["person:ana"], clock().toISOString()]],
+          [unitOf()]
+        ),
       });
     await poll("whatsapp:1");
     await poll("whatsapp:2");
@@ -176,14 +243,10 @@ async function matterDesk(agentsRepo?: string) {
   ] as never);
   const poll = (list: [string, string, string][]) =>
     pollArrivals(s.desk, readPeopleOnce(), {
-      arrivals: list.map(([id, person, at]) => ({
-        at,
-        messages: [`whatsapp|${id}`],
-        people: [person],
-        unit: "unit_0000000000a1",
-        wakes: true,
-      })),
-      units: [unitOf()],
+      ...arrivalsOf(
+        list.map(([id, person, at]) => [`whatsapp|${id}`, [person], at]),
+        [unitOf()]
+      ),
     });
   const queuedIds = () =>
     s.desk.db
@@ -270,16 +333,10 @@ test("a message already queued for any agent wakes no one again; else Personal o
   advance(5 * MIN);
   const poll = (id: string) =>
     pollArrivals(s.desk, readPeopleOnce(), {
-      arrivals: [
-        {
-          at: clock().toISOString(),
-          messages: [`whatsapp|${id}`],
-          people: ["person:ana"],
-          unit: "unit_0000000000a1",
-          wakes: true,
-        },
-      ],
-      units: [unitOf()],
+      ...arrivalsOf(
+        [[`whatsapp|${id}`, ["person:ana"], clock().toISOString()]],
+        [unitOf()]
+      ),
     });
   const woken = () =>
     queuedEvents(s.desk.db, asgOf(s.desk, agent)).filter(
@@ -326,33 +383,21 @@ test("a desk tick's confirmed arrivals of several people, from chat, mail and vo
     source,
   });
   const turn = "job7:4@2026-11-18T09:01:00.000Z";
-  const arrivalOf = (unitId: string, messages: string[]) => ({
-    at: clock().toISOString(),
-    messages,
-    people: ["person:ana", "unknown:Bo"],
-    unit: unitId,
-    wakes: true,
-  });
+  const both = ["person:ana", "unknown:Bo"];
+  const at = clock().toISOString();
   await pollArrivals(s.desk, readPeopleOnce(), {
-    arrivals: [
-      arrivalOf("unit_0000000000c1", [
-        "whatsapp|whatsapp:1",
-        "whatsapp|whatsapp:2",
-      ]),
-      arrivalOf("unit_0000000000c2", [
-        "mail|<m1@example.test>",
-        "mail|<m2@example.test>",
-      ]),
-      arrivalOf("unit_0000000000c3", [
-        "voice|job7:3@2026-11-18T09:00:30.000Z",
-        `voice|${turn}`,
-      ]),
-    ],
-    units: [
-      unit("unit_0000000000c1", "whatsapp", "120363000000000002@g.us"),
-      unit("unit_0000000000c2", "mail", "thread-1"),
-      unit("unit_0000000000c3", "voice", "conversation-1"),
-    ],
+    ...arrivalsOf(
+      [
+        ["whatsapp|whatsapp:2", both, at],
+        ["mail|<m2@example.test>", both, at],
+        [`voice|${turn}`, both, at],
+      ],
+      [
+        unit("unit_0000000000c1", "whatsapp", "120363000000000002@g.us"),
+        unit("unit_0000000000c2", "mail", "thread-1"),
+        unit("unit_0000000000c3", "voice", "conversation-1"),
+      ]
+    ),
   });
   const woken = queuedEvents(s.desk.db, asgOf(s.desk, agent))
     .filter((e) => e.name === ARRIVAL_CONFIRMED)
@@ -380,19 +425,17 @@ async function wokenFor(minutes: number, days: number, confirmedAgo: number) {
   mkdirSync(UNITS, { recursive: true });
   appendFileSync(
     file,
-    `${JSON.stringify({ ...unitOf(), date: day, id: "unit_0000000000d1", key: "conversation-2", source: "voice" })}\n`
+    `${JSON.stringify({ ...unitOf(), date: day, id: "unit_0000000000d1", key: "conversation-2", refs: [turn], source: "voice" })}\n`
   );
   try {
     await pollArrivals(s.desk, readPeopleOnce(), {
-      arrivals: [
-        {
-          at: new Date(clock().getTime() - confirmedAgo).toISOString(),
-          messages: [`voice|${turn}`],
-          people: ["person:ana"],
-          unit: "unit_0000000000d1",
-          wakes: true,
-        },
-      ],
+      ...arrivalsOf([
+        [
+          `voice|${turn}`,
+          ["person:ana"],
+          new Date(clock().getTime() - confirmedAgo).toISOString(),
+        ],
+      ]),
     });
   } finally {
     if (was === null) {
@@ -457,17 +500,11 @@ test("he answered after an arrival's newest line: no agent wakes; a line of his 
       silentAfter: 1,
     } as unknown as Descriptor;
     await pollArrivals(s.desk, readPeopleOnce(), {
-      arrivals: [
-        {
-          at: now.toISOString(),
-          messages: ["whatsapp|whatsapp:1"],
-          people: ["person:ana"],
-          unit: "unit_0000000000a1",
-          wakes: true,
-        },
-      ],
+      ...arrivalsOf(
+        [["whatsapp|whatsapp:1", ["person:ana"], now.toISOString()]],
+        [unitOf()]
+      ),
       sources: [chat],
-      units: [unitOf()],
     });
     expect(standingAgentOf(s.desk.db, "personal")).toBeUndefined();
     expect(
@@ -484,19 +521,18 @@ test("he answered after an arrival's newest line: no agent wakes; a line of his 
       ],
     } as unknown as Descriptor;
     await pollArrivals(s.desk, readPeopleOnce(), {
-      arrivals: [
-        {
-          at: now.toISOString(),
-          messages: ["mail|mail:1"],
-          people: ["person:ana"],
-          unit: "unit_0000000000a2",
-          wakes: true,
-        },
-      ],
+      ...arrivalsOf(
+        [["mail|mail:1", ["person:ana"], now.toISOString()]],
+        [
+          {
+            ...unitOf(),
+            id: "unit_0000000000a2",
+            key: "mail:7",
+            source: "mail",
+          },
+        ]
+      ),
       sources: [mail],
-      units: [
-        { ...unitOf(), id: "unit_0000000000a2", key: "mail:7", source: "mail" },
-      ],
     });
     expect(standingAgentOf(s.desk.db, "personal")).toBeUndefined();
   } finally {
@@ -505,41 +541,7 @@ test("he answered after an arrival's newest line: no agent wakes; a line of his 
 });
 
 test("attentionArrivalFactsOf resolves unit people via refOf and leaves non-chat sources with empty chat", () => {
-  const base = {
-    areas: [],
-    at: "2026-12-02T10:00:00.000Z",
-    deadline: null,
-    delivery: "offer" as const,
-    evidence: "strong" as const,
-    feedback: null,
-    goal: "Reply to P One",
-    id: "matter_111111111111",
-    impact: "high" as const,
-    materialChange: "none" as const,
-    matterKey: "reply:p-one",
-    nextCheck: null,
-    notifiedAt: null,
-    notifiedDeadline: null,
-    notifiedVersions: null,
-    people: ["person:p-one"],
-    policyHash: "0000000000000000",
-    projects: [],
-    rev: 1,
-    schemaVersion: 1 as const,
-    snoozedUntil: null,
-    sources: [
-      {
-        at: "2026-12-02T09:50:00.000Z",
-        channel: "whatsapp",
-        quote: "Need confirmation",
-        sourceRef: "msg:whatsapp|whatsapp:9",
-      },
-    ],
-    state: "open" as const,
-    steps: [{ kind: "to_do" as const, ref: "msg:whatsapp|whatsapp:9" }],
-    title: "Confirmation",
-    unknowns: [],
-  };
+  const base = ARRIVAL_BASE;
   const resolvedFacts = attentionArrivalFactsOf(base, [unitOf()], (r) =>
     r === "unknown:Ana" ? "person:p-one" : r
   );

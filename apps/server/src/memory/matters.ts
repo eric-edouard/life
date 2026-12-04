@@ -1,14 +1,10 @@
 import { clock } from "../core/clock";
 import { readAppended } from "../core/files";
-import { isPromptVersion } from "../models/prompt-parts";
-import {
-  type DirectionPin,
-  type IconPin,
-  type ImportantPin,
-  type Matter,
-  MatterBatch,
-  type MatterStep,
-  type ProjectPin,
+import type {
+  DirectionPin,
+  IconPin,
+  ImportantPin,
+  ProjectPin,
 } from "../records/matter";
 import { Correction } from "../records/observation";
 import { todoItemsOf } from "../todo-list/todo-items-from-ledger";
@@ -18,9 +14,7 @@ import { readMatterNow } from "./matter-folds";
 import { episodeAt } from "./matter-read";
 import {
   CORRECTIONS,
-  deletionsNow,
   episodesWhere,
-  MATTERS,
   observationStatusOf,
   readBy,
   readLedger,
@@ -37,53 +31,6 @@ import { observationsNow, type People } from "./who";
 
 // Read-only matter book & pin helpers: reads `attention-matters.jsonl` via `liveMatterBook` and folds
 // owner pins (`matter-direction`, `matter-important`, `matter-icon`, `matter-project`, `deferred`).
-
-export const MATTERS_PROMPT = "memory-matters.v2";
-
-/** Every stored legacy line, in the order written: the attention migration's alone, deleted with it. */
-export const readMatters = () =>
-  readAppended(
-    MATTERS,
-    MatterBatch,
-    (last?: MatterBatch[]) => [...(last ?? [])],
-    (all, b) => {
-      all.push(b);
-    }
-  );
-
-/** Legacy matters projected from `matters.jsonl`: the attention migration's alone, deleted with it. */
-export function mattersNow(all: MatterBatch[], deleted = deletionsNow().refs) {
-  const batches = all.filter((b) =>
-    isPromptVersion(b.madeBy.prompt, MATTERS_PROMPT)
-  );
-  const byId = new Map<string, Matter & { steps: MatterStep[] }>();
-  const placedIn = new Map<string, string>();
-  const offered = new Set<string>();
-  for (const b of batches) {
-    for (const ref of b.offered) {
-      offered.add(ref);
-    }
-    for (const m of b.matters) {
-      const steps = new Map(byId.get(m.id)?.steps.map((x) => [x.ref, x]));
-      for (const step of m.steps) {
-        const was = placedIn.get(step.ref);
-        const from = was && was !== m.id ? byId.get(was) : undefined;
-        if (from) {
-          from.steps = from.steps.filter((x) => x.ref !== step.ref);
-        }
-        placedIn.set(step.ref, m.id);
-        steps.set(step.ref, step);
-      }
-      byId.set(m.id, { ...m, steps: [...steps.values()] });
-    }
-  }
-  return {
-    matters: [...byId.values()].filter(
-      (m) => m.steps.length > 0 && !deleted.has(m.id)
-    ),
-    offered,
-  };
-}
 
 /** His pins as folded from his corrections (`readMatterPins`). */
 interface HisPins {
@@ -220,10 +167,6 @@ export async function readMatterRecords(people: People) {
     )
   );
   const ledger = readLedger();
-  const current = new Set([
-    ...observations.map((o) => o.id),
-    ...episodes.map((e) => e.id),
-  ]);
   const atOf = new Map<string, string>([
     ...episodes.map((e): [string, string] => [e.id, episodeAt(e)]),
     ...observations.map((o): [string, string] => [o.id, o.at]),
@@ -245,17 +188,12 @@ export async function readMatterRecords(people: People) {
   );
   inheritEndings(retired, observations, reopenedAt);
   return {
-    current,
     ...readMatterPins(successorsOf(observations)),
     episodeOf: readBy(episodes),
     episodes,
     isMailer: (ref: string) =>
       ref.startsWith(UNKNOWN) && isMailerHandle(ref.slice(UNKNOWN.length)),
     ledger,
-    linkEndings: new Map<
-      string,
-      { at: string; later: string; quote: string }
-    >(),
     observations,
     refOf: people.refOf,
     retired,

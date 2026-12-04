@@ -565,7 +565,6 @@ test("stale-next-step-old-prompt-dormant: a life nextStep updates on refresh, wh
   const book = attentionBookOf(
     [refreshed.matter],
     {
-      current: new Set(),
       directions: [
         {
           at: "2026-11-12T10:00:00Z",
@@ -580,7 +579,6 @@ test("stale-next-step-old-prompt-dormant: a life nextStep updates on refresh, wh
       important: [],
       isMailer: () => false,
       ledger: [],
-      linkEndings: new Map(),
       observations: [],
       projects: [],
       refOf: (r) => r,

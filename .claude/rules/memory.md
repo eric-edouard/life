@@ -22,11 +22,12 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 - `publications.jsonl`: `publishUnits`.
 - `matter-icons.jsonl`: `pickMatterIcons`. His `matter-icon` or `matter-direction` correction wins.
 - `attention-matters.jsonl`: `appendAttentionMatter` (`memory/attention-store.ts`; it stores every open revision with a
-  next check, `withNextCheck`; its code callers: the observer, his controls, the sweep, the fold, and a matter wait's
+  next check, `withNextCheck`; its code callers: the observer, his controls, the sweep, and a matter wait's
   match, `host/matter-waits.ts`, which only runs the observer's filter), single-line synchronous appends
-  outside `memory-lock.ts` (the fold migration's under it); `readAttentionMatters` projects the latest revision per id
+  outside `memory-lock.ts`; `readAttentionMatters` projects the latest revision per id
   not citing a deleted/cut source, a folded matter gone while its holder holds it (`foldedInto`, `readMatterNow`).
-  (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are legacy read-only logs retired in Phase 5.)
+  (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are retired; only the replay's past
+  step reads the first three, `scripts/replay-attention-migrate.ts`, deleted once the replay window starts after 4 Dec 2026.)
 - `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, voice naming
   on arrival and appointment extraction.
 - `decisions.jsonl`: `requestDecision`, `answerDecision` (sends: `sendOnAnswer`, `memory/decision-send.ts`),
@@ -76,7 +77,7 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 ## One lock
 
 Everything that writes `memory/` holds `locked` (`memory-lock.ts`), except single-line synchronous appends: his
-corrections and fact-check answers (`recordFactCheckAnswer`), `told-life.jsonl`, `instructions.jsonl` (25 Nov 2026),
+corrections, `told-life.jsonl`, `instructions.jsonl` (25 Nov 2026),
 `complaints.jsonl`, `decisions.jsonl`, `attention-matters.jsonl`, `files.jsonl`, the by-day `read-replies/` lines, `ledger.jsonl`'s writers, the
 watcher's `matter-icons.jsonl` lines (skipped while the lock is held) and `appointment-events.jsonl` (one chain across
 processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the watcher and the desk each hold a lock in

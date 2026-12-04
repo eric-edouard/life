@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { checksOf } from "./checks";
-import { inputs, line, stepsOf } from "./checks-test-inputs";
+import { decision, inputs, line, stepsOf } from "./checks-test-inputs";
 import type { CheckMatter } from "./life-checks";
 
 const matterOf = (o: { id: string }, id: string, important?: true) => ({
@@ -21,17 +21,17 @@ test("a card's matter carries his important mark, in `matter` and `onMatters`; a
   const marked = line({ id: "obs_aaaaaaaaaaaa", text: "Send the quote." });
   const plain = line({ id: "obs_bbbbbbbbbbbb", text: "Call the bank." });
   const base = inputs([marked, plain], {
-    endings: new Map([
-      [marked.id, { later: "ep_000000000001", quote: "Sent it." }],
-      [plain.id, { later: "ep_000000000002", quote: "Called." }],
-    ]),
+    decisions: [
+      decision("dec_00000000000a", "2026-11-25T09:00:00.000Z", marked.id),
+      decision("dec_00000000000b", "2026-11-25T09:00:00.000Z", plain.id),
+    ],
     kept: new Set(),
     matters: [
       matterOf(marked, "matter_aaaaaaaaaaaa", true),
       matterOf(plain, "matter_bbbbbbbbbbbb"),
     ],
   });
-  const byRef = new Map(checksOf(base).map((c) => [c.ref, c]));
+  const byRef = new Map(checksOf(base).map((c) => [c.subject, c]));
   const card = byRef.get(marked.id);
   const shown: CheckMatter = {
     id: "matter_aaaaaaaaaaaa",

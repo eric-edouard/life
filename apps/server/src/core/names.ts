@@ -79,7 +79,7 @@ export const CheckGroup = z.enum([
 ]);
 export type CheckGroup = z.infer<typeof CheckGroup>;
 
-/** A reading's level, in the same words wherever a model reads one: the gate's urgency and importance of an agent's card, a step's urgency (`step-readings.ts`). */
+/** A reading's level, in the same words wherever a model reads one: the gate's urgency and importance of an agent's card. */
 export const Level = z.enum(["low", "normal", "high"]);
 export type Level = z.infer<typeof Level>;
 
