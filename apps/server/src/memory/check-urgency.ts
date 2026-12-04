@@ -78,12 +78,10 @@ const byMatterRank = (a: Orderable, b: Orderable) =>
       (b.matterRank ?? Number.MAX_SAFE_INTEGER)
     : 0;
 
-const isAgentAsk = (c: Orderable) => c.group === "decision";
-
 const before = (a: Orderable, b: Orderable) =>
   Number(Boolean(a.beingFixed)) - Number(Boolean(b.beingFixed)) ||
   Number(b.group === "fix") - Number(a.group === "fix") ||
-  Number(isAgentAsk(b)) - Number(isAgentAsk(a)) ||
+  Number(b.group === "decision") - Number(a.group === "decision") ||
   byMatterRank(a, b) ||
   Number(b.deadline !== null) - Number(a.deadline !== null) ||
   (a.deadline ?? "").localeCompare(b.deadline ?? "") ||
@@ -98,7 +96,7 @@ const matterKeyOf = (c: Orderable) => {
 };
 
 /**
- * His inbox's order, the one rule: what is broken first, then his agents' asks (`isAgentAsk`; his pick of 4 Dec 2026:
+ * His inbox's order, the one rule: what is broken first, then the decisions his agents ask (his pick of 4 Dec 2026:
  * old steps of his own buried them), then by deadline, soonest first, then what is important (`isImportant`), then the
  * longest waiting (two your move cards: his ranking of their matters first, `byMatterRank`); the asks the caretaker is
  * fixing last. Then a matter's asks follow its first one; an ask with no matter keeps its place.
