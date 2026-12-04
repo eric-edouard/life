@@ -321,11 +321,11 @@ final class LifeStore {
     }
 
     /// Who moves next on matter `id`: he (`isHis`, "I'm handling it", or his edit field opened on its draft) or Life
-    /// (his hand-back). Whether Life wrote it: false when it was already so (or failed), so an edit field hands back only
-    /// a matter its opening took.
+    /// (his hand-back). Whether Life wrote it, on the Life still paired: false when it was already so (or failed), so an
+    /// edit field hands back only a matter its opening took.
     @discardableResult
     func holdMatter(_ id: String, isHis: Bool) async -> Bool {
-        let (api, isWritten) = (api, OSAllocatedUnfairLock(initialState: false))
+        let (api, pairing, isWritten) = (api, actions.pairing, OSAllocatedUnfairLock(initialState: false))
         await perform(.matterHolder(id)) { [runner] in
             await runner.record(emit: $0) { _ in
                 let text = try await api.holdMatter(id, isHis: isHis)
@@ -333,7 +333,8 @@ final class LifeStore {
                 return text
             }
         }
-        return isWritten.withLock { $0 }
+        // Written on a Life paired before this one: nothing of it is this Life's to hand back.
+        return pairing == actions.pairing && isWritten.withLock { $0 }
     }
 
     /// His halo settings saved: the aura Life kept, as it answered.

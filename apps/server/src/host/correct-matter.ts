@@ -103,7 +103,7 @@ export async function endByHisWord(
     attention = closeWhole
       ? recordAttentionControl(matterId, {
           kind: isDropped ? "dismiss" : "handled",
-        })
+        })?.matter
       : endAttentionSteps(
           matterId,
           open.map((s) => s.ref),
@@ -136,14 +136,13 @@ function holdByHisWord(id: string, holder: unknown) {
   if (holder !== "owner" && holder !== "life") {
     throw new Error("Not done: `holder` is `owner` or `life`.");
   }
-  const before = findAttentionMatter(id);
-  const written = recordAttentionControl(id, {
+  const held = recordAttentionControl(id, {
     kind: holder === "owner" ? "take" : "hand_back",
   });
-  if (!written) {
+  if (!held) {
     throw new Error(`Not done: ${id} is not a matter Life works on.`);
   }
-  return written.rev === before?.rev ? [] : [written];
+  return held.isWritten ? [held.matter] : [];
 }
 
 /**

@@ -11,13 +11,14 @@ import { ATTENTION_MATTERS } from "./memory-files";
 
 /**
  * Applies an owner `AttentionControl` (`handled`, `dismiss`, `snooze`, `defer`, `useful`, `not_useful`, `reject_closure`)
- * to `matterId` if it exists in `file`, persisting one validated revision. Returns the new revision or undefined.
+ * to `matterId` if it exists in `file`, persisting one validated revision. Returns the matter as it now stands and
+ * whether this wrote it (`isWritten`), or undefined when there is no such matter.
  */
 export function recordAttentionControl(
   matterId: string,
   control: AttentionControl,
   opts: { file?: string; now?: Date } = {}
-): AttentionMatter | undefined {
+): { isWritten: boolean; matter: AttentionMatter } | undefined {
   const file = opts.file ?? ATTENTION_MATTERS;
   const current = findAttentionMatter(matterId, file);
   if (!current) {
@@ -33,7 +34,9 @@ export function recordAttentionControl(
     policyHash,
   });
   // A control that changes nothing (his second take, a hand-back of what Life holds) writes no revision.
-  return next === current ? current : appendAttentionMatter(next, file);
+  return next === current
+    ? { isWritten: false, matter: current }
+    : { isWritten: true, matter: appendAttentionMatter(next, file) };
 }
 
 /**
