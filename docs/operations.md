@@ -385,9 +385,11 @@ first.
 - **Timeline score:** `bun scripts/timeline.ts <truth.json>` scores the episodes memory holds for a truth file's days
   (the data repo's `docs/evals/truth-*.json`) against its hand-checked timeline, by code, no model: found, merged,
   missed, extra, duplicates, and start, end and place against the voice server's stays.
-- **Attention eval:** `bun scripts/eval-attention.ts scripts/attention-fixtures` runs the made-up fixtures through the
-  real filter and observer on his provider and scores recall, precision, closures and nudges. Run it on that small
-  sample for a PR changing an attention prompt or the observer, and its PR says pass or fail; never inside `bun run check` (`bun test` runs the fixtures with scripted replies).
+- **Attention eval:** `bun scripts/eval-attention.ts` runs the made-up fixtures (`scripts/attention-fixtures`) through the
+  real filter and observer on his provider and scores recall, precision, closures and nudges. It is a gate: `--check`
+  exits non-zero under `ATTENTION_EVAL_BAR` (`memory/attention-eval.ts`), and `bun run check` runs it only for a diff
+  touching the observer, its filter or their prompts (about a minute of model calls; skipped, passing, when the provider
+  can't be reached). Its PR says what it scored. `bun test` runs the fixtures with scripted replies.
 - **Fact checks:** `bun scripts/eval.ts --fact-check-answers` scores the memory against the owner's fact-check answers (`memory/scores.jsonl`).
   From 29 Oct 2026 the fact checks he answers are the doubtful ones, not a random spread: don't compare a score across that day. From 14 Nov 2026 nothing is drawn: his answers on people are corrections, so the stored facts stay and are graded, but new ones come only from a line with a doubt of its own.
   Only a score after a re-read means anything. It holds the lock through its judge calls: not near 05:00.

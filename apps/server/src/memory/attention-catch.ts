@@ -2,6 +2,7 @@ import { clock, DAY } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isOnline } from "../models/llm";
+import type { Unit } from "../records/unit";
 import { isArriving } from "./arrival-gate";
 import {
   chatItemOf,
@@ -20,16 +21,18 @@ import {
   type OwnerInstruction,
 } from "./instructions";
 import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
-import { quietly } from "./sources";
-import type { Resolve } from "./units";
+import type { SourceLine } from "./quote-check";
+import type { Truth } from "./read-truth";
+import { kindOf, quietly } from "./sources";
+import { isFrozen, type Resolve } from "./units";
 import { readPeople } from "./who";
-import { chatLines } from "./words";
+import { chatLines, spokenLines } from "./words";
 import { dayNow } from "./zones";
 
 // His `catch` rule ("tell me about X", Nod's "catch this next time") reaches what Life already screened: when he
 // records one, the last `CATCH_DAYS` days of chats and mail in its scope go through the arrival's two stages again
 // (`screenChunk`), newest first, at most `MAX_CATCH_CHUNKS` calls, never the whole archive. Both stages already read
-// his live `catch` rules. Voice is left out: past days of it are not in the watcher's store.
+// his live `catch` rules. Voice too, as the arrival reads it: the conversations he spoke in, their turns' lines.
 
 /** How far back a new `catch` rule looks. */
 export const CATCH_DAYS = 14;
@@ -41,7 +44,8 @@ const UNIT_BLIND = /^(project|matter):/;
 
 /**
  * Screens again the units of `evidence` in the scope of `catch` rule `line` (its people, its channel or chat), newest
- * items first, at most `MAX_CATCH_CHUNKS` chunks; their revisions appended as the arrival's are. Writes no seen state.
+ * items first, at most `MAX_CATCH_CHUNKS` chunks (`cut` counts the rest); their revisions appended as the arrival's
+ * are. Writes no seen state.
  */
 export async function catchUpOnRule(
   line: Pick<OwnerInstruction, "scope">,
@@ -50,6 +54,7 @@ export async function catchUpOnRule(
     nameOf: (ref: string) => string;
     refOf: (ref: string) => string;
     resolve: Resolve;
+    truth: Truth;
   },
   opts: {
     file?: string;
@@ -57,6 +62,8 @@ export async function catchUpOnRule(
     now?: Date;
     observerAsk?: ObserverAsk;
     readers?: ObserverReaders;
+    /** The voice units' lines (`spokenLines` by default). */
+    spoken?: (units: Unit[]) => Promise<ReadonlyMap<string, SourceLine[]>>;
   } = {}
 ) {
   const now = opts.now ?? clock();
@@ -72,24 +79,48 @@ export async function catchUpOnRule(
       );
   // Every line, not only what the arrival's gate lets through: his reply in a chat, or a group he never wrote in, may
   // still hold what his rule asks to catch.
-  const items = built
+  const kept = built.filter((b) => !b.unit.drop);
+  const chatItems = kept
     // Only what arrives (chats and mail, never notes, imports, activity or a work tracker), as the arrival reads.
-    .filter((b) => !b.unit.drop && isArriving(b.unit.source))
+    .filter((b) => isArriving(b.unit.source))
     .flatMap((b) =>
       chatLines(b, people.resolve).map((l) => chatItemOf(b, l, people))
     );
+  // His recorded conversations, as the arrival reads them (`readableVoiceOf`): only those he spoke in.
+  const his = new Set(
+    kept.filter((b) => b.unit.stats.fromMe > 0).map((b) => b.unit.key)
+  );
+  const voice = kept.filter(
+    (b) =>
+      kindOf(b.unit.source) === "voice" &&
+      !isFrozen(b.unit) &&
+      his.has(b.unit.key)
+  );
+  const spoken = await (
+    opts.spoken ??
+    ((units: Unit[]) => spokenLines(units, people.resolve, people.truth))
+  )(voice.map((b) => b.unit));
+  const voiceItems = voice.flatMap((b) =>
+    (spoken.get(b.unit.id) ?? []).map((l) => chatItemOf(b, l, people, l.ref))
+  );
   const chars = chunkCharsOf(
     readAttentionMatters(deletionsNow(), people.refOf, file),
     attentionRulesNow(now)
   );
-  const chunks = chunksOf(
-    items.toSorted((a, b) => b.at.localeCompare(a.at)),
+  const all = chunksOf(
+    [...chatItems, ...voiceItems].toSorted((a, b) => b.at.localeCompare(a.at)),
     chars
-  ).slice(0, MAX_CATCH_CHUNKS);
+  );
+  const chunks = all.slice(0, MAX_CATCH_CHUNKS);
   const { applied } = await screenChunks(chunks, (chunk) =>
     screenChunk(chunk, file, people.refOf, { ...opts, now })
   );
-  return { applied, items: chunks.flat().length };
+  // `cut`: the oldest chunks past `MAX_CATCH_CHUNKS`, never screened.
+  return {
+    applied,
+    cut: all.length - chunks.length,
+    items: chunks.flat().length,
+  };
 }
 
 /** After his `catch` rule `line` is recorded: its re-check of the last `CATCH_DAYS` days, un-awaited; a failure is logged. */
@@ -109,7 +140,7 @@ export function startCatchUp(line: OwnerInstruction) {
         to: dayNow(now),
       },
       people,
-      { files: false, log: quietly, voice: false }
+      { files: false, log: quietly }
     );
     const res = await catchUpOnRule(line, evidence, people, { now });
     log("attention.catch", { rule: line.id, ...res });

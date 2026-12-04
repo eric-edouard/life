@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { catchUpOnRule } from "./attention-catch";
+import type { Truth } from "./read-truth";
 import type { Built } from "./units";
 
 const dirs: string[] = [];
@@ -40,6 +41,21 @@ const people = {
   nameOf: (ref: string) => ref,
   refOf: (ref: string) => ref,
   resolve: (s: string) => s,
+  truth: {} as Truth,
+};
+
+/** A recorded conversation-day with p-one; `fromMe` when he spoke in it. */
+const voiceOf = (id: string, fromMe: number): Built => {
+  const b = unitOf(id, "person:p-one", "2026-12-03T09:00:00.000Z", "");
+  return {
+    ...b,
+    unit: {
+      ...b.unit,
+      key: `conv-${id}`,
+      source: "voice",
+      stats: { ...b.unit.stats, fromMe },
+    },
+  };
 };
 
 test("a catch rule screens again the days already seen, in its scope only, newest first", async () => {
@@ -96,6 +112,9 @@ test("a catch rule screens again the days already seen, in its scope only, newes
             },
           ],
         },
+        voiceOf("5", 1),
+        // A conversation he never spoke in (the TV, the next table): never screened, as on arrival.
+        voiceOf("6", 0),
       ],
     },
     people,
@@ -108,11 +127,28 @@ test("a catch rule screens again the days already seen, in its scope only, newes
         return Promise.resolve({ review: false });
       },
       now: new Date("2026-12-04T10:00:00.000Z"),
+      spoken: (units) =>
+        Promise.resolve(
+          new Map(
+            units.map((u) => [
+              u.id,
+              [
+                {
+                  at: "2026-12-03T09:00:00.000Z",
+                  ref: `job-${u.key}:0@2026-12-03T09:00:00.000Z`,
+                  speaker: "person:p-one",
+                  text: "Bring the boiler receipt.",
+                },
+              ],
+            ])
+          )
+        ),
     }
   );
-  expect(res).toEqual({ applied: 0, items: 3 });
+  expect(res).toEqual({ applied: 0, cut: 0, items: 4 });
   expect(screened).toHaveLength(1);
-  const [reply, first, second] = screened[0] ?? [];
+  const [spoken, reply, first, second] = screened[0] ?? [];
+  expect(spoken).toContain("receipt");
   expect(reply).toContain("Ok");
   expect(first).toContain("plumber");
   expect(second).toContain("boiler");

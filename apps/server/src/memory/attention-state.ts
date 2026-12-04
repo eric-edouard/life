@@ -517,8 +517,8 @@ function closedRevisionOf(
 }
 
 /**
- * Pure reducer applying an Observer `resolve` with fresh-read verification (a source the matter already cites needs
- * none: it was verified when cited), pair-scoped rejection check, and two-tier closure (`closedRevisionOf`).
+ * Pure reducer applying an Observer `resolve` with fresh-read verification (every closing source read in this run, a
+ * cited one read again), pair-scoped rejection check, and two-tier closure (`closedRevisionOf`).
  */
 export function applyResolve(
   current: AttentionMatter,
@@ -537,16 +537,22 @@ export function applyResolve(
   if (resolve.sources.some((s) => rejected.has(s.sourceRef))) {
     return { ok: false, reason: "closure_rejected" };
   }
-  const checked = sourcesCheckedOf(current, resolve.sources, opts.readInRun);
-  if (checked.unread.length > 0) {
-    return {
-      missing: checked.unread,
-      ok: false,
-      reason: "unverified_sources",
-    };
+  // Every closing source read in this run (one the matter cites is read again first, `rereadClosingSources`), never
+  // its stored text; one it cites closes on the version it holds, never a second copy given another instant.
+  const { missing } = verifySources(resolve.sources, opts.readInRun);
+  if (missing.length > 0) {
+    return { missing, ok: false, reason: "unverified_sources" };
   }
+  const closing = resolve.sources.map(
+    (s) =>
+      current.sources.find(
+        (x) => x.sourceRef === s.sourceRef && x.at === s.at
+      ) ??
+      current.sources.find((x) => x.sourceRef === s.sourceRef) ??
+      s
+  );
   return {
-    matter: closedRevisionOf(current, checked.sources, {
+    matter: closedRevisionOf(current, [...new Set(closing)], {
       at: opts.at,
       evidence: resolve.evidence,
       madeBy: opts.madeBy,

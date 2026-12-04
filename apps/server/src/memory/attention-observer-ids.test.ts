@@ -50,6 +50,7 @@ const fakeReaders = (): ObserverReaders => {
     appointments: () => ok({ kind: "appointments" as const }, []),
     payments: (req) => ok(req, []),
     search: (req) => ok(req),
+    source: () => Promise.resolve(undefined),
     unit: (req) => ok(req),
   };
 };

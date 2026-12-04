@@ -12,8 +12,16 @@ import {
   type ObserverReaders,
   observeAttention,
 } from "./attention-observer";
-import { recheckOf, shouldInterrupt } from "./attention-state";
-import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
+import {
+  recheckOf,
+  resolveAttentionPeople,
+  shouldInterrupt,
+} from "./attention-state";
+import {
+  appendAllUnlessMoved,
+  findAttentionMatter,
+  readAttentionMatters,
+} from "./attention-store";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
 import { readPeople } from "./who";
@@ -90,7 +98,7 @@ export interface SweepResult {
 /**
  * Runs a bounded periodic sweep over due attention matters, isolating per-matter failures
  * so one bad matter never blocks the remaining due matters, and persists validated revisions
- * via single-line `appendAttentionMatter` (never holding `memory-lock.ts` across LLM calls).
+ * via single-line `appendAllUnlessMoved` (never holding `memory-lock.ts` across LLM calls).
  */
 /**
  * The revision after an inspection that changed nothing: advances `policyHash` and moves a due matter on, its
@@ -157,12 +165,21 @@ export async function sweepAttentionMatters(
   const failed: string[] = [];
   // The pool as this sweep leaves it: a look at one matter may revise another that comes later.
   const pool = new Map(matters.map((x) => [x.id, x]));
-  const record = (next: AttentionMatter) => {
-    if (opts.persist !== false) {
-      appendAttentionMatter(next, file);
+  // A stale write (he acted during the look) is dropped with every later revision of its matter, the pool holding the
+  // matter as he left it: it is looked at again at its next check.
+  const record = (revs: readonly AttentionMatter[]) => {
+    const written =
+      opts.persist === false ? revs : appendAllUnlessMoved(revs, file);
+    for (const next of written) {
+      applied.push(next);
+      pool.set(next.id, next);
     }
-    applied.push(next);
-    pool.set(next.id, next);
+    for (const next of revs.filter((r) => !written.includes(r))) {
+      const live = findAttentionMatter(next.id, file);
+      if (live) {
+        pool.set(live.id, resolveAttentionPeople(live, refOf));
+      }
+    }
   };
 
   for (const queued of due) {
@@ -182,9 +199,7 @@ export async function sweepAttentionMatters(
           readers: opts.readers,
         }
       );
-      for (const next of res.applied) {
-        record(next);
-      }
+      record(res.applied);
       if (res.applied.length === 0) {
         const advanced = inspectedRevisionOf(
           lookedAt,
@@ -193,7 +208,7 @@ export async function sweepAttentionMatters(
           res.rejected.length > 0
         );
         if (advanced) {
-          record(advanced);
+          record([advanced]);
         }
       }
     } catch (e) {

@@ -1,14 +1,18 @@
 // Population Precision/Recall eval harness for the Unified Attention vertical.
-// Usage: bun scripts/eval-attention.ts <fixture.json|dir> [--engine <engine>] [--json]
+// Usage: bun scripts/eval-attention.ts [fixture.json|dir] [--engine <engine>] [--json] [--check]
+// `--check` (the gate `bun run check` runs for a diff touching the observer, its filter or their prompts): exits 1 under
+// `ATTENTION_EVAL_BAR`, and skips, passing, when the model provider can't be reached.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Engine } from "@life/server/src/core/names";
 import {
   AttentionEvalFixture,
   type AttentionPopulationMetrics,
+  attentionEvalFailuresOf,
   runAttentionFixture,
   summarizeAttentionPopulation,
 } from "@life/server/src/memory/attention-eval";
+import { isOnline } from "@life/server/src/models/llm";
 
 function fixtureFilesOf(target: string): string[] {
   const st = statSync(target);
@@ -33,6 +37,7 @@ function parseEngineArg(raw: string | undefined): Engine {
 }
 
 function parseArgs(argv: readonly string[]) {
+  let check = false;
   let engine: Engine | undefined;
   let json = false;
   let target: string | undefined;
@@ -44,6 +49,8 @@ function parseArgs(argv: readonly string[]) {
     }
     if (arg === "--json") {
       json = true;
+    } else if (arg === "--check") {
+      check = true;
     } else if (arg === "--engine") {
       engine = parseEngineArg(argv[i + 1]);
       i += 1;
@@ -54,7 +61,12 @@ function parseArgs(argv: readonly string[]) {
       target ??= arg;
     }
   }
-  return { engine, json, target };
+  return {
+    check,
+    engine,
+    json,
+    target: target ?? "scripts/attention-fixtures",
+  };
 }
 
 const fmtPct = (v: number | null) =>
@@ -62,11 +74,9 @@ const fmtPct = (v: number | null) =>
 
 if (import.meta.main) {
   const opts = parseArgs(process.argv.slice(2));
-  if (!opts.target) {
-    console.error(
-      "Usage: bun scripts/eval-attention.ts <fixture.json|dir> [--engine <engine>] [--json]"
-    );
-    process.exit(1);
+  if (opts.check && !(await isOnline(opts.engine))) {
+    console.log("attention eval skipped: the model provider can't be reached");
+    process.exit(0);
   }
 
   const files = fixtureFilesOf(opts.target);
@@ -90,5 +100,12 @@ if (import.meta.main) {
         `[${a.arm}] fixtures=${a.fixtures} recall=${fmtPct(a.recall)} precision=${fmtPct(a.precision)} closureRecall=${fmtPct(a.closureRecall)} criticalMissed=${a.criticalMissed} falseCloses=${a.falseCloses} unnecessaryAsks=${a.unnecessaryAsks} unwanted=${a.unwanted} dupNudges=${a.duplicates}`
       );
     }
+  }
+  if (opts.check) {
+    const failures = attentionEvalFailuresOf(summary);
+    for (const f of failures) {
+      console.error(`attention eval under its bar: ${f}`);
+    }
+    process.exit(failures.length > 0 ? 1 : 0);
   }
 }

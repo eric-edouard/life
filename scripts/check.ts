@@ -22,6 +22,9 @@ await inHeavyLane(landing ? "land" : "");
 await hold("check", process.cwd(), 5000);
 
 const voice = "apps/voice";
+// What the attention eval measures: the observer, its filter and their prompts.
+const ATTENTION_EVAL_READS =
+  /^(apps\/server\/src\/memory\/attention-(observer|filter)\.ts|prompts\/memory-attention-)/;
 const ios = `${voice}/apps/ios`;
 const mac = `${voice}/apps/mac-quiet`;
 const lifeMac = "apps/mac";
@@ -197,6 +200,11 @@ if (tests) {
   console.log(
     `- scoped to the diff: ${Object.keys(steps).join(", ")}; tests ${tests.join(" ") || "none"}`
   );
+}
+// The attention eval spends model calls (about a minute): only for a diff touching the observer, its filter or their
+// prompts, never in `LIVE` (a tree that passed does not run it again).
+if (files.some((f) => ATTENTION_EVAL_READS.test(f))) {
+  steps["attention eval"] = ["bun", "scripts/eval-attention.ts", "--check"];
 }
 const why = swiftSkipReason({ changed, full, isSwiftRead });
 const tree = readCleanTree(".");

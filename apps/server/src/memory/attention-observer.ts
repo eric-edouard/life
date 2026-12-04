@@ -27,8 +27,9 @@ import {
   upsertKeepingOf,
 } from "./attention-state";
 import { sourceRefOf } from "./deletions";
-import { findUnit } from "./find-refs";
+import { findMessage, findUnit } from "./find-refs";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
+import { parseRef } from "./refs";
 import { begin, readsOf } from "./run";
 import { search } from "./search";
 import { readPeople } from "./who";
@@ -41,7 +42,7 @@ import { dayNow } from "./zones";
 // `fetchOf`, `search`, `payments`, local `readAppointments`, `matter` over the whole attention store) and
 // validates every mutation through `attention-state.ts`.
 
-export const ATTENTION_OBSERVER_PROMPT = "memory-attention-observer.v4";
+export const ATTENTION_OBSERVER_PROMPT = "memory-attention-observer.v5";
 export const MAX_OBSERVER_ROUNDS = 3;
 /** Reads one run may make across its rounds (Nod's `readLimit`). */
 export const MAX_READS = 12;
@@ -105,6 +106,8 @@ export interface ObserverReaders {
   search: (
     req: Extract<ReadRequest, { kind: "search" }>
   ) => Promise<ObserverReadResult>;
+  /** One record a matter cites, read again now (a message or a voice turn), before a closure may rest on it. */
+  source: (sourceRef: string) => Promise<FreshRead | undefined>;
   unit: (
     req: Extract<ReadRequest, { kind: "unit" }>
   ) => Promise<ObserverReadResult>;
@@ -156,6 +159,56 @@ async function readUnitForObserver(
     };
   } catch {
     return unavailable(req);
+  }
+}
+
+/** A message or voice turn `sourceRef` names, read again from its source now; none when it is gone or unreadable. */
+async function readSourceAgain(
+  sourceRef: string
+): Promise<FreshRead | undefined> {
+  if (isTurnRef(sourceRef)) {
+    const read = await readUnitForObserver({ kind: "unit", unitId: sourceRef });
+    const text = read.fresh[sourceRef]?.text;
+    return text === undefined ? undefined : { text, verifiedRecord: true };
+  }
+  const ref = parseRef(sourceRef);
+  if ("error" in ref || ref.kind !== "message") {
+    return;
+  }
+  const found = findMessage(ref);
+  return found.found && found.kind === "message"
+    ? { text: found.event.text, verifiedRecord: true }
+    : undefined;
+}
+
+/**
+ * Reads again each source a `resolve` in `turn` gives that its matter already cites but this run has not read, into
+ * `readInRun`: a closure rests on the record as it is now, never on its stored text (`applyResolve`).
+ */
+async function rereadClosingSources(
+  turn: z.infer<typeof ObserverTurn> | undefined,
+  byId: ReadonlyMap<string, AttentionMatter>,
+  readInRun: Map<string, FreshRead>,
+  readers: ObserverReaders
+) {
+  const refs = new Set(
+    (turn?.resolves ?? []).flatMap((raw) => {
+      const parsed = AttentionResolve.safeParse(raw);
+      const cited = new Set(
+        byId.get(parsed.data?.id ?? "")?.sources.map((s) => s.sourceRef)
+      );
+      return (parsed.data?.sources ?? [])
+        .map((s) => s.sourceRef)
+        .filter((ref) => cited.has(ref) && !readInRun.has(ref));
+    })
+  );
+  const reads = await Promise.all(
+    [...refs].map(async (ref) => [ref, await readers.source(ref)] as const)
+  );
+  for (const [ref, fresh] of reads) {
+    if (fresh) {
+      readInRun.set(ref, fresh);
+    }
   }
 }
 
@@ -232,6 +285,7 @@ export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
         return unavailable(req);
       }
     },
+    source: readSourceAgain,
     unit: readUnitForObserver,
   };
 }
@@ -681,6 +735,7 @@ export async function observeAttention(
     step?.end({ ok, rounds });
   }
 
+  await rereadClosingSources(finalTurn, byId, readInRun, readers);
   const { applied, rejected } = applyTurnMutations(finalTurn, byId, {
     at,
     lookup,

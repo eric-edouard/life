@@ -195,6 +195,14 @@ export function readersFromFixture(data: EvalReaderData): ObserverReaders {
         status: "ok",
       });
     },
+    source: (ref) => {
+      const entry = Object.values(data.units).find((u) =>
+        u.sourceRefs.includes(ref)
+      );
+      return Promise.resolve(
+        entry && { text: entry.text, verifiedRecord: true }
+      );
+    },
     unit: (req) => {
       const entry = data.units[req.unitId];
       if (!entry) {
@@ -533,4 +541,35 @@ export function summarizeAttentionPopulation(
       "Controlled fixture evidence only. Fixed multi-channel populations measure precision/recall/closure regressions, not live human value.",
     rows,
   };
+}
+
+/**
+ * The gate `scripts/eval-attention.ts --check` holds the engine arm to (4 Dec 2026: the four fixtures scored 100% on
+ * each, twice): room for one miss, none for a critical miss or a false close.
+ */
+export const ATTENTION_EVAL_BAR = {
+  closureRecall: 0.5,
+  precision: 0.75,
+  recall: 0.75,
+} as const;
+
+/** Why the engine arm of `summary` falls under `ATTENTION_EVAL_BAR`, one line each; none when it passes. Pure. */
+export function attentionEvalFailuresOf(
+  summary: ReturnType<typeof summarizeAttentionPopulation>
+): string[] {
+  const engine = summary.arms.find((a) => a.arm === "engine");
+  if (!engine) {
+    return ["no engine arm was run"];
+  }
+  const under = Object.entries(ATTENTION_EVAL_BAR).flatMap(([name, bar]) => {
+    const got = engine[name as keyof typeof ATTENTION_EVAL_BAR];
+    return got !== null && got < bar ? [`${name} ${got} under ${bar}`] : [];
+  });
+  return [
+    ...under,
+    ...(engine.criticalMissed > 0
+      ? [`${engine.criticalMissed} critical matter(s) missed`]
+      : []),
+    ...(engine.falseCloses > 0 ? [`${engine.falseCloses} false close(s)`] : []),
+  ];
 }

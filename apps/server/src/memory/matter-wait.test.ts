@@ -154,13 +154,22 @@ test("a wait that ends a matter must name who or what alone can supply it; pages
   ).toBe(false);
 });
 
-test("the observer may close on a source the matter already cites, with no fresh read (the erased computer)", () => {
+test("the observer may close on a source the matter already cites once it is read again, never on its stored text (the erased computer)", () => {
   const m = created();
   const cited = m.sources[0] as AttentionMatter["sources"][number];
-  const r = applyResolve(
+  const reread = new Map([
+    [cited.sourceRef, { text: cited.quote ?? "", verifiedRecord: true }],
+  ]);
+  const stored = applyResolve(
     m,
     { evidence: "strong", id: m.id, sources: [cited] },
     { at: T1, policyHash: POLICY, readInRun: new Map() }
+  );
+  expect(stored.ok).toBe(false);
+  const r = applyResolve(
+    m,
+    { evidence: "strong", id: m.id, sources: [cited] },
+    { at: T1, policyHash: POLICY, readInRun: reread }
   );
   expect(r.ok && r.matter.state).toBe("done");
   const fresh = applyResolve(
@@ -192,7 +201,7 @@ test("the observer may close on a source the matter already cites, with no fresh
   const drifted = applyResolve(
     m,
     { evidence: "strong", id: m.id, sources: [{ ...cited, at: T2 }] },
-    { at: T1, policyHash: POLICY, readInRun: new Map() }
+    { at: T1, policyHash: POLICY, readInRun: reread }
   );
   expect(drifted.ok && drifted.matter.sources).toEqual(m.sources);
 });

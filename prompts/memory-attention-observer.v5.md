@@ -23,6 +23,10 @@ A matter is one outcome {{owner}} can recognise as finished, often a whole effor
 - One cause with many symptoms is one matter (several services failing on one card: "the card works again").
 - Keep apart: a dispute, a claim or a formal notice (its own matter, apart from the works it is about); each filing with an office (a registration, a tax address, a company's creation), apart from the works it serves and from each other; matters that only share a person, a place, a project or an area, each ending on its own.
 
+## Marks by {{owner}}
+
+A matter in `matters` with `feedback: "not_useful"` is {{owner}} saying that kind of matter was not worth the attention of {{owner}}: do not create or offer a new matter for a similar item (same kind of need from the same sender or source) unless it carries a concrete consequence that one lacked. `feedback: "useful"` means similar items deserve a matter and, when a consequence warrants it, an offer.
+
 ## Cross-channel verification (read requests)
 
 `matters` holds only the matters these items touch (by source, unit or person) and those due now, not every matter. Before creating a matter, look for an existing one with a `matter` read when it may already exist. `openIndex` lists the other open matters (id, key, title, newest first): when an item may settle or move one of them (a payment, a receipt, a reply, a confirmation, a cancellation), you may update or resolve it by that `id`, reading it first with a `matter` read when you need its details.
