@@ -247,6 +247,10 @@ async function accessToken() {
   return fresh.access as string;
 }
 
+/** Life's own refusal of what was asked (JSON-RPC invalid params): anything else (Life restarting, a network error) is an outage, retried. */
+export class Refused extends Error {}
+const INVALID_PARAMS = -32_602;
+
 /** One JSON-RPC request to the connector's /mcp; an SSE answer is read for its one message. */
 async function rpc(method: string, params: unknown) {
   const res = await fetch(`${LIFE}/mcp`, {
@@ -267,9 +271,12 @@ async function rpc(method: string, params: unknown) {
         .find((l) => l.startsWith("data:"))
         ?.slice(5) ?? "{}");
   const msg = JSON.parse(json) as {
-    error?: { message: string };
+    error?: { code: number; message: string };
     result?: unknown;
   };
+  if (msg.error?.code === INVALID_PARAMS) {
+    throw new Refused(`${method}: ${msg.error.message}`);
+  }
   if (msg.error || !res.ok) {
     throw new Error(`${method}: ${msg.error?.message ?? res.status}`);
   }
@@ -333,6 +340,24 @@ export interface Wake {
   lagMs?: number;
   thread: string;
 }
+
+const readWakes = () =>
+  (existsSync(join(DIR, "wakes.jsonl"))
+    ? readFileSync(join(DIR, "wakes.jsonl"), "utf8")
+    : ""
+  )
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as Wake);
+
+/** How many times events woke `thread` in the 24 hours before `now`: the cost of its net, told at each wake. */
+export const wakesOfDay = (wakes: Wake[], thread: string, now: number) =>
+  wakes.filter(
+    (w) =>
+      w.thread === thread &&
+      w.cause === "message" &&
+      now - Date.parse(w.at) < 24 * 3_600_000
+  ).length;
 
 async function wake(w: Omit<Wake, "at">, message: string) {
   await send(w.thread, message);
@@ -415,7 +440,7 @@ async function wakeOnMessages(state: State, thread: string, wait: Wait) {
         lagMs: lagOf(unique.map((e) => e.timestamp)),
         thread,
       },
-      `Life: what you wait for happened (${wait.reason ?? "your wait"}). Read it through Life, then work on and write your next wait.\n${unique.map((e) => factOf(e.data)).join("\n")}`
+      `Life: what you wait for happened (${wait.reason ?? "your wait"}). Read it through Life, then work on and write your next wait. Events woke you ${wakesOfDay(readWakes(), thread, Date.now()) + 1} times in 24 hours: if this one brought nothing for your outcome, tighten the wait.\n${unique.map((e) => factOf(e.data)).join("\n")}`
     );
   }
   Object.assign(state.cursors, next);
@@ -547,10 +572,13 @@ async function tick(state: State, readMatters: boolean) {
       // biome-ignore lint/performance/noAwaitInLoops: one session at a time keeps the connector calm
       await wakeOnMessages(state, thread, wait);
     } catch (e) {
-      // A filter Life refuses (a person nobody is) stalls only its own wait; its session hears it once.
       const why = (e as Error).message;
       const key = `${JSON.stringify(wait.events)} ${why}`;
-      if (state.refused[thread] !== key) {
+      // An outage (Life restarting) is retried on the next tick, never told as a refusal.
+      if (!(e instanceof Refused)) {
+        console.error(new Date().toISOString(), why);
+      } else if (state.refused[thread] !== key) {
+        // A filter Life refuses (a person nobody is) stalls only its own wait; its session hears it once.
         await wake(
           { cause: "refused", events: [], thread },
           `Life refused your wait (${why}). Nothing wakes you on messages until you save a wait Life accepts: check the names with read_people_and_organizations, then run the wait command again.`
@@ -740,11 +768,7 @@ const COMMANDS: Record<string, (rest: string[]) => unknown> = {
   },
   pair: (rest) => pair(rest[0] ?? ""),
   summary() {
-    const lines = readFileSync(join(DIR, "wakes.jsonl"), "utf8")
-      .split("\n")
-      .filter(Boolean)
-      .map((l) => JSON.parse(l) as Wake);
-    console.log(summaryOf(lines).join("\n"));
+    console.log(summaryOf(readWakes()).join("\n"));
     const stepsPath = join(DIR, "step-ins.jsonl");
     const steps = (existsSync(stepsPath) ? readFileSync(stepsPath, "utf8") : "")
       .split("\n")

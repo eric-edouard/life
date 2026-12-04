@@ -138,7 +138,7 @@ A wait may also name an event channel (`EVENT_CHANNELS`, `host/event-channels.ts
 payments of the last 35 days every 5 minutes while some wait names it, and queues `payment.booked` once per agent for
 each payment its wait wants (by `quantity` `eur_out` or `eur_in` with `above` and `below`, or by `text_matches` on the
 merchant, the category and his note), paid since the agent was created. `set_wait` refuses a channel that is unknown,
-off or cannot be read, and keys its channels cannot answer; a read that fails is said in the agent's next wake. For
+off or cannot be read (an app he turned on that cannot be read for a while is accepted and stays quiet until it reads), and keys its channels cannot answer; a read that fails is said in the agent's next wake. For
 `places` the desk reads the voice server's stays of the last 48 hours (`/visits`) at every poll while some wait names it, and
 queues `stay.arrived` once per agent for each stay that began since the agent was created and within those 48 hours,
 near the wait's `latitude` and `longitude` (within `radius_m`, 100 by default) or matching `text_matches` on
@@ -256,7 +256,8 @@ permission.
   Recently Deleted, nothing is lost), so the agent uses it unattended.
 - **Events:** MCP's Events extension (`io.modelcontextprotocol/events`, a draft), by poll: `events/list` names
   `message.received` with the arguments an agent filters on (`person`, `channels`, `chat`, `from_me`, `text_matches`),
-  `events/poll` returns what matched past the agent's cursor: who, where and when, never the text (`events.ts`). Any
+  `events/poll` returns what matched past the agent's cursor: who, where and when, never the text (`events.ts`). Its
+  `channels` are the apps he turned on, readable this second or not (one briefly unreadable keeps its place). Any
   paired app may poll. `decision.answered`, `decision.lapsed` and `decision.withdrawn`: a paired agent's own decisions settled since its cursor (an
   instant; `request_decision` returns one), with his answer, its `onSilence`, or why Life withdrew it (another card took its place, `replacedBy`, or he answered in its
   draft's chat himself or mailed its recipients: the watcher reads each open draft card's chat, and his sent mail, every 30 s, `withdrawDraftsAnsweredInChat`), all in one page (`settledBetween`). A card with a draft into a chat another asker's open card holds waits on it (`waits` in the result: `on`, `until`, `why`; state `waiting`, not in his inbox): the holder hears `draft.contested` (a registered agent, at once, facts only), reads it (`read_card` at its door) and yields (withdraws its own), merges (`merges`: one card for both) or keeps (`keep` with `why`; the waiting card's agent hears `draft.kept`); silent 10 minutes, it is asked with `replaces` (the card shows "replaces an older draft"), and his Send of a card withdraws every other card into its chat (`replacedBy`, heard as `decision.withdrawn`); a send that runs holds the chat. The same asker's second card into its own card's chat, or a card into a chat where one waits, is refused. A paired agent or his own app's session is not woken: it reads the result's `waits`. A source has events when its descriptor has `incoming`. `read_new_events` is the same poll as a

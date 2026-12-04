@@ -12,6 +12,8 @@ import {
   QUIET_MS,
   type State,
   summaryOf,
+  type Wake,
+  wakesOfDay,
 } from "./poc";
 import { holdChangesOf, readHisMessages } from "./step-ins";
 
@@ -147,4 +149,22 @@ test("his own messages: only his typing in this POC's sessions, after the cursor
       title: "Life: errand",
     },
   ]);
+});
+
+test("a wait's cost: the message wakes of its thread in the last 24 hours", () => {
+  const now = Date.parse("2026-12-04T12:00:00Z");
+  const w = (at: string, cause: Wake["cause"], thread = "t1"): Wake => ({
+    at,
+    cause,
+    events: [],
+    thread,
+  });
+  const wakes = [
+    w("2026-12-03T11:00:00Z", "message"),
+    w("2026-12-04T09:00:00Z", "message"),
+    w("2026-12-04T10:00:00Z", "deadline"),
+    w("2026-12-04T11:00:00Z", "message", "t2"),
+    w("2026-12-04T11:30:00Z", "message"),
+  ];
+  expect(wakesOfDay(wakes, "t1", now)).toBe(2);
 });
