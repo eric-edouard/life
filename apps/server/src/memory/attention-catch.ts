@@ -8,6 +8,7 @@ import {
   chatItemOf,
   chunkCharsOf,
   chunksOf,
+  forgetWrittenBeforeStale,
   MAX_REJECTED_TRIES,
   screenChunk,
   screenChunks,
@@ -128,7 +129,10 @@ export async function catchUpOnRule(
       applied += res.applied;
       reviewed ||= res.reviewed;
       if (res.isSeen || tries >= MAX_REJECTED_TRIES) {
-        unseen += res.isSeen ? 0 : 1;
+        if (!res.isSeen) {
+          unseen += 1;
+          forgetWrittenBeforeStale(chunk, file);
+        }
         return { applied, isSeen: res.isSeen, reviewed };
       }
     }

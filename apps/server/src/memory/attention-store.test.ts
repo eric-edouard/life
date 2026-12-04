@@ -400,20 +400,20 @@ test("his Done after a deletion reads done: its revision is numbered past every 
   const { deletion, rev1 } = deletedSecondRevision(file);
   appendJsonl(CORRECTIONS, Correction, [deletion]);
   try {
-    expect(findAttentionMatter(rev1.id, file)?.rev).toBe(rev1.rev);
-    const done = recordAttentionControl(rev1.id, { kind: "handled" }, { file });
-    expect(done?.matter.rev).toBe(3);
-    expect(findAttentionMatter(rev1.id, file)?.state).toBe("done");
-    // A run's two revisions of one matter, worked out from the live rev 3: both written, the second past the first.
     const live = findAttentionMatter(rev1.id, file) as AttentionMatter;
+    expect(live.rev).toBe(rev1.rev);
+    // A run's two revisions worked out from the live rev 1 while rev 2 is hidden: stored past it, the second carried along.
     const written = appendAllUnlessMoved(
       [
-        { ...live, rev: 4, title: "Contract, again" },
-        { ...live, rev: 5, title: "Contract, settled" },
+        { ...live, rev: 2, title: "Contract, again" },
+        { ...live, rev: 3, title: "Contract, settled" },
       ],
       file
     );
-    expect(written.map((m) => m.rev)).toEqual([4, 5]);
+    expect(written.map((m) => m.rev)).toEqual([3, 4]);
+    const done = recordAttentionControl(rev1.id, { kind: "handled" }, { file });
+    expect(done?.matter.rev).toBe(5);
+    expect(findAttentionMatter(rev1.id, file)?.state).toBe("done");
   } finally {
     rmSync(CORRECTIONS, { force: true });
   }

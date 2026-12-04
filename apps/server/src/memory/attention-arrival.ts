@@ -78,6 +78,18 @@ const rejectedTries = new Map<string, number>();
 // The matters a chunk's screening wrote whole before one of its writes went stale, by `<file>\0<item sourceRef>`: its
 // re-screen writes only the dropped ones. ponytail: in-process, lost on restart (the re-screen then rewrites them once).
 const writtenBeforeStale = new Map<string, Set<string>>();
+const staleKeyOf = (file: string, item: AttentionBatchItem) =>
+  `${file}\0${item.sourceRef}`;
+
+/** Forgets what a stale pass of `chunk` wrote: on every exit that ends its re-screens (seen, screened out, given up). */
+export function forgetWrittenBeforeStale(
+  chunk: readonly AttentionBatchItem[],
+  file: string
+) {
+  for (const item of chunk) {
+    writtenBeforeStale.delete(staleKeyOf(file, item));
+  }
+}
 
 /**
  * The seen file within retention: `kept`, whatever rules each entry was seen under (an appointment read's keys stand
@@ -386,6 +398,7 @@ export async function screenChunk(
     refOf,
   });
   if (!filter.review) {
+    forgetWrittenBeforeStale(chunk, file);
     return { applied: 0, isSeen: true, reviewed: false };
   }
   const res = await observeAttention(
@@ -396,7 +409,7 @@ export async function screenChunk(
     },
     { ask: opts.observerAsk, now: opts.now, readers: opts.readers }
   );
-  const keyOf = (item: AttentionBatchItem) => `${file}\0${item.sourceRef}`;
+  const keyOf = (item: AttentionBatchItem) => staleKeyOf(file, item);
   const before = new Set(
     chunk.flatMap((item) => [...(writtenBeforeStale.get(keyOf(item)) ?? [])])
   );
@@ -423,12 +436,12 @@ export async function screenChunk(
   const whole = written
     .map((r) => r.id)
     .filter((id) => countOf(written, id) === countOf(toWrite, id));
-  for (const item of chunk) {
-    if (isStale) {
+  if (isStale) {
+    for (const item of chunk) {
       writtenBeforeStale.set(keyOf(item), new Set([...before, ...whole]));
-    } else if (isSeen) {
-      writtenBeforeStale.delete(keyOf(item));
     }
+  } else if (isSeen) {
+    forgetWrittenBeforeStale(chunk, file);
   }
   return { applied: written.length, isSeen, reviewed: true };
 }
