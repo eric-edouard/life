@@ -444,8 +444,10 @@ test("an open fix check leads the first page, before 100 older asks; ending chec
 });
 
 // Regression case ask-thread-own-checks-at-now (4 Dec 2026): Life's own checks were placed at "now", so they fell under his newest ask and its answer
-// landed above them; his your move cards showed in the thread at all.
-test("Life's own checks sit at the time of what they are about, never under his newest ask; your move cards are on their matters' pages only", async () => {
+// landed above them.
+// Regression case home-lost-your-move (4 Dec 2026): his urgent your move cards left his opening screen with the thread;
+// the phone draws them from `openingAsks` and resolves each through `items`, so both hold them.
+test("Life's own checks sit at the time of what they are about, never under his newest ask; an urgent your move card opens his screen", async () => {
   entry("Who drives me tomorrow?", []);
   spyOn(await import("./inbox"), "openChecksNow").mockResolvedValue([
     { ...(check("voice:v1", "voice", null) as object), [ABOUT]: "2026-11-20" },
@@ -453,17 +455,20 @@ test("Life's own checks sit at the time of what they are about, never under his 
       ...(check("person:sam", "person", null) as object),
       [ABOUT]: "2026-11-21T09:00:00.000Z",
     },
-    check("move:m1/step", "your move", null),
+    {
+      ...(check("move:m1/step", "your move", null) as object),
+      [ABOUT]: "2026-11-22",
+    },
   ] as never);
   const { items, openingAsks } = (await readThread()) as {
     items: { at: string; kind: string; ref?: string }[];
     openingAsks: string[];
   };
-  expect(items.some((i) => i.ref === "move:m1/step")).toBe(false);
-  expect(openingAsks).not.toContain("move:m1/step");
+  expect(openingAsks).toContain("move:m1/step");
   expect(items.map((i) => i.ref ?? i.kind)).toEqual([
     "voice:v1",
     "person:sam",
+    "move:m1/step",
     "entry",
   ]);
   expect(items[1]?.at).toBe("2026-11-21T09:00:00.000Z");

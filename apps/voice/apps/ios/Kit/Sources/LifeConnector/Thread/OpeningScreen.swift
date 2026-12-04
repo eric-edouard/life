@@ -35,7 +35,7 @@ public struct OpeningScreen: Equatable, Sendable {
     public private(set) var broken: [String] = []
     public private(set) var top: [String] = []
     public private(set) var more: [String] = []
-    /// The asks Life brought since the opening (an ask new to `openingAsks` in a later read), each with when it came:
+    /// The asks Life brought since the opening (an ask new to `openingAsks` in a later read, never a your move card), each with when it came:
     /// the newest shows unfolded at the bottom of the thread, led by its context (the prototype's `bring`).
     public private(set) var brought: [Brought] = []
     public struct Brought: Equatable, Sendable {
@@ -80,8 +80,11 @@ public struct OpeningScreen: Equatable, Sendable {
         // A fix that breaks mid-sitting comes like an ask: unfolded at the bottom, led by what broke (the prototype's login).
         brought += fixes.filter { !shown.contains($0) }.map { Brought(ref: $0, at: now) }
         shown.formUnion(brought.map(\.ref))
-        brought += read.openingAsks.filter { !shown.contains($0) && read.ask($0)?.isAnswerable == true }
-            .map { Brought(ref: $0, at: now) }
+        // A your move card waits for the next opening's rows: brought, it sat under his ask (4 Dec 2026).
+        brought += read.openingAsks.filter { ref in
+            let ask = read.ask(ref)
+            return !shown.contains(ref) && ask?.isAnswerable == true && ask?.check?.group != .yourMove
+        }.map { Brought(ref: $0, at: now) }
     }
 
     public func isShown(_ date: Date) -> Bool { shownFrom.map { !(date < $0) } ?? true }
