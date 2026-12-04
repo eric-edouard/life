@@ -341,6 +341,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
     : openingOf(
         checks,
         new Set(items.flatMap((i) => (i.kind === "ask" ? [i.ref] : []))),
+        (c) => !laterUntilOf(c.ref, now),
         (c) => lifesCheckItemOf(c, aboutAtOf(c) ?? to, now, looks)
       );
   const version = versionOf(JSON.stringify({ items, opening }));
@@ -403,15 +404,19 @@ const OPENING_PARTS: readonly { part: OpeningPart; says: string }[] = [
  * `parts`, each of `OPENING_PARTS` with its line and the refs of the open checks in it (`openingPartOf`), in his inbox's
  * order (`inboxOrderOf`), an empty one left out; `asks`, the item (`itemOf`) of each of those refs `inThread` lacks (a
  * your move card, an ending check), so the phone draws every row from this read. An agent's decision shows only once
- * delivered (in the thread): the gate may hold it. Pure but for `ownerNameOf`.
+ * delivered (in the thread): the gate may hold it; an ask his Later holds (`isWaiting` false) shows on no part, so
+ * with every ask held he hears that nothing waits. Pure but for `ownerNameOf`.
  */
 const openingOf = <I>(
   checks: readonly Check[],
   inThread: ReadonlySet<string>,
+  isWaiting: (c: Check) => boolean,
   itemOf: (c: Check) => I
 ) => {
   const byPart = Map.groupBy(
-    checks.filter((c) => c.group !== "decision" || inThread.has(c.ref)),
+    checks.filter(
+      (c) => isWaiting(c) && (c.group !== "decision" || inThread.has(c.ref))
+    ),
     (c) => openingPartOf(c)
   );
   const parts = OPENING_PARTS.flatMap(({ part, says }) => {

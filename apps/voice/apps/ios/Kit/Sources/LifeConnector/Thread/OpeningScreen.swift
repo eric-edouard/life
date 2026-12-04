@@ -95,6 +95,7 @@ public struct OpeningScreen: Equatable, Sendable {
             let had = parts.first { $0.part == .questions }
             let part = Part(
                 part: .questions, says: questions.says, top: (had?.top ?? []) + [Self.voices], more: had?.more ?? [])
+            greeting = opening.greeting
             if let at = parts.firstIndex(where: { $0.part == .questions }) {
                 parts[at] = part
             } else {

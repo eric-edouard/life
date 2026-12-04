@@ -17,9 +17,11 @@ private func read(
     func part(_ name: String, _ refs: [String]) -> String {
         #"{"part":"\#(name)","says":"\#(name)","refs":[\#(refs.map { #""\#($0)""# }.joined(separator: ","))]}"#
     }
-    let parts = [part("now", opening), part("questions", questions)].joined(separator: ",")
+    // As Life sends it: an empty part left out, and with none, nothing waits.
+    let parts = [("now", opening), ("questions", questions)].filter { !$0.1.isEmpty }.map(part)
+    let greeting = parts.isEmpty ? "Hi Kit! Nothing's waiting on you." : "Hi Kit!"
     return try ThreadRead.parsed(
-        #"{"opening":{"greeting":"Hi Kit!","asks":[],"parts":[\#(parts)]},"items":[\#(items.joined(separator: ","))]}"#)
+        #"{"opening":{"greeting":"\#(greeting)","asks":[],"parts":[\#(parts.joined(separator: ","))]},"items":[\#(items.joined(separator: ","))]}"#)
 }
 
 private extension OpeningScreen {
@@ -121,13 +123,13 @@ private extension OpeningScreen {
     // Voices arriving on a subsequent read (e.g. after a slow naming-queue read) still appear once.
     var late = OpeningScreen()
     late.came(at: t0)
-    late.take(try read([("d1", "decision")], opening: ["d1"]), at: t0)
-    #expect(late.parts.map(\.part) == [.now])
-    late.take(try read([("d1", "decision"), ("v1", "voice")], opening: ["d1"], questions: ["v1"]), at: t0 + minute)
-    #expect(late.rows(.questions).top == [OpeningScreen.voices])
+    late.take(try read([], opening: []), at: t0)
+    #expect(late.parts.isEmpty && late.greeting == "Hi Kit! Nothing's waiting on you.")
+    late.take(try read([("v1", "voice")], opening: [], questions: ["v1"]), at: t0 + minute)
+    // Something waits now: the greeting no longer says nothing does.
+    #expect(late.rows(.questions).top == [OpeningScreen.voices] && late.greeting == "Hi Kit!")
     late.take(
-        try read([("d1", "decision"), ("v1", "voice"), ("v2", "voice")], opening: ["d1"], questions: ["v1", "v2"]),
-        at: t0 + 2 * minute)
+        try read([("v1", "voice"), ("v2", "voice")], opening: [], questions: ["v1", "v2"]), at: t0 + 2 * minute)
     #expect(late.rows(.questions).top == [OpeningScreen.voices] && late.brought.isEmpty)
 }
 

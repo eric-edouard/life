@@ -502,14 +502,6 @@ final class LifeStore {
     /// How many asks block him, less those he answered meanwhile: the app's badge and the Duo's Important count.
     var waitingCount: Int? { waitingRefs.map(\.count) }
 
-    /// The owner's temporary variant of 27 Nov 2026: every open ask waiting on him (the thread read's answerable asks), less those he answered meanwhile.
-    var openCount: Int? { openRefs.map(\.count) }
-
-    /// Those asks' refs, in Life's order.
-    var openRefs: [String]? {
-        items.value.map { read in read.asks.filter { $0.isAnswerable && !queued.holds($0.ref) }.map(\.ref) }
-    }
-
     /// The blocking asks' refs, in Life's order.
     var waitingRefs: [String]? {
         items.value.map { read in read.blocking.filter { !queued.holds($0.ref) }.map(\.ref) }

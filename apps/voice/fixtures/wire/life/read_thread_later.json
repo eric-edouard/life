@@ -63,11 +63,11 @@
         "revised": null,
         "revision": null,
         "confirm": [],
+        "openingPart": "now",
         "pushId": "push-dec_000000000001",
         "question": "Send Kit the message?",
         "ref": "dec_000000000001",
         "title": "Ask Kit",
-        "openingPart": "now",
         "head": {
           "name": "Kit Moreau",
           "network": "WhatsApp"
@@ -95,14 +95,8 @@
   ],
   "opening": {
     "asks": [],
-    "greeting": "Hi Test!",
-    "parts": [
-      {
-        "part": "now",
-        "refs": ["dec_000000000001"],
-        "says": "Here's what's waiting on you right now:"
-      }
-    ]
+    "greeting": "Hi Test! Nothing's waiting on you.",
+    "parts": []
   },
   "version": "fixed"
 }
