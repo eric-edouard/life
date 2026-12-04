@@ -191,33 +191,22 @@ function refuseKeepingData(model: NonNullable<PiProvider["models"]>[number]) {
   }
 }
 
-/**
- * The share of the model's window past which a turn that ended well compacts its session before it ends
- * (`compactedAfter`): long before the window, where a model grows slow, costly and vague, and between wakes, where
- * nothing is lost (the owner's yes of 22 Nov 2026, `pi-harness-opportunities-2026-11-22.md` item 1: about his 400k on
- * today's window of a million). pi's own trigger, inside a long turn, at twice it (`settingsOf`).
- */
-const COMPACT_SHARE = 0.4;
-
 /** pi's defaults (`compaction.md`): its reserve, and the recent tokens a compaction keeps whole. */
 const PI_RESERVE_TOKENS = 16_384;
 const PI_KEEP_RECENT_TOKENS = 20_000;
 
-/** Where a turn's end compacts on a model of `window` tokens (unknown: never at the end, pi's own trigger alone). */
-export const compactAtOf = (window: number | undefined) =>
-  window ? Math.floor(window * COMPACT_SHARE) : Number.POSITIVE_INFINITY;
+/** pi's reserve on a model of `window` tokens: its own, or half a small window (below about 32k). */
+const reserveOf = (window: number) =>
+  Math.min(PI_RESERVE_TOKENS, Math.floor(window / 2));
 
 /**
- * pi's compaction on a model of `window` tokens: its own trigger at twice the turn's end point (`compactAtOf`), never
- * past pi's reserve; on a small window (below about 64k) half of it, and it keeps an eighth of it whole, never pi's
- * 20k, which would leave nothing to summarize (as Nod's `modelContext`).
+ * pi's compaction on an agent's window of `window` tokens (`agentWindowOf`): one point, the window less its reserve,
+ * which pi checks inside a turn and at its end (the owner's word of 4 Dec 2026, his 300k, replacing his 400k of 22 Nov);
+ * an eighth of the window kept whole, never pi's 20k, which would leave nothing to summarize (as Nod's `modelContext`).
  */
 export const compactionOf = (window: number) => ({
   keepRecentTokens: Math.min(PI_KEEP_RECENT_TOKENS, Math.floor(window / 8)),
-  reserveTokens: Math.max(
-    Math.min(PI_RESERVE_TOKENS, Math.floor(window / 2)),
-    window - 2 * compactAtOf(window)
-  ),
+  reserveTokens: reserveOf(window),
 });
 
 /** The settings of Life's agent folder for pi, written whole at each spawn: `window` is the model's context, if known. */
@@ -456,7 +445,6 @@ export function piRowOf(
       const run = runOfMode(a, ref, isNew, true, isAsk);
       return {
         command: run.command,
-        compactAt: compactAtOf(run.window),
         env: { ...(isOwn ? await loginEnvLess([KEY]) : {}), ...run.env },
         inForceFile: run.inForceFile,
       };

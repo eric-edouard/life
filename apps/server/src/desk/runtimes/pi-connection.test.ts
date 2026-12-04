@@ -28,7 +28,6 @@ function fakePiRow(script: string): PiRow {
     spawn: () =>
       Promise.resolve({
         command: [process.execPath, "-e", script],
-        compactAt: Number.POSITIVE_INFINITY,
         env: {},
         inForceFile: join(dir, "in-force.txt"),
       }),
@@ -133,7 +132,7 @@ test("withinLaunch rejects and kills pi when get_commands omits Life's extension
   );
 });
 
-test("talk error leaves providerPause unarmed and cancelled turn past compactAt skips compaction", async () => {
+test("talk error leaves providerPause unarmed, and Life never asks pi to compact (pi does it itself)", async () => {
   const seenFile = join(dir, "compact-seen.log");
   const script = `
     import { appendFileSync } from "node:fs";
@@ -153,21 +152,14 @@ test("talk error leaves providerPause unarmed and cancelled turn past compactAt 
           console.log(JSON.stringify({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "working" } }));
         }
       } else if (m.type === "abort") {
-        // Race: agent_settled arrives with aborted: false and usage past compactAt right as stop() runs.
+        // Race: agent_settled arrives with aborted: false and a large usage right as stop() runs.
         console.log(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "stop", usage: { cacheRead: 0, cacheWrite: 0, input: 100, output: 10, totalTokens: 500 } } }));
         console.log(JSON.stringify({ type: "agent_settled", aborted: false }));
       }
     });
     rl.on("close", () => process.exit(0));
   `;
-  const row: PiRow = {
-    ...fakePiRow(script),
-    spawn: async (...args) => ({
-      ...(await fakePiRow(script).spawn(...args)),
-      compactAt: 10,
-    }),
-  };
-  const pi = piRuntime(row);
+  const pi = piRuntime(fakePiRow(script));
 
   const talkErr = await pi.talk(agent, null, "[err]", () => undefined);
   expect(await talkErr.ended).toEqual({ ok: false, why: "500 upstream" });

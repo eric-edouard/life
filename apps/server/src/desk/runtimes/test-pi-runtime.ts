@@ -5,14 +5,14 @@ import { join } from "node:path";
 import { routingOf } from "../../models/routers";
 import type { Agent } from "./contract";
 import { fakePiProvider } from "./fake-pi-provider";
-import { compactAtOf, piRowOf } from "./pi-runtime";
+import { compactionOf, piRowOf } from "./pi-runtime";
 
 // The pi runtime over a real pi (the pinned one, run as the helper runs it) and a made-up provider that answers by the
 // prompt's words: `[hang]` streams nothing until aborted, `[sep]` an answer holding U+2028, anything else "hello". One case per rule the desk leans on.
 
 export function setupPiRuntime() {
-  /** Where a turn's end compacts on the made-up model's window. */
-  const COMPACT_AT = compactAtOf(1_048_576);
+  /** Where pi compacts on the made-up model's window: the window less its reserve. */
+  const COMPACT_AT = 1_048_576 - compactionOf(1_048_576).reserveTokens;
 
   const provider = fakePiProvider((_n, a) => {
     const last = JSON.stringify(a.body.messages.at(-1));

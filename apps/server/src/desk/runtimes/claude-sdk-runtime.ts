@@ -15,6 +15,7 @@ import { errorOf, fromModel } from "../../core/log-line";
 import { RULES_HEADING } from "../../core/names";
 import { cliEnv, isOwnLife, WINDOWS } from "../../core/platform";
 import { exec, readProgram } from "../../core/proc";
+import { AGENT_CONTEXT_TOKENS } from "../../models/llm";
 import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "../send-guard";
 import {
   agentActHook,
@@ -212,6 +213,10 @@ async function claudeEnvOf(
   return {
     ...cliEnv(),
     ...(isOwn ? await loginEnvLess(CLAUDE_ENGINE_KEYS) : {}),
+    // An agent's session compacts past `AGENT_CONTEXT_TOKENS`, in a turn and idle between wakes (Claude Code's own: near
+    // 400k in a turn, 200k idle).
+    CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(AGENT_CONTEXT_TOKENS),
+    CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: String(AGENT_CONTEXT_TOKENS),
     CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS: String(SILENT_MODEL_MS),
     LIFE_DESK_AGENT: a.id,
     ...(isOwn && a.isMainSession

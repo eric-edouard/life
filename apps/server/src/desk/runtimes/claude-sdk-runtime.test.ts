@@ -98,6 +98,9 @@ test("claudeQueryOptionsOf enforces bypassPermissions + PreToolUse, gated mcpSer
   expect(bg.env?.LIFE_DESK_AGENT).toBe(agent.id);
   // A model silent on a request past `SILENT_MODEL_MS` is asked again by Claude itself, as pi does.
   expect(bg.env?.CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS).toBe("30000");
+  // An agent's session compacts past 300k, in a turn and idle (`AGENT_CONTEXT_TOKENS`).
+  expect(bg.env?.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe("300000");
+  expect(bg.env?.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS).toBe("300000");
   // The door key goes at `initialize`, never in Claude's arguments or environment.
   expect(bg.mcpServersDelivery).toBe("initialize");
   expect(bg.env?.[DOOR_KEY_ENV]).toBeUndefined();
@@ -739,7 +742,7 @@ test("Claude's shell, web and MCP results are rewritten in each tool's own shape
   expect(await read("/elsewhere/notes.md")).toBeUndefined();
 });
 
-test("the session's window is asked once, and Claude's known window stands in when the ask fails", async () => {
+test("the session's window is asked once and held to an agent's 300k, which stands in when the ask fails", async () => {
   let asks = 0;
   const windowOf = windowOfSession(() => ({
     getContextUsage: () => {
@@ -748,12 +751,12 @@ test("the session's window is asked once, and Claude's known window stands in wh
     },
   }));
   expect([await windowOf(), await windowOf(), asks]).toEqual([
-    1_000_000, 1_000_000, 1,
+    300_000, 300_000, 1,
   ]);
   const failed = windowOfSession(() => ({
     getContextUsage: () => Promise.reject(new Error("closed")),
   }));
-  expect(await failed()).toBeGreaterThan(0);
+  expect(await failed()).toBe(300_000);
 });
 
 test("an agent's call beyond reading is kept as its act under its session; a read, or no session, is not", async () => {

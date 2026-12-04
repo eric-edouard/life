@@ -20,7 +20,7 @@ import {
 // pi's RPC connection (`Open`, `session-runtime.ts`): one pi process in its RPC mode (JSONL on stdio, `rpc.md`) on one
 // session, spawned by its row (`pi-runtime.ts`), with what each line it prints does to the run in progress
 // (`runHeard`): the turn's beginning, its usage, what its model says and does, a tool that
-// keeps failing, and its end; its compaction at a turn's end, and the measures it logs.
+// keeps failing, and its end (pi compacts its session itself, `compactionOf`), and the measures it logs.
 
 /** pi's row: what `sessionRuntime` reads, and the command and environment of a run. */
 export interface PiRow extends SessionRow {
@@ -30,8 +30,6 @@ export interface PiRow extends SessionRow {
     isNew: boolean,
     isAsk?: boolean
   ) => Promise<{
-    /** The context past which a turn that ended well compacts its session (`compactAtOf`). */
-    compactAt: number;
     command: string[];
     env: Record<string, string>;
     /** The file of what is in force on every request (`Connection.inForce`), which the extension reads. */
@@ -76,8 +74,6 @@ export interface PiLine {
 interface ActiveTurn extends ActiveTurnBase {
   /** Its invalid-call stop (`invalid-calls.ts`): why it stops, once one tool keeps being called wrong (`stopWhy`). */
   invalidCalls?: ReturnType<typeof invalidCallsOf>;
-  /** It ended past its compaction point (`compactAtOf`): its session is compacting before it ends. */
-  isCompacting?: boolean;
   /** The runtime has aborted it (`stopWhy`). */
   isStopping?: boolean;
   stop?: string;
@@ -147,7 +143,7 @@ const parseLine = (text: string): PiLine | undefined => {
   }
 };
 
-/** The calls line `l` bills beside the turn's own: a spending tool's, and every compaction's summary (pi's own inside the turn, the runtime's at its end). */
+/** The calls line `l` bills beside the turn's own: a spending tool's, and every compaction's summary (pi's own, inside the turn or at its end). */
 function spentOf(l: PiLine): CallUsage[] {
   if (l.type === "compaction_end" && l.result?.usage) {
     return [l.result.usage];
@@ -312,7 +308,7 @@ export const piOpenOf =
   ): Open =>
   async (a, resume, opening, isAsk) => {
     const ref = resume ?? crypto.randomUUID();
-    const { command, compactAt, env, inForceFile } = await row.spawn(
+    const { command, env, inForceFile } = await row.spawn(
       a,
       ref,
       !resume,
@@ -346,32 +342,9 @@ export const piOpenOf =
       }
       const c = turns.current;
       const ended = l && eventHeard(a, l, c, () => send({ type: "abort" }));
-      if (!(c && ended)) {
-        return;
-      }
-      if (
-        c.isCompacting ||
-        c.isCancelled ||
-        !(ended.ok && (c.usage.contextLast ?? 0) > compactAt)
-      ) {
+      if (c && ended) {
         c.resolve(outcomeOf(c, ended));
-        return;
       }
-      // The turn ends once its session is compacted (its summary billed by `compaction_end`); pi exiting first fails it.
-      c.isCompacting = true;
-      compactedAfter().then(() => c.resolve(outcomeOf(c, ended)));
-    };
-    /** Compacts the session after a turn; one that fails leaves the session whole. */
-    const compactedAfter = async () => {
-      const r = await Promise.race([
-        ask({ type: "compact" }),
-        exited.then(() => undefined),
-      ]);
-      log("desk.runtime", {
-        agent: a.id,
-        ok: r?.success === true,
-        what: "compact",
-      });
     };
     onLines(child.stdout, hear);
     exited.then(() => {

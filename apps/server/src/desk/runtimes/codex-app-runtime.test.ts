@@ -177,6 +177,11 @@ test("the server's spec and a thread's params configure own Life vs second Life 
     inherit: "all",
     set: { LIFE_DESK_AGENT: agent.id },
   });
+  // An agent's thread compacts past 300k (`AGENT_CONTEXT_TOKENS`).
+  expect(
+    (ownThread.config as { model_auto_compact_token_limit: number })
+      .model_auto_compact_token_limit
+  ).toBe(300_000);
   expect(ownThread.approvalPolicy).toBe("never");
   expect(ownThread.sandbox).toBe("danger-full-access");
   expect(ownThread.developerInstructions).toBe(
