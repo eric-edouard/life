@@ -220,13 +220,10 @@ export function readersFromFixture(data: EvalReaderData): ObserverReaders {
   };
 }
 
-const matchesExpected = (m: AttentionMatter, exp: EvalExpectedMatter) => {
-  if (exp.matterKey && m.matterKey === exp.matterKey) {
-    return true;
-  }
-  const refs = new Set(m.sources.map((s) => s.sourceRef));
-  return exp.sourceRefs.some((r) => refs.has(r));
-};
+/** The expected matter: its key when one is named, and one of its sources (an arrival joining a matter: both). */
+const matchesExpected = (m: AttentionMatter, exp: EvalExpectedMatter) =>
+  (!exp.matterKey || m.matterKey === exp.matterKey) &&
+  m.sources.some((s) => exp.sourceRefs.includes(s.sourceRef));
 
 const isActiveOrClosed = (m: AttentionMatter) =>
   m.state === "open" ||
