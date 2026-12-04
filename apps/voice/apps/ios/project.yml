@@ -275,6 +275,7 @@ targets:
     sources:
       - NotificationContent
       - Life/DesignSystem/LifeWords.swift
+      - Life/DesignSystem/SelectableText.swift
       - Life/DesignSystem/DraftBlock.swift
       - Life/DesignSystem/Glyphs.swift
       - Life/DesignSystem/Motion.swift

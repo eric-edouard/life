@@ -74,7 +74,7 @@ export type AddOrganizationPerson = (
   role: string
 ) => Promise<string>;
 
-/** Closes by his word every open step of a your move card's matter, on its Mark as done or Drop (read by host before the plan: host's `closingOf` and `endByHisWord`); gives the lines written. */
+/** Ends by his word a your move card's step (its matter with it when the last open one), on its Mark as done or Drop (read by host before the plan: host's `closingOf` and `endByHisWord`); gives the lines written. */
 export type EndYourMove = () => Promise<unknown[]>;
 
 /** What a writer is given besides the check and his answer: a voice's queue item with the people it was read with, the steps to report, the desk's start and a your move's end (his own token's `answer_check` only). */

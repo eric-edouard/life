@@ -75,6 +75,7 @@ struct ThreadTurnQuestion: View {
     @ScaledMetric private var mark = Metrics.reactionMark
     @Environment(\.designCatalog) private var catalog
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.fillAsk) private var fillAsk
 
     private var hasBackground: Bool { catalog.value("owner.background") != "none" }
     private var background: Color {
@@ -110,6 +111,14 @@ struct ThreadTurnQuestion: View {
             .padding(.horizontal, hasBackground ? catalog.number("owner.horizontalPadding") : 0)
             .padding(.vertical, hasBackground ? catalog.number("owner.verticalPadding") : 0)
             .background(background, in: .rect(cornerRadius: Metrics.Radius.block))
+            // A long press lifts the bubble with the system's menu.
+            .contentShape(.contextMenuPreview, .rect(cornerRadius: Metrics.Radius.block))
+            .contextMenu {
+                Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = words }
+                if let fillAsk {
+                    Button("Edit and ask again", systemImage: "pencil") { fillAsk(words) }
+                }
+            }
             // Only a failed question is a button: a disabled one would dim his words.
             .onTapGesture { if state == .failed { retry() } }
             .accessibilityAddTraits(state == .failed ? .isButton : [])

@@ -9,7 +9,7 @@ struct MatterPresentation: Identifiable {
     let sourceID: String?
 }
 
-/// Store-wired `MatterControlBar` shared by `AskFullScreenView` and `MatterFullScreenView`.
+/// Store-wired `MatterControlBar` of `MatterFullScreenView`.
 struct LiveMatterControlBar: View {
     let matter: Matter
     let onChanged: () async -> Void
@@ -18,7 +18,7 @@ struct LiveMatterControlBar: View {
     var body: some View {
         let id = matter.row.id
         let isHis = matter.ownerHoldsSince != nil
-        let state = life.state(of: .matterHolder(id))
+        let state = life.state(of: .matter(id))
         let failure: String? =
             if case .failed(let err, _) = state { err.reason } else { nil }
         MatterControlBar(
@@ -107,9 +107,18 @@ struct MatterFullScreenView: View {
                 .font(.profileName)
                 .foregroundStyle(Palette.fg)
                 .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
 
             LiveMatterControlBar(matter: matter) {
                 await reread()
+            }
+
+            // His word on the whole matter: an ask's Mark as done ends its step alone (4 Dec 2026).
+            if matter.isOpen {
+                HStack(spacing: Metrics.Spacing.s) {
+                    closeChip(matter, title: "Mark matter done", isDropped: false)
+                    closeChip(matter, title: "Drop matter", isDropped: true)
+                }
             }
         }
 
@@ -121,6 +130,7 @@ struct MatterFullScreenView: View {
                     .font(.threadBody)
                     .foregroundStyle(Palette.fg)
                     .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
             }
         }
 
@@ -231,6 +241,28 @@ struct MatterFullScreenView: View {
     }
 
     // MARK: Helpers
+
+    private func closeChip(_ matter: Matter, title: String, isDropped: Bool) -> some View {
+        let id = matter.row.id
+        let what = isDropped ? "Drop" : "Close"
+        return QuietChip(title, isBusy: life.state(of: .matter(id)).isRunning) {
+            door?.open(
+                .confirm(
+                    .init(
+                        title: "\(what) \"\(matter.row.name)\"?",
+                        message: isDropped
+                            ? "Every open step ends as won't be done, and its to-do items leave your list."
+                            : "Every open step ends as done, and its to-do items are ticked.",
+                        action: isDropped ? "Drop it" : "Mark done"
+                    ) {
+                        Task {
+                            await life.closeMatter(id, isDropped: isDropped)
+                            await reread()
+                        }
+                    }))
+        }
+        .disabled(life.isOutOfReach)
+    }
 
     private func waitSummary(of matter: Matter) -> (expects: String, closesOnMatch: Bool, nextCheckLine: String?)? {
         let expects: String?

@@ -18,19 +18,37 @@ struct BlockView: View {
         switch block {
         case .items(let refs): ItemsBlock(refs: refs)
         case .pictures(let refs): PicturesBlock(refs: refs)
-        case .table(let table): TableBlock(columns: table.columns, rows: table.rows, total: table.total)
-        case .document(let doc): DocumentBlock(title: doc.title, lines: doc.lines, total: doc.total, kind: doc.kind)
+        case .table(let table):
+            TableBlock(columns: table.columns, rows: table.rows, total: table.total)
+                .contextMenu {
+                    copy(([table.columns] + table.rows).map { $0.joined(separator: "\t") }
+                        + (table.total.map { [$0] } ?? []))
+                }
+        case .document(let doc):
+            DocumentBlock(title: doc.title, lines: doc.lines, total: doc.total, kind: doc.kind)
+                .contextMenu { copy([doc.title] + doc.lines + (doc.total.map { [$0] } ?? [])) }
         case .phrase(let phrase):
             PhraseBlock(text: phrase.text, mine: phrase.mine, lang: phrase.lang)
+                .contextMenu { copy([phrase.text]) }
         case .place(let place):
             PlaceBlock(
                 name: place.name, address: place.address,
                 tap: { action in
-                    guard action == .openMaps else { return }
-                    var c = URLComponents(string: "https://maps.apple.com/")
-                    c?.queryItems = [URLQueryItem(name: "q", value: "\(place.name), \(place.address)")]
-                    if let url = c?.url { openURL(url) }
-                })
+                    guard action == .openMaps, let url = maps(place, at: "https://maps.apple.com/", key: "q") else {
+                        return
+                    }
+                    openURL(url)
+                }
+            )
+            .contextMenu {
+                if let url = maps(place, at: "https://maps.apple.com/", key: "q") {
+                    Button("Open in Apple Maps", systemImage: "map") { openURL(url) }
+                }
+                if let url = maps(place, at: "https://www.google.com/maps/search/", key: "api=1&query") {
+                    Button("Open in Google Maps", systemImage: "globe") { openURL(url) }
+                }
+                copy([place.name, place.address], title: "Copy address")
+            }
         case .question(let q):
             QuestionBlock(answers: q.answers, recommended: q.recommended, say: { _ = actions.say($0) })
         case .whichPerson(let people):
@@ -40,6 +58,17 @@ struct BlockView: View {
             LiveSettingsBlock(keys: keys, offer: offer, say: actions.say)
         }
     }
+}
+
+/// A place's search link in a maps app: `key` its query's name (Google's takes `api=1` first).
+private func maps(_ place: LifeBlock.Place, at base: String, key: String) -> URL? {
+    let query = "\(place.name), \(place.address)".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)
+    return query.flatMap { URL(string: base + "?" + key + "=" + $0) }
+}
+
+/// A block's Copy, its lines one under another.
+private func copy(_ lines: [String], title: String = "Copy") -> some View {
+    Button(title, systemImage: "doc.on.doc") { UIPasteboard.general.string = lines.joined(separator: "\n") }
 }
 
 /// A phrase is shown to someone: `RootView` fades the field and its top controls.

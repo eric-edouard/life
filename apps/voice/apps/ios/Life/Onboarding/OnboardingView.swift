@@ -170,7 +170,6 @@ struct OnboardingView: View {
 
     private func lifeSays(_ words: String) -> some View {
         MarkdownView(text: words, isAnswer: true)
-            .font(.threadBody).foregroundStyle(Palette.fg)
             .fixedSize(horizontal: false, vertical: true)
             .arrives(after: 0)
     }

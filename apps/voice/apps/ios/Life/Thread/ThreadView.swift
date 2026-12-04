@@ -311,7 +311,6 @@ private struct EntryView: View {
     let actions: BlockActions
     private static let reactions = Reaction.rating.map(\.rawValue)
     @Environment(LifeStore.self) private var life
-    @State private var showsReactions = false
     /// Life worked on it while it was on the screen: its answer arrives, part after part.
     @State private var wasLive = false
 
@@ -348,14 +347,15 @@ private struct EntryView: View {
                 AnswerView(
                     parts: AnswerPart.parts(of: answer, sent: Set(entry.checked)), actions: actions, arrives: wasLive
                 )
-                .onLongPressGesture(minimumDuration: 0.45) { Motion.animate { showsReactions = true } }
-                .onTapGesture(count: 2) { Motion.animate { showsReactions = true } }
-                if showsReactions {
-                    ReactionBar(reactions: Self.reactions) { e in
-                        Motion.animate { showsReactions = false }
-                        Task { await thread.react(entry.id, with: e) }
-                    }
-                    .transition(Motion.appears)
+                // A long press selects his words in place; his reaction is in the selection's menu.
+                .selectionMenu { _ in
+                    [
+                        UIMenu(
+                            title: "React", options: .displayInline,
+                            children: Self.reactions.map { e in
+                                UIAction(title: e) { _ in Task { await thread.react(entry.id, with: e) } }
+                            })
+                    ]
                 }
                 if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
                 ForEach(underWay, id: \.since) { work in

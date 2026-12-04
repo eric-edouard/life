@@ -73,11 +73,23 @@ struct ItemRow: View {
         }
     }
 
+    /// A long press: open it, answer what ends it or put it off, without opening; never a send, nor an answer that
+    /// needs more than the tap.
+    @ViewBuilder private var menu: some View {
+        Button("Open", systemImage: "arrow.up.forward") { door?.open(.ask(.ref(ask.ref))) }
+        if let check = ask.check, ask.isAnswerable, !life.isOutOfReach {
+            ForEach(check.options.filter { $0.ends != nil && $0.takes == nil && $0.outgoing != true }, id: \.id) { o in
+                Button(o.label) { Task { await life.answer(AnswerRequest(ref: ask.ref, options: [o.id])) } }
+            }
+            Button("Later", systemImage: "clock") { Task { await life.later(ask.ref) } }
+        }
+        Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = title }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             if let lead {
                 MarkdownView(text: lead, paragraph: .threadBody)
-                    .foregroundStyle(Palette.fg)
             }
             ChatLinkRow(
                 title: title,
@@ -88,6 +100,7 @@ struct ItemRow: View {
             ) { zoomID in
                 door?.open(.ask(.ref(ask.ref, sourceID: zoomID)))
             }
+            .contextMenu { menu }
         }
         .id(ask.ref)
     }

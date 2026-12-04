@@ -78,6 +78,9 @@ public protocol LifeAPI: Sendable {
     /// Who moves next on matter `id` (`correct_memory` `matter-holder`): he (`isHis`, his "I'm handling it") or Life
     /// (his hand-back).
     func holdMatter(_ id: String, isHis: Bool) async throws -> String
+    /// His word that matter `id` is done, or dropped (`isDropped`: it won't be done): every open step ends
+    /// (`correct_memory` `outdated` with `matter`).
+    func closeMatter(_ id: String, isDropped: Bool) async throws -> String
     /// Ask Life (`ask_main_session`): his words, his Stop, his reaction or his presence. The lines of an ask stream to
     /// `onProgress`; the call ends on its answer.
     func askMainSession(
@@ -157,6 +160,12 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func holdMatter(_ id: String, isHis: Bool) async throws -> String {
         let correction = ["kind": "matter-holder", "matter": id, "holder": isHis ? "owner" : "life"]
+        return try await client.call("correct_memory", MatterHolding(correction: correction))
+    }
+
+    public func closeMatter(_ id: String, isDropped: Bool) async throws -> String {
+        var correction = ["kind": "outdated", "matter": id]
+        if isDropped { correction["outcome"] = "dropped" }
         return try await client.call("correct_memory", MatterHolding(correction: correction))
     }
 

@@ -4,13 +4,17 @@ import SwiftUI
 
 // Life's words and its answer blocks, as components: Markdown in the app's type, then a document, a phrase, a place and a table.
 
-/// Markdown as `ContextMarkdown` reads it, drawn in the app's type.
+/// Markdown as `ContextMarkdown` reads it, drawn in the app's type. Its words are `SelectableText`, a run of text blocks
+/// to each view, so a long press selects in place across paragraphs, lists and quotes; a code block selects on its own
+/// and a table's cells copy whole.
 struct MarkdownView: View {
     let text: String
     /// The reading size for this passage, including its lists.
     var paragraph: TypeStep?
-    @Environment(\.dynamicTypeSize) private var size
     var isAnswer = false
+    /// The words' colour (a UIKit view takes no `foregroundStyle`).
+    var tone: Color = Palette.fg
+    @Environment(\.dynamicTypeSize) private var size
     @Environment(\.designCatalog) private var catalog
     private var bodyStep: TypeStep { (isAnswer ? TypeStep.threadBody : (paragraph ?? .body15)).resolved(catalog) }
     private var boldStep: TypeStep { (isAnswer ? TypeStep.threadStrong : (paragraph ?? .bodyBold)).resolved(catalog) }
@@ -32,15 +36,54 @@ struct MarkdownView: View {
         )
     }
 
-    var body: some View {
-        let blocks = ContextMarkdown.blocks(text)
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { i, block in
-                draw(block).padding(.top, i == 0 ? 0 : spacing(from: blocks[i - 1], to: block))
+    private func faces(_ body: TypeStep, bold: TypeStep? = nil) -> InlineFaces {
+        let (body, bold) = (body.resolved(catalog), (bold ?? body).resolved(catalog))
+        return InlineFaces(
+            body: body.uiFont(at: size), bold: bold.uiFont(at: size), italic: body.uiFont(at: size, italic: true),
+            boldItalic: bold.uiFont(at: size, italic: true), code: codeStep.uiFont(at: size), color: UIColor(tone))
+    }
+
+    private var lineSpacing: CGFloat {
+        isAnswer ? catalog.number("answer.body.lineSpacing") : (paragraph ?? .body15).lineSpacing ?? 0
+    }
+
+    /// The blocks in runs: text blocks together, each code block and table alone; each with its space before.
+    private enum Run {
+        case words([(ContextBlock, CGFloat)])
+        case alone(ContextBlock, CGFloat)
+    }
+
+    private func runs(_ blocks: [ContextBlock]) -> [Run] {
+        var runs: [Run] = []
+        var extra: CGFloat = 0
+        for (i, block) in blocks.enumerated() {
+            let gap = (i == 0 ? 0 : spacing(from: blocks[i - 1], to: block)) + extra
+            extra = 0
+            switch block {
+            case .space: extra = Metrics.Spacing.s
+            case .code, .table: runs.append(.alone(block, gap))
+            default:
+                if case .words(let words)? = runs.last {
+                    runs[runs.count - 1] = .words(words + [(block, gap)])
+                } else {
+                    runs.append(.words([(block, gap)]))
+                }
             }
         }
-        .transformEnvironment(\.font) { if isAnswer { $0 = TypeStep.threadBody.resolved(catalog).font(at: size) } }
-        .transformEnvironment(\.lineSpacing) { if isAnswer { $0 = catalog.number("answer.body.lineSpacing") } }
+        return runs
+    }
+
+    var body: some View {
+        let runs = runs(ContextMarkdown.blocks(text))
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(runs.enumerated()), id: \.offset) { _, run in
+                switch run {
+                case .words(let blocks):
+                    SelectableText(text: words(blocks)).padding(.top, blocks.first?.1 ?? 0)
+                case .alone(let block, let gap): alone(block).padding(.top, gap)
+                }
+            }
+        }
     }
 
     private func spacing(from previous: ContextBlock, to block: ContextBlock) -> CGFloat {
@@ -50,39 +93,83 @@ struct MarkdownView: View {
         return catalog.number("answer.paragraphGap")
     }
 
-    @ViewBuilder private func draw(_ block: ContextBlock) -> some View {
+    /// One run of text blocks as one string: each block's paragraphs, its first spaced from the block before.
+    private func words(_ blocks: [(ContextBlock, CGFloat)]) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        for (i, (block, gap)) in blocks.enumerated() {
+            let piece = paragraphs(of: block)
+            guard piece.length > 0 else { continue }
+            if out.length > 0 { out.append(NSAttributedString(string: "\n")) }
+            if i > 0 { piece.spaceBefore(gap) }
+            out.append(piece)
+        }
+        return out
+    }
+
+    private func paragraphs(of block: ContextBlock) -> NSMutableAttributedString {
+        let body = faces(isAnswer ? .threadBody : (paragraph ?? .body15), bold: boldStep)
         switch block {
         case .heading(let level, let runs):
             let step: TypeStep =
                 isAnswer
                 ? (level == 1 ? .greeting : level == 2 ? .threadHeading2 : .threadHeading3)
                 : (level <= 2 ? .rowTitle : .header)
-            Text(runs.attributed(fonts: inlineFonts(for: step))).font(step).accessibilityAddTraits(.isHeader)
+            return runs.styled(faces(step)).styled(lineSpacing: lineSpacing)
         case .paragraph(let runs):
-            let text = Text(runs.attributed(fonts: inlineFonts))
-            if isAnswer { text.font(.threadBody) } else if let paragraph { text.font(paragraph) } else { text }
+            return runs.styled(body).styled(lineSpacing: lineSpacing)
         case .list(let items):
-            ListView(
-                items: items, spacing: isAnswer ? catalog.number("answer.listItemGap") : Metrics.Spacing.xs,
-                fonts: inlineFonts,
-                markerGap: isAnswer ? catalog.number("answer.listMarkerGap") : Metrics.Spacing.s)
+            return list(items, faces: body, indent: 0)
         case .quote(let runs, let source):
-            VStack(alignment: .leading, spacing: 2) {
-                Text(runs.attributed(fonts: inlineFonts))
-                if let source {
-                    let sourceStep: TypeStep = isAnswer ? .threadCaption : .line
-                    Text(source.attributed(fonts: inlineFonts(for: sourceStep)))
-                        .font(sourceStep.resolved(catalog).font(at: size, italic: true))
-                        .foregroundStyle(Palette.muted)
-                }
+            let quote = runs.styled(body).styled(lineSpacing: lineSpacing, indent: Metrics.Spacing.m)
+            if let source {
+                let step: TypeStep = isAnswer ? .threadCaption : .line
+                var faces = faces(step)
+                faces.body = step.resolved(catalog).uiFont(at: size, italic: true)
+                faces.color = UIColor(Palette.muted)
+                quote.append(NSAttributedString(string: "\n"))
+                quote.append(source.styled(faces).styled(lineSpacing: 0, indent: Metrics.Spacing.m, before: 2))
             }
-            .padding(.leading, Metrics.Spacing.m).overlay(alignment: .leading) {
-                Rectangle().fill(Palette.glass).frame(width: 2)
+            return quote
+        case .code, .table, .space: return NSMutableAttributedString()
+        }
+    }
+
+    private func list(_ items: [ContextListItem], faces: InlineFaces, indent: CGFloat) -> NSMutableAttributedString {
+        let gap = isAnswer ? catalog.number("answer.listItemGap") : Metrics.Spacing.xs
+        let markerGap = isAnswer ? catalog.number("answer.listMarkerGap") : Metrics.Spacing.s
+        let out = NSMutableAttributedString()
+        for (i, item) in items.enumerated() {
+            let markerWidth = (item.marker as NSString).size(withAttributes: [.font: faces.body]).width
+            let line = NSMutableAttributedString(
+                string: item.marker + "\t", attributes: [.font: faces.body, .foregroundColor: UIColor(Palette.muted)])
+            line.append(item.text.styled(faces))
+            let hang = indent + markerWidth + markerGap
+            line.styled(lineSpacing: lineSpacing, indent: hang, firstLine: indent, before: i == 0 ? 0 : gap)
+            if out.length > 0 { out.append(NSAttributedString(string: "\n")) }
+            out.append(line)
+            if !item.items.isEmpty {
+                let nested = list(item.items, faces: faces, indent: hang)
+                nested.spaceBefore(gap)
+                out.append(NSAttributedString(string: "\n"))
+                out.append(nested)
             }
+        }
+        return out
+    }
+
+    @ViewBuilder private func alone(_ block: ContextBlock) -> some View {
+        switch block {
         case .code(let code):
-            Text(code).font(isAnswer ? .answerCode : .monoDetail).padding(Metrics.Spacing.m).frame(
-                maxWidth: .infinity, alignment: .leading
+            SelectableText(
+                text: NSAttributedString(
+                    string: code,
+                    attributes: [
+                        .font: (isAnswer ? TypeStep.answerCode : .monoDetail).resolved(catalog).uiFont(at: size),
+                        .foregroundColor: UIColor(tone),
+                    ])
             )
+            .padding(Metrics.Spacing.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.card, in: .rect(cornerRadius: Metrics.Radius.control))
         case .table(let head, let rows):
             Grid(alignment: .leading, horizontalSpacing: Metrics.Spacing.l, verticalSpacing: Metrics.Spacing.xs) {
@@ -100,31 +187,48 @@ struct MarkdownView: View {
                     }
                 }
             }
-        case .space: Color.clear.frame(height: Metrics.Spacing.s)
+            .font(bodyStep)
+            .foregroundStyle(tone)
+            .textSelection(.enabled)
+        default: EmptyView()
         }
     }
 }
 
-private struct ListView: View {
-    let items: [ContextListItem]
-    let spacing: CGFloat
-    let fonts: InlineFonts
-    let markerGap: CGFloat
+/// The UIKit faces of one passage's inline runs, and its colour.
+struct InlineFaces {
+    var body: UIFont
+    var bold: UIFont
+    var italic: UIFont
+    var boldItalic: UIFont
+    var code: UIFont
+    var color: UIColor
+}
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: spacing) {
-            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                HStack(alignment: .firstTextBaseline, spacing: markerGap) {
-                    Text(item.marker).foregroundStyle(Palette.muted)
-                    VStack(alignment: .leading, spacing: spacing) {
-                        Text(item.text.attributed(fonts: fonts)).fixedSize(horizontal: false, vertical: true)
-                        if !item.items.isEmpty {
-                            ListView(items: item.items, spacing: spacing, fonts: fonts, markerGap: markerGap)
-                        }
-                    }
-                }
-            }
-        }
+extension NSMutableAttributedString {
+    /// Sets one paragraph style over the whole string (keeping any the runs set): line spacing, the hanging indent of
+    /// a list item or quote, and the space before its first line.
+    @discardableResult
+    func styled(lineSpacing: CGFloat, indent: CGFloat = 0, firstLine: CGFloat? = nil, before: CGFloat = 0) -> Self {
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = lineSpacing
+        style.headIndent = indent
+        style.firstLineHeadIndent = firstLine ?? indent
+        style.paragraphSpacingBefore = before
+        if firstLine != nil { style.tabStops = [NSTextTab(textAlignment: .natural, location: indent)] }
+        addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: length))
+        return self
+    }
+
+    /// Adds `gap` before the string's first paragraph.
+    func spaceBefore(_ gap: CGFloat) {
+        guard length > 0 else { return }
+        let range = (string as NSString).paragraphRange(for: NSRange(location: 0, length: 0))
+        let style =
+            (attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy()
+            as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+        style.paragraphSpacingBefore += gap
+        addAttribute(.paragraphStyle, value: style, range: range)
     }
 }
 
@@ -155,6 +259,30 @@ struct InlineFonts {
 }
 
 extension [Inline] {
+    /// The runs as one UIKit string in `faces`: what `SelectableText` draws. A web or system link opens; a `life:` name is
+    /// bold and opens (`life-open:`).
+    func styled(_ faces: InlineFaces) -> NSMutableAttributedString {
+        reduce(into: NSMutableAttributedString()) { text, run in
+            var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: faces.color]
+            let isBold = run.isBold || { if case .life = run.link { true } else { false } }()
+            attributes[.font] =
+                run.isCode
+                ? faces.code
+                : isBold && run.isItalic ? faces.boldItalic : isBold ? faces.bold : run.isItalic ? faces.italic : faces.body
+            if run.isStrikethrough { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+            switch run.link {
+            case .web(let url), .system(let url):
+                attributes[.link] = url
+                attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+            case .life(let ref, _):
+                attributes[.link] = URL.lifeOpen(ref, name: run.text)
+                attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+            case nil: break
+            }
+            text.append(NSAttributedString(string: run.text, attributes: attributes))
+        }
+    }
+
     /// The runs as one styled text. A web or system link opens; a `life:` name is bold and opens (`life-open:`): `AnswerView` unfolds it, else `RootView` opens it.
     var attributed: AttributedString { attributed(fonts: InlineFonts()) }
 

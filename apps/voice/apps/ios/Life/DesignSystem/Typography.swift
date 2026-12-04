@@ -91,6 +91,12 @@ struct TypeStep: Equatable {
     /// The step at a Dynamic Type size. Body/UI text uses native SF Pro (with true italics & optical sizing);
     /// large display titles (`isDisplay`) use the brand accent face.
     func font(at size: DynamicTypeSize, italic: Bool = false) -> Font {
+        let font = Font(uiFont(at: size, italic: italic))
+        return hasFixedDigits ? font.monospacedDigit() : font
+    }
+
+    /// The step's face at a Dynamic Type size, for UIKit text (`SelectableText`).
+    func uiFont(at size: DynamicTypeSize, italic: Bool = false) -> UIFont {
         let slant = CGAffineTransform(a: 1, b: 0, c: 0.21, d: 1, tx: 0, ty: 0)
         let base: UIFont
         if isMono {
@@ -117,10 +123,8 @@ struct TypeStep: Equatable {
             }
         }
         let category = size.contentSizeCategory
-        let scaled = UIFontMetrics(forTextStyle: style).scaledFont(
+        return UIFontMetrics(forTextStyle: style).scaledFont(
             for: base, compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
-        let font = Font(scaled)
-        return hasFixedDigits ? font.monospacedDigit() : font
     }
 }
 

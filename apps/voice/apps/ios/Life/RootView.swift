@@ -96,6 +96,14 @@ struct RootView: View {
                     }
                     .safeAreaBar(edge: .bottom, spacing: 0) { askField }
                     .environment(\.hasOverlaySystemBackBar, hasControlsInSystemBar)
+                    .environment(\.fillAsk, FillAsk(fill: fillAsk))
+                    .selectionMenu { words in
+                        [
+                            UIAction(title: "Ask Life about this", image: UIImage(systemName: "bubble.left")) { _ in
+                                fillAsk("> " + words.replacingOccurrences(of: "\n", with: "\n> ") + "\n\n")
+                            }
+                        ]
+                    }
                     .modifier(SideBarReader(edge: $sideBar))
                     .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
                     .toolbar {
@@ -278,6 +286,12 @@ struct RootView: View {
         .padding(.trailing, sideBar == .trailing ? Metrics.Spacing.xs : Metrics.Spacing.l)
         .padding(.vertical, Metrics.Spacing.s)
         .opacity(isPhraseShown ? 0 : 1).allowsHitTesting(!isPhraseShown)
+    }
+
+    /// Puts `words` in the field to send or change, and focuses it.
+    private func fillAsk(_ words: String) {
+        text = words
+        isAsking = true
     }
 
     private func dismissKeyboard() {

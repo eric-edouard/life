@@ -30,7 +30,7 @@ struct AskPresentation: Identifiable {
 }
 
 /// Full-screen Ask view: clean editorial hierarchy with zero duplicated lines and zero generic icon-disc clutter.
-/// Draft Messages open with a spacious chat strip, inline hand-edit/dictation, matter jump link, who-moves-next control,
+/// Draft Messages open with a spacious chat strip, inline hand-edit/dictation, matter jump link,
 /// and floating bottom action bar. Follows `replacedBy` on hand-edits and redrafts. Never auto-opens the keyboard.
 struct AskFullScreenView: View {
     let presentation: AskPresentation
@@ -52,8 +52,6 @@ struct AskFullScreenView: View {
     @State private var editing: String?
     @State private var keptCheck: Check?
     @State private var keptTo: String?
-    /// Live matter state for this ask (who moves next + "I'm handling it" / "Hand back").
-    @State private var matterRead = ReadState<Matter>()
 
     private var isEditingThisDraft: Bool {
         guard let ref = ask?.ref ?? activeRef else { return false }
@@ -84,10 +82,6 @@ struct AskFullScreenView: View {
         return ref.flatMap { life.ask($0) }
     }
 
-    private var activeMatterID: String? {
-        ask?.check?.matterID ?? keptCheck?.matterID
-    }
-
     private var topRightMeta: String? {
         guard let ask else { return nil }
         if let deadline = ask.check?.deadline {
@@ -116,11 +110,6 @@ struct AskFullScreenView: View {
                     if let ref = activeRef, life.openedAskRef == ref { life.openedAskRef = nil }
                     if isEditingThisDraft { life.cancelDraftEdit() }
                 }
-                .onChange(of: life.draftEdit) { old, new in
-                    if old != nil || new != nil, let matterId = activeMatterID {
-                        Task { await refreshMatter(matterId) }
-                    }
-                }
                 .task(id: autoReturnToken) {
                     guard autoReturnToken != nil else { return }
                     try? await Task.sleep(for: .seconds(2))
@@ -147,10 +136,6 @@ struct AskFullScreenView: View {
                 }
                 .task(id: presentation.id) {
                     await resolveIfNeeded()
-                }
-                .task(id: activeMatterID) {
-                    guard let matterId = activeMatterID else { return }
-                    await refreshMatter(matterId)
                 }
         }
     }
@@ -251,10 +236,6 @@ struct AskFullScreenView: View {
         }
     }
 
-    private func refreshMatter(_ id: String) async {
-        await life.readMatter(id) { matterRead.apply($0) }
-    }
-
     private func resignKeyboard() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
@@ -272,12 +253,6 @@ struct AskFullScreenView: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             editorialHeader(ask: ask, check: check, look: look, title: title, state: state)
 
-            if let matter = matterRead.value, matter.isOpen {
-                LiveMatterControlBar(matter: matter) {
-                    await refreshMatter(matter.row.id)
-                }
-            }
-
             if let earlierDraft, ask.isAnswerable {
                 EarlierDraftRow(words: earlierDraft, face: look?.face, icon: .bubble)
             }
@@ -294,6 +269,7 @@ struct AskFullScreenView: View {
                 Text(ask.question)
                     .font(.threadBody)
                     .foregroundStyle(Palette.fg)
+                    .textSelection(.enabled)
             }
 
             let tappedIsSend = (check ?? keptCheck)?.options.first { $0.id == tapped }?.outgoing == true
@@ -363,8 +339,7 @@ struct AskFullScreenView: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             // Easy one-tap jump from any Ask into its full-screen Matter view.
             if let matterId = check?.matterID ?? keptCheck?.matterID {
-                let fallback = check?.matter?.name ?? keptCheck?.matter?.name ?? "Matter"
-                let matterName = matterRead.value?.row.name ?? fallback
+                let matterName = check?.matter?.name ?? keptCheck?.matter?.name ?? "Matter"
                 MatterBreadcrumbLink(title: matterName) { zoomID in
                     door?.open(.matter(MatterPresentation(matterId: matterId, title: matterName, sourceID: zoomID)))
                 }
@@ -388,6 +363,7 @@ struct AskFullScreenView: View {
                 .font(.profileName)
                 .foregroundStyle(Palette.fg)
                 .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
 
             if let badge = stateBadgeLine(of: ask, look: look, state: state) {
                 statusSubtitle(line: badge, state: state)
@@ -465,11 +441,11 @@ struct AskFullScreenView: View {
                 .font(.threadBody)
                 .foregroundStyle(Palette.fg)
                 .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
         }
 
         if let contextText = deduplicatedContext(of: check, excluding: [title, questionText]) {
-            MarkdownView(text: contextText, paragraph: .body15)
-                .foregroundStyle(Palette.muted)
+            MarkdownView(text: contextText, paragraph: .body15, tone: Palette.muted)
         }
     }
 

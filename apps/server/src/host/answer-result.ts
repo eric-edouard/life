@@ -363,7 +363,7 @@ function planOf(
  * What his pick of card `d`'s `ends` option `option` closes (`openStepsOf`): the open steps of the matter it was asked on
  * (`matter`; none once that matter ended), else of the open matter its subject rides on (`matterOfSteps`); only the
  * subject when the option ends a `step`. An agent's decision and a your move card alike (his Mark as done or Drop
- * closes the matter its title names). Read before the plan, so its limit counts the ticks.
+ * ends the step its title names). Read before the plan, so its limit counts the ticks.
  * `problem`: a step's card whose step is neither open nor ended (no open matter holds it), so closing would close
  * nothing; a step already ended by another route is no problem.
  */
@@ -409,18 +409,16 @@ async function closingOf(
   };
 }
 
-/** What a your move card's Mark as done or Drop closes: its matter, every open step (`closingOf`). Its own function keeps `answer` under fallow's complexity limit. */
-const moveClosingOf = async (c: Check, option: string | undefined) =>
-  (
-    await closingOf(
-      {
-        matter: c.matter?.id,
-        options: c.options,
-        subject: c.subject ?? undefined,
-      },
-      option ?? ""
-    )
-  ).closing;
+/** What a your move card's Mark as done or Drop closes: its step, and the matter with it when it was the last open one (`closingOf`). Its own function keeps `answer` under fallow's complexity limit. */
+const moveClosingOf = (c: Check, option: string | undefined) =>
+  closingOf(
+    {
+      matter: c.matter?.id,
+      options: c.options,
+      subject: c.subject ?? undefined,
+    },
+    option ?? ""
+  );
 
 /**
  * What his answer to the decision `known` does besides being recorded (`actOf`), and the most it may take: a send's
@@ -513,12 +511,12 @@ async function answer(ref: string, a: CheckAnswer, call: ToolCall) {
   const starts =
     (open.group === "new matter" || open.group === "your move") &&
     a.options[0] === "start";
-  // A your move's Mark as done or Drop closes its matter, read before the plan so its limit counts the ticks.
+  // A your move's Mark as done or Drop ends its step, read before the plan so its limit counts the ticks.
   const isDropped = open.group === "your move" && a.options[0] === "drop";
-  const moveClosing =
+  const { closeWhole: moveClosesWhole, closing: moveClosing } =
     open.group === "your move" && (a.options[0] === "done" || isDropped)
       ? await moveClosingOf(open, a.options[0])
-      : [];
+      : { closeWhole: true, closing: [] };
   report({
     limitSeconds: Math.ceil(
       (limitMs +
@@ -578,7 +576,8 @@ async function answer(ref: string, a: CheckAnswer, call: ToolCall) {
             step: closedStepOf(isDropped),
           }),
         isDropped,
-        open.matter?.id
+        open.matter?.id,
+        moveClosesWhole
       ),
     look: lookForDone,
     onStep: (step, detail) => report({ at: at(), step, ...detail }),
