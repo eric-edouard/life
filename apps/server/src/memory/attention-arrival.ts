@@ -378,6 +378,10 @@ async function screenChunk(
   return { applied: res.applied.length, isSeen, reviewed: true };
 }
 
+const logArrivalError = (e: unknown) => {
+  log("run.error", { ...errorOf(e), step: "attention.arrival" });
+};
+
 /**
  * Runs one real-time attention pass over today's gathered chat/mail/voice arrivals, at most
  * `MAX_CHUNKS_PER_TICK` chunks. A chunk's items are seen once Stage 1 (+ Stage 2 when triggered) completes, or
@@ -447,9 +451,7 @@ export async function runAttentionArrival(
     const res = await screenChunk(chunk, file, people.refOf, {
       ...opts,
       now,
-    }).catch((e: unknown) => {
-      log("run.error", { ...errorOf(e), step: "attention.arrival" });
-    });
+    }).catch(logArrivalError);
     if (!res) {
       break;
     }
