@@ -64,6 +64,19 @@ private func read(_ refs: [(String, String)], opening: [String], state: (String)
     #expect(o.top == ["d2"] && o.broken.isEmpty && o.brought.isEmpty)
 }
 
+// Regression case home-lost-your-move (4 Dec 2026): a your move card opens his screen, but is never brought under his ask.
+@Test func aYourMoveCardOpensTheScreenButIsNeverBrought() throws {
+    var o = OpeningScreen()
+    o.came(at: t0)
+    o.take(try read([("move:m1/step", "your move"), ("d1", "decision")], opening: ["move:m1/step"]), at: t0)
+    #expect(o.top == ["move:m1/step"])
+    o.take(
+        try read(
+            [("move:m1/step", "your move"), ("move:m2/step", "your move"), ("d1", "decision")],
+            opening: ["move:m1/step", "move:m2/step", "d1"]), at: t0 + minute)
+    #expect(o.brought.map(\.ref) == ["d1"])
+}
+
 @Test func showEarlierBringsBackTheThreadADayAtATime() {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "UTC")!

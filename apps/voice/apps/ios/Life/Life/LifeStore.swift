@@ -56,9 +56,6 @@ final class LifeStore {
     /// The asks he answered, as he left them: Life's own checks leave its read once answered, and a row keeps its place
     /// settled, like an agent's card Life still lists.
     private var answeredAsks: [String: ThreadAsk] = [:]
-    /// The open asks of the matter pages read (`read_matter`'s `checks`): his your move cards show there only, never in
-    /// the thread (Life's pick of 4 Dec 2026), so `ask(_:)` finds them here.
-    private var matterAsks: [String: ThreadAsk] = [:]
     private(set) var rowSlots = ThreadRowSlots()
     /// Ref of the ask currently shown in the full-screen Ask view.
     var openedAskRef: String?
@@ -339,13 +336,7 @@ final class LifeStore {
 
     /// A matter's page (`read_matter`): read when its link opens, kept by the sheet.
     func readMatter(_ id: String, _ update: @escaping (ReadState<Matter>.Event) -> Void) async {
-        let keepingAsks = { [self] (event: ReadState<Matter>.Event) in
-            if case .succeeded(let matter, _) = event {
-                for check in matter.checks { matterAsks[check.ref] = ThreadAsk(check: check) }
-            }
-            update(event)
-        }
-        await load(keepingAsks, key: "read_matter-\(id)", isKept: false) { try await $0.readMatter(id) }
+        await load(update, key: "read_matter-\(id)", isKept: false) { try await $0.readMatter(id) }
     }
 
     /// His directory, read when the person picker opens.
@@ -494,7 +485,7 @@ final class LifeStore {
     /// The ask `ref`: as he left it once Life took his answer, else as the newest read has it.
     func ask(_ ref: String) -> ThreadAsk? {
         // His answer Life took shows at once, before Life's next read says so.
-        answeredAsks[ref] ?? items.value?.ask(ref) ?? pushedCards.asks.first { $0.ref == ref } ?? matterAsks[ref]
+        answeredAsks[ref] ?? items.value?.ask(ref) ?? pushedCards.asks.first { $0.ref == ref }
     }
 
     var voiceAsks: [ThreadAsk] {
