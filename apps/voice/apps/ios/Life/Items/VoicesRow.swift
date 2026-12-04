@@ -34,7 +34,7 @@ struct VoicesFullScreenContent: View {
     @Environment(LifeStore.self) private var life
     @Environment(\.calendar) private var calendar
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeOverlay) private var closeOverlay
 
     private var asks: [ThreadAsk] { life.voiceAsks }
     private var current: Check? {
@@ -93,7 +93,7 @@ struct VoicesFullScreenContent: View {
                     isSettled: true,
                     mark: .tick
                 )
-                Button("Back to chat") { dismiss() }
+                Button("Back to chat") { closeOverlay() }
                     .buttonStyle(.pill(.quiet))
             }
             .padding(.top, Metrics.Spacing.l)

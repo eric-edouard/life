@@ -16,8 +16,8 @@ struct RootView: View {
     @Environment(\.verticalSizeClass) private var heightClass
     /// What is open over the thread: only `OutsideThread`'s cases.
     @State private var door = OutsideThreadDoor()
-    /// Shared namespace connecting chat link rows with native `.navigationTransition(.zoom)` covers.
-    @Namespace private var zoomNamespace
+    /// Shared source-frame registry connecting chat link rows with in-chat zoom overlays.
+    @State private var zoomSources = ZoomSourceRegistry()
     /// A phrase is shown to someone (`PhraseShown`): the field and the top controls fade.
     @State private var isPhraseShown = false
     @State private var text = ""
@@ -87,11 +87,15 @@ struct RootView: View {
                             thread: thread, screen: screen, actions: actions,
                             hasTrailingSideBar: sideBar == .trailing,
                             onDismissKeyboard: dismissKeyboard,
-                            top: { topControls }, field: { askField },
+                            top: { topControls },
                             isInterviewShown: $isInterviewShown
                         )
                         .id(life.parties.generation.current)
+
+                        InChatOverlayStack(door: door)
                     }
+                    .safeAreaBar(edge: .bottom, spacing: 0) { askField }
+                    .environment(\.hasOverlaySystemBackBar, hasControlsInSystemBar)
                     .modifier(SideBarReader(edge: $sideBar))
                     .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
                     .toolbar {
@@ -111,9 +115,31 @@ struct RootView: View {
         }
         .motion(Motion.onboardingStep, value: showsDedicatedOnboarding)
         .onPreferenceChange(PhraseShown.self) { shown in Motion.animate { isPhraseShown = shown } }
-        // Never keep the keyboard open when presenting any sheet or full-screen Ask/Matter/Profile view.
-        .onChange(of: door.shown.count) { _, count in
-            if count > 0 { dismissKeyboard() }
+        // Never keep the keyboard open when presenting a new sheet or full-screen Ask/Matter/Profile view.
+        .onChange(of: door.shown.count) { old, new in
+            if new > old { dismissKeyboard() }
+        }
+        // Sync draft hand-edit mode into the single persistent AskField.
+        .onChange(of: life.draftEdit) { old, edit in
+            if let edit {
+                text = edit.originalText
+                isAsking = true
+            } else if old != nil {
+                text = ""
+                isAsking = false
+            }
+        }
+        .onChange(of: door.overlays.map(\.id)) {
+            guard let edit = life.draftEdit else { return }
+            if case .ask(let presentation) = door.topOverlay {
+                let topRef: String? =
+                    switch presentation.kind {
+                    case .ref(let id): id
+                    default: life.openedAskRef
+                    }
+                if topRef == edit.ref { return }
+            }
+            life.cancelDraftEdit()
         }
         // The ring is round the whole screen; a sheet covers it. Off until he turns it on.
         .overlay { if aura.isOn { halo } }
@@ -122,7 +148,7 @@ struct RootView: View {
         #if DEV_VARIANT
             .environment(devVariants)
         #endif
-        .outsideThreadDoor(door, zoomNamespace: zoomNamespace)
+        .outsideThreadDoor(door, zoomSources: zoomSources)
         .onChange(of: thread.latestLandedAnswer) {
             Task { await life.refreshDesignCatalog() }
         }
@@ -189,11 +215,63 @@ struct RootView: View {
         if !hasControlsInSystemBar && !isPhraseShown { buttons }
     }
 
+    private struct OverlayContext {
+        let ref: String
+        let title: String
+        let matter: String?
+        let prompt: String
+    }
+
+    private var activeOverlayContext: OverlayContext? {
+        guard let top = door.topOverlay else { return nil }
+        switch top {
+        case .ask(let presentation):
+            let ref: String? =
+                life.openedAskRef
+                ?? {
+                    if case .ref(let id) = presentation.kind { return id }
+                    return nil
+                }()
+            let ask = ref.flatMap { life.ask($0) }
+            let check = ask?.check
+            let title = check.map { AskLook(check: $0).title(fallback: ask?.title ?? "") } ?? ask?.title ?? "this ask"
+            let prompt = check?.draft != nil ? "Ask Life to change this draft…" : "Ask about this…"
+            return OverlayContext(
+                ref: ref ?? presentation.id.uuidString,
+                title: title,
+                matter: check?.conversationMatter,
+                prompt: prompt
+            )
+        case .matter(let presentation):
+            let title = presentation.title ?? "this matter"
+            return OverlayContext(
+                ref: presentation.matterId,
+                title: title,
+                matter: presentation.matterId,
+                prompt: "Ask about \(title)…"
+            )
+        case .profile(let presentation):
+            let title = presentation.name ?? life.parties.byRef[presentation.ref]?.name ?? "this person"
+            return OverlayContext(
+                ref: presentation.ref,
+                title: title,
+                matter: nil,
+                prompt: "Ask about \(title)…"
+            )
+        default:
+            return nil
+        }
+    }
+
     private var askField: some View {
         AskField(
             text: $text, isWorking: thread.isWorking, isSpeaking: $isSpeaking, isFocused: $isAsking,
+            contextPrompt: activeOverlayContext?.prompt,
+            draftEdit: life.draftEdit,
             telling: life.telling, send: send,
-            stop: { Task { await thread.stop() } }, cancelTelling: { life.telling = nil }
+            stop: { Task { await thread.stop() } },
+            cancelTelling: { life.telling = nil },
+            cancelDraftEdit: { life.cancelDraftEdit() }
         )
         .sendFlightSource(sendFlight)
         .padding(.leading, Metrics.Spacing.l)
@@ -235,15 +313,34 @@ struct RootView: View {
     }
 
     private func send() {
+        // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask.
+        if life.draftEdit != nil {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
+            isAsking = false
+            text = ""
+            Task { await life.commitDraftEdit(trimmed) }
+            return
+        }
         let previousLast = thread.entries.last?.id
         defer {
             if let sent = thread.entries.last?.id, sent != previousLast { sendFlight.launch(entryID: sent) }
         }
-        // "Tell Life about this" sends a normal turn about the armed item.
+        // "Tell Life about this" sends a normal turn about the armed item and returns to the main chat.
         if let telling = life.telling {
             if thread.tell(about: telling.ref, titled: telling.title, matter: telling.matter, text) != nil {
                 life.telling = nil
                 isAsking = false
+                door.closeOverlays()
+            }
+            text = ""
+            return
+        }
+        // Sending while an Ask, Matter, or Profile overlay is open scopes the turn to it and returns to chat.
+        if let ctx = activeOverlayContext {
+            if thread.tell(about: ctx.ref, titled: ctx.title, matter: ctx.matter, text) != nil {
+                isAsking = false
+                door.closeOverlays()
             }
             text = ""
             return
@@ -295,32 +392,44 @@ struct RootView: View {
         .buttonStyle(.glass).buttonBorderShape(.circle).padding(.horizontal, Metrics.Spacing.l)
     }
 
-    /// The iPhone Duo's controls in the system bar.
+    /// The iPhone Duo's controls in the system bar: Back while an in-chat overlay is open, else Settings & Pendant.
     @ToolbarContentBuilder private var rightControls: some ToolbarContent {
-        #if DEBUG
-            ToolbarItem(placement: .topBarTrailing) { galleryButton }
-        #endif
-        if life.isOutOfReach {
+        if door.topOverlay != nil {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    door.open(.settings(.connection))
+                    door.requestCloseTopOverlay()
                 } label: {
-                    Text("!")
-                        .font(.rowTitle)
-                        .foregroundStyle(Palette.flag)
-                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                    Glyph(.back, size: 24)
+                        .foregroundStyle(Palette.fg)
                 }
-                .accessibilityLabel("Life is out of reach")
+                .accessibilityLabel("Back")
             }
+        } else {
+            #if DEBUG
+                ToolbarItem(placement: .topBarTrailing) { galleryButton }
+            #endif
+            if life.isOutOfReach {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        door.open(.settings(.connection))
+                    } label: {
+                        Text("!")
+                            .font(.rowTitle)
+                            .foregroundStyle(Palette.flag)
+                            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                    }
+                    .accessibilityLabel("Life is out of reach")
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) { settingsButton }
+            ToolbarItem(placement: .topBarTrailing) { pendantButton }
+            #if DEV_VARIANT
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    DevVariantRailButtons()
+                }
+            #endif
         }
-        ToolbarItem(placement: .topBarTrailing) { settingsButton }
-        ToolbarItem(placement: .topBarTrailing) { pendantButton }
-        #if DEV_VARIANT
-            ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                DevVariantRailButtons()
-            }
-        #endif
     }
 
     private var settingsButton: some View {

@@ -76,6 +76,10 @@ enum Motion {
     static let pillIdle = Animation.spring(duration: 0.36, bounce: 0.12)
     static let setupList = Animation.spring(duration: 0.42, bounce: 0.08)
     static let setupAllSet = Animation.spring(duration: 0.46, bounce: 0.14)
+    /// In-chat full-screen overlay zoom & progressive backdrop blur choreography.
+    static let zoomOpen = Animation.spring(duration: 0.42, bounce: 0.06)
+    static let zoomClose = Animation.smooth(duration: 0.26)
+    static let zoomSnap = Animation.spring(duration: 0.34, bounce: 0.12)
 }
 
 extension Motion {

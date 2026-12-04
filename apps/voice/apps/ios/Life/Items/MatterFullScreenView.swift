@@ -45,7 +45,6 @@ struct MatterFullScreenView: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.openURL) private var openURL
-    @Environment(\.dismiss) private var dismiss
     @State private var read = ReadState<Matter>()
 
     private var topMeta: String {
@@ -67,8 +66,7 @@ struct MatterFullScreenView: View {
     var body: some View {
         ZoomPageShell(
             sourceID: presentation.sourceID,
-            trailingLabel: topMeta,
-            bottomBar: { floatingBottomBar }
+            trailingLabel: topMeta
         ) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                 if let matter = read.value {
@@ -232,32 +230,7 @@ struct MatterFullScreenView: View {
         }
     }
 
-    // MARK: Controls & Helpers
-
-    @ViewBuilder private var floatingBottomBar: some View {
-        if let matter = read.value, matter.isOpen {
-            HStack {
-                Spacer(minLength: 0)
-                TellLifePill(
-                    tell: .init(
-                        phase: life.telling?.ref == matter.row.id ? .armed : .idle,
-                        id: AID.askTell(matter.row.id)
-                    ) {
-                        life.telling = .init(
-                            ref: matter.row.id,
-                            title: matter.row.name,
-                            matter: matter.row.id
-                        )
-                        if let door { door.closeAll() } else { dismiss() }
-                    },
-                    size: .compact
-                )
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, Metrics.Spacing.l)
-            .padding(.vertical, Metrics.Spacing.m)
-        }
-    }
+    // MARK: Helpers
 
     private func waitSummary(of matter: Matter) -> (expects: String, closesOnMatch: Bool, nextCheckLine: String?)? {
         let expects: String?

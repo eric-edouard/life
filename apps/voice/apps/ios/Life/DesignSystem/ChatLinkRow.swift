@@ -4,7 +4,7 @@ import SwiftUI
 /// - Normal crisp white Markdown bullet (`•`, coral when urgent/today, sage tick when settled)
 /// - Bold title with a clean breathing underline offset below the baseline (`OffsetUnderlineRenderer`), zero subtitle by default
 /// - Compact vertically-centered chevron (`›` → `⌄`) that unfolds a quiet 2-line muted preview underneath
-/// - Tight natural Markdown spacing and maximum horizontal width, with a unique per-instance `.matchedTransitionSource`
+/// - Tight natural Markdown spacing and maximum horizontal width, with a unique per-instance `.zoomSource`
 ///   so tapping scales smoothly into `ZoomPageShell`.
 struct ChatLinkRow: View {
     enum Marker: Equatable {
@@ -25,7 +25,6 @@ struct ChatLinkRow: View {
 
     @State private var isExpanded = false
     @State private var zoomID = UUID().uuidString
-    @Environment(\.zoomNamespace) private var zoomNamespace
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var hasSummary: Bool {
@@ -93,7 +92,7 @@ struct ChatLinkRow: View {
             }
         }
         .opacity(isFaded ? Metrics.Opacity.faded : 1)
-        .zoomSource(zoomID, in: zoomNamespace)
+        .zoomSource(zoomID)
         .motion(Motion.standard, value: isExpanded)
     }
 

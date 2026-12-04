@@ -2,18 +2,23 @@ import LifeConnector
 import SwiftUI
 import UniformTypeIdentifiers
 
-// Everything presented over the chat thread goes through `OutsideThreadDoor` and is presented here by
-// `outsideThreadDoor(_:zoomNamespace:)` on the root; `scripts/thread-covers.test.ts` enforces that no other file under
-// `Life/` calls `.sheet`, `.fullScreenCover`, `.alert`, `.popover`, `.confirmationDialog`, `.inspector`, or file pickers.
+// Everything presented over the chat thread goes through `OutsideThreadDoor` and is presented here alone:
+// - Contextual thread overlays (`.ask`, `.matter`, `.profile`) render directly inside `RootView`'s chat `ZStack`
+//   via `InChatOverlayStack` (strictly above `ThreadView`, strictly below the ONE persistent `AskField`), with
+//   120fps progressive backdrop blur (`ZoomOverlayStage`) and zero UIKit modal hacks or environment forwarding.
+// - Modal sheets and system dialogs (`.settings`, `.pendant`, `.confirm`, `.filesPicker`, etc.) present over the root
+//   window and cover `AskField`.
+// `scripts/thread-covers.test.ts` enforces that no other file under `Life/` calls `.sheet`, `.fullScreenCover`,
+// `.alert`, `.popover`, `.confirmationDialog`, `.inspector`, or file pickers.
 
-/// What may open over the thread: sheets (Settings, Pendant, Pairing options), full-screen zoom views (Ask, Matter,
-/// Profile), confirmations, and iOS system pickers.
+/// What may open over the thread: contextual in-chat overlays (Ask, Matter, Profile — beneath the persistent `AskField`),
+/// modal sheets (Settings, Pendant, Pairing options — over `AskField`), confirmations, and iOS system pickers.
 enum OutsideThread {
     /// Native Settings sheet (root or pushed to Connection / Diagnostics / Backup / Pair).
     case settings(SettingsDestination?)
     /// Full-screen Ask view (zoomed from a chat link, or opened immediately from a push notification).
     case ask(AskPresentation)
-    /// Full-screen Matter view (zoomed from a chat link or profile).
+    /// Full-screen Matter view (zoomed from a chat link, ask breadcrumb, or profile).
     case matter(MatterPresentation)
     /// Full-screen Person profile view (zoomed from a face or link).
     case profile(ProfilePresentation)
@@ -40,15 +45,15 @@ enum OutsideThread {
         let act: () -> Void
     }
 
-    /// Full-screen covers use `.fullScreenCover` (supporting `.navigationTransition(.zoom)` and instant notification launch).
-    var isFullScreen: Bool {
+    /// Contextual thread overlays render inside `InChatOverlayStack` beneath the persistent `AskField`.
+    var isOverlay: Bool {
         switch self {
         case .ask, .matter, .profile: true
         default: false
         }
     }
 
-    /// The matched zoom source id for native `.navigationTransition(.zoom)`, if opened from a chat row.
+    /// The source-frame id if opened from a link/card on screen.
     var zoomSourceID: String? {
         switch self {
         case .ask(let p): p.sourceID
@@ -59,22 +64,37 @@ enum OutsideThread {
     }
 }
 
-/// What is open over the thread, bottom to top: each level is presented over the one under it.
+/// What is open over the thread, split into in-chat overlays (`.ask`, `.matter`, `.profile`) and root-level modals
+/// (`.settings`, `.pendant`, confirmations, pickers).
 @Observable final class OutsideThreadDoor {
     struct Shown: Identifiable {
         let id = UUID()
         let what: OutsideThread
+        let animated: Bool
         /// Called once it has gone, however it went.
         let closed: (() -> Void)?
     }
 
     private(set) var shown: [Shown] = []
+    /// Overlay IDs currently running their smooth zoom-out + progressive unblur animation before removal.
+    private(set) var closingOverlayIDs: Set<UUID> = []
+
+    /// Contextual overlays currently open inside the chat screen beneath `AskField` (oldest -> newest).
+    var overlays: [Shown] { shown.filter { $0.what.isOverlay } }
+
+    /// Root-level modal sheets/alerts currently open over `AskField`.
+    var modals: [Shown] { shown.filter { !$0.what.isOverlay } }
+
+    /// The topmost non-closing overlay (Ask, Matter, or Profile), used to scope `RootView`'s persistent `AskField`.
+    var topOverlay: OutsideThread? {
+        overlays.last { !closingOverlayIDs.contains($0.id) }?.what
+    }
 
     /// Opens `what` over whatever is open; its id closes it. Pass `animated: false` for instant notification launches.
     @discardableResult func open(
         _ what: OutsideThread, animated: Bool = true, closed: (() -> Void)? = nil
     ) -> UUID {
-        let new = Shown(what: what, closed: closed)
+        let new = Shown(what: what, animated: animated, closed: closed)
         if animated {
             shown.append(new)
         } else {
@@ -85,24 +105,73 @@ enum OutsideThread {
         return new.id
     }
 
-    /// Closes `id` and everything over it.
-    func close(_ id: UUID) {
-        if let at = shown.firstIndex(where: { $0.id == id }) { close(from: at) }
+    /// Triggers smooth zoom-out + progressive unblur on a specific overlay.
+    func requestCloseOverlay(_ id: UUID) {
+        guard overlays.contains(where: { $0.id == id }) else { return }
+        closingOverlayIDs.insert(id)
     }
 
-    /// Replaces the current presentation stack with `what` (used when switching from one sheet to another, e.g. Pendant -> Settings).
+    /// Triggers smooth zoom-out + progressive unblur on the topmost overlay.
+    func requestCloseTopOverlay() {
+        guard let top = overlays.last(where: { !closingOverlayIDs.contains($0.id) }) else { return }
+        closingOverlayIDs.insert(top.id)
+    }
+
+    /// Triggers smooth zoom-out + progressive unblur on all open overlays, returning cleanly to the chat thread.
+    func requestCloseOverlays() {
+        for item in overlays {
+            closingOverlayIDs.insert(item.id)
+        }
+    }
+
+    /// Removes `id` once its exit animation finishes (for overlays, never wipes a newly opened overlay stacked above it).
+    func close(_ id: UUID) {
+        closingOverlayIDs.remove(id)
+        guard let idx = shown.firstIndex(where: { $0.id == id }) else { return }
+        let item = shown[idx]
+        if item.what.isOverlay {
+            shown.remove(at: idx)
+            item.closed?()
+            return
+        }
+        let toRemove = shown[idx...].filter { !$0.what.isOverlay }
+        let removeIDs = Set(toRemove.map(\.id))
+        shown.removeAll { removeIDs.contains($0.id) }
+        toRemove.reversed().forEach { $0.closed?() }
+    }
+
+    /// Immediately closes all contextual overlays (e.g. instant push-notification switch).
+    func closeOverlays(animated: Bool = true) {
+        if animated {
+            requestCloseOverlays()
+            return
+        }
+        let gone = overlays
+        guard !gone.isEmpty else { return }
+        let removeIDs = Set(gone.map(\.id))
+        closingOverlayIDs.subtract(removeIDs)
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { shown.removeAll { removeIDs.contains($0.id) } }
+        gone.reversed().forEach { $0.closed?() }
+    }
+
+    /// Replaces the current modal stack with `what` (used when switching from one sheet to another, e.g. Pendant -> Settings).
     @discardableResult func replaceAll(
         with what: OutsideThread, closed: (() -> Void)? = nil
     ) -> UUID {
-        let gone = shown
-        let new = Shown(what: what, closed: closed)
-        shown = [new]
+        let gone = modals
+        let removeIDs = Set(gone.map(\.id))
+        shown.removeAll { removeIDs.contains($0.id) }
+        let new = Shown(what: what, animated: true, closed: closed)
+        shown.append(new)
         gone.reversed().forEach { $0.closed?() }
         return new.id
     }
 
     /// Closes everything: back to the thread alone.
     func closeAll(animated: Bool = true) {
+        closingOverlayIDs.removeAll()
         if animated {
             close(from: 0)
         } else {
@@ -110,6 +179,15 @@ enum OutsideThread {
             transaction.disablesAnimations = true
             withTransaction(transaction) { close(from: 0) }
         }
+    }
+
+    fileprivate func closeModal(from level: Int) {
+        let list = modals
+        guard list.indices.contains(level) else { return }
+        let gone = Array(list[level...])
+        let removeIDs = Set(gone.map(\.id))
+        shown.removeAll { removeIDs.contains($0.id) }
+        gone.reversed().forEach { $0.closed?() }
     }
 
     fileprivate func close(from level: Int) {
@@ -121,21 +199,52 @@ enum OutsideThread {
 }
 
 extension View {
-    /// The one place anything is presented over the thread: on the root, holding the door and zoom namespace.
-    func outsideThreadDoor(_ door: OutsideThreadDoor, zoomNamespace: Namespace.ID) -> some View {
-        modifier(DoorLevel(level: 0, zoomNamespace: zoomNamespace))
+    /// Attaches root-level modal presentation (Settings, Pendant, confirmations, pickers) and shares the door + zoom
+    /// source registry across the view tree.
+    func outsideThreadDoor(_ door: OutsideThreadDoor, zoomSources: ZoomSourceRegistry) -> some View {
+        modifier(ModalLevel(level: 0))
             .environment(door)
-            .environment(\.zoomNamespace, zoomNamespace)
+            .environment(\.zoomSources, zoomSources)
     }
 }
 
-/// One level of the door: what is open at `level`, presented as its kind; each presentation carries the next level.
-private struct DoorLevel: ViewModifier {
+/// Renders active `.ask`, `.matter`, and `.profile` overlays directly inside `RootView`'s chat `ZStack` —
+/// strictly above `ThreadView` and strictly below the ONE persistent `AskField`.
+struct InChatOverlayStack: View {
+    let door: OutsideThreadDoor
+
+    var body: some View {
+        ForEach(door.overlays) { item in
+            overlayView(item.what)
+                .zoomOverlayStage(
+                    sourceID: item.what.zoomSourceID,
+                    animated: item.animated,
+                    isClosing: door.closingOverlayIDs.contains(item.id),
+                    onBeginClose: { door.requestCloseOverlay(item.id) }
+                ) {
+                    door.close(item.id)
+                }
+        }
+    }
+
+    @ViewBuilder private func overlayView(_ what: OutsideThread) -> some View {
+        switch what {
+        case .ask(let presentation): AskFullScreenView(presentation: presentation)
+        case .matter(let presentation): MatterFullScreenView(presentation: presentation)
+        case .profile(let presentation): ProfileFullScreenView(presentation: presentation)
+        default: EmptyView()
+        }
+    }
+}
+
+private struct ModalLevel: ViewModifier {
     let level: Int
-    let zoomNamespace: Namespace.ID
     @Environment(OutsideThreadDoor.self) private var door
 
-    private var top: OutsideThreadDoor.Shown? { door.shown.indices.contains(level) ? door.shown[level] : nil }
+    private var top: OutsideThreadDoor.Shown? {
+        let list = door.modals
+        return list.indices.contains(level) ? list[level] : nil
+    }
 
     private var confirmation: OutsideThread.Confirmation? {
         if case .confirm(let c)? = top?.what { c } else { nil }
@@ -145,13 +254,8 @@ private struct DoorLevel: ViewModifier {
         if case .filesPicker(let picked)? = top?.what { picked } else { nil }
     }
 
-    private var fullScreen: OutsideThreadDoor.Shown? {
-        guard let top, top.what.isFullScreen else { return nil }
-        return top
-    }
-
     private var sheet: OutsideThreadDoor.Shown? {
-        guard let top, !top.what.isFullScreen else { return nil }
+        guard let top else { return nil }
         switch top.what {
         case .confirm, .filesPicker: return nil
         default: return top
@@ -159,25 +263,15 @@ private struct DoorLevel: ViewModifier {
     }
 
     private func isShown(_ shown: Bool) -> Binding<Bool> {
-        Binding(get: { shown }, set: { if !$0 { door.close(from: level) } })
+        Binding(get: { shown }, set: { if !$0 { door.closeModal(from: level) } })
     }
 
     func body(content: Content) -> some View {
-        // Taken now: the picker closes its level before it calls back.
         let picked = picked
         return
             content
-            .fullScreenCover(item: Binding(get: { fullScreen }, set: { if $0 == nil { door.close(from: level) } })) {
-                shown in
-                // Apply `.navigationTransition(.zoom)` and `.presentationBackground` directly on the cover root
-                // (never inside `AnyView`) so native iOS zoom expand + interactive swipe/drag scale-down work reliably.
-                fullScreenPage(shown.what)
-                    .modifier(DoorLevel(level: level + 1, zoomNamespace: zoomNamespace))
-                    .modifier(CoverZoomPresentation(sourceID: shown.what.zoomSourceID, namespace: zoomNamespace))
-            }
-            .sheet(item: Binding(get: { sheet }, set: { if $0 == nil { door.close(from: level) } })) { shown in
-                // Type-erased: a level holds the next one.
-                AnyView(sheetPage(shown.what).modifier(DoorLevel(level: level + 1, zoomNamespace: zoomNamespace)))
+            .sheet(item: Binding(get: { sheet }, set: { if $0 == nil { door.closeModal(from: level) } })) { shown in
+                AnyView(sheetPage(shown.what).modifier(ModalLevel(level: level + 1)))
             }
             .alert(confirmation?.title ?? "", isPresented: isShown(confirmation != nil), presenting: confirmation) {
                 c in
@@ -191,15 +285,6 @@ private struct DoorLevel: ViewModifier {
             }
     }
 
-    @ViewBuilder private func fullScreenPage(_ what: OutsideThread) -> some View {
-        switch what {
-        case .ask(let presentation): AskFullScreenView(presentation: presentation)
-        case .matter(let presentation): MatterFullScreenView(presentation: presentation)
-        case .profile(let presentation): ProfileFullScreenView(presentation: presentation)
-        default: EmptyView()
-        }
-    }
-
     @ViewBuilder private func sheetPage(_ what: OutsideThread) -> some View {
         switch what {
         case .settings(let initial): SettingsScreen(initial: initial)
@@ -207,35 +292,19 @@ private struct DoorLevel: ViewModifier {
         case .pendantPair: PairPendantSheet().sheetStack()
         case .pendantReplace:
             ReplaceSheet {
-                door.close(from: level)
+                door.closeModal(from: level)
                 door.open(.pendantPair)
             }
             .sheetStack()
         case .pairOtherOptions(let onPreviewFlow):
-            PairOtherOptionsSheet(onPreviewFlow: onPreviewFlow) { door.close(from: level) }
+            PairOtherOptionsSheet(onPreviewFlow: onPreviewFlow) { door.closeModal(from: level) }
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Palette.sheet)
         case .ask, .matter, .profile, .confirm, .filesPicker: EmptyView()
         #if DEBUG
-            case .gallery: CatalogView { door.close(from: level) }
+            case .gallery: CatalogView { door.closeModal(from: level) }
         #endif
-        }
-    }
-}
-
-private struct CoverZoomPresentation: ViewModifier {
-    let sourceID: String?
-    let namespace: Namespace.ID
-
-    func body(content: Content) -> some View {
-        if let sourceID {
-            content
-                .presentationBackground(.regularMaterial)
-                .navigationTransition(.zoom(sourceID: sourceID, in: namespace))
-        } else {
-            content
-                .presentationBackground(Palette.bg)
         }
     }
 }

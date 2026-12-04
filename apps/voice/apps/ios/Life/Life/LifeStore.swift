@@ -65,6 +65,51 @@ final class LifeStore {
         var matter: String?
     }
     var telling: Telling?
+    /// A draft currently being hand-edited in the persistent bottom `AskField`.
+    /// Opening holds the matter so Life stops redrafting; leaving unchanged hands back;
+    /// sending replaces the card with his exact text (`answer_check` `edit`).
+    struct DraftEdit: Equatable {
+        let ref: String
+        let title: String
+        let matter: String?
+        let originalText: String
+    }
+    var draftEdit: DraftEdit?
+    @ObservationIgnored private var draftEditTake: Task<Bool, Never>?
+
+    func beginDraftEdit(ref: String, title: String, matter: String?, text: String) {
+        draftEdit = DraftEdit(ref: ref, title: title, matter: matter, originalText: text)
+        draftEditTake?.cancel()
+        draftEditTake = nil
+        guard let matter else { return }
+        draftEditTake = Task { await holdMatter(matter, isHis: true) }
+    }
+
+    func cancelDraftEdit() {
+        let matter = draftEdit?.matter
+        let take = draftEditTake
+        draftEdit = nil
+        draftEditTake = nil
+        guard let matter, let take else { return }
+        Task {
+            if await take.value {
+                await holdMatter(matter, isHis: false)
+            }
+        }
+    }
+
+    func commitDraftEdit(_ newText: String) async {
+        guard let edit = draftEdit else { return }
+        let trimmed = newText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if trimmed == edit.originalText {
+            cancelDraftEdit()
+            return
+        }
+        draftEdit = nil
+        draftEditTake = nil
+        await answer(.editing(edit.ref, to: trimmed))
+    }
     /// The voice ask being named (the Ask Life field is where he types or says the name), and the words typed so far.
     var naming: String?
     var namingWords = ""
@@ -700,7 +745,11 @@ final class LifeStore {
         if pairedOrigin != nil { parties.generation.next() }
         pairedOrigin = nil
         designRead = ReadState()
-        (pushedCards, rowSlots, telling, naming) = (PushedCards(), ThreadRowSlots(), nil, nil)
+        draftEditTake?.cancel()
+        draftEditTake = nil
+        (pushedCards, rowSlots, telling, naming, draftEdit, openedAskRef) = (
+            PushedCards(), ThreadRowSlots(), nil, nil, nil, nil
+        )
         thread.scroll.go(.resumeFollowing)
     }
 
@@ -715,7 +764,11 @@ final class LifeStore {
         cache.clear()
         designRead = ReadState()
         thread.startOver()
-        (pushedCards, rowSlots, telling, naming) = (PushedCards(), ThreadRowSlots(), nil, nil)
+        draftEditTake?.cancel()
+        draftEditTake = nil
+        (pushedCards, rowSlots, telling, naming, draftEdit, openedAskRef) = (
+            PushedCards(), ThreadRowSlots(), nil, nil, nil, nil
+        )
         (items, person, queued, caughtUp, integrations) = (
             ReadState(), [:], QueuedAnswers(), nil, ReadState()
         )

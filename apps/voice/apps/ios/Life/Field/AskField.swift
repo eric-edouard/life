@@ -1,37 +1,75 @@
 import SwiftUI
 
-/// The field at the bottom of every screen: type, or hold the microphone to talk, then send. While Life answers and
-/// the field is empty, its keys are one Stop. It grows upward with his words (`DictationField`'s card).
-/// Armed with "Tell Life" on an open item (`docs/design/2026-11-30-tell-life-about-this-v2.html`, join B), one rounded
-/// block holds a bar naming the item, with its cancel, over the field as a well.
+/// The one persistent field at the bottom of the app (chat, Ask, Matter, Profile): type, or hold the microphone to
+/// talk, then send. Adapts its placeholder to the open overlay, or joins a bar above the field when hand-editing a
+/// draft or armed with Tell Life. While Life answers and the field is empty, its keys are one Stop.
 struct AskField: View {
     @Binding var text: String
     let isWorking: Bool
     @Binding var isSpeaking: Bool
     var isFocused: FocusState<Bool>.Binding
+    /// Context-aware placeholder when an Ask, Matter, or Profile overlay is open.
+    var contextPrompt: String?
+    /// Active hand-edit of a draft in the same persistent field.
+    var draftEdit: LifeStore.DraftEdit?
     /// The item he is telling Life about: the bar names it and the field's placeholder says so.
     var telling: LifeStore.Telling?
     let send: () -> Void
     let stop: () -> Void
     let cancelTelling: () -> Void
+    var cancelDraftEdit: () -> Void = {}
+
+    private var hasBar: Bool { draftEdit != nil || telling != nil }
+
+    private var prompt: String {
+        if draftEdit != nil { return "Your message" }
+        if let telling { return "Tell Life about \(telling.title)…" }
+        return contextPrompt ?? "Ask Life or hold to talk"
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            if let telling { bar(telling) }
+            if let draftEdit {
+                editBar(draftEdit)
+            } else if let telling {
+                bar(telling)
+            }
             DictationField(
-                prompt: telling.map { "Tell Life about \($0.title)…" } ?? "Ask Life or hold to talk", text: $text,
+                prompt: prompt, text: $text,
                 axis: .vertical, focused: isFocused, send: send, isCard: true, listening: $isSpeaking,
-                stop: isWorking && text.isEmpty ? stop : nil
+                stop: draftEdit == nil && isWorking && text.isEmpty ? stop : nil
             )
+            .identified(draftEdit.map { AID.askHandEdit($0.ref) })
             .font(.ownerMessage).foregroundStyle(Palette.fg)
-            .padding(.leading, telling == nil ? Metrics.gutter : Metrics.Spacing.l)
+            .padding(.leading, hasBar ? Metrics.Spacing.l : Metrics.gutter)
             .padding(.trailing, Metrics.Spacing.xs)
-            .background(telling == nil ? .clear : Palette.tint, in: .rect(cornerRadius: Metrics.Radius.sheet))
-            .padding(.horizontal, telling == nil ? 0 : Metrics.Spacing.xs)
-            .padding(.bottom, telling == nil ? 0 : Metrics.Spacing.xs)
+            .background(hasBar ? Palette.tint : .clear, in: .rect(cornerRadius: Metrics.Radius.sheet))
+            .padding(.horizontal, hasBar ? Metrics.Spacing.xs : 0)
+            .padding(.bottom, hasBar ? Metrics.Spacing.xs : 0)
         }
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Metrics.Radius.pill))
         .motion(Motion.standard, value: telling)
+        .motion(Motion.standard, value: draftEdit)
+    }
+
+    private func editBar(_ edit: LifeStore.DraftEdit) -> some View {
+        HStack(spacing: Metrics.Spacing.m) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Editing draft").font(.metaStrong).foregroundStyle(Palette.muted)
+                Text(edit.title).font(.bodyStrong).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Button(action: cancelDraftEdit) {
+                Glyph(.close, size: 16).foregroundStyle(Palette.fg).frame(
+                    width: Metrics.cancelDisc, height: Metrics.cancelDisc
+                )
+                .background(Palette.tint, in: .circle)
+            }
+            .buttonStyle(.plain).accessibilityLabel("Cancel edit")
+        }
+        .padding(.leading, Metrics.Spacing.l).padding(.trailing, Metrics.Spacing.s).padding(
+            .vertical, Metrics.Spacing.s
+        )
     }
 
     private func bar(_ telling: LifeStore.Telling) -> some View {

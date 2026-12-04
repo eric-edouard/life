@@ -4,8 +4,6 @@ import { join } from "node:path";
 
 const CHAT_HEIGHT =
   /\.defaultScrollAnchor\(\.bottom\)\s*\}\s*\.frame\(maxHeight: (?!\.infinity)/;
-const JOINED_FIELD =
-  /VStack\(spacing: 0\)\s*\{\s*if let telling \{ bar\(telling\) \}\s*DictationField\(/;
 const SCENE_LINK = /^\[.+\](?:\(.+\)|\[.+\])$/;
 const SUPERSEDED = /^superseded by `([\w-]+)`$/;
 
@@ -29,7 +27,7 @@ const checks: Record<string, () => void> = {
     expect(linkRow).toContain("OffsetUnderlineRenderer");
     expect(linkRow).toContain(".zoomSource(");
     expect(app("DesignSystem/ZoomPageShell")).toContain(
-      "matchedTransitionSource("
+      "final class ZoomSourceRegistry"
     );
     const item = app("Items/ItemRow");
     expect(item).toContain("ChatLinkRow(");
@@ -106,7 +104,8 @@ const checks: Record<string, () => void> = {
     const ask = app("Items/AskFullScreenView");
     expect(ask).toContain("MatterBreadcrumbLink(");
     expect(ask).toContain("MatterControlBar(");
-    expect(ask).toContain("AID.askHandEdit(ask.ref)");
+    expect(ask).toContain("life.beginDraftEdit(");
+    expect(app("Field/AskField")).toContain("AID.askHandEdit(");
     const matter = app("Items/MatterFullScreenView");
     expect(matter).toContain("MatterControlBar(");
     expect(matter).toContain("MatterWaitStrip(");
@@ -156,6 +155,35 @@ const checks: Record<string, () => void> = {
       "struct LaunchSplashOverlay"
     );
   },
+  "persistent-input-and-zoom-blur": () => {
+    const door = app("Root/OutsideThread");
+    expect(door).toContain("struct InChatOverlayStack");
+    expect(door).toContain(".zoomOverlayStage(");
+    const shell = app("DesignSystem/ZoomPageShell");
+    expect(shell).toContain("Rectangle().fill(.thinMaterial)");
+    expect(shell).toContain(".opacity(blur)");
+    const rootView = app("RootView");
+    expect(rootView).toContain("InChatOverlayStack(door: door)");
+    expect(rootView).toContain(
+      ".safeAreaBar(edge: .bottom, spacing: 0) { askField }"
+    );
+    expect(rootView).toContain("door.closeOverlays()");
+    expect(rootView).not.toContain("ZoomBackdropBlur");
+    expect(rootView).toContain(
+      "door.open(.ask(.notification(pushId: pushId, kept: card, origin: origin)), animated: false)"
+    );
+    const field = app("Field/AskField");
+    expect(field).toContain("if let draftEdit {");
+    expect(field).toContain("AID.askHandEdit(");
+    expect(field).toContain(
+      ".glassEffect(.regular.interactive(), in: .rect(cornerRadius: Metrics.Radius.pill))"
+    );
+    const ask = app("Items/AskFullScreenView");
+    expect(ask).toContain("struct AskFullScreenView");
+    expect(ask).toContain("DraftDelivery(action)");
+    expect(ask).toContain("try? await Task.sleep(for: .seconds(2))");
+    expect(ask).toContain("resignKeyboard()");
+  },
   "phone-appearance": () => {
     const choices = library.LiveSettingsBlock({ keys: ["appear"] });
     for (const word of ["Auto", "Dark", "Light"]) {
@@ -203,38 +231,16 @@ const checks: Record<string, () => void> = {
       "case .confirming(let warning):"
     );
   },
-  "tell-life-join": () => {
-    const item = {
-      card: { options: [{ id: "yes", label: "Keep it" }], title: "Example" },
-      state: "needs_you",
-    };
-    expect(library.ItemRow({ ...item, isOpen: true })).toContain(
-      ">Tell Life</button>"
-    );
-    expect(library.ItemRow({ ...item, isOpen: false })).not.toContain(
-      "Tell Life"
-    );
-    expect(app("Items/AskFullScreenView")).toContain(
-      "life.telling = .init(ref: ask.ref, title: title, matter: check.conversationMatter)"
-    );
-    const field = app("Field/AskField");
-    expect(field).toMatch(JOINED_FIELD);
-    expect(field).toContain(
-      ".glassEffect(.regular.interactive(), in: .rect(cornerRadius: Metrics.Radius.pill))"
-    );
-    expect(field).toContain(
-      'prompt: telling.map { "Tell Life about \\($0.title)…" }'
-    );
-  },
   "thread-keyboard": () => {
     const view = app("Thread/ThreadView");
-    expect(view).toContain(".safeAreaBar(edge: .bottom");
     expect(view).toContain(".scrollPosition($position)");
     expect(view).not.toContain("ScrollViewReader");
     const setup = app("Onboarding/OnboardingView");
     expect(setup).not.toContain("ScrollViewReader");
     expect(setup).not.toContain("scrollTo(");
-    expect(app("RootView")).not.toContain("fieldHeight");
+    const rootView = app("RootView");
+    expect(rootView).toContain(".safeAreaBar(edge: .bottom");
+    expect(rootView).not.toContain("fieldHeight");
   },
   "thread-question-bubble": () => {
     expect(app("DesignSystem/ThreadComponents")).toContain(
@@ -266,19 +272,6 @@ const checks: Record<string, () => void> = {
     );
     expect(read("docs/design/system/system.css")).toContain(
       "margin:0 0 var(--thread-speaker-gap)"
-    );
-  },
-  "zoom-full-screen-asks": () => {
-    const door = app("Root/OutsideThread");
-    expect(door).toContain(".navigationTransition(.zoom(");
-    expect(door).toContain(".presentationBackground(.regularMaterial)");
-    const ask = app("Items/AskFullScreenView");
-    expect(ask).toContain("struct AskFullScreenView");
-    expect(ask).toContain("resignKeyboard()");
-    const rootView = app("RootView");
-    expect(rootView).not.toContain("ZoomBackdropBlur");
-    expect(rootView).toContain(
-      "door.open(.ask(.notification(pushId: pushId, kept: card, origin: origin)), animated: false)"
     );
   },
 };
