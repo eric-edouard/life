@@ -339,6 +339,33 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
         case unknown
     }
 
+    /// His "Change something…" being answered (`answer_check` `revise`): his words and where it stands; nil when none.
+    public let revision: Revision?
+    /// On the new card that answered his change: his words; nil on any other.
+    public let revised: Revised?
+
+    public struct Revision: Decodable, Sendable, Equatable {
+        public enum State: String, UnknownTolerant, Sendable {
+            case redoing
+            case notChanged = "not_changed"
+            case unknown
+        }
+        public let at: String
+        public let words: String
+        public let state: State
+    }
+
+    public struct Revised: Decodable, Sendable, Equatable {
+        public let at: String
+        public let words: String
+    }
+
+    /// Whether he can ask for this card's draft redone (`answer_check` `revise`): an agent's card with a draft, not
+    /// while it is being redone.
+    public var canRevise: Bool { draft != nil && !isLifesOwn && revision?.state != .redoing }
+    /// While its draft is redone, Send waits (Life refuses it too).
+    public var isRedoing: Bool { revision?.state == .redoing }
+
     /// Set on Life's own cards only, nil on an agent's: it offers "Wrong…", which opens Ask Life on the card.
     public let misread: Misread?
     /// His complaint about this card that the caretaker is at work on: it no longer blocks.

@@ -55,6 +55,14 @@ struct AskFullScreenView: View {
     @State private var editing: String?
     @State private var keptCheck: Check?
     @State private var keptTo: String?
+    /// "Change something…": the field open on the card, his words in it, and his change on its way (until Life's card
+    /// carries it as `revision`).
+    @State private var isAskingChange = false
+    @State private var changeWords = ""
+    @State private var sentChange: (words: String, isRedoing: Bool)?
+    // ponytail: preview build only, so he can compare the two looks before Life takes `revise`; drop both at merge.
+    private static let isChangePreview = true
+    @AppStorage("changeLook") private var changeLook = "A"
 
     private var isEditingThisDraft: Bool {
         guard let ref = ask?.ref ?? activeRef else { return false }
@@ -406,6 +414,17 @@ struct AskFullScreenView: View {
         ask: ThreadAsk, check: Check, action: ActionState<ActionProof>
     ) -> some View {
         let delivery: DraftDelivery = ask.closed?.sent != nil ? .sent : DraftDelivery(action)
+        let change = change(of: check)
+        if Self.isChangePreview, ask.isAnswerable {
+            Picker("Look", selection: $changeLook) {
+                Text("Look A").tag("A")
+                Text("Look B").tag("B")
+            }
+            .pickerStyle(.segmented)
+        }
+        if let change, changeLook == "A" {
+            changeAbove(change)
+        }
         if let draft = DraftBlock(
             check: check,
             delivery: delivery,
@@ -413,16 +432,36 @@ struct AskFullScreenView: View {
         ) {
             draft
         }
+        if let change, changeLook == "B" {
+            changeBelow(change)
+        }
 
-        if ask.isAnswerable, !life.isQueued(ask.ref), !isEditingThisDraft,
-            check.canHandEdit, let text = check.draft?.text, !action.isRunning
-        {
-            let title = AskLook(check: check).title(fallback: ask.title)
-            QuietChip("Edit", symbol: "pencil", isMuted: true) {
-                tapped = nil
-                life.beginDraftEdit(ref: ask.ref, title: title, matter: check.conversationMatter, text: text)
+        let isOpen = ask.isAnswerable && !life.isQueued(ask.ref) && !isEditingThisDraft && !action.isRunning
+        let canEdit = isOpen && check.canHandEdit && change?.state != .redoing
+        let canChange = isOpen && check.canRevise && change?.state != .redoing && !isAskingChange
+        if canEdit || canChange {
+            HStack(spacing: Metrics.Spacing.s) {
+                if canChange {
+                    QuietChip("Change something…", isMuted: true) { isAskingChange = true }
+                }
+                if canEdit, let text = check.draft?.text {
+                    let title = AskLook(check: check).title(fallback: ask.title)
+                    QuietChip("Edit", symbol: "pencil", isMuted: true) {
+                        tapped = nil
+                        life.beginDraftEdit(ref: ask.ref, title: title, matter: check.conversationMatter, text: text)
+                    }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        if isAskingChange, isOpen {
+            VStack(alignment: .trailing, spacing: Metrics.Spacing.xs) {
+                DictationField(
+                    prompt: "What should change?", text: $changeWords, axis: .vertical,
+                    send: { sendChange(ask) })
+                Button("Cancel") { (isAskingChange, changeWords) = (false, "") }
+                    .buttonStyle(.pill(.quiet, size: .compact))
+            }
         }
 
         let availableEdits = (check.edits ?? []).filter {
@@ -436,6 +475,78 @@ struct AskFullScreenView: View {
                     label, screen: MainSessionScreen(open: ask.ref, tab: "thread"), tap: true,
                     matter: check.conversationMatter)
             }
+        }
+    }
+
+    private enum ChangeState { case redoing, notChanged, changed }
+
+    /// His change to this card's draft and where it stands: Life's word first, else his own still on its way.
+    private func change(of check: Check) -> (words: String, state: ChangeState)? {
+        if let revised = check.revised { return (revised.words, .changed) }
+        if let sentChange { return (sentChange.words, sentChange.isRedoing ? .redoing : .notChanged) }
+        if let revision = check.revision { return (revision.words, revision.state == .notChanged ? .notChanged : .redoing) }
+        return nil
+    }
+
+    private func changeLine(_ state: ChangeState) -> String {
+        switch state {
+        case .redoing: "Redoing…"
+        case .notChanged: "Not changed"
+        case .changed: "Changed"
+        }
+    }
+
+    @ViewBuilder private func changeMark(_ state: ChangeState) -> some View {
+        switch state {
+        case .redoing: Spinner(size: .small)
+        case .notChanged: EmptyView()
+        case .changed: Glyph(.tick, size: 13)
+        }
+    }
+
+    /// Look A: his words over the draft, with where they stand.
+    private func changeAbove(_ change: (words: String, state: ChangeState)) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            HStack(spacing: Metrics.Spacing.xs) {
+                changeMark(change.state)
+                Text(changeLine(change.state)).font(.line)
+            }
+            .foregroundStyle(Palette.muted)
+            Text("“\(change.words)”")
+                .font(.threadBody)
+                .foregroundStyle(Palette.fg)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Look B: a short exchange under the draft, his words then Life's.
+    private func changeBelow(_ change: (words: String, state: ChangeState)) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            ThreadTurnQuestion(words: change.words)
+            HStack(spacing: Metrics.Spacing.xs) {
+                changeMark(change.state)
+                Text(change.state == .notChanged ? "Not changed. This draft stays." : changeLine(change.state))
+                    .font(.line)
+            }
+            .foregroundStyle(Palette.muted)
+        }
+    }
+
+    private func sendChange(_ ask: ThreadAsk) {
+        let words = changeWords.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return }
+        (changeWords, isAskingChange, sentChange) = ("", false, (words, true))
+        if Self.isChangePreview {
+            Task {
+                try? await Task.sleep(for: .seconds(20))
+                sentChange?.isRedoing = false
+            }
+            return
+        }
+        Task {
+            await life.answer(.revising(ask.ref, words))
+            sentChange = nil
         }
     }
 
@@ -558,6 +669,8 @@ struct AskFullScreenView: View {
             let disabledSet = Set(
                 options.filter { ($0.takes == .note || $0.takes == .personOrName) && words.isEmpty }.map(shown)
                     + blockedLabels
+                    // While his change is redone, Send waits.
+                    + (change(of: check)?.state == .redoing ? options.filter { $0.outgoing == true }.map(shown) : [])
             )
 
             AnswerPills(
