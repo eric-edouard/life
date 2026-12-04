@@ -1,4 +1,5 @@
-import { MIN } from "../core/clock";
+import { clock, MIN } from "../core/clock";
+import { shownEntryOf } from "../host/life-thread";
 import { lifeRefsOf } from "../memory/refs";
 import type {
   MainSessionAnswer,
@@ -17,7 +18,8 @@ import { answerEntry, endEntryWith } from "./thread-entries";
 // whole answer so far: Life hears only what it adds (`hearSoFar`), like a native turn's words (`hearAnswer`: blocks
 // checked as they close, a reaction read), and stores the final one the same way. Nothing picks it up within 20 s, or no answer within 5
 // minutes of the pick-up (`LIMITS`): the ask ends with `NO_ANSWER`, so his phone never hangs. What waits lives in this process
-// only: after a restart the entry reads as unanswered, like a turn a restart cut.
+// only: after a restart the desk resumes each ask still waiting (`main-session-resume.ts`), given again to the answerer,
+// with the whole answer time to be picked up.
 // Privacy: his words of each ask, the talk and the cards just before (drafts included) go to the paired agent the setting names (his T3 on this
 // Mac, and from it to the model provider his T3 runs on); unset `desk.asksAnsweredBy` to turn it off.
 
@@ -88,7 +90,16 @@ export async function answerOutside(
       resolve(result);
     };
     const onAbort = () => finish("cancelled");
-    timer = setTimeout(() => finish(NO_ANSWER), limits.pickUpMs);
+    // A late ask (resumed after a restart, or his retry of one): its answerer comes back to it on its next poll, so it
+    // has the whole answer time from now, never the 20 s of a fresh one.
+    const askedAt = shownEntryOf(db, entry)?.asked_at;
+    const isLate =
+      askedAt !== undefined &&
+      clock().getTime() - Date.parse(askedAt) > limits.pickUpMs;
+    timer = setTimeout(
+      () => finish(NO_ANSWER),
+      isLate ? limits.answerMs : limits.pickUpMs
+    );
     signal.addEventListener("abort", onAbort, { once: true });
     const w: Waiting = {
       answer: (answer) => finish({ text: answer }),

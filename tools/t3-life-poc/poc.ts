@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { watchAsks } from "./asks";
+import { Refused, watchAsks } from "./asks";
 import { factOf, pollsOf } from "./event-routes";
 import {
   holdChangesOf,
@@ -251,8 +251,6 @@ async function accessToken() {
   return fresh.access as string;
 }
 
-/** Life's own refusal of what was asked (JSON-RPC invalid params): anything else (Life restarting, a network error) is an outage, retried. */
-export class Refused extends Error {}
 const INVALID_PARAMS = -32_602;
 
 /** One JSON-RPC request to the connector's /mcp; an SSE answer is read for its one message. */
@@ -295,7 +293,10 @@ async function tool(name: string, args: Record<string, unknown>) {
   };
   const text = r.content.map((c) => c.text ?? "").join("\n");
   if (r.isError) {
-    throw new Error(`${name}: ${text}`);
+    // "Not done: …" is Life's own refusal; anything else (its desk unreachable while it restarts) an outage.
+    throw new (text.startsWith("Not done") ? Refused : Error)(
+      `${name}: ${text}`
+    );
   }
   try {
     return JSON.parse(text) as unknown;
@@ -640,7 +641,7 @@ async function watch() {
     call: tool,
     dir: DIR,
     main: () => readMain()?.thread,
-    poll: (cursor) => poll("ask.received", {}, cursor),
+    poll: () => poll("ask.received", {}, undefined),
     store: T3_STORE,
     t3: T3,
   });

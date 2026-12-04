@@ -1,10 +1,5 @@
 import { Database } from "bun:sqlite";
-import {
-  appendFileSync,
-  existsSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 
 // Proof of concept: not part of Life (README.md). His Ask Life asks, answered by his T3 main session: Life's
@@ -59,8 +54,12 @@ export function askMessageOf(a: Asked) {
     a.screen
       ? `On his screen as he asked (refs, data): ${JSON.stringify(a.screen)}`
       : "",
+    // Life's own line for words on a matter (`matterLineOf`, desk/main-session-prompt.ts), as the main session gets it.
+    a.screen?.open
+      ? `If the item open is a matter, or a card on one (\`fetch\` it), his words are about that matter and must change it, never only the card or an answer. Done: \`correct_memory\` kind \`outdated\` on it. Someone else handles it, or it is not his: the same with \`outcome\` \`dropped\`, off his list. He will do it himself: \`matter-holder\` \`owner\`. Work for Life: start it like any ask. Then say in one short sentence what changed ("Off your list: Sam is on it.").`
+      : "",
     "",
-    "Your reply text in this turn is what his phone shows as you write it: Markdown in his language, one phone screen, opening with one sentence that answers him. No text before or between tool calls, no 🫡, no preamble, no recap after. Read Life through the connector as you need. Act only on his words here, each connector write with his words as `said`; anything for someone else is a card he taps (`request_decision`), never a send.",
+    "Your reply text in this turn is what his phone shows as you write it: Markdown in his language, one phone screen, opening with one sentence that answers him. No text before or between tool calls, no 🫡, no preamble, no recap after. Read Life through the connector as you need. Act only on his words here, each connector write with his words as `said`; anything for someone else is a card he taps (`request_decision`), never a send. If Life can't be reached (it is restarting), end your turn with no text: you will be given his ask again once Life is back. Never answer that you have no access.",
   ]
     .filter(Boolean)
     .join("\n");
@@ -106,70 +105,157 @@ export function readRun(store: string, run: string): Run {
   }
 }
 
+/** Life's own refusal of what was asked (JSON-RPC invalid params, or a tool's "Not done"): anything else (Life restarting, a network error) is an outage, retried. */
+export class Refused extends Error {}
+
 interface Deps {
   call: (name: string, args: Record<string, unknown>) => Promise<unknown>;
   /** How often the turn's text is read. */
   everyMs: number;
   log: (line: Record<string, unknown>) => void;
   read: (run: string) => Run;
+  /** How often Life is tried again while it is down, and the pick-up repeated while a turn runs. */
+  retryMs: number;
   /** Starts one turn in `thread` on `message`: its run id. */
   send: (thread: string, message: string) => Promise<string>;
 }
 
 /** Life's own limit on an answer once picked up: past it Life refuses it, so reading stops too. */
 const ANSWER_MS = 5 * 60_000;
+/** How many turns one ask may take: its first, then one again for each time Life went down during the one before. */
+const TURNS = 3;
+
+/** The turn that follows one Life went down during: its reads may have failed, so it answers again, whole. */
+export const resumedMessageOf = (a: Asked) =>
+  `Life was down while you answered his ask below and is back now. Redo the Life reads that failed, then answer it again in full: your earlier reply never reached him.\n\n${askMessageOf(a)}`;
 
 /**
- * One ask: picked up (Life refuses one nobody waits on: skipped), then one turn of `thread`, its reply text sent as it
+ * One ask: picked up (Life refuses one nobody waits on: skipped, false), then one turn of `thread`, its reply text sent as it
  * grows (`partial`), then whole when the turn completes. A turn with no text, or not completed, posts nothing, and a
- * refusal (the ask ended or stopped) stops it: Life ends the ask with its own line.
+ * refusal (the ask ended or stopped) stops it: Life ends the ask with its own line. Life down (his ruling of 4 Dec 2026)
+ * is never an end: each word is tried again until Life is back, the pick-up repeats while the turn runs (a restarted
+ * Life takes it as the resumed ask's), and a turn Life went down during is followed by one more that answers again.
  */
 export async function answerAsk(a: Asked, thread: string, d: Deps) {
   const started = Date.now();
-  const answer = (args: Record<string, unknown>) =>
+  let wasDown = false;
+  /** Life's word on `args`: took it, refused it (the ask ended), or was down (undefined). */
+  const tryAnswer = (
+    args: Record<string, unknown>
+  ): Promise<boolean | undefined> =>
     d.call("answer_ask", { entry: a.entry, ...args }).then(
       () => true,
-      () => false
+      (e: unknown) => {
+        if (e instanceof Refused) {
+          return false;
+        }
+        wasDown = true;
+      }
     );
+  /** `args` tried until Life takes or refuses it, within Life's answer time of the first try: whether it took it. */
+  const answer = async (args: Record<string, unknown>) => {
+    const from = Date.now();
+    for (;;) {
+      // biome-ignore lint/performance/noAwaitInLoops: one try, then the next once Life may be back
+      const took = await tryAnswer(args);
+      if (took !== undefined) {
+        return took;
+      }
+      if (Date.now() - from > ANSWER_MS) {
+        return false;
+      }
+      await Bun.sleep(d.retryMs);
+    }
+  };
   if (!(await answer({}))) {
-    return;
+    return false;
   }
-  const run = await d.send(thread, askMessageOf(a));
   let sent: string | undefined;
   let firstWordsMs: number | undefined;
-  let r = d.read(run);
-  while (
-    (r.status === undefined || RUNNING.has(r.status)) &&
-    Date.now() - started < ANSWER_MS
-  ) {
-    const text = answerTextOf(r.text);
-    if (text && text !== sent) {
-      // biome-ignore lint/performance/noAwaitInLoops: each text in turn, never two at once
-      if (!(await answer({ partial: true, text }))) {
-        break;
-      }
-      sent = text;
+  let isRefused = false;
+  /** One read's word to Life: the answer so far when it grew (kept once Life takes it), else the pick-up when `isBeat`. */
+  const say = async (soFar: string | undefined, isBeat: boolean) => {
+    if (!soFar || soFar === sent) {
+      return isBeat ? await tryAnswer({}) : true;
+    }
+    const took = await tryAnswer({ partial: true, text: soFar });
+    if (took) {
+      sent = soFar;
       firstWordsMs ??= Date.now() - started;
     }
-    await Bun.sleep(d.everyMs);
-    r = d.read(run);
+    return took;
+  };
+  /** One turn on `message`: its last read, its text sent as it grows. */
+  const turn = async (message: string) => {
+    const run = await d.send(thread, message);
+    const from = Date.now();
+    let beat = from;
+    let r = d.read(run);
+    while (
+      (r.status === undefined || RUNNING.has(r.status)) &&
+      Date.now() - from < ANSWER_MS
+    ) {
+      const isBeat = Date.now() - beat >= d.retryMs;
+      // biome-ignore lint/performance/noAwaitInLoops: each word in turn, never two at once
+      if ((await say(answerTextOf(r.text), isBeat)) === false) {
+        isRefused = true;
+        break;
+      }
+      beat = isBeat ? Date.now() : beat;
+      await Bun.sleep(d.everyMs);
+      r = d.read(run);
+    }
+    return r;
+  };
+  let r = await turn(askMessageOf(a));
+  let turns = 1;
+  let answered = false;
+  for (;;) {
+    // Only a completed turn answers: a failed or cancelled one's text so far is not an answer.
+    const text =
+      !isRefused && r.status === "completed" ? answerTextOf(r.text) : undefined;
+    // Its answer, tried once: Life down now means its reads may have failed too (`wasDown`).
+    // biome-ignore lint/performance/noAwaitInLoops: one turn after another
+    const took = text !== undefined && !wasDown && (await tryAnswer({ text }));
+    if (took !== undefined && took !== false) {
+      answered = true;
+      break;
+    }
+    // Life down during the turn or its answer, or a completed turn with no text (the brief's word for Life down).
+    const isCut = wasDown || (r.status === "completed" && text === undefined);
+    if (isRefused || !isCut) {
+      break;
+    }
+    if (turns >= TURNS) {
+      answered = text !== undefined && (await answer({ text }));
+      break;
+    }
+    // Back once Life takes the pick-up again (a restarted Life resumed the ask), then one more turn.
+    if (!(await answer({}))) {
+      break;
+    }
+    wasDown = false;
+    sent = undefined;
+    r = await turn(resumedMessageOf(a));
+    turns += 1;
   }
-  // Only a completed turn answers: a failed or cancelled one's text so far is not an answer.
-  const text = r.status === "completed" ? answerTextOf(r.text) : undefined;
-  const answered = text !== undefined && (await answer({ text }));
   d.log({
     answered,
     entry: a.entry,
     firstWordsMs,
     lagMs: started - Date.parse(a.at),
     ms: Date.now() - started,
+    turns,
   });
+  return true;
 }
 
 /** How often his asks are polled: his phone waits on it. */
 const ASKS_MS = 1000;
-/** How often while refused or Life is down. */
-const MIN_MS = 60_000;
+/** How often while refused (`desk.asksAnsweredBy` unset). */
+const REFUSED_MS = 60_000;
+/** How often while Life is down: an ask it gives again once back is picked up within its answer time. */
+const DOWN_MS = 5000;
 
 /** How often a running turn's text is read: T3's store rewrites it about once a second. */
 const READ_MS = 300;
@@ -194,52 +280,57 @@ interface Watch {
   call: Deps["call"];
   dir: string;
   main: () => string | undefined;
-  poll: (cursor: string | undefined) => Promise<{
-    cursor: string;
-    events: { data: Record<string, unknown> }[];
-  }>;
+  poll: () => Promise<{ events: { data: Record<string, unknown> }[] }>;
   /** T3's store, read-only. */
   store: string;
   t3: string;
 }
 
-/** His asks (`ask.received`), every `ASKS_MS`, their cursor in its own file: each answered on its own, none waits on another. */
+/**
+ * His asks (`ask.received`, every ask still waiting, on each poll), every `ASKS_MS`: each entry answered once by this
+ * process, on its own, none waiting on another. Life down: tried again every `DOWN_MS`.
+ */
 export async function watchAsks(w: Watch) {
-  const cursorPath = join(w.dir, "asks.json");
   const log = (line: Record<string, unknown>) =>
     appendFileSync(
       join(w.dir, "asks.jsonl"),
       `${JSON.stringify({ at: new Date().toISOString(), ...line })}\n`
     );
+  /** Entries this process took: an ask Life gives again is never run twice (`answerAsk` sees an outage through). */
+  const taken = new Set<number>();
   let wait = ASKS_MS;
   for (;;) {
     try {
       const main = w.main();
-      const cursor = existsSync(cursorPath)
-        ? (JSON.parse(readFileSync(cursorPath, "utf8")) as { cursor?: string })
-            .cursor
-        : undefined;
       // biome-ignore lint/performance/noAwaitInLoops: the asks' loop: one poll, then the next
-      const polled = await w.poll(cursor);
-      writeFileSync(cursorPath, JSON.stringify({ cursor: polled.cursor }));
+      const polled = await w.poll();
       wait = ASKS_MS;
       for (const e of main ? polled.events : []) {
-        answerAsk(e.data as unknown as Asked, main as string, {
+        const a = e.data as unknown as Asked;
+        if (taken.has(a.entry)) {
+          continue;
+        }
+        taken.add(a.entry);
+        // Refused at pick-up (not waiting yet, like a spoken ask before its intake resumes it): taken again later.
+        answerAsk(a, main as string, {
           call: w.call,
           everyMs: READ_MS,
           log,
           read: (run) => readRun(w.store, run),
+          retryMs: DOWN_MS,
           send: (thread, message) => sendTurn(w.t3, thread, message),
-        }).catch((err) =>
-          console.error(
-            new Date().toISOString(),
-            "ask:",
-            (err as Error).message
-          )
+        }).then(
+          (isPickedUp) => isPickedUp || taken.delete(a.entry),
+          (err) =>
+            console.error(
+              new Date().toISOString(),
+              "ask:",
+              (err as Error).message
+            )
         );
       }
     } catch (err) {
-      // Refused (`desk.asksAnsweredBy` unset) or Life down: said once, then tried each minute.
+      // Refused (`desk.asksAnsweredBy` unset) or Life down: said once, then tried again.
       if (wait === ASKS_MS) {
         console.error(
           new Date().toISOString(),
@@ -247,7 +338,7 @@ export async function watchAsks(w: Watch) {
           (err as Error).message
         );
       }
-      wait = MIN_MS;
+      wait = err instanceof Refused ? REFUSED_MS : DOWN_MS;
     }
     await Bun.sleep(wait);
   }

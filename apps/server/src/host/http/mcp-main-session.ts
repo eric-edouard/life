@@ -108,7 +108,7 @@ export function mainSessionTool(server: McpServer, notHis: string) {
   tool(
     server,
     "answer_ask",
-    "Only the paired agent Life's `desk.asksAnsweredBy` setting names: answer his ask `entry` (from `ask.received`). Without `text`, you picked it up (his phone shows Life is on it; within 20 s of his ask, else it ends unanswered); with `text`, your answer, once, within 5 minutes of the pick-up: Markdown in his language, Life's blocks fenced as ```life:<type>, checked before he sees them. With `partial` true, `text` is your answer so far, sent again whole as it grows: his phone shows what it adds (one that doesn't extend it starts the words again); then `text` alone, the whole answer, ends it. It sends nothing to anyone: anything for someone else is a card's draft (`request_decision`).",
+    "Only the paired agent Life's `desk.asksAnsweredBy` setting names: answer his ask `entry` (from `ask.received`). Without `text`, you picked it up (his phone shows Life is on it; within 20 s of his ask, or 5 minutes for one Life resumed after a restart, else it ends unanswered); with `text`, your answer, once, within 5 minutes of the pick-up: Markdown in his language, Life's blocks fenced as ```life:<type>, checked before he sees them. With `partial` true, `text` is your answer so far, sent again whole as it grows: his phone shows what it adds (one that doesn't extend it starts the words again); then `text` alone, the whole answer, ends it. It sends nothing to anyone: anything for someone else is a card's draft (`request_decision`).",
     OutsideAnswer,
     async (answer, agent) => {
       if (!agent || agent !== asksAnswererOf()) {
