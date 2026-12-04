@@ -1,10 +1,20 @@
 import { expect, test } from "bun:test";
 import type { Episode } from "../records/episode";
 import type { Observation } from "../records/observation";
-import { isEnded, type MatterRecords, matterBookOf } from "./matter-read";
+import {
+  isEnded,
+  type MatterRecords,
+  type MatterView,
+  matterBookOf,
+} from "./matter-read";
 import { openItems } from "./open-items";
 import { dayLines } from "./read-day";
-import { doneOf, doneOnOf, matterItems } from "./read-open-items";
+import {
+  doneOf,
+  doneOnOf,
+  matterItems,
+  rankedMattersOf,
+} from "./read-open-items";
 import { OWNER } from "./read-truth";
 import { outdatedBy } from "./retirements";
 import { isMailerHandle } from "./units";
@@ -725,4 +735,30 @@ test("read_day lists what got done that day after what is due", () => {
   });
   expect(lines.indexOf("Done (matters that ended this day, and how):")).toBe(3);
   expect(lines[4]).toContain("(ticked 2026-10-18)");
+});
+
+// #2141 (his pick of 4 Dec 2026): a matter an agent's open decision waits on leads "what's open", before one he marked.
+test("stack-4-old-dates-over-fresh: a matter whose next step is an open decision ranks first, then his marked one", () => {
+  const view = (id: string, over: object = {}) =>
+    ({
+      id,
+      open: false,
+      steps: [{ at: "2026-12-01T10:00:00.000Z", ref: `obs_${id}` }],
+      ...over,
+    }) as unknown as MatterView;
+  const ranked = rankedMattersOf(
+    [
+      view("plain"),
+      view("marked", { important: true }),
+      view("asked", { nextStep: { kind: "do", text: "-" } }),
+    ],
+    (r) => r,
+    "2026-12-04",
+    {
+      decisions: [{ question: "Pay it?", subject: "obs_asked" }],
+      goals: [],
+      levels: new Map(),
+    }
+  );
+  expect(ranked.map((v) => v.id)).toEqual(["asked", "marked", "plain"]);
 });

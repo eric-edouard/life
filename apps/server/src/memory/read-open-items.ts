@@ -191,8 +191,12 @@ export function rankedMattersOf(
       ...context,
     }).map((item, i) => [item.id, i])
   );
-  const isAsked = (v: MatterView) =>
-    nextStepNow(v, decisions)?.kind === "wait_decision";
+  const asked = new Set(
+    book
+      .filter((v) => nextStepNow(v, decisions)?.kind === "wait_decision")
+      .map((v) => v.id)
+  );
+  const isAsked = (v: MatterView) => asked.has(v.id);
   const newest = (v: MatterView) => v.steps.at(-1)?.at ?? "";
   return book.toSorted(
     (a, b) =>
