@@ -28,6 +28,9 @@ export interface SendFacts {
 /** The environment variable that carries `SendFacts` to the guard outside the desk's process (the hook, pi's extension). */
 export const SEND_FACTS_ENV = "LIFE_SEND_FACTS";
 
+/** The environment variable that names the folder of Codex turns past their spending stop (`markTurnStopped`), for the hook. */
+export const SPENDING_STOPS_ENV = "LIFE_SPENDING_STOPS";
+
 /**
  * The hook both runtimes run: a shell command, the same text everywhere (Codex trusts it by its hash), any failure a
  * refusal (exit 2). The script is checked first: `bun` given no file prints its help and exits 0.

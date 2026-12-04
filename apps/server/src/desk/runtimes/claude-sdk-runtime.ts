@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { statSync } from "node:fs";
 import {
   type HookCallback,
   type McpServerConfig,
@@ -24,7 +25,6 @@ import { denyPreToolUse, turnHooksOf } from "./claude-turn-hooks";
 import { hostReadsOf, isSecondLifeReading } from "./connector-reads";
 import {
   type Agent,
-  DOOR_KEY_ENV,
   READS_SERVER,
   type Run,
   type Runtime,
@@ -37,8 +37,8 @@ import {
   listInClaudeApp,
   loginEnvLess,
   readClaudeExchanges,
+  readClaudeSessionFolder,
   readClaudeSessionState,
-  readCliBlock,
   readSendFacts,
   replayProxyOf,
 } from "./host-sessions";
@@ -74,45 +74,54 @@ const CLAUDE_ENGINE_KEYS = [
  */
 export const MAIN_SESSION_TOOLS = ["Bash", "Read"];
 
-/** Minimum Claude Code CLI version that supports `mcpServersDelivery: "initialize"`. */
-const MIN_INIT_MCP_VERSION = [2, 1, 261] as const;
+/**
+ * The oldest Claude Code the desk runs: it takes the door's servers at `initialize`, their key never in its arguments
+ * or environment, so an agent's shell can't read it. An older one would need the key in `LIFE_DESK_KEY`: refused.
+ */
+const MIN_CLAUDE_VERSION = [2, 1, 261] as const;
 
 /** A tool's bare name: what follows an allowed prefix in a second Life's session. */
 const BARE_TOOL = /^\w+$/;
 const SEMVER = /(\d+)\.(\d+)\.(\d+)/;
 
-/** Whether a `claude --version` string is at least `2.1.261` (`mcpServersDelivery: "initialize"`). */
-export function supportsInitializeMcpVersion(versionOutput: string): boolean {
+/** Whether a `claude --version` string is at least `MIN_CLAUDE_VERSION`. */
+export function isClaudeNewEnough(versionOutput: string): boolean {
   const m = SEMVER.exec(versionOutput);
   if (!m) {
     return false;
   }
   const [maj, min, pat] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const [rMaj, rMin, rPat] = MIN_INIT_MCP_VERSION;
+  const [rMaj, rMin, rPat] = MIN_CLAUDE_VERSION;
   return (
     maj > rMaj ||
     (maj === rMaj && (min > rMin || (min === rMin && pat >= rPat)))
   );
 }
 
-const initMcpSupport = new Map<string, Promise<boolean>>();
+const claudeBlocks = new Map<string, Promise<string | undefined>>();
 
-/** Cached check of whether `program` supports `mcpServersDelivery: "initialize"`. */
-function supportsInitializeMcp(program: string): Promise<boolean> {
-  const cached = initMcpSupport.get(program);
-  if (cached) {
-    return cached;
+/**
+ * Why Claude Code at `program` can't run agents: its `--version` failing, or a version older than `MIN_CLAUDE_VERSION`;
+ * none when it can. Asked again whenever the program changed (an update unblocks it with no restart).
+ */
+export function readClaudeBlock(program: string) {
+  const at = `${program}@${statSync(program, { throwIfNoEntry: false })?.mtimeMs}`;
+  const asked = claudeBlocks.get(at);
+  if (asked) {
+    return asked;
   }
-  const check = exec([program, "--version"], {
-    env: cliEnv(),
-    timeout: 5000,
-  })
-    .then((r) =>
-      r.code === 0 ? supportsInitializeMcpVersion(r.stdout) : false
-    )
-    .catch(() => false);
-  initMcpSupport.set(program, check);
-  return check;
+  const block = exec([program, "--version"], { env: cliEnv(), timeout: 5000 })
+    .then((r) => {
+      if (r.code !== 0) {
+        return `claude --version failed: ${r.stderr.slice(-200) || r.code}`;
+      }
+      return isClaudeNewEnough(r.stdout)
+        ? undefined
+        : `Claude Code ${r.stdout.trim()} is too old: Life needs ${MIN_CLAUDE_VERSION.join(".")} or later, so the door's key never reaches an agent's shell. Update Claude Code.`;
+    })
+    .catch((e) => `claude --version failed: ${e}`);
+  claudeBlocks.set(at, block);
+  return block;
 }
 
 /**
@@ -187,19 +196,16 @@ export function resultHookOf(dir: string): HookCallback {
 
 export interface ClaudeSdkDeps {
   query?: typeof query;
+  readBlock?: (program: string) => Promise<string | undefined>;
   readProgram?: (name: string) => string;
-  supportsInitialize?: (program: string) => Promise<boolean>;
 }
 
 function claudeMcpServersOf(
   a: Agent,
-  reads: ReturnType<typeof hostReadsOf>,
-  isMcpArgv: boolean
+  reads: ReturnType<typeof hostReadsOf>
 ): Record<string, McpServerConfig> {
-  // On an older CLI the servers go in its arguments: the key stays in its environment (`DOOR_KEY_ENV`), expanded there.
-  const bearer = isMcpArgv
-    ? `Bearer \${${DOOR_KEY_ENV}}`
-    : `Bearer ${a.door.key}`;
+  // Given at `initialize`, never in Claude's arguments or environment (`MIN_CLAUDE_VERSION`).
+  const bearer = `Bearer ${a.door.key}`;
   return {
     desk: {
       headers: { Authorization: bearer },
@@ -220,8 +226,7 @@ function claudeMcpServersOf(
 
 async function claudeEnvOf(
   a: Agent,
-  isOwn: boolean,
-  isMcpArgv: boolean
+  isOwn: boolean
 ): Promise<Record<string, string | undefined>> {
   const proxy = isOwn ? undefined : replayProxyOf();
   return {
@@ -229,7 +234,6 @@ async function claudeEnvOf(
     ...(isOwn ? await loginEnvLess(CLAUDE_ENGINE_KEYS) : {}),
     CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS: String(SILENT_MODEL_MS),
     LIFE_DESK_AGENT: a.id,
-    ...(isMcpArgv ? { [DOOR_KEY_ENV]: a.door.key } : {}),
     ...(isOwn && a.isMainSession
       ? { CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" }
       : {}),
@@ -255,12 +259,9 @@ export async function claudeQueryOptionsOf(
     resume?: string;
     /** The connection's own hooks on the running turn (`turnHooksOf`): its spending stop, his context again. */
     turnHooks?: { post: HookCallback; pre: HookCallback };
-    useInitializeMcp: boolean;
   }
 ): Promise<Options> {
-  const { isAsk, isOwn, program, ref, resume, turnHooks, useInitializeMcp } =
-    opts;
-  const isMcpArgv = !useInitializeMcp;
+  const { isAsk, isOwn, program, ref, resume, turnHooks } = opts;
   const reads = hostReadsOf(a, isOwn);
   const allowedPrefixes = isOwn
     ? undefined
@@ -273,7 +274,7 @@ export async function claudeQueryOptionsOf(
   pruneResults(CLAUDE_RESULTS, clock().getTime());
   return {
     cwd: a.folder,
-    env: await claudeEnvOf(a, isOwn, isMcpArgv),
+    env: await claudeEnvOf(a, isOwn),
     extraArgs: {
       name: a.title,
       ...(isOwn && a.isMainSession ? { "disable-slash-commands": null } : {}),
@@ -289,8 +290,8 @@ export async function claudeQueryOptionsOf(
       ],
     },
     includePartialMessages: true,
-    mcpServers: claudeMcpServersOf(a, reads, isMcpArgv),
-    mcpServersDelivery: useInitializeMcp ? "initialize" : "argv",
+    mcpServers: claudeMcpServersOf(a, reads),
+    mcpServersDelivery: "initialize",
     pathToClaudeCodeExecutable: program,
     stderr: (data: string) => {
       process.stderr.write(data);
@@ -607,9 +608,10 @@ const openOf =
   ): Open =>
   async (a, resume, opening, isAsk) => {
     const program = (deps.readProgram ?? readProgram)("claude");
-    const useInitializeMcp = await (
-      deps.supportsInitialize ?? supportsInitializeMcp
-    )(program);
+    const blocked = await (deps.readBlock ?? readClaudeBlock)(program);
+    if (blocked) {
+      throw new Error(blocked);
+    }
     const ref = resume ?? randomUUID();
     const spending = inTurnSpendingStop(a.door);
     let inForce = "";
@@ -629,7 +631,6 @@ const openOf =
           q.interrupt().catch(() => undefined);
         }
       ),
-      useInitializeMcp,
     });
     const input = userMessageQueue();
     const q: Query = (deps.query ?? query)({
@@ -743,11 +744,12 @@ const openOf =
 
 /** Claude Code's host row (`SessionRow`). */
 const claudeSessionRow = (isOwn: boolean): SessionRow => ({
-  block: () => readCliBlock("claude"),
+  block: () => readClaudeBlock(readProgram("claude")),
   continueOnMac: isOwn && !WINDOWS ? continueInClaudeApp : undefined,
   link: (ref) => `claude://claude.ai/epitaxy/local_${ref}`,
   listInApp: isOwn && !WINDOWS ? listInClaudeApp : undefined,
   readExchanges: readClaudeExchanges,
+  readSessionFolder: readClaudeSessionFolder,
   readSessionState: readClaudeSessionState,
 });
 

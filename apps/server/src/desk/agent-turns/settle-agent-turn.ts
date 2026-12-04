@@ -149,7 +149,7 @@ export function sessionSpeedOf(
   return "cheap";
 }
 
-/** What a session of `a` is given: its door, its folder (a pi project agent's own worktree, `codingFolderOf`), its title, its model, its routing speed (`routeSpeed`), its rules (`rulesOf`), and what holds on every request (`inForceOf`), read fresh. */
+/** What a session of `a` is given: its door, its folder (a coding agent's own worktree, `codingFolderOf`), its title, its model, its routing speed (`routeSpeed`), its rules (`rulesOf`), and what holds on every request (`inForceOf`), read fresh. */
 export const sessionAgentOf = (
   a: AgentRow,
   routeSpeed?: "cheap" | "fast"

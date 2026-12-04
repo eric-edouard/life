@@ -21,10 +21,16 @@ test("tokens at list price: the cached part of the input at its own rate; an unk
       output: 1e6,
     })
   ).toBeCloseTo(2 + 0.1 + 10);
-  expect(listUsdOf("codex:made-up", "2026-11-21", NONE_TOKENS)).toBeUndefined();
 });
 
-const NONE_TOKENS = { cached: 0, input: 0, output: 0 };
+test("an unpriced model is never free: priced at its runtime's dearest row that day, none for an unknown runtime or before every row", () => {
+  const tokens = { cached: 0, input: 1e6, output: 1e6 };
+  // claude:opus is the dearest Claude row, $4 in and $20 out per million.
+  expect(listUsdOf("claude:made-up", "2026-11-21", tokens)).toBeCloseTo(24);
+  expect(listUsdOf("codex:made-up", "2026-11-21", tokens)).toBeCloseTo(12);
+  expect(listUsdOf("made-up:model", "2026-11-21", tokens)).toBeUndefined();
+  expect(listUsdOf("claude:made-up", "2026-01-01", tokens)).toBeUndefined();
+});
 
 test("Scribe's rate by its evidenced days: $0.22 from 7 Oct, $0.20 from 11 Nov 2026, none before", () => {
   const rate = (day: string) => priceOn(HOUR_PRICES, "scribe", day)?.usdPerHour;

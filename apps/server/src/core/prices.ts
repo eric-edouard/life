@@ -180,13 +180,29 @@ export const requestUsdNow = (item: string) =>
   priceOn(REQUEST_PRICES, item, iso(clock().getTime()).slice(0, 10))
     ?.usdPerRequest;
 
-/** What `tokens` cost at `item`'s list price on `day`; undefined when no row prices it. Input counts its cached part. */
+/** Whether `item` (`<runtime>:<model>`) has a row of its own in force on `day`; one without is priced at its runtime's dearest (`listUsdOf`). */
+export const isPricedOn = (item: string, day: string) =>
+  priceOn(TOKEN_PRICES, item, day) !== undefined;
+
+/** The dearest row of `item`'s runtime (its `<runtime>:` prefix) in force on `day`: what an unpriced model of it costs, never nothing. */
+const dearestOn = (item: string, day: string) => {
+  const runtime = item.slice(0, item.indexOf(":") + 1);
+  return TOKEN_PRICES.filter((r) => runtime && r.item.startsWith(runtime))
+    .map((r) => priceOn(TOKEN_PRICES, r.item, day))
+    .filter((r) => r !== undefined)
+    .toSorted((a, b) => b.input + b.output - (a.input + a.output))[0];
+};
+
+/**
+ * What `tokens` cost at `item`'s list price on `day`; a model with no row of its own at its runtime's dearest (an
+ * unpriced model is never free); undefined when its runtime has no row that day. Input counts its cached part.
+ */
 export function listUsdOf(
   item: string,
   day: string,
   t: { cached: number; input: number; output: number }
 ) {
-  const p = priceOn(TOKEN_PRICES, item, day);
+  const p = priceOn(TOKEN_PRICES, item, day) ?? dearestOn(item, day);
   return (
     p &&
     ((t.input - t.cached) * p.input +

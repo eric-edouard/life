@@ -66,13 +66,13 @@ test("a routed call is billed per router, each its own dollars and tokens, the c
   ]);
 });
 
-test("a subscription call is its tokens at list price, never billed; a model with no price is not reported; the local models are billed at $0", () => {
+test("a subscription call is its tokens at list price, never billed; a model with no price at its runtime's dearest, never free; the local models are billed at $0", () => {
   expect(
     spendsOfLine(call({ engine: "claude", model: "sonnet" }), "daytime")[0]
   ).toMatchObject({ basis: "equivalent", equivalentUsd: 2, reported: true });
   expect(
     spendsOfLine(call({ engine: "codex", model: "made-up" }), "daytime")[0]
-  ).toMatchObject({ basis: "equivalent", reported: false });
+  ).toMatchObject({ basis: "equivalent", reported: true });
   expect(
     spendsOfLine(
       call({ engine: "claude", model: "sonnet", tokens: undefined }),

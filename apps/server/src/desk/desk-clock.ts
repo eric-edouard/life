@@ -71,6 +71,7 @@ import {
   wakingEventsOf,
 } from "./agent-wait";
 import { pollArrivals } from "./arrival-route";
+import { codingFolderOf, isSessionElsewhere } from "./coding-worktree";
 import {
   CARETAKER_BRIEF,
   receiveComplaints,
@@ -537,7 +538,12 @@ async function dispatchWake(
         )?.ended_at ?? undefined)
       : undefined;
   const { session } = a;
-  const isFresh = !session || state === "gone";
+  const isElsewhere =
+    session !== null && isSessionElsewhere(runtime, session, codingFolderOf(a));
+  if (isElsewhere) {
+    log("desk.turn", { agent: a.id, turn, what: "fresh.session_elsewhere" });
+  }
+  const isFresh = !session || state === "gone" || isElsewhere;
   const moved = [
     ...(move ? await movedLinesOf(desk, move, s, a) : []),
     ...(said ? [said] : []),

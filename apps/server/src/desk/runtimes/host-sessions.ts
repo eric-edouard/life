@@ -16,8 +16,14 @@ import { readOpenSessionRecords } from "../../host/open-session-records";
 import { mailedTo } from "../../host/report";
 import { CODEX_HOME } from "../../models/llm";
 import { readOwnMailAddresses } from "../../sources/mail";
-import { SEND_FACTS_ENV, SEND_GUARD_HOOK, type SendFacts } from "../send-guard";
+import {
+  SEND_FACTS_ENV,
+  SEND_GUARD_HOOK,
+  type SendFacts,
+  SPENDING_STOPS_ENV,
+} from "../send-guard";
 import type { Agent } from "./contract";
+import { SPENDING_STOPS_DIR } from "./plan-spending";
 import { CONNECTOR_TOOL, DOOR_TOOL, OUTSIDE_NOTICE } from "./tool-results";
 
 // Host-side session, environment, and send-guard helpers shared across the desk's runtimes (`claude-sdk-runtime.ts`,
@@ -80,6 +86,7 @@ export function guardEnv() {
     LIFE_BUN: process.execPath,
     [SEND_FACTS_ENV]: JSON.stringify(readSendFacts()),
     LIFE_SEND_GUARD: SEND_GUARD,
+    [SPENDING_STOPS_ENV]: SPENDING_STOPS_DIR,
   };
 }
 
@@ -277,6 +284,28 @@ export async function readClaudeExchanges(ref: string) {
 }
 
 /** Whether Claude session `ref` is running elsewhere, idle on disk, or gone. */
+/** The bytes of a session file read for its folder: Claude's first lines, Codex's first (`session_meta`), both name it early. */
+const HEAD_BYTES = 256 * 1024;
+const CWD = /"cwd":("(?:[^"\\]|\\.)*")/;
+
+/** The folder the first of `lines` naming one (`"cwd"`, a top-level field: inside text it is escaped) says. */
+const cwdOf = (lines: string[]) => {
+  for (const l of lines) {
+    const m = CWD.exec(l);
+    if (m?.[1]) {
+      return JSON.parse(m[1]) as string;
+    }
+  }
+};
+
+/** The folder Claude session `ref` ran in, as its transcript says; none without one. */
+export const readClaudeSessionFolder = (ref: string) => {
+  const file = transcriptOf(ref);
+  return file
+    ? cwdOf(readFileSync(file).subarray(0, HEAD_BYTES).toString().split("\n"))
+    : undefined;
+};
+
 export async function readClaudeSessionState(
   ref: string
 ): Promise<SessionState> {
@@ -350,6 +379,12 @@ const rolloutLinesOf = (file: string) => {
     .split("\n");
   all.pop();
   return all;
+};
+
+/** The folder Codex session `ref` ran in, as its rollout's `session_meta` says; none without one. */
+export const readCodexSessionFolder = (ref: string, isOwn: boolean) => {
+  const file = codexRolloutOf(ref, isOwn);
+  return file ? cwdOf(rolloutLinesOf(file).slice(0, 1)) : undefined;
 };
 
 /** Codex session `ref`'s exchanges (`codexExchangesOf`), none when it has no rollout. */
