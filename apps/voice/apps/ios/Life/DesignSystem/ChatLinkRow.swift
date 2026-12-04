@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Text-first bulleted link row inside chat for an ask, matter, or voice item:
-/// - Normal crisp white Markdown bullet (`•`, coral when urgent/today, sage tick when settled)
+/// - Normal crisp white Markdown bullet (`•`, coral when urgent/today); settled, a muted tick and the title muted and
+///   struck through. Every marker takes the same width, so titles line up whatever stands before them.
 /// - Bold title with a clean breathing underline offset below the baseline (`OffsetUnderlineRenderer`), zero subtitle by default
 /// - Compact vertically-centered chevron (`›` → `⌄`) that unfolds a quiet 2-line muted preview underneath
 /// - Tight natural Markdown spacing and maximum horizontal width, with a unique per-instance `.zoomSource`
@@ -27,6 +28,8 @@ struct ChatLinkRow: View {
     @State private var zoomID = UUID().uuidString
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    private var isSettled: Bool { marker == .settled }
+
     private var hasSummary: Bool {
         guard let summary else { return false }
         return !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -39,11 +42,12 @@ struct ChatLinkRow: View {
                     onOpen(zoomID)
                 } label: {
                     HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
-                        leadingMarker
+                        leadingMarker.frame(width: Metrics.Spacing.l)
                         Text(title)
                             .font(.threadStrong)
-                            .foregroundStyle(Palette.fg)
-                            .textRenderer(OffsetUnderlineRenderer(color: Palette.fg.opacity(0.82)))
+                            .foregroundStyle(isSettled ? Palette.muted : Palette.fg)
+                            .strikethrough(isSettled, color: Palette.muted)
+                            .textRenderer(OffsetUnderlineRenderer(color: isSettled ? .clear : Palette.fg.opacity(0.82)))
                             .lineSpacing(4)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
@@ -100,7 +104,7 @@ struct ChatLinkRow: View {
         switch marker {
         case .settled:
             Glyph(.tick, size: 13)
-                .foregroundStyle(Palette.ok)
+                .foregroundStyle(Palette.muted)
         case .underWay(let progress):
             StillRing(progress: progress, size: Metrics.pieSmall)
         case .urgent:
