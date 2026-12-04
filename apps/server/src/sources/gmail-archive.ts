@@ -7,6 +7,7 @@ import {
   type GogRunner,
   gogJson,
   hasGrant,
+  latestGoogleAccounts,
   readGoogleAccounts,
 } from "../core/gog";
 import { log } from "../core/log";
@@ -101,13 +102,24 @@ const signedInGmailAccounts = async () =>
     .map((a) => a.address.toLowerCase());
 
 /**
- * The accounts Gmail reads while its source is on: every one its copy holds, lower-cased, Apple Mail's too, so Mail
- * leaves those out (`readMail`) and gog is the one reader of a Google account. Off, none.
+ * The accounts Gmail reads while its source is on: every one its copy holds that gog still holds, lower-cased, Apple
+ * Mail's too, so Mail leaves those out (`readMail`) and gog is the one reader of a Google account. Off, none; an
+ * account signed out of gog goes back to Mail.
+ * ponytail: before gog's first answer in a process, the copy's accounts alone; read gog first if a cold start matters.
  */
-export const accountsGmailReads = (
+export function accountsGmailReads(
   archive = ARCHIVE,
-  on = settings().sources.includes("gmail")
-) => (on ? [...new Set(accountsIn(archive).map((a) => a.toLowerCase()))] : []);
+  on = settings().sources.includes("gmail"),
+  held = latestGoogleAccounts()
+) {
+  if (!on) {
+    return [];
+  }
+  const inGog = new Set(held.map((a) => a.address.toLowerCase()));
+  return [...new Set(accountsIn(archive).map((a) => a.toLowerCase()))].filter(
+    (a) => !held.length || inGog.has(a)
+  );
+}
 
 /** A message's headers by lower-cased name: the payload's, which carry List-Id and List-Unsubscribe. */
 const headersOf = (m: Message) =>
@@ -543,7 +555,7 @@ const rowsSql = (mine: string[]) => `select m.id, m.chat, m.chatName, m.sender,
     and m.rowid = (select min(x.rowid) from messages x where x.id = m.id)`;
 
 /** The accounts the archive holds a message of; none before its first copy. */
-export function accountsIn(archive: string) {
+function accountsIn(archive: string) {
   if (!existsSync(archiveDb("gmail", archive))) {
     return [];
   }

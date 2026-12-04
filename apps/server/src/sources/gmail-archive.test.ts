@@ -297,11 +297,14 @@ test("bulk mail is the list header's, and a mail he sent only to himself is mark
   const archive = dir();
   at(0);
   await gmailCopier({ accounts: () => [ME], archive, run: g.run })();
-  // Gmail reads every account its copy holds while its source is on, so Mail leaves them out.
-  expect([true, false].map((on) => accountsGmailReads(archive, on))).toEqual([
-    [ME],
-    [],
-  ]);
+  // Gmail reads every account its copy and gog hold while its source is on, so Mail leaves them out.
+  const held = (address: string) => [{ address }] as never;
+  expect([
+    accountsGmailReads(archive, true),
+    accountsGmailReads(archive, true, held(ME.toUpperCase())),
+    accountsGmailReads(archive, true, held("signed-out@example.com")),
+    accountsGmailReads(archive, false),
+  ]).toEqual([[ME], [ME], [], []]);
   expect(
     readGmail(EPOCH, archive).map((e) => [e.bulk, e.marked, e.fromMe])
   ).toEqual([

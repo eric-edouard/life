@@ -125,7 +125,7 @@ export function readMailAccountsOrNone(): MailAccount[] {
 }
 
 /** Apple Mail's addresses, or none when Mail can't be read (`readMailAccountsOrNone`). */
-export const readMailAddressesOrNone = () =>
+const readMailAddressesOrNone = () =>
   readMailAccountsOrNone().flatMap((a) => a.addresses);
 
 /**
@@ -682,8 +682,9 @@ export function readMail(
   const addressOf = new Map(accounts.map((a) => [a.id, a.address]));
   const accountOf = (r: Row) =>
     addressOf.get(parseMailboxUrl(r.mailbox)?.account ?? "");
+  const gmail = new Set(gmailReads.map((a) => a.toLowerCase()));
   const rows = messagesSince(since, root, before).filter(
-    (r) => !gmailReads.includes(accountOf(r) ?? "")
+    (r) => !gmail.has(accountOf(r)?.toLowerCase() ?? "")
   );
   // A message in a skipped mailbox is skipped everywhere: Gmail keeps a draft's copy in All Mail too.
   const seen = new Set(
