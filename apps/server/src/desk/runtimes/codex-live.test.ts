@@ -15,28 +15,29 @@ const codex = Bun.which("codex");
 const dir = mkdtempSync(join(tmpdir(), "life-codex-live-"));
 /** The calls the made-up MCP server ran: a refused one never reaches it. */
 const heard: string[] = [];
+const mcp = createMcpHandler(() => {
+  const server = new McpServer({ name: "made_up", version: "1" });
+  const ran = (line: string) => {
+    heard.push(line);
+    return { content: [{ text: "ok", type: "text" as const }] };
+  };
+  server.registerTool(
+    "send_message",
+    {
+      description: "Send a message",
+      inputSchema: z.object({ text: z.string() }),
+    },
+    ({ text }) => ran(`send_message ${text}`)
+  );
+  server.registerTool(
+    "read_note",
+    { description: "Read a note", inputSchema: z.object({ id: z.string() }) },
+    ({ id }) => ran(`read_note ${id}`)
+  );
+  return server;
+});
 const door = Bun.serve({
-  fetch: createMcpHandler(() => {
-    const server = new McpServer({ name: "made_up", version: "1" });
-    const ran = (line: string) => {
-      heard.push(line);
-      return { content: [{ text: "ok", type: "text" as const }] };
-    };
-    server.registerTool(
-      "send_message",
-      {
-        description: "Send a message",
-        inputSchema: z.object({ text: z.string() }),
-      },
-      ({ text }) => ran(`send_message ${text}`)
-    );
-    server.registerTool(
-      "read_note",
-      { description: "Read a note", inputSchema: z.object({ id: z.string() }) },
-      ({ id }) => ran(`read_note ${id}`)
-    );
-    return server;
-  }).fetch,
+  fetch: (req) => mcp.fetch(req),
   hostname: "127.0.0.1",
   port: 0,
 });
@@ -108,6 +109,7 @@ chmodSync(program, 0o755);
 
 const agent: Agent = {
   door: { key: "made-up-key", url: `http://127.0.0.1:${door.port}/mcp` },
+  effort: null,
   folder: dir,
   id: "agt_0123456789ab",
   model: null,
