@@ -2,10 +2,13 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Delivery } from "./t3-send";
 
 export interface Wake {
   at: string;
   cause: "deadline" | "decision" | "matters" | "message" | "refused";
+  /** Where the wake went: into the running turn ("steered") or a new turn on an idle thread ("started"). */
+  delivery?: Delivery;
   events: string[];
   lagMs?: number;
   thread: string;

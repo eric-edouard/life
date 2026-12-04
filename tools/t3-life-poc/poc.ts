@@ -23,6 +23,7 @@ import {
   type StepIn,
   stepInsSummaryOf,
 } from "./step-ins";
+import { sendToThread } from "./t3-send";
 import { readWakes, summaryOf, type Wake, wakesOfDay } from "./wakes";
 
 const HOME = homedir();
@@ -33,10 +34,8 @@ const WAITS = join(DIR, "waits");
 const LIFE = process.env.LIFE_URL ?? "http://127.0.0.1:46200";
 const T3 = process.env.T3_BIN ?? join(HOME, ".local/bin/t3");
 /** T3's own store, read-only: who wrote each message (as Life's T3 seat reads it, #2073). */
-const T3_STORE = join(
-  process.env.T3CODE_HOME ?? join(HOME, ".t3"),
-  "userdata/statev2.sqlite"
-);
+const T3_HOME = process.env.T3CODE_HOME ?? join(HOME, ".t3");
+const T3_STORE = join(T3_HOME, "userdata/statev2.sqlite");
 const LABEL = "com.t3-life-poc.watcher";
 const PLIST = join(HOME, "Library/LaunchAgents", `${LABEL}.plist`);
 const REDIRECT = "http://127.0.0.1/t3-life-poc";
@@ -324,25 +323,15 @@ const poll = (name: string, args: unknown, cursor: string | undefined) =>
 
 // ---- Waking ----------------------------------------------------------------------------------------------------------
 
-/** Posts `message` into a T3 thread; a busy one gets it as its next turn. */
-async function send(thread: string, message: string) {
-  const p = Bun.spawn([T3, "thread", "send", thread, "-"], {
-    stderr: "pipe",
-    stdin: new Blob([message]),
-    stdout: "ignore",
-  });
-  if ((await p.exited) !== 0) {
-    throw new Error(
-      `t3 thread send ${thread}: ${await new Response(p.stderr).text()}`
-    );
-  }
-}
+/** Posts `message` into a T3 thread: steers its running turn, or starts one on an idle thread. Never queues. */
+const send = (thread: string, message: string) =>
+  sendToThread({ dir: DIR, t3: T3, t3Home: T3_HOME }, thread, message);
 
-async function wake(w: Omit<Wake, "at">, message: string) {
-  await send(w.thread, message);
+async function wake(w: Omit<Wake, "at" | "delivery">, message: string) {
+  const { delivery } = await send(w.thread, message);
   appendFileSync(
     join(DIR, "wakes.jsonl"),
-    `${JSON.stringify({ at: new Date().toISOString(), ...w })}\n`
+    `${JSON.stringify({ at: new Date().toISOString(), ...w, delivery })}\n`
   );
 }
 
@@ -642,8 +631,8 @@ async function watch() {
     dir: DIR,
     main: () => readMain()?.thread,
     poll: () => poll("ask.received", {}, undefined),
+    send,
     store: T3_STORE,
-    t3: T3,
   });
   let lastMatters = 0;
   for (;;) {
@@ -745,6 +734,7 @@ const USAGE = `bun tools/t3-life-poc/poc.ts <command>
   open <title> <outcome>           start an outcome session (the main session runs this)
   wait <thread> '<json>'           save a session's wait (events, matters, until, reason)
   done <thread>                    drop a session's wait (its outcome is done)
+  send <thread> <note>             tell a session something: steers its running turn, or starts one
   call [--thread <id>] <tool> '<json>'   call a Life tool as this POC (request_decision: --thread routes his answer)
   follow-up <entry> < text         bring work started from his ask back under it in his Ask thread (Markdown on stdin)
   watch                            run the watcher (the LaunchAgent runs this)
@@ -782,6 +772,8 @@ const COMMANDS: Record<string, (rest: string[]) => unknown> = {
     console.log(thread);
   },
   pair: (rest) => pair(rest[0] ?? ""),
+  send: async ([thread, note]) =>
+    console.log((await send(thread ?? "", note ?? "")).delivery),
   summary() {
     console.log(summaryOf(readWakes(DIR)).join("\n"));
     const stepsPath = join(DIR, "step-ins.jsonl");

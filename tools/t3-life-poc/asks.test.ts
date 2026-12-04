@@ -57,7 +57,7 @@ const run = async (
     retryMs: down.size ? 0 : Number.POSITIVE_INFINITY,
     send: (_thread, message) => {
       turns.push(message);
-      return Promise.resolve("run-1");
+      return Promise.resolve({ run: "run-1" });
     },
   });
   return { calls, turns };
@@ -177,7 +177,7 @@ test("a run read from T3's store: its latest reply text, its status, and the too
       "insert into orchestration_v2_projection_messages values ('r', ?, ?, ?)",
       [role, at, JSON.stringify({ text })]
     );
-  expect(readRun(store, "r")).toEqual({
+  expect(readRun(store, "r", "")).toEqual({
     status: "running",
     text: undefined,
     tools: [],
@@ -197,13 +197,18 @@ test("a run read from T3's store: its latest reply text, its status, and the too
   say("1", "Let me look.");
   say("2", "His words", "user");
   say("3", "Lunch at 1.");
-  expect(readRun(store, "r")).toEqual({
+  expect(readRun(store, "r", "")).toEqual({
     status: "running",
     text: "Lunch at 1.",
     tools: ["toolsearch", "read_chats", "read_inbox", "shell", "shell"],
   });
   db.run("update orchestration_v2_projection_runs set status = 'completed'");
-  expect(readRun(store, "r").status).toBe("completed");
+  // Steered into at "2": only the reply written since is this ask's.
+  expect(readRun(store, "r", "2").text).toBe("Lunch at 1.");
+  expect(readRun(store, "r", "4").text).toBeUndefined();
+  item(8, "dynamic_tool", { startedAt: "5", toolName: "read_day" });
+  expect(readRun(store, "r", "5").tools).toEqual(["read_day"]);
+  expect(readRun(store, "r", "").status).toBe("completed");
   db.close();
 });
 

@@ -133,8 +133,11 @@ const RUNNING = new Set([
   "waiting",
 ]);
 
-/** Run `run` in T3's store at `store` (read-only): its status first, so an ended run's text is its last. */
-export function readRun(store: string, run: string): Run {
+/**
+ * Run `run` in T3's store at `store` (read-only): its status first, so an ended run's text is its last. Its text is the
+ * newest reply written from `since` on, its tools those started since: a steered run's earlier work is not this ask's.
+ */
+export function readRun(store: string, run: string, since: string): Run {
   const db = new Database(`file:${store}?mode=ro`, { readonly: true });
   try {
     const status = db
@@ -143,15 +146,15 @@ export function readRun(store: string, run: string): Run {
       )
       .get(run)?.status;
     const text = db
-      .query<{ text: string | null }, [string]>(
-        "select json_extract(payload_json, '$.text') as text from orchestration_v2_projection_messages where run_id = ? and role = 'assistant' order by created_at desc, rowid desc limit 1"
+      .query<{ text: string | null }, [string, string]>(
+        "select json_extract(payload_json, '$.text') as text from orchestration_v2_projection_messages where run_id = ? and role = 'assistant' and created_at >= ? order by created_at desc, rowid desc limit 1"
       )
-      .get(run)?.text;
+      .get(run, since)?.text;
     const tools = db
-      .query<{ name: string | null; type: string }, [string]>(
-        "select type, case type when 'dynamic_tool' then json_extract(payload_json, '$.toolName') else json_extract(payload_json, '$.input') end as name from orchestration_v2_projection_turn_items where run_id = ? and type in ('dynamic_tool', 'command_execution') order by ordinal"
+      .query<{ name: string | null; type: string }, [string, string]>(
+        "select type, case type when 'dynamic_tool' then json_extract(payload_json, '$.toolName') else json_extract(payload_json, '$.input') end as name from orchestration_v2_projection_turn_items where run_id = ? and type in ('dynamic_tool', 'command_execution') and coalesce(json_extract(payload_json, '$.startedAt'), '') >= ? order by ordinal"
       )
-      .all(run)
+      .all(run, since)
       .flatMap((t) => stepNameOf(t.type, t.name) ?? []);
     return { status, text: text ?? undefined, tools };
   } finally {
@@ -167,11 +170,12 @@ interface Deps {
   /** How often the turn's text is read. */
   everyMs: number;
   log: (line: Record<string, unknown>) => void;
-  read: (run: string) => Run;
+  /** Run `run`: only what it wrote from `since` (an ISO time) on. */
+  read: (run: string, since: string) => Run;
   /** How often Life is tried again while it is down, and the pick-up repeated while a turn runs. */
   retryMs: number;
-  /** Starts one turn in `thread` on `message`: its run id. */
-  send: (thread: string, message: string) => Promise<string>;
+  /** Posts `message` into `thread`, steering its running turn or starting one: that run's id. */
+  send: (thread: string, message: string) => Promise<{ run: string }>;
 }
 
 /** Life's own limit on an answer once picked up: past it Life refuses it, so reading stops too. */
@@ -259,10 +263,11 @@ export async function answerAsk(a: Asked, thread: string, d: Deps) {
   };
   /** One turn on `message`: its last read, its tools shown as steps and its text sent as they come. */
   const turn = async (message: string) => {
-    const run = await d.send(thread, message);
+    const since = new Date().toISOString();
+    const { run } = await d.send(thread, message);
     const from = Date.now();
     let beat = from;
-    let r = d.read(run);
+    let r = d.read(run, since);
     let stepped = 0;
     while (
       (r.status === undefined || RUNNING.has(r.status)) &&
@@ -281,7 +286,7 @@ export async function answerAsk(a: Asked, thread: string, d: Deps) {
       }
       beat = isBeat ? Date.now() : beat;
       await Bun.sleep(d.everyMs);
-      r = d.read(run);
+      r = d.read(run, since);
     }
     return r;
   };
@@ -340,30 +345,14 @@ const DOWN_MS = 5000;
 /** How often a running turn's text is read: T3's store rewrites it about once a second. */
 const READ_MS = 300;
 
-/** Starts one turn of `thread` on `message` through the `t3` CLI at `t3`: its run id. */
-async function sendTurn(t3: string, thread: string, message: string) {
-  const p = Bun.spawn([t3, "thread", "send", "--json", thread, "-"], {
-    stderr: "inherit",
-    stdin: new Blob([message]),
-    stdout: "pipe",
-  });
-  const out = await new Response(p.stdout).text();
-  await p.exited;
-  const run = (JSON.parse(out) as { runId?: unknown }).runId;
-  if (typeof run !== "string") {
-    throw new Error(`t3 thread send gave no run: ${out.slice(0, 200)}`);
-  }
-  return run;
-}
-
 interface Watch {
   call: Deps["call"];
   dir: string;
   main: () => string | undefined;
   poll: () => Promise<{ events: { data: Record<string, unknown> }[] }>;
   /** T3's store, read-only. */
+  send: Deps["send"];
   store: string;
-  t3: string;
 }
 
 /**
@@ -396,9 +385,9 @@ export async function watchAsks(w: Watch) {
           call: w.call,
           everyMs: READ_MS,
           log,
-          read: (run) => readRun(w.store, run),
+          read: (run, since) => readRun(w.store, run, since),
           retryMs: DOWN_MS,
-          send: (thread, message) => sendTurn(w.t3, thread, message),
+          send: w.send,
         }).then(
           (isPickedUp) => isPickedUp || taken.delete(a.entry),
           (err) =>
