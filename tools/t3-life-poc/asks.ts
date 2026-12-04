@@ -283,7 +283,8 @@ export async function answerAsk(a: Asked, thread: string, d: Deps) {
    */
   const turn = async (message: string) => {
     const { delivery, run } = await d.send(thread, message);
-    isSteered = delivery !== "started";
+    // A queued ask (a thread T3 is still preparing) runs as a turn of its own: answered by its text.
+    isSteered = delivery === "steered";
     // Taken once the send is back: what the running turn did before is not this ask's (a started run is all its).
     const since = isSteered ? new Date().toISOString() : "";
     const from = Date.now();

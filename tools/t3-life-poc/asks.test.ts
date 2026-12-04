@@ -83,6 +83,19 @@ test("steered into a running turn: its steps from then on, never the run's text;
   expect(askMessageOf(asked)).toContain(`poc.ts answer ${asked.entry}\``);
 });
 
+test("a queued ask runs as a turn of its own: answered by its text", async () => {
+  const { calls } = await run(
+    [{ status: "completed", text: "🫡 Lunch at 1." }],
+    Number.POSITIVE_INFINITY,
+    new Set(),
+    "queued"
+  );
+  expect(calls.at(-1)).toEqual([
+    "answer_ask",
+    { entry: 7, text: "Lunch at 1." },
+  ]);
+});
+
 test("picked up, one turn with his words and the talk before, its text as it grows, then whole", async () => {
   const { calls, turns } = await run([
     { status: "running", text: undefined },

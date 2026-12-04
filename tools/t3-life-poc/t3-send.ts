@@ -71,7 +71,7 @@ export function readClient(path: string): Client | undefined {
 /** Keeps `c` at `path`, 0600, whole: written aside, then renamed over (two processes may sign in at once). */
 function writeClient(path: string, c: Client) {
   mkdirSync(join(path, ".."), { recursive: true });
-  const aside = `${path}.${process.pid}`;
+  const aside = `${path}.${process.pid}.${randomBytes(4).toString("hex")}`;
   writeFileSync(aside, `${JSON.stringify(c)}\n`, { mode: 0o600 });
   renameSync(aside, path);
   return c;
