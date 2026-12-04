@@ -105,6 +105,9 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
   takes it, its words then the turn's `said`; else, and a spoken ask, it waits its turn.
   Its door's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`, `record_instruction`) are no other
   agent's, but the caretaker's `correct_memory`.
+- A worker's running turn is steered too: its assignment's queued events that would wake it but his own asks (those wait for
+  `refuseWhileHisWordsUnread` and a fresh wake), as facts
+  (`steerRunningTurns`, 4 Dec 2026), handed to that turn once its runtime takes them.
 - Each such act takes `said` from his words of that ask (`hisWordsIn`): proof the words are his, not that the act
   matches them. `tell_agent` goes to one assignment, never routed by meaning. The send guard still applies.
 - Its answer's blocks are checked as they close and dropped when wrong (`records/answer-blocks.ts`).
