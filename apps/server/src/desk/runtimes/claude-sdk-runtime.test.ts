@@ -328,6 +328,48 @@ function fakeQueryFactory(captured: Options[], stats = { interrupts: 0 }) {
           }
           continue;
         }
+        if (text.includes("[wrong]")) {
+          // Read called wrong five times, then the model runs on until interrupted; it ends "success".
+          for (let i = 0; i < 5; i += 1) {
+            emit({
+              event: {
+                content_block: {
+                  id: `tu_w${i}`,
+                  name: "Read",
+                  type: "tool_use",
+                },
+                type: "content_block_start",
+              },
+              parent_tool_use_id: null,
+              type: "stream_event",
+            } as unknown as SDKMessage);
+            emit({
+              message: {
+                content: [
+                  {
+                    content:
+                      "<tool_use_error>InputValidationError: Read failed due to the following issue:\nThe required parameter `file_path` is missing</tool_use_error>",
+                    is_error: true,
+                    tool_use_id: `tu_w${i}`,
+                    type: "tool_result",
+                  },
+                ],
+              },
+              parent_tool_use_id: null,
+              type: "user",
+            } as unknown as SDKMessage);
+          }
+          await new Promise<void>((resolve) => {
+            pendingCancel = resolve;
+          });
+          emit({
+            is_error: false,
+            result: "",
+            subtype: "success",
+            type: "result",
+          } as unknown as SDKMessage);
+          continue;
+        }
         if (text.includes("[tool]")) {
           emit({
             event: {
@@ -587,6 +629,21 @@ test("claudeSdkRuntime drives start, talk (kept session), cancel, stop, usage ac
   expect(captured.length).toBeGreaterThanOrEqual(4);
 });
 
+test("Claude: five wrong calls of one tool interrupt the turn, which ends failed with why", async () => {
+  const stats = { interrupts: 0 };
+  const rt = claudeSdkRuntime(false, 5000, 5000, {
+    query: fakeQueryFactory([], stats),
+    readBlock: async () => undefined,
+    readProgram: () => "/usr/local/bin/claude",
+  });
+  const run = await rt.start(agent, "[wrong]");
+  expect(await run.ended).toEqual({
+    ok: false,
+    why: "Read was called wrong 5 times",
+  });
+  expect(stats.interrupts).toBe(1);
+});
+
 test("Claude's shell, web and MCP results are rewritten in each tool's own shape; the door's and an image stay", async () => {
   const wrap = (t: string) => `[${t}]`;
   expect(
@@ -620,8 +677,11 @@ test("Claude's shell, web and MCP results are rewritten in each tool's own shape
       wrap
     )
   ).toEqual([{ text: "[hi]", type: "text" }, image]);
-  const hook = resultHookOf(tmpdir());
-  const run = (tool_name: string, tool_response: unknown) =>
+  const run = (
+    tool_name: string,
+    tool_response: unknown,
+    hook = resultHookOf(tmpdir())
+  ) =>
     hook(
       {
         hook_event_name: "PostToolUse",
@@ -642,4 +702,16 @@ test("Claude's shell, web and MCP results are rewritten in each tool's own shape
   expect(
     await run("mcp__desk__set_wait", [{ text: "ok", type: "text" }])
   ).toEqual({});
+  // A long result is kept out past its share of the model's window, not the fixed cap for an unknown one.
+  const long = { stderr: "", stdout: "y".repeat(30_000) };
+  const shown = async (hook?: HookCallback) =>
+    (
+      (await run("Bash", long, hook)) as {
+        hookSpecificOutput: { updatedToolOutput: { stdout: string } };
+      }
+    ).hookSpecificOutput.updatedToolOutput.stdout;
+  expect(await shown()).toContain("30000 characters in all");
+  expect(await shown(resultHookOf(tmpdir(), 200_000))).not.toContain(
+    "characters in all"
+  );
 });

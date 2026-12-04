@@ -15,6 +15,7 @@ import { errorOf, fromModel } from "../../core/log-line";
 import { RULES_HEADING } from "../../core/names";
 import { cliEnv, isOwnLife, WINDOWS } from "../../core/platform";
 import { exec, readProgram } from "../../core/proc";
+import { contextTokensOf } from "../../models/llm";
 import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "../send-guard";
 import {
   CLAUDE_RESULTS,
@@ -42,6 +43,7 @@ import {
   readSendFacts,
   replayProxyOf,
 } from "./host-sessions";
+import { invalidCallsOf } from "./invalid-calls";
 import { providerPause } from "./provider-pause";
 import {
   type ActiveTurnBase,
@@ -171,8 +173,11 @@ export function sendGuardHookOf(
   };
 }
 
-/** The `PostToolUse` hook passing outside results through `tool-results.ts`: data with its notice, a long one kept in `dir`. */
-export function resultHookOf(dir: string): HookCallback {
+/**
+ * The `PostToolUse` hook passing outside results through `tool-results.ts`: data with its notice, a long one (past its
+ * share of a model of `window` tokens) kept in `dir`.
+ */
+export function resultHookOf(dir: string, window?: number): HookCallback {
   // biome-ignore lint/suspicious/useAwait: SDK HookCallback returns Promise<HookJSONOutput>
   return async (input) => {
     if (input.hook_event_name !== "PostToolUse") {
@@ -184,7 +189,8 @@ export function resultHookOf(dir: string): HookCallback {
       (text) =>
         resultTextOf(
           { text, toolCallId: input.tool_use_id, toolName: input.tool_name },
-          dir
+          dir,
+          window
         )
     );
     return output === undefined
@@ -285,7 +291,10 @@ export async function claudeQueryOptionsOf(
     },
     hooks: {
       PostToolUse: [
-        { hooks: [resultHookOf(CLAUDE_RESULTS)], matcher: OUTSIDE_MATCHER },
+        {
+          hooks: [resultHookOf(CLAUDE_RESULTS, contextTokensOf("claude"))],
+          matcher: OUTSIDE_MATCHER,
+        },
         ...(turnHooks ? [{ hooks: [turnHooks.post], matcher: ".*" }] : []),
       ],
       PreToolUse: [
@@ -384,10 +393,16 @@ interface ActiveTurn extends ActiveTurnBase {
   calls: number;
   /** Its end held while a steer may run on (`STEER_RUNS_ON_MS`). */
   held?: Timer;
+  /** Its invalid-call stop (`invalid-calls.ts`), on its own thread's results. */
+  invalidCalls: ReturnType<typeof invalidCallsOf>;
+  /** The runtime has interrupted it (`stopWhy`). */
+  isStopping?: boolean;
   /** Each answer's usage by its message id (an answer comes once per block, with the same usage). */
   spent: Map<string, Usage>;
   /** Steers given since its last result: one past its last tool call runs on as a run of its own. */
   steered: number;
+  /** Why the runtime stops the turn itself (a tool that keeps being called wrong): it ends failed with this. */
+  stopWhy?: string;
   toolTitles: Map<string, string>;
 }
 
@@ -419,8 +434,20 @@ const CLAUDE_PROVIDER_ENDS = new Set([
 
 export function claudeTurnOutcomeOf(
   msg: SDKResultMessage,
-  heard: { apiError?: string; first: number | null; last: number | null }
+  heard: {
+    apiError?: string;
+    first: number | null;
+    last: number | null;
+    stopWhy?: string;
+  }
 ): TurnOutcome {
+  if (heard.stopWhy) {
+    return {
+      end: { ok: false, why: heard.stopWhy },
+      isProviderError: false,
+      logged: { error: heard.stopWhy },
+    };
+  }
   const u = msg.usage;
   const usage: Usage | undefined = u
     ? {
@@ -553,6 +580,7 @@ function handleUserToolResults(message: unknown, turn: ActiveTurn) {
     message as
       | {
           content?: {
+            content?: string | { text?: string; type: string }[];
             is_error?: boolean;
             tool_use_id?: string;
             type?: string;
@@ -575,6 +603,11 @@ function handleUserToolResults(message: unknown, turn: ActiveTurn) {
         state: block.is_error ? "failed" : "completed",
         title,
       });
+      const text =
+        typeof block.content === "string"
+          ? block.content
+          : (block.content?.find((c) => c.type === "text")?.text ?? "");
+      turn.stopWhy ??= turn.invalidCalls(title, Boolean(block.is_error), text);
     }
   }
 }
@@ -589,8 +622,8 @@ function handleSdkMessage(msg: SDKMessage, turn: ActiveTurn) {
     handleUserToolResults(msg.message, turn);
   } else if (msg.type === "result") {
     const outcome = claudeTurnOutcomeOf(msg, turn);
-    // A cancelled turn ends now: no steer runs on after a cancel.
-    if (!turn.steered || turn.isCancelled) {
+    // A cancelled or stopped turn ends now: no steer runs on after it.
+    if (!turn.steered || turn.isCancelled || turn.stopWhy) {
       turn.resolve(outcome);
       return;
     }
@@ -660,8 +693,13 @@ const openOf =
     const exited = (async () => {
       try {
         for await (const msg of q) {
-          if (turns.current) {
-            handleSdkMessage(msg, turns.current);
+          const t = turns.current;
+          if (t) {
+            handleSdkMessage(msg, t);
+          }
+          if (t?.stopWhy && !t.isStopping) {
+            t.isStopping = true;
+            q.interrupt().catch(() => undefined);
           }
         }
       } catch (error) {
@@ -683,6 +721,7 @@ const openOf =
       spending.begin();
       const { begun, ended } = turns.begin(onUpdate, {
         calls: 0,
+        invalidCalls: invalidCallsOf(),
         spent: new Map(),
         steered: 0,
         toolTitles: new Map(),

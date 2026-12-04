@@ -1,3 +1,4 @@
+import { MIN } from "../../core/clock";
 import { errorOf, fromModel } from "../../core/log-line";
 import { RULES_HEADING } from "../../core/names";
 import { isOwnLife } from "../../core/platform";
@@ -24,6 +25,7 @@ import {
   readCodexSessionFolder,
   readCodexSessionState,
 } from "./host-sessions";
+import { invalidCallsOf } from "./invalid-calls";
 import { markTurnStopped, runningUsdOf } from "./plan-spending";
 import { isProviderFailure, providerPause } from "./provider-pause";
 import {
@@ -73,11 +75,20 @@ export function codexHooksArgOf(
   return `hooks={${codexHooksBody()},state={${state}}}`;
 }
 
+/**
+ * How long a turn with no item open may hear nothing before its model counts as silent (Codex's own idle timeout, 5 min,
+ * can't be changed on its built-in provider). Longer than `SILENT_MODEL_MS`, a header's wait: between items Codex also
+ * says nothing while the model thinks with no summary yet (live, 4 Dec 2026).
+ */
+export const SILENT_CODEX_MS = 2 * MIN;
+
 export interface CodexAppDeps {
   readCodexHooksTrust?: (
     program: string
   ) => Promise<Record<string, { trusted_hash?: string }>>;
   readProgram?: (name: string) => string;
+  /** `SILENT_CODEX_MS`, shorter in tests. */
+  silentWithin?: number;
 }
 
 /** The shared `codex app-server`'s command and environment: the runtime's, of no one agent. */
@@ -137,6 +148,8 @@ export function codexThreadParamsOf(a: Agent, isOwn: boolean) {
         }
       : { ...SECOND_LIFE_CODEX, shell_environment_policy: agentEnv }),
     mcp_servers: mcpServers,
+    // A thinking model shows an open reasoning item, so the silent-model timer never cuts it (`SILENT_CODEX_MS`).
+    model_reasoning_summary: "auto",
     ...(a.model ? { model: a.model } : {}),
     ...(a.effort ? { model_reasoning_effort: a.effort } : {}),
   };
@@ -194,9 +207,17 @@ export function approvalReplyOf(
 interface ActiveTurn extends ActiveTurnBase {
   /** The tools its own thread started so far (`IN_FORCE_EVERY`). */
   calls: number;
+  /** Its invalid-call stop (`invalid-calls.ts`), on its own thread's MCP calls. */
+  invalidCalls: ReturnType<typeof invalidCallsOf>;
   /** The spending stop's line was steered into it. */
   isStopSteered?: boolean;
+  /** Its items begun and not yet ended: the silent-model timer runs only while none is. */
+  openItems: Set<string>;
   prevTotal?: TokenBreakdown;
+  /** The silent-model timer (`SILENT_CODEX_MS`). */
+  silence?: Timer;
+  /** Why the runtime stopped it (a tool called wrong, a silent model): its interrupted end carries this. */
+  stopped?: { isProviderError: boolean; why: string };
   total?: TokenBreakdown;
   turnId?: string;
 }
@@ -318,6 +339,16 @@ export function isCodexProviderError(info: unknown) {
   );
 }
 
+/** The end of a turn the runtime stopped itself. */
+const stoppedEndOf = ({
+  isProviderError,
+  why,
+}: ActiveTurn["stopped"] & {}) => ({
+  end: { ok: false, why },
+  isProviderError,
+  logged: { error: why },
+});
+
 function handleTurnCompleted(
   params: Record<string, unknown>,
   turn: ActiveTurn
@@ -338,6 +369,8 @@ function handleTurnCompleted(
       isProviderError: false,
       logged: {},
     });
+  } else if (t?.status === "interrupted" && turn.stopped) {
+    turn.resolve(stoppedEndOf(turn.stopped));
   } else if (t?.status === "interrupted") {
     turn.resolve({
       end: { ok: false, why: "cancelled" },
@@ -406,18 +439,92 @@ function handleNotification(
   }
 }
 
+/** An ended item heard by the turn's invalid-call stop (`invalid-calls.ts`): only an MCP call counts. Why it stops, if it does. */
+function invalidCallHeard(
+  item: Record<string, unknown> | undefined,
+  turn: ActiveTurn
+) {
+  if (item?.type !== "mcpToolCall") {
+    return;
+  }
+  const text =
+    (item.error as { message?: string } | null)?.message ??
+    (item.result as { content?: { text?: string }[] } | null)?.content?.[0]
+      ?.text ??
+    "";
+  return turn.invalidCalls(
+    `mcp__${String(item.server)}__${String(item.tool)}`,
+    item.status === "failed",
+    text
+  );
+}
+
 /**
  * A Codex turn's spending stop and his context (its hooks are commands, so the turn is told by `turn/steer`): its
  * running tokens priced at each usage update, the stop's line steered in once, the `REFUSALS_AT_STOP`th tool past it
  * (the door's never) interrupts; every `IN_FORCE_EVERY` tools of its own thread (a helper's skipped), `inForce` again.
+ * It interrupts too once one MCP tool keeps being called wrong (`invalid-calls.ts`), or once the turn hears nothing for
+ * `silentWithin` with no item open (a silent model: its provider's failure, so the provider pause sees it).
  */
 export function watchTurnOf(
   a: Agent,
   thread: () => string,
   inForce: () => string,
   spending: ReturnType<typeof inTurnSpendingStop>,
-  request: (method: string, params: Record<string, unknown>) => Promise<unknown>
+  request: (
+    method: string,
+    params: Record<string, unknown>
+  ) => Promise<unknown>,
+  silentWithin = SILENT_CODEX_MS
 ) {
+  const stopTurn = (
+    turn: ActiveTurn,
+    why: string,
+    isProviderError: boolean
+  ) => {
+    if (turn.stopped) {
+      return;
+    }
+    turn.stopped = { isProviderError, why };
+    if (turn.turnId) {
+      request("turn/interrupt", {
+        threadId: thread(),
+        turnId: turn.turnId,
+      }).catch(() => undefined);
+    }
+    // Its interrupted end carries the reason; one Codex never confirms ends here, as `stop` does.
+    setTimeout(
+      () =>
+        turn.resolve(stoppedEndOf(turn.stopped ?? { isProviderError, why })),
+      EXIT_WITHIN_MS
+    );
+  };
+  /** Each notice resets the silent-model timer, which runs only while no item is open, until the turn ends. */
+  const watchSilence = (
+    method: string,
+    item: Record<string, unknown> | undefined,
+    turn: ActiveTurn
+  ) => {
+    clearTimeout(turn.silence);
+    const id = typeof item?.id === "string" ? item.id : undefined;
+    if (id && method === "item/started") {
+      turn.openItems.add(id);
+    }
+    if (id && method === "item/completed") {
+      turn.openItems.delete(id);
+    }
+    if (method !== "turn/completed" && turn.openItems.size === 0) {
+      turn.silence = setTimeout(
+        () =>
+          stopTurn(
+            turn,
+            `the model said nothing for ${silentWithin / 1000} s`,
+            true
+          ),
+        silentWithin
+      );
+    }
+  };
   const steer = (turn: ActiveTurn, text: string) => {
     if (turn.turnId) {
       request("turn/steer", {
@@ -435,6 +542,12 @@ export function watchTurnOf(
     if (params.threadId !== thread()) {
       return;
     }
+    const item = params.item as Record<string, unknown> | undefined;
+    watchSilence(method, item, turn);
+    const why = method === "item/completed" && invalidCallHeard(item, turn);
+    if (why) {
+      stopTurn(turn, why, false);
+    }
     if (method === "thread/tokenUsage/updated" && turn.total) {
       const usage = codexTurnUsageOf(turn.total, turn.prevTotal, null, null);
       spending.heard(runningUsdOf("codex", a.model, [usage])).then((line) => {
@@ -448,7 +561,6 @@ export function watchTurnOf(
       });
       return;
     }
-    const item = params.item as Record<string, unknown> | undefined;
     const u =
       method === "item/started" && item ? itemUpdateOf(item, "") : undefined;
     if (u?.kind !== "working") {
@@ -481,7 +593,8 @@ const openOf =
     isOwn: boolean,
     launchWithin: number,
     pause: ReturnType<typeof providerPause>,
-    serverOf: () => Promise<CodexServer>
+    serverOf: () => Promise<CodexServer>,
+    silentWithin?: number
   ): Open =>
   async (a, resume, opening, isAsk) => {
     const threadParams = codexThreadParamsOf(a, isOwn);
@@ -497,7 +610,8 @@ const openOf =
       () => ref,
       () => inForce,
       spending,
-      server.request
+      server.request,
+      silentWithin
     );
     const ear = {
       onExit: () => {
@@ -566,6 +680,8 @@ const openOf =
       spending.begin();
       const { begun, ended, turn } = turns.begin(onUpdate, {
         calls: 0,
+        invalidCalls: invalidCallsOf(),
+        openItems: new Set(),
         prevTotal: lastThreadTotal,
       });
       server
@@ -599,6 +715,7 @@ const openOf =
           });
         });
       const tracked = ended.then((end) => {
+        clearTimeout(turn.silence);
         if (turn.total) {
           lastThreadTotal = turn.total;
         }
@@ -680,7 +797,7 @@ export const codexAppRuntime = (
   return {
     ...sessionRuntime(
       codexSessionRow(isOwn),
-      openOf(isOwn, launchWithin, pause, serverOf),
+      openOf(isOwn, launchWithin, pause, serverOf, deps.silentWithin),
       keepWarm
     ),
     paused: pause.block,
