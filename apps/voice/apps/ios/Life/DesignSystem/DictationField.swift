@@ -107,17 +107,21 @@ struct DictationField: View {
         VStack(alignment: .leading, spacing: 0) {
             if let problem = dictation.problem { ProblemLine(problem: problem) { fix(problem) }.appears() }
             if dictation.phase != .rest {
-                cardWords.frame(maxWidth: .infinity, alignment: .leading).padding(.top, Metrics.Spacing.m)
+                cardWords
+                    .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                    .padding(.top, Metrics.Spacing.m)
+                    .transition(Motion.appears)
             }
             HStack(alignment: .bottom, spacing: Metrics.Spacing.xs) {
                 // The cross belongs to listening: the idle field is one capsule (the prototype's `idleField`).
                 if dictation.phase != .rest {
                     Button(action: cancel) {
                         Glyph(.close, size: 16).foregroundStyle(Palette.muted)
-                            .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
+                            .frame(width: 36, height: Metrics.tapTarget).contentShape(.rect)
                     }
                     .buttonStyle(.plain).padding(.vertical, Metrics.Spacing.xs)
                     .accessibilityLabel("Cancel dictation")
+                    .transition(.opacity)
                 }
                 Group {
                     // At rest the field sits in the row, one line like the prototype's idle capsule, growing up to 5.
@@ -151,7 +155,9 @@ struct DictationField: View {
             let (head, tail) = DictatedText.parts(in: text, at: keptCaret)
             LiveWordsText(head: head, words: live.words, tail: tail).lineLimit(5).truncationMode(.head)
         } else if text.isEmpty {
-            EmptyView()
+            Text(prompt)
+                .foregroundStyle(Palette.muted.opacity(0.45))
+                .lineLimit(1)
         } else {
             Text(text).lineLimit(5).truncationMode(.head)
         }
@@ -250,7 +256,7 @@ private struct DictationKeys: View {
     }
 
     var body: some View {
-        let gap: CGFloat = isCard ? 0 : Metrics.Spacing.s
+        let gap: CGFloat = isCard ? Metrics.Spacing.xs : Metrics.Spacing.s
         GlassEffectContainer(spacing: gap) {
             HStack(spacing: gap) {
                 DictationMic(dictation: dictation, press: $press, start: start, isCard: isCard)
@@ -299,7 +305,7 @@ private struct SendKey: View {
             )
             .scaleEffect(isCard && !isOn ? 0.96 : 1)
             .motion(Motion.standard, value: isOn)
-            .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
+            .frame(minWidth: isCard ? 38 : Metrics.tapTarget, minHeight: Metrics.tapTarget)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -361,7 +367,11 @@ private struct DictationMic: View {
             .frame(width: 36, height: 36)
             .background {
                 if isCard, showsCardDisc {
-                    Circle().fill(isRunning || press.isArmed || flight != nil ? Palette.fg : Palette.fg.opacity(0.10))
+                    Circle().fill(
+                        press.isArmed || flight != nil
+                            ? Palette.fg
+                            : isRunning ? Palette.tint : Palette.fg.opacity(0.10)
+                    )
                 }
             }
             .modifier(CardOrGlass(isCard: isCard, glass: glass))
@@ -381,7 +391,7 @@ private struct DictationMic: View {
             )
             .animation(Motion.thumbGrows, value: press.isHolding)
             .motion(Motion.armed, value: press.isArmed)
-            .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
+            .frame(minWidth: isCard ? 38 : Metrics.tapTarget, minHeight: Metrics.tapTarget)
             .contentShape(.rect)
             .gesture(
                 DragGesture(minimumDistance: 0).updating($isDown) { _, isDown, _ in isDown = true }
@@ -418,12 +428,13 @@ private struct DictationMic: View {
             case .writing where !dictation.isSending: Spinner(size: .small).foregroundStyle(Palette.fg)
             case .starting, .listening:
                 if isCard {
-                    Glyph(.stop, size: 14).foregroundStyle(Palette.on)
+                    Glyph(.stop, size: 15).foregroundStyle(Palette.fg)
                 } else {
                     VoiceMark(level: dictation.levels.last ?? 0)
                 }
             case .rest, .writing:
-                Glyph(.mic).foregroundStyle(dictation.isRefused || dictation.isSending ? Palette.muted : Palette.fg)
+                Glyph(.mic, size: isCard ? 21 : 18)
+                    .foregroundStyle(dictation.isRefused || dictation.isSending ? Palette.muted : Palette.fg)
             }
         }
     }
@@ -554,15 +565,15 @@ private struct DictationStream: View {
                     let x = size.width - Self.bar - CGFloat(slot) * Self.pitch - drift
                     guard x > -Self.bar else { break }
                     let level = slot < levels.count ? levels[levels.count - 1 - slot] : nil
-                    let height = 3 + 19 * CGFloat(level ?? 0)
-                    let shade = (level == nil ? 0.35 : 1) * min(max(x / Self.fade, 0), 1)
+                    let height = 3 + 22 * CGFloat(level ?? 0)
+                    let shade = (level == nil ? 0.30 : 0.95) * min(max(x / Self.fade, 0), 1)
                     let rect = CGRect(x: x, y: (size.height - height) / 2, width: Self.bar, height: height)
                     let bar = Path(roundedRect: rect, cornerRadius: Self.bar / 2)
                     canvas.fill(bar, with: .color(Palette.fg.opacity(shade)))
                 }
             }
         }
-        .frame(height: 22)
+        .frame(height: 26)
         .accessibilityHidden(true)
     }
 }

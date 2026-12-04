@@ -227,7 +227,7 @@ public final class LifeThread {
         -> Bool
     {
         let target = Onboarding.screen(screen, asking: step, isOpeningShown: isInterviewShown)
-        return !answerOnPhone(words) && ask(words, screen: target) && target.tab == Onboarding.setupInterviewTab
+        return ask(words, screen: target) && target.tab == Onboarding.setupInterviewTab
     }
 
     /// His words, sent at once with what is on his screen. The call runs on; the entry shows its state.

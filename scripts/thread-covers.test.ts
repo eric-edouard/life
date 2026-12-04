@@ -120,7 +120,6 @@ test("the thread is only turns: its scroll content draws the turn list and the o
     "if opening.at != nil {",
     "ForEach(Array(sitting.enumerated()), id: \\.element.id) { i, row in",
     "broughtRows(after: sitting.last?.entry.at ?? opening.at, upTo: nil)",
-    "ForEach(broughtFocus, id: \\.self) { ref in",
     "Notices()",
   ]);
   // The opening: the greeting, the setup conversation, and what waits on him only with no conversation on it.
@@ -153,6 +152,6 @@ test("navigating to another voice cannot leave the field naming the previous one
   );
   const voices = code("Items/VoicesRow.swift").join("\n");
   expect(voices).toContain(
-    ".onChange(of: check.ref) { previous, _ in\n            clip = 0\n            if life.naming == previous { life.naming = nil }"
+    ".onChange(of: check.ref) { previous, _ in\n                clip = 0\n                isNaming = false\n                if life.naming == previous { life.naming = nil }"
   );
 });

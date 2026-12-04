@@ -139,3 +139,23 @@ test("a reaction is one emoji, a joined one included: Life sends only it", () =>
     StoredDraft.safeParse({ onMessage: "m1", reaction: "OK", to: "!a" }).success
   ).toBe(true);
 });
+
+test("a draft may carry a plain translation shown beneath it in the report and phone", () => {
+  const parsed = MessageDraft.parse({
+    channel: "whatsapp",
+    text: "สวัสดีครับ",
+    to: "Sam",
+    translation: "Hello",
+  });
+  expect(parsed.translation).toBe("Hello");
+  expect(draftWords(StoredDraft.parse(parsed))).toEqual([
+    'Draft to Sam: "สวัสดีครับ"',
+    'Translation: "Hello"',
+  ]);
+  expect(
+    draftProblemOf(
+      { onMessage: "m1", reaction: "👍", to: "Sam", translation: "Thumbs up" },
+      "chat"
+    )
+  ).toContain("with `text` only");
+});

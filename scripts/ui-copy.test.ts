@@ -28,7 +28,8 @@ test("static words and the chat’s named slot match on both platforms", () => {
     "DesignSystem/SentLine": ["keep", "deleteForBoth", "undoing", "deleted"],
     "DesignSystem/StepsLine": ["thinking"],
     "DesignSystem/TableBlock": ["total"],
-    "Items/ItemRow": ["queued", "later"],
+    "Items/AskFullScreenView": ["queued", "later"],
+    "Items/ItemRow": ["queued"],
   })) {
     const text = source(`${app}/${file}.swift`).replace(comments, "");
     for (const key of keys) {

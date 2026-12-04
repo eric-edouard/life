@@ -2,7 +2,7 @@
    come before any rule); the email (apps/server/src/memory/email.ts), the Mac app (apps/mac/Sources/LifeApp/Brand.swift)
    and the phone (apps/voice/apps/ios/Shared/Palette.swift) copy its values, and brand.test.ts fails when a copy
    drifts. Colour always means something; most of a screen is black and cream. */
-@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@200..800&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,200..800;1,9..40,200..800&display=swap");
 :root {
   --bg: light-dark(#f3f4f5, #000000);
   --fg: light-dark(#0d0e11, #fff8ea);
@@ -21,8 +21,8 @@
   --ok: light-dark(#2c7a4b, #78b88a);
   /* Text on a filled button. */
   --on: light-dark(#f3f4f5, #000000);
-  /* Manrope only; its weights and sizes are docs/brand.md's (Type). */
-  --sans: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Display accent face (`>= 24 px`): DM Sans; legible reading/UI text (`<= 19 px`) uses the system sans (SF Pro on Apple). */
+  --sans: "DM Sans", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
   /* Code, figures and the pairing code. */
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
   /* Cream at a strength, over whatever it sits on (the phone's `Palette.tint`, `glass`, `wash`). Quiet pills and his

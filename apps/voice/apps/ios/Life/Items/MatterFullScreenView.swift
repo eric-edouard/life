@@ -1,0 +1,294 @@
+import LifeConnector
+import SwiftUI
+
+/// What opens inside the full-screen Matter view (`OutsideThread.matter`).
+struct MatterPresentation: Identifiable {
+    let id = UUID()
+    let matterId: String
+    let title: String?
+    let sourceID: String?
+}
+
+/// Store-wired `MatterControlBar` shared by `AskFullScreenView` and `MatterFullScreenView`.
+struct LiveMatterControlBar: View {
+    let matter: Matter
+    let onChanged: () async -> Void
+    @Environment(LifeStore.self) private var life
+
+    var body: some View {
+        let id = matter.row.id
+        let isHis = matter.ownerHoldsSince != nil
+        let state = life.state(of: .matterHolder(id))
+        let failure: String? =
+            if case .failed(let err, _) = state { err.reason } else { nil }
+        MatterControlBar(
+            matterId: id,
+            mover: matter.whoMovesNext,
+            isOpen: matter.isOpen,
+            isBusy: state.isRunning,
+            isDisabled: life.isOutOfReach,
+            failureReason: failure
+        ) {
+            Task {
+                _ = await life.holdMatter(id, isHis: !isHis)
+                await onChanged()
+            }
+        }
+    }
+}
+
+/// Full-screen Matter view in the same editorial grammar as `AskFullScreenView` (`ZoomPageShell`):
+/// shows the ending, who moves next ("I'm handling it" / "Hand back"), active draft & open asks,
+/// wait and next check, coding/worker progress, durable conversation, steps, and cited evidence.
+struct MatterFullScreenView: View {
+    let presentation: MatterPresentation
+    @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
+    @State private var read = ReadState<Matter>()
+
+    private var topMeta: String {
+        guard let matter = read.value else { return "Matter" }
+        let status: String =
+            switch matter.row.status {
+            case .moving: "Moving"
+            case .waitingOnSomeone: "Waiting"
+            case .stuck: "Stuck"
+            case .dormant: "Quiet"
+            case .done, .probablyDone: "Done"
+            case .unknown: "Matter"
+            }
+        let deadline = matter.deadline.map { "Due \($0.relativeDay(now: life.now()))" }
+        let project = matter.row.project?.name
+        return [status, project, deadline].compactMap(\.self).joined(separator: " · ")
+    }
+
+    var body: some View {
+        ZoomPageShell(
+            sourceID: presentation.sourceID,
+            trailingLabel: topMeta,
+            bottomBar: { floatingBottomBar }
+        ) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+                if let matter = read.value {
+                    matterBody(matter)
+                } else if case .failed = read.phase {
+                    NoticeBlock(title: "Life didn't open it.")
+                } else {
+                    if let title = presentation.title, !title.isEmpty {
+                        Text(title)
+                            .font(.profileName)
+                            .foregroundStyle(Palette.fg)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spinner()
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, Metrics.Spacing.xl)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .task(id: presentation.matterId) {
+            await reread()
+        }
+        .onChange(of: life.items.value?.version) {
+            Task { await reread() }
+        }
+    }
+
+    // MARK: Matter Body
+
+    @ViewBuilder private func matterBody(_ matter: Matter) -> some View {
+        let draftCheck = matter.checks.first { $0.draft != nil }
+        let remainingChecks = matter.checks.filter { $0.ref != draftCheck?.ref }
+
+        // 1. Title + Who Moves Next control
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            Text(matter.row.name)
+                .font(.profileName)
+                .foregroundStyle(Palette.fg)
+                .fixedSize(horizontal: false, vertical: true)
+
+            LiveMatterControlBar(matter: matter) {
+                await reread()
+            }
+        }
+
+        // 2. The Ending (goal)
+        if let goal = matter.row.goal?.text.trimmingCharacters(in: .whitespacesAndNewlines), !goal.isEmpty {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                MatterSectionHeading("Ending")
+                Text(goal)
+                    .font(.threadBody)
+                    .foregroundStyle(Palette.fg)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+
+        // 3. Current Draft (if one is waiting)
+        if let draftCheck, let draft = DraftBlock(check: draftCheck, isBoxed: false, maxChatHeight: 280) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                HStack {
+                    MatterSectionHeading("Current draft")
+                    Spacer(minLength: 0)
+                    QuietChip("Review & edit") {
+                        door?.open(.ask(.ref(draftCheck.ref))) {
+                            Task { await reread() }
+                        }
+                    }
+                }
+                draft
+            }
+        }
+
+        // 4. Other open asks on this matter
+        if !remainingChecks.isEmpty {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                MatterSectionHeading("Waiting on you")
+                ItemsBlock(refs: remainingChecks.map(\.ref), isOnTheirMatter: true)
+            }
+        }
+
+        // 5. Wait & Next Check
+        if let waitDetails = waitSummary(of: matter) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                MatterSectionHeading("Wait & next check")
+                MatterWaitStrip(
+                    expects: waitDetails.expects,
+                    closesOnMatch: waitDetails.closesOnMatch,
+                    nextCheckLine: waitDetails.nextCheckLine
+                )
+            }
+        }
+
+        // 6. Coding / Worker Progress
+        if let agent = matter.primaryAgent {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                MatterSectionHeading(agent.runtimeName == .pi ? "Coding progress" : "Agent progress")
+                MatterCodingStrip(
+                    agent: agent,
+                    isOwnerHolding: matter.ownerHoldsSince != nil,
+                    openLink: { openURL($0) }
+                )
+            }
+        }
+
+        // 7. Situation / Overview (Life's Markdown reading)
+        if !matter.situation.isEmpty {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                MatterSectionHeading("Overview")
+                SituationView(parts: matter.situation)
+            }
+        }
+
+        // 8. Durable Conversation (his words told on this matter)
+        if !matter.told.isEmpty {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                MatterSectionHeading("Conversation")
+                MatterConversationList(entries: matter.told) { $0.relativeDay(now: life.now(), withTime: true) }
+            }
+        }
+
+        // 9. Steps
+        if !matter.steps.isEmpty {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                MatterSectionHeading("Steps")
+                VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                    ForEach(matter.steps) { step in
+                        MatterStepRow(step: step)
+                    }
+                }
+            }
+        }
+
+        // 10. Cited Evidence
+        if !matter.sources.isEmpty {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                MatterSectionHeading("Evidence")
+                VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                    ForEach(matter.sources.indices, id: \.self) { i in
+                        MatterEvidenceRow(source: matter.sources[i]) {
+                            $0.relativeDay(now: life.now(), withTime: true)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 11. Open premises (unknowns)
+        if !matter.unknowns.isEmpty {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                MatterSectionHeading("Open questions")
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    ForEach(matter.unknowns, id: \.self) { unknown in
+                        Text("• \(unknown)")
+                            .font(.body15)
+                            .foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Controls & Helpers
+
+    @ViewBuilder private var floatingBottomBar: some View {
+        if let matter = read.value, matter.isOpen {
+            HStack {
+                Spacer(minLength: 0)
+                TellLifePill(
+                    tell: .init(
+                        phase: life.telling?.ref == matter.row.id ? .armed : .idle,
+                        id: AID.askTell(matter.row.id)
+                    ) {
+                        life.telling = .init(
+                            ref: matter.row.id,
+                            title: matter.row.name,
+                            matter: matter.row.id
+                        )
+                        if let door { door.closeAll() } else { dismiss() }
+                    },
+                    size: .compact
+                )
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Metrics.Spacing.l)
+            .padding(.vertical, Metrics.Spacing.m)
+        }
+    }
+
+    private func waitSummary(of matter: Matter) -> (expects: String, closesOnMatch: Bool, nextCheckLine: String?)? {
+        let expects: String?
+        let closesOnMatch: Bool
+        if let wait = matter.wait {
+            expects = wait.expects
+            closesOnMatch = wait.ends
+        } else if let nextStep = matter.row.nextStep {
+            expects = nextStep.text
+            closesOnMatch = false
+        } else if let agentWait = matter.primaryAgent?.wait {
+            expects = agentWait.reason
+            closesOnMatch = false
+        } else {
+            expects = nil
+            closesOnMatch = false
+        }
+
+        let checkDate = matter.nextCheck ?? matter.primaryAgent?.wait?.until
+        let nextCheckLine = checkDate.map { "Next check \($0.relativeDay(now: life.now(), withTime: true))" }
+
+        if let expects, !expects.isEmpty {
+            return (expects, closesOnMatch, nextCheckLine)
+        }
+        if let nextCheckLine {
+            return (nextCheckLine, false, nil)
+        }
+        return nil
+    }
+
+    private func reread() async {
+        await life.readMatter(presentation.matterId) { read.apply($0) }
+    }
+}

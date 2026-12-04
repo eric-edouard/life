@@ -39,15 +39,24 @@ enum Brand {
   /// A block in a screen.
   static let block: CGFloat = 18
 
-  /// Manrope, the brand's one face (`apps/mac/Fonts`, `ATSApplicationFontsPath`): one variable font, its weight set on
-  /// the `wght` axis, so 450, 600 and 650 are real weights rather than the system's nearest match.
+  /// SF Pro for legible reading/UI text (`< 24 pt`); DM Sans (`apps/mac/Fonts`, `ATSApplicationFontsPath`) for large
+  /// display titles (`>= 24 pt`) with real `wght` and `opsz` axes.
   static func sans(_ size: CGFloat, _ weight: CGFloat = 450) -> Font {
-    let descriptor = NSFontDescriptor(fontAttributes: [
-      .family: "Manrope",
-      // The variation axis by its four-character tag.
-      .variation: [0x7767_6874: weight],
-    ])
-    return Font(NSFont(descriptor: descriptor, size: size) ?? .systemFont(ofSize: size, weight: .regular))
+    if size >= 24 {
+      let opsz = min(max(size, 9), 40)
+      let descriptor = NSFontDescriptor(fontAttributes: [
+        .name: "DMSans-9ptRegular",
+        .variation: [0x7767_6874: weight, 0x6F70_737A: opsz],
+      ])
+      return Font(NSFont(descriptor: descriptor, size: size) ?? .systemFont(ofSize: size, weight: .semibold))
+    }
+    let systemWeight: NSFont.Weight =
+      switch weight {
+      case ..<520: .regular
+      case ..<620: .semibold
+      default: .bold
+      }
+    return Font(NSFont.systemFont(ofSize: size, weight: systemWeight))
   }
 
   /// The Mac's monospaced face (`--font-mono`): code, figures and the pairing code.

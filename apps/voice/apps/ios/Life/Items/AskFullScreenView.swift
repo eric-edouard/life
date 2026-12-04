@@ -1,0 +1,706 @@
+import LifeConnector
+import SwiftUI
+import UIKit
+
+/// What opens inside the full-screen Ask view (`OutsideThread.ask`).
+struct AskPresentation: Identifiable {
+    enum Kind {
+        case ref(String)
+        case notification(pushId: String, kept: String?, origin: String?)
+        case voices(selectedRef: String?)
+    }
+
+    let id = UUID()
+    let kind: Kind
+    /// Non-nil when opened from a chat link (enables native `.navigationTransition(.zoom)`).
+    /// Nil when opened from a push notification (opens immediately with zero chat flash).
+    let sourceID: String?
+
+    static func ref(_ ref: String, sourceID: String? = nil) -> Self {
+        Self(kind: .ref(ref), sourceID: sourceID)
+    }
+
+    static func notification(pushId: String, kept: String?, origin: String?) -> Self {
+        Self(kind: .notification(pushId: pushId, kept: kept, origin: origin), sourceID: nil)
+    }
+
+    static func voices(selectedRef: String? = nil, sourceID: String? = nil) -> Self {
+        Self(kind: .voices(selectedRef: selectedRef), sourceID: sourceID)
+    }
+}
+
+/// Full-screen Ask view: clean editorial hierarchy with zero duplicated lines and zero generic icon-disc clutter.
+/// Draft Messages open with a spacious chat strip, inline hand-edit/dictation, matter jump link, who-moves-next control,
+/// and floating bottom action bar. Follows `replacedBy` on hand-edits and redrafts. Never auto-opens the keyboard.
+struct AskFullScreenView: View {
+    let presentation: AskPresentation
+    @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var resolvedRef: String?
+    @State private var isLoading = false
+    @State private var isNotFound = false
+
+    @State private var words = ""
+    @State private var isConfirmingUndo = false
+    @State private var tapped: String?
+    @State private var rated: Reaction?
+    @State private var isRatingClosed = false
+    @State private var usedEdits: Set<String> = []
+    @State private var earlierDraft: String?
+    @State private var editing: String?
+    @State private var keptCheck: Check?
+    @State private var keptTo: String?
+    /// Live matter state for this ask (who moves next + "I'm handling it" / "Hand back").
+    @State private var matterRead = ReadState<Matter>()
+    /// Hand-edited draft text while the inline editor is open (nil: closed), and the take task started on open.
+    @State private var handEdit: String?
+    @State private var handEditTake: Task<Bool, Never>?
+
+    private var activeRef: String? {
+        if let resolvedRef { return resolvedRef }
+        if case .ref(let ref) = presentation.kind { return ref }
+        return nil
+    }
+
+    /// Follows any `closed.withdrawn.replacedBy` chain (hand-edit or redraft) to the latest live card.
+    private var latestReplacementRef: String? {
+        guard var current = activeRef else { return nil }
+        var seen: Set<String> = [current]
+        while let next = life.ask(current)?.closed?.withdrawn?.replacedBy, !seen.contains(next),
+            life.ask(next) != nil
+        {
+            seen.insert(next)
+            current = next
+        }
+        return current == activeRef ? nil : current
+    }
+
+    private var ask: ThreadAsk? {
+        let ref = latestReplacementRef ?? activeRef
+        return ref.flatMap { life.ask($0) }
+    }
+
+    private var activeMatterID: String? {
+        ask?.check?.matterID ?? keptCheck?.matterID
+    }
+
+    private var topRightMeta: String? {
+        guard let ask else { return nil }
+        if let deadline = ask.check?.deadline {
+            return deadline.relativeDay(now: life.now())
+        }
+        if ask.check?.draft != nil {
+            return "Draft"
+        }
+        return nil
+    }
+
+    var body: some View {
+        switch presentation.kind {
+        case .voices(let selectedRef):
+            ZoomPageShell(sourceID: presentation.sourceID, trailingLabel: "Voices") {
+                VoicesFullScreenContent(initialRef: selectedRef)
+            }
+            .onAppear { resignKeyboard() }
+        case .ref, .notification:
+            askShell
+                .onAppear {
+                    resignKeyboard()
+                    seedInitialAsk()
+                }
+                .onDisappear {
+                    if let ref = activeRef, life.openedAskRef == ref { life.openedAskRef = nil }
+                    if handEdit != nil, let check = ask?.check ?? keptCheck {
+                        leaveHandEdit(check)
+                    }
+                }
+                .onChange(of: latestReplacementRef, initial: true) { _, next in
+                    guard let next else { return }
+                    if let previous = keptCheck?.draft?.text,
+                        let incoming = life.ask(next)?.check?.draft?.text,
+                        previous != incoming
+                    {
+                        Motion.animate { earlierDraft = previous }
+                    }
+                    resolvedRef = next
+                    life.openedAskRef = next
+                }
+                .onChange(of: ask.map(hasRating) ?? false, initial: true) { _, showing in
+                    guard showing, let ref = ask?.ref else { return }
+                    let defaults = UserDefaults.standard
+                    defaults.set(life.now().formatted(.iso8601.year().month().day()), forKey: "ratingDay")
+                    defaults.set(ref, forKey: "ratingRef")
+                }
+                .task(id: presentation.id) {
+                    await resolveIfNeeded()
+                }
+                .task(id: activeMatterID) {
+                    guard let matterId = activeMatterID else { return }
+                    await refreshMatter(matterId)
+                }
+        }
+    }
+
+    private var askShell: some View {
+        ZoomPageShell(
+            sourceID: presentation.sourceID,
+            trailingLabel: topRightMeta,
+            bottomBar: { floatingActions }
+        ) {
+            if let ask {
+                askBody(ask)
+            } else if isNotFound {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    NoticeBlock(
+                        title: "Already handled",
+                        message: "This ask is no longer waiting on you.",
+                        isSettled: true,
+                        mark: .tick
+                    )
+                    Button("Back to chat") { dismiss() }
+                        .buttonStyle(.pill(.quiet))
+                }
+                .padding(.top, Metrics.Spacing.xl)
+            } else {
+                VStack(spacing: Metrics.Spacing.m) {
+                    Spinner()
+                    Text("Opening…")
+                        .font(.line)
+                        .foregroundStyle(Palette.muted)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, Metrics.Spacing.xxl)
+            }
+        }
+    }
+
+    // MARK: Resolution
+
+    private func seedInitialAsk() {
+        switch presentation.kind {
+        case .ref(let ref):
+            resolvedRef = ref
+            life.openedAskRef = ref
+        case .notification(let pushId, let kept, let origin):
+            if let cached = life.cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin) {
+                resolvedRef = cached.ref
+                life.openedAskRef = cached.ref
+            } else {
+                isLoading = true
+            }
+        case .voices:
+            break
+        }
+    }
+
+    private func resolveIfNeeded() async {
+        switch presentation.kind {
+        case .ref(let ref):
+            resolvedRef = ref
+            life.openedAskRef = ref
+            if life.ask(ref) == nil {
+                isLoading = true
+                await life.refreshItems()
+                isLoading = false
+                if life.ask(ref) == nil { isNotFound = true }
+            }
+        case .notification(let pushId, let kept, let origin):
+            isLoading = resolvedRef == nil
+            if let ref = await life.resolveNotifiedAsk(pushId: pushId, kept: kept, origin: origin) {
+                resolvedRef = ref
+                life.openedAskRef = ref
+                isNotFound = false
+            } else if resolvedRef == nil {
+                isNotFound = true
+            }
+            isLoading = false
+        case .voices:
+            break
+        }
+    }
+
+    private func refreshMatter(_ id: String) async {
+        await life.readMatter(id) { matterRead.apply($0) }
+    }
+
+    private func resignKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    // MARK: Editorial Content
+
+    @ViewBuilder private func askBody(_ ask: ThreadAsk) -> some View {
+        let check = ask.check
+        let look = check.map(AskLook.init)
+        let title = look?.title(fallback: ask.title) ?? ask.title
+        let state = itemState(of: ask)
+        let key = LifeStore.ActionKey.answer(ref: ask.ref)
+        let action = life.state(of: key)
+
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            editorialHeader(ask: ask, check: check, look: look, title: title, state: state)
+
+            if let matter = matterRead.value, matter.isOpen {
+                LiveMatterControlBar(matter: matter) {
+                    await refreshMatter(matter.row.id)
+                }
+            }
+
+            if let earlierDraft, ask.isAnswerable {
+                EarlierDraftRow(words: earlierDraft, face: look?.face, icon: .bubble)
+            }
+
+            if let check, check.draft != nil {
+                draftContent(ask: ask, check: check, action: action)
+                if ask.isAnswerable, !life.isQueued(ask.ref) {
+                    askExtras(ask: ask, check: check, look: look)
+                }
+            } else if let check, ask.isAnswerable, !life.isQueued(ask.ref) {
+                nonDraftLead(check: check, title: title)
+                askExtras(ask: ask, check: check, look: look)
+            } else if !ask.question.isEmpty, ask.question != title {
+                Text(ask.question)
+                    .font(.threadBody)
+                    .foregroundStyle(Palette.fg)
+            }
+
+            if case .failed(let failure, _) = action, let why = reason(of: failure) {
+                Text(why)
+                    .font(.line)
+                    .foregroundStyle(Palette.flag)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(AID.askFailure(ask.ref))
+            }
+
+            if isConfirmingUndo || (action.isRunning && ask.undoLine != nil) {
+                SentLine(
+                    phase: action.isRunning ? .undoing : .confirming(ask.undoLine ?? ""),
+                    undo: { undoTapped(ask) },
+                    keep: { isConfirmingUndo = false },
+                    undoID: AID.askUndo(ask.ref)
+                )
+                .appears(Motion.fade)
+            } else if ask.undoLine != nil, !action.isRunning {
+                Button("Undo") { undoTapped(ask) }
+                    .buttonStyle(.pill(.quiet, size: .compact))
+                    .accessibilityIdentifier(AID.askUndo(ask.ref))
+            }
+
+            if hasRating(ask) {
+                RatingRow(
+                    picked: rated,
+                    pick: { reaction in
+                        Task {
+                            await life.answer(.rating(ask.ref, RatingMark.of(reaction)))
+                            if case .succeeded = life.state(of: key) {
+                                rated = reaction
+                            } else if life.isQueued(ask.ref) {
+                                rated = reaction
+                            }
+                        }
+                    },
+                    close: { isRatingClosed = true },
+                    identify: { AID.askRate(ask.ref, RatingMark.of($0).rawValue) }
+                )
+                .appears()
+            }
+        }
+        .padding(.top, Metrics.Spacing.s)
+        .onChange(of: ask.check?.draft?.text) { old, new in
+            if let old, new != nil, old != new { Motion.animate { earlierDraft = old } }
+        }
+        .onChange(of: ask.check?.ref, initial: true) {
+            if let check = ask.check { keptCheck = check }
+            if let to = ask.check?.draft?.to { keptTo = to }
+        }
+        .motion(Motion.standard, value: ask.state)
+        .motion(Motion.standard, value: action.isRunning)
+    }
+
+    @ViewBuilder private func editorialHeader(
+        ask: ThreadAsk, check: Check?, look: AskLook?, title: String, state: ItemState
+    ) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            // Easy one-tap jump from any Ask into its full-screen Matter view.
+            if let matterId = check?.matterID ?? keptCheck?.matterID {
+                let fallback = check?.matter?.name ?? keptCheck?.matter?.name ?? "Matter"
+                let matterName = matterRead.value?.row.name ?? fallback
+                MatterBreadcrumbLink(title: matterName) { zoomID in
+                    door?.open(.matter(MatterPresentation(matterId: matterId, title: matterName, sourceID: zoomID)))
+                }
+            }
+
+            // Only show a real person's face or network mark when meaningful (never a generic icon disc).
+            if check?.draft == nil {
+                if case .party(let party)? = look?.face {
+                    HStack(spacing: Metrics.Spacing.s) {
+                        Face(party: party, size: Metrics.Spacing.xl)
+                        Text(party.name)
+                            .font(.line)
+                            .foregroundStyle(Palette.muted)
+                    }
+                } else if case .network(let network)? = look?.face {
+                    NetworkMark(network: network, size: Metrics.Spacing.xl)
+                }
+            }
+
+            Text(title)
+                .font(.profileName)
+                .foregroundStyle(Palette.fg)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let badge = stateBadgeLine(of: ask, look: look, state: state) {
+                statusSubtitle(line: badge, state: state)
+            }
+        }
+    }
+
+    @ViewBuilder private func statusSubtitle(line: String, state: ItemState) -> some View {
+        HStack(spacing: Metrics.Spacing.xs) {
+            if state == .settled {
+                Glyph(.tick, size: 13)
+                    .foregroundStyle(Palette.ok)
+                    .accessibilityLabel("Settled")
+            } else if state == .queued {
+                Glyph(.clock, size: 13)
+                    .foregroundStyle(Palette.muted)
+            } else if case .looking = state {
+                Spinner(size: .small)
+                    .foregroundStyle(Palette.muted)
+            }
+            Text(line)
+                .font(.line)
+                .foregroundStyle(Palette.muted)
+        }
+    }
+
+    @ViewBuilder private func draftContent(
+        ask: ThreadAsk, check: Check, action: ActionState<ActionProof>
+    ) -> some View {
+        let whyText = check.context?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        if let draft = DraftBlock(
+            check: check,
+            delivery: ask.closed?.sent != nil ? .sent : .notSent,
+            isBoxed: false,
+            why: whyText,
+            maxChatHeight: 420
+        ) {
+            draft
+        }
+
+        if ask.isAnswerable, !life.isQueued(ask.ref) {
+            handEditor(ask: ask, check: check, action: action)
+        }
+
+        let availableEdits = (check.edits ?? []).filter {
+            !usedEdits.contains($0) || ($0 == editing && life.thread.isWorking)
+        }
+        if ask.isAnswerable, !life.isQueued(ask.ref), handEdit == nil, !availableEdits.isEmpty {
+            EditChips(edits: availableEdits, busy: life.thread.isWorking ? editing : nil) { label in
+                editing = label
+                usedEdits.insert(label)
+                _ = life.thread.ask(
+                    label, screen: MainSessionScreen(open: ask.ref, tab: "thread"), tap: true,
+                    matter: check.conversationMatter)
+            }
+        }
+    }
+
+    /// Draft hand-edit and dictation field: opening holds the matter so Life stops redrafting;
+    /// sending replaces the card with his exact text (`answer_check` `edit`); leaving unchanged hands back.
+    @ViewBuilder private func handEditor(
+        ask: ThreadAsk, check: Check, action: ActionState<ActionProof>
+    ) -> some View {
+        if let text = handEdit {
+            VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
+                DictationField(
+                    prompt: "Your message",
+                    text: Binding(get: { text }, set: { handEdit = $0 }),
+                    send: { sendHandEdit(ask: ask, check: check) },
+                    isCard: true
+                )
+                .identified(AID.askHandEdit(ask.ref))
+                QuietChip("Cancel", isMuted: true) { leaveHandEdit(check) }
+            }
+            .appears(Motion.fade)
+        } else if check.canHandEdit, let text = check.draft?.text, !action.isRunning {
+            QuietChip("Edit", symbol: "pencil", isMuted: true) { openHandEdit(check, text) }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    private func openHandEdit(_ check: Check, _ text: String) {
+        Motion.animate { handEdit = text }
+        guard let matter = check.conversationMatter else { return }
+        handEditTake = Task {
+            let took = await life.takeMatterToEdit(matter)
+            if took { await refreshMatter(matter) }
+            return took
+        }
+    }
+
+    private func leaveHandEdit(_ check: Check) {
+        Motion.animate { handEdit = nil }
+        guard let take = handEditTake, let matter = check.conversationMatter else { return }
+        handEditTake = nil
+        Task {
+            if await take.value {
+                _ = await life.holdMatter(matter, isHis: false)
+                await refreshMatter(matter)
+            }
+        }
+    }
+
+    private func sendHandEdit(ask: ThreadAsk, check: Check) {
+        guard let text = handEdit?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
+        guard text != check.draft?.text else { return leaveHandEdit(check) }
+        (handEdit, handEditTake) = (nil, nil)
+        Task {
+            await life.answer(.editing(ask.ref, to: text))
+            if let matter = check.conversationMatter { await refreshMatter(matter) }
+        }
+    }
+
+    /// Lead question and supporting context for non-draft asks (never duplicates `AskLook`'s person-picker prompt).
+    @ViewBuilder private func nonDraftLead(check: Check, title: String) -> some View {
+        let questionText = check.question.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasPersonPicker = check.options.contains { $0.takes == .person }
+        let showsLeadQuestion =
+            !questionText.isEmpty && questionText != title && check.group != .ending && !hasPersonPicker
+        if showsLeadQuestion {
+            Text(questionText)
+                .font(.threadBody)
+                .foregroundStyle(Palette.fg)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
+        if let contextText = deduplicatedContext(of: check, excluding: [title, questionText]) {
+            MarkdownView(text: contextText, paragraph: .body15)
+                .foregroundStyle(Palette.muted)
+        }
+    }
+
+    /// Interactive body parts (`plan`, `needs`, `clips`, `takes == .person`, `wordsOption`) rendered for both
+    /// draft and non-draft asks when present.
+    @ViewBuilder private func askExtras(ask: ThreadAsk, check: Check, look: AskLook?) -> some View {
+        let key = LifeStore.ActionKey.answer(ref: ask.ref)
+        let action = life.state(of: key)
+        let options = answers(of: check)
+        let wordsOption = options.first { $0.takes == .note || $0.takes == .personOrName }
+
+        if let look {
+            look.body { party in
+                guard let request = check.answer(naming: .person(party.ref)) else { return }
+                tapped = request.options.first
+                Task { await life.answer(request) }
+            }
+        }
+
+        if let wordsOption {
+            let isFailed = { if case .failed = action { true } else { false } }()
+            let fallback = look?.label(wordsOption) ?? wordsOption.label
+            let label = isFailed && wordsOption.id == tapped ? "Not sent" : fallback
+            HStack(spacing: Metrics.Spacing.s) {
+                Field(prompt: "Your words", text: $words)
+                    .onSubmit {
+                        if !words.isEmpty { answerLabel(label, ask: ask, check: check) }
+                    }
+                    .submitLabel(.done)
+                Button("Save") {
+                    if !words.isEmpty { answerLabel(label, ask: ask, check: check) }
+                }
+                .buttonStyle(.pill(.filled, size: .compact))
+                .disabled(words.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+    }
+
+    /// Strips any leading line of `check.context` that merely repeats `title` or `question`.
+    private func deduplicatedContext(of check: Check, excluding: [String]) -> String? {
+        guard let raw = check.context?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        let normalizedExcluded = Set(
+            excluding
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                .filter { !$0.isEmpty }
+        )
+        let paragraphs = raw.components(separatedBy: "\n\n").filter { block in
+            let clean = block.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return !clean.isEmpty && !normalizedExcluded.contains(clean)
+        }
+        return paragraphs.joined(separator: "\n\n").nilIfEmpty
+    }
+
+    // MARK: Floating Bottom Actions
+
+    @ViewBuilder private var floatingActions: some View {
+        if let ask, let check = ask.check, ask.isAnswerable, !life.isQueued(ask.ref), handEdit == nil {
+            let key = LifeStore.ActionKey.answer(ref: ask.ref)
+            let action = life.state(of: key)
+            let look = AskLook(check: check)
+            let options = answers(of: check)
+            let isFailed = { if case .failed = action { true } else { false } }()
+            let shown: (Check.Option) -> String = { option in
+                isFailed && option.id == tapped ? "Not sent" : look.label(option)
+            }
+            let byLabel = Dictionary(options.map { (shown($0), $0) }, uniquingKeysWith: { first, _ in first })
+            let guess = check.group == .contactsCard ? check.likelyPeople.first : nil
+            let pick = check.recommended ?? (options.count > 1 ? options.first?.id : nil)
+            let recommended = guess != nil ? "Yes" : options.first { $0.id == pick }.map(shown)
+            let allAnswers = (guess != nil ? ["Yes"] : []) + options.map(shown)
+            let title = look.title(fallback: ask.title)
+            let tell = AnswerPills.Tell(
+                phase: life.telling?.ref == ask.ref ? .armed : .idle,
+                id: AID.askTell(ask.ref)
+            ) {
+                life.telling = .init(ref: ask.ref, title: title, matter: check.conversationMatter)
+                if let door { door.closeAll() } else { dismiss() }
+            }
+
+            AnswerPills(
+                answers: allAnswers,
+                recommended: recommended,
+                sends: check.options.first { $0.outgoing == true }.map { look.label($0) },
+                isOneRow: look.isYesNo,
+                busy: action.isRunning ? tapped.flatMap { id in options.first { $0.id == id }.map(shown) } : nil,
+                disabled: Set(
+                    options.filter { ($0.takes == .note || $0.takes == .personOrName) && words.isEmpty }.map(shown)
+                ),
+                identify: { byLabel[$0].map { AID.askAnswer(ask.ref, $0.id) } },
+                say: { label in answerLabel(label, ask: ask, check: check) },
+                tell: tell
+            )
+            .padding(.horizontal, Metrics.Spacing.l)
+            .padding(.vertical, Metrics.Spacing.m)
+        }
+    }
+
+    // MARK: Actions & Helpers
+
+    private func answers(of check: Check) -> [Check.Option] {
+        check.options.filter {
+            $0.icon != .later && $0.id != "not-now" && $0.takes != .person && AskLook(check: check).shows($0)
+        }
+    }
+
+    private func answerLabel(_ label: String, ask: ThreadAsk, check: Check) {
+        let look = AskLook(check: check)
+        let key = LifeStore.ActionKey.answer(ref: ask.ref)
+        let isFailed = { if case .failed = life.state(of: key) { true } else { false } }()
+        let options = answers(of: check)
+        let shown: (Check.Option) -> String = { option in
+            isFailed && option.id == tapped ? "Not sent" : look.label(option)
+        }
+        let byLabel = Dictionary(options.map { (shown($0), $0) }, uniquingKeysWith: { first, _ in first })
+        let guess = check.group == .contactsCard ? check.likelyPeople.first : nil
+
+        if label == UICopy.later {
+            tapped = nil
+            Task {
+                await life.later(ask.ref)
+                dismiss()
+            }
+        } else if label == "Yes", let guess, let request = check.answer(naming: .person(guess.ref)) {
+            tapped = request.options.first
+            Task { await life.answer(request) }
+        } else if let option = byLabel[label] {
+            tapped = option.id
+            Task {
+                await life.answer(
+                    AnswerRequest(
+                        ref: ask.ref,
+                        options: [option.id],
+                        note: option.takes == .note ? words : nil,
+                        name: option.takes == .personOrName ? words : nil
+                    )
+                )
+            }
+        }
+    }
+
+    private func undoTapped(_ ask: ThreadAsk) {
+        if ask.undoLine?.isEmpty == false, !isConfirmingUndo {
+            isConfirmingUndo = true
+        } else {
+            isConfirmingUndo = false
+            Task { await life.undo(ask.ref) }
+        }
+    }
+
+    private func reason(of failure: ActionFailure) -> String? {
+        if let by = failure.wrote?.by { return "\(by) wrote since." }
+        return failure.reason.lowercased().hasPrefix("not sent") ? "It did not go. Nothing was sent." : failure.reason
+    }
+
+    private func outcome(of ask: ThreadAsk) -> (state: ItemState, line: String)? {
+        let action = life.state(of: .answer(ref: ask.ref))
+        let option = keptCheck?.options.first { $0.id == tapped }
+        if action.isRunning, option?.looks == true { return (.looking, "Looking in your bank…") }
+        guard case .succeeded(.answered(let result), _) = action else { return nil }
+        let need = { (kind: Check.Need.Kind) in keptCheck?.needs?.first { $0.kind == kind }?.line }
+        if result.changed?.added?.error == nil, result.changed?.added != nil {
+            return (.settled, ["In your calendar", need(.event)].compactMap(\.self).joined(separator: " · "))
+        }
+        if result.changed?.ran?.error == nil, result.changed?.ran != nil {
+            let line = need(.apify).map { "Running · \($0)" } ?? "Running"
+            return (.underWay(progress: 0.1, estimate: line), line)
+        }
+        switch result.doneSeen?.state {
+        case .looking: return (.looking, result.doneSeen?.line ?? "Looking…")
+        case .seen: return (.settled, result.doneSeen?.line ?? "Seen")
+        case .notFound: return (.waitingOnSomeone, result.doneSeen?.line ?? "Not seen yet. I look again")
+        default: return nil
+        }
+    }
+
+    private func itemState(of ask: ThreadAsk) -> ItemState {
+        if let outcome = outcome(of: ask) { return outcome.state }
+        if life.isQueued(ask.ref) { return .queued }
+        return switch ask.state {
+        case .needsYou, .unknown: .needsYou
+        case .later: .later
+        case .underWay: .underWay(progress: 0, estimate: nil)
+        case .waitingOnSomeone: .waitingOnSomeone
+        case .settled: .settled
+        case .outdated: .outdated
+        }
+    }
+
+    /// Only shown when the ask has an active state badge (settled, queued, later, waiting, outdated, or live outcome).
+    /// Never duplicates `check.question` under the title.
+    private func stateBadgeLine(of ask: ThreadAsk, look: AskLook?, state: ItemState) -> String? {
+        if let outcome = outcome(of: ask) { return outcome.line }
+        if life.isQueued(ask.ref) { return UICopy.queued }
+        let recipient = ask.check?.draft?.to ?? keptTo
+        return switch ask.state {
+        case .needsYou, .unknown: nil
+        case .later:
+            ask.later.map { "\(UICopy.later) · \($0.relativeDay(now: life.now(), withTime: true))" } ?? UICopy.later
+        case .waitingOnSomeone: waitingLine(ask: ask, look: look)
+        case .settled: ask.closed?.sent == nil ? "Done" : recipient.map { "Sent to \($0)" } ?? "Sent"
+        case .outdated: ask.closed?.withdrawn?.why ?? "Out of date"
+        case .underWay: "Under way"
+        }
+    }
+
+    private func waitingLine(ask: ThreadAsk, look: AskLook?) -> String {
+        let on = look?.face.flatMap { face in if case .party(let party) = face { party.name } else { nil } }
+        let day = ask.at.map { $0.relativeDay(now: life.now()) }
+        return [on.map { "Waiting on \($0)" } ?? "Waiting for a reply", day]
+            .compactMap(\.self).joined(separator: " · ")
+    }
+
+    private func hasRating(_ ask: ThreadAsk) -> Bool {
+        guard !isRatingClosed else { return false }
+        if rated != nil { return true }
+        guard ask.closed?.rate != nil, ask.closed?.rate?.mark == nil else { return false }
+        let today = life.now().formatted(.iso8601.year().month().day())
+        let key = "ratingDay", refKey = "ratingRef"
+        let defaults = UserDefaults.standard
+        if defaults.string(forKey: key) == today { return defaults.string(forKey: refKey) == ask.ref }
+        return true
+    }
+}

@@ -183,6 +183,7 @@ extension [Inline] {
             case .life(let ref, _):
                 piece.inlinePresentationIntent = .stronglyEmphasized
                 if let bold = fonts.bold { piece.font = bold }
+                piece.underlineStyle = .single
                 piece.link = .lifeOpen(ref, name: run.text)
             case nil: break
             }

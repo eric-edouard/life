@@ -17,12 +17,17 @@ struct DraftBlock: View {
     /// On paper of its own (the notification); in an ask it sits on the thing's `tile` with no box.
     var isBoxed = true
     var why: String?
+    var maxChatHeight: CGFloat = 228
 
     @Environment(\.calendar) private var calendar
 
-    init?(check: Check, delivery: DraftDelivery = .notSent, isBoxed: Bool = true, why: String? = nil) {
+    init?(
+        check: Check, delivery: DraftDelivery = .notSent, isBoxed: Bool = true, why: String? = nil,
+        maxChatHeight: CGFloat = 228
+    ) {
         guard let draft = check.draft else { return nil }
         self.why = why
+        self.maxChatHeight = maxChatHeight
         (self.check, self.draft, self.delivery, self.isBoxed) = (
             check, draft, delivery, isBoxed
         )
@@ -51,8 +56,25 @@ struct DraftBlock: View {
                     chat
                     ScrollView { chat }.defaultScrollAnchor(.bottom)
                 }
-                .frame(maxHeight: 228)
+                .frame(maxHeight: maxChatHeight)
                 .fixedSize(horizontal: false, vertical: true)
+            }
+            if let translation = draft.translation?.trimmingCharacters(in: .whitespacesAndNewlines),
+                !translation.isEmpty
+            {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    Text("Translation")
+                        .font(.metaStrong)
+                        .foregroundStyle(Palette.muted)
+                    Text(translation)
+                        .font(.body15)
+                        .foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Metrics.Spacing.m)
+                .background(Palette.paper, in: .rect(cornerRadius: Metrics.Radius.control))
+                .padding(.top, Metrics.Spacing.s)
             }
         }
         .padding(isBoxed ? Metrics.Spacing.l : 0)

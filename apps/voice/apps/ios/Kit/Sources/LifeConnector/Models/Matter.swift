@@ -158,16 +158,90 @@ public struct Matter: Decodable, Sendable, Equatable {
     public let ownerHoldsSince: Date?
     /// His words in its conversation, oldest first, as its worker was handed them.
     public let told: [Told]
+    /// What this matter is waiting for (and whether matching it closes the matter).
+    public let wait: Wait?
+    /// When Life next checks this matter.
+    public let nextCheck: Date?
+    /// Hard deadline on the matter, if known.
+    public let deadline: Date?
+    /// Cited evidence sources anchored to this matter (exact quotes, channels, timestamps).
+    public let sources: [EvidenceSource]
+    /// Open premises or unresolved questions on this matter.
+    public let unknowns: [String]
 
     /// One of his messages on it: `redraft` is a change he asked of its draft.
     public struct Told: Decodable, Sendable, Equatable {
         public let at: Date
         public let words: String
         public let kind: String
+
+        public init(at: Date, words: String, kind: String) {
+            (self.at, self.words, self.kind) = (at, words, kind)
+        }
+    }
+
+    /// What a matter waits for (`StoredMatterWait`, `records/attention.ts`).
+    public struct Wait: Decodable, Sendable, Equatable {
+        public let expects: String
+        public let ends: Bool
+        public let since: Date
+    }
+
+    /// One piece of cited evidence anchored to a source (`AttentionSource`, `records/attention.ts`).
+    public struct EvidenceSource: Decodable, Sendable, Equatable {
+        public let at: Date
+        public let channel: String?
+        public let quote: String?
+        public let sourceRef: String
+
+        public init(at: Date, channel: String? = nil, quote: String? = nil, sourceRef: String) {
+            (self.at, self.channel, self.quote, self.sourceRef) = (at, channel, quote, sourceRef)
+        }
+    }
+
+    /// Who moves next on this matter: Life, the owner (holding it), waiting on someone else, or closed.
+    public enum NextMover: Equatable, Sendable {
+        case life
+        case owner
+        case waitingOnSomeone(String?)
+        case closed
+
+        public var label: String {
+            switch self {
+            case .life: "Life moves next"
+            case .owner: "You're handling it"
+            case .waitingOnSomeone(let who): who.map { "Waiting on \($0)" } ?? "Waiting on someone"
+            case .closed: "Closed"
+            }
+        }
+    }
+
+    /// Whether this matter is still open and can switch control between Life and the owner.
+    public var isOpen: Bool { row.status != .done }
+
+    /// Who moves next right now on this matter.
+    public var whoMovesNext: NextMover {
+        if row.status == .done || row.status == .probablyDone { return .closed }
+        if ownerHoldsSince != nil { return .owner }
+        if row.status == .waitingOnSomeone || wait != nil || row.nextStep?.kind == .waitEvent {
+            let who = row.nextStep?.waitsOn ?? row.people?.waitingOn?.first?.name
+            return .waitingOnSomeone(who)
+        }
+        return .life
+    }
+
+    /// The primary active (or most recent) coding/worker agent on this matter, if any.
+    public var primaryAgent: RegisteredAgent? {
+        if let holderId = holder?.agent.id, let match = agents.first(where: { $0.id == holderId }) {
+            return match
+        }
+        if let running = agents.first(where: { !$0.isOver }) { return running }
+        return agents.first { $0.runtimeName == .pi || $0.sessionOpenIn != nil || $0.link != nil }
     }
 
     private enum Key: String, CodingKey {
         case situation, steps, agents, checks, spending, holder, moveTo, moveBlocked, move, ownerHoldsSince, told
+        case wait, nextCheck, deadline, sources, unknowns
     }
 
     public init(from decoder: any Decoder) throws {
@@ -184,5 +258,10 @@ public struct Matter: Decodable, Sendable, Equatable {
         move = try container.decodeIfPresent(AgentMove.self, forKey: .move)
         ownerHoldsSince = try container.decodeIfPresent(Date.self, forKey: .ownerHoldsSince)
         told = try container.decodeIfPresent([Told].self, forKey: .told) ?? []
+        wait = try container.decodeIfPresent(Wait.self, forKey: .wait)
+        nextCheck = try container.decodeIfPresent(Date.self, forKey: .nextCheck)
+        deadline = try container.decodeIfPresent(Date.self, forKey: .deadline)
+        sources = try container.decodeIfPresent([EvidenceSource].self, forKey: .sources) ?? []
+        unknowns = try container.decodeIfPresent([String].self, forKey: .unknowns) ?? []
     }
 }

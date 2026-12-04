@@ -34,15 +34,7 @@ const RULES: Record<string, RegExp> = {
   width: new RegExp(String.raw`frame\([^)]*[Ww]idth: *${NUMBER}`, "g"),
 };
 
-const CAPS: Record<string, Record<string, number>> = {
-  "Items/VoicesRow.swift": {
-    capsule: 1,
-    height: 2,
-    padding: 4,
-    radius: 1,
-    width: 1,
-  },
-};
+const CAPS: Record<string, Record<string, number>> = {};
 
 // The system's own files draw with names too: a motion is a `Motion` value, a padding a `Spacing` step. Each file's
 // remaining numbers (a chat bubble's geometry, the dictation field's) are capped here and only go down.

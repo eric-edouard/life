@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import { renderSVG } from "uqr";
-import manrope from "../../../../../apps/mac/Fonts/Manrope.ttf" with {
+import dmSans from "../../../../../apps/mac/Fonts/DMSans.ttf" with {
   type: "file",
 };
 import mark from "../../../../../assets/brand/life-l.svg" with { type: "file" };
@@ -32,7 +32,7 @@ const PAGE = setupHtml as unknown as string;
 /** Setup's page: its static files, embedded in the exe (`with { type: "file" }`) and served as they are. */
 const STATIC: Record<string, { file: string; type: string }> = {
   "/": { file: PAGE, type: "text/html; charset=utf-8" },
-  "/Manrope.ttf": { file: manrope, type: "font/ttf" },
+  "/DMSans.ttf": { file: dmSans, type: "font/ttf" },
   "/setup-steps.js": {
     file: setupStepsJs,
     type: "text/javascript; charset=utf-8",

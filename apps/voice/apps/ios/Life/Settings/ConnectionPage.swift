@@ -10,8 +10,10 @@ import Upload
 /// says what waits for it and the edits it refused.
 struct ConnectionPage: View {
     let connection: Connection
+    var onPair: (() -> Void)?
     @Environment(SyncStore.self) private var sync
     @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var isChecking = false
     @State private var isChecked = false
 
@@ -132,10 +134,15 @@ struct ConnectionPage: View {
                         .accessibilityIdentifier("connection.check")
                 }
             }
-            // Pairing is its own turn (`PairingCard`).
             RowGroup(surface: .sheet) {
                 Row(title: address != nil ? "Pair again" : "Pair") {
-                    RowButton(title: "Pair") { _ = life.thread.answerOnPhone("pair") }
+                    RowButton(title: "Pair") {
+                        if let onPair {
+                            onPair()
+                        } else {
+                            door?.open(.settings(.pair))
+                        }
+                    }
                 }
             }
         }

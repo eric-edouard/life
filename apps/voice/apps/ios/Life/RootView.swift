@@ -3,10 +3,8 @@ import LifeConnector
 import SwiftUI
 import UIKit
 
-/// The whole app: the thread, the field at the bottom, the edge, and two round buttons at the top (what waits on him,
-/// the pendant), which the iPhone Duo puts in its system bar instead. No tab bar and no other screen: settings,
-/// connection, diagnostics, backup, a pairing and a profile are turns (`ThreadTurns.phoneAnswer`, `PairingCard`,
-/// `LifeThread.showProfile`); the Pendant and what only iOS draws open over it.
+/// The whole app: a clean chat-first thread with a bottom input bar, top-left Settings button, top-right Pendant dot,
+/// and native full-screen zoom views (`OutsideThread`) for Asks, Matters, and Profiles.
 struct RootView: View {
     @Environment(SyncStore.self) private var sync
     @AppStorage(Appearance.key) private var appearance = Appearance.auto
@@ -18,6 +16,8 @@ struct RootView: View {
     @Environment(\.verticalSizeClass) private var heightClass
     /// What is open over the thread: only `OutsideThread`'s cases.
     @State private var door = OutsideThreadDoor()
+    /// Shared namespace connecting chat link rows with native `.navigationTransition(.zoom)` covers.
+    @Namespace private var zoomNamespace
     /// A phrase is shown to someone (`PhraseShown`): the field and the top controls fade.
     @State private var isPhraseShown = false
     @State private var text = ""
@@ -85,18 +85,17 @@ struct RootView: View {
                         Palette.bg.ignoresSafeArea()
                         ThreadView(
                             thread: thread, screen: screen, actions: actions,
+                            hasTrailingSideBar: sideBar == .trailing,
+                            onDismissKeyboard: dismissKeyboard,
                             top: { topControls }, field: { askField },
                             isInterviewShown: $isInterviewShown
                         )
                         .id(life.parties.generation.current)
                     }
                     .modifier(SideBarReader(edge: $sideBar))
-                    // On the iPhone Duo, in every posture, the system bar holds them under its status bar (Apple's iPhone Duo
-                    // guidance): the pendant, then what waits on him as two badged icons, a group of its own.
                     .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
                     .toolbar {
                         if hasControlsInSystemBar {
-                            // Custom views stay in a horizontal bar unless they prefer the side one (iOS 27.1).
                             if #available(iOS 27.1, *) {
                                 rightControls.axisBehavior(.verticalPreferred)
                             } else {
@@ -112,9 +111,10 @@ struct RootView: View {
         }
         .motion(Motion.onboardingStep, value: showsDedicatedOnboarding)
         .onPreferenceChange(PhraseShown.self) { shown in Motion.animate { isPhraseShown = shown } }
-        // A voice being named takes the field's words; the field opens for them.
-        .onChange(of: text) { if life.naming != nil { life.namingWords = text } }
-        .onChange(of: life.naming) { if life.naming != nil { isAsking = true } else { text = "" } }
+        // Never keep the keyboard open when presenting any sheet or full-screen Ask/Matter/Profile view.
+        .onChange(of: door.shown.count) { _, count in
+            if count > 0 { dismissKeyboard() }
+        }
         // The ring is round the whole screen; a sheet covers it. Off until he turns it on.
         .overlay { if aura.isOn { halo } }
         .environment(\.designCatalog, life.designCatalog)
@@ -122,7 +122,7 @@ struct RootView: View {
         #if DEV_VARIANT
             .environment(devVariants)
         #endif
-        .outsideThreadDoor(door)
+        .outsideThreadDoor(door, zoomNamespace: zoomNamespace)
         .onChange(of: thread.latestLandedAnswer) {
             Task { await life.refreshDesignCatalog() }
         }
@@ -130,21 +130,24 @@ struct RootView: View {
         .preferredColorScheme(appearance.scheme)
         .task(id: scenePhase == .active) {
             guard scenePhase == .active else { return }
+            dismissKeyboard()
             sync.becameActive()
             await life.refreshOnForeground()
             await flushOnReconnect()
             await thread.keepWarm()
         }
-        // A new card's push reads the asks again; a tapped notification lands on the thread with its ask unfolded;
-        // back in reach, the held answers and queued asks go.
+        // A new card's push reads the asks again; a tapped notification opens the full-screen Ask directly with zero
+        // flash of chat and zero keyboard autofocus.
         .onChange(of: capture.cardPushes) { Task { await life.refreshItems() } }
-        .onChange(of: capture.routeToOpen) {
+        .onChange(of: capture.routeToOpen, initial: true) {
             guard let route = capture.routeToOpen else { return }
             capture.routeToOpen = nil
-            toThread()
+            dismissKeyboard()
             if case .card(let pushId, let card, let origin) = route {
-                life.focus(pushId: pushId, kept: card, origin: origin)
+                door.closeAll(animated: false)
+                door.open(.ask(.notification(pushId: pushId, kept: card, origin: origin)), animated: false)
             } else {
+                toThread()
                 thread.scroll.go(.follow(nil))
                 Task { await life.refreshItems() }
             }
@@ -153,22 +156,23 @@ struct RootView: View {
             if life.hasPath, scenePhase == .active, life.isOutOfReach { Task { await life.refreshItems() } }
         }
         .onChange(of: life.isOutOfReach) { if !life.isOutOfReach { Task { await flushOnReconnect() } } }
-        // `life://pair?...` (from the Camera or pasted) is the pairing turn, asked there, never applied alone;
-        // `life://open?ref=...` opens a `life:` ref (`LinkAction`).
+        // `life://pair?...` opens Pair inside Settings when already paired, else first-run onboarding;
+        // `life://open?ref=...` opens the matching full-screen Ask, Matter, or Profile view.
         .onOpenURL { url in
             let offer = PairOffer(link: url)
             switch LinkAction(url: url, isPairLink: offer != nil, isPairing: life.pairOffer?.phase == .pairing) {
             case .pair:
                 guard let offer else { return }
                 offer.isFirst = !life.isPaired
+                dismissKeyboard()
                 toThread()
                 life.pairOffer = offer
-                if life.isPaired { _ = thread.answerOnPhone("pair") }
+                if life.isPaired { door.open(.settings(.pair)) }
             case .open(let ref): open(ref)
             case .ignore: break
             }
         }
-        // A `life:` link in Life's words (`life-open:`, made by `[Inline].attributed`) opens here, wherever it is tapped.
+        // A `life:` link in Life's words (`life-open:`, made by `[Inline].attributed`) opens its full-screen view.
         .environment(
             \.openURL,
             OpenURLAction { url in
@@ -192,8 +196,15 @@ struct RootView: View {
             stop: { Task { await thread.stop() } }, cancelTelling: { life.telling = nil }
         )
         .sendFlightSource(sendFlight)
-        .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.s)
+        .padding(.leading, Metrics.Spacing.l)
+        .padding(.trailing, sideBar == .trailing ? Metrics.Spacing.xs : Metrics.Spacing.l)
+        .padding(.vertical, Metrics.Spacing.s)
         .opacity(isPhraseShown ? 0 : 1).allowsHitTesting(!isPhraseShown)
+    }
+
+    private func dismissKeyboard() {
+        isAsking = false
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     /// Back to the thread, nothing open over it.
@@ -202,20 +213,18 @@ struct RootView: View {
     /// Sends queued card answers and offline typed asks once Life is reachable again (foreground or in-app reconnect).
     private func flushOnReconnect() async {
         await life.flushQueued()
-        // ponytail: queued card answers go before queued asks, whatever order he made them in; Life orders asks by
-        // when they reach it (`asked_at`) and says when each was written (`wroteAt`). One queue of both, in his
-        // order, if an ask ever needs a card answer it followed.
         await thread.sendWaiting(screen: screen)
     }
 
-    /// A `life:` ref: an ask unfolds in its row; a person's profile is the phone's answer to their name; the rest
-    /// unfolds under the sentence that names it (`AnswerView`), so from elsewhere it lands on the thread.
+    /// Opens any `life:` ref in its full-screen view (Matter, Person profile, or Ask).
     private func open(_ ref: String, name: String? = nil) {
-        toThread()
-        if life.ask(ref) != nil {
-            life.focus(ref: ref)
+        dismissKeyboard()
+        if ref.hasPrefix("matter_") {
+            door.open(.matter(MatterPresentation(matterId: ref, title: name, sourceID: nil)))
         } else if ref.hasPrefix("person:") {
-            thread.showProfile(ref, name: name ?? life.parties.byRef[ref]?.name ?? "Their profile")
+            door.open(.profile(ProfilePresentation(ref: ref, name: name, sourceID: nil)))
+        } else {
+            door.open(.ask(.ref(ref, sourceID: nil)))
         }
     }
 
@@ -226,12 +235,6 @@ struct RootView: View {
     }
 
     private func send() {
-        // While a voice is named, the field's words are its name, not a question for Life.
-        if life.naming != nil {
-            Task { await life.nameTyped() }
-            text = ""
-            return
-        }
         let previousLast = thread.entries.last?.id
         defer {
             if let sent = thread.entries.last?.id, sent != previousLast { sendFlight.launch(entryID: sent) }
@@ -247,8 +250,6 @@ struct RootView: View {
         }
         // Sent: the keyboard goes. The field is disabled while Life writes and would take the focus back after it.
         isAsking = false
-        // His words answer the setup question only while it shows (`ThreadView`'s opening screen, with no sheet over
-        // it): they then go on its own tab (`SETUP_INTERVIEW`), and the step is done.
         if thread.send(
             text, screen: screen, asking: onboarding.next,
             isInterviewShown: life.isPaired && isInterviewShown && door.shown.isEmpty)
@@ -258,40 +259,29 @@ struct RootView: View {
         text = ""
     }
 
-    /// The iPhone Duo: its system bar on the side (folded, or unfolded on its side), or unfolded upright (the only
-    /// iPhone regular both ways; a large iPhone on its side is regular wide only). A regular iPhone keeps the two round
-    /// buttons over the thread.
+    /// The iPhone Duo: its system bar on the side (folded, or unfolded on its side), or unfolded upright.
     private var hasControlsInSystemBar: Bool { sideBar != nil || (sizeClass == .regular && heightClass == .regular) }
 
     private var isRecording: Bool {
         if case .recording = capture.status.recording { true } else { false }
     }
 
-    private var urgent: Int { life.waitingCount ?? 0 }
-    /// What waits on him, the steps he left in the first pairing's questions included.
-    private var openCount: Int { (life.openCount ?? 0) + onboarding.left.count }
-    private var isCountShown: Bool { openCount > 0 || life.isOutOfReach }
-
-    /// The two round buttons: what waits on him (the round count; its tap lists every open ask in the thread, as the
-    /// Duo's hand does, no call; a coral "!" while Life is out of reach, whose tap is the connection turn), and the
-    /// pendant.
+    /// Option A top bar: Settings on the top-left (with a coral "!" connection shortcut only when offline),
+    /// and the Pendant dot on the top-right.
     private var buttons: some View {
-        HStack {
-            Button {
-                if life.isOutOfReach {
-                    _ = thread.answerOnPhone("connection")
-                } else {
-                    thread.showWaiting(life.openRefs ?? [])
+        HStack(spacing: Metrics.Spacing.s) {
+            settingsButton
+            if life.isOutOfReach {
+                Button {
+                    door.open(.settings(.connection))
+                } label: {
+                    Text("!")
+                        .font(.rowTitle)
+                        .foregroundStyle(Palette.flag)
+                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                 }
-            } label: {
-                Text(life.isOutOfReach ? "!" : "\(openCount)").font(.rowTitle).monospacedDigit()
-                    .foregroundStyle(life.isOutOfReach ? Palette.flag : Palette.fg)
-                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                .accessibilityLabel("Life is out of reach")
             }
-            // Nothing waits: the button is gone, its place kept (the prototype's `visibility:hidden`).
-            .opacity(isCountShown ? 1 : 0).disabled(!isCountShown)
-            .accessibilityHidden(!isCountShown)
-            .accessibilityLabel(life.isOutOfReach ? "Life is out of reach" : "Waiting on you: \(openCount)")
             Spacer()
             #if DEV_VARIANT
                 DevVariantBarPill()
@@ -305,38 +295,44 @@ struct RootView: View {
         .buttonStyle(.glass).buttonBorderShape(.circle).padding(.horizontal, Metrics.Spacing.l)
     }
 
-    /// The iPhone Duo's controls, as WhatsApp and Instagram draw theirs there: the pendant on its own, then one capsule
-    /// of two icons with their counts (what waits on him, neutral; the important, red), each listing its asks.
+    /// The iPhone Duo's controls in the system bar.
     @ToolbarContentBuilder private var rightControls: some ToolbarContent {
         #if DEBUG
             ToolbarItem(placement: .topBarTrailing) { galleryButton }
         #endif
-        ToolbarItem(placement: .topBarTrailing) { pendantButton }
-        ToolbarSpacer(.fixed, placement: .topBarTrailing)
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            if isCountShown {
+        if life.isOutOfReach {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    thread.showWaiting(life.openRefs ?? [])
+                    door.open(.settings(.connection))
                 } label: {
-                    BadgedIcon(
-                        title: "Waiting on you", symbol: "hand.raised", count: openCount, color: Palette.muted
-                    )
+                    Text("!")
+                        .font(.rowTitle)
+                        .foregroundStyle(Palette.flag)
+                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                 }
-            }
-            if urgent > 0 {
-                Button {
-                    thread.showWaiting(life.waitingRefs ?? [])
-                } label: {
-                    BadgedIcon(title: "Important", symbol: "exclamationmark", count: urgent, color: Palette.flag)
-                }
+                .accessibilityLabel("Life is out of reach")
             }
         }
+        ToolbarItem(placement: .topBarTrailing) { settingsButton }
+        ToolbarItem(placement: .topBarTrailing) { pendantButton }
         #if DEV_VARIANT
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItemGroup(placement: .topBarTrailing) {
                 DevVariantRailButtons()
             }
         #endif
+    }
+
+    private var settingsButton: some View {
+        Button {
+            door.open(.settings(nil))
+        } label: {
+            Glyph(.settings)
+                .foregroundStyle(Palette.fg)
+                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+        }
+        .accessibilityLabel("Settings")
+        .accessibilityIdentifier("top.settings")
     }
 
     #if DEBUG
@@ -355,7 +351,6 @@ struct RootView: View {
         Button {
             door.open(.pendant)
         } label: {
-            // The prototype's dot: lit and breathing while it records, a hollow ring otherwise.
             Group {
                 if isRecording {
                     StateDot(color: Palette.fg, isLit: true)

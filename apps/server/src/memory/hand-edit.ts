@@ -74,6 +74,7 @@ export function editDraftByHand(id: string, text: string, now = clock()) {
       ...draft,
       mentions: mentions.length > 0 ? mentions : undefined,
       text,
+      translation: undefined,
     }),
     id: next,
     kind: "asked",

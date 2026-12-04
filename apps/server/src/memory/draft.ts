@@ -47,6 +47,8 @@ export const MessageDraft = z
     text: z.string().min(1).max(4000).optional(),
     /** A chat key on `channel`, or a person with one 1:1 chat there; stored as the chat's name. */
     to: oneLine(400),
+    /** Plain translation of `text` into the owner's memory language when `text` is in another language he reads with effort; shown beneath the draft, never sent. */
+    translation: z.string().min(1).max(4000).optional(),
   })
   .strict();
 
@@ -141,6 +143,9 @@ export function draftProblemOf(d: MessageDraft, kind: "chat" | "mail") {
   if (!(d.text || d.file || d.reaction)) {
     return "a draft needs `text`, a `file` or a `reaction`";
   }
+  if (d.translation && !d.text) {
+    return "`translation` goes with `text` only";
+  }
   if (d.reaction && !(d.onMessage && !d.text && !d.file && !d.mentions)) {
     return "a `reaction` is an emoji on `onMessage` and nothing else";
   }
@@ -158,6 +163,7 @@ const sizeWords = (n: number) =>
 /** The draft as lines of words, for the nightly report: to and text first, then each other part it holds. */
 export const draftWords = (d: StoredDraft) => [
   `Draft to ${d.to}${d.text ? `: "${d.text}"` : ""}`,
+  ...(d.translation ? [`Translation: "${d.translation}"`] : []),
   ...(d.file ? [`File ${d.file.name} (${sizeWords(d.file.size)})`] : []),
   ...(d.quoted
     ? [

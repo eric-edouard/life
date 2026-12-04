@@ -128,7 +128,7 @@ targetTemplates:
           UIImageRespectsSafeAreaInsets: false
         # Lets the aura's turning (and any animation) run at the ProMotion screen's 120 Hz, not 60.
         CADisableMinimumFrameDurationOnPhone: true
-        UIAppFonts: [Manrope.ttf]
+        UIAppFonts: [DMSans.ttf, DMSans-Italic.ttf]
         # Limited Photos access: don't offer to pick more photos on every launch.
         PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
         CFBundleDevelopmentRegion: en
@@ -281,7 +281,8 @@ targets:
       - Life/DesignSystem/Typography.swift
       - Life/DesignSystem/UICopy.swift
       - Life/Items/Face.swift
-      - Life/DesignSystem/Fonts/Manrope.ttf
+      - Life/DesignSystem/Fonts/DMSans.ttf
+      - Life/DesignSystem/Fonts/DMSans-Italic.ttf
       - Shared/Palette.swift
       - Shared/Metrics.swift
       # His Face ID setting (`AppGroup.asksFaceIDToSend`).
@@ -307,7 +308,7 @@ targets:
       properties:
         LifeAppGroup: group.$(PHONE_BUNDLE_ID)
         CFBundleDevelopmentRegion: en
-        UIAppFonts: [Manrope.ttf]
+        UIAppFonts: [DMSans.ttf, DMSans-Italic.ttf]
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

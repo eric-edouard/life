@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Full-screen Matter &amp; Ask — Life Design (4 Dec 2026)</title>
+  <link rel="stylesheet" href="../system/system.css" />
+  <style>
+    :root {
+      --canvas-bg: var(--bg);
+      --ui-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--ui-font);
+      -webkit-font-smoothing: antialiased;
+      padding: 28px 20px 64px;
+    }
+    .page {
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+    .topbar h1 {
+      margin: 0;
+      font-family: var(--font);
+      font-size: 28px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+    .topbar p {
+      margin: 6px 0 0;
+      font-size: 14px;
+      color: var(--muted);
+      max-width: 640px;
+      line-height: 1.45;
+    }
+    .controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .ctrl-btn {
+      appearance: none;
+      border: 0;
+      background: var(--tint);
+      color: var(--fg);
+      font: 600 13px/1 var(--ui-font);
+      padding: 10px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .ctrl-btn[aria-pressed="true"] {
+      background: var(--fg);
+      color: var(--bg);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+      gap: 24px;
+      align-items: start;
+    }
+    .column-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      margin: 0 0 10px 4px;
+    }
+    .phone {
+      background: var(--bg);
+      border-radius: 36px;
+      padding: 18px 18px 22px;
+      box-shadow: 0 0 0 1px var(--tint);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-height: 760px;
+      position: relative;
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .glass-back {
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      background: var(--tint);
+      display: grid;
+      place-items: center;
+      color: var(--fg);
+      font-size: 18px;
+      line-height: 1;
+    }
+    .meta {
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .crumb {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      align-self: flex-start;
+      background: var(--tint);
+      color: var(--muted);
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      border: 0;
+    }
+    .hero {
+      font-family: var(--font);
+      font-size: 26px;
+      font-weight: 650;
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+      margin: 0;
+    }
+    .hold-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--paper);
+      border-radius: 18px;
+      padding: 10px 12px;
+    }
+    .hold-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--ok);
+      flex: none;
+    }
+    .dot.owner { background: var(--fg); }
+    .dot.muted { background: var(--muted); }
+    .pill {
+      appearance: none;
+      border: 0;
+      border-radius: 999px;
+      font: 600 13.5px/1 var(--ui-font);
+      padding: 9px 14px;
+      cursor: pointer;
+    }
+    .pill.quiet { background: var(--tint); color: var(--fg); }
+    .pill.filled { background: var(--fg); color: var(--bg); }
+    .pill.full { width: 100%; padding: 13px 18px; font-size: 15px; }
+    .section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .sec-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      margin: 0;
+    }
+    .body-text {
+      font-size: 16px;
+      line-height: 1.45;
+      margin: 0;
+    }
+    .strip {
+      background: var(--paper);
+      border-radius: 18px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .chat-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .bubble-in {
+      align-self: flex-start;
+      background: var(--tint);
+      color: var(--fg);
+      padding: 10px 13px;
+      border-radius: 16px 16px 16px 4px;
+      font-size: 15px;
+      line-height: 1.4;
+      max-width: 88%;
+    }
+    .bubble-draft {
+      align-self: flex-end;
+      background: #1d4d35;
+      color: #f6fff9;
+      padding: 10px 13px;
+      border-radius: 16px 16px 4px 16px;
+      font-size: 15px;
+      line-height: 1.4;
+      max-width: 88%;
+    }
+    [data-theme="light"] .bubble-draft {
+      background: #d9fdd3;
+      color: #111b21;
+    }
+    .draft-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .chip {
+      background: var(--tint);
+      color: var(--fg);
+      border: 0;
+      border-radius: 999px;
+      padding: 7px 12px;
+      font: 600 13px/1 var(--ui-font);
+      cursor: pointer;
+    }
+    .chip.muted { color: var(--muted); }
+    .editor {
+      background: var(--paper);
+      border-radius: 18px;
+      padding: 12px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .editor.open { display: flex; }
+    .editor textarea {
+      width: 100%;
+      min-height: 76px;
+      background: transparent;
+      border: 0;
+      color: var(--fg);
+      font: 15px/1.45 var(--ui-font);
+      resize: vertical;
+      outline: none;
+    }
+    .code-tag {
+      align-self: flex-start;
+      font: 12.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: var(--tint);
+      color: var(--muted);
+      padding: 5px 9px;
+      border-radius: 10px;
+    }
+    .told-bubble {
+      align-self: flex-end;
+      background: var(--paper);
+      padding: 10px 13px;
+      border-radius: 16px;
+      font-size: 14.5px;
+      line-height: 1.4;
+      max-width: 86%;
+    }
+    .told-meta {
+      align-self: flex-end;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .step-row {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .step-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--fg);
+      margin-top: 7px;
+      flex: none;
+    }
+    .step-tick {
+      color: var(--ok);
+      font-weight: 700;
+      font-size: 13px;
+      margin-top: 2px;
+      flex: none;
+    }
+    .evidence {
+      display: flex;
+      gap: 12px;
+      align-items: stretch;
+    }
+    .evidence-bar {
+      width: 2px;
+      border-radius: 2px;
+      background: var(--muted);
+      flex: none;
+    }
+    .footer {
+      margin-top: auto;
+      padding-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .footer-row {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="topbar">
+      <div>
+        <h1>Full-screen Matter &amp; Ask</h1>
+        <p>
+          Full-screen Ask links directly into its full-screen Matter in the same editorial grammar.
+          Who moves next, "I'm handling it" / "Hand back", and inline draft editing live in both places.
+          All examples below use fictional data.
+        </p>
+      </div>
+      <div class="controls">
+        <button class="ctrl-btn" id="themeBtn" type="button" aria-pressed="true">Dark</button>
+        <button class="ctrl-btn" id="holdBtn" type="button" aria-pressed="false">Simulate: Owner holds</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- 1. Full-screen Ask -->
+      <div>
+        <p class="column-label">1. Full-screen Ask (with Matter link, control bar &amp; hand edit)</p>
+        <section class="phone" aria-label="Full-screen Ask">
+          <div class="nav">
+            <span class="glass-back" aria-hidden="true">&#8249;</span>
+            <span class="meta">Draft</span>
+          </div>
+
+          <div class="section">
+            <button class="crumb" type="button">Watch repair &#8250;</button>
+            <h2 class="hero">Reply to Sam about the quote</h2>
+          </div>
+
+          <div class="hold-bar">
+            <span class="hold-left"><span class="dot" data-dot></span><span data-mover>Life moves next</span></span>
+            <button class="pill quiet" type="button" data-toggle-hold>I'm handling it</button>
+          </div>
+
+          <div class="section">
+            <div class="chat-head">
+              <strong>Sam · Halden Clockworks</strong>
+              <span>WhatsApp</span>
+            </div>
+            <div class="bubble-in">Hi, the movement service plus crystal comes to $240 and takes 5 days.</div>
+            <div class="bubble-draft" id="draftBubble">Thanks Sam, let's go ahead with the service and keep the original crystal if it's still water-tight.</div>
+            <div class="draft-meta">
+              <span id="draftOrigin">Drafted by Life</span>
+              <button class="chip muted" id="editDraftBtn" type="button">Edit</button>
+            </div>
+
+            <div class="editor" id="handEditor">
+              <textarea id="draftInput">Thanks Sam, let's go ahead with the service and keep the original crystal if it's still water-tight.</textarea>
+              <div class="footer-row" style="justify-content: flex-end;">
+                <button class="chip muted" id="cancelEditBtn" type="button">Cancel</button>
+                <button class="pill filled" id="saveEditBtn" type="button">Keep my words</button>
+              </div>
+            </div>
+
+            <div class="chips" id="quickChips">
+              <button class="chip" type="button">Shorter</button>
+              <button class="chip" type="button">Ask for Tuesday pickup</button>
+            </div>
+          </div>
+
+          <div class="footer">
+            <button class="pill filled full" type="button">Send on WhatsApp</button>
+            <div class="footer-row">
+              <button class="pill quiet" type="button">Later</button>
+              <button class="pill quiet" type="button">Tell Life</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 2. Full-screen Matter (Dispute / Draft / Wait / Steps / Evidence) -->
+      <div>
+        <p class="column-label">2. Full-screen Matter (Dispute: Ending, Draft, Wait, Conversation, Steps, Evidence)</p>
+        <section class="phone" aria-label="Full-screen Matter: Dispute">
+          <div class="nav">
+            <span class="glass-back" aria-hidden="true">&#8249;</span>
+            <span class="meta">Waiting · Errands · Due Fri</span>
+          </div>
+
+          <div class="section">
+            <h2 class="hero">Watch repair</h2>
+            <div class="hold-bar">
+              <span class="hold-left"><span class="dot muted" data-dot-wait></span><span data-mover-wait>Waiting on Sam</span></span>
+              <button class="pill quiet" type="button" data-toggle-hold>I'm handling it</button>
+            </div>
+          </div>
+
+          <div class="section">
+            <p class="sec-title">Ending</p>
+            <p class="body-text">Movement serviced, original crystal kept if sealed, and watch picked up.</p>
+          </div>
+
+          <div class="section">
+            <div class="sec-head">
+              <p class="sec-title">Current draft</p>
+              <button class="chip" type="button">Review &amp; edit</button>
+            </div>
+            <div class="strip">
+              <div class="chat-head"><span>Sam · WhatsApp</span><span>Ready to send</span></div>
+              <div class="bubble-draft" style="max-width: 100%;">Thanks Sam, let's go ahead with the service and keep the original crystal if it's still water-tight.</div>
+            </div>
+          </div>
+
+          <div class="section">
+            <p class="sec-title">Wait &amp; next check</p>
+            <div class="strip">
+              <p class="body-text" style="font-size: 15px;">Confirmation of crystal seal test and pickup day.</p>
+              <span class="meta">Closes when pickup receipt arrives · Next check Tomorrow 09:00</span>
+            </div>
+          </div>
+
+          <div class="section">
+            <p class="sec-title">Conversation</p>
+            <div class="told-bubble">Keep the original crystal if it's still sealed, don't replace it automatically.</div>
+            <span class="told-meta">Redraft · Today 09:12</span>
+          </div>
+
+          <div class="section">
+            <p class="sec-title">Steps</p>
+            <div class="step-row">
+              <span class="step-tick">&#10003;</span>
+              <div>
+                <div style="font-size: 15px; color: var(--muted);">Dropped watch at Halden Clockworks</div>
+                <div class="meta">2 Dec · Sam</div>
+              </div>
+            </div>
+            <div class="step-row">
+              <span class="step-dot"></span>
+              <div>
+                <div style="font-size: 15px;">Approve service quote and crystal test</div>
+                <div class="meta">Today · Sam</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="section">
+            <p class="sec-title">Evidence</p>
+            <div class="evidence">
+              <div class="evidence-bar"></div>
+              <div>
+                <div style="font-size: 15px;">“The movement service plus crystal comes to $240 and takes 5 days.”</div>
+                <div class="meta">WhatsApp · Today 08:45</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="footer">
+            <div class="footer-row">
+              <button class="pill quiet" type="button">Tell Life</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 3. Full-screen Matter (Coding Step on pi) -->
+      <div>
+        <p class="column-label">3. Full-screen Matter (Coding step on pi worktree)</p>
+        <section class="phone" aria-label="Full-screen Matter: Coding">
+          <div class="nav">
+            <span class="glass-back" aria-hidden="true">&#8249;</span>
+            <span class="meta">Moving · Studio App</span>
+          </div>
+
+          <div class="section">
+            <h2 class="hero">Export button fix</h2>
+            <div class="hold-bar">
+              <span class="hold-left"><span class="dot" data-dot></span><span data-mover>Life moves next</span></span>
+              <button class="pill quiet" type="button" data-toggle-hold>I'm handling it</button>
+            </div>
+          </div>
+
+          <div class="section">
+            <p class="sec-title">Ending</p>
+            <p class="body-text">CSV export finishes without freezing the toolbar and its regression test passes.</p>
+          </div>
+
+          <div class="section">
+            <p class="sec-title">Coding progress</p>
+            <div class="strip">
+              <div class="sec-head">
+                <span class="hold-left"><span class="dot" data-dot></span>Studio worker</span>
+                <span class="chip muted" style="padding: 5px 10px;">pi</span>
+              </div>
+              <span class="meta" data-coding-status>Working now · isolated worktree</span>
+              <span class="code-tag">life/agt_c1</span>
+              <p class="body-text" style="font-size: 15px;">Moved CSV serialization off the main actor and added a 10k-row export test. Opening PR after checks finish.</p>
+              <button class="chip" style="align-self: flex-start;" type="button">github.com &#8599;</button>
+            </div>
+          </div>
+
+          <div class="section">
+            <p class="sec-title">Wait &amp; next check</p>
+            <div class="strip">
+              <p class="body-text" style="font-size: 15px;">CI checks green on PR #412.</p>
+              <span class="meta">Closes when PR merges · Next check Today 11:30</span>
+            </div>
+          </div>
+
+          <div class="section">
+            <p class="sec-title">Conversation</p>
+            <div class="told-bubble">Keep the file name format identical so existing scripts don't break.</div>
+            <span class="told-meta">Today 09:04</span>
+          </div>
+
+          <div class="section">
+            <p class="sec-title">Evidence</p>
+            <div class="evidence">
+              <div class="evidence-bar"></div>
+              <div>
+                <div style="font-size: 15px;">“Export hangs for 6 seconds when selecting the whole quarter.”</div>
+                <div class="meta">Voice note · Yesterday 18:10</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="footer">
+            <div class="footer-row">
+              <button class="pill quiet" type="button">Tell Life</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const html = document.documentElement;
+    const themeBtn = document.getElementById("themeBtn");
+    const holdBtn = document.getElementById("holdBtn");
+    let ownerHolds = false;
+
+    function syncHold() {
+      holdBtn.setAttribute("aria-pressed", String(ownerHolds));
+      document.querySelectorAll("[data-mover]").forEach((el) => {
+        el.textContent = ownerHolds ? "You're handling it" : "Life moves next";
+      });
+      document.querySelectorAll("[data-mover-wait]").forEach((el) => {
+        el.textContent = ownerHolds ? "You're handling it" : "Waiting on Sam";
+      });
+      document.querySelectorAll("[data-dot]").forEach((el) => {
+        el.className = ownerHolds ? "dot owner" : "dot";
+      });
+      document.querySelectorAll("[data-dot-wait]").forEach((el) => {
+        el.className = ownerHolds ? "dot owner" : "dot muted";
+      });
+      document.querySelectorAll("[data-toggle-hold]").forEach((el) => {
+        el.textContent = ownerHolds ? "Hand back" : "I'm handling it";
+      });
+      document.querySelectorAll("[data-coding-status]").forEach((el) => {
+        el.textContent = ownerHolds ? "Paused while you're handling it" : "Working now · isolated worktree";
+      });
+    }
+
+    themeBtn.addEventListener("click", () => {
+      const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      html.setAttribute("data-theme", next);
+      themeBtn.textContent = next === "dark" ? "Dark" : "Light";
+      themeBtn.setAttribute("aria-pressed", String(next === "dark"));
+    });
+
+    holdBtn.addEventListener("click", () => {
+      ownerHolds = !ownerHolds;
+      syncHold();
+    });
+    document.querySelectorAll("[data-toggle-hold]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ownerHolds = !ownerHolds;
+        syncHold();
+      });
+    });
+
+    const editBtn = document.getElementById("editDraftBtn");
+    const editor = document.getElementById("handEditor");
+    const input = document.getElementById("draftInput");
+    const bubble = document.getElementById("draftBubble");
+    const origin = document.getElementById("draftOrigin");
+    const chips = document.getElementById("quickChips");
+    let tookOnEdit = false;
+
+    editBtn.addEventListener("click", () => {
+      editor.classList.add("open");
+      chips.style.display = "none";
+      if (!ownerHolds) {
+        ownerHolds = true;
+        tookOnEdit = true;
+        syncHold();
+      }
+    });
+    document.getElementById("cancelEditBtn").addEventListener("click", () => {
+      editor.classList.remove("open");
+      chips.style.display = "flex";
+      if (tookOnEdit) {
+        ownerHolds = false;
+        tookOnEdit = false;
+        syncHold();
+      }
+    });
+    document.getElementById("saveEditBtn").addEventListener("click", () => {
+      const next = input.value.trim();
+      if (next) {
+        bubble.textContent = next;
+        origin.textContent = "Your own words";
+      }
+      editor.classList.remove("open");
+      chips.style.display = "flex";
+      tookOnEdit = false;
+    });
+  </script>
+</body>
+</html>

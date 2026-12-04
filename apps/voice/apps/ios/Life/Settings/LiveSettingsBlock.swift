@@ -13,15 +13,15 @@ import SwiftUI
 struct LiveSettingsBlock: View {
     var keys: [String]?
     var offer: LifeBlock.Offer?
-    /// Says the offer's words to Life; whether they went. Its own rows open phone turns (`LifeThread.answerOnPhone`).
+    /// Says the offer's words to Life; whether they went.
     var say: (String) -> Bool = { _ in false }
+    /// Opens a Settings sub-screen (push inside `SettingsScreen`, else opens the Settings sheet at that destination).
+    var open: ((SettingsDestination) -> Void)?
     @State private var isOffered = false
     @State private var reminderSaved = false
     @State private var permissions = PermissionsStore()
 
-    #if DEBUG
-        @Environment(OutsideThreadDoor.self) private var door
-    #endif
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var capture
     @Environment(AppleHealthReader.self) private var appleHealth
@@ -81,7 +81,9 @@ struct LiveSettingsBlock: View {
             let serverFirst = life.link.mark.glyph != .flag && sync.link.mark.glyph == .flag
             let connections: [Connection] = serverFirst ? [.server, .life] : [.life, .server]
             ForEach(connections, id: \.self) { connection in
-                section(connection.name, isAlwaysLabelled: true) { ConnectionPage(connection: connection) }
+                section(connection.name, isAlwaysLabelled: true) {
+                    ConnectionPage(connection: connection, onPair: { openDestination(.pair) })
+                }
             }
         case "diagnostics": DiagnosticsView()
         case "backup": BackupView()
@@ -115,6 +117,14 @@ struct LiveSettingsBlock: View {
         }
     }
 
+    private func openDestination(_ destination: SettingsDestination) {
+        if let open {
+            open(destination)
+        } else {
+            door?.open(.settings(destination))
+        }
+    }
+
     // MARK: Needs you
 
     /// What needs him, each with its one button; the group is absent when nothing does.
@@ -126,22 +136,22 @@ struct LiveSettingsBlock: View {
                     title: "Not paired", icon: "desktopcomputer",
                     detail: "Inbox and Matters need Life on your computer."
                 ) {
-                    RowButton(title: "Pair with Life") { _ = life.thread.answerOnPhone("pair") }
+                    RowButton(title: "Pair with Life") { openDestination(.pair) }
                 }
             case .noAnswer:
                 Row(title: "Life does not answer", icon: "desktopcomputer", detail: lifeSilence) {
-                    RowButton(title: "Check") { _ = life.thread.answerOnPhone("connection") }
+                    RowButton(title: "Check") { openDestination(.connection) }
                 }
             case .works, .checking: EmptyView()
             }
             switch sync.link {
             case .notPaired:
                 Row(title: "Server is not paired", icon: "cloud", detail: "Recording goes on; nothing is sent.") {
-                    RowButton(title: "Pair") { _ = life.thread.answerOnPhone("pair") }
+                    RowButton(title: "Pair") { openDestination(.pair) }
                 }
             case .noAnswer:
                 Row(title: "Server does not answer", icon: "cloud", detail: "Audio waits on this phone.") {
-                    RowButton(title: "Check") { _ = life.thread.answerOnPhone("connection") }
+                    RowButton(title: "Check") { openDestination(.connection) }
                 }
             case .works, .checking: EmptyView()
             }
@@ -344,17 +354,23 @@ struct LiveSettingsBlock: View {
             #if DEBUG
                 rows {
                     Row(title: "Component gallery", icon: "square.grid.2x2") {
-                        RowButton(title: "Open") { door.open(.gallery) }
+                        RowButton(title: "Open") { door?.open(.gallery) }
                     }
                 }
             #endif
             PillRow {
-                ForEach(["Diagnostics", "Backup"], id: \.self) { word in
-                    Button(word) { _ = life.thread.answerOnPhone(word.lowercased()) }.buttonStyle(
-                        .pill(.quiet, size: .row)
-                    )
-                    .accessibilityIdentifier("pendant.settings.\(word.lowercased())")
-                }
+                Button("Connection") { openDestination(.connection) }
+                    .buttonStyle(.pill(.quiet, size: .row))
+                    .accessibilityIdentifier("pendant.settings.connection")
+                Button("Diagnostics") { openDestination(.diagnostics) }
+                    .buttonStyle(.pill(.quiet, size: .row))
+                    .accessibilityIdentifier("pendant.settings.diagnostics")
+                Button("Backup") { openDestination(.backup) }
+                    .buttonStyle(.pill(.quiet, size: .row))
+                    .accessibilityIdentifier("pendant.settings.backup")
+                Button("Pair") { openDestination(.pair) }
+                    .buttonStyle(.pill(.quiet, size: .row))
+                    .accessibilityIdentifier("pendant.settings.pair")
             }
         }
     }
