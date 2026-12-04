@@ -138,6 +138,8 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
         let text = try wireText("life/\(file).json")
         #expect(try decoded(AnswerResult.self, text).send == nil)
         #expect(try decoded(AnswerResult.self, text).doneSeen?.state == state)
+        // A look that saw nothing sure leaves the ask open; the phone keeps it unsettled.
+        #expect(try decoded(AnswerResult.self, text).leavesOpen == (state != .seen))
     }
     let edited = try decoded(AnswerResult.self, wireText("life/answer_check_new_matter_goal_edited.json"))
     #expect(edited.start == nil)

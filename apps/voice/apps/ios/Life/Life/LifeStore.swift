@@ -650,10 +650,10 @@ final class LifeStore {
         await send(request, for: life ?? pairedLife)
         awake.end()
         // The button shows its done for a moment; then, as the card closes, its row is settled at once, before Life's read.
-        if life == nil, case .succeeded = state(of: .answer(ref: request.ref)) {
-            try? await Task.sleep(for: .seconds(1))
+        if let shown, isSettled(shown, by: request) {
+            if life == nil { try? await Task.sleep(for: .seconds(1)) }
+            answeredAsks[request.ref] = shown.answered
         }
-        keepAnswered(request, shown: shown)
         await refreshItems()
     }
 
@@ -722,12 +722,14 @@ final class LifeStore {
 
     /// Back in reach, each answer taken meanwhile goes in order with its own tap's key and to the Life it was decided
     /// for; Life itself drops one whose ask went out of date. What went and what was dropped is said once (`caughtUp`).
-    /// Keeps the ask he settled as he left it, once Life took his answer (never one that `leavesOpen`, nor a goal edit).
-    private func keepAnswered(_ request: AnswerRequest, shown: ThreadAsk?) {
-        guard case .succeeded = state(of: .answer(ref: request.ref)), let shown, !request.leavesOpen,
+    /// Whether Life took his answer and it settled the ask: not one that `leavesOpen` (his side or Life's), nor a goal
+    /// edit; kept as he left it in `answeredAsks`.
+    private func isSettled(_ shown: ThreadAsk, by request: AnswerRequest) -> Bool {
+        guard case .succeeded(let proof, _) = state(of: .answer(ref: request.ref)), !request.leavesOpen,
             shown.check?.keepsOpen(after: request) != true
-        else { return }
-        answeredAsks[request.ref] = shown.answered
+        else { return false }
+        if case .answered(let result) = proof { return !result.leavesOpen }
+        return true
     }
 
     func flushQueued() async {
@@ -746,7 +748,7 @@ final class LifeStore {
                     entry.request, key: entry.key, at: life.origin,
                     whilePaired: { generation.current == life.generation }, emit: $0)
             }
-            keepAnswered(entry.request, shown: shown)
+            if let shown, isSettled(shown, by: entry.request) { answeredAsks[entry.request.ref] = shown.answered }
             switch state(of: key) {
             case .succeeded: sent += 1
             case .failed(let failure, _) where failure.retry == .allowed && failure.mayHaveHappened == false: continue
