@@ -128,19 +128,22 @@ export async function endByHisWord(
 
 /**
  * His word on who moves next on matter `id` (`matter-holder`): `owner` is his "I'm handling it" (Life starts nothing
- * on it), `life` his hand-back, the only way control returns. Refused on a matter outside the attention store.
+ * on it), `life` his hand-back, the only way control returns. The revision written, none when it changed nothing (his
+ * take of what he already holds), so his app knows whether its take took it. Refused on a matter outside the
+ * attention store.
  */
 function holdByHisWord(id: string, holder: unknown) {
   if (holder !== "owner" && holder !== "life") {
     throw new Error("Not done: `holder` is `owner` or `life`.");
   }
+  const before = findAttentionMatter(id);
   const written = recordAttentionControl(id, {
     kind: holder === "owner" ? "take" : "hand_back",
   });
   if (!written) {
     throw new Error(`Not done: ${id} is not a matter Life works on.`);
   }
-  return written;
+  return written.rev === before?.rev ? [] : [written];
 }
 
 /**
@@ -247,7 +250,7 @@ export async function correctMatter(
     if (!v.open) {
       throw new Error(`Not done: ${v.id} is closed; reopen it first.`);
     }
-    return [holdByHisWord(v.id, said.holder)];
+    return holdByHisWord(v.id, said.holder);
   }
   if (said.kind === "matter-reopened") {
     return await reopenMatter(v, said, people, report);

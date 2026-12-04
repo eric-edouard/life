@@ -173,3 +173,15 @@ private struct MatterHolding: Encodable {
     let kind = "memory"
     let correction: [String: String]
 }
+
+/// `correct_memory`'s answer to a `matter-holder` word: the revision Life wrote, none when it changed nothing (his take
+/// of a matter already his).
+public struct MatterHolderAnswer: Decodable, Sendable {
+    private struct Revision: Decodable {}
+    private let done: [Revision]
+
+    /// Whether the word moved the matter, from Life's answer `text`; unreadable, it did not.
+    public static func isWritten(_ text: String) -> Bool {
+        (try? JSONDecoder().decode(Self.self, from: Data(text.utf8)))?.done.isEmpty == false
+    }
+}

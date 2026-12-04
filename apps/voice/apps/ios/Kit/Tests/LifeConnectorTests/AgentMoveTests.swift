@@ -155,3 +155,10 @@ private func agents(status: String = "waiting", role: String? = nil, extra: [Str
     #expect(!ask.message.contains("starts fresh"))
     #expect(ask.message.contains("continues on Codex"))
 }
+
+/// His take of a matter already his writes nothing, and Life's answer says so: his edit field hands back only what it took.
+@Test func matterHolderAnswerSaysWhetherLifeWroteIt() {
+    #expect(MatterHolderAnswer.isWritten(#"{"done":[{"id":"mat_1","rev":2}]}"#))
+    #expect(!MatterHolderAnswer.isWritten(#"{"done":[]}"#))
+    #expect(!MatterHolderAnswer.isWritten("Not done: no matter mat_1."))
+}
