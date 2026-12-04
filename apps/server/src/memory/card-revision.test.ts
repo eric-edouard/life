@@ -1,0 +1,130 @@
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
+import { rmSync } from "node:fs";
+import { DAY, MIN } from "../core/clock";
+import {
+  DECISION_REVISION_ASKED,
+  DECISION_WITHDRAWN,
+  decisionCursorOf,
+  pollDecisions,
+} from "../host/events";
+import { askRevision } from "./card-revision";
+import { decisionCardOf } from "./checks";
+import { DECISIONS } from "./decision-lines";
+import { answerDecision, decisionsNow, requestDecision } from "./decisions";
+
+// Regression case (4 Dec 2026, made-up names): a paired agent's card held a French draft to a supplier; he asked for
+// it in Thai. His words went to Ask Life, a second card appeared elsewhere in his list and the French one stayed up.
+// Now his "Change something…" goes to the card's own asker and its revision takes the card's place at once.
+
+const START = new Date("2026-12-04T09:55:00Z");
+const AGENT = "outcome-agent";
+const draft = { channel: "whatsapp", text: "Bonjour Niran, ...", to: "Niran" };
+const read = () =>
+  Promise.resolve({ ...draft, chat: "166@s.whatsapp.net", to: "Niran Stone" });
+const card = (asker: string, more: object = {}) =>
+  requestDecision(
+    asker,
+    {
+      ask: "Send the deposit message",
+      context: "The supplier quoted a deposit without VAT.",
+      deadline: new Date(START.getTime() + DAY).toISOString(),
+      draft,
+      onSilence: null,
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { id: "no", label: "No" },
+      ],
+      question: "Send this to Niran?",
+      recommended: "send",
+      title: "Stone deposit: settle on the quote",
+      ...more,
+    } as never,
+    undefined,
+    read
+  );
+const at = (minutes: number) => new Date(START.getTime() + minutes * MIN);
+
+beforeEach(() => {
+  rmSync(DECISIONS, { force: true });
+  setSystemTime(START);
+});
+afterEach(() => {
+  rmSync(DECISIONS, { force: true });
+  setSystemTime();
+});
+
+test("his change goes to the card's own asker, and its revision takes the card's place at once", async () => {
+  const cursor = decisionCursorOf(START);
+  const { id } = await card(AGENT);
+  setSystemTime(at(1));
+  askRevision(id, "In Thai, please: it's not my decision");
+
+  // The card stays, being redone: his Send waits for the new draft.
+  const now = decisionsNow().find((d) => d.id === id);
+  expect(now?.state).toBe("open");
+  expect(decisionCardOf(now as never).revision).toMatchObject({
+    state: "redoing",
+    words: "In Thai, please: it's not my decision",
+  });
+  expect(() => answerDecision(id, ["send"])).toThrow(/change its draft/);
+
+  // Its asker hears his words, and only its asker.
+  setSystemTime(at(2));
+  const heard = pollDecisions(DECISION_REVISION_ASKED, cursor, AGENT).events;
+  expect(heard.map((e) => e.data.revision?.words)).toEqual([
+    "In Thai, please: it's not my decision",
+  ]);
+  expect(
+    pollDecisions(DECISION_REVISION_ASKED, cursor, "another-agent").events
+  ).toEqual([]);
+
+  // Another asker can't revise it; its own asker does, in its place.
+  await expect(
+    card("another-agent", { changed: ["edit:words"], revises: id })
+  ).rejects.toThrow(/no open card of yours/);
+  const revised = (
+    await card(AGENT, {
+      changed: ["edit:words"],
+      draft: { ...draft, text: "สวัสดีครับ ..." },
+      revises: id,
+    })
+  ).id;
+  const all = decisionsNow();
+  const old = all.find((d) => d.id === id);
+  const next = all.find((d) => d.id === revised);
+  expect(old?.withdrawn?.replacedBy).toBe(revised);
+  expect(next?.state).toBe("open");
+  // Same place in his list, his words shown with it, and no second card into the chat.
+  expect(next?.at).toBe(old?.at);
+  expect(decisionCardOf(next as never).revised?.words).toBe(
+    "In Thai, please: it's not my decision"
+  );
+  expect(all.filter((d) => d.state === "open")).toHaveLength(1);
+  // Its own revision is no withdrawal its asker must hear.
+  expect(
+    pollDecisions(DECISION_WITHDRAWN, cursor, AGENT).events.map(
+      (e) => e.data.id
+    )
+  ).toEqual([]);
+});
+
+test("with no revision in 10 minutes the card shows not changed and his Send is back", async () => {
+  const { id } = await card(AGENT);
+  askRevision(id, "Shorter");
+  setSystemTime(at(11));
+  const d = decisionsNow().find((x) => x.id === id);
+  expect(decisionCardOf(d as never).revision?.state).toBe("not_changed");
+  expect(() => answerDecision(id, ["no"])).not.toThrow();
+});
+
+test("a card no agent asked can't be sent back to one", async () => {
+  const own = (await card("owner")).id;
+  expect(() => askRevision(own, "Warmer")).toThrow(/no agent asked it/);
+});
+
+test("an agent can't swap a card he never asked to change", async () => {
+  const { id } = await card(AGENT);
+  await expect(
+    card(AGENT, { changed: ["edit:words"], revises: id })
+  ).rejects.toThrow(/no open card of yours he asked to change/);
+});

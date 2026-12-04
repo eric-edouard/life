@@ -22,7 +22,12 @@ import {
   ranNeverEndedOf,
 } from "./decision-add";
 import { deliveryOf } from "./decision-delivery";
-import { isSendEndedOf, readAll, voidedBy } from "./decision-fold";
+import {
+  isRevisingOf,
+  isSendEndedOf,
+  readAll,
+  voidedBy,
+} from "./decision-fold";
 import {
   Added,
   Answered,
@@ -44,13 +49,15 @@ import {
 import { sendOnAnswer, sendsNeverEndedOf } from "./decision-send";
 import { draftsOf, isSendable, type StoredDraft } from "./draft";
 import {
+  CHANGED_DRAFT,
   contestOf,
-  editReplacesOf,
-  heldChatOf,
+  contestOfAskIn,
+  heldNowOf,
   isChatTwiceOf,
   isPending,
   isSameChat,
   mergeWithdrawalsOf,
+  revisionDeliveryOf,
   waitingOnOf,
   waitsOf,
 } from "./draft-contest";
@@ -223,7 +230,7 @@ export function decisionsNow(now = clock()): Decision[] {
     own.flatMap((d) => (d.merges ? [[d.merges, d] as const] : []))
   );
   return own.map((d) => {
-    const held = byId.get(d.contests ?? "");
+    const held = heldNowOf(byId, d.contests);
     const merger = mergers.get(d.id);
     // A merge is final: the card it settled never lapses after it.
     const isContested =
@@ -236,27 +243,13 @@ export function decisionsNow(now = clock()): Decision[] {
   });
 }
 
-/** A new card's contest: the card its merge settles with the asker's own held card, and the card it waits on. */
-function contestOfAsk(
-  ask: Pick<Decision, "agent" | "changed" | "merges">,
+/** A new card's place among the cards into its chats now (`contestOfAskIn`). */
+const contestOfAsk = (
+  ask: Pick<Decision, "agent" | "changed" | "merges" | "revises">,
   asker: string,
   drafts: Decision["drafts"],
   now: Date
-) {
-  const by = { agent: ask.agent, asker };
-  const all = decisionsNow(now);
-  // A redraft takes the place of the cards into its chat at once (his yes of 25 Nov 2026, question 10).
-  const replacing = editReplacesOf(all, ask.changed, drafts, by, isSendingOf);
-  if (replacing) {
-    return { replacing };
-  }
-  const merged = ask.merges ? waitingOnOf(all, ask.merges, by) : undefined;
-  const merging = merged ? [merged.held.id, merged.waiting.id] : [];
-  return {
-    contests: heldChatOf(all, drafts, by, merging, isSendingOf),
-    merged,
-  };
-}
+) => contestOfAskIn(decisionsNow(now), ask, asker, drafts, isSendingOf);
 
 /** Whether his answer to `d` started sending its draft and its outcome is not in: its chat is still held. */
 const isSendingOf = (d: Decision) =>
@@ -282,7 +275,8 @@ export const isOnMatter = (subject?: string): subject is string =>
 
 /** Whether its asker did not withdraw it itself: he answered in its draft's chat himself, or another card took its place (`replacedBy`). */
 const isWithdrawnForIt = (w?: Withdrawn) =>
-  w?.answeredInChatAt !== undefined || w?.replacedBy !== undefined;
+  w?.answeredInChatAt !== undefined ||
+  (w?.replacedBy !== undefined && w.why !== CHANGED_DRAFT);
 
 /** Why Life withdraws a card whose step or words he deleted, as its asker reads it. */
 const STEP_DELETED = "he deleted what it rests on";
@@ -484,7 +478,12 @@ async function askCard(
   if (seen !== undefined) {
     previewUnlessSeen(ask, drafts, seen, now);
   }
-  const { contests, merged, replacing } = contestOfAsk(ask, asker, drafts, now);
+  const { contests, merged, replacing, revised } = contestOfAsk(
+    ask,
+    asker,
+    drafts,
+    now
+  );
   const id = newId("dec");
   const { draft: _one, drafts: _batch, ...given } = ask; // Stored as Life resolved them.
   const write = (stamps: Pick<Asked, "assignment" | "sourceVersions">) =>
@@ -500,15 +499,17 @@ async function askCard(
         ...storedDraftsOf(drafts),
         ...(subject ? { subject } : {}),
         asker,
-        at: now.toISOString(),
+        // A revision keeps its card's place: "someone wrote since" still counts from the card he asked to change.
+        at: revised?.at ?? now.toISOString(),
         // In UTC, so deadlines sort as strings (`checksOf`).
         deadline: new Date(ask.deadline).toISOString(),
         id,
         kind: "asked",
         schemaVersion: DECISIONS_VERSION,
       },
+      ...revisionDeliveryOf(revised, id, now),
     ]);
-  claim(subject, matter?.id, id, merged?.held.id, write);
+  claim(subject, matter?.id, id, merged?.held.id ?? revised?.id, write);
   logAsked(ask, asker, id, drafts.length > 0, [
     ...(merged ? [merged.held, merged.waiting] : (replacing ?? [])),
   ]);
@@ -584,6 +585,9 @@ function answerProblemOf(
       !note &&
       "pick an option or give his words as `note`.") ||
     (d.plan && new Set(options).size > 1 && "a plan card takes one pick.") ||
+    (acts.includes("send") &&
+      isRevisingOf(d, clock()) &&
+      "he asked to change its draft: the new one comes first.") ||
     actProblemOf(acts, via, { canAdd, canEnd, canLook, canRun }) ||
     (wordless && `${wordless.id} takes his words: give them as \`note\`.`)
   );

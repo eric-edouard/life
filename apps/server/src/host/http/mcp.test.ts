@@ -161,7 +161,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_check` and `cha
       .sort()
   ).toEqual([
     "answer_ask(entry,follows,partial,step,text)",
-    "answer_check(edit,name,note,options,person,rate,ref,undo,until,value)",
+    "answer_check(edit,name,note,options,person,rate,ref,revise,undo,until,value)",
     "ask_main_session(catalog,matter,phoneChanges,react,screen,stop,tap,words,wroteAt)",
     "change_appointment(action,appointment)",
     "change_directory_entry(action,aliases,area,domains,goal,handles,id,kind,language,name,number,people,pictureFrom,projects,relation,repos,said,status,text)",
@@ -194,7 +194,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_check` and `cha
     "read_resource_samples()",
     "read_spending(month)",
     "read_thread(before,ifNot)",
-    "request_decision(ask,changed,context,deadline,doneSeenBy,draft,drafts,edits,gathered,keep,links,merges,needs,onSilence,options,plan,question,recommended,subject,title,why,withdraw)",
+    "request_decision(ask,changed,context,deadline,doneSeenBy,draft,drafts,edits,gathered,keep,links,merges,needs,onSilence,options,plan,question,recommended,revises,subject,title,why,withdraw)",
     "search(from,query,to)",
     "tell_life(asked,said)",
   ]);

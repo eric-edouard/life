@@ -20,7 +20,13 @@ import { StoredDraft } from "./draft";
 // one card on the matter, the chat one draft, and the send reads only the stored line: exactly what he sees.
 
 /** The fields of the old card its copy never keeps. */
-const NOT_COPIED = new Set(["contests", "draft", "drafts", "merges"]);
+const NOT_COPIED = new Set([
+  "contests",
+  "draft",
+  "drafts",
+  "merges",
+  "revises",
+]);
 
 /** Why the card his edit replaced was withdrawn, as its asker reads it. */
 export const EDITED_BY_HAND =
