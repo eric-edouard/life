@@ -1,6 +1,6 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { agentOf } from "../host/desk-read";
-import { register, setWait } from "./agent-actions";
+import { finish, register, setWait } from "./agent-actions";
 import { steerRunningTurns } from "./agent-turns/run-agent-turn";
 import { wakeDue } from "./desk-clock";
 import { ANA, ahead, on, setup } from "./test-desk";
@@ -91,4 +91,27 @@ test("steer-taken-as-turn-acts: a steer taken as its turn sets its wait is consu
   expect(fake.steered).toHaveLength(1);
   await end(id);
   expect(eventRow(id, "whatsapp:m1")?.consumed_at).not.toBeNull();
+});
+
+// reaction-finished-away (#2186): his reaction that reaches no running turn refuses its `finish`, as his ask does;
+// the next turn is handed it and may finish.
+test("reaction-finished-away: his reaction mid-turn refuses finish; the turn it wakes is handed it and finishes", async () => {
+  const { desk, end, eventRow, fake, id, queue } = await running();
+  fake.isSteerless = true;
+  queue(id, "react_1", "reply.reacted");
+  await steerRunningTurns(desk);
+  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow(
+    "he said more"
+  );
+  await setWait(desk, on(desk, id), {
+    events: [ANA],
+    reason: "Ana's reply",
+    until: ahead(60_000 * 60),
+  });
+  await end(id);
+  await wakeDue(desk);
+  await Bun.sleep(0);
+  expect(eventRow(id, "react_1")?.handed).toBe(1);
+  await finish(desk, on(desk, id), "done");
+  expect(on(desk, id).closed_at).not.toBeNull();
 });

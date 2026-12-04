@@ -130,16 +130,16 @@ export const CODEX_NOTICE_HOOK = {
   matcher: "Bash|mcp__.*",
 };
 
-/** The `-c hooks` TOML entry running `hook` on `event`. */
+/** The `-c hooks` TOML entry running each hook on `event`. */
 const codexHookOf = (
   event: string,
-  hook: { command: string; matcher: string }
+  ...hooks: { command: string; matcher: string }[]
 ) =>
-  `${event}=[{matcher=${JSON.stringify(hook.matcher)},hooks=[{type="command",command=${JSON.stringify(hook.command)}}]}]`;
+  `${event}=[${hooks.map((h) => `{matcher=${JSON.stringify(h.matcher)},hooks=[{type="command",command=${JSON.stringify(h.command)}}]}`).join(",")}]`;
 
-/** The inner TOML body of Life's Codex hooks (the send guard, the notice), shared by trust hashing and startup flags. */
+/** The inner TOML body of Life's Codex hooks (the send guard before a call; the notice and the guard's act line after it), shared by trust hashing and startup flags. */
 export const codexHooksBody = () =>
-  `${codexHookOf("PreToolUse", SEND_GUARD_HOOK)},${codexHookOf("PostToolUse", CODEX_NOTICE_HOOK)}`;
+  `${codexHookOf("PreToolUse", SEND_GUARD_HOOK)},${codexHookOf("PostToolUse", CODEX_NOTICE_HOOK, SEND_GUARD_HOOK)}`;
 
 /** Codex's startup `-c hooks=...` TOML value for Life's hooks. */
 export const codexHooksToml = () => `{${codexHooksBody()}}`;

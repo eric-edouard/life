@@ -116,15 +116,20 @@ const HIS_OWN = [DECISION_ANSWERED, ...HIS_WORDS];
  * Whether assignment `s` holds his words (`HIS_WORDS`) its worker has not ended a turn on: an event neither consumed
  * nor dropped (handed to its open turn or not), or work the main session handed it since its last ended turn began. A tick's
  * close waits for them (`closeAssignment`): his words are never closed away unread. His answer to a card is not
- * waited for: a close is what it may ask.
+ * waited for: a close is what it may ask. With `turn`, the open turn's own refusal (`refuseWhileHisWordsUnread`): only
+ * words never handed to a turn, or handed on since `turn` began, count, so a turn woken by his words may still finish.
  */
-export const isHoldingHisWords = (db: Desk["db"], s: { id: string }) =>
+export const isHoldingHisWords = (
+  db: Desk["db"],
+  s: { id: string },
+  turn?: { started_at: string }
+) =>
   !!db
     .query(
-      `select 1 from event where assignment_id = ?1 and name in (${HIS_WORDS.map(() => "?").join(", ")}) and consumed_at is null and dropped_at is null
-       union all select 1 from handed_work where assignment_id = ?1 and handed_at > coalesce((select max(started_at) from turn where assignment_id = ?1 and ended_at is not null), '')`
+      `select 1 from event where assignment_id = ?1 and name in (${HIS_WORDS.map((_, i) => `?${i + 3}`).join(", ")}) and consumed_at is null and dropped_at is null and (?2 is null or handed = 0)
+       union all select 1 from handed_work where assignment_id = ?1 and handed_at > coalesce(?2, (select max(started_at) from turn where assignment_id = ?1 and ended_at is not null), '')`
     )
-    .get(s.id, ...HIS_WORDS);
+    .get(s.id, turn?.started_at ?? null, ...HIS_WORDS);
 
 /** The events that may wake an agent on a matter: all, or on one he holds (`ownerHoldsSince`) his own alone (`HIS_OWN`); the rest stay queued until his hand-back. Pure. */
 export const wakingEventsOf = <E extends Pick<EventRow, "name">>(
@@ -186,29 +191,19 @@ export function nextWakeOf(
 }
 
 /**
- * Refuses an act of a desk turn on assignment `s` while his words wait unread (an `ask.spoken` queued since the turn
- * began, never handed to it), or his hand edit of one of its cards came since the turn began (`edit:hand`): the worker
- * reads his latest words and text before it proposes or finishes. His own session on
- * the Mac (no desk turn) is never refused. Its next turn reads them.
+ * Refuses an act of a desk turn on assignment `s` while his words wait unread (`isHoldingHisWords` since the turn
+ * began: told, asked or reacted to), or his hand edit of one of its cards came since the turn began (`edit:hand`): the
+ * worker reads his latest words and text before it proposes or finishes. His own session on the Mac (no desk turn) is
+ * never refused. Its next turn reads them.
  */
 export function refuseWhileHisWordsUnread({ db }: Desk, s: AssignmentRow) {
   const turn = openTurn(db, s.agent_id);
   if (turn?.assignment_id !== s.id) {
     return;
   }
-  // Queued and never handed, or handed on by the main session since the turn began and not queued yet (the intake's next tick).
   const unread =
-    db
-      .query<{ n: number }, [string, string]>(
-        "select 1 as n from event where assignment_id = ? and name = ? and handed = 0 and consumed_at is null and dropped_at is null"
-      )
-      .get(s.id, ASK_SPOKEN) ??
-    db
-      .query<{ n: number }, [string, string]>(
-        "select 1 as n from handed_work where assignment_id = ? and handed_at > ?"
-      )
-      .get(s.id, turn.started_at) ??
-    decisionsNow().find(
+    isHoldingHisWords(db, s, turn) ||
+    decisionsNow().some(
       (d) =>
         d.changed?.includes("edit:hand") &&
         (d.delivered?.at ?? d.at) > turn.started_at &&

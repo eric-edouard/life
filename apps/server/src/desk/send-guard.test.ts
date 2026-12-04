@@ -285,7 +285,7 @@ test("a helper's call to the door is refused, the agent's own and a helper's oth
   expect((await run(join(dir, "missing.jsonl"))).code).toBe(0);
 });
 
-test("the hook keeps a call it let through as an act, a helper's under its parent thread; a refused call or a read is none", async () => {
+test("the hook keeps a call once it ran (Codex's `PostToolUse`) as an act, a helper's under its parent thread; a call only asked, or a read, is none", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-agent-acts-"));
   const acts = join(dir, "agent-acts.jsonl");
   const helper = join(dir, "helper.jsonl");
@@ -304,13 +304,23 @@ test("the hook keeps a call it let through as an act, a helper's under its paren
       },
       stdin: JSON.stringify(call),
     });
-  await run({ ...bash("rm a.txt"), session_id: "t1" });
-  await run({ ...bash("rm b.txt"), session_id: "t2", transcript_path: helper });
-  await run({ ...bash("ls"), session_id: "t1" });
+  const ran = { hook_event_name: "PostToolUse" };
+  // Asked: the guard lets it through, nothing is kept yet.
+  expect((await run({ ...bash("rm a.txt"), session_id: "t1" })).code).toBe(0);
+  await run({ ...bash("rm a.txt"), ...ran, session_id: "t1" });
+  await run({
+    ...bash("rm b.txt"),
+    ...ran,
+    session_id: "t2",
+    transcript_path: helper,
+  });
+  await run({ ...bash("ls"), ...ran, session_id: "t1" });
   expect(
     (await run({ ...bash("imsg send --to +15550100 hi"), session_id: "t1" }))
       .code
   ).toBe(2);
+  // After a call, the hook never fails it, even unreadable.
+  expect((await run({ ...ran, tool_name: 1 })).code).toBe(0);
   expect(
     readFileSync(acts, "utf8")
       .trim()
@@ -355,7 +365,7 @@ test("a Codex turn past its spending stop has every call but the door's refused 
 });
 
 test.skipIf(!(await Bun.file(CODEX).exists()))(
-  "the pinned Codex gives the guard's hook and the notice's a hash to trust, from an empty home",
+  "the pinned Codex gives the guard's hooks and the notice's a hash to trust, from an empty home",
   async () => {
     const home = mkdtempSync(join(tmpdir(), "life-codex-"));
     const trust = await readCodexHooksTrust(CODEX, {
@@ -365,11 +375,11 @@ test.skipIf(!(await Bun.file(CODEX).exists()))(
     expect(Object.keys(trust)).toEqual([
       CODEX_GUARD_KEY,
       CODEX_GUARD_KEY.replace("pre_tool_use", "post_tool_use"),
+      CODEX_GUARD_KEY.replace("pre_tool_use:0", "post_tool_use:1"),
     ]);
-    expect(Object.values(trust)).toEqual([
-      { trusted_hash: expect.stringMatching(SHA256) },
-      { trusted_hash: expect.stringMatching(SHA256) },
-    ]);
+    expect(Object.values(trust)).toEqual(
+      new Array(3).fill({ trusted_hash: expect.stringMatching(SHA256) })
+    );
   },
   30_000
 );
@@ -381,6 +391,12 @@ test("an agent's act names the programs a shell ran and the files written, never
     )
   ).toEqual(["git push", "curl"]);
   expect(programsOf('echo "hi" && cat f | wc -l')).toEqual([]);
+  // A write by redirection is an act, named without its path; fd duplications, /dev/null and quoted text are not.
+  expect(programsOf("echo x >> notes.md")).toEqual(["> file"]);
+  expect(programsOf("cat a>b && ls 2> err.log")).toEqual(["> file"]);
+  expect(
+    programsOf('ls 2>&1 >/dev/null; rg x 2> /dev/null; echo "a > b"')
+  ).toEqual([]);
   // A secret in a subcommand's place has digits: never kept.
   expect(programsOf("deploy tok3n")).toEqual(["deploy"]);
   expect(
