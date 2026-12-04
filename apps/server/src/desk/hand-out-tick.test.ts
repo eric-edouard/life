@@ -11,7 +11,7 @@ import { clock, DAY, HOUR, iso, MIN } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
 import { answerWithResult } from "../host/answer-result";
 import { agentOf, assignmentOf, readNotes } from "../host/desk-read";
-import { DECISION_ANSWERED } from "../host/events";
+import { ASK_SPOKEN, DECISION_ANSWERED } from "../host/events";
 
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../memory/checks";
@@ -31,7 +31,8 @@ import {
   writeNotes,
 } from "./agent-actions";
 import { pollAnswers, readPeopleOnce, wakeDue } from "./desk-clock";
-import { writeWait } from "./desk-store";
+import { recordHandedWork, writeWait } from "./desk-store";
+import { queue } from "./event-queue";
 import { NO_CARD_OUTCOME, WORKING_AT_ONCE } from "./hand-out";
 import { endAgentsWithoutCard, handOutNext } from "./hand-out-tick";
 import {
@@ -686,4 +687,62 @@ test("the 2 hours run from the first turn's beginning, not the agent's creation"
   await endAgentsWithoutCard(desk);
   expect(byId(desk, id).outcome).toBe(NO_CARD_OUTCOME);
   expect(agentOf(desk.db, personal)?.status).toBe("active");
+});
+
+test("regression case timed-close-swallows-his-words: no tick close while his words wait, handed or not; it closes once a turn read them", async () => {
+  const desk = deskOf();
+  const [id = ""] = await handOutNext(desk, book().read);
+  await begin(desk, id);
+  // His words told this worker (`tell_agent`): queued, then handed to its open turn.
+  queue(desk.db, ASK_SPOKEN, [
+    { assignment: id, eventId: "ask_1", payload: { ask: "ask_1" } },
+  ]);
+  desk.db.run("update event set handed = 1 where assignment_id = ?", [id]);
+  setSystemTime(new Date(clock().getTime() + 3 * HOUR));
+  await endAgentsWithoutCard(desk);
+  expect(byId(desk, id).closed_at).toBeNull();
+  // A turn read them and ended; then the main session handed it more work, not queued yet.
+  desk.db.run("update event set consumed_at = ?1 where assignment_id = ?2", [
+    clock().toISOString(),
+    id,
+  ]);
+  desk.db.run(
+    "update turn set ended_at = ?1, outcome = 'waited' where assignment_id = ?2",
+    [clock().toISOString(), id]
+  );
+  setSystemTime(new Date(clock().getTime() + MIN));
+  recordHandedWork(desk.db, 1, id, "research", clock().toISOString());
+  await endAgentsWithoutCard(desk);
+  expect(byId(desk, id).closed_at).toBeNull();
+  // A turn after it ended: nothing of his waits, so the close goes.
+  setSystemTime(new Date(clock().getTime() + MIN));
+  desk.db.run(
+    "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, outcome) values (?1, ?2, 'answer', ?3, ?3, 'waited')",
+    [personal, id, clock().toISOString()]
+  );
+  await endAgentsWithoutCard(desk);
+  expect(byId(desk, id).outcome).toBe(NO_CARD_OUTCOME);
+});
+
+test("a worker whose retries are spent holds no close for his words: the close goes", async () => {
+  const desk = deskOf();
+  const [id = ""] = await handOutNext(desk, book().read);
+  await begin(desk, id);
+  queue(desk.db, ASK_SPOKEN, [
+    { assignment: id, eventId: "ask_2", payload: { ask: "ask_2" } },
+  ]);
+  setSystemTime(new Date(clock().getTime() + 3 * HOUR));
+  // Its turn failed, then every retry failed too.
+  desk.db.run(
+    "update turn set ended_at = ?1, outcome = 'failed' where assignment_id = ?2",
+    [clock().toISOString(), id]
+  );
+  for (let i = 0; i < 3; i += 1) {
+    desk.db.run(
+      "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, outcome) values (?1, ?2, 'retry', ?3, ?3, 'failed')",
+      [personal, id, clock().toISOString()]
+    );
+  }
+  await endAgentsWithoutCard(desk);
+  expect(byId(desk, id).outcome).toBe(NO_CARD_OUTCOME);
 });

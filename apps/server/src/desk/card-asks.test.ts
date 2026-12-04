@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY } from "../core/clock";
 import { DESK_AGENT } from "../core/names";
-import { assignmentOf } from "../host/desk-read";
+import { assignmentOf, type EventRow } from "../host/desk-read";
 import { decisionCardOf } from "../memory/checks";
 import { decisionsNow, requestDecision } from "../memory/decisions";
 import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
@@ -17,6 +17,7 @@ import {
   closeAssignment,
   endTurnsCutByRestart,
 } from "./agent-turns/recover-agent-turns";
+import { nextWakeOf } from "./agent-wait";
 import { openDesk } from "./desk-store";
 import { firstTurnOf } from "./first-turns";
 import {
@@ -27,6 +28,7 @@ import {
   setup,
   withMatters,
 } from "./test-desk";
+import { react } from "./thread-entries";
 import { turnRefusalOf } from "./turn-refusal";
 
 // An agent's cards (bundle A of v4): no plan card; every card writes `ask` and `recommended`; a plan is an
@@ -539,6 +541,58 @@ test("the main session's question outlives a restart of the desk; its reply then
       .all()
   ).toEqual([{ answer: "Fixed on Monday.", follows: 7 }]);
   setSystemTime();
+});
+
+// Borrowed round 3 (D3): his reaction on an agent's late reply reached no one; it now wakes that agent at once.
+test("his reaction on an agent's late reply reaches that agent and wakes it at once; Life's, a removal or one on the main session's answer wakes none", async () => {
+  const { desk } = setup();
+  const agent = register(desk, { brief: "Test brief", runtime: "fake" });
+  const s = on(desk, agent);
+  desk.db.run(
+    "insert into thread_entry (id, asked_at, words, answer) values (7, ?, 'And the roof?', 'Asked its agent.')",
+    [new Date().toISOString()]
+  );
+  const asked = askAssignment(desk, s.id, "And the roof?", 7);
+  if ("error" in asked) {
+    throw new Error(asked.error);
+  }
+  asked.late();
+  // Its reply is written by its desk turn, then the turn ends.
+  desk.db.run(
+    "insert into turn (agent_id, assignment_id, cause, started_at, begun_at) values (?1, ?2, 'main_question', ?3, ?3)",
+    [agent, s.id, new Date().toISOString()]
+  );
+  await answerQuestion(desk, s, asked.id, "Fixed on Monday.");
+  desk.db.run("update event set consumed_at = ?1", [new Date().toISOString()]);
+  desk.db.run("update turn set ended_at = ?1, outcome = 'waited'", [
+    new Date().toISOString(),
+  ]);
+  const reply =
+    desk.db
+      .query<{ id: number }, []>(
+        "select id from thread_entry where follows is not null"
+      )
+      .get()?.id ?? 0;
+  const reacted = () =>
+    desk.db
+      .query<EventRow, [string]>(
+        "select * from event where assignment_id = ? and name = 'reply.reacted' and consumed_at is null"
+      )
+      .all(s.id);
+  expect(react(desk.db, 7, "owner", "❤️")).toBe("changed");
+  expect(react(desk.db, reply, "life", "👀")).toBe("changed");
+  expect(react(desk.db, reply, "owner", null)).toBe("unchanged");
+  expect(reacted()).toEqual([]);
+  expect(react(desk.db, reply, "owner", "👍")).toBe("changed");
+  const [event] = reacted();
+  expect(JSON.parse(event?.payload ?? "{}")).toEqual({
+    entry: reply,
+    follows: 7,
+    with: "👍",
+  });
+  expect(nextWakeOf(s, [], reacted())?.cause).toBe("answer");
+  expect(react(desk.db, reply, "owner", null)).toBe("changed");
+  expect(reacted()).toHaveLength(1);
 });
 
 // His phone showed a plan as a wall of text (22 Nov 2026): the plan written as a numbered list in `context`, its own

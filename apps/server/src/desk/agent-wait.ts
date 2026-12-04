@@ -15,6 +15,7 @@ import {
   DRAFT_CONTESTED,
   DRAFT_KEPT,
   MATTER_HANDED_BACK,
+  REPLY_REACTED,
   T3_THREAD_CHANGED,
 } from "../host/events";
 import { decisionsNow } from "../memory/decisions";
@@ -38,7 +39,7 @@ const EVENT_GAP = 10 * MIN;
  */
 export const EVENTS_SETTLE = 5 * MIN;
 /** A failed turn is tried again after each of these, then the default wait stands. */
-const RETRIES = [5 * MIN, 10 * MIN, 20 * MIN];
+export const RETRIES = [5 * MIN, 10 * MIN, 20 * MIN];
 /** An event is handed to this many turns that began and did not consume it (once, then again 3 times at most), then dropped. */
 export const MAX_HANDED = RETRIES.length + 1;
 /** At most this many turns start in one tick, his answers first, then the oldest deadline. */
@@ -101,11 +102,29 @@ const AT_ONCE = [
   ASK_SPOKEN,
   MAIN_QUESTION,
   MATTER_HANDED_BACK,
+  REPLY_REACTED,
   T3_THREAD_CHANGED,
 ];
 
+/** His words to an agent: told (`tell_agent`), asked (the main session's question) or reacted to (its late reply). */
+const HIS_WORDS = [ASK_SPOKEN, MAIN_QUESTION, REPLY_REACTED];
+
 /** What still wakes an agent on a matter he holds: his own words or answer, never an arrival, a lapse or its deadline. */
-const HIS_OWN = [DECISION_ANSWERED, ASK_SPOKEN, MAIN_QUESTION];
+const HIS_OWN = [DECISION_ANSWERED, ...HIS_WORDS];
+
+/**
+ * Whether assignment `s` holds his words (`HIS_WORDS`) its worker has not ended a turn on: an event neither consumed
+ * nor dropped (handed to its open turn or not), or work the main session handed it since its last ended turn began. A tick's
+ * close waits for them (`closeAssignment`): his words are never closed away unread. His answer to a card is not
+ * waited for: a close is what it may ask.
+ */
+export const isHoldingHisWords = (db: Desk["db"], s: { id: string }) =>
+  !!db
+    .query(
+      `select 1 from event where assignment_id = ?1 and name in (${HIS_WORDS.map(() => "?").join(", ")}) and consumed_at is null and dropped_at is null
+       union all select 1 from handed_work where assignment_id = ?1 and handed_at > coalesce((select max(started_at) from turn where assignment_id = ?1 and ended_at is not null), '')`
+    )
+    .get(s.id, ...HIS_WORDS);
 
 /** The events that may wake an agent on a matter: all, or on one he holds (`ownerHoldsSince`) his own alone (`HIS_OWN`); the rest stay queued until his hand-back. Pure. */
 export const wakingEventsOf = <E extends Pick<EventRow, "name">>(
