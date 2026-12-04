@@ -6,7 +6,7 @@ import {
   signInOf,
 } from "../sources/matrix";
 import { NETWORKS } from "../sources/networks";
-import { pinToSignBackIn } from "../sources/remembered-sign-in";
+import { pinOf } from "../sources/remembered-sign-in";
 
 // The fix asks (the v4 plan, bundle E): what is broken and needs him, written by code from a fixed list, never by a
 // model: a network's bridge signed out or never linked, and the month's amount about to be passed. The caretaker takes what is not on
@@ -28,7 +28,7 @@ export interface MonthBudget {
 export interface SignIn {
   label: string;
   name: string;
-  /** The PIN to confirm in the network's app: a sign-in Life started itself with his remembered form (`pinToSignBackIn`). */
+  /** The PIN to confirm in the network's app: a sign-in the watcher started with his remembered form (`signBackIn`). */
   pin?: string;
   state: "never-linked" | "signed-out";
 }
@@ -144,18 +144,14 @@ async function readSignIns() {
   return bridges.signIns;
 }
 
-/** The fix asks now (`fixesOf`), with the month's spending host read (`budget`) and the PIN of a sign-in Life started itself. */
+/** The fix asks now (`fixesOf`), with the month's spending host read (`budget`) and the PIN of a sign-in the watcher started (`pinOf`, read only). */
 export const fixesNow = async (
   budget: MonthBudget | undefined,
   today: string
 ) =>
   fixesOf(
-    await Promise.all(
-      (await readSignIns()).map(async (s) =>
-        s.state === "signed-out"
-          ? { ...s, pin: await pinToSignBackIn(s.name, forgetBridgeReads) }
-          : s
-      )
+    (await readSignIns()).map((s) =>
+      s.state === "signed-out" ? { ...s, pin: pinOf(s.name) } : s
     ),
     budget,
     today.slice(0, 7)

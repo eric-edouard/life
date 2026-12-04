@@ -41,10 +41,12 @@ import {
   hasUploadedAppleHealth,
   syncAppleHealth,
 } from "../sources/apple-health";
+import { signBackIn } from "../sources/remembered-sign-in";
 import { lastSeen, openStore, poll, type Store } from "../sources/voice-server";
 import { voiceServerMissing } from "../sources/voice-server-call";
 import { pull } from "../todo-list/backend";
 import { syncAppointments } from "./appointments-calendar";
+import { afterLinked } from "./bridges";
 import { pushNewCardsIfChanged, pushNewDecisionsAtOnce } from "./card-push";
 import { describePhotos } from "./describe-photos";
 import { lookForAccessDone, lookForPaymentsDone } from "./done-seen";
@@ -663,6 +665,10 @@ function minute() {
     log("run.error", { ...errorOf(e), step: "watch.access-seen" })
   );
   lookForMatterWaitsLogged();
+  // The one process that signs a network back in with its remembered form (LINE): its PIN goes on the fix ask.
+  signBackIn(afterLinked).catch((e: Error) =>
+    log("run.error", { ...errorOf(e), step: "watch.sign-back-in" })
+  );
   pushNewCardsIfChanged();
   if (isOwnLife()) {
     rotateProcessLogs();

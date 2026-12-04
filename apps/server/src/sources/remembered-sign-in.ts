@@ -1,92 +1,158 @@
 import { readFileSync } from "node:fs";
-import { clock, HOUR } from "../core/clock";
-import { SECRETS, writeSecret } from "../core/secret";
-import { REFUSED, startLogin, submitLoginStep } from "./matrix";
+import { join } from "node:path";
+import { clock, HOUR, MIN } from "../core/clock";
+import { SECRETS, writePrivate, writeSecret } from "../core/secret";
+import {
+  BRIDGES,
+  type LoginStep,
+  REFUSED,
+  readLogins,
+  signInOf,
+  startLogin,
+  submitLoginStep,
+} from "./matrix";
 import { NETWORKS, type Network } from "./networks";
 
 // A network that remembers its sign-in form (`remembersForm`, LINE's email and password): Life keeps his answers to it
-// in a secret file and, once the bridge signs him out, starts the sign-in again itself; he only confirms the PIN the
-// network shows (the fix ask carries it, `memory/fix-checks.ts`). Nothing but the bridge on loopback sees the form.
+// in a secret file and, once the bridge signs him out, the watcher alone starts the sign-in again (`signBackIn`); he
+// only confirms the PIN the network shows, which every process reads from one file (`pinOf`) for the fix ask
+// (`memory/fix-checks.ts`). Nothing but the bridge on loopback sees the form.
 
 type Forms = Record<string, Record<string, string>>;
 
-const readForms = (): Forms => {
+const readJson = <T>(path: string): Partial<T> => {
   try {
-    return JSON.parse(readFileSync(SECRETS.networkForms, "utf8")) as Forms;
+    return JSON.parse(readFileSync(path, "utf8")) as T;
   } catch {
     return {};
   }
 };
 
+const readForms = () => readJson<Forms>(SECRETS.networkForms) as Forms;
 const writeForms = (forms: Forms) =>
   writeSecret("networkForms", JSON.stringify(forms));
 
-/** Keeps his answers to a network's login step when it is the form that network remembers; any other step, nothing. */
+/** The sign-in the watcher started, by network: its PIN until it expires, and when it may start another. */
+type Started = Record<
+  string,
+  { pin?: string; pinUntil?: number; retryAt: number }
+>;
+const STARTED = join(BRIDGES, "sign-back-in.json");
+const readStarted = () => readJson<Started>(STARTED) as Started;
+function setStarted(name: string, entry?: Started[string]) {
+  const { [name]: _, ...rest } = readStarted();
+  writePrivate(
+    STARTED,
+    JSON.stringify(entry ? { ...rest, [name]: entry } : rest)
+  );
+}
+
+/** Forgets a network's form, and the sign-in started with it: refused by the network, or its bridge removed. */
+export function forgetForm(name: string) {
+  const { [name]: _, ...rest } = readForms();
+  writeForms(rest);
+  setStarted(name);
+}
+
+/**
+ * Keeps his answers to a network's login step, once the bridge took them (its next step is another), when it is the form
+ * that network remembers; a fresh form starts at once when next needed.
+ */
 export function rememberForm(
   n: Network,
-  stepId: string,
-  answers: Record<string, string>
+  step: string,
+  answers: Record<string, string>,
+  next: Pick<LoginStep, "step_id">
 ) {
-  if (n.remembersForm === stepId) {
+  if (n.remembersForm === step && next.step_id !== step) {
     writeForms({ ...readForms(), [n.name]: answers });
+    setStarted(n.name);
   }
 }
 
+/** The PIN he enters in the network's app to confirm the sign-in Life started itself, while it waits: read only. */
+export const pinOf = (name: string) => {
+  const s = readStarted()[name];
+  return s?.pin && clock().getTime() < (s.pinUntil ?? 0) ? s.pin : undefined;
+};
+
 /** A PIN as the bridge's instructions end with it ("…enter this PIN on your mobile device: 123456"). */
 const PIN = /(\d{4,8})\s*$/;
-
-/** Between two sign-ins Life starts itself, while he hasn't confirmed: the network shows each on his phone. */
+/** The bridge's wait for his confirmation ends at 10 minutes (`loginCall`). */
+const PIN_LASTS = 10 * MIN;
+/** Between two sign-ins Life starts while he hasn't confirmed: the network shows each on his phone. */
 // ponytail: a fixed 3 hours, a backoff if an unanswered PIN every 3 hours proves too many.
 const RETRY_EVERY = 3 * HOUR;
 
-/** The sign-in Life started itself, by network: its PIN while the bridge waits for him. */
-const started = new Map<string, { pin?: string; retryAt: number }>();
+let isStarting = false;
 
 /**
- * The PIN he enters in the network's app to sign Life back in: the one waiting, else a sign-in started now with his
- * remembered form (at most every `RETRY_EVERY`). None without a form, or while none waits. `onLinked` runs once he
- * confirmed. A form the network refuses is forgotten: his next sign-in on the Mac keeps the new one.
+ * The watcher's minute, its one caller: each network with a remembered form whose bridge signed him out gets a sign-in
+ * started with that form (at most every `RETRY_EVERY`), its PIN written for `pinOf`. `onLinked` runs once he confirmed.
+ * A form the network refuses is forgotten: his next sign-in on the Mac keeps the new one.
  */
-export async function pinToSignBackIn(name: string, onLinked: () => void) {
-  const n = NETWORKS.find((x) => x.name === name) as Network | undefined;
-  const form = n?.remembersForm ? readForms()[name] : undefined;
-  const now = clock().getTime();
-  const last = started.get(name);
-  if (!(n && form) || last?.pin || (last && now < last.retryAt)) {
-    return last?.pin;
+export async function signBackIn(onLinked: (n: Network) => void) {
+  if (isStarting) {
+    return;
   }
-  const entry: { pin?: string; retryAt: number } = {
-    retryAt: now + RETRY_EVERY,
-  };
-  started.set(name, entry);
+  isStarting = true;
   try {
-    const first = await startLogin(name, n.loginFlow);
+    const forms = readForms();
+    const now = clock().getTime();
+    for (const n of NETWORKS as readonly Network[]) {
+      const form = n.remembersForm ? forms[n.name] : undefined;
+      const last = readStarted()[n.name];
+      if (form && !(last && now < last.retryAt)) {
+        // biome-ignore lint/performance/noAwaitInLoops: one network's sign-in at a time
+        await startWith(n, form, now, onLinked);
+      }
+    }
+  } finally {
+    isStarting = false;
+  }
+}
+
+async function startWith(
+  n: Network,
+  form: Record<string, string>,
+  now: number,
+  onLinked: (n: Network) => void
+) {
+  try {
+    if (signInOf(await readLogins(n.name)) !== "signed-out") {
+      return;
+    }
+    setStarted(n.name, { retryAt: now + RETRY_EVERY });
+    const first = await startLogin(n.name, n.loginFlow);
     if (first.step_id !== n.remembersForm) {
       return;
     }
-    const wait = await submitLoginStep(name, first, form);
+    const wait = await submitLoginStep(n.name, first, form);
+    // The LINE bridge answers a refused password with its form again (an error step), not a 4xx.
+    if (wait.step_id === n.remembersForm) {
+      forgetForm(n.name);
+      return;
+    }
     const pin = PIN.exec(wait.instructions ?? "")?.[1];
     if (wait.type !== "display_and_wait" || !pin) {
       return;
     }
-    entry.pin = pin;
-    submitLoginStep(name, wait, {})
-      .then(() => {
-        started.delete(name);
-        onLinked();
+    setStarted(n.name, {
+      pin,
+      pinUntil: now + PIN_LASTS,
+      retryAt: now + RETRY_EVERY,
+    });
+    submitLoginStep(n.name, wait, {})
+      .then((s) => {
+        if (s.type === "complete") {
+          setStarted(n.name);
+          onLinked(n);
+        }
       })
-      .catch(() => undefined)
-      .finally(() => {
-        entry.pin = undefined;
-      });
-    return pin;
+      .catch(() => undefined);
   } catch (e) {
     if (REFUSED.test((e as Error).message)) {
-      const { [name]: _, ...rest } = readForms();
-      writeForms(rest);
+      forgetForm(n.name);
     }
   }
 }
-
-/** Forgets what Life started (tests). */
-export const forgetStartedSignIns = () => started.clear();

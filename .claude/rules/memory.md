@@ -124,3 +124,5 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
 - Model output is cached by unit hash and prompt version (`docs/architecture.md`). Bump a version only when its meaning
   changes; ask before re-running the archive. An add-on's prompt variant shares the base's cache (`isPromptVersion`,
   `models/prompt-parts.ts`).
+- `checksNow` and `fixesNow` only read, in every process that calls them: an act a fix ask needs (LINE's sign-back-in,
+  `signBackIn`) runs in the watcher alone and leaves its state in a file the readers read.

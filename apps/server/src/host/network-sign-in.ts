@@ -333,7 +333,7 @@ export async function signInToNetwork(
     n,
     submitLoginStep(n.name, { ...step, type: a.type }, a.answers ?? {})
   );
-  // Accepted: the form LINE remembers is kept, so Life signs it back in itself next time.
-  rememberForm(n, a.stepId, a.answers ?? {});
+  // Taken (the bridge moved on): the form LINE remembers is kept, so Life signs it back in itself next time.
+  rememberForm(n, a.stepId, a.answers ?? {}, next);
   return answerOf(n, next);
 }
