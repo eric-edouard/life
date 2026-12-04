@@ -177,7 +177,7 @@ func aLinkIsAKindOnlyByItsOwnHost(link: String, entry: String, expected: Bool) t
         let party = #"{"ref":"person:paul","name":"Paul Garnier","kind":"person","line":null,"picture":null}"#
         let need = #"{"kind":"account","line":"x","number":"FR76 3000","holder":"\#(holder)"}"#
         let json = """
-            {"ref":"c1","group":"decision","title":"t","question":"q","asker":"Codex","urgency":"blocks",
+            {"ref":"c1","group":"decision","title":"t","question":"q","asker":"Codex","openingPart":"now",
              "options":[],"clips":[],"likelyPeople":[\(party)],"links":[],"needs":[\(need)],
              "deadline":"2026-11-19T18:00:00Z"}
             """

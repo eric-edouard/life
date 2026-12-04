@@ -1,14 +1,6 @@
 {
   "earlier": null,
   "version": "opening-2",
-  "owner": "Sam",
-  "openingAsks": [
-    "dec_000000000023",
-    "dec_000000000019",
-    "dec_000000000034",
-    "dec_000000000030",
-    "dec_000000000035"
-  ],
   "items": [
     {
       "at": "2026-11-26T02:00:00.000Z",
@@ -60,7 +52,7 @@
         "networkIdentity": null,
         "contactsCard": null,
         "pushId": "push-fix-signed-out-line",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
@@ -117,7 +109,7 @@
         "networkIdentity": null,
         "contactsCard": null,
         "pushId": "push-fix-signed-out-messenger",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
@@ -227,7 +219,7 @@
         "question": "Pay Paul 240 €?",
         "ref": "dec_000000000023",
         "title": "Pay Paul 240 €",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
@@ -287,7 +279,7 @@
         "question": "Book Pharmacie du Centre, Thursday 10:00?",
         "ref": "dec_000000000019",
         "title": "Book your flu jab",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
@@ -347,7 +339,7 @@
         "question": "Reply to Kit?",
         "ref": "dec_000000000034",
         "title": "Reply to Kit",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
@@ -407,7 +399,7 @@
         "question": "Lunch with Nora?",
         "ref": "dec_000000000030",
         "title": "Lunch with Nora",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
@@ -467,7 +459,7 @@
         "question": "Order the cake?",
         "ref": "dec_000000000035",
         "title": "Order the cake",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
@@ -549,12 +541,36 @@
         },
         "contactsCard": null,
         "pushId": "push-person-inf_tile-fitter-3f1a",
-        "urgency": "improves"
+        "openingPart": "questions"
       },
       "kind": "ask",
       "later": null,
       "ref": "person:inf_tile-fitter-3f1a",
       "state": "needs_you"
     }
-  ]
+  ],
+  "opening": {
+    "asks": [],
+    "greeting": "Hi Sam!",
+    "parts": [
+      {
+        "part": "now",
+        "refs": [
+          "fix:signed-out/line",
+          "fix:signed-out/messenger",
+          "dec_000000000023",
+          "dec_000000000019",
+          "dec_000000000034",
+          "dec_000000000030",
+          "dec_000000000035"
+        ],
+        "says": "Here's what's waiting on you right now:"
+      },
+      {
+        "part": "questions",
+        "refs": ["person:inf_tile-fitter-3f1a"],
+        "says": "When you have a moment, I have a few questions:"
+      }
+    ]
+  }
 }

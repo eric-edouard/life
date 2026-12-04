@@ -13,17 +13,26 @@ extension Calendar {
     }
 }
 
-/// The opening screen (the app v4 prototype, his yes of 26 Nov 2026). At launch, or back after `cleanAfter` or more in the
-/// background, the thread opens clean: his greeting, what is broken (never capped), then at most `cap` asks that block
-/// him (Life's `openingAsks`, in his inbox's order) and a pill for the rest; his badge counts those and what is broken (`ThreadRead.blocking`). What came
-/// before is one Show earlier away, a day at a time, and an earlier opening's greeting stays only as its time. Back
-/// sooner, nothing changes. Held for the launch only, never stored.
+/// The opening screen (the app v4 prototype, his yes of 26 Nov 2026; in three parts, his words of 4 Dec 2026). At launch,
+/// or back after `cleanAfter` or more in the background, the thread opens clean: Life's greeting, then each part of
+/// Life's `opening` (what waits on him now, Life's questions, what looks done) with its line, at most `cap` of its asks
+/// and a pill for the rest; his badge counts the first part (`ThreadRead.blocking`). What came before is one Show
+/// earlier away, a day at a time, and an earlier opening's greeting stays only as its time. Back sooner, nothing
+/// changes. Held for the launch only, never stored.
 public struct OpeningScreen: Equatable, Sendable {
     public static let cleanAfter: TimeInterval = 5 * 60
     public static let cap = 3
-    /// The one row every voice to name folds into (never a real ask's ref): right after `top` (above "N more", owner's
-    /// yes of 2 Dec 2026); a voice still never blocks or counts in the badge.
+    /// The one row every voice to name folds into (never a real ask's ref), in place of the first voice of its part; a
+    /// voice still never counts in the badge.
     public static let voices = "voices"
+
+    /// One part of this opening as Life says it: its line, its first `cap` rows and the rest behind the pill, as refs.
+    public struct Part: Equatable, Sendable {
+        public let part: OpeningPart
+        public let says: String
+        public let top: [String]
+        public let more: [String]
+    }
 
     /// When the screen last opened clean: the greeting's time. Nil until the first opening.
     public private(set) var at: Date?
@@ -31,12 +40,13 @@ public struct OpeningScreen: Equatable, Sendable {
     public private(set) var earlierGreetings: [Date] = []
     /// From when the thread shows; Show earlier moves it back a day at a time.
     public private(set) var shownFrom: Date?
-    /// The rows of this opening, as refs: they keep their place while he answers them (each row shows its own state).
-    public private(set) var broken: [String] = []
-    public private(set) var top: [String] = []
-    public private(set) var more: [String] = []
-    /// The asks Life brought since the opening (an ask new to `openingAsks` in a later read, never a your move card), each with when it came:
-    /// the newest shows unfolded at the bottom of the thread, led by its context (the prototype's `bring`).
+    /// Life's greeting of this opening; nil before its first read.
+    public private(set) var greeting: String?
+    /// The parts of this opening: they keep their rows while he answers them (each row shows its own state).
+    public private(set) var parts: [Part] = []
+    /// What waits on him that Life brought since the opening (new to the `now` part in a later read, never a your move
+    /// card), each with when it came: the newest shows unfolded at the bottom of the thread, led by its context (the
+    /// prototype's `bring`).
     public private(set) var brought: [Brought] = []
     public struct Brought: Equatable, Sendable {
         public let ref: String
@@ -57,34 +67,54 @@ public struct OpeningScreen: Equatable, Sendable {
         if at != nil, leftAt.map({ now.timeIntervalSince($0) < Self.cleanAfter }) ?? true { return false }
         if let at { earlierGreetings.append(at) }
         (at, shownFrom, hasRows) = (now, now, false)
-        (broken, top, more, brought) = ([], [], [], [])
+        (greeting, parts, brought) = (nil, [], [])
         return true
     }
 
-    /// Takes a read of the thread: the first after an opening sets its rows; a later one only adds what broke since and
-    /// the asks Life brings, so a fix or a new ask shows at once and nothing he is answering moves.
+    /// Takes a read of the thread: the first after an opening sets its parts; a later one only brings what newly waits
+    /// on him, so a fix or a decision shows at once and nothing he is answering moves.
     public mutating func take(_ read: ThreadRead, at now: Date) {
-        let fixes = read.broken.map(\.ref)
+        guard let opening = read.opening else { return }
         guard hasRows else {
-            let asks = read.openingAsks.filter { read.ask($0)?.isAnswerable == true }
-            (broken, top, more) = (fixes, Array(asks.prefix(Self.cap)), Array(asks.dropFirst(Self.cap)))
-            if !read.voices.isEmpty { top.append(Self.voices) }
+            greeting = opening.greeting
+            parts = opening.parts.compactMap { part in
+                let rows = Self.foldingVoices(part.refs.filter { read.ask($0)?.isAnswerable == true }, in: read)
+                guard !rows.isEmpty else { return nil }
+                return Part(
+                    part: part.part, says: part.says, top: Array(rows.prefix(Self.cap)),
+                    more: Array(rows.dropFirst(Self.cap)))
+            }
             hasRows = true
             return
         }
-        var shown = Set(broken + top + more + brought.map(\.ref))
-        if !read.voices.isEmpty, !shown.contains(Self.voices) {
-            top.append(Self.voices)
-            shown.insert(Self.voices)
+        let shown = Set(parts.flatMap { $0.top + $0.more } + brought.map(\.ref))
+        // Voices that come on a later read (a slow naming-queue read) still show once, in Life's questions.
+        if !shown.contains(Self.voices), let questions = opening.parts.first(where: { $0.part == .questions }),
+            questions.refs.contains(where: { read.ask($0)?.isAnswerable == true && read.ask($0)?.check?.group == .voice })
+        {
+            let had = parts.first { $0.part == .questions }
+            let part = Part(
+                part: .questions, says: questions.says, top: (had?.top ?? []) + [Self.voices], more: had?.more ?? [])
+            if let at = parts.firstIndex(where: { $0.part == .questions }) {
+                parts[at] = part
+            } else {
+                parts.insert(part, at: parts.firstIndex { $0.part == .done } ?? parts.endIndex)
+            }
         }
-        // A fix that breaks mid-sitting comes like an ask: unfolded at the bottom, led by what broke (the prototype's login).
-        brought += fixes.filter { !shown.contains($0) }.map { Brought(ref: $0, at: now) }
-        shown.formUnion(brought.map(\.ref))
         // A your move card waits for the next opening's rows: brought, it sat under his ask (4 Dec 2026).
-        brought += read.openingAsks.filter { ref in
+        brought += (opening.parts.first { $0.part == .now }?.refs ?? []).filter { ref in
             let ask = read.ask(ref)
             return !shown.contains(ref) && ask?.isAnswerable == true && ask?.check?.group != .yourMove
         }.map { Brought(ref: $0, at: now) }
+    }
+
+    /// `refs` with every voice folded into one `voices` row, where the first one stood.
+    private static func foldingVoices(_ refs: [String], in read: ThreadRead) -> [String] {
+        let isVoice = { (ref: String) in read.ask(ref)?.check?.group == .voice }
+        guard let first = refs.firstIndex(where: isVoice) else { return refs }
+        var rows = refs.filter { !isVoice($0) }
+        rows.insert(voices, at: first)
+        return rows
     }
 
     public func isShown(_ date: Date) -> Bool { shownFrom.map { !(date < $0) } ?? true }

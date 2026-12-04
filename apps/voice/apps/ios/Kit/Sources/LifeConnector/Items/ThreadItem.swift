@@ -144,23 +144,46 @@ extension ThreadAsk.State: Encodable {
 
 /// One page of `read_thread`: its asks and its entries.
 public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParties, VersionedRead {
+    /// His opening screen as Life says it (`openingOf`, `host/life-thread.ts`): the greeting, then each part with its line
+    /// and its asks' refs, in his inbox's order, an empty part left out. Only on the first page.
+    public struct Opening: Decodable, Sendable, Equatable {
+        public struct Part: Decodable, Sendable, Equatable {
+            public let part: OpeningPart
+            public let refs: [String]
+            public let says: String
+        }
+        public let greeting: String
+        public let parts: [Part]
+    }
+
     public let asks: [ThreadAsk]
     public let entries: [ThreadWireEntry]
     public let earlier: String?
     public let version: String?
-    /// The refs of the open asks that block him, fixes aside, in his inbox's order: the opening screen's rows.
-    public let openingAsks: [String]
+    public let opening: Opening?
+    /// The opening screen's asks the thread does not hold (his steps, what looks done): drawn from here alone.
+    public let openingAsks: [ThreadAsk]
 
-    private enum CodingKeys: String, CodingKey { case items, earlier, version, openingAsks }
+    private enum CodingKeys: String, CodingKey { case items, earlier, version, opening }
+    private enum OpeningKeys: String, CodingKey { case asks }
     private struct Kind: Decodable { let kind: String }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         earlier = try c.decodeIfPresent(String.self, forKey: .earlier)
         version = try c.decodeIfPresent(String.self, forKey: .version)
-        openingAsks = (try? c.decodeIfPresent([String].self, forKey: .openingAsks)) ?? []
-        var items = try c.nestedUnkeyedContainer(forKey: .items)
+        opening = try? c.decodeIfPresent(Opening.self, forKey: .opening)
         var asks: [ThreadAsk] = []
+        if let o = try? c.nestedContainer(keyedBy: OpeningKeys.self, forKey: .opening),
+            var items = try? o.nestedUnkeyedContainer(forKey: .asks)
+        {
+            while !items.isAtEnd {
+                if let ask = try? ThreadAsk(from: items.superDecoder()) { asks.append(ask) }
+            }
+        }
+        openingAsks = asks
+        var items = try c.nestedUnkeyedContainer(forKey: .items)
+        asks = []
         var entries: [ThreadWireEntry] = []
         while !items.isAtEnd {
             let item = try items.superDecoder()
@@ -173,19 +196,17 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         (self.asks, self.entries) = (asks, entries)
     }
 
-    public var parties: [Party] { asks.flatMap { $0.check?.parties ?? [] } }
-    public func ask(_ ref: String) -> ThreadAsk? { asks.first { $0.ref == ref } }
-    /// The asks that block him, what is broken first: the round button's count and the app's badge (his ask of 26 Nov
-    /// 2026: the badge counts only what blocks, never every open ask).
+    public var parties: [Party] { (asks + openingAsks).flatMap { $0.check?.parties ?? [] } }
+    public func ask(_ ref: String) -> ThreadAsk? {
+        asks.first { $0.ref == ref } ?? openingAsks.first { $0.ref == ref }
+    }
+    /// What waits on him right now (the opening screen's `now` part), still answerable: the round button's count and the
+    /// app's badge (his ask of 26 Nov 2026: the badge counts only what needs him now, never every open ask).
     public var blocking: [ThreadAsk] {
-        broken + asks.filter { $0.isAnswerable && openingAsks.contains($0.ref) }
+        (opening?.parts.first { $0.part == .now }?.refs ?? []).compactMap(ask).filter(\.isAnswerable)
     }
-    /// The voices he can name now: they fold into one row right after the opening screen's top asks (`OpeningScreen.voices`).
+    /// The voices he can name now: they fold into one row of the opening screen's questions (`OpeningScreen.voices`).
     public var voices: [ThreadAsk] { asks.filter { $0.isAnswerable && $0.check?.group == .voice } }
-    /// What is broken and needs him, no one at work on it yet (the open `fix` asks, Life's order): drawn where he looks.
-    public var broken: [ThreadAsk] {
-        asks.filter { $0.isAnswerable && $0.check?.group == .fix && $0.check?.beingFixed == nil }
-    }
 }
 
 /// His answers taken while Life was out of reach, kept to go in order when it is back: each with the key of its tap and

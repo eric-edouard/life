@@ -97,9 +97,10 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
   (14 Nov 2026).
 - An unplaced name is asked only while the person matters, never a description or a name he said not to name
   (`nameGroupsOf`, life#724). A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked.
-- What blocks him comes only from `urgencyOf` (`check-urgency.ts`). His inbox holds every open ask but an ending check
-  (`isInboxCheck`; 22 Nov 2026) and a your move card `askOfStep` hides, in `inboxOrderOf`'s order; the badge counts what
-  blocks (a your move card only when `askOfStep` says so). `askOfStep` is the one rule for his steps: it blocks when
+- What needs him comes only from `openingPartOf` (`opening-part.ts`; his three parts of 4 Dec 2026: `now`, `questions`,
+  `done`). His inbox holds every open ask but an ending check (`isInboxCheck`; 22 Nov 2026) and a your move card the
+  attention gate hides, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
+  says so). `askOfStep` is the one rule for his steps: it blocks when
   due within 3 days (4 Dec 2026).
 - An agent's card pushes once, when the gate delivers it (`desk/gate.ts`); Life's own checks push nothing
   (25 Nov 2026). Time-sensitive only within 3 hours of its deadline, else per his `interrupt` or `quiet` instruction

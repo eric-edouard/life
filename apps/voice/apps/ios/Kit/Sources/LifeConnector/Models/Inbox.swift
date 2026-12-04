@@ -59,7 +59,7 @@ public struct PushedCard: Sendable, Equatable {
         return Inbox(
             checks: [check] + read.checks, counts: counts, total: read.total + 1,
             deadlinesToday: read.deadlinesToday,
-            blocking: read.blocking.map { $0 + (check.urgency == .blocks ? 1 : 0) },
+            blocking: read.blocking.map { $0 + (check.openingPart == .now ? 1 : 0) },
             version: nil)
     }
 
@@ -78,106 +78,6 @@ extension Inbox {
             return InboxOpening(check: checks.first, wasAnswered: true)
         }
         return InboxOpening(check: check, wasAnswered: false)
-    }
-}
-
-/// The asks in the order he meets them, for the list, the pager and where an answer leads.
-public struct InboxOrder: Equatable, Sendable {
-    public let checks: [Check]
-    /// Where what only improves starts (the list's heading "The rest can wait"); nil when nothing improves.
-    public let canWaitFrom: Int?
-    /// A kind answered in bulk, by the ref of the ask that stands for it (`folded`): every open ask of that kind.
-    public let bulk: [String: [Check]]
-
-    public init(checks: [Check] = [], canWaitFrom: Int? = nil, bulk: [String: [Check]] = [:]) {
-        (self.checks, self.canWaitFrom, self.bulk) = (checks, canWaitFrom, bulk)
-    }
-
-    /// The ask on show: the one he is on (or the bulk ask that holds it), else the first.
-    public func check(on ref: String?) -> Check? {
-        checks.first { $0.ref == ref } ?? checks.first { bulk[$0.ref]?.contains { $0.ref == ref } == true }
-            ?? checks.first
-    }
-
-    /// The voices to name fold into the first, whatever Life guesses: it is the way into the voice run, nothing is ticked
-    /// or dismissed in bulk. Each other kind with 2 or more asks Life pre-ticks (`preTicked`) folds into its first ask,
-    /// which stands for all of them (`bulk`), unless he chose to go through it one by one (`unfolded`). A kind he is answering row by row
-    /// (`working`, by the ask its card was first shown under) stays one card down to its last row, never turning into
-    /// a single ask under his finger, and keeps that ask as its page even once it was answered: the card never leaves
-    /// and comes back under a new ref.
-    public func folded(except unfolded: Set<CheckGroup> = [], working: [CheckGroup: Check] = [:]) -> InboxOrder {
-        let inBulk = kinds.filter { kind in
-            if kind == .voice { return true }
-            let pre = checks.count(where: { $0.bulkKind == kind && $0.preTicked != nil })
-            return !unfolded.contains(kind) && (pre > 1 || (pre > 0 && working[kind] != nil))
-        }
-        let heads = Dictionary(
-            uniqueKeysWithValues: inBulk.compactMap { kind in
-                (working[kind] ?? checks.first { $0.bulkKind == kind }).map { (kind, $0) }
-            })
-        let bulk = Dictionary(
-            uniqueKeysWithValues: heads.values.map { head in (head.ref, checks.filter { $0.bulkKind == head.bulkKind })
-            })
-        let kept = checks.compactMap { check -> Check? in
-            guard let head = heads[check.bulkKind] else { return check }
-            return checks.first { $0.bulkKind == check.bulkKind }?.ref == check.ref ? head : nil
-        }
-        return InboxOrder(checks: kept, canWaitFrom: kept.canWaitFrom, bulk: bulk)
-    }
-
-    /// Where his answer leaves him: the first of the asks that were after it when he tapped (`later`) still on show,
-    /// or the bulk ask now holding it; nil when none is left (the first ask then shows). An ask his answer took away
-    /// too (a fold of two people) is passed over, never a jump back to the top.
-    public func next(of later: [String]) -> String? {
-        later.lazy.compactMap { ref in
-            checks.first { $0.ref == ref || bulk[$0.ref]?.contains { $0.ref == ref } == true }?.ref
-        }.first
-    }
-
-    /// Where the pager stays when a read changes the asks under it (`was`, the refs on show before): on the ask he is on
-    /// (or the bulk ask now holding it), whatever came, went or moved around it; that ask gone, on the first one after it
-    /// still there, else the last one before it; nil when none is left. A read in the background never moves him.
-    public func staying(on ref: String, was: [String]) -> String? {
-        let at = was.firstIndex(of: ref) ?? was.endIndex
-        return next(of: [ref] + was[min(at + 1, was.endIndex)...] + was[..<at].reversed())
-    }
-
-    /// The kinds of ask that wait, in the order they first appear: what the list's filter offers.
-    public var kinds: [CheckGroup] { checks.map(\.bulkKind).reduce(into: []) { if !$0.contains($1) { $0.append($1) } } }
-
-    /// Only the asks of one kind, in the same order, with the heading where its own can-wait part starts. Nil, or a kind
-    /// with none waiting, is the whole order: a filter never leaves him an empty list.
-    public func only(_ kind: CheckGroup?) -> InboxOrder {
-        guard let kind, kinds.contains(kind) else { return self }
-        let kept = checks.filter { $0.bulkKind == kind }
-        return InboxOrder(checks: kept, canWaitFrom: kept.canWaitFrom)
-    }
-}
-
-extension [Check] {
-    /// Where what only improves starts, in checks already put in order; nil when nothing improves.
-    var canWaitFrom: Int? { firstIndex { $0.urgency == .improves } }
-
-    /// The ask after `ref`, where his answer leaves him.
-    public func ref(after ref: String) -> String? { refs(after: ref).first }
-
-    /// The asks after `ref`, in order: where his answer may leave him (`InboxOrder.next(of:)`).
-    public func refs(after ref: String) -> [String] {
-        firstIndex { $0.ref == ref }.map { dropFirst($0 + 1).map(\.ref) } ?? []
-    }
-}
-
-extension Inbox {
-    /// What blocks, then what only improves. An ask he kept for later (`deferred`) goes after the others of its own kind,
-    /// so the heading stays where the blocking group ends. `except` are the refs not to show: the ask whose result is on
-    /// show in its place.
-    public func ordered(deferred: [String], except: Set<String> = []) -> InboxOrder {
-        func later(_ kind: [Check]) -> [Check] {
-            kind.filter { !deferred.contains($0.ref) } + kind.filter { deferred.contains($0.ref) }
-        }
-        let open = checks.filter { !except.contains($0.ref) }
-        let ordered = later(open.filter { $0.urgency != .improves }) + later(open.filter { $0.urgency == .improves })
-        return InboxOrder(checks: ordered, canWaitFrom: ordered.canWaitFrom)
     }
 }
 

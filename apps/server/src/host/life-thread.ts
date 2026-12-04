@@ -2,7 +2,6 @@ import type { Database } from "bun:sqlite";
 import { clock, DAY } from "../core/clock";
 import { readChangeStamp } from "../core/files";
 import { MATTER_BOOK_READS } from "../memory/attention-book";
-import { isInboxCheck } from "../memory/check-urgency";
 import { rateOffersOf } from "../memory/decision-after-answer";
 import { deliveryOf } from "../memory/decision-delivery";
 import type { Decision } from "../memory/decision-lines";
@@ -20,6 +19,11 @@ import {
 import type { MatterView } from "../memory/matter-read";
 import { laterUntilOf, readMatterBook } from "../memory/matters";
 import { deletionsNow } from "../memory/memory-files";
+import {
+  isInboxCheck,
+  type OpeningPart,
+  openingPartOf,
+} from "../memory/opening-part";
 import { readPeople } from "../memory/who";
 import { dayNow, dayStart, isDay, readEventZone } from "../memory/zones";
 import { readOwnerName } from "../models/prompt-parts";
@@ -244,10 +248,10 @@ const closedCardOf = (
 /**
  * `read_thread`: the thread's page of `PAGE_DAYS` days ending at `before` (none: now), oldest first: his entries (but
  * one whose answer cites what he deleted) and the cards delivered in it, each with its state (`itemStateOf`); the
- * first page also holds Life's own open checks (never a decision), each at the time of what it is about (`ABOUT`). `earlier`: pass it as `before` for
- * the page before, null when there is none. The first page also says what his phone's opening screen shows (his yes of
- * 26 Nov 2026): `owner`, what he is called (its greeting), and `openingAsks`, the refs of the open asks that block him,
- * fixes aside, in his inbox's order (`inboxOrderOf`, `urgencyOf`). With `ifNot` its version, only `unchangedOf` it.
+ * first page also holds Life's own open checks, each at the time of what it is about (`ABOUT`), never a your move card
+ * (his pick of 4 Dec 2026: on his opening screen and its matter's page only) or a decision. `earlier`: pass it as
+ * `before` for the page before, null when there is none. The first page also holds `opening`, what his phone's opening
+ * screen shows (`openingOf`). With `ifNot` its version, only `unchangedOf` it.
  */
 export async function readThread(o: { before?: string; ifNot?: string } = {}) {
   const now = clock();
@@ -263,9 +267,8 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
   const all = decisionsNow(now);
   const offers = rateOffersOf(all);
   // An ending check shows on its matter's page, never in the thread or its count (`isInboxCheck`).
-  const open = new Map(
-    (await openChecksNow()).filter(isInboxCheck).map((c) => [c.ref, c])
-  );
+  const checks = await openChecksNow();
+  const open = new Map(checks.filter(isInboxCheck).map((c) => [c.ref, c]));
   // Every card still open belongs to the first page, however old: what waits on him is never a page away.
   const cards = all.filter(
     (d) =>
@@ -323,35 +326,24 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
       };
     }),
     // Life's own checks, never asked at an instant: on the first page, at the time of what each is about, so none
-    // falls under his newest ask (4 Dec 2026).
+    // falls under his newest ask (4 Dec 2026). His your move cards are on his opening screen only (his pick, 4 Dec 2026).
     ...(o.before
       ? []
-      : [...open.values()].filter(isLifesThreadCheck).map((c) => {
-          const at = aboutAtOf(c) ?? to;
-          const later = laterUntilOf(c.ref, now);
-          return {
-            at,
-            card: withMatterIcons(checkWithEventZones(c), looks),
-            kind: "ask" as const,
-            later: later ?? null,
-            ref: c.ref,
-            state: itemStateOf({ isOpen: true, later, running: false }),
-            timeZone: readEventZone(at),
-          };
-        })),
+      : [...open.values()]
+          .filter(isLifesThreadCheck)
+          .map((c) => lifesCheckItemOf(c, aboutAtOf(c) ?? to, now, looks))),
   ].toSorted(
     // What is broken and needs him comes before anything else (docs/product.md): open fix checks lead the page.
     (a, b) => Number(isFix(b)) - Number(isFix(a)) || a.at.localeCompare(b.at)
   );
-  const openingScreen = o.before
+  const opening = o.before
     ? undefined
-    : {
-        openingAsks: [...open.values()]
-          .filter((c) => c.urgency === "blocks" && c.group !== "fix")
-          .map((c) => c.ref),
-        owner: ownerNameOf(),
-      };
-  const version = versionOf(JSON.stringify({ items, openingScreen }));
+    : openingOf(
+        checks,
+        new Set(items.flatMap((i) => (i.kind === "ask" ? [i.ref] : []))),
+        (c) => lifesCheckItemOf(c, aboutAtOf(c) ?? to, now, looks)
+      );
+  const version = versionOf(JSON.stringify({ items, opening }));
   if (o.ifNot === version) {
     return unchangedOf(version);
   }
@@ -359,7 +351,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
   return {
     earlier: isOlder || isOlderCard ? from : null,
     items,
-    ...openingScreen,
+    opening,
     version,
   };
 }
@@ -373,8 +365,69 @@ const ownerNameOf = () => {
   }
 };
 
-/** Life's own check that shows in his thread: every one but an agent's decision (its card is placed by its delivery). */
-const isLifesThreadCheck = (c: Check) => c.group !== "decision";
+/** Life's own check that shows in his thread: every one but an agent's decision (its card is placed by its delivery) and his your move card. */
+const isLifesThreadCheck = (c: Check) =>
+  c.group !== "decision" && c.group !== "your move";
+
+/** Life's own open check `c` as a thread item placed at `at`. */
+const lifesCheckItemOf = (
+  c: Check,
+  at: string,
+  now: Date,
+  looks: Awaited<ReturnType<typeof matterLooks>>
+) => {
+  const later = laterUntilOf(c.ref, now);
+  return {
+    at,
+    card: withMatterIcons(checkWithEventZones(c), looks),
+    kind: "ask" as const,
+    later: later ?? null,
+    ref: c.ref,
+    state: itemStateOf({ isOpen: true, later, running: false }),
+    timeZone: readEventZone(at),
+  };
+};
+
+/** His opening screen's parts, in the order Life says them, each with its line (his words of 4 Dec 2026). */
+const OPENING_PARTS: readonly { part: OpeningPart; says: string }[] = [
+  { part: "now", says: "Here's what's waiting on you right now:" },
+  {
+    part: "questions",
+    says: "When you have a moment, I have a few questions:",
+  },
+  { part: "done", says: "These look done. Can you confirm?" },
+];
+
+/**
+ * What his phone's opening screen shows (his ask of 4 Dec 2026), as Life says it: `greeting`, by what he is called;
+ * `parts`, each of `OPENING_PARTS` with its line and the refs of the open checks in it (`openingPartOf`), in his inbox's
+ * order (`inboxOrderOf`), an empty one left out; `asks`, the item (`itemOf`) of each of those refs `inThread` lacks (a
+ * your move card, an ending check), so the phone draws every row from this read. An agent's decision shows only once
+ * delivered (in the thread): the gate may hold it. Pure but for `ownerNameOf`.
+ */
+const openingOf = <I>(
+  checks: readonly Check[],
+  inThread: ReadonlySet<string>,
+  itemOf: (c: Check) => I
+) => {
+  const byPart = Map.groupBy(
+    checks.filter((c) => c.group !== "decision" || inThread.has(c.ref)),
+    (c) => openingPartOf(c)
+  );
+  const parts = OPENING_PARTS.flatMap(({ part, says }) => {
+    const refs = (byPart.get(part) ?? []).map((c) => c.ref);
+    return refs.length ? [{ part, refs, says }] : [];
+  });
+  const owner = ownerNameOf();
+  const hi = owner ? `Hi ${owner}!` : "Hi!";
+  return {
+    asks: OPENING_PARTS.flatMap(({ part }) => byPart.get(part) ?? [])
+      .filter((c) => !inThread.has(c.ref))
+      .map(itemOf),
+    greeting: parts.length ? hi : `${hi} Nothing's waiting on you.`,
+    parts,
+  };
+};
 
 /** When a Life's own check's subject happened, as an instant (a local day: its start where he was); null when unknown. */
 export const aboutAtOf = (c: Check) => {

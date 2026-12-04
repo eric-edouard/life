@@ -5,7 +5,6 @@
       "answer": "An answer.",
       "answeredAt": "2026-11-18T10:00:00.000Z",
       "at": "2026-11-18T10:00:00.000Z",
-      "timeZone": "Africa/Lagos",
       "error": null,
       "follows": null,
       "handed": [
@@ -39,10 +38,14 @@
         }
       ],
       "refs": [],
+      "timeZone": "Africa/Lagos",
       "words": "Find me a plumber"
     }
   ],
-  "openingAsks": [],
-  "owner": "Test",
+  "opening": {
+    "asks": [],
+    "greeting": "Hi Test! Nothing's waiting on you.",
+    "parts": []
+  },
   "version": "fixed"
 }

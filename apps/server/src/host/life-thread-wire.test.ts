@@ -106,11 +106,11 @@ beforeEach(async () => {
                 onSilence: d.onSilence,
                 ...decisionCardOf(d),
                 confirm: [],
+                openingPart: "now",
                 pushId: `push-${d.id}`,
                 question: d.question,
                 ref: d.id,
                 title: d.title,
-                urgency: "blocks",
               } as never,
               new Map(),
               PEOPLE

@@ -38,7 +38,7 @@
             "kind": "amount",
             "currency": "EUR",
             "value": 240,
-            "line": "240,00 \u20ac"
+            "line": "240,00 €"
           }
         ],
         "notSent": null,
@@ -61,8 +61,8 @@
         "pushId": "push-dec_000000000003",
         "question": "Have you paid Paul?",
         "ref": "dec_000000000003",
-        "title": "Pay Paul 240 \u20ac",
-        "urgency": "blocks"
+        "title": "Pay Paul 240 €",
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,

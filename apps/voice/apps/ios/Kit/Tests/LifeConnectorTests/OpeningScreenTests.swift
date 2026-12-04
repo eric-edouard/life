@@ -6,15 +6,26 @@ import Testing
 private let t0 = Date(timeIntervalSince1970: 1_795_111_200)
 private let minute: TimeInterval = 60
 
-private func read(_ refs: [(String, String)], opening: [String], state: (String) -> String = { _ in "needs_you" })
-    throws -> ThreadRead
-{
+/// A first page: `refs` as its asks, `opening` the refs of what waits on him now, `questions` Life's questions.
+private func read(
+    _ refs: [(String, String)], opening: [String], questions: [String] = [],
+    state: (String) -> String = { _ in "needs_you" }
+) throws -> ThreadRead {
     let items = refs.map { ref, group in
         #"{"kind":"ask","ref":"\#(ref)","state":"\#(state(ref))","card":{"ref":"\#(ref)","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
     }
-    let list = opening.map { #""\#($0)""# }.joined(separator: ",")
+    func part(_ name: String, _ refs: [String]) -> String {
+        #"{"part":"\#(name)","says":"\#(name)","refs":[\#(refs.map { #""\#($0)""# }.joined(separator: ","))]}"#
+    }
+    let parts = [part("now", opening), part("questions", questions)].joined(separator: ",")
     return try ThreadRead.parsed(
-        #"{"owner":"Kit","openingAsks":[\#(list)],"items":[\#(items.joined(separator: ","))]}"#)
+        #"{"opening":{"greeting":"Hi Kit!","asks":[],"parts":[\#(parts)]},"items":[\#(items.joined(separator: ","))]}"#)
+}
+
+private extension OpeningScreen {
+    func rows(_ part: OpeningPart) -> (top: [String], more: [String]) {
+        parts.first { $0.part == part }.map { ($0.top, $0.more) } ?? ([], [])
+    }
 }
 
 @Test func theScreenOpensCleanAtLaunchAndAfterFiveMinutesAwayButNotSooner() {
@@ -31,19 +42,21 @@ private func read(_ refs: [(String, String)], opening: [String], state: (String)
     #expect(o.at == t0 + 15 * minute && o.earlierGreetings == [t0])
 }
 
-@Test func brokenIsNeverCappedThenThreeAsksThatBlockAndTheRestBehindThePill() throws {
+@Test func eachPartShowsThreeAsksInLifesOrderAndTheRestBehindItsPill() throws {
     var o = OpeningScreen()
     o.came(at: t0)
     let page = try read(
         [
-            ("fix:a", "fix"), ("fix:b", "fix"), ("d1", "decision"), ("d2", "decision"), ("d3", "decision"),
-            ("d4", "decision"), ("d5", "decision"), ("d6", "decision"),
+            ("fix:a", "fix"), ("d1", "decision"), ("d2", "decision"), ("d3", "decision"),
+            ("d4", "decision"), ("d5", "decision"), ("d6", "decision"), ("g1", "guessed person"),
         ],
-        opening: ["d5", "d1", "d6", "d2", "d3", "d4"], state: { $0 == "d6" ? "later" : "needs_you" })
+        opening: ["fix:a", "d5", "d1", "d6", "d2", "d3", "d4"], questions: ["g1"],
+        state: { $0 == "d6" ? "later" : "needs_you" })
     o.take(page, at: .now)
-    #expect(o.broken == ["fix:a", "fix:b"])
-    // Life's order, an ask his Later holds left out.
-    #expect(o.top == ["d5", "d1", "d2"] && o.more == ["d3", "d4"])
+    // Life's order, an ask his Later holds left out; each part with Life's line.
+    #expect(o.greeting == "Hi Kit!" && o.parts.map(\.says) == ["now", "questions"])
+    #expect(o.rows(.now).top == ["fix:a", "d5", "d1"] && o.rows(.now).more == ["d2", "d3", "d4"])
+    #expect(o.rows(.questions).top == ["g1"])
 }
 
 @Test func rowsKeepTheirPlaceWhileHeAnswersAndANewFixShowsAtOnce() throws {
@@ -51,8 +64,8 @@ private func read(_ refs: [(String, String)], opening: [String], state: (String)
     o.came(at: t0)
     o.take(try read([("d1", "decision"), ("d2", "decision")], opening: ["d1", "d2"]), at: .now)
     // d1 answered: it leaves Life's opening, its row stays; LINE breaks meanwhile: its fix is brought, once.
-    o.take(try read([("fix:line", "fix"), ("d1", "decision"), ("d2", "decision")], opening: ["d2"]), at: t0)
-    #expect(o.top == ["d1", "d2"] && o.broken.isEmpty && o.brought == [.init(ref: "fix:line", at: t0)])
+    o.take(try read([("fix:line", "fix"), ("d1", "decision"), ("d2", "decision")], opening: ["fix:line", "d2"]), at: t0)
+    #expect(o.rows(.now).top == ["d1", "d2"] && o.brought == [.init(ref: "fix:line", at: t0)])
     // A new ask: Life brings it to the bottom, once.
     o.take(try read([("d2", "decision"), ("d3", "decision")], opening: ["d2", "d3"]), at: t0)
     o.take(try read([("d2", "decision"), ("d3", "decision")], opening: ["d2", "d3"]), at: t0)
@@ -61,7 +74,7 @@ private func read(_ refs: [(String, String)], opening: [String], state: (String)
     o.left(at: t0 + minute)
     o.came(at: t0 + 7 * minute)
     o.take(try read([("d2", "decision")], opening: ["d2"]), at: .now)
-    #expect(o.top == ["d2"] && o.broken.isEmpty && o.brought.isEmpty)
+    #expect(o.rows(.now).top == ["d2"] && o.brought.isEmpty)
 }
 
 // Regression case home-lost-your-move (4 Dec 2026): a your move card opens his screen, but is never brought under his ask.
@@ -69,7 +82,7 @@ private func read(_ refs: [(String, String)], opening: [String], state: (String)
     var o = OpeningScreen()
     o.came(at: t0)
     o.take(try read([("move:m1/step", "your move"), ("d1", "decision")], opening: ["move:m1/step"]), at: t0)
-    #expect(o.top == ["move:m1/step"])
+    #expect(o.rows(.now).top == ["move:m1/step"])
     o.take(
         try read(
             [("move:m1/step", "your move"), ("move:m2/step", "your move"), ("d1", "decision")],
@@ -96,21 +109,26 @@ private func read(_ refs: [(String, String)], opening: [String], state: (String)
     #expect(o.earlierDay(of: dates.map { ($0, nil) }, calendar: calendar) == nil)
 }
 
-@Test func voicesFoldIntoOneRowAfterTopAndArriveLate() throws {
+@Test func voicesFoldIntoOneRowOfLifesQuestionsAndArriveLate() throws {
     var o = OpeningScreen()
     o.came(at: t0)
-    o.take(try read([("d1", "decision"), ("v1", "voice"), ("v2", "voice")], opening: ["d1"]), at: .now)
-    #expect(o.top == ["d1", OpeningScreen.voices] && o.more.isEmpty)
+    o.take(
+        try read(
+            [("d1", "decision"), ("g1", "guessed person"), ("v1", "voice"), ("v2", "voice")], opening: ["d1"],
+            questions: ["g1", "v1", "v2"]), at: .now)
+    #expect(o.rows(.now).top == ["d1"] && o.rows(.questions).top == ["g1", OpeningScreen.voices])
 
     // Voices arriving on a subsequent read (e.g. after a slow naming-queue read) still appear once.
     var late = OpeningScreen()
     late.came(at: t0)
     late.take(try read([("d1", "decision")], opening: ["d1"]), at: t0)
-    #expect(late.top == ["d1"])
-    late.take(try read([("d1", "decision"), ("v1", "voice")], opening: ["d1"]), at: t0 + minute)
-    #expect(late.top == ["d1", OpeningScreen.voices] && late.more.isEmpty)
-    late.take(try read([("d1", "decision"), ("v1", "voice"), ("v2", "voice")], opening: ["d1"]), at: t0 + 2 * minute)
-    #expect(late.top == ["d1", OpeningScreen.voices])
+    #expect(late.parts.map(\.part) == [.now])
+    late.take(try read([("d1", "decision"), ("v1", "voice")], opening: ["d1"], questions: ["v1"]), at: t0 + minute)
+    #expect(late.rows(.questions).top == [OpeningScreen.voices])
+    late.take(
+        try read([("d1", "decision"), ("v1", "voice"), ("v2", "voice")], opening: ["d1"], questions: ["v1", "v2"]),
+        at: t0 + 2 * minute)
+    #expect(late.rows(.questions).top == [OpeningScreen.voices] && late.brought.isEmpty)
 }
 
 @Test func aQuotedQuestionRevealsItsHiddenDay() {

@@ -2,19 +2,19 @@ import { expect, setSystemTime, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { writeWhole } from "../core/files";
 import type { CheckInputs } from "./check-context";
-import {
-  blockingCountOf,
-  HOW_ASKED,
-  inboxOf,
-  inboxOrderOf,
-  isInboxCheck,
-  urgencyOf,
-} from "./check-urgency";
 import { checksOf, checksOnMatterOf } from "./checks";
 import { holdOn, inputs } from "./checks-test-inputs";
 import type { Check } from "./life-checks";
 import { ZONES } from "./memory-files";
 import { Need, needsShownOf, parseAmount } from "./needs";
+import {
+  HOW_ASKED,
+  inboxOf,
+  inboxOrderOf,
+  isInboxCheck,
+  nowCountOf,
+  openingPartOf,
+} from "./opening-part";
 import { placesOf, withPayeeAccountsOf } from "./your-move";
 import { noteZones, wall, zoneNow } from "./zones";
 
@@ -238,7 +238,7 @@ test("card sort: an attention-hidden matter is on its matter's page only, with n
   const [card] = moves({ ...solo, ...hiddenByAttention });
   expect(card).toMatchObject({ subject: REFACTOR.ref });
   expect(card?.[HOW_ASKED]?.isMoveHidden).toBe(true);
-  // Never on the wire: `urgency` says what blocks.
+  // Never on the wire: `openingPart` says where it stands.
   expect(JSON.stringify(card)).not.toContain("isMoveHidden");
   expect(isInboxCheck(card as Check)).toBe(false);
   expect(checksOnMatterOf([card as Check], MATTER.id)).toHaveLength(1);
@@ -252,9 +252,9 @@ test("card sort: with no reading, a step due within 3 days blocks; one due later
     moves({
       matters: [{ ...MATTER, openSteps: [{ ...OWN, when }] }],
       today: "2026-11-28",
-    }).map((c) => urgencyOf(c));
-  expect(due("2026-12-01")).toEqual(["blocks"]);
-  expect(due("2026-12-02")).toEqual(["improves"]);
+    }).map((c) => openingPartOf(c));
+  expect(due("2026-12-01")).toEqual(["now"]);
+  expect(due("2026-12-02")).toEqual([null]);
 });
 
 test("a card due today counts in deadlinesToday on its day", () => {
@@ -365,16 +365,16 @@ test("your move takes its place among every ask by deadline, then importance, th
     "move-old",
     "guess",
   ]);
-  expect(list.map((c) => urgencyOf(c))).toEqual([
-    "improves",
-    "improves",
-    "improves",
-    "blocks",
-    "improves",
-    "blocks",
-    "blocks",
+  expect(list.map((c) => openingPartOf(c))).toEqual([
+    null,
+    null,
+    null,
+    "now",
+    "questions",
+    "now",
+    "now",
   ]);
-  expect(blockingCountOf(list)).toBe(3);
+  expect(nowCountOf(list)).toBe(3);
   setSystemTime();
 });
 

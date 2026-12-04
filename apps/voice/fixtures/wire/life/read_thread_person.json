@@ -46,7 +46,7 @@
         "question": "Who should come Friday?",
         "ref": "dec_000000000001",
         "title": "Ask Kit",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,

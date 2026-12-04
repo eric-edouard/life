@@ -9,10 +9,10 @@ import {
   atOrganizationPairsOf,
   atOrganizationRefOf,
 } from "./at-organization";
-import { urgencyOf } from "./check-urgency";
 import { checksOf, type InboxCheck } from "./checks";
 import { about, inputs } from "./checks-test-inputs";
 import { CORRECTIONS, readCorrections } from "./memory-files";
+import { openingPartOf } from "./opening-part";
 import { said } from "./record-fixtures";
 
 // Made-up people: someone of his directory whose Contacts card names an organization of his directory (life#874).
@@ -88,7 +88,7 @@ test("never asked: no title, a company that is no organization of his, someone a
   expect(pairsOf(mechanic, { corrections: [no] })).toEqual([]);
 });
 
-test("the card: asked while the person matters, with the role it writes; it improves, never blocks", () => {
+test("the card: asked while the person matters, with the role it writes; one of his questions, never waiting on him now", () => {
   const pair = {
     evidence: "Their Contacts card says “Mechanic, Test Garage”.",
     organization: "person:test-garage",
@@ -103,14 +103,14 @@ test("the card: asked while the person matters, with the role it writes; it impr
       x.ref,
       x.question,
       x.options.map((o) => o.id),
-      urgencyOf(x),
+      openingPartOf(x),
     ])
   ).toEqual([
     [
       atOrganizationRefOf(pair),
       "Is Dana at person:test-garage as Mechanic?",
       ["yes", "not-at-organization"],
-      "improves",
+      "questions",
     ],
   ]);
   expect(asked[0]?.context).toBe(pair.evidence);

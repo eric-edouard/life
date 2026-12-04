@@ -455,8 +455,8 @@
         }
       },
       "contactsCard": null,
-      "pushId": "a23260946067d0fe",
-      "urgency": "blocks"
+      "openingPart": "now",
+      "pushId": "a23260946067d0fe"
     },
     {
       "about": [],
@@ -531,8 +531,8 @@
       "confirm": [],
       "networkIdentity": null,
       "contactsCard": null,
-      "pushId": "e52ca6decc8abd30",
-      "urgency": "improves"
+      "openingPart": "done",
+      "pushId": "e52ca6decc8abd30"
     }
   ]
 }

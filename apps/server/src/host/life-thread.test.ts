@@ -11,6 +11,7 @@ import { DECISIONS } from "../memory/decision-lines";
 import { answerDecision, requestDecision } from "../memory/decisions";
 import { ABOUT } from "../memory/life-checks";
 import { CORRECTIONS } from "../memory/memory-files";
+import { HOW_ASKED } from "../memory/opening-part";
 import { Correction } from "../records/observation";
 import { estimateOf } from "./desk-turn-reads";
 import { expectWire } from "./http/wire-fixture";
@@ -120,28 +121,72 @@ test("a thread item's one state: open needs him unless his Later holds it; answe
   ).toBe("outdated");
 });
 
-test("the opening screen: what he is called, and the open asks that block him, fixes aside, in the inbox's order", async () => {
-  const check = (ref: string, group: string, urgency: string) =>
-    ({ at: null, group, matter: null, onMatters: [], ref, urgency }) as never;
+// His opening screen in three parts (his words of 4 Dec 2026): what waits on him now, Life's questions, what looks done.
+test("the opening screen: what he is called, and each part's asks in the inbox's order; the cards the thread lacks ride with it", async () => {
+  const check = (ref: string, group: string, isBlocking?: boolean) =>
+    ({
+      at: null,
+      group,
+      matter: null,
+      onMatters: [],
+      ref,
+      ...(isBlocking !== undefined && {
+        [HOW_ASKED]: { isBlocking, isMoveHidden: false },
+      }),
+    }) as never;
   spies.push(
     spyOn(await import("./inbox"), "openChecksNow").mockResolvedValue([
-      check("fix:signed-out/line", "fix", "blocks"),
-      check("dec_b", "decision", "blocks"),
-      check("move:a", "your move", "improves"),
-      check("dec_a", "decision", "blocks"),
+      check("fix:signed-out/line", "fix"),
+      // Not delivered yet (the gate holds it): on no part.
+      check("dec_b", "decision"),
+      check("move:due", "your move", true),
+      check("move:later", "your move", false),
+      check("voice:v1", "voice"),
+      check("new:m1", "new matter"),
+      check("ending:m2", "ending"),
     ]),
     spyOn(
       await import("../models/prompt-parts"),
       "readOwnerName"
     ).mockReturnValue("Kit Moreau")
   );
+  const first = (await readThread()) as {
+    items: { ref?: string }[];
+    opening: { asks: { ref: string }[] };
+  };
   // The greeting takes the first word of what he is called.
-  expect(await readThread()).toMatchObject({
-    openingAsks: ["dec_b", "dec_a"],
-    owner: "Kit",
+  expect(first).toMatchObject({
+    opening: {
+      greeting: "Hi Kit!",
+      parts: [
+        {
+          part: "now",
+          refs: ["fix:signed-out/line", "move:due"],
+          says: "Here's what's waiting on you right now:",
+        },
+        {
+          part: "questions",
+          refs: ["voice:v1", "new:m1"],
+          says: "When you have a moment, I have a few questions:",
+        },
+        {
+          part: "done",
+          refs: ["ending:m2"],
+          says: "These look done. Can you confirm?",
+        },
+      ],
+    },
   });
+  // His steps and what looks done stay out of the thread; the phone draws them from `opening.asks`.
+  const inThread = first.items.map((i) => i.ref);
+  expect(inThread).not.toContain("move:due");
+  expect(inThread).not.toContain("ending:m2");
+  expect(first.opening.asks.map((a) => a.ref)).toEqual([
+    "move:due",
+    "ending:m2",
+  ]);
   const older = await readThread({ before: new Date().toISOString() });
-  expect(older).not.toHaveProperty("openingAsks");
+  expect((older as { opening?: unknown }).opening).toBeUndefined();
 });
 
 test("an entry whose answer cites what he deleted is hidden; a blanked entry is gone; the rest show, oldest first", async () => {
@@ -397,15 +442,14 @@ test("an old open card shows only on the first page; after it closes it belongs 
       matter: null,
       onMatters: [],
       ref: id,
-      urgency: "blocks",
     },
   ] as never);
   const first = (await readThread()) as {
     items: { ref?: string }[];
-    openingAsks: string[];
+    opening: { parts: { refs: string[] }[] };
   };
   expect(first.items.map((i) => i.ref)).toContain(id);
-  expect(first.openingAsks).toEqual([id]);
+  expect(first.opening.parts[0]?.refs).toEqual([id]);
   const before = new Date(asked.getTime() + 86_400_000).toISOString();
   const older = (await readThread({ before })) as typeof first;
   expect(older.items.map((i) => i.ref)).not.toContain(id);
@@ -423,7 +467,6 @@ const check = (ref: string, group: string, at: string | null) =>
     matter: null,
     onMatters: [],
     ref,
-    urgency: "blocks",
   }) as never;
 
 test("an open fix check leads the first page, before 100 older asks; ending checks are no ask at all", async () => {
@@ -446,8 +489,8 @@ test("an open fix check leads the first page, before 100 older asks; ending chec
 // Regression case ask-thread-own-checks-at-now (4 Dec 2026): Life's own checks were placed at "now", so they fell under his newest ask and its answer
 // landed above them.
 // Regression case home-lost-your-move (4 Dec 2026): his urgent your move cards left his opening screen with the thread;
-// the phone draws them from `openingAsks` and resolves each through `items`, so both hold them.
-test("Life's own checks sit at the time of what they are about, never under his newest ask; an urgent your move card opens his screen", async () => {
+// they ride in `opening` (its part and its card), never in the thread.
+test("Life's own checks sit at the time of what they are about, never under his newest ask; a due your move card opens his screen, never the thread", async () => {
   entry("Who drives me tomorrow?", []);
   spyOn(await import("./inbox"), "openChecksNow").mockResolvedValue([
     { ...(check("voice:v1", "voice", null) as object), [ABOUT]: "2026-11-20" },
@@ -458,17 +501,18 @@ test("Life's own checks sit at the time of what they are about, never under his 
     {
       ...(check("move:m1/step", "your move", null) as object),
       [ABOUT]: "2026-11-22",
+      [HOW_ASKED]: { isBlocking: true, isMoveHidden: false },
     },
   ] as never);
-  const { items, openingAsks } = (await readThread()) as {
+  const { items, opening } = (await readThread()) as {
     items: { at: string; kind: string; ref?: string }[];
-    openingAsks: string[];
+    opening: { asks: { ref: string }[]; parts: { refs: string[] }[] };
   };
-  expect(openingAsks).toContain("move:m1/step");
+  expect(opening.parts[0]?.refs).toEqual(["move:m1/step"]);
+  expect(opening.asks.map((a) => a.ref)).toEqual(["move:m1/step"]);
   expect(items.map((i) => i.ref ?? i.kind)).toEqual([
     "voice:v1",
     "person:sam",
-    "move:m1/step",
     "entry",
   ]);
   expect(items[1]?.at).toBe("2026-11-21T09:00:00.000Z");

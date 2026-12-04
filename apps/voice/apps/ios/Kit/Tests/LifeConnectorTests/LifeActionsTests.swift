@@ -414,14 +414,17 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     #expect(page.earlier == "2026-11-20" && page.version == "v1")
 }
 
-@Test func whatIsBrokenIsTheOpenFixAsksNoOneIsOn() throws {
-    func card(_ ref: String, _ group: String, _ extra: String = "") -> String {
-        #"{"kind":"ask","ref":"\#(ref)","state":"needs_you","card":{"ref":"\#(ref)","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]\#(extra)}}"#
+// His opening screen in three parts (4 Dec 2026): Life says which asks wait on him now; the badge counts those still open,
+// his steps resolved from `opening.asks`, never the thread.
+@Test func whatWaitsOnHimIsTheNowPartStillOpen() throws {
+    func card(_ ref: String, _ group: String, state: String = "needs_you") -> String {
+        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state)","card":{"ref":"\#(ref)","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
     }
     let page = try ThreadRead.parsed(
-        #"{"items":[\#(card("fix:signed-out/chat", "fix")),\#(card("dec_1", "decision")),"#
-            + #"\#(card("fix:signed-out/mail", "fix", #","beingFixed":{"ask":"a1","line":"L","context":"C"}"#)),"#
-            + #"{"kind":"ask","ref":"fix:old","state":"settled","card":{"title":"T"}}]}"#)
-    #expect(page.asks.count == 4 && page.asks[2].check?.beingFixed != nil)
-    #expect(page.broken.map(\.ref) == ["fix:signed-out/chat"])
+        #"{"items":[\#(card("fix:signed-out/chat", "fix")),\#(card("dec_1", "decision", state: "settled"))],"#
+            + #""opening":{"greeting":"Hi Kit!","asks":[\#(card("move:m1", "your move"))],"#
+            + #""parts":[{"part":"now","says":"S","refs":["fix:signed-out/chat","dec_1","move:m1"]}]}}"#)
+    #expect(page.asks.map(\.ref) == ["fix:signed-out/chat", "dec_1"])
+    #expect(page.opening?.greeting == "Hi Kit!" && page.ask("move:m1")?.check?.group == .yourMove)
+    #expect(page.blocking.map(\.ref) == ["fix:signed-out/chat", "move:m1"])
 }

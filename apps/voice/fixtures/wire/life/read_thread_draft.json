@@ -67,7 +67,7 @@
         "question": "Send Kit the message?",
         "ref": "dec_000000000001",
         "title": "Ask Kit",
-        "urgency": "blocks",
+        "openingPart": "now",
         "head": {
           "name": "Kit Moreau",
           "network": "WhatsApp"
@@ -93,7 +93,16 @@
       "timeZone": "Africa/Lagos"
     }
   ],
-  "openingAsks": ["dec_000000000001"],
-  "owner": "Test",
+  "opening": {
+    "asks": [],
+    "greeting": "Hi Test!",
+    "parts": [
+      {
+        "part": "now",
+        "refs": ["dec_000000000001"],
+        "says": "Here's what's waiting on you right now:"
+      }
+    ]
+  },
   "version": "fixed"
 }

@@ -49,7 +49,6 @@ import {
   shownStepsOf,
   whereOf,
 } from "./check-sentences";
-import { inboxOrderOf, type Urgency, urgencyOf } from "./check-urgency";
 import { pagedNow } from "./closeness";
 import { fixingOf, withComplaintFields } from "./complaint-checks";
 import { notSentOf } from "./decision-after-answer";
@@ -91,6 +90,7 @@ import {
 import { isLocked } from "./memory-lock";
 import { needsShownOf } from "./needs";
 import { withNetworkIdentities } from "./network-identity";
+import { inboxOrderOf, type OpeningPart, openingPartOf } from "./opening-part";
 import { PERSON_PICTURES_INDEX } from "./party";
 import {
   isOneOfHis,
@@ -522,8 +522,11 @@ export function noMatterChecksByPartyOf<
   return by;
 }
 
-/** A check as the inbox lists it: with its `pushId` and its `urgency`. */
-export type InboxCheck = Check & { pushId: string; urgency: Urgency };
+/** A check as the inbox lists it: with its `pushId` and its `openingPart`. */
+export type InboxCheck = Check & {
+  openingPart: OpeningPart | null;
+  pushId: string;
+};
 
 /** The last list `checksNow` read, and what it was read from (`checksKeyOf`). */
 let last: { key: string; list: Promise<InboxCheck[]> } | undefined;
@@ -716,11 +719,11 @@ async function readChecks(
   return inboxChecksOf(await withNetworkIdentities(checks, people), key);
 }
 
-/** The inbox's cards as finally shown (their network identities attached): with their push ids and urgency. */
+/** The inbox's cards as finally shown (their network identities attached): with their push ids and opening part. */
 export const inboxChecksOf = (identified: readonly Check[], key: string) =>
   identified.map((c) => ({
     ...c,
     contactsCard: c.contactsCard ?? null,
+    openingPart: openingPartOf(c),
     pushId: pushIdOf(c.ref, key),
-    urgency: urgencyOf(c),
   }));

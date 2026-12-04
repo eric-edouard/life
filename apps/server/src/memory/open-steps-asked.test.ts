@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import type { Observation } from "../records/observation";
-import { HOW_ASKED } from "./check-urgency";
 import { checksOf } from "./checks";
 import { holdOn, inputs } from "./checks-test-inputs";
 import { type MatterRecords, matterBookOf, OWED_BY_HIM } from "./matter-read";
+import { HOW_ASKED } from "./opening-part";
 import { inheritEndings, succeedsOf } from "./re-read-succession";
 import { OWNER } from "./read-truth";
 

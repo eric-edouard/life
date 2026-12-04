@@ -1,14 +1,6 @@
 {
   "earlier": null,
   "version": "opening-1",
-  "owner": "Sam",
-  "openingAsks": [
-    "dec_000000000034",
-    "dec_000000000030",
-    "dec_000000000035",
-    "dec_000000000023",
-    "dec_000000000019"
-  ],
   "items": [
     {
       "answer": "Two photos of the bathroom tiles and a quote: 1,240 € for the whole floor.",
@@ -103,7 +95,7 @@
         "question": "Send Ben the call recap?",
         "ref": "dec_000000000034",
         "title": "Send Ben the call recap",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
@@ -164,7 +156,7 @@
         "question": "Reply to Jade about Saturday?",
         "ref": "dec_000000000030",
         "title": "Reply to Jade",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
@@ -238,7 +230,7 @@
         "question": "Which clinic for the tattoo?",
         "ref": "dec_000000000035",
         "title": "Pick a clinic for the tattoo",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
@@ -309,7 +301,7 @@
         "question": "Pay Paul 240 €?",
         "ref": "dec_000000000023",
         "title": "Pay Paul 240 €",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
@@ -368,8 +360,8 @@
         "question": "Confirm your new card",
         "ref": "dec_000000000019",
         "title": "Call the bank",
-        "urgency": "blocks",
-        "matter": null
+        "matter": null,
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
@@ -464,7 +456,6 @@
         "question": "Who is this?",
         "ref": "dec_000000000041",
         "title": "Name a voice",
-        "urgency": "blocks",
         "voiceGuesses": [
           {
             "person": {
@@ -476,7 +467,8 @@
             },
             "why": "You called Clara at 14:20, and this voice is on that call."
           }
-        ]
+        ],
+        "openingPart": "questions"
       },
       "kind": "ask",
       "later": null,
@@ -547,8 +539,8 @@
         "question": "Who is this?",
         "ref": "dec_000000000042",
         "title": "Name a voice",
-        "urgency": "blocks",
-        "voiceGuesses": null
+        "voiceGuesses": null,
+        "openingPart": "questions"
       },
       "kind": "ask",
       "later": null,
@@ -629,8 +621,8 @@
         "question": "Who is this?",
         "ref": "dec_000000000043",
         "title": "Name a voice",
-        "urgency": "blocks",
-        "voiceGuesses": null
+        "voiceGuesses": null,
+        "openingPart": "questions"
       },
       "kind": "ask",
       "later": null,
@@ -715,7 +707,6 @@
         "question": "Who is this?",
         "ref": "dec_000000000044",
         "title": "Name a voice",
-        "urgency": "blocks",
         "voiceGuesses": [
           {
             "person": {
@@ -727,7 +718,8 @@
             },
             "why": "Mira was at lunch with you on Sunday, by your calendar."
           }
-        ]
+        ],
+        "openingPart": "questions"
       },
       "kind": "ask",
       "later": null,
@@ -788,7 +780,7 @@
         "question": "Where the rail ends",
         "ref": "dec_000000000051",
         "title": "Where the rail ends",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
@@ -841,7 +833,7 @@
         "question": "Send the Article 23 letter",
         "ref": "dec_000000000052",
         "title": "Send the Article 23 letter",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
@@ -902,12 +894,39 @@
         "question": "The lawyer’s answer",
         "ref": "dec_000000000053",
         "title": "The lawyer’s answer",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000053",
       "state": "waiting_on_someone"
     }
-  ]
+  ],
+  "opening": {
+    "asks": [],
+    "greeting": "Hi Sam!",
+    "parts": [
+      {
+        "part": "now",
+        "refs": [
+          "dec_000000000034",
+          "dec_000000000030",
+          "dec_000000000035",
+          "dec_000000000023",
+          "dec_000000000019"
+        ],
+        "says": "Here's what's waiting on you right now:"
+      },
+      {
+        "part": "questions",
+        "refs": [
+          "dec_000000000041",
+          "dec_000000000042",
+          "dec_000000000043",
+          "dec_000000000044"
+        ],
+        "says": "When you have a moment, I have a few questions:"
+      }
+    ]
+  }
 }

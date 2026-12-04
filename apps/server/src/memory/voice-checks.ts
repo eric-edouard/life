@@ -115,7 +115,7 @@ export const voiceChecksOf = (
         ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
         said: null,
         since: null,
-        // The person Life suggests, what makes it a guess in use; null: none (`urgencyOf`).
+        // The person Life suggests, what makes it a guess in use; null: none (`openingPartOf`).
         subject: who ? known : null,
         title: LIFE_CHECKS.voice.title,
         voiceGuesses: (item.guessed ?? []).flatMap((r) => {

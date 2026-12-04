@@ -54,7 +54,7 @@
       "question": "Send Kit the message?",
       "ref": "dec_000000000001",
       "title": "Ask Kit",
-      "urgency": "blocks"
+      "openingPart": "now"
     }
   ],
   "communicationStyle": [],
