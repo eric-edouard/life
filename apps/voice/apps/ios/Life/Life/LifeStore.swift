@@ -4,6 +4,7 @@ import Library
 import LifeConnector
 import MacLink
 import Observation
+import os
 import SwiftUI
 import UserNotifications
 
@@ -319,24 +320,21 @@ final class LifeStore {
         return state(of: .appointment(id))
     }
 
-    /// Who moves next on matter `id`: he (`isHis`, "I'm handling it") or Life (his hand-back).
+    /// Who moves next on matter `id`: he (`isHis`, "I'm handling it", or his edit field opened on its draft) or Life
+    /// (his hand-back). Whether Life wrote it, on the Life still paired: false when it was already so (or failed), so an
+    /// edit field hands back only a matter its opening took.
     @discardableResult
-    func holdMatter(_ id: String, isHis: Bool) async -> ActionState<ActionProof> {
-        let api = api
+    func holdMatter(_ id: String, isHis: Bool) async -> Bool {
+        let (api, pairing, isWritten) = (api, actions.pairing, OSAllocatedUnfairLock(initialState: false))
         await perform(.matterHolder(id)) { [runner] in
-            await runner.record(emit: $0) { _ in try await api.holdMatter(id, isHis: isHis) }
+            await runner.record(emit: $0) { _ in
+                let text = try await api.holdMatter(id, isHis: isHis)
+                isWritten.withLock { $0 = MatterHolderAnswer.isWritten(text) }
+                return text
+            }
         }
-        return state(of: .matterHolder(id))
-    }
-
-    /// His edit field opened on a draft of matter `id`: he holds it while he edits. Whether this took it (it was Life's),
-    /// so leaving the field unchanged hands it back; already his, nothing changes.
-    func takeMatterToEdit(_ id: String) async -> Bool {
-        let held = try? await api.readMatter(id)
-        let matter = held.flatMap { try? LibraryStore.feedDecoder.decode(Matter.self, from: Data($0.utf8)) }
-        guard let matter, matter.ownerHoldsSince == nil else { return false }
-        if case .succeeded = await holdMatter(id, isHis: true) { return true }
-        return false
+        // Written on a Life paired before this one: nothing of it is this Life's to hand back.
+        return pairing == actions.pairing && isWritten.withLock { $0 }
     }
 
     /// His halo settings saved: the aura Life kept, as it answered.

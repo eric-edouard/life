@@ -22,7 +22,9 @@
   /* Text on a filled button. */
   --on: light-dark(#f3f4f5, #000000);
   /* Display accent face (`>= 24 px`): DM Sans; legible reading/UI text (`<= 19 px`) uses the system sans (SF Pro on Apple). */
-  --sans: "DM Sans", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
+  --sans:
+    "DM Sans", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI",
+    sans-serif;
   /* Code, figures and the pairing code. */
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
   /* Cream at a strength, over whatever it sits on (the phone's `Palette.tint`, `glass`, `wash`). Quiet pills and his

@@ -528,9 +528,10 @@ test("his matter-holder word holds and hands back a matter Life works on; nothin
   const lines = () =>
     readFileSync(ATTENTION_MATTERS, "utf8").trimEnd().split("\n").length;
   try {
-    await correct(word("owner"));
+    expect(await correct(word("owner"))).toMatchObject({ done: [{}] });
     expect(findAttentionMatter(matter.id)?.ownerHoldsSince).toBeDefined();
-    await correct(word("owner"));
+    // Already his: nothing written, and the answer says so (his app's edit field hands back only what it took).
+    expect(await correct(word("owner"))).toEqual({ done: [] });
     expect(lines()).toBe(2);
     await correct(word("life"));
     expect(findAttentionMatter(matter.id)?.ownerHoldsSince).toBeUndefined();

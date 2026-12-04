@@ -435,7 +435,7 @@ struct AskFullScreenView: View {
         Motion.animate { handEdit = text }
         guard let matter = check.conversationMatter else { return }
         handEditTake = Task {
-            let took = await life.takeMatterToEdit(matter)
+            let took = await life.holdMatter(matter, isHis: true)
             if took { await refreshMatter(matter) }
             return took
         }
@@ -447,7 +447,7 @@ struct AskFullScreenView: View {
         handEditTake = nil
         Task {
             if await take.value {
-                _ = await life.holdMatter(matter, isHis: false)
+                await life.holdMatter(matter, isHis: false)
                 await refreshMatter(matter)
             }
         }

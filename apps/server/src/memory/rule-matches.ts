@@ -98,7 +98,7 @@ export async function applyRuleToOpenMatters(
       m.id,
       { by: line.id, kind: "dismiss" },
       { file }
-    );
+    )?.matter;
     return next ? [{ id: next.id, title: next.title }] : [];
   });
 }

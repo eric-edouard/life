@@ -380,7 +380,7 @@ const deferOf = (c: Check, a: CheckAnswer) => {
     c.matter?.id ?? (c.group === "new matter" ? c.ref : undefined);
   const deferred =
     matterId && !isDated
-      ? recordAttentionControl(matterId, { kind: "defer" })
+      ? recordAttentionControl(matterId, { kind: "defer" })?.matter
       : undefined;
   const until = deferred?.nextCheck ?? laterOf(c, clock(), instruction);
   if (matterId && !deferred) {
@@ -457,7 +457,9 @@ const WRITERS: {
     },
     outdated: async (c, a) => {
       if (c.ref.startsWith("matter_")) {
-        const confirmed = recordAttentionControl(c.ref, { kind: "handled" });
+        const confirmed = recordAttentionControl(c.ref, {
+          kind: "handled",
+        })?.matter;
         if (confirmed) {
           return [confirmed];
         }
