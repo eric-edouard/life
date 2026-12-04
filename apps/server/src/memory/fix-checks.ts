@@ -61,9 +61,9 @@ const signInFixOf = (n: SignIn): Fix => {
   if (n.state === "signed-out" && n.pin) {
     return {
       context: `${n.label} signed Life out. Life is signing back in with the email and password you gave it; ${n.label} asks you to confirm with this PIN in the next 2 minutes.`,
+      needs: [{ copy: true, kind: "text", label: "PIN", text: n.pin }],
       network: n.name,
       options: ["later"],
-      needs: [{ copy: true, kind: "text", label: "PIN", text: n.pin }],
       question: `Open ${n.label} on your phone and enter ${n.pin}.`,
       ref: `fix:signed-out/${n.name}`,
       title: `Sign ${n.label} back in`,
