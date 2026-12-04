@@ -132,7 +132,7 @@ struct AskFullScreenView: View {
                     {
                         Motion.animate { earlierDraft = previous }
                     }
-                    tapped = nil
+                    (tapped, isAskingChange, changeWords, sentChange) = (nil, false, "", nil)
                     resolvedRef = next
                     life.openedAskRef = next
                 }
@@ -469,10 +469,10 @@ struct AskFullScreenView: View {
 
     /// His change to this card's draft and where it stands: Life's word first, else his own still on its way.
     private func change(of check: Check) -> (words: String, state: ChangeState)? {
-        if let revised = check.revised { return (revised.words, .changed) }
+        // His newest change first: a card that answered one may be asked another.
         if let sentChange { return (sentChange, .redoing) }
         if let revision = check.revision { return (revision.words, revision.state == .notChanged ? .notChanged : .redoing) }
-        return nil
+        return check.revised.map { ($0.words, .changed) }
     }
 
     private func changeLine(_ state: ChangeState) -> String {
@@ -510,7 +510,7 @@ struct AskFullScreenView: View {
     private func sendChange(_ ask: ThreadAsk) {
         let words = changeWords.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty else { return }
-        (changeWords, isAskingChange, sentChange) = ("", false, words)
+        (changeWords, isAskingChange, sentChange, tapped) = ("", false, words, nil)
         Task {
             await life.answer(.revising(ask.ref, words))
             sentChange = nil

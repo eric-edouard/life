@@ -85,3 +85,13 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
     #expect(!handed.isEmpty && handed.contains { $0.estimateMs != nil })
     #expect(read.entries.contains { !$0.reactions.isEmpty })
 }
+
+/// Only an answer that settles a card is kept as settled on the phone; the rest leave it open or as it was.
+@Test func whatLeavesACardOpen() {
+    #expect(AnswerRequest(ref: "r", options: ["done"]).leavesOpen == false)
+    for request in [
+        AnswerRequest.undoing("r"), .later("r"), .editing("r", to: "t"), .rating("r", .good), .revising("r", "shorter"),
+    ] {
+        #expect(request.leavesOpen)
+    }
+}

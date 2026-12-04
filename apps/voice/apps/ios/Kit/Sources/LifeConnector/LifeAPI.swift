@@ -42,6 +42,8 @@ public struct AnswerRequest: Encodable, Sendable, Equatable {
         Self(ref: ref, options: ["later"], until: until)
     }
     public var isUndo: Bool { undo == true }
+    /// Whether the card stays as it was or open after it: his Undo, Later, hand edit, rating or change.
+    public var leavesOpen: Bool { isUndo || options == ["later"] || edit != nil || rate != nil || revise != nil }
     public static func undoing(_ ref: String) -> Self { Self(ref: ref, options: [], undo: true) }
     /// His hand edit of the draft card `ref`.
     public static func editing(_ ref: String, to text: String) -> Self { Self(ref: ref, options: [], edit: text) }
