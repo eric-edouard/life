@@ -105,7 +105,7 @@ interface HookList {
 
 /**
  * The outside-result notice on Codex (`tool-results.ts`): its hooks can't rewrite a result (`updatedMCPToolOutput` is
- * refused, a block reads as a failed command; Codex 0.172), so a shell's or an MCP server's result but the door's gets
+ * refused, a block reads as a failed command; Codex 0.172, 0.173), so a shell's or an MCP server's result but the door's gets
  * `OUTSIDE_NOTICE` beside it (the connector's reads come wrapped from their source: none). Its web search runs at OpenAI, where no hook sees it.
  */
 export const CODEX_NOTICE_HOOK = {

@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { resultTextOf } from "./tool-results";
 
 // Claude's outside results (the shell, the web, MCP servers) as `claude-sdk-runtime.ts`'s `PostToolUse` hook rewrites
 // them, in each tool's own shape.
@@ -58,4 +59,41 @@ export function claudeOutputOf(
       ? [{ text, type: "text" }, ...parts.filter((p) => p.type !== "text")]
       : undefined;
   }
+}
+
+/** What `resultHookOf` reads of Claude's hook input (the SDK's `PostToolUseHookInput`; this file stays off the SDK, `MODEL_SPAWN`). */
+interface ResultHeard {
+  hook_event_name: string;
+  tool_name?: string;
+  tool_response?: unknown;
+  tool_use_id?: string;
+}
+
+/**
+ * The `PostToolUse` hook passing outside results through `tool-results.ts`: data with its notice, a long one (past its
+ * share of a model of `window` tokens) kept in `dir`.
+ */
+export function resultHookOf(dir: string, window?: number) {
+  // biome-ignore lint/suspicious/useAwait: a hook returns a promise (the SDK's HookCallback)
+  return async (input: ResultHeard) => {
+    const tool = input.tool_name ?? "";
+    const output =
+      input.hook_event_name === "PostToolUse"
+        ? claudeOutputOf(tool, input.tool_response, (text) =>
+            resultTextOf(
+              { text, toolCallId: input.tool_use_id ?? "", toolName: tool },
+              dir,
+              window
+            )
+          )
+        : undefined;
+    return output === undefined
+      ? {}
+      : {
+          hookSpecificOutput: {
+            hookEventName: "PostToolUse" as const,
+            updatedToolOutput: output,
+          },
+        };
+  };
 }

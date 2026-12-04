@@ -16,8 +16,11 @@ import { READS_SERVER } from "./contract";
 // connector's reads come wrapped from their source (`tool()`) and keep within their own budget; a long result is kept
 // whole in a file, the model given its start, its end and where the rest is. The door's answers are Life's own words
 // (its refusals are instructions), so they stay as they are. pi (`pi-extension.ts`) and Claude
-// (`claude-sdk-runtime.ts`) rewrite results through this file; Codex's hooks can't rewrite a result, so it gets the
-// notice alone (`OUTSIDE_NOTICE`) and keeps its own truncation.
+// (`claude-sdk-runtime.ts`) rewrite results through this file, each with its model's window. Codex's hooks can't rewrite
+// a result (0.173 refuses `updatedMCPToolOutput`), so it gets the notice alone (`OUTSIDE_NOTICE`) and keeps its own
+// truncation, already under its window's share (about 10k tokens). Only pi keeps the newest few images
+// (`recentImagesOf`): neither Claude Code nor Codex lets a host trim its history; Claude Code drops older media itself
+// once a request can't carry them.
 
 /** The door's tools (`mcp__desk__…`). */
 export const DOOR_TOOL = "mcp__desk__";

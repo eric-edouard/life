@@ -4,15 +4,21 @@ import { isOwnLife } from "../../core/platform";
 import { readProgram } from "../../core/proc";
 import { CODEX_AGENT_OFF, CODEX_HOME, CODEX_OFF } from "../../models/llm";
 import { type CodexServer, codexServerOf } from "./codex-server";
+import {
+  type ActiveTurn,
+  codexTurnUsageOf,
+  itemUpdateOf,
+  stoppedEndOf,
+  type TokenBreakdown,
+  watchTurnOf,
+} from "./codex-turn-watch";
 import { hostReadsOf } from "./connector-reads";
 import {
   type Agent,
-  IN_FORCE_EVERY,
   READS_SERVER,
   type Run,
   type Runtime,
   type Update,
-  type Usage,
 } from "./contract";
 import {
   codexHooksBody,
@@ -24,10 +30,9 @@ import {
   readCodexSessionFolder,
   readCodexSessionState,
 } from "./host-sessions";
-import { markTurnStopped, runningUsdOf } from "./plan-spending";
+import { invalidCallsOf } from "./invalid-calls";
 import { isProviderFailure, providerPause } from "./provider-pause";
 import {
-  type ActiveTurnBase,
   EXIT_WITHIN_MS,
   KEEP_WARM_MS,
   LAUNCH_WITHIN_MS,
@@ -78,6 +83,8 @@ export interface CodexAppDeps {
     program: string
   ) => Promise<Record<string, { trusted_hash?: string }>>;
   readProgram?: (name: string) => string;
+  /** `SILENT_CODEX_MS`, shorter in tests. */
+  silentWithin?: number;
 }
 
 /** The shared `codex app-server`'s command and environment: the runtime's, of no one agent. */
@@ -137,6 +144,8 @@ export function codexThreadParamsOf(a: Agent, isOwn: boolean) {
         }
       : { ...SECOND_LIFE_CODEX, shell_environment_policy: agentEnv }),
     mcp_servers: mcpServers,
+    // A thinking model shows an open reasoning item, so the silent-model timer never cuts it (`SILENT_CODEX_MS`).
+    model_reasoning_summary: "auto",
     ...(a.model ? { model: a.model } : {}),
     ...(a.effort ? { model_reasoning_effort: a.effort } : {}),
   };
@@ -151,15 +160,6 @@ export function codexThreadParamsOf(a: Agent, isOwn: boolean) {
       : {}),
   };
   return threadParams;
-}
-
-interface TokenBreakdown {
-  cachedInputTokens?: number;
-  cacheWriteInputTokens?: number;
-  inputTokens?: number;
-  outputTokens?: number;
-  reasoningOutputTokens?: number;
-  totalTokens?: number;
 }
 
 /** Handles server-initiated approval requests: accepts for `isOwn`, declines everything for `!isOwn`. */
@@ -191,55 +191,6 @@ export function approvalReplyOf(
   }
 }
 
-interface ActiveTurn extends ActiveTurnBase {
-  /** The tools its own thread started so far (`IN_FORCE_EVERY`). */
-  calls: number;
-  /** The spending stop's line was steered into it. */
-  isStopSteered?: boolean;
-  prevTotal?: TokenBreakdown;
-  total?: TokenBreakdown;
-  turnId?: string;
-}
-
-function itemUpdateOf(
-  item: Record<string, unknown>,
-  state: string
-): Update | undefined {
-  const id = typeof item.id === "string" ? item.id : "";
-  switch (item.type) {
-    case "commandExecution":
-      return {
-        id,
-        kind: "working",
-        state,
-        title: typeof item.command === "string" ? item.command : "shell",
-      };
-    case "mcpToolCall":
-      return {
-        args: item.arguments,
-        id,
-        kind: "working",
-        state,
-        // `__` separator matches `stepOf`'s `title.split("__").at(-1)` in `main-session-lines.ts`.
-        title: `mcp__${String(item.server ?? "mcp")}__${String(item.tool ?? "")}`,
-      };
-    case "fileChange":
-      return { id, kind: "working", state, title: "fileChange" };
-    case "webSearch":
-      return { id, kind: "working", state, title: "webSearch" };
-    case "dynamicToolCall":
-      return {
-        args: item.arguments,
-        id,
-        kind: "working",
-        state,
-        title: String(item.tool ?? "tool"),
-      };
-    default:
-      return undefined;
-  }
-}
-
 function handleTokenUsage(params: Record<string, unknown>, turn: ActiveTurn) {
   const tu = params.tokenUsage as
     | { last?: TokenBreakdown; total?: TokenBreakdown }
@@ -259,33 +210,6 @@ function handleTokenUsage(params: Record<string, unknown>, turn: ActiveTurn) {
   if (total) {
     turn.total = total;
   }
-}
-
-/** Per-turn `Usage` from Codex's cumulative thread totals (`inputTokens` includes cached; `outputTokens` includes reasoning). */
-function codexTurnUsageOf(
-  total: TokenBreakdown,
-  prev: TokenBreakdown | undefined,
-  first: number | null,
-  last: number | null
-): Usage {
-  const delta = (now?: number, before?: number) =>
-    Math.max(0, (now ?? 0) - (before ?? 0));
-  const input = delta(total.inputTokens, prev?.inputTokens);
-  const cached = delta(total.cachedInputTokens, prev?.cachedInputTokens);
-  const cacheWrite = delta(
-    total.cacheWriteInputTokens,
-    prev?.cacheWriteInputTokens
-  );
-  const output = delta(total.outputTokens, prev?.outputTokens);
-  return {
-    contextFirst: first,
-    contextLast: last,
-    tokensCached: cached,
-    // `spendOfTurn` adds `tokensIn + tokensCached`, so `tokensIn` excludes cached reads.
-    tokensIn: Math.max(0, input - cached) + cacheWrite,
-    // Codex `outputTokens` already includes `reasoningOutputTokens`.
-    tokensOut: output,
-  };
 }
 
 /** Codex's `codexErrorInfo` values that are its provider's: limits, an overload, auth, its own fault. */
@@ -338,6 +262,8 @@ function handleTurnCompleted(
       isProviderError: false,
       logged: {},
     });
+  } else if (t?.status === "interrupted" && turn.stopped) {
+    turn.resolve(stoppedEndOf(turn.stopped));
   } else if (t?.status === "interrupted") {
     turn.resolve({
       end: { ok: false, why: "cancelled" },
@@ -406,68 +332,6 @@ function handleNotification(
   }
 }
 
-/**
- * A Codex turn's spending stop and his context (its hooks are commands, so the turn is told by `turn/steer`): its
- * running tokens priced at each usage update, the stop's line steered in once, the `REFUSALS_AT_STOP`th tool past it
- * (the door's never) interrupts; every `IN_FORCE_EVERY` tools of its own thread (a helper's skipped), `inForce` again.
- */
-export function watchTurnOf(
-  a: Agent,
-  thread: () => string,
-  inForce: () => string,
-  spending: ReturnType<typeof inTurnSpendingStop>,
-  request: (method: string, params: Record<string, unknown>) => Promise<unknown>
-) {
-  const steer = (turn: ActiveTurn, text: string) => {
-    if (turn.turnId) {
-      request("turn/steer", {
-        expectedTurnId: turn.turnId,
-        input: [{ text, text_elements: [], type: "text" }],
-        threadId: thread(),
-      }).catch(() => undefined);
-    }
-  };
-  return (
-    method: string,
-    params: Record<string, unknown>,
-    turn: ActiveTurn
-  ) => {
-    if (params.threadId !== thread()) {
-      return;
-    }
-    if (method === "thread/tokenUsage/updated" && turn.total) {
-      const usage = codexTurnUsageOf(turn.total, turn.prevTotal, null, null);
-      spending.heard(runningUsdOf("codex", a.model, [usage])).then((line) => {
-        if (line && !turn.isStopSteered) {
-          turn.isStopSteered = true;
-          if (turn.turnId) {
-            markTurnStopped(turn.turnId, line);
-          }
-          steer(turn, line);
-        }
-      });
-      return;
-    }
-    const item = params.item as Record<string, unknown> | undefined;
-    const u =
-      method === "item/started" && item ? itemUpdateOf(item, "") : undefined;
-    if (u?.kind !== "working") {
-      return;
-    }
-    turn.calls += 1;
-    if (spending.callOf(u.title).isEnd && turn.turnId) {
-      request("turn/interrupt", {
-        threadId: thread(),
-        turnId: turn.turnId,
-      }).catch(() => undefined);
-    }
-    const text = inForce();
-    if (text && turn.calls % IN_FORCE_EVERY === 0) {
-      steer(turn, text);
-    }
-  };
-}
-
 /** A cancelled turn's end. */
 const CANCELLED = {
   end: { ok: false, why: "cancelled" },
@@ -481,7 +345,8 @@ const openOf =
     isOwn: boolean,
     launchWithin: number,
     pause: ReturnType<typeof providerPause>,
-    serverOf: () => Promise<CodexServer>
+    serverOf: () => Promise<CodexServer>,
+    silentWithin?: number
   ): Open =>
   async (a, resume, opening, isAsk) => {
     const threadParams = codexThreadParamsOf(a, isOwn);
@@ -497,7 +362,8 @@ const openOf =
       () => ref,
       () => inForce,
       spending,
-      server.request
+      server.request,
+      silentWithin
     );
     const ear = {
       onExit: () => {
@@ -566,6 +432,8 @@ const openOf =
       spending.begin();
       const { begun, ended, turn } = turns.begin(onUpdate, {
         calls: 0,
+        invalidCalls: invalidCallsOf(),
+        openItems: new Set(),
         prevTotal: lastThreadTotal,
       });
       server
@@ -599,6 +467,8 @@ const openOf =
           });
         });
       const tracked = ended.then((end) => {
+        clearTimeout(turn.silence);
+        clearTimeout(turn.stopFallback);
         if (turn.total) {
           lastThreadTotal = turn.total;
         }
@@ -680,7 +550,7 @@ export const codexAppRuntime = (
   return {
     ...sessionRuntime(
       codexSessionRow(isOwn),
-      openOf(isOwn, launchWithin, pause, serverOf),
+      openOf(isOwn, launchWithin, pause, serverOf, deps.silentWithin),
       keepWarm
     ),
     paused: pause.block,
