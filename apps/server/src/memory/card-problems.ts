@@ -19,6 +19,7 @@ import { draftsOf, type StoredDraft } from "./draft";
 import { effectOf, instructionsFor, modeOf } from "./instructions";
 import { type MatterStepNow, openStepsOf } from "./matter-read";
 import { accessOf, eventOf, NEED_KINDS, payeeWordsOf } from "./needs";
+import { lifeRefsOf } from "./refs";
 
 // What breaks a card's rules beyond its shape (`requestDecision`), in words the asking agent can fix, each naming the
 // ask page that explains it (`fetch("ask/<name>")`, `card-request.ts`).
@@ -430,7 +431,34 @@ export function endsProblemOf(
         openStepsOf(matter ?? { steps: [] }, ask.subject).length === 0) &&
       "`ends: \"step\"` needs `subject` to be one of the matter's open steps (a to-do, promise, wait or to-do item), not the matter's id") ||
     (openStepsOf(matter ?? { steps: [] }).length === 0 &&
-      '`ends: "matter"` needs an open to-do, promise, wait or to-do item on the matter')
+      '`ends: "matter"` needs an open to-do, promise, wait or to-do item on the matter') ||
+    unshownStepsProblemOf(ask, matter)
+  );
+}
+
+/**
+ * A done option that ends a whole matter closes every open step (`openStepsOf`), so the card must show each one with what
+ * shows it done, item by item: every open step a `life:` link in its `context` (life#2087: a birthday's dinner payments
+ * closed the rental he had promised). A drop (`DROP_ICONS`) says it won't be done and needs none. False when all are shown.
+ */
+function unshownStepsProblemOf(
+  ask: z.infer<typeof Ask>,
+  matter?: { steps: readonly MatterStepNow[] }
+) {
+  if (
+    !ask.options.some(
+      (o) => o.ends === "matter" && !DROP_ICONS.includes(o.icon ?? "")
+    )
+  ) {
+    return false;
+  }
+  const shown = new Set(lifeRefsOf(ask.context));
+  const unshown = openStepsOf(matter ?? { steps: [] }).filter(
+    (s) => !shown.has(s.ref)
+  );
+  return (
+    unshown.length > 0 &&
+    `\`ends: "matter"\` closes every open step, and the card shows no evidence for ${unshown.map((s) => `"${s.text.slice(0, 80)}" (${s.ref})`).join(", ")}: link each one in \`context\` beside what shows it done, or close only the steps your evidence covers (\`ends: "step"\`) and ask about the rest`
   );
 }
 

@@ -215,13 +215,18 @@ async function findPerson(read: ReadPartRef, reads: SharedReads) {
     : miss(`no one is ${subject}`);
 }
 
-/** A matter from the book; an observation by its index row, or as its matter when a lone one's matter has its id. */
+/** A matter from the book (a to-do item's key: the matter holding it, life#2087); an observation by its index row, or as its matter when a lone one's matter has its id. */
 async function findMatterOrObservation(
   id: string,
   kind: "matter" | "observation",
   reads: SharedReads
 ) {
-  const matter = (await reads.book()).find((m) => m.id === id);
+  const book = await reads.book();
+  const matter =
+    book.find((m) => m.id === id) ??
+    (kind === "matter" && !id.startsWith("matter_")
+      ? matterOfSteps(book, [id])
+      : undefined);
   if (matter || kind === "matter") {
     return matter ? hit({ kind: "matter", matter }) : miss(`no matter ${id}`);
   }

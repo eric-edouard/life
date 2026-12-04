@@ -10,7 +10,13 @@ import { answerWithResult } from "./answer-result";
 // His answer to a decision's `ends` option, with its proof (`answerWithResult`). Made-up matters and steps throughout.
 
 let listed: ReturnType<typeof spyOn>;
+// The made-up steps a card links open nothing here: whether its links open is `find-refs.test.ts`'s.
+let refs: ReturnType<typeof spyOn>;
 beforeEach(async () => {
+  refs = spyOn(
+    await import("../memory/find-refs"),
+    "cardRefsProblemOf"
+  ).mockResolvedValue(undefined);
   rmSync(DECISIONS, { force: true });
   rmSync(CORRECTIONS, { force: true });
   listed = spyOn(
@@ -32,7 +38,10 @@ beforeEach(async () => {
       )
   );
 });
-afterEach(() => listed.mockRestore());
+afterEach(() => {
+  listed.mockRestore();
+  refs.mockRestore();
+});
 afterAll(() => {
   rmSync(DECISIONS, { force: true });
   rmSync(CORRECTIONS, { force: true });
@@ -73,7 +82,8 @@ test("an `ends` option: the plan counts the ticks, the matter closes by his word
   });
   try {
     const { id } = await requestDecision("planner", {
-      context: "A made-up reason to ask.",
+      context:
+        "Each step is done: [step 1](life:obs_000000000001) [step 2](life:entry_000000000001).",
       deadline: new Date(Date.now() + 2 * DAY).toISOString(),
       onSilence: null,
       options: [
@@ -143,7 +153,7 @@ test("an `ends` card on a matter's id closes that matter only: not one sharing i
   ] as never);
   try {
     const { id } = await requestDecision("planner", {
-      context: "A made-up reason to ask.",
+      context: "Each step is done: [step 1](life:obs_00000000000a).",
       deadline: new Date(Date.now() + 2 * DAY).toISOString(),
       onSilence: null,
       options: [
@@ -222,7 +232,8 @@ test("an `ends` card on a matter sharing its newest step with another closes the
   ] as never);
   const ask = () =>
     requestDecision("planner", {
-      context: "A made-up reason to ask.",
+      context:
+        "Each step is done: [step 1](life:obs_00000000000b) [step 2](life:obs_0000000000ab).",
       deadline: new Date(Date.now() + 2 * DAY).toISOString(),
       onSilence: null,
       options: [
@@ -269,7 +280,7 @@ test("an `ends` card on a matter Life reads over (closed, its steps not ended) c
   ] as never);
   try {
     const { id } = await requestDecision("planner", {
-      context: "A made-up reason to ask.",
+      context: "Each step is done: [step 1](life:obs_00000000000d).",
       deadline: new Date(Date.now() + 2 * DAY).toISOString(),
       onSilence: null,
       options: [

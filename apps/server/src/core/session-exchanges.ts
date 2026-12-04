@@ -119,3 +119,25 @@ export const piExchangesOf = (lines: string[]) =>
     }
     return blocksOf(e.timestamp, m.role === "assistant", m.content);
   });
+
+/** One turn of a session: each tool it called (its `did` text: name, then arguments) and its last words. */
+export interface SessionTurn {
+  calls: string[];
+  said: string;
+}
+
+/** A session's turns: its exchanges cut at each message it was told (`told`), so each call keeps its own turn's last words. Pure. */
+export const turnsOf = (exchanges: readonly Exchange[]) =>
+  exchanges.reduce<SessionTurn[]>((turns, e) => {
+    const turn =
+      e.kind === "told" || turns.length === 0
+        ? turns[turns.push({ calls: [], said: "" }) - 1]
+        : turns.at(-1);
+    if (turn && e.kind === "did") {
+      turn.calls.push(e.text);
+    }
+    if (turn && e.kind === "said") {
+      turn.said = e.text;
+    }
+    return turns;
+  }, []);

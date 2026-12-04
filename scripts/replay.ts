@@ -64,6 +64,7 @@ import {
   decisionLogOf,
   readEpisodeUnitsAt,
   SESSION_READERS,
+  wakeEndOf,
 } from "./replay-log";
 import { countOf, handleReportOf, isAsked, scoresOf } from "./replay-scores";
 
@@ -326,9 +327,10 @@ async function writeDecisionLog(
   events: ReplayEvent[],
   intents: Intent[]
 ) {
-  const wakes = rowsOf(join(dir, "wakes.jsonl"), WakePointer).map((w) => ({
+  const pointers = rowsOf(join(dir, "wakes.jsonl"), WakePointer);
+  const wakes = pointers.map((w) => ({
     ...w,
-    read: SESSION_READERS[w.agent]?.(w) ?? {
+    read: SESSION_READERS[w.agent]?.(w, wakeEndOf(w, pointers)) ?? {
       answer: "",
       calls: [],
     },

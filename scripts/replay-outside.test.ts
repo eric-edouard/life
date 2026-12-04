@@ -10,6 +10,8 @@ import {
   readHermesSession,
   readLifeSession,
   readRakazoSession,
+  wakeEndOf,
+  whyOf,
 } from "./replay-log";
 import {
   atReplayInstant,
@@ -139,7 +141,7 @@ test("a Hermes session reads as the tools it called and its last words", () => {
   db.close();
   expect(readHermesSession(path, "s1")).toEqual({
     answer: "[SILENT]",
-    calls: ["mcp_life_read_matters"],
+    calls: [{ args: "", tool: "mcp_life_read_matters", why: "[SILENT]" }],
   });
 });
 
@@ -275,7 +277,7 @@ test("a Rakazo pi session reads as the tools its model called and its last words
     })
   ).toEqual({
     answer: "[SILENT]",
-    calls: ["read_matters"],
+    calls: [{ args: "{}", tool: "read_matters", why: "[SILENT]" }],
   });
 });
 
@@ -377,37 +379,63 @@ test("the decision log: per case, his steps and arrivals, then each agent's deci
   );
 });
 
-test("a Life desk turn reads from pi's session file, only its lines past the wake's start", () => {
+// replay-reason-of-its-turn (life#2086): one pi session lives across wakes, and a wake holds several turns; every
+// intent's reason was the session's very last words, read to the file's end.
+test("replay-reason-of-its-turn: an intent's reason is the last words of the turn that made it, a wake's lines end where the next begins", () => {
   const path = join(mkdtempSync(join(tmpdir(), "replay-pi-")), "s.jsonl");
-  const said = (text: string, tool?: string) =>
+  const entry = (role: string, content: object[]) =>
     JSON.stringify({
-      message: {
-        content: [
-          ...(tool ? [{ arguments: {}, name: tool, type: "toolCall" }] : []),
-          { text, type: "text" },
-        ],
-        role: "assistant",
-      },
+      message: { content, role },
       timestamp: "2026-03-02T08:00:00.000Z",
       type: "message",
     });
+  const told = (text: string) => entry("user", [{ text, type: "text" }]);
+  const did = (name: string, args: object) =>
+    entry("assistant", [{ arguments: args, name, type: "toolCall" }]);
+  const said = (text: string) => entry("assistant", [{ text, type: "text" }]);
   writeFileSync(
     path,
-    `${said("Earlier turn.", "write_notes")}\n${said("Waiting on Kit.", "set_wait")}\n`
+    [
+      told("Woken: the plumber's card is due."),
+      did("mcp__desk__write_notes", { text: "Kit quoted 400" }),
+      said("Waiting on Kit's date."),
+      told("Woken: the gift's deadline."),
+      did("mcp__desk__write_notes", { text: "Gift bought" }),
+      said("The gift is bought."),
+      told("Woken: a message from Kit."),
+      said("Kit can come Friday."),
+    ].join("\n")
   );
-  const wake = {
+  const wake = (at: string, since: number) => ({
     agent: "life",
     arrivals: [],
-    at: "2026-03-02T09:00:00.000Z",
+    at,
     dollars: 0,
     path,
     session: "s",
-  };
-  expect(readLifeSession({ ...wake, since: 1 })).toEqual({
-    answer: "Waiting on Kit.",
-    calls: ["set_wait"],
+    since,
   });
-  expect(readLifeSession({ ...wake, path: "" })).toEqual({
+  const pointers = [
+    wake("2026-03-02T08:00:00.000Z", 0),
+    wake("2026-03-02T08:00:00.000Z", 0),
+    wake("2026-03-02T09:00:00.000Z", 6),
+  ];
+  expect(wakeEndOf(pointers[0] as never, pointers)).toBe(6);
+  const wakes = pointers.map((w) => ({
+    ...w,
+    read: readLifeSession(w, wakeEndOf(w, pointers)),
+  }));
+  expect(wakes[0]?.read.answer).toBe("The gift is bought.");
+  expect(wakes[2]?.read).toEqual({ answer: "Kit can come Friday.", calls: [] });
+  const intent = (text: string) => ({
+    agent: "agt_aaaaaaaaaaaa",
+    args: { text },
+    at: "2026-03-02T08:00:00.000Z",
+    tool: "write_notes",
+  });
+  expect(whyOf(intent("Kit quoted 400"), wakes)).toBe("Waiting on Kit's date.");
+  expect(whyOf(intent("Gift bought"), wakes)).toBe("The gift is bought.");
+  expect(readLifeSession({ ...pointers[0], path: "" } as never)).toEqual({
     answer: "",
     calls: [],
   });
