@@ -171,15 +171,18 @@ const ALERTS: Record<
     title: "Life",
   },
   "card.new": {
-    body: "New card",
+    body: "Tap to see what it asks.",
     category: "life.card",
     thread: "life-cards",
-    title: "Life",
+    title: "Life needs your answer",
   },
-  "thread.answered": { body: "Open Life to read it.", title: "Life answered" },
+  "thread.answered": {
+    body: "Tap to read the answer.",
+    title: "Life answered you",
+  },
   "thread.failed": {
-    body: "Open Life to read it.",
-    title: "Life couldn't do it",
+    body: "Tap to see why.",
+    title: "Life couldn't do what you asked",
   },
   "thread.heard": { body: "On it.", title: "Life heard you" },
   "voice.waiting": {

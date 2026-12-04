@@ -163,6 +163,7 @@ final class IncidentNotifier: NSObject {
         case .pendantReconnected:
             content.title = "Pendant reconnected"
         }
+        content.userInfo["route"] = NotificationRoute.pendantRoute
         return content
     }
 }
@@ -173,7 +174,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
         switch NotificationRoute(userInfo: notification.request.content.userInfo) {
-        case nil, .appointment?: break
+        case nil, .appointment?, .pendant?: break
         default: cardArrived?()
         }
         return [.banner, .list, .sound]
@@ -195,7 +196,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
     }
 
     /// An appointment's Open in Calendar (the app is in front: Calendar on its day), or its Remove, in the background:
-    /// the notification is replaced by how it went, and a tap still opens its sheet. With no appointment kept (Life's
+    /// the notification is replaced by how it went, and a tap still opens Calendar on it. With no appointment kept (Life's
     /// read failed when it came), nothing is removed: it says so.
     private func calendar(_ response: UNNotificationResponse) async {
         let request = response.notification.request

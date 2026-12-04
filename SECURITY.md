@@ -261,7 +261,7 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   added to his calendar, a voice ask heard, answered or failed, cards gone from his inbox, the Pendant's audio waiting
   or processed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
   key that never leaves the Mac. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
-  phone counts its inbox itself. An alert's words are fixed per kind ("New card", "Added to your calendar", "Life heard
+  phone counts its inbox itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "Life heard
   you"…), the same for everyone, written where it is sent (`apns-request.ts`); his phone then reads the card or the
   event from the connector and writes the notification's text itself, on his lock screen and his Watch. When cards
   leave his inbox (answered, withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone

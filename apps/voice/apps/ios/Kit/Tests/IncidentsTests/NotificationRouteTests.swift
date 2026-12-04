@@ -15,7 +15,7 @@ import Testing
 @Test func aNewCardOpensItsCardAndSeveralOpenTheInbox() {
     // As `apns.ts` sends it: the kind, the card's id, and no count (the badge is the phone's own read).
     let one: [AnyHashable: Any] = [
-        "aps": ["alert": ["title": "Life", "body": "New card"], "thread-id": "life-cards", "category": "life.card"],
+        "aps": ["alert": ["title": "Life needs your answer", "body": "Tap to see what it asks."], "thread-id": "life-cards", "category": "life.card"],
         "kind": "card.new", "pushId": "9f2c41d07ab35e68",
     ]
     #expect(NotificationRoute(userInfo: one) == .card("9f2c41d07ab35e68", card: nil, life: nil))
@@ -24,8 +24,8 @@ import Testing
     #expect(
         NotificationRoute(userInfo: kept)
             == .card("9f2c41d07ab35e68", card: "{\"ref\":\"c1\"}", life: "https://life.example.test"))
-    #expect(NotificationRoute(userInfo: ["aps": ["thread-id": "life-cards"]]) == .inbox)
-    #expect(NotificationRoute(userInfo: ["aps": ["thread-id": "other"]]) == nil)
+    // A thread id alone names nothing to open.
+    #expect(NotificationRoute(userInfo: ["aps": ["thread-id": "life-cards"]]) == nil)
 }
 
 @Test func cardsThatLeftTheInboxAreRemoved() {
@@ -42,7 +42,16 @@ import Testing
         "aps": ["alert": ["title": "Life", "body": "Added to your calendar"], "category": "life.calendar"],
         "kind": "calendar.added", "pushId": "0123456789abcdef",
     ]
-    #expect(NotificationRoute(userInfo: added) == .appointment("0123456789abcdef"))
+    #expect(NotificationRoute(userInfo: added) == .appointment("0123456789abcdef", kept: nil))
+    // The appointment the service extension kept comes along, so the tap opens Calendar on it before any read.
+    let kept = added.merging(["appointment": "{\"id\":\"a1\"}"]) { $1 }
+    #expect(NotificationRoute(userInfo: kept) == .appointment("0123456789abcdef", kept: "{\"id\":\"a1\"}"))
+}
+
+@Test func aPendantAlertOpensThePendant() {
+    // As `IncidentNotifier` posts it: no kind, no pushId, the Pendant route.
+    let alert: [AnyHashable: Any] = ["route": NotificationRoute.pendantRoute]
+    #expect(NotificationRoute(userInfo: alert) == .pendant)
 }
 
 @Test func aSpokenAsksReplyOpensTheThreadNeverACard() {
@@ -50,7 +59,7 @@ import Testing
     // into the newest; no category.
     for kind in ["thread.heard", "thread.answered", "thread.failed"] {
         let reply: [AnyHashable: Any] = [
-            "aps": ["alert": ["title": "Life answered", "body": "Open Life to read it."]],
+            "aps": ["alert": ["title": "Life answered you", "body": "Tap to read the answer."]],
             "kind": kind, "pushId": "0123456789abcdef",
         ]
         #expect(NotificationRoute(userInfo: reply) == .inbox, "\(kind)")

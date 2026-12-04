@@ -266,6 +266,18 @@ final class LifeStore {
 
     func retryFirstReads() async { if items.needsRetry { await refreshItems() } }
 
+    /// Whether a tapped notification's read is under way: the thread says so until it lands.
+    var isReadingForTap: Bool { tapReads > 0 }
+    /// Tapped notifications' reads under way: two taps close together keep the notice until both land.
+    private var tapReads = 0
+
+    /// A tapped notification that opens the thread: its read, shown as under way.
+    func readForTap() async {
+        tapReads += 1
+        defer { tapReads -= 1 }
+        await refreshItems()
+    }
+
     /// `sparingResults`: a read on Life's push naming the cards that left keeps his answers' results, as that push does.
     func refreshItems(sparingResults: Bool = false) async {
         hasReadSinceLaunch = true
@@ -517,15 +529,17 @@ final class LifeStore {
     /// Resolves a notification card from Life when not yet cached, refreshing the inbox and falling back to direct fetch.
     func resolveNotifiedAsk(pushId: String, kept: String?, origin: String?) async -> String? {
         let at = now()
-        await refreshItems()
-        if let ref = items.value?.asks.first(where: { $0.check?.pushId == pushId })?.ref {
-            return ref
-        }
+        // The card's own read (one card) and the whole thread's go side by side: the card shows as soon as its read lands.
+        let whole = Task { await refreshItems() }
         if let result = await notifiedCard(pushId: pushId, kept: kept, life: origin),
             result.life.generation == parties.generation.current
         {
             pushedCards.hold(ThreadAsk(check: result.check), at: at)
             return result.check.ref
+        }
+        await whole.value
+        if let ref = items.value?.asks.first(where: { $0.check?.pushId == pushId })?.ref {
+            return ref
         }
         return cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin)?.ref
     }

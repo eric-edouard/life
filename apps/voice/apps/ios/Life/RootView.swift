@@ -181,10 +181,17 @@ struct RootView: View {
             if case .card(let pushId, let card, let origin) = route {
                 door.closeAll(animated: false)
                 door.open(.ask(.notification(pushId: pushId, kept: card, origin: origin)), animated: false)
+            } else if case .appointment(_, let kept) = route,
+                let url = kept.flatMap({ try? Appointment.parsed($0) })?.calendarURL()
+            {
+                UIApplication.shared.open(url)
+            } else if case .pendant = route {
+                door.closeAll(animated: false)
+                door.open(.pendant)
             } else {
                 toThread()
                 thread.scroll.go(.follow(nil))
-                Task { await life.refreshItems() }
+                Task { await life.readForTap() }
             }
         }
         .onChange(of: life.hasPath) {
