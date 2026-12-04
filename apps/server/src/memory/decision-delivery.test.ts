@@ -51,7 +51,7 @@ test("an agent's card not gated yet is pending yet open; held it is in no list u
   };
   expect(deliveryOf(read(), NOW)).toEqual({ state: "pending" });
   // Ungated 10 minutes on (the desk off, its tick failing): delivered all the same, never pending forever, and with no
-  // push: the gate never read it (regression, bug 4 of 4 Dec 2026). A card the gate never reads keeps its push.
+  // push: the gate never read it (case ungated-card-pushes). A card the gate never reads keeps its push.
   expect(deliveryOf(read(), later(10 * 60_000))).toEqual({
     silent: true,
     state: "delivered",

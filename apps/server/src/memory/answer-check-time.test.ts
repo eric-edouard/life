@@ -71,6 +71,7 @@ test("his Later on a matter holds over a later one on everything (a broader line
   }
 });
 
+// Case later-misses-gate-instructions.
 test("his Later reads the instructions the gate reads: the card's agent's project and its draft's person, not its matter alone", () => {
   const now = new Date("2026-11-02T08:00:00.000Z");
   const later = (scope: string, text: string) =>

@@ -459,7 +459,8 @@ test("a batch hold that ended is read against the moment now only, never held ag
     db: openDesk(join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")),
     runtimes: {},
   };
-  // Regression: re-running his `batch` line on the read again found the next batch moment and held it for good.
+  // Regression (case ended-hold-held-again): re-running his `batch` line on the read again found the next batch moment
+  // and held it for good.
   recordInstruction({
     effect: "batch",
     said: "made up",
@@ -504,6 +505,7 @@ test("a batch hold that ended is read against the moment now only, never held ag
   });
 });
 
+// Case gate-times-out-live: the deep tier took 4.7 to 15 s on his provider; the instant tier answers in 2 s at most.
 test("the gate runs on the provider he chose: no engine pinned, so a Life with no OpenRouter key still gates", async () => {
   const begin = spyOn(run, "begin").mockRejectedValue(new Error("stop"));
   try {

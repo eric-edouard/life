@@ -118,7 +118,7 @@ test("a PIN the watcher got shows at once, before the bridges' read sees LINE si
 });
 
 test("the last good sign-in survives a restart: a failed first read keeps the stored one, and every process reads only that", async () => {
-  // Regression: the sign-ins lived in one process's memory, so a restart's failed first read hid a needed card.
+  // Regression (case sign-in-lost-on-restart): the sign-ins lived in one process's memory, so a restart's failed first read hid a needed card.
   const config = join(BRIDGES, "line", "config.yaml");
   const kept = existsSync(config) ? readFileSync(config, "utf8") : undefined;
   const stored = join(BRIDGES, "sign-ins.json");
