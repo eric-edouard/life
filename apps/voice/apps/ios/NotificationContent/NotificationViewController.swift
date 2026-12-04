@@ -28,7 +28,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     func didReceive(_ notification: UNNotification) {
         let check = CardNotification.card(in: notification.request.content.userInfo)
         extensionContext?.notificationActions = check.map(CardNotification.actions) ?? []
-        draft.rootView = check.flatMap { DraftBlock(check: $0) }.map {
+        draft.rootView = check.flatMap { DraftBlock(check: $0, maxChatHeight: 228) }.map {
             AnyView(
                 $0.padding(Metrics.Spacing.l).environment(
                     \.openURL,

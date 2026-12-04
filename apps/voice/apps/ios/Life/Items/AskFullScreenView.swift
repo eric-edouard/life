@@ -256,6 +256,13 @@ struct AskFullScreenView: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             editorialHeader(ask: ask, check: check, look: look, title: title, state: state)
 
+            // What and why first: a draft's reason sits under its title, then the chat, all one scroll.
+            if let check, check.draft != nil,
+                let why = check.context?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+            {
+                MarkdownView(text: why, paragraph: .body15, tone: Palette.muted)
+            }
+
             if let earlierDraft, ask.isAnswerable {
                 EarlierDraftRow(words: earlierDraft, face: look?.face, icon: .bubble)
             }
@@ -396,14 +403,11 @@ struct AskFullScreenView: View {
     @ViewBuilder private func draftContent(
         ask: ThreadAsk, check: Check, action: ActionState<ActionProof>
     ) -> some View {
-        let whyText = check.context?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         let delivery: DraftDelivery = ask.closed?.sent != nil ? .sent : DraftDelivery(action)
         if let draft = DraftBlock(
             check: check,
             delivery: delivery,
-            isBoxed: false,
-            why: whyText,
-            maxChatHeight: 420
+            isBoxed: false
         ) {
             draft
         }
