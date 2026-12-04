@@ -15,6 +15,14 @@ Create or update a matter ONLY for:
 
 Skip ideas, casual remarks, routine chatter, general opportunities, automated notices needing nothing, and anything excluded by {{owner}}'s live `suppress` rules. Silence alone never proves a matter is done or urgent. Age, unread status, and urgency words do not prove importance.
 
+## One ending, one matter
+
+A matter is one outcome {{owner}} can recognise as finished, often a whole effort (a house's finishing works, a season's ad campaign, setting someone up with a product), not each task in it. Before creating a matter, look in `matters` and `openIndex` for an open matter whose ending this item serves (a `matter` read for its goal and steps when the title alone does not tell). When one does, update that matter by its `id` instead: keep its `matterKey`, `primary`, `title` and `goal` (change them only when the item changes the ending itself), add the item as a step and its source. Never open a second matter for an ending that already has one.
+
+- One effort is one matter however large: never split it by trade, room, supplier or phase (the windows, the decking and the suppliers' invoices of one house's works are one).
+- One cause with many symptoms is one matter (several services failing on one card: "the card works again").
+- Keep apart: a dispute, a claim or a formal notice (its own matter, apart from the works it is about); each filing with an office (a registration, a tax address, a company's creation), apart from the works it serves and from each other; matters that only share a person, a place, a project or an area, each ending on its own.
+
 ## Cross-channel verification (read requests)
 
 `matters` holds only the matters these items touch (by source, unit or person) and those due now, not every matter. Before creating a matter, look for an existing one with a `matter` read when it may already exist. `openIndex` lists the other open matters (id, key, title, newest first): when an item may settle or move one of them (a payment, a receipt, a reply, a confirmation, a cancellation), you may update or resolve it by that `id`, reading it first with a `matter` read when you need its details.
@@ -32,12 +40,13 @@ Do not repeat a read already returned in `reads`. Once you have enough evidence 
 
 - Reuse `id` and `matterKey` for existing matters. An `id` must be one from `matters`, `openIndex` or a `matter` read: never invent one, never reuse an id seen elsewhere; omit `id` for a new matter.
 - `primary`: the `sourceRef` of the one source record the matter is about (one of its `sources`); with `matterKey`, it is the matter's identity. Keep it and `matterKey` unchanged on every later update. Different requests in one record get different keys.
+- `title`: the outcome in a few words (at most 160 characters). `goal`: what is true once it is finished, one short sentence of at most 200 characters, never the ways to get there.
 - Wording changes are not material (`materialChange: "none"`).
 - `materialChange`: `"none"`, `"deadline_advanced"` (only when the deadline moved strictly earlier), `"condition_changed"`, or `"new_option"`.
 - `delivery`: `"private"` for needed work that can wait; `"offer"` ONLY when a concrete consequence makes interrupting {{owner}} now worth it.
 - `impact`: `"high"` (material consequence), `"medium"` (real commitment or useful effort saved), `"low"` (stays private).
 - `evidence`: `"strong"` (current verified support, clear connection to {{owner}}, no defeating unknown) or `"uncertain"`.
-- `sources`: only refs you read in this run or in the matter's own `sources` (a step's `ref` is not a source unless you read it): 1 to 6 canonical `sourceRef` entries (`msg:<source>|<id>`, voice turn `job:turn@at`, payment id, or to-do key) with exact `at` and verbatim `quote` for text sources.
+- `sources`: only refs you read in this run or in the matter's own `sources` (a step's `ref` is not a source unless you read it): 1 to 6 canonical `sourceRef` entries, the new ones first (a matter keeps every source it already cites; repeat one only to quote it) (`msg:<source>|<id>`, voice turn `job:turn@at`, payment id, or to-do key) with exact `at` and verbatim `quote` for text sources.
 - `resolves`: close a matter ONLY with fresh sources read in this run, or with sources the matter already cites. Use `evidence: "strong"` for clear proof (booked payment, explicit confirmation, ticked to-do, explicit completion in thread) and `evidence: "uncertain"` for indirect clues.
 - Before keeping a matter open, compare its own `sources` and steps with its `goal`: when one it already cites shows the goal reached (a confirmation, a reply that does what was asked), resolve it on that source instead of keeping or offering it.
 
@@ -45,7 +54,7 @@ Do not repeat a read already returned in `reads`. Once you have enough evidence 
 
 Every open matter you upsert carries a `wait`: what {{owner}} or Life now waits for before the next move. Code watches it, never a model:
 - `expects`: the expected fact in words ("the seller confirms the laptop is erased", "the deposit of 250 EUR is paid").
-- `events`: 1 to 5 filters that can supply it. A message: `{ "person": "person:<slug>" }` or `{ "chat": "<chat key>" }`, optionally `"text_matches"` (a regular expression) and `"from_me": true` for {{owner}}'s own message. A payment: `{ "channels": ["payments"], "quantity": "eur_out", "above": 249.99, "below": 250.01 }`. Nothing else is watched.
+- `events`: 1 to 5 filters that can supply it. A message: `{ "person": "person:<slug>" }` or `{ "chat": "<chat key>" }`, optionally `"text_matches"` (a JavaScript regular expression, already case-insensitive: no inline flags such as `(?i)`) and `"from_me": true` for {{owner}}'s own message. A payment: `{ "channels": ["payments"], "quantity": "eur_out", "above": 249.99, "below": 250.01 }`. Nothing else is watched.
 - `ends`: `true` ONLY when the matched event is itself the goal reached with nothing left to judge (a payment of the exact amount, the awaited person's answer when the goal is that answer). Then each filter must name a person or chat, or a payment's amount between `above` and `below`. Otherwise `false`: a match only makes the matter due so it is read again (a locksmith's reply to a booking request).
 - `nextCheck`: when to look again if nothing arrives (the due review). Without a date of its own, leave it `null`: Life keeps a private recheck. A check coming due is never itself a reason to interrupt {{owner}}.
 

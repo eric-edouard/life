@@ -249,6 +249,40 @@ export function markOffered(m: AttentionMatter, at: string): AttentionMatter {
   };
 }
 
+/** Every source in `cited`, then the new ones in `added`, one per version (`sourceRef`, `at`). Pure. */
+const sourcesMergedOf = (
+  cited: readonly AttentionSource[],
+  added: readonly AttentionSource[]
+) => [
+  ...new Map(
+    [...cited, ...added].map((s) => [`${s.sourceRef}\0${s.at}`, s])
+  ).values(),
+];
+
+/**
+ * An upsert onto `current` keeping what the matter already holds: its sources, people, projects and areas, then the
+ * new ones. A model names at most 6 sources a turn and an arrival's own people; a matter keeps all it gathered (one
+ * an arrival joins, a folded one, cites dozens, #2052). Pure.
+ */
+export function upsertKeepingOf(
+  current: AttentionMatter | undefined,
+  upsert: AttentionUpsert
+): AttentionUpsert {
+  if (!current) {
+    return upsert;
+  }
+  const both = (a: readonly string[], b: readonly string[]) => [
+    ...new Set([...a, ...b]),
+  ];
+  return {
+    ...upsert,
+    areas: both(current.areas, upsert.areas),
+    people: both(current.people, upsert.people),
+    projects: both(current.projects, upsert.projects),
+    sources: sourcesMergedOf(current.sources, upsert.sources),
+  };
+}
+
 export type UpsertResult =
   | { matter: AttentionMatter; ok: true }
   | {
@@ -447,14 +481,6 @@ function closedRevisionOf(
   }
 ): AttentionMatter {
   const nextState = opts.evidence === "strong" ? "done" : "probably_done";
-  const mergedSources = [
-    ...new Map(
-      [...current.sources, ...sources].map((s) => [
-        `${s.sourceRef}\0${s.at}`,
-        s,
-      ])
-    ).values(),
-  ];
   return {
     ...openPartsDropped(current),
     at: opts.at,
@@ -466,7 +492,7 @@ function closedRevisionOf(
     policyHash: opts.policyHash,
     rev: current.rev + 1,
     snoozedUntil: null,
-    sources: mergedSources,
+    sources: sourcesMergedOf(current.sources, sources),
     state: nextState,
     steps: current.steps.map((step) => ({ ...step, ending: nextState })),
   };

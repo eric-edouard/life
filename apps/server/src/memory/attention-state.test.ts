@@ -14,6 +14,7 @@ import {
   resolveAttentionPeople,
   shouldInterrupt,
   sourceVersionsOf,
+  upsertKeepingOf,
   verifySources,
 } from "./attention-state";
 import { attentionConfirmedUnitIds, toExtract } from "./extract";
@@ -708,4 +709,51 @@ test("attentionConfirmedUnitIds lets low-importance real-time attention arrivals
     confirmed
   );
   expect(plan.kept.map((k) => k.b.unit.id).sort()).toEqual([U1, U3]);
+});
+
+test("an update keeps every source, person and area the matter holds and adds the new ones (#2052: an arrival joining a folded matter)", () => {
+  const cited = Array.from({ length: 8 }, (_, i) => ({
+    at: `2026-11-2${i}T09:00:00Z`,
+    channel: "whatsapp",
+    quote: `Works item ${i}`,
+    sourceRef: `msg:whatsapp|works-${i}`,
+  }));
+  const folded = applyUpsert(undefined, baseUpsert(), {
+    at: T0,
+    policyHash: POLICY,
+  });
+  if (!folded.ok) {
+    throw new Error("expected ok");
+  }
+  const arrival = {
+    at: "2026-12-01T11:00:00Z",
+    channel: "whatsapp",
+    quote: "The decking boards arrive Monday",
+    sourceRef: "msg:whatsapp|decking",
+  };
+  const current = { ...folded.matter, sources: cited };
+  const joined = applyUpsert(
+    current,
+    upsertKeepingOf(
+      current,
+      baseUpsert({
+        areas: [],
+        people: ["person:decking-supplier"],
+        sources: [cited[0], arrival],
+      })
+    ),
+    { at: T1, policyHash: POLICY }
+  );
+  if (!joined.ok) {
+    throw new Error("expected ok");
+  }
+  expect(joined.matter.sources.map((s) => s.sourceRef)).toEqual([
+    ...cited.map((s) => s.sourceRef),
+    "msg:whatsapp|decking",
+  ]);
+  expect(joined.matter.people).toEqual([
+    "person:p-one",
+    "person:decking-supplier",
+  ]);
+  expect(joined.matter.areas).toEqual(["admin"]);
 });
