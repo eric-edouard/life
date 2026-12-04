@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Aura } from "../core/settings";
 import type { BlockKind } from "./answer-blocks";
+import { MatterId } from "./matter";
 
 // The main session's wire (Ask Life, his decisions of 21 Nov 2026; Life v4): what his app sends it, the lines it streams
 // back and the answer it ends on: Markdown with Life's own blocks (`answer-blocks.ts`). Read by the desk
@@ -110,7 +111,7 @@ export type PhoneChange = z.infer<typeof PhoneChange>;
 const Reaction = z.string().min(1).max(16);
 
 /**
- * His ask (`MainSessionAskFields`, its fields; `MainSessionAsk`, checked whole): his words, his screen, the catalog version his phone draws, and the key that makes a retry ask once; `tap`: his words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`; with his words only, `phoneChanges` and `wroteAt` (when he wrote them, his phone's clock: words sent late, offline). Or, with
+ * His ask (`MainSessionAskFields`, its fields; `MainSessionAsk`, checked whole): his words, his screen, the catalog version his phone draws, and the key that makes a retry ask once; `tap`: his words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`; with his words only, `phoneChanges`, `wroteAt` (when he wrote them, his phone's clock: words sent late, offline) and `matter` (his words in that matter's conversation: told to its worker, no main session turn, `tellMatter`). Or, with
  * no words: `stop` (the running ask cancelled), `react` (his reaction to one of Life's entries: kept on it, never his
  * word for an act, and it starts no turn), or nothing (he is on the screen: the session is kept warm).
  */
@@ -118,6 +119,7 @@ export const MainSessionAskFields = z
   .object({
     catalog: z.number().int().min(1).optional(),
     key: z.string().min(1).max(200).optional(),
+    matter: MatterId.optional(),
     phoneChanges: z.array(PhoneChange).max(PHONE_CHANGE_KEYS.length).optional(),
     react: z
       .object({ entry: z.number().int().min(1), with: Reaction })
@@ -135,8 +137,8 @@ export const MainSessionAsk = MainSessionAskFields.refine(
   {
     message: "`words`, `react` and `stop` go one at a time",
   }
-).refine((a) => a.words || !(a.phoneChanges || a.wroteAt), {
-  message: "`phoneChanges` and `wroteAt` go only with `words`",
+).refine((a) => a.words || !(a.phoneChanges || a.wroteAt || a.matter), {
+  message: "`phoneChanges`, `wroteAt` and `matter` go only with `words`",
 });
 export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
 

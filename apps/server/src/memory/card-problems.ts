@@ -376,7 +376,7 @@ function repeatProblemOf(
     !isRedraftOf(ask.changed) &&
     earlier.some((d) => isSilence(d) && isSame(d) && isUnchanged(d)) &&
     (sources
-      ? "he never answered a card on this matter and none of its sources changed since: ask again only once one does (a new message, a new reading)"
+      ? "he never answered a card on this matter and none of its sources changed since: ask again only once one does (a new message, a new reading), or as the redraft he asked for (`changed`: `edit:words`)"
       : "you asked on this subject before and he never answered: ask again only with `changed`, what changed (a deadline, a condition, an option, the message, an edit)")
   );
 }

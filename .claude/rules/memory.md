@@ -30,7 +30,7 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 - `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, voice naming
   on arrival and appointment extraction.
 - `decisions.jsonl`: `requestDecision`, `answerDecision` (sends: `sendOnAnswer`, `memory/decision-send.ts`),
-  `withdrawDraftsAnsweredInChat` (`memory/answered-himself.ts`), `withdrawDeletedCards`, `recordDoneSeen`, the gate's `recordDelivered`,
+  `withdrawDraftsAnsweredInChat` (`memory/answered-himself.ts`), `editDraftByHand` (`memory/hand-edit.ts`), `withdrawDeletedCards`, `recordDoneSeen`, the gate's `recordDelivered`,
   `withdrawAnswer` and `rateDecision` (`memory/decision-after-answer.ts`; the rest `memory/decisions.ts`). Older schema
   versions' lines stay, skipped.
 

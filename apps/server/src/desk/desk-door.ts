@@ -18,6 +18,7 @@ import {
   reactToEntry,
   stopMainSession,
 } from "./main-session";
+import { tellMatter } from "./main-session-handed-work";
 import { isReadingThisLife } from "./runtimes/connector-reads";
 import { readSendFacts } from "./runtimes/host-sessions";
 import { type SendFacts, sendRefusalOf } from "./send-guard";
@@ -91,8 +92,13 @@ async function mainSessionFetch(
           // The connector went: the turn runs on, and a retry under its key hears it.
         }
       };
+      const { matter, words } = ask.data;
       say({
-        answer: await askMainSession(desk, ask.data, say),
+        // His words in a matter's conversation go to its worker, never to the main session's reading.
+        answer:
+          matter && words
+            ? await tellMatter(desk, { ...ask.data, matter, words })
+            : await askMainSession(desk, ask.data, say),
         kind: "answer",
       });
       try {

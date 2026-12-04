@@ -423,7 +423,12 @@ test("a store from before chosen matters is refused by openDesk; the step adds `
   const dir = mkdtempSync(join(tmpdir(), "life-step-"));
   const path = join(dir, "desk.sqlite");
   const db = new Database(path);
-  db.run(SCHEMA.replace("  matter_id text,\n", ""));
+  db.run(
+    SCHEMA.replace("  matter_id text,\n", "").replace(
+      "create index if not exists assignment_by_matter on assignment (matter_id);\n",
+      ""
+    )
+  );
   db.run(
     "insert into assignment (id, agent_id, opened_at, opened_by, wait_until, notes_path) values ('asg_000000000001', 'agt_000000000001', ?, 'owner', ?, '/tmp/NOTES.md')",
     [T, T]
@@ -638,6 +643,10 @@ test("the later steps, run in any order on a store from before all of them, end 
       "context_used integer,\n  cost_usd real"
     )
     .replace("  matter_id text,\n", "")
+    .replace(
+      "create index if not exists assignment_by_matter on assignment (matter_id);\n",
+      ""
+    )
     .replace("deleted_at text,\n  follows integer", "deleted_at text");
   const steps = [
     stepRoles,

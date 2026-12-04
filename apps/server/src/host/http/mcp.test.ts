@@ -159,8 +159,8 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_check` and `cha
       )
       .sort()
   ).toEqual([
-    "answer_check(name,note,options,person,rate,ref,undo,value)",
-    "ask_main_session(catalog,phoneChanges,react,screen,stop,tap,words,wroteAt)",
+    "answer_check(edit,name,note,options,person,rate,ref,undo,value)",
+    "ask_main_session(catalog,matter,phoneChanges,react,screen,stop,tap,words,wroteAt)",
     "change_appointment(action,appointment)",
     "change_directory_entry(action,aliases,area,domains,goal,handles,id,kind,language,name,number,people,pictureFrom,projects,relation,repos,said,status,text)",
     "change_registered_agent(action,agent,effort,folder,model,name,project,role,runtime,said,step)",
@@ -557,6 +557,14 @@ test("an agent asks a decision; only he answers it, through answer_check; the ag
   });
   expect(
     await call("answer_check", { options: ["yes"], ref: id })
+  ).toMatchObject({ isError: true });
+  // His edit comes alone: never silently beside a pick.
+  expect(
+    await call(
+      "answer_check",
+      { edit: "Hi Kit", options: ["yes"], ref: id },
+      { agent: undefined }
+    )
   ).toMatchObject({ isError: true });
   expect(
     await call(
