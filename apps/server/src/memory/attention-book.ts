@@ -160,7 +160,12 @@ function resolveSteps(
     if (step.ref.startsWith("unit_") && hasResolved) {
       continue;
     }
-    const source = sourceByRef.get(step.ref) ?? m.sources[0];
+    // A step with no record and no source of its own (a retired or replaced observation the observer named) is not
+    // made up from another source's words and day: that read a September fact as a December step due in September (#2120).
+    const source = sourceByRef.get(step.ref);
+    if (!source) {
+      continue;
+    }
     const kind: MatterStepNow["kind"] =
       step.kind === "fact" ? "news" : step.kind;
     byRef.set(step.ref, synthesizeStep(m, step.ref, kind, source, step));

@@ -8,6 +8,7 @@ import {
   type MatterStepNow,
   type MatterView,
   matterPeopleOf,
+  nextStepNow,
 } from "./matter-read";
 import { readMatterBook } from "./matters";
 import {
@@ -168,15 +169,21 @@ export const rankContextOf = (people: People) => ({
 });
 
 /**
- * The running matters, those he marked important first, in the order the rank gives their open step (`matterItems`,
- * `rankedItems`: his urgent flag or mark and priority, overdue first, kind, his goals, closeness, then age), those with
- * no open step after them, newest first.
+ * The running matters: those whose next step is an agent's decision he has not answered (`nextStepNow` over
+ * `decisions`: his pick of 4 Dec 2026, a fresh ask before old steps), then those he marked important, then in the order the
+ * rank gives their open step (`matterItems`, `rankedItems`: his urgent flag or mark and priority, due by today first,
+ * kind, his goals, closeness, then newer first), those with no open step after them, newest first.
  */
 export function rankedMattersOf(
   book: MatterView[],
   nameOf: (ref: string) => string,
   today: string,
-  context: ReturnType<typeof rankContextOf>
+  {
+    decisions,
+    ...context
+  }: ReturnType<typeof rankContextOf> & {
+    decisions: Parameters<typeof nextStepNow>[1];
+  }
 ) {
   const rank = new Map(
     rankedItems(matterItems(book, nameOf, today), {
@@ -184,9 +191,16 @@ export function rankedMattersOf(
       ...context,
     }).map((item, i) => [item.id, i])
   );
+  const asked = new Set(
+    book
+      .filter((v) => nextStepNow(v, decisions)?.kind === "wait_decision")
+      .map((v) => v.id)
+  );
+  const isAsked = (v: MatterView) => asked.has(v.id);
   const newest = (v: MatterView) => v.steps.at(-1)?.at ?? "";
   return book.toSorted(
     (a, b) =>
+      Number(!isAsked(a)) - Number(!isAsked(b)) ||
       Number(!a.important) - Number(!b.important) ||
       (rank.get(a.id) ?? book.length) - (rank.get(b.id) ?? book.length) ||
       newest(b).localeCompare(newest(a))

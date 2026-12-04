@@ -658,12 +658,10 @@ async function readChecks(
     kept,
     lines,
     matterRank: new Map(
-      rankedMattersOf(
-        matters.filter(isAwaitingHisWord),
-        people.nameOf,
-        today,
-        rankContextOf(people)
-      ).map((v, i) => [v.id, i])
+      rankedMattersOf(matters.filter(isAwaitingHisWord), people.nameOf, today, {
+        ...rankContextOf(people),
+        decisions,
+      }).map((v, i) => [v.id, i])
     ),
     matters,
     nameContexts,
