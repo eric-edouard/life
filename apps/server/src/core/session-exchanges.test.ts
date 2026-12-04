@@ -425,7 +425,10 @@ test("codex-code-mode-delta: an exec script's commands, patches and outcomes rea
       'const r=await tools.exec_command({cmd:"ls nope"});text(r.output)'
     ),
     output("e4", "Script failed", "TypeError"),
-    exec("e5", 'await tools.mcp__desk__finish({said:"done"})'),
+    exec(
+      "e5",
+      "// check what's done (it's quick)\n/* tools.fake(1) */await tools.mcp__desk__finish({said:\"cmd: 'no'\"})"
+    ),
     exec("e6", "text(ALL_TOOLS.length)"),
   ]);
   expect(

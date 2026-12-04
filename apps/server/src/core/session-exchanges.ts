@@ -271,14 +271,27 @@ function literalAt(src: string, i: number) {
   return j < src.length ? { end: j, value } : undefined;
 }
 
-/** `src` with every string literal's contents blanked, same length: what is left is code. */
+/** A JavaScript comment at the start: a line comment to its end, or a block comment to its close. */
+const COMMENT = /^(?:\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$))/;
+const COMMENT_OPEN = /^\/[/*]/;
+
+/** `src` with every comment and string literal's contents blanked, same length: what is left is code. */
 function codeOnlyOf(src: string) {
   let code = "";
   while (code.length < src.length) {
-    const quoted = literalAt(src, code.length);
-    code += quoted
-      ? `${src[code.length]}${" ".repeat(quoted.end - code.length - 1)}${src[quoted.end]}`
-      : src[code.length];
+    const i = code.length;
+    const rest = src.slice(i);
+    const comment = COMMENT_OPEN.test(rest)
+      ? COMMENT.exec(rest)?.[0]
+      : undefined;
+    const quoted = comment ? undefined : literalAt(src, i);
+    if (comment) {
+      code += " ".repeat(comment.length);
+    } else if (quoted) {
+      code += `${src[i]}${" ".repeat(quoted.end - i - 1)}${src[quoted.end]}`;
+    } else {
+      code += src[i];
+    }
   }
   return code;
 }
@@ -297,38 +310,46 @@ function closingOf(code: string, from: number) {
   return i;
 }
 
-/** A key of an object literal followed by a string literal (`cmd:"…"`, `'path': '…'`). */
-const LITERAL_KEY = /["']?(\w+)["']?\s*:\s*(?=["'`])/g;
+/** A key of an object literal followed by a string literal (`cmd:"…"`, `'path': '…'`), matched on code (`codeOnlyOf`): a quoted key's name is blanked there, read from the source at the same span. */
+const LITERAL_KEY = /(\w+|["'][^"'\n]*["'])\s*:\s*(?=["'`])/g;
 /** A tool call in code mode's script: `tools.<name>(`. */
 const TOOL_CALL = /(?<![\w.$])tools\.(\w+)\s*\(/g;
 
-/** A call's arguments as `changesOf` reads them: a first string argument (a patch's text), else each key given a string literal (its first). */
-function literalArgsOf(source: string) {
-  const first = literalAt(source, 0);
+/** A call's arguments as `changesOf` reads them, from its `source` and the same span of `code` (`codeOnlyOf`): a first string argument (a patch's text), else each key given a string literal (its first). */
+function literalArgsOf(source: string, code: string) {
+  const first = literalAt(source, code.search(NOT_SPACE));
   if (first) {
     return first.value;
   }
   const args: Record<string, string> = {};
-  for (const k of source.matchAll(LITERAL_KEY)) {
-    const v = literalAt(source, (k.index ?? 0) + k[0].length);
-    if (k[1] && v && !Object.hasOwn(args, k[1])) {
-      args[k[1]] = v.value;
+  for (const k of code.matchAll(LITERAL_KEY)) {
+    const at = k.index ?? 0;
+    const key = source.slice(at, at + (k[1] ?? "").length).replace(QUOTES, "");
+    const v = literalAt(source, at + k[0].length);
+    if (key && v && !Object.hasOwn(args, key)) {
+      args[key] = v.value;
     }
   }
   return args;
 }
+const NOT_SPACE = /\S/;
+const QUOTES = /["']/g;
 
 /**
  * The tool calls a Codex code mode script makes (0.173: one `exec` call, its input JavaScript calling
- * `tools.<name>(…)`), read from its source with string literals blanked, so a command's text never reads as a call:
- * each one's name, its arguments' source, and those arguments as `changesOf` reads them (`literalArgsOf`).
+ * `tools.<name>(…)`), read from its source with comments and string literals blanked, so a command's text never reads
+ * as a call: each one's name, its arguments' source, and those arguments as `changesOf` reads them (`literalArgsOf`).
  */
-export function scriptCallsOf(script: string) {
+function scriptCallsOf(script: string) {
   const code = codeOnlyOf(script);
   return [...code.matchAll(TOOL_CALL)].map((m) => {
     const from = (m.index ?? 0) + m[0].length;
-    const source = script.slice(from, closingOf(code, from)).trim();
-    return { args: literalArgsOf(source), name: m[1] ?? "", source };
+    const to = closingOf(code, from);
+    return {
+      args: literalArgsOf(script.slice(from, to), code.slice(from, to)),
+      name: m[1] ?? "",
+      source: script.slice(from, to).trim(),
+    };
   });
 }
 
