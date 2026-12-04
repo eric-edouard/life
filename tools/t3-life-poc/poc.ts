@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { followUpArgsOf, Refused, watchAsks } from "./asks";
+import { answerArgsOf, Refused, watchAsks } from "./asks";
 import { factOf, pollsOf } from "./event-routes";
 import {
   holdChangesOf,
@@ -687,10 +687,7 @@ async function startThread(project: string, title: string, message: string) {
   if ((await p.exited) !== 0 || !out) {
     throw new Error("t3 thread start failed");
   }
-  const thread = out.split(SPACES).at(-1) as string;
-  // It learns its own id at once: it names it in its waits and cards.
-  await send(thread, `Your thread id: ${thread}`);
-  return thread;
+  return out.split(SPACES).at(-1) as string;
 }
 
 // ---- LaunchAgent -----------------------------------------------------------------------------------------------------
@@ -736,6 +733,7 @@ const USAGE = `bun tools/t3-life-poc/poc.ts <command>
   done <thread>                    drop a session's wait (its outcome is done)
   send <thread> <note>             tell a session something: steers its running turn, or starts one
   call [--thread <id>] <tool> '<json>'   call a Life tool as this POC (request_decision: --thread routes his answer)
+  answer <entry> < text            answer his ask from a turn it was steered into (Markdown on stdin)
   follow-up <entry> < text         bring work started from his ask back under it in his Ask thread (Markdown on stdin)
   watch                            run the watcher (the LaunchAgent runs this)
   summary                          wakes per day, session and cause; his step-ins per day and kind
@@ -743,6 +741,8 @@ const USAGE = `bun tools/t3-life-poc/poc.ts <command>
 
 /** The commands, by name: each takes the arguments after it. */
 const COMMANDS: Record<string, (rest: string[]) => unknown> = {
+  answer: async ([entry]) =>
+    tool("answer_ask", answerArgsOf(entry, await Bun.stdin.text(), false)),
   async call(rest) {
     const thread = rest[0] === "--thread" ? rest[1] : undefined;
     const [name, args] = thread ? rest.slice(2) : rest;
@@ -755,7 +755,7 @@ const COMMANDS: Record<string, (rest: string[]) => unknown> = {
   },
   done: (rest) => rmSync(join(WAITS, `${rest[0]}.json`), { force: true }),
   "follow-up": async ([entry]) =>
-    tool("answer_ask", followUpArgsOf(entry, await Bun.stdin.text())),
+    tool("answer_ask", answerArgsOf(entry, await Bun.stdin.text(), true)),
   install,
   async main(rest) {
     const project = rest[0] ?? ".";

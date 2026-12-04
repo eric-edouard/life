@@ -16,7 +16,8 @@ Life.app never ships it, never depends on it, and nothing in `apps/` imports it.
   through `t3-send.ts`: T3's `t3_thread_send` with `mode: "auto"` steers a running turn and starts an idle thread.
   `t3 thread send` only queues, so the watcher signs in once as a full-access T3 MCP client (T3's OAuth on this Mac,
   approved by a 2-minute `t3 auth session issue`; the token in `t3-mcp.json`, 0600, renewed before its 30 days end).
-  `wakes.jsonl` logs each wake's `delivery`.
+  `wakes.jsonl` logs each wake's `delivery`: a thread T3 is still preparing can come back `queued`, the one case it
+  can't steer.
 - **Watcher** (`poc.ts watch`, no model, a LaunchAgent): every 5 s polls the connector's `events/poll` past each
   wait's own cursor and wakes the session on a match (`t3-send.ts`, facts only: who, where, when, event id); wakes
   a session once when its deadline passes (a filter on a chat or person also polls `call.ended`, one on `payments` or
@@ -29,7 +30,8 @@ Life.app never ships it, never depends on it, and nothing in `apps/` imports it.
   text back as it grows (`answer_ask` with `text` and `partial`, read every 300 ms from T3's store, read-only: the CLI
   streams nothing), then whole when the turn completes: it shows in his Ask thread as T3 writes it. Each tool the turn
   calls (T3's turn items) goes as a `step` meanwhile, a bare name Life shows as its own line ("Reading your chats"). Each ask runs on its own; a busy
-  main thread takes it inside its running turn, and only what it writes after the ask is streamed. `asks.jsonl` logs each ask's wait, its first step's and first words' times, its steps and its whole time.
+  main thread takes it inside its running turn: the session answers it by `poc.ts answer <entry>` (that turn's text goes
+  on to its other work), and the watcher streams only its steps from then on. `asks.jsonl` logs each ask's wait, its first step's and first words' times, its steps and its whole time.
   Work T3 starts from an ask (a thread, a delegate) ends by `poc.ts follow-up <entry>` (Markdown on stdin): its result,
   any question for him included, shown under his ask (`answer_ask` with `follows`), never left in a thread he doesn't read.
 - **Life down** (an update, a restart): the watcher sees it at its next tick, logs it and wakes no session, deadlines
