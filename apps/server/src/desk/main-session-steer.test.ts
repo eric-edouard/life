@@ -42,10 +42,9 @@ test("an ask while one runs goes into its turn (steered, his words of it now the
     kind: "reply",
     text: "Booked for Tuesday.",
   });
-  expect(await second).toMatchObject({
-    kind: "reply",
-    text: "",
-  });
+  const steered = await second;
+  expect(steered).toMatchObject({ kind: "reply", text: "" });
+  expect(steered).not.toHaveProperty("reaction");
   expect(t.fake.said).toHaveLength(1);
 });
 

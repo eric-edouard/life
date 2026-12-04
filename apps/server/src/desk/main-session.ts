@@ -344,7 +344,7 @@ async function answer(
 }
 
 /**
- * How an ask steered into a running turn ends, with that turn: its words answered there (a reaction alone here), or the
+ * How an ask steered into a running turn ends, with that turn: its words answered there (nothing here), or the
  * same failure.
  */
 function steeredEnd(
@@ -637,7 +637,7 @@ export async function stopMainSession(desk: Desk, key?: string) {
  * thread entry. A retry under the same key (one of the last `ASKS_KEPT` that reached the session) replays the lines so
  * far and ends with the same answer: never asked twice; the key with other words is refused. An ask that never reached
  * the session (busy, no place, a session that would not take it) is not kept, but a spoken one ends there, its error
- * his line; its new entry gets Life's eyes.
+ * his line.
  */
 export function askMainSession(
   desk: Desk,

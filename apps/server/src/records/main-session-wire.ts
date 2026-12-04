@@ -213,8 +213,8 @@ export type MainSessionAnswer =
 
 /**
  * A streamed line before the answer: that it thinks, a step (`verb` and `what`, written by code from the tool it calls),
- * a chunk of its words, a block once checked, Life's reaction to his words (the eyes when his ask waits its turn or work
- * is handed on); a `step` after words starts them, and the blocks, again: the answer is its text after its last tool
+ * a chunk of its words, a block once checked, Life's reaction to his words (the eyes when work is handed on, the thumb when
+ * an act is done); a `step` after words starts them, and the blocks, again: the answer is its text after its last tool
  * call. Then `answer`.
  */
 export type MainSessionLine =

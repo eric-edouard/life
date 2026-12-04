@@ -29,7 +29,7 @@ import { askEntryOf, endEntryWith, openEntry } from "./thread-entries";
 // The desk's intake of his spoken asks ("hey Life", `host/hear.ts`: asks of the desk in the ledger), each tick after his
 // complaints. Every spoken ask is one ask of the main session, as his words through Ask Life are (his decision of 27 Nov
 // 2026: "The main session"; it hands work on with `tell_agent`), and always ends with something he sees (his "Yes,
-// always reply" of that day): its thread entry, opened with Life's eyes and one push that Life heard him, then its
+// always reply" of that day): its thread entry, opened with one push that Life heard him, then its
 // answer or its error (`askMainSession`). Its receipt is that entry (`ask_key`: the ask's id), so an ask is asked once;
 // it waits in the cursor until its entry is answered. One cut by a restart (its turn begun, held by no process) ends
 // with a line saying so, never asked again: its acts would run twice. His words the main session handed to one agent
