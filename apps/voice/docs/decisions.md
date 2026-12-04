@@ -288,7 +288,9 @@ reverse it, change its entry here in the same commit.
   reads them in time order beside the Mac helper's log.
   The phone's own outages are its events: `life.call.failed` (a call that streams no progress, with its tool and kind),
   `maclink.dropped` and `maclink.redialed` (a Mac link the Mac dropped, then the dial the next request made for it, by
-  the Mac's id prefix): `bun run events maclink`, `bun run events life.call`.
+  the Mac's id prefix): `bun run events maclink`, `bun run events life.call`. A card's push the notification extension
+  showed as it came is `notification.fallback` (`timedOut` or `unread`, after how many ms); the extension's events wait
+  in the app group and go with the app's next start in the foreground, each with its own `at`.
 - **Widgets, controls and the Watch read one snapshot** of the Pendant's last reports with their times, and each
   decides freshness when it reads, so a glance turns to "last known" on its own.
 - **A pause holds while the link that confirmed it is up.** A paused Pendant sends nothing, so the usual 6-minute

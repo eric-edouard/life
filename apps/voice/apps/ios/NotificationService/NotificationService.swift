@@ -16,12 +16,15 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
     override init() {
         // This process's own role and secret, before the first request: the app's role runs beside it.
         MacLinkDialer.configure(role: .notification, secret: MacLinkSecret.read)
+        // What the library records here (a read Life did not answer, a Mac link dropped) waits for the app to send it.
+        AppEvents.sink = { AppGroup.keep(event: $0, $1) }
         super.init()
     }
 
     private struct Pending {
         let deliver: (UNNotificationContent) -> Void
         let original: UNNotificationContent
+        let received = ContinuousClock.now
     }
     /// The push waiting for its words, behind `lock`: the read and iOS's time limit end on any thread.
     private let lock = NSLock()
@@ -52,23 +55,36 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         }
     }
 
-    override func serviceExtensionTimeWillExpire() { finish(with: nil, life: nil, badge: nil) }
+    override func serviceExtensionTimeWillExpire() { finish(with: nil, life: nil, badge: nil, timedOut: true) }
 
     /// Delivers once, whichever of the read and the time limit comes first: the card's words and the badge, or the push
     /// as it came.
-    private func finish(with card: CardNotification?, life: URL?, badge: Int?) {
-        deliver { original in card.map { original.written(by: $0, life: life, badge: badge) } ?? original }
+    /// A push shown as it came is a `notification.fallback` event: why (`timedOut`: iOS's time limit, `unread`: no card
+    /// came back; the library's own events say why) and after how long, read with `bun run events notification`. Kept
+    /// before the push is delivered: iOS may end the extension right after.
+    private func finish(with card: CardNotification?, life: URL?, badge: Int?, timedOut: Bool = false) {
+        guard let held = take() else { return }
+        if card == nil {
+            AppEvents.record("notification.fallback", [
+                "reason": timedOut ? "timedOut" : "unread",
+                "ms": String(Int((ContinuousClock.now - held.received) / .milliseconds(1))),
+            ])
+        }
+        held.deliver(card.map { held.original.written(by: $0, life: life, badge: badge) } ?? held.original)
     }
 
     /// Delivers the push as `write` makes it of what came, once; the time limit delivers it as it came.
     private func deliver(_ write: (UNNotificationContent) -> UNNotificationContent) {
-        guard
-            let held = lock.withLock({ () -> Pending? in
-                defer { pending = nil }
-                return pending
-            })
-        else { return }
+        guard let held = take() else { return }
         held.deliver(write(held.original))
+    }
+
+    /// The push waiting, taken once: whichever of the read and the time limit comes first.
+    private func take() -> Pending? {
+        lock.withLock {
+            defer { pending = nil }
+            return pending
+        }
     }
 }
 

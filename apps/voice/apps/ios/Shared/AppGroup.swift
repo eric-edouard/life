@@ -15,6 +15,26 @@ nonisolated enum AppGroup {
 
     static var asksFaceIDToSend: Bool { defaults.bool(forKey: Key.asksFaceIDToSend) }
 
+    /// An event another process of the app recorded (the notification extension's: ids, states and counts only), as it
+    /// happened; the app sends it on at its next start in the foreground (`takeKeptEvents`, in `LifeApp`).
+    struct KeptEvent: Codable {
+        let name: String
+        let at: Date
+        let fields: [String: String]
+    }
+
+    static func keep(event name: String, _ fields: [String: String]) {
+        // ponytail: read-modify-write across processes may lose one event of two kept at the same instant; a log line.
+        let kept = takeKeptEvents() + [KeptEvent(name: name, at: .now, fields: fields)]
+        defaults.set(try? JSONEncoder().encode(kept.suffix(50)), forKey: Key.keptEvents)
+    }
+
+    /// The events kept by `keep`, oldest first, taken once.
+    static func takeKeptEvents() -> [KeptEvent] {
+        defer { defaults.removeObject(forKey: Key.keptEvents) }
+        return defaults.data(forKey: Key.keptEvents).flatMap { try? JSONDecoder().decode([KeptEvent].self, from: $0) } ?? []
+    }
+
     /// People's pictures (`PictureCache`), in the group's caches, where they have always been kept; the target's own
     /// caches where the group isn't provisioned.
     static var pictures: URL {
@@ -33,5 +53,7 @@ nonisolated enum AppGroup {
         static let faceNote = "faceNote"
         /// His setting: Send from a notification waits for Face ID (off: the phone or Watch unlocked is enough).
         static let asksFaceIDToSend = "asksFaceIDToSend"
+        /// Events the notification extension recorded, waiting for the app (`keep`).
+        static let keptEvents = "keptEvents"
     }
 }

@@ -31,7 +31,7 @@ export function record(
   fields: Fields = {},
   { at = clock(), id, source = "server" }: Partial<EventMeta> = {}
 ) {
-  voiceLine(name, { at: at.toISOString(), source, ...fields });
+  voiceLine(name, { ...fields, at: at.toISOString(), source });
   try {
     db.insert(events)
       .values({ at, fields, id, name, source })

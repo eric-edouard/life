@@ -23,15 +23,17 @@ public actor EventReporter {
         self.outbox = outbox
     }
 
-    /// Returns whether it was kept.
+    /// Returns whether it was kept; `at`: when it happened, if not now (an event another process kept).
     @discardableResult
-    public func record(_ name: String, _ fields: [String: String], now: Date = .now) async throws -> Bool {
+    public func record(_ name: String, _ fields: [String: String], at: Date? = nil, now: Date = .now) async throws
+        -> Bool
+    {
         var window =
             windows[name].flatMap { now.timeIntervalSince($0.begin) < Self.window ? $0 : nil } ?? (begin: now, count: 0)
         guard window.count < Self.limit else { return false }
         window.count += 1
         windows[name] = window
-        try await outbox.enqueue(AppEvent(at: now, name: name, fields: fields), path: "events", urgent: false, now: now)
+        try await outbox.enqueue(AppEvent(at: at ?? now, name: name, fields: fields), path: "events", urgent: false, now: now)
         return true
     }
 }
