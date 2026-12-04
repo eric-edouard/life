@@ -268,13 +268,12 @@ const checks: Record<string, () => void> = {
   "zoom-full-screen-asks": () => {
     const door = app("Root/OutsideThread");
     expect(door).toContain(".navigationTransition(.zoom(");
+    expect(door).toContain(".presentationBackground(.regularMaterial)");
     const ask = app("Items/AskFullScreenView");
     expect(ask).toContain("struct AskFullScreenView");
     expect(ask).toContain("resignKeyboard()");
     const rootView = app("RootView");
-    expect(rootView).toContain(
-      "ZoomBackdropBlur(isPresented: door.isZoomCoverOpen)"
-    );
+    expect(rootView).not.toContain("ZoomBackdropBlur");
     expect(rootView).toContain(
       "door.open(.ask(.notification(pushId: pushId, kept: card, origin: origin)), animated: false)"
     );

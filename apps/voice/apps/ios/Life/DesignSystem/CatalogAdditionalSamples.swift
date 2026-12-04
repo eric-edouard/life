@@ -209,7 +209,6 @@
                         message: "End-to-end encrypted.\nYour data stays on your Mac."
                     )
                 },
-                Sample("ZoomBackdropBlur") { ZoomBackdropBlur(isPresented: true).frame(height: 100) },
                 Sample("ZoomPageShell") { ZoomPageShellSample() },
                 Sample("ChatLinkRow") {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {

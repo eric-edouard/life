@@ -57,9 +57,6 @@ enum OutsideThread {
         default: nil
         }
     }
-
-    /// True when this cover uses a matched zoom source over the thread and needs `ZoomBackdropBlur`.
-    var usesZoomBackdrop: Bool { zoomSourceID != nil }
 }
 
 /// What is open over the thread, bottom to top: each level is presented over the one under it.
@@ -72,9 +69,6 @@ enum OutsideThread {
     }
 
     private(set) var shown: [Shown] = []
-
-    /// Whether a transparent zoom cover is open over the thread (drives `ZoomBackdropBlur`).
-    var isZoomCoverOpen: Bool { shown.contains { $0.what.usesZoomBackdrop } }
 
     /// Opens `what` over whatever is open; its id closes it. Pass `animated: false` for instant notification launches.
     @discardableResult func open(
@@ -226,7 +220,7 @@ private struct CoverZoomPresentation: ViewModifier {
     func body(content: Content) -> some View {
         if let sourceID {
             content
-                .presentationBackground(.clear)
+                .presentationBackground(.regularMaterial)
                 .navigationTransition(.zoom(sourceID: sourceID, in: namespace))
         } else {
             content

@@ -107,7 +107,6 @@ struct RootView: View {
                 .transition(.opacity)
             }
 
-            ZoomBackdropBlur(isPresented: door.isZoomCoverOpen)
             LaunchSplashOverlay(replayToken: splashReplayToken)
         }
         .motion(Motion.onboardingStep, value: showsDedicatedOnboarding)
