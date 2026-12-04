@@ -709,9 +709,10 @@ export function undoOf(d: Decision, now = clock()) {
 export const AFTER_ANSWER = {
   rate: z
     .enum(MARKS)
+    .nullable()
     .optional()
     .describe(
-      "His mark on how Life did on this answered card (its `rate` in `read_thread`)"
+      "His mark on how Life did on this answered card (its `rate` in `read_thread`); null takes his mark back"
     ),
   undo: z
     .literal(true)
@@ -722,20 +723,20 @@ export const AFTER_ANSWER = {
 /** His mark on card `ref` (one `rated` line, nothing else changes), or his Undo of his answer (`undoAnswer`); never both at once. */
 export function afterAnswer(
   ref: string,
-  { rate, undo: isUndo }: { rate?: (typeof MARKS)[number]; undo?: true }
+  { rate, undo: isUndo }: { rate?: (typeof MARKS)[number] | null; undo?: true }
 ) {
-  if (rate && isUndo) {
+  if (rate !== undefined && isUndo) {
     return Promise.reject(
       new Error("Not done: `undo` and `rate` are two answers; send one.")
     );
   }
-  return rate
-    ? Promise.resolve({
+  return rate === undefined
+    ? undoAnswer(ref)
+    : Promise.resolve({
         done: [rateDecision(ref, rate)],
         kind: "decision",
         ref,
-      })
-    : undoAnswer(ref);
+      });
 }
 
 /**

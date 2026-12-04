@@ -2,6 +2,7 @@ import { clock } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { log } from "../core/log";
 import { OWNER_ASKER } from "../core/names";
+import { recordAttentionControl } from "./attention-controls";
 import { readAll } from "./decision-fold";
 import {
   AnswerWithdrawn,
@@ -49,10 +50,14 @@ export function rateOffersOf(
 // His lines on a card after his answer: his Undo of it (`answer-withdrawn`, `withdrawAnswer`) and his mark on how Life
 // did ("How am I doing?", `rated`). Append-only, one synchronous line each, like the answer.
 
-/** Appends his mark on card `id` ("How am I doing?"), once it is answered and offered (`rateOffersOf`). */
+/**
+ * Appends his mark on card `id` ("How am I doing?"; null takes it back), once it is answered and offered
+ * (`rateOffersOf`). On a card asked on a matter it is also his feedback on that matter: bad is not useful, okay or good
+ * useful, null none, read by the observer and the gate.
+ */
 export function rateDecision(
   id: string,
-  mark: (typeof MARKS)[number],
+  mark: (typeof MARKS)[number] | null,
   now = clock()
 ) {
   const d = readAll().get(id);
@@ -70,6 +75,12 @@ export function rateDecision(
     schemaVersion: DECISIONS_VERSION,
   };
   appendJsonl(DECISIONS, Rated, [line]);
+  if (d.matter) {
+    recordAttentionControl(d.matter, {
+      feedback: mark === null ? null : mark === "bad" ? "not_useful" : "useful",
+      kind: "feedback",
+    });
+  }
   return line;
 }
 

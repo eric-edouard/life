@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { appendFileSync, rmSync } from "node:fs";
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { DAY, HOUR } from "../core/clock";
 import {
   rateDecision,
@@ -138,4 +138,65 @@ test("How am I doing? asks once a day, on the first card he answered in the app;
   expect(() => rateDecision(second.id, "bad")).toThrow("did not ask");
   rateDecision(first.id, "okay", NOW);
   expect(rateOffersOf(decisionsNow(NOW)).get(first.id)?.mark).toBe("okay");
+});
+
+test("his mark on a card asked on a matter is his feedback on it; taking the mark back takes the feedback back", async () => {
+  const { appendAttentionMatter, findAttentionMatter } = await import(
+    "./attention-store"
+  );
+  const { ATTENTION_MATTERS } = await import("./memory-files");
+  rmSync(ATTENTION_MATTERS, { force: true });
+  const at = NOW.toISOString();
+  appendAttentionMatter({
+    areas: [],
+    at,
+    deadline: null,
+    delivery: "offer",
+    evidence: "strong",
+    feedback: null,
+    goal: "The boiler works",
+    id: "matter_0123456789ab",
+    impact: "medium",
+    materialChange: "none",
+    matterKey: "matter_0123456789ab",
+    nextCheck: null,
+    notifiedAt: null,
+    notifiedDeadline: null,
+    notifiedVersions: null,
+    people: [],
+    policyHash: "0123456789abcdef",
+    projects: [],
+    rev: 1,
+    schemaVersion: 1,
+    snoozedUntil: null,
+    sources: [{ at, sourceRef: "msg:gmail|c002" }],
+    state: "open",
+    steps: [],
+    title: "Boiler",
+    unknowns: [],
+  });
+  try {
+    const { id } = await card();
+    // Asked on the matter, as the ask's finder would file it.
+    writeFileSync(
+      DECISIONS,
+      readFileSync(DECISIONS, "utf8").replace(
+        `"id":"${id}"`,
+        `"id":"${id}","matter":"matter_0123456789ab"`
+      )
+    );
+    await answerDecision(id, ["tue"], undefined, {
+      now: NOW,
+      via: "connector",
+    });
+    rateDecision(id, "bad", NOW);
+    expect(findAttentionMatter("matter_0123456789ab")?.feedback).toBe(
+      "not_useful"
+    );
+    rateDecision(id, null, NOW);
+    expect(decisionsNow(NOW).find((d) => d.id === id)?.rated?.mark).toBeNull();
+    expect(findAttentionMatter("matter_0123456789ab")?.feedback).toBeNull();
+  } finally {
+    rmSync(ATTENTION_MATTERS, { force: true });
+  }
 });

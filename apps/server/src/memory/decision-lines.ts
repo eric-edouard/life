@@ -175,14 +175,14 @@ export const AnswerWithdrawn = z
     unsent: z.string().min(1).optional(),
   })
   .strict();
-/** His mark on how Life did on a card ("How am I doing?"): the latest stands; silence and the cross write nothing. */
+/** His mark on how Life did on a card ("How am I doing?"): the latest stands, null his mark taken back; silence and the cross write nothing. */
 export const MARKS = ["bad", "okay", "good"] as const;
 export const Rated = z
   .object({
     at: isoDateTime,
     id: DecisionId,
     kind: z.literal("rated"),
-    mark: z.enum(MARKS),
+    mark: z.enum(MARKS).nullable(),
     schemaVersion: z.literal(DECISIONS_VERSION),
   })
   .strict();

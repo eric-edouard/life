@@ -6,6 +6,7 @@ import { Level } from "../core/names";
 import { assignmentOfCard, lastTurns, MAIN_ASK } from "../host/desk-read";
 import { ownerMomentNow } from "../host/owner-state";
 import { recordArrivalHome } from "../memory/arrival-home";
+import { findAttentionMatter } from "../memory/attention-store";
 import { cardInstructionsOf } from "../memory/card-problems";
 import { deliveryOf, recordDelivered } from "../memory/decision-delivery";
 import type { Decision } from "../memory/decision-lines";
@@ -72,6 +73,8 @@ export interface GateFacts {
   effect?: "interrupt" | "quiet";
   /** Life's app is open in his hand (`ownerMomentNow`'s `appOpenSince`): now is free, never "not now". */
   isAppOpen?: boolean;
+  /** He marked its matter not useful (his bad mark on one of its cards, or his `matter-feedback` word). */
+  isNotUseful?: boolean;
   now: Date;
   /** Null: the call failed or was late: only his instructions and a bad moment hold it, else it goes through. */
   readings: GateReadings | null;
@@ -87,7 +90,7 @@ const WEAK_NOTE =
 /**
  * Deliver, hold or send back, the one rule (pure). A send-back (asked for, a sensitive subject, or weak evidence) only
  * once per piece of work; after it a sensitive card is delivered with no push. His `interrupt` delivers. A weakly
- * supported card, or one of low importance, is delivered with no push; a high urgency delivers unless he said `quiet`.
+ * supported card, one of low importance, or one on a matter he marked not useful, is delivered with no push; a high urgency delivers unless he said `quiet`.
  * Then the holds: his `quiet`, a `batch` moment ahead, a bad moment (`badUntil`), his usual reply hour in a draft's chat
  * within 12 hours, or not a good moment (or not one he can act in, and Life's app not open). A failed call (no
  * readings) skips the readings' steps: only his instructions and a bad moment hold it, else it is delivered with no push
@@ -150,6 +153,7 @@ function readingsVerdictOf(
   const silent = [
     ...(r.evidence === "weak" ? ["weak evidence: no push"] : []),
     ...(r.importance === "low" ? ["low importance: no push"] : []),
+    ...(f.isNotUseful ? ["not useful: no push"] : []),
   ];
   if (silent.length > 0) {
     return { rules: silent, silent: true, verdict: "deliver" };
@@ -421,6 +425,9 @@ async function gateCard(
     askedAt: Date.parse(d.at),
     deadline: d.deadline,
     isAppOpen: moment.appOpenSince !== undefined,
+    isNotUseful:
+      d.matter !== undefined &&
+      findAttentionMatter(d.matter)?.feedback === "not_useful",
     now: clock(),
     ...(replyAt === undefined ? {} : { replyAt }),
     readings,
