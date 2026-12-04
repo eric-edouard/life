@@ -56,6 +56,13 @@ const lateOf = (wroteAt?: string) => {
 };
 
 /**
+ * Where his words in a matter's conversation go when no agent works on it (`tellMatter`): about matter `id`, they must
+ * change it, the moves through the door he already has on the matter's page (4 Dec 2026).
+ */
+const matterLineOf = (id: string) =>
+  `He wrote this on the page of matter \`${id}\` (\`read_matter\`), which no agent works on: his words are about it and must change it, never only an answer. Done: \`correct_memory\` kind \`outdated\` on it. Someone else handles it, or it is not his: the same with \`outcome\` \`dropped\`, off his list. He will do it himself: \`matter-holder\` \`owner\`. Work for Life: start it like any ask. Then say in one short sentence what changed ("Off your list: Sam is on it.").`;
+
+/**
  * The message of one ask: his words as he sent them (or spoke them: the recording around them), when he wrote them if
  * they went late, his screen's refs, what changed on his phone since his last ask (data, never his words: the `said`
  * gate reads `words` alone), the setup interview's line when it is on, and how long each kind of handed work takes now.
@@ -66,6 +73,7 @@ export const messageOf = (db: Desk["db"], ask: Ask) => {
     ask.spoken
       ? `His words, spoken to Life ("hey Life"${ask.spoken.conversation ? `, turn ${ask.spoken.turn} of conversation \`${ask.spoken.conversation}\`` : ""}): ${JSON.stringify(ask.words)}`
       : `His words, through Ask Life${lateOf(ask.wroteAt)}: ${JSON.stringify(ask.words)}`,
+    ...(ask.matter ? [matterLineOf(ask.matter)] : []),
     ...(ask.screen
       ? [
           `On his screen (refs; \`fetch\` opens one): ${JSON.stringify(ask.screen)}`,

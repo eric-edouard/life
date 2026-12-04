@@ -103,10 +103,10 @@ async function mainSessionFetch(
       };
       const { matter, words } = ask.data;
       say({
-        // His words in a matter's conversation go to its worker, never to the main session's reading.
+        // His words in a matter's conversation go to its worker, never to the main session's reading; with none, an ask about it.
         answer:
           matter && words
-            ? await tellMatter(desk, { ...ask.data, matter, words })
+            ? await tellMatter(desk, { ...ask.data, matter, words }, say)
             : await askMainSession(desk, ask.data, say),
         kind: "answer",
       });

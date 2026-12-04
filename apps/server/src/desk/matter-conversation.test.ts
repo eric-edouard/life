@@ -1,6 +1,7 @@
 import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY, MIN } from "../core/clock";
+import { setSettings } from "../core/settings";
 import { toldOnMatterOf } from "../host/matter-talk-read";
 import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import {
@@ -19,14 +20,12 @@ import * as draftSend from "../memory/draft-send";
 import { EDITED_BY_HAND, editDraftByHand } from "../memory/hand-edit";
 import { ATTENTION_MATTERS } from "../memory/memory-files";
 import type { AttentionMatter } from "../records/attention";
+import type { MainSessionLine } from "../records/main-session-wire";
 import type { Descriptor } from "../sources/contract";
 import { askDecision } from "./agent-actions";
 import { refuseWhileHisWordsUnread } from "./agent-wait";
-import {
-  CHANGE_ASKED,
-  NO_WORKER,
-  tellMatter,
-} from "./main-session-handed-work";
+import { hisWordsIn } from "./main-session";
+import { CHANGE_ASKED, tellMatter } from "./main-session-handed-work";
 import { hisDraftChangesOf } from "./packet-records";
 import {
   advance,
@@ -128,6 +127,7 @@ afterEach(() => {
   rmSync(ATTENTION_MATTERS, { force: true });
   rmSync(DECISIONS, { force: true });
   setSystemTime();
+  setSettings({ desk: null });
 });
 
 /** A desk with one worker on the dispute, no turn of it running (the worker's turns are played by the test). */
@@ -160,7 +160,9 @@ async function dispute() {
 test("the dispute, replayed: two recipients, arrivals, his changes, his hand edit, his own reply, take and hand-back", async () => {
   const { ask, desk, resolved, s } = await dispute();
   const tell = (key: string, words: string) =>
-    withMatters([view], () => tellMatter(desk, { key, matter: MATTER, words }));
+    withMatters([view], () =>
+      tellMatter(desk, { key, matter: MATTER, words }, () => undefined)
+    );
 
   // His words in the matter's conversation reach its worker by id, no main session turn; a retry tells once.
   expect(
@@ -320,15 +322,39 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
   resolved.mockRestore();
 });
 
-test("his words to a matter no agent works on reach no one, and say so", async () => {
-  const { desk } = setup();
+test("his words on a matter no agent works on are an ask about it, answered with what changed, once, never a dead end", async () => {
+  // Regression (4 Dec 2026): "Someone else is taking care of that." and "Done" on matters with no worker were refused
+  // with "start an agent first"; "Done" was also too short for the main session's `said` gate.
+  const t = setup();
+  t.desk.runtimes = { pi: t.fake.runtime };
+  setSettings({ desk: { runtimes: {} } });
   appendAttentionMatter(matter());
-  expect(
-    await tellMatter(desk, { key: "k9", matter: MATTER, words: "Write to Ana" })
-  ).toMatchObject({
-    kind: "error",
-    what: NO_WORKER,
-  });
+  const ask = { key: "k9", matter: MATTER, words: "Done" };
+  const lines: MainSessionLine[] = [];
+  const answer = tellMatter(t.desk, ask, (l) => lines.push(l));
+  for (let i = 0; i < 20 && !t.fake.said.length; i += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: a poll
+    await Bun.sleep(5);
+  }
+  const said = t.fake.said.at(-1);
+  expect(said?.message).toContain('"Done"');
+  expect(said?.message).toContain(`matter \`${MATTER}\``);
+  expect(said?.message).toContain(`"open":"${MATTER}"`);
+  const turn = t.desk.db
+    .query<{ id: number }, []>("select max(id) as id from turn")
+    .get()?.id;
+  expect(hisWordsIn(t.desk, turn, "done")).toBe("Done");
+  expect(() => hisWordsIn(t.desk, turn, "Don")).toThrow("his own words");
+  // His phone's retry while it runs hears the same turn: no second ask.
+  const retried = tellMatter(t.desk, ask, () => undefined);
+  t.fake.hear(said?.ref ?? "", { kind: "words", text: "Closed: done." });
+  t.fake.exit(said?.ref ?? "", true);
+  const reply = { kind: "reply", text: "Closed: done." };
+  expect(await answer).toMatchObject(reply);
+  expect(await retried).toMatchObject(reply);
+  expect(lines.some((l) => l.kind === "words")).toBe(true);
+  expect(t.fake.said).toHaveLength(1);
+  expect(await tellMatter(t.desk, ask, () => undefined)).toMatchObject(reply);
 });
 
 test("no asker writes his hand edit; a worker never proposes past it; only one text draft is edited", async () => {
