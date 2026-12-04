@@ -131,10 +131,13 @@ export function hisWordsIn(desk: Desk, turn: number | undefined, said: string) {
   if (words === undefined) {
     throw new Error(NOT_HIS);
   }
-  const all = words.join("\n");
-  const whole = folded(all).out.trim();
-  if (whole && folded(said).out.trim() === whole) {
-    return all;
+  // His whole words of one message (an ask, or one steered into its turn), however short.
+  const wanted = folded(said).out.trim();
+  const whole = wanted
+    ? words.find((w) => folded(w).out.trim() === wanted)
+    : undefined;
+  if (whole !== undefined) {
+    return whole;
   }
   const found = locate(said, words);
   if (!found) {
