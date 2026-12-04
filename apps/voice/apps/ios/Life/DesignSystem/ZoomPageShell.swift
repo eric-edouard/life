@@ -85,17 +85,13 @@ struct ZoomPageShell<Content: View, BottomBar: View>: View {
     }
 
     @ToolbarContentBuilder private var backToolbarItem: some ToolbarContent {
-        ToolbarItem(placement: .cancellationAction) {
+        ToolbarItem(placement: .topBarLeading) {
             Button {
                 dismiss()
             } label: {
-                Label {
-                    Text("Back")
-                } icon: {
-                    Glyph(.back, size: 17)
-                }
-                .labelStyle(.iconOnly)
-                .foregroundStyle(Palette.fg)
+                Glyph(.back, size: 17)
+                    .foregroundStyle(Palette.fg)
+                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
             }
             .accessibilityLabel("Back")
         }
