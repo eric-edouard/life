@@ -756,9 +756,9 @@ migrated: machine state, from which an access card's steps are worked out when r
 
 `LIFE_STATE_DIR/desk/agent-acts.jsonl`, append-only, one line per agent call that did something beyond reading:
 `{at, session, tool, target, schemaVersion: 1}`, `session` the runtime's session ref (the desk's `session.ref`; a Codex
-helper's, its parent thread), `target` the programs a shell ran with their subcommand, or the files a writer changed
-(empty for an outside tool); never a command's arguments, a file's contents or a tool's input. Written beside the send
-guard (`recordAgentAct`, `core/agent-acts.ts`; Claude's `PostToolUse`, the Codex hook, pi's `tool_result`); read only by
+helper's, its parent thread), `target` the programs a shell ran with their subcommand (`> file` for a write by
+redirection), or the files a writer changed (empty for an outside tool); never a command's arguments, a file's contents or a tool's input. Written beside the send
+guard (`recordAgentAct`, `core/agent-acts.ts`; Claude's `PostToolUse`, the guard's hook on Codex's `PostToolUse`, pi's `tool_result`: once the call ran); read only by
 the action log, which finds each line's turn by session and instant. Never rewritten or migrated.
 
 ## The owner changes (not in memory/)

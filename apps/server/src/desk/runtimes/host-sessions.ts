@@ -25,7 +25,6 @@ import {
 } from "../send-guard";
 import type { Agent } from "./contract";
 import { SPENDING_STOPS_DIR } from "./plan-spending";
-import { CONNECTOR_TOOL, DOOR_TOOL, OUTSIDE_NOTICE } from "./tool-results";
 
 // Host-side session, environment, and send-guard helpers shared across the desk's runtimes (`claude-sdk-runtime.ts`,
 // `codex-app-runtime.ts`, `pi-runtime.ts`) and door (`desk-door.ts`).
@@ -105,31 +104,6 @@ interface HookList {
   result?: { data?: { hooks?: { currentHash?: string; key?: string }[] }[] };
 }
 
-/**
- * The outside-result notice on Codex (`tool-results.ts`): its hooks can't rewrite a result (`updatedMCPToolOutput` is
- * refused, a block reads as a failed command; Codex 0.172, 0.173), so a shell's or an MCP server's result but the door's gets
- * `OUTSIDE_NOTICE` beside it (the connector's reads come wrapped from their source: none). Its web search runs at OpenAI, where no hook sees it.
- */
-export const CODEX_NOTICE_HOOK = {
-  // The call's JSON parsed for its tool's name alone (its input and result are content); no single quote in the script,
-  // which sits in the shell's quotes.
-  command: `BUN_BE_BUN=1 "$LIFE_BUN" -e '${[
-    "const c = JSON.parse(await Bun.stdin.text());",
-    "const t = String(c.tool_name);",
-    `if (!(t.startsWith(${JSON.stringify(DOOR_TOOL)}) || t.startsWith(${JSON.stringify(CONNECTOR_TOOL)}))) {`,
-    `process.stdout.write(${JSON.stringify(
-      JSON.stringify({
-        hookSpecificOutput: {
-          additionalContext: OUTSIDE_NOTICE,
-          hookEventName: "PostToolUse",
-        },
-      })
-    )});`,
-    "}",
-  ].join(" ")}'`,
-  matcher: "Bash|mcp__.*",
-};
-
 /** The `-c hooks` TOML entry running `hook` on `event`. */
 const codexHookOf = (
   event: string,
@@ -137,9 +111,9 @@ const codexHookOf = (
 ) =>
   `${event}=[{matcher=${JSON.stringify(hook.matcher)},hooks=[{type="command",command=${JSON.stringify(hook.command)}}]}]`;
 
-/** The inner TOML body of Life's Codex hooks (the send guard, the notice), shared by trust hashing and startup flags. */
+/** The inner TOML body of Life's Codex hooks: the send guard's before a call, and after it (its act line and the outside-result notice, `send-guard-hook.ts`); shared by trust hashing and startup flags. */
 export const codexHooksBody = () =>
-  `${codexHookOf("PreToolUse", SEND_GUARD_HOOK)},${codexHookOf("PostToolUse", CODEX_NOTICE_HOOK)}`;
+  `${codexHookOf("PreToolUse", SEND_GUARD_HOOK)},${codexHookOf("PostToolUse", SEND_GUARD_HOOK)}`;
 
 /** Codex's startup `-c hooks=...` TOML value for Life's hooks. */
 export const codexHooksToml = () => `{${codexHooksBody()}}`;
