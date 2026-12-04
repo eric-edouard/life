@@ -46,7 +46,10 @@ function eventKeysRefusalOf(
   if (busy && !(f.person || f.text_matches || f.after || f.before)) {
     return `a filter on \`${busy.name}\` is too wide alone: name \`person\`, \`text_matches\` or a window (\`after\`, \`before\`)`;
   }
-  if (named.length === 0 || events.length < named.length) {
+  if (
+    named.length === 0 ||
+    !named.every((n) => events.some((c) => c.name === n))
+  ) {
     return null;
   }
   if (hasMessageKeys(f)) {
