@@ -314,7 +314,7 @@ test("an app need takes an https link only, and its line names the app", () => {
   ).toBe("In Grab");
 });
 
-test("your move takes its place among every ask by deadline, then importance, then the longest waiting (no ranks by kind); the badge counts it when it blocks", () => {
+test("your move takes its place among every ask by deadline, then importance, then the longest waiting, after every agent's ask; the badge counts it when it blocks", () => {
   setSystemTime(new Date("2026-11-28T05:00:00.000Z"));
   const card = (
     ref: string,
@@ -353,14 +353,15 @@ test("your move takes its place among every ask by deadline, then importance, th
     // A name on the same important matter as a dated move: the move never rides ahead of the decision with it.
     card("name", "name", { important: true, matter: "matter_shared" }),
   ];
-  // The dated move first (its matter's name with it), then the next deadline, then the important one, then the longest waiting.
+  // His agent's ask first, even undated (his pick of 4 Dec 2026: 62 missed days of his own buried his agents' fresh
+  // asks); then the dated move (its matter's name with it), the next deadline, the important one, the longest waiting.
   expect(inboxOrderOf(list).map((c) => c.ref)).toEqual([
+    "decision",
     "move-due",
     "name",
     "move-due-later",
     "move-new",
     "move-old",
-    "decision",
     "guess",
   ]);
   expect(list.map((c) => urgencyOf(c))).toEqual([
