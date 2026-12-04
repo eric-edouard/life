@@ -507,6 +507,7 @@ async function sendEvent(
     // biome-ignore lint/performance/noAwaitInLoops: a draft's parts go one at a time, in order
     const event = await putEvent(bridge, id, part, content, {
       at,
+      onHanded: i === 0 ? onHanded : undefined,
       txn: i === 0 ? txn : `${txn}.f${i}`,
     }).catch((e: Error) => {
       throw i === 0
@@ -515,21 +516,18 @@ async function sendEvent(
             `may have gone: ${i} of its ${parts.length} parts were sent, then ${e.message.replace(OUTCOME, "")}`
           );
     });
-    if (i === 0) {
-      onHanded?.();
-    }
     events.push(event);
   }
   return events;
 }
 
-/** Puts one event of a draft (`part`, as `content`) once per `txn` and waits for the bridge to confirm it: its event id. */
+/** Puts one event of a draft (`part`, as `content`) once per `txn`, tells `onHanded` once the homeserver took it, and waits for the bridge to confirm it: its event id. */
 async function putEvent(
   bridge: string,
   room: string,
   part: Outgoing,
   content: ReturnType<typeof contentOf>,
-  { at, txn }: { at: SendAt; txn: string }
+  { at, onHanded, txn }: { at: SendAt; onHanded?: () => void; txn: string }
 ) {
   const sent = await call(
     `${at.homeserver}/_matrix/client/v3/rooms/${room}/send/${part.reaction ? "m.reaction" : "m.room.message"}/${encodeURIComponent(txn)}`,
@@ -543,6 +541,7 @@ async function putEvent(
     );
   });
   const event = String(sent.event_id);
+  onHanded?.();
   const confirmed = () =>
     withBridgeDb(
       bridge,

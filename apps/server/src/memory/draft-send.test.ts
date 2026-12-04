@@ -748,4 +748,18 @@ test("Undo of a send: only a path that deletes, inside the window it says; a pat
   // A draft sent as several messages: each deleted, the last first.
   await unsendDraft(d, ["ev2", "ev3"], at, [deleting]);
   expect(deleted).toEqual(["ev1", "ev3", "ev2"]);
+  // A delete failing partway says how many parts went: the first, the card's message, stays.
+  const partly = {
+    ...deleting,
+    send: {
+      ...deleting.send,
+      unsend: (_chat: string, id: string) =>
+        id === "ev4"
+          ? Promise.reject(new Error("not deleted: too old"))
+          : Promise.resolve(),
+    } as SendPath,
+  } as Descriptor;
+  await expect(unsendDraft(d, ["ev4", "ev5"], at, [partly])).rejects.toThrow(
+    "not deleted: too old (1 of its 2 parts were deleted)"
+  );
 });

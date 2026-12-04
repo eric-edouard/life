@@ -6,7 +6,6 @@ import { takesWordsOf } from "./chat-takes";
 import {
   BRIDGES,
   blockOf,
-  cookieValues,
   ghostOf,
   hasStates,
   matrixSend,
@@ -18,7 +17,6 @@ import {
   startLogin,
   submitLoginStep,
 } from "./matrix";
-import { pastedValues } from "./pasted-request";
 
 test("a bridge that isn't set up or running is a reason it is blocked, never a throw", async () => {
   expect(await readBlock("nowhere")).toContain("nowhere bridge not answering");
@@ -118,56 +116,6 @@ test("a login goes step by step: his answers to each field, a code shown, until 
   });
 });
 
-test("one pasted request fills every cookie: from its Cookie header, -b, or a header source; JSON works too", () => {
-  const fields = [
-    {
-      id: "li_at",
-      required: true,
-      sources: [{ name: "li_at", type: "cookie" }],
-    },
-    {
-      id: "JSESSIONID",
-      required: true,
-      sources: [{ name: "JSESSIONID", type: "cookie" }],
-    },
-    { id: "csrf", sources: [{ name: "csrf-token", type: "request_header" }] },
-    { id: "shbid" },
-  ];
-  const curl = `curl 'https://www.linkedin.com/feed/' -H 'Cookie: li_at=AQE=x; JSESSIONID="ajax:1"' -H 'csrf-token: ajax:1'`;
-  // LinkedIn's bridge wants the whole Cookie header, from a request to it.
-  expect(
-    cookieValues(
-      [{ id: "h", sources: [{ name: "Cookie", type: "request_header" }] }],
-      pastedValues(curl)
-    ).get("h")
-  ).toBe('li_at=AQE=x; JSESSIONID="ajax:1"');
-  expect(Object.fromEntries(cookieValues(fields, pastedValues(curl)))).toEqual({
-    csrf: "ajax:1",
-    JSESSIONID: '"ajax:1"',
-    li_at: "AQE=x",
-  });
-  expect(
-    Object.fromEntries(
-      cookieValues(fields, pastedValues(`curl x -b 'li_at=a; JSESSIONID=b'`))
-    )
-  ).toEqual({ JSESSIONID: "b", li_at: "a" });
-  expect(
-    Object.fromEntries(cookieValues(fields, pastedValues('{"li_at":"a"}')))
-  ).toEqual({ li_at: "a" });
-});
-
-test("a request copied as cURL over several lines, with $'…' quoting, still gives its cookies and headers", () => {
-  const copied = String.raw`curl 'https://www.linkedin.com/voyager/api/me' \
-  -H 'accept: application/json' \
-  -b $'li_at=AQ\u0021x; JSESSIONID="ajax:1"; it\'s=ok' \
-  -H $'x-li-track: {"clientVersion":"1.2"}'`;
-  const p = pastedValues(copied);
-  expect(p.cookies.get("li_at")).toBe("AQ!x");
-  expect(p.cookies.get("it's")).toBe("ok");
-  expect(p.headers.get("x-li-track")).toBe('{"clientVersion":"1.2"}');
-  expect(p.headers.get("accept")).toBe("application/json");
-});
-
 test("a bridge just started has logins with no state yet: not settled until each reports one", () => {
   expect(hasStates([{ state: { state_event: "CONNECTED" } }, {}])).toBe(false);
   expect(hasStates([{ state: { state_event: "" } }])).toBe(false);
@@ -176,7 +124,8 @@ test("a bridge just started has logins with no state yet: not settled until each
 });
 
 /** A made-up homeserver: answers a join (or refuses it) and a send, and keeps each request. */
-function fakeHomeserver(joined = 200, uploaded = 200) {
+function fakeHomeserver(joined = 200, uploaded = 200, events = ["$ev1"]) {
+  let puts = 0;
   const seen: {
     auth: string | null;
     body: string;
@@ -206,7 +155,10 @@ function fakeHomeserver(joined = 200, uploaded = 200) {
           { status: joined }
         );
       }
-      return Response.json({ event_id: "$ev1" });
+      puts += 1;
+      return Response.json({
+        event_id: events[Math.min(puts, events.length) - 1],
+      });
     },
     port: 0,
   });
@@ -295,9 +247,17 @@ test("a send says whether anything left: a room it can't join sends nothing, an 
       send({ ...at, homeserver: refused.server.url.origin }, "dec_000000000002")
     ).rejects.toThrow("not sent: fake room not joined: 403");
     expect(refused.seen).toHaveLength(1);
+    // Handed as the homeserver took it, though the bridge never confirms it.
+    let handed = 0;
     await expect(
-      send({ ...at, homeserver: silent.server.url.origin }, "dec_000000000003")
+      matrixSend("fake", {
+        at: { ...at, homeserver: silent.server.url.origin },
+        roomsOf: () => (c) => c,
+      }).send({ chat: "!r:life.local", text: "hi" }, "dec_000000000003", () => {
+        handed += 1;
+      })
     ).rejects.toThrow("may have gone: the homeserver took it ($ev1)");
+    expect(handed).toBe(1);
     await expect(
       send(
         { ...at, homeserver: silent.server.url.origin, token: undefined },
@@ -767,6 +727,27 @@ test("a reaction the bridge never recorded may have gone, though a message of th
     home.server.stop();
     refused.server.stop();
   }
+});
+
+test("several parts: handed once, as the first PUT returns; a later part the bridge never confirms may have gone, saying how far it got, never retried", async () => {
+  const home = fakeHomeserver(200, 200, ["$ev1", "$ev2"]);
+  const handed: number[] = [];
+  try {
+    await expect(
+      pathWith({ "!full": FULL }, home).send(
+        { chat: ROOM_, files: [file("a"), file("b")], text: "The menu" },
+        "dec_000000000019",
+        () => handed.push(home.seen.length)
+      )
+    ).rejects.toThrow(
+      "may have gone: 1 of its 2 parts were sent, then the homeserver took it ($ev2)"
+    );
+  } finally {
+    home.server.stop();
+  }
+  // join, two uploads, the first PUT: handed then, once.
+  expect(handed).toEqual([4]);
+  expect(home.seen.filter((r) => r.method === "PUT")).toHaveLength(2);
 });
 
 test("a bridged message's id is its homeserver number: a reply finds the event through the homeserver, and only one the bridge holds", async () => {

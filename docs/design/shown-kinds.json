@@ -356,7 +356,7 @@
     },
     "draft field: cc": {},
     "draft field: channel": {},
-    "draft field: file": {},
+    "draft field: files": {},
     "draft field: from": {},
     "draft field: mentions": {},
     "draft field: onMessage": {},
