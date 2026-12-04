@@ -7,6 +7,7 @@ import { Ask, type DONE_SEEN_BY } from "./card-request";
 import { StoredDraft } from "./draft";
 import { MEMORY } from "./memory-files";
 import { accessOf, amountOf, type Need } from "./needs";
+import { isDay, time, wall, when } from "./zones";
 
 // The decisions' stored lines (`decisions.jsonl`, `decisions.ts` reads and writes them) and a decision as read: one
 // `asked` line and the lines after it, each kind's shape here.
@@ -134,7 +135,12 @@ export const Ended = z
     schemaVersion: z.literal(DECISIONS_VERSION),
   })
   .strict();
-/** Life's outcome when it looked for the card's step done (`recordDoneSeen`): `seen` (the event, `eventId`), or `not_found` (with `error` when the look failed or never finished). Never his answer. */
+/**
+ * Life's outcome when it looked for the card's step done (`recordDoneSeen`): `seen` (the event, `eventId`), `not_found`
+ * (with `error` when the look failed or never finished), or `maybe`: one payment of the card's amount whose payee's name
+ * Life can't read as the card's (`eventId`, its `payee` as the bank names it, `paidAt` its instant or day), put to him
+ * on the card; his "I've paid" on it is his yes. Never his answer.
+ */
 export const DoneSeen = z
   .object({
     at: isoDateTime,
@@ -142,8 +148,10 @@ export const DoneSeen = z
     eventId: z.string().min(1).optional(),
     id: DecisionId,
     kind: z.literal("done-seen"),
+    paidAt: z.string().min(1).optional(),
+    payee: z.string().min(1).optional(),
     schemaVersion: z.literal(DECISIONS_VERSION),
-    state: z.enum(["seen", "not_found"]),
+    state: z.enum(["seen", "not_found", "maybe"]),
   })
   .strict();
 /**
@@ -308,6 +316,9 @@ export function doneSeenShownOf(l?: DoneSeen, needs?: readonly Need[]) {
       state: l.state,
     };
   }
+  if (l.state === "maybe") {
+    return { line: maybeLineOf(l), state: l.state };
+  }
   const notFound = l.error
     ? `Life could not look in your accounts: ${l.error}`
     : "Not in your accounts yet";
@@ -319,6 +330,14 @@ export function doneSeenShownOf(l?: DoneSeen, needs?: readonly Need[]) {
     }),
     state: l.state,
   };
+}
+
+/** A `maybe` put to him: "Is it your transfer to MS. SARANYA M. on 3 Dec, 11:34? Tap I've paid". */
+function maybeLineOf(l: DoneSeen) {
+  const paid = l.paidAt;
+  const day = paid && when(isDay(paid) ? paid : wall(paid).day).date;
+  const at = paid && !isDay(paid) ? `, ${time(paid)}` : "";
+  return `Is it your transfer${l.payee ? ` to ${l.payee}` : ""}${day ? ` on ${day}${at}` : ""}? Tap I've paid`;
 }
 
 /** How Life sees `d`'s step done now: `payment` while payments are on (amendment 1: a card with no channel to look in is `tap`), `access` while the permissions helper is there to check the Mac, else `tap`. */

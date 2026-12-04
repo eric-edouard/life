@@ -185,7 +185,7 @@ test("a refused step, or one only System Settings turns on, opens its pane; free
       read({ freeGb: 25, statuses: {} }),
       show
     )
-  ).toEqual({});
+  ).toEqual({ state: "seen" });
 });
 
 test("an access card's rules: its need, doneSeenBy and one I'm at my Mac go together, and only with the Mac's helper", async () => {

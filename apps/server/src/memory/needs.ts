@@ -44,6 +44,8 @@ const Account = z
       .regex(/^[A-Z0-9]{8,11}$/)
       .optional(),
     holder: oneLine(120).optional(),
+    /** The holder as the bank writes it in its own script (Thai), when that isn't Latin: Life sees the payment by either. */
+    holderLocalScript: oneLine(120).optional(),
     kind: z.literal("account"),
     number: oneLine(60),
     scheme: z
@@ -173,7 +175,7 @@ const KINDS: {
     about: "a bank account",
     line: (n) =>
       `${[n.bank, n.number].filter(Boolean).join(" ")}${n.holder ? `, ${n.holder}` : ""}${n.bic ? ` (BIC ${n.bic})` : ""}`,
-    page: '`{kind: "account", number, bank?, holder?, scheme?, bic?}`: where he sends money. `number` as the payee wrote it (an account number, an IBAN, a PromptPay phone or id); `bank` its bank\'s name; `holder` the name the bank will show, for him to check (never copied) and for Life to see the payment by; `scheme` one of `th_account`, `promptpay`, `iban`, `swift`, `other` (his phone picks the bank app by it); `bic` when the payee gave one. Give it before the `amount`: the phone shows needs in your order. Example: `{"kind":"account","bank":"Kasikornbank","number":"012-3-45678-9","holder":"Blue Reef Diving Co., Ltd.","scheme":"th_account"}`.',
+    page: '`{kind: "account", number, bank?, holder?, holderLocalScript?, scheme?, bic?}`: where he sends money. `number` as the payee wrote it (an account number, an IBAN, a PromptPay phone or id); `bank` its bank\'s name; `holder` the name the bank will show, for him to check (never copied) and for Life to see the payment by; `holderLocalScript` the same name in the bank\'s own script when the payee gives it (a Thai bank often shows "นาย กิตติบูรณ์ จันทักษ์", not "Kittiboon Chantak"); `scheme` one of `th_account`, `promptpay`, `iban`, `swift`, `other` (his phone picks the bank app by it); `bic` when the payee gave one. Give it before the `amount`: the phone shows needs in your order. Example: `{"kind":"account","bank":"Kasikornbank","number":"012-3-45678-9","holder":"Blue Reef Diving Co., Ltd.","scheme":"th_account"}`.',
   },
   amount: {
     about: "what to pay (value, currency)",
@@ -265,8 +267,22 @@ export const NEED_KINDS_LINE = NEED_KINDS.map(
 export const needPageOf = (name: string) =>
   Object.hasOwn(KINDS, name) ? KINDS[name as Kind].page : undefined;
 
-/** Titles before a name: they say nothing of who it is. */
-const TITLES = new Set(["mr", "mrs", "ms", "miss", "dr", "the"]);
+/** Titles before a name: they say nothing of who it is. Thai ones as `nameKey` leaves them ("น.ส." is `น ส`). */
+const TITLES = new Set([
+  "mr",
+  "mrs",
+  "ms",
+  "miss",
+  "dr",
+  "the",
+  "นาย",
+  "นาง",
+  "นางสาว",
+  "น",
+  "ส",
+]);
+/** A Thai title written into the name's first word ("นายกิตติบูรณ์"), longest first. */
+const GLUED_TITLE = /^(?:นางสาว|นาย|นาง)(?=\p{L})/u;
 /** A company's form at a name's end, as `nameKey` words ("Co., Ltd." is `co ltd`): dropped; a bare "Co" may be a surname. */
 const COMPANY_FORMS = [
   "co ltd",
@@ -285,31 +301,55 @@ const nameWordsOf = (name: string) => {
     .split(" ")
     .filter(Boolean);
   const from = words.findIndex((w) => !TITLES.has(w));
-  return from < 0 ? [] : words.slice(from);
+  return from < 0
+    ? []
+    : words
+        .slice(from)
+        .map((w, i) => (i === 0 ? w.replace(GLUED_TITLE, "") : w));
 };
 
-/** The words of a card's payee: the account's `holder`, else the link's `vendor`, as the bank shows it. */
-export const payeeWordsOf = (needs: readonly Need[] = []) =>
-  nameWordsOf(
-    needs.find((n): n is Of<"account"> => n.kind === "account")?.holder ??
-      needs.find((n): n is Of<"link"> => n.kind === "link")?.vendor ??
-      ""
-  );
+/** The payee's names, each as its words: the account's `holder` and `holderLocalScript`, else the link's `vendor`, as the bank shows them. */
+export const payeeNamesOf = (needs: readonly Need[] = []) => {
+  const account = needs.find((n): n is Of<"account"> => n.kind === "account");
+  const names = account
+    ? [account.holder, account.holderLocalScript]
+    : [needs.find((n): n is Of<"link"> => n.kind === "link")?.vendor];
+  return names.map((n) => nameWordsOf(n ?? "")).filter((w) => w.length > 0);
+};
+
+/** A bank cuts a long name at its line's end: its last word may be the start of the payee's ("INGK" for "Ingkhawat"), 3 letters at least. */
+const CUT_AT_LEAST = 3;
 
 /**
- * Whether a bank's name of the payee holds the payee `words`: each a whole word of it, in any order, a word asked
- * twice there twice ("MS. LEE, ANN" for "Ann Lee"; "LI LI", never "BO LI", for "Li Li").
+ * Whether a bank's name of the payee holds one of the payee's `names`: each of its words a whole word of it, in any
+ * order, a word asked twice there twice ("MS. LEE, ANN" for "Ann Lee"; "LI LI", never "BO LI", for "Li Li"); the bank
+ * line's last word may be cut short beside a whole one ("PEERAWAT INGK" for "Peerawat Ingkhawat").
  */
-export const isToPayee = (name: string, words: readonly string[]) => {
-  const said = nameWordsOf(name);
-  return (
-    words.length > 0 &&
-    words.every((w) => {
-      const i = said.indexOf(w);
-      return i >= 0 && said.splice(i, 1).length === 1;
-    })
-  );
-};
+export const isToPayee = (
+  name: string,
+  names: readonly (readonly string[])[]
+) =>
+  names.some((words) => {
+    const said = nameWordsOf(name);
+    const last = said.length - 1;
+    // Only beside a whole word: a one-word payee is never seen by a cut ("APP" is no "Apple").
+    const isCutOf = (s: string, w: string) =>
+      words.length > 1 && s.length >= CUT_AT_LEAST && w.startsWith(s);
+    return (
+      words.length > 0 &&
+      words.every((w) => {
+        let i = said.indexOf(w);
+        if (i < 0 && isCutOf(said[last] ?? "", w)) {
+          i = last;
+        }
+        if (i < 0) {
+          return false;
+        }
+        said[i] = "";
+        return true;
+      })
+    );
+  });
 
 /** The refs a card's needs name (a QR's message): each must open, like its `context`'s links. */
 export const needRefsOf = (needs: readonly Need[] = []) =>

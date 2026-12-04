@@ -207,7 +207,10 @@ private struct AskBody: View {
             return "Add: it goes in your calendar with these reminders."
         }
         if check.options.contains(where: { $0.runs == true }) { return "I search once and stop at the limit." }
-        if check.isPaymentLookedFor { return "I watch your bank and close this when the transfer shows." }
+        if check.isPaymentLookedFor {
+            if check.doneSeen?.state == .maybe, let line = check.doneSeen?.line { return line }
+            return "I watch your bank and close this when the transfer shows."
+        }
         return nil
     }
 }

@@ -228,7 +228,7 @@ export interface Check {
   conversations?: number;
   /** By when he answers; null: no deadline. */
   deadline: string | null;
-  /** Life's outcome on a decision whose step it looks for (`doneSeenBy`): while the card is open, only a look that found nothing (`not_found`) with Life's words; absent on every other kind or when it never looked. */
+  /** Life's outcome on a decision whose step it looks for (`doneSeenBy`): while the card is open, a look that found nothing (`not_found`) or one payment it puts to him (`maybe`), with Life's words; absent on every other kind or when it never looked. */
   doneSeen?: ReturnType<typeof doneSeenShownOf>;
   /** How Life sees a decision's step done now (`doneSeenByOf`): `payment`, `access` (its Mac steps), or `tap` (only his word); absent on every other kind. */
   doneSeenBy?: "access" | "payment" | "tap";
