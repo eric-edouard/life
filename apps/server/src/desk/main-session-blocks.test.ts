@@ -239,3 +239,12 @@ test("a question to an agent returns its reply as data; an act refuses `said` ta
     t.fake.hear(r, { kind: "words", text: "Tuesday at nine." });
   });
 });
+
+test("a leading 👀 in the session's text stays words: 👀 is code's alone, for work handed on", async () => {
+  const { answer, lines } = await asked("Find me a plumber", (r) => {
+    t.fake.hear(r, { kind: "words", text: "👀 On it." });
+  });
+  expect(lines.some((l) => l.kind === "reaction")).toBe(false);
+  expect(answer).toMatchObject({ kind: "reply", text: "👀 On it." });
+  expect(answer).not.toHaveProperty("reaction");
+});

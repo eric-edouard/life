@@ -406,7 +406,9 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
 - Colour means something: `flag` needs him, `ai` Life's guess, `ok` it worked; exceptions are an app's colours on its
   drafts, faces' hues and the aura ([brand, values][brand-values]) (owner, 26 Nov 2026).
 - No hairlines anywhere: settings and tables separate rows by spacing only (owner, 26 Nov 2026).
-- Emoji are monotone; reactions are the rating's 👎 👍 🤩, plus 👀 for handed-on work (owner, 26 Nov 2026).
+- Emoji are monotone; reactions are the rating's 👎 👍 🤩, plus 👀 for handed-on work (owner, 26 Nov 2026). Never a
+  mark that only says Life got his words: it always does, his phone shows it thinking and whether Life is online
+  (owner, 4 Dec 2026).
 
 ### The look
 

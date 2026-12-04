@@ -183,7 +183,7 @@ test("the setup interview's line comes after his screen only while his phone's t
   expect(await other).toEqual(reply("It waits on Ana."));
 });
 
-test("an ask while one runs on a runtime that can't steer waits its turn, Life's eyes on it at once; a retry under its key replays its lines and ends with the same answer, asking once", async () => {
+test("an ask while one runs on a runtime that can't steer waits its turn with no mark on it; a retry under its key replays its lines and ends with the same answer, asking once", async () => {
   t.fake.isSteerless = true;
   const lines: MainSessionLine[] = [];
   const first = askMainSession(t.desk, { key: "k1", words: "One" }, (l) =>
@@ -196,7 +196,7 @@ test("an ask while one runs on a runtime that can't steer waits its turn, Life's
   const second = askMainSession(t.desk, { words: "Two" }, (l) =>
     queued.push(l)
   );
-  expect(queued).toEqual([{ kind: "reaction", with: "👀" }]);
+  expect(queued).toEqual([]);
   const replayed: MainSessionLine[] = [];
   const retry = askMainSession(t.desk, { key: "k1", words: "One" }, (l) =>
     replayed.push(l)
@@ -246,7 +246,7 @@ test("an ask while one runs on a runtime that can't steer waits its turn, Life's
       }))
   ).toEqual([
     { answer: "Yes. Done.", reactions: [], words: "One" },
-    { answer: "Two it is.", reactions: ["life 👀"], words: "Two" },
+    { answer: "Two it is.", reactions: [], words: "Two" },
   ]);
 });
 

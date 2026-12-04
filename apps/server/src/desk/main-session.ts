@@ -70,7 +70,7 @@ const STOP_WAIT = 30_000;
 /** How many asks are kept by his app's key: a retry of one replays its lines and ends as it does, never asks twice. */
 const ASKS_KEPT = 20;
 
-/** The reactions Life puts on his words: the eyes when his ask waits or work is handed on, the thumb when an act is done. */
+/** Life's reaction on his words when work is handed on (never to say it got them: it always does, his word of 4 Dec 2026). */
 const EYES = "👀";
 /** What his phone says while the main session is stopped (his T3 trial stopped it, 4 Dec 2026). */
 const MAIN_STOPPED = "Life's main session is stopped.";
@@ -280,7 +280,6 @@ async function answer(
     handle.phase = "running";
     // A keyless Stop stops the latest ask.
     currentAskOf.set(db, handle);
-    lifeReacts(desk, entry, EYES, say);
     try {
       return await answerOutside(
         desk,
@@ -298,11 +297,9 @@ async function answer(
   }
   const q = queueOf.get(db) ?? { last: Promise.resolve(), waiting: 0 };
   queueOf.set(db, q);
-  // A second ask while one runs: Life's eyes on his words at once. Written words go into the running turn when its
-  // runtime takes them (Nod's steering, 3 Dec 2026); else, and behind a queued ask, they wait their turn.
-  if (q.waiting > 0) {
-    lifeReacts(desk, entry, EYES, say);
-  }
+  // A second ask while one runs: written words go into the running turn when its runtime takes them (Nod's steering,
+  // 3 Dec 2026); else, and behind a queued ask, they wait their turn. No mark says Life got them: it always does (his
+  // word of 4 Dec 2026), and his phone shows Life thinking.
   const running = currentAskOf.get(db);
   if (
     q.waiting === 1 &&
@@ -347,7 +344,7 @@ async function answer(
 }
 
 /**
- * How an ask steered into a running turn ends, with that turn: its words answered there (a reaction alone here), or the
+ * How an ask steered into a running turn ends, with that turn: its words answered there (nothing here), or the
  * same failure.
  */
 function steeredEnd(
@@ -360,7 +357,7 @@ function steeredEnd(
     return { entry, kind: "error", what: ran.what };
   }
   answerEntry(db, entry, { refs: [], text: "" });
-  return { acts: [], entry, kind: "reply", reaction: EYES, refs: [], text: "" };
+  return { acts: [], entry, kind: "reply", refs: [], text: "" };
 }
 
 /**
@@ -640,7 +637,7 @@ export async function stopMainSession(desk: Desk, key?: string) {
  * thread entry. A retry under the same key (one of the last `ASKS_KEPT` that reached the session) replays the lines so
  * far and ends with the same answer: never asked twice; the key with other words is refused. An ask that never reached
  * the session (busy, no place, a session that would not take it) is not kept, but a spoken one ends there, its error
- * his line; its new entry gets Life's eyes.
+ * his line.
  */
 export function askMainSession(
   desk: Desk,
@@ -678,9 +675,6 @@ export function askMainSession(
   }
   let isAsked = false;
   const entry = stored?.entry ?? openEntry(desk.db, ask);
-  if (ask.spoken && !stored) {
-    react(desk.db, entry, "life", EYES);
-  }
   const handle: ActiveAsk = {
     abort: new AbortController(),
     phase: "queued",

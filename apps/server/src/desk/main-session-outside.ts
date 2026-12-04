@@ -11,7 +11,7 @@ import { blankDeletedThreadEntries } from "./thread-deletions";
 import { answerEntry, endEntryWith } from "./thread-entries";
 
 // Ask Life answered from outside (his T3 trial, his yes of 4 Dec 2026): while `desk.asksAnsweredBy` names a paired
-// agent, his ask runs no turn of the main session. Life's eyes go on his words at once; the agent finds the ask by
+// agent, his ask runs no turn of the main session. The agent finds the ask by
 // polling `ask.received` (`host/event-poll.ts`), says it picked it up, may send its answer so far as it grows (`partial`),
 // then answers it, all through the connector's `answer_ask` (`receiveOutsideAnswer`), once per ask. Each text is the
 // whole answer so far: Life hears only what it adds (`hearSoFar`), like a native turn's words (`hearAnswer`: blocks
@@ -43,7 +43,7 @@ const waitingIn = (db: Desk["db"]) => {
 };
 
 /**
- * His ask on entry `entry` (Life's eyes already on it), answered from outside: its lines `say`d as they come
+ * His ask on entry `entry`, answered from outside: its lines `say`d as they come
  * (`thinking` on the pick-up, then the answer's words and checked blocks; a leading reaction through `react`); its
  * answer, or why not.
  */
