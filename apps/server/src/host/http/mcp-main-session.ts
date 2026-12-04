@@ -1,15 +1,14 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { z } from "zod";
 import { errorOf } from "../../core/log-line";
 import { off } from "../../core/outputs";
-import { isOwnLife } from "../../core/platform";
-import { readSettings } from "../../core/settings";
+import { asksAnswererOf } from "../../core/settings";
 import { BLOCKS } from "../../records/answer-blocks";
 import {
   type MainSessionAnswer,
   type MainSessionAsk,
   MainSessionAskFields,
   type MainSessionLine,
+  OutsideAnswer,
 } from "../../records/main-session-wire";
 import { DOOR_PORT, MAIN_SESSION_PATH } from "./http";
 import { localKey } from "./local-key";
@@ -24,10 +23,6 @@ import { REVERSIBLE, tool } from "./mcp-tool";
 const MAIN_SESSION_URL = `http://127.0.0.1:${DOOR_PORT}${MAIN_SESSION_PATH}`;
 
 const error = (what: string): MainSessionAnswer => ({ kind: "error", what });
-
-/** The paired agent answering Ask Life (`desk.asksAnsweredBy`, his T3 trial), read afresh; never on a second Life's. */
-export const asksAnswererOf = (isOwn = isOwnLife()) =>
-  isOwn ? readSettings().desk?.asksAnsweredBy : undefined;
 
 /** Each NDJSON line of `body` as it arrives. */
 async function* linesOf(body: ReadableStream<Uint8Array>) {
@@ -114,20 +109,7 @@ export function mainSessionTool(server: McpServer, notHis: string) {
     server,
     "answer_ask",
     "Only the paired agent Life's `desk.asksAnsweredBy` setting names: answer his ask `entry` (from `ask.received`). Without `text`, you picked it up (his phone shows Life is on it; within 20 s of his ask, else it ends unanswered); with `text`, your answer, once, within 5 minutes of the pick-up: Markdown in his language, Life's blocks fenced as ```life:<type>, checked before he sees them. It sends nothing to anyone: anything for someone else is a card's draft (`request_decision`).",
-    z.object({
-      entry: z
-        .number()
-        .int()
-        .min(1)
-        .describe("The ask's entry, from `ask.received`"),
-      text: z
-        .string()
-        .trim()
-        .min(1)
-        .max(40_000)
-        .optional()
-        .describe("Your answer (Markdown)"),
-    }),
+    OutsideAnswer,
     async (answer, agent) => {
       if (!agent || agent !== asksAnswererOf()) {
         throw new Error(

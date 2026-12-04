@@ -107,6 +107,24 @@ const PhoneChange = z
   .strict();
 export type PhoneChange = z.infer<typeof PhoneChange>;
 
+/** The outside answerer's word on his ask (`answer_ask`): picked up, or with `text` its answer. */
+export const OutsideAnswer = z
+  .object({
+    entry: z
+      .number()
+      .int()
+      .min(1)
+      .describe("The ask's entry, from `ask.received`"),
+    text: z
+      .string()
+      .trim()
+      .min(1)
+      .max(40_000)
+      .optional()
+      .describe("Your answer (Markdown)"),
+  })
+  .strict();
+
 /** A reaction: one emoji. */
 const Reaction = z.string().min(1).max(16);
 
@@ -118,13 +136,7 @@ const Reaction = z.string().min(1).max(16);
 export const MainSessionAskFields = z
   .object({
     /** The outside answerer's word on his ask `entry` (`answer_ask`, `desk/main-session-outside.ts`): picked up, or with `text` its answer. */
-    answer: z
-      .object({
-        entry: z.number().int().min(1),
-        text: z.string().trim().min(1).max(40_000).optional(),
-      })
-      .strict()
-      .optional(),
+    answer: OutsideAnswer.optional(),
     catalog: z.number().int().min(1).optional(),
     key: z.string().min(1).max(200).optional(),
     matter: MatterId.optional(),

@@ -1,6 +1,7 @@
 import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
 import type { z as Z } from "zod";
 import { z } from "zod";
+import { asksAnswererOf } from "../core/settings";
 import { decode, encode } from "../memory/changes";
 import { readDesk } from "./desk-read";
 import {
@@ -9,7 +10,6 @@ import {
   pollDecisions,
   pollMessagesReceived,
 } from "./events";
-import { asksAnswererOf } from "./http/mcp-main-session";
 import { conversationAroundOf } from "./life-thread";
 
 // `events/poll`'s one dispatcher (`pollEvents`), and its `ask.received` (his T3 trial, his yes of 4 Dec 2026): his asks to Life, for the one paired agent that answers them

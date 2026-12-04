@@ -87,6 +87,8 @@ export async function answerAsk(a: Asked, thread: string, d: Deps) {
 
 /** How often his asks are polled: his phone waits on it. */
 const ASKS_MS = 1000;
+/** How often while refused or Life is down. */
+const MIN_MS = 60_000;
 
 /** One turn of `thread` on `message` through the `t3` CLI at `t3`, waited for, shaped by `ANSWER_SCHEMA`: its stdout. */
 async function askThread(
@@ -109,7 +111,7 @@ async function askThread(
       thread,
       "-",
     ],
-    { stderr: "pipe", stdin: new Blob([message]), stdout: "pipe" }
+    { stderr: "inherit", stdin: new Blob([message]), stdout: "pipe" }
   );
   const out = await new Response(p.stdout).text();
   await p.exited;
@@ -135,6 +137,7 @@ export async function watchAsks(w: Watch) {
       join(w.dir, "asks.jsonl"),
       `${JSON.stringify({ at: new Date().toISOString(), ...line })}\n`
     );
+  let wait = ASKS_MS;
   for (;;) {
     try {
       const main = w.main();
@@ -145,6 +148,7 @@ export async function watchAsks(w: Watch) {
       // biome-ignore lint/performance/noAwaitInLoops: the asks' loop: one poll, then the next
       const polled = await w.poll(cursor);
       writeFileSync(cursorPath, JSON.stringify({ cursor: polled.cursor }));
+      wait = ASKS_MS;
       for (const e of main ? polled.events : []) {
         answerAsk(e.data as unknown as Asked, main as string, {
           ask: (thread, message) => askThread(w.t3, w.dir, thread, message),
@@ -159,8 +163,16 @@ export async function watchAsks(w: Watch) {
         );
       }
     } catch (err) {
-      console.error(new Date().toISOString(), "asks:", (err as Error).message);
+      // Refused (`desk.asksAnsweredBy` unset) or Life down: said once, then tried each minute.
+      if (wait === ASKS_MS) {
+        console.error(
+          new Date().toISOString(),
+          "asks:",
+          (err as Error).message
+        );
+      }
+      wait = MIN_MS;
     }
-    await Bun.sleep(ASKS_MS);
+    await Bun.sleep(wait);
   }
 }

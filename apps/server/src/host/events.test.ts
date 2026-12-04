@@ -190,7 +190,7 @@ test("an app not on, an unknown person or an unknown event is refused", async ()
   );
   await expect(
     pollMessagesReceived(
-      { arguments: {}, cursor, name: "ask.received" },
+      { arguments: {}, cursor, name: "no.such.event" },
       sources
     )
   ).rejects.toMatchObject({ code: -32_023 });

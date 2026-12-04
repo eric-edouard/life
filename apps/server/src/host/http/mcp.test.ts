@@ -264,7 +264,7 @@ test("Events: `events/poll` and `read_new_events` are one poll; an unknown event
     events: [],
   });
   const unknown = await rpc(bearer, "tools/call", {
-    arguments: { event: "ask.received" },
+    arguments: { event: "no.such.event" },
     name: "read_new_events",
   });
   expect(unknown.json.result).toMatchObject({ isError: true });

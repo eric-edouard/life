@@ -3,8 +3,11 @@ import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import * as platform from "../core/platform";
 import { setSettings } from "../core/settings";
 import { agentInRole } from "../host/desk-read";
+import { MAIN_SESSION_PATH } from "../host/http/http";
+import { localKey } from "../host/http/local-key";
 import type { MainSessionLine } from "../records/main-session-wire";
 import { register } from "./agent-actions";
+import { doorFetch } from "./desk-door";
 import { askMainSession, stopMainSession } from "./main-session";
 import {
   answerOutside,
@@ -130,12 +133,44 @@ test("nothing picks it up, or no answer after the pick-up: the plain line, the e
 });
 
 test("his Stop, keyed or not, ends the ask; a late answer is refused", async () => {
-  const end = askMainSession(t.desk, { words: "Never mind?" }, () => undefined);
+  for (const key of [undefined, "k-stop"]) {
+    const end = askMainSession(
+      t.desk,
+      { key, words: "Never mind?" },
+      () => undefined
+    );
+    // biome-ignore lint/performance/noAwaitInLoops: one ask, then the next
+    await Bun.sleep(1);
+    const entry = lastEntry();
+    expect(await stopMainSession(t.desk, key)).toBeUndefined();
+    expect(await end).toMatchObject({ kind: "error", what: "cancelled" });
+    expect(receiveOutsideAnswer(t.desk, entry, "Late.")).toContain("Not done");
+  }
+});
+
+test("the door: the answerer's pick-up and answer by the local key, once; never beside his words", async () => {
+  const post = (body: unknown) =>
+    doorFetch(t.desk)(
+      new Request(`http://127.0.0.1${MAIN_SESSION_PATH}`, {
+        body: JSON.stringify(body),
+        headers: { authorization: `Bearer ${localKey()}` },
+        method: "POST",
+      })
+    );
+  const end = askMainSession(t.desk, { words: "Where?" }, () => undefined);
   await Bun.sleep(1);
   const entry = lastEntry();
-  expect(await stopMainSession(t.desk)).toBeUndefined();
-  expect(await end).toMatchObject({ kind: "error", what: "cancelled" });
-  expect(receiveOutsideAnswer(t.desk, entry, "Late.")).toContain("Not done");
+  expect((await post({ answer: { entry }, words: "Hi" })).status).toBe(400);
+  expect(await (await post({ answer: { entry } })).json()).toEqual({
+    done: true,
+  });
+  expect(
+    await (await post({ answer: { entry, text: "Home." } })).json()
+  ).toEqual({ done: true });
+  expect(await end).toMatchObject({ kind: "reply", text: "Home." });
+  expect(
+    await (await post({ answer: { entry, text: "Again." } })).json()
+  ).toMatchObject({ done: false, why: expect.stringContaining("Not done") });
 });
 
 test("unset, a stopped main session says so plainly", async () => {

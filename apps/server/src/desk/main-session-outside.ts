@@ -60,16 +60,24 @@ export async function answerOutside(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   const ended = await new Promise<string | { text: string }>((resolve) => {
-    timer = setTimeout(() => resolve(NO_ANSWER), limits.pickUpMs);
-    const onAbort = () => resolve("cancelled");
+    // Settled once, synchronously: a second word on this entry finds nothing waiting.
+    const finish = (result: string | { text: string }) => {
+      clearTimeout(timer);
+      clearInterval(heartbeat);
+      waiting.delete(entry);
+      signal.removeEventListener("abort", onAbort);
+      resolve(result);
+    };
+    const onAbort = () => finish("cancelled");
+    timer = setTimeout(() => finish(NO_ANSWER), limits.pickUpMs);
     signal.addEventListener("abort", onAbort, { once: true });
     const w: Waiting = {
-      answer: (answer) => resolve({ text: answer }),
+      answer: (answer) => finish({ text: answer }),
       isPickedUp: false,
       pickUp: () => {
         w.isPickedUp = true;
         clearTimeout(timer);
-        timer = setTimeout(() => resolve(NO_ANSWER), limits.answerMs);
+        timer = setTimeout(() => finish(NO_ANSWER), limits.answerMs);
         say({ kind: "thinking" });
         heartbeat = setInterval(
           () => say({ kind: "thinking" }),
@@ -81,10 +89,6 @@ export async function answerOutside(
     if (signal.aborted) {
       onAbort();
     }
-  }).finally(() => {
-    clearTimeout(timer);
-    clearInterval(heartbeat);
-    waiting.delete(entry);
   });
   if (typeof ended === "string") {
     endEntryWith(db, entry, ended, true);

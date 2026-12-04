@@ -10,7 +10,7 @@ import {
   WebSearchProviderName,
 } from "./names";
 import { LIFE_STATE_DIR } from "./paths";
-import { HOME } from "./platform";
+import { HOME, isOwnLife } from "./platform";
 
 // What makes one install differ from another, in one file: who it serves, where its parts are, what is turned on.
 // Secrets are not here: they stay in the environment (`.env` for a checkout, the app passes them to the helper). A
@@ -359,6 +359,10 @@ export function readSettings(path = SETTINGS): Settings {
   const raw = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
   return Settings.parse(withoutRetiredOf(raw));
 }
+
+/** The paired agent answering Ask Life (`desk.asksAnsweredBy`, his T3 trial), read afresh; never on a second Life's. */
+export const asksAnswererOf = (isOwn = isOwnLife()) =>
+  isOwn ? readSettings().desk?.asksAnsweredBy : undefined;
 
 /** Whole or not at all: a reader never parses half a file (a bad one stops the watcher and the nightly). */
 export function writeSettings(path: string, value: unknown) {
