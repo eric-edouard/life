@@ -12,6 +12,7 @@ import {
 } from "../sources/matrix";
 import { NETWORKS } from "../sources/networks";
 import { pinOf } from "../sources/remembered-sign-in";
+import type { Need } from "./needs";
 
 // The fix asks (the v4 plan, bundle E): what is broken and needs him, written by code from a fixed list, never by a
 // model: a network's bridge signed out or never linked, and the month's amount about to be passed. The caretaker takes what is not on
@@ -44,6 +45,8 @@ export interface SignIn {
  */
 export interface Fix {
   context: string;
+  /** What he needs in hand to do it: a sign-in's PIN, with its copy button. */
+  needs?: readonly Need[];
   network?: string;
   options: readonly ("keep" | "later" | "raise")[];
   question: string;
@@ -58,6 +61,7 @@ const signInFixOf = (n: SignIn): Fix => {
   if (n.state === "signed-out" && n.pin) {
     return {
       context: `${n.label} signed Life out. Life is signing back in with the email and password you gave it; ${n.label} asks you to confirm with this PIN in the next 2 minutes.`,
+      needs: [{ copy: true, kind: "text", label: "PIN", text: n.pin }],
       network: n.name,
       options: ["later"],
       question: `Open ${n.label} on your phone and enter ${n.pin}.`,

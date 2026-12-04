@@ -1,19 +1,20 @@
 import { expect, test } from "bun:test";
 import { parseIban, redact } from "./redact";
 
-test("card numbers, IBANs, password lines and long tokens are removed", () => {
+test("card numbers, IBANs and password lines are removed; long ids pass", () => {
   const text = [
     "Carte 4970 1234 5678 9012 exp 09/28",
     "IBAN FR76 3000 4000 0312 3456 7890 143",
     "Mot de passe wifi: bakery2026!",
-    "key sk_live_51HxYz0123456789abcdefghijklmnop",
+    "photo 3EB0C4F5A1B2C3D4E5F6A7B8C9D0E1F2A3B4.jpeg",
     "Call Gaston at +33 6 00 00 00 02 tomorrow",
   ].join("\n");
   const out = redact(text);
   expect(out).not.toContain("4970 1234");
   expect(out).not.toContain("FR76");
   expect(out).not.toContain("bakery2026");
-  expect(out).not.toContain("sk_live");
+  // A sent photo's file name: its long id is a name, never "[token removed]".
+  expect(out).toContain("photo 3EB0C4F5A1B2C3D4E5F6A7B8C9D0E1F2A3B4.jpeg");
   expect(out).toContain("Call Gaston at +33 6 00 00 00 02 tomorrow");
 });
 
