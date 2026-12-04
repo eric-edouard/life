@@ -103,6 +103,8 @@ export const StoredDraft = MessageDraft.extend({
   reaction: oneLine(16).optional(),
   /** The chat's last 3 messages within 90 days before the card was asked, oldest first (a mail's: the replied thread's last); empty for a new chat. Cards asked before 21 Nov 2026 have none. */
   recent: z.array(RecentMessage).max(3).optional(),
+  /** Why Life couldn't send into the chat when the card was asked (its bridge isn't on this Mac): the draft is his to copy and send himself, never sent by Life. */
+  sendBlocked: z.string().optional(),
 }).strict();
 export type StoredDraft = z.infer<typeof StoredDraft>;
 
@@ -121,9 +123,9 @@ export const isBatchOf = (c: { drafts: readonly unknown[] }) =>
 export const onlyDraftOf = <D>(c: { drafts: readonly D[] }): D | undefined =>
   c.drafts.length === 1 ? c.drafts[0] : undefined;
 
-/** Whether a stored draft is one Life can send: it resolved a source and a chat (or, for mail, a sender). */
+/** Whether a stored draft is one Life can send: it resolved a source and a chat (or, for mail, a sender), and its send path wasn't blocked. */
 export const isSendable = (d?: StoredDraft): d is StoredDraft =>
-  Boolean(d?.channel && (d.chat ?? d.from));
+  Boolean(d?.channel && (d.chat ?? d.from) && !d.sendBlocked);
 
 /** What breaks a draft's rules for chat or mail only. */
 function kindProblemOf(d: MessageDraft, mail: boolean) {

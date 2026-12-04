@@ -107,7 +107,7 @@ struct DraftBlock: View {
         } else {
             if look.isCaptionApart, let file = draft.file, draft.text != nil {
                 side(isMine: true) { drafted(fileRow(file.name, size: file.size, glyph: file.glyph)) }
-                side(isMine: true) { drafted(words) }
+                side(isMine: true) { drafted(words.textSelection(.enabled)) }
             } else {
                 side(isMine: true) { drafted(draftContent) }
             }
@@ -150,7 +150,7 @@ struct DraftBlock: View {
             if let subject = draft.subject { Text(subject).font(.bodyBold) }
             if let quoted = draft.quoted { quote(quoted) }
             if let file = draft.file { fileRow(file.name, size: file.size, glyph: file.glyph) }
-            if draft.text != nil { words }
+            if draft.text != nil { words.textSelection(.enabled) }
         }
     }
 
@@ -167,7 +167,8 @@ struct DraftBlock: View {
         .clipShape(.rect(cornerRadius: Metrics.Radius.control))
     }
 
-    /// His words, each mention the draft names drawn the platform's way.
+    /// His words, each mention the draft names drawn the platform's way; held, they copy (a draft Life can't send is his
+    /// to copy and send himself).
     private var words: Text {
         draft.textRuns.reduce(Text(verbatim: "")) { all, run in
             let piece = run.isMention ? Text(run.text).bold().foregroundStyle(look.mention) : Text(run.text)
@@ -225,7 +226,7 @@ struct DraftBlock: View {
                 }
                 .font(.line)
             }
-            if draft.text != nil { words.font(.body15).padding(.top, 2) }
+            if draft.text != nil { words.font(.body15).padding(.top, 2).textSelection(.enabled) }
             if let file = draft.file {
                 Label("\(file.name) · \(file.size.formatted(.byteCount(style: .file)))", systemImage: file.glyph)
                     .font(.line)

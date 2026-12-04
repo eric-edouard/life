@@ -271,7 +271,7 @@ outside the lock, schemaVersion 3, by `kind`:
   chat's last 3 messages within 90 days before the card was asked, oldest first, each `{at, sender (a party), text?, file?: {kind, name, size?}}`
   (redacted; a mail's: the one message it replies to, its first body line, since Mail's thread key can mix threads; empty for a new chat or mail; cards asked
   before 21 Nov 2026 have none, which is true of them); `people`, how many people a group chat holds, him included, as its
-  network keeps them (absent for a 1:1 chat, one its network can't count, and cards asked before 21 Nov 2026). A mail draft has no `chat`: `from`, `to`, `cc` and `subject` as given are what it sends. Life sends exactly
+  network keeps them (absent for a 1:1 chat, one its network can't count, and cards asked before 21 Nov 2026). A mail draft has no `chat`: `from`, `to`, `cc` and `subject` as given are what it sends. `sendBlocked` (since 4 Dec 2026): why Life couldn't send into the chat when asked (its bridge isn't on this Mac); a draft that has it is his to copy, never sent. Life sends exactly
   what is stored), `drafts` (a batch, since 28 Nov 2026: 2 or more drafts, each as `draft` is stored, each into its own
   chat; never with `draft`, which a one-draft card keeps; read together as `drafts` by `draftsOf`), `options` (2 to 4 `{id, label, icon?, outgoing?, ends?, looks?, adds?, takes?}`, 3 at most since 22 Nov 2026 (`answersProblemOf`), `icon` an answer icon (`records/answer-icon.ts`), labels one line, the
   recommended one first; `outgoing: true` when it acts outside Life (sends, pays, books, deletes or changes something);
@@ -281,7 +281,7 @@ outside the lock, schemaVersion 3, by `kind`:
   the open card of another asker that held the draft's chat when asked, which this one waits on, `memory/draft-contest.ts`),
   `merges` (the waiting card this one, the holder's, asks for both: that card is withdrawn for it, worked out when read),
   `plan` and `gathered` (on any card, optional: the steps after his yes, each `{text, by, when?, channel?}`, and `{text}`, the line its source chip shows; plan cards before 25 Nov 2026 have options `start` and `decline`). `ask`, `recommended` (every agent's card since 25 Nov 2026: its imperative line, the recommended option's id; cards before 3 Dec 2026 may also hold `follow`, suggested next asks never shown, ignored), `edits` (a draft's quick changes), `changed` (what changed on a subject asked again unanswered), `instructions` (the ids of his instructions in force when asked), `sourceVersions` (the desk's fingerprint of its matter's cited sources when asked, since 3 Dec 2026); cards before them have none, which is true of them. A `draft` needs
-  exactly one outgoing option. A payment card adds `needs` (typed facts he needs in hand, `memory/needs.ts`; one is an
+  exactly one outgoing option; a draft with `sendBlocked` none, alone on its card. A payment card adds `needs` (typed facts he needs in hand, `memory/needs.ts`; one is an
   `amount`; an access card's one is `access`, `{steps: [{text, check, freeGb?}]}`), `doneSeenBy` (`payment`, `access` or `tap`: who sees the step done), `looks` on an option (his pick of it alone makes
   Life look for the step done) and `takes: "note"` on an option (it needs his words). An `ends` option needs a subject on an open matter: for `step`, one of its open steps.
 - `answered` (`answerDecision`): `id`, `at`, `options` (ids; none when he answered in words), `note`, `via`

@@ -15,7 +15,7 @@ import {
   type Option,
 } from "./card-request";
 import type { Decision } from "./decision-lines";
-import { draftsOf } from "./draft";
+import { draftsOf, type StoredDraft } from "./draft";
 import { effectOf, instructionsFor, modeOf } from "./instructions";
 import { type MatterStepNow, openStepsOf } from "./matter-read";
 import { accessOf, eventOf, NEED_KINDS, payeeWordsOf } from "./needs";
@@ -71,15 +71,39 @@ export function pageHintOf(request: { needs?: unknown }, error: z.ZodError) {
   return page ? ` Read fetch("ask/${page}").` : "";
 }
 
-/** What breaks a card's draft rules: `edits` only with one `draft`, `draft` or `drafts`, and the one option that sends them. */
+/** What breaks a card's draft rules: `edits` only with one `draft`, `draft` or `drafts`. */
 const draftRulesProblemOf = (ask: z.infer<typeof Ask>) =>
   (ask.edits &&
     !ask.draft &&
     "`edits` go only with a `draft`: quick changes to its message") ||
-  (ask.draft && ask.drafts && "a card has `draft` or `drafts`, not both") ||
-  (draftsOf(ask).length > 0 &&
-    ask.options.filter((o) => o.outgoing).length !== 1 &&
-    "a `draft` needs the one option that sends it marked `outgoing`");
+  (ask.draft && ask.drafts && "a card has `draft` or `drafts`, not both");
+
+/**
+ * What breaks the one option that sends a card's drafts, once Life resolved them (`resolveDraft`): drafts it can send
+ * need exactly one `outgoing` option; a draft it can't send now (`sendBlocked`) is his to copy, alone on its card, with
+ * none. False when nothing does.
+ */
+export function outgoingProblemOf(
+  options: readonly { outgoing?: true }[],
+  drafts: readonly StoredDraft[]
+) {
+  const outgoing = options.filter((o) => o.outgoing).length;
+  const blocked = drafts.find((d) => d.sendBlocked);
+  if (!blocked) {
+    return (
+      drafts.length > 0 &&
+      outgoing !== 1 &&
+      "a `draft` needs the one option that sends it marked `outgoing`"
+    );
+  }
+  const why = `Life can't send into ${blocked.to} now (${blocked.sendBlocked})`;
+  return (
+    (drafts.length > 1 &&
+      `${why}: ask that draft alone on its own card, his to copy`) ||
+    (outgoing > 0 &&
+      `${why}: the draft is his to copy and send himself, so no option is \`outgoing\`; mark the one for when he sent it \`ends\``)
+  );
+}
 
 /** What breaks the card's rules beyond its shape, in words the agent can fix; false when nothing does. */
 export function cardProblemOf(ask: z.infer<typeof Ask>, now: Date) {

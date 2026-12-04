@@ -9,6 +9,7 @@ import {
   cardProblemOf,
   endsProblemOf,
   notBuiltOf,
+  outgoingProblemOf,
   pageHintOf,
 } from "./card-problems";
 import { Ask, Keep, type Option, Withdrawal } from "./card-request";
@@ -392,7 +393,7 @@ type Claim = (
   write: (stamps: Pick<Asked, "assignment" | "sourceVersions">) => void
 ) => void;
 
-/** A card's drafts, each with its chat resolved now (`readChat`); refused when two go into one chat. */
+/** A card's drafts, each with its chat resolved now (`readChat`); refused when two go into one chat, or its options don't fit what Life can send (`outgoingProblemOf`). */
 async function resolveDrafts(
   ask: z.infer<typeof Ask>,
   readChat: typeof resolveDraft,
@@ -403,6 +404,10 @@ async function resolveDrafts(
     throw new Error(
       "Not done: two drafts go into one chat: one draft per chat, so write them as one."
     );
+  }
+  const outgoingProblem = outgoingProblemOf(ask.options, drafts);
+  if (outgoingProblem) {
+    throw new Error(`Not done: ${outgoingProblem}.`);
   }
   return drafts;
 }

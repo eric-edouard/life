@@ -309,7 +309,7 @@ reads the rest of its settings. How the report and the alerts go out:
   repeat of the same tap, by its `answerKey`, returns the stored result and sends nothing); a send that ended `may have
   gone:` stays answered and is never retried. Nothing is sent when anyone wrote in the chat since the card was asked
   (or since his last not-sent attempt), his own messages included (the archive's copy can trail the network by its
-  copier's interval); mail has no chat and skips that check. Nothing goes on silence or with his words added. Networks without a linked bridge of Life's don't send.
+  copier's interval); mail has no chat and skips that check. Nothing goes on silence or with his words added. Networks without a linked bridge of Life's don't send: a text draft into one is still asked, its chat read from the archive alone, stored with `sendBlocked` (why Life can't send now), his to copy and send himself; its card has no outgoing option, and Life never sends it (`resolveDraft`, `outgoingProblemOf`).
 - A batch card (the owner's decision of 28 Nov 2026): several drafts, each into its own chat, sent in order by his one
   **Send all**, every check per draft. Its chats are held, contested and withdrawn per chat: his message in any one
   withdraws the card, which never waits on another card. Only a batch whose every draft ended `not sent:` is open
