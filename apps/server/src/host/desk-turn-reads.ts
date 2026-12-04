@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { TurnSpent } from "../memory/spends";
+import { HIS_ASK_CAUSES } from "./desk-read";
 
 // The desk store's turns as spending reads them (`host/spending.ts`, the nightly's token rows), and how long handed work
 // takes (`estimateOf`): beside `desk-read.ts`, read-only. A turn's matter is its assignment's (its anchors).
@@ -59,11 +60,11 @@ export function sessionTurnsOf(db: Database, agentIds: string[]) {
   return { sessions, turns };
 }
 
-/** The ended turns of assignment `id`, as spends read them: what its spending stop counts (`spentOf`). */
+/** The ended turns of assignment `id`, as spends read them: what its spending stop counts (`spentOf`); his own asks (`HIS_ASK_CAUSES`) never count toward it. */
 export const assignmentTurnsOf = (db: Database, id: string) =>
   db
     .query<TurnSpent, [string]>(
-      `select ${SPENT} where ended_at is not null and ${RAN} and assignment_id = ?`
+      `select ${SPENT} where ended_at is not null and ${RAN} and turn.cause not in (${HIS_ASK_CAUSES.map((c) => `'${c}'`).join(", ")}) and assignment_id = ?`
     )
     .all(id);
 

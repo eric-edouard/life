@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type {
   HookCallback,
   Options,
@@ -13,10 +15,11 @@ import { claudeOutputOf } from "./claude-result-hook";
 import {
   claudeQueryOptionsOf,
   claudeSdkRuntime,
+  isClaudeNewEnough,
   MAIN_SESSION_TOOLS,
+  readClaudeBlock,
   resultHookOf,
   sendGuardHookOf,
-  supportsInitializeMcpVersion,
 } from "./claude-sdk-runtime";
 import { readsOf } from "./connector-reads";
 import {
@@ -36,13 +39,39 @@ const agent: Agent = {
   title: "Agent: Test",
 };
 
-test("supportsInitializeMcpVersion gates mcpServersDelivery at Claude Code 2.1.261", () => {
-  expect(supportsInitializeMcpVersion("2.1.260 (Claude Code)")).toBe(false);
-  expect(supportsInitializeMcpVersion("2.1.261 (Claude Code)")).toBe(true);
-  expect(supportsInitializeMcpVersion("2.1.333 (Claude Code)")).toBe(true);
-  expect(supportsInitializeMcpVersion("2.2.0")).toBe(true);
-  expect(supportsInitializeMcpVersion("3.0.0")).toBe(true);
-  expect(supportsInitializeMcpVersion("unknown")).toBe(false);
+test("Claude Code older than 2.1.261 is refused, by its block and at open: its door key would sit in the agent's environment", async () => {
+  expect(isClaudeNewEnough("2.1.260 (Claude Code)")).toBe(false);
+  expect(isClaudeNewEnough("2.1.261 (Claude Code)")).toBe(true);
+  expect(isClaudeNewEnough("2.1.333 (Claude Code)")).toBe(true);
+  expect(isClaudeNewEnough("2.2.0")).toBe(true);
+  expect(isClaudeNewEnough("3.0.0")).toBe(true);
+  expect(isClaudeNewEnough("unknown")).toBe(false);
+  const dir = mkdtempSync(join(tmpdir(), "life-old-claude-"));
+  const old = join(dir, "claude");
+  writeFileSync(old, "#!/bin/sh\necho '2.1.200 (Claude Code)'\n", {
+    mode: 0o755,
+  });
+  expect(await readClaudeBlock(old)).toContain(
+    "Claude Code 2.1.200 (Claude Code) is too old"
+  );
+  const runtime = claudeSdkRuntime(true, 1000, undefined, {
+    readBlock: readClaudeBlock,
+    readProgram: () => old,
+  });
+  await expect(runtime.start(agent, "brief")).rejects.toThrow("too old");
+});
+
+test("a failed claude --version is asked again, never kept (a timeout after wake must not block agents until restart)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-flaky-claude-"));
+  const flaky = join(dir, "claude");
+  writeFileSync(flaky, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  utimesSync(flaky, 1, 1); // the same mtime both times, so only the failure decides whether it is asked again
+  expect(await readClaudeBlock(flaky)).toContain("claude --version failed");
+  writeFileSync(flaky, "#!/bin/sh\necho '2.1.300 (Claude Code)'\n", {
+    mode: 0o755,
+  });
+  utimesSync(flaky, 1, 1);
+  expect(await readClaudeBlock(flaky)).toBeUndefined();
 });
 
 test("claudeQueryOptionsOf enforces bypassPermissions + PreToolUse, gated mcpServersDelivery, snapshot: false only on isAsk, and LIFE_DESK_AGENT", async () => {
@@ -51,7 +80,6 @@ test("claudeQueryOptionsOf enforces bypassPermissions + PreToolUse, gated mcpSer
     isOwn: true,
     program: "/usr/local/bin/claude",
     ref: "sess-1",
-    useInitializeMcp: true,
   });
   expect(bg.permissionMode).toBe("bypassPermissions");
   expect(bg.allowDangerouslySkipPermissions).toBe(true);
@@ -63,7 +91,7 @@ test("claudeQueryOptionsOf enforces bypassPermissions + PreToolUse, gated mcpSer
   expect(bg.env?.LIFE_DESK_AGENT).toBe(agent.id);
   // A model silent on a request past `SILENT_MODEL_MS` is asked again by Claude itself, as pi does.
   expect(bg.env?.CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS).toBe("30000");
-  // In "initialize" mode, door key is sent in header off argv and NOT placed in subprocess env.
+  // The door key goes at `initialize`, never in Claude's arguments or environment.
   expect(bg.mcpServersDelivery).toBe("initialize");
   expect(bg.env?.[DOOR_KEY_ENV]).toBeUndefined();
   expect(bg.mcpServers?.desk).toEqual({
@@ -89,7 +117,6 @@ test("claudeQueryOptionsOf enforces bypassPermissions + PreToolUse, gated mcpSer
       program: "/usr/local/bin/claude",
       ref: "sess-1",
       resume: "sess-1",
-      useInitializeMcp: false,
     }
   );
   expect(ask.systemPrompt).toEqual({
@@ -98,20 +125,14 @@ test("claudeQueryOptionsOf enforces bypassPermissions + PreToolUse, gated mcpSer
     snapshot: false,
     type: "preset",
   });
-  // Older CLI fallback uses "argv" + ${LIFE_DESK_KEY} in header + DOOR_KEY_ENV in env.
-  expect(ask.mcpServersDelivery).toBe("argv");
-  expect(ask.env?.[DOOR_KEY_ENV]).toBe(agent.door.key);
-  expect(
-    (ask.mcpServers?.desk as { headers?: Record<string, string> } | undefined)
-      ?.headers?.Authorization
-  ).toBe(`Bearer \${${DOOR_KEY_ENV}}`);
+  expect(ask.env?.[DOOR_KEY_ENV]).toBeUndefined();
   // Main session isolation: strictMcpConfig, MAIN_SESSION_TOOLS, disable-slash-commands, no CLAUDE.md, the reads at the door.
   expect(ask.strictMcpConfig).toBe(true);
   expect(ask.tools).toEqual(MAIN_SESSION_TOOLS);
   expect(ask.extraArgs?.["disable-slash-commands"]).toBeNull();
   expect(ask.env?.CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBe("1");
   expect(ask.mcpServers?.[READS_SERVER]).toEqual({
-    headers: { Authorization: `Bearer \${${DOOR_KEY_ENV}}` },
+    headers: { Authorization: `Bearer ${agent.door.key}` },
     type: "http",
     url: readsOf(agent).url,
   });
@@ -129,7 +150,6 @@ test("claudeQueryOptionsOf isolates a second Life and forwards loopback replay p
       isOwn: false,
       program: "/usr/local/bin/claude",
       ref: "sess-2",
-      useInitializeMcp: true,
     });
     expect(opts.permissionMode).toBe("default");
     expect(opts.settingSources).toEqual([]);
@@ -494,8 +514,8 @@ test("claudeSdkRuntime drives start, talk (kept session), cancel, stop, usage ac
   const stats = { interrupts: 0 };
   const rt = claudeSdkRuntime(false, 5000, 5000, {
     query: fakeQueryFactory(captured, stats),
+    readBlock: async () => undefined,
     readProgram: () => "/usr/local/bin/claude",
-    supportsInitialize: async () => true,
   });
 
   // Start a turn and verify usage + begun.

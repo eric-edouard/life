@@ -5,7 +5,7 @@
 
 import type { Exchange } from "../../core/session-exchanges";
 
-/** The variable a runtime's process gets its door's key in (Claude expands it in the door's header; pi's extension reads it). */
+/** The variable pi's process gets its door's key in, read by Life's pi extension (its shell strips it). Claude takes the key at `initialize`, never here. */
 export const DOOR_KEY_ENV = "LIFE_DESK_KEY";
 
 /**
@@ -127,6 +127,12 @@ export interface Runtime {
   paused?: (model: string | null) => string | undefined;
   /** Session `ref`'s exchanges as its own file holds them (`session-exchanges.ts`), read for a move's delta; none when it has no file. */
   readExchanges: (ref: string) => Promise<Exchange[]>;
+  /**
+   * The folder session `ref` ran in, as its own file says (Claude's transcript, Codex's rollout: both find or keep a
+   * session by its folder); none when unknown, or on a runtime whose session goes wherever it runs (pi). The wake starts
+   * fresh rather than resume one begun elsewhere (a coding agent's new worktree, `codingFolderOf`).
+   */
+  readSessionFolder?: (ref: string) => string | undefined;
   /** Launches `message` in the session now, answering once the run is launched (`Run.begun` says when the turn is under way); refused with `SessionLive` while anything else runs it. */
   send: (agent: Agent, ref: string, message: string) => Promise<Run>;
   /** Starts a session in `agent.folder` with `brief` as its first message, answering once its run is launched: its ref, and a link that opens it. */

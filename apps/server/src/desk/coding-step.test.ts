@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clock, DAY } from "../core/clock";
+import { clock, DAY, MIN } from "../core/clock";
 import { DESK_WORKTREES, LIFE_STATE_DIR } from "../core/paths";
 import { gitOut } from "../core/proc";
 import { MATTER_HANDED_BACK } from "../host/events";
@@ -21,9 +21,9 @@ import { codingFolderOf } from "./coding-worktree";
 import { wakeDue } from "./desk-clock";
 import { pollHandBacks } from "./hand-back";
 import type { Agent } from "./runtimes/contract";
-import { ahead, asgOf, on, setup } from "./test-desk";
+import { advance, ahead, asgOf, on, setup } from "./test-desk";
 
-// A matter's coding step (plan step 6, #2065): a pi agent works in its own worktree of his repo, never his checkout;
+// A matter's coding step (plan step 6, #2065): an agent on any runtime works in its own worktree of his repo, never his checkout;
 // he takes the matter, edits there, hands it back, and the agent wakes at once in the same worktree, on his state.
 
 const MATTER = "matter_00000000c601";
@@ -81,10 +81,10 @@ afterEach(() => {
   setSystemTime();
 });
 
-test("a pi agent on one of his repos works in its own worktree, made once, never his checkout; any other stays in its folder", () => {
+test("an agent on one of his repos works in its own worktree on any runtime, made once, never his checkout; any other stays in its folder", () => {
   const repo = madeUpRepo();
   const root = mkdtempSync(join(tmpdir(), "life-worktrees-"));
-  const a = { folder: repo, id: "agt_c1", role: null, runtime: "pi" };
+  const a = { folder: repo, id: "agt_c1", role: null };
   const tree = codingFolderOf(a, root);
   expect(tree).toBe(join(root, "agt_c1"));
   expect(gitOut(tree, ["branch", "--show-current"])).toBe("life/agt_c1");
@@ -108,8 +108,8 @@ test("a pi agent on one of his repos works in its own worktree, made once, never
   rmSync(tree, { force: true, recursive: true });
   expect(codingFolderOf(a, root)).toBe(tree);
   expect(existsSync(join(tree, "fix.ts"))).toBe(true);
-  // Claude and Codex, a standing role, Life's own folders and a folder outside git: their folder.
-  expect(codingFolderOf({ ...a, runtime: "claude" }, root)).toBe(repo);
+  // No runtime is asked: moved off pi it keeps its worktree (#2111). A standing role, Life's own folders and a folder
+  // outside git: their folder.
   expect(codingFolderOf({ ...a, role: "main" }, root)).toBe(repo);
   const own = join(LIFE_STATE_DIR, "projects", "c1");
   mkdirSync(own, { recursive: true });
@@ -184,4 +184,45 @@ test("take, edit in the worktree, hand back: the coding agent wakes at once in t
   expect(fake.said.at(-1)?.message).toContain(MATTER_HANDED_BACK);
   expect(existsSync(join(tree, "fix.ts"))).toBe(true);
   expect(existsSync(join(repo, "fix.ts"))).toBe(false);
+});
+
+test("a session its own file places in another folder (his checkout, before the worktree) is never resumed: the wake starts fresh in the worktree", async () => {
+  const { desk, end, fake } = setup();
+  const repo = madeUpRepo();
+  const starts: string[] = [];
+  let ranIn: string | undefined;
+  desk.runtimes.fake = {
+    ...fake.runtime,
+    readSessionFolder: () => ranIn,
+    start: (agent, brief) => {
+      starts.push(agent.folder);
+      return fake.runtime.start(agent, brief);
+    },
+  };
+  const id = register(desk, {
+    brief: "Test brief: fix the export button",
+    folder: repo,
+    runtime: "fake",
+  });
+  await wakeDue(desk);
+  const tree = join(DESK_WORKTREES, id);
+  expect(starts).toEqual([tree]);
+  const wakeAgain = async () => {
+    await setWait(desk, on(desk, id), {
+      events: [],
+      reason: "a check",
+      until: ahead(MIN * 10),
+    });
+    await end(id);
+    advance(MIN * 11);
+    await wakeDue(desk);
+  };
+  // Its file says the worktree: resumed there.
+  ranIn = tree;
+  await wakeAgain();
+  expect(starts).toEqual([tree]);
+  // Its file says his checkout: a fresh session in the worktree, the old one ended.
+  ranIn = repo;
+  await wakeAgain();
+  expect(starts).toEqual([tree, tree]);
 });

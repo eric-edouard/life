@@ -68,8 +68,9 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
 - The fold (20 Nov 2026): a matter's open assignment moves to its agent; an agent left with nothing open ends. A
   project's agent holds only what is assigned to it.
 - A matter he moved (`hand_over`) stays put (`pinnedAssignmentsOf`); a move whose new holder never begins is rolled back.
-- A matter's coding step (6c, 4 Dec 2026): a pi agent whose folder is one of his repos works in its own worktree
-  (`codingFolderOf`, `desk/coding-worktree.ts`), never his checkout; made failing, the session does not start. pi starts
+- A matter's coding step (6c, 4 Dec 2026): an agent on any runtime whose folder is one of his repos works in its own
+  worktree (`codingFolderOf`, `desk/coding-worktree.ts`), never his checkout; a Claude or Codex session begun elsewhere
+  starts fresh there (#2111); made failing, the session does not start. pi starts
   no run whose route may keep data (`zdr`, `data_collection: deny`; `pi-runtime.ts`). T3 Code is never needed.
 - His T3 seat (step 7, 4 Dec 2026; `desk.t3Seat`, `desk/t3-thread.ts`): only while set, and never a second Life's, a project's agent on one of his
   repos may hand its edits to one T3 thread per assignment (`code_in_t3`), never a runtime of Life's (T3 spawns its own

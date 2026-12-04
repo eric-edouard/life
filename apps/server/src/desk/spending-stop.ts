@@ -5,6 +5,7 @@ import {
   agentOf,
   assignmentOf,
   assignmentOfCard,
+  HIS_ASK_CAUSES,
   openTurn,
   SPENDING_STOP,
 } from "../host/desk-read";
@@ -190,15 +191,16 @@ export async function spendingStopNow(
   return usd < stop
     ? null
     : {
-        line: `This work has been billed ${usd.toFixed(2)} dollars, past its spending stop of ${stop.toFixed(2)}. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options: keep going, up to ${(stop + step).toFixed(2)} dollars, and stop here; what was spent and that new stop as its context's last line. Until it is answered, nothing wakes you but the answer. If he picks stop here, \`finish\` with what you have.`,
+        line: `This work has used ${usd.toFixed(2)} dollars (billed, or at list price on a plan), past its spending stop of ${stop.toFixed(2)}. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options: keep going, up to ${(stop + step).toFixed(2)} dollars, and stop here; what was spent and that new stop as its context's last line. Until it is answered, nothing wakes you but the answer. If he picks stop here, \`finish\` with what you have.`,
       };
 }
 
 /**
  * The spending stop inside agent `agent`'s running turn (pi's extension asks after each tool call: `/spending`), `usd`
  * what the turn was billed so far: the stop's line, which ends the turn (the extension then runs only the door's tools,
- * for its notes and its card), when its assignment reached its stop; null otherwise, and for the main session, no turn,
- * or a turn already stopped for spending. The turn keeps its cause and records `stopped_spending = 1` so its
+ * for its notes and its card), when its assignment reached its stop; null otherwise, and for his own words (his asks,
+ * `HIS_ASK_CAUSES`, and his answer to the main session: its background turns stop like any agent's), no turn, or a
+ * turn already stopped for spending. The turn keeps its cause and records `stopped_spending = 1` so its
  * `request_decision` call binds its card in `spending_stop_card`.
  */
 export async function spendingStopInTurn(
@@ -211,7 +213,8 @@ export async function spendingStopInTurn(
   if (
     !(t && s) ||
     t.stopped_spending !== null ||
-    agentOf(db, agent)?.role === "main"
+    HIS_ASK_CAUSES.includes(t.cause) ||
+    (t.cause === "answer" && agentOf(db, agent)?.role === "main")
   ) {
     return null;
   }

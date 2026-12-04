@@ -476,6 +476,7 @@ test("only llm.ts, the desk's runtimes and voice start the model CLIs", async ()
         STARTS_MODEL.some((p) => p.test(texts[i] ?? ""))
     )
   ).toEqual([
+    "apps/server/src/desk/runtimes/claude-sdk-runtime.ts",
     "apps/server/src/desk/runtimes/pi-runtime.ts",
     "apps/server/src/host/sign-in.ts",
     "apps/server/src/host/voice.ts",

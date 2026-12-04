@@ -21,8 +21,10 @@ import {
   readCliBlock,
   readCodexExchanges,
   readCodexHooksTrust,
+  readCodexSessionFolder,
   readCodexSessionState,
 } from "./host-sessions";
+import { markTurnStopped, runningUsdOf } from "./plan-spending";
 import { isProviderFailure, providerPause } from "./provider-pause";
 import {
   type ActiveTurnBase,
@@ -35,7 +37,7 @@ import {
   turnSlot,
   withinLaunch,
 } from "./session-runtime";
-import { inTurnSpendingStop, runningUsdOf } from "./spending-in-turn";
+import { inTurnSpendingStop } from "./spending-in-turn";
 
 // Codex native runtime over `codex app-server` (JSON-RPC 2.0 over stdio NDJSON): every agent's thread on one shared
 // server (`codex-server.ts`), kept warm across its runs (`session-runtime.ts`). Passes Life's send guard + trust via the
@@ -438,6 +440,9 @@ export function watchTurnOf(
       spending.heard(runningUsdOf("codex", a.model, [usage])).then((line) => {
         if (line && !turn.isStopSteered) {
           turn.isStopSteered = true;
+          if (turn.turnId) {
+            markTurnStopped(turn.turnId, line);
+          }
           steer(turn, line);
         }
       });
@@ -654,6 +659,7 @@ const codexSessionRow = (isOwn: boolean): SessionRow => ({
   block: () => readCliBlock("codex"),
   link: (ref) => `codex://threads/${ref}`,
   readExchanges: (ref) => readCodexExchanges(ref, isOwn),
+  readSessionFolder: (ref) => readCodexSessionFolder(ref, isOwn),
   readSessionState: (ref) => readCodexSessionState(ref, isOwn),
 });
 

@@ -121,6 +121,9 @@ export interface EventRow {
 /** A main session turn's cause: his words through Ask Life. */
 export const MAIN_ASK = "main_ask";
 
+/** The turns that answer his own words (his ask of the main session, his question to a worker through it): the spending stop never stops them nor counts them. */
+export const HIS_ASK_CAUSES = [MAIN_ASK, "main_question"];
+
 /** A wake that asks him about a piece of work at its spending stop. */
 export const SPENDING_STOP = "spending_stop";
 

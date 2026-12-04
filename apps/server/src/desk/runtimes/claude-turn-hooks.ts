@@ -1,5 +1,6 @@
 import { type Agent, IN_FORCE_EVERY, type Usage } from "./contract";
-import { type inTurnSpendingStop, runningUsdOf } from "./spending-in-turn";
+import { runningUsdOf } from "./plan-spending";
+import type { inTurnSpendingStop } from "./spending-in-turn";
 
 /** What these hooks read of Claude's hook input (the SDK's `HookInput`; this file stays off the SDK, `MODEL_SPAWN`). */
 interface HookHeard {

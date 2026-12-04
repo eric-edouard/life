@@ -6,7 +6,13 @@ import { AGENT_POST_SIGNATURE } from "../core/names";
 import { CODEX } from "../core/platform";
 import { exec } from "../core/proc";
 import { CODEX_GUARD_KEY, readCodexHooksTrust } from "./runtimes/host-sessions";
-import { type GuardedCall, SEND_GUARD_HOOK, sendRefusalOf } from "./send-guard";
+import { markTurnStopped } from "./runtimes/plan-spending";
+import {
+  type GuardedCall,
+  SEND_GUARD_HOOK,
+  SPENDING_STOPS_ENV,
+  sendRefusalOf,
+} from "./send-guard";
 
 const SHA256 = /^sha256:[0-9a-f]{64}$/;
 
@@ -274,6 +280,37 @@ test("a helper's call to the door is refused, the agent's own and a helper's oth
     0
   );
   expect((await run(join(dir, "missing.jsonl"))).code).toBe(0);
+});
+
+test("a Codex turn past its spending stop has every call but the door's refused with its line, by its mark; any other turn's pass", async () => {
+  const stops = mkdtempSync(join(tmpdir(), "life-spending-stops-"));
+  markTurnStopped("turn-1", "This work has used 2.50 dollars.", stops);
+  const run = (call: object) =>
+    exec(["sh", "-c", SEND_GUARD_HOOK.command], {
+      env: {
+        LIFE_BUN: process.execPath,
+        LIFE_SEND_FACTS: JSON.stringify({ ownAddresses: [], postRepos: [] }),
+        LIFE_SEND_GUARD: join(import.meta.dir, "send-guard-hook.ts"),
+        [SPENDING_STOPS_ENV]: stops,
+        PATH: process.env.PATH ?? "",
+      },
+      stdin: JSON.stringify(call),
+    });
+  const ls = { tool_input: { command: "ls" }, tool_name: "Bash" };
+  const refused = await run({ ...ls, turn_id: "turn-1" });
+  expect(refused.code).toBe(2);
+  expect(refused.stderr).toContain("This work has used 2.50 dollars.");
+  expect(
+    (
+      await run({
+        tool_input: {},
+        tool_name: "mcp__desk__finish",
+        turn_id: "turn-1",
+      })
+    ).code
+  ).toBe(0);
+  expect((await run({ ...ls, turn_id: "turn-2" })).code).toBe(0);
+  expect((await run({ ...ls, turn_id: "../turn-1" })).code).toBe(0);
 });
 
 test.skipIf(!(await Bun.file(CODEX).exists()))(
