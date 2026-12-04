@@ -402,32 +402,9 @@ struct RootView: View {
                             .glassEffectID("gallery", in: navGlass)
                     #endif
                 }
-                Button {
-                    if isOverlayOpen {
-                        door.requestCloseTopOverlay()
-                    } else {
-                        door.open(.pendant)
-                    }
-                } label: {
-                    ZStack {
-                        if isOverlayOpen {
-                            Glyph(.back, size: 24)
-                                .foregroundStyle(Palette.fg)
-                                .transition(.scale.combined(with: .opacity))
-                        } else {
-                            pendantMark
-                                .transition(.scale.combined(with: .opacity))
-                        }
-                    }
-                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                    .contentShape(.circle)
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
-                .glassEffectID("primary-nav", in: navGlass)
-                .accessibilityLabel(
-                    isOverlayOpen ? "Back" : (isRecording ? "Pendant, recording" : "Pendant, not recording")
-                )
+                primaryNavButton
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .glassEffectID("primary-nav", in: navGlass)
                 if isOverlayOpen {
                     Spacer(minLength: 0)
                 }
@@ -436,6 +413,34 @@ struct RootView: View {
             .padding(.vertical, Metrics.Spacing.xs)
         }
         .motion(Motion.zoomOpen, value: isOverlayOpen)
+    }
+
+    /// The one top button: the Pendant (Settings folded inside) on the chat, `<` Back while an overlay is open.
+    private var primaryNavButton: some View {
+        let isOverlayOpen = door.topOverlay != nil
+        return Button {
+            if isOverlayOpen {
+                door.requestCloseTopOverlay()
+            } else {
+                door.open(.pendant)
+            }
+        } label: {
+            ZStack {
+                if isOverlayOpen {
+                    Glyph(.back, size: 24)
+                        .foregroundStyle(Palette.fg)
+                        .transition(.scale.combined(with: .opacity))
+                } else {
+                    pendantMark
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+            .contentShape(.circle)
+            .motion(Motion.standard, value: isOverlayOpen)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isOverlayOpen ? "Back" : (isRecording ? "Pendant, recording" : "Pendant, not recording"))
     }
 
     /// The iPhone Duo's vertical system rail: one stable `ToolbarItem` that morphs smoothly in place between the
@@ -450,30 +455,7 @@ struct RootView: View {
         if !isOverlayOpen, life.isOutOfReach {
             ToolbarItem(placement: .topBarTrailing) { offlineButton }
         }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button {
-                if isOverlayOpen {
-                    door.requestCloseTopOverlay()
-                } else {
-                    door.open(.pendant)
-                }
-            } label: {
-                ZStack {
-                    if isOverlayOpen {
-                        Glyph(.back, size: 24)
-                            .foregroundStyle(Palette.fg)
-                            .transition(.scale.combined(with: .opacity))
-                    } else {
-                        pendantMark
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                }
-                .motion(Motion.standard, value: isOverlayOpen)
-            }
-            .accessibilityLabel(
-                isOverlayOpen ? "Back" : (isRecording ? "Pendant, recording" : "Pendant, not recording")
-            )
-        }
+        ToolbarItem(placement: .topBarTrailing) { primaryNavButton }
         #if DEV_VARIANT
             if !isOverlayOpen {
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)

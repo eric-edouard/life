@@ -9,7 +9,7 @@ import SwiftUI
 import Timeline
 import Upload
 
-/// The Pendant sheet: what state it is in, what to do about it, its facts, and what is not on the Mac yet. Reads the
+/// The Pendant, full screen: what state it is in, what to do about it, its facts, and what is not on the Mac yet. Reads the
 /// stores; `PendantScreen` draws plain values so previews can show every state.
 struct PendantView: View {
     @Environment(CaptureStore.self) private var capture
@@ -100,19 +100,10 @@ struct PendantScreen: View {
             Button {
                 path.append(Route.settings)
             } label: {
-                HStack(spacing: Metrics.Spacing.m) {
-                    Glyph(.settings, size: 18).foregroundStyle(Palette.fg)
-                    Text("Settings").font(.rowTitle).foregroundStyle(Palette.fg)
-                    Spacer(minLength: 0)
-                    Glyph(.fold, size: 13)
-                        .foregroundStyle(Palette.muted)
-                        .rotationEffect(.degrees(90))
-                }
-                .frame(minHeight: Metrics.tapTarget + Metrics.Spacing.s)
-                .contentShape(.rect)
+                Row(title: "Settings") { RowValue() }.contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("top.settings")
+            .accessibilityIdentifier("pendant.settings")
         }
     }
 

@@ -82,7 +82,7 @@ struct SettingsContent: View {
 /// Standalone native Settings screen presented over the thread (`OutsideThread.settings`) for deep-links and
 /// offline connection recovery.
 struct SettingsScreen: View {
-    var initial: SettingsDestination?
+    var initial: SettingsDestination
     @Environment(\.dismiss) private var dismiss
     @State private var path: [SettingsDestination] = []
 
@@ -97,7 +97,7 @@ struct SettingsScreen: View {
         .background(Palette.sheet)
         .presentationBackground(Palette.sheet)
         .onAppear {
-            if let initial, path.isEmpty { path = [initial] }
+            if path.isEmpty { path = [initial] }
         }
     }
 }

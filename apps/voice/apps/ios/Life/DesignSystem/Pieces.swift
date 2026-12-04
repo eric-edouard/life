@@ -573,7 +573,7 @@ extension Row where Trailing == EmptyView {
 }
 
 /// A row's value in `note` and a chevron: for a row that opens a page or a menu.
-private struct RowValue: View {
+struct RowValue: View {
     var text: String?
 
     var body: some View {
@@ -796,7 +796,7 @@ struct CloseItem: ToolbarContent {
 }
 
 extension View {
-    /// A sheet in its own stack, for what it pushes and the pendant's Close (`CloseItem`) in the bar the system draws.
+    /// A sheet in its own stack, for what it pushes and its Close (`CloseItem`) in the bar the system draws.
     func sheetStack() -> some View {
         NavigationStack { self }
     }
@@ -820,4 +820,3 @@ struct TintPill: View {
             .background(Palette.tint, in: .capsule)
     }
 }
-

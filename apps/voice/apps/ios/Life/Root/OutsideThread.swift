@@ -14,8 +14,8 @@ import UniformTypeIdentifiers
 /// What may open over the thread: contextual in-chat overlays (Ask, Matter, Profile — beneath the persistent `AskField`),
 /// modal sheets (Settings, Pendant, Pairing options — over `AskField`), confirmations, and iOS system pickers.
 enum OutsideThread {
-    /// Native Settings sheet (root or pushed to Connection / Diagnostics / Backup / Pair).
-    case settings(SettingsDestination?)
+    /// Native Settings sheet, opened on Connection / Diagnostics / Backup / Pair (its root is inside the Pendant).
+    case settings(SettingsDestination)
     /// Full-screen Ask view (zoomed from a chat link, or opened immediately from a push notification).
     case ask(AskPresentation)
     /// Full-screen Matter view (zoomed from a chat link, ask breadcrumb, or profile).
@@ -154,19 +154,6 @@ enum OutsideThread {
         transaction.disablesAnimations = true
         withTransaction(transaction) { shown.removeAll { removeIDs.contains($0.id) } }
         gone.reversed().forEach { $0.closed?() }
-    }
-
-    /// Replaces the current modal stack with `what` (used when switching from one sheet to another, e.g. Pendant -> Settings).
-    @discardableResult func replaceAll(
-        with what: OutsideThread, closed: (() -> Void)? = nil
-    ) -> UUID {
-        let gone = modals
-        let removeIDs = Set(gone.map(\.id))
-        shown.removeAll { removeIDs.contains($0.id) }
-        let new = Shown(what: what, animated: true, closed: closed)
-        shown.append(new)
-        gone.reversed().forEach { $0.closed?() }
-        return new.id
     }
 
     /// Closes everything: back to the thread alone.
