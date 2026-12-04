@@ -97,6 +97,10 @@ test("a sign-in Life started itself puts its PIN on the card, under the same ref
   );
   expect(fix?.question).toBe("Open LINE on your phone and enter 482913.");
   expect(fix?.ref).toBe("fix:signed-out/line");
+  // The PIN alone, with its copy button: one tap copies the digits, never the sentence.
+  expect(fix?.needs).toEqual([
+    { copy: true, kind: "text", label: "PIN", text: "482913" },
+  ]);
 });
 
 test("a PIN the watcher got shows at once, before the bridges' read sees LINE signed out", () => {

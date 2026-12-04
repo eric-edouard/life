@@ -268,6 +268,7 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
         group: "fix",
         kind: "fix",
         likelyPeople: [],
+        ...(f.needs ? { needs: needsShownOf(f.needs) } : {}),
         links: [],
         notSent: null,
         onMatters: [],

@@ -86,13 +86,14 @@ struct PersonCards: View {
     }
 }
 
-/// A box of rows: a glyph, a fact, a copy or open mark when it has one.
+/// A box of rows: a glyph, a fact, a copy or open mark when it has one. A copy shows a tick for 2 s: copied.
 struct NeedRows: View {
     let rows: [NeedRow]
+    @State private var copied: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+            ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                 HStack(spacing: Metrics.Spacing.m) {
                     Image(systemName: symbol(row.glyph)).font(.line).foregroundStyle(Palette.muted)
                         .frame(width: 20).accessibilityHidden(true)
@@ -105,11 +106,19 @@ struct NeedRows: View {
                     case .copy(let text, let label)?:
                         Button {
                             UIPasteboard.general.string = text
+                            copied = i
                         } label: {
-                            Image(systemName: "doc.on.doc").font(.line).foregroundStyle(Palette.muted)
+                            Image(systemName: copied == i ? "checkmark" : "doc.on.doc").font(.line)
+                                .foregroundStyle(Palette.muted).contentTransition(.symbolEffect(.replace))
                                 .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                         }
-                        .buttonStyle(.plain).accessibilityLabel(label)
+                        .buttonStyle(.plain).accessibilityLabel(copied == i ? "Copied" : label)
+                        .sensoryFeedback(.success, trigger: copied == i)
+                        .task(id: copied) {
+                            guard copied == i else { return }
+                            try? await Task.sleep(for: .seconds(2))
+                            copied = nil
+                        }
                     case .open(let url, let label)?:
                         Link(destination: url) {
                             Glyph(.open, size: 16).foregroundStyle(Palette.muted)
