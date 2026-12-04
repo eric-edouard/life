@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The notice at the end of the thread says "You're offline" or "Your Mac isn't answering" while Life cannot be reached,
-/// then, once, settles in place: "Back" with how many of his answers went. No tap and not in the count.
+/// then, once, settles in place: "Back" with how many of his answers went. No tap and not in the count. While a tapped
+/// notification's read is under way, it says Life's words are on their way.
 struct Notices: View {
     @Environment(LifeStore.self) private var life
     /// When this phone first found Life out of reach, for a path that is gone (a read says it itself otherwise).
@@ -31,6 +32,12 @@ struct Notices: View {
                     try? await Task.sleep(for: .seconds(4))
                     life.clearCaughtUp()
                 }
+            } else if life.isReadingForTap {
+                HStack(spacing: Metrics.Spacing.s) {
+                    Spinner(size: .small)
+                    Text("Reading what Life sent…").font(.line).foregroundStyle(Palette.muted)
+                }
+                .accessibilityElement(children: .combine)
             }
         }
         .animation(Motion.standard, value: life.isOutOfReach)

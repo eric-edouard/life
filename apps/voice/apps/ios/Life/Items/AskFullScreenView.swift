@@ -186,8 +186,7 @@ struct AskFullScreenView: View {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     Text("A card from Life is opening").font(.profileName)
                     Text("What it asks and why, in a few lines of text, while Life reads the card.").font(.threadBody)
-                    Text("Answer").font(.threadBody).frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.m)
-                        .background(Palette.tile, in: .capsule)
+                    TintPill(title: "Answer")
                 }
                 .redacted(reason: .placeholder)
                 .accessibilityLabel("Opening")
