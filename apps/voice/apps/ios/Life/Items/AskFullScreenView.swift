@@ -12,7 +12,7 @@ struct AskPresentation: Identifiable {
 
     let id = UUID()
     let kind: Kind
-    /// Non-nil when opened from a chat link (enables native `.navigationTransition(.zoom)`).
+    /// Non-nil when opened from a chat link (enables smooth source-frame zoom + progressive backdrop blur).
     /// Nil when opened from a push notification (opens immediately with zero chat flash).
     let sourceID: String?
 
@@ -135,6 +135,7 @@ struct AskFullScreenView: View {
                     {
                         Motion.animate { earlierDraft = previous }
                     }
+                    tapped = nil
                     resolvedRef = next
                     life.openedAskRef = next
                 }
@@ -154,13 +155,22 @@ struct AskFullScreenView: View {
         }
     }
 
+    /// True only when the user's tapped action genuinely completed (for outgoing sends, requires confirmed `.sent`
+    /// proof so a draft edit or undo sharing `ActionKey.answer(ref:)` can never flash `✓ Sent`).
+    private func isActionConfirmed(_ action: ActionState<ActionProof>, isSend: Bool) -> Bool {
+        if isSend {
+            return DraftDelivery(action) == .sent
+        }
+        return action.isDone(isSend: false)
+    }
+
     /// Non-nil once the user's answer or outgoing send is confirmed done: drives the 2-second settle -> auto-return.
     private var autoReturnToken: String? {
         guard let ask, let tapped, !isConfirmingUndo, !isEditingThisDraft else { return nil }
         let check = ask.check ?? keptCheck
         let isSend = check?.options.first { $0.id == tapped }?.outgoing == true
         let action = life.state(of: .answer(ref: ask.ref))
-        guard action.isDone(isSend: isSend) else { return nil }
+        guard isActionConfirmed(action, isSend: isSend) else { return nil }
         return "\(ask.ref):\(tapped)"
     }
 
@@ -286,7 +296,10 @@ struct AskFullScreenView: View {
                     .foregroundStyle(Palette.fg)
             }
 
-            if case .failed(let failure, _) = action,
+            let tappedIsSend = (check ?? keptCheck)?.options.first { $0.id == tapped }?.outgoing == true
+            let isConfirmed = tapped != nil && isActionConfirmed(action, isSend: tappedIsSend)
+
+            if !isConfirmed, case .failed(let failure, _) = action,
                 let why = reason(of: failure, channel: check?.draft?.channel ?? keptCheck?.draft?.channel)
             {
                 Text(why)
@@ -421,6 +434,7 @@ struct AskFullScreenView: View {
         {
             let title = AskLook(check: check).title(fallback: ask.title)
             QuietChip("Edit", symbol: "pencil", isMuted: true) {
+                tapped = nil
                 life.beginDraftEdit(ref: ask.ref, title: title, matter: check.conversationMatter, text: text)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -517,7 +531,7 @@ struct AskFullScreenView: View {
         let check = ask.check ?? keptCheck
         let tappedOption = check?.options.first { $0.id == tapped }
         let isSend = tappedOption?.outgoing == true
-        let isConfirmed = tapped != nil && action.isDone(isSend: isSend)
+        let isConfirmed = tapped != nil && isActionConfirmed(action, isSend: isSend)
 
         if let check, (ask.isAnswerable || isConfirmed), !life.isQueued(ask.ref), !isEditingThisDraft {
             let look = AskLook(check: check)
@@ -525,7 +539,7 @@ struct AskFullScreenView: View {
             let failure: ActionFailure? = { if case .failed(let f, _) = action { f } else { nil } }()
             let isUncertain = failure?.mayHaveHappened == true
             let shown: (Check.Option) -> String = { option in
-                guard failure != nil, option.id == tapped else { return look.label(option) }
+                guard !isConfirmed, failure != nil, option.id == tapped else { return look.label(option) }
                 return isUncertain ? "May have gone" : "Not sent"
             }
             let byLabel = Dictionary(options.map { (shown($0), $0) }, uniquingKeysWith: { first, _ in first })
@@ -544,16 +558,18 @@ struct AskFullScreenView: View {
                     (answer: $0, label: isSend ? "Sent" : "Done")
                 }
                 : nil
-            let uncertainLabels: [String] =
-                if isUncertain, let tapped, let uncertainOpt = options.first(where: { $0.id == tapped }) {
-                    [shown(uncertainOpt)]
+            let blockedLabels: [String] =
+                if !isConfirmed, let failure, !failure.canTryAgain, let tapped,
+                    let blockedOpt = options.first(where: { $0.id == tapped })
+                {
+                    [shown(blockedOpt)]
                 } else {
                     []
                 }
-            // Never allow accidental double-send when Life isn't sure whether the message went out.
+            // Never allow accidental double-send or retry when Life disallows retrying (`mayHaveHappened` or `retry == .no`).
             let disabledSet = Set(
                 options.filter { ($0.takes == .note || $0.takes == .personOrName) && words.isEmpty }.map(shown)
-                    + uncertainLabels
+                    + blockedLabels
             )
 
             AnswerPills(
@@ -620,6 +636,7 @@ struct AskFullScreenView: View {
             isConfirmingUndo = true
         } else {
             isConfirmingUndo = false
+            tapped = nil
             Task { await life.undo(ask.ref) }
         }
     }

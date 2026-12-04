@@ -105,6 +105,12 @@ enum OutsideThread {
         return new.id
     }
 
+    /// Triggers smooth zoom-out + progressive unblur on a specific overlay.
+    func requestCloseOverlay(_ id: UUID) {
+        guard overlays.contains(where: { $0.id == id }) else { return }
+        closingOverlayIDs.insert(id)
+    }
+
     /// Triggers smooth zoom-out + progressive unblur on the topmost overlay.
     func requestCloseTopOverlay() {
         guard let top = overlays.last(where: { !closingOverlayIDs.contains($0.id) }) else { return }
@@ -118,14 +124,18 @@ enum OutsideThread {
         }
     }
 
-    /// Immediately removes `id` and any same-kind items stacked above it (called once an overlay's exit animation ends).
+    /// Removes `id` once its exit animation finishes (for overlays, never wipes a newly opened overlay stacked above it).
     func close(_ id: UUID) {
         closingOverlayIDs.remove(id)
         guard let idx = shown.firstIndex(where: { $0.id == id }) else { return }
-        let isOverlay = shown[idx].what.isOverlay
-        let toRemove = shown[idx...].filter { $0.what.isOverlay == isOverlay }
+        let item = shown[idx]
+        if item.what.isOverlay {
+            shown.remove(at: idx)
+            item.closed?()
+            return
+        }
+        let toRemove = shown[idx...].filter { !$0.what.isOverlay }
         let removeIDs = Set(toRemove.map(\.id))
-        closingOverlayIDs.subtract(removeIDs)
         shown.removeAll { removeIDs.contains($0.id) }
         toRemove.reversed().forEach { $0.closed?() }
     }
@@ -209,7 +219,8 @@ struct InChatOverlayStack: View {
                 .zoomOverlayStage(
                     sourceID: item.what.zoomSourceID,
                     animated: item.animated,
-                    isClosing: door.closingOverlayIDs.contains(item.id)
+                    isClosing: door.closingOverlayIDs.contains(item.id),
+                    onBeginClose: { door.requestCloseOverlay(item.id) }
                 ) {
                     door.close(item.id)
                 }

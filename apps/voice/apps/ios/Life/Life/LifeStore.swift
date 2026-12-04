@@ -745,7 +745,11 @@ final class LifeStore {
         if pairedOrigin != nil { parties.generation.next() }
         pairedOrigin = nil
         designRead = ReadState()
-        (pushedCards, rowSlots, telling, naming) = (PushedCards(), ThreadRowSlots(), nil, nil)
+        draftEditTake?.cancel()
+        draftEditTake = nil
+        (pushedCards, rowSlots, telling, naming, draftEdit, openedAskRef) = (
+            PushedCards(), ThreadRowSlots(), nil, nil, nil, nil
+        )
         thread.scroll.go(.resumeFollowing)
     }
 
@@ -760,7 +764,11 @@ final class LifeStore {
         cache.clear()
         designRead = ReadState()
         thread.startOver()
-        (pushedCards, rowSlots, telling, naming) = (PushedCards(), ThreadRowSlots(), nil, nil)
+        draftEditTake?.cancel()
+        draftEditTake = nil
+        (pushedCards, rowSlots, telling, naming, draftEdit, openedAskRef) = (
+            PushedCards(), ThreadRowSlots(), nil, nil, nil, nil
+        )
         (items, person, queued, caughtUp, integrations) = (
             ReadState(), [:], QueuedAnswers(), nil, ReadState()
         )

@@ -131,6 +131,7 @@ extension View {
         sourceID: String?,
         animated: Bool,
         isClosing: Bool,
+        onBeginClose: @escaping () -> Void = {},
         onDismissed: @escaping () -> Void
     ) -> some View {
         modifier(
@@ -138,6 +139,7 @@ extension View {
                 sourceID: sourceID,
                 animated: animated,
                 isClosing: isClosing,
+                onBeginClose: onBeginClose,
                 onDismissed: onDismissed
             )
         )
@@ -172,21 +174,31 @@ private struct ZoomOverlayStageModifier: ViewModifier {
     let sourceID: String?
     let animated: Bool
     let isClosing: Bool
+    let onBeginClose: () -> Void
     let onDismissed: () -> Void
 
     @Environment(\.zoomSources) private var zoomSources
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var progress: CGFloat
     @State private var dragOffset: CGSize = .zero
     @State private var isDragging = false
+    @State private var didRejectDrag = false
     @State private var hasTriggeredDismiss = false
-    @State private var containerSize: CGSize = .zero
+    @State private var containerFrame: CGRect = .zero
 
-    init(sourceID: String?, animated: Bool, isClosing: Bool, onDismissed: @escaping () -> Void) {
+    init(
+        sourceID: String?,
+        animated: Bool,
+        isClosing: Bool,
+        onBeginClose: @escaping () -> Void,
+        onDismissed: @escaping () -> Void
+    ) {
         self.sourceID = sourceID
         self.animated = animated
         self.isClosing = isClosing
+        self.onBeginClose = onBeginClose
         self.onDismissed = onDismissed
         // Non-animated opens (push notifications) start fully open on frame 1 with zero chat flash.
         _progress = State(initialValue: animated ? 0 : 1)
@@ -196,7 +208,7 @@ private struct ZoomOverlayStageModifier: ViewModifier {
 
     private var effectiveProgress: CGFloat {
         guard isDragging, dragOffset.width > 0 else { return progress }
-        let span = max(containerSize.width * 0.72, 240)
+        let span = max(containerFrame.width * 0.72, 240)
         let dragFraction = min(max(dragOffset.width / span, 0), 1)
         return max(0, progress * (1 - dragFraction))
     }
@@ -207,15 +219,16 @@ private struct ZoomOverlayStageModifier: ViewModifier {
         return p * p
     }
 
+    /// Compares global source frame against global container center so scaling stays centered without safe-area drift.
     private var sourceDelta: CGSize {
         guard !reduceMotion, let sourceID, let rect = zoomSources?.frame(for: sourceID),
-            containerSize.width > 0, containerSize.height > 0
+            containerFrame.width > 0, containerFrame.height > 0
         else {
             return .zero
         }
         return CGSize(
-            width: rect.midX - containerSize.width / 2,
-            height: rect.midY - containerSize.height / 2
+            width: rect.midX - containerFrame.midX,
+            height: rect.midY - containerFrame.midY
         )
     }
 
@@ -258,10 +271,10 @@ private struct ZoomOverlayStageModifier: ViewModifier {
                 .offset(x: offsetX, y: offsetY)
                 .opacity(isAtRest ? 1 : min(1, p * 1.35))
         }
-        .onGeometryChange(for: CGSize.self) {
-            $0.size
+        .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .global)
         } action: {
-            containerSize = $0
+            containerFrame = $0
         }
         .simultaneousGesture(dismissDragGesture)
         .environment(\.closeOverlay, OverlayDismissAction(action: triggerAnimatedClose))
@@ -274,22 +287,34 @@ private struct ZoomOverlayStageModifier: ViewModifier {
         .onChange(of: isClosing) { _, closing in
             if closing { triggerAnimatedClose() }
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active, isDragging {
+                isDragging = false
+                didRejectDrag = false
+                dragOffset = .zero
+            }
+        }
     }
 
     private var dismissDragGesture: some Gesture {
         DragGesture(minimumDistance: 16, coordinateSpace: .local)
             .onChanged { value in
-                guard !hasTriggeredDismiss else { return }
+                guard !hasTriggeredDismiss, !didRejectDrag else { return }
                 let dx = value.translation.width
                 let dy = value.translation.height
-                // Engage only on a clear horizontal rightward drag so vertical scroll inside Ask/Matter never fights.
+                // Lock onto horizontal rightward swipe or reject vertical scrolls cleanly so they never latch mid-scroll.
                 if !isDragging {
+                    if abs(dy) > abs(dx) || dx < -8 {
+                        didRejectDrag = true
+                        return
+                    }
                     guard dx > 12, dx > abs(dy) * 1.3 else { return }
                     isDragging = true
                 }
                 dragOffset = CGSize(width: max(0, dx), height: dy * 0.30)
             }
             .onEnded { value in
+                didRejectDrag = false
                 guard isDragging else { return }
                 let dx = value.translation.width
                 let predicted = value.predictedEndTranslation.width
@@ -307,12 +332,14 @@ private struct ZoomOverlayStageModifier: ViewModifier {
     private func triggerAnimatedClose() {
         guard !hasTriggeredDismiss else { return }
         hasTriggeredDismiss = true
+        onBeginClose()
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         let current = effectiveProgress
-        isDragging = false
-        dragOffset = .zero
         progress = current
         withAnimation(reduceMotion ? Motion.standard : Motion.zoomClose) {
+            isDragging = false
+            didRejectDrag = false
+            dragOffset = .zero
             progress = 0
         }
         Task { @MainActor in

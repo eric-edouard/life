@@ -16,7 +16,7 @@ struct RootView: View {
     @Environment(\.verticalSizeClass) private var heightClass
     /// What is open over the thread: only `OutsideThread`'s cases.
     @State private var door = OutsideThreadDoor()
-    /// Shared registry connecting chat link rows with native UIKit `.zoom(options:)` overlays.
+    /// Shared source-frame registry connecting chat link rows with in-chat zoom overlays.
     @State private var zoomSources = ZoomSourceRegistry()
     /// A phrase is shown to someone (`PhraseShown`): the field and the top controls fade.
     @State private var isPhraseShown = false
@@ -130,8 +130,15 @@ struct RootView: View {
             }
         }
         .onChange(of: door.overlays.map(\.id)) {
-            guard life.draftEdit != nil else { return }
-            if case .ask = door.topOverlay { return }
+            guard let edit = life.draftEdit else { return }
+            if case .ask(let presentation) = door.topOverlay {
+                let topRef: String? =
+                    switch presentation.kind {
+                    case .ref(let id): id
+                    default: life.openedAskRef
+                    }
+                if topRef == edit.ref { return }
+            }
             life.cancelDraftEdit()
         }
         // The ring is round the whole screen; a sheet covers it. Off until he turns it on.
@@ -308,10 +315,11 @@ struct RootView: View {
     private func send() {
         // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask.
         if life.draftEdit != nil {
-            let edited = text
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
             isAsking = false
             text = ""
-            Task { await life.commitDraftEdit(edited) }
+            Task { await life.commitDraftEdit(trimmed) }
             return
         }
         let previousLast = thread.entries.last?.id
