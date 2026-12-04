@@ -1,7 +1,8 @@
 # T3 sessions woken by Life's events
 
-**Proof of concept: not part of Life, owner-only, delete or graduate after #2039.** Life.app never ships it, never
-depends on it, and nothing in `apps/` imports it. It talks to Life only through the connector, like any outside agent
+**Proof of concept: not part of Life, owner-only. His working system until he says otherwise (his ruling of 4 Dec
+2026):** he uses it for a few days so we see how he uses it and where he steps in, then what we learn goes into Life.
+Life.app never ships it, never depends on it, and nothing in `apps/` imports it. It talks to Life only through the connector, like any outside agent
 (#2044).
 
 ## What it is
@@ -18,15 +19,20 @@ depends on it, and nothing in `apps/` imports it. It talks to Life only through 
   the main session in one batch, once the stream has been quiet 3 minutes and never more than every 10 minutes.
 - **Usage log**: every wake goes to `wakes.jsonl`; `poc.ts summary` prints wakes per day, session and cause, with
   the time from the event to the wake.
+- **Where he steps in** (`step-ins.jsonl`, also in `poc.ts summary`): his own messages in the sessions (`typed`: T3's
+  `createdBy` user, read-only from T3's store as Life's T3 seat does; the first run logs the ones before it), every
+  card event (`decision.answered`, `.lapsed`, `.withdrawn`; `thread` when this POC asked it), and his "I'm handling
+  it" on a matter a session owns (`took`, `handed_back`, from `read_matter`'s `ownerHoldsSince`).
 
 Everything it keeps (token, cursors, waits, logs) is in `~/Library/Application Support/t3-life-poc/`
 (`T3_LIFE_POC_DIR` to move it), outside the repo.
 
 ## Life's own agents
 
-The desk's hand-out must stay off (`desk.handOut` unset) while this runs, so nothing is handled twice. Matters a desk
-agent already holds (`agent` on `read_matters`) never reach the main session; check `read_registered_agents` before
-starting, and stop a desk agent whose matter you hand to a session.
+Life's own agents stay stopped while this runs, so nothing is handled twice. The desk hands matters out only to an
+active Personal agent or project agent, so with those stopped it starts nothing; Ask Life, the caretaker and cards go
+on. Spoken asks and arrivals meant for the Personal agent wait until it is resumed. Matters a desk agent already holds
+(`agent` on `read_matters`) never reach the main session; check `read_registered_agents` before starting.
 
 ## Start
 

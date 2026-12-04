@@ -1,4 +1,4 @@
-// Proof of concept: not part of Life, owner-only, delete or graduate after #2039. See README.md.
+// Proof of concept: not part of Life, owner-only: his working system until he says otherwise. See README.md.
 // T3 sessions do the work; Life's connector supplies reads and events; this script (no model) wakes sessions.
 
 import { createHash, randomBytes } from "node:crypto";
@@ -14,6 +14,13 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import {
+  holdChangesOf,
+  logStepIns,
+  readHisMessages,
+  type StepIn,
+  stepInsSummaryOf,
+} from "./step-ins";
 
 const HOME = homedir();
 const DIR =
@@ -22,6 +29,11 @@ const DIR =
 const WAITS = join(DIR, "waits");
 const LIFE = process.env.LIFE_URL ?? "http://127.0.0.1:46200";
 const T3 = process.env.T3_BIN ?? join(HOME, ".local/bin/t3");
+/** T3's own store, read-only: who wrote each message (as Life's T3 seat reads it, #2073). */
+const T3_STORE = join(
+  process.env.T3CODE_HOME ?? join(HOME, ".t3"),
+  "userdata/statev2.sqlite"
+);
 const LABEL = "com.t3-life-poc.watcher";
 const PLIST = join(HOME, "Library/LaunchAgents", `${LABEL}.plist`);
 const REDIRECT = "http://127.0.0.1/t3-life-poc";
@@ -54,12 +66,16 @@ export interface State {
   cursors: Record<string, string>;
   /** Thread → the `until` it was already woken for. */
   fired: Record<string, string>;
+  /** Matter → since when he holds it ("I'm handling it"), for the matters sessions own. */
+  held: Record<string, string>;
   lastMainAt?: number;
   matters: Record<string, string>;
   mattersVersion?: string;
   pending: Record<string, { at: number; line: string }>;
   /** Thread → the refusal it was already told of (its filters and Life's reason). */
   refused: Record<string, string>;
+  /** The newest of his own messages already logged (T3's `created_at`). */
+  typedUntil?: string;
 }
 
 /** Written by the CLI only (the watcher owns state.json): the main session and its project. */
@@ -94,6 +110,7 @@ const statePath = join(DIR, "state.json");
 const readState = (): State => ({
   cursors: {},
   fired: {},
+  held: {},
   matters: {},
   pending: {},
   refused: {},
@@ -324,6 +341,41 @@ async function wake(w: Omit<Wake, "at">, message: string) {
   );
 }
 
+async function logHisSteps(
+  state: State,
+  waits: ReturnType<typeof readWaits>,
+  readMatters: boolean
+) {
+  const project = readMain()?.project;
+  if (project && existsSync(T3_STORE)) {
+    const typed = readHisMessages(T3_STORE, project, state.typedUntil ?? "");
+    logStepIns(DIR, typed);
+    state.typedUntil = typed.at(-1)?.at ?? state.typedUntil;
+  }
+  if (!readMatters) {
+    return;
+  }
+  const owned = [...new Set(waits.flatMap((w) => w.wait.matters ?? []))];
+  const now: Record<string, string | undefined> = {};
+  for (const id of owned) {
+    // biome-ignore lint/performance/noAwaitInLoops: few matters; one at a time keeps the connector calm
+    const m = (await tool("read_matter", { id })) as {
+      ownerHoldsSince?: string;
+    };
+    now[id] = m.ownerHoldsSince;
+  }
+  logStepIns(
+    DIR,
+    holdChangesOf(
+      state.held,
+      now,
+      (m) =>
+        waits.filter((w) => w.wait.matters?.includes(m)).map((w) => w.thread),
+      new Date().toISOString()
+    )
+  );
+}
+
 /** What a message event says, facts only: where, who, when, its id. */
 export const factOf = (d: Record<string, unknown>) =>
   `- ${d.source} ${d.chatName ?? d.chat}, from ${d.person ?? "?"}, at ${d.at}, id ${d.id}`;
@@ -376,7 +428,18 @@ async function wakeOnDecisions(state: State, main: string | undefined) {
     const key = `decision:${name}`;
     // biome-ignore lint/performance/noAwaitInLoops: few polls; one at a time keeps the connector calm
     const page = await poll(name, {}, state.cursors[key]);
-    for (const e of state.cursors[key] === undefined ? [] : page.events) {
+    const events = state.cursors[key] === undefined ? [] : page.events;
+    logStepIns(
+      DIR,
+      events.map((e) => ({
+        at: e.timestamp,
+        card: String(e.data.id),
+        data: e.data,
+        kind: e.name,
+        thread: threads[String(e.data.id)],
+      }))
+    );
+    for (const e of events) {
       const thread = threads[String(e.data.id)] ?? main;
       if (thread) {
         // biome-ignore lint/performance/noAwaitInLoops: each wake is logged once it is sent
@@ -503,6 +566,12 @@ async function tick(state: State, readMatters: boolean) {
   await wakeOnDecisions(state, main);
   const covered = new Set(waits.flatMap((w) => w.wait.matters ?? []));
   await wakeMainOnMatters(state, main, covered, now, readMatters);
+  try {
+    await logHisSteps(state, waits, readMatters);
+  } catch (e) {
+    // The log never stalls a wake: a T3 store of another shape, or a read refused, is only noted.
+    console.error(new Date().toISOString(), "step-ins:", (e as Error).message);
+  }
 }
 
 async function watch() {
@@ -627,7 +696,7 @@ const USAGE = `bun tools/t3-life-poc/poc.ts <command>
   done <thread>                    drop a session's wait (its outcome is done)
   call [--thread <id>] <tool> '<json>'   call a Life tool as this POC (request_decision: --thread routes his answer)
   watch                            run the watcher (the LaunchAgent runs this)
-  summary                          wakes per day, session and cause
+  summary                          wakes per day, session and cause; his step-ins per day and kind
   install | uninstall [--all]      start or stop the watcher's LaunchAgent (--all also deletes the state)`;
 
 /** The commands, by name: each takes the arguments after it. */
@@ -665,6 +734,12 @@ const COMMANDS: Record<string, (rest: string[]) => unknown> = {
       .filter(Boolean)
       .map((l) => JSON.parse(l) as Wake);
     console.log(summaryOf(lines).join("\n"));
+    const stepsPath = join(DIR, "step-ins.jsonl");
+    const steps = (existsSync(stepsPath) ? readFileSync(stepsPath, "utf8") : "")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as StepIn);
+    console.log(stepInsSummaryOf(steps).join("\n"));
   },
   uninstall: (rest) => uninstall(rest.includes("--all")),
   async wait(rest) {
