@@ -298,6 +298,13 @@ function lookProblemOf(
       ask.doneSeenBy !== "access" &&
       'a `looks` option needs `doneSeenBy: "payment"` (fetch("ask/payment")) or `"access"` (fetch("ask/access"))') ||
     accessProblemOf(ask, looks.length) ||
+    paymentProblemOf(ask)
+  );
+}
+
+/** What breaks a payment card's rules (`doneSeenBy: "payment"`, `fetch("ask/payment")`); false when nothing does. */
+function paymentProblemOf(ask: z.infer<typeof Ask>) {
+  return (
     (ask.doneSeenBy === "payment" &&
       ask.needs?.filter((n) => n.kind === "amount").length !== 1 &&
       '`doneSeenBy: "payment"` needs one `amount` need (fetch("ask/payment"))') ||
