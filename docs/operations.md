@@ -491,10 +491,21 @@ first.
   (`scripts/replay-connector.ts`, `createMcp` in the copy's environment, restarted each morning), each agent with its
   own random token whose claim is the agent's name (`LIFE_REPLAY_MCP_URL`, `LIFE_REPLAY_MCP_TOKEN`); a connector write
   is only kept, never applied to the copy, so an agent never sees its own earlier writes there. `bun
-  scripts/replay-outside.ts <agent>` is that agent's command (Hermes Agent today: `uv tool install
-  'hermes-agent[mcp]'`): it wakes the agent every `LIFE_REPLAY_WAKE_HOURS` (3) of replay time, on his answers and at
-  the end, with one wake text, on Life's pi route (SECURITY.md), and keeps a pointer per wake (`wakes.jsonl` in the
-  copy: agent, arrivals, session id and path, cost). The run's **decision log** (`docs/evals/matters-replay/<run>/decisions.md`
+  scripts/replay-outside.ts <agent>` is that agent's command (`hermes`: `uv tool install 'hermes-agent[mcp]'`;
+  `rakazo`, below): it wakes the agent every `LIFE_REPLAY_WAKE_HOURS` (3) of replay time, on his answers and at the
+  end, with one wake text, through one loopback pass-through on port 8791 (`/v1` on Life's pi route, `/mcp` the copy's
+  connector; it adds the key and token, SECURITY.md), and keeps a pointer per wake (`wakes.jsonl` in the copy: agent,
+  arrivals, session id and path, cost). **Rakazo** runs once set up on this Mac: `colima start`, `brew install docker
+  docker-compose`, its `install-images.sh` in a folder of its own, `.env` with `CONTENT_ENCRYPTION=off`,
+  `SANDBOX_PROVIDER=none`, `RAKAZO_LOCAL_MODELS`/`PI_DEFAULT_MODEL` the pi route's model,
+  `RAKAZO_LOCAL_MODELS_URL=http://host.docker.internal:8791/v1`, `PI_DEFAULT_PROVIDER=local`,
+  `PI_DEFAULT_CREDENTIALS=host`, `MCP_ALLOW_PRIVATE_ENDPOINT=true`, `PI_SESSION_RECORDING=true`,
+  `RAKAZO_LIVE_MODEL_CATALOG=off`; an owner account (`bootstrap-owner.js`) and API key (1Password `Rakazo replay`),
+  one bot `life` with the MCP `http://host.docker.internal:8791/mcp` only, every built-in tool off, approvals off
+  (`/rpc/autoReview/set` `never`), and `bun add -g @rakazo/cli`. A run's first wake empties the bot's one chat; each wake
+  is one `rakazo task create life … --wait`, its newest pi session copied into the copy. The pass-through swaps
+  Rakazo's line of the real present for the wake's instant. Rakazo caps no turn (a first morning's wake ran past 90 minutes
+  and 2,000 reads), so its turn is stopped after `LIFE_REPLAY_WAKE_MINUTES` (20); what it decided by then is its wake. The run's **decision log** (`docs/evals/matters-replay/<run>/decisions.md`
   in his data, `scripts/replay-log.ts`): per case his steps and its arrivals, then per agent each decision (a draft in
   full with its recipient, a card, any other write) and each wake that saw its arrival and stayed quiet, with the
   agent's last words from its own session (one reader per log format). **Life's own column:** `--agent life='bun

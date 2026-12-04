@@ -143,11 +143,14 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   read only, Life's own left out) that overlap it: each guest it offers as a possible speaker (a name, or an address no
   one is known by), with the event's title and time in their brief (his yes of 22 Nov 2026: that provider already gets his
   messages).
-- In development only, the matters replay's outside agents (`scripts/replay-outside.ts`, Hermes Agent today) on a
+- In development only, the matters replay's outside agents (`scripts/replay-outside.ts`: Hermes Agent and Rakazo) on a
   replayed copy of his Life on this Mac: what they read through the copy's connector reaches OpenRouter
   (`openrouter.ai`) only on Life's pi route (`piRouteOf`: its model and hosts, `zdr`, no fallback), set on every request
-  by a loopback pass-through whatever the agent asks, with a capped development key; the agent gets no other key and
-  no other tool. Nothing runs unless a developer starts `scripts/replay.ts --run` with such an agent.
+  by a loopback pass-through whatever the agent asks, which also adds the capped development key and the agent's
+  connector token: the agent holds neither and gets no other tool. Rakazo runs in Docker (colima) on this Mac, its bot
+  with every built-in tool off, no computers, no analytics, error reports, live model catalog or updater (its `.env`,
+  docs/operations.md); it keeps each wake's conversation in its own database and session volume there, until
+  `docker compose down -v`. Nothing runs unless a developer starts `scripts/replay.ts --run` with such an agent.
 - A new user's default model route, picked in Life.app's setup: OpenRouter, model
   `~deepseek/deepseek-flash-latest`, every request with `provider: {"zdr": true}`, so only providers that keep nothing
   serve it (any such provider, wider than the two hosts of 22 Nov, on his words below); the key is made by OpenRouter's OAuth (PKCE) with a spending `limit` ($20 by default), about $5–20 a month: he signs in

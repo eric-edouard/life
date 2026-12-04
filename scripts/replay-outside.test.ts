@@ -9,8 +9,15 @@ import {
   decisionLogOf,
   readHermesSession,
   readLifeSession,
+  readRakazoSession,
 } from "./replay-log";
-import { onLifeRoute, wakeOf, wakeTextOf } from "./replay-outside";
+import {
+  atReplayInstant,
+  onLifeRoute,
+  throughPass,
+  wakeOf,
+  wakeTextOf,
+} from "./replay-outside";
 import { voiceLineOf } from "./replay-upgrade";
 
 // Made-up arrivals, people and drafts.
@@ -133,6 +140,142 @@ test("a Hermes session reads as the tools it called and its last words", () => {
   expect(readHermesSession(path, "s1")).toEqual({
     answer: "[SILENT]",
     calls: ["mcp_life_read_matters"],
+  });
+});
+
+test("a model request tells the wake's replay instant, never the real present", () => {
+  const body = JSON.stringify({
+    messages: [
+      {
+        content:
+          "Hi\n\nCurrent date and time: Thursday, 2026-12-03T15:44:56Z (UTC). Use it to judge.",
+      },
+      {
+        content:
+          "Current date and time for the user: Thursday 3 December, 22:44 (Asia/Bangkok). That is 2026-12-03T15:44:56Z (UTC). Use it.",
+      },
+    ],
+  });
+  const out = atReplayInstant(body, "2026-03-02T08:00:00.000Z");
+  expect(out).not.toContain("2026-12-03");
+  expect(out.match(/2026-03-02T08:00:00.000Z \(UTC\)\. Use it/g)).toHaveLength(
+    2
+  );
+});
+
+test("the pass-through adds the key on /v1, the token on /mcp, whatever the agent sent, and serves nothing else", async () => {
+  const upstream = Bun.serve({
+    async fetch(req) {
+      return Response.json({
+        auth: req.headers.get("authorization"),
+        body: await req.text(),
+        path: new URL(req.url).pathname,
+      });
+    },
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+  const base = `http://127.0.0.1:${upstream.port}`;
+  try {
+    await throughPass(
+      {
+        at: "2026-03-02T08:00:00.000Z",
+        key: "or-key",
+        mcpToken: "mcp-token",
+        mcpUrl: `${base}/mcp`,
+      },
+      async (pass) => {
+        const post = (path: string, body: unknown) =>
+          fetch(`${pass}${path}`, {
+            body: JSON.stringify(body),
+            headers: { authorization: "Bearer agent-own" },
+            method: "POST",
+          }).then((r) => (r.ok ? r.json() : r.status));
+        const model = (await post("/v1/chat/completions", {
+          messages: [
+            {
+              content:
+                "Current date and time: Thursday, 2026-12-03T15:44:56Z (UTC).",
+            },
+          ],
+          model: "any",
+        })) as { auth: string; body: string; path: string };
+        expect(model.path).toBe("/api/chat/completions");
+        expect(model.auth).toBe("Bearer or-key");
+        expect(model.body).toContain("2026-03-02T08:00:00.000Z (UTC).");
+        expect(JSON.parse(model.body).model).toBe(onLifeRoute({}).model);
+        expect(await post("/mcp", { method: "tools/list" })).toMatchObject({
+          auth: "Bearer mcp-token",
+          path: "/mcp",
+        });
+        expect(await post("/v1foo", {})).toBe(404);
+        expect(await post("/other", {})).toBe(404);
+      },
+      { openRouter: `${base}/api`, port: 0 }
+    );
+  } finally {
+    upstream.stop(true);
+  }
+});
+
+test("a connector call that fails answers 502 and leaves the pass-through serving", async () => {
+  const gone = Bun.serve({
+    fetch: () => new Response(),
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+  const mcpUrl = `http://127.0.0.1:${gone.port}/mcp`;
+  gone.stop(true);
+  await throughPass(
+    { at: "2026-03-02T08:00:00.000Z", key: "k", mcpToken: "t", mcpUrl },
+    async (pass) => {
+      for (const _ of [1, 2]) {
+        // biome-ignore lint/performance/noAwaitInLoops: the second call proves the first left it serving
+        expect((await fetch(`${pass}/mcp`, { method: "POST" })).status).toBe(
+          502
+        );
+      }
+    },
+    { port: 0 }
+  );
+});
+
+test("a Rakazo pi session reads as the tools its model called and its last words", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "rakazo-")), "run.jsonl");
+  const entry = (role: string, content: unknown[]) => ({
+    kind: "entry",
+    message: { content, role },
+    type: "message",
+  });
+  writeFileSync(
+    path,
+    [
+      { id: "run_1", kind: "header", v: 4 },
+      [entry("user", [{ text: "It is …", type: "text" }])],
+      [
+        entry("assistant", [
+          { arguments: {}, name: "read_matters", type: "toolCall" },
+        ]),
+        { key: "main", kind: "value" },
+      ],
+      [entry("toolResult", [{ text: "…", type: "text" }])],
+      [entry("assistant", [{ text: "[SILENT]", type: "text" }])],
+    ]
+      .map((l) => JSON.stringify(l))
+      .join("\n")
+  );
+  expect(
+    readRakazoSession({
+      agent: "rakazo",
+      arrivals: [],
+      at: "2026-03-02T08:00:00.000Z",
+      dollars: 0,
+      path,
+      session: "run_1",
+    })
+  ).toEqual({
+    answer: "[SILENT]",
+    calls: ["read_matters"],
   });
 });
 
