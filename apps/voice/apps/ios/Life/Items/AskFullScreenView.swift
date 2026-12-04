@@ -115,7 +115,7 @@ struct AskFullScreenView: View {
                 }
                 .task(id: autoReturnToken) {
                     guard autoReturnToken != nil else { return }
-                    try? await Task.sleep(for: .seconds(2))
+                    try? await Task.sleep(for: .seconds(1))
                     guard !Task.isCancelled, !isConfirmingUndo, !isEditingThisDraft else { return }
                     closeOverlay()
                 }
@@ -152,7 +152,7 @@ struct AskFullScreenView: View {
         return action.isDone(isSend: false)
     }
 
-    /// Non-nil once the user's answer or outgoing send is confirmed done: drives the 2-second settle -> auto-return.
+    /// Non-nil once the user's answer or outgoing send is confirmed done: drives the 1-second settle -> auto-return.
     private var autoReturnToken: String? {
         guard let ask, let tapped, !isConfirmingUndo, !isEditingThisDraft else { return nil }
         let check = ask.check ?? keptCheck
