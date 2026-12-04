@@ -34,6 +34,9 @@ struct AnswerPills: View {
     /// The id of an answer's button, for the end-to-end tests.
     var identify: (String) -> String? = { _ in nil }
     var say: (String) -> Void = { _ in }
+    /// Later asks when: its choices in the system's menu, then "Pick a time…" (`pickLater(nil)`). None: a plain Later.
+    var laterChoices: [LaterChoice] = []
+    var pickLater: (LaterChoice?) -> Void = { _ in }
     var tell: Tell?
     @Environment(\.dynamicTypeSize) private var size
 
@@ -78,7 +81,26 @@ struct AnswerPills: View {
         let isConfirmed = answer == confirmed?.answer
         let resolvedKind: PillStyle.Kind = isConfirmed ? .done : kind
         let isDimmed = (busy != nil && !isBusy) || (confirmed != nil && !isConfirmed)
-        return Button {
+        return Group {
+            if answer == UICopy.later, !laterChoices.isEmpty, !isBusy {
+                Menu {
+                    ForEach(laterChoices, id: \.label) { choice in Button(choice.label) { pickLater(choice) } }
+                    Button(UICopy.pickTime) { pickLater(nil) }
+                } label: {
+                    Text(answer).lineLimit(size == .compact ? 3 : nil)
+                }
+                .menuStyle(.button)
+            } else {
+                answerButton(answer, isBusy: isBusy, isConfirmed: isConfirmed, size: size)
+            }
+        }
+        .buttonStyle(.pill(resolvedKind, size: size, isBusy: isBusy)).identified(identify(answer))
+        .disabled(disabled.contains(answer))
+        .opacity(isDimmed ? Metrics.Opacity.dim : 1)
+    }
+
+    private func answerButton(_ answer: String, isBusy: Bool, isConfirmed: Bool, size: PillStyle.Size) -> some View {
+        Button {
             say(answer)
         } label: {
             HStack(spacing: Metrics.Spacing.s) {
@@ -92,9 +114,6 @@ struct AnswerPills: View {
                 }
             }
         }
-        .buttonStyle(.pill(resolvedKind, size: size, isBusy: isBusy)).identified(identify(answer))
-        .disabled(disabled.contains(answer))
-        .opacity(isDimmed ? Metrics.Opacity.dim : 1)
     }
 }
 

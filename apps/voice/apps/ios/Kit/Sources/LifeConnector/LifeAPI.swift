@@ -20,20 +20,25 @@ public struct AnswerRequest: Encodable, Sendable, Equatable {
     public var rate: RatingMark?
     /// His own text for the card's draft, typed or dictated: the card is replaced by its copy with his text.
     public var edit: String?
+    /// His Later's own time (ISO): the ask comes back then, never Life's pick.
+    public var until: String?
 
     public init(
         ref: String, options: [String], note: String? = nil, person: String? = nil, name: String? = nil,
-        undo: Bool? = nil, rate: RatingMark? = nil, edit: String? = nil
+        undo: Bool? = nil, rate: RatingMark? = nil, edit: String? = nil, until: Date? = nil
     ) {
         (self.ref, self.options, self.note) = (ref, options, note)
         (self.person, self.name, self.undo, self.rate, self.edit) = (person, name, undo, rate, edit)
+        self.until = until?.formatted(.iso8601)
     }
 
     /// His mark on how Life did on the answered card `ref`.
     public static func rating(_ ref: String, _ mark: RatingMark) -> Self { Self(ref: ref, options: [], rate: mark) }
 
-    /// His Later on an ask: Life picks until when.
-    public static func later(_ ref: String) -> Self { Self(ref: ref, options: ["later"]) }
+    /// His Later on an ask: until his own time, or (none) Life picks until when.
+    public static func later(_ ref: String, until: Date? = nil) -> Self {
+        Self(ref: ref, options: ["later"], until: until)
+    }
     public var isUndo: Bool { undo == true }
     public static func undoing(_ ref: String) -> Self { Self(ref: ref, options: [], undo: true) }
     /// His hand edit of the draft card `ref`.

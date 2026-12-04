@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY } from "../core/clock";
-import { answerCheck } from "./answer-check";
+import { answerCheck, liftLaterOf } from "./answer-check";
 import { appendAttentionMatter, findAttentionMatter } from "./attention-store";
 import type { InboxCheck } from "./checks";
+import { laterUntilOf } from "./matters";
 import {
   ATTENTION_MATTERS,
   CORRECTIONS,
@@ -80,4 +81,38 @@ test("Not now with no time of its own defers the matter (no lapse brings it back
   const snoozed = findAttentionMatter("matter_000000000092");
   expect(snoozed?.deferredAt).toBeUndefined();
   expect(snoozed?.snoozedUntil).toBe((said()[1] as { until: string }).until);
+  // His own time wins over Life's pick, past or beside another answer refused.
+  const his = new Date(clock().getTime() + 3_600_000).toISOString();
+  appendAttentionMatter(matter("matter_000000000093"));
+  const mine = moveOf("matter_000000000093");
+  await answerCheck(mine, { options: ["not-now"], until: his }, "session");
+  expect(findAttentionMatter("matter_000000000093")?.snoozedUntil).toBe(his);
+  expect(said()[2]).toMatchObject({ until: his });
+  const past = new Date(clock().getTime() - 1).toISOString();
+  await expect(
+    answerCheck(mine, { options: ["not-now"], until: past }, "session")
+  ).rejects.toThrow("not in the future");
+  await expect(
+    answerCheck(mine, { options: ["done"], until: his }, "session")
+  ).rejects.toThrow("`until` goes with"); // His Undo lifts it at once: back to him now, the matter too.
+  await liftLaterOf(mine.ref);
+  expect(laterUntilOf(mine.ref)).toBeUndefined();
+  expect(
+    Date.parse(findAttentionMatter("matter_000000000093")?.snoozedUntil ?? "")
+  ).toBeLessThanOrEqual(clock().getTime());
+  expect(await liftLaterOf(mine.ref)).toBeUndefined();
+  // A decision's Later holds its matter too: its Undo lifts that matter, named by the decision, not its ref.
+  appendAttentionMatter(matter("matter_000000000094"));
+  const decision = {
+    ...moveOf("matter_000000000094"),
+    group: "decision",
+    kind: "decision",
+    ref: "dec_000000000094",
+  } as unknown as InboxCheck;
+  await answerCheck(decision, { options: ["later"], until: his }, "session");
+  expect(findAttentionMatter("matter_000000000094")?.snoozedUntil).toBe(his);
+  await liftLaterOf(decision.ref, "matter_000000000094");
+  expect(
+    Date.parse(findAttentionMatter("matter_000000000094")?.snoozedUntil ?? "")
+  ).toBeLessThanOrEqual(clock().getTime());
 });

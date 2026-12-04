@@ -5,6 +5,7 @@ import {
   answerCheck,
   type CheckAnswer,
   LATER,
+  liftLaterOf,
   type StartAgent,
 } from "../memory/answer-check";
 import { atOrganizationPairOf } from "../memory/at-organization";
@@ -473,7 +474,13 @@ const isDecisionAct = (c: Check, a: CheckAnswer) =>
 
 /** What an answer says, to tell a repeat of it from another answer. */
 const saidOf = (a: CheckAnswer) =>
-  JSON.stringify([a.options, a.note || null, a.person ?? null, a.name ?? null]);
+  JSON.stringify([
+    a.options,
+    a.note || null,
+    a.person ?? null,
+    a.name ?? null,
+    a.until ?? null,
+  ]);
 
 /** The stored result of a repeat, or undefined: the same answer again to an answered decision (under any key: nothing written, nothing sent; another answer is refused as before), or a tap a `not sent:` outcome voided. */
 function repeatOf(
@@ -752,6 +759,17 @@ export function undoAnswer(ref: string) {
 async function undo(ref: string) {
   const d = decisionsNow().find((x) => x.id === ref);
   if (!d?.answer) {
+    // His Later is the one answer to a check that isn't a decision Undo takes back.
+    const lifted = await liftLaterOf(ref, d?.matter ?? undefined);
+    if (lifted) {
+      forgetTaps(ref);
+      return {
+        changed: { answer: LATER, state: "open" },
+        done: lifted,
+        kind: "later",
+        ref,
+      };
+    }
     throw new Error(`Not done: ${ref} has no answer of his to undo.`);
   }
   if (!undoOf(d)) {
