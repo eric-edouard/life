@@ -24,7 +24,8 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 - `attention-matters.jsonl`: `appendAttentionMatter` (`memory/attention-store.ts`; it stores every open revision with a
   next check, `withNextCheck`): his controls directly; every other writer (the observer and the catch re-check, the
   sweep, an offer mark, and a matter wait's match, `host/matter-waits.ts`, which only runs the observer's filter)
-  through `appendUnlessMoved`, which drops a stale write so his controls always win; single-line synchronous appends
+  through `appendUnlessMoved` (a batch: `appendAllUnlessMoved`, which also drops the later revisions of a stale id), which
+  drops a stale write so his controls always win; single-line synchronous appends
   outside `memory-lock.ts`; `readAttentionMatters` projects the latest revision per id
   not citing a deleted/cut source, a folded matter gone while its holder holds it (`foldedInto`, `readMatterNow`).
   (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are retired; only the replay's past

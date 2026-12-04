@@ -51,6 +51,24 @@ export function appendUnlessMoved(
   return appendAttentionMatter(next, file);
 }
 
+/**
+ * One run's revisions in order through `appendUnlessMoved`; once one of a matter is stale, every later one of that
+ * matter is dropped too (an upsert then a resolve: the resolve would otherwise sit on his control). The written ones.
+ */
+export function appendAllUnlessMoved(
+  revs: readonly AttentionMatter[],
+  file = ATTENTION_MATTERS
+): AttentionMatter[] {
+  const stale = new Set<string>();
+  return revs.filter((next) => {
+    if (!stale.has(next.id) && appendUnlessMoved(next, file)) {
+      return true;
+    }
+    stale.add(next.id);
+    return false;
+  });
+}
+
 const readAllRevisions = (file = ATTENTION_MATTERS) =>
   readAppended(
     file,

@@ -31,7 +31,7 @@ import {
   type ObserverReaders,
   observeAttention,
 } from "./attention-observer";
-import { appendUnlessMoved, readAttentionMatters } from "./attention-store";
+import { appendAllUnlessMoved, readAttentionMatters } from "./attention-store";
 import { sourceRefOf } from "./deletions";
 import type { Evidence } from "./gather";
 import { attentionRulesNow } from "./instructions";
@@ -48,7 +48,7 @@ import { dayNow, localDate, time, zoneNow } from "./zones";
 // Real-time arrival entry point for `host/watch.ts`: collects quiet-window-ready chat, mail,
 // and closed-voice items into `AttentionBatchItem[]`, cuts them into bounded chunks, runs Stage 1
 // (`filterAttentionBatch`) -> Stage 2 (`observeAttention`) on each with only the matters it touches
-// (`relevantMattersOf`), persists validated revisions via single-line `appendUnlessMoved`
+// (`relevantMattersOf`), persists validated revisions via single-line `appendAllUnlessMoved`
 // (never holding `memory-lock.ts`), and preserves real-time `arrival_appointment` calendar sync.
 
 const SEEN_RETENTION_MS = 7 * DAY;
@@ -393,7 +393,7 @@ export async function screenChunk(
     },
     { ask: opts.observerAsk, now: opts.now, readers: opts.readers }
   );
-  const written = res.applied.filter((next) => appendUnlessMoved(next, file));
+  const written = appendAllUnlessMoved(res.applied, file);
   // A stale write leaves the chunk unseen: the next tick screens it again against the matter as it now stands.
   const isStale = written.length < res.applied.length;
   const isSeen =

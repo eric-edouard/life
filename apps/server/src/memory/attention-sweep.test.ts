@@ -239,6 +239,47 @@ describe("sweepAttentionMatters (#1951)", () => {
     expect(latest?.title).toBe(m.title);
   });
 
+  test("his Dismiss while a look writes two revisions of the matter (an upsert, then a resolve) wins over both", async () => {
+    const file = tempFile();
+    const now = new Date("2026-12-02T12:00:00.000Z");
+    const m = dueMatter();
+    appendAttentionMatter(m, file);
+    const res = await sweepAttentionMatters({
+      ask: () => {
+        recordAttentionControl(m.id, { kind: "dismiss" }, { file, now });
+        return Promise.resolve({
+          resolves: [{ evidence: "strong", id: m.id, sources: m.sources }],
+          upserts: [
+            {
+              evidence: "strong",
+              goal: m.goal,
+              id: m.id,
+              impact: "medium",
+              matterKey: m.matterKey,
+              sources: m.sources,
+              title: "Parcel delivery, chased",
+            },
+          ],
+        });
+      },
+      file,
+      now,
+      readers: {
+        ...stubReaders,
+        source: () =>
+          Promise.resolve({
+            text: "Parcel arriving tomorrow",
+            verifiedRecord: true,
+          }),
+      },
+      refOf: (r) => r,
+    });
+    expect(res.applied).toEqual([]);
+    const [latest] = readAttentionMatters(deletionsOf([]), undefined, file);
+    expect(latest?.state).toBe("dismissed");
+    expect(latest?.rev).toBe(2);
+  });
+
   // Regression case attention-closure-on-stored-text: a closure rested on a cited source's stored quote.
   test("a closure on a source the matter cites reads it again first, and is refused when it no longer reads", async () => {
     const now = new Date("2026-12-02T12:00:00.000Z");
