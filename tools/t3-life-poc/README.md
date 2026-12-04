@@ -14,7 +14,8 @@ Life.app never ships it, never depends on it, and nothing in `apps/` imports it.
   matters it owns, an optional deadline.
 - **Watcher** (`poc.ts watch`, no model, a LaunchAgent): every 5 s polls the connector's `events/poll` past each
   wait's own cursor and wakes the session on a match (`t3 thread send`, facts only: who, where, when, event id); wakes
-  a session once when its deadline passes; routes his answers to the cards this POC asked back to the session that
+  a session once when its deadline passes (a filter on a chat or person also polls `call.ended`, one on `payments` or
+  `places` alone `payment.booked` or `stay.arrived`, once a minute: `event-routes.ts`); routes his answers to the cards this POC asked back to the session that
   asked. Every minute it reads `read_matters`: new or changed matters that no wait and no desk agent covers go to
   the main session in one batch, once the stream has been quiet 3 minutes and never more than every 10 minutes.
 - **Ask Life** (`asks.ts`): with Life's `desk.asksAnsweredBy` set to `t3-life-poc`, his asks from the phone come here
