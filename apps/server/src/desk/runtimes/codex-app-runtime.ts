@@ -468,6 +468,7 @@ const openOf =
         });
       const tracked = ended.then((end) => {
         clearTimeout(turn.silence);
+        clearTimeout(turn.stopFallback);
         if (turn.total) {
           lastThreadTotal = turn.total;
         }

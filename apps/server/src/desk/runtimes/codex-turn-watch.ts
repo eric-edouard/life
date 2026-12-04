@@ -41,6 +41,8 @@ export interface ActiveTurn extends ActiveTurnBase {
   prevTotal?: TokenBreakdown;
   /** The silent-model timer (`SILENT_CODEX_MS`). */
   silence?: Timer;
+  /** The fallback end of a stop Codex never confirms; cleared when the turn ends. */
+  stopFallback?: Timer;
   /** Why the runtime stopped it (a tool called wrong, a silent model): its interrupted end carries this. */
   stopped?: { isProviderError: boolean; why: string };
   total?: TokenBreakdown;
@@ -177,7 +179,7 @@ export function watchTurnOf(
       }).catch(() => undefined);
     }
     // Its interrupted end carries the reason; one Codex never confirms ends here, as `stop` does.
-    setTimeout(
+    turn.stopFallback = setTimeout(
       () =>
         turn.resolve(stoppedEndOf(turn.stopped ?? { isProviderError, why })),
       EXIT_WITHIN_MS
