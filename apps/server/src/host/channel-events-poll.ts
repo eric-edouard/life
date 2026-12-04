@@ -1,6 +1,6 @@
 import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { clock, DAY, iso } from "../core/clock";
+import { clock, iso } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { decode, encode } from "../memory/changes";
@@ -18,6 +18,7 @@ import {
   type EventChannel,
   isOnOrAfter,
   type Matchable,
+  SEEN_FOR,
 } from "./event-channels";
 import {
   CALL_ENDED,
@@ -49,8 +50,6 @@ const Cursor = z.object({
 });
 type Cursor = z.infer<typeof Cursor>;
 const EMPTY: Cursor = { seen: {}, since: 0 };
-/** How long a seen id is kept: past the longest look-back (payments' 35 days) and a day of zones. */
-const SEEN_FOR = 36 * DAY;
 
 /** One event a poll reads, as the matcher sees it and as it is handed. */
 interface ReadEvent {
@@ -118,10 +117,6 @@ const channelArgumentsOf = (c: EventChannel) =>
     )
     .strict();
 
-/** What the connector serves of each event channel: never `watch.changed`, which reads a page per wait. */
-const servedOf = (channels: EventChannel[]) =>
-  channels.filter((c) => !c.isWatched);
-
 const CHANNEL_ABOUT: Record<string, string> = {
   "payment.booked":
     "A payment booked in his accounts, money out or in: its amount, currency, EUR, whether it is spending, the money app's category, its day (and time when known), never the merchant or his note.",
@@ -139,7 +134,7 @@ export const channelEventTypes = (channels = EVENT_CHANNELS) => [
     name: CALL_ENDED,
     payloadSchema: z.toJSONSchema(CallPayload),
   },
-  ...servedOf(channels).map((c) => ({
+  ...channels.map((c) => ({
     delivery: ["poll"],
     description: `${CHANNEL_ABOUT[c.event] ?? ""} ${c.about}.`.trim(),
     inputSchema: z.toJSONSchema(channelArgumentsOf(c), { io: "input" }),
@@ -151,7 +146,7 @@ export const channelEventTypes = (channels = EVENT_CHANNELS) => [
 
 /** The names `pollChannelEvents` answers. */
 export const isChannelEvent = (name: string, channels = EVENT_CHANNELS) =>
-  name === CALL_ENDED || servedOf(channels).some((c) => c.event === name);
+  name === CALL_ENDED || channels.some((c) => c.event === name);
 
 /** What a poll of `name` reads: its filter from `args`, and its events over the look-back to `now`. */
 function pollOf(
@@ -180,7 +175,7 @@ function pollOf(
         })),
     };
   }
-  const c = servedOf(channels).find((x) => x.event === name);
+  const c = channels.find((x) => x.event === name);
   if (!c) {
     throw new ProtocolError(NOT_FOUND, `No event ${name}`, { kind: "event" });
   }

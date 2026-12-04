@@ -209,12 +209,11 @@ test("call.ended: a call in the chat named comes once its words are heard, with 
   }
 });
 
-test("events/list names calls, payments and arrivals, never the watched pages", () => {
+test("events/list names calls, payments and arrivals", () => {
   const names = listEvents().events.map((e) => e.name);
   expect(names).toEqual(
     expect.arrayContaining(["call.ended", "payment.booked", "stay.arrived"])
   );
-  expect(names).not.toContain("watch.changed");
 });
 
 test("stay.arrived: an arrival near the point named comes once, its coordinates and never the place's name", async () => {

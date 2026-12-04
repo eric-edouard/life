@@ -1,5 +1,5 @@
 import { type EventFilter, hasMessageKeys } from "../records/registered-agent";
-import { type EventChannel, isWatchable } from "./event-channels";
+import type { EventChannel } from "./event-channels";
 
 // What a wait's filter may hold, checked once for every listener: the desk's `set_wait` and the connector's
 // `events/poll` (`channel-events-poll.ts`).
@@ -26,26 +26,7 @@ function placeRefusalOf(
         .join(" or ")}`;
 }
 
-/** Why filter `f`'s `watch` cannot be read, or null: a watched channel without one, one beside any other channel (it could never match there), or one that is no address or absolute path. */
-function watchRefusalOf(
-  f: EventFilter,
-  named: string[],
-  channels: EventChannel[]
-) {
-  const watched = channels.filter((c) => c.isWatched).map((c) => c.name);
-  const isOnWatched = named.some((n) => watched.includes(n));
-  if (f.watch === undefined) {
-    return isOnWatched ? "`pages` needs `watch`: the page or file" : null;
-  }
-  if (!isOnWatched || named.some((n) => !watched.includes(n))) {
-    return `\`watch\` needs \`channels\` naming only ${watched.map((n) => `\`${n}\``).join(" or ")}`;
-  }
-  return isWatchable(f.watch)
-    ? null
-    : "`watch` is an http(s) address or a file's absolute path";
-}
-
-/** Why a wait may not hold filter `f`, or null: a channel unknown, off or unreadable, or keys its channels cannot answer (a message's on event channels only, a quantity or a place none of them holds, a `watch` beside any channel but a watched one, or missing on one). */
+/** Why a wait may not hold filter `f`, or null: a channel unknown, off or unreadable, or keys its channels cannot answer (a message's on event channels only, a quantity or a place none of them holds). */
 export function filterRefusalOf(
   f: EventFilter,
   { known, on }: { known: string[]; on: string[] },
@@ -65,10 +46,9 @@ export function filterRefusalOf(
     named.every((n) => channels.some((c) => c.name === n)) &&
     hasMessageKeys(f)
   ) {
-    return "`person`, `chat`, `from_me`, `account` and `is_group` are a message's: a filter on event channels only takes `text_matches`, `quantity`, a place and `watch`";
+    return "`person`, `chat`, `from_me`, `account` and `is_group` are a message's: a filter on event channels only takes `text_matches`, `quantity` and a place";
   }
-  const keys =
-    watchRefusalOf(f, named, channels) ?? placeRefusalOf(f, named, channels);
+  const keys = placeRefusalOf(f, named, channels);
   if (keys) {
     return keys;
   }
