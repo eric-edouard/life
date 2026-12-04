@@ -88,7 +88,7 @@ const callAppsOf = () =>
     .map((s) => s.name);
 
 const callArgumentsOf = (apps: string[]) =>
-  EventFilter.pick({ chat: true, person: true })
+  EventFilter.pick({ chat: true, is_group: true, person: true })
     .extend({
       channels: z
         .array(apps.length ? z.enum(apps as [string, ...string[]]) : z.never())
