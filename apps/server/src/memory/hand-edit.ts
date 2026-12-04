@@ -1,0 +1,80 @@
+import { clock } from "../core/clock";
+import { appendJsonl } from "../core/files";
+import { newId } from "../core/hash";
+import { log } from "../core/log";
+import { recordAttentionControl } from "./attention-controls";
+import { readAll } from "./decision-fold";
+import {
+  Asked,
+  DECISIONS,
+  DECISIONS_VERSION,
+  Line,
+  withdrawnOf,
+} from "./decision-lines";
+import { decisionsNow } from "./decisions";
+import { StoredDraft } from "./draft";
+
+// His hand edit of a draft (plan step 6, "The matter and its seat"): his own text, or his dictation into the draft, becomes
+// the card's draft. One write withdraws the card and asks its copy with his text, for the same asker, so the agent keeps
+// one card on the matter, the chat one draft, and the send reads only the stored line: exactly what he sees.
+
+/** The fields of the old card its copy never keeps. */
+const NOT_COPIED = new Set(["contests", "draft", "drafts", "merges"]);
+
+/** Why the card his edit replaced was withdrawn, as its asker reads it. */
+export const EDITED_BY_HAND =
+  "he edited the draft himself; his text is the new card";
+
+/**
+ * His text `text` as card `id`'s draft: the open card with one text draft is withdrawn (`replacedBy`) and its copy asked
+ * with his text (`changed: ["edit:hand"]`, which no asker can claim), in one append. His edit makes the card's matter his
+ * (`take`): Life starts nothing on it until he sends, asks or hands it back. The new card's id.
+ */
+export function editDraftByHand(id: string, text: string, now = clock()) {
+  const d = decisionsNow(now).find((x) => x.id === id);
+  if (d?.state !== "open") {
+    throw new Error(`Not done: ${id} is ${d ? d.state : "no card"}.`);
+  }
+  const [draft, ...more] = d.drafts;
+  if (!draft?.text || more.length > 0 || draft.file || draft.reaction) {
+    throw new Error(
+      "Not done: only a card with one text draft is edited by hand."
+    );
+  }
+  const stored = readAll().get(id);
+  if (!stored) {
+    throw new Error(`Not done: no card ${id}.`);
+  }
+  // Only the `asked` line's own fields: never its contest, merge or old drafts.
+  const asked = Object.fromEntries(
+    Object.entries(stored).filter(
+      ([k]) => k in Asked.shape && !NOT_COPIED.has(k)
+    )
+  );
+  const next = newId("dec");
+  const copy = Line.parse({
+    ...asked,
+    at: now.toISOString(),
+    changed: ["edit:hand"],
+    draft: StoredDraft.parse({ ...draft, text }),
+    id: next,
+    kind: "asked",
+    schemaVersion: DECISIONS_VERSION,
+  });
+  appendJsonl(DECISIONS, Line, [
+    withdrawnOf(id, now, EDITED_BY_HAND, { replacedBy: next }),
+    copy,
+  ]);
+  log("decision.withdrawn", { by: "owner", id });
+  log("decision.asked", {
+    agent: d.agent,
+    asker: d.asker,
+    draft: true,
+    id: next,
+    options: d.options.length,
+  });
+  if (stored.matter) {
+    recordAttentionControl(stored.matter, { kind: "take" }, { now });
+  }
+  return next;
+}

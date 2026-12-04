@@ -1,0 +1,297 @@
+import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
+import { rmSync } from "node:fs";
+import { clock, DAY, MIN } from "../core/clock";
+import { toldOnMatterOf } from "../host/matter-talk-read";
+import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
+import {
+  appendAttentionMatter,
+  findAttentionMatter,
+} from "../memory/attention-store";
+import { DECISIONS } from "../memory/decision-lines";
+import { decisionsNow, requestDecision } from "../memory/decisions";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as draftSend from "../memory/draft-send";
+import { EDITED_BY_HAND, editDraftByHand } from "../memory/hand-edit";
+import { ATTENTION_MATTERS } from "../memory/memory-files";
+import type { AttentionMatter } from "../records/attention";
+import type { Descriptor } from "../sources/contract";
+import { askDecision } from "./agent-actions";
+import { refuseWhileHisWordsUnread } from "./agent-wait";
+import {
+  CHANGE_ASKED,
+  NO_WORKER,
+  tellMatter,
+} from "./main-session-handed-work";
+import {
+  advance,
+  cardFields,
+  matterView,
+  on,
+  setup,
+  started,
+  withMatters,
+} from "./test-desk";
+
+// The matter's conversation and its draft (plan step 6), replayed on a made-up dispute over a flat's deposit: his words
+// reach the matter's worker by id, his asked-for changes reach every redraft, his hand edit is the draft sent as shown,
+// and his own reply from his messaging app ends the draft and makes the matter his. Made-up people and chats.
+
+const MATTER = "matter_00000000b6b1";
+const STEP = "obs_00000000b6b1";
+const CHATS: Record<string, string> = {
+  Ana: "100@s.whatsapp.net",
+  Ben: "200@s.whatsapp.net",
+};
+const matter = (): AttentionMatter => ({
+  areas: [],
+  at: clock().toISOString(),
+  deadline: null,
+  delivery: "offer",
+  evidence: "strong",
+  feedback: null,
+  goal: "The deposit is returned",
+  id: MATTER,
+  impact: "medium",
+  materialChange: "none",
+  matterKey: MATTER,
+  nextCheck: null,
+  notifiedAt: null,
+  notifiedDeadline: null,
+  notifiedVersions: null,
+  people: [],
+  policyHash: "0123456789abcdef",
+  projects: [],
+  rev: 1,
+  schemaVersion: 1,
+  snoozedUntil: null,
+  sources: [{ at: clock().toISOString(), sourceRef: "msg:whatsapp|b6b1" }],
+  state: "open",
+  steps: [],
+  title: "Deposit",
+  unknowns: [],
+});
+const view = matterView(MATTER, [STEP]);
+/** Ben's made-up WhatsApp chat holding his own reply at `at`, from his messaging app. */
+const benChat = (at: Date) =>
+  ({
+    kind: "chat",
+    label: "WhatsApp",
+    name: "whatsapp",
+    read: () => [
+      {
+        at: at.toISOString(),
+        chat: CHATS.Ben,
+        chatName: "Ben",
+        fromMe: true,
+        id: "b1",
+        sender: "me",
+        source: "whatsapp",
+        text: "Ben, I'll call you",
+      },
+    ],
+    send: {
+      block: async () => undefined,
+      holds: (chats: string[]) => chats,
+      limitMs: () => 1000,
+      refusal: async () => undefined,
+      send: async () => "$sent",
+      takes: () => ({
+        file: true,
+        mentions: true,
+        reaction: true,
+        reply: true,
+      }),
+    },
+    silentAfter: 0,
+  }) as unknown as Descriptor;
+const draftCard = (to: string, text: string) => ({
+  ...cardFields("send"),
+  context: "A made-up dispute over a flat's deposit.",
+  deadline: new Date(clock().getTime() + DAY).toISOString(),
+  draft: { channel: "whatsapp", text, to },
+  options: [
+    { id: "send", label: "Send it", outgoing: true },
+    { id: "wait", label: "Wait" },
+  ],
+  question: `Send this to ${to}?`,
+  subject: MATTER,
+  title: "Get the deposit back",
+});
+
+afterEach(() => {
+  rmSync(ATTENTION_MATTERS, { force: true });
+  rmSync(DECISIONS, { force: true });
+  setSystemTime();
+});
+
+/** A desk with one worker on the dispute, no turn of it running (the worker's turns are played by the test). */
+async function dispute() {
+  const t = setup();
+  const id = await started(t.desk, STEP);
+  const s = on(t.desk, id);
+  t.desk.db.run("update assignment set matter_id = ? where id = ?", [
+    MATTER,
+    s.id,
+  ]);
+  t.desk.db.run("update turn set ended_at = ? where agent_id = ?", [
+    clock().toISOString(),
+    id,
+  ]);
+  appendAttentionMatter(matter());
+  const resolved = spyOn(draftSend, "resolveDraft").mockImplementation(
+    (d) => Promise.resolve({ ...d, chat: CHATS[d.to ?? ""] }) as never
+  );
+  const ask = (to: string, text: string, isRedraft = false) =>
+    withMatters([view], () =>
+      askDecision(t.desk, on(t.desk, id), {
+        ...draftCard(to, text),
+        ...(isRedraft && { changed: ["edit:words"] }),
+      } as never)
+    );
+  return { ...t, ask, id, resolved, s };
+}
+
+test("the dispute, replayed: two recipients, arrivals, his changes, his hand edit, his own reply, take and hand-back", async () => {
+  const { ask, desk, resolved } = await dispute();
+  const tell = (key: string, words: string) =>
+    withMatters([view], () => tellMatter(desk, { key, matter: MATTER, words }));
+
+  // His words in the matter's conversation reach its worker by id, no main session turn; a retry tells once.
+  expect(
+    await tell("k1", "Write to the landlord about the deposit")
+  ).toMatchObject({
+    acts: [{ kind: "agent", told: "Write to the landlord about the deposit" }],
+    kind: "reply",
+  });
+  await tell("k1", "Write to the landlord about the deposit");
+  expect(toldOnMatterOf(desk.db, MATTER).map((t) => t.kind)).toEqual(["other"]);
+
+  // The first draft, to the landlord. An arrival meanwhile leaves it waiting: nothing withdraws it for a slot.
+  const first = await ask("Ana", "Hi Ana, when will the deposit come back?");
+  advance(MIN);
+  // His change while it waits: told as a redraft, the old card withdrawn at once (never sent stale).
+  await tell("k2", "Mention the inspection photos");
+  expect(decisionsNow().find((d) => d.id === first.id)?.withdrawn?.why).toBe(
+    CHANGE_ASKED
+  );
+  const second = await ask(
+    "Ana",
+    "Hi Ana, the inspection photos show the flat clean: when will the deposit come back?",
+    true
+  );
+  advance(MIN);
+  await tell("k3", "And keep it short");
+  // Every change he asked reaches the next redraft, not only the newest.
+  expect(
+    toldOnMatterOf(desk.db, MATTER)
+      .filter((t) => t.kind === "redraft")
+      .map((t) => t.words)
+  ).toEqual(["Mention the inspection photos", "And keep it short"]);
+  const third = await ask(
+    "Ana",
+    "Hi Ana, photos show it clean. Deposit date?",
+    true
+  );
+  expect(decisionsNow().find((d) => d.id === second.id)?.state).toBe(
+    "withdrawn"
+  );
+
+  // His hand edit (typed or dictated): his text is the card's draft, the old card never sends, the matter is his.
+  advance(MIN);
+  const edited = editDraftByHand(
+    third.id,
+    "Hi Ana, the photos show it clean. When does the deposit come back?"
+  );
+  const now = decisionsNow();
+  expect(now.find((d) => d.id === third.id)?.withdrawn).toMatchObject({
+    replacedBy: edited,
+    why: EDITED_BY_HAND,
+  });
+  const mine = now.find((d) => d.id === edited);
+  expect(mine).toMatchObject({
+    changed: ["edit:hand"],
+    matter: MATTER,
+    state: "open",
+  });
+  expect(mine?.drafts[0]?.text).toBe(
+    "Hi Ana, the photos show it clean. When does the deposit come back?"
+  );
+  expect(mine?.drafts[0]?.chat).toBe(CHATS.Ana);
+  expect(findAttentionMatter(MATTER)?.ownerHoldsSince).toBeDefined();
+
+  // The second recipient: his own reply to the agency from his messaging app withdraws its draft and keeps the matter his.
+  advance(MIN);
+  const agency = await withMatters([view], async () => {
+    // His edited card holds the landlord's chat; the agency's is another chat, asked by a paired agent of his.
+    return await requestDecision(
+      "planner",
+      draftCard("Ben", "Hi Ben, any news on the deposit?")
+    );
+  });
+  advance(MIN);
+  advance(MIN);
+  const own = withdrawDraftsAnsweredInChat(clock(), (cards) =>
+    draftSend.wroteSince(cards, [
+      benChat(new Date(clock().getTime() - MIN / 2)),
+    ])
+  );
+  expect(own).toEqual([agency.id]);
+  // No draft after his own send: the agency's card is withdrawn and nothing new is open to Ben.
+  expect(
+    decisionsNow().filter(
+      (d) => d.state === "open" && d.drafts.some((x) => x.chat === CHATS.Ben)
+    )
+  ).toEqual([]);
+
+  // Zero withdrawals for a slot: every card that left went for his change, his edit or his own reply.
+  const reasons = decisionsNow().flatMap((d) =>
+    d.withdrawn ? [d.withdrawn.why] : []
+  );
+  expect(
+    reasons.every((w) =>
+      [
+        CHANGE_ASKED,
+        EDITED_BY_HAND,
+        "he answered in the chat himself",
+      ].includes(w)
+    )
+  ).toBe(true);
+  resolved.mockRestore();
+});
+
+test("his words to a matter no agent works on reach no one, and say so", async () => {
+  const { desk } = setup();
+  appendAttentionMatter(matter());
+  expect(
+    await tellMatter(desk, { key: "k9", matter: MATTER, words: "Write to Ana" })
+  ).toMatchObject({
+    kind: "error",
+    what: NO_WORKER,
+  });
+});
+
+test("no asker writes his hand edit; a worker never proposes past it; only one text draft is edited", async () => {
+  const { ask, desk, id, resolved } = await dispute();
+  const card = await ask("Ana", "Hi Ana, any news?");
+  await expect(
+    withMatters([view], () =>
+      askDecision(desk, on(desk, id), {
+        ...draftCard("Ana", "Hi Ana, forged"),
+        changed: ["edit:hand"],
+      } as never)
+    )
+  ).rejects.toThrow("`edit:hand` is his own edit");
+  // A desk turn running on it: his hand edit since it began is unread, so the worker may not ask or finish.
+  desk.db.run(
+    "insert into turn (agent_id, assignment_id, started_at, cause) select agent_id, id, ?, 'event' from assignment where id = ?",
+    [clock().toISOString(), on(desk, id).id]
+  );
+  advance(MIN);
+  const edited = editDraftByHand(card.id, "Hi Ana, any news on the deposit?");
+  expect(() => refuseWhileHisWordsUnread(desk, on(desk, id))).toThrow(
+    "he said more"
+  );
+  expect(() => editDraftByHand(card.id, "again")).toThrow("withdrawn");
+  expect(edited).toStartWith("dec_");
+  resolved.mockRestore();
+});

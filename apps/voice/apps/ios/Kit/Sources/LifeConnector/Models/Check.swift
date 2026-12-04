@@ -351,11 +351,13 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
     /// What a card that replaces an earlier one on its subject says changed; a redraft says how he asked it.
     public let changed: [Change]?
 
-    /// What changed on a replacing card (`CHANGES`, `memory/card-request.ts`): `edit:tap` and `edit:words` mark a redraft.
+    /// What changed on a replacing card (`CHANGES`, `memory/card-request.ts`): `edit:tap` and `edit:words` mark a redraft,
+    /// `edit:hand` his own text in the draft.
     public enum Change: String, UnknownTolerant, Sendable {
         case deadline, condition, option, message
         case editTap = "edit:tap"
         case editWords = "edit:words"
+        case editHand = "edit:hand"
         case unknown
     }
 

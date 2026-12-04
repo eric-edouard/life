@@ -59,7 +59,11 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
   `takeBackIfLeft`, which frees only a session's process. His hand-back wakes the matter's agent at once
   (`matter.handed_back`, `desk/hand-back.ts`), facts only. A worker never asks a card or finishes while his words
   wait unread (`refuseWhileHisWordsUnread`), and his ask for a change (`tell_agent` `redraft`) withdraws the matter's
-  pending cards at once.
+  pending cards at once. His hand edit of a card also holds the matter, and refuses the worker's ask or finish until
+  a turn begun after it (`edit:hand`).
+- A matter's conversation (`tellMatter`, `ask_main_session` with `matter`): his words go by code to its open
+  assignment, a `redraft` while one of its cards holds a draft; no main session turn, never routed by meaning. A
+  redraft's wake lists every change he asked of its drafts and his hand-edited card (`hisDraftChangesOf`).
 - Cards never block one another: an agent keeps one pending card per matter, any number across matters.
 - The fold (20 Nov 2026): a matter's open assignment moves to its agent; an agent left with nothing open ends. A
   project's agent holds only what is assigned to it.

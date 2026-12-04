@@ -2,6 +2,7 @@ import { z } from "zod";
 import { DAY, iso, MIN } from "../core/clock";
 import {
   type AssignmentRow,
+  assignmentOfCard,
   type EventRow,
   filtersOf,
   openTurn,
@@ -15,6 +16,7 @@ import {
   DRAFT_KEPT,
   MATTER_HANDED_BACK,
 } from "../host/events";
+import { decisionsNow } from "../memory/decisions";
 import { AgentWait } from "../records/registered-agent";
 import { MAIN_QUESTION } from "./agent-questions";
 import type { Desk } from "./desk-store";
@@ -164,7 +166,8 @@ export function nextWakeOf(
 
 /**
  * Refuses an act of a desk turn on assignment `s` while his words wait unread (an `ask.spoken` queued since the turn
- * began, never handed to it): the worker reads his latest words before it proposes or finishes. His own session on
+ * began, never handed to it), or his hand edit of one of its cards came since the turn began (`edit:hand`): the worker
+ * reads his latest words and text before it proposes or finishes. His own session on
  * the Mac (no desk turn) is never refused. Its next turn reads them.
  */
 export function refuseWhileHisWordsUnread({ db }: Desk, s: AssignmentRow) {
@@ -183,7 +186,13 @@ export function refuseWhileHisWordsUnread({ db }: Desk, s: AssignmentRow) {
       .query<{ n: number }, [string, string]>(
         "select 1 as n from handed_work where assignment_id = ? and handed_at > ?"
       )
-      .get(s.id, turn.started_at);
+      .get(s.id, turn.started_at) ??
+    decisionsNow().find(
+      (d) =>
+        d.changed?.includes("edit:hand") &&
+        d.at > turn.started_at &&
+        assignmentOfCard(db, d) === s.id
+    );
   if (unread) {
     throw new Error(
       "Not done: he said more since this turn began. End this turn with `set_wait`: his words wake your next one at once."

@@ -92,7 +92,8 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - reads; his corrections and fact-check answers; `tell_life`; `request_decision`
 - `answer_check`, his token only, through each kind's own writer: a draft's send, Start on a new matter (asks the
   desk), `adds` (`addEventByHisWord`), `runs` (`runApifyByHisWord`), an access card's `looks` (`lookAtMac`), `ends` and his Mark as done or Drop on a your move
-  card (`endByHisWord`), a new directory entry
+  card (`endByHisWord`), a new directory entry, his hand edit of a draft (`editDraftByHand`: the card's copy with his
+  text, sent only on his later pick)
 - `change_registered_agent`: his word, as an ask of the desk
 - `change_todo_item`; `correct_memory` with `matter`, his token only: `correctMatter` ticks its to-do items, removes
   them on Drop, unticks them on `matter-reopened` (22 Nov 2026)
@@ -102,8 +103,8 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   his words, carried by Ask Life's answer and set by his phone on receipt, never on spoken words; 30 Nov 2026). A
   security setting (Face ID before send) is turned down only with his Face ID on the phone, as a send asks it; turned up,
   at once
-- `ask_main_session` (his token, over the door's loopback, keeping nothing); his complaint reaches the caretaker only
-  this way
+- `ask_main_session` (his token, over the door's loopback, keeping nothing; with `matter`, his words told by code to
+  that matter's worker); his complaint reaches the caretaker only this way
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session at the door on his words; preview,
   then the write on its digest)
 

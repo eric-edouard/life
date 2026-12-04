@@ -435,7 +435,10 @@ async function askCard(
     );
   }
   const ask = parsed.data;
-  const problem = cardProblemOf(ask, now);
+  const problem =
+    (ask.changed?.includes("edit:hand") &&
+      "`edit:hand` is his own edit, never an asker's") ||
+    cardProblemOf(ask, now);
   if (problem) {
     throw new Error(`Not done: ${problem}.`);
   }

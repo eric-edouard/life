@@ -347,7 +347,7 @@ record the matter is about; with `matterKey` its identity, and a new matter's id
 before 3 Dec 2026, whose ids hash the key alone), `foldedInto` (the matter it was folded into, same ending: written only
 by the fold, `foldOf` in `memory/matter-endings.ts`), `wait` (its matter wait: `expects`, `events` (1–5 `EventFilter`s,
 messages and payments only), `ends`, `since`; set by the observer, kept while it omits it), `deferredAt` (his undated
-Not now: `defer`), `ownerHoldsSince` (he holds it: his `take`, "I'm handling it", or his own send answering one of its
+Not now: `defer`), `ownerHoldsSince` (he holds it: his `take`, "I'm handling it", or his hand edit, or his own send answering one of its
 cards; cleared only by his `hand_back`, or its close), `at`, `madeBy`, `schemaVersion`. Every open revision is stored with a `nextCheck` (`withNextCheck`:
 the observer's, else 1 to 14 days after the revision, the day fixed by its id, `recheckOf`); lines before 3 Dec 2026
 lacking one read the same way (`dueAtOf`).

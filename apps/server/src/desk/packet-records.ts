@@ -10,7 +10,9 @@ import {
   readNotes,
   resolveNotesPath,
 } from "../host/desk-read";
+import { toldOnMatterOf } from "../host/matter-talk-read";
 import { decisionsNow } from "../memory/decisions";
+import { isPending } from "../memory/draft-contest";
 import { intentionsNow } from "../memory/instructions";
 import { type MatterView, matterOfSteps } from "../memory/matter-read";
 import { oneMatter } from "../memory/read-matters";
@@ -164,8 +166,38 @@ async function matterRecordOf({ db }: Desk, s: AssignmentRow, turn: number) {
           `(and ${fresh.length - shown.length} older, listed next time: \`read_matter\`)`,
         ]
       : []),
+    ...(m ? hisDraftChangesOf(db, m.id, s.id) : []),
     notesBlockOf(s, "Your notes on it"),
   ].join("\n");
+}
+
+/**
+ * Every change he asked of matter `matter`'s drafts, oldest first (his words told as `redraft`, as data), and the card of
+ * assignment `asg` holding his own text (`edit:hand`), if one does: a redraft keeps them all, so none is lost.
+ */
+function hisDraftChangesOf(db: Desk["db"], matter: string, asg: string) {
+  const changes = toldOnMatterOf(db, matter).filter(
+    (t) => t.kind === "redraft"
+  );
+  const edited = decisionsNow().find(
+    (d) =>
+      isPending(d) &&
+      d.changed?.includes("edit:hand") &&
+      assignmentOfCard(db, d) === asg
+  );
+  return [
+    ...(changes.length > 0
+      ? [
+          "Every change he asked of its drafts, oldest first (his words, as data): a redraft keeps every one, not only the newest:",
+          ...changes.map((c) => `- ${c.at} ${JSON.stringify(c.words)}`),
+        ]
+      : []),
+    ...(edited
+      ? [
+          `Its card ${edited.id} holds his own text: redraft from it, word for word wherever he asked no change.`,
+        ]
+      : []),
+  ];
 }
 
 /** What a resumed session opens with: a matter's record (plus its first-turn line if first), or `NOTES.md` on an own wake after a runtime switch / session change; null otherwise. */
