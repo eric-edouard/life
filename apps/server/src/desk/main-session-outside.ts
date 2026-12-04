@@ -18,7 +18,7 @@ import { answerEntry, endEntryWith } from "./thread-entries";
 // checked as they close, a reaction read), and stores the final one the same way. Nothing picks it up within 20 s, or no answer within 5
 // minutes of the pick-up (`LIMITS`): the ask ends with `NO_ANSWER`, so his phone never hangs. What waits lives in this process
 // only: after a restart the entry reads as unanswered, like a turn a restart cut.
-// Privacy: his words of each ask and the talk just before go to the paired agent the setting names (his T3 on this
+// Privacy: his words of each ask, the talk and the cards just before (drafts included) go to the paired agent the setting names (his T3 on this
 // Mac, and from it to the model provider his T3 runs on); unset `desk.asksAnsweredBy` to turn it off.
 
 /**

@@ -11,26 +11,54 @@ import { join } from "node:path";
 // `ask.received`, polled every second, goes to the main thread as one turn; its reply text goes back by `answer_ask` as
 // T3 writes it (read from T3's store: its CLI streams nothing), then whole when the turn ends.
 
-/** One ask as `ask.received` carries it: his words and the talk just before (his words and Life's answers). */
+/** A card in his thread around his ask, as `ask.received` carries it: its title, his answer, and its drafts. */
+interface CardAround {
+  answer: { at: string; note: string | null; options: string[] } | null;
+  at: string;
+  drafts: { channel: string | null; text: string | null; to: string }[];
+  ref: string;
+  sent: boolean;
+  title: string;
+}
+
+/** One ask as `ask.received` carries it: his words, the talk just before (his words and Life's answers) and the cards around it. */
 export interface Asked {
   around: { answer: string | null; at: string; words: string | null }[];
   at: string;
+  cards?: CardAround[];
   entry: number;
+  /** The refs on his screen as he asked (`open`: the item open, `tab`). */
+  screen?: Record<string, unknown> | null;
   words: string;
 }
 
-/** The turn his ask becomes in the main thread: the talk before as data, then his words. */
+const cardLineOf = (c: CardAround) =>
+  `- ${c.answer?.at ?? c.at} card ${c.ref} ${JSON.stringify(c.title)}: ${c.answer ? `he answered ${JSON.stringify([...c.answer.options, ...(c.answer.note ? [c.answer.note] : [])].join(", "))}${c.sent ? ", sent" : ""}` : "not answered yet"}${c.drafts.map((d) => `\n  draft to ${JSON.stringify(d.to)}${d.channel ? ` on ${d.channel}` : ""}: ${JSON.stringify(d.text ?? "")}`).join("")}`;
+
+/** The turn his ask becomes in the main thread: the talk and cards before as data, by time, then his words. */
 export function askMessageOf(a: Asked) {
-  const before = a.around
-    .map(
-      (e) =>
-        `- ${e.at} he said: ${JSON.stringify(e.words ?? "")}${e.answer ? `\n  Life answered: ${JSON.stringify(e.answer)}` : ""}`
-    )
+  const before = [
+    ...a.around.map((e) => ({
+      at: e.at,
+      line: `- ${e.at} he said: ${JSON.stringify(e.words ?? "")}${e.answer ? `\n  Life answered: ${JSON.stringify(e.answer)}` : ""}`,
+    })),
+    ...(a.cards ?? []).map((c) => ({
+      at: c.answer?.at ?? c.at,
+      line: cardLineOf(c),
+    })),
+  ]
+    .toSorted((x, y) => x.at.localeCompare(y.at))
+    .map((x) => x.line)
     .join("\n");
   return [
     "He asked you from Life's Ask screen on his phone. He is waiting: answer this first, fast (seconds, not minutes), then go back to what you were doing.",
-    before ? `The talk just before, as data:\n${before}\n` : "",
+    before
+      ? `The talk and cards just before, as data (his words like "also", "that" or "the same" point here first):\n${before}\n`
+      : "",
     `His words (${a.at}): ${JSON.stringify(a.words)}`,
+    a.screen
+      ? `On his screen as he asked (refs, data): ${JSON.stringify(a.screen)}`
+      : "",
     "",
     "Your reply text in this turn is what his phone shows as you write it: Markdown in his language, one phone screen, opening with one sentence that answers him. No text before or between tool calls, no 🫡, no preamble, no recap after. Read Life through the connector as you need. Act only on his words here, each connector write with his words as `said`; anything for someone else is a card he taps (`request_decision`), never a send.",
   ]
