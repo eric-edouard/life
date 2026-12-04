@@ -1,6 +1,7 @@
-import { clock, iso, MIN } from "../core/clock";
+import { clock, daysBefore, iso, MIN } from "../core/clock";
 import { settings } from "../core/settings";
-import { localTime, time } from "../memory/zones";
+import { instructionsNow, nightOf } from "../memory/instructions";
+import { dayStart, localTime, time, wall, zoneNow } from "../memory/zones";
 import { readCalendarEvents } from "../sources/google-calendar-events";
 import {
   newestTurn,
@@ -10,9 +11,9 @@ import {
 import { voiceServerMissing } from "../sources/voice-server-call";
 import { readDesk } from "./desk-read";
 
-// What he is doing now, in place of fixed quiet hours (the v4 plan, verdict 12): one line from the signals Life has,
-// for wherever Life chooses a moment (the gate first). Each signal read on its own; one that can't be read is left out,
-// never guessed. iOS's own Focus holds an ordinary push, so the phone's Focus is the one signal for sleep and driving.
+// What he is doing now (the v4 plan, verdict 12): one line from the signals Life has, for wherever Life chooses a moment
+// (the gate, the desk's background wakes). Each signal read on its own; one that can't be read is left out, never
+// guessed. The phone's Focus is the signal for sleep and driving; with no fresh check-in, the night he named is the floor.
 
 /** A phone's report older than this says nothing about now (the Mac's check-in wakes it every 15 minutes). */
 const PHONE_FRESH = 20 * MIN;
@@ -65,14 +66,14 @@ async function calendarSignal(now: Date): Promise<Signal | null> {
     : null;
 }
 
-/** The phone's last report, when fresh: a Focus on, a call connected. */
+/** The phone's last report, when fresh: a check-in (overriding his night), a Focus on, a call connected; else his night. */
 async function phoneSignals(now: Date): Promise<Signal[]> {
   const beat = (await readVoiceServerStatus()).phoneHeartbeat;
   if (
     !beat?.observedAt ||
     now.getTime() - Date.parse(beat.observedAt) > PHONE_FRESH
   ) {
-    return [];
+    return nightSignals(now);
   }
   const badUntil = now.getTime() + READ_AGAIN;
   return [
@@ -86,6 +87,37 @@ async function phoneSignals(now: Date): Promise<Signal[]> {
       : []),
     ...(beat.onCall ? [{ badUntil, line: "on a phone call" }] : []),
   ];
+}
+
+/** His night with no fresh check-in, when he named one (`nightOf`), where he is (`nightSignalOf`). */
+const nightSignals = (now: Date) => {
+  const night = nightOf(instructionsNow(now));
+  const signal = night && nightSignalOf(now, night);
+  return signal ? [signal] : [];
+};
+
+/**
+ * Now inside his `night` (`HH:MM` to `HH:MM`, across midnight when `from` is later) in `zone`: a bad moment until it
+ * ends; else none. Pure.
+ */
+export function nightSignalOf(
+  now: Date,
+  night: { from: string; to: string },
+  zone = zoneNow()
+): Signal | null {
+  const { day, hms } = wall(now.toISOString(), zone);
+  const hm = hms.slice(0, 5);
+  const { from, to } = night;
+  const isNight = from <= to ? hm >= from && hm < to : hm >= from || hm < to;
+  const end = [day, daysBefore(day, -1)]
+    .map((d) => dayStart(d, zone, to).getTime())
+    .find((t) => t > now.getTime());
+  return isNight && end
+    ? {
+        badUntil: end,
+        line: `night hours (${from} to ${to}), no fresh phone check-in`,
+      }
+    : null;
 }
 
 /** Talking with someone: the pendant heard speech in the last minutes. */
@@ -130,15 +162,18 @@ function appOpenSinceOf(now = clock()) {
 /**
  * What he is doing now (the owner state), the one bad-moment function: `line` for a model (the local time where he is,
  * Life's app open (`appOpenSinceOf`: free), then each signal that holds: a calendar event, a Focus, a call, talking,
- * just arrived or between places) and, when now is a bad moment, `badUntil`: in a calendar event until its end; a Focus,
- * a call or talking until read again in 15 minutes. Life's app open is never a bad moment; no fixed quiet hours. Never
- * throws: a signal that fails is left out.
+ * just arrived or between places, his night with no fresh phone check-in) and, when now is a bad moment, `badUntil`: in
+ * a calendar event or his night until its end; a Focus, a call or talking until read again in 15 minutes. Life's app
+ * open is never a bad moment. Never throws: a signal that fails is left out.
  */
 export async function ownerMomentNow(now = clock()) {
   const isVoice = !voiceServerMissing();
   const read = await Promise.allSettled([
     within(calendarSignal(now)),
-    isVoice ? within(phoneSignals(now)) : Promise.resolve([]),
+    // A failing read of his night is left out like any signal.
+    isVoice
+      ? within(phoneSignals(now))
+      : Promise.resolve().then(() => nightSignals(now)),
     isVoice ? within(talkingSignal(now)) : Promise.resolve(null),
     isVoice ? within(placeSignal(now)) : Promise.resolve(null),
   ]);

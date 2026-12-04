@@ -14,8 +14,9 @@ import { draftWords, onlyDraftOf, type StoredDraft } from "../memory/draft";
 import { readExchangeCounts, replyHourOf } from "../memory/exchange-counts";
 import {
   decidingOf,
-  effectOf,
   type instructionsFor,
+  interruptOf,
+  timesOf,
 } from "../memory/instructions";
 import { OWNER } from "../memory/read-truth";
 import { begin, readsOf } from "../memory/run";
@@ -68,7 +69,7 @@ export interface GateFacts {
   /** The next of his `batch` moments, when one holds on it. */
   batchAt?: number;
   deadline: string;
-  /** `interrupt` (pass) or `quiet` (hold) in force on it, by the one precedence (`effectOf`). */
+  /** `interrupt` (pass) or `quiet` (hold) in force on it, by the one precedence (`interruptOf`: his night aside). */
   effect?: "interrupt" | "quiet";
   /** Life's app is open in his hand (`ownerMomentNow`'s `appOpenSince`): now is free, never "not now". */
   isAppOpen?: boolean;
@@ -182,13 +183,9 @@ function holdsWantedOf(f: GateFacts, r: GateReadings | null) {
   ];
 }
 
-const HM = /\b([01]?\d|2[0-3])[:h]([0-5]\d)\b/g;
-
 /** The next of the moments a `batch` instruction names ("9:00 and 18:00") after `now`, in his zone; none named, none. */
 export function nextBatchAtOf(text: string, now: Date, zone = zoneNow()) {
-  const moments = [...text.matchAll(HM)].map(
-    ([, h = "0", m = "0"]) => `${h.padStart(2, "0")}:${m}`
-  );
+  const moments = timesOf(text);
   const today = dayNow(now);
   const at = [today, daysBefore(today, -1)]
     .flatMap((day) => moments.map((hm) => dayStart(day, zone, hm).getTime()))
@@ -201,7 +198,7 @@ export function effectsOf(
   list: readonly Instruction[],
   now: Date
 ): Pick<GateFacts, "batchAt" | "effect"> {
-  const interrupt = effectOf(list, "interrupt", "quiet");
+  const interrupt = interruptOf(list);
   const batch = decidingOf(list, ["batch"]).at(-1);
   return {
     batchAt: batch ? nextBatchAtOf(batch.text, now) : undefined,

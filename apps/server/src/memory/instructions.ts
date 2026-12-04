@@ -196,28 +196,37 @@ const narrowness = (scope: string) =>
 type Ranked = Pick<Instruction, "at" | "effect" | "scope">;
 
 /**
- * The one precedence among his instructions (pure): of those in `list` with one of `effects`, only the narrowest scope
- * kind given counts, and in each of its scopes only the latest line (a later correction changes only what it
- * addresses: "no drafts to Kit", then "you can draft to Kit again", grants). Oldest first; none given, none.
+ * The one precedence among his instructions (pure), in time order (Nod's "a later correction changes only what it
+ * addresses"): of those in `list` with one of `effects`, in each scope only its latest line stands ("no drafts to Kit",
+ * then "you can draft to Kit again", grants), and a later line of a narrower scope kind replaces an earlier broader one
+ * ("quiet this week", then "always interrupt me about the visa"). A later broader line never lifts an earlier narrower
+ * one: both stand, and the reader's refusal-beats-grant decides (a later "quiet on everything" holds over an older
+ * matter's "interrupt"; a later "drafts on the boat" never undoes "no drafts to Kit"). Oldest first; none given, none.
  */
 export function decidingOf<I extends Ranked>(
   list: readonly I[],
   effects: readonly Effect[]
 ) {
-  const given = list.filter((i) => i.effect && effects.includes(i.effect));
-  const n = Math.min(...given.map((i) => narrowness(i.scope)));
   const latest = new Map<string, I>();
-  for (const i of given.toSorted((a, b) => a.at.localeCompare(b.at))) {
-    if (narrowness(i.scope) === n) {
-      latest.set(i.scope, i);
-    }
+  for (const i of list
+    .filter((x) => x.effect && effects.includes(x.effect))
+    .toSorted((x, y) => x.at.localeCompare(y.at))) {
+    latest.set(i.scope, i);
   }
-  return [...latest.values()].toSorted((a, b) => a.at.localeCompare(b.at));
+  const lines = [...latest.values()].toSorted((x, y) =>
+    x.at.localeCompare(y.at)
+  );
+  return lines.filter(
+    (i, k) =>
+      !lines
+        .slice(k + 1)
+        .some((later) => narrowness(later.scope) < narrowness(i.scope))
+  );
 }
 
 /**
  * Whether the grant (`drafts`, `interrupt`) or its refusal (`no-drafts`, `quiet`) holds among `list` (`decidingOf`):
- * across the deciding scopes a refusal beats a grant; undefined when neither is given. Pure.
+ * across the lines left a refusal beats a grant; undefined when neither is given. Pure.
  */
 export function effectOf(
   list: readonly Ranked[],
@@ -230,6 +239,37 @@ export function effectOf(
     : !deciding.some((i) => i.effect === refusal);
 }
 
+const HM = /\b([01]?\d|2[0-3])[:h]([0-5]\d)\b/g;
+
+/** The times a line names ("9:00 and 18:00"), as `HH:MM`, in its order. Pure. */
+export const timesOf = (text: string) =>
+  [...text.matchAll(HM)].map(
+    ([, h = "0", m = "0"]) => `${h.padStart(2, "0")}:${m}`
+  );
+
+/** A `quiet` on everything that names two times ("quiet from 23:00 to 07:00"): his night, never a quiet all day. */
+const isNightLine = (i: Pick<Instruction, "effect" | "scope" | "text">) =>
+  i.effect === "quiet" && i.scope === "all" && timesOf(i.text).length === 2;
+
+/** His night, `HH:MM` to `HH:MM` where he is: the latest night line among `list`; none when he named none (no default night, v4 plan verdict 12). Pure. */
+export function nightOf(
+  list: readonly Pick<Instruction, "effect" | "scope" | "text">[]
+) {
+  const line = list.filter(isNightLine).at(-1);
+  const [from, to] = line ? timesOf(line.text) : [];
+  return from && to ? { from, to } : undefined;
+}
+
+/** Whether his `interrupt` (true) or `quiet` (false) holds (`effectOf`), his night lines left out: those hold only at night, as a bad moment (`ownerMomentNow`). Pure. */
+export const interruptOf = (
+  list: readonly (Ranked & Pick<Instruction, "text">)[]
+) =>
+  effectOf(
+    list.filter((i) => !isNightLine(i)),
+    "interrupt",
+    "quiet"
+  );
+
 /**
  * What Life may do on a matter unasked, by his word (a mode, the most restrained first): `out` stays silent, `tell`
  * delivers what he asked once, `prepare` stops at a draft or the facts he needs, `handle` does the next step its powers
@@ -239,7 +279,7 @@ export const MODES = ["out", "tell", "prepare", "handle"] as const;
 export type Mode = (typeof MODES)[number];
 
 /**
- * The mode in force among `list` (`decidingOf`): across the deciding scopes the most restrained; `handle` when he gave
+ * The mode in force among `list` (`decidingOf`): across the lines left the most restrained; `handle` when he gave
  * none (he wants everything handled, his word of 3 Dec 2026). Other effects (`no-drafts`, `quiet`) are untouched by a
  * mode: each is its own precedence. Pure.
  */

@@ -598,8 +598,9 @@ async function dispatchWake(
 /** How much later a wake that is not his answer comes once the month's amount is passed. */
 const SLOW_BY = HOUR;
 
-/** Background work, Nod's `due()`: any wake but his words, his answer, a first turn or a move (an arriving event, a wait's deadline, a retry), which waits out a bad moment. */
-const isBackground = (d: { rank: number }) => d.rank > 1;
+/** Background work, Nod's `due()`: every wake but on his own words or answer (`AT_ONCE`): an arriving event, a wait's deadline, a retry, a first turn, a move; it waits out a bad moment. */
+const isBackground = (d: { events: readonly { name: string }[] }) =>
+  !d.events.some((e) => AT_ONCE.includes(e.name));
 
 /**
  * Starts the turns due now: his answers and new assignments' first turns first, then the oldest deadline, until 3 have

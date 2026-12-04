@@ -7,6 +7,7 @@ import {
   INSTRUCTIONS,
   inForceOf,
   instructionsFor,
+  interruptOf,
   modeOf,
   recordInstruction,
 } from "./instructions";
@@ -50,7 +51,7 @@ test("the reader holds an instruction to its scope, its `until` and what replace
   ).toThrow();
 });
 
-test("the narrowest scope given decides; within a scope the latest line; across its scopes a refusal beats a grant", () => {
+test("a later narrower line decides; within a scope the latest line; across the lines left a refusal beats a grant", () => {
   let n = 0;
   const atOf = (k: number) =>
     `2026-12-${String(k).padStart(2, "0")}T09:00:00.000Z`;
@@ -82,13 +83,10 @@ test("the narrowest scope given decides; within a scope the latest line; across 
       "no-drafts"
     )
   ).toBe(false);
-  // "Quiet this week" on everything, "always interrupt me about the visa" on its matter: the matter decides.
+  // "Quiet this week" on everything, then "always interrupt me about the visa" on its matter: the matter decides.
+  const quiet = i("quiet", "all");
   expect(
-    effectOf(
-      [i("interrupt", "matter:visa"), i("quiet", "all")],
-      "interrupt",
-      "quiet"
-    )
+    effectOf([i("interrupt", "matter:visa"), quiet], "interrupt", "quiet")
   ).toBe(true);
   expect(
     decidingOf(
@@ -139,7 +137,7 @@ test("what is in force on every request: the voice, then every style and sensiti
   expect(block).not.toContain("{{owner}}");
 });
 
-test("the mode: none is handle; the narrowest scope decides, its latest line; across its scopes the most restrained", () => {
+test("the mode: none is handle; a later narrower line decides, its latest line; across the lines left the most restrained", () => {
   const line = (effect: string, scope: string, at: string) =>
     ({ at, effect, scope }) as Parameters<typeof modeOf>[0][number];
   expect(modeOf([])).toBe("handle");
@@ -192,4 +190,51 @@ test("a newer scoped grant leaves older restrictions elsewhere intact", () => {
   expect(modeOf(instructionsFor({ matter: "m2", projects: ["boat"] }))).toBe(
     "out"
   );
+});
+
+test("the one precedence is by time: a later line changes only what it addresses", () => {
+  const line = (effect: string, scope: string, day: number) =>
+    ({
+      at: `2026-01-0${day}T00:00:00.000Z`,
+      effect,
+      scope,
+    }) as Parameters<typeof effectOf>[0][number];
+  // "Always interrupt me about the visa", then "quiet on everything": the later, broader refusal holds.
+  expect(
+    effectOf(
+      [line("interrupt", "matter:visa", 1), line("quiet", "all", 2)],
+      "interrupt",
+      "quiet"
+    )
+  ).toBe(false);
+  // "Quiet on everything", then the visa's interrupt: the later, narrower line replaces it there.
+  expect(
+    effectOf(
+      [line("quiet", "all", 1), line("interrupt", "matter:visa", 2)],
+      "interrupt",
+      "quiet"
+    )
+  ).toBe(true);
+  // A later, broader grant never lifts an earlier, narrower refusal.
+  expect(
+    effectOf(
+      [line("no-drafts", "person:kit", 1), line("drafts", "project:boat", 2)],
+      "drafts",
+      "no-drafts"
+    )
+  ).toBe(false);
+  expect(modeOf([line("handle", "matter:m1", 1), line("out", "all", 2)])).toBe(
+    "out"
+  );
+});
+
+test("his night line is no quiet all day: it holds only as a bad moment at night", () => {
+  const night = {
+    at: "2026-01-01T00:00:00.000Z",
+    effect: "quiet" as const,
+    scope: "all",
+    text: "Quiet from 23:00 to 07:00",
+  };
+  expect(interruptOf([night])).toBeUndefined();
+  expect(interruptOf([{ ...night, text: "Quiet this week" }])).toBe(false);
 });

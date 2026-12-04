@@ -96,8 +96,9 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
   due within 3 days (4 Dec 2026).
 - An agent's card pushes once, when the gate delivers it (`desk/gate.ts`); Life's own checks push nothing
   (25 Nov 2026). Time-sensitive only within 3 hours of its deadline, else per his `interrupt` or `quiet` instruction
-  (`pushLevelOf`, by the one precedence `effectOf`: narrowest scope, then latest line), never for a sensitive subject;
-  low importance or weak evidence only under his `interrupt`. None of his words go through Apple.
+  (`pushLevelOf`, by the one precedence `interruptOf`: by time, a later narrower line replacing a broader one, a
+  refusal beating a grant; his night aside), never for a sensitive subject; low importance or weak evidence only under
+  his `interrupt`. None of his words go through Apple.
 - His answer is the only thing written, with the check as shown (`fact-checks.jsonl`).
 
 ## Reading

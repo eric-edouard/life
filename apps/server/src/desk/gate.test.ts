@@ -320,9 +320,7 @@ test("a failing gate never keeps a card from him nor pushes it: a failed call de
     turns.mockRestore();
   }
   const lines = decisionsNow().filter((d) => d.id === a.id || d.id === b.id);
-  expect(
-    lines.map((d) => [d.id, deliveryOf(d), d.delivered?.rules])
-  ).toEqual([
+  expect(lines.map((d) => [d.id, deliveryOf(d), d.delivered?.rules])).toEqual([
     [a.id, { silent: true, state: "delivered" }, ["gate failed"]],
     [b.id, { silent: true, state: "delivered" }, ["failed: no push"]],
   ]);
