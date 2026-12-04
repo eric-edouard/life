@@ -411,19 +411,22 @@ const deferOf = (c: Check, a: CheckAnswer) => {
 };
 
 /**
- * His Undo of his Later on check `ref` (a your move card's `move:<matter>/…`, a new matter's own id, any other check):
- * the hold lifted now, one `deferred` line until now and its matter snoozed until now; none while nothing holds it.
+ * His Undo of his Later on check `ref`: the hold lifted now, one `deferred` line until now and its matter snoozed until
+ * now; none while nothing holds it. Its matter: `matter` (a decision's), else a your move card's `move:<matter>/…` or a
+ * new matter's own id.
  */
-export async function liftLaterOf(ref: string) {
+export async function liftLaterOf(ref: string, matter?: string) {
   if (!laterUntilOf(ref)) {
     return;
   }
   const at = clock().toISOString();
-  const matterId = ref.startsWith("move:")
-    ? ref.slice("move:".length).split("/")[0]
-    : ref.startsWith("matter_")
-      ? ref
-      : undefined;
+  const matterId =
+    matter ??
+    (ref.startsWith("move:")
+      ? ref.slice("move:".length).split("/")[0]
+      : ref.startsWith("matter_")
+        ? ref
+        : undefined);
   if (matterId) {
     recordAttentionControl(matterId, { kind: "snooze", until: at });
   }

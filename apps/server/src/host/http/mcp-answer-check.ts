@@ -45,6 +45,7 @@ export function answerCheckTool(server: McpServer) {
           a.note ||
           a.person ||
           a.name ||
+          a.until ||
           undo ||
           rate ||
           value

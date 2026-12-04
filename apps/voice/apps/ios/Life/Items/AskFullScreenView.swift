@@ -568,7 +568,12 @@ struct AskFullScreenView: View {
                 laterChoices: LaterChoice.choices(
                     now: life.now(), calendar: .current, isOnMatter: check.matter != nil),
                 pickLater: { choice in
-                    if let choice { later(ask, until: choice.until) } else { isPickingLater = true }
+                    if let choice {
+                        later(ask, until: choice.until)
+                    } else {
+                        laterPick = life.now().addingTimeInterval(3600)
+                        isPickingLater = true
+                    }
                 }
             )
             .padding(.top, Metrics.Spacing.s)

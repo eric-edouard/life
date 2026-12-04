@@ -101,4 +101,18 @@ test("Not now with no time of its own defers the matter (no lapse brings it back
     Date.parse(findAttentionMatter("matter_000000000093")?.snoozedUntil ?? "")
   ).toBeLessThanOrEqual(clock().getTime());
   expect(await liftLaterOf(mine.ref)).toBeUndefined();
+  // A decision's Later holds its matter too: its Undo lifts that matter, named by the decision, not its ref.
+  appendAttentionMatter(matter("matter_000000000094"));
+  const decision = {
+    ...moveOf("matter_000000000094"),
+    group: "decision",
+    kind: "decision",
+    ref: "dec_000000000094",
+  } as unknown as InboxCheck;
+  await answerCheck(decision, { options: ["later"], until: his }, "session");
+  expect(findAttentionMatter("matter_000000000094")?.snoozedUntil).toBe(his);
+  await liftLaterOf(decision.ref, "matter_000000000094");
+  expect(
+    Date.parse(findAttentionMatter("matter_000000000094")?.snoozedUntil ?? "")
+  ).toBeLessThanOrEqual(clock().getTime());
 });
