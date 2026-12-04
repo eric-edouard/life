@@ -114,6 +114,12 @@ test("a pi agent on one of his repos works in its own worktree, made once, never
   const own = join(LIFE_STATE_DIR, "projects", "c1");
   mkdirSync(own, { recursive: true });
   expect(codingFolderOf({ ...a, folder: own, id: "agt_c2" }, root)).toBe(own);
+  // A worktree that can't be made (a repo with no commit yet) throws: the session never starts in his checkout.
+  const empty = mkdtempSync(join(tmpdir(), "life-empty-repo-"));
+  gitOut(empty, ["init", "-q"]);
+  expect(() =>
+    codingFolderOf({ ...a, folder: empty, id: "agt_c4" }, root)
+  ).toThrow("git worktree");
   const plain = mkdtempSync(join(tmpdir(), "life-plain-"));
   expect(codingFolderOf({ ...a, folder: plain, id: "agt_c3" }, root)).toBe(
     plain
