@@ -67,6 +67,8 @@ import { agentMoveReadOf, matterMoveReadOf } from "./move-read";
  */
 interface ListenLine {
   above?: number;
+  /** The mail account a message line is limited to (the filter's `account`, as the agent wrote it). */
+  account?: string;
   /** The apps a message line is limited to; none: every app. */
   apps?: string[];
   below?: number;
@@ -76,6 +78,8 @@ interface ListenLine {
   calls?: boolean;
   chat?: { app: string | null; group: boolean | null; name: string | null };
   fromHim?: true;
+  /** Group chats only (true) or one-to-one only (false); absent: both. */
+  isGroup?: boolean;
   kind: string;
   /** The place an event channel's line is limited to (a channel whose events hold a point). */
   near?: { latitude: number; longitude: number; radius_m: number };
@@ -139,11 +143,13 @@ function messageLineOf(f: EventFilter, c: WakesOnContext): ListenLine[] {
   const known = f.person ? meant(f.person, people).known : undefined;
   return [
     {
+      ...(f.account ? { account: f.account } : {}),
       ...(apps ? { apps } : {}),
       ...(f.person && !known ? { broken: "unknown_person" as const } : {}),
       calls: !(f.text_matches || f.from_me || f.account),
       ...(f.chat ? { chat: chatOf(f.chat, apps, c) } : {}),
       ...(f.from_me ? { fromHim: true as const } : {}),
+      ...(f.is_group === undefined ? {} : { isGroup: f.is_group }),
       kind: "message",
       ...(known ? { party: people.partyOf(`person:${known}`) } : {}),
       ...(f.person ? { personAsWritten: f.person } : {}),

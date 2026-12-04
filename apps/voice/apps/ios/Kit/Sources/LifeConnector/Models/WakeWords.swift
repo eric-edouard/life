@@ -72,7 +72,8 @@ extension WakeLine {
     public func row(locale: Locale = .current, timeZone: TimeZone = .current) -> WakeRow {
         switch self {
         case .message(let line):
-            line.calls && (line.chat != nil || line.person != nil) ? .waker(line.waker) : .clause(line.clause)
+            line.calls && (line.chat != nil || line.person != nil) && line.narrowing == nil
+                ? .waker(line.waker) : .clause(line.clause)
         case .payments(let line): .clause(line.clause(locale: locale))
         case .answer(let line): .clause(line.clause(locale: locale, timeZone: timeZone))
         case .wideNet: .clause(.init(pieces: [.plain("Something new touches this matter")], glyph: .nearby))
@@ -88,6 +89,15 @@ extension WakeLine {
 extension WakeLine.Message {
     private var brokenReason: String? {
         broken.map { $0 == .unknownPerson ? "No longer in your people" : "It can never wake the agent" }
+    }
+
+    /// What narrows the line beyond its who and words, as the muted line under it: "To work@… · Group chats only".
+    var narrowing: String? {
+        let parts = [
+            account.map { "To \($0)" },
+            chat == nil ? isGroup.map { $0 ? "Group chats only" : "One-to-one chats only" } : nil,
+        ].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     var waker: Waker {
@@ -119,7 +129,8 @@ extension WakeLine.Message {
         let glyph: WakeClause.Glyph = fromHim == true ? .person : apps == ["mail"] ? .mail : .bubble
         // Mail's glyph already says it: no network mark beside it.
         return .init(
-            pieces: pieces, glyph: glyph, apps: apps == ["mail"] ? [] : apps ?? [], brokenReason: brokenReason)
+            pieces: pieces, glyph: glyph, apps: apps == ["mail"] ? [] : apps ?? [], aside: narrowing,
+            brokenReason: brokenReason)
     }
 }
 
