@@ -182,14 +182,16 @@ struct AskFullScreenView: View {
                 }
                 .padding(.top, Metrics.Spacing.xl)
             } else {
-                VStack(spacing: Metrics.Spacing.m) {
-                    Spinner()
-                    Text("Opening…")
-                        .font(.line)
-                        .foregroundStyle(Palette.muted)
+                // The card's shape while Life reads it: title, what it says, its answers.
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    Text("A card from Life is opening").font(.profileName)
+                    Text("What it asks and why, in a few lines of text, while Life reads the card.").font(.threadBody)
+                    Text("Answer").font(.threadBody).frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.m)
+                        .background(Palette.tile, in: .capsule)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.top, Metrics.Spacing.xxl)
+                .redacted(reason: .placeholder)
+                .accessibilityLabel("Opening")
+                .padding(.top, Metrics.Spacing.s)
             }
         }
     }

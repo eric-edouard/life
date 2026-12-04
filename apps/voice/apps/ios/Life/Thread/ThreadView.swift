@@ -263,6 +263,13 @@ struct ThreadView: View {
                             i == 0 ? 0 : catalog.number("thread.turnGap") - catalog.number("thread.itemGap"))
                 }
                 broughtRows(after: sitting.last?.entry.at ?? opening.at, upTo: nil)
+                if life.isReadingForTap {
+                    HStack(spacing: Metrics.Spacing.s) {
+                        Spinner(size: .small)
+                        Text("Reading what Life sent…").font(.line).foregroundStyle(Palette.muted)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
                 Notices()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
