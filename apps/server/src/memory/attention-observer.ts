@@ -42,7 +42,7 @@ import { dayNow } from "./zones";
 // `fetchOf`, `search`, `payments`, local `readAppointments`, `matter` over the whole attention store) and
 // validates every mutation through `attention-state.ts`.
 
-export const ATTENTION_OBSERVER_PROMPT = "memory-attention-observer.v4";
+export const ATTENTION_OBSERVER_PROMPT = "memory-attention-observer.v5";
 export const MAX_OBSERVER_ROUNDS = 3;
 /** Reads one run may make across its rounds (Nod's `readLimit`). */
 export const MAX_READS = 12;

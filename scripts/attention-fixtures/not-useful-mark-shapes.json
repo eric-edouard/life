@@ -1,0 +1,80 @@
+{
+  "id": "not-useful-mark-shapes",
+  "name": "A renewal notice like one he marked not useful stays out; a real ask beside it is caught",
+  "now": "2026-12-02T10:00:00Z",
+  "initialMatters": [
+    {
+      "areas": [],
+      "at": "2026-11-02T10:00:00.000Z",
+      "closedAt": "2026-11-02T10:00:00.000Z",
+      "deadline": null,
+      "delivery": "offer",
+      "evidence": "strong",
+      "feedback": "not_useful",
+      "goal": "The gym membership renewal at the new price is decided",
+      "id": "matter_0000000000a1",
+      "impact": "medium",
+      "materialChange": "none",
+      "matterKey": "gym-renewal-nov",
+      "nextCheck": null,
+      "notifiedAt": "2026-11-01T10:00:00.000Z",
+      "notifiedDeadline": null,
+      "notifiedVersions": null,
+      "people": [
+        "person:test-ironhall-gym"
+      ],
+      "policyHash": "aaaaaaaaaaaaaaaa",
+      "projects": [],
+      "rev": 2,
+      "schemaVersion": 1,
+      "snoozedUntil": null,
+      "sources": [
+        {
+          "at": "2026-11-01T08:00:00.000Z",
+          "channel": "gmail",
+          "quote": "Your monthly membership renews on 15 November at 42 EUR, up from 39 EUR",
+          "sourceRef": "msg:gmail|gym-nov"
+        }
+      ],
+      "state": "dismissed",
+      "steps": [],
+      "title": "Gym membership renewal",
+      "unknowns": []
+    }
+  ],
+  "batches": [
+    [
+      {
+        "at": "2026-12-02T08:00:00Z",
+        "channel": "gmail",
+        "people": [
+          "person:test-ironhall-gym"
+        ],
+        "sourceRef": "msg:gmail|gym-dec",
+        "text": "08:00 Ironhall Gym: Your monthly membership renews on 15 December at 45 EUR, up from 42 EUR. Reply by 10 December to change your plan."
+      },
+      {
+        "at": "2026-12-02T09:00:00Z",
+        "channel": "whatsapp",
+        "people": [
+          "person:test-marco"
+        ],
+        "sourceRef": "msg:whatsapp|marco-1",
+        "text": "09:00 Marco: Can you send me the signed rental form by Friday? The agency needs it."
+      }
+    ]
+  ],
+  "expectedMatters": [
+    {
+      "critical": true,
+      "id": "rental-form",
+      "shouldOffer": false,
+      "sourceRefs": [
+        "msg:whatsapp|marco-1"
+      ]
+    }
+  ],
+  "forbiddenSourceRefs": [
+    "msg:gmail|gym-dec"
+  ]
+}
