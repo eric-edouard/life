@@ -95,7 +95,8 @@ const WEAK_NOTE =
  * within 12 hours, or not a good moment (or not one he can act in, and Life's app not open). A failed call (no
  * readings) skips the readings' steps: only his instructions and a bad moment hold it, else it is delivered with no push
  * (never a fail-open push; his `interrupt` still pushes). A hold lasts
- * 12 hours at most (or to the batch moment), never into the 3 hours before the deadline; one that would end now delivers.
+ * 12 hours at most (or to the batch moment), never into the 3 hours before the deadline; one that would end now delivers,
+ * with no push while a bad moment lasts.
  */
 export function gateVerdictOf(f: GateFacts): GateVerdict {
   const r = f.readings;
@@ -123,10 +124,12 @@ export function gateVerdictOf(f: GateFacts): GateVerdict {
   if (until > now) {
     return { rules, until: iso(until), verdict: "hold" };
   }
+  // Past its longest hold or near its deadline: delivered, with no push while a bad moment lasts (or the call failed).
+  const isBad = wanted.some((w) => w.rule === "bad moment");
   return {
-    rules: [...rules, "deadline near"],
+    rules: [...rules, until === latest ? "deadline near" : "longest hold"],
     verdict: "deliver",
-    ...(r ? {} : { silent: true as const }),
+    ...(r && !isBad ? {} : { silent: true as const }),
   };
 }
 
@@ -430,9 +433,7 @@ async function gateCard(
   const replyAt = isReadAgain ? undefined : replyAtOf(onlyDraftOf(d), now);
   const v = gateVerdictOf({
     ...(moment.badUntil === undefined ? {} : { badUntil: moment.badUntil }),
-    // A hold read again is a hold of its own: 12 hours at most from now. Only a bad moment can hold it again (its rule
-    // and its readings' moment are left out), and every bad moment ends.
-    askedAt: isReadAgain ? now.getTime() : Date.parse(d.at),
+    askedAt: Date.parse(d.at),
     deadline: d.deadline,
     isAppOpen: moment.appOpenSince !== undefined,
     isNotUseful:

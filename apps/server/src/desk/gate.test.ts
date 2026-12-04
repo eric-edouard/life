@@ -324,6 +324,21 @@ test('a bad moment holds a card until it ends, never stretched by the model\'s o
     rules: ["bad moment"],
     until: iso(now.getTime() + HOUR / 4),
   });
+  // Past its 12 hours in a bad moment (Focus left on, re-read every 15 minutes): delivered, never held on nor pushed.
+  expect(
+    gateVerdictOf({
+      askedAt: now.getTime() - 13 * HOUR,
+      badUntil: now.getTime() + HOUR / 4,
+      deadline: at(48),
+      now,
+      readings: fine,
+      wasSentBack: false,
+    })
+  ).toMatchObject({
+    rules: ["bad moment", "longest hold"],
+    silent: true,
+    verdict: "deliver",
+  });
   // A high urgency passes a meeting or Focus only for a deadline before it ends (Nod's interruption rule).
   expect(
     verdict({ urgency: "high" }, { badUntil: now.getTime() + 2 * HOUR })
