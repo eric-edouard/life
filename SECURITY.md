@@ -151,7 +151,8 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
 - With `desk.asksAnsweredBy` set (his T3 trial, his yes of 4 Dec 2026; `desk/main-session-outside.ts`,
   `host/event-poll.ts`): his Ask Life words, spoken or typed, and the talk just before them (his words and Life's
   answers, deleted ones hidden) and the cards in his thread around them (what each asked, his answer, whether it was
-  sent, and its drafts' words and recipients, his yes of 4 Dec 2026), to the one paired agent the setting names, through its `ask.received` poll; here his
+  sent, and its drafts' words and recipients, his yes of 4 Dec 2026) and the refs on his screen (ids only), to the one
+  paired agent the setting names, through its `ask.received` poll; here his
   T3 main session on this Mac, and from it to the provider his T3 runs on. That agent alone may post the answer
   (`answer_ask`, once per ask, its words streamed to his phone as they grow), shown to him as Life's, its blocks
   checked first; it sends nothing to anyone. Life's

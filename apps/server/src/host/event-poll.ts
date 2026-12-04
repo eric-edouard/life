@@ -31,7 +31,7 @@ const ASK_POLL_MS = 1000;
 
 /** His thread entries past `after` still waiting on an answer: no answer, no error, not deleted. */
 const WAITING =
-  "select id, asked_at from thread_entry where id > ? and words != '' and answer is null and error is null and deleted_at is null order by id";
+  "select id, asked_at, screen from thread_entry where id > ? and words != '' and answer is null and error is null and deleted_at is null order by id";
 
 /** The asks past `cursor` (none: from now) for `agent`, which must be the answerer `desk.asksAnsweredBy` names. */
 export function pollAsks(cursor: string | null, agent: string | undefined) {
@@ -53,7 +53,10 @@ export function pollAsks(cursor: string | null, agent: string | undefined) {
         entry: last,
       }).entry;
       const rows = db
-        .query<{ asked_at: string; id: number }, [number]>(WAITING)
+        .query<
+          { asked_at: string; id: number; screen: string | null },
+          [number]
+        >(WAITING)
         .all(after);
       return {
         events: rows.map((r) => {
@@ -64,6 +67,8 @@ export function pollAsks(cursor: string | null, agent: string | undefined) {
               at: r.asked_at,
               cards: cardsAroundOf(r.asked_at),
               entry: r.id,
+              // The refs on his screen as his phone sent them (`ask_main_session`'s `screen`): the item open, the tab.
+              screen: r.screen ? (JSON.parse(r.screen) as unknown) : null,
               words: around.find((e) => e.id === r.id)?.words ?? "",
             },
             eventId: `ask:${r.id}`,

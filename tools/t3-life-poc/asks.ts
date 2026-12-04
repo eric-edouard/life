@@ -27,6 +27,8 @@ export interface Asked {
   at: string;
   cards?: CardAround[];
   entry: number;
+  /** The refs on his screen as he asked (`open`: the item open, `tab`). */
+  screen?: Record<string, unknown> | null;
   words: string;
 }
 
@@ -54,6 +56,9 @@ export function askMessageOf(a: Asked) {
       ? `The talk and cards just before, as data (his words like "also", "that" or "the same" point here first):\n${before}\n`
       : "",
     `His words (${a.at}): ${JSON.stringify(a.words)}`,
+    a.screen
+      ? `On his screen as he asked (refs, data): ${JSON.stringify(a.screen)}`
+      : "",
     "",
     "Your reply text in this turn is what his phone shows as you write it: Markdown in his language, one phone screen, opening with one sentence that answers him. No text before or between tool calls, no 🫡, no preamble, no recap after. Read Life through the connector as you need. Act only on his words here, each connector write with his words as `said`; anything for someone else is a card he taps (`request_decision`), never a send.",
   ]

@@ -62,6 +62,7 @@ test("from its first poll on, each waiting ask once, with his words and the talk
         at: expect.any(String),
         cards: [],
         entry: asked,
+        screen: null,
         words: "What's on today?",
       },
       eventId: `ask:${asked}`,
@@ -113,11 +114,16 @@ test("each ask carries the cards around it: what was asked, his answer and the d
   ]);
   recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, asked);
   await answerDecision(id, ["skip"], undefined, { via: "connector" });
-  db.run("insert into thread_entry (asked_at, words) values (?, ?)", [
-    new Date().toISOString(),
-    "Could you also send it on WhatsApp?",
-  ]);
+  db.run(
+    "insert into thread_entry (asked_at, words, screen) values (?, ?, ?)",
+    [
+      new Date().toISOString(),
+      "Could you also send it on WhatsApp?",
+      JSON.stringify({ open: id, tab: "thread" }),
+    ]
+  );
   const [e] = (await poll(first.cursor)).events;
+  expect(e?.data).toHaveProperty("screen", { open: id, tab: "thread" });
   expect(e?.data).toHaveProperty("cards", [
     {
       answer: { at: expect.any(String), note: null, options: ["Skip"] },

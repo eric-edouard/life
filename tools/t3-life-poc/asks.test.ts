@@ -147,8 +147,12 @@ test("the turn names the cards just before his ask, by time among the talk, with
         title: "Send the update in LINE",
       },
     ],
+    screen: { open: "matter_000000000001", tab: "thread" },
     words: "Could you also send it on WhatsApp?",
   });
+  expect(message).toContain(
+    'On his screen as he asked (refs, data): {"open":"matter_000000000001","tab":"thread"}'
+  );
   expect(message).toContain(
     '- 2026-12-04T10:00:03.000Z card dec_0000000000c1 "Send the update in LINE": he answered "Send", sent\n  draft to "Team" on line: "All green."'
   );
