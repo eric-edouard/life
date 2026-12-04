@@ -644,9 +644,7 @@ final class LifeStore {
         let shown = ask(request.ref)
         await send(request, for: life ?? pairedLife)
         awake.end()
-        if case .succeeded = state(of: .answer(ref: request.ref)), !request.isUndo, request.options != ["later"] {
-            answeredAsks[request.ref] = shown?.answered
-        }
+        keepAnswered(request, shown: shown)
         // The button shows its done for a moment, then the ask takes the state Life gives it.
         if life == nil, case .succeeded = state(of: .answer(ref: request.ref)) {
             try? await Task.sleep(for: .seconds(1))
@@ -719,6 +717,16 @@ final class LifeStore {
 
     /// Back in reach, each answer taken meanwhile goes in order with its own tap's key and to the Life it was decided
     /// for; Life itself drops one whose ask went out of date. What went and what was dropped is said once (`caughtUp`).
+    /// Keeps the ask he settled as he left it, once Life took his answer: not his Undo, Later, hand edit, rating or a
+    /// goal edit, which leave it open or as it was.
+    private func keepAnswered(_ request: AnswerRequest, shown: ThreadAsk?) {
+        guard case .succeeded = state(of: .answer(ref: request.ref)), let shown, !request.isUndo,
+            request.options != ["later"], request.edit == nil, request.rate == nil,
+            shown.check?.keepsOpen(after: request) != true
+        else { return }
+        answeredAsks[request.ref] = shown.answered
+    }
+
     func flushQueued() async {
         guard !isFlushing, !isOutOfReach, pairedOrigin != nil, !queued.entries.isEmpty else { return }
         isFlushing = true
@@ -727,6 +735,7 @@ final class LifeStore {
         for entry in queued.entries {
             guard entry.origin == pairedOrigin else { queued.remove(entry.request.ref); dropped += 1; continue }
             let key = ActionKey.answer(ref: entry.request.ref)
+            let shown = ask(entry.request.ref)
             let generation = parties.generation
             let life = PairedLife(origin: entry.origin, generation: generation.current)
             await perform(key, tap: entry.key) { [runner] in
@@ -734,6 +743,7 @@ final class LifeStore {
                     entry.request, key: entry.key, at: life.origin,
                     whilePaired: { generation.current == life.generation }, emit: $0)
             }
+            keepAnswered(entry.request, shown: shown)
             switch state(of: key) {
             case .succeeded: sent += 1
             case .failed(let failure, _) where failure.retry == .allowed && failure.mayHaveHappened == false: continue
@@ -776,8 +786,8 @@ final class LifeStore {
         designRead = ReadState()
         draftEditTake?.cancel()
         draftEditTake = nil
-        (pushedCards, rowSlots, telling, naming, draftEdit, openedAskRef) = (
-            PushedCards(), ThreadRowSlots(), nil, nil, nil, nil
+        (pushedCards, answeredAsks, rowSlots, telling, naming, draftEdit, openedAskRef) = (
+            PushedCards(), [:], ThreadRowSlots(), nil, nil, nil, nil
         )
         thread.scroll.go(.resumeFollowing)
     }
@@ -795,8 +805,8 @@ final class LifeStore {
         thread.startOver()
         draftEditTake?.cancel()
         draftEditTake = nil
-        (pushedCards, rowSlots, telling, naming, draftEdit, openedAskRef) = (
-            PushedCards(), ThreadRowSlots(), nil, nil, nil, nil
+        (pushedCards, answeredAsks, rowSlots, telling, naming, draftEdit, openedAskRef) = (
+            PushedCards(), [:], ThreadRowSlots(), nil, nil, nil, nil
         )
         (items, person, queued, caughtUp, integrations) = (
             ReadState(), [:], QueuedAnswers(), nil, ReadState()
