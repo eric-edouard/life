@@ -67,6 +67,9 @@ His decision of 18 Nov 2026: exactly as shown, on his answer to its outgoing opt
 - A draft is text, one file or a reaction, with its reply target and mentions (`memory/draft.ts`). The chat is resolved
   when the card is asked (refused unless exactly one) and what he sees is stamped; the send reads only that stored
   line, and a file must hash to its digest or nothing goes.
+- A draft to copy (life#2088): when its send path is blocked when asked (its bridge isn't on this Mac), a text draft
+  is still stored, its chat read from the archive alone, with `sendBlocked`; Life never sends it (`isSendable`) and its
+  card has no outgoing option (`outgoingProblemOf`). He copies it and sends it himself.
 - What a chat takes comes from its bridge's room features (`com.beeper.room_features`), never a table of Life's or a
   branch on a network's name; checked when asked and again before the send.
 - It sends only on his pick of that option alone through `answer_check` with his app's token (never a paired agent, a

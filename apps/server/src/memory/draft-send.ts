@@ -313,6 +313,40 @@ const archiveOnlyOf = (send: SendPath): SendPath => ({
 });
 
 /**
+ * A text draft into a chat whose send path is blocked now (`block`, why): his to copy and send himself, its chat read
+ * from the archive alone (the bridge that holds its rooms or opens new ones isn't there), stored with `sendBlocked`, so
+ * Life never sends it (`isSendable`). Anything but text needs the bridge: refused.
+ */
+async function draftToCopyOf(
+  draft: MessageDraft,
+  s: Sending,
+  send: SendPath,
+  block: string,
+  now: Date
+): Promise<StoredDraft> {
+  if (draft.file || draft.reaction || draft.onMessage || draft.mentions) {
+    throw new Error(
+      `Not done: ${block}, so the draft is his to copy and send himself: text only.`
+    );
+  }
+  const { chat, name, recent } = await readWhere(
+    draft,
+    s,
+    archiveOnlyOf(send),
+    now
+  );
+  const { file: _none, ...fields } = draft;
+  return {
+    ...fields,
+    channel: s.name,
+    ...(chat ? { chat } : {}),
+    recent,
+    sendBlocked: block,
+    to: name,
+  };
+}
+
+/**
  * The draft as it is stored when its card is asked: the one chat it names, on the source `channel` names (`to` a chat
  * key there, or a person with exactly one 1:1 chat there the source can send into, else a chat the source can open: a
  * new 1:1 chat by its id), the message it replies to or reacts to, how many people a group holds, the chat's last messages (`recentOf`), its file as read now, the chat's own refusal of
@@ -338,21 +372,10 @@ export async function resolveDraft(
     throw new Error(`Not done: ${problem}.`);
   }
   const block = await s.send.block();
-  if (
-    block &&
-    (draft.file || draft.reaction || draft.onMessage || draft.mentions)
-  ) {
-    throw new Error(
-      `Not done: ${block}, so the draft is his to copy and send himself: text only.`
-    );
+  if (block) {
+    return draftToCopyOf(draft, s, s.send, block, now);
   }
-  // Blocked, the chat is read from the archive alone: the bridge that holds its rooms or opens new ones isn't there.
-  const { chat, name, quoted, recent } = await readWhere(
-    draft,
-    s,
-    block ? archiveOnlyOf(s.send) : s.send,
-    now
-  );
+  const { chat, name, quoted, recent } = await readWhere(draft, s, s.send, now);
   const { file: path, ...fields } = draft;
   const file = path ? await stampFile(path) : undefined;
   const people = chat ? (s.send.people?.(chat) ?? 0) : 0;
@@ -366,9 +389,6 @@ export async function resolveDraft(
     recent,
     to: name,
   };
-  if (block) {
-    return { ...stored, sendBlocked: block };
-  }
   const refusal = await s.send.refusal(outgoingOf(stored, file?.bytes));
   if (refusal) {
     throw new Error(`Not done: ${s.label} can't send this: ${refusal}.`);

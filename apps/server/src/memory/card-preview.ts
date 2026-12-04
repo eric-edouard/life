@@ -44,6 +44,9 @@ const draftLinesOf = (d: StoredDraft) => [
   ...(d.subject ? [`  Subject: ${d.subject}`] : []),
   ...(d.file ? [`  File: ${d.file.name}`] : []),
   `  > ${d.reaction ?? d.text ?? ""}`,
+  ...(d.sendBlocked
+    ? [`  Life can't send it (${d.sendBlocked}): his to copy and send himself.`]
+    : []),
 ];
 
 /** His own mail to a draft's recipients, before the card: the agent reads it before asking him to send the same. */
