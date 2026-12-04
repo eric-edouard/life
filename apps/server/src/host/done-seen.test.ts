@@ -300,6 +300,38 @@ test("only a payment to the card's payee is its payment: by the bank's merchant,
   }
 });
 
+test("a payee the bank writes in Thai, or cuts short, is still the card's payee", async () => {
+  const { id } = await transfer({
+    needs: [
+      {
+        ...NEEDS[0],
+        holder: "Mr. Somchai Rakdee",
+        holderLocalScript: "นาย สมชาย รักดี",
+      },
+      NEEDS[1],
+    ],
+  });
+  const card = decisionsNow().find((d) => d.id === id);
+  if (!card) {
+    throw new Error("no card");
+  }
+  booked = [
+    payment({ id: "other-thai", merchant: "นาย สมศักดิ์ รักดี" }),
+    payment({ id: "too-short", merchant: "SOMCHAI RA" }),
+    payment({ id: "cut-inside", merchant: "SOM RAKDEE" }),
+  ];
+  expect(await readSeenDone([card])).toEqual(new Map());
+  for (const merchant of [
+    "นายสมชาย รักดี",
+    "น.ส. สมชาย รักดี",
+    "MR. SOMCHAI RAK",
+  ]) {
+    booked = [payment({ id: "his", merchant })];
+    // biome-ignore lint/performance/noAwaitInLoops: cases run in order
+    expect(await readSeenDone([card])).toEqual(new Map([[id, "payments:his"]]));
+  }
+});
+
 test("payments off: a tap card, its looks option a plain answer; his words added look for nothing; a session never looks", async () => {
   const off = await transfer();
   const on = await transfer();

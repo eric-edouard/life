@@ -18,7 +18,7 @@ import type { Decision } from "./decision-lines";
 import { draftsOf, type StoredDraft } from "./draft";
 import { effectOf, instructionsFor, modeOf } from "./instructions";
 import { type MatterStepNow, openStepsOf } from "./matter-read";
-import { accessOf, eventOf, NEED_KINDS, payeeWordsOf } from "./needs";
+import { accessOf, eventOf, NEED_KINDS, payeeNamesOf } from "./needs";
 import { lifeRefsOf } from "./refs";
 
 // What breaks a card's rules beyond its shape (`requestDecision`), in words the asking agent can fix, each naming the
@@ -302,7 +302,7 @@ function lookProblemOf(
       ask.needs?.filter((n) => n.kind === "amount").length !== 1 &&
       '`doneSeenBy: "payment"` needs one `amount` need (fetch("ask/payment"))') ||
     (ask.doneSeenBy === "payment" &&
-      payeeWordsOf(ask.needs).length === 0 &&
+      payeeNamesOf(ask.needs).length === 0 &&
       '`doneSeenBy: "payment"` needs the payee\'s name as the bank shows it: the `account`\'s `holder` or the `link`\'s `vendor` (fetch("ask/payment"))')
   );
 }

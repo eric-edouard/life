@@ -8,7 +8,7 @@ import {
   type LookForDone,
   recordDoneSeen,
 } from "../memory/decisions";
-import { accessOf, amountOf, isToPayee, payeeWordsOf } from "../memory/needs";
+import { accessOf, amountOf, isToPayee, payeeNamesOf } from "../memory/needs";
 import { dayStart, localDate } from "../memory/zones";
 import type { EventFilter } from "../records/registered-agent";
 import {
@@ -57,13 +57,13 @@ function paymentTestOf(d: Pick<Decision, "needs">) {
   const filter = doneSeenFilterOf(d);
   const isMatch = filter && matcherOf(filter);
   const currency = amountOf(d.needs)?.currency;
-  const words = payeeWordsOf(d.needs);
+  const names = payeeNamesOf(d.needs);
   return (
     isMatch &&
     ((e: ChannelEvent) =>
       isMatch(e.matchable) &&
       e.payload.currency === currency &&
-      isToPayee(e.payee ?? "", words))
+      isToPayee(e.payee ?? "", names))
   );
 }
 
