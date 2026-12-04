@@ -20,7 +20,7 @@ import {
 } from "./checks-test-inputs";
 import { checksText } from "./checks-text";
 import type { AgentHold } from "./held-matters";
-import type { Check } from "./life-checks";
+import { ABOUT, type Check } from "./life-checks";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "./matters";
 import { OBSERVATIONS, UNITS } from "./memory-files";
@@ -408,7 +408,7 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
   };
   const asked = { ...matter, openSteps: [matter.newestOpenStep] };
   const base = inputs([], { matters: [matter] });
-  expect(checksOf(base).map(({ misread: _, ...c }) => c)).toEqual([
+  expect(checksOf(base).map(({ misread: _, [ABOUT]: __, ...c }) => c)).toEqual([
     {
       about: [],
       asker: "life",

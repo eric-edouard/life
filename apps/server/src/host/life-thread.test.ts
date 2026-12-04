@@ -9,6 +9,7 @@ import { rateDecision } from "../memory/decision-after-answer";
 import { recordDelivered } from "../memory/decision-delivery";
 import { DECISIONS } from "../memory/decision-lines";
 import { answerDecision, requestDecision } from "../memory/decisions";
+import { ABOUT } from "../memory/life-checks";
 import { CORRECTIONS } from "../memory/memory-files";
 import { Correction } from "../records/observation";
 import { estimateOf } from "./desk-turn-reads";
@@ -440,6 +441,30 @@ test("an open fix check leads the first page, before 100 older asks; ending chec
   expect(items[0]?.ref).toBe("fix:signed-out/line");
   expect(items.some((i) => i.ref?.startsWith("ending:"))).toBe(false);
   expect(items.filter((i) => i.state === "needs_you")).toHaveLength(101);
+});
+
+// Regression case ask-thread-own-checks-at-now (4 Dec 2026): Life's own checks were placed at "now", so they fell under his newest ask and its answer
+// landed above them; his your move cards showed in the thread at all.
+test("Life's own checks sit at the time of what they are about, never under his newest ask; your move cards are on their matters' pages only", async () => {
+  entry("Who drives me tomorrow?", []);
+  spyOn(await import("./inbox"), "openChecksNow").mockResolvedValue([
+    { ...(check("voice:v1", "voice", null) as object), [ABOUT]: "2026-11-20" },
+    {
+      ...(check("person:sam", "person", null) as object),
+      [ABOUT]: "2026-11-21T09:00:00.000Z",
+    },
+    check("move:m1/step", "your move", null),
+  ] as never);
+  const { items } = (await readThread()) as {
+    items: { at: string; kind: string; ref?: string }[];
+  };
+  expect(items.some((i) => i.ref === "move:m1/step")).toBe(false);
+  expect(items.map((i) => i.ref ?? i.kind)).toEqual([
+    "voice:v1",
+    "person:sam",
+    "entry",
+  ]);
+  expect(items[1]?.at).toBe("2026-11-21T09:00:00.000Z");
 });
 
 test("a card carries its matters' icons for the row's face; a matter with none stays as it was", () => {

@@ -3,13 +3,13 @@
 // `--check` (the gate `bun run check` runs for a diff touching the observer, its filter or their prompts): exits 1 under
 // `ATTENTION_EVAL_BAR` or past `ATTENTION_EVAL_MOST`, and skips, passing, when the model provider can't be reached. A
 // fixture the provider refuses (its run throws) is skipped and named; too few judged fails the gate.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Engine } from "@life/server/src/core/names";
 import {
-  AttentionEvalFixture,
   type AttentionPopulationMetrics,
   attentionEvalFailuresOf,
+  readAttentionFixture,
   runAttentionFixture,
   summarizeAttentionPopulation,
 } from "@life/server/src/memory/attention-eval";
@@ -84,9 +84,7 @@ if (import.meta.main) {
   const rows: AttentionPopulationMetrics[] = [];
   const skipped: string[] = [];
   for (const file of files) {
-    const fixture = AttentionEvalFixture.parse(
-      JSON.parse(readFileSync(file, "utf8"))
-    );
+    const fixture = readAttentionFixture(file);
     try {
       // biome-ignore lint/performance/noAwaitInLoops: run eval fixtures sequentially to keep quota/logs readable
       const { metrics } = await runAttentionFixture(fixture, {

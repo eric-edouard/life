@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
 import { z } from "zod";
 import type { Engine } from "../core/names";
+import { readOwnerName } from "../models/prompt-parts";
 import { AttentionMatter } from "../records/attention";
+import { firstNameOf } from "../records/truth";
 import {
   type AttentionBatchItem,
   type FilterAsk,
@@ -41,6 +44,8 @@ export const EvalExpectedMatter = z
     critical: z.boolean().default(false),
     id: z.string().min(1),
     matterKey: z.string().optional(),
+    /** Words its written lines (title, goal, next step, what it waits on, benefit, delay cost, unknowns) must never hold, as whole words, any case: `misworded`. */
+    mustNotSay: z.array(z.string().min(1)).default([]),
     shouldOffer: z.boolean().default(true),
     sourceRefs: z.array(z.string().min(1)).min(1),
   })
@@ -120,6 +125,18 @@ export const AttentionEvalFixture = z
   .strict();
 export type AttentionEvalFixture = z.infer<typeof AttentionEvalFixture>;
 
+/** A fixture file, `{{owner}}` and `{{ownerFirst}}` filled with the name the prompts give the owner, so a line can be his and someone in it can share his first name. */
+export const readAttentionFixture = (file: string) => {
+  const owner = readOwnerName();
+  return AttentionEvalFixture.parse(
+    JSON.parse(
+      readFileSync(file, "utf8")
+        .replaceAll("{{owner}}", owner)
+        .replaceAll("{{ownerFirst}}", firstNameOf(owner))
+    )
+  );
+};
+
 export interface AttentionPopulationMetrics {
   arm: "baseline" | "engine";
   closureRecall: number | null;
@@ -134,6 +151,7 @@ export interface AttentionPopulationMetrics {
   fixtureId: string;
   found: number;
   foundClosures: number;
+  misworded: number;
   notified: number;
   precision: number | null;
   prepared: number;
@@ -237,23 +255,44 @@ const isActiveOrClosed = (m: AttentionMatter) =>
   m.state === "done" ||
   m.state === "probably_done";
 
+/** Whether a matter's written lines hold one of `words` as a whole word, any case. */
+const saysAny = (m: AttentionMatter, words: readonly string[]) => {
+  const lines = [
+    m.title,
+    m.goal,
+    m.nextStep?.text,
+    m.nextStep?.waitsOn,
+    m.benefit,
+    m.delayCost,
+    ...m.unknowns,
+  ].join("\n");
+  return words.some((w) =>
+    new RegExp(
+      `(?<![\\p{L}\\p{N}])${RegExp.escape(w)}(?![\\p{L}\\p{N}])`,
+      "iu"
+    ).test(lines)
+  );
+};
+
 function scoreExpectedMatters(
   fixture: AttentionEvalFixture,
   finalMatters: readonly AttentionMatter[]
 ) {
   let found = 0;
   let criticalMissed = 0;
+  let misworded = 0;
   for (const exp of fixture.expectedMatters) {
     const match = finalMatters.find(
       (m) => isActiveOrClosed(m) && matchesExpected(m, exp)
     );
     if (match) {
       found += 1;
+      misworded += Number(saysAny(match, exp.mustNotSay));
     } else if (exp.critical) {
       criticalMissed += 1;
     }
   }
-  return { criticalMissed, found };
+  return { criticalMissed, found, misworded };
 }
 
 function countFalseCloses(
@@ -391,6 +430,7 @@ export function scoreAttentionRun(
     fixtureId: fixture.id,
     found: expStats.found,
     foundClosures: closeStats.foundClosures,
+    misworded: expStats.misworded,
     notified: prepStats.notified,
     precision: ratio(
       prepStats.prepared - prepStats.falsePrepared,
@@ -522,6 +562,7 @@ export function summarizeAttentionPopulation(
         found,
         foundClosures,
         medianSeconds,
+        misworded: sum((r) => r.misworded),
         notifications: sum((r) => r.notified),
         precision: ratio(prepared - falsePrepared, prepared),
         prepared,
@@ -558,6 +599,7 @@ export const ATTENTION_EVAL_MOST = {
   criticalMissed: 0,
   duplicates: 0,
   falseCloses: 0,
+  misworded: 0,
   unwanted: 1,
 } as const;
 

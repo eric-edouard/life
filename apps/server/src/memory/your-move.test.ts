@@ -84,7 +84,8 @@ test("a dormant matter whose open step is his shows one your move card: his step
     subject: OWN.ref,
     title: "Buy paint for the garden fence",
   });
-  expect(card?.context).toContain("Next step: Buy the paint.");
+  // Regression case your-move-pastes-third-person-step (4 Dec 2026): memory's next step, which names him in the third person, was pasted under his step.
+  expect(card?.context).not.toContain("Next step");
   expect(card?.options).toEqual([
     {
       ends: "step",

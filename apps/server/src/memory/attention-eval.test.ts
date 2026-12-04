@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { AttentionUpsert } from "../records/attention";
 import {
   AttentionEvalFixture,
   attentionEvalFailuresOf,
+  readAttentionFixture,
   runAttentionFixture,
   scoreAttentionRun,
   summarizeAttentionPopulation,
@@ -435,14 +436,13 @@ test("runAttentionFixture gates offers via shouldInterrupt/markOffered across ba
   expect(metrics.falsePrepared).toBe(1);
 });
 
+// `namesake-relative.json` is regression case observer-namesake-relative's fixture, judged by `bun scripts/eval-attention.ts`.
 test("the committed made-up fixtures (scripts/attention-fixtures, the model-judged eval's sample) parse and score in code", async () => {
   const folder = join(LIFE_CODE_DIR, "scripts", "attention-fixtures");
   const names = readdirSync(folder).filter((n) => n.endsWith(".json"));
   expect(names.length).toBeGreaterThanOrEqual(2);
   for (const name of names) {
-    const fixture = AttentionEvalFixture.parse(
-      JSON.parse(readFileSync(join(folder, name), "utf8"))
-    );
+    const fixture = readAttentionFixture(join(folder, name));
     // An observer that proposes nothing: code alone never invents, closes or nudges again.
     // biome-ignore lint/performance/noAwaitInLoops: one fixture at a time keeps failures readable
     const { metrics } = await runAttentionFixture(fixture, {

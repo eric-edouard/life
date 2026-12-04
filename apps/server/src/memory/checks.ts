@@ -67,6 +67,7 @@ import { withDraftConfirms } from "./draft-send";
 import { type Fix, fixesNow, type MonthBudget } from "./fix-checks";
 import { INSTRUCTIONS } from "./instructions";
 import {
+  ABOUT,
   type CardHolders,
   type Check,
   type CheckKind,
@@ -474,7 +475,7 @@ export const checksOf = (inputs: CheckInputs): Check[] => {
           matterRank,
         };
       })
-  ).map(({ day: _, matterRank: __, ...check }) => check);
+  ).map(({ day, matterRank: _, ...check }) => ({ ...check, [ABOUT]: day }));
   return withDraftConfirms(found, c.people);
 };
 
