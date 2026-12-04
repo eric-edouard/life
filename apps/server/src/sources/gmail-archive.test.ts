@@ -3,6 +3,7 @@ import { afterAll, expect, setSystemTime, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { GMAIL_SCOPE } from "../core/gog";
 import { openReadOnly } from "../core/sqlite";
 import { archiveCheckpointPath, archiveDb, incomingArchived } from "./archived";
 import {
@@ -298,11 +299,12 @@ test("bulk mail is the list header's, and a mail he sent only to himself is mark
   at(0);
   await gmailCopier({ accounts: () => [ME], archive, run: g.run })();
   // Gmail reads every account its copy and gog hold while its source is on, so Mail leaves them out.
-  const held = (address: string) => [{ address }] as never;
+  const held = (address: string) =>
+    [{ address, scopes: [GMAIL_SCOPE], valid: true }] as never;
   expect([
     accountsGmailReads(archive, true),
     accountsGmailReads(archive, true, held(ME.toUpperCase())),
-    accountsGmailReads(archive, true, held("signed-out@example.com")),
+    accountsGmailReads(archive, true, []),
     accountsGmailReads(archive, false),
   ]).toEqual([[ME], [ME], [], []]);
   expect(

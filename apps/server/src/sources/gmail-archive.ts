@@ -7,7 +7,7 @@ import {
   type GogRunner,
   gogJson,
   hasGrant,
-  latestGoogleAccounts,
+  latestGoogleAccountsIfRead,
   readGoogleAccounts,
 } from "../core/gog";
 import { log } from "../core/log";
@@ -110,14 +110,18 @@ const signedInGmailAccounts = async () =>
 export function accountsGmailReads(
   archive = ARCHIVE,
   on = settings().sources.includes("gmail"),
-  held = latestGoogleAccounts()
+  held = latestGoogleAccountsIfRead()
 ) {
   if (!on) {
     return [];
   }
-  const inGog = new Set(held.map((a) => a.address.toLowerCase()));
+  const inGog = new Set(
+    held
+      ?.filter((a) => hasGrant(a, GMAIL_SCOPE))
+      .map((a) => a.address.toLowerCase())
+  );
   return [...new Set(accountsIn(archive).map((a) => a.toLowerCase()))].filter(
-    (a) => !held.length || inGog.has(a)
+    (a) => !held || inGog.has(a)
   );
 }
 

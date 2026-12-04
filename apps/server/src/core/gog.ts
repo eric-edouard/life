@@ -200,7 +200,7 @@ export const readGoogleConsentRevision = () =>
     : "";
 
 const ACCOUNTS_MS = 5 * MIN;
-let latestAccounts: GoogleAccount[] = [];
+let latestAccounts: GoogleAccount[] | undefined;
 
 /**
  * The accounts gog holds under Life's OAuth client, each with whether its token still works and the scopes gog reports:
@@ -253,7 +253,9 @@ export function readAccountsShortOfGrant(
 }
 
 /** The accounts as `readGoogleAccounts` last read them, for a caller that can't wait (his own mail addresses). */
-export const latestGoogleAccounts = () => latestAccounts;
+export const latestGoogleAccounts = () => latestAccounts ?? [];
+/** The same, or none before gog's first answer in this process: unknown, not "no account". */
+export const latestGoogleAccountsIfRead = () => latestAccounts;
 
 async function readAccountsNow() {
   // No password means no keyring yet, so no account: the first `connectGoogle` makes it, and until then this is no call.

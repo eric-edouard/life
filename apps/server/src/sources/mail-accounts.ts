@@ -18,7 +18,10 @@ export function readOwnMailAccounts(
   gmail: () => string[] = accountsGmailReads,
   mail: () => MailAccount[] = readMailAccountsOrNone
 ): OwnMailAccount[] {
-  const fromMail = mail();
+  const fromMail = mail().map((a) => ({
+    address: a.address?.toLowerCase(),
+    addresses: a.addresses.map((x) => x.toLowerCase()),
+  }));
   const read = gmail().map((a) => a.toLowerCase());
   // Each address is one account's: an address Gmail reads is never another's alias.
   const own = (address: string, addresses: string[]) => ({
