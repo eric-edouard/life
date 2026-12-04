@@ -57,11 +57,16 @@ public enum FactsBuilder {
     }
 
     /// All audio the Pendant captured before this is on the phone, from its status: a reply whose backlog, read from
-    /// that same reply, was only the page being written, less `savedMarginMillis`. `nil` from any other reply.
-    public static func savedThrough(_ status: CaptureStatus) -> Date? {
+    /// that same reply, was only the page being written, less `savedMarginMillis`. `nil` from any other reply. Paused
+    /// (confirmed at or before that reply), it captures nothing and sends no new reply, so everything is saved through
+    /// `now`: the conversation before the pause closes like one before a silence, never held open until he resumes.
+    /// ponytail: a resume by long press not yet confirmed counts as paused until its reply; its seconds of audio may
+    /// then arrive below heard-through. Confirm the resume first if one is ever cut.
+    public static func savedThrough(_ status: CaptureStatus, now: Date = .now) -> Date? {
         guard let storage = status.storage, let backlog = status.backlog, backlog.at == storage.at,
             backlog.value.pages <= 1
         else { return nil }
+        if case .paused(let since) = status.recording, !(storage.at < since) { return now }
         return storage.at.addingTimeInterval(-Double(savedMarginMillis) / 1000)
     }
 

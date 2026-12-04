@@ -997,6 +997,20 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
     #expect(FactsBuilder.savedThrough(behind) == nil, "pages still on the Pendant")
 }
 
+@Test func whilePausedEverythingIsSavedThroughNowSoTheConversationBeforeThePauseCloses() {
+    var paused = status(at: 403)
+    paused.recording = .paused(confirmedAt: at(402).date)
+    #expect(FactsBuilder.savedThrough(paused, now: at(1_000).date) == at(1_000).date, "it captures nothing")
+    let heard = FactsBuilder.heardThrough(
+        savedThrough: FactsBuilder.savedThrough(paused, now: at(1_000).date).map(CaptureInstant.init),
+        newestStored: at(400), unanalyzedFrom: nil, sent: nil)
+    #expect(heard == at(400).advanced(by: FactsBuilder.quietAllowanceMillis), "five quiet minutes past its end")
+    paused.recording = .paused(confirmedAt: at(404).date)
+    #expect(FactsBuilder.savedThrough(paused, now: at(1_000).date) == at(400).date, "a reply before the pause vouches for no more")
+    paused.recording = .pauseRequested(pendingSince: at(402).date)
+    #expect(FactsBuilder.savedThrough(paused, now: at(1_000).date) == at(400).date, "a pause asked, not confirmed, is no pause")
+}
+
 // MARK: Edits shown before the server has them
 
 @Test func anEditAnOlderBuildQueuedThatThisOneCantReadIsReportedOnceAndGoes() async throws {
