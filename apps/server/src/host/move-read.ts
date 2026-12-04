@@ -173,7 +173,7 @@ export const latestMoveOf = (
 /** How long a session a runtime switch parked may be reopened by a switch back: past it, its context has gone stale. */
 export const PARKED_FOR = DAY;
 
-/** A session a runtime switch parked (`why_ended 'runtime'`), with the model and effort it ran on (null: the runtime's default). */
+/** A session a runtime switch parked (`why_ended` `'runtime'`, or `'fallback'` on the trip home), with the model and effort it ran on (null: the runtime's default). */
 export interface ParkedSession {
   effort: string | null;
   link: string;
@@ -195,7 +195,7 @@ export const parkedSessionOf = (
       `select s.ref, s.link,
         (select m.from_model from move m where m.agent_id = s.agent_id and m.from_runtime = s.runtime and m.from_session = s.ref and m.moved_at is not null order by m.moved_at desc limit 1) as model,
         (select m.from_effort from move m where m.agent_id = s.agent_id and m.from_runtime = s.runtime and m.from_session = s.ref and m.moved_at is not null order by m.moved_at desc limit 1) as effort
-      from session s where s.agent_id = ? and s.runtime = ? and s.why_ended = 'runtime' and s.ended_at >= ?
+      from session s where s.agent_id = ? and s.runtime = ? and s.why_ended in ('runtime', 'fallback') and s.ended_at >= ?
       order by s.ended_at desc, s.rowid desc limit 1`
     )
     .get(
@@ -205,15 +205,12 @@ export const parkedSessionOf = (
     ) ?? null;
 
 /**
- * The session a runtime change parked just before agent `a`'s next fresh one (`returnFromFallbacks`' trip home, the
- * one switch made with no move): its newest session, ended `runtime`, on another runtime than its own, however long
- * the agent waited before that turn (`PARKED_FOR` bounds reopening a session, not telling of it). None once a session
+ * The session the trip home (`returnFromFallbacks`) parked just before agent `agentId`'s next fresh one: its newest session,
+ * ended `'fallback'` (his move's switch parks `'runtime'`, never told as a fallback), however long the agent waited
+ * before that turn (`PARKED_FOR` bounds reopening a session, not telling of it). None once a session
  * started after it, so only the first fresh turn back is told of it.
  */
-export function parkedBeforeOf(
-  db: Database,
-  a: Pick<AgentRow, "id" | "runtime">
-) {
+export function parkedBeforeOf(db: Database, agentId: string) {
   const last = db
     .query<
       {
@@ -226,10 +223,8 @@ export function parkedBeforeOf(
     >(
       "select runtime, ref, link, why_ended from session where agent_id = ? order by started_at desc, rowid desc limit 1"
     )
-    .get(a.id);
-  return last?.why_ended === "runtime" && last.runtime !== a.runtime
-    ? last
-    : null;
+    .get(agentId);
+  return last?.why_ended === "fallback" ? last : null;
 }
 
 /** The runtime agent `agentId` fell back to pi from (`runtime_fallback`, `desk/runtime-fallback.ts`), if it did and is not back yet. */

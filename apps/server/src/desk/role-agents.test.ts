@@ -24,6 +24,7 @@ import {
   returnFromFallbacks,
   runnableAgentOf,
   startBlockOf,
+  switchRuntime,
 } from "./runtime-fallback";
 import { fakeRuntime } from "./runtimes/fake-runtime";
 
@@ -277,6 +278,7 @@ test("fallback-return-carries-delta: the first turn back home is told pi's sessi
   }
   const told = (await movedLinesOf(d, null, s, home)).join("\n");
   expect(told).toContain("you are back on it from pi");
+  expect(told).toContain("read `git status` and `git diff` first");
   // pi's sessions have no link: none said.
   expect(told).toContain("where you stood.");
   expect(told).toContain("Files it changed:\n- plan.md");
@@ -296,5 +298,55 @@ test("fallback-return-carries-delta: the first turn back home is told pi's sessi
   );
   expect(await movedLinesOf(d, null, s, { ...home, session: null })).toEqual(
     []
+  );
+});
+
+// old-move-not-fallback (life#2187): only the trip home parks `'fallback'`; his move's switch parks `'runtime'`, and the
+// agent's first turn on its new runtime is never told it is back from a fallback, however old that move.
+test("old-move-not-fallback: a switch at his word is never told as a trip home; the trip home parks 'fallback'", async () => {
+  const claude = fakeRuntime();
+  const pi = fakeRuntime();
+  const d: Desk = {
+    db: desk.db,
+    runtimes: { claude: claude.runtime, pi: pi.runtime },
+  };
+  const { id } = insertAgent(d.db, { brief: "a moved one", runtime: "claude" });
+  openAssignment(d, id, { openedBy: "owner" });
+  d.db.run("update agent set session = 'ses_claude' where id = ?", [id]);
+  d.db.run(
+    "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'claude', 'ses_claude', '', ?)",
+    [id, clock().toISOString()]
+  );
+  d.db.transaction(() => switchRuntime(d.db, id, "pi", null))();
+  const moved = agentOf(d.db, id);
+  const s = currentAssignmentOf(d.db, id);
+  if (!(moved && s)) {
+    throw new Error("no agent or assignment");
+  }
+  expect(await movedLinesOf(d, null, s, moved)).toEqual([]);
+  // The trip home parks its pi session `'fallback'`, still reusable by a switch back.
+  d.db.run(
+    "insert or replace into runtime_fallback (agent_id, from_runtime, at) values (?, 'claude', ?)",
+    [id, clock().toISOString()]
+  );
+  d.db.run("update agent set session = 'ses_pi' where id = ?", [id]);
+  d.db.run(
+    "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'pi', 'ses_pi', '', ?)",
+    [id, new Date(clock().getTime() + 1000).toISOString()]
+  );
+  pi.sessions.set("ses_pi", { running: false });
+  await writeRuntimeBlocks(d);
+  await returnFromFallbacks(d);
+  expect(
+    d.db
+      .query<{ why_ended: string }, [string]>(
+        "select why_ended from session where ref = ?"
+      )
+      .get("ses_pi")?.why_ended
+  ).toBe("fallback");
+  expect(parkedSessionOf(d.db, id, "pi")?.ref).toBe("ses_pi");
+  const home = agentOf(d.db, id);
+  expect((await movedLinesOf(d, null, s, home ?? moved)).join("\n")).toContain(
+    "you are back on it from pi"
   );
 });

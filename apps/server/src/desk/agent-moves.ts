@@ -664,12 +664,16 @@ function moveDeltaOf(desk: Desk, m: MoveRow, s: AssignmentRow, to: AgentRow) {
     : Promise.resolve([]);
 }
 
+/** Every move's and return's last line: where it works in files, what is there beats what it was told (Cindy's handoff). */
+const WORKSPACE_FIRST =
+  "Where you work in files, read `git status` and `git diff` first: the workspace beats this record.";
+
 /**
  * What agent `to`'s first turn back on its home runtime after the fallback is told (`returnFromFallbacks`): which
  * runtime ran it meanwhile, that session's link and its delta (`deltaOf`); none on any other turn.
  */
 async function returnedLinesOf(desk: Desk, s: AssignmentRow, to: AgentRow) {
-  const parked = to.session ? null : parkedBeforeOf(desk.db, to);
+  const parked = to.session ? null : parkedBeforeOf(desk.db, to.id);
   if (!parked) {
     return [];
   }
@@ -686,6 +690,7 @@ async function returnedLinesOf(desk: Desk, s: AssignmentRow, to: AgentRow) {
       s,
       to
     )),
+    WORKSPACE_FIRST,
   ];
 }
 
@@ -708,5 +713,5 @@ export async function movedLinesOf(
   const line = m.assignment_id
     ? `This matter was moved to you at his word from the ${shortNameOf(from)} agent (${runtimeWordOf(from.runtime)}): its notes above and what follows are its handover${from.link ? `, its session ${from.link}` : ""}. If it has an open card, that card stands: wait for his answer. Else ask your plan first.`
     : `At his word you now run on ${runtimeWordOf(m.to_runtime ?? "")}, no longer ${runtimeWordOf(m.from_runtime ?? "")}: your notes above and what follows carry where you stood${m.from_link ? `; your last session: ${m.from_link}` : ""}.`;
-  return [line, ...(await moveDeltaOf(desk, m, s, to))];
+  return [line, ...(await moveDeltaOf(desk, m, s, to)), WORKSPACE_FIRST];
 }

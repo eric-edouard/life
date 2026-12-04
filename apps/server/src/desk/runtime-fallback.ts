@@ -56,24 +56,25 @@ export const setRuntime = (
   );
 
 /**
- * Agent `id` switched to `runtime`, in the caller's transaction: its open session parked (`why_ended 'runtime'`), the
- * parked `reusable` one reopened, else a fresh one at its next wake (what was handed to the old session handed again);
+ * Agent `id` switched to `runtime`, in the caller's transaction: its open session parked (`why_ended` `parkedAs`: his
+ * move's `'runtime'`, the trip home's `'fallback'`, `returnFromFallbacks`), the parked `reusable` one reopened, else a fresh one at its next wake (what was handed to the old session handed again);
  * a fallback it was on is over.
  */
 export function switchRuntime(
   db: Desk["db"],
   id: string,
   runtime: string,
-  reusable: ParkedSession | null
+  reusable: ParkedSession | null,
+  parkedAs: "fallback" | "runtime" = "runtime"
 ) {
   setRuntime(db, id, runtime, reusable);
   db.run(
-    "update session set ended_at = ?, why_ended = 'runtime' where agent_id = ? and ended_at is null",
-    [now(), id]
+    "update session set ended_at = ?, why_ended = ? where agent_id = ? and ended_at is null",
+    [now(), parkedAs, id]
   );
   if (reusable) {
     db.run(
-      "update session set ended_at = null, why_ended = null where agent_id = ? and ref = ? and runtime = ? and why_ended = 'runtime'",
+      "update session set ended_at = null, why_ended = null where agent_id = ? and ref = ? and runtime = ? and why_ended in ('runtime', 'fallback')",
       [id, reusable.ref, runtime]
     );
   }
@@ -173,7 +174,7 @@ export async function returnFromFallbacks(desk: Desk) {
       if (openTurn(db, a.id)) {
         return false;
       }
-      switchRuntime(db, a.id, f.from_runtime, null);
+      switchRuntime(db, a.id, f.from_runtime, null, "fallback");
       return true;
     })();
     if (!isBack) {
