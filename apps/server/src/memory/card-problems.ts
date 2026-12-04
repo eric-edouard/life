@@ -492,6 +492,34 @@ const modeProblemOf = (
 };
 
 /**
+ * His instructions in force on a card, the one reader the card door, the gate and the push share: its matter as every
+ * reader sees it (`subjectOfMatter`: its people, projects and channels), its drafts' chats, channels and people, its
+ * agent's project when known, and everything's.
+ */
+export function cardInstructionsOf(c: {
+  drafts: readonly Partial<Pick<StoredDraft, "channel" | "chat" | "to">>[];
+  matter?: string | null;
+  project?: string | null;
+}) {
+  const m = c.matter ? findAttentionMatter(c.matter) : undefined;
+  const of = m ? subjectOfMatter(m) : { matter: c.matter ?? undefined };
+  return instructionsFor({
+    ...of,
+    channels: [
+      ...(of.channels ?? []),
+      ...c.drafts.flatMap((d) =>
+        [d.channel, d.chat, d.to].filter((x): x is string => Boolean(x))
+      ),
+    ],
+    people: [
+      ...(of.people ?? []),
+      ...c.drafts.flatMap((d) => (d.to?.startsWith("person:") ? [d.to] : [])),
+    ],
+    projects: [...(of.projects ?? []), ...(c.project ? [c.project] : [])],
+  });
+}
+
+/**
  * What refuses an agent's card at the desk's door beyond `cardProblemOf`, and the ids of his instructions in force on it
  * (`instructionsFor`: its matter, its agent's `project`, its draft's channel, chat and person), kept on its line: a field
  * every agent's card writes missing, a draft he refused, a subject asked again unanswered with no real change (`earlier`:
@@ -503,30 +531,19 @@ export function agentCardOf(
   earlier: Parameters<typeof repeatProblemOf>[1],
   on: { isAsked?: boolean; matter?: string; project?: string | null }
 ) {
-  const drafts = draftsOf(ask);
   const matter = on.matter ? findAttentionMatter(on.matter) : undefined;
   const sources = matter?.sources;
-  const projects = on.project ? [on.project] : [];
-  const inForce = instructionsFor({
-    channels: drafts.flatMap((d) =>
-      [d.channel, d.to].filter((c) => c !== undefined)
-    ),
+  const inForce = cardInstructionsOf({
+    drafts: draftsOf(ask),
     matter: on.matter,
-    people: drafts.flatMap((d) => (d.to.startsWith("person:") ? [d.to] : [])),
-    projects,
-  });
-  // The mode holds on the matter as every reader sees it (`subjectOfMatter`), and on its agent's project.
-  const of = matter ? subjectOfMatter(matter) : { matter: on.matter };
-  const onMatter = instructionsFor({
-    ...of,
-    projects: [...(of.projects ?? []), ...projects],
+    project: on.project,
   });
   return {
-    instructions: [...new Set([...inForce, ...onMatter].map((i) => i.id))],
+    instructions: inForce.map((i) => i.id),
     problem:
       askFieldsProblemOf(ask) ||
       draftsProblemOf(ask, inForce) ||
-      modeProblemOf(ask, onMatter, Boolean(on.isAsked)) ||
+      modeProblemOf(ask, inForce, Boolean(on.isAsked)) ||
       repeatProblemOf(ask, earlier, on.matter, sources),
     sourceVersions: sources && sourceVersionsOf(sources),
   };

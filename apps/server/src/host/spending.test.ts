@@ -208,7 +208,7 @@ test("nightly spending charges the two visits to a local date and the gap only o
   }
 });
 
-test("a piece of work's budget: its matter's, else its project's, else everything's, the latest of each", () => {
+test("a piece of work's budget: in time order a later, narrower cap replaces a broader one; across the rest the smallest", () => {
   const said = "a made-up budget";
   const budget = (scope: string, text: string) =>
     recordInstruction({ effect: "budget", said, scope, text });
@@ -221,6 +221,12 @@ test("a piece of work's budget: its matter's, else its project's, else everythin
     budget("matter:m1", "$3");
     expect(budgetOf("m1", "boat")?.text).toBe("$3");
     expect(budgetOf(undefined, "boat")?.text).toBe("$5");
+    // A later, broader cap never lifts the matter's narrower one, and holds where it is smaller.
+    budget("all", "$8");
+    expect(budgetOf("m1", "boat")?.text).toBe("$3");
+    expect(budgetOf("m2", "boat")?.text).toBe("$5");
+    budget("all", "$1");
+    expect(budgetOf("m1", "boat")?.text).toBe("$1");
   } finally {
     rmSync(INSTRUCTIONS, { force: true });
   }

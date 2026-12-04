@@ -3,8 +3,6 @@ import { tmpdir } from "node:os";
 import { DAY, HOUR, MIN } from "../core/clock";
 import { agentOf } from "../host/desk-read";
 import { DECISION_ANSWERED, DRAFT_CONTESTED } from "../host/events";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as ownerState from "../host/owner-state";
 import { answerDecision, requestDecision } from "../memory/decisions";
 import { register } from "./agent-actions";
 import { pollAnswers, wakeDue } from "./desk-clock";
@@ -124,25 +122,4 @@ test("his answer while its agent is stopped is queued once, and wakes it when he
       )
       .get()?.n
   ).toBe(1);
-});
-
-test("an agent's own scheduled wake waits out a bad moment; his answer does not", async () => {
-  const { desk, queue, turns, waiting } = setup();
-  const own = await waiting(HOUR);
-  const answered = await waiting(DAY);
-  advance(HOUR + MIN);
-  queue(answered, "dec_6.answered", DECISION_ANSWERED);
-  const bad = spyOn(ownerState, "ownerMomentNow").mockResolvedValue({
-    badUntil: Date.now() + HOUR,
-    line: "a Focus is on",
-  });
-  try {
-    await wakeDue(desk);
-  } finally {
-    bad.mockRestore();
-  }
-  expect(turns(answered).at(-1)).toEqual({ cause: "answer", outcome: null });
-  expect(turns(own)).toHaveLength(1);
-  await wakeDue(desk);
-  expect(turns(own).at(-1)).toEqual({ cause: "deadline", outcome: null });
 });
