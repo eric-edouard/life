@@ -22,6 +22,7 @@ import {
   type StepIn,
   stepInsSummaryOf,
 } from "./step-ins";
+import { readWakes, summaryOf, type Wake, wakesOfDay } from "./wakes";
 
 const HOME = homedir();
 const DIR =
@@ -65,6 +66,8 @@ export interface Wait {
 export interface State {
   /** A poll's cursor, by thread and filter, or by decision event name. */
   cursors: Record<string, string>;
+  /** Since when Life has not answered: no session is woken until it is back. */
+  downSince?: number;
   /** Thread → the `until` it was already woken for. */
   fired: Record<string, string>;
   /** Matter → since when he holds it ("I'm handling it"), for the matters sessions own. */
@@ -333,32 +336,6 @@ async function send(thread: string, message: string) {
   }
 }
 
-export interface Wake {
-  at: string;
-  cause: "deadline" | "decision" | "matters" | "message" | "refused";
-  events: string[];
-  lagMs?: number;
-  thread: string;
-}
-
-const readWakes = () =>
-  (existsSync(join(DIR, "wakes.jsonl"))
-    ? readFileSync(join(DIR, "wakes.jsonl"), "utf8")
-    : ""
-  )
-    .split("\n")
-    .filter(Boolean)
-    .map((l) => JSON.parse(l) as Wake);
-
-/** How many times events woke `thread` in the 24 hours before `now`: the cost of its net, told at each wake. */
-export const wakesOfDay = (wakes: Wake[], thread: string, now: number) =>
-  wakes.filter(
-    (w) =>
-      w.thread === thread &&
-      w.cause === "message" &&
-      now - Date.parse(w.at) < 24 * 3_600_000
-  ).length;
-
 async function wake(w: Omit<Wake, "at">, message: string) {
   await send(w.thread, message);
   appendFileSync(
@@ -440,7 +417,7 @@ async function wakeOnMessages(state: State, thread: string, wait: Wait) {
         lagMs: lagOf(unique.map((e) => e.timestamp)),
         thread,
       },
-      `Life: what you wait for happened (${wait.reason ?? "your wait"}). Read it through Life, then work on and write your next wait. Events woke you ${wakesOfDay(readWakes(), thread, Date.now()) + 1} times in 24 hours: if this one brought nothing for your outcome, tighten the wait.\n${unique.map((e) => factOf(e.data)).join("\n")}`
+      `Life: what you wait for happened (${wait.reason ?? "your wait"}). Read it through Life, then work on and write your next wait. Events woke you ${wakesOfDay(readWakes(DIR), thread, Date.now()) + 1} times in 24 hours: if this one brought nothing for your outcome, tighten the wait.\n${unique.map((e) => factOf(e.data)).join("\n")}`
     );
   }
   Object.assign(state.cursors, next);
@@ -564,8 +541,34 @@ async function wakeMainOnMatters(
   }
 }
 
+/** Whether Life answers at all: its connector's public metadata, no token. */
+const isLifeUp = () =>
+  fetch(`${LIFE}/.well-known/oauth-protected-resource/mcp`, {
+    signal: AbortSignal.timeout(5000),
+  }).then(
+    (r) => r.ok,
+    () => false
+  );
+
 async function tick(state: State, readMatters: boolean) {
   const now = Date.now();
+  // Life down (an update, a restart): nothing wakes, deadlines included, since a session could read nothing. Waits live
+  // here and Life keeps nothing of them, so none is lost: once it is back, this tick polls each one again past its
+  // cursor, catching up what came meanwhile, and a wait Life now refuses wakes its session to set a new one.
+  if (!(await isLifeUp())) {
+    if (state.downSince === undefined) {
+      state.downSince = now;
+      console.error(new Date(now).toISOString(), "Life is down; wakes held");
+    }
+    return;
+  }
+  if (state.downSince !== undefined) {
+    console.error(
+      new Date(now).toISOString(),
+      `Life is back after ${Math.round((now - state.downSince) / 60_000)} min; every wait polled again`
+    );
+    state.downSince = undefined;
+  }
   const waits = readWaits();
   for (const { thread, wait } of waits) {
     try {
@@ -634,25 +637,6 @@ async function watch() {
 }
 
 // ---- Usage -----------------------------------------------------------------------------------------------------------
-
-/** Wakes per day, thread and cause, with the slowest and median event-to-wake time. */
-export function summaryOf(wakes: Wake[]) {
-  const rows = new Map<string, Wake[]>();
-  for (const w of wakes) {
-    const key = `${w.at.slice(0, 10)}  ${w.thread}  ${w.cause}`;
-    rows.set(key, [...(rows.get(key) ?? []), w]);
-  }
-  return [...rows].map(([key, ws]) => {
-    const lags = ws
-      .map((w) => w.lagMs)
-      .filter((l): l is number => l !== undefined)
-      .sort((a, b) => a - b);
-    const lag = lags.length
-      ? `  lag median ${Math.round((lags[Math.floor(lags.length / 2)] as number) / 1000)}s, max ${Math.round((lags.at(-1) as number) / 1000)}s`
-      : "";
-    return `${key}  ${ws.length} wakes${lag}`;
-  });
-}
 
 // ---- Sessions --------------------------------------------------------------------------------------------------------
 
@@ -768,7 +752,7 @@ const COMMANDS: Record<string, (rest: string[]) => unknown> = {
   },
   pair: (rest) => pair(rest[0] ?? ""),
   summary() {
-    console.log(summaryOf(readWakes()).join("\n"));
+    console.log(summaryOf(readWakes(DIR)).join("\n"));
     const stepsPath = join(DIR, "step-ins.jsonl");
     const steps = (existsSync(stepsPath) ? readFileSync(stepsPath, "utf8") : "")
       .split("\n")

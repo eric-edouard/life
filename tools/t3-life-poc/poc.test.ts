@@ -11,11 +11,9 @@ import {
   MAIN_EVERY_MS,
   QUIET_MS,
   type State,
-  summaryOf,
-  type Wake,
-  wakesOfDay,
 } from "./poc";
 import { holdChangesOf, readHisMessages } from "./step-ins";
+import { summaryOf, type Wake, wakesOfDay } from "./wakes";
 
 const fresh = (): State => ({
   cursors: {},
