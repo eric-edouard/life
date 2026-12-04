@@ -51,6 +51,9 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
     #expect(options.contains { $0.looks == true })
     #expect(cards.contains { $0.edits != nil })
     #expect(cards.contains { !($0.changed ?? []).isEmpty })
+    // "Change something…": one card being redone (Send waits), one that answered his change.
+    #expect(cards.contains { $0.isRedoing && $0.revision?.words == "Shorter, please" })
+    #expect(cards.contains { $0.revised?.words == "In Thai, please" })
 }
 
 /// An `adds` answer wrote one calendar event: the result says which, so it is never written twice.

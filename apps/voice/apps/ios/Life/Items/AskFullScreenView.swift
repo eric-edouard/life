@@ -59,9 +59,7 @@ struct AskFullScreenView: View {
     /// carries it as `revision`).
     @State private var isAskingChange = false
     @State private var changeWords = ""
-    @State private var sentChange: (words: String, isRedoing: Bool)?
-    // ponytail: preview only until Life takes `revise` (server PR): no call, "Not changed" after 20 s; drop at merge.
-    private static let isChangePreview = true
+    @State private var sentChange: String?
 
     private var isEditingThisDraft: Bool {
         guard let ref = ask?.ref ?? activeRef else { return false }
@@ -472,7 +470,7 @@ struct AskFullScreenView: View {
     /// His change to this card's draft and where it stands: Life's word first, else his own still on its way.
     private func change(of check: Check) -> (words: String, state: ChangeState)? {
         if let revised = check.revised { return (revised.words, .changed) }
-        if let sentChange { return (sentChange.words, sentChange.isRedoing ? .redoing : .notChanged) }
+        if let sentChange { return (sentChange, .redoing) }
         if let revision = check.revision { return (revision.words, revision.state == .notChanged ? .notChanged : .redoing) }
         return nil
     }
@@ -512,14 +510,7 @@ struct AskFullScreenView: View {
     private func sendChange(_ ask: ThreadAsk) {
         let words = changeWords.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty else { return }
-        (changeWords, isAskingChange, sentChange) = ("", false, (words, true))
-        if Self.isChangePreview {
-            Task {
-                try? await Task.sleep(for: .seconds(20))
-                sentChange?.isRedoing = false
-            }
-            return
-        }
+        (changeWords, isAskingChange, sentChange) = ("", false, words)
         Task {
             await life.answer(.revising(ask.ref, words))
             sentChange = nil
