@@ -40,7 +40,7 @@ side), `from_me`, `text_matches` (a pattern on its text). Channel filters add `q
 | Filter | Today | Gap |
 |---|---|---|
 | A chat (WhatsApp group, 1:1, mail thread) | `chat`, its key from `read_chats` | Works; several chats take several filters (20 at most) |
-| Group or 1:1 | none | No `is_group`. The descriptor already knows (`group`, `isOneToOne`) |
+| Group or 1:1 | none | No `is_group`. The descriptor already knows (`group`, `isDirect`) for iMessage, WhatsApp and Phone; the bridged networks can't tell by id |
 | A person | `person` | Works for chats and mail senders |
 | An account of his (which mailbox, which WhatsApp) | none | `SourceEvent` carries no account. Mail knows its account (Apple Mail's mailbox, Gmail's copy per address); a chat app has one account per bridge today |
 | Words | `text_matches` | Works; mail's text is its subject and words |
@@ -102,15 +102,15 @@ One issue per PR, in order. Each change goes to all three listeners through the 
 
 1. **Waits survive a source that is down; group and window filters; the wide net.** Channels are the sources he
    turned on and Life can listen to (not GitHub), not the ones readable this second; the POC retries transport errors
-   and refuses only on `INVALID_PARAMS`; `is_group` on messages and calls, `after`/`before` on every filter; the "wide
-   net" rule and the wake count in the briefs and tool descriptions.
+   and refuses only on `INVALID_PARAMS`; it holds wakes while Life is down and polls every wait again once it is back;
+   the "wide net" rule and the wake count in the briefs and tool descriptions.
 2. **Calls, places and payments on the connector poll.** `call.ended` (with its recorded turns: the recordings lookup
    moves from the desk's clock into `host/` so both share it), `stay.arrived`, `payment.booked`, over the same
    channel readers. Facts the same paired agent already reads with `read_places_visited` and `read_payments`;
-   nothing new leaves the Mac beyond those reads (his OK first).
+   nothing new leaves the Mac beyond those reads (his yes of 4 Dec 2026).
 3. **The lifelog channel.** `conversation.recorded` for the desk, the matter waits and the connector, with the flood
-   control above (his OK first).
-4. **Accounts.** An `account` filter (the mailbox's address of his a mail reached; a chat app's account), once the
+   control above, and `after`/`before` on every filter (his yes of 4 Dec 2026).
+4. **Accounts and groups.** `is_group` where the source can tell (`isDirect`), and an `account` filter (the mailbox's address of his a mail reached; a chat app's account), once the
    readers carry it on `SourceEvent`.
 
 Later, when asked: calendar and to-do events, departures from a place.
