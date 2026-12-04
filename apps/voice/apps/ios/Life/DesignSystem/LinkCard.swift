@@ -44,7 +44,8 @@ struct LinkCard: View {
         // A bank app by its own scheme (`BankApp`).
         Kind(hosts: ["kbank.kplus"], name: "K PLUS", background: 0x00A950, foreground: 0xFFFFFF, letter: "K"),
         Kind(
-            hosts: ["revolut.com", "revolut.me", "revolut"], name: "Revolut", background: 0xFFFFFF, foreground: 0x000000,
+            hosts: ["revolut.com", "revolut.me", "revolut"], name: "Revolut", background: 0xFFFFFF,
+            foreground: 0x000000,
             letter: "R"),
         Kind(hosts: ["wise.com"], name: "Wise", background: 0x9FE870, foreground: 0x163300, letter: "W"),
         Kind(

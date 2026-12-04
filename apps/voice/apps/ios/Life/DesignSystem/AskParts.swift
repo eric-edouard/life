@@ -154,7 +154,7 @@ struct AmountBox: View {
 }
 
 /// A copy mark: copies `text`, then shows a tick for 2 s, with a tap of the haptics.
-struct CopyButton: View {
+private struct CopyButton: View {
     let text: String
     let label: String
     @State private var isCopied = false
@@ -164,15 +164,9 @@ struct CopyButton: View {
             UIPasteboard.general.string = text
             isCopied = true
         } label: {
-            Group {
-                if isCopied {
-                    Glyph(.tick, size: 16)
-                } else {
-                    Image(systemName: "doc.on.doc").font(.line)
-                }
-            }
-            .foregroundStyle(Palette.muted)
-            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+            Glyph(isCopied ? .tick : .copy, size: 16)
+                .foregroundStyle(Palette.muted)
+                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
         }
         .buttonStyle(.plain).accessibilityLabel(isCopied ? "Copied" : label)
         .sensoryFeedback(.success, trigger: isCopied) { _, isCopied in isCopied }
@@ -183,28 +177,6 @@ struct CopyButton: View {
                 try await Task.sleep(for: .seconds(2))
                 isCopied = false
             } catch {}
-        }
-    }
-}
-
-/// The card's bank app (`Check.bankApp`) as a link card: his tap tries its links in turn, the App Store page last.
-struct BankAppCard: View {
-    let app: BankApp
-
-    var body: some View {
-        if let first = app.links.first {
-            LinkCard(url: first, line: "Pay here, then come back")
-                .environment(\.openURL, OpenURLAction { _ in
-                    Self.open(app.links[...])
-                    return .handled
-                })
-        }
-    }
-
-    private static func open(_ links: ArraySlice<URL>) {
-        guard let url = links.first else { return }
-        UIApplication.shared.open(url) { opened in
-            if !opened { open(links.dropFirst()) }
         }
     }
 }

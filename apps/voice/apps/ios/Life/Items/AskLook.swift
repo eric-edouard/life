@@ -225,3 +225,27 @@ extension String {
     }
     var nilIfEmpty: String? { isEmpty ? nil : self }
 }
+
+/// The card's bank app (`Check.bankApp`) as a link card: his tap tries its links in turn, the App Store page last.
+private struct BankAppCard: View {
+    let app: BankApp
+
+    var body: some View {
+        if let first = app.links.first {
+            LinkCard(url: first, line: "Pay here, then come back")
+                .environment(
+                    \.openURL,
+                    OpenURLAction { _ in
+                        Self.open(app.links[...])
+                        return .handled
+                    })
+        }
+    }
+
+    private static func open(_ links: ArraySlice<URL>) {
+        guard let url = links.first else { return }
+        UIApplication.shared.open(url) { opened in
+            if !opened { open(links.dropFirst()) }
+        }
+    }
+}
