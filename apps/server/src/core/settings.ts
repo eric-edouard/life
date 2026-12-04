@@ -9,6 +9,7 @@ import {
   SourceName,
   WebSearchProviderName,
 } from "./names";
+import { recordOwnerChange } from "./owner-changes";
 import { LIFE_STATE_DIR } from "./paths";
 import { HOME, isOwnLife } from "./platform";
 
@@ -419,13 +420,15 @@ export const SettingChange = z
   })
   .strict();
 
-/** His `change_setting`: writes what it names; the settings it changes as they now stand. */
-export function changeSetting({
-  aura,
-  backfillFrom,
-  monthlyUsd,
-  payWith,
-}: z.infer<typeof SettingChange>) {
+/**
+ * His `change_setting`: writes what it names, and keeps each change with what allowed it (`allowedBy`: his words, his
+ * app's tap or his answer to a card; the owner changes); the settings it changes as they now stand.
+ */
+export function changeSetting(
+  change: z.infer<typeof SettingChange>,
+  allowedBy: string
+) {
+  const { aura, backfillFrom, monthlyUsd, payWith } = change;
   if (
     aura === undefined &&
     backfillFrom === undefined &&
@@ -444,6 +447,16 @@ export function changeSetting({
       payments: { ...readSettings().payments, payWith },
     }),
   });
+  for (const [ref, value] of Object.entries(change)) {
+    if (value !== undefined) {
+      recordOwnerChange({
+        act: "setting",
+        allowedBy,
+        ref,
+        what: `${ref} set to ${JSON.stringify(value)}`,
+      });
+    }
+  }
   return {
     aura: settings().aura,
     backfillFrom: settings().backfillFrom ?? null,

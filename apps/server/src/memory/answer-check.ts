@@ -468,12 +468,15 @@ const WRITERS: {
     keep: (c, a) =>
       correct([{ kind: "deferred", ref: c.ref, until: monthEndOf() }], a),
     later: deferOf,
-    raise: () => {
+    raise: (c) => {
       const monthly = readMonthlyUsd();
       if (monthly === undefined) {
         throw new Error("Not done: no monthly amount is set.");
       }
-      changeSetting({ monthlyUsd: monthly * 2 });
+      changeSetting(
+        { monthlyUsd: monthly * 2 },
+        `his answer "Raise" to "${c.question}"`
+      );
       return Promise.resolve([]);
     },
   },

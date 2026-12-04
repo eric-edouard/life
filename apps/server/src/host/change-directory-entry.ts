@@ -20,6 +20,7 @@ import {
 import { z } from "zod";
 import { writeWhole } from "../core/files";
 import { oneAtATimeAcross } from "../core/lock";
+import { recordOwnerChange } from "../core/owner-changes";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { commitMemory } from "../memory/memory-files";
 import {
@@ -527,6 +528,12 @@ async function apply(a: Change) {
   writeWhole(join(truth, path), text);
   const what = whatOf(a);
   recordToldLife(a.said);
+  recordOwnerChange({
+    act: "directory",
+    allowedBy: a.said,
+    ref: `truth/${path}`,
+    what,
+  });
   try {
     await commitMemory(["truth"], `Truth, by his words: ${what}\n\n${a.said}`);
   } catch {
