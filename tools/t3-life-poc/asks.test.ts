@@ -37,6 +37,7 @@ const run = async (
 ) => {
   const calls: unknown[] = [];
   const turns: string[] = [];
+  const logs: unknown[] = [];
   let i = 0;
   await answerAsk(asked, "thread-1", {
     call: (name, args) => {
@@ -49,7 +50,7 @@ const run = async (
         : Promise.resolve({ done: true });
     },
     everyMs: 0,
-    log: () => undefined,
+    log: (l) => logs.push(l),
     read: () => {
       const r = reads[Math.min(i, reads.length - 1)] as Run;
       i += 1;
@@ -62,12 +63,12 @@ const run = async (
       return Promise.resolve({ delivery, run: "run-1" });
     },
   });
-  return { calls, turns };
+  return { calls, logs, turns };
 };
 
 // Regression (4 Dec 2026, review of #2196): steered into running work, the run's last text is that work's status.
 test("steered into a running turn: its steps from then on, never the run's text; the session answers by `poc.ts answer`", async () => {
-  const { calls } = await run(
+  const { calls, logs } = await run(
     [
       { status: "running", text: "Earlier work.", tools: ["read_day"] },
       { status: "completed", text: "Moved: X. Waits on him: nothing." },
@@ -81,6 +82,9 @@ test("steered into a running turn: its steps from then on, never the run's text;
     ["answer_ask", { entry: 7, step: "read_day" }],
   ]);
   expect(askMessageOf(asked)).toContain(`poc.ts answer ${asked.entry}\``);
+  // Regression (4 Dec 2026): a steered ask is never logged answered here ("by the session" was a guess); `poc.ts answer`
+  // logs the real one.
+  expect(logs.at(-1)).toMatchObject({ answered: null, steered: true });
 });
 
 test("a queued ask runs as a turn of its own: answered by its text", async () => {

@@ -741,8 +741,17 @@ const USAGE = `bun tools/t3-life-poc/poc.ts <command>
 
 /** The commands, by name: each takes the arguments after it. */
 const COMMANDS: Record<string, (rest: string[]) => unknown> = {
-  answer: async ([entry]) =>
-    tool("answer_ask", answerArgsOf(entry, await Bun.stdin.text(), false)),
+  async answer([entry]) {
+    await tool(
+      "answer_ask",
+      answerArgsOf(entry, await Bun.stdin.text(), false)
+    );
+    // The steered ask's answer, logged once Life took it: the watcher's own line for it says `answered: null`.
+    appendFileSync(
+      join(DIR, "asks.jsonl"),
+      `${JSON.stringify({ answered: true, at: new Date().toISOString(), by: "session", entry: Number(entry) })}\n`
+    );
+  },
   async call(rest) {
     const thread = rest[0] === "--thread" ? rest[1] : undefined;
     const [name, args] = thread ? rest.slice(2) : rest;
