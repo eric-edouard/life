@@ -54,8 +54,8 @@ native agent's card still goes through the main session.
 
 ## Phone (iOS UI thread)
 
-Drawn first in `docs/design/2026-12-04-card-revision/` (the button, his words on the card, Redoing…, Changed, Not
-changed), from the life-design skill, picked through the design lane; then built in the iOS UI thread from this
+Designed and built in the iOS UI thread, in the app (the designs page is retired; the button, his words on the card,
+Redoing…, Changed, Not changed), from the life-design skill and this
 plan's wire: `answer_check` `revise`, the card's `revision` (`{words, at}`, `state: "revising"`), and the new card's
 `revises`.
 
