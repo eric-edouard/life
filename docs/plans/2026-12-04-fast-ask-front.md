@@ -1,148 +1,144 @@
-# A fast front for Ask Life
+# Ask Life: live progress in one voice
 
-Explanation and plan: whether Ask Life should get a fast conversational layer in front of the agents that do the
-work, what it would own, and how the T3 trial tests it before Life's own runtimes change. Asked by the owner on
-4 Dec 2026. Nothing here is built until the owner picks.
+Explanation and plan: how Ask Life stays responsive without a second conversational layer. One status line under
+each ask shows what Life is really doing, through every handoff, and the owner waits while watching it. Asked by the
+owner on 4 Dec 2026; revised the same day on the owner's answer ("there's only one agent, and it's Life"). Nothing
+here is built until the owner says yes to the connector write below.
 
-## The question
+## The owner's answer
 
-The owner wants Ask Life to answer in seconds, talk well, and say "on it" and hand anything deep to a session with
-proper intelligence, never going deep itself. The T3 trial (`tools/t3-life-poc`) made the question sharp: there, one
-Opus thread answers Ask Life, triages batches of matters, takes card answers and the owner's own dev chat.
+It's fine to make the owner wait, as long as they see what is happening. The status line under the ask should
+surface every step as it happens ("looking into it", "opening this and that"), including the steps of whatever
+session the work is handed to. The owner never needs to know about agents. No "come back later" for a simple ask. A
+fast model comes second, only once this is proven.
 
-## What Life already has
+## What exists
 
-Life's design already splits the talking from the work. This plan does not add a layer; it makes the one that exists
-do its job.
+- A native main session turn already streams code-written steps: each tool call becomes one line, a verb and an
+  object chosen by the tool, never an agent's name, a query or a ref (`stepOf`, `STEPS`,
+  `desk/main-session-lines.ts`), carried as `MainSessionLine` `step` beside `status` and `thinking`
+  (`records/main-session-wire.ts`). The phone draws them in one line (`StepsLine.swift`; the truthful status of #2143).
+- Once work is handed on (`tell_agent`), the turn reacts 👀 and answers, and the thread read shows the handed work under the ask with its agent's quiet line (`doing`, written only at `set_wait` or `write_notes`) and an
+  estimate (`host/life-thread.ts`). The worker's tool calls never reach the ask. The phone holds an overdue estimate at
+  "About 1 min left" (`ThreadView.swift`).
+- A question to a worker (`tell_agent` kind `question`, a `main_question`, not handed work) waits one minute
+  (`QUESTION_WAIT`, `desk/agent-questions.ts`; the wait in `desk/main-session-handed-work.ts`), then the main session answers
+  from the record and says the reply will follow. That is the "come back later" the owner rejects.
+- The T3 trial's asks answerer (`tools/t3-life-poc/asks.ts`) sends only `thinking` on pick-up (repeated each minute,
+  which keeps the phone's stream open past its 255 s idle close) and the answer's words (`answer_ask` with `partial`,
+  `desk/main-session-outside.ts`). Its tool calls show nothing, though T3's store holds them per run
+  (`orchestration_v2_projection_turn_items`, types `dynamic_tool` and `command_execution`).
+- A result reaching the ask later is a follow-up entry. One writer, `followEntry`, now covers both a native agent's
+  late reply and the trial's `answer_ask` `follows` (#2177, the ask-context thread). This plan reuses it.
 
-- The main session (glossary, "main session"; `desk/main-session.ts`) is the front. It wakes only on the owner's
-  words, never on the clock or a batch (`.claude/rules/desk.md`, 21 Nov 2026). It is kept small: shell and read tools
-  only (`MAIN_SESSION_TOOLS`), reads within `READ_BUDGET`, low effort, a fresh session once outgrown.
-- Its brief (`MAIN_BRIEF`, `desk/main-session-prompt.ts`) already holds the handoff: work that fits a chat reply in
-  the turn, anything longer to an agent (`tell_agent`, shown as under way, with each kind's measured time); a matter
-  question to its agent (`tell_agent` kind `question`) with a one-minute wait (`QUESTION_WAIT`,
-  `desk/agent-questions.ts`), past which it answers from the record and the reply lands as a `follows` thread entry.
-  Only a question has that way back: other handed work (`lookup`, `research`, …) has no reply into the thread, and
-  `tell_agent` is refused when no worker is active (`placeOf`, `desk/main-session-handed-work.ts`).
-- The workers are the Personal agent (every matter no project's agent takes) and project agents. The Personal agent
-  was never decided against; the 26 Nov audit (`docs/research/2026-11-26-global-audit.md`) proposed folding the
-  caretaker into it, not removing it.
-- A model is per agent (`modelOf`, `host/desk-read.ts`; `change_model` on the owner's word, through the connector: the main session
-  cannot change itself, `desk/door-mcp.ts`), so the front can run a
-  different model from the workers with no new code.
+## Evidence
 
-## The evidence
+From the desk's store and the trial's logs, 25 Nov to 4 Dec 2026: 46 native asks on Opus 5.5 took 13 s at the median
+and 44 s at p90. Nothing was ever handed on (`handed_work`, main questions and follow-up entries all empty). On 4 Dec
+the trial's asks took 27 s at the median and 45 s at most.
 
-From the desk's store (`turn`, `thread_entry`, `handed_work`), the trial's `asks.jsonl` and its main thread's runs,
-26 Nov to 4 Dec 2026:
+- The worst failure was an answer that sounded checked. It listed a family member's asks from the inbox without
+  opening the chat. Asked again, it read the chat and was right, in 45 s.
+- The two-hour gap that morning was Life refusing a matter's words with no agent open, not the asks waiting. #2148
+  fixed it.
+- No ask waited behind a triage batch. Three asks sent together waited behind each other, up to 31 s.
 
-| Measure | Value |
-|---|---|
-| Native main session asks since 25 Nov | 46, all on Opus 5.5 |
-| Their whole time, median / p90 | 13 s / 44 s |
-| Context at a turn's end, mean / max | about 56k / 99k tokens (input read over a whole turn: 143k) |
-| Work ever handed on (`handed_work`), main questions, follow-up entries | 0, 0, 0 |
-| Trial asks on 4 Dec, whole time median / max | 27 s / 45 s |
+A wait of 30 to 45 s is not the harm. The harm is waiting with nothing on screen, or being told something was checked
+when it wasn't.
 
-What went wrong on 4 Dec, ask by ask:
 
-- Entries 50–51: asked for a family member's latest asks, the answer listed them from the inbox without opening the
-  chat. Challenged (entry 53), then re-asked (59), it read the whole chat and answered correctly in 45 s. This is the
-  failure that matters: a claim of a check it never made.
-- Entries 53, 55, 56: refused at once, "No agent works on this yet", because a matter's conversation with no agent
-  open had nowhere to go. Fixed by #2148 at 07:12 UTC; the owner re-asked at 07:22. This is the two-hour gap, not
-  triage.
-- Entry 54: "T3 didn't answer": Life was restarting (the watcher logged it unreachable at 06:26).
-- Runs 31–33 of the trial's main thread: three re-asks sent together waited behind each other, the last 31 s before it
-  began. No ask that day waited behind a triage batch, but nothing stops one from doing so.
+## The design
 
-So the latency is the model and its reads, not the routing; the handoff Life designed has never fired (no worker was
-active to take it); and the real harm was an answer that sounded checked.
+### One status line per ask
 
-## Options
+Every ask has one live line: the latest of its states (received, waiting behind the last ask, thinking) and steps
+(reading, opening, searching, handing on, drafting). One piece of code (`stepOf`) writes it in Life's voice, from the
+name of the tool actually called. No agent writes its words, so it cannot claim a read that didn't happen, and it names
+no agent or session. A step is a stream line, as today: nothing about it is stored.
 
-| | Latency | Cost | Shallow or wrong answers | Handoff |
-|---|---|---|---|---|
-| A. Keep one deep session for everything (the trial today) | Queues behind any other turn; 8–45 s alone | Highest: Opus on a large shared context | Least shallow, but still claimed an unread check | None |
-| B. A new router model in front of the main session | Adds a hop to every deep ask | A second model on every ask | The router never answers, so no new risk, but no speed either | Every ask is a handoff |
-| C. A new Personal matters agent | No change: it is a worker, not a front | Another standing session | No change | Already exists natively |
-| D. The main session as a fast front, as designed: its own session, a fast model, a time budget, an honesty rule | Seconds for answers from one or two reads | Low per ask; deep work costs what it costs today | Higher with a fast model unless every claim is tied to a read | `tell_agent` / main question, "on it", a `follows` entry |
+### No "come back later" for a simple ask
 
-D is the recommendation. B and C solve problems the owner does not have; A is what failed.
+A question, a lookup or a single read is answered within the ask, the owner watching the steps: the session that
+picked the ask up does that work itself rather than handing it on. Only work that cannot fit an ask (research, a
+booking, a project) is handed on; the ask is answered "under way", and its result comes as a follow-up (#2177's
+`follows`, `followEntry`).
 
-## The target design (D)
+### The honesty rule
 
-The front owns the conversation: understanding the owner's words, answering from cheap reads (the inbox, a matter's
-record, a calendar, one chat), acting on the owner's explicit words through its door, and handing on. It does not own
-investigation, drafting beyond a single message, multi-step research, or any matter an agent holds.
+An answer about what Life holds names what was read in this ask; what wasn't read is said plainly ("from your inbox;
+I haven't opened the chat"). The step line already shows the reads; the rule makes the words match it.
 
-1. One front, one voice. Only the main session writes in Ask Life. A worker's result reaches the owner as a
-   `follows` entry the desk writes from the worker's reply, never a second voice in the thread. Natively only a
-   `question` has that path today; every kind of handed work needs it (see "Into Life").
-   A worker may still ask cards, as today.
-2. Its own session, woken only by the owner's words. Natively this holds already; the trial breaks it and is fixed
-   first.
-3. A fast model on the front only (`change_model` on the main session, on the owner's yes), low effort. Its carried
-   context is already capped (`MAIN_CONTEXT_MAX`, 60k, `desk/main-session-fresh.ts`); the time goes into the reads
-   each turn makes, which the budget bounds.
-4. A budget in reads, not a judgment of difficulty (a model cannot watch the clock mid-turn): if answering needs more
-   than two reads, it says what it is doing ("On it: reading the whole chat") and hands on, with the owner's words verbatim as `said`
-   and the kind, so the worker gets the full context (`read_handed_conversation`).
-5. The honesty rule, in every runtime's brief: a sentence about what Life holds names what was read this turn; what
-   was not read is said plainly ("from your inbox; I haven't opened the chat"). This lands first, on any model, since
-   it fixes the failure seen.
+### Dropped or later
 
-Side effects and how each is held:
+- A separate Ask session: dropped. It comes back only if the measures show asks waiting behind other turns, beyond
+  the owner's own asks sent back to back.
+- A fast model for the front (Sonnet 5.5, the owner's pick): after phase 1 holds, by `change_model` through the
+  connector.
+- More specific steps ("Reading your chat with <person>", a matter's name): later, inside `STEPS`, only from names
+  the directory already shows, never a query, an address or a number.
 
-- Contradictions between front and worker: the worker's result supersedes, posted as a `follows` entry under the ask
-  it answers, saying what changed.
-- Lost context across the handoff: the owner's words go verbatim, the worker reads the talk around them; nothing is
-  summarised by the front.
-- Double handling: the owner's words on a matter's own screen go to its agent by code (`tellMatter`); a general ask
-  about a held matter relies on the brief to hand it on with `tell_agent`, and the front never acts on a held matter
-  itself.
-- Cost: cheaper asks, but each handoff starts a worker turn on the stronger model. Measured below, as handoffs per ask.
-- Handoffs that never return: the phone shows "under way" with the `HANDED_END` estimate, but an overdue one stays at
-  "About 1 min left" (`ThreadView.swift`); marking it overdue is a small follow-up if handoffs stall.
-- Runtime portability: the rules live in `MAIN_BRIEF` and the door, the same on Claude SDK, Codex and pi; only the
-  model name differs per runtime.
+## Phase 1: the T3 trial
 
-## Proof in the T3 trial first
+The trial feeds the same line, and the honesty rule goes into its briefs (`asks.ts`'s ask prompt, `briefs/main.md`,
+`briefs/outcome.md`). It needs one more connector write, the owner's yes:
 
-Each phase runs live on normal use (no replays) until it has 15 asks, about three days at today's rate, on the trial
-only; Life's code does not change.
+`answer_ask` with `step`: `{ entry, step: { tool } }`
 
-1. A dedicated Ask thread. `asks.ts` sends asks to a new thread with its own brief (the front's rules above, the
-   honesty rule included), still on Opus. Triage, card answers and dev chat stay on the main thread. Handoff: `t3
-   thread send` to the main thread or the matter's outcome session.
-2. A fast model on that thread (Sonnet 5.5, low effort), on the owner's yes.
+- `tool` is the bare name of the tool the session called (a runtime prefix dropped), at most 64 characters of
+  `[a-z_]`; anything else is refused. Life turns it into the line with `stepOf`, an unknown tool reading "Looking into
+  it". No other field: no free text of the answerer's reaches the phone.
+- It is accepted only from the asks answerer that `desk.asksAnsweredBy` names, and only on an ask it picked up and
+  has not answered. It never comes with `text`, `partial` or `follows`.
+- It stores nothing. It is said on the ask's stream as a native step is; a step after words starts the words again, as
+  a native tool call does (`hearSoFar`'s `heardText` reset). At most one step per second counts; the rest are dropped.
+- It sends nothing and edits nothing else, and nothing new leaves the Mac. It is recorded beside `answer_ask` in
+  `AGENTS.md`, `.claude/rules/acts-and-sends.md` and `SECURITY.md` in the same PR.
 
-The trial has one gap: an outside answerer answers each ask once (`desk/main-session-outside.ts`), so a worker's
-result cannot land as a `follows` entry. Without that, the phases test speed, honesty and a front of its own, and
-the "on it" loop only in part: a result reaches the owner in the next answer or as a card. Letting the asks answerer
-post one follow-up per ask is a connector change and the owner's call.
+In the trial, `asks.ts` already reads the running turn from T3's store every 300 ms. It will also read the turn's
+tool calls and post each new one as a `step`, logging each to `asks.jsonl`. Work handed to another T3 thread shows
+no live steps after the answer in phase 1. Its result comes as a follow-up.
 
-Measures, per phase, from `asks.jsonl`, `thread_entry` and the Ask thread's runs. Unread claims are audited by
-hand: each answer against its run's tool calls in T3's store. `asks.ts` logs each handoff it sees.
+## Phase 2: native Life, once phase 1 holds
+
+Native Life has never handed work on (0 rows in 10 days), so the live line through a handoff is built here only once
+the trial shows the owner wants it. Each part is a strict path with its plan review:
+
+- The honesty rule and "do simple work in the ask" go into `MAIN_BRIEF`. Simple asks then stop using the one-minute
+  `QUESTION_WAIT` fallback.
+- A handed worker's steps. `Runtime.send` and `start` gain the update callback that only `talk` has today
+  (`runtimes/contract.ts`, `desk-clock.ts`). The latest step is kept per assignment in the desk's store (a store step),
+  because the thread read runs in the gateway process (`host/life-thread.ts`) and cannot see the desk's memory. It is
+  shown as `handed[].doing` when newer than the quiet line.
+- Steps for the worker's own tools. `STEPS` maps Life's reads only, so shell, file and door calls all read "Looking
+  into it". Plain entries for those come first.
+- A native turn hears `thinking` each minute, as the trial does, so a long ask outlives the stream's idle close. Any
+  wait inside it stays under `MAIN_TURN_LIMIT` and ends on Stop.
+- The same for the trial after an answer: an under-way line for an answered ask while its follow-up is owed.
+
+## Who builds what
+
+- Phase 1, Life's `step` write and the trial: this thread, after the owner's yes, with its regression cases.
+- Phase 2's server parts: this thread, once phase 1 holds.
+- Phone: the iOS UI thread. Phase 1 needs nothing new, because `StepsLine` already draws `step` lines and keeps them
+  across `thinking`. For phase 2, it draws `handed[].doing` live while work is under way and replaces the frozen
+  "About 1 min left".
+
+## Measures
+
+Measured live on normal use over at least 15 asks, from `thread_entry`, `asks.jsonl` and each run's tool calls in T3's
+store. The 4 Dec baseline is 10 asks, with 1 challenge ("are you sure…") and 3 re-asks.
 
 | Measure | Works if |
 |---|---|
-| First words, median / p90 | under 5 s / under 15 s in phase 2 |
-| Unread claims: a sentence asserting a check with no matching read in the turn's tool calls | zero |
-| The owner's challenges ("are you sure", "did you check") and re-asks | fewer than the baseline above |
-| Handoffs per ask, and the time to each one's result | reported; no handoff left without a result |
-| Asks waiting behind another turn | none but the owner's own, sent back to back |
+| Time from pick-up to its first line (a step or words) | under 3 s (the watcher's 1 s poll comes on top) |
+| Longest stretch with no new step while Life's tools run | reported; under 15 s for an ask using only Life's reads |
+| Simple asks ending "the reply will follow" or "under way" | none |
+| Unread claims: an answer asserting a check with no matching read (audited by hand against the run's tool calls) | none |
+| The owner's challenges and re-asks | fewer per ask than the baseline |
+| Asks waiting behind another turn, beyond the owner's own sent together | none; any brings back a separate Ask session |
 
-## Into Life
+Once these hold, phase 2 starts, and the fast model is tried on the same measures plus the answer time.
 
-If phase 2 meets its marks: the honesty rule and the budget go into `MAIN_BRIEF` (a strict path, with plan review);
-the main session moves to the fast model by `change_model` on the owner's yes; the desk gives every kind of handed
-work a `follows` reply into the thread, and stands the Personal agent when handed work finds no active worker (as it
-already does for a confirmed arrival); and the trial's settings line `asksAnsweredBy` is removed. If it misses: the honesty rule and the dedicated
-session stay, on Opus, and the fast model is dropped.
+## Owner decision
 
-## Owner decisions
-
-- Go ahead with phase 1 in the trial.
-- Phase 2's model (Sonnet 5.5 proposed).
-- Whether the trial's asks answerer may post one follow-up per ask (a connector change).
+- Phase 1's connector write, `answer_ask` with `step`, exactly as specified above: yes or no.
