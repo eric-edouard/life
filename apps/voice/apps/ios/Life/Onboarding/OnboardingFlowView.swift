@@ -180,13 +180,13 @@ struct OnboardingFlowView: View {
             HStack {
                 if canGoBack {
                     Button(action: goBack) {
-                        Glyph(.back, size: 17)
+                        Glyph(.back, size: 24)
                             .foregroundStyle(Palette.fg)
                             .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                            .glassEffect(.regular.interactive(), in: .circle)
                             .contentShape(.circle)
                     }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
+                    .buttonStyle(.plain)
                     .disabled(isTransitioning)
                     .accessibilityLabel("Back")
                     .transition(.opacity.combined(with: .scale(scale: 0.88)))

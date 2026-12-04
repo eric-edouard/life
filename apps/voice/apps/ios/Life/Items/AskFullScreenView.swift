@@ -36,7 +36,7 @@ struct AskFullScreenView: View {
     let presentation: AskPresentation
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeOverlay) private var closeOverlay
 
     @State private var resolvedRef: String?
     @State private var isLoading = false
@@ -125,7 +125,7 @@ struct AskFullScreenView: View {
                     guard autoReturnToken != nil else { return }
                     try? await Task.sleep(for: .seconds(2))
                     guard !Task.isCancelled, !isConfirmingUndo, !isEditingThisDraft else { return }
-                    dismiss()
+                    closeOverlay()
                 }
                 .onChange(of: latestReplacementRef, initial: true) { _, next in
                     guard let next else { return }
@@ -179,7 +179,7 @@ struct AskFullScreenView: View {
                         isSettled: true,
                         mark: .tick
                     )
-                    Button("Back to chat") { dismiss() }
+                    Button("Back to chat") { closeOverlay() }
                         .buttonStyle(.pill(.quiet))
                 }
                 .padding(.top, Metrics.Spacing.xl)
@@ -595,7 +595,7 @@ struct AskFullScreenView: View {
             tapped = nil
             Task {
                 await life.later(ask.ref)
-                dismiss()
+                closeOverlay()
             }
         } else if label == "Yes", let guess, let request = check.answer(naming: .person(guess.ref)) {
             tapped = request.options.first

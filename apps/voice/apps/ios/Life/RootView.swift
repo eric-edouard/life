@@ -80,33 +80,34 @@ struct RootView: View {
                 .id(splashReplayToken)
                 .transition(.opacity)
             } else {
-                ZoomOverlayHost(door: door, zoomSources: zoomSources) {
-                    NavigationStack {
-                        ZStack {
-                            Palette.bg.ignoresSafeArea()
-                            ThreadView(
-                                thread: thread, screen: screen, actions: actions,
-                                hasTrailingSideBar: sideBar == .trailing,
-                                onDismissKeyboard: dismissKeyboard,
-                                top: { topControls },
-                                isInterviewShown: $isInterviewShown
-                            )
-                            .id(life.parties.generation.current)
-                        }
-                        .modifier(SideBarReader(edge: $sideBar))
-                        .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
-                        .toolbar {
-                            if hasControlsInSystemBar {
-                                if #available(iOS 27.1, *) {
-                                    rightControls.axisBehavior(.verticalPreferred)
-                                } else {
-                                    rightControls
-                                }
+                NavigationStack {
+                    ZStack {
+                        Palette.bg.ignoresSafeArea()
+                        ThreadView(
+                            thread: thread, screen: screen, actions: actions,
+                            hasTrailingSideBar: sideBar == .trailing,
+                            onDismissKeyboard: dismissKeyboard,
+                            top: { topControls },
+                            isInterviewShown: $isInterviewShown
+                        )
+                        .id(life.parties.generation.current)
+
+                        InChatOverlayStack(door: door)
+                    }
+                    .safeAreaBar(edge: .bottom, spacing: 0) { askField }
+                    .environment(\.hasOverlaySystemBackBar, hasControlsInSystemBar)
+                    .modifier(SideBarReader(edge: $sideBar))
+                    .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
+                    .toolbar {
+                        if hasControlsInSystemBar {
+                            if #available(iOS 27.1, *) {
+                                rightControls.axisBehavior(.verticalPreferred)
+                            } else {
+                                rightControls
                             }
                         }
                     }
                 }
-                .safeAreaBar(edge: .bottom, spacing: 0) { askField }
                 .transition(.opacity)
             }
 
@@ -383,32 +384,44 @@ struct RootView: View {
         .buttonStyle(.glass).buttonBorderShape(.circle).padding(.horizontal, Metrics.Spacing.l)
     }
 
-    /// The iPhone Duo's controls in the system bar.
+    /// The iPhone Duo's controls in the system bar: Back while an in-chat overlay is open, else Settings & Pendant.
     @ToolbarContentBuilder private var rightControls: some ToolbarContent {
-        #if DEBUG
-            ToolbarItem(placement: .topBarTrailing) { galleryButton }
-        #endif
-        if life.isOutOfReach {
+        if door.topOverlay != nil {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    door.open(.settings(.connection))
+                    door.requestCloseTopOverlay()
                 } label: {
-                    Text("!")
-                        .font(.rowTitle)
-                        .foregroundStyle(Palette.flag)
-                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                    Glyph(.back, size: 24)
+                        .foregroundStyle(Palette.fg)
                 }
-                .accessibilityLabel("Life is out of reach")
+                .accessibilityLabel("Back")
             }
+        } else {
+            #if DEBUG
+                ToolbarItem(placement: .topBarTrailing) { galleryButton }
+            #endif
+            if life.isOutOfReach {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        door.open(.settings(.connection))
+                    } label: {
+                        Text("!")
+                            .font(.rowTitle)
+                            .foregroundStyle(Palette.flag)
+                            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                    }
+                    .accessibilityLabel("Life is out of reach")
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) { settingsButton }
+            ToolbarItem(placement: .topBarTrailing) { pendantButton }
+            #if DEV_VARIANT
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    DevVariantRailButtons()
+                }
+            #endif
         }
-        ToolbarItem(placement: .topBarTrailing) { settingsButton }
-        ToolbarItem(placement: .topBarTrailing) { pendantButton }
-        #if DEV_VARIANT
-            ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                DevVariantRailButtons()
-            }
-        #endif
     }
 
     private var settingsButton: some View {

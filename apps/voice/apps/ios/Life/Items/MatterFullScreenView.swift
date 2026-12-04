@@ -45,7 +45,6 @@ struct MatterFullScreenView: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.openURL) private var openURL
-    @Environment(\.dismiss) private var dismiss
     @State private var read = ReadState<Matter>()
 
     private var topMeta: String {

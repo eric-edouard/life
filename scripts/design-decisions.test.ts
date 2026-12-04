@@ -157,13 +157,13 @@ const checks: Record<string, () => void> = {
   },
   "persistent-input-and-zoom-blur": () => {
     const door = app("Root/OutsideThread");
-    expect(door).toContain("definesPresentationContext = true");
-    expect(door).toContain(".zoom(options: options)");
-    expect(door).toContain("dimmingVisualEffect = UIBlurEffect(");
+    expect(door).toContain("struct InChatOverlayStack");
+    expect(door).toContain(".zoomOverlayStage(");
+    const shell = app("DesignSystem/ZoomPageShell");
+    expect(shell).toContain("struct AnimatableProgressiveBlur");
+    expect(shell).toContain("UIViewPropertyAnimator(");
     const rootView = app("RootView");
-    expect(rootView).toContain(
-      "ZoomOverlayHost(door: door, zoomSources: zoomSources)"
-    );
+    expect(rootView).toContain("InChatOverlayStack(door: door)");
     expect(rootView).toContain(
       ".safeAreaBar(edge: .bottom, spacing: 0) { askField }"
     );
