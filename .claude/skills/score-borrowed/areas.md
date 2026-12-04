@@ -109,6 +109,8 @@ Trace concretely: can one yes from the owner drive two payments? Can an agent lo
   (3 Dec, #2006).
 - Page watching for outside or paired agents (his T3 sessions on `events/poll`): Life's waits cover only what Life
   itself reads; such an agent watches pages with its own harness (the owner, 4 Dec).
+- A default night or fixed quiet hours: background work is held only by Focus, a meeting, a call, a recent phone
+  check-in, or quiet hours he states himself (the owner, 4 Dec, keeping v4 verdict 12). Never score a night floor as a gap.
 
 ## Owned by the owner's later plans (score n/a, 3 Dec)
 

@@ -26,8 +26,9 @@ new connector write (none planned). The PR builds everything else and stops at t
   - Background work waits out a bad moment whatever woke it: an arriving event, a wait's wake and a deadline alike
     (`desk-clock.ts:612-650` holds only `cause === "deadline"`). His own asks and answers never wait. A held wake runs
     once the moment passes, never lost (Nod's `due()`).
-  - Night has a floor without a fresh phone check-in: his quiet hours in his zone (`zoneAt`), from his own words to
-    Life when he gave any, else a default night; a fresh Focus or check-in still overrides either way.
+  - Quiet hours he states himself hold background work in his zone (`zoneAt`). **No default night** (the owner, 4 Dec,
+    keeping "no fixed quiet hours", v4 verdict 12): only Focus, a meeting, a call, a recent phone check-in or his own
+    quiet hours hold work. Never raise a night floor again.
   - The gate runs on the provider he chose: drop the `"openrouter"` pin (`gate.ts:253`). A failed gate read delivers
     quietly, with no push, never a fail-open push (check Nod's failure path and match it).
   - One instructions reader for cards: `cardInstructionsOf` takes the matter's subject (`subjectOfMatter`), so the
