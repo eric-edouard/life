@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { clock, HOUR, MIN } from "../core/clock";
+import { readJson } from "../core/files";
 import { SECRETS, writePrivate, writeSecret } from "../core/secret";
 import {
   BRIDGES,
@@ -20,15 +20,7 @@ import { NETWORKS, type Network } from "./networks";
 
 type Forms = Record<string, Record<string, string>>;
 
-const readJson = <T>(path: string): Partial<T> => {
-  try {
-    return JSON.parse(readFileSync(path, "utf8")) as T;
-  } catch {
-    return {};
-  }
-};
-
-const readForms = () => readJson<Forms>(SECRETS.networkForms) as Forms;
+const readForms = () => readJson<Forms>(SECRETS.networkForms) ?? {};
 const writeForms = (forms: Forms) =>
   writeSecret("networkForms", JSON.stringify(forms));
 
@@ -38,7 +30,7 @@ type Started = Record<
   { pin?: string; pinUntil?: number; retryAt: number }
 >;
 const STARTED = join(BRIDGES, "sign-back-in.json");
-const readStarted = () => readJson<Started>(STARTED) as Started;
+const readStarted = () => readJson<Started>(STARTED) ?? {};
 function setStarted(name: string, entry?: Started[string]) {
   const { [name]: _, ...rest } = readStarted();
   writePrivate(
@@ -56,7 +48,7 @@ export function forgetForm(name: string) {
 
 /**
  * Keeps his answers to a network's login step, once the bridge took them (its next step is another), when it is the form
- * that network remembers; a fresh form starts at once when next needed.
+ * that network remembers. The watcher starts none while that sign-in may still wait for his PIN (the bridge's 10 minutes).
  */
 export function rememberForm(
   n: Network,
@@ -66,7 +58,7 @@ export function rememberForm(
 ) {
   if (n.remembersForm === step && next.step_id !== step) {
     writeForms({ ...readForms(), [n.name]: answers });
-    setStarted(n.name);
+    setStarted(n.name, { retryAt: clock().getTime() + 10 * MIN });
   }
 }
 
@@ -78,8 +70,10 @@ export const pinOf = (name: string) => {
 
 /** A PIN as the bridge's instructions end with it ("…enter this PIN on your mobile device: 123456"). */
 const PIN = /(\d{4,8})\s*$/;
-/** The bridge's wait for his confirmation ends at 10 minutes (`loginCall`). */
-const PIN_LASTS = 10 * MIN;
+/** The LINE bridge polls for his confirmation about 2 minutes (its 120 s poll); the PIN leaves the card when it ends. */
+const PIN_LASTS = 3 * MIN;
+/** A login error the LINE bridge reports without LINE's own reason: a failed call (offline, a 5xx), never a refusal. */
+const FAILED_CALL = /^Error when logging in: Login failed:/;
 /** Between two sign-ins Life starts while he hasn't confirmed: the network shows each on his phone. */
 // ponytail: a fixed 3 hours, a backoff if an unanswered PIN every 3 hours proves too many.
 const RETRY_EVERY = 3 * HOUR;
@@ -128,9 +122,11 @@ async function startWith(
       return;
     }
     const wait = await submitLoginStep(n.name, first, form);
-    // The LINE bridge answers a refused password with its form again (an error step), not a 4xx.
+    // The LINE bridge answers a refused password with its form again (an error step), not a 4xx; a failed call too.
     if (wait.step_id === n.remembersForm) {
-      forgetForm(n.name);
+      if (!FAILED_CALL.test(wait.instructions ?? "")) {
+        forgetForm(n.name);
+      }
       return;
     }
     const pin = PIN.exec(wait.instructions ?? "")?.[1];
@@ -142,14 +138,20 @@ async function startWith(
       pinUntil: now + PIN_LASTS,
       retryAt: now + RETRY_EVERY,
     });
+    // Its wait ends linked, or not: then the dead PIN leaves the card, and the next try waits its turn.
     submitLoginStep(n.name, wait, {})
-      .then((s) => {
-        if (s.type === "complete") {
+      .then(
+        (s) => s.type === "complete",
+        () => false
+      )
+      .then((isLinked) => {
+        if (isLinked) {
           setStarted(n.name);
           onLinked(n);
+        } else if (readStarted()[n.name]?.pin === pin) {
+          setStarted(n.name, { retryAt: now + RETRY_EVERY });
         }
-      })
-      .catch(() => undefined);
+      });
   } catch (e) {
     if (REFUSED.test((e as Error).message)) {
       forgetForm(n.name);

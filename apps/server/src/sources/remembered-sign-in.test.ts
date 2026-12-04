@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, setSystemTime, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { HOUR, MIN } from "../core/clock";
 import { SECRETS } from "../core/secret";
 import { BRIDGES } from "./matrix";
 import { NETWORKS, type Network } from "./networks";
@@ -21,11 +22,19 @@ import {
 
 const FORM = "dev.highest.matrix.line.enter_creds";
 const line = NETWORKS.find((n) => n.name === "line") as Network;
-const ACCEPTED = { step_id: "wait" };
+const TAKEN = { step_id: "wait" };
+const T0 = Date.parse("2026-12-04T10:00:00Z");
 let starts = 0;
 let state = "BAD_CREDENTIALS";
-let refuse = false;
-let confirm: (() => void) | undefined;
+/** How the bridge answers the form, as beeper/line 1.2.0 does: every error is its form again, as a 200. */
+let answer: "offline" | "pin" | "wrong" = "pin";
+let wait: ((linked: boolean) => void) | undefined;
+
+const ERRORS = {
+  offline:
+    "Error when logging in: Login failed: failed to get RSA key info: dial tcp: no route to host",
+  wrong: "Error when logging in: invalid password",
+};
 
 const bridge = Bun.serve({
   async fetch(req) {
@@ -45,26 +54,28 @@ const bridge = Bun.serve({
       });
     }
     if (path === `login/step/L1/${FORM}/user_input`) {
-      // As beeper/line 1.2.0 answers a refused password: its form again, with the error, as a 200.
-      return refuse
+      return answer === "pin"
         ? Response.json({
-            instructions: "Error when logging in: wrong password",
-            login_id: "L1",
-            step_id: FORM,
-            type: "user_input",
-          })
-        : Response.json({
             instructions:
               "Open LINE and enter this PIN on your mobile device: 482913",
             login_id: "L1",
             step_id: "wait",
             type: "display_and_wait",
+          })
+        : Response.json({
+            instructions: ERRORS[answer],
+            login_id: "L1",
+            step_id: FORM,
+            type: "user_input",
           });
     }
-    await new Promise<void>((done) => {
-      confirm = done;
+    const linked = await new Promise<boolean>((done) => {
+      wait = done;
     });
-    return Response.json({ login_id: "L1", step_id: "ok", type: "complete" });
+    wait = undefined;
+    return linked
+      ? Response.json({ login_id: "L1", step_id: "ok", type: "complete" })
+      : Response.json({ error: "verification failed" }, { status: 500 });
   },
   port: 0,
 });
@@ -73,6 +84,7 @@ const config = join(BRIDGES, "line", "config.yaml");
 const kept = existsSync(config) ? readFileSync(config, "utf8") : undefined;
 
 beforeAll(() => {
+  setSystemTime(T0);
   mkdirSync(join(BRIDGES, "line"), { recursive: true });
   writeFileSync(
     config,
@@ -81,6 +93,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
+  setSystemTime();
   bridge.stop(true);
   forgetForm("line");
   if (kept === undefined) {
@@ -91,54 +104,70 @@ afterAll(() => {
 });
 
 const forms = () => JSON.parse(readFileSync(SECRETS.networkForms, "utf8"));
+const at = (ms: number) => setSystemTime(T0 + ms);
+/** Ends the bridge's wait for his PIN, once it holds one. */
+async function endWait(linked: boolean) {
+  while (!wait) {
+    // biome-ignore lint/performance/noAwaitInLoops: until the bridge holds the PIN's wait
+    await Bun.sleep(5);
+  }
+  wait(linked);
+  await Bun.sleep(20);
+}
 
-test("only a form the bridge took is kept", () => {
-  rememberForm(line, "another-step", { code: "1" }, ACCEPTED);
+test("only a form the bridge took is kept, and his own sign-in on the Mac isn't raced", async () => {
+  rememberForm(line, "another-step", { code: "1" }, TAKEN);
   rememberForm(line, FORM, { password: "typo" }, { step_id: FORM });
   expect(existsSync(SECRETS.networkForms)).toBe(false);
-  rememberForm(
-    line,
-    FORM,
-    { email: "ana@example.com", password: "pw" },
-    ACCEPTED
-  );
+  rememberForm(line, FORM, { email: "ana@example.com", password: "pw" }, TAKEN);
   expect(forms().line.password).toBe("pw");
+  await signBackIn(() => undefined);
+  expect(starts).toBe(0);
 });
 
-test("a signed-out LINE is signed back in by the watcher; he only enters its PIN", async () => {
+test("the watcher signs a signed-out LINE back in; a PIN not confirmed leaves the card; he confirms the next", async () => {
   let linked = 0;
   const onLinked = () => {
     linked += 1;
   };
+  at(11 * MIN);
   await signBackIn(onLinked);
   expect(pinOf("line")).toBe("482913");
   await signBackIn(onLinked);
   expect(starts).toBe(1);
 
-  while (!confirm) {
-    // biome-ignore lint/performance/noAwaitInLoops: until the bridge holds the PIN's wait
-    await Bun.sleep(5);
-  }
-  confirm();
-  await Bun.sleep(20);
+  await endWait(false);
+  expect(pinOf("line")).toBeUndefined();
+  await signBackIn(onLinked);
+  expect(starts).toBe(1);
+
+  at(11 * MIN + 3 * HOUR);
+  await signBackIn(onLinked);
+  expect(pinOf("line")).toBe("482913");
+  await endWait(true);
   expect(linked).toBe(1);
   expect(pinOf("line")).toBeUndefined();
 });
 
-test("a password LINE refuses is forgotten; a working login starts nothing", async () => {
-  refuse = true;
+test("a failed call keeps the form; a refused password forgets it; a working login starts nothing", async () => {
+  answer = "offline";
+  await signBackIn(() => undefined);
+  expect(forms().line.password).toBe("pw");
+
+  at(11 * MIN + 6 * HOUR);
+  answer = "wrong";
   await signBackIn(() => undefined);
   expect(forms()).toEqual({});
-  expect(pinOf("line")).toBeUndefined();
 
-  refuse = false;
+  at(11 * MIN + 9 * HOUR);
   rememberForm(
     line,
     FORM,
     { email: "ana@example.com", password: "new" },
-    ACCEPTED
+    TAKEN
   );
+  at(11 * MIN + 10 * HOUR);
   state = "CONNECTED";
   await signBackIn(() => undefined);
-  expect(starts).toBe(2);
+  expect(starts).toBe(4);
 });

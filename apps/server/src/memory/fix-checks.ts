@@ -52,7 +52,7 @@ const dollars = (n: number) => `$${n.toFixed(n < 10 ? 2 : 0)}`;
 const signInFixOf = (n: SignIn): Fix => {
   if (n.state === "signed-out" && n.pin) {
     return {
-      context: `${n.label} signed Life out. Life is signing back in with the email and password you gave it; ${n.label} asks you to confirm with this PIN within 10 minutes.`,
+      context: `${n.label} signed Life out. Life is signing back in with the email and password you gave it; ${n.label} asks you to confirm with this PIN in the next 2 minutes.`,
       network: n.name,
       options: ["later"],
       question: `Open ${n.label} on your phone and enter ${n.pin}.`,
