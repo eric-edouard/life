@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY, MIN } from "../core/clock";
 import { logEvents, logFileOf } from "../core/log";
+import { askRevision } from "./card-revision";
 import { DECISIONS } from "./decision-lines";
 import {
   answerDecision,
@@ -261,4 +262,31 @@ test("a redraft replaces only its own asker's card at once; never another's, so 
   });
   expect(of(held.id, later(7 * MIN))).toMatchObject({ state: "withdrawn" });
   expect(of(redraft.id, later(7 * MIN))?.state).toBe("open");
+});
+
+test("a card waiting on one he asked to change waits on its revision: its holder keeps it and revises again, never with a merge", async () => {
+  const held = await ask(HOLDER);
+  const waiting = await ask(ASKER);
+  const revise = (id: string, at: Date, over = {}) => {
+    askRevision(id, "Warmer", at);
+    return ask(HOLDER, later(at.getTime() - NOW.getTime() + MIN), {
+      changed: ["edit:words"],
+      revises: id,
+      ...over,
+    });
+  };
+  const first = await revise(held.id, later(MIN));
+  expect(of(waiting.id, later(3 * MIN))?.state).toBe("waiting");
+  // A second revision: the waiting card follows the chain, it blocks nothing.
+  const second = await revise(first.id, later(3 * MIN));
+  expect(of(second.id, later(5 * MIN))?.state).toBe("open");
+  await requestDecision(
+    "desk",
+    { agent: HOLDER, keep: waiting.id, why: "mine answers first" },
+    later(5 * MIN)
+  );
+  expect(of(waiting.id, later(DAY))?.kept).toBeDefined();
+  await expect(
+    revise(second.id, later(6 * MIN), { merges: waiting.id })
+  ).rejects.toThrow("a revision merges nothing");
 });

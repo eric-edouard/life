@@ -12,6 +12,7 @@ import { rmSync } from "node:fs";
 import { AURA } from "../core/aura-fixture";
 import { DAY } from "../core/clock";
 import { setSettings } from "../core/settings";
+import { askRevision } from "../memory/card-revision";
 import { decisionCardOf } from "../memory/checks";
 import { DECISIONS } from "../memory/decision-lines";
 import { decisionsNow, requestDecision } from "../memory/decisions";
@@ -190,9 +191,41 @@ test("the card parts beyond its question: quick edits, what changed, and each op
     )
   ).id;
   const edited = editDraftByHand(handled, "Can you come Saturday?");
-  // Every card but the one his edit replaced.
-  const open = decisionsNow().filter((d) => d.id !== handled);
-  expect(open.map((d) => d.id)).toEqual([...ids.map((a) => a.id), edited]);
+  // His "Change something…": one card being redone, and one its revision took the place of.
+  const toChat = (chat: string) => () =>
+    Promise.resolve({ ...draft, chat, to: "Kit Moreau" });
+  const draftCard = {
+    draft,
+    options: [
+      { ...OPTION, outgoing: true },
+      { id: "no", label: "No" },
+    ],
+  };
+  const redoing = (
+    await ask("Being redone", draftCard, toChat("157@s.whatsapp.net"))
+  ).id;
+  askRevision(redoing, "Shorter, please");
+  const changed = (
+    await ask("Changed", draftCard, toChat("158@s.whatsapp.net"))
+  ).id;
+  askRevision(changed, "In Thai, please");
+  const revised = (
+    await ask(
+      "Changed",
+      { ...draftCard, changed: ["edit:words"], revises: changed },
+      toChat("158@s.whatsapp.net")
+    )
+  ).id;
+  // Every card but the ones his edit and his change replaced.
+  const open = decisionsNow().filter(
+    (d) => d.id !== handled && d.id !== changed
+  );
+  expect(open.map((d) => d.id)).toEqual([
+    ...ids.map((a) => a.id),
+    edited,
+    redoing,
+    revised,
+  ]);
   // Each as the inbox holds it (the shape `read_thread` gives an open ask's `card`).
   expectWire(
     "ask_card_parts",

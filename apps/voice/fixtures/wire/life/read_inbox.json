@@ -93,6 +93,8 @@
       "plan": null,
       "recommended": null,
       "replaces": null,
+      "revised": null,
+      "revision": null,
       "question": "Send Kit the signed quote?",
       "ref": "dec_000000000001",
       "ridesOn": {
@@ -303,6 +305,8 @@
       "plan": null,
       "recommended": null,
       "replaces": null,
+      "revised": null,
+      "revision": null,
       "question": "Pay the dive course deposit?",
       "ref": "dec_000000000002",
       "ridesOn": {
@@ -385,6 +389,8 @@
       ],
       "recommended": null,
       "replaces": null,
+      "revised": null,
+      "revision": null,
       "question": "Start with this plan?",
       "ref": "dec_000000000003",
       "ridesOn": {
@@ -1042,5 +1048,5 @@
   },
   "deadlinesToday": 0,
   "total": 11,
-  "version": "f16e1bc738626d4f"
+  "version": "72db2e7ebf631bc4"
 }

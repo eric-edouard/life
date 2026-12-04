@@ -66,7 +66,6 @@ Picked scenes and proposals. A pick governs its scope immediately; "In App v4" r
 
 | Design | What it is | Where it stands |
 |---|---|---|
-| [Revise a card in place](2026-12-04-card-revision/index.html) | Proposal: a draft card's own "Change something…" gesture. His words, typed or dictated on the card, go to the agent that drafted it; the same card shows Redoing…, then the new draft in place (Changed) or the old one back after ten minutes (Not changed). The card keeps its place in his list; the ask field never changes a card. Two variants: his words as a line on the card, or a small exchange under the draft | Open |
 | [Full-screen Matter & Ask](2026-12-04-matter-and-ask/index.html) | Full-screen Ask linking directly into its full-screen Matter, with who moves next ("I'm handling it" / "Hand back"), inline draft hand-edit, wait and next check, coding progress on pi worktrees, durable conversation, steps and cited evidence. | [Picked](philosophy.md#4-dec-2026) |
 | [Selected phone scenes](2026-12-01-picked-scenes/README.md) | The thirteen approved layouts, with their behavior, examples and original board sources. | Picked |
 | [Thread items · Next move](2026-12-01-thread-items/index.html) | A print workshop across live rows, voices, notices and decisions. Design only. | Picked |

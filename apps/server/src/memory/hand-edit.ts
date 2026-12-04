@@ -20,7 +20,13 @@ import { StoredDraft } from "./draft";
 // one card on the matter, the chat one draft, and the send reads only the stored line: exactly what he sees.
 
 /** The fields of the old card its copy never keeps. */
-const NOT_COPIED = new Set(["contests", "draft", "drafts", "merges"]);
+const NOT_COPIED = new Set([
+  "contests",
+  "draft",
+  "drafts",
+  "merges",
+  "revises",
+]);
 
 /** Why the card his edit replaced was withdrawn, as its asker reads it. */
 export const EDITED_BY_HAND =
@@ -31,11 +37,17 @@ export const EDITED_BY_HAND =
  * with his text (`changed: ["edit:hand"]`, which no asker can claim), in one append. His edit makes the card's matter his
  * (`take`): Life starts nothing on it until he sends, asks or hands it back. The new card's id.
  */
-export function editDraftByHand(id: string, text: string, now = clock()) {
+/** Card `id`, open now, for his gesture on it; refused otherwise. */
+export function openCardOf(id: string, now: Date) {
   const d = decisionsNow(now).find((x) => x.id === id);
   if (d?.state !== "open") {
     throw new Error(`Not done: ${id} is ${d ? d.state : "no card"}.`);
   }
+  return d;
+}
+
+export function editDraftByHand(id: string, text: string, now = clock()) {
+  const d = openCardOf(id, now);
   const [draft, ...more] = d.drafts;
   if (
     !(draft?.text && text.trim()) ||

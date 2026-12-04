@@ -111,6 +111,11 @@ export const Ask = z
     question: oneLine(120),
     /** The id of the option Life recommends, drawn full width; required of a new card. */
     recommended: z.string().min(1).max(40).optional(),
+    /** The card of yours he asked to change (`decision.revision_asked`): this one takes its place at once, where it is (`changed`: `edit:words`). */
+    revises: z
+      .string()
+      .regex(/^dec_[0-9a-f]{12}$/)
+      .optional(),
     /** A matter's id or a step's (it rides on that matter: listed while the matter is open; an id is stored as its newest step), or `project:<id>` or `area:<id>`; none for a task with neither. */
     subject: z.string().min(1).optional(),
     title: oneLine(80),

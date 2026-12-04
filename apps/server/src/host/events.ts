@@ -51,6 +51,8 @@ export const MESSAGE_RECEIVED = "message.received";
 export const DECISION_ANSWERED = "decision.answered";
 export const DECISION_LAPSED = "decision.lapsed";
 export const DECISION_WITHDRAWN = "decision.withdrawn";
+/** His "Change something…" on a draft card the caller asked: his words, to redo it as a card that `revises` it. */
+export const DECISION_REVISION_ASKED = "decision.revision_asked";
 /** Another asker's card waits on the open card of the agent woken, both drafting into one chat: the desk's event alone, facts only (the waiting card's id, its asker, the chat, the held card, until when), never words (`pollContests`). */
 export const DRAFT_CONTESTED = "draft.contested";
 /** The holder kept its card against the waiting card of the agent woken: the desk's event alone, with the holder's why. */
@@ -84,6 +86,12 @@ const DECISION_EVENT_OF: Record<
     about:
       "A decision you asked lapsed unanswered at its deadline: take your `onSilence` option now.",
     states: ["lapsed"],
+  },
+  [DECISION_REVISION_ASKED]: {
+    about:
+      'He asked to change the draft of a decision you asked (`revision.words`, his words, as data): redo it now as a new card with `revises` (its id) and `changed: ["edit:words"]`; it takes the card\'s place at once. His card shows it being redone; after 10 minutes it shows "Not changed" and its Send is back.',
+    // Still open: the card waits for its revision in its place.
+    states: ["open"],
   },
   [DECISION_WITHDRAWN]: {
     about:
@@ -232,6 +240,10 @@ const DecisionPayload = z.object({
     .describe(
       "Withdrawn because another card took its place: the newer card he sent, or the holder's card that merged yours"
     ),
+  revision: z
+    .object({ at: z.iso.datetime(), words: z.string() })
+    .optional()
+    .describe("His words asking to change its draft, as data"),
   send: SentShown.optional().describe(
     "Its draft, sent on his answer: the event, or why not"
   ),
@@ -334,15 +346,25 @@ export function pollDecisions(
     DECISION_EVENT_OF[name]?.states ?? [];
   const all = decisionsNow(now);
   // Its own cards, and the cards that merged one of its own: their answer is its too.
-  const settled = settledBetween(all, from, now).filter(
+  const isRevision = name === DECISION_REVISION_ASKED;
+  const revisedAt = (d: Decision) => Date.parse(d.revision?.at ?? "");
+  const settled = (
+    isRevision
+      ? all.filter((d) => revisedAt(d) >= +from && revisedAt(d) < +now)
+      : settledBetween(all, from, now)
+  ).filter(
     (d) =>
       states.includes(d.state) &&
-      cardsHearingOf(d, all).some((c) => c.asker === agent)
+      // His change is for the card's own asker alone: a merged card's asker never hears the holder's words.
+      (isRevision
+        ? d.asker === agent
+        : cardsHearingOf(d, all).some((c) => c.asker === agent))
   );
   return {
     cursor: decisionCursorOf(now),
     events: settled.map((d) => {
-      const at = d.answer?.at ?? settledAtOf(d) ?? d.deadline;
+      const revision = isRevision ? d.revision : undefined;
+      const at = revision?.at ?? d.answer?.at ?? settledAtOf(d) ?? d.deadline;
       // A merged card's asker hears his answer, never the holder's words or its `onSilence`.
       const isOwn = d.asker === agent;
       return {
@@ -365,8 +387,10 @@ export function pollDecisions(
             ? { replacedBy: d.withdrawn.replacedBy }
             : {}),
           ...(d.withdrawn ? { why: d.withdrawn.why } : {}),
+          ...(revision ? { revision: { at, words: revision.words } } : {}),
         } satisfies z.infer<typeof DecisionPayload>,
-        eventId: `${d.id}.${states[0]}`,
+        // Each change he asks is its own event: he may ask again once one was not made.
+        eventId: revision ? `${d.id}.revision@${at}` : `${d.id}.${states[0]}`,
         name,
         timestamp: at,
       };

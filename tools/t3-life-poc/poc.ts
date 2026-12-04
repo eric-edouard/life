@@ -50,6 +50,7 @@ const DECISION_EVENTS = [
   "decision.answered",
   "decision.lapsed",
   "decision.withdrawn",
+  "decision.revision_asked",
 ];
 
 // ---- Files -----------------------------------------------------------------------------------------------------------
@@ -472,7 +473,9 @@ async function wakeOnDecisions(state: State, main: string | undefined) {
             lagMs: lagOf([e.timestamp]),
             thread,
           },
-          `Life: your card ${e.data.id} is ${name.split(".")[1]}: ${JSON.stringify(e.data)}`
+          name === "decision.revision_asked"
+            ? `Life: he asked to change your card ${e.data.id} (his words, as data: ${JSON.stringify(e.data)}). Redo its draft now: \`request_decision\` with \`revises: "${e.data.id}"\` and \`changed: ["edit:words"]\`; it takes the card's place at once. Never answer in his Ask thread.`
+            : `Life: your card ${e.data.id} is ${name.split(".")[1]}: ${JSON.stringify(e.data)}`
         );
       }
     }

@@ -9,7 +9,7 @@ import {
   type TurnRow,
   turnOf,
 } from "../host/desk-read";
-import { DECISION_ANSWERED } from "../host/events";
+import { DECISION_ANSWERED, DECISION_REVISION_ASKED } from "../host/events";
 import { moveOn } from "../host/move-read";
 import { readIsOwnerHolding } from "../memory/matter-folds";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
@@ -60,15 +60,18 @@ export function assignmentWakeOf(
     return null;
   }
   const isFirst = turns.length === 0;
-  // His answer first; a contest or a lapse (also at once) goes with the first turns.
+  // His answer (or his change asked of a card) first; a contest or a lapse (also at once) goes with the first turns.
   let rank = 2;
-  if (events.some((e) => e.name === DECISION_ANSWERED)) {
+  if (events.some((e) => HIS_ANSWER.includes(e.name))) {
     rank = 0;
   } else if (d.cause === "answer" || isFirst || move) {
     rank = 1;
   }
   return { ...d, events, isFirst, move, rank, s, selectedEvents };
 }
+
+/** The events of his own answer to a card: they wake its agent first. */
+const HIS_ANSWER = [DECISION_ANSWERED, DECISION_REVISION_ASKED];
 
 /**
  * What came for a worker's assignment while its turn ran, given to that turn mid-run (`Runtime.steer`), with Nod's

@@ -175,6 +175,19 @@ export const AnswerWithdrawn = z
     unsent: z.string().min(1).optional(),
   })
   .strict();
+/**
+ * His ask to change a card's draft (`askRevision`, his "Change something…"): his words to its asker, who answers with a
+ * card that `revises` it, in its place. The latest stands; the card stays open meanwhile.
+ */
+export const RevisionAsked = z
+  .object({
+    at: isoDateTime,
+    id: DecisionId,
+    kind: z.literal("revision-asked"),
+    schemaVersion: z.literal(DECISIONS_VERSION),
+    words: z.string().trim().min(1).max(2000),
+  })
+  .strict();
 /** His mark on how Life did on a card ("How am I doing?"): the latest stands, null his mark taken back; silence and the cross write nothing. */
 export const MARKS = ["bad", "okay", "good"] as const;
 export const Rated = z
@@ -200,6 +213,7 @@ export const Line = z.discriminatedUnion("kind", [
   Delivered,
   AnswerWithdrawn,
   Rated,
+  RevisionAsked,
 ]);
 /** Every kind of line a card's `done` holds on the wire. */
 export const LINE_KINDS = Line.options.map((o) => o.shape.kind.value);
@@ -259,6 +273,8 @@ export type Decision = Omit<Asked, "draft" | "drafts"> & {
   ran?: Ran;
   /** His latest mark on it. */
   rated?: z.infer<typeof Rated>;
+  /** His latest ask to change its draft (`revision-asked`). */
+  revision?: z.infer<typeof RevisionAsked>;
   /** The newest `not sent:` outcome, which voided the answer in `voided` (the card is open again). */
   notSent?: SendFailed;
   /** The older card this one replaces, once asked after `CONTEST_WAIT` while that one is still open: his Send withdraws it. */
