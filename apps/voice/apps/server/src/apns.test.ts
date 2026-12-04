@@ -277,7 +277,10 @@ test("every kind's push: the words, the category, and no id or word of ours besi
     payload({ kind: "card.new", level: "active", pushId: PUSH_ID })
   ).toEqual({
     aps: {
-      alert: { body: "Tap to see what it asks.", title: "Life needs your answer" },
+      alert: {
+        body: "Tap to see what it asks.",
+        title: "Life needs your answer",
+      },
       category: "life.card",
       "interruption-level": "active",
       "mutable-content": 1,
@@ -327,7 +330,10 @@ test("every kind's push: the words, the category, and no id or word of ours besi
   });
   expect(payload({ kind: "thread.failed", pushId: PUSH_ID })).toEqual({
     aps: {
-      alert: { body: "Tap to see why.", title: "Life couldn't do what you asked" },
+      alert: {
+        body: "Tap to see why.",
+        title: "Life couldn't do what you asked",
+      },
       sound: "default",
     },
     kind: "thread.failed",

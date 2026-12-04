@@ -176,7 +176,10 @@ const ALERTS: Record<
     thread: "life-cards",
     title: "Life needs your answer",
   },
-  "thread.answered": { body: "Tap to read the answer.", title: "Life answered you" },
+  "thread.answered": {
+    body: "Tap to read the answer.",
+    title: "Life answered you",
+  },
   "thread.failed": {
     body: "Tap to see why.",
     title: "Life couldn't do what you asked",

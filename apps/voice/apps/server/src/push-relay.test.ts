@@ -184,7 +184,10 @@ test("the relay's own pusher sends to APNs production, for the app's own topic",
   expect(wire[0]?.request.headers["apns-topic"]).toBe(APP_TOPIC);
   expect(JSON.parse(wire[0]?.request.body ?? "")).toEqual({
     aps: {
-      alert: { body: "Tap to see what it asks.", title: "Life needs your answer" },
+      alert: {
+        body: "Tap to see what it asks.",
+        title: "Life needs your answer",
+      },
       category: "life.card",
       "mutable-content": 1,
       sound: "default",
