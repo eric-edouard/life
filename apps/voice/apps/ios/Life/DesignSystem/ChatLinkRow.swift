@@ -47,7 +47,7 @@ struct ChatLinkRow: View {
                             .font(.threadStrong)
                             .foregroundStyle(isSettled ? Palette.muted : Palette.fg)
                             .strikethrough(isSettled, color: Palette.muted)
-                            .textRenderer(OffsetUnderlineRenderer(color: isSettled ? .clear : Palette.fg.opacity(0.82)))
+                            .textRenderer(OffsetUnderlineRenderer(color: isSettled ? nil : Palette.fg.opacity(0.82)))
                             .lineSpacing(4)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
@@ -87,7 +87,7 @@ struct ChatLinkRow: View {
                         .multilineTextAlignment(.leading)
                         .lineLimit(typeSize > .large ? nil : 2)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.leading, Metrics.Spacing.l)
+                        .padding(.leading, Metrics.Spacing.l + Metrics.Spacing.s)
                         .padding(.bottom, Metrics.Spacing.xs)
                         .contentShape(.rect)
                 }
@@ -129,13 +129,15 @@ struct ChatLinkRow: View {
 /// Draws a clean per-line underline slightly lower below the baseline so it breathes beneath wrapped text instead of
 /// hugging the glyphs tightly.
 private struct OffsetUnderlineRenderer: TextRenderer {
-    let color: Color
+    /// None: no underline (a settled row).
+    let color: Color?
     var offsetFromBaseline: CGFloat = 4.2
     var thickness: CGFloat = 1.15
 
     func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
         for line in layout {
             ctx.draw(line)
+            guard let color else { continue }
             let bounds = line.typographicBounds
             let rect = bounds.rect
             guard rect.width > 0 else { continue }
