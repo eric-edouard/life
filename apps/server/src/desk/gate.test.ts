@@ -244,6 +244,32 @@ test("a failed call still keeps his quiet, his batch moment and a bad moment; on
   expect(verdict(null, { deadline: at(2), effect: "quiet" })).toBe("deliver");
 });
 
+test("a card on a matter he marked not useful is delivered with no push, even an urgent one; his interrupt still pushes it", () => {
+  expect(
+    gateVerdictOf({
+      deadline: at(48),
+      isNotUseful: true,
+      now,
+      readings: { ...fine, urgency: "high" },
+      wasSentBack: false,
+    })
+  ).toMatchObject({
+    rules: ["not useful: no push"],
+    silent: true,
+    verdict: "deliver",
+  });
+  expect(
+    gateVerdictOf({
+      deadline: at(48),
+      effect: "interrupt",
+      isNotUseful: true,
+      now,
+      readings: fine,
+      wasSentBack: false,
+    })
+  ).toMatchObject({ rules: ["interrupt"], verdict: "deliver" });
+});
+
 test("low importance and weak evidence never push; weak evidence is sent back once first; his interrupt still pushes a low one", () => {
   expect(
     gateVerdictOf({

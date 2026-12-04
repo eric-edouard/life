@@ -8,6 +8,7 @@ import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { isOnline } from "../models/llm";
+import type { AttentionMatter } from "../records/attention";
 import { ARRIVAL_APPOINTMENT_READ } from "../records/read-reply";
 import { eventKey } from "../records/source";
 import type { VoiceTurn } from "../sources/voice-server";
@@ -22,6 +23,7 @@ import {
   type AttentionBatchItem,
   type FilterAsk,
   filterAttentionBatch,
+  openIndexOf,
   relevantMattersOf,
 } from "./attention-filter";
 import {
@@ -74,33 +76,44 @@ export const rulesPrintOf = (rules: ReturnType<typeof attentionRulesNow>) =>
 // ponytail: in-process count, lost when the watcher restarts (at most MAX_REJECTED_TRIES more runs then).
 const rejectedTries = new Map<string, number>();
 
-function readSeen(path: string, now: Date, print: string): SeenMap {
+/**
+ * The seen file within retention: `kept`, whatever rules each entry was seen under (an appointment read's keys stand
+ * across a rules change: his attention rules don't change what a chat says about his calendar), and `seen`, those seen
+ * under the rules in force (`print`): an item outside it is screened again.
+ */
+function readSeen(
+  path: string,
+  now: Date,
+  print: string
+): { kept: SeenMap; seen: SeenMap } {
+  const kept: SeenMap = {};
+  const seen: SeenMap = {};
   if (!existsSync(path)) {
-    return {};
+    return { kept, seen };
   }
   try {
     const raw = JSON.parse(readFileSync(path, "utf8")) as unknown;
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-      return {};
+      return { kept, seen };
     }
     const cutoff = now.getTime() - SEEN_RETENTION_MS;
-    const kept: SeenMap = {};
     for (const [k, v] of Object.entries(raw)) {
       if (typeof v !== "string") {
         continue;
       }
       const [stamp = "", seenUnder] = v.split(" ");
-      if (
-        Date.parse(stamp) >= cutoff &&
-        (seenUnder === undefined || seenUnder === print)
-      ) {
-        kept[k] = v;
+      if (Date.parse(stamp) < cutoff) {
+        continue;
+      }
+      kept[k] = v;
+      if (seenUnder === undefined || seenUnder === print) {
+        seen[k] = v;
       }
     }
-    return kept;
   } catch {
-    return {};
+    // An unreadable file: nothing seen.
   }
+  return { kept, seen };
 }
 
 interface AppointmentCandidate {
@@ -112,6 +125,31 @@ interface AppointmentCandidate {
   lines: string[];
   source: Built["unit"]["source"];
   unitId: string;
+}
+
+/** One line of a unit as the stages read it: its source ref (a chat or mail line's by default; a voice turn's given), its words with time and speaker, the people. */
+export function chatItemOf(
+  b: Built,
+  l: { at: string; ref: string; speaker: string; text: string },
+  people: { nameOf: (ref: string) => string; refOf: (ref: string) => string },
+  sourceRef = sourceRefOf(b.unit.source, l.ref) ||
+    eventKey({ id: l.ref, source: b.unit.source })
+): AttentionBatchItem {
+  const { source } = b.unit;
+  return {
+    at: l.at,
+    channel: source,
+    people: [
+      ...new Set(
+        [l.speaker, ...b.unit.people]
+          .map((p) => people.refOf(p))
+          .filter((p) => p !== OWNER)
+      ),
+    ],
+    sourceRef,
+    text: messageLine(time(l.at), people.nameOf(l.speaker), l.text),
+    unitId: b.unit.id,
+  };
 }
 
 function collectChatItems(
@@ -156,34 +194,14 @@ function collectChatItems(
     const keys: string[] = [];
     const itemRefs: string[] = [];
     for (const l of lines) {
-      const rawKey = eventKey({ id: l.ref, source: a.unit.unit.source });
-      const ref = sourceRefOf(a.unit.unit.source, l.ref) || rawKey;
-      const lineText = messageLine(
-        time(l.at),
-        people.nameOf(l.speaker),
-        l.text
-      );
-      formatted.push(lineText);
-      keys.push(rawKey);
-      itemRefs.push(ref);
+      const item = chatItemOf(a.unit, l, people);
+      formatted.push(item.text);
+      keys.push(eventKey({ id: l.ref, source: a.unit.unit.source }));
+      itemRefs.push(item.sourceRef);
       // A line an earlier tick screened stays out; its unit waits for the rest (`itemRefs`) before its keys are seen.
-      if (ref in seen) {
-        continue;
+      if (!(item.sourceRef in seen)) {
+        items.push(item);
       }
-      items.push({
-        at: l.at,
-        channel: a.unit.unit.source,
-        people: [
-          ...new Set(
-            [l.speaker, ...a.unit.unit.people]
-              .map((p) => people.refOf(p))
-              .filter((p) => p !== OWNER)
-          ),
-        ],
-        sourceRef: ref,
-        text: lineText,
-        unitId: a.unit.unit.id,
-      });
     }
     candidates.push({
       at: lines.at(-1)?.at ?? a.unit.unit.end,
@@ -227,20 +245,7 @@ async function collectVoiceItems(
       if (ref in seen) {
         continue;
       }
-      items.push({
-        at: l.at,
-        channel: b.unit.source,
-        people: [
-          ...new Set(
-            [l.speaker, ...b.unit.people]
-              .map((p) => people.refOf(p))
-              .filter((p) => p !== OWNER)
-          ),
-        ],
-        sourceRef: ref,
-        text: messageLine(time(l.at), people.nameOf(l.speaker), l.text),
-        unitId: b.unit.id,
-      });
+      items.push(chatItemOf(b, l, people, ref));
     }
   }
   return items;
@@ -288,25 +293,43 @@ async function runAppointmentReads(
   }
 }
 
-/** Cuts `items` in order into chunks of at most `MAX_CHUNK_ITEMS` items and `MAX_CHUNK_CHARS` characters of words. */
+/** The least a chunk's words get, however big the index and rules beside them grow. */
+const MIN_CHUNK_CHARS = 8000;
+
+/**
+ * The characters a chunk's words may take: `MAX_CHUNK_CHARS` less what every call carries beside them, the open
+ * matters' index (`openIndexOf`) and his rules, never under `MIN_CHUNK_CHARS`.
+ */
+export const chunkCharsOf = (
+  all: readonly AttentionMatter[],
+  rules: ReturnType<typeof attentionRulesNow>
+) =>
+  Math.max(
+    MIN_CHUNK_CHARS,
+    MAX_CHUNK_CHARS -
+      JSON.stringify(openIndexOf(all)).length -
+      JSON.stringify(rules.map((r) => [r.effect, r.scope, r.text])).length
+  );
+
+/** Cuts `items` in order into chunks of at most `MAX_CHUNK_ITEMS` items and `chars` characters of words. */
 export function chunksOf(
-  items: readonly AttentionBatchItem[]
+  items: readonly AttentionBatchItem[],
+  chars = MAX_CHUNK_CHARS
 ): AttentionBatchItem[][] {
   const chunks: AttentionBatchItem[][] = [];
   let chunk: AttentionBatchItem[] = [];
-  let chars = 0;
+  let used = 0;
   for (const item of items) {
     if (
       chunk.length > 0 &&
-      (chunk.length >= MAX_CHUNK_ITEMS ||
-        chars + item.text.length > MAX_CHUNK_CHARS)
+      (chunk.length >= MAX_CHUNK_ITEMS || used + item.text.length > chars)
     ) {
       chunks.push(chunk);
       chunk = [];
-      chars = 0;
+      used = 0;
     }
     chunk.push(item);
-    chars += item.text.length;
+    used += item.text.length;
   }
   if (chunk.length > 0) {
     chunks.push(chunk);
@@ -341,7 +364,7 @@ export interface ArrivalAttentionResult {
  * One chunk through both stages, its revisions appended. Seen once screened out, once anything applied or nothing
  * was refused, or once out of tries.
  */
-async function screenChunk(
+export async function screenChunk(
   chunk: AttentionBatchItem[],
   file: string,
   refOf: (ref: string) => string,
@@ -379,18 +402,18 @@ async function screenChunk(
 }
 
 /**
- * A tick's chunks in order, each seeing the last one's revisions, at most `MAX_CHUNKS_PER_TICK`. A chunk that throws
- * stops the tick, keeping what the earlier chunks saw: they never run twice.
+ * `chunks` in order, each seeing the last one's revisions. A chunk that throws stops the run, keeping what the earlier
+ * chunks saw: they never run twice.
  */
-async function screenChunks(
-  items: AttentionBatchItem[],
+export async function screenChunks(
+  chunks: AttentionBatchItem[][],
   screen: (chunk: AttentionBatchItem[]) => ReturnType<typeof screenChunk>
 ) {
   let applied = 0;
   let reviewed = false;
   // ponytail: the failed chunk retries every tick, no backoff; add one if a chunk keeps throwing while online.
   try {
-    for (const chunk of chunksOf(items).slice(0, MAX_CHUNKS_PER_TICK)) {
+    for (const chunk of chunks) {
       // biome-ignore lint/performance/noAwaitInLoops: chunks run in order, each seeing the last one's revisions
       const res = await screen(chunk);
       applied += res.applied;
@@ -418,7 +441,8 @@ export async function runAttentionArrival(
     truth?: Truth;
   },
   opts: {
-    appointments?: boolean;
+    /** `false`: no appointment reads; else what reads them (`runAppointmentReads` by default). */
+    appointments?: false | ((ready: AppointmentCandidate[]) => Promise<number>);
     file?: string;
     filterAsk?: FilterAsk;
     now?: Date;
@@ -440,8 +464,9 @@ export async function runAttentionArrival(
   }
   const seenPath = opts.seenPath ?? DEFAULT_SEEN_PATH;
   const file = opts.file ?? ATTENTION_MATTERS;
-  const print = rulesPrintOf(attentionRulesNow(now));
-  const seen = readSeen(seenPath, now, print);
+  const rules = attentionRulesNow(now);
+  const print = rulesPrintOf(rules);
+  const { kept, seen } = readSeen(seenPath, now, print);
   const { candidates, items: chatItems } = collectChatItems(
     evidence,
     people,
@@ -461,8 +486,13 @@ export async function runAttentionArrival(
   }
 
   const stamp = `${now.toISOString()} ${print}`;
-  const nextSeen: SeenMap = { ...seen };
-  const { applied, reviewed } = await screenChunks(items, (chunk) =>
+  const nextSeen: SeenMap = { ...kept };
+  const chars = chunkCharsOf(
+    readAttentionMatters(deletionsNow(), people.refOf, file),
+    rules
+  );
+  const chunks = chunksOf(items, chars).slice(0, MAX_CHUNKS_PER_TICK);
+  const { applied, reviewed } = await screenChunks(chunks, (chunk) =>
     screenChunk(chunk, file, people.refOf, { ...opts, now }).then((res) => {
       if (res.isSeen) {
         for (const item of chunk) {
@@ -473,15 +503,19 @@ export async function runAttentionArrival(
     })
   );
 
-  // A unit's appointment read runs once all its items are seen; its keys are then seen too.
-  const ready = candidates.filter((c) =>
+  // A unit's appointment read runs once all its items are seen; its keys are then seen too. Keys read under other
+  // rules are not read again (only the screening depends on his rules), just seen under these.
+  const settled = candidates.filter((c) =>
     c.itemRefs.every((r) => nextSeen[r] === stamp || r in seen)
   );
+  const ready = settled.filter((c) => !c.keys.every((k) => k in kept));
+  const readAppointments =
+    opts.appointments ??
+    ((c: AppointmentCandidate[]) =>
+      runAppointmentReads(c, opts.where ?? READ_REPLIES));
   const appointmentReads =
-    opts.appointments !== false && ready.length > 0
-      ? await runAppointmentReads(ready, opts.where ?? READ_REPLIES)
-      : 0;
-  for (const c of ready) {
+    readAppointments && ready.length > 0 ? await readAppointments(ready) : 0;
+  for (const c of settled) {
     for (const k of c.keys) {
       nextSeen[k] = stamp;
     }

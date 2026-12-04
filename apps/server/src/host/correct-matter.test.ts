@@ -547,3 +547,54 @@ test("his matter-holder word holds and hands back a matter Life works on; nothin
     rmSync(ATTENTION_MATTERS, { force: true });
   }
 });
+
+test("his matter-feedback word marks a matter useful or not, or takes the mark back; nothing is written twice; a bad mark is refused", async () => {
+  const { appendAttentionMatter, findAttentionMatter } = await import(
+    "../memory/attention-store"
+  );
+  const { ATTENTION_MATTERS } = await import("../memory/memory-files");
+  rmSync(ATTENTION_MATTERS, { force: true });
+  const at = "2026-11-18T10:00:00.000Z";
+  appendAttentionMatter({
+    areas: [],
+    at,
+    deadline: null,
+    delivery: "offer",
+    evidence: "strong",
+    feedback: null,
+    goal: "The boiler works",
+    id: matter.id,
+    impact: "medium",
+    materialChange: "none",
+    matterKey: matter.id,
+    nextCheck: null,
+    notifiedAt: null,
+    notifiedDeadline: null,
+    notifiedVersions: null,
+    people: [],
+    policyHash: "0123456789abcdef",
+    projects: [],
+    rev: 1,
+    schemaVersion: 1,
+    snoozedUntil: null,
+    sources: [{ at, sourceRef: "msg:gmail|c002" }],
+    state: "open",
+    steps: [],
+    title: "Boiler",
+    unknowns: [],
+  });
+  const word = (feedback: unknown) => ({
+    correction: { feedback, kind: "matter-feedback", matter: matter.id },
+    kind: "memory" as const,
+  });
+  try {
+    expect(await correct(word("not_useful"))).toMatchObject({ done: [{}] });
+    expect(findAttentionMatter(matter.id)?.feedback).toBe("not_useful");
+    expect(await correct(word("not_useful"))).toEqual({ done: [] });
+    await correct(word(null));
+    expect(findAttentionMatter(matter.id)?.feedback).toBeNull();
+    await expect(correct(word("great"))).rejects.toThrow("`useful`");
+  } finally {
+    rmSync(ATTENTION_MATTERS, { force: true });
+  }
+});

@@ -59,6 +59,7 @@ import { firstTurnOf } from "./first-turns";
 import { FIRST_TURN_WAIT } from "./hand-out";
 import {
   intentionLineOf,
+  marksLinesOf,
   othersOnProjectsOf,
   pendingHandedOf,
 } from "./packet-records";
@@ -495,7 +496,7 @@ export async function askDecision(
     },
     undefined,
     undefined,
-    { claim, instructions, prefer: matter, seen }
+    { claim, instructions, prefer: matter, project, seen }
   );
 }
 
@@ -687,5 +688,6 @@ export async function readPacket(
         .map((d) => d.id)
         .join(", ") || "none"
     }`,
+    ...marksLinesOf(db, s, turn),
   ].join("\n\n");
 }

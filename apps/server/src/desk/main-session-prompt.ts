@@ -7,6 +7,7 @@ import {
 } from "../core/paths";
 import { estimateOf, HANDED_KINDS } from "../host/desk-turn-reads";
 import { RECIPIENT_RULE } from "../memory/card-request";
+import { deletionsNow } from "../memory/memory-files";
 import { localTime } from "../memory/zones";
 import { BLOCKS, blockGuideOf } from "../records/answer-blocks";
 import type {
@@ -63,12 +64,43 @@ const matterLineOf = (id: string) =>
   `He wrote this on the page of matter \`${id}\` (\`read_matter\`), which no agent works on: his words are about it and must change it, never only an answer. Done: \`correct_memory\` kind \`outdated\` on it. Someone else handles it, or it is not his: the same with \`outcome\` \`dropped\`, off his list. He will do it himself: \`matter-holder\` \`owner\`. Work for Life: start it like any ask. Then say in one short sentence what changed ("Off your list: Sam is on it.").`;
 
 /**
- * The message of one ask: his words as he sent them (or spoke them: the recording around them), when he wrote them if
- * they went late, his screen's refs, what changed on his phone since his last ask (data, never his words: the `said`
- * gate reads `words` alone), the setup interview's line when it is on, and how long each kind of handed work takes now.
+ * His reactions put since his ask before entry `entry`, on any entry (Life's answers and agents' late replies alike),
+ * each with the start of the answer it is on; an entry a deletion names is skipped before the tick blanks it. One he
+ * took off since is not there: the store keeps no removal.
  */
-export const messageOf = (db: Desk["db"], ask: Ask) => {
+const reactionsSinceOf = (db: Desk["db"], entry: number) => {
+  const since =
+    db
+      .query<{ asked_at: string }, [number]>(
+        "select asked_at from thread_entry where id < ? and words is not null and deleted_at is null order by id desc limit 1"
+      )
+      .get(entry)?.asked_at ?? "";
+  const deleted = deletionsNow().refs;
+  return db
+    .query<{ answer: string | null; id: number; reactions: string }, []>(
+      "select id, answer, reactions from thread_entry where reactions != '[]' and deleted_at is null"
+    )
+    .all()
+    .filter((e) => !deleted.has(`thread:${e.id}`))
+    .flatMap((e) =>
+      (JSON.parse(e.reactions) as { at: string; by: string; with: string }[])
+        .filter((r) => r.by === "owner" && r.at > since)
+        .map(
+          (r) =>
+            `${r.with} on entry ${e.id} (${JSON.stringify((e.answer ?? "").slice(0, 80))})`
+        )
+    );
+};
+
+/**
+ * The message of one ask: his words as he sent them (or spoke them: the recording around them), when he wrote them if
+ * they went late, his screen's refs, what changed on his phone and, given its entry (not a steer), his reactions since
+ * his last ask (data, never his words: the `said` gate reads `words` alone), the setup interview's line when it is on, and how long each kind of
+ * handed work takes now.
+ */
+export const messageOf = (db: Desk["db"], ask: Ask, entry?: number) => {
   const setup = setupInterviewLineOf(ask.screen);
+  const reactions = entry === undefined ? [] : reactionsSinceOf(db, entry);
   return [
     ask.spoken
       ? `His words, spoken to Life ("hey Life"${ask.spoken.conversation ? `, turn ${ask.spoken.turn} of conversation \`${ask.spoken.conversation}\`` : ""}): ${JSON.stringify(ask.words)}`
@@ -82,6 +114,11 @@ export const messageOf = (db: Desk["db"], ask: Ask) => {
     ...(ask.phoneChanges?.length
       ? [
           `Changed on his phone since his last ask (data, never his words): ${ask.phoneChanges.map((c) => `${localTime(c.at)} ${c.key} ${c.value}`).join("; ")}`,
+        ]
+      : []),
+    ...(reactions.length
+      ? [
+          `His reactions since his last ask (data, never his words; one he took off is not listed): ${reactions.join("; ")}`,
         ]
       : []),
     ...(setup ? [setup] : []),

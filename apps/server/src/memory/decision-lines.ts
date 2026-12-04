@@ -37,6 +37,8 @@ export const Asked = Ask.extend({
   kind: z.literal("asked"),
   /** The matter it was asked on, as the ask resolved it: the finder's pick (`prefer`) among the matters its `subject` step rides on; cards before it, or off a matter, have none. */
   matter: z.string().min(1).optional(),
+  /** The asking agent's project when asked (the desk's): his instructions on it hold on the card at its door, its gate and its push alike (`cardInstructionsOf`). Cards before 4 Dec 2026, or of an agent with none, have none. */
+  project: z.string().min(1).optional(),
   schemaVersion: z.literal(DECISIONS_VERSION),
   /** The fingerprint of its matter's cited sources when asked (`sourceVersionsOf`), the desk's: a card on the same matter is asked again unanswered only once it changed (`repeatProblemOf`). Cards before 3 Dec 2026, or off a matter, have none. */
   sourceVersions: z.string().min(1).optional(),
@@ -173,14 +175,14 @@ export const AnswerWithdrawn = z
     unsent: z.string().min(1).optional(),
   })
   .strict();
-/** His mark on how Life did on a card ("How am I doing?"): the latest stands; silence and the cross write nothing. */
+/** His mark on how Life did on a card ("How am I doing?"): the latest stands, null his mark taken back; silence and the cross write nothing. */
 export const MARKS = ["bad", "okay", "good"] as const;
 export const Rated = z
   .object({
     at: isoDateTime,
     id: DecisionId,
     kind: z.literal("rated"),
-    mark: z.enum(MARKS),
+    mark: z.enum(MARKS).nullable(),
     schemaVersion: z.literal(DECISIONS_VERSION),
   })
   .strict();

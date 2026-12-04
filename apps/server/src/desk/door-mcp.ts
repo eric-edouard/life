@@ -42,6 +42,7 @@ import { HANDED_KINDS } from "../host/desk-turn-reads";
 import { EVENT_CHANNELS } from "../host/event-channels";
 import { DOORS, READ_ONLY, tool, WRITES } from "../host/http/mcp-tool";
 import { shortNameOf } from "../host/move-read";
+import { startCatchUp } from "../memory/attention-catch";
 import { CardPreview } from "../memory/card-preview";
 import { CARD, DecisionRequest } from "../memory/card-request";
 import { requestDecision } from "../memory/decisions";
@@ -376,7 +377,7 @@ export function doorServer(desk: Desk, id: string) {
   );
   door(
     "correct_memory",
-    "The main session, on his words (`said`, his own words of this ask, verbatim), or the caretaker, on his complaint's (`said`, the words of a complaint it is fixing, verbatim): one correction to Life's memory, as the connector's `correct_memory` takes it for `memory` (`correction`: a fact wrong, kind `wrong`, or no longer true or done, kind `outdated`, with its obs_ ids; on a whole matter, `matter` its id: kind `outdated` (he says it is done: its open steps close, its to-do items ticked, his words its note; with `outcome` `dropped`, he drops it: its to-do items removed, not ticked), `matter-reopened` (he reopens a closed matter: its ticked to-do items unticked, its facts open again, his words its note), `matter-holder` (`holder` `owner`: his \"I'm handling it\", Life starts nothing on it; `life`: he hands it back), `matter-direction` (`goal`, `nextStep`), `matter-important`, `matter-project`, `matter-icon`). Returns the lines written.",
+    "The main session, on his words (`said`, his own words of this ask, verbatim), or the caretaker, on his complaint's (`said`, the words of a complaint it is fixing, verbatim): one correction to Life's memory, as the connector's `correct_memory` takes it for `memory` (`correction`: a fact wrong, kind `wrong`, or no longer true or done, kind `outdated`, with its obs_ ids; on a whole matter, `matter` its id: kind `outdated` (he says it is done: its open steps close, its to-do items ticked, his words its note; with `outcome` `dropped`, he drops it: its to-do items removed, not ticked), `matter-reopened` (he reopens a closed matter: its ticked to-do items unticked, its facts open again, his words its note), `matter-holder` (`holder` `owner`: his \"I'm handling it\", Life starts nothing on it; `life`: he hands it back), `matter-feedback` (`feedback` `useful` or `not_useful`: whether it was worth his attention, as he said; null takes his mark back), `matter-direction` (`goal`, `nextStep`), `matter-important`, `matter-project`, `matter-icon`). Returns the lines written.",
     z.object({
       correction: z.record(z.string(), z.unknown()),
       said: z.string().min(1).max(8000),
@@ -388,6 +389,9 @@ export function doorServer(desk: Desk, id: string) {
       );
       if (isCaretaker && correction.kind === "matter-holder") {
         throw new Error("Not done: who moves next on a matter is his word.");
+      }
+      if (isCaretaker && correction.kind === "matter-feedback") {
+        throw new Error("Not done: whether a matter was worth it is his word.");
       }
       const words = isCaretaker
         ? complaintWordsIn(desk, s, said)
@@ -532,11 +536,12 @@ export function doorServer(desk: Desk, id: string) {
   );
   door(
     "record_instruction",
-    "The main session only, on his words (`said`, his own words of this ask, verbatim): how he wants Life to behave from now on. `scope`: `all`, or `person:<id>`, `project:<id>`, `matter:<id>` or `channel:<source or chat key>`; `text`: the instruction as Life holds it, one or two lines; `effect`, when code enforces it: `quiet` or `interrupt` (pushes), `batch` (held to set moments), `later` (what Later means), `drafts` or `no-drafts`, a mode, what Life may do there unasked: `handle` (the next step its powers allow; the default), `prepare` (stops at a draft or the facts he needs), `tell` (tells him what he asked, once) or `out` (nothing unasked), `intention`, `style` (how Life talks to him), `sensitive` (a subject never brought up), `budget`, `suppress` (do not create attention matters or interrupt about this topic), `catch` (always catch and surface this topic in attention matters); `until`, when it ends (ISO); `replaces`, the id of one it corrects. A `suppress` closes at once every open matter it covers. Returns the line kept and the matters it closed: tell him both; his Undo reopens a matter (never closed by this rule again) or replaces the line.",
+    "The main session only, on his words (`said`, his own words of this ask, verbatim): how he wants Life to behave from now on. `scope`: `all`, or `person:<id>`, `project:<id>`, `matter:<id>` or `channel:<source or chat key>`; `text`: the instruction as Life holds it, one or two lines; `effect`, when code enforces it: `quiet` or `interrupt` (pushes), `batch` (held to set moments), `later` (what Later means), `drafts` or `no-drafts`, a mode, what Life may do there unasked: `handle` (the next step its powers allow; the default), `prepare` (stops at a draft or the facts he needs), `tell` (tells him what he asked, once) or `out` (nothing unasked), `intention`, `style` (how Life talks to him), `sensitive` (a subject never brought up), `budget`, `suppress` (do not create attention matters or interrupt about this topic), `catch` (always catch and surface this topic in attention matters); `until`, when it ends (ISO); `replaces`, the id of one it corrects. A `suppress` closes at once every open matter it covers; a `catch` re-reads his last 14 days of chats and mail in its scope, in the background. Returns the line kept and the matters it closed: tell him both; his Undo reopens a matter (never closed by this rule again) or replaces the line.",
     InstructionRequest,
     async ({ said, ...r }, _, turn) => {
       const line = recordInstruction({ ...r, said: hisWordsOf(turn, said) });
       acted(turn, { kind: "done" });
+      startCatchUp(line);
       return { closed: await applyRuleToOpenMatters(line), line };
     }
   );

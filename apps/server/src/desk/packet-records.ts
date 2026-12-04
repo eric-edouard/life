@@ -200,7 +200,26 @@ export function hisDraftChangesOf(db: Desk["db"], matter: string, asg: string) {
   ];
 }
 
-/** What a resumed session opens with: a matter's record (plus its first-turn line if first), or `NOTES.md` on an own wake after a runtime switch / session change; null otherwise. */
+/**
+ * His marks ("How am I doing?") on assignment `s`'s cards since its last turn before `turn` ended, one line each (a
+ * mark taken back says so): data for its next turn, never his words.
+ */
+export function marksLinesOf(db: Desk["db"], s: AssignmentRow, turn?: number) {
+  const since =
+    lastTurns(db, s.id).find(
+      (t) => (turn === undefined || t.id < turn) && t.ended_at
+    )?.ended_at ?? "";
+  return decisionsNow()
+    .filter(
+      (d) => d.rated && d.rated.at > since && assignmentOfCard(db, d) === s.id
+    )
+    .map(
+      (d) =>
+        `His mark on your card ${d.id} (${JSON.stringify(d.question)}): ${d.rated?.mark ?? "taken back"}.`
+    );
+}
+
+/** What a resumed session opens with: a matter's record (plus its first-turn line if first), or `NOTES.md` on an own wake after a runtime switch / session change; then his marks on its cards since its last turn (`marksLinesOf`); null when none of these. */
 export async function resumedRecordOf(
   desk: Desk,
   a: AgentRow,
@@ -213,12 +232,18 @@ export async function resumedRecordOf(
   }: { isOwn: boolean; move: string | null; session: string }
 ) {
   const prevTurns = lastTurns(desk.db, s.id).filter((t) => t.id < turn);
+  const marks = marksLinesOf(desk.db, s, turn);
   if (isOwn) {
     const prevBegun = prevTurns.find((t) => t.begun_at !== null);
-    return move || prevBegun?.session !== session ? notesBlockOf(s) : null;
+    const lines = [
+      ...(move || prevBegun?.session !== session ? [notesBlockOf(s)] : []),
+      ...marks,
+    ];
+    return lines.length > 0 ? lines.join("\n") : null;
   }
   return [
     await matterRecordOf(desk, s, turn),
     ...(prevTurns.length > 0 ? [] : [firstTurnOf(desk.db, a, s).trim()]),
+    ...marks,
   ].join("\n");
 }

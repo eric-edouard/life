@@ -61,14 +61,19 @@ const subjectIdOf = (c: Open) => {
 const isSeen = (c: Open, seen: Seen["seen"]) =>
   c.pushId in seen || subjectIdOf(c) in seen;
 
-/** The open cards the gate has not read yet (`pending`), and those it delivered never to push (`silent`, a sensitive subject). */
+/**
+ * The open cards the gate has not read yet (`pending`), those it delivered never to push (`silent`, a sensitive
+ * subject), and each one's asking agent's project (`projects`), which his instructions on it hold on as at its gate.
+ */
 function gateStatesOf(now: Date) {
-  const states = decisionsNow(now)
-    .filter((d) => d.state === "open")
-    .map((d) => [d.id, deliveryOf(d, now)] as const);
+  const open = decisionsNow(now).filter((d) => d.state === "open");
+  const states = open.map((d) => [d.id, deliveryOf(d, now)] as const);
   return {
     pending: new Set(
       states.flatMap(([id, x]) => (x.state === "pending" ? [id] : []))
+    ),
+    projects: new Map(
+      open.flatMap((d) => (d.project ? [[d.id, d.project] as const] : []))
     ),
     silent: new Set(
       states.flatMap(([id, x]) =>
@@ -106,7 +111,7 @@ export function pushLevelOf(
  * removed from his phone; without it `open` holds only some kinds, and nothing is removed.
  */
 async function pushNew(open: Open[], whole: boolean, now = clock()) {
-  const { silent } = gateStatesOf(now);
+  const { projects, silent } = gateStatesOf(now);
   const today = dayNow(now);
   const before = readJson<Seen>(SEEN);
   if (!(before || whole)) {
@@ -150,6 +155,7 @@ async function pushNew(open: Open[], whole: boolean, now = clock()) {
               cardInstructionsOf({
                 drafts: draftsOf(c),
                 matter: c.matter?.id,
+                project: projects.get(c.ref),
               }),
               now
             ),

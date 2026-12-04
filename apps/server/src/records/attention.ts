@@ -229,17 +229,18 @@ export const AttentionControl = z.discriminatedUnion("kind", [
     .strict(),
   z.object({ kind: z.literal("snooze"), until: isoDateTime }).strict(),
   z.object({ kind: z.literal("defer") }).strict(),
-  z.object({ kind: z.literal("useful") }).strict(),
+  /** His mark on whether it was worth his attention, or null to take it back: what the observer and the gate read. */
+  z
+    .object({
+      feedback: AttentionFeedback.nullable(),
+      kind: z.literal("feedback"),
+    })
+    .strict(),
   /** He holds it (`ownerHoldsSince`): his "I'm handling it", or his own send. */
   z.object({ kind: z.literal("take") }).strict(),
   /** He gives it back to Life: the only way control returns. */
   z.object({ kind: z.literal("hand_back") }).strict(),
-  z.object({ kind: z.literal("not_useful") }).strict(),
-  z
-    .object({
-      closingRef: z.string().min(1),
-      kind: z.literal("reject_closure"),
-    })
-    .strict(),
+  /** His Reopen of a closed matter: whatever closed it (`closingRefs`) never closes it again. */
+  z.object({ kind: z.literal("reopen") }).strict(),
 ]);
 export type AttentionControl = z.infer<typeof AttentionControl>;

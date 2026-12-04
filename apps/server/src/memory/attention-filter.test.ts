@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { DAY } from "../core/clock";
 import type { AttentionMatter } from "../records/attention";
 import {
+  chunkCharsOf,
   chunksOf,
   MAX_CHUNK_CHARS,
   MAX_CHUNK_ITEMS,
@@ -115,4 +116,24 @@ test("chunksOf cuts a batch by item count and by characters, keeping order", () 
 
   const long = { ...item, text: "x".repeat(MAX_CHUNK_CHARS - 30) };
   expect(chunksOf([long, long, item]).map((c) => c.length)).toEqual([1, 2]);
+});
+
+test("a chunk's words leave room for the open index and the rules, never under 8,000 characters", () => {
+  expect(chunkCharsOf([], [])).toBe(MAX_CHUNK_CHARS - 4);
+  const open = Array.from({ length: 200 }, (_, i) => ({
+    at: `2026-12-0${(i % 9) + 1}T00:00:00.000Z`,
+    id: `am_${String(i).padStart(12, "0")}`,
+    matterKey: "k".repeat(150),
+    state: "open",
+    title: "t".repeat(150),
+  })) as unknown as Parameters<typeof chunkCharsOf>[0];
+  expect(chunkCharsOf(open, [])).toBe(8000);
+  const big = {
+    at: "",
+    channel: "whatsapp",
+    people: [],
+    sourceRef: "r",
+    text: "x".repeat(5000),
+  };
+  expect(chunksOf([big, big], 8000).map((c) => c.length)).toEqual([1, 1]);
 });

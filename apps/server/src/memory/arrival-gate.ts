@@ -38,7 +38,7 @@ interface Seen {
  * imports, activity and a work tracker's threads are the night's, and an agent's wait reads a tracker's).
  */
 const ARRIVING = new Set(["chat", "mail"]);
-const isArriving = (source: Unit["source"]) =>
+export const isArriving = (source: Unit["source"]) =>
   ARRIVING.has(kindOf(source)) && !sourceOf(source).isWorkTracker;
 
 /** Through whatever the rules below say: his words to Life. */
