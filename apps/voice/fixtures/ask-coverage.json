@@ -1,12 +1,6 @@
 {
   "notYetDrawn": [
     {
-      "kind": "card change: edit:hand",
-      "lacks": ["fixture", "view"],
-      "reason": "server first (6b-1); the seat draws his hand edit in his design loop",
-      "issue": 2068
-    },
-    {
       "kind": "need kind: access",
       "lacks": ["view"],
       "reason": "server first (mini projects ticket 30); the Designer session designs the card",

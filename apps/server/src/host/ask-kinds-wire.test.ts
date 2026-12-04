@@ -15,6 +15,7 @@ import { setSettings } from "../core/settings";
 import { decisionCardOf } from "../memory/checks";
 import { DECISIONS } from "../memory/decision-lines";
 import { decisionsNow, requestDecision } from "../memory/decisions";
+import { editDraftByHand } from "../memory/hand-edit";
 import { NEED_KINDS, type Need, needsShownOf } from "../memory/needs";
 import { BLOCKS, parseBlock } from "../records/answer-blocks";
 import {
@@ -105,7 +106,7 @@ const read = () =>
 beforeAll(() => setSystemTime(new Date("2026-11-20T00:00:00Z")));
 afterAll(() => setSystemTime());
 
-const ask = (title: string, more: object) =>
+const ask = (title: string, more: object, chat = read) =>
   requestDecision(
     "planner",
     {
@@ -119,7 +120,7 @@ const ask = (title: string, more: object) =>
       ...more,
     } as never,
     undefined,
-    read
+    chat
   );
 
 test("the card parts beyond its question: quick edits, what changed, and each option's flag", async () => {
@@ -169,11 +170,33 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       ],
     }),
   ];
-  expect(decisionsNow().length).toBe(ids.length);
+  // His hand edit: the card he edited is withdrawn, its copy with his text (`edit:hand`) asked last.
+  const handled = (
+    await ask(
+      "Edit by hand",
+      {
+        draft: { ...draft, to: "Ana" },
+        options: [
+          { ...OPTION, outgoing: true },
+          { id: "no", label: "No" },
+        ],
+      },
+      () =>
+        Promise.resolve({
+          ...draft,
+          chat: "156@s.whatsapp.net",
+          to: "Ana Lopez",
+        })
+    )
+  ).id;
+  const edited = editDraftByHand(handled, "Can you come Saturday?");
+  // Every card but the one his edit replaced.
+  const open = decisionsNow().filter((d) => d.id !== handled);
+  expect(open.map((d) => d.id)).toEqual([...ids.map((a) => a.id), edited]);
   // Each as the inbox holds it (the shape `read_thread` gives an open ask's `card`).
   expectWire(
     "ask_card_parts",
-    decisionsNow().map((d) => ({
+    open.map((d) => ({
       about: [],
       agent: null,
       asker: d.asker,

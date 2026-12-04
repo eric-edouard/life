@@ -400,6 +400,13 @@ extension Check {
         agent == nil && ["life", "owner"].contains { asker.caseInsensitiveCompare($0) == .orderedSame }
     }
 
+    /// Whether he can write its draft himself (`answer_check` `edit`): one text draft, no file or reaction.
+    public var canHandEdit: Bool { draft.map { $0.text != nil && $0.file == nil && $0.reaction == nil } ?? false }
+
+    /// The matter whose conversation his words on it go to: an agent's card on a matter (its worker hears them); nil on
+    /// Life's own question, which Ask Life answers.
+    public var conversationMatter: String? { isLifesOwn ? nil : matterID }
+
     /// Who hears his own words on it (decision 75), as the answer names it ("Tell the Personal agent"): its holder by
     /// its standing role, any other agent "the agent"; Life on Life's own question.
     public func hearer(among agents: [RegisteredAgent]) -> String {

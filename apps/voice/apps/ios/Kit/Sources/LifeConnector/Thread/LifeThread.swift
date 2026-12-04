@@ -36,6 +36,8 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var ownerReaction: String?
     /// His words were a tap on a quick edit (a draft's chip): `edit:tap`, not `edit:words`.
     public var tap: Bool?
+    /// The matter whose conversation his words are in: told to its worker, never the main session.
+    public var matter: String?
     public var why: String?
     /// His screen when he wrote it: a late send or a retry carries it, and the setup interview's words keep its tab; nil in
     /// an entry saved before this was kept.
@@ -230,13 +232,16 @@ public final class LifeThread {
 
     /// His words, sent at once with what is on his screen. The call runs on; the entry shows its state.
     /// Whether the words were taken: none, when they are empty.
-    @discardableResult public func ask(_ text: String, screen: MainSessionScreen, tap: Bool = false) -> Bool {
+    @discardableResult public func ask(
+        _ text: String, screen: MainSessionScreen, tap: Bool = false, matter: String? = nil
+    ) -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return false }
         var entry = ThreadEntry(
             id: UUID(), at: now(), timeZone: TimeZone.current.identifier, words: text, key: UUID().uuidString,
             phase: .sending)
         entry.tap = tap ? true : nil
+        entry.matter = matter
         entry.screen = screen
         scroll.go(.follow(entry.id))
         pending.append(entry)
@@ -246,13 +251,17 @@ public final class LifeThread {
         return true
     }
 
-    /// "Tell Life about this": his words about the item `ref` called `title`, one of his normal turns whose text is
-    /// "About <title>: <his words>", with that item as the screen's open one. Returns the text sent, nil when his words
-    /// are empty.
-    @discardableResult public func tell(about ref: String, titled title: String, _ words: String) -> String? {
-        let said = "About \(title): \(words.trimmingCharacters(in: .whitespacesAndNewlines))"
-        let isEmpty = words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        guard !isEmpty, ask(said, screen: MainSessionScreen(open: ref, tab: "thread")) else { return nil }
+    /// "Tell Life about this": his words about the item `ref` called `title`, one of his normal turns, with that item as
+    /// the screen's open one. On a matter (`matter`), his words as he wrote them, told by code to its worker; else
+    /// "About <title>: <his words>". Returns the text sent, nil when his words are empty.
+    @discardableResult public func tell(
+        about ref: String, titled title: String, matter: String? = nil, _ words: String
+    ) -> String? {
+        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        let said = matter == nil ? "About \(title): \(words)" : words
+        guard !words.isEmpty, ask(said, screen: MainSessionScreen(open: ref, tab: "thread"), matter: matter) else {
+            return nil
+        }
         return said
     }
 
@@ -386,11 +395,14 @@ public final class LifeThread {
             }
         }
         // His screen when he wrote them: the setup interview's words stay the interview's, whatever screen sends them.
-        let sent = changes
+        // A matter's words go to its worker alone: his phone's changes wait for his next ask of Life.
+        let sent = e.matter == nil ? changes : []
         let outcome: Result<MainSessionResult, Error>
         do {
             let text = try await api.askMainSession(
-                .ask(e.words, screen: e.screen ?? screen, tap: e.tap == true, wroteAt: e.at, phoneChanges: sent),
+                .ask(
+                    e.words, screen: e.screen ?? screen, tap: e.tap == true, wroteAt: e.at,
+                    phoneChanges: sent, matter: e.matter),
                 answerKey: e.key, onProgress: { feed.yield($0) })
             outcome = .success(MainSessionResult(text))
         } catch {

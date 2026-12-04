@@ -40,6 +40,10 @@ struct DraftBlock: View {
                 // ponytail: the plain muted line until the final design pass draws it.
                 Text("Replaces an older draft").font(.line).foregroundStyle(Palette.muted)
             }
+            if check.changed?.contains(.editHand) == true {
+                // His hand edit: the words below are his, sent exactly so.
+                Text("Your own words").font(.line).foregroundStyle(Palette.muted)
+            }
             if draft.isMail {
                 mail
             } else {

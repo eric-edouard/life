@@ -707,3 +707,13 @@ private func asks(
     let bo = Party(ref: "person:test-bo", name: "Test Bo", kind: .person, line: nil, picture: nil)
     #expect(voice.voiceGuesses(recent: [bo]).map(\.ref) == ["person:test-bo", "person:test-ana"])
 }
+
+/// A queued answer outlives a restart: every kind comes back from disk as it was asked.
+@Test func everyQueuedAnswerKindSurvivesARestart() throws {
+    let asked: [AnswerRequest] = [
+        .rating("a", .good), .later("b"), .undoing("c"), .editing("d", to: "Hi Kit"),
+        AnswerRequest(ref: "e", options: ["yes"], note: "go", person: "person:p1", name: "Kit"),
+    ]
+    let back = try asked.map { try JSONDecoder().decode(AnswerRequest.self, from: JSONEncoder().encode($0)) }
+    #expect(back == asked)
+}
