@@ -365,7 +365,7 @@ test("a Codex turn past its spending stop has every call but the door's refused 
 });
 
 test.skipIf(!(await Bun.file(CODEX).exists()))(
-  "the pinned Codex gives the guard's hooks and the notice's a hash to trust, from an empty home",
+  "the pinned Codex gives the guard's hooks before and after a call a hash to trust, from an empty home",
   async () => {
     const home = mkdtempSync(join(tmpdir(), "life-codex-"));
     const trust = await readCodexHooksTrust(CODEX, {
@@ -375,10 +375,9 @@ test.skipIf(!(await Bun.file(CODEX).exists()))(
     expect(Object.keys(trust)).toEqual([
       CODEX_GUARD_KEY,
       CODEX_GUARD_KEY.replace("pre_tool_use", "post_tool_use"),
-      CODEX_GUARD_KEY.replace("pre_tool_use:0", "post_tool_use:1"),
     ]);
     expect(Object.values(trust)).toEqual(
-      new Array(3).fill({ trusted_hash: expect.stringMatching(SHA256) })
+      new Array(2).fill({ trusted_hash: expect.stringMatching(SHA256) })
     );
   },
   30_000
@@ -393,6 +392,7 @@ test("an agent's act names the programs a shell ran and the files written, never
   expect(programsOf('echo "hi" && cat f | wc -l')).toEqual([]);
   // A write by redirection is an act, named without its path; fd duplications, /dev/null and quoted text are not.
   expect(programsOf("echo x >> notes.md")).toEqual(["> file"]);
+  expect(programsOf('echo x > "my notes.md"')).toEqual(["> file"]);
   expect(programsOf("cat a>b && ls 2> err.log")).toEqual(["> file"]);
   expect(
     programsOf('ls 2>&1 >/dev/null; rg x 2> /dev/null; echo "a > b"')

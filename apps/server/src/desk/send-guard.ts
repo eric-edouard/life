@@ -264,7 +264,7 @@ const SETS_ENV = /^\w+=/;
 /** What separates the commands of one shell line; the `&` of a redirection (`2>&1`, `&>`) separates none. */
 const COMMANDS = /&&|\|\||[;|\n()`]|(?<!>)&(?!>)/;
 const SPACES = /\s+/;
-/** A write to a file by redirection (`>`, `>>`), never an fd duplication (`2>&1`) or `/dev/null`; quoted text is not shell. */
+/** A write to a file by redirection (`>`, `>>`), never an fd duplication (`2>&1`) or `/dev/null`; quoted text is one word, never shell. */
 const FILE_REDIRECT = /(^|[^<>&\d-])\d*>>?\s*(?!&|\/dev\/null\b)[^\s|;&]/;
 const QUOTED = /'[^']*'|"[^"]*"/g;
 /** How a redirection's write is named in the action log: never its path. */
@@ -287,7 +287,7 @@ export function programsOf(command: string) {
     const run = SUBCOMMAND.test(sub) ? `${program} ${sub}` : program;
     return READ_PROGRAMS.has(run) || READ_PROGRAMS.has(program) ? [] : [run];
   });
-  if (FILE_REDIRECT.test(command.replace(QUOTED, ""))) {
+  if (FILE_REDIRECT.test(command.replace(QUOTED, "q"))) {
     programs.push(REDIRECT_WRITE);
   }
   return [...new Set(programs)];

@@ -14,10 +14,10 @@ import { join } from "node:path";
 import { HOME } from "../../core/platform";
 import { CODEX_HOME } from "../../models/llm";
 import { doorOf } from "../door-keys";
+import { SEND_GUARD_HOOK } from "../send-guard";
 import { hostReadsOf } from "./connector-reads";
 import {
   CODEX_GUARD_KEY,
-  CODEX_NOTICE_HOOK,
   cwdOf,
   guardEnv,
   isRolloutTurnOpen,
@@ -175,11 +175,17 @@ test("readCodexHooksTrust trusts every hook of the session's flags, none other, 
   ).rejects.toThrow("no agent starts unguarded");
 });
 
-test("Codex's notice hook reads the tool's name alone: the door stays silent, an outside result naming the door still gets the notice", async () => {
-  const run = async (call: unknown) => {
-    const p = Bun.spawn(["sh", "-c", CODEX_NOTICE_HOOK.command], {
-      env: { ...process.env, LIFE_BUN: process.execPath },
-      stdin: new Blob([JSON.stringify(call)]),
+test("Codex's guard hook after a call gives the notice by the tool's name alone: the door stays silent, an outside result naming the door still gets the notice", async () => {
+  const run = async (call: object) => {
+    const p = Bun.spawn(["sh", "-c", SEND_GUARD_HOOK.command], {
+      env: {
+        ...process.env,
+        LIFE_BUN: process.execPath,
+        LIFE_SEND_GUARD: join(import.meta.dir, "..", "send-guard-hook.ts"),
+      },
+      stdin: new Blob([
+        JSON.stringify({ ...call, hook_event_name: "PostToolUse" }),
+      ]),
       stdout: "pipe",
     });
     await p.exited;
