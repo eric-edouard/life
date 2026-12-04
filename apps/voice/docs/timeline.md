@@ -99,7 +99,9 @@ Pendants' spans less than a minute apart joined into one, given whole. Speech or
 old-app recording is no Pendant's. Before the first span held (`since`), no stretch says nothing.
 
 And `heardThrough`: the capture time of the durable, analyzed, contiguous page prefix. It only moves forward, and
-grouping closes a conversation once it is 5 minutes past its end. A late page, a new gap or a clock change sends the
+grouping closes a conversation once it is 5 minutes past its end. While the Pendant is paused it captures nothing,
+so heard-through runs as if it were silent: a conversation that ends with a pause closes 5 minutes later, never
+waiting for him to resume. A late page, a new gap or a clock change sends the
 spans from where they changed again, at most 200 per request.
 
 A thin phone sends none: the server writes a raw-page source's spans itself from its labeled pieces
