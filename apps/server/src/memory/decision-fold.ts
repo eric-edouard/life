@@ -72,14 +72,21 @@ const isNothingSentOf = (d: Pick<Decision, "drafts" | "sends">) =>
     (s) => s.kind === "send-failed" && s.error.startsWith("not sent:")
   );
 
-/** `d` with Life's look `l` read: the first `seen` stands; a `not_found` is an answer's look's outcome only, and voids it; else unchanged. */
+/**
+ * `d` with Life's look `l` read: the first `seen` stands; an answer's look that saw nothing sure (`not_found`, `maybe`)
+ * voids it; a `maybe` of the watcher's is put to him until a `seen`; else unchanged.
+ */
 function withDoneSeen(d: Omit<Decision, "state">, l: DoneSeen) {
-  if (l.state === "seen" && d.doneSeen?.state !== "seen") {
+  if (d.doneSeen?.state === "seen") {
+    return d;
+  }
+  if (l.state === "seen") {
     return { ...d, doneSeen: l };
   }
-  return l.state === "not_found" && d.answer && !d.doneSeen
-    ? voidedBy(d, l)
-    : d;
+  if (d.answer) {
+    return d.doneSeen ? d : voidedBy(d, l);
+  }
+  return l.state === "maybe" ? { ...d, doneSeen: l } : d;
 }
 
 /** The lines kept whole on the decision, by their field. */

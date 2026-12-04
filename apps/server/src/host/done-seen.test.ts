@@ -172,6 +172,70 @@ test("not found: the card is open again saying so; the watcher's look later sees
   });
 });
 
+test("a payment of its amount to a name Life can't read is put to him once; his I've paid on it is his yes", async () => {
+  const from = new Date(Date.now() - 1000);
+  const { id } = await transfer();
+  const open = () => decisionsNow().find((d) => d.id === id);
+  booked = [
+    payment({ id: "nameless", merchant: "Result of Funds Transfer (Success)" }),
+  ];
+  // Two looks, each past the last one's 5 minutes.
+  await lookForPaymentsDone(Date.now() + 6 * 60_000);
+  await lookForPaymentsDone(Date.now() + 12 * 60_000);
+  expect(open()?.state).toBe("open");
+  expect(open()?.doneSeen).toMatchObject({
+    eventId: "payments:nameless",
+    payee: "Result of Funds Transfer (Success)",
+    state: "maybe",
+  });
+  // Put to him once, not on every look.
+  expect(
+    (await Bun.file(DECISIONS).text()).match(/"state":"maybe"/g)
+  ).toHaveLength(1);
+  expect(await eventsOf(from)).toEqual([]);
+  const { r } = await answer(id, ["paid"]);
+  expect(r).toMatchObject({ doneSeen: { state: "seen" } });
+  expect(open()?.doneSeen).toMatchObject({
+    eventId: "payments:nameless",
+    state: "seen",
+  });
+});
+
+test("his I've paid never settles a payment he wasn't shown: it is put to him first", async () => {
+  booked = [payment({ id: "coffee", merchant: "CORNER COFFEE" })];
+  const { id } = await transfer();
+  const { r } = await answer(id, ["paid"]);
+  expect(r).toMatchObject({ changed: { state: "open" } });
+  const card = decisionsNow().find((d) => d.id === id);
+  expect(card?.doneSeen).toMatchObject({
+    eventId: "payments:coffee",
+    state: "maybe",
+  });
+  expect(JSON.stringify(r)).toContain(
+    '"line":"Is it your transfer to CORNER COFFEE on '
+  );
+});
+
+test("a payment another card sees by its payee is never put to this one; two of its amount, none is", async () => {
+  const first = await transfer();
+  const second = await transfer({
+    needs: [{ ...NEEDS[0], holder: "Corner Coffee" }, NEEDS[1]],
+  });
+  const cards = decisionsNow().filter((d) =>
+    [first.id, second.id].includes(d.id)
+  );
+  booked = [payment({ id: "coffee", merchant: "CORNER COFFEE" })];
+  expect(await readSeenDone(cards)).toEqual(
+    new Map([[second.id, { eventId: "payments:coffee", state: "seen" }]])
+  );
+  const [card] = cards.filter((d) => d.id === first.id);
+  booked = [
+    payment({ id: "a", merchant: "SOMEONE" }),
+    payment({ id: "b", merchant: "SOMEONE ELSE" }),
+  ];
+  expect(card && (await readSeenDone([card]))).toEqual(new Map());
+});
+
 test("only money out of exactly that amount in that currency, booked on or after the card's day, is its payment", async () => {
   const { id } = await transfer();
   const card = decisionsNow().find((d) => d.id === id);
@@ -187,7 +251,10 @@ test("only money out of exactly that amount in that currency, booked on or after
   ];
   expect(await readSeenDone([card])).toEqual(new Map());
   booked.push(payment({ amount: -4500.004, id: "exact" }));
-  expect(await lookForDone(card)).toEqual({ eventId: "payments:exact" });
+  expect(await lookForDone(card)).toEqual({
+    eventId: "payments:exact",
+    state: "seen",
+  });
 });
 
 test("only a payment to the card's payee is its payment: by the bank's merchant, whole words, in the card's currency", async () => {
@@ -208,7 +275,10 @@ test("only a payment to the card's payee is its payment: by the bank's merchant,
   ];
   expect(await readSeenDone([card])).toEqual(new Map());
   booked.push(payment({ id: "bank", merchant: "MS. LEE, ANN" }));
-  expect(await lookForDone(card)).toEqual({ eventId: "payments:bank" });
+  expect(await lookForDone(card)).toEqual({
+    eventId: "payments:bank",
+    state: "seen",
+  });
   // The bank's whole line is read, past what a reader is shown (80 characters).
   booked = [
     payment({
@@ -216,7 +286,10 @@ test("only a payment to the card's payee is its payment: by the bank's merchant,
       merchant: `${"NORTHERN DISTRICT FRESH MARKET STALL ".repeat(3)}(A/C Name: MS. ANN LEE)`,
     }),
   ];
-  expect(await lookForDone(card)).toEqual({ eventId: "payments:long" });
+  expect(await lookForDone(card)).toEqual({
+    eventId: "payments:long",
+    state: "seen",
+  });
   // A EUR card is never seen by another currency's payment worth as much in EUR.
   const euro = await transfer({
     needs: [NEEDS[0], { currency: "EUR", kind: "amount", value: 118.4 }],
@@ -249,6 +322,7 @@ test("only a payment to the card's payee is its payment: by the bank's merchant,
   booked = [payment({ id: "theirs", merchant: "LEE SHOP (A/C Name: A LEE)" })];
   expect(initialCard && (await lookForDone(initialCard))).toEqual({
     eventId: "payments:theirs",
+    state: "seen",
   });
   // An account name holding brackets is read whole.
   const bracketed = await transfer({
@@ -263,12 +337,14 @@ test("only a payment to the card's payee is its payment: by the bank's merchant,
   ];
   expect(bracketedCard && (await lookForDone(bracketedCard))).toEqual({
     eventId: "payments:uk",
+    state: "seen",
   });
   booked = [
     payment({ id: "bare", merchant: "A/C Name: North (UK) Services Limited" }),
   ];
   expect(bracketedCard && (await lookForDone(bracketedCard))).toEqual({
     eventId: "payments:bare",
+    state: "seen",
   });
   // A word asked twice is there twice; a surname that reads like a company's form is still a name.
   const twice = await transfer({
@@ -276,7 +352,10 @@ test("only a payment to the card's payee is its payment: by the bank's merchant,
   });
   const twiceCard = decisionsNow().find((d) => d.id === twice.id);
   booked = [payment({ id: "once", merchant: "MR. BO LI" })];
-  expect(twiceCard && (await readSeenDone([twiceCard]))).toEqual(new Map());
+  // Not its payee: the one payment of its amount is only put to him.
+  expect(
+    twiceCard && (await readSeenDone([twiceCard])).get(twiceCard.id)?.state
+  ).toBe("maybe");
   const co = await transfer({
     needs: [{ ...NEEDS[0], holder: "Ann Co" }, NEEDS[1]],
   });
@@ -290,6 +369,7 @@ test("only a payment to the card's payee is its payment: by the bank's merchant,
   booked = [payment({ id: "lili", merchant: "MS. LI LI" })];
   expect(twiceCard && (await lookForDone(twiceCard))).toEqual({
     eventId: "payments:lili",
+    state: "seen",
   });
   // A card with no payee's name is refused when asked.
   for (const holder of ["Mr.", "Co., Ltd."]) {
@@ -320,6 +400,21 @@ test("a payee the bank writes in Thai, or cuts short, is still the card's payee"
     payment({ id: "too-short", merchant: "SOMCHAI RA" }),
     payment({ id: "cut-inside", merchant: "SOM RAKDEE" }),
   ];
+  // A one-word payee is never seen by a cut.
+  const apple = await transfer({
+    needs: [
+      { kind: "link", url: "https://example.com/pay", vendor: "Apple" },
+      NEEDS[1],
+    ],
+  });
+  const appleCard = decisionsNow().find((d) => d.id === apple.id);
+  const cut = [payment({ id: "app", merchant: "GRAB APP" })];
+  const before = booked;
+  booked = cut;
+  expect(
+    appleCard && (await readSeenDone([appleCard])).get(appleCard.id)?.state
+  ).toBe("maybe");
+  booked = before;
   expect(await readSeenDone([card])).toEqual(new Map());
   for (const merchant of [
     "นายสมชาย รักดี",
@@ -328,7 +423,9 @@ test("a payee the bank writes in Thai, or cuts short, is still the card's payee"
   ]) {
     booked = [payment({ id: "his", merchant })];
     // biome-ignore lint/performance/noAwaitInLoops: cases run in order
-    expect(await readSeenDone([card])).toEqual(new Map([[id, "payments:his"]]));
+    expect(await readSeenDone([card])).toEqual(
+      new Map([[id, { eventId: "payments:his", state: "seen" }]])
+    );
   }
 });
 
@@ -463,7 +560,7 @@ test("one payment settles one card: two open cards of the same amount, one payme
   const cards = decisionsNow().filter((d) => [a.id, b.id].includes(d.id));
   booked = [payment()];
   expect([...(await readSeenDone(cards)).keys()]).toEqual([a.id]);
-  await lookForPaymentsDone(Date.now() + 10 * 60_000);
+  await lookForPaymentsDone(Date.now() + 20 * 60_000);
   expect(decisionsNow().map((d) => d.state)).toEqual(["seen", "open"]);
   // The seen card's event is claimed: a later read gives it to no other card.
   expect(await readSeenDone([cards[1] as (typeof cards)[number]])).toEqual(

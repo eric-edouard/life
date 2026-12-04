@@ -2,7 +2,11 @@ import { clock, MIN } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { nextAccessStepOf } from "../memory/access";
-import { type Decision, doneSeenByOf } from "../memory/decision-lines";
+import {
+  type Decision,
+  type DoneSeen,
+  doneSeenByOf,
+} from "../memory/decision-lines";
 import {
   decisionsNow,
   type LookForDone,
@@ -50,52 +54,78 @@ function doneSeenFilterOf(d: Pick<Decision, "needs">): EventFilter | undefined {
 }
 
 /**
- * Whether `e` is `d`'s payment: its amount by the one matcher, paid in the card's own currency (`eur_out` also holds
- * every payment's EUR value), to its payee by the bank's name of it alone (`ChannelEvent.payee`, never his note).
+ * Whether `e` may be `d`'s payment: its amount by the one matcher, paid in the card's own currency (`eur_out` also
+ * holds every payment's EUR value), booked on or after the card's day. Whether it is to its payee is `isToPayee`'s.
  */
-function paymentTestOf(d: Pick<Decision, "needs">) {
+function amountTestOf(d: Omit<Decision, "state">) {
   const filter = doneSeenFilterOf(d);
   const isMatch = filter && matcherOf(filter);
   const currency = amountOf(d.needs)?.currency;
-  const names = payeeNamesOf(d.needs);
+  const since = dayStart(localDate(d.at)).toISOString();
   return (
     isMatch &&
     ((e: ChannelEvent) =>
       isMatch(e.matchable) &&
       e.payload.currency === currency &&
-      isToPayee(e.payee ?? "", names))
+      isOnOrAfter(e, since))
   );
 }
 
-/** Each card's step seen done, from one read of `channel`: its id to the event's, booked on or after the card's day. */
+/** What a look finds for one card: `seen`, or a `maybe` to put to him. */
+export type PaymentSeen = Pick<
+  DoneSeen,
+  "eventId" | "paidAt" | "payee" | "state"
+>;
+
+/**
+ * Each card's payment, from one read of `channel`: `seen`, its amount (`amountTestOf`) to its payee by the bank's
+ * name of it alone (`ChannelEvent.payee`, never his note); else a `maybe` when exactly one payment of its amount is
+ * left, its payee's name not the card's (a Thai bank's own script, a cut, no name at all). One payment settles one
+ * card: every card's `seen` is found before any `maybe`, so no card is asked about a payment another's is.
+ */
 export async function readSeenDone(
   cards: Omit<Decision, "state">[],
   now = clock().getTime(),
   channel = PAYMENTS
 ) {
   const events = await channel.read(now);
-  // One payment settles one card: seeded from the `seen` lines already stored, filled as cards match.
   const claimed = new Set(
     decisionsNow().flatMap((d) =>
-      d.doneSeen?.eventId ? [d.doneSeen.eventId] : []
+      d.doneSeen?.state === "seen" && d.doneSeen.eventId
+        ? [d.doneSeen.eventId]
+        : []
     )
   );
-  return new Map(
-    cards.flatMap((d) => {
-      const isPayment = paymentTestOf(d);
-      const since = dayStart(localDate(d.at)).toISOString();
-      const seen =
-        isPayment &&
-        events.find(
-          (e) =>
-            !claimed.has(e.eventId) && isOnOrAfter(e, since) && isPayment(e)
-        );
-      if (seen) {
-        claimed.add(seen.eventId);
-      }
-      return seen ? [[d.id, seen.eventId] as const] : [];
+  const found = new Map<string, PaymentSeen>();
+  const ofAmount = new Map(
+    cards.map((d) => {
+      const isAmount = amountTestOf(d);
+      return [d.id, isAmount ? events.filter(isAmount) : []] as const;
     })
   );
+  for (const d of cards) {
+    const names = payeeNamesOf(d.needs);
+    const seen = ofAmount
+      .get(d.id)
+      ?.find((e) => !claimed.has(e.eventId) && isToPayee(e.payee ?? "", names));
+    if (seen) {
+      claimed.add(seen.eventId);
+      found.set(d.id, { eventId: seen.eventId, state: "seen" });
+    }
+  }
+  for (const d of cards.filter((c) => !found.has(c.id))) {
+    const left = ofAmount.get(d.id)?.filter((e) => !claimed.has(e.eventId));
+    const [only] = left ?? [];
+    if (only && left?.length === 1) {
+      found.set(d.id, {
+        eventId: only.eventId,
+        ...(only.at || only.day ? { paidAt: only.at ?? only.day } : {}),
+        ...(only.payee ? { payee: only.payee } : {}),
+        state: "maybe",
+      });
+    }
+  }
+  return found;
 }
 
 /**
@@ -113,18 +143,25 @@ export async function lookAtMac(
   }
   const next = nextAccessStepOf(need.steps, await read());
   if (!next) {
-    return {};
+    return { state: "seen" as const };
   }
   await show(next.check, next.status);
 }
 
-/** His answer's look: on an access card, his Mac (`lookAtMac`); else the payment that shows `d`'s step done, or none. */
+/**
+ * His answer's look: on an access card, his Mac (`lookAtMac`); else the payment that shows `d`'s step done. A `maybe`
+ * is seen only when it is the one his card showed him (his tap is his yes to it); a new one is put to him first.
+ */
 export const lookForDone: LookForDone = async (d) => {
   if (doneSeenByOf(d) === "access") {
     return lookAtMac(d);
   }
-  const eventId = (await readSeenDone([d])).get(d.id);
-  return eventId ? { eventId } : undefined;
+  const found = (await readSeenDone([d])).get(d.id);
+  const isShown =
+    found?.state === "maybe" &&
+    d.doneSeen?.state === "maybe" &&
+    d.doneSeen.eventId === found.eventId;
+  return isShown ? { eventId: found.eventId, state: "seen" } : found;
 };
 
 let lookedAt = Number.NEGATIVE_INFINITY;
@@ -132,7 +169,8 @@ let looking = false;
 
 /**
  * The watcher's minute: at most every `LOOK_EVERY`, one at a time, one read for every open payment card (none open:
- * nothing read), and a `seen` line for each card whose payment is in. Nothing found writes nothing: the card stays.
+ * nothing read), a `seen` line for each card whose payment is in, and a `maybe` for one whose only payment of its amount
+ * names someone else (`readSeenDone`), once. Nothing found writes nothing: the card stays.
  */
 export async function lookForPaymentsDone(now = clock().getTime()) {
   if (looking || now - lookedAt < LOOK_EVERY) {
@@ -147,8 +185,13 @@ export async function lookForPaymentsDone(now = clock().getTime()) {
   looking = true;
   lookedAt = now;
   try {
-    for (const [id, eventId] of await readSeenDone(open, now)) {
-      recordDoneSeen(id, { eventId, state: "seen" });
+    const shown = new Map(open.map((d) => [d.id, d.doneSeen]));
+    for (const [id, found] of await readSeenDone(open, now)) {
+      const was = shown.get(id);
+      // A `maybe` is put to him once, not every look.
+      if (!(was?.state === found.state && was.eventId === found.eventId)) {
+        recordDoneSeen(id, found);
+      }
     }
   } catch (e) {
     log("run.error", { ...errorOf(e), step: "watch.done-seen" });

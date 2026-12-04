@@ -323,7 +323,7 @@ const CUT_AT_LEAST = 3;
 /**
  * Whether a bank's name of the payee holds one of the payee's `names`: each of its words a whole word of it, in any
  * order, a word asked twice there twice ("MS. LEE, ANN" for "Ann Lee"; "LI LI", never "BO LI", for "Li Li"); the bank
- * line's last word may be cut short ("PEERAWAT INGK" for "Peerawat Ingkhawat").
+ * line's last word may be cut short beside a whole one ("PEERAWAT INGK" for "Peerawat Ingkhawat").
  */
 export const isToPayee = (
   name: string,
@@ -332,8 +332,9 @@ export const isToPayee = (
   names.some((words) => {
     const said = nameWordsOf(name);
     const last = said.length - 1;
+    // Only beside a whole word: a one-word payee is never seen by a cut ("APP" is no "Apple").
     const isCutOf = (s: string, w: string) =>
-      s.length >= CUT_AT_LEAST && w.startsWith(s);
+      words.length > 1 && s.length >= CUT_AT_LEAST && w.startsWith(s);
     return (
       words.length > 0 &&
       words.every((w) => {

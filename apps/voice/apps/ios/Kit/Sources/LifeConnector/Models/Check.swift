@@ -407,7 +407,8 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
     /// Life's outcome on a step it sees done itself (`doneSeen`, the asks contract): never his answer.
     public struct DoneSeen: Decodable, Sendable, Equatable {
         public enum State: String, UnknownTolerant, Sendable {
-            case looking, seen
+            /// One payment of the card's amount whose payee Life can't read as the card's: put to him, his "I've paid" its yes.
+            case looking, seen, maybe
             case notFound = "not_found"
             case unknown
         }

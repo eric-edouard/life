@@ -777,6 +777,7 @@ struct AskFullScreenView: View {
         case .looking: return (.looking, result.doneSeen?.line ?? "Looking…")
         case .seen: return (.settled, result.doneSeen?.line ?? "Seen")
         case .notFound: return (.waitingOnSomeone, result.doneSeen?.line ?? "Not seen yet. I look again")
+        case .maybe: return (.waitingOnSomeone, result.doneSeen?.line ?? "Is this your transfer? Tap I've paid")
         default: return nil
         }
     }

@@ -589,15 +589,17 @@ function answerProblemOf(
   );
 }
 
-/** Looks once for the card `d`'s step done (host: `lookForDone`): seen (with the event that shows it, when one does), or undefined; throws when it could not look. On an access card, a step still missing is shown on his Mac (its prompt or its System Settings pane): what his "I'm at my Mac" asks. */
+/** Looks once for the card `d`'s step done (host: `lookForDone`): seen (with the event that shows it, when one does), a `maybe` to put to him, or undefined; throws when it could not look. On an access card, a step still missing is shown on his Mac (its prompt or its System Settings pane): what his "I'm at my Mac" asks. */
 export type LookForDone = (
   d: Omit<Decision, "state">
-) => Promise<{ eventId?: string } | undefined>;
+) => Promise<
+  Pick<DoneSeen, "eventId" | "paidAt" | "payee" | "state"> | undefined
+>;
 
-/** Appends Life's outcome of a look for `id`'s step done: `seen` with its event, or `not_found` (with the look's error). Never his answer. */
+/** Appends Life's outcome of a look for `id`'s step done: `seen` with its event, a `maybe`, or `not_found` (with the look's error). Never his answer. */
 export function recordDoneSeen(
   id: string,
-  outcome: Pick<DoneSeen, "error" | "eventId" | "state">,
+  outcome: Pick<DoneSeen, "error" | "eventId" | "paidAt" | "payee" | "state">,
   now = clock()
 ) {
   const line: DoneSeen = {
@@ -619,10 +621,7 @@ async function lookOnAnswer(
 ) {
   onStep?.("looking");
   const outcome = await look(d).then(
-    (seen) =>
-      seen
-        ? { ...seen, state: "seen" as const }
-        : { state: "not_found" as const },
+    (seen) => seen ?? { state: "not_found" as const },
     (e: Error) => ({ error: e.message, state: "not_found" as const })
   );
   const line = recordDoneSeen(d.id, outcome);
@@ -739,7 +738,11 @@ export async function answerDecision(
     ];
   }
   if (act === "look" && look) {
-    return [line, await lookOnAnswer(stored, look, onStep)];
+    // The look reads the `maybe` he was shown before this answer (the answer's fold clears it): his tap is its yes.
+    return [
+      line,
+      await lookOnAnswer({ ...stored, doneSeen: d.doneSeen }, look, onStep),
+    ];
   }
   if (act !== "send") {
     return [line];
