@@ -416,7 +416,7 @@ test("each kind says what changed: an ending, a person (two parallel calls write
   const record = spyOn(
     await import("../memory/attention-controls"),
     "recordAttentionControl"
-  ).mockReturnValue({} as never);
+  ).mockReturnValue({ matter: {} } as never);
   const item: NamingQueueItem = {
     clips: [],
     conversations: 2,
