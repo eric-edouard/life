@@ -87,10 +87,25 @@ export const Sent = z
     eventId: z.string().min(1),
     id: DecisionId,
     kind: z.literal("sent"),
+    /** The ids of the draft's later parts, in order, when it went as several messages (its next files): absent for one. */
+    moreEventIds: z.array(z.string().min(1)).min(1).optional(),
     schemaVersion: z.literal(DECISIONS_VERSION),
   })
   .strict();
-export const SendFailed = Sent.omit({ eventId: true, kind: true })
+/** A send's ids as a `Sent` line keeps them: the first, then the rest when there are more. */
+export const sentIdsOf = (ids: readonly string[]) => ({
+  eventId: ids[0] as string,
+  ...(ids.length > 1 ? { moreEventIds: ids.slice(1) } : {}),
+});
+/** Every message a `Sent` line's send made, in order. */
+export const eventIdsOf = (
+  s: Pick<z.infer<typeof Sent>, "eventId" | "moreEventIds">
+) => [s.eventId, ...(s.moreEventIds ?? [])];
+export const SendFailed = Sent.omit({
+  eventId: true,
+  kind: true,
+  moreEventIds: true,
+})
   .extend({
     /** False when the same draft can never go (the file is gone or changed, no chat, the channel is off): his next tap would fail alike. */
     canRetry: z.literal(false).optional(),

@@ -11,9 +11,11 @@ import {
   chatTakesOf,
   contentOf,
   featureProblemOf,
+  partsOf,
   type RoomFeatures,
 } from "./matrix-content";
 import { deleteLineOf, redact } from "./matrix-redact";
+import type { PastedRequest } from "./pasted-request";
 
 // The bridges' local Matrix homeserver (docs/use/bridges.md): each bridge's config and its provisioning API, which
 // says whether it is linked and connected, and the one Matrix send into a bridged chat (`matrixSend`). Reading the
@@ -387,74 +389,10 @@ export interface LoginStep {
 
 export type CookieStep = NonNullable<LoginStep["cookies"]>;
 
-// A curl argument as Chrome and Safari copy it: '…', "…", or $'…' (bash's escapes, when a value holds ! ' or a control).
-const ARGUMENT = String.raw`(\$?)(['"])((?:\\.|(?!\2).)*)\2`;
-const HEADER = new RegExp(String.raw`(?:-H|--header)\s+${ARGUMENT}`, "g");
-const COOKIE_FLAG = new RegExp(String.raw`(?:-b|--cookie)\s+${ARGUMENT}`, "g");
-const ESCAPE = /\\(u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|.)/g;
-
-/** An argument's text: a $'…' one with its escapes undone (\', \\, \n, \xHH, \uHHHH). */
-const unquote = (ansi: string, body: string) =>
-  ansi
-    ? body.replace(ESCAPE, (_, e: string) => {
-        if (e.length > 1) {
-          return String.fromCharCode(Number.parseInt(e.slice(1), 16));
-        }
-        return e === "n" ? "\n" : e;
-      })
-    : body;
-
-/**
- * A request he pasted, as its cookies and headers by name: a "Copy as cURL" (its `Cookie` header or `-b`), or a JSON
- * object of names and values. Nothing for anything else.
- */
-export function pastedValues(pasted: string) {
-  const text = pasted.trim();
-  if (text.startsWith("{")) {
-    try {
-      const json = JSON.parse(text) as Record<string, unknown>;
-      return {
-        cookies: new Map(Object.entries(json).map(([k, v]) => [k, String(v)])),
-        headers: new Map<string, string>(),
-      };
-    } catch {
-      // Not JSON after all: read it as a request.
-    }
-  }
-  const headers = new Map(
-    [...text.matchAll(HEADER)].flatMap((m) => {
-      const header = unquote(`${m[1]}`, `${m[3]}`);
-      const at = header.indexOf(":");
-      return at > 0
-        ? [
-            [
-              header.slice(0, at).trim().toLowerCase(),
-              header.slice(at + 1).trim(),
-            ] as const,
-          ]
-        : [];
-    })
-  );
-  const jar = [
-    headers.get("cookie") ?? "",
-    ...[...text.matchAll(COOKIE_FLAG)].map((m) =>
-      unquote(`${m[1]}`, `${m[3]}`)
-    ),
-  ]
-    .join(";")
-    .split(";")
-    .map((c) => c.trim().split("="))
-    .filter(([name]) => name);
-  const cookies = new Map(
-    jar.map(([name, ...value]) => [`${name}`, value.join("=")])
-  );
-  return { cookies, headers };
-}
-
 /** Each cookie field's value from what he pasted: by its sources (a cookie, a request header). */
 export function cookieValues(
   fields: NonNullable<CookieStep["fields"]>,
-  pasted: ReturnType<typeof pastedValues>
+  pasted: PastedRequest
 ) {
   return new Map(
     fields.flatMap((f) => {
@@ -511,6 +449,9 @@ export async function unlinkBridge(bridge: string) {
   }
 }
 
+/** A send error's outcome words, dropped when a later part's error is worded for the whole draft. */
+const OUTCOME = /^(not sent|may have gone): /;
+
 /** A refusal before the homeserver stored anything: a 4xx. A 5xx may come after it stored the event. */
 export const REFUSED = /^4\d\d /;
 
@@ -524,9 +465,10 @@ interface SendAt {
 }
 
 /**
- * Sends `d` as him into `room` through `bridge`, once per `txn`: joins, uploads a file, puts the event, and waits for
- * the bridge's own record of it (`message`, or `reaction` for a reaction); the event, once the bridge confirmed it.
- * `target` is the event replied or reacted to, `users` the Matrix users mentioned.
+ * Sends `d` as him into `room` through `bridge`, once per `txn`: joins, uploads its files, then puts each of its parts
+ * (`partsOf`) in order, each waited for until the bridge's own record of it (`message`, or `reaction` for a reaction);
+ * their events, once the bridge confirmed each. `target` is the event replied or reacted to, `users` the Matrix users
+ * mentioned: both only on the first part.
  */
 async function sendEvent(
   bridge: string,
@@ -549,15 +491,48 @@ async function sendEvent(
   }).catch((e: Error) => {
     throw new Error(`not sent: ${bridge} room not joined: ${e.message}`);
   });
-  // An upload alone sends nothing: whatever fails there, nothing went.
-  const mxc = d.file && (await upload(d.file, at));
+  // Uploads alone send nothing: whatever fails there, nothing went.
+  const mxcs: string[] = [];
+  for (const file of d.files ?? []) {
+    // biome-ignore lint/performance/noAwaitInLoops: one upload at a time, in order
+    mxcs.push(await upload(file, at));
+  }
+  const parts = partsOf(d);
+  const events: string[] = [];
+  for (const [i, part] of parts.entries()) {
+    const content = contentOf(part, {
+      ...(i === 0 ? ctx : { users: [] }),
+      mxc: mxcs[i],
+    });
+    // biome-ignore lint/performance/noAwaitInLoops: a draft's parts go one at a time, in order
+    const event = await putEvent(bridge, id, part, content, {
+      at,
+      onHanded: i === 0 ? onHanded : undefined,
+      txn: i === 0 ? txn : `${txn}.f${i}`,
+    }).catch((e: Error) => {
+      throw i === 0
+        ? e
+        : new Error(
+            `may have gone: ${i} of its ${parts.length} parts were sent, then ${e.message.replace(OUTCOME, "")}`
+          );
+    });
+    events.push(event);
+  }
+  return events;
+}
+
+/** Puts one event of a draft (`part`, as `content`) once per `txn`, tells `onHanded` once the homeserver took it, and waits for the bridge to confirm it: its event id. */
+async function putEvent(
+  bridge: string,
+  room: string,
+  part: Outgoing,
+  content: ReturnType<typeof contentOf>,
+  { at, onHanded, txn }: { at: SendAt; onHanded?: () => void; txn: string }
+) {
   const sent = await call(
-    `${path}/rooms/${id}/send/${d.reaction ? "m.reaction" : "m.room.message"}/${encodeURIComponent(txn)}`,
-    at.token,
-    {
-      body: JSON.stringify(contentOf(d, { ...ctx, mxc })),
-      method: "PUT",
-    }
+    `${at.homeserver}/_matrix/client/v3/rooms/${room}/send/${part.reaction ? "m.reaction" : "m.room.message"}/${encodeURIComponent(txn)}`,
+    at.token as string,
+    { body: JSON.stringify(content), method: "PUT" }
   ).catch((e: Error) => {
     throw new Error(
       REFUSED.test(e.message)
@@ -573,7 +548,7 @@ async function sendEvent(
       (db) =>
         db
           .query(
-            `select 1 from ${d.reaction ? "reaction" : "message"} where mxid = ?`
+            `select 1 from ${part.reaction ? "reaction" : "message"} where mxid = ?`
           )
           .get(event),
       at.bridges
@@ -591,7 +566,10 @@ async function sendEvent(
 }
 
 /** Puts a file in the homeserver's media store: its `mxc://` address. */
-async function upload(file: NonNullable<Outgoing["file"]>, at: SendAt) {
+async function upload(
+  file: NonNullable<Outgoing["files"]>[number],
+  at: SendAt
+) {
   const res = await fetch(
     `${at.homeserver}/_matrix/media/v3/upload?filename=${encodeURIComponent(file.name)}`,
     {
@@ -712,7 +690,7 @@ export function matrixSend(
   const handle = (chat: string) => encodeURIComponent(handleOf?.(chat) ?? "");
   const where = (d?: Outgoing): SendAt => ({
     bridges: BRIDGES,
-    confirmMs: d?.file ? 60_000 : 20_000,
+    confirmMs: d?.files ? 60_000 : 20_000,
     homeserver: HOMESERVER_URL,
     synapse: SYNAPSE,
     ...readOwnerAccount(),
@@ -743,8 +721,11 @@ export function matrixSend(
       const roomOf = roomsOf();
       return chats.filter((c) => roomOf(c));
     },
-    // Join, upload, put, then the bridge's confirmation.
-    limitMs: (d) => 2 * CALL_MS + (d.file ? UPLOAD_MS : 0) + where(d).confirmMs,
+    // Join, each upload, then each part's put and the bridge's confirmation.
+    limitMs: (d) =>
+      CALL_MS +
+      (d.files?.length ?? 0) * UPLOAD_MS +
+      partsOf(d).length * (CALL_MS + where(d).confirmMs),
     opens: handleOf
       ? async (chat) => {
           if (!handleOf(chat)) {
@@ -800,8 +781,10 @@ export function matrixSend(
       if (!room) {
         throw new Error(`not sent: ${bridge} holds no room for this chat`);
       }
-      const event = await sendEvent(bridge, room, d, named, txn, w, onHanded);
-      return d.reaction ? event : idOf(d.chat, event, w.bridges, w.synapse);
+      const events = await sendEvent(bridge, room, d, named, txn, w, onHanded);
+      return d.reaction
+        ? events
+        : events.map((e) => idOf(d.chat, e, w.bridges, w.synapse));
     },
     takes: (chat) => chatTakesOf(featuresOf(chat)),
     // Undo of a send (`unsendDraft`): a redaction, where the room's features allow a delete for everyone now.

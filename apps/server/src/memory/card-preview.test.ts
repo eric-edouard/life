@@ -207,13 +207,15 @@ test("cardShownOf mirrors phone hiding of put-off options, recommended ordering,
   const fileDraft: StoredDraft = {
     cc: "ops@example.test",
     channel: "mail",
-    file: {
-      mime: "application/pdf",
-      name: "contract.pdf",
-      path: "/tmp/contract.pdf",
-      sha256: "0".repeat(64),
-      size: 142_000,
-    },
+    files: [
+      {
+        mime: "application/pdf",
+        name: "contract.pdf",
+        path: "/tmp/contract.pdf",
+        sha256: "0".repeat(64),
+        size: 142_000,
+      },
+    ],
     from: "me@example.test",
     subject: "Signed contract",
     text: "สวัสดีครับ",
@@ -235,13 +237,15 @@ test("cardShownOf mirrors phone hiding of put-off options, recommended ordering,
   // File-only draft uses file name in push and prints no blank quote line.
   const fileOnly: StoredDraft = {
     channel: "whatsapp",
-    file: {
-      mime: "application/pdf",
-      name: "lease.pdf",
-      path: "/tmp/lease.pdf",
-      sha256: "1".repeat(64),
-      size: 2_500_000,
-    },
+    files: [
+      {
+        mime: "application/pdf",
+        name: "lease.pdf",
+        path: "/tmp/lease.pdf",
+        sha256: "1".repeat(64),
+        size: 2_500_000,
+      },
+    ],
     to: "Kit",
   };
   const shownFileOnly = cardShownOf(baseAsk(), [fileOnly], "tap");

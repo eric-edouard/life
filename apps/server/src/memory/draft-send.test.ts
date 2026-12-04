@@ -47,7 +47,7 @@ const source = (
   events: SourceEvent[],
   opens = false,
   refusal: SendPath["refusal"] = async () => undefined,
-  send: SendPath["send"] = async () => "$ev"
+  send: SendPath["send"] = async () => ["$ev"]
 ): Descriptor => ({
   kind: "chat",
   label: name,
@@ -167,7 +167,7 @@ test("a draft to copy is never sent, even once its bridge is back", async () => 
     async () => undefined,
     (...a) => {
       sent.push(a);
-      return Promise.resolve("$sent");
+      return Promise.resolve(["$sent"]);
     }
   );
   const stored = await resolveDraft(
@@ -312,7 +312,7 @@ test("his card shows the chat's last 3 messages within 90 days before it was ask
   expect(JSON.stringify(secret.recent)).not.toContain("123456");
   // What a draft into a chat takes is read from the send paths that hold it, with no message of it read.
   expect(chatTakesLinesOf("!quiet:life.local", [net])).toEqual([
-    "(sendnet: a draft into this chat takes text, a file, a reply (`onMessage`), a reaction (an emoji on `onMessage`), mentions; nothing else)",
+    "(sendnet: a draft into this chat takes text, files, a reply (`onMessage`), a reaction (an emoji on `onMessage`), mentions; nothing else)",
   ]);
   expect(chatTakesLinesOf("not-held", [net])).toEqual([]);
   // A card asked before Life read the chat's last messages has none, and reads as it was.
@@ -361,7 +361,7 @@ test("a file is stamped by its real path, name, size, type and digest; one that 
   const net = source("sendnet", [ana()], false, (d) => {
     seen.push(d);
     return Promise.resolve(
-      d.file?.mime === "image/png"
+      d.files?.some((f) => f.mime === "image/png")
         ? "this chat takes no image/png files"
         : undefined
     );
@@ -369,21 +369,26 @@ test("a file is stamped by its real path, name, size, type and digest; one that 
   const { dir, path } = fileWith("lunch menu");
   const link = join(dir, "link.txt");
   symlinkSync(path, link);
-  const ask = (file: string) =>
-    resolveDraft({ channel: "sendnet", file, to: "Test Ana" }, NOW, [net]);
+  const ask = (...files: string[]) =>
+    resolveDraft({ channel: "sendnet", files, to: "Test Ana" }, NOW, [net]);
   const stored = await ask(link);
-  expect(stored.file).toEqual({
-    mime: "text/plain",
-    name: "link.txt",
-    path: realpathSync(path),
-    sha256: digest("sha256", Buffer.from("lunch menu"), 64),
-    size: 10,
-  });
-  expect(new TextDecoder().decode(seen[0]?.file?.bytes)).toBe("lunch menu");
+  expect(stored.files).toEqual([
+    {
+      mime: "text/plain",
+      name: "link.txt",
+      path: realpathSync(path),
+      sha256: digest("sha256", Buffer.from("lunch menu"), 64),
+      size: 10,
+    },
+  ]);
+  expect(new TextDecoder().decode(seen[0]?.files?.[0]?.bytes)).toBe(
+    "lunch menu"
+  );
+  // A second file of a kind the chat refuses refuses the whole draft.
   await expect(ask(dir)).rejects.toThrow("isn't a file Life can send");
   await expect(ask(join(dir, "none.txt"))).rejects.toThrow("no file at");
   const png = fileWith("not really", "photo.png");
-  await expect(ask(png.path)).rejects.toThrow(
+  await expect(ask(path, png.path)).rejects.toThrow(
     "can't send this: this chat takes no image/png files"
   );
   rmSync(dir, { force: true, recursive: true });
@@ -399,34 +404,48 @@ test("the send reads the file again, and sends only the bytes he saw: a file cha
     async () => undefined,
     (...a) => {
       sent.push(a);
-      return Promise.resolve("$sent");
+      return Promise.resolve(["$sent"]);
     }
   );
   const { dir, path } = fileWith("lunch menu");
+  const second = fileWith("the bill", "bill.txt");
   const stored = await resolveDraft(
-    { channel: "sendnet", file: path, text: hi, to: "Test Ana" },
+    {
+      channel: "sendnet",
+      files: [path, second.path],
+      text: hi,
+      to: "Test Ana",
+    },
     NOW,
     [net]
   );
   expect(
     await sendDraft(stored, "dec_000000000001", { since: NOW }, [net])
-  ).toBe("$sent");
+  ).toEqual(["$sent"]);
   expect(sent[0]?.[0]).toMatchObject({
     chat: "!ana:life.local",
-    file: { mime: "text/plain", name: "menu.txt" },
+    files: [
+      { mime: "text/plain", name: "menu.txt" },
+      { mime: "text/plain", name: "bill.txt" },
+    ],
     text: hi,
   });
+  expect(new TextDecoder().decode(sent[0]?.[0].files?.[1]?.bytes)).toBe(
+    "the bill"
+  );
   expect(sent[0]?.[1]).toBe("dec_000000000001");
-  writeFileSync(path, "dinner menu");
+  // Either file changed sends nothing: the second here.
+  writeFileSync(second.path, "another bill");
   await expect(
     sendDraft(stored, "dec_000000000002", { since: NOW }, [net])
   ).rejects.toThrow("not sent: the file changed since the card was asked");
-  rmSync(path);
+  rmSync(second.path);
   await expect(
     sendDraft(stored, "dec_000000000003", { since: NOW }, [net])
   ).rejects.toThrow("not sent: the file is gone");
   expect(sent).toHaveLength(1);
   rmSync(dir, { force: true, recursive: true });
+  rmSync(second.dir, { force: true, recursive: true });
 });
 
 test("the chat's refusal is asked again at the send; a stored draft without a chat sends nothing", async () => {
@@ -439,7 +458,7 @@ test("the chat's refusal is asked again at the send; a stored draft without a ch
     async () => refuse,
     () => {
       sends += 1;
-      return Promise.resolve("$ev");
+      return Promise.resolve(["$ev"]);
     }
   );
   const stored = await resolveDraft(
@@ -501,7 +520,7 @@ test("a mail draft has no chat: its addresses as given, and a reply quotes the m
         sent.push(d);
         return Promise.resolve(undefined);
       },
-      send: async () => "g1",
+      send: async () => ["g1"],
       takes: () => ALL,
     },
   } as Descriptor;
@@ -558,7 +577,7 @@ test("a mail draft has no chat: its addresses as given, and a reply quotes the m
   await expect(
     resolveDraft({ ...draft, onMessage: "mail:none@x" }, NOW, [mail])
   ).rejects.toThrow("isn't a message of mail");
-  expect(await sendDraft(reply, "t", { since: NOW }, [mail])).toBe("g1");
+  expect(await sendDraft(reply, "t", { since: NOW }, [mail])).toEqual(["g1"]);
 });
 
 test("a message in the chat since the card (theirs or his own) sends nothing; one before it does not; steps come in order; mail skips the check", async () => {
@@ -580,7 +599,7 @@ test("a message in the chat since the card (theirs or his own) sends nothing; on
       (_d, _txn, handed) => {
         handed?.();
         sent.push("went");
-        return Promise.resolve("$ev");
+        return Promise.resolve(["$ev"]);
       }
     );
   const stored = await resolveDraft(
@@ -610,7 +629,7 @@ test("a message in the chat since the card (theirs or his own) sends nothing; on
   });
   expect(
     await sendDraft(stored, "t2", opts, [net([at("2026-11-18T08:59:00.000Z")])])
-  ).toBe("$ev");
+  ).toEqual(["$ev"]);
   expect(steps).toEqual(["chat_checked", "handed", "confirmed"]);
   // After his last attempt that went nowhere, only what is newer blocks.
   expect(
@@ -620,7 +639,7 @@ test("a message in the chat since the card (theirs or his own) sends nothing; on
       { since: new Date("2026-11-18T09:10:00.000Z") },
       [net([at("2026-11-18T09:05:00.000Z")])]
     )
-  ).toBe("$ev");
+  ).toEqual(["$ev"]);
 });
 
 test("a send that can never go says so: the file gone, the chat's refusal, a channel that is off", async () => {
@@ -646,7 +665,7 @@ test("a send that can never go says so: the file gone, the chat's refusal, a cha
 
 // 19 Nov 2026 (review A, B4): the archive read throwing (busy) was stored as a raw error, read as "may have gone".
 test("a failure before the hand-off is not sent, whatever it says: the archive's read throwing sends nothing", async () => {
-  const send = mock(async () => "$ev");
+  const send = mock(async () => ["$ev"]);
   const net = source("sendnet", [ana()], false, undefined, send);
   const stored = await resolveDraft(
     { channel: "sendnet", text: hi, to: "Test Ana" },
@@ -717,13 +736,30 @@ test("Undo of a send: only a path that deletes, inside the window it says; a pat
   expect(unsendLineOf(d, at, clock(), [base])).toBeUndefined();
   const old = new Date(clock().getTime() - 120_000).toISOString();
   expect(unsendLineOf(d, old, clock(), [deleting])).toBeUndefined();
-  await expect(unsendDraft(d, "ev1", old, [deleting])).rejects.toThrow(
+  await expect(unsendDraft(d, ["ev1"], old, [deleting])).rejects.toThrow(
     "not deleted"
   );
-  await expect(unsendDraft(d, "ev1", at, [base])).rejects.toThrow(
+  await expect(unsendDraft(d, ["ev1"], at, [base])).rejects.toThrow(
     "not deleted"
   );
   expect(deleted).toEqual([]);
-  await unsendDraft(d, "ev1", at, [deleting]);
+  await unsendDraft(d, ["ev1"], at, [deleting]);
   expect(deleted).toEqual(["ev1"]);
+  // A draft sent as several messages: each deleted, the last first.
+  await unsendDraft(d, ["ev2", "ev3"], at, [deleting]);
+  expect(deleted).toEqual(["ev1", "ev3", "ev2"]);
+  // A delete failing partway says how many parts went: the first, the card's message, stays.
+  const partly = {
+    ...deleting,
+    send: {
+      ...deleting.send,
+      unsend: (_chat: string, id: string) =>
+        id === "ev4"
+          ? Promise.reject(new Error("not deleted: too old"))
+          : Promise.resolve(),
+    } as SendPath,
+  } as Descriptor;
+  await expect(unsendDraft(d, ["ev4", "ev5"], at, [partly])).rejects.toThrow(
+    "not deleted: too old (1 of its 2 parts were deleted)"
+  );
 });

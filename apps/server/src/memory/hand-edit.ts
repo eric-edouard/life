@@ -52,7 +52,7 @@ export function editDraftByHand(id: string, text: string, now = clock()) {
   if (
     !(draft?.text && text.trim()) ||
     more.length > 0 ||
-    draft.file ||
+    draft.files ||
     draft.reaction
   ) {
     throw new Error(

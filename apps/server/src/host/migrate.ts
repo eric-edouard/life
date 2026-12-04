@@ -134,46 +134,107 @@ export function correctionLineOf(line: string) {
   });
 }
 
+/** One rewrite of a `memory/` file, line for line: which lines are old, what each becomes, and the commits' words. */
+interface MemoryStep {
+  /** Its data repo commits' words, before and after. */
+  after: string;
+  before: string;
+  /** Under `memory/`. */
+  file: string;
+  isOld: (line: string) => boolean;
+  lineOf: (line: string) => string;
+  /** What it moves, for a checkout's refusal. */
+  what: string;
+}
+
 /**
- * Rewrites `memory/corrections.jsonl` in `dir` line for line (same count, same order) when it holds a Not now, under
+ * Rewrites `memory/<file>` in `dir` line for line (same count, same order, `writeWhole`) when a line is old, under
  * memory's lock, committed in his data repo before and after. Only the app does it on his own data: a checkout stops.
  */
-export async function migrateCorrections(dir: string) {
-  const path = join(dir, "memory", "corrections.jsonl");
-  if (!(existsSync(path) && readFileSync(path, "utf8").includes(OLD_KIND))) {
+async function rewriteMemoryLines(dir: string, step: MemoryStep) {
+  const path = join(dir, "memory", step.file);
+  if (!(existsSync(path) && linesOf(path).some(step.isOld))) {
     return;
   }
   if (existsSync(join(LIFE_CODE_DIR, ".git")) && isOwnLife(dir)) {
     throw new Error(
-      'his corrections hold `your-move-not-now`: only the new Life.app moves them (.claude/rules/memory.md, "A rename or a new field backfills")'
+      `${step.what}: only the new Life.app moves them (.claude/rules/memory.md, "A rename or a new field backfills")`
     );
   }
   const isRepo = existsSync(join(dir, ".git"));
-  const owner = waitFor(LOCK, "corrections step");
+  const owner = waitFor(LOCK, step.file);
   try {
     const lines = linesOf(path);
-    if (!lines.some((l) => l.includes(OLD_KIND))) {
+    if (!lines.some(step.isOld)) {
       return;
     }
     if (isRepo) {
-      await commitMemory(
-        ["memory"],
-        "Memory: before Later replaces Not now",
-        dir
-      );
+      await commitMemory(["memory"], step.before, dir);
     }
-    writeWhole(path, `${lines.map(correctionLineOf).join("\n")}\n`);
+    writeWhole(path, `${lines.map(step.lineOf).join("\n")}\n`);
     if (isRepo) {
-      await commitMemory(
-        ["memory"],
-        "Memory: Not now became Later (deferred)",
-        dir
-      );
+      await commitMemory(["memory"], step.after, dir);
     }
   } finally {
     releasePath(LOCK, owner);
   }
 }
+
+/** His Not now on a your move card becomes his Later (`correctionLineOf`). */
+export const migrateCorrections = (dir: string) =>
+  rewriteMemoryLines(dir, {
+    after: "Memory: Not now became Later (deferred)",
+    before: "Memory: before Later replaces Not now",
+    file: "corrections.jsonl",
+    isOld: (l) => l.includes(OLD_KIND),
+    lineOf: correctionLineOf,
+    what: "his corrections hold `your-move-not-now`",
+  });
+
+/** A stored draft's one file as it was stamped: `{mime, name, path, sha256, size}`. */
+const OLD_FILE = '"file":{"mime"';
+
+interface DraftLine {
+  file?: unknown;
+  files?: unknown[];
+}
+const withFilesOf = ({ file, ...d }: DraftLine) =>
+  file === undefined ? d : { ...d, files: [file] };
+
+/**
+ * One decisions line as it reads now: an `asked` card's draft, and each of a batch's, holding one stamped `file`
+ * holds it as `files: [file]` (life#2215, his yes of 4 Dec 2026). Any other line comes back byte for byte; a recent
+ * message's `file` (its `kind`, `name`, `size`) stays.
+ */
+export function draftFilesLineOf(line: string) {
+  if (!line.includes(OLD_FILE)) {
+    return line;
+  }
+  const d = JSON.parse(line) as {
+    draft?: DraftLine;
+    drafts?: DraftLine[];
+    kind: string;
+  };
+  if (d.kind !== "asked") {
+    return line;
+  }
+  return JSON.stringify({
+    ...d,
+    ...(d.draft ? { draft: withFilesOf(d.draft) } : {}),
+    ...(d.drafts ? { drafts: d.drafts.map(withFilesOf) } : {}),
+  });
+}
+
+/** Every card's draft holding one `file` holds `files` (`draftFilesLineOf`). */
+export const migrateDraftFiles = (dir: string) =>
+  rewriteMemoryLines(dir, {
+    after: "Memory: a draft's file became its files",
+    before: "Memory: before a draft's file becomes its files",
+    file: "decisions.jsonl",
+    isOld: (l) => draftFilesLineOf(l) !== l,
+    lineOf: draftFilesLineOf,
+    what: "his cards hold a draft's single `file`",
+  });
 
 // Voice disk layout (life#709 B4): moves `APP_DATA/lifelog` -> `APP_MACHINE_DIR/voice`, `APP_DATA/lifelog-quiet` ->
 // `APP_MACHINE_DIR/voice-quiet`, and `watch/lifelog.sqlite` -> `watch/voice.sqlite` via atomic same-volume renames.
@@ -353,6 +414,7 @@ export async function migrateSettings(
 ) {
   migrateSettingsFile(state);
   await migrateCorrections(dir);
+  await migrateDraftFiles(dir);
   const moved = await migrateVoiceDisk({
     canMoveFolders: canMoveVoiceFolders(dir),
     state,

@@ -216,7 +216,7 @@ test("his answer to a draft's outgoing option alone sends its exact text once, i
   const sent: unknown[][] = [];
   const deliver = (...a: [StoredDraft, string]) => {
     sent.push(a);
-    return Promise.resolve("$event1");
+    return Promise.resolve(["$event1"]);
   };
   const { id } = await draftCard();
   const done = await answerDecision(id, ["send"], undefined, {
@@ -295,7 +295,7 @@ test("a failed send is recorded, never retried; the asker hears of an answer tha
   const { id } = await draftCard();
   const answered = later(HOUR);
   setSystemTime(answered);
-  let release = (_: string) => undefined as unknown;
+  let release = (_: string[]) => undefined as unknown;
   const pending = answerDecision(id, ["send"], undefined, {
     deliver: () =>
       new Promise((resolve) => {
@@ -306,7 +306,7 @@ test("a failed send is recorded, never retried; the asker hears of an answer tha
   });
   // While the send runs, his answer is not yet settled for its asker.
   expect(settledBetween(decisionsNow(answered), NOW, later(DAY))).toEqual([]);
-  release("$event2");
+  release(["$event2"]);
   await pending;
   expect(settledBetween(decisionsNow(), NOW, later(DAY))).toMatchObject([
     { id, sends: [{ eventId: "$event2" }] },
@@ -355,7 +355,7 @@ test("a not-sent outcome voids its answer: the card is open again, only his next
   const sent: unknown[] = [];
   const deliver = (...a: unknown[]) => {
     sent.push(a);
-    return Promise.resolve("$ev9");
+    return Promise.resolve(["$ev9"]);
   };
   // Two answers at once after the not-sent: one sends.
   const both = await Promise.allSettled(

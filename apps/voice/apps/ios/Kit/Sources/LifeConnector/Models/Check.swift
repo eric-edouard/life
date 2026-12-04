@@ -156,7 +156,7 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
         /// Plain translation of `text` in the owner's reading language when `text` is in another language; never sent.
         public let translation: String?
         public let reaction: String?
-        public let file: File?
+        public let files: [File]?
         public let quoted: Quoted?
         public let mentions: [Mention]?
         public let from: String?
@@ -431,7 +431,7 @@ extension Check {
     }
 
     /// Whether he can write its draft himself (`answer_check` `edit`): one text draft, no file or reaction.
-    public var canHandEdit: Bool { draft.map { $0.text != nil && $0.file == nil && $0.reaction == nil } ?? false }
+    public var canHandEdit: Bool { draft.map { $0.text != nil && $0.files == nil && $0.reaction == nil } ?? false }
 
     /// The matter whose conversation his words on it go to: an agent's card on a matter (its worker hears them); nil on
     /// Life's own question, which Ask Life answers.

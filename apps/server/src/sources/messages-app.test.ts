@@ -143,7 +143,7 @@ test("text goes into the newest chat of a handle, as argv only, and the matching
     "t",
     () => handed.push("handed")
   );
-  expect(id).toBe("imessage:new-11");
+  expect(id).toEqual(["imessage:new-11"]);
   // Called once, after osascript exited 0.
   expect(handed).toEqual(["handed"]);
   expect(m.calls[0]?.slice(-2)).toEqual([
@@ -172,7 +172,7 @@ test("its limit counts one hand-over per tell, and the confirmations", () => {
   const text = p.limitMs({ chat: "+15550100", text: "hi" });
   const both = p.limitMs({
     chat: "+15550100",
-    file: { bytes: new Uint8Array(), mime: "text/plain", name: "a.txt" },
+    files: [{ bytes: new Uint8Array(), mime: "text/plain", name: "a.txt" }],
     text: "hi",
   });
   expect(both).toBeGreaterThan(text);
@@ -218,16 +218,18 @@ test("a file is staged, sent first, confirmed by its name, and removed; then the
     p.send(
       {
         chat: "+15550100",
-        file: {
-          bytes: new Uint8Array([1, 2]),
-          mime: "image/png",
-          name: "a.png",
-        },
+        files: [
+          {
+            bytes: new Uint8Array([1, 2]),
+            mime: "image/png",
+            name: "a.png",
+          },
+        ],
         text: "caption",
       },
       "t"
     )
-  ).resolves.toStartWith("imessage:new-");
+  ).resolves.toEqual(["imessage:new-11", "imessage:new-11"]);
   expect(seen[0]).toBe("there");
   expect(m.calls).toHaveLength(2);
   expect(m.calls[0]?.[4]).toContain("POSIX file");
@@ -269,7 +271,7 @@ test("a row not yet sent waits: then sent confirms, then an error is not sent, n
       f,
       messages(f, { later: { sent: 1 }, sent: 0, text: "hello" }).run
     ).send(d, "t")
-  ).resolves.toStartWith("imessage:new-");
+  ).resolves.toEqual(["imessage:new-11"]);
   const g = fixture();
   await expect(
     path(
@@ -283,9 +285,9 @@ test("a row not yet sent waits: then sent confirms, then an error is not sent, n
   ).rejects.toThrow("may have gone");
 });
 
-test("after a file, a failed text says it was not sent, or may have gone", async () => {
+test("after a file, a failed text says how many parts went, and that the next was not sent, or may have gone", async () => {
   const file = { bytes: new Uint8Array([1]), mime: "image/png", name: "a.png" };
-  const d = { chat: "+15550100", file, text: "hello" };
+  const d = { chat: "+15550100", files: [file], text: "hello" };
   const f = fixture();
   const m = messages(f, { file: "a.png", text: "" });
   const failing = (cmd: string[]) =>
@@ -293,13 +295,13 @@ test("after a file, a failed text says it was not sent, or may have gone", async
       ? m.run(cmd)
       : Promise.resolve({ code: 1, killed: null, stderr: "boom" });
   await expect(path(f, failing, join(f.dir, "s")).send(d, "t")).rejects.toThrow(
-    "the file was sent, the text was not sent"
+    "1 of its 2 parts were sent, the next was not sent"
   );
   const g = fixture();
   const k = messages(g, { file: "a.png", text: "" });
   const silent = (cmd: string[]) =>
     k.calls.length === 0 ? k.run(cmd) : Promise.resolve({ ...GOOD, code: 0 });
   await expect(path(g, silent, join(g.dir, "s")).send(d, "t")).rejects.toThrow(
-    "the text may have gone"
+    "1 of its 2 parts were sent, the next may have gone"
   );
 });

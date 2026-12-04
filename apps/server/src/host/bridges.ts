@@ -26,7 +26,6 @@ import {
   isBridgeAdded,
   type LoginStep,
   OWNER,
-  pastedValues,
   readBlock,
   readLogins,
   readOwnerAccount,
@@ -37,6 +36,7 @@ import {
   unlinkBridge,
 } from "../sources/matrix";
 import { NETWORKS, type Network } from "../sources/networks";
+import { pastedValues } from "../sources/pasted-request";
 import { forgetForm, rememberForm } from "../sources/remembered-sign-in";
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
 import { forgetBridgeChecks } from "./bridge-check";

@@ -110,11 +110,15 @@ struct DraftBlock: View {
                 .padding(.bottom, Metrics.Spacing.m)
             status(isMine: false)
         } else {
-            if look.isCaptionApart, let file = draft.file, draft.text != nil {
-                side(isMine: true) { drafted(fileRow(file.name, size: file.size, glyph: file.glyph)) }
+            // As each path sends it: where a caption goes apart (iMessage), each file then the words; else the words
+            // on the first file, then each next file alone.
+            let files = draft.files ?? []
+            if look.isCaptionApart, !files.isEmpty, draft.text != nil {
+                fileBubbles(files)
                 side(isMine: true) { drafted(words.textSelection(.enabled)) }
             } else {
                 side(isMine: true) { drafted(draftContent) }
+                fileBubbles(files.dropFirst())
             }
             status(isMine: true)
         }
@@ -150,12 +154,19 @@ struct DraftBlock: View {
         }
     }
 
-    /// The draft's own bubble: its subject (a new issue's title), the message it replies to, its file, its words.
+    /// One bubble of his per file, in order.
+    @ViewBuilder private func fileBubbles(_ files: some Collection<Check.Draft.File>) -> some View {
+        ForEach(Array(files.enumerated()), id: \.offset) { _, file in
+            side(isMine: true) { drafted(fileRow(file.name, size: file.size, glyph: file.glyph)) }
+        }
+    }
+
+    /// The draft's own bubble: its subject (a new issue's title), the message it replies to, its first file, its words.
     private var draftContent: some View {
         VStack(alignment: .leading, spacing: 5) {
             if let subject = draft.subject { Text(subject).font(.bodyBold) }
             if let quoted = draft.quoted { quote(quoted) }
-            if let file = draft.file { fileRow(file.name, size: file.size, glyph: file.glyph) }
+            if let file = draft.files?.first { fileRow(file.name, size: file.size, glyph: file.glyph) }
             if draft.text != nil { words.textSelection(.enabled) }
         }
     }
@@ -233,7 +244,7 @@ struct DraftBlock: View {
                 .font(.line)
             }
             if draft.text != nil { words.font(.body15).padding(.top, 2).textSelection(.enabled) }
-            if let file = draft.file {
+            ForEach(Array((draft.files ?? []).enumerated()), id: \.offset) { _, file in
                 Label("\(file.name) · \(file.size.formatted(.byteCount(style: .file)))", systemImage: file.glyph)
                     .font(.line)
                     .padding(.horizontal, 10).padding(.vertical, 6)

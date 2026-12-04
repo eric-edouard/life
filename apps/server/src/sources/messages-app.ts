@@ -25,7 +25,7 @@ const POLL_MS = 500;
 const NO_ACCESS = "-1743";
 /** What osascript is given to hand one message over: it is killed (`may have gone`) after it. */
 const HAND_OVER_MS = 10_000;
-/** What Messages.app sends besides text: a file, then its text as a second message; no reply, reaction or mention. */
+/** What Messages.app sends besides text: files, each its own message, then its text; no reply, reaction or mention. */
 const TAKES: ChatTakes = {
   file: true,
   mentions: false,
@@ -59,6 +59,13 @@ interface Sent {
 }
 
 /** The send path of iMessage and SMS chats into Messages.app (`Descriptor.send`). */
+/** A draft's part after the first failed: the draft as a whole may have gone, with how far it got. */
+const laterPartFailed = (e: Error, sent: number, parts: number) =>
+  new Error(
+    `may have gone: ${sent} of its ${parts} parts were sent, the next ${e.message.startsWith("not sent") ? "was not sent" : "may have gone"} (${e.message})`,
+    { cause: e }
+  );
+
 export function messagesAppSend({
   confirmMs = CONFIRM_MS,
   pollMs = POLL_MS,
@@ -164,6 +171,22 @@ export function messagesAppSend({
       performance.now() + (file ? 3 : 1) * confirmMs
     );
   };
+  /** Writes `file` to a fresh folder of its own Messages can read, sends it into chat `guid`, then removes the folder. */
+  const tellFile = async (
+    guid: string,
+    file: NonNullable<Outgoing["files"]>[number],
+    onHanded: () => void
+  ) => {
+    await mkdir(staging, { recursive: true });
+    const folder = await mkdtemp(join(staging, "send-"));
+    const name = basename(file.name);
+    try {
+      await Bun.write(join(folder, name), file.bytes);
+      return await tell(guid, { name, path: join(folder, name) }, onHanded);
+    } finally {
+      await rm(folder, { force: true, recursive: true });
+    }
+  };
   return {
     block: () => Promise.resolve(unreadable(path, FULL_DISK)),
     holds: (chats) =>
@@ -176,9 +199,11 @@ export function messagesAppSend({
           .all(JSON.stringify(chats))
           .map((r) => r.id)
       ),
-    limitMs: (d) =>
-      ((d.file ? 1 : 0) + (d.text ? 1 : 0)) * HAND_OVER_MS +
-      ((d.file ? 3 : 0) + (d.text ? 1 : 0)) * confirmMs,
+    limitMs: (d) => {
+      const files = d.files?.length ?? 0;
+      const texts = d.text ? 1 : 0;
+      return (files + texts) * HAND_OVER_MS + (3 * files + texts) * confirmMs;
+    },
     // The handles Messages keeps for the chat, each address once whatever its service, and him.
     people: (chat) =>
       read(
@@ -202,33 +227,26 @@ export function messagesAppSend({
       if (!guid) {
         throw new Error("not sent: Messages holds no chat for this handle");
       }
-      let last: string | undefined;
-      if (d.file) {
-        await mkdir(staging, { recursive: true });
-        const folder = await mkdtemp(join(staging, "send-"));
-        const name = basename(d.file.name);
+      // Each file, then the text: each waited for before the next, so a same-named file's row is never taken for the next (`from`).
+      const parts = [
+        ...(d.files ?? []).map((f) => ({ file: f })),
+        ...(d.text ? [{ text: d.text }] : []),
+      ];
+      const ids: string[] = [];
+      for (const part of parts) {
         try {
-          await Bun.write(join(folder, name), d.file.bytes);
-          last = await tell(guid, { name, path: join(folder, name) }, once);
-        } finally {
-          await rm(folder, { force: true, recursive: true });
-        }
-      }
-      if (d.text) {
-        try {
-          last = await tell(guid, { text: d.text }, once);
+          // biome-ignore lint/performance/noAwaitInLoops: a draft's parts go one at a time, in order
+          const id = await ("file" in part
+            ? tellFile(guid, part.file, once)
+            : tell(guid, { text: part.text }, once));
+          ids.push(messageIdOf(id));
         } catch (e) {
-          if (!d.file) {
-            throw e;
-          }
-          const m = (e as Error).message;
-          throw new Error(
-            `may have gone: the file was sent, ${m.startsWith("not sent") ? "the text was not sent" : "the text may have gone"} (${m})`,
-            { cause: e }
-          );
+          throw ids.length === 0
+            ? e
+            : laterPartFailed(e as Error, ids.length, parts.length);
         }
       }
-      return messageIdOf(last as string);
+      return ids;
     },
     takes: () => TAKES,
   };

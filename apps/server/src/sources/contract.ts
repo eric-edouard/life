@@ -39,7 +39,7 @@ export interface AppStore {
   deleted?: { media?: string };
 }
 /**
- * A card's draft as a send path takes it: `text`, a `file` (its bytes, checked against the digest the card showed),
+ * A card's draft as a send path takes it: `text`, `files` (in order, each its bytes, checked against the digest the card showed),
  * `onMessage` (a message's id as `read` gives it: replied to, or with `reaction` reacted to), `mentions` (senders as
  * `read` gives them, each an `@name` of `text`).
  */
@@ -47,7 +47,7 @@ export interface Outgoing {
   cc?: string;
   /** A mail's `to` is its addresses, and its `chat`. */
   chat: string;
-  file?: { bytes: Uint8Array; mime: string; name: string };
+  files?: { bytes: Uint8Array; mime: string; name: string }[];
   from?: string;
   mentions?: { name: string; sender: string }[];
   onMessage?: string;
@@ -81,12 +81,12 @@ export interface SendPath {
   people?: (chat: string) => number | undefined;
   /** What of this draft its chat can't take (what `takes` says no to, by `takesProblemOf`, then its own limits: a file of this kind or size…), asked again just before the send; none when it takes all. */
   refusal: (draft: Outgoing) => Promise<string | undefined>;
-  /** Sends once per `txn`; the sent message's id once confirmed (Life's own event id where it knows it). `onHanded` is called when the network or the app has taken it, before the wait to see it. Throws `not sent: …` (nothing went) or `may have gone: …`. */
+  /** Sends once per `txn`; the sent messages' ids once confirmed, in order, at least one (Life's own event ids where it knows them; a draft whose files go as several messages has one each). `onHanded` is called once, when the network or the app has taken its first part, before the wait to see it. Throws `not sent: …` (nothing went) or `may have gone: …`. */
   send: (
     draft: Outgoing,
     txn: string,
     onHanded?: () => void
-  ) => Promise<string>;
+  ) => Promise<string[]>;
   /** What a chat takes besides text: the one source of `refusal`'s reply, reaction, mention and file rules, and what `read_chats` tells an agent. */
   takes: (chat: string) => ChatTakes;
   /** His Undo of a send (`unsendDraft`): deletes message `id` for everyone, resolving once its network confirms; throws why not. With `unsendLine`; none where nothing can be unsent (iMessage, mail). */

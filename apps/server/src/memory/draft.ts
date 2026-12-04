@@ -7,6 +7,8 @@ import { Party } from "./party";
 // the card is asked (`StoredDraft`), and the rules both go by. Resolving and sending it is `draft-send.ts`.
 
 const ONE_LINE = /^[^\n]*$/;
+/** The most files a draft carries. */
+export const MAX_FILES = 10;
 const EMOJI = /^\p{RGI_Emoji}$/v;
 /** Whether a reaction is one emoji (a joined one counts as one): the rule for a new draft, and for any send. */
 export const isOneEmoji = (s: string) => EMOJI.test(s);
@@ -15,7 +17,7 @@ export const oneLine = (max: number) =>
   z.string().min(1).max(max).regex(ONE_LINE, "one line");
 
 /**
- * The exact message he approves, shown in full on his card (`resolveDraft`). Chat: `to`, then `text`, a `file`, or a
+ * The exact message he approves, shown in full on his card (`resolveDraft`). Chat: `to`, then `text`, `files`, or a
  * `reaction` (an emoji on `onMessage`, nothing else); `onMessage` alone is a reply; each `mentions` name is an `@name`
  * of `text`, in its order. Mail only: `from`, `subject`, `cc` (`to` then holds addresses).
  */
@@ -24,8 +26,12 @@ export const MessageDraft = z
     cc: oneLine(400).optional(),
     /** The source it goes through (`whatsapp`, `instagram`…). */
     channel: z.string().min(1).max(40).optional(),
-    /** An absolute path: Life sends the bytes it read when the card was asked (`StoredDraft.file`). */
-    file: z.string().startsWith("/").max(1000).optional(),
+    /** Absolute paths, sent in this order: Life sends the bytes it read when the card was asked (`StoredDraft.files`). */
+    files: z
+      .array(z.string().startsWith("/").max(1000))
+      .min(1)
+      .max(MAX_FILES)
+      .optional(),
     from: oneLine(200).optional(),
     mentions: z
       .array(
@@ -74,20 +80,22 @@ export const RecentMessage = z
   .strict();
 export type RecentMessage = z.infer<typeof RecentMessage>;
 
-/** What Life stamps on an `asked` line: the chat it resolved, the file as it read it, the message quoted, the chat's last messages. A card asked before has none and sends nothing. */
+/** A draft's file as Life read it when the card was asked. */
+const StampedFile = z
+  .object({
+    mime: z.string().min(1),
+    name: z.string().min(1),
+    /** Its real path (links followed). */
+    path: z.string().startsWith("/"),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    size: z.int().min(0),
+  })
+  .strict();
+
+/** What Life stamps on an `asked` line: the chat it resolved, the files as it read them, the message quoted, the chat's last messages. A card asked before has none and sends nothing. */
 export const StoredDraft = MessageDraft.extend({
   chat: z.string().optional(),
-  file: z
-    .object({
-      mime: z.string().min(1),
-      name: z.string().min(1),
-      /** Its real path (links followed). */
-      path: z.string().startsWith("/"),
-      sha256: z.string().regex(/^[0-9a-f]{64}$/),
-      size: z.int().min(0),
-    })
-    .strict()
-    .optional(),
+  files: z.array(StampedFile).min(1).max(MAX_FILES).optional(),
   /** How many people the chat holds, him included, when it is a group (the head's "N people"); absent for a 1:1 chat, one its network can't count, and cards asked before 21 Nov 2026. */
   people: z.int().min(3).optional(),
   /** The message `onMessage` names: its sender, its first 300 characters and, for mail, its subject. */
@@ -142,13 +150,13 @@ function kindProblemOf(d: MessageDraft, mail: boolean) {
 
 /** What breaks the draft's rules beyond its shape, in words the agent can fix; none when nothing does. */
 export function draftProblemOf(d: MessageDraft, kind: "chat" | "mail") {
-  if (!(d.text || d.file || d.reaction)) {
-    return "a draft needs `text`, a `file` or a `reaction`";
+  if (!(d.text || d.files || d.reaction)) {
+    return "a draft needs `text`, `files` or a `reaction`";
   }
   if (d.translation && !d.text) {
     return "`translation` goes with `text` only";
   }
-  if (d.reaction && !(d.onMessage && !d.text && !d.file && !d.mentions)) {
+  if (d.reaction && !(d.onMessage && !d.text && !d.files && !d.mentions)) {
     return "a `reaction` is an emoji on `onMessage` and nothing else";
   }
   const found = mentionsAt(d.text ?? "", d.mentions ?? []);
@@ -166,7 +174,7 @@ export const sizeWords = (n: number) =>
 export const draftWords = (d: StoredDraft) => [
   `Draft to ${d.to}${d.text ? `: "${d.text}"` : ""}`,
   ...(d.translation ? [`Translation: "${d.translation}"`] : []),
-  ...(d.file ? [`File ${d.file.name} (${sizeWords(d.file.size)})`] : []),
+  ...(d.files ?? []).map((f) => `File ${f.name} (${sizeWords(f.size)})`),
   ...(d.quoted
     ? [
         `${d.reaction ? `Reaction ${d.reaction} to` : "Reply to"} ${d.quoted.sender}: "${d.quoted.text}"`,

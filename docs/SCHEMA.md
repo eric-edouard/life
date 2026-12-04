@@ -262,12 +262,12 @@ outside the lock, schemaVersion 3, by `kind`:
   the desk's `card` row is missing; optional), `subject` (a matter step's id, `project:<id>` or `area:<id>`,
   optional), `matter` (the matter it was asked on, as the ask resolved it: the finder's pick on a tie among the
   matters its subject step rides on, which the inbox and his answer take; optional, cards before it have none), `project` (the asking agent's project, whose instructions the door, the gate and the push read on it; optional: his own cards, a projectless agent's, and cards before 4 Dec 2026 have none), `title` (one line, 80 chars), `question` (one line, 120 chars), `draft` (optional, `memory/draft.ts`. What the
-  agent gives: `channel`, the source it goes through; `to`, the chat's name once stored; one of `text`, `file` (an
-  absolute path) or `reaction` (an emoji, with `onMessage` and nothing else); `onMessage`, a message's id as `read_chats`
+  agent gives: `channel`, the source it goes through; `to`, the chat's name once stored; `text`, `files` (1 to 10
+  absolute paths, sent in order; since 4 Dec 2026, a single `file` before, rewritten by the app's migration), or `reaction` (an emoji, with `onMessage` and nothing else); `onMessage`, a message's id as `read_chats`
   gives it (replied to, or reacted to); `mentions` (`[{name, sender}]`, each an `@name` of `text`, in order); for mail,
   `from`, `subject`, `cc`, with addresses as `to`. What Life stamps when asked: `chat`, the chat key it resolved (none
-  on cards asked before Life could send, which send nothing); `file` as `{path (its real path), name, size, mime,
-  sha256}`; `quoted` as `{sender, text}`, and for mail `subject` (the message `onMessage` names, redacted: a reply's first 300 characters, a reaction's whole); `recent`, the
+  on cards asked before Life could send, which send nothing); `files`, each as `{path (its real path), name, size, mime,
+  sha256}`, in order; `quoted` as `{sender, text}`, and for mail `subject` (the message `onMessage` names, redacted: a reply's first 300 characters, a reaction's whole); `recent`, the
   chat's last 3 messages within 90 days before the card was asked, oldest first, each `{at, sender (a party), text?, file?: {kind, name, size?}}`
   (redacted; a mail's: the one message it replies to, its first body line, since Mail's thread key can mix threads; empty for a new chat or mail; cards asked
   before 21 Nov 2026 have none, which is true of them); `people`, how many people a group chat holds, him included, as its
@@ -291,6 +291,7 @@ outside the lock, schemaVersion 3, by `kind`:
 - `sent` / `send-failed` (`answerDecision`, when his answer was the draft's outgoing option alone; one per draft, a batch's
   past the first with its `draftIndex`, its place in `drafts`, since 28 Nov 2026): `id`, `at`, and the
   `eventId` (the sent message's id: Life's own event id where it knows it, else the network's) once its network took it,
+  with `moreEventIds` (since 4 Dec 2026: the ids of its later parts, in order, when it went as several messages: a file each),
   or the `error` (which says whether it may have gone, or began `not sent:`: nothing went), and `canRetry: false` when the same draft
   can never go (the file gone or changed, no chat, the channel off). A `not sent:` line (on a batch, once every draft's line is in and all are `not sent:`) voids the answer before it: the
   decision is open again and the next answer is the first (`notSent` holds it, `voided` every answer one voided, each with its outcome, so a repeat of any of those taps by its `answerKey` finds its own); any other

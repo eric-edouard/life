@@ -92,7 +92,7 @@ const kitChat = (messages: { fromMe: boolean; min: number }[]) => {
       holds: (chats) => chats,
       limitMs: () => 1000,
       refusal: async () => undefined,
-      send: async () => "$sent",
+      send: async () => ["$sent"],
       takes: () => ALL,
     },
     silentAfter: 0,

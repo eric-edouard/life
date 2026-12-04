@@ -9,6 +9,7 @@ import {
   type Decision,
   SendFailed,
   Sent,
+  sentIdsOf,
 } from "./decision-lines";
 import type { StoredDraft } from "./draft";
 import type { sendDraft } from "./draft-send";
@@ -82,7 +83,7 @@ async function sendOne(
       i > 0 ? (step, detail) => onStep?.(step, { ...detail, ...more }) : onStep,
     since: sinceOf(d),
   }).then(
-    (eventId) => ({ eventId, kind: "sent" as const }),
+    (ids) => ({ ...sentIdsOf(ids), kind: "sent" as const }),
     (e: Error & { canRetry?: false; wrote?: SendFailed["wrote"] }) => ({
       error: e.message,
       kind: "send-failed" as const,

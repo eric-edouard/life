@@ -249,13 +249,15 @@
       "draft": {
         "channel": "whatsapp",
         "chat": "33600000001@s.whatsapp.net",
-        "file": {
-          "mime": "application/pdf",
-          "name": "quote.pdf",
-          "path": "/tmp/quote.pdf",
-          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-          "size": 52000
-        },
+        "files": [
+          {
+            "mime": "application/pdf",
+            "name": "quote.pdf",
+            "path": "/tmp/quote.pdf",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size": 52000
+          }
+        ],
         "quoted": {
           "sender": "Kit",
           "text": "Can you send the quote?"

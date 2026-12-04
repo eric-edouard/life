@@ -36,7 +36,7 @@ private func check(
             asksFaceID: false)
     )
     #expect(note.body == #"To Maya: "Thursday works, 8 pm at Lupa?""#)
-    let file = #","draft":{"to":"Maya","file":{"name":"quote.pdf","size":2048}}"#
+    let file = #","draft":{"to":"Maya","files":[{"name":"quote.pdf","size":2048}]}"#
     let sent = try #require(
         CardNotification.of(
             pushId: "0123456789abcdef", inbox: inbox([check(pushId: "0123456789abcdef", extra: file)]),
@@ -172,7 +172,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
 
 @Test func aDraftsNotificationTextHoldsEveryPartThatGoes() throws {
     let parts =
-        #","draft":{"to":"Maya","channel":"whatsapp","text":"Here it is","file":{"name":"quote.pdf","size":2048},"#
+        #","draft":{"to":"Maya","channel":"whatsapp","text":"Here it is","files":[{"name":"quote.pdf","size":2048}],"#
         + #""quoted":{"sender":"Maya","text":"Can you send the quote?"}}"#
     let note = try #require(
         CardNotification.of(

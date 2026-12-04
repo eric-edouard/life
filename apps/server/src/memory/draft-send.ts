@@ -17,6 +17,7 @@ import type {
 import { isMailAddress } from "../sources/gmail";
 import { messageIdOfMail } from "../sources/mail";
 import { directOf } from "./closeness";
+import { sentIdsOf } from "./decision-lines";
 import {
   draftProblemOf,
   isOneEmoji,
@@ -108,21 +109,33 @@ const bodyOf = (text: string, subject?: string) => {
 };
 
 /**
- * The largest file a draft may carry. It is read whole into memory, twice (asked, then sent), and a send with one
+ * The most a draft's files may weigh together. It is read whole into memory, twice (asked, then sent), and a send with one
  * waits up to 60 s to upload and 60 s to be confirmed: a long upload may outlast the connector's call, and the outcome
  * then lands in `decision.answered` (`sendOnAnswer`, decision-send.ts). ponytail: 100 MB; stream it if a bigger one is ever asked.
  */
 const FILE_MAX = 100_000_000;
 
-/** A draft's file as the card stamps it: read once, its bytes hashed. Throws `Not done: …` for a file it can't carry. */
-async function stampFile(path: string) {
+/** A draft's files as the card stamps them, in order: each read once, its bytes hashed. Throws `Not done: …` for a file it can't carry, or files over `FILE_MAX` together. */
+async function stampFiles(paths: string[]) {
+  const files: Awaited<ReturnType<typeof stampFile>>[] = [];
+  let size = 0;
+  for (const path of paths) {
+    // biome-ignore lint/performance/noAwaitInLoops: one at a time, each counted against FILE_MAX before the next is read
+    const file = await stampFile(path, FILE_MAX - size);
+    size += file.stamp.size;
+    files.push(file);
+  }
+  return files;
+}
+
+async function stampFile(path: string, room: number) {
   const real = await realpath(path).catch(() => {
     throw new Error(`Not done: no file at ${path}.`);
   });
   const info = await stat(real);
-  if (!info.isFile() || info.size > FILE_MAX) {
+  if (!info.isFile() || info.size > room) {
     throw new Error(
-      `Not done: ${path} isn't a file Life can send (a regular file of at most ${FILE_MAX / 1e6} MB).`
+      `Not done: ${path} isn't a file Life can send (regular files of at most ${FILE_MAX / 1e6} MB together).`
     );
   }
   const bytes = await Bun.file(real).bytes();
@@ -143,7 +156,9 @@ const never = (why: string) =>
   Object.assign(new Error(`not sent: ${why}`), { canRetry: false as const });
 
 /** The bytes of a stamped file, read now: only the ones he saw (the stamp's digest), else `not sent`. */
-async function readVerifiedFile(file: NonNullable<StoredDraft["file"]>) {
+async function readVerifiedFile(
+  file: NonNullable<StoredDraft["files"]>[number]
+) {
   const bytes = await Bun.file(file.path)
     .bytes()
     .catch(() => {
@@ -155,12 +170,18 @@ async function readVerifiedFile(file: NonNullable<StoredDraft["file"]>) {
   return bytes;
 }
 
-/** The draft as a send path takes it. */
-const outgoingOf = (d: StoredDraft, bytes?: Uint8Array): Outgoing => ({
+/** The draft as a send path takes it, its files with `bytes` (each file's, in order). */
+const outgoingOf = (d: StoredDraft, bytes: Uint8Array[] = []): Outgoing => ({
   ...(d.cc ? { cc: d.cc } : {}),
   chat: d.chat ?? d.to,
-  ...(d.file && bytes
-    ? { file: { bytes, mime: d.file.mime, name: d.file.name } }
+  ...(d.files
+    ? {
+        files: d.files.map((f, i) => ({
+          bytes: bytes[i] ?? new Uint8Array(),
+          mime: f.mime,
+          name: f.name,
+        })),
+      }
     : {}),
   ...(d.from ? { from: d.from, to: d.to } : {}),
   ...(d.mentions ? { mentions: d.mentions } : {}),
@@ -324,7 +345,7 @@ async function draftToCopyOf(
   block: string,
   now: Date
 ): Promise<StoredDraft> {
-  if (draft.file || draft.reaction || draft.onMessage || draft.mentions) {
+  if (draft.files || draft.reaction || draft.onMessage || draft.mentions) {
     throw new Error(
       `Not done: ${block}, so the draft is his to copy and send himself: text only.`
     );
@@ -335,7 +356,7 @@ async function draftToCopyOf(
     archiveOnlyOf(send),
     now
   );
-  const { file: _none, ...fields } = draft;
+  const { files: _none, ...fields } = draft;
   return {
     ...fields,
     channel: s.name,
@@ -349,7 +370,7 @@ async function draftToCopyOf(
 /**
  * The draft as it is stored when its card is asked: the one chat it names, on the source `channel` names (`to` a chat
  * key there, or a person with exactly one 1:1 chat there the source can send into, else a chat the source can open: a
- * new 1:1 chat by its id), the message it replies to or reacts to, how many people a group holds, the chat's last messages (`recentOf`), its file as read now, the chat's own refusal of
+ * new 1:1 chat by its id), the message it replies to or reacts to, how many people a group holds, the chat's last messages (`recentOf`), its files as read now, the chat's own refusal of
  * anything it can't take. A send path blocked now (its bridge isn't on this Mac) still stores a text draft, its chat read
  * from the archive alone, with `sendBlocked`: his to copy, never sent. Throws `Not done: …` in words the asking agent can fix.
  */
@@ -376,20 +397,25 @@ export async function resolveDraft(
     return draftToCopyOf(draft, s, s.send, block, now);
   }
   const { chat, name, quoted, recent } = await readWhere(draft, s, s.send, now);
-  const { file: path, ...fields } = draft;
-  const file = path ? await stampFile(path) : undefined;
+  const { files: paths, ...fields } = draft;
+  const files = paths ? await stampFiles(paths) : [];
   const people = chat ? (s.send.people?.(chat) ?? 0) : 0;
   const stored: StoredDraft = {
     ...fields,
     channel: s.name,
     ...(chat ? { chat } : {}),
     ...(people > 2 ? { people } : {}),
-    ...(file ? { file: file.stamp } : {}),
+    ...(files.length > 0 ? { files: files.map((f) => f.stamp) } : {}),
     ...(quoted ? { quoted } : {}),
     recent,
     to: name,
   };
-  const refusal = await s.send.refusal(outgoingOf(stored, file?.bytes));
+  const refusal = await s.send.refusal(
+    outgoingOf(
+      stored,
+      files.map((f) => f.bytes)
+    )
+  );
   if (refusal) {
     throw new Error(`Not done: ${s.label} can't send this: ${refusal}.`);
   }
@@ -518,10 +544,12 @@ async function readySend(
   if (block) {
     throw new Error(`not sent: ${block}`);
   }
-  const outgoing = outgoingOf(
-    draft,
-    draft.file && (await readVerifiedFile(draft.file))
-  );
+  const bytes: Uint8Array[] = [];
+  for (const f of draft.files ?? []) {
+    // biome-ignore lint/performance/noAwaitInLoops: one at a time, as they were stamped
+    bytes.push(await readVerifiedFile(f));
+  }
+  const outgoing = outgoingOf(draft, bytes);
   const refusal =
     draft.reaction && !isOneEmoji(draft.reaction)
       ? "a reaction is one emoji"
@@ -554,7 +582,7 @@ async function readySend(
  * Sends a stored draft once per `txn` (its decision's id; `<id>.<i>` for a batch's later drafts), exactly as the card showed it: a file's bytes are read now and
  * must hash to its stamp, and a chat nobody wrote in since `since` (the card's asking, or his last attempt that went
  * nowhere; his own messages count) else nothing goes. `onStep` hears `chat_checked` (a chat only), `handed` (the
- * network took it) and `confirmed` (with the event id). Returns the sent message's id (Life's own where the path knows it). Throws why not:
+ * network took it) and `confirmed` (with its event ids). Returns the sent messages' ids, in order (Life's own where the path knows them). Throws why not:
  * anything that fails before the hand-off is `not sent:` (nothing left), whatever it says.
  */
 export async function sendDraft(
@@ -579,12 +607,12 @@ export async function sendDraft(
           : new Error(`not sent: ${e.message}`);
       }
     );
-    const id = await path.send(outgoing, txn, () =>
+    const ids = await path.send(outgoing, txn, () =>
       steps.onStep?.(STEP.handed)
     );
     sent("sent");
-    steps.onStep?.(STEP.confirmed, { eventId: id });
-    return id;
+    steps.onStep?.(STEP.confirmed, sentIdsOf(ids));
+    return ids;
   } catch (e) {
     // Its class only (the error's words name the chat): anything but `not sent:` may have gone, as the app shows it.
     sent(
@@ -616,29 +644,37 @@ export function unsendLineOf(
     : undefined;
 }
 
-/** Deletes the message `eventId` his answer sent with `draft`, for everyone, once its chat allows it now (`unsendLineOf`); resolves once its network confirmed. Throws `not deleted: …`. */
+const NOT_DELETED = /^not deleted: /;
+
+/** Deletes the messages `eventIds` his answer sent with `draft` (its parts, in order), for everyone, once its chat allows it now (`unsendLineOf`); the last part first, so a failure leaves the first one, the card's message; resolves once its network confirmed each. Throws `not deleted: …`. */
 export async function unsendDraft(
   draft: StoredDraft,
-  eventId: string,
+  eventIds: readonly string[],
   sentAt: string,
   sources = enabledSources()
 ) {
   refuseOutwardInCopy("a delete of a sent message");
   const path = unsendingOf(draft, sources);
-  if (!(draft.chat && path?.unsendLine(draft.chat, sentAt, clock()))) {
+  const { chat } = draft;
+  if (!(chat && path?.unsendLine(chat, sentAt, clock()))) {
     throw new Error("not deleted: this chat allows no delete now");
   }
-  await path.unsend(draft.chat, eventId).catch((e: Error) => {
-    throw e.message.startsWith("not deleted:")
-      ? e
-      : new Error(`not deleted: ${e.message}`);
-  });
-  log("draft.send", {
-    channel: draft.channel,
-    id: eventId,
-    ok: true,
-    outcome: "deleted",
-  });
+  for (const [i, eventId] of eventIds.entries().toArray().reverse()) {
+    // biome-ignore lint/performance/noAwaitInLoops: one at a time, the last part first
+    await path.unsend(chat, eventId).catch((e: Error) => {
+      const why = e.message.replace(NOT_DELETED, "");
+      const done = eventIds.length - 1 - i;
+      throw new Error(
+        `not deleted: ${why}${done > 0 ? ` (${done} of its ${eventIds.length} parts were deleted)` : ""}`
+      );
+    });
+    log("draft.send", {
+      channel: draft.channel,
+      id: eventId,
+      ok: true,
+      outcome: "deleted",
+    });
+  }
 }
 
 /** How long sending this card's drafts may take, at most, one after another (their send paths' own waits), 0 for a source that doesn't send. */
@@ -651,8 +687,7 @@ export function sendLimitMs(
       ms +
       (sources
         .find((x) => x.name === draft.channel)
-        ?.send?.limitMs(outgoingOf(draft, draft.file && new Uint8Array())) ??
-        0),
+        ?.send?.limitMs(outgoingOf(draft)) ?? 0),
     0
   );
 }

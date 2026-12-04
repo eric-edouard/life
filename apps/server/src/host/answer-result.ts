@@ -19,7 +19,9 @@ import { sendOf } from "../memory/decision-fold";
 import {
   type Decision,
   doneSeenShownOf,
+  eventIdsOf,
   MARKS,
+  sentIdsOf,
 } from "../memory/decision-lines";
 import {
   actDueOf,
@@ -172,7 +174,7 @@ function draftSentOf(draft: StoredDraft, line?: Decision["sends"][number]) {
     return {
       at: line.at,
       channel: draft.channel,
-      eventId: line.eventId,
+      ...sentIdsOf(eventIdsOf(line)),
       state: "sent",
       to: draft.to,
     };
@@ -784,7 +786,7 @@ async function undo(ref: string) {
   const [send] = d.sends;
   const [draft] = d.drafts;
   if (send?.kind === "sent" && draft && !isBatchOf(d)) {
-    await unsendDraft(draft, send.eventId, send.at);
+    await unsendDraft(draft, eventIdsOf(send), send.at);
     unsent = send.eventId;
   }
   const line = withdrawAnswer(ref, unsent);

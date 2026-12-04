@@ -124,13 +124,15 @@ export const madeUpBase: Omit<CheckInputs, "nameGroups"> = {
         {
           channel: "whatsapp",
           chat: "33600000001@s.whatsapp.net",
-          file: {
-            mime: "application/pdf",
-            name: "quote.pdf",
-            path: "/tmp/quote.pdf",
-            sha256: "0".repeat(64),
-            size: 52_000,
-          },
+          files: [
+            {
+              mime: "application/pdf",
+              name: "quote.pdf",
+              path: "/tmp/quote.pdf",
+              sha256: "0".repeat(64),
+              size: 52_000,
+            },
+          ],
           quoted: { sender: "Kit", text: "Can you send the quote?" },
           recent: [
             {
