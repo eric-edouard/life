@@ -4,15 +4,16 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  answerArgsOf,
   answerAsk,
   answerTextOf,
   askMessageOf,
-  followUpArgsOf,
   Refused,
   type Run,
   readRun,
   resumedMessageOf,
 } from "./asks";
+import type { Delivery } from "./t3-send";
 
 // His asks relayed to the main thread: picked up before the turn, its text sent as it grows, then whole when it ends;
 // one nobody waits on, skipped; a turn with no text posts none. Made-up words.
@@ -31,7 +32,8 @@ const asked = {
 const run = async (
   reads: Run[],
   refuseFrom = Number.POSITIVE_INFINITY,
-  down = new Set<number>()
+  down = new Set<number>(),
+  delivery: Delivery = "started"
 ) => {
   const calls: unknown[] = [];
   const turns: string[] = [];
@@ -57,11 +59,42 @@ const run = async (
     retryMs: down.size ? 0 : Number.POSITIVE_INFINITY,
     send: (_thread, message) => {
       turns.push(message);
-      return Promise.resolve("run-1");
+      return Promise.resolve({ delivery, run: "run-1" });
     },
   });
   return { calls, turns };
 };
+
+// Regression (4 Dec 2026, review of #2196): steered into running work, the run's last text is that work's status.
+test("steered into a running turn: its steps from then on, never the run's text; the session answers by `poc.ts answer`", async () => {
+  const { calls } = await run(
+    [
+      { status: "running", text: "Earlier work.", tools: ["read_day"] },
+      { status: "completed", text: "Moved: X. Waits on him: nothing." },
+    ],
+    Number.POSITIVE_INFINITY,
+    new Set(),
+    "steered"
+  );
+  expect(calls).toEqual([
+    ["answer_ask", { entry: 7 }],
+    ["answer_ask", { entry: 7, step: "read_day" }],
+  ]);
+  expect(askMessageOf(asked)).toContain(`poc.ts answer ${asked.entry}\``);
+});
+
+test("a queued ask runs as a turn of its own: answered by its text", async () => {
+  const { calls } = await run(
+    [{ status: "completed", text: "🫡 Lunch at 1." }],
+    Number.POSITIVE_INFINITY,
+    new Set(),
+    "queued"
+  );
+  expect(calls.at(-1)).toEqual([
+    "answer_ask",
+    { entry: 7, text: "Lunch at 1." },
+  ]);
+});
 
 test("picked up, one turn with his words and the talk before, its text as it grows, then whole", async () => {
   const { calls, turns } = await run([
@@ -177,7 +210,7 @@ test("a run read from T3's store: its latest reply text, its status, and the too
       "insert into orchestration_v2_projection_messages values ('r', ?, ?, ?)",
       [role, at, JSON.stringify({ text })]
     );
-  expect(readRun(store, "r")).toEqual({
+  expect(readRun(store, "r", "")).toEqual({
     status: "running",
     text: undefined,
     tools: [],
@@ -197,13 +230,18 @@ test("a run read from T3's store: its latest reply text, its status, and the too
   say("1", "Let me look.");
   say("2", "His words", "user");
   say("3", "Lunch at 1.");
-  expect(readRun(store, "r")).toEqual({
+  expect(readRun(store, "r", "")).toEqual({
     status: "running",
     text: "Lunch at 1.",
     tools: ["toolsearch", "read_chats", "read_inbox", "shell", "shell"],
   });
   db.run("update orchestration_v2_projection_runs set status = 'completed'");
-  expect(readRun(store, "r").status).toBe("completed");
+  // Steered into at "2": only the reply written since is this ask's.
+  expect(readRun(store, "r", "2").text).toBe("Lunch at 1.");
+  expect(readRun(store, "r", "4").text).toBeUndefined();
+  item(8, "dynamic_tool", { startedAt: "5", toolName: "read_day" });
+  expect(readRun(store, "r", "5").tools).toEqual(["read_day"]);
+  expect(readRun(store, "r", "").status).toBe("completed");
   db.close();
 });
 
@@ -328,13 +366,17 @@ test("work started from his ask is told to bring its result back under it, by th
 });
 
 test("a follow-up's arguments: his ask's entry, T3's salute off; a follow-up in the talk reads as Life's", () => {
-  expect(followUpArgsOf("61", "🫡 Found it: which way?")).toEqual({
+  expect(answerArgsOf("61", "🫡 Found it: which way?", true)).toEqual({
     entry: 61,
     follows: true,
     text: "Found it: which way?",
   });
-  expect(() => followUpArgsOf("x", "Hi")).toThrow("follow-up <entry>");
-  expect(() => followUpArgsOf("61", "🫡 ")).toThrow("follow-up <entry>");
+  expect(answerArgsOf("61", "Lunch at 1.", false)).toEqual({
+    entry: 61,
+    text: "Lunch at 1.",
+  });
+  expect(() => answerArgsOf("x", "Hi", true)).toThrow("<entry>");
+  expect(() => answerArgsOf("61", "🫡 ", false)).toThrow("<entry>");
   expect(
     askMessageOf({
       ...asked,

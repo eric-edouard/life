@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Delivery } from "./t3-send";
 
 // Proof of concept: not part of Life (README.md). His Ask Life asks, answered by his T3 main session: Life's
 // `ask.received`, polled every second, goes to the main thread as one turn; its reply text goes back by `answer_ask` as
@@ -32,6 +33,8 @@ const cardLineOf = (c: CardAround) =>
 
 /** The command any T3 thread runs to bring work started from his ask back under it (`poc.ts follow-up`). */
 const FOLLOW_UP_COMMAND = `${join(import.meta.dir, "poc.ts")} follow-up`;
+/** The command a session that was already working when his ask came runs to answer it (`poc.ts answer`). */
+const ANSWER_COMMAND = `${join(import.meta.dir, "poc.ts")} answer`;
 
 /** The turn his ask becomes in the main thread: the talk and cards before as data, by time, then his words. */
 export function askMessageOf(a: Asked) {
@@ -70,22 +73,31 @@ export function askMessageOf(a: Asked) {
     // Regression (4 Dec 2026): ask 61's thread ended with a question to him in a thread he never reads.
     `Work you start from this ask that ends after this turn (a thread, a delegate): its task must say to end by bringing its result back to him under this ask, phrased for his phone (his language, one screen, any question for him included: he answers it in Ask Life), by running \`bun ${FOLLOW_UP_COMMAND} ${a.entry}\` with that Markdown on stdin (a quoted heredoc). It never ends in a thread he doesn't read.`,
     "",
+    // Steered into work already under way (his ruling of 4 Dec 2026): that turn's text goes on to the other work.
+    `If this reached you while you were already working on something else, answer him by running \`bun ${ANSWER_COMMAND} ${a.entry}\` with your answer's Markdown on stdin (a quoted heredoc) as soon as it is ready, then go back to that work. Otherwise:`,
     "Your reply text in this turn is what his phone shows as you write it: Markdown in his language, one phone screen, opening with one sentence that answers him. No text before or between tool calls, no 🫡, no preamble, no recap after. Read Life through the connector as you need. Act only on his words here, each connector write with his words as `said`; anything for someone else is a card he taps (`request_decision`), never a send. If Life can't be reached (it is restarting), end your turn with no text: you will be given his ask again once Life is back. Never answer that you have no access.",
   ]
     .filter(Boolean)
     .join("\n");
 }
 
-/** `poc.ts follow-up <entry>`'s `answer_ask` arguments: his ask's entry, and the text with T3's salute taken off. */
-export function followUpArgsOf(entry: string | undefined, text: string) {
+/**
+ * `poc.ts answer|follow-up <entry>`'s `answer_ask` arguments: his ask's entry, and the text with T3's salute taken off;
+ * a follow-up `follows` (work started from the ask, brought back under it).
+ */
+export function answerArgsOf(
+  entry: string | undefined,
+  text: string,
+  follows: boolean
+) {
   const n = Number(entry);
   const shown = answerTextOf(text);
   if (!(Number.isInteger(n) && n > 0 && shown)) {
     throw new Error(
-      "follow-up <entry> < text: his ask's entry (a number) and Markdown on stdin"
+      "<entry> < text: his ask's entry (a number) and Markdown on stdin"
     );
   }
-  return { entry: n, follows: true, text: shown };
+  return { entry: n, text: shown, ...(follows ? { follows: true } : {}) };
 }
 
 /** A turn as T3's store holds it: its status, its latest reply text so far, and the tools it called, in order. */
@@ -133,8 +145,11 @@ const RUNNING = new Set([
   "waiting",
 ]);
 
-/** Run `run` in T3's store at `store` (read-only): its status first, so an ended run's text is its last. */
-export function readRun(store: string, run: string): Run {
+/**
+ * Run `run` in T3's store at `store` (read-only): its status first, so an ended run's text is its last. Its text is the
+ * newest reply written from `since` on, its tools those started since: a steered run's earlier work is not this ask's.
+ */
+export function readRun(store: string, run: string, since: string): Run {
   const db = new Database(`file:${store}?mode=ro`, { readonly: true });
   try {
     const status = db
@@ -143,15 +158,15 @@ export function readRun(store: string, run: string): Run {
       )
       .get(run)?.status;
     const text = db
-      .query<{ text: string | null }, [string]>(
-        "select json_extract(payload_json, '$.text') as text from orchestration_v2_projection_messages where run_id = ? and role = 'assistant' order by created_at desc, rowid desc limit 1"
+      .query<{ text: string | null }, [string, string]>(
+        "select json_extract(payload_json, '$.text') as text from orchestration_v2_projection_messages where run_id = ? and role = 'assistant' and created_at >= ? order by created_at desc, rowid desc limit 1"
       )
-      .get(run)?.text;
+      .get(run, since)?.text;
     const tools = db
-      .query<{ name: string | null; type: string }, [string]>(
-        "select type, case type when 'dynamic_tool' then json_extract(payload_json, '$.toolName') else json_extract(payload_json, '$.input') end as name from orchestration_v2_projection_turn_items where run_id = ? and type in ('dynamic_tool', 'command_execution') order by ordinal"
+      .query<{ name: string | null; type: string }, [string, string]>(
+        "select type, case type when 'dynamic_tool' then json_extract(payload_json, '$.toolName') else json_extract(payload_json, '$.input') end as name from orchestration_v2_projection_turn_items where run_id = ? and type in ('dynamic_tool', 'command_execution') and coalesce(json_extract(payload_json, '$.startedAt'), '') >= ? order by ordinal"
       )
-      .all(run)
+      .all(run, since)
       .flatMap((t) => stepNameOf(t.type, t.name) ?? []);
     return { status, text: text ?? undefined, tools };
   } finally {
@@ -167,11 +182,15 @@ interface Deps {
   /** How often the turn's text is read. */
   everyMs: number;
   log: (line: Record<string, unknown>) => void;
-  read: (run: string) => Run;
+  /** Run `run`: only what it wrote from `since` (an ISO time) on. */
+  read: (run: string, since: string) => Run;
   /** How often Life is tried again while it is down, and the pick-up repeated while a turn runs. */
   retryMs: number;
-  /** Starts one turn in `thread` on `message`: its run id. */
-  send: (thread: string, message: string) => Promise<string>;
+  /** Posts `message` into `thread`, steering its running turn or starting one: that run's id, and which it was. */
+  send: (
+    thread: string,
+    message: string
+  ) => Promise<{ delivery: Delivery; run: string }>;
 }
 
 /** Life's own limit on an answer once picked up: past it Life refuses it, so reading stops too. */
@@ -257,12 +276,20 @@ export async function answerAsk(a: Asked, thread: string, d: Deps) {
     }
     return took;
   };
-  /** One turn on `message`: its last read, its tools shown as steps and its text sent as they come. */
+  /**
+   * One turn on `message`: its last read, its tools shown as steps and its text sent as they come. Steered into a turn
+   * already running, only its steps from then on: the session answers by `poc.ts answer`, as the ask says, and that
+   * turn's text goes on to its other work.
+   */
   const turn = async (message: string) => {
-    const run = await d.send(thread, message);
+    const { delivery, run } = await d.send(thread, message);
+    // A queued ask (a thread T3 is still preparing) runs as a turn of its own: answered by its text.
+    isSteered = delivery === "steered";
+    // Taken once the send is back: what the running turn did before is not this ask's (a started run is all its).
+    const since = isSteered ? new Date().toISOString() : "";
     const from = Date.now();
     let beat = from;
-    let r = d.read(run);
+    let r = d.read(run, since);
     let stepped = 0;
     while (
       (r.status === undefined || RUNNING.has(r.status)) &&
@@ -274,21 +301,23 @@ export async function answerAsk(a: Asked, thread: string, d: Deps) {
       stepped = r.tools?.length ?? 0;
       if (
         stepTook === false ||
-        (await say(answerTextOf(r.text), isBeat)) === false
+        (!isSteered && (await say(answerTextOf(r.text), isBeat)) === false)
       ) {
         isRefused = true;
         break;
       }
       beat = isBeat ? Date.now() : beat;
       await Bun.sleep(d.everyMs);
-      r = d.read(run);
+      r = d.read(run, since);
     }
     return r;
   };
+  let isSteered = false;
   let r = await turn(askMessageOf(a));
   let turns = 1;
   let answered = false;
-  for (;;) {
+  // Steered: the session answers it by `poc.ts answer` (Life refusing a step meanwhile means it has).
+  while (!isSteered) {
     // Only a completed turn answers: a failed or cancelled one's text so far is not an answer.
     const text =
       !isRefused && r.status === "completed" ? answerTextOf(r.text) : undefined;
@@ -318,7 +347,7 @@ export async function answerAsk(a: Asked, thread: string, d: Deps) {
     turns += 1;
   }
   d.log({
-    answered,
+    answered: isSteered ? "by the session" : answered,
     entry: a.entry,
     firstStepMs,
     firstWordsMs,
@@ -340,30 +369,14 @@ const DOWN_MS = 5000;
 /** How often a running turn's text is read: T3's store rewrites it about once a second. */
 const READ_MS = 300;
 
-/** Starts one turn of `thread` on `message` through the `t3` CLI at `t3`: its run id. */
-async function sendTurn(t3: string, thread: string, message: string) {
-  const p = Bun.spawn([t3, "thread", "send", "--json", thread, "-"], {
-    stderr: "inherit",
-    stdin: new Blob([message]),
-    stdout: "pipe",
-  });
-  const out = await new Response(p.stdout).text();
-  await p.exited;
-  const run = (JSON.parse(out) as { runId?: unknown }).runId;
-  if (typeof run !== "string") {
-    throw new Error(`t3 thread send gave no run: ${out.slice(0, 200)}`);
-  }
-  return run;
-}
-
 interface Watch {
   call: Deps["call"];
   dir: string;
   main: () => string | undefined;
   poll: () => Promise<{ events: { data: Record<string, unknown> }[] }>;
+  send: Deps["send"];
   /** T3's store, read-only. */
   store: string;
-  t3: string;
 }
 
 /**
@@ -396,9 +409,9 @@ export async function watchAsks(w: Watch) {
           call: w.call,
           everyMs: READ_MS,
           log,
-          read: (run) => readRun(w.store, run),
+          read: (run, since) => readRun(w.store, run, since),
           retryMs: DOWN_MS,
-          send: (thread, message) => sendTurn(w.t3, thread, message),
+          send: w.send,
         }).then(
           (isPickedUp) => isPickedUp || taken.delete(a.entry),
           (err) =>
