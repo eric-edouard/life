@@ -553,23 +553,44 @@ export const ATTENTION_EVAL_BAR = {
   recall: 0.75,
 } as const;
 
-/** Why the engine arm of `summary` falls under `ATTENTION_EVAL_BAR`, one line each; none when it passes. Pure. */
+/** The most of each harm the gate lets through, as Nod's sum gates them: one unwanted interrupt, nothing else. */
+export const ATTENTION_EVAL_MOST = {
+  criticalMissed: 0,
+  duplicates: 0,
+  falseCloses: 0,
+  unwanted: 1,
+} as const;
+
+/** The share of fixtures that must be judged (a refused one is skipped) for the gate to mean anything. */
+export const ATTENTION_EVAL_MIN_JUDGED = 0.75;
+
+/**
+ * Why the engine arm of `summary` falls under `ATTENTION_EVAL_BAR` or past `ATTENTION_EVAL_MOST`, one line each, and
+ * whether too few of `fixtures` were judged (`skipped`, refused); none when it passes. Pure.
+ */
 export function attentionEvalFailuresOf(
-  summary: ReturnType<typeof summarizeAttentionPopulation>
+  summary: ReturnType<typeof summarizeAttentionPopulation>,
+  fixtures = summary.rows.length,
+  skipped: readonly string[] = []
 ): string[] {
+  const judged = fixtures - skipped.length;
+  const tooFew =
+    judged < fixtures * ATTENTION_EVAL_MIN_JUDGED
+      ? [
+          `only ${judged} of ${fixtures} fixtures judged (${skipped.join(", ")} refused)`,
+        ]
+      : [];
   const engine = summary.arms.find((a) => a.arm === "engine");
   if (!engine) {
-    return ["no engine arm was run"];
+    return [...tooFew, "no engine arm was run"];
   }
   const under = Object.entries(ATTENTION_EVAL_BAR).flatMap(([name, bar]) => {
     const got = engine[name as keyof typeof ATTENTION_EVAL_BAR];
     return got !== null && got < bar ? [`${name} ${got} under ${bar}`] : [];
   });
-  return [
-    ...under,
-    ...(engine.criticalMissed > 0
-      ? [`${engine.criticalMissed} critical matter(s) missed`]
-      : []),
-    ...(engine.falseCloses > 0 ? [`${engine.falseCloses} false close(s)`] : []),
-  ];
+  const over = Object.entries(ATTENTION_EVAL_MOST).flatMap(([name, most]) => {
+    const got = engine[name as keyof typeof ATTENTION_EVAL_MOST];
+    return got > most ? [`${name} ${got} over ${most}`] : [];
+  });
+  return [...tooFew, ...under, ...over];
 }

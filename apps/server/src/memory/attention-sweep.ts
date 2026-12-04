@@ -174,10 +174,13 @@ export async function sweepAttentionMatters(
       applied.push(next);
       pool.set(next.id, next);
     }
-    for (const next of revs.filter((r) => !written.includes(r))) {
-      const live = findAttentionMatter(next.id, file);
-      if (live) {
-        pool.set(live.id, resolveAttentionPeople(live, refOf));
+    // The written ones are stored copies (renumbered past any hidden revision): on a drop, each matter as it now stands.
+    if (written.length < revs.length) {
+      for (const id of new Set(revs.map((r) => r.id))) {
+        const live = findAttentionMatter(id, file);
+        if (live) {
+          pool.set(live.id, resolveAttentionPeople(live, refOf));
+        }
       }
     }
   };

@@ -8,10 +8,12 @@ import {
   chatItemOf,
   chunkCharsOf,
   chunksOf,
+  forgetWrittenBeforeStale,
+  MAX_REJECTED_TRIES,
   screenChunk,
   screenChunks,
 } from "./attention-arrival";
-import type { FilterAsk } from "./attention-filter";
+import type { AttentionBatchItem, FilterAsk } from "./attention-filter";
 import type { ObserverAsk, ObserverReaders } from "./attention-observer";
 import { readAttentionMatters } from "./attention-store";
 import { type Evidence, gather } from "./gather";
@@ -45,7 +47,8 @@ const UNIT_BLIND = /^(project|matter):/;
 /**
  * Screens again the units of `evidence` in the scope of `catch` rule `line` (its people, its channel or chat), newest
  * items first, at most `MAX_CATCH_CHUNKS` chunks (`cut` counts the rest); their revisions appended as the arrival's
- * are. Writes no seen state.
+ * are, a chunk left unseen screened again up to `MAX_REJECTED_TRIES` times (`unseen` counts those still unseen).
+ * Writes no seen state.
  */
 export async function catchUpOnRule(
   line: Pick<OwnerInstruction, "scope">,
@@ -112,14 +115,35 @@ export async function catchUpOnRule(
     chars
   );
   const chunks = all.slice(0, MAX_CATCH_CHUNKS);
-  const { applied } = await screenChunks(chunks, (chunk) =>
-    screenChunk(chunk, file, people.refOf, { ...opts, now })
-  );
-  // `cut`: the oldest chunks past `MAX_CATCH_CHUNKS`, never screened.
+  let unseen = 0;
+  // A chunk left unseen (a stale write, or a refusal with tries left) is screened again at once: nothing else would.
+  const screenUntilSeen = async (chunk: AttentionBatchItem[]) => {
+    let applied = 0;
+    let reviewed = false;
+    for (let tries = 1; ; tries += 1) {
+      // biome-ignore lint/performance/noAwaitInLoops: each try sees the last one's revisions
+      const res = await screenChunk(chunk, file, people.refOf, {
+        ...opts,
+        now,
+      });
+      applied += res.applied;
+      reviewed ||= res.reviewed;
+      if (res.isSeen || tries >= MAX_REJECTED_TRIES) {
+        if (!res.isSeen) {
+          unseen += 1;
+          forgetWrittenBeforeStale(chunk, file);
+        }
+        return { applied, isSeen: res.isSeen, reviewed };
+      }
+    }
+  };
+  const { applied } = await screenChunks(chunks, screenUntilSeen);
+  // `cut`: the oldest chunks past `MAX_CATCH_CHUNKS`, never screened; `unseen`: those still unseen after their tries.
   return {
     applied,
     cut: all.length - chunks.length,
     items: chunks.flat().length,
+    unseen,
   };
 }
 

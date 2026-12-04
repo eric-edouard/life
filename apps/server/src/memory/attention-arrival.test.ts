@@ -8,15 +8,18 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AttentionUpsert } from "../records/attention";
 import {
   MAX_CHUNK_ITEMS,
   MAX_CHUNKS_PER_TICK,
   MAX_REJECTED_TRIES,
   runAttentionArrival,
 } from "./attention-arrival";
+import { recordAttentionControl } from "./attention-controls";
 import type { ObserverReaders } from "./attention-observer";
-import { readAttentionMatters } from "./attention-store";
-import { deletionsOf } from "./deletions";
+import { applyUpsert } from "./attention-state";
+import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
+import { deletionsOf, NO_DELETIONS } from "./deletions";
 import type { Built } from "./units";
 
 const dirs: string[] = [];
@@ -191,6 +194,91 @@ describe("runAttentionArrival", () => {
       )
     ).resolves.toMatchObject({ applied: 0 });
     expect(readFileSync(seenPath, "utf8")).not.toContain("msg:whatsapp|m1");
+  });
+
+  test("his Dismiss during the observer's call wins: the chunk stays unseen, and its re-screen writes only the dropped matter", async () => {
+    const dir = tempDir();
+    const file = join(dir, "attention-matters.jsonl");
+    const seenPath = join(dir, "attention-seen.json");
+    const now = new Date("2026-12-02T10:20:00.000Z");
+    const upsertOf = (matterKey: string, id?: string) => ({
+      delivery: "offer",
+      evidence: "strong",
+      goal: `Handle ${matterKey}`,
+      ...(id ? { id } : {}),
+      impact: "medium",
+      matterKey,
+      sources: [
+        {
+          at: "2026-12-02T10:00:00.000Z",
+          channel: "whatsapp",
+          quote: "Can you send the signed contract by tomorrow?",
+          sourceRef: "msg:whatsapp|m1",
+        },
+      ],
+      steps: [{ kind: "to_do", ref: "msg:whatsapp|m1" }],
+      title: matterKey,
+    });
+    const made = applyUpsert(
+      undefined,
+      AttentionUpsert.parse(upsertOf("old")),
+      {
+        at: "2026-12-01T10:00:00.000Z",
+        policyHash: "0000000000000000",
+      }
+    );
+    if (!made.ok) {
+      throw new Error("expected ok");
+    }
+    const old = appendAttentionMatter(made.matter, file);
+    let observed = 0;
+    const run = () =>
+      runAttentionArrival(
+        { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
+        people,
+        {
+          appointments: false,
+          file,
+          filterAsk: async () => ({ review: true }),
+          now,
+          observerAsk: () => {
+            observed += 1;
+            if (observed === 1) {
+              recordAttentionControl(
+                old.id,
+                { kind: "dismiss" },
+                { file, now }
+              );
+            }
+            const created = readAttentionMatters(
+              NO_DELETIONS,
+              undefined,
+              file
+            ).find((m) => m.matterKey === "new");
+            return Promise.resolve({
+              upserts: [upsertOf("new", created?.id), upsertOf("old", old.id)],
+            });
+          },
+          online: async () => true,
+          readers: stubReaders,
+          seenPath,
+        }
+      );
+    const revisionsOf = (key: string) =>
+      readFileSync(file, "utf8")
+        .trim()
+        .split("\n")
+        .filter((l) => JSON.parse(l).matterKey === key).length;
+    expect((await run()).applied).toBe(1);
+    expect(
+      existsSync(seenPath) && readFileSync(seenPath, "utf8")
+    ).not.toContain("msg:whatsapp|m1");
+    await run();
+    expect(observed).toBe(2);
+    expect(revisionsOf("new")).toBe(1);
+    const live = readAttentionMatters(NO_DELETIONS, undefined, file);
+    expect(live.find((m) => m.id === old.id)?.state).toBe("dismissed");
+    expect((await run()).items).toBe(0);
   });
 
   test("an all-rejected chunk runs again up to MAX_REJECTED_TRIES, then its items are seen", async () => {

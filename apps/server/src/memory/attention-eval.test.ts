@@ -226,10 +226,29 @@ test("scoreAttentionRun and summarizeAttentionPopulation catch criticalMissed, f
   // The gate holds the engine arm only: this baseline-only run has none to pass.
   expect(attentionEvalFailuresOf(summary)).toEqual(["no engine arm was run"]);
   const engine = summarizeAttentionPopulation([{ ...m, arm: "engine" }]);
-  expect(attentionEvalFailuresOf(engine)).toContain(
-    "1 critical matter(s) missed"
+  // One unwanted interrupt is let through; two duplicate nudges are not.
+  expect(attentionEvalFailuresOf(engine)).toEqual(
+    expect.arrayContaining([
+      "criticalMissed 1 over 0",
+      "duplicates 2 over 0",
+      "falseCloses 1 over 0",
+    ])
   );
-  expect(attentionEvalFailuresOf(engine)).toContain("1 false close(s)");
+  expect(attentionEvalFailuresOf(engine).join()).not.toContain("unwanted");
+});
+
+test("the gate skips a refused fixture and fails only when too few were judged", () => {
+  const none = summarizeAttentionPopulation([]);
+  const tooFew = [
+    "only 3 of 5 fixtures judged (refused-a, refused-b refused)",
+    "no engine arm was run",
+  ];
+  expect(attentionEvalFailuresOf(none, 5, ["refused-a", "refused-b"])).toEqual(
+    tooFew
+  );
+  expect(attentionEvalFailuresOf(none, 5, ["refused-a"])).toEqual([
+    "no engine arm was run",
+  ]);
 });
 
 test("runAttentionFixture gates offers via shouldInterrupt/markOffered across batches and catches falsely closed initialMatters and split duplicates", async () => {

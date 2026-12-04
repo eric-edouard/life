@@ -75,6 +75,21 @@ export const rulesPrintOf = (rules: ReturnType<typeof attentionRulesNow>) =>
 
 // ponytail: in-process count, lost when the watcher restarts (at most MAX_REJECTED_TRIES more runs then).
 const rejectedTries = new Map<string, number>();
+// The matters a chunk's screening wrote whole before one of its writes went stale, by `<file>\0<item sourceRef>`: its
+// re-screen writes only the dropped ones. ponytail: in-process, lost on restart (the re-screen then rewrites them once).
+const writtenBeforeStale = new Map<string, Set<string>>();
+const staleKeyOf = (file: string, item: AttentionBatchItem) =>
+  `${file}\0${item.sourceRef}`;
+
+/** Forgets what a stale pass of `chunk` wrote: on every exit that ends its re-screens (seen, screened out, given up). */
+export function forgetWrittenBeforeStale(
+  chunk: readonly AttentionBatchItem[],
+  file: string
+) {
+  for (const item of chunk) {
+    writtenBeforeStale.delete(staleKeyOf(file, item));
+  }
+}
 
 /**
  * The seen file within retention: `kept`, whatever rules each entry was seen under (an appointment read's keys stand
@@ -362,7 +377,7 @@ export interface ArrivalAttentionResult {
 
 /**
  * One chunk through both stages, its revisions appended. Seen once screened out, once anything applied or nothing
- * was refused, or once out of tries.
+ * was refused, or once out of tries; never after a stale write, whose re-screen writes only the matters it dropped.
  */
 export async function screenChunk(
   chunk: AttentionBatchItem[],
@@ -383,6 +398,7 @@ export async function screenChunk(
     refOf,
   });
   if (!filter.review) {
+    forgetWrittenBeforeStale(chunk, file);
     return { applied: 0, isSeen: true, reviewed: false };
   }
   const res = await observeAttention(
@@ -393,12 +409,40 @@ export async function screenChunk(
     },
     { ask: opts.observerAsk, now: opts.now, readers: opts.readers }
   );
-  const written = appendAllUnlessMoved(res.applied, file);
+  const keyOf = (item: AttentionBatchItem) => staleKeyOf(file, item);
+  const before = new Set(
+    chunk.flatMap((item) => [...(writtenBeforeStale.get(keyOf(item)) ?? [])])
+  );
+  const fresh = new Set(
+    chunk
+      .filter((item) => !writtenBeforeStale.has(keyOf(item)))
+      .map((item) => item.sourceRef)
+  );
+  // A re-screen after a stale write rewrites only the matters it dropped, and what a newly arrived item brings.
+  const toWrite = res.applied.filter(
+    (r) => !before.has(r.id) || r.sources.some((s) => fresh.has(s.sourceRef))
+  );
+  const written = appendAllUnlessMoved(toWrite, file);
   // A stale write leaves the chunk unseen: the next tick screens it again against the matter as it now stands.
-  const isStale = written.length < res.applied.length;
+  const isStale = written.length < toWrite.length;
   const isSeen =
     !isStale &&
-    (written.length > 0 || res.rejected.length === 0 || isOutOfTries(chunk));
+    (written.length > 0 ||
+      toWrite.length < res.applied.length ||
+      res.rejected.length === 0 ||
+      isOutOfTries(chunk));
+  const countOf = (revs: readonly AttentionMatter[], id: string) =>
+    revs.filter((r) => r.id === id).length;
+  const whole = written
+    .map((r) => r.id)
+    .filter((id) => countOf(written, id) === countOf(toWrite, id));
+  if (isStale) {
+    for (const item of chunk) {
+      writtenBeforeStale.set(keyOf(item), new Set([...before, ...whole]));
+    }
+  } else if (isSeen) {
+    forgetWrittenBeforeStale(chunk, file);
+  }
   return { applied: written.length, isSeen, reviewed: true };
 }
 

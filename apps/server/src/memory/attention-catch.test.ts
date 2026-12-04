@@ -2,7 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AttentionUpsert } from "../records/attention";
 import { catchUpOnRule } from "./attention-catch";
+import { recordAttentionControl } from "./attention-controls";
+import { applyUpsert } from "./attention-state";
+import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
+import { NO_DELETIONS } from "./deletions";
 import type { Truth } from "./read-truth";
 import type { Built } from "./units";
 
@@ -145,11 +150,98 @@ test("a catch rule screens again the days already seen, in its scope only, newes
         ),
     }
   );
-  expect(res).toEqual({ applied: 0, cut: 0, items: 4 });
+  expect(res).toEqual({ applied: 0, cut: 0, items: 4, unseen: 0 });
   expect(screened).toHaveLength(1);
   const [spoken, reply, first, second] = screened[0] ?? [];
   expect(spoken).toContain("receipt");
   expect(reply).toContain("Ok");
   expect(first).toContain("plumber");
   expect(second).toContain("boiler");
+});
+
+test("a chunk whose write went stale (his Dismiss during the call) is screened again at once, writing only what was dropped", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-attn-catch-"));
+  dirs.push(dir);
+  const file = join(dir, "attention-matters.jsonl");
+  const now = new Date("2026-12-04T10:00:00.000Z");
+  const text = "The boiler quote is 900.";
+  const upsertOf = (matterKey: string, id?: string) => ({
+    delivery: "offer",
+    evidence: "strong",
+    goal: `Handle ${matterKey}`,
+    ...(id ? { id } : {}),
+    impact: "medium",
+    matterKey,
+    sources: [
+      {
+        at: "2026-11-30T10:00:00.000Z",
+        channel: "whatsapp",
+        quote: text,
+        sourceRef: "msg:whatsapp|7",
+      },
+    ],
+    steps: [{ kind: "to_do", ref: "msg:whatsapp|7" }],
+    title: matterKey,
+  });
+  const made = applyUpsert(undefined, AttentionUpsert.parse(upsertOf("old")), {
+    at: "2026-11-30T11:00:00.000Z",
+    policyHash: "0000000000000000",
+  });
+  if (!made.ok) {
+    throw new Error("expected ok");
+  }
+  const old = appendAttentionMatter(made.matter, file);
+  let observed = 0;
+  const res = await catchUpOnRule(
+    { scope: "person:p-one" },
+    { built: [unitOf("7", "person:p-one", "2026-11-30T10:00:00.000Z", text)] },
+    people,
+    {
+      file,
+      filterAsk: async () => ({ review: true }),
+      now,
+      observerAsk: () => {
+        observed += 1;
+        if (observed === 1) {
+          recordAttentionControl(old.id, { kind: "dismiss" }, { file, now });
+        }
+        const created = readAttentionMatters(
+          NO_DELETIONS,
+          undefined,
+          file
+        ).find((m) => m.matterKey === "new");
+        return Promise.resolve({
+          upserts: [upsertOf("new", created?.id), upsertOf("old", old.id)],
+        });
+      },
+      readers: {
+        appointments: async () => ({
+          fresh: {},
+          request: { kind: "appointments" },
+          status: "unavailable",
+        }),
+        payments: async (req) => ({
+          fresh: {},
+          request: req,
+          status: "unavailable",
+        }),
+        search: async (req) => ({
+          fresh: {},
+          request: req,
+          status: "unavailable",
+        }),
+        source: async () => undefined,
+        unit: async (req) => ({
+          fresh: {},
+          request: req,
+          status: "unavailable",
+        }),
+      },
+    }
+  );
+  expect(observed).toBe(2);
+  expect(res).toMatchObject({ applied: 1, unseen: 0 });
+  const live = readAttentionMatters(NO_DELETIONS, undefined, file);
+  expect(live.find((m) => m.id === old.id)?.state).toBe("dismissed");
+  expect(live.find((m) => m.matterKey === "new")?.rev).toBe(1);
 });

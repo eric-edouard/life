@@ -13,6 +13,7 @@ import {
 import { MAX_PAGE } from "../memory/changes";
 import { sourceRefOf } from "../memory/deletions";
 import { attentionPolicyHash, attentionRulesNow } from "../memory/instructions";
+import { ATTENTION_MATTERS } from "../memory/memory-files";
 import { type People, readPeople } from "../memory/who";
 import type { AttentionMatter, AttentionSource } from "../records/attention";
 import { EVENT_CHANNELS, isOnOrAfter, SEEN_FOR } from "./event-channels";
@@ -153,6 +154,43 @@ async function readChannelsFor(
 }
 
 /**
+ * Appends each match's revision (`onWaitMatched`) and marks it in `seen`. A stale match (he acted on the matter
+ * meanwhile) stays unseen, its page read again: the next minute matches it on the matter as it stands. Whether any was.
+ */
+export function recordWaitMatches(
+  matched: ReadonlyMap<string, AttentionSource>,
+  waiting: readonly Waiting[],
+  seen: Record<string, string>,
+  now: Date,
+  file = ATTENTION_MATTERS
+) {
+  const at = now.toISOString();
+  const rules = attentionRulesNow(now);
+  let isStale = false;
+  for (const [id, source] of matched) {
+    const m = waiting.find((w) => w.matter.id === id)?.matter;
+    const next =
+      m &&
+      onWaitMatched(m, source, {
+        at,
+        policyHash: attentionPolicyHash(subjectOfMatter(m), rules),
+      });
+    if (next && !appendUnlessMoved(next, file)) {
+      isStale = true;
+      continue;
+    }
+    seen[seenKeyOf(id, source.sourceRef)] = at;
+    if (next) {
+      log("matter.wait_matched", {
+        ended: next.state !== "open" && next.state !== "offered",
+        matter: id,
+      });
+    }
+  }
+  return isStale;
+}
+
+/**
  * The watcher's minute for matter waits: one at a time; with no open matter waiting, nothing is read and the message
  * cursor starts again at now. Each match is one revision (`onWaitMatched`).
  */
@@ -196,37 +234,13 @@ export async function lookForMatterWaits(now = clock()) {
       ...read.items,
       ...(await readChannelsFor(waiting, now.getTime(), people)),
     ];
-    const at = now.toISOString();
-    const rules = attentionRulesNow(now);
     const matched = matchesOf(
       waiting,
       events,
       claimed,
       new Set(Object.keys(seen))
     );
-    let isStale = false;
-    for (const [id, source] of matched) {
-      const m = waiting.find((w) => w.matter.id === id)?.matter;
-      const next =
-        m &&
-        onWaitMatched(m, source, {
-          at,
-          policyHash: attentionPolicyHash(subjectOfMatter(m), rules),
-        });
-      // A stale match (he acted on the matter meanwhile) stays unseen, its page read again: the next minute matches it on
-      // the matter as it stands.
-      if (next && !appendUnlessMoved(next)) {
-        isStale = true;
-        continue;
-      }
-      seen[seenKeyOf(id, source.sourceRef)] = at;
-      if (next) {
-        log("matter.wait_matched", {
-          ended: next.state !== "open" && next.state !== "offered",
-          matter: id,
-        });
-      }
-    }
+    const isStale = recordWaitMatches(matched, waiting, seen, now);
     writeJson(CURSOR, {
       cursor: isStale ? (kept?.cursor ?? null) : read.cursor,
       seen,
