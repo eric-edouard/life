@@ -717,11 +717,9 @@ final class LifeStore {
 
     /// Back in reach, each answer taken meanwhile goes in order with its own tap's key and to the Life it was decided
     /// for; Life itself drops one whose ask went out of date. What went and what was dropped is said once (`caughtUp`).
-    /// Keeps the ask he settled as he left it, once Life took his answer: not his Undo, Later, hand edit, rating or a
-    /// goal edit, which leave it open or as it was.
+    /// Keeps the ask he settled as he left it, once Life took his answer (never one that `leavesOpen`, nor a goal edit).
     private func keepAnswered(_ request: AnswerRequest, shown: ThreadAsk?) {
-        guard case .succeeded = state(of: .answer(ref: request.ref)), let shown, !request.isUndo,
-            request.options != ["later"], request.edit == nil, request.rate == nil,
+        guard case .succeeded = state(of: .answer(ref: request.ref)), let shown, !request.leavesOpen,
             shown.check?.keepsOpen(after: request) != true
         else { return }
         answeredAsks[request.ref] = shown.answered

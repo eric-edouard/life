@@ -22,6 +22,8 @@ public struct AnswerRequest: Encodable, Sendable, Equatable {
     public var edit: String?
     /// His Later's own time (ISO): the ask comes back then, never Life's pick.
     public var until: String?
+    /// His "Change something…": what to change in the card's draft, its agent redoes it in place.
+    public var revise: String?
 
     public init(
         ref: String, options: [String], note: String? = nil, person: String? = nil, name: String? = nil,
@@ -40,9 +42,17 @@ public struct AnswerRequest: Encodable, Sendable, Equatable {
         Self(ref: ref, options: ["later"], until: until)
     }
     public var isUndo: Bool { undo == true }
+    /// Whether the card stays as it was or open after it: his Undo, Later, hand edit, rating or change.
+    public var leavesOpen: Bool { isUndo || options == ["later"] || edit != nil || rate != nil || revise != nil }
     public static func undoing(_ ref: String) -> Self { Self(ref: ref, options: [], undo: true) }
     /// His hand edit of the draft card `ref`.
     public static func editing(_ ref: String, to text: String) -> Self { Self(ref: ref, options: [], edit: text) }
+    /// His "Change something…" on the draft card `ref`: his words, alone.
+    public static func revising(_ ref: String, _ words: String) -> Self {
+        var request = Self(ref: ref, options: [])
+        request.revise = words
+        return request
+    }
 }
 
 /// Life's connector, typed: the one place tool names appear. Each gives the tool's JSON text, which `LibraryStore.feedDecoder` reads into

@@ -119,6 +119,7 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
     #expect(try quoted("core/names.ts", /CheckGroup = z\.enum\(\[([^\]]*)\]/) == client(CheckGroup.self))
     #expect(try quoted("memory/life-checks.ts", /takes: ([^;]*);/) == client(Check.Option.Takes.self))
     #expect(try quoted("memory/check-urgency.ts", /export type Urgency = ([^;]*);/) == client(Urgency.self))
+    #expect(try quoted("memory/checks.ts", /isRevisingOf\(d, clock\(\)\) \? ([^,]*),/) == client(Check.Revision.State.self))
     // A recent message's file: `KINDS`' kinds, else a document.
     #expect(
         try quoted("memory/message-files.ts", /const KINDS([^;]*);/).union(["document"]) == client(FileKind.self))
@@ -145,7 +146,7 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
     #expect(
         sent == [
             "reply", "thinking", "words", "reaction", "block", "answer", "error", "step", "done", "card", "fix",
-            "agent", "aura", "setting",
+            "agent", "aura", "setting", "status",
         ])
     #expect(try quoted("memory/matter-read.ts", /const STATUSES = \[([^\]]*)\]/) == client(MatterStatus.self))
     #expect(

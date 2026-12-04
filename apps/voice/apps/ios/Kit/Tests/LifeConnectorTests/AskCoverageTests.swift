@@ -51,6 +51,9 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
     #expect(options.contains { $0.looks == true })
     #expect(cards.contains { $0.edits != nil })
     #expect(cards.contains { !($0.changed ?? []).isEmpty })
+    // "Change something…": one card being redone (Send waits), one that answered his change.
+    #expect(cards.contains { $0.isRedoing && $0.revision?.words == "Shorter, please" })
+    #expect(cards.contains { $0.revised?.words == "In Thai, please" })
 }
 
 /// An `adds` answer wrote one calendar event: the result says which, so it is never written twice.
@@ -81,4 +84,14 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
     let handed = read.entries.flatMap(\.handed)
     #expect(!handed.isEmpty && handed.contains { $0.estimateMs != nil })
     #expect(read.entries.contains { !$0.reactions.isEmpty })
+}
+
+/// Only an answer that settles a card is kept as settled on the phone; the rest leave it open or as it was.
+@Test func whatLeavesACardOpen() {
+    #expect(AnswerRequest(ref: "r", options: ["done"]).leavesOpen == false)
+    for request in [
+        AnswerRequest.undoing("r"), .later("r"), .editing("r", to: "t"), .rating("r", .good), .revising("r", "shorter"),
+    ] {
+        #expect(request.leavesOpen)
+    }
 }
