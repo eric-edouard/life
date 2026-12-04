@@ -30,7 +30,7 @@ struct LiveMatterControlBar: View {
             failureReason: failure
         ) {
             Task {
-                _ = await life.holdMatter(id, isHis: !isHis)
+                await life.holdMatter(id, isHis: !isHis)
                 await onChanged()
             }
         }
