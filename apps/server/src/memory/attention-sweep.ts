@@ -12,8 +12,16 @@ import {
   type ObserverReaders,
   observeAttention,
 } from "./attention-observer";
-import { recheckOf, shouldInterrupt } from "./attention-state";
-import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
+import {
+  recheckOf,
+  resolveAttentionPeople,
+  shouldInterrupt,
+} from "./attention-state";
+import {
+  appendUnlessMoved,
+  findAttentionMatter,
+  readAttentionMatters,
+} from "./attention-store";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
 import { readPeople } from "./who";
@@ -90,7 +98,7 @@ export interface SweepResult {
 /**
  * Runs a bounded periodic sweep over due attention matters, isolating per-matter failures
  * so one bad matter never blocks the remaining due matters, and persists validated revisions
- * via single-line `appendAttentionMatter` (never holding `memory-lock.ts` across LLM calls).
+ * via single-line `appendUnlessMoved` (never holding `memory-lock.ts` across LLM calls).
  */
 /**
  * The revision after an inspection that changed nothing: advances `policyHash` and moves a due matter on, its
@@ -158,8 +166,14 @@ export async function sweepAttentionMatters(
   // The pool as this sweep leaves it: a look at one matter may revise another that comes later.
   const pool = new Map(matters.map((x) => [x.id, x]));
   const record = (next: AttentionMatter) => {
-    if (opts.persist !== false) {
-      appendAttentionMatter(next, file);
+    // A stale write (he acted during the look) is dropped, the pool holding the matter as he left it: it is looked at
+    // again at its next check.
+    if (opts.persist !== false && !appendUnlessMoved(next, file)) {
+      const live = findAttentionMatter(next.id, file);
+      if (live) {
+        pool.set(live.id, resolveAttentionPeople(live, refOf));
+      }
+      return;
     }
     applied.push(next);
     pool.set(next.id, next);

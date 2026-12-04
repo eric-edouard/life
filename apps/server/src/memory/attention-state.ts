@@ -517,8 +517,8 @@ function closedRevisionOf(
 }
 
 /**
- * Pure reducer applying an Observer `resolve` with fresh-read verification (a source the matter already cites needs
- * none: it was verified when cited), pair-scoped rejection check, and two-tier closure (`closedRevisionOf`).
+ * Pure reducer applying an Observer `resolve` with fresh-read verification (every closing source read in this run, a
+ * cited one read again), pair-scoped rejection check, and two-tier closure (`closedRevisionOf`).
  */
 export function applyResolve(
   current: AttentionMatter,
@@ -537,7 +537,9 @@ export function applyResolve(
   if (resolve.sources.some((s) => rejected.has(s.sourceRef))) {
     return { ok: false, reason: "closure_rejected" };
   }
-  const checked = sourcesCheckedOf(current, resolve.sources, opts.readInRun);
+  // Every closing source read in this run (one the matter cites is read again first, `rereadClosingSources`): never
+  // its stored text.
+  const checked = sourcesCheckedOf(undefined, resolve.sources, opts.readInRun);
   if (checked.unread.length > 0) {
     return {
       missing: checked.unread,

@@ -4,7 +4,7 @@ import { errorOf } from "../core/log-line";
 import { SourceName } from "../core/names";
 import { markOffered, shouldInterrupt } from "../memory/attention-state";
 import {
-  appendAttentionMatter,
+  appendUnlessMoved,
   readAttentionMatters,
 } from "../memory/attention-store";
 import { wroteSince } from "../memory/draft-send";
@@ -239,7 +239,8 @@ export async function pollArrivals(
       return;
     }
     matterByEventId.delete(eventId);
-    appendAttentionMatter(
+    // A stale mark (he acted meanwhile) is dropped; the next tick marks the matter again if it still interrupts.
+    appendUnlessMoved(
       markOffered(m, now.toISOString()),
       o.attentionFile ?? ATTENTION_MATTERS
     );

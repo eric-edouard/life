@@ -7,7 +7,7 @@ import { LIFE_STATE_DIR } from "../core/paths";
 import { subjectOfMatter } from "../memory/attention-filter";
 import { onWaitMatched } from "../memory/attention-state";
 import {
-  appendAttentionMatter,
+  appendUnlessMoved,
   readAttentionMatters,
 } from "../memory/attention-store";
 import { MAX_PAGE } from "../memory/changes";
@@ -204,8 +204,8 @@ export async function lookForMatterWaits(now = clock()) {
       claimed,
       new Set(Object.keys(seen))
     );
+    let isStale = false;
     for (const [id, source] of matched) {
-      seen[seenKeyOf(id, source.sourceRef)] = at;
       const m = waiting.find((w) => w.matter.id === id)?.matter;
       const next =
         m &&
@@ -213,15 +213,24 @@ export async function lookForMatterWaits(now = clock()) {
           at,
           policyHash: attentionPolicyHash(subjectOfMatter(m), rules),
         });
+      // A stale match (he acted on the matter meanwhile) stays unseen, its page read again: the next minute matches it on
+      // the matter as it stands.
+      if (next && !appendUnlessMoved(next)) {
+        isStale = true;
+        continue;
+      }
+      seen[seenKeyOf(id, source.sourceRef)] = at;
       if (next) {
-        appendAttentionMatter(next);
         log("matter.wait_matched", {
           ended: next.state !== "open" && next.state !== "offered",
           matter: id,
         });
       }
     }
-    writeJson(CURSOR, { cursor: read.cursor, seen } satisfies Cursor);
+    writeJson(CURSOR, {
+      cursor: isStale ? (kept?.cursor ?? null) : read.cursor,
+      seen,
+    } satisfies Cursor);
   } finally {
     looking = false;
   }

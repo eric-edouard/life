@@ -67,6 +67,7 @@ const stubReaders: ObserverReaders = {
   }),
   payments: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),
   search: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),
+  source: async () => undefined,
   unit: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),
 };
 

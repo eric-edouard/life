@@ -95,11 +95,15 @@ const isActive = (m: AttentionMatter) =>
 const WORD = /[\p{L}\p{N}]{4,}/gu;
 const wordsOf = (text: string) => new Set(text.toLowerCase().match(WORD));
 
+/** Words a marked matter must share with the items when it shares no person with them. */
+const MARKED_WORDS = 2;
+
 /**
  * The matters one call sees, most relevant first, at most `MAX_MATTERS_PER_CALL`: those whose sources or steps the
  * items cite or whose unit they come from, then those sharing a person with them and a word of their title, goal or
  * key with the items' text (most shared words first). A closed one only when the items touch it within
- * `REOPEN_WINDOW_MS` of its closing. A matter sharing only a person, or merely due (the sweep's to look at), stays
+ * `REOPEN_WINDOW_MS` of its closing, or whatever its age when he marked it (`feedback`): one he marked also by
+ * `MARKED_WORDS` shared words alone. A matter sharing only a person, or merely due (the sweep's to look at), stays
  * in reach through the open index and the observer's `matter` read.
  */
 export function relevantMattersOf(
@@ -116,16 +120,21 @@ export function relevantMattersOf(
     ).length;
   const ranked = all.flatMap((m) => {
     const touch = touches(m);
+    // A matter he marked useful or not stays in reach once closed, and by its words alone (an invoice from another
+    // sender): similar new items are judged by it (Nod keeps matters with feedback in its 30).
+    const isMarked = m.feedback !== null;
     const isShown =
-      isActive(m) || nowMs - Date.parse(m.closedAt ?? m.at) <= REOPEN_WINDOW_MS;
-    if (!(touch && isShown)) {
+      isActive(m) ||
+      isMarked ||
+      nowMs - Date.parse(m.closedAt ?? m.at) <= REOPEN_WINDOW_MS;
+    if (!(isShown && (touch || isMarked))) {
       return [];
     }
     if (touch === "ref") {
       return [{ m, shared: Number.POSITIVE_INFINITY }];
     }
     const shared = sharedWordsOf(m);
-    return shared > 0 ? [{ m, shared }] : [];
+    return shared >= (touch ? 1 : MARKED_WORDS) ? [{ m, shared }] : [];
   });
   return ranked
     .toSorted((a, b) => b.shared - a.shared || b.m.at.localeCompare(a.m.at))

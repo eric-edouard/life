@@ -93,6 +93,38 @@ test("relevantMattersOf shows a call the matters its items cite, then those shar
   ]);
 });
 
+test("relevantMattersOf keeps a matter he marked in reach long after it closed, so a similar item is judged by it", () => {
+  const marked = matterOf(8, {
+    closedAt: new Date(NOW.getTime() - 90 * DAY).toISOString(),
+    feedback: "not_useful",
+    people: ["person:ana-test"],
+    state: "dismissed",
+    title: "The form reminder",
+  });
+  const unmarked = { ...marked, feedback: null, id: "matter_000000000009" };
+  // Another sender's matter about the form, marked: in reach by its words alone; by one shared word, not.
+  const otherSender = matterOf(10, {
+    ...marked,
+    goal: "Send the form",
+    id: "matter_000000000010",
+    people: [],
+  });
+  const oneWord = matterOf(11, {
+    ...marked,
+    goal: "A reminder",
+    id: "matter_000000000011",
+    people: [],
+    title: "The form",
+  });
+  expect(
+    relevantMattersOf(
+      [{ ...item, text: "Did you send the form?" }],
+      [marked, unmarked, otherSender, oneWord],
+      NOW
+    ).map((m) => m.id)
+  ).toEqual([otherSender.id, marked.id]);
+});
+
 test("relevantMattersOf keeps at most MAX_MATTERS_PER_CALL, those touched by ref first", () => {
   const many = Array.from({ length: MAX_MATTERS_PER_CALL + 5 }, (_, i) =>
     matterOf(i + 10, { people: ["person:ana-test"], title: "The form" })

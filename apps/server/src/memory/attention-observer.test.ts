@@ -98,6 +98,7 @@ const fakeReaders = (
     request: req,
     status: "ok",
   }),
+  source: async () => undefined,
   unit: async (req) => ({
     fresh: {},
     payload: "",

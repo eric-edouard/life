@@ -5,6 +5,7 @@ import { LIFE_CODE_DIR } from "../core/paths";
 import { AttentionUpsert } from "../records/attention";
 import {
   AttentionEvalFixture,
+  attentionEvalFailuresOf,
   runAttentionFixture,
   scoreAttentionRun,
   summarizeAttentionPopulation,
@@ -222,6 +223,13 @@ test("scoreAttentionRun and summarizeAttentionPopulation catch criticalMissed, f
   expect(summary.arms[0]?.unnecessaryAsks).toBe(1);
   expect(summary.arms[0]?.duplicates).toBe(2);
   expect(summary.arms[0]?.costUsd).toBe(0.04);
+  // The gate holds the engine arm only: this baseline-only run has none to pass.
+  expect(attentionEvalFailuresOf(summary)).toEqual(["no engine arm was run"]);
+  const engine = summarizeAttentionPopulation([{ ...m, arm: "engine" }]);
+  expect(attentionEvalFailuresOf(engine)).toContain(
+    "1 critical matter(s) missed"
+  );
+  expect(attentionEvalFailuresOf(engine)).toContain("1 false close(s)");
 });
 
 test("runAttentionFixture gates offers via shouldInterrupt/markOffered across batches and catches falsely closed initialMatters and split duplicates", async () => {

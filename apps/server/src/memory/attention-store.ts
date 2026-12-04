@@ -1,5 +1,6 @@
 import { clock } from "../core/clock";
 import { appendJsonl, readAppended } from "../core/files";
+import { log } from "../core/log";
 import { AttentionMatter } from "../records/attention";
 import {
   markOffered,
@@ -29,6 +30,25 @@ export function appendAttentionMatter(
   const stored = withNextCheck(m);
   appendJsonl(file, AttentionMatter, [stored]);
   return stored;
+}
+
+/**
+ * Appends `next`, a revision a model or code worked out from the matter's live revision `next.rev - 1` (none for a new
+ * matter), only while that is still the live one: a revision written meanwhile (his Dismiss, Done, mark or Reopen during
+ * a 30-290 s model run) wins, and this stale write is dropped (`attention.stale_write`) for its writer's next pass to
+ * work out again from the matter as it now stands. His own controls append directly and always win. Returns it as
+ * stored, or undefined when dropped.
+ */
+export function appendUnlessMoved(
+  next: AttentionMatter,
+  file = ATTENTION_MATTERS
+): AttentionMatter | undefined {
+  const live = findAttentionMatter(next.id, file)?.rev ?? 0;
+  if (live !== next.rev - 1) {
+    log("attention.stale_write", { live, matter: next.id, rev: next.rev });
+    return;
+  }
+  return appendAttentionMatter(next, file);
 }
 
 const readAllRevisions = (file = ATTENTION_MATTERS) =>
@@ -117,8 +137,10 @@ export function markOfferedForInbox(
   let count = 0;
   const at = now.toISOString();
   for (const m of readAttentionMatters(deletionsNow(), undefined, file)) {
-    if (shouldInterrupt(m, now)) {
-      appendAttentionMatter(markOffered(m, at), file);
+    if (
+      shouldInterrupt(m, now) &&
+      appendUnlessMoved(markOffered(m, at), file)
+    ) {
       count += 1;
     }
   }
