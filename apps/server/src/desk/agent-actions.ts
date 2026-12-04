@@ -30,7 +30,7 @@ import {
   siblingOn,
 } from "../host/desk-read";
 import { EVENT_CHANNELS } from "../host/event-channels";
-import { matcherOf, waitChannelsOf } from "../host/events";
+import { unknownInFilterOf, waitChannelsOf } from "../host/events";
 import { countsAsAskedOf } from "../host/move-read";
 import { filterRefusalOf } from "../host/wait-filters";
 import { agentCardOf } from "../memory/card-problems";
@@ -49,7 +49,7 @@ import {
   type Truth,
 } from "../memory/read-truth";
 import { clip } from "../memory/units";
-import { nameRefusalOf, readPeople } from "../memory/who";
+import { readPeople } from "../memory/who";
 import type { OpenedBy } from "../records/registered-agent";
 import { eventLineOf, refuseWhileHisWordsUnread, waitOf } from "./agent-wait";
 import { cardHomeOf } from "./card-home";
@@ -266,7 +266,7 @@ function heard(
 
 /**
  * `set_wait`: assignment `s`'s new wait, or why it is refused (the old wait then stands): a channel unknown, off or that
- * cannot be read, keys a filter's channels cannot answer, or a person who is no one Life knows.
+ * cannot be read, keys a filter's channels cannot answer, a person who is no one Life knows, or an account not his.
  */
 export async function setWait(
   desk: Desk,
@@ -290,9 +290,11 @@ export async function setWait(
     }
   }
   const people = await readPeople();
-  const unknown = wait.events.find((f) => !matcherOf(f, people));
+  const unknown = wait.events
+    .map((f) => unknownInFilterOf(f, people))
+    .find(Boolean);
   if (unknown) {
-    return { error: nameRefusalOf(unknown.person ?? "", people) };
+    return { error: unknown };
   }
   desk.db.transaction(() => {
     const cur = beforeCommit ? beforeCommit() : s;

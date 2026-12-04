@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { clock, DAY } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
+import type { SourceName } from "../core/names";
 import { overlappingPhoneCallsOf } from "../memory/naming-context";
 import { deletedReadOf, enabledSources, readySources } from "../memory/sources";
 import { callSpanOf } from "../memory/units";
@@ -17,6 +18,7 @@ import {
 import { recordingsOf } from "../sources/voice-server-speech";
 import type { Matchable } from "./event-channels";
 import {
+  isGroupOf,
   isWaitable,
   type MessagePayload,
   type Messaging,
@@ -40,6 +42,7 @@ export interface CallPayload extends MessagePayload {
 export const callMatchableOf = (c: CallPayload): Matchable => ({
   channel: c.source,
   chat: c.chat,
+  ...isGroupOf(c.source as SourceName, c.chat),
   people: c.people,
 });
 

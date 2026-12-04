@@ -554,7 +554,7 @@ const rowsSql = (mine: string[]) => `select m.id, m.chat, m.chatName, m.sender,
     and m.rowid = (select min(x.rowid) from messages x where x.id = m.id)`;
 
 /** The accounts the archive holds a message of; none before its first copy. */
-function accountsIn(archive: string) {
+export function accountsIn(archive: string) {
   if (!existsSync(archiveDb("gmail", archive))) {
     return [];
   }
@@ -594,6 +594,7 @@ export function readGmail(
     archive,
     (raw) => raw,
     (r) => ({
+      account: r.account.toLowerCase(),
       files: JSON.parse(r.files ?? "[]") as SourceFile[],
       text: ownWordsOf(r.text),
       ...(r.bulk ? { bulk: true } : {}),

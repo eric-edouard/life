@@ -19,14 +19,18 @@ import { type Stay, visits } from "../sources/voice-server";
 /**
  * An event as a filter sees it: a message, a call or a channel's event, each adapted where it is read. Its rules,
  * written once (`matcherOf`): no `fromMe` counts as not his, so `from_me: false` passes it and `from_me: true` does
- * not; a `chat`, `people`, `text`, quantity or `point` an event cannot answer matches nothing (a call has no text, a
- * payment no chat, people or point). An event channel's event is matched only by a filter whose `channels` names it. The text is only
+ * not; a `chat`, `account`, `isGroup`, `people`, `text`, quantity or `point` an event cannot answer matches nothing (a
+ * call has no text, a payment no chat, people or point, a chat no account, mail and the bridged networks no `isGroup`). An event channel's event is matched only by a filter whose `channels` names it. The text is only
  * tested: an event never carries it.
  */
 export interface Matchable {
+  /** A mail's: the address of his account it reached (`SourceEvent.account`). */
+  account?: string;
   channel: string;
   chat?: string;
   fromMe?: boolean;
+  /** A chat's, when its source tells by its id (`Descriptor.group`): whether it is a group. */
+  isGroup?: boolean;
   /** An event channel's: matched only by a filter whose `channels` names it. */
   isNamedOnly?: boolean;
   people?: string[];

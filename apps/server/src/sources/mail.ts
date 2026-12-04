@@ -94,7 +94,9 @@ const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "");
 const mailboxName = (url: string) =>
   plain(parseMailboxUrl(url)?.path.at(-1) ?? "");
 
-interface MailAccount {
+export interface MailAccount {
+  /** The address mail reaching it carries (`SourceEvent.account`): its sign-in address when it sends from it or from none, else the first it sends from; none when it has no address. */
+  address?: string;
   addresses: string[];
   id: string;
   name: string;
@@ -109,10 +111,10 @@ export const readMailAddresses = (
 /** Whether Mail's unreadable store was logged: once a process, so a Mac without Mail doesn't log it on every read. */
 let mailUnreadableLogged = false;
 
-/** Apple Mail's addresses, or none when Mail can't be read (logged once a process), so a Mac without Mail never throws. */
-export function readMailAddressesOrNone(): string[] {
+/** Apple Mail's accounts, or none when Mail can't be read (logged once a process), so a Mac without Mail never throws. */
+export function readMailAccountsOrNone(): MailAccount[] {
   try {
-    return readMailAddresses();
+    return mailAccounts();
   } catch (e) {
     if (!mailUnreadableLogged) {
       mailUnreadableLogged = true;
@@ -121,6 +123,10 @@ export function readMailAddressesOrNone(): string[] {
     return [];
   }
 }
+
+/** Apple Mail's addresses, or none when Mail can't be read (`readMailAccountsOrNone`). */
+export const readMailAddressesOrNone = () =>
+  readMailAccountsOrNone().flatMap((a) => a.addresses);
 
 /**
  * His own mail addresses, lower-cased, the one reader of them (Mail's and Gmail's reads, the send, the send guard):
@@ -183,10 +189,25 @@ export function mailAccounts(
   const names = accountNames(accountsDb);
   return [...accounts].map(([id, addresses]) => {
     const known = names.get(id);
-    if (known?.username.includes("@")) {
-      addresses.add(known.username.toLowerCase());
+    const login = known?.username.includes("@")
+      ? known.username.toLowerCase()
+      : undefined;
+    // An account signed in with another address (iCloud's Apple ID) is known by the first it sends from.
+    const sentFrom = [...addresses].sort();
+    const address =
+      login && (!sentFrom.length || sentFrom.includes(login))
+        ? login
+        : sentFrom[0];
+    if (login) {
+      addresses.add(login);
     }
-    return { addresses: [...addresses].sort(), id, name: known?.name ?? id };
+    const sorted = [...addresses].sort();
+    return {
+      ...(address ? { address } : {}),
+      addresses: sorted,
+      id,
+      name: known?.name ?? id,
+    };
   });
 }
 
@@ -649,9 +670,14 @@ export function readMail(
   accountsDb = ACCOUNTS_DB,
   before?: Date
 ): SourceEvent[] {
+  const accounts = mailAccounts(root, accountsDb);
   const mine = new Set(
-    readOwnMailAddresses(undefined, readMailAddresses(root, accountsDb))
+    readOwnMailAddresses(
+      undefined,
+      accounts.flatMap((a) => a.addresses)
+    )
   );
+  const addressOf = new Map(accounts.map((a) => [a.id, a.address]));
   const rows = messagesSince(since, root, before);
   // A message in a skipped mailbox is skipped everywhere: Gmail keeps a draft's copy in All Mail too.
   const seen = new Set(
@@ -668,7 +694,9 @@ export function readMail(
     const path = emlxPath(root, r.mailbox, r.rowid);
     const read = path ? (parsed.get(path) ?? parse(path, id)) : null;
     const sender = (r.sender ?? "unknown").toLowerCase();
+    const account = addressOf.get(parseMailboxUrl(r.mailbox)?.account ?? "");
     events.push({
+      ...(account ? { account } : {}),
       at: new Date(r.received * 1000).toISOString(),
       bulk: r.bulk === 1,
       chat: chatOf(r, subject),
