@@ -255,7 +255,7 @@ test("fallback-return-carries-delta: the first turn back home is told pi's sessi
   await (a && runnableAgentOf(d, a));
   d.db.run("update agent set session = 'ses_trip' where id = ?", [id]);
   d.db.run(
-    "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'pi', 'ses_trip', 'pi://ses_trip', ?)",
+    "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'pi', 'ses_trip', '', ?)",
     [id, clock().toISOString()]
   );
   pi.sessions.set("ses_trip", { running: false });
@@ -277,7 +277,8 @@ test("fallback-return-carries-delta: the first turn back home is told pi's sessi
   }
   const told = (await movedLinesOf(d, null, s, home)).join("\n");
   expect(told).toContain("you are back on it from pi");
-  expect(told).toContain("pi://ses_trip");
+  // pi's sessions have no link: none said.
+  expect(told).toContain("where you stood.");
   expect(told).toContain("Files it changed:\n- plan.md");
   // Its first session home started: nothing more told.
   d.db.run(

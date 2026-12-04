@@ -651,7 +651,7 @@ async function returnedLinesOf(desk: Desk, s: AssignmentRow, to: AgentRow) {
     return [];
   }
   return [
-    `${runtimeWordOf(to.runtime)} runs again: you are back on it from ${runtimeWordOf(parked.runtime)}, which ran you while it could not. Your notes above and what follows carry where you stood; your last session: ${parked.link}.`,
+    `${runtimeWordOf(to.runtime)} runs again: you are back on it from ${runtimeWordOf(parked.runtime)}, which ran you while it could not. Your notes above and what follows carry where you stood${parked.link ? `; your last session: ${parked.link}` : ""}.`,
     ...(await deltaOf(
       desk,
       {
