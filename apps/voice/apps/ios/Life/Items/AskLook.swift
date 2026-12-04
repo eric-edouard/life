@@ -14,7 +14,6 @@ struct AskLook {
         if check.group == .voice { return has("is-them") }
         return [.samePerson, .contactsCard, .atOrganization, .ending, .newMatter].contains(check.group)
     }
-    var isLookedFor: Bool { check.isPaymentLookedFor && check.doneSeen?.state != .notFound }
 
     /// The row's title: the question a card of Life's puts, as a person's own sentence.
     func title(fallback: String) -> String {
@@ -107,11 +106,10 @@ struct AskLook {
         }
     }
 
-    /// Whether an answer shows: a goal's edit stays with Start, and "I've paid" goes when Life looks for the payment
-    /// itself (until it says it did not find it).
+    /// Whether an answer shows: a goal's edit stays with Start. "I've paid" always shows: Life also watches his bank,
+    /// but his tap makes it look at once.
     func shows(_ option: Check.Option) -> Bool {
         if check.group == .newMatter, option.id == "edit-goal" { return false }
-        if option.looks == true, isLookedFor { return false }
         // One quiet answer to a card: Later. A second put-off ("Not now", "Not yet") is never drawn.
         if ["Not now", "Not yet"].contains(option.label) || option.id == "wait" { return false }
         // Its Yes is Life's guess, drawn by the card; only "Someone else" stays beside it.
@@ -209,11 +207,7 @@ private struct AskBody: View {
             return "Add: it goes in your calendar with these reminders."
         }
         if check.options.contains(where: { $0.runs == true }) { return "I search once and stop at the limit." }
-        if check.isPaymentLookedFor {
-            return check.options.contains { $0.looks == true } && !look.isLookedFor
-                ? "I paid it: I look for the payment in your account and close this."
-                : "Pay it your way. I see it in your bank and close this."
-        }
+        if check.isPaymentLookedFor { return "I watch your bank and close this when the transfer shows." }
         return nil
     }
 }
