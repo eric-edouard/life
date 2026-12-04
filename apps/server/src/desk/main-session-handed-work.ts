@@ -25,9 +25,11 @@ import {
   askMainSession,
   entryOfTurn,
   eyesOn,
+  isAsking,
+  storedAnswerOf,
 } from "./main-session";
 import { ownAssignmentOf } from "./role-agents";
-import { answerEntry, askEntryOf, openEntry } from "./thread-entries";
+import { answerEntry, openEntry } from "./thread-entries";
 
 // Ask Life's handed-work and assignment-read door helpers (`tell_agent`, `read_assignment`): routes his words or
 // questions to an active agent's open assignment and reads an assignment's record as data.
@@ -127,31 +129,23 @@ export async function tellMatter(
   ask: MainSessionAsk & { matter: string; words: string },
   hear: (l: MainSessionLine) => void
 ): Promise<MainSessionAnswer> {
-  const known = ask.key ? askEntryOf(desk.db, ask.key) : undefined;
-  if (known && known.words !== ask.words) {
-    return { kind: "error", what: "Not done: this key asked other words." };
-  }
-  if (known?.answered_at) {
-    return known.error
-      ? { entry: known.id, kind: "error", what: known.error }
-      : {
-          acts: [],
-          entry: known.id,
-          kind: "reply",
-          refs: [],
-          text: known.answer ?? "",
-        };
-  }
   const s = openAssignmentOfMatter(desk.db, readMatterNow()(ask.matter));
   const a = s && agentOf(desk.db, s.agent_id);
-  if (!(s && a?.status === "active")) {
+  // An ask still under way stays one, even once a worker began on the matter meanwhile.
+  if (!(s && a?.status === "active") || (ask.key && isAsking(desk, ask.key))) {
     return await askMainSession(
       desk,
       { ...ask, screen: ask.screen ?? { open: ask.matter } },
       hear
     );
   }
-  const entry = known?.id ?? openEntry(desk.db, ask);
+  const stored = ask.key
+    ? storedAnswerOf(desk.db, ask.key, ask.words)
+    : undefined;
+  if (stored && "kind" in stored) {
+    return stored;
+  }
+  const entry = stored?.entry ?? openEntry(desk.db, ask);
   const isDrafting = pendingCardsOf(desk.db, s).some(
     (d) => d.drafts.length > 0
   );

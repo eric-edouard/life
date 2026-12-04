@@ -6,7 +6,7 @@ import { asksAnswererOf } from "../core/settings";
 import { agentOf, assignmentOf, MAIN_ASK, openTurn } from "../host/desk-read";
 import { MOVE_REASONS } from "../host/move-read";
 import { type CHANGES, isRedraftOf } from "../memory/card-request";
-import { locate } from "../memory/quote-check";
+import { folded, locate } from "../memory/quote-check";
 import { lifeRefsOf } from "../memory/refs";
 import type {
   MainSessionAct,
@@ -117,19 +117,28 @@ const turnsIn = (db: Desk["db"]) => {
   return byTurn;
 };
 
+const NOT_HIS =
+  "Not done: `said` must be his own words of this ask, verbatim (8 characters at least, or all of them).";
+
 /**
  * The one gate of the main session's acts: `said` found in his words of its turn `turn` (`locate`: no accents, case,
- * quote style or spacing; 8 characters at least), returned as he said them. It proves the words are his, sent this
+ * quote style or spacing; 8 characters at least, or his whole words, like "Done" on a matter), returned as he said them. It proves the words are his, sent this
  * ask, never that the act matches them: anything outward stays a card he taps. Throws when they are not there.
  */
 export function hisWordsIn(desk: Desk, turn: number | undefined, said: string) {
   const words =
     turn === undefined ? undefined : turnsIn(desk.db).get(turn)?.words;
-  const found = words === undefined ? null : locate(said, words);
+  if (words === undefined) {
+    throw new Error(NOT_HIS);
+  }
+  const all = words.join("\n");
+  const whole = folded(all).out.trim();
+  if (whole && folded(said).out.trim() === whole) {
+    return all;
+  }
+  const found = locate(said, words);
   if (!found) {
-    throw new Error(
-      "Not done: `said` must be his own words of this ask, verbatim (8 characters at least)."
-    );
+    throw new Error(NOT_HIS);
   }
   return found.verbatim;
 }
@@ -557,7 +566,7 @@ async function answerNow(
  * An ask stored under key `key` before this process knew it (a retry after a restart): its answer as stored, or why
  * not (other words); a stored ask that never ended runs again on its entry. Never rewrites what was answered.
  */
-function storedAnswerOf(
+export function storedAnswerOf(
   db: Desk["db"],
   key: string,
   words: string | undefined
