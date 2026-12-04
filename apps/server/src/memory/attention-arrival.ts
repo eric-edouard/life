@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { clock, DAY } from "../core/clock";
 import { writeWhole } from "../core/files";
 import { digest } from "../core/hash";
+import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { isOnline } from "../models/llm";
@@ -377,6 +379,30 @@ async function screenChunk(
 }
 
 /**
+ * A tick's chunks in order, each seeing the last one's revisions, at most `MAX_CHUNKS_PER_TICK`. A chunk that throws
+ * stops the tick, keeping what the earlier chunks saw: they never run twice.
+ */
+async function screenChunks(
+  items: AttentionBatchItem[],
+  screen: (chunk: AttentionBatchItem[]) => ReturnType<typeof screenChunk>
+) {
+  let applied = 0;
+  let reviewed = false;
+  // ponytail: the failed chunk retries every tick, no backoff; add one if a chunk keeps throwing while online.
+  try {
+    for (const chunk of chunksOf(items).slice(0, MAX_CHUNKS_PER_TICK)) {
+      // biome-ignore lint/performance/noAwaitInLoops: chunks run in order, each seeing the last one's revisions
+      const res = await screen(chunk);
+      applied += res.applied;
+      reviewed ||= res.reviewed;
+    }
+  } catch (e) {
+    log("run.error", { ...errorOf(e), step: "attention.arrival" });
+  }
+  return { applied, reviewed };
+}
+
+/**
  * Runs one real-time attention pass over today's gathered chat/mail/voice arrivals, at most
  * `MAX_CHUNKS_PER_TICK` chunks. A chunk's items are seen once Stage 1 (+ Stage 2 when triggered) completes, or
  * once every change it proposed was rejected `MAX_REJECTED_TRIES` times; offline or failed runs retry on the
@@ -436,19 +462,16 @@ export async function runAttentionArrival(
 
   const stamp = `${now.toISOString()} ${print}`;
   const nextSeen: SeenMap = { ...seen };
-  let applied = 0;
-  let reviewed = false;
-  for (const chunk of chunksOf(items).slice(0, MAX_CHUNKS_PER_TICK)) {
-    // biome-ignore lint/performance/noAwaitInLoops: chunks run in order, each seeing the last one's revisions
-    const res = await screenChunk(chunk, file, people.refOf, { ...opts, now });
-    applied += res.applied;
-    reviewed ||= res.reviewed;
-    if (res.isSeen) {
-      for (const item of chunk) {
-        nextSeen[item.sourceRef] = stamp;
+  const { applied, reviewed } = await screenChunks(items, (chunk) =>
+    screenChunk(chunk, file, people.refOf, { ...opts, now }).then((res) => {
+      if (res.isSeen) {
+        for (const item of chunk) {
+          nextSeen[item.sourceRef] = stamp;
+        }
       }
-    }
-  }
+      return res;
+    })
+  );
 
   // A unit's appointment read runs once all its items are seen; its keys are then seen too.
   const ready = candidates.filter((c) =>

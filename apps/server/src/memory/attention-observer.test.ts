@@ -19,7 +19,12 @@ import {
 } from "./attention-observer";
 import { applyUpsert, attentionMatterIdOf } from "./attention-state";
 import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
-import { dueAttentionMatters, sweepAttentionMatters } from "./attention-sweep";
+import {
+  dueAttentionMatters,
+  MIN_SWEEP_MATTERS,
+  SWEEP_NIGHTS,
+  sweepAttentionMatters,
+} from "./attention-sweep";
 import { NO_DELETIONS } from "./deletions";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 
@@ -292,6 +297,31 @@ test("Stage 2 observer rejects unverified closures when reads are unavailable an
   ]);
 });
 
+test("dueAttentionMatters sets its cap from the due count: every due matter within SWEEP_NIGHTS", () => {
+  const many = Array.from(
+    { length: MIN_SWEEP_MATTERS * SWEEP_NIGHTS + 7 },
+    (_, i) =>
+      makeMatter(
+        `due-${i}`,
+        { nextCheck: new Date(NOW.getTime() - (i + 1) * 60_000).toISOString() },
+        "2026-12-01T10:00:00Z"
+      )
+  );
+  const tonight = dueAttentionMatters(many, {
+    now: NOW,
+    policyHashFor: () => POLICY,
+  });
+  expect(tonight).toHaveLength(Math.ceil(many.length / SWEEP_NIGHTS));
+  // The longest overdue lead.
+  expect(tonight[0]?.id).toBe(many.at(-1)?.id);
+  expect(
+    dueAttentionMatters(many.slice(0, 3), {
+      now: NOW,
+      policyHashFor: () => POLICY,
+    })
+  ).toHaveLength(3);
+});
+
 test("sweepAttentionMatters orders due matters deterministically, enforces cap, and isolates per-matter failures", async () => {
   const file = tempFile();
   const m1 = makeMatter(
@@ -307,15 +337,15 @@ test("sweepAttentionMatters orders due matters deterministically, enforces cap, 
   appendAttentionMatter(m1, file);
   appendAttentionMatter(m2, file);
 
-  // Ordering puts newer due matter first and respects cap.
-  const ordered = dueAttentionMatters([m1, m2], {
+  // Ordering puts the oldest due matter first (it never starves) and respects cap.
+  const ordered = dueAttentionMatters([m2, m1], {
     cap: 1,
     now: NOW,
     policyHashFor: () => POLICY,
   });
-  expect(ordered.map((x) => x.id)).toEqual([m2.id]);
+  expect(ordered.map((x) => x.id)).toEqual([m1.id]);
 
-  // Failing m2 (first) does not starve m1 (second), which resolves and persists.
+  // A failing m2 does not stop m1, which resolves and persists.
   const sweep = await sweepAttentionMatters({
     ask: (payload) => {
       const p = payload as { matters: { id: string }[] };
@@ -633,4 +663,55 @@ test("memory-attention-observer.v4 prompt JSON examples validate against strict 
   expect(mutations.resolves).toHaveLength(1);
   expect(() => AttentionUpsert.parse(mutations.upserts[0])).not.toThrow();
   expect(() => AttentionResolve.parse(mutations.resolves[0])).not.toThrow();
+});
+
+test("a matter made before 3 Dec (no primarySource) matches by its first source, never any primary", async () => {
+  const { primarySource: _p, ...old } = makeMatter("rent-dec");
+  const upsertFrom = (sourceRef: string) => ({
+    upserts: [
+      {
+        evidence: "strong",
+        goal: "Pay December rent",
+        impact: "high",
+        matterKey: "rent-dec",
+        sources: [
+          {
+            at: "2026-12-02T09:00:00Z",
+            channel: "gmail",
+            quote: "Please handle this invoice",
+            sourceRef,
+          },
+        ],
+        title: "Pay December rent",
+      },
+    ],
+  });
+  const run = (sourceRef: string) =>
+    observeAttention(
+      {
+        items: [
+          {
+            at: "2026-12-02T09:00:00Z",
+            channel: "gmail",
+            people: [],
+            sourceRef,
+            text: "Please handle this invoice",
+          },
+        ],
+        lookup: [old],
+        matters: [],
+      },
+      {
+        ask: () => Promise.resolve(upsertFrom(sourceRef)),
+        now: NOW,
+        readers: fakeReaders(),
+      }
+    );
+  // Another record with the same key is another matter.
+  const other = await run("msg:gmail|unrelated");
+  expect(other.applied[0]?.id).not.toBe(old.id);
+  // Its own first source finds it, and its next revision stores that primary.
+  const same = await run("msg:gmail|rent-dec");
+  expect(same.applied[0]?.id).toBe(old.id);
+  expect(same.applied[0]?.primarySource).toBe("msg:gmail|rent-dec");
 });

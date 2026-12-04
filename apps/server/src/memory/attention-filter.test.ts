@@ -58,15 +58,20 @@ const item: AttentionBatchItem = {
   unitId: "unit_000000000009",
 };
 
-test("relevantMattersOf shows a call only the matters its items touch, then the due ones, never every matter", () => {
+test("relevantMattersOf shows a call the matters its items cite, then those sharing a person and a word, never merely due ones", () => {
   const byRef = matterOf(1, {
     steps: [{ kind: "episode", ref: "unit_000000000009" }],
   });
-  const byPerson = matterOf(2, { people: ["person:ana-test"] });
+  const byPerson = matterOf(2, {
+    people: ["person:ana-test"],
+    title: "Send the visa form",
+  });
+  const personOnly = matterOf(7, { people: ["person:ana-test"] });
   const due = matterOf(3, { nextCheck: "2026-12-03T08:00:00.000Z" });
   const untouched = matterOf(4);
   const recentlyClosed = matterOf(5, {
     closedAt: "2026-11-20T10:00:00.000Z",
+    goal: "The form went out",
     people: ["person:ana-test"],
     state: "done",
   });
@@ -77,20 +82,19 @@ test("relevantMattersOf shows a call only the matters its items touch, then the 
   });
   const matters = relevantMattersOf(
     [item],
-    [untouched, due, byPerson, longClosed, recentlyClosed, byRef],
+    [untouched, due, personOnly, byPerson, longClosed, recentlyClosed, byRef],
     NOW
   );
   expect(matters.map((m) => m.id)).toEqual([
     byRef.id,
     byPerson.id,
     recentlyClosed.id,
-    due.id,
   ]);
 });
 
 test("relevantMattersOf keeps at most MAX_MATTERS_PER_CALL, those touched by ref first", () => {
   const many = Array.from({ length: MAX_MATTERS_PER_CALL + 5 }, (_, i) =>
-    matterOf(i + 10, { people: ["person:ana-test"] })
+    matterOf(i + 10, { people: ["person:ana-test"], title: "The form" })
   );
   const byRef = matterOf(1, {
     sources: [{ at: item.at, sourceRef: item.sourceRef }],

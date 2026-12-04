@@ -21,6 +21,7 @@ import {
   applyUpsert,
   attentionMatterIdOf,
   type FreshRead,
+  primaryOfMatter,
   primarySourceOf,
   sourcesCheckedOf,
   upsertKeepingOf,
@@ -298,8 +299,8 @@ interface MutationContext {
 const keyOf = (key: string) => key.trim().toLowerCase();
 
 /**
- * The matter an upsert without an id is about: same `matterKey` and, when both have one, same primary source
- * (Nod's identity); an open one before a closed one, then the newest. Searching closed ones too keeps the
+ * The matter an upsert without an id is about: same `matterKey` and same primary source (Nod's identity,
+ * `primaryOfMatter`); an open one before a closed one, then the newest. Searching closed ones too keeps the
  * reopen guard in front of every key, whatever matters the call was shown.
  */
 function sameMatterOf(
@@ -311,11 +312,7 @@ function sameMatterOf(
   const isOpen = (m: AttentionMatter) =>
     m.state === "open" || m.state === "offered";
   return [...matters]
-    .filter(
-      (m) =>
-        keyOf(m.matterKey) === key &&
-        (m.primarySource === undefined || m.primarySource === primary)
-    )
+    .filter((m) => keyOf(m.matterKey) === key && primaryOfMatter(m) === primary)
     .toSorted(
       (a, b) =>
         Number(isOpen(b)) - Number(isOpen(a)) || b.at.localeCompare(a.at)
@@ -468,7 +465,7 @@ const matterViewOf = (m: AttentionMatter) => ({
   nextCheck: m.nextCheck,
   nextStep: m.nextStep ?? null,
   people: m.people,
-  primarySource: m.primarySource ?? null,
+  primarySource: primaryOfMatter(m) ?? null,
   projects: m.projects,
   snoozedUntil: m.snoozedUntil,
   sources: m.sources,
@@ -636,18 +633,19 @@ export async function observeAttention(
         { items: input.items.length, matters: input.matters.length },
         opts.engine
       );
-  const sourceReads = readsOf(readItemsOf(input));
-  const askOnceRound = (payload: unknown, round: number) =>
-    opts.ask
-      ? opts.ask(payload, round)
-      : step?.ask({
-          dir: join(step.dir, `round-${round}`),
-          input: payload,
-          prompt: ATTENTION_OBSERVER_PROMPT,
-          reads: sourceReads,
-        });
-
+  // Its end line is written however the run stops; only a killed process leaves none (run-log reads it "unfinished").
+  let ok = 0;
   try {
+    const sourceReads = readsOf(readItemsOf(input));
+    const askOnceRound = (payload: unknown, round: number) =>
+      opts.ask
+        ? opts.ask(payload, round)
+        : step?.ask({
+            dir: join(step.dir, `round-${round}`),
+            input: payload,
+            prompt: ATTENTION_OBSERVER_PROMPT,
+            reads: sourceReads,
+          });
     for (let round = 1; round <= MAX_OBSERVER_ROUNDS; round += 1) {
       rounds = round;
       const payload = roundPayloadOf(input, openIndex, reads, rules, at, round);
@@ -678,10 +676,9 @@ export async function observeAttention(
         }
       }
     }
-    step?.end({ ok: parseFailed ? 0 : 1, rounds });
-  } catch (e) {
-    step?.end({ ok: 0, rounds });
-    throw e;
+    ok = parseFailed ? 0 : 1;
+  } finally {
+    step?.end({ ok, rounds });
   }
 
   const { applied, rejected } = applyTurnMutations(finalTurn, byId, {

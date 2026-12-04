@@ -188,8 +188,8 @@ describe("runAttentionArrival", () => {
           seenPath,
         }
       )
-    ).rejects.toThrow("network down");
-    expect(existsSync(seenPath)).toBe(false);
+    ).resolves.toMatchObject({ applied: 0 });
+    expect(readFileSync(seenPath, "utf8")).not.toContain("msg:whatsapp|m1");
   });
 
   test("an all-rejected chunk runs again up to MAX_REJECTED_TRIES, then its items are seen", async () => {
@@ -304,5 +304,51 @@ describe("runAttentionArrival", () => {
     expect((await run()).items).toBe(count);
     expect((await run()).items).toBe(1);
     expect((await run()).items).toBe(0);
+  });
+
+  test("a chunk that throws keeps what the earlier chunks saw: they never run twice", async () => {
+    const dir = tempDir();
+    const count = MAX_CHUNK_ITEMS + 1;
+    const base = sampleBuilt();
+    const long: Built = {
+      ...base,
+      messages: Array.from({ length: count }, (_, i) => ({
+        at: new Date(
+          Date.parse("2026-12-02T08:00:00.000Z") + i * 1000
+        ).toISOString(),
+        fromMe: false,
+        id: `m${i}`,
+        sender: "person:p-one",
+        text: `Line ${i}`,
+      })),
+      unit: {
+        ...base.unit,
+        stats: { chars: count * 7, fromMe: 0, items: count },
+      },
+    };
+    const sizes: number[] = [];
+    const run = () =>
+      runAttentionArrival(
+        { built: [long], fileEvents: [], fileLines: new Map() },
+        people,
+        {
+          appointments: false,
+          file: join(dir, "attention-matters.jsonl"),
+          filterAsk: (input) => {
+            const n = (input as { items: unknown[] }).items.length;
+            sizes.push(n);
+            return Promise.resolve({ review: n === 1 });
+          },
+          now: new Date("2026-12-02T10:20:00.000Z"),
+          observerAsk: () => Promise.reject(new Error("provider down")),
+          online: async () => true,
+          readers: stubReaders,
+          seenPath: join(dir, "attention-seen.json"),
+        }
+      );
+    await run();
+    await run();
+    // The first chunk ran once; only the one that threw runs again.
+    expect(sizes).toEqual([MAX_CHUNK_ITEMS, 1, 1]);
   });
 });
