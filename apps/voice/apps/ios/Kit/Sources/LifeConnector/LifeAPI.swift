@@ -160,13 +160,13 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func holdMatter(_ id: String, isHis: Bool) async throws -> String {
         let correction = ["kind": "matter-holder", "matter": id, "holder": isHis ? "owner" : "life"]
-        return try await client.call("correct_memory", MatterHolding(correction: correction))
+        return try await client.call("correct_memory", MatterCorrection(correction: correction))
     }
 
     public func closeMatter(_ id: String, isDropped: Bool) async throws -> String {
         var correction = ["kind": "outdated", "matter": id]
         if isDropped { correction["outcome"] = "dropped" }
-        return try await client.call("correct_memory", MatterHolding(correction: correction))
+        return try await client.call("correct_memory", MatterCorrection(correction: correction))
     }
 
     public func askMainSession(
@@ -178,7 +178,7 @@ public struct MCPLifeAPI: LifeAPI {
 }
 
 /// `correct_memory`'s arguments for a correction on a whole matter.
-private struct MatterHolding: Encodable {
+private struct MatterCorrection: Encodable {
     let kind = "memory"
     let correction: [String: String]
 }

@@ -513,10 +513,13 @@ async function answer(ref: string, a: CheckAnswer, call: ToolCall) {
     a.options[0] === "start";
   // A your move's Mark as done or Drop ends its step, read before the plan so its limit counts the ticks.
   const isDropped = open.group === "your move" && a.options[0] === "drop";
-  const { closeWhole: moveClosesWhole, closing: moveClosing } =
-    open.group === "your move" && (a.options[0] === "done" || isDropped)
-      ? await moveClosingOf(open, a.options[0])
-      : { closeWhole: true, closing: [] };
+  const {
+    closeWhole: moveClosesWhole,
+    closing: moveClosing,
+    problem: moveProblem,
+  } = open.group === "your move" && (a.options[0] === "done" || isDropped)
+    ? await moveClosingOf(open, a.options[0])
+    : { closeWhole: true, closing: [], problem: undefined };
   report({
     limitSeconds: Math.ceil(
       (limitMs +
@@ -563,8 +566,12 @@ async function answer(ref: string, a: CheckAnswer, call: ToolCall) {
       ),
     answerKey,
     end,
-    endYourMove: () =>
-      endByHisWord(
+    endYourMove: () => {
+      // As a decision's end: a step neither open nor ended is refused, never "recorded" with nothing closed.
+      if (moveProblem) {
+        throw new Error(moveProblem);
+      }
+      return endByHisWord(
         moveClosing,
         `"${isDropped ? "Drop" : "Mark as done"}" on "${open.title}" (${open.ref})`,
         (closed, of, key) =>
@@ -578,7 +585,8 @@ async function answer(ref: string, a: CheckAnswer, call: ToolCall) {
         isDropped,
         open.matter?.id,
         moveClosesWhole
-      ),
+      );
+    },
     look: lookForDone,
     onStep: (step, detail) => report({ at: at(), step, ...detail }),
     run: runApifyByHisWord,

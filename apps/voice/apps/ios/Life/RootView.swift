@@ -206,7 +206,7 @@ struct RootView: View {
             case .ignore: break
             }
         }
-        // A `life:` link in Life's words (`life-open:`, made by `[Inline].attributed`) opens its full-screen view.
+        // A `life:` link in Life's words (`life-open:`, made by `[Inline].styled`) opens its full-screen view.
         .environment(
             \.openURL,
             OpenURLAction { url in

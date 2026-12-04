@@ -100,6 +100,17 @@ const checks: Record<string, () => void> = {
     expect(components).toContain("function specimen(item)");
     expect(components).not.toContain("variants.map");
   },
+  "step-titled-asks-and-selection": () => {
+    expect(app("Items/AskFullScreenView")).not.toContain("MatterControlBar(");
+    expect(app("Items/MatterFullScreenView")).toContain("closeMatter(");
+    expect(app("DesignSystem/LifeWords")).toContain("SelectableText(");
+    expect(app("DesignSystem/ThreadComponents")).toContain(
+      ".overlay(alignment: .topLeading)"
+    );
+    expect(read("apps/server/src/memory/your-move.ts")).toContain(
+      "title: step.text"
+    );
+  },
   "full-screen-matter-and-ask": () => {
     const ask = app("Items/AskFullScreenView");
     expect(ask).toContain("MatterBreadcrumbLink(");

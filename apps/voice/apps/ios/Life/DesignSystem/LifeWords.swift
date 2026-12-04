@@ -114,7 +114,11 @@ struct MarkdownView: View {
                 isAnswer
                 ? (level == 1 ? .greeting : level == 2 ? .threadHeading2 : .threadHeading3)
                 : (level <= 2 ? .rowTitle : .header)
-            return runs.styled(faces(step)).styled(lineSpacing: lineSpacing)
+            let heading = runs.styled(faces(step)).styled(lineSpacing: lineSpacing)
+            // VoiceOver's headings rotor finds it, as a heading `Text` was.
+            heading.addAttribute(
+                .accessibilityTextHeadingLevel, value: level, range: NSRange(location: 0, length: heading.length))
+            return heading
         case .paragraph(let runs):
             return runs.styled(body).styled(lineSpacing: lineSpacing)
         case .list(let items):
@@ -283,9 +287,8 @@ extension [Inline] {
         }
     }
 
-    /// The runs as one styled text. A web or system link opens; a `life:` name is bold and opens (`life-open:`): `AnswerView` unfolds it, else `RootView` opens it.
-    var attributed: AttributedString { attributed(fonts: InlineFonts()) }
-
+    /// The runs as one styled text, for a table's cells. A web or system link opens; a `life:` name is bold and opens
+    /// (`life-open:`): `AnswerView` unfolds it, else `RootView` opens it.
     func attributed(fonts: InlineFonts) -> AttributedString {
         reduce(into: AttributedString()) { text, run in
             var piece = AttributedString(run.text)
