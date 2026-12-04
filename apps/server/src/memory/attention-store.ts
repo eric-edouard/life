@@ -131,16 +131,38 @@ export function isAttentionRevisionDeleted(
  * A matter whose last revision folds it into another (`foldedInto`) is hidden while that one is deleted or its live
  * revision holds the fold (is as new as it); when a deletion takes the survivor back before its fold, the folded
  * matter reads again as it was. A later revision of its own (the same arrival again) brings it back.
- * When `refOf` is provided, `people[]` are dynamically folded at read time.
- * A matter closed (`done`, `dismissed`) or marked `not_useful` that a deletion hid whole leaves ids only (`HiddenClosure`):
- * a new matter on one of its channels with its people within `QUIET_AFTER_HIDDEN_CLOSE_MS` reads `private`, shown,
- * never pushed.
+ * When `refOf` is provided, `people[]` are dynamically folded at read time. Each as stored: what every writer reads.
  */
-export function readAttentionMatters(
+export const readAttentionMatters = (
+  d: Deletions = deletionsNow(),
+  refOf?: (ref: string) => string,
+  file = ATTENTION_MATTERS
+): AttentionMatter[] => projectAttentionMatters(d, refOf, file).live;
+
+/**
+ * `readAttentionMatters` as the gate reads them, never written back: a matter he closed himself (Done, dismiss) or
+ * marked `not_useful` that a deletion hid whole leaves ids only (`HiddenClosure`); a new matter on one of its channels
+ * with its people within `QUIET_AFTER_HIDDEN_CLOSE_MS` reads `private`, shown, never pushed, unless it is strong, high
+ * impact and has a deadline (Nod's quiet-hours exception).
+ */
+export function readAttentionMattersForGate(
   d: Deletions = deletionsNow(),
   refOf?: (ref: string) => string,
   file = ATTENTION_MATTERS
 ): AttentionMatter[] {
+  const { closures, firstAtOf, live } = projectAttentionMatters(d, refOf, file);
+  return live.map((m) =>
+    !isUrgent(m) && closures.some((k) => isEchoOf(m, k, firstAtOf(m)))
+      ? { ...m, delivery: "private" }
+      : m
+  );
+}
+
+function projectAttentionMatters(
+  d: Deletions,
+  refOf: ((ref: string) => string) | undefined,
+  file: string
+) {
   const byId = new Map<string, AttentionMatter[]>();
   for (const m of readAllRevisions(file)) {
     const list = byId.get(m.id) ?? [];
@@ -168,29 +190,51 @@ export function readAttentionMatters(
     const last = unfolded.at(-1);
     if (rev) {
       live.push(fold(rev));
-    } else if (last && isClosedOrNotUseful(last)) {
+    } else if (last && isHisClosure(unfolded)) {
       closures.push(hiddenClosureOf(fold(last)));
     }
   }
-  return live.map((m) =>
-    closures.some((k) => isEchoOf(m, k, byId.get(m.id)?.[0]?.at ?? m.at))
-      ? { ...m, delivery: "private" }
-      : m
-  );
+  const firstAtOf = (m: AttentionMatter) => byId.get(m.id)?.[0]?.at ?? m.at;
+  return { closures, firstAtOf, live };
 }
 
 /** How long a closed matter hidden whole by a deletion keeps a new one on its channels with its people quiet. */
 const QUIET_AFTER_HIDDEN_CLOSE_MS = 30 * DAY;
 
-/** The ids a closed or not-useful matter a deletion hid whole leaves (never `matterKey`, title or quotes: the model wrote them from the deleted words). */
+/** The ids a matter he closed or marked not useful, hidden whole by a deletion, leaves (never `matterKey`, title or quotes: the model wrote them from the deleted words). */
 interface HiddenClosure {
   channels: Set<string>;
   closedAt: number;
   people: Set<string>;
 }
 
-const isClosedOrNotUseful = (m: AttentionMatter) =>
-  m.state === "done" || m.state === "dismissed" || m.feedback === "not_useful";
+/** Strong, high impact, with a deadline: pushed even after a hidden closure, as Nod pushes it in quiet hours. */
+const isUrgent = (m: AttentionMatter) =>
+  m.evidence === "strong" && m.impact === "high" && m.deadline !== null;
+
+/**
+ * Whether a matter's revisions `revs` end closed by him: dismissed or marked not useful (his alone), or done by his
+ * Done (`handled`, `endAttentionSteps`), which keeps the revision before's `closingRefs` and `evidence`; the model's
+ * close (`closedRevisionOf`) sets fresh `closingRefs` from open, and `strong` evidence from `probably_done`. Pure.
+ */
+function isHisClosure(revs: readonly AttentionMatter[]) {
+  const last = revs.at(-1);
+  if (last?.state === "dismissed" || last?.feedback === "not_useful") {
+    return true;
+  }
+  if (last?.state !== "done") {
+    return false;
+  }
+  // The revision that closed it: the first of its last run of `done` ones.
+  const i = revs.findLastIndex((r) => r.state !== "done") + 1;
+  const [before, closing] = [revs[i - 1], revs[i]];
+  return Boolean(
+    before &&
+      closing &&
+      before.evidence === closing.evidence &&
+      String(before.closingRefs ?? []) === String(closing.closingRefs ?? [])
+  );
+}
 
 const hiddenClosureOf = (m: AttentionMatter): HiddenClosure => ({
   channels: new Set(m.sources.flatMap((s) => (s.channel ? [s.channel] : []))),
@@ -222,7 +266,7 @@ function isEchoOf(m: AttentionMatter, k: HiddenClosure, firstAt: string) {
 export function markOfferedForInbox(
   now: Date = clock(),
   file = ATTENTION_MATTERS,
-  matters = readAttentionMatters(deletionsNow(), undefined, file)
+  matters = readAttentionMattersForGate(deletionsNow(), undefined, file)
 ): number {
   let count = 0;
   const at = now.toISOString();

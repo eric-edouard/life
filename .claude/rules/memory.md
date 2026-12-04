@@ -28,10 +28,11 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   through `appendUnlessMoved` (a batch: `appendAllUnlessMoved`, which also drops the later revisions of a stale id), which
   drops a stale write so his controls always win; single-line synchronous appends
   outside `memory-lock.ts`; `readAttentionMatters` projects the latest revision per id
-  not citing a deleted/cut source, a folded matter gone while its holder holds it (`foldedInto`, `readMatterNow`); a
-  matter closed or marked not useful that a deletion hid whole leaves ids only, derived at read, never stored
-  (`HiddenClosure`: its channels and people, never `matterKey`), so a new matter on those with those people within 30
-  days reads `private`.
+  not citing a deleted/cut source, a folded matter gone while its holder holds it (`foldedInto`, `readMatterNow`), each
+  as stored: every writer reads that. Only the gate's read (`readAttentionMattersForGate`: the push, the inbox mark,
+  checks, matter reads) adds the hidden closure's mark, never written back: a matter he closed himself or marked not
+  useful that a deletion hid whole leaves ids only (`HiddenClosure`: its channels and people, never `matterKey`), so a
+  new matter on those with those people within 30 days reads `private`, unless strong, high impact and with a deadline.
   (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are retired; only the replay's past
   step reads the first three, `scripts/replay-attention-migrate.ts`, deleted once the replay window starts after 4 Dec 2026.)
 - `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, voice naming

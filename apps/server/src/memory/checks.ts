@@ -25,7 +25,7 @@ import {
   attentionMoveHiddenOf,
   MATTER_BOOK_READS,
 } from "./attention-book";
-import { readAttentionMatters } from "./attention-store";
+import { readAttentionMattersForGate } from "./attention-store";
 import { planRoleOf } from "./card-problems";
 import { cardAskOf, guessAskOf } from "./check-asks";
 import {
@@ -607,7 +607,10 @@ async function readChecks(
     pagedNow(people),
   ]);
   const today = dayNow();
-  const attentionMatters = readAttentionMatters(deletionsNow(), people.refOf);
+  const attentionMatters = readAttentionMattersForGate(
+    deletionsNow(),
+    people.refOf
+  );
   const matters = attentionBookOf(attentionMatters, records, today);
   const isParked = isParkedMatterOf(people.truth);
   const parked = new Set(matters.filter(isParked).map((v) => v.id));

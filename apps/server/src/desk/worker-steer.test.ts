@@ -126,6 +126,8 @@ test("steered-finish-refused: his words steered in refuse the next finish once; 
   await expect(finish(desk, on(desk, id), "done")).rejects.toThrow(
     "he spoke while you worked"
   );
+  // The model's next step.
+  setSystemTime(Date.now() + 60_000);
   await finish(desk, on(desk, id), "done");
   expect(on(desk, id).closed_at).not.toBeNull();
 });
@@ -146,4 +148,23 @@ test("steered-words-kept: his steered words no refusal applied stay queued when 
   await wakeDue(desk);
   await Bun.sleep(0);
   expect(eventRow(id, "react_1")?.handed).toBe(2);
+});
+
+// steered-parallel-finish (round 5, gap 4): two `finish` calls of one step, his words steered in before them: the first
+// refusal applied the words and the second passed unread. Every act of that step is refused; the next step's passes.
+test("steered-parallel-finish: both finish calls of one step are refused; the next step's passes", async () => {
+  const { desk, id, queue } = await running();
+  queue(id, "react_1", "reply.reacted");
+  await steerRunningTurns(desk);
+  const step = Date.now();
+  setSystemTime(step);
+  const both = await Promise.allSettled([
+    finish(desk, on(desk, id), "done"),
+    finish(desk, on(desk, id), "done"),
+  ]);
+  expect(both.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+  expect(on(desk, id).closed_at).toBeNull();
+  setSystemTime(step + 60_000);
+  await finish(desk, on(desk, id), "done");
+  expect(on(desk, id).closed_at).not.toBeNull();
 });

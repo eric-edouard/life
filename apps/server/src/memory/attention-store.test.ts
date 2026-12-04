@@ -20,6 +20,7 @@ import {
   findAttentionMatter,
   markOfferedForInbox,
   readAttentionMatters,
+  readAttentionMattersForGate,
 } from "./attention-store";
 import { isInboxCheck } from "./check-urgency";
 import { checksOf, checksOnMatterOf } from "./checks";
@@ -551,7 +552,7 @@ test("a matter he closed, hidden whole by a deletion, keeps a new matter on its 
   ]);
   appendAttentionMatter(other, file);
   const now = new Date("2026-12-03T08:05:00.000Z");
-  const live = readAttentionMatters(d, undefined, file);
+  const live = readAttentionMattersForGate(d, undefined, file);
   expect(live.map((m) => m.id).toSorted()).toEqual(
     [again.id, other.id].toSorted()
   );
@@ -569,10 +570,82 @@ test("a matter he closed, hidden whole by a deletion, keeps a new matter on its 
     people
   );
   appendAttentionMatter(late, file);
-  const lateRead = readAttentionMatters(d, undefined, file).find(
+  const lateRead = readAttentionMattersForGate(d, undefined, file).find(
     (m) => m.id === late.id
   ) as AttentionMatter;
   expect(shouldInterrupt(lateRead, now)).toBe(true);
+});
+
+// hidden-closure-narrower (round 5, gap 2): only his own closure quiets the next matter, and never a strong, high-impact
+// one with a deadline.
+test("a hidden closure the model made quiets nothing; an urgent matter after his closure still pushes", () => {
+  const file = tempFile();
+  const ana = ["person:ana-test"];
+  const cy = ["person:cy-test"];
+  const his = threadMatterOf(
+    "msg:whatsapp|h1",
+    "2026-12-01T08:00:00.000Z",
+    ana
+  );
+  appendAttentionMatter(his, file);
+  recordAttentionControl(
+    his.id,
+    { kind: "handled" },
+    { file, now: new Date("2026-12-01T09:00:00.000Z") }
+  );
+  const model = threadMatterOf(
+    "msg:whatsapp|m1",
+    "2026-12-01T08:00:00.000Z",
+    cy
+  );
+  appendAttentionMatter(model, file);
+  // The model's close: fresh closing refs from its read (`closedRevisionOf`).
+  appendAttentionMatter(
+    {
+      ...model,
+      at: "2026-12-01T09:00:00.000Z",
+      closedAt: "2026-12-01T09:00:00.000Z",
+      closingRefs: ["msg:whatsapp|m1"],
+      nextCheck: null,
+      rev: 2,
+      state: "done",
+    },
+    file
+  );
+  const d = deletionsOf([
+    {
+      at: "2026-12-02T08:00:00.000Z",
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs: ["msg:whatsapp|h1", "msg:whatsapp|m1"],
+      said: "delete those",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    },
+  ]);
+  const at = "2026-12-03T08:00:00.000Z";
+  const quiet = threadMatterOf("msg:whatsapp|h2", at, ana);
+  const urgent = {
+    ...threadMatterOf("msg:whatsapp|h3", at, ana),
+    deadline: "2026-12-05T08:00:00.000Z",
+  };
+  const afterModel = threadMatterOf("msg:whatsapp|m2", at, cy);
+  for (const m of [quiet, urgent, afterModel]) {
+    appendAttentionMatter(m, file);
+  }
+  const now = new Date("2026-12-03T08:05:00.000Z");
+  const pushes = (id: string) =>
+    shouldInterrupt(
+      readAttentionMattersForGate(d, undefined, file).find(
+        (m) => m.id === id
+      ) as AttentionMatter,
+      now
+    );
+  expect(pushes(quiet.id)).toBe(false);
+  expect(pushes(urgent.id)).toBe(true);
+  expect(pushes(afterModel.id)).toBe(true);
 });
 
 test("probably_done attention matter emits an ending check (#1988)", () => {

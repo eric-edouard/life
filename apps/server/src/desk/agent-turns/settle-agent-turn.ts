@@ -22,6 +22,7 @@ import { MAIN_QUESTION } from "../agent-questions";
 import {
   defaultWaitOf,
   failuresOf,
+  forgetStepRefusal,
   HIS_WORDS,
   MAX_HANDED,
 } from "../agent-wait";
@@ -382,6 +383,7 @@ export function closeTurnInTx(
   );
   db.run("delete from turn_event where turn_id = ?", [t.id]);
   db.run("delete from steered_word where turn_id = ?", [t.id]);
+  forgetStepRefusal(db, t.id);
   applyUsage(db, t, usage);
   log("desk.turn", {
     assignment: t.assignment_id,
