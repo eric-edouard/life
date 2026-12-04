@@ -56,13 +56,17 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
 - Who moves next (plan step 6, 3 Dec 2026): a matter he holds (`ownerHoldsSince`: his "I'm handling it", `matter-holder`
   on `correct_memory`, or his own send) is never handed out, offered or interrupted about, and its agent wakes only on
   his own words or answer, handed them alone; the rest waits. Only his hand-back returns it: never idle time or
-  `takeBackIfLeft`, which frees only a session's process. A worker never asks a card or finishes while his words
+  `takeBackIfLeft`, which frees only a session's process. His hand-back wakes the matter's agent at once
+  (`matter.handed_back`, `desk/hand-back.ts`), facts only. A worker never asks a card or finishes while his words
   wait unread (`refuseWhileHisWordsUnread`), and his ask for a change (`tell_agent` `redraft`) withdraws the matter's
   pending cards at once.
 - Cards never block one another: an agent keeps one pending card per matter, any number across matters.
 - The fold (20 Nov 2026): a matter's open assignment moves to its agent; an agent left with nothing open ends. A
   project's agent holds only what is assigned to it.
 - A matter he moved (`hand_over`) stays put (`pinnedAssignmentsOf`); a move whose new holder never begins is rolled back.
+- A matter's coding step (6c, 4 Dec 2026): a pi agent whose folder is one of his repos works in its own worktree
+  (`codingFolderOf`, `desk/coding-worktree.ts`), never his checkout; made failing, the session does not start. pi starts
+  no run whose route may keep data (`zdr`, `data_collection: deny`; `pi-runtime.ts`). T3 Code is never needed.
 - An agent changes a project's repo only on a card he approved, never writes its notes there, and never starts a
   session of its own (20 Nov 2026). The Personal agent may draft to a project's work contacts until it has an agent.
 - The night, the watcher, the connector and recorded content never start an agent.

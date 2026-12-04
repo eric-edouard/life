@@ -25,7 +25,7 @@ const DEADLINE_LEAD_MS = 24 * HOUR;
 /** An open matter given no check is looked at again within this many days of its revision, spread by id. */
 const RECHECK_SPREAD_DAYS = 14;
 
-const isOpen = (m: Pick<AttentionMatter, "state">) =>
+export const isOpen = (m: Pick<AttentionMatter, "state">) =>
   m.state === "open" || m.state === "offered";
 
 /**

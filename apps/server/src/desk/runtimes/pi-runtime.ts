@@ -173,6 +173,19 @@ export function lifeProviderOf(speed: RouteSpeed = "cheap"): PiProvider {
   };
 }
 
+/** Refuses pi's `model` unless it asks its router for hosts that keep nothing (`routingOf`'s `zdr`, `data_collection: deny`): no pi run starts without it (#2065). */
+function refuseKeepingData(model: NonNullable<PiProvider["models"]>[number]) {
+  const compat = "compat" in model ? model.compat : undefined;
+  const routing = (
+    compat && "openRouterRouting" in compat ? compat.openRouterRouting : {}
+  ) as { data_collection?: string; zdr?: boolean } | undefined;
+  if (!(routing?.zdr === true && routing.data_collection === "deny")) {
+    throw new Error(
+      "pi asks only hosts that keep nothing: its route must carry zdr and deny data collection"
+    );
+  }
+}
+
 /**
  * The share of the model's window past which a turn that ended well compacts its session before it ends
  * (`compactedAfter`): long before the window, where a model grows slow, costly and vague, and between wakes, where
@@ -366,6 +379,7 @@ export function piRowOf(
     if (!(PI_EXTENSION && model)) {
       throw new Error("Life's pi extension or its model is missing");
     }
+    refuseKeepingData(model);
     if (a.model && a.model !== PI_MODEL_WORD) {
       throw new Error(
         `pi runs its one model (${PI_MODEL_WORD}), not ${a.model}`
