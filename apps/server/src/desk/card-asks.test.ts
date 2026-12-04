@@ -587,7 +587,7 @@ test("his reaction on an agent's late reply reaches that agent and wakes it at o
   const [event] = reacted();
   expect(JSON.parse(event?.payload ?? "{}")).toEqual({
     entry: reply,
-    reply: "Fixed on Monday.",
+    follows: 7,
     with: "👍",
   });
   expect(nextWakeOf(s, [], reacted())?.cause).toBe("answer");

@@ -79,10 +79,10 @@ export function react(
 ): "changed" | "missing" | "unchanged" {
   const row = db
     .query<
-      { answer: string | null; assignment: string | null; reactions: string },
+      { assignment: string | null; follows: number | null; reactions: string },
       [number]
     >(
-      "select e.reactions, e.answer, t.assignment_id as assignment from thread_entry e left join turn t on t.id = e.turn_id and e.follows is not null where e.id = ? and e.deleted_at is null"
+      "select e.reactions, e.follows, t.assignment_id as assignment from thread_entry e left join turn t on t.id = e.turn_id and e.follows is not null where e.id = ? and e.deleted_at is null"
     )
     .get(entry);
   if (!row) {
@@ -107,8 +107,8 @@ export function react(
       queue(db, REPLY_REACTED, [
         {
           assignment: row.assignment,
-          eventId: `reaction:${entry}:${at}`,
-          payload: { entry, reply: row.answer, with: r },
+          eventId: `reaction:${entry}:${at}:${r}`,
+          payload: { entry, follows: row.follows, with: r },
         },
       ]);
     }

@@ -5,6 +5,7 @@ import {
   activeAgents,
   agentOf,
   assignmentOf,
+  lastTurns,
   MAIN_ASK,
   openTurn,
   type TurnRow,
@@ -16,7 +17,13 @@ import {
 } from "../../host/events";
 import { decisionsNow } from "../../memory/decisions";
 import { closeWithdrawing, stopOpenRun } from "../agent-actions";
-import { BEGIN_WITHIN_MS, isBeginLate, isHoldingHisWords } from "../agent-wait";
+import {
+  BEGIN_WITHIN_MS,
+  failuresOf,
+  isBeginLate,
+  isHoldingHisWords,
+  RETRIES,
+} from "../agent-wait";
 import type { Desk } from "../desk-store";
 import type { RunEnd, Runtime } from "../runtimes/contract";
 import {
@@ -81,8 +88,8 @@ export async function stopAndSettleOpenTurn(
 /**
  * Closes assignment `id` as `finish` does, then cancels, stops, and settles its open turn (if any) via
  * `stopAndSettleOpenTurn` with `ok: true` (preserving `finished` / `notes` outcome and event consumption): the one way
- * the tick closes an assignment. Not while its active agent holds his words unread (`isHoldingHisWords`): a later tick
- * closes it, once a turn of its read them.
+ * the tick closes an assignment. Not while its active agent, its retries not spent, holds his words unread
+ * (`isHoldingHisWords`): a later tick closes it, once a turn of its read them.
  */
 export async function closeAssignment(desk: Desk, id: string, outcome: string) {
   const s = assignmentOf(desk.db, id);
@@ -91,6 +98,7 @@ export async function closeAssignment(desk: Desk, id: string, outcome: string) {
   }
   if (
     agentOf(desk.db, s.agent_id)?.status === "active" &&
+    failuresOf(lastTurns(desk.db, s.id)) <= RETRIES.length &&
     isHoldingHisWords(desk.db, s)
   ) {
     log("desk.close_deferred", { assignment: id, outcome });
