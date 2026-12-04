@@ -146,6 +146,9 @@ public enum MainSessionAct: Equatable, Sendable {
 /// A line the session streams before its answer. A `step` after words starts the answer again (it is the text after the
 /// last tool call), so the blocks and words so far are dropped.
 enum MainSessionLine: Equatable {
+    /// Where his ask stands before anything thinks: Life has it, it waits behind his last ask, or it waits for the outside
+    /// answerer to pick it up.
+    case status(LiveAnswer.Stage)
     case thinking
     case step(verb: String, what: String)
     case words(String)
@@ -156,6 +159,13 @@ enum MainSessionLine: Equatable {
         guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let kind = o["kind"] as? String
         else { return nil }
         switch kind {
+        case "status":
+            switch o["state"] as? String {
+            case "received": self = .status(.received)
+            case "queued": self = .status(.queued)
+            case "handed": self = .status(.handed(to: o["to"] as? String ?? ""))
+            default: return nil
+            }
         case "thinking": self = .thinking
         case "step": self = .step(verb: o["verb"] as? String ?? "", what: o["what"] as? String ?? "")
         case "words": guard let text = o["text"] as? String else { return nil }; self = .words(text)

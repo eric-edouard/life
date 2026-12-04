@@ -540,6 +540,25 @@ extension JSONDecoder {
     #expect(AnswerPart.parts(of: text) == [.block(.items(refs))])
 }
 
+/// The indicator says where his ask stands, never "thinking" before anything thinks (4 Dec 2026).
+@MainActor @Test func statusLinesSayWhereTheAskStands() async throws {
+    let life = FakeLife()
+    let (stream, hold) = AsyncStream<Void>.makeStream()
+    defer { hold.finish() }
+    life.asked = { progress in
+        progress(Data(#"{"kind":"status","state":"received"}"#.utf8))
+        progress(Data(#"{"kind":"status","state":"handed","to":"T3"}"#.utf8))
+        for await _ in stream {}
+        return replyText
+    }
+    let thread = LifeThread(api: life)
+    thread.ask("Help", screen: MainSessionScreen())
+    let id = try #require(thread.entries.first?.id)
+    try await until { thread.live[id]?.stage == .handed(to: "T3") }
+    hold.finish()
+    try await until { thread.entries.first?.phase == .answered }
+}
+
 @MainActor @Test func provisionalBlocksWaitForSettlement() async throws {
     let life = FakeLife()
     let (stream, hold) = AsyncStream<Void>.makeStream()

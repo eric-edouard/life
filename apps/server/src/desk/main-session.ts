@@ -287,7 +287,9 @@ async function answer(
 ): Promise<MainSessionAnswer> {
   const { db } = desk;
   // Answered from outside (`main-session-outside.ts`): no turn and no queue, each ask waits on its own answer.
-  if (asksAnswererOf()) {
+  const answerer = asksAnswererOf();
+  if (answerer) {
+    say({ kind: "status", state: "handed", to: answerer });
     asked();
     handle.phase = "running";
     // A keyless Stop stops the latest ask.
@@ -330,6 +332,9 @@ async function answer(
     return steeredEnd(db, entry, await running.ended);
   }
   const before = q.last;
+  if (q.waiting > 0) {
+    say({ kind: "status", state: "queued" });
+  }
   const slot = Promise.withResolvers<void>();
   q.waiting += 1;
   q.last = slot.promise.finally(() => {
@@ -343,6 +348,7 @@ async function answer(
     return { entry, kind: "error", what: "cancelled" };
   }
   handle.phase = "opening";
+  say({ kind: "thinking" });
   currentAskOf.set(db, handle);
   try {
     handle.ended = answerNow(desk, ask, entry, say, handle, asked);
@@ -687,6 +693,8 @@ export function askMainSession(
   }
   let isAsked = false;
   const entry = stored?.entry ?? openEntry(desk.db, ask);
+  // His phone says where his ask stands, never "thinking" before anything thinks (his word of 4 Dec 2026).
+  say({ kind: "status", state: "received" });
   const handle: ActiveAsk = {
     abort: new AbortController(),
     phase: "queued",

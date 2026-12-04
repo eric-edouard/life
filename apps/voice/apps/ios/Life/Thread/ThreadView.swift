@@ -340,7 +340,11 @@ private struct EntryView: View {
                     .disabled(true).allowsHitTesting(false).accessibilityHidden(true)
             } else if let live {
                 Group {
-                    if let step = live.step { StepsLine(verb: step.verb, what: step.what) } else { StepsLine() }
+                    if let step = live.step {
+                        StepsLine(verb: step.verb, what: step.what)
+                    } else {
+                        StepsLine(stage: live.stage)
+                    }
                 }
                 .frame(maxWidth: .infinity).appears(Motion.arrives)
             } else if let answer = entry.answer {

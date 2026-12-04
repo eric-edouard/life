@@ -65,6 +65,19 @@ public struct LiveAnswer: Equatable, Sendable {
     public struct Step: Equatable, Sendable {
         public let verb, what: String
     }
+    /// Where his ask stands, as Life said it: never "thinking" before something thinks (his word of 4 Dec 2026).
+    public enum Stage: Equatable, Sendable {
+        /// On its way to Life: nothing heard back yet.
+        case sending
+        /// Life holds it.
+        case received
+        /// It waits for his last ask to finish.
+        case queued
+        /// It waits for the outside answerer (`desk.asksAnsweredBy`) to pick it up.
+        case handed(to: String)
+        case thinking
+    }
+    public var stage = Stage.sending
     public var step: Step?
     public var parts: [AnswerPart] = []
 
@@ -442,8 +455,9 @@ public final class LifeThread {
     private func apply(_ line: MainSessionLine, to id: UUID, in pairing: (Int, Int)) {
         guard pairing == currentPairing else { return }
         switch line {
-        case .thinking: break
-        case .step(let verb, let what): live[id] = LiveAnswer(step: .init(verb: verb, what: what))
+        case .status(let stage): live[id]?.stage = stage
+        case .thinking: live[id]?.stage = .thinking
+        case .step(let verb, let what): live[id] = LiveAnswer(stage: .thinking, step: .init(verb: verb, what: what))
         case .words(let text):
             guard var l = live[id] else { return }
             if case .markdown(let before)? = l.parts.last {

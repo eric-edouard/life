@@ -94,8 +94,15 @@ test("his first words register the main session and start its session holding it
     t.fake.hear(r, { kind: "words", text: "by your notes." });
   });
   expect(answer).toEqual(reply("In the drawer, by your notes."));
-  expect(lines.map((l) => l.kind)).toEqual(["words", "step", "words", "words"]);
-  expect(lines[1]).toEqual({
+  expect(lines.map((l) => l.kind)).toEqual([
+    "status",
+    "thinking",
+    "words",
+    "step",
+    "words",
+    "words",
+  ]);
+  expect(lines[3]).toEqual({
     kind: "step",
     verb: "Opening",
     what: "what Life holds",
@@ -196,7 +203,12 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
   const second = askMainSession(t.desk, { words: "Two" }, (l) =>
     queued.push(l)
   );
-  expect(queued).toEqual([]);
+  await Bun.sleep(1);
+  // It says it waits behind his last ask, never "thinking" before its turn.
+  expect(queued).toEqual([
+    { kind: "status", state: "received" },
+    { kind: "status", state: "queued" },
+  ]);
   const replayed: MainSessionLine[] = [];
   const retry = askMainSession(t.desk, { key: "k1", words: "One" }, (l) =>
     replayed.push(l)
@@ -340,6 +352,8 @@ test("the door: his words by the local key stream NDJSON lines then the answer; 
     .split("\n")
     .map((l) => JSON.parse(l));
   expect(lines).toEqual([
+    { kind: "status", state: "received" },
+    { kind: "thinking" },
     { kind: "words", text: "Hello." },
     { answer: reply("Hello."), kind: "answer" },
   ]);
