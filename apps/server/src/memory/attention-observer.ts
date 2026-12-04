@@ -312,10 +312,7 @@ function sameMatterOf(
   const isOpen = (m: AttentionMatter) =>
     m.state === "open" || m.state === "offered";
   return [...matters]
-    .filter(
-      (m) =>
-        keyOf(m.matterKey) === key && primaryOfMatter(m) === primary
-    )
+    .filter((m) => keyOf(m.matterKey) === key && primaryOfMatter(m) === primary)
     .toSorted(
       (a, b) =>
         Number(isOpen(b)) - Number(isOpen(a)) || b.at.localeCompare(a.at)

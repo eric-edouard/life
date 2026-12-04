@@ -68,7 +68,8 @@ export function dueAttentionMatters(
   }
 
   const cap =
-    opts.cap ?? Math.max(MAX_SWEEP_MATTERS, Math.ceil(due.length / SWEEP_NIGHTS));
+    opts.cap ??
+    Math.max(MAX_SWEEP_MATTERS, Math.ceil(due.length / SWEEP_NIGHTS));
   return due
     .toSorted(
       (a, b) =>

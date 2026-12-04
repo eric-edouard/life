@@ -298,12 +298,14 @@ test("Stage 2 observer rejects unverified closures when reads are unavailable an
 });
 
 test("dueAttentionMatters sets its cap from the due count: every due matter within SWEEP_NIGHTS", () => {
-  const many = Array.from({ length: MAX_SWEEP_MATTERS * SWEEP_NIGHTS + 7 }, (_, i) =>
-    makeMatter(
-      `due-${i}`,
-      { nextCheck: new Date(NOW.getTime() - (i + 1) * 60_000).toISOString() },
-      "2026-12-01T10:00:00Z"
-    )
+  const many = Array.from(
+    { length: MAX_SWEEP_MATTERS * SWEEP_NIGHTS + 7 },
+    (_, i) =>
+      makeMatter(
+        `due-${i}`,
+        { nextCheck: new Date(NOW.getTime() - (i + 1) * 60_000).toISOString() },
+        "2026-12-01T10:00:00Z"
+      )
   );
   const tonight = dueAttentionMatters(many, {
     now: NOW,
@@ -313,7 +315,10 @@ test("dueAttentionMatters sets its cap from the due count: every due matter with
   // The longest overdue lead.
   expect(tonight[0]?.id).toBe(many.at(-1)?.id);
   expect(
-    dueAttentionMatters(many.slice(0, 3), { now: NOW, policyHashFor: () => POLICY })
+    dueAttentionMatters(many.slice(0, 3), {
+      now: NOW,
+      policyHashFor: () => POLICY,
+    })
   ).toHaveLength(3);
 });
 
