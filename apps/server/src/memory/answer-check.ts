@@ -422,7 +422,7 @@ export async function liftLaterOf(ref: string, matter?: string) {
   const at = clock().toISOString();
   let matterId = matter;
   if (!matterId && ref.startsWith("move:")) {
-    matterId = ref.slice("move:".length).split("/")[0];
+    [matterId] = ref.slice("move:".length).split("/");
   } else if (!matterId && ref.startsWith("matter_")) {
     matterId = ref;
   }
