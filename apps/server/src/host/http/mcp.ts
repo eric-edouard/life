@@ -56,6 +56,7 @@ import {
   isHisOnly,
   recordHisCorrection,
 } from "../correct-matter";
+import { pollEvents } from "../event-poll";
 import {
   DECISION_ANSWERED,
   DECISION_LAPSED,
@@ -63,7 +64,6 @@ import {
   EVENTS,
   eventTypes,
   PollParams,
-  pollEvents,
 } from "../events";
 import {
   matterChecksOf,

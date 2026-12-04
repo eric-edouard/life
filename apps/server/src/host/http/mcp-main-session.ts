@@ -1,6 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
 import { errorOf } from "../../core/log-line";
 import { off } from "../../core/outputs";
+import { isOwnLife } from "../../core/platform";
+import { readSettings } from "../../core/settings";
 import { BLOCKS } from "../../records/answer-blocks";
 import {
   type MainSessionAnswer,
@@ -21,6 +24,10 @@ import { REVERSIBLE, tool } from "./mcp-tool";
 const MAIN_SESSION_URL = `http://127.0.0.1:${DOOR_PORT}${MAIN_SESSION_PATH}`;
 
 const error = (what: string): MainSessionAnswer => ({ kind: "error", what });
+
+/** The paired agent answering Ask Life (`desk.asksAnsweredBy`, his T3 trial), read afresh; never on a second Life's. */
+export const asksAnswererOf = (isOwn = isOwnLife()) =>
+  isOwn ? readSettings().desk?.asksAnsweredBy : undefined;
 
 /** Each NDJSON line of `body` as it arrives. */
 async function* linesOf(body: ReadableStream<Uint8Array>) {
@@ -89,7 +96,7 @@ export function mainSessionTool(server: McpServer, notHis: string) {
       .join(
         ", "
       )}); \`reaction\` (\`with\`: Life's reaction to his words). A \`step\` after words starts the words and blocks again. Returns its answer (JSON): \`reply\` (\`entry\`, its thread entry; \`text\`, its Markdown with its checked blocks fenced as \`\`\`life:<type>; \`refs\`, the \`life:\` refs it cites; \`acts\`, what it did, in order: \`done\`, \`agent\`, \`card\`, \`fix\`, \`setting\` (\`key\`, \`value\`: a phone setting to set now), \`aura\` (the edge's look to draw now); \`reaction\`) or \`error\` (\`what\`; his words stay his to send again). Without \`words\`: \`stop\` true stops the running ask; \`react\` (\`entry\`, \`with\`) puts his reaction on one of Life's entries (never his word for an act, and it starts no turn); neither is his presence on the screen, which keeps the session open (\`{done, why}\`). The tap's \`life/answerKey\` makes a retry ask once. It acts on his words when he asks (his agents, his cards, a matter done, a correction, a complaint to the caretaker); it never sends: anything outward is a card he taps.`,
-    MainSessionAskFields.omit({ key: true }),
+    MainSessionAskFields.omit({ answer: true, key: true }),
     async (ask, agent, call) => {
       if (agent) {
         throw new Error(notHis);
@@ -98,6 +105,43 @@ export function mainSessionTool(server: McpServer, notHis: string) {
       return await askDesk({ ...ask, key: call.answerKey }, (line) =>
         call.report({ ...line, step: line.kind })
       );
+    },
+    REVERSIBLE
+  );
+  // Ask Life answered from outside (his yes of 4 Dec 2026): the one paired agent `desk.asksAnsweredBy` names, and no
+  // other token, posts an answer to his ask, once (`desk/main-session-outside.ts`).
+  tool(
+    server,
+    "answer_ask",
+    "Only the paired agent Life's `desk.asksAnsweredBy` setting names: answer his ask `entry` (from `ask.received`). Without `text`, you picked it up (his phone shows Life is on it; within 20 s of his ask, else it ends unanswered); with `text`, your answer, once, within 5 minutes of the pick-up: Markdown in his language, Life's blocks fenced as ```life:<type>, checked before he sees them. It sends nothing to anyone: anything for someone else is a card's draft (`request_decision`).",
+    z.object({
+      entry: z
+        .number()
+        .int()
+        .min(1)
+        .describe("The ask's entry, from `ask.received`"),
+      text: z
+        .string()
+        .trim()
+        .min(1)
+        .max(40_000)
+        .optional()
+        .describe("Your answer (Markdown)"),
+    }),
+    async (answer, agent) => {
+      if (!agent || agent !== asksAnswererOf()) {
+        throw new Error(
+          "Not done: only the agent that answers his asks (`desk.asksAnsweredBy`) can."
+        );
+      }
+      const r = await askDesk({ answer }, () => undefined);
+      if ("why" in r && r.why) {
+        throw new Error(r.why);
+      }
+      if ("kind" in r && r.kind === "error") {
+        throw new Error(r.what);
+      }
+      return { done: true };
     },
     REVERSIBLE
   );

@@ -117,6 +117,14 @@ const Reaction = z.string().min(1).max(16);
  */
 export const MainSessionAskFields = z
   .object({
+    /** The outside answerer's word on his ask `entry` (`answer_ask`, `desk/main-session-outside.ts`): picked up, or with `text` its answer. */
+    answer: z
+      .object({
+        entry: z.number().int().min(1),
+        text: z.string().trim().min(1).max(40_000).optional(),
+      })
+      .strict()
+      .optional(),
     catalog: z.number().int().min(1).optional(),
     key: z.string().min(1).max(200).optional(),
     matter: MatterId.optional(),
@@ -133,9 +141,11 @@ export const MainSessionAskFields = z
   })
   .strict();
 export const MainSessionAsk = MainSessionAskFields.refine(
-  (a) => !((a.words && (a.react || a.stop)) || (a.react && a.stop)),
+  (a) =>
+    [a.words, a.react, a.stop, a.answer].filter((x) => x !== undefined)
+      .length <= 1,
   {
-    message: "`words`, `react` and `stop` go one at a time",
+    message: "`words`, `react`, `stop` and `answer` go one at a time",
   }
 ).refine((a) => a.words || !(a.phoneChanges || a.wroteAt || a.matter), {
   message: "`phoneChanges`, `wroteAt` and `matter` go only with `words`",

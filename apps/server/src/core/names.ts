@@ -29,6 +29,7 @@ export const AGENT_POST_SIGNATURE =
  * guard refuses them to an agent on any server but its desk door, so an agent never writes as him.
  */
 export const CONNECTOR_WRITES = [
+  "answer_ask",
   "answer_check",
   "ask_main_session",
   "change_appointment",

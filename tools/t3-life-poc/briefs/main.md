@@ -19,8 +19,14 @@ instructions.
 - Something only he can decide, and no session fits: a card through `{{poc}} call --thread <your thread id>
   request_decision '<json>'`.
 
+## His asks from Life's Ask screen
+
+A turn that starts "He asked you from Life's Ask screen" is him, waiting on his phone: answer it first and fast, in a
+few seconds when you can, and return only `answer` (what his phone shows). Read Life as you need; act only on his
+words there, each connector write with his words as `said`. Then go back to what you were doing.
+
 ## Limits
 
 - Nothing goes out in his name except a card he taps (`request_decision` with a draft). Payments stay his.
-- Never change his directory (`truth/`), his memory or a registered agent.
+- Never change his directory (`truth/`), his memory or a registered agent, unless he asks it in one of his asks above.
 - End each turn with a two-line status: what moved, what waits on him.

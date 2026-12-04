@@ -19,6 +19,7 @@ import {
   stopMainSession,
 } from "./main-session";
 import { tellMatter } from "./main-session-handed-work";
+import { receiveOutsideAnswer } from "./main-session-outside";
 import { isReadingThisLife } from "./runtimes/connector-reads";
 import { readSendFacts } from "./runtimes/host-sessions";
 import { type SendFacts, sendRefusalOf } from "./send-guard";
@@ -54,7 +55,8 @@ const refusalOf = () => {
 /**
  * His words to the main session (`MAIN_SESSION_PATH`), from the connector, by the local key: a POST of `MainSessionAsk`.
  * With words, its lines as NDJSON, the last its `answer`, the request never timed out while it runs; with none, his
- * Stop, his reaction to an entry, or his presence (the session kept open): `{done}` and why not.
+ * Stop, his reaction to an entry, the outside answerer's word on an ask (`answer_ask`), or his presence (the session
+ * kept open): `{done}` and why not.
  */
 async function mainSessionFetch(
   desk: Desk,
@@ -70,9 +72,11 @@ async function mainSessionFetch(
     return text("not an ask", 400);
   }
   if (!ask.data.words) {
-    const { react, stop } = ask.data;
+    const { answer, react, stop } = ask.data;
     let why: string | undefined;
-    if (stop) {
+    if (answer) {
+      why = receiveOutsideAnswer(desk, answer.entry, answer.text);
+    } else if (stop) {
       why = await stopMainSession(desk, ask.data.key);
     } else if (react) {
       why = reactToEntry(desk, react.entry, react.with);

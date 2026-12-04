@@ -17,6 +17,11 @@ Life.app never ships it, never depends on it, and nothing in `apps/` imports it.
   a session once when its deadline passes; routes his answers to the cards this POC asked back to the session that
   asked. Every minute it reads `read_matters`: new or changed matters that no wait and no desk agent covers go to
   the main session in one batch, once the stream has been quiet 3 minutes and never more than every 10 minutes.
+- **Ask Life** (`asks.ts`): with Life's `desk.asksAnsweredBy` set to `t3-life-poc`, his asks from the phone come here
+  instead of Life's main session. Every second the watcher polls `ask.received`, picks each ask up (`answer_ask`), runs
+  it as one turn of the main thread (`t3 thread send --wait --output-schema`, his words and the talk before) and posts
+  the returned `answer` back (`answer_ask` with `text`): it shows in his Ask thread. Each ask runs on its own; a busy
+  main thread takes it as its next turn. `asks.jsonl` logs each ask's wait and time.
 - **Usage log**: every wake goes to `wakes.jsonl`; `poc.ts summary` prints wakes per day, session and cause, with
   the time from the event to the wake.
 - **Where he steps in** (`step-ins.jsonl`, also in `poc.ts summary`): his own messages in the sessions (`typed`: T3's
@@ -43,6 +48,9 @@ $P pair <code>                  # once; the token lands in the state dir
 $P install                      # the watcher, kept running by launchd
 $P main <T3 project id or path> # the main session; it opens the outcome sessions itself
 ```
+
+Ask Life answered here: `"asksAnsweredBy": "t3-life-poc"` in `desk` of Life's `settings.json` (read per ask, no restart).
+Remove it to give Ask Life back to Life's main session.
 
 If `bun life pair` refuses (a checkout newer than Life.app sees a migration only the app runs), mint the same code
 with `LIFE_STATE_DIR=… bun -e 'import {pair} from "./apps/server/src/host/http/oauth"; console.log(pair("t3-life-poc"))'`.
