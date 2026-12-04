@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Refused, watchAsks } from "./asks";
+import { followUpArgsOf, Refused, watchAsks } from "./asks";
 import { factOf, pollsOf } from "./event-routes";
 import {
   holdChangesOf,
@@ -764,14 +764,8 @@ const COMMANDS: Record<string, (rest: string[]) => unknown> = {
     console.log(typeof r === "string" ? r : JSON.stringify(r, null, 2));
   },
   done: (rest) => rmSync(join(WAITS, `${rest[0]}.json`), { force: true }),
-  async "follow-up"([entry]) {
-    await tool("answer_ask", {
-      entry: Number(entry),
-      follows: true,
-      text: await Bun.stdin.text(),
-    });
-    console.log("shown under his ask");
-  },
+  "follow-up": async ([entry]) =>
+    tool("answer_ask", followUpArgsOf(entry, await Bun.stdin.text())),
   install,
   async main(rest) {
     const project = rest[0] ?? ".";

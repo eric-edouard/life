@@ -109,10 +109,14 @@ test("answer_ask and ask.received refuse his token and any agent but the one `de
   const was = settings();
   setSettings({ ...was, desk: { asksAnsweredBy: "t3-test", runtimes: {} } });
   const bearers = await Promise.all([token({ agent: undefined }), token()]);
-  for (const bearer of bearers) {
-    // biome-ignore lint/performance/noAwaitInLoops: two tokens, in turn
+  for (const [bearer, args] of bearers.flatMap((b) => [
+    [b, { entry: 1, text: "Hi." }] as const,
+    // A follow-up too (his yes of 4 Dec 2026): the answerer's alone.
+    [b, { entry: 1, follows: true, text: "Found it." }] as const,
+  ])) {
+    // biome-ignore lint/performance/noAwaitInLoops: each token and word, in turn
     const { json } = await rpc(bearer, "tools/call", {
-      arguments: { entry: 1, text: "Hi." },
+      arguments: args,
       name: "answer_ask",
     });
     expect(json.result).toMatchObject({ isError: true });

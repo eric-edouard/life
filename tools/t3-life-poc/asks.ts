@@ -38,7 +38,11 @@ export function askMessageOf(a: Asked) {
   const before = [
     ...a.around.map((e) => ({
       at: e.at,
-      line: `- ${e.at} he said: ${JSON.stringify(e.words ?? "")}${e.answer ? `\n  Life answered: ${JSON.stringify(e.answer)}` : ""}`,
+      // An entry with no words of his follows an earlier ask: a late reply, or a follow-up of work started from it.
+      line:
+        e.words === null
+          ? `- ${e.at} Life followed up: ${JSON.stringify(e.answer ?? "")}`
+          : `- ${e.at} he said: ${JSON.stringify(e.words)}${e.answer ? `\n  Life answered: ${JSON.stringify(e.answer)}` : ""}`,
     })),
     ...(a.cards ?? []).map((c) => ({
       at: c.answer?.at ?? c.at,
@@ -68,6 +72,18 @@ export function askMessageOf(a: Asked) {
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/** `poc.ts follow-up <entry>`'s `answer_ask` arguments: his ask's entry, and the text with T3's salute taken off. */
+export function followUpArgsOf(entry: string | undefined, text: string) {
+  const n = Number(entry);
+  const shown = answerTextOf(text);
+  if (!(Number.isInteger(n) && n > 0 && shown)) {
+    throw new Error(
+      "follow-up <entry> < text: his ask's entry (a number) and Markdown on stdin"
+    );
+  }
+  return { entry: n, follows: true, text: shown };
 }
 
 /** A turn as T3's store holds it: its status and its latest reply text so far. */

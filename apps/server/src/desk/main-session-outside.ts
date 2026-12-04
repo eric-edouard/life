@@ -10,7 +10,7 @@ import type { Desk } from "./desk-store";
 import { checkedTextOf, hearAnswer } from "./main-session-lines";
 import type { Ask } from "./main-session-prompt";
 import { blankDeletedThreadEntries } from "./thread-deletions";
-import { answerEntry, endEntryWith } from "./thread-entries";
+import { answerEntry, endEntryWith, followEntry } from "./thread-entries";
 
 // Ask Life answered from outside (his T3 trial, his yes of 4 Dec 2026): while `desk.asksAnsweredBy` names a paired
 // agent, his ask runs no turn of the main session. The agent finds the ask by
@@ -202,7 +202,8 @@ export async function followOutsideAnswer(
     blankDeletedThreadEntries(db);
     const ask = db
       .query<{ asked_at: string; follow_ups: number }, [number]>(
-        "select asked_at, (select count(*) from thread_entry f where f.follows = e.id) follow_ups from thread_entry e where id = ? and words != '' and answer is not null and deleted_at is null"
+        // His ask the answerer answered: his words, its answer, no desk turn, not ended or deleted.
+        "select asked_at, (select count(*) from thread_entry f where f.follows = e.id) follow_ups from thread_entry e where id = ? and words != '' and answer != '' and turn_id is null and error is null and deleted_at is null"
       )
       .get(entry);
     if (!ask) {
@@ -214,10 +215,7 @@ export async function followOutsideAnswer(
     if (ask.follow_ups >= FOLLOW_UPS.per) {
       return `Not done: his ask ${entry} already has ${FOLLOW_UPS.per} follow-ups.`;
     }
-    db.run(
-      "insert into thread_entry (asked_at, answer, refs, answered_at, follows) values (?1, ?2, ?3, ?1, ?4)",
-      [at.toISOString(), checked.text, JSON.stringify(checked.refs), entry]
-    );
+    followEntry(db, entry, checked);
     log("desk.turn", { entry, what: "ask.follow_up" });
   })();
 }

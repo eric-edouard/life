@@ -7,6 +7,7 @@ import {
   answerAsk,
   answerTextOf,
   askMessageOf,
+  followUpArgsOf,
   Refused,
   type Run,
   readRun,
@@ -264,4 +265,20 @@ test("work started from his ask is told to bring its result back under it, by th
   expect(askMessageOf(asked)).toContain(
     "never ends in a thread he doesn't read"
   );
+});
+
+test("a follow-up's arguments: his ask's entry, T3's salute off; a follow-up in the talk reads as Life's", () => {
+  expect(followUpArgsOf("61", "🫡 Found it: which way?")).toEqual({
+    entry: 61,
+    follows: true,
+    text: "Found it: which way?",
+  });
+  expect(() => followUpArgsOf("x", "Hi")).toThrow("follow-up <entry>");
+  expect(() => followUpArgsOf("61", "🫡 ")).toThrow("follow-up <entry>");
+  expect(
+    askMessageOf({
+      ...asked,
+      around: [{ answer: "Found it: which way?", at: asked.at, words: null }],
+    })
+  ).toContain('Life followed up: "Found it: which way?"');
 });
