@@ -358,11 +358,14 @@ async function logHisSteps(
   const owned = [...new Set(waits.flatMap((w) => w.wait.matters ?? []))];
   const now: Record<string, string | undefined> = {};
   for (const id of owned) {
+    // A matter a re-group retired ("No matter …") is skipped alone; the session's own wake tells it nothing new.
     // biome-ignore lint/performance/noAwaitInLoops: few matters; one at a time keeps the connector calm
-    const m = (await tool("read_matter", { id })) as {
+    const m = (await tool("read_matter", { id }).catch(() => null)) as {
       ownerHoldsSince?: string;
-    };
-    now[id] = m.ownerHoldsSince;
+    } | null;
+    if (m) {
+      now[id] = m.ownerHoldsSince;
+    }
   }
   logStepIns(
     DIR,
