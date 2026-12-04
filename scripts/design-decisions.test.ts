@@ -99,6 +99,19 @@ const checks: Record<string, () => void> = {
     expect(components).toContain("function specimen(item)");
     expect(components).not.toContain("variants.map");
   },
+  "full-screen-matter-and-ask": () => {
+    const ask = app("Items/AskFullScreenView");
+    expect(ask).toContain("MatterBreadcrumbLink(");
+    expect(ask).toContain("MatterControlBar(");
+    expect(ask).toContain("AID.askHandEdit(ask.ref)");
+    const matter = app("Items/MatterFullScreenView");
+    expect(matter).toContain("MatterControlBar(");
+    expect(matter).toContain("MatterWaitStrip(");
+    expect(matter).toContain("MatterCodingStrip(");
+    expect(matter).toContain("MatterConversationList(");
+    expect(matter).toContain("MatterStepRow(");
+    expect(matter).toContain("MatterEvidenceRow(");
+  },
   "inline-qr-pairing": () => {
     const primitives = app("DesignSystem/OnboardingFlowPrimitives");
     expect(primitives).toContain("struct OnboardingPairStage");
@@ -199,7 +212,7 @@ const checks: Record<string, () => void> = {
       "Tell Life"
     );
     expect(app("Items/AskFullScreenView")).toContain(
-      "life.telling = .init(ref: ask.ref, title: title)"
+      "life.telling = .init(ref: ask.ref, title: title, matter: check.conversationMatter)"
     );
     const field = app("Field/AskField");
     expect(field).toMatch(JOINED_FIELD);

@@ -520,6 +520,10 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 [parity][parity], [catalog][catalog], [assembly][assembly], [final][final], [integrate 2][integrate-2],
 [layout][layout], [nav][nav].
 
+### 4 Dec 2026
+
+- **Full-screen Matter view & Ask controls (Matters Rebuilt):** Any full-screen Ask (`AskFullScreenView`) belonging to a matter gives a direct one-tap jump (`MatterBreadcrumbLink`) into the full-screen Matter view (`MatterFullScreenView`), drawn in the same `ZoomPageShell` editorial grammar. The full-screen Matter view shows the ending, who moves next (`MatterControlBar` with `"I'm handling it"` / `"Hand back"`), active draft & open asks, wait and next check (`MatterWaitStrip`), coding/worker progress (`MatterCodingStrip`, including `pi` worktree branch and Terminal takeover), durable conversation (`MatterConversationList`), steps, and cited evidence (`MatterEvidenceRow`). The Ask screen folds in the same who-moves-next control bar, inline draft hand-editing/dictation (holding the matter on open and handing back if left unchanged), and matter-scoped Tell Life / quick-edit routing. Legible reading/UI text (`<= 19 pt`) uses Apple SF Pro while large display headlines (`>= 24 pt`) keep the brand display accent face. (owner, 4 Dec 2026) <!-- picks: full-screen-matter-and-ask -->
+
 ### 3 Dec 2026
 
 - **Chat-first layout & text-first inline links:** Standard right-aligned subtle bubble for the owner and left-aligned plain Markdown (no bubble) for Life; park turn-by-turn and centered-text experiments. Opening screen keeps `"Hi"` plus a compact tappable list of waiting asks. Inside chat, asks and matters render as bold underlined text-first links (`ChatLinkRow`) with an optional trailing chevron that unfolds a quiet two-line muted preview underneath; never unfold full Ask cards inside chat. Keep A2UI baked in for compact semantic blocks (`place`, `phrase`, etc.). Keyboard never auto-opens on launch, Ask open, or notification open, and dragging anywhere on even a short thread (or tapping background) dismisses it smoothly. (owner, 3 Dec 2026) <!-- picks: chat-first-links -->
@@ -569,6 +573,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 
 | Decision ID | Status | Picked behavior | Scene |
 |---|---|---|---|
+| `full-screen-matter-and-ask` | approved | Full-screen Ask links directly into its full-screen Matter (`MatterFullScreenView`), folds in who moves next (`"I'm handling it"` / `"Hand back"`) and inline draft hand-edit/dictation, and Matter shows ending, draft, wait & next check, coding progress, conversation, steps and cited evidence. | [Full-screen Matter & Ask](2026-12-04-matter-and-ask/index.html) |
 | `chat-first-links` | approved | Right-aligned owner bubble, left-aligned plain Life Markdown, text-first bold underlined `ChatLinkRow` links with chevron preview (no inline ask cards), and always-draggable keyboard dismiss. | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
 | `native-settings-screen` | approved | Top-left Settings button opens native `SettingsScreen` sheet (Connection, Diagnostics, Backup, Pair); top-right Pendant dot; no utility settings turns injected into chat. | [SettingsScreen](../../apps/voice/apps/ios/Life/Settings/SettingsScreen.swift) |
 | `zoom-full-screen-asks` | approved | Asks, Matters, and Profiles open in full-screen `ZoomPageShell` with native `.navigationTransition(.zoom)` and backdrop blur; push notifications launch straight into `AskFullScreenView` with zero chat flash or keyboard autofocus. | [AskFullScreenView](../../apps/voice/apps/ios/Life/Items/AskFullScreenView.swift) |

@@ -717,3 +717,38 @@ private func asks(
     let back = try asked.map { try JSONDecoder().decode(AnswerRequest.self, from: JSONEncoder().encode($0)) }
     #expect(back == asked)
 }
+
+/// A matter's wait, nextCheck, cited evidence, unknowns, and who moves next decode cleanly.
+@Test func matterDecodesAttentionFieldsAndWhoMovesNext() throws {
+    let json = #"""
+        {
+          "id": "matter_1",
+          "name": "Watch repair",
+          "status": "waiting_on_someone",
+          "goal": {"by": "life", "text": "Watch repaired and picked up"},
+          "nextStep": {"kind": "wait_event", "text": "Wait for quote", "waitsOn": "the shop"},
+          "steps": [],
+          "agents": [],
+          "checks": [],
+          "wait": {"expects": "Reply with quote", "ends": false, "since": "2026-12-03T10:00:00Z"},
+          "nextCheck": "2026-12-05T09:00:00Z",
+          "sources": [{"at": "2026-12-03T09:30:00Z", "channel": "whatsapp", "quote": "We will send a quote Friday", "sourceRef": "msg:wa|1"}],
+          "unknowns": ["Whether glass needs replacing"],
+          "told": [{"at": "2026-12-03T11:00:00Z", "kind": "redraft", "words": "Keep it short"}]
+        }
+        """#
+    let waiting = try decoded(Matter.self, json)
+    #expect(waiting.wait?.expects == "Reply with quote")
+    #expect(waiting.wait?.ends == false)
+    #expect(waiting.nextCheck != nil)
+    #expect(waiting.sources.count == 1)
+    #expect(waiting.unknowns == ["Whether glass needs replacing"])
+    #expect(waiting.whoMovesNext == .waitingOnSomeone("the shop"))
+
+    let heldJson = json.replacingOccurrences(
+        of: #""told""#,
+        with: #""ownerHoldsSince": "2026-12-03T12:00:00Z", "told""#)
+    let held = try decoded(Matter.self, heldJson)
+    #expect(held.whoMovesNext == .owner)
+    #expect(held.whoMovesNext.label == "You're handling it")
+}

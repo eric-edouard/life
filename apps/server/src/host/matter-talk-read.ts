@@ -13,14 +13,30 @@ interface Told {
 }
 
 /**
- * Matter `id`'s conversation: since when he holds it (`ownerHoldsSince`, absent while Life does), and his words told to
- * its workers (`told`, oldest first; a deleted thread entry's words never).
+ * Matter `id`'s conversation and attention state: since when he holds it (`ownerHoldsSince`, absent while Life does),
+ * his words told to its workers (`told`, oldest first; a deleted thread entry's words never), plus its current wait,
+ * next check, deadline, cited evidence (`sources`), and open premises (`unknowns`) when present.
  */
 export function readMatterTalk(id: string) {
-  const since = findAttentionMatter(id)?.ownerHoldsSince;
+  const attention = findAttentionMatter(id);
   const read = readDesk((db) => toldOnMatterOf(db, id), [] as Told[]);
   return {
-    ...(since ? { ownerHoldsSince: since } : {}),
+    ...(attention?.ownerHoldsSince
+      ? { ownerHoldsSince: attention.ownerHoldsSince }
+      : {}),
+    ...(attention?.wait
+      ? {
+          wait: {
+            ends: attention.wait.ends,
+            expects: attention.wait.expects,
+            since: attention.wait.since,
+          },
+        }
+      : {}),
+    ...(attention?.nextCheck ? { nextCheck: attention.nextCheck } : {}),
+    ...(attention?.deadline ? { deadline: attention.deadline } : {}),
+    ...(attention?.sources.length ? { sources: attention.sources } : {}),
+    ...(attention?.unknowns.length ? { unknowns: attention.unknowns } : {}),
     told: read.state === "ok" ? read.value : [],
   };
 }

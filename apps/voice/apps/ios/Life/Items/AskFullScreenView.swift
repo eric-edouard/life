@@ -30,10 +30,12 @@ struct AskPresentation: Identifiable {
 }
 
 /// Full-screen Ask view: clean editorial hierarchy with zero duplicated lines and zero generic icon-disc clutter.
-/// Draft Messages open with a spacious chat strip and floating bottom action bar. Never auto-opens the keyboard.
+/// Draft Messages open with a spacious chat strip, inline hand-edit/dictation, matter jump link, who-moves-next control,
+/// and floating bottom action bar. Never auto-opens the keyboard.
 struct AskFullScreenView: View {
     let presentation: AskPresentation
     @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.zoomNamespace) private var zoomNamespace
     @Environment(\.dismiss) private var dismiss
 
@@ -51,6 +53,11 @@ struct AskFullScreenView: View {
     @State private var editing: String?
     @State private var keptCheck: Check?
     @State private var keptTo: String?
+    /// Live matter state for this ask (who moves next + "I'm handling it" / "Hand back").
+    @State private var matterRead = ReadState<Matter>()
+    /// Hand-edited draft text while the inline editor is open (nil: closed), and the take task started on open.
+    @State private var handEdit: String?
+    @State private var handEditTake: Task<Bool, Never>?
 
     private var activeRef: String? {
         if let resolvedRef { return resolvedRef }
@@ -60,6 +67,10 @@ struct AskFullScreenView: View {
 
     private var ask: ThreadAsk? {
         activeRef.flatMap { life.ask($0) }
+    }
+
+    private var activeMatterID: String? {
+        ask?.check?.matterID ?? keptCheck?.matterID
     }
 
     private var topRightMeta: String? {
@@ -88,9 +99,16 @@ struct AskFullScreenView: View {
                 }
                 .onDisappear {
                     if let ref = activeRef, life.openedAskRef == ref { life.openedAskRef = nil }
+                    if handEdit != nil, let check = ask?.check ?? keptCheck {
+                        leaveHandEdit(check)
+                    }
                 }
                 .task(id: presentation.id) {
                     await resolveIfNeeded()
+                }
+                .task(id: activeMatterID) {
+                    guard let matterId = activeMatterID else { return }
+                    await refreshMatter(matterId)
                 }
         }
     }
@@ -174,6 +192,10 @@ struct AskFullScreenView: View {
         }
     }
 
+    private func refreshMatter(_ id: String) async {
+        await life.readMatter(id) { matterRead.apply($0) }
+    }
+
     private func resignKeyboard() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
@@ -189,14 +211,18 @@ struct AskFullScreenView: View {
         let action = life.state(of: key)
 
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            editorialHeader(ask: ask, look: look, title: title, state: state)
+            editorialHeader(ask: ask, check: check, look: look, title: title, state: state)
+
+            if let matter = matterRead.value, matter.isOpen {
+                matterControl(matter)
+            }
 
             if let earlierDraft, ask.isAnswerable {
                 EarlierDraftRow(words: earlierDraft, face: look?.face, icon: .bubble)
             }
 
             if let check, check.draft != nil {
-                draftContent(ask: ask, check: check)
+                draftContent(ask: ask, check: check, action: action)
             } else if let check, ask.isAnswerable, !life.isQueued(ask.ref) {
                 nonDraftContent(ask: ask, check: check, look: look, title: title)
             } else if !ask.question.isEmpty, ask.question != title {
@@ -259,11 +285,19 @@ struct AskFullScreenView: View {
     }
 
     @ViewBuilder private func editorialHeader(
-        ask: ThreadAsk, look: AskLook?, title: String, state: ItemState
+        ask: ThreadAsk, check: Check?, look: AskLook?, title: String, state: ItemState
     ) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            // Easy one-tap jump from any Ask into its full-screen Matter view.
+            if let matterId = check?.matterID ?? keptCheck?.matterID {
+                let matterName = matterRead.value?.row.name ?? check?.matter?.name ?? keptCheck?.matter?.name ?? "Matter"
+                MatterBreadcrumbLink(title: matterName) { zoomID in
+                    door?.open(.matter(MatterPresentation(matterId: matterId, title: matterName, sourceID: zoomID)))
+                }
+            }
+
             // Only show a real person's face or network mark when meaningful (never a generic icon disc).
-            if ask.check?.draft == nil {
+            if check?.draft == nil {
                 if case .party(let party)? = look?.face {
                     HStack(spacing: Metrics.Spacing.s) {
                         Face(party: party, size: Metrics.Spacing.xl)
@@ -287,6 +321,27 @@ struct AskFullScreenView: View {
         }
     }
 
+    private func matterControl(_ matter: Matter) -> some View {
+        let id = matter.row.id
+        let isHis = matter.ownerHoldsSince != nil
+        let holdState = life.state(of: .matterHolder(id))
+        let failure: String? =
+            if case .failed(let err, _) = holdState { err.reason } else { nil }
+        return MatterControlBar(
+            matterId: id,
+            mover: matter.whoMovesNext,
+            isOpen: matter.isOpen,
+            isBusy: holdState.isRunning,
+            isDisabled: life.isOutOfReach,
+            failureReason: failure
+        ) {
+            Task {
+                _ = await life.holdMatter(id, isHis: !isHis)
+                await refreshMatter(id)
+            }
+        }
+    }
+
     @ViewBuilder private func statusSubtitle(line: String, state: ItemState) -> some View {
         HStack(spacing: Metrics.Spacing.xs) {
             if state == .settled {
@@ -306,7 +361,9 @@ struct AskFullScreenView: View {
         }
     }
 
-    @ViewBuilder private func draftContent(ask: ThreadAsk, check: Check) -> some View {
+    @ViewBuilder private func draftContent(
+        ask: ThreadAsk, check: Check, action: ActionState<ActionProof>
+    ) -> some View {
         let whyText = check.context?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         if let draft = DraftBlock(
             check: check,
@@ -317,15 +374,77 @@ struct AskFullScreenView: View {
         ) {
             draft
         }
+
+        if ask.isAnswerable, !life.isQueued(ask.ref) {
+            handEditor(ask: ask, check: check, action: action)
+        }
+
         let availableEdits = (check.edits ?? []).filter {
             !usedEdits.contains($0) || ($0 == editing && life.thread.isWorking)
         }
-        if ask.isAnswerable, !life.isQueued(ask.ref), !availableEdits.isEmpty {
+        if ask.isAnswerable, !life.isQueued(ask.ref), handEdit == nil, !availableEdits.isEmpty {
             EditChips(edits: availableEdits, busy: life.thread.isWorking ? editing : nil) { label in
                 editing = label
                 usedEdits.insert(label)
-                _ = life.thread.ask(label, screen: MainSessionScreen(open: ask.ref, tab: "thread"), tap: true)
+                _ = life.thread.ask(
+                    label, screen: MainSessionScreen(open: ask.ref, tab: "thread"), tap: true,
+                    matter: check.conversationMatter)
             }
+        }
+    }
+
+    /// Draft hand-edit and dictation field: opening holds the matter so Life stops redrafting;
+    /// sending replaces the card with his exact text (`answer_check` `edit`); leaving unchanged hands back.
+    @ViewBuilder private func handEditor(
+        ask: ThreadAsk, check: Check, action: ActionState<ActionProof>
+    ) -> some View {
+        if let text = handEdit {
+            VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
+                DictationField(
+                    prompt: "Your message",
+                    text: Binding(get: { text }, set: { handEdit = $0 }),
+                    send: { sendHandEdit(ask: ask, check: check) },
+                    isCard: true
+                )
+                .identified(AID.askHandEdit(ask.ref))
+                QuietChip("Cancel", isMuted: true) { leaveHandEdit(check) }
+            }
+            .appears(Motion.fade)
+        } else if check.canHandEdit, let text = check.draft?.text, !action.isRunning {
+            QuietChip("Edit", symbol: "pencil", isMuted: true) { openHandEdit(check, text) }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    private func openHandEdit(_ check: Check, _ text: String) {
+        Motion.animate { handEdit = text }
+        guard let matter = check.conversationMatter else { return }
+        handEditTake = Task {
+            let took = await life.takeMatterToEdit(matter)
+            if took { await refreshMatter(matter) }
+            return took
+        }
+    }
+
+    private func leaveHandEdit(_ check: Check) {
+        Motion.animate { handEdit = nil }
+        guard let take = handEditTake, let matter = check.conversationMatter else { return }
+        handEditTake = nil
+        Task {
+            if await take.value {
+                _ = await life.holdMatter(matter, isHis: false)
+                await refreshMatter(matter)
+            }
+        }
+    }
+
+    private func sendHandEdit(ask: ThreadAsk, check: Check) {
+        guard let text = handEdit?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
+        guard text != check.draft?.text else { return leaveHandEdit(check) }
+        (handEdit, handEditTake) = (nil, nil)
+        Task {
+            await life.answer(.editing(ask.ref, to: text))
+            if let matter = check.conversationMatter { await refreshMatter(matter) }
         }
     }
 
@@ -399,7 +518,7 @@ struct AskFullScreenView: View {
     // MARK: Floating Bottom Actions
 
     @ViewBuilder private var floatingActions: some View {
-        if let ask, let check = ask.check, ask.isAnswerable, !life.isQueued(ask.ref) {
+        if let ask, let check = ask.check, ask.isAnswerable, !life.isQueued(ask.ref), handEdit == nil {
             let key = LifeStore.ActionKey.answer(ref: ask.ref)
             let action = life.state(of: key)
             let look = AskLook(check: check)
@@ -418,8 +537,8 @@ struct AskFullScreenView: View {
                 phase: life.telling?.ref == ask.ref ? .armed : .idle,
                 id: AID.askTell(ask.ref)
             ) {
-                life.telling = .init(ref: ask.ref, title: title)
-                dismiss()
+                life.telling = .init(ref: ask.ref, title: title, matter: check.conversationMatter)
+                if let door { door.closeAll() } else { dismiss() }
             }
 
             AnswerPills(
