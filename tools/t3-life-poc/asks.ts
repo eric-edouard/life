@@ -347,12 +347,14 @@ export async function answerAsk(a: Asked, thread: string, d: Deps) {
     turns += 1;
   }
   d.log({
-    answered: isSteered ? "by the session" : answered,
+    // Steered: answered only once Life refused a step for it (the session's `poc.ts answer` came), never assumed.
+    answered: isSteered ? isRefused : answered,
     entry: a.entry,
     firstStepMs,
     firstWordsMs,
     lagMs: started - Date.parse(a.at),
     ms: Date.now() - started,
+    steered: isSteered,
     steps,
     turns,
   });
