@@ -1,0 +1,288 @@
+import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import { clock, DAY, iso } from "../core/clock";
+import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
+import { decode, encode } from "../memory/changes";
+import { enabledSources } from "../memory/sources";
+import { nameRefusalOf, type People, readPeople } from "../memory/who";
+import { EventFilter } from "../records/registered-agent";
+import {
+  type CallPayload as CallRead,
+  callMatchableOf,
+  heardCallsOf,
+  readEndedCalls,
+} from "./ended-calls";
+import {
+  EVENT_CHANNELS,
+  type EventChannel,
+  isOnOrAfter,
+  type Matchable,
+} from "./event-channels";
+import {
+  CALL_ENDED,
+  isWaitable,
+  MessagePayload,
+  matcherOf,
+  NOT_FOUND,
+  waitChannelsOf,
+} from "./events";
+import { filterRefusalOf } from "./wait-filters";
+
+// The connector's `call.ended`, `payment.booked` and `stay.arrived` (his yes of 4 Dec 2026): what Life's own agents
+// wait on, for a paired agent, over the same readers, the same filter check (`filterRefusalOf`) and the same matcher.
+// Facts only, as the desk's wakes: a call's chat, people, span and turn refs; a payment's amount, currency and
+// category; an arrival's time and coordinates. Never words: the agent reads them itself (`fetch`, `read_payments`,
+// `read_places_visited`), as it already may.
+// Each read looks back (calls 7 days, payments 35, arrivals 48 h) since a sync can come late, so the cursor is not an
+// instant: it is when the poll started (`since`) and the ids it already handed (`seen`), each dropped once the read no
+// longer returns it. Life keeps nothing.
+
+/** How often an agent should poll these: they come minutes after the fact. */
+const CHANNEL_POLL_MS = 60_000;
+
+/** The cursor: when the poll started, and each id handed (or matching at the start), with its instant or day. */
+const Cursor = z.object({
+  seen: z.record(z.string(), z.string()),
+  since: z.int(),
+});
+type Cursor = z.infer<typeof Cursor>;
+const EMPTY: Cursor = { seen: {}, since: 0 };
+/** How long a seen id is kept: past the longest look-back (payments' 35 days) and a day of zones. */
+const SEEN_FOR = 36 * DAY;
+
+/** One event a poll reads, as the matcher sees it and as it is handed. */
+interface ReadEvent {
+  at?: string;
+  /** A call's, to hear before it goes out. */
+  call?: CallRead;
+  day?: string;
+  eventId: string;
+  matchable: Matchable;
+  payload: unknown;
+}
+
+const CallRecordings = z.array(
+  z.object({
+    turn: z
+      .string()
+      .describe(
+        "A recorded turn's ref: `fetch` it with `at` and `until` set to the call's span for what was said"
+      ),
+    turns: z.int().describe("How many turns of this conversation overlap it"),
+  })
+);
+
+const CallPayload = MessagePayload.extend({
+  people: z.array(z.string()).describe("Who was on it (person:<id>)"),
+  recordings: CallRecordings,
+  until: z.iso.datetime().describe("When it ended; `at` is when it began"),
+  video: z.boolean(),
+});
+
+/** The chat apps whose calls a wait may name: on, and able to wake one, readable this second or not. */
+const callAppsOf = () =>
+  enabledSources()
+    .filter((s) => s.kind === "chat" && isWaitable(s))
+    .map((s) => s.name);
+
+const callArgumentsOf = (apps: string[]) =>
+  EventFilter.pick({ chat: true, person: true })
+    .extend({
+      channels: z
+        .array(apps.length ? z.enum(apps as [string, ...string[]]) : z.never())
+        .optional()
+        .describe("Only these apps; every one by default"),
+    })
+    .strict();
+
+/** An event channel's arguments: its words, its quantities, a place when its events hold one. */
+const channelArgumentsOf = (c: EventChannel) =>
+  EventFilter.pick({
+    text_matches: true,
+    ...(c.quantities.length ? { above: true, below: true } : {}),
+    ...(c.hasPoint ? { latitude: true, longitude: true, radius_m: true } : {}),
+  })
+    .extend(
+      c.quantities.length
+        ? {
+            quantity: z
+              .enum(c.quantities as [string, ...string[]])
+              .optional()
+              .describe(
+                "A quantity it holds, compared with `above` and `below`"
+              ),
+          }
+        : {}
+    )
+    .strict();
+
+/** What the connector serves of each event channel: never `watch.changed`, which reads a page per wait. */
+const servedOf = (channels: EventChannel[]) =>
+  channels.filter((c) => !c.isWatched);
+
+const CHANNEL_ABOUT: Record<string, string> = {
+  "payment.booked":
+    "A payment booked in his accounts, money out or in: its amount, currency, EUR, whether it is spending, the money app's category, its day (and time when known), never the merchant or his note.",
+  "stay.arrived":
+    "His arrival at a place: when, and its coordinates, never the place's name.",
+};
+
+/** `events/list`'s lines for these events. */
+export const channelEventTypes = (channels = EVENT_CHANNELS) => [
+  {
+    delivery: ["poll"],
+    description:
+      "A call of his that ended (phone, FaceTime or a chat app), once the voice server holds its words: the chat, who was on it, its span (`at` to `until`) and where its recorded turns are (`recordings`), never a word. For what was said, `fetch` a `recordings[].turn` ref with `at` and `until` set to the call's span. Name the chat or person: a bare filter wakes on every call.",
+    inputSchema: z.toJSONSchema(callArgumentsOf(callAppsOf()), { io: "input" }),
+    name: CALL_ENDED,
+    payloadSchema: z.toJSONSchema(CallPayload),
+  },
+  ...servedOf(channels).map((c) => ({
+    delivery: ["poll"],
+    description: `${CHANNEL_ABOUT[c.event] ?? ""} ${c.about}.`.trim(),
+    inputSchema: z.toJSONSchema(channelArgumentsOf(c), { io: "input" }),
+    name: c.event,
+    // ponytail: loose; each channel's payload is its own (`event-channels.ts`). Typed when a client needs it.
+    payloadSchema: z.toJSONSchema(z.record(z.string(), z.unknown())),
+  })),
+];
+
+/** The names `pollChannelEvents` answers. */
+export const isChannelEvent = (name: string, channels = EVENT_CHANNELS) =>
+  name === CALL_ENDED || servedOf(channels).some((c) => c.event === name);
+
+/** What a poll of `name` reads: its filter from `args`, and its events over the look-back to `now`. */
+function pollOf(
+  name: string,
+  args: Record<string, unknown>,
+  channels: EventChannel[],
+  readCalls: typeof readEndedCalls
+) {
+  const parse = <T>(schema: z.ZodType<T>) => {
+    const r = schema.safeParse(args);
+    if (!r.success) {
+      throw new ProtocolError(INVALID_PARAMS, z.prettifyError(r.error));
+    }
+    return r.data;
+  };
+  if (name === CALL_ENDED) {
+    return {
+      filter: EventFilter.parse(parse(callArgumentsOf(callAppsOf()))),
+      read: async (now: number, people: People): Promise<ReadEvent[]> =>
+        readCalls(people, undefined, now).map((call) => ({
+          at: call.until,
+          call,
+          eventId: `${call.id}.ended`,
+          matchable: callMatchableOf(call),
+          payload: call,
+        })),
+    };
+  }
+  const c = servedOf(channels).find((x) => x.event === name);
+  if (!c) {
+    throw new ProtocolError(NOT_FOUND, `No event ${name}`, { kind: "event" });
+  }
+  return {
+    filter: EventFilter.parse({
+      ...parse(channelArgumentsOf(c)),
+      channels: [c.name],
+    }),
+    read: (now: number): Promise<ReadEvent[]> => c.read(now),
+  };
+}
+
+/**
+ * `events/poll` for `call.ended`, `payment.booked` and `stay.arrived`: the events matching `arguments` since the
+ * cursor's start, each once. No cursor starts at now: what matches already is only marked seen. A call goes out once
+ * its words are heard (`heardCallsOf`); until then it is asked again. A read that fails keeps the cursor.
+ */
+export async function pollChannelEvents(
+  p: {
+    arguments: Record<string, unknown>;
+    cursor: string | null;
+    name: string;
+  },
+  channels = EVENT_CHANNELS,
+  readCalls = readEndedCalls,
+  hear: (calls: ReadEvent[]) => Promise<ReadEvent[]> = hearCalls
+) {
+  const poll = pollOf(p.name, p.arguments, channels, readCalls);
+  const { filter } = poll;
+  const heardOf = (events: ReadEvent[]) =>
+    p.name === CALL_ENDED ? hear(events) : Promise.resolve(events);
+  const refusal = filterRefusalOf(
+    filter,
+    waitChannelsOf(undefined, channels),
+    channels
+  );
+  if (refusal) {
+    throw new ProtocolError(INVALID_PARAMS, refusal);
+  }
+  const people = await readPeople();
+  const isMatch = matcherOf(filter, people);
+  if (!isMatch) {
+    throw new ProtocolError(
+      INVALID_PARAMS,
+      nameRefusalOf(filter.person ?? "", people)
+    );
+  }
+  const now = clock().getTime();
+  const cursor = p.cursor ? decode(p.cursor, Cursor, EMPTY) : null;
+  const since = cursor?.since ?? now;
+  const answer = (seen: Cursor["seen"] | null, out: ReadEvent[]) => ({
+    cursor: seen ? encode({ seen, since }) : null,
+    events: out.map((e) => ({
+      data: e.payload,
+      eventId: e.eventId,
+      name: p.name,
+      timestamp: e.at ?? e.day ?? iso(now),
+    })),
+    hasMore: false,
+    nextPollMs: CHANNEL_POLL_MS,
+    resultType: "complete",
+    truncated: false,
+  });
+  let read: ReadEvent[];
+  try {
+    read = await poll.read(now, people);
+  } catch (error) {
+    log("source.read", { ...errorOf(error), ok: false, what: p.name });
+    // A first poll that could not read starts again from no cursor, so nothing before it is ever handed.
+    return answer(cursor?.seen ?? null, []);
+  }
+  const matching = read.filter(
+    (e) => isOnOrAfter(e, iso(since)) && isMatch(e.matchable)
+  );
+  const handed = cursor
+    ? await heardOf(matching.filter((e) => !(e.eventId in cursor.seen)))
+    : [];
+  // A first poll only marks what matches already. An id is kept past every read's look-back, never by its presence
+  // in this read: a source unreadable for a while would hand its events again.
+  const kept = Object.entries(cursor?.seen ?? {}).filter(
+    ([, at]) => Date.parse(at) >= now - SEEN_FOR
+  );
+  return answer(
+    Object.fromEntries([
+      ...kept,
+      ...(cursor ? handed : matching).map((e) => [
+        e.eventId,
+        e.at ?? e.day ?? iso(now),
+      ]),
+    ]),
+    handed
+  );
+}
+
+/** The calls whose words are heard, each with its `recordings`. */
+async function hearCalls(events: ReadEvent[]): Promise<ReadEvent[]> {
+  const heard = new Map(
+    (await heardCallsOf(events.flatMap((e) => (e.call ? [e.call] : [])))).map(
+      (c) => [c.id, c]
+    )
+  );
+  return events.flatMap((e) => {
+    const call = e.call && heard.get(e.call.id);
+    return call ? [{ ...e, payload: call }] : [];
+  });
+}

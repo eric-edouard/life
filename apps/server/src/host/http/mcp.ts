@@ -56,13 +56,12 @@ import {
   isHisOnly,
   recordHisCorrection,
 } from "../correct-matter";
-import { pollEvents } from "../event-poll";
+import { listEvents, pollEvents } from "../event-poll";
 import {
   DECISION_ANSWERED,
   DECISION_LAPSED,
   decisionCursorOf,
   EVENTS,
-  eventTypes,
   PollParams,
 } from "../events";
 import {
@@ -640,7 +639,7 @@ export function buildServer(readsOnly = false) {
   tool(
     server,
     "read_new_events",
-    `To be woken when something happens (a reply you wait on), when your client can't send MCP's \`events/poll\`: what happened past your cursor that you watch (JSON), the same poll. No cursor starts at now. \`event\`: \`message.received\`, a message in a chat app or mail, who wrote it, where and when, never its text (\`fetch\` it). Its \`arguments\`, each optional: \`person\` (a name, handle or person id: who wrote it; on his own, the 1:1 chat's person), \`channels\` (apps), \`chat\` (a chat key), \`from_me\` (his own instead of others'), \`text_matches\` (a regular expression, any case). Or, as a paired agent, \`${DECISION_ANSWERED}\` (his answer to a decision you asked) and \`${DECISION_LAPSED}\` (one that lapsed unanswered), from the cursor \`request_decision\` returned. Poll again from the returned \`cursor\` while \`hasMore\`, else after \`nextPollMs\`.`,
+    `To be woken when something happens (a reply you wait on), when your client can't send MCP's \`events/poll\`: what happened past your cursor that you watch (JSON), the same poll. No cursor starts at now. \`event\`: \`message.received\`, a message in a chat app or mail, who wrote it, where and when, never its text (\`fetch\` it). Its \`arguments\`, each optional: \`person\` (a name, handle or person id: who wrote it; on his own, the 1:1 chat's person), \`channels\` (apps), \`chat\` (a chat key), \`from_me\` (his own instead of others'), \`text_matches\` (a regular expression, any case). Or \`call.ended\` (a call of his that ended, once its words are recorded: the chat, who was on it, its span and its turn refs; \`fetch\` a turn ref with \`at\` and \`until\` set to the span for what was said; \`arguments\` \`person\`, \`channels\`, \`chat\`), \`payment.booked\` (\`text_matches\` on the merchant, category and note, \`quantity\` \`eur_out\` or \`eur_in\` with \`above\`/\`below\`) and \`stay.arrived\` (\`latitude\`, \`longitude\`, \`radius_m\`, or \`text_matches\` on \`arrived <place>\`): facts only. Or, as a paired agent, \`${DECISION_ANSWERED}\` (his answer to a decision you asked) and \`${DECISION_LAPSED}\` (one that lapsed unanswered), from the cursor \`request_decision\` returned. Poll again from the returned \`cursor\` while \`hasMore\`, else after \`nextPollMs\`.`,
     z.object({
       arguments: z.record(z.string(), z.unknown()).optional(),
       cursor: z
@@ -650,7 +649,7 @@ export function buildServer(readsOnly = false) {
       event: z
         .string()
         .describe(
-          "`message.received`, `decision.answered` or `decision.lapsed`"
+          "`message.received`, `call.ended`, `payment.booked`, `stay.arrived`, `decision.answered` or `decision.lapsed`"
         ),
       limit: z.int().min(1).max(MAX_PAGE).optional().describe("Default 50"),
     }),
@@ -665,7 +664,7 @@ export function buildServer(readsOnly = false) {
   server.server.setRequestHandler(
     "events/list",
     { params: z.object({}).loose() },
-    eventTypes
+    listEvents
   );
   server.server.setRequestHandler(
     "events/poll",

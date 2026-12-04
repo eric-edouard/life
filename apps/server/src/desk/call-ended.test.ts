@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { clock, DAY, HOUR, MIN, SECOND } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
 import { queuedEvents } from "../host/desk-read";
-import { readEndedCalls } from "../host/events";
+import { readEndedCalls } from "../host/ended-calls";
 import { readPeople } from "../memory/who";
 import type { SourceEvent } from "../records/source";
 import { ARCHIVE, archiveDb } from "../sources/archived";
