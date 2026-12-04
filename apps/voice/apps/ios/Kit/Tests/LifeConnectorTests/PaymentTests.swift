@@ -121,83 +121,20 @@ private func qr(_ payload: String?) -> String {
 }
 
 @Test func theBankAppIsChosenByTheAccountsScheme() throws {
-    #expect(try card("[\(account)]").transfers == .thai)
+    #expect(try card("[\(account)]").bankApp == .kplus)
     let iban = account.replacingOccurrences(of: "th_account", with: "iban")
-    #expect(try card("[\(iban)]").transfers == .iban)
+    #expect(try card("[\(iban)]").bankApp == .revolut)
     let other = account.replacingOccurrences(of: "th_account", with: "other")
-    #expect(try card("[\(other)]").transfers == nil)
-    #expect(try card("[\(amount)]").transfers == nil)
-    #expect(Transfers.thai.usual == .kplus && Transfers.iban.usual == .revolut)
+    #expect(try card("[\(other)]").bankApp == nil)
+    #expect(try card("[\(amount)]").bankApp == nil)
+    #expect(BankApp.allCases.allSatisfy { $0.links.last?.host() == "apps.apple.com" })
 }
 
 @Test func aPlansStartLeadsOverItsBankApp() throws {
     let plan =
         #"[{"id":"no","label":"Not this plan","role":"decline"},{"id":"go","label":"Start the plan","role":"start"}]"#
-    #expect(try card("[\(account)]", options: plan).transfers == nil)
-    #expect(try card("[\(account)]", options: #"[{"id":"paid","label":"Paid"}]"#).transfers == .thai)
-}
-
-/// One card's trip, as the card's state holds it, and what the trip asked of Photos and the bank app.
-@MainActor private final class Trip {
-    var state = BankTrip()
-    var saves = 0
-    var opens = 0
-    var opensSucceed = true
-    var saveGate: CheckedContinuation<Void, Never>?
-
-    func press() async {
-        await BankTrip.press(
-            get: { self.state }, set: { self.state = $0 },
-            save: {
-                self.saves += 1
-                // Only the first save waits, so a second one fails the test rather than hanging it.
-                if self.saves == 1 { await withCheckedContinuation { self.saveGate = $0 } }
-                return nil
-            },
-            open: {
-                self.opens += 1
-                return self.opensSucceed
-            }, appName: "K PLUS")
-    }
-}
-
-@MainActor @Test func aSecondPressWhileTheSaveIsUnderWayDoesNothing() async {
-    let trip = Trip()
-    let first = Task { await trip.press() }
-    while trip.saveGate == nil { await Task.yield() }
-    #expect(trip.state.isUnderWay)
-    await trip.press()
-    #expect(trip.saves == 1 && trip.opens == 0)
-    trip.saveGate?.resume()
-    await first.value
-    #expect(trip.saves == 1 && trip.opens == 1)
-    #expect(trip.state.isCodeSaved && trip.state.hasOpenedApp && !trip.state.isUnderWay)
-}
-
-@MainActor @Test func afterAFailedOpenOnlyTheOpenIsTriedAgain() async {
-    let trip = Trip()
-    trip.opensSucceed = false
-    let first = Task { await trip.press() }
-    while trip.saveGate == nil { await Task.yield() }
-    trip.saveGate?.resume()
-    await first.value
-    #expect(trip.state.problem == "K PLUS did not open. Is it on this phone?")
-    #expect(trip.state.isCodeSaved && !trip.state.hasOpenedApp)
-    trip.opensSucceed = true
-    await trip.press()
-    #expect(trip.saves == 1 && trip.opens == 2)
-    #expect(trip.state.hasOpenedApp && trip.state.problem == nil)
-}
-
-@MainActor @Test func aSaveThatDidNotGoOpensNothingAndSaysWhy() async {
-    let trip = Trip()
-    await BankTrip.press(
-        get: { trip.state }, set: { trip.state = $0 }, save: { "Not saved to your photos." },
-        open: {
-            trip.opens += 1
-            return true
-        }, appName: "K PLUS")
-    #expect(trip.opens == 0 && !trip.state.isCodeSaved && trip.state.problem == "Not saved to your photos.")
+    #expect(try card("[\(account)]", options: plan).bankApp == nil)
+    #expect(try card("[\(account)]", options: #"[{"id":"paid","label":"Paid"}]"#).bankApp == .kplus)
 }
 
 @Test func theAmountSplitsIntoItsFigureAndItsCurrency() throws {

@@ -176,11 +176,16 @@ private struct AskBody: View {
             ForEach(Array(specials.enumerated()), id: \.offset) { _, need in special(need) }
             let rows = needs.filter { ![.link, .event, .apify].contains($0.kind) }.flatMap(\.rows)
             ForEach(Array(rows.filter { $0.glyph == .amount }.enumerated()), id: \.offset) { _, row in
-                AmountBox(text: row.text)
+                if case .copy(let figure, _)? = row.action {
+                    AmountBox(text: row.text, copy: figure)
+                } else {
+                    AmountBox(text: row.text)
+                }
             }
             let others = rows.filter { $0.glyph != .amount }
             if !others.isEmpty { NeedRows(rows: others) }
         }
+        if let app = check.bankApp { BankAppCard(app: app) }
         if let foot { AskFoot(text: foot) }
     }
 
