@@ -62,7 +62,7 @@ import { agentMoveReadOf, matterMoveReadOf } from "./move-read";
 
 /**
  * One line of what will wake an agent (`wakesOnOf`), beside its deadline (`wait.until`): `kind` is `message` (a message,
- * and with `calls` the calls of the same people or chat), an event channel's name (`payments`, `places`, `pages`), `answer` (his answer to
+ * and with `calls` the calls of the same people or chat), an event channel's name (`payments`, `places`), `answer` (his answer to
  * its open card, or its deadline) or `wide_net` (anything new close to its matter). Only the fields a kind has.
  */
 interface ListenLine {

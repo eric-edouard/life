@@ -485,7 +485,7 @@ export function unknownInFilterOf(
 /**
  * Whether an event is one `filter` wants, decided here only (the connector's polls and the desk's agent waits), by the
  * rules of `Matchable`: by app or channel, chat, his account it reached, group or 1:1, his own or others', who (a message's writer, or who was on a call,
- * whoever placed it), a pattern on its text, a quantity's range, the page or file watched, and a place: the event's own point within `radius_m`
+ * whoever placed it), a pattern on its text, a quantity's range, and a place: the event's own point within `radius_m`
  * weighs each fix's accuracy). Null when its person is no one Life knows, or its account no account of his (`unknownInFilterOf`).
  */
 export function matcherOf(
