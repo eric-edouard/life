@@ -377,7 +377,7 @@ export function doorServer(desk: Desk, id: string) {
   );
   door(
     "correct_memory",
-    "The main session, on his words (`said`, his own words of this ask, verbatim), or the caretaker, on his complaint's (`said`, the words of a complaint it is fixing, verbatim): one correction to Life's memory, as the connector's `correct_memory` takes it for `memory` (`correction`: a fact wrong, kind `wrong`, or no longer true or done, kind `outdated`, with its obs_ ids; on a whole matter, `matter` its id: kind `outdated` (he says it is done: its open steps close, its to-do items ticked, his words its note; with `outcome` `dropped`, he drops it: its to-do items removed, not ticked), `matter-reopened` (he reopens a closed matter: its ticked to-do items unticked, its facts open again, his words its note), `matter-holder` (`holder` `owner`: his \"I'm handling it\", Life starts nothing on it; `life`: he hands it back), `matter-direction` (`goal`, `nextStep`), `matter-important`, `matter-project`, `matter-icon`). Returns the lines written.",
+    "The main session, on his words (`said`, his own words of this ask, verbatim), or the caretaker, on his complaint's (`said`, the words of a complaint it is fixing, verbatim): one correction to Life's memory, as the connector's `correct_memory` takes it for `memory` (`correction`: a fact wrong, kind `wrong`, or no longer true or done, kind `outdated`, with its obs_ ids; on a whole matter, `matter` its id: kind `outdated` (he says it is done: its open steps close, its to-do items ticked, his words its note; with `outcome` `dropped`, he drops it: its to-do items removed, not ticked), `matter-reopened` (he reopens a closed matter: its ticked to-do items unticked, its facts open again, his words its note), `matter-holder` (`holder` `owner`: his \"I'm handling it\", Life starts nothing on it; `life`: he hands it back), `matter-feedback` (`feedback` `useful` or `not_useful`: whether it was worth his attention, as he said; null takes his mark back), `matter-direction` (`goal`, `nextStep`), `matter-important`, `matter-project`, `matter-icon`). Returns the lines written.",
     z.object({
       correction: z.record(z.string(), z.unknown()),
       said: z.string().min(1).max(8000),
@@ -389,6 +389,9 @@ export function doorServer(desk: Desk, id: string) {
       );
       if (isCaretaker && correction.kind === "matter-holder") {
         throw new Error("Not done: who moves next on a matter is his word.");
+      }
+      if (isCaretaker && correction.kind === "matter-feedback") {
+        throw new Error("Not done: whether a matter was worth it is his word.");
       }
       const words = isCaretaker
         ? complaintWordsIn(desk, s, said)

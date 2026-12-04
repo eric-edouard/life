@@ -577,7 +577,7 @@ export function onWaitMatched(
     : { ...current, at: opts.at, nextCheck: opts.at, rev: current.rev + 1 };
 }
 
-/** Pure reducer applying an owner control (`handled`, `dismiss`, `snooze`, `defer`, `take`, `hand_back`, `useful`, `not_useful`, `reject_closure`); `take` and `hand_back` return `current` itself when they change nothing. */
+/** Pure reducer applying an owner control (`handled`, `dismiss`, `snooze`, `defer`, `take`, `hand_back`, `feedback`, `reopen`); `take`, `hand_back`, `feedback` and `reopen` return `current` itself when they change nothing. */
 export function applyControl(
   current: AttentionMatter,
   control: AttentionControl,
@@ -633,13 +633,14 @@ export function applyControl(
       const { ownerHoldsSince: _o, ...handed } = base;
       return current.ownerHoldsSince ? handed : current;
     }
-    case "useful":
-    case "not_useful":
-      return {
-        ...base,
-        feedback: control.kind,
-      };
-    case "reject_closure": {
+    case "feedback":
+      return current.feedback === control.feedback
+        ? current
+        : { ...base, feedback: control.feedback };
+    case "reopen": {
+      if (isOpen(current)) {
+        return current;
+      }
       const {
         closedAt: _c,
         closingRefs: _k,
@@ -647,11 +648,15 @@ export function applyControl(
         ...openBase
       } = base;
       const rejected = [
-        ...new Set([...(current.rejectedClosures ?? []), control.closingRef]),
+        ...new Set([
+          ...(current.rejectedClosures ?? []),
+          ...(current.closingRefs ?? []),
+        ]),
       ];
       return {
         ...openBase,
-        rejectedClosures: rejected,
+        ...(rejected.length > 0 ? { rejectedClosures: rejected } : {}),
+        snoozedUntil: null,
         state: "open",
         steps: current.steps.map(({ ending: _e, ...s }) => s),
       };
