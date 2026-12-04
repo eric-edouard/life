@@ -455,10 +455,12 @@ test("Life's own checks sit at the time of what they are about, never under his 
     },
     check("move:m1/step", "your move", null),
   ] as never);
-  const { items } = (await readThread()) as {
+  const { items, openingAsks } = (await readThread()) as {
     items: { at: string; kind: string; ref?: string }[];
+    openingAsks: string[];
   };
   expect(items.some((i) => i.ref === "move:m1/step")).toBe(false);
+  expect(openingAsks).not.toContain("move:m1/step");
   expect(items.map((i) => i.ref ?? i.kind)).toEqual([
     "voice:v1",
     "person:sam",

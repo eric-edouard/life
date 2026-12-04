@@ -244,10 +244,11 @@ const closedCardOf = (
 /**
  * `read_thread`: the thread's page of `PAGE_DAYS` days ending at `before` (none: now), oldest first: his entries (but
  * one whose answer cites what he deleted) and the cards delivered in it, each with its state (`itemStateOf`); the
- * first page also holds Life's own open checks that were never asked at an instant. `earlier`: pass it as `before` for
+ * first page also holds Life's own open checks, each at the time of what it is about (`ABOUT`), never a your move card
+ * (on its matter's page only) or a decision. `earlier`: pass it as `before` for
  * the page before, null when there is none. The first page also says what his phone's opening screen shows (his yes of
  * 26 Nov 2026): `owner`, what he is called (its greeting), and `openingAsks`, the refs of the open asks that block him,
- * fixes aside, in his inbox's order (`inboxOrderOf`, `urgencyOf`). With `ifNot` its version, only `unchangedOf` it.
+ * fixes and your move cards aside, in his inbox's order (`inboxOrderOf`, `urgencyOf`). With `ifNot` its version, only `unchangedOf` it.
  */
 export async function readThread(o: { before?: string; ifNot?: string } = {}) {
   const now = clock();
