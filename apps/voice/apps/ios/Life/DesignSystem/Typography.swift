@@ -2,48 +2,52 @@ import LifeConnector
 import SwiftUI
 import UIKit
 
-/// Manrope only, the brand's one face (`docs/brand.md`): weights 450, 600 and 650. One bundled variable font, registered in Info.plist (`UIAppFonts`), whose weight is
-/// set on its `wght` axis so 250 and 650 are real weights. Every text is one step of this scale, set with `.font(.step)`:
-/// the step is resolved in the view, so a change of Dynamic Type size shows at once. Nothing draws a size or weight of its own.
+/// SF Pro (system font) for all legible reading and UI text (`<= 19 pt`) with continuous optical sizing and true
+/// italics; display/accent face (`Manrope`, `isDisplay: true`) for large titles (`>= 24 pt`); system monospace for
+/// code and timestamps. Every text uses one step of this scale via `.font(.step)` so Dynamic Type updates live.
 struct TypeStep: Equatable {
     let size: CGFloat
     let weight: CGFloat
     let style: UIFont.TextStyle
     var hasFixedDigits = false
-    /// The system's monospaced face (`--font-mono`), for code in a context: the one step not in Manrope.
+    /// The system's monospaced face (`--font-mono`), for code in a context.
     var isMono = false
+    /// Large display/accent headlines (`>= 24 pt`) use the brand accent face; all reading/body steps use SF Pro.
+    var isDisplay = false
     var basic: String?
     var lineSpacing: CGFloat? = nil
 
-    static func live(_ name: String, style: UIFont.TextStyle, isMono: Bool = false) -> TypeStep {
+    static func live(
+        _ name: String, style: UIFont.TextStyle, isMono: Bool = false, isDisplay: Bool = false
+    ) -> TypeStep {
         let defaults = DesignCatalog.builtIn
         return TypeStep(
             size: defaults.number(name + ".size"), weight: defaults.number(name + ".weight"), style: style,
-            isMono: isMono, basic: name)
+            isMono: isMono, isDisplay: isDisplay, basic: name)
     }
 
     func resolved(_ catalog: DesignCatalog) -> TypeStep {
         guard let basic else { return self }
         return TypeStep(
             size: catalog.number(basic + ".size"), weight: catalog.number(basic + ".weight"), style: style,
-            isMono: isMono, basic: basic)
+            isMono: isMono, isDisplay: isDisplay, basic: basic)
     }
 
     // The scale (docs/brand.md, Type; tokens.css `--text-*`): weights 450, 600 and 650.
     /// The opening’s greeting.
-    static let greeting = live("greeting", style: .largeTitle)
+    static let greeting = live("greeting", style: .largeTitle, isDisplay: true)
     static let threadBody = live("answer.body", style: .body)
     static let threadStrong = live("answer.strong", style: .body)
-    static let threadHeading2 = live("answer.heading2", style: .title1)
-    static let threadHeading3 = live("answer.heading3", style: .title2)
+    static let threadHeading2 = live("answer.heading2", style: .title1, isDisplay: true)
+    static let threadHeading3 = live("answer.heading3", style: .title2, isDisplay: true)
     static let threadSecondary = live("thread.secondary", style: .body)
     static let threadCaption = live("thread.caption", style: .caption1)
     static let ownerMessage = live("owner.message", style: .body)
     static let answerCode = live("answer.code", style: .footnote, isMono: true)
     /// A profile's name, the question a card puts, a figure, a screen's name.
-    static let profileName = TypeStep(size: 26, weight: 650, style: .title2)
+    static let profileName = TypeStep(size: 26, weight: 650, style: .title2, isDisplay: true)
     /// Full-screen onboarding headline and supporting lead copy.
-    static let onboardingTitle = TypeStep(size: 30, weight: 650, style: .largeTitle, lineSpacing: 2)
+    static let onboardingTitle = TypeStep(size: 30, weight: 650, style: .largeTitle, isDisplay: true, lineSpacing: 2)
     static let onboardingLead = TypeStep(size: 17, weight: 450, style: .body, lineSpacing: 5)
     /// An unfolded header, words he or someone said.
     static let header = TypeStep(size: 19, weight: 650, style: .title3)
@@ -74,22 +78,40 @@ struct TypeStep: Equatable {
     static let codeInline = TypeStep(size: 13.5, weight: 450, style: .footnote, isMono: true)
     static let codeBlock = TypeStep(size: 13, weight: 450, style: .footnote, isMono: true)
 
-    /// The step at a Dynamic Type size. `italic`: Manrope has no italic face, so an oblique matrix slants it cleanly.
+    /// Maps our numeric CSS weight (450 / 600 / 650) cleanly to Apple's `UIFont.Weight` scale for SF Pro.
+    private var systemWeight: UIFont.Weight {
+        switch weight {
+        case ..<420: .regular
+        case ..<520: .regular
+        case ..<620: .semibold
+        default: .bold
+        }
+    }
+
+    /// The step at a Dynamic Type size. Body/UI text uses native SF Pro (with true italics & optical sizing);
+    /// large display titles (`isDisplay`) use the brand accent face.
     func font(at size: DynamicTypeSize, italic: Bool = false) -> Font {
         let slant = CGAffineTransform(a: 1, b: 0, c: 0.21, d: 1, tx: 0, ty: 0)
-        var descriptor = UIFontDescriptor(fontAttributes: [
-            .family: "Manrope",
-            // The variation axis `wght` by its four-character tag.
-            kCTFontVariationAttribute as UIFontDescriptor.AttributeName: [0x7767_6874: weight],
-        ])
-        if italic, !isMono { descriptor = descriptor.withMatrix(slant) }
         let base: UIFont
         if isMono {
             let mono = UIFont.monospacedSystemFont(
                 ofSize: self.size, weight: UIFont.Weight(rawValue: (weight - 450) / 500))
             base = italic ? UIFont(descriptor: mono.fontDescriptor.withMatrix(slant), size: self.size) : mono
-        } else {
+        } else if isDisplay {
+            var descriptor = UIFontDescriptor(fontAttributes: [
+                .family: "Manrope",
+                // The variation axis `wght` by its four-character tag.
+                kCTFontVariationAttribute as UIFontDescriptor.AttributeName: [0x7767_6874: weight],
+            ])
+            if italic { descriptor = descriptor.withMatrix(slant) }
             base = UIFont(descriptor: descriptor, size: self.size)
+        } else {
+            let system = UIFont.systemFont(ofSize: self.size, weight: systemWeight)
+            if italic, let italicDesc = system.fontDescriptor.withSymbolicTraits(.traitItalic) {
+                base = UIFont(descriptor: italicDesc, size: self.size)
+            } else {
+                base = system
+            }
         }
         let category = size.contentSizeCategory
         let scaled = UIFontMetrics(forTextStyle: style).scaledFont(
