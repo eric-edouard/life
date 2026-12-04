@@ -97,7 +97,7 @@ private struct MatterPage: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if let matter = read.value {
                 Text(matter.row.name).font(.profileName)
-                hold(matter)
+                if matter.row.status != .done { hold(matter) }
                 ItemsBlock(refs: matter.checks.map(\.ref), isOnTheirMatter: true)
                 ForEach(matter.told.indices, id: \.self) { i in
                     Text(matter.told[i].words).font(.line).foregroundStyle(Palette.muted)
@@ -123,11 +123,22 @@ private struct MatterPage: View {
         .task { await reread() }
     }
 
-    /// Who moves next, and his tap that changes it: "I'm handling it" while Life holds it, "Hand back" while he does.
+    /// Who moves next on an open matter, and his tap that changes it: "I'm handling it" while Life holds it, "Hand
+    /// back" while he does; off while Life is out of reach, and why not under it when Life refused.
     private func hold(_ matter: Matter) -> some View {
         let isHis = matter.ownerHoldsSince != nil
-        let busy = life.state(of: .matterHolder(id)).isRunning
-        return HStack(spacing: Metrics.Spacing.m) {
+        let state = life.state(of: .matterHolder(id))
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            holdRow(isHis: isHis, busy: state.isRunning)
+            if case .failed(let failure, _) = state {
+                Text(failure.reason).font(.line).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func holdRow(isHis: Bool, busy: Bool) -> some View {
+        HStack(spacing: Metrics.Spacing.m) {
             Text(isHis ? "You're handling it" : "Life moves next").font(.line).foregroundStyle(Palette.muted)
             Spacer(minLength: 0)
             Button(isHis ? "Hand back" : "I'm handling it") {
@@ -137,6 +148,7 @@ private struct MatterPage: View {
                 }
             }
             .buttonStyle(.pill(.quiet, size: .row, isBusy: busy))
+            .disabled(life.isOutOfReach || busy)
             .identified(AID.matterHold(id))
         }
     }

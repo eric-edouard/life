@@ -23,10 +23,10 @@ public struct AnswerRequest: Encodable, Sendable, Equatable {
 
     public init(
         ref: String, options: [String], note: String? = nil, person: String? = nil, name: String? = nil,
-        undo: Bool? = nil, rate: RatingMark? = nil
+        undo: Bool? = nil, rate: RatingMark? = nil, edit: String? = nil
     ) {
         (self.ref, self.options, self.note) = (ref, options, note)
-        (self.person, self.name, self.undo, self.rate) = (person, name, undo, rate)
+        (self.person, self.name, self.undo, self.rate, self.edit) = (person, name, undo, rate, edit)
     }
 
     /// His mark on how Life did on the answered card `ref`.
@@ -37,11 +37,7 @@ public struct AnswerRequest: Encodable, Sendable, Equatable {
     public var isUndo: Bool { undo == true }
     public static func undoing(_ ref: String) -> Self { Self(ref: ref, options: [], undo: true) }
     /// His hand edit of the draft card `ref`.
-    public static func editing(_ ref: String, to text: String) -> Self {
-        var request = Self(ref: ref, options: [])
-        request.edit = text
-        return request
-    }
+    public static func editing(_ ref: String, to text: String) -> Self { Self(ref: ref, options: [], edit: text) }
 }
 
 /// Life's connector, typed: the one place tool names appear. Each gives the tool's JSON text, which `LibraryStore.feedDecoder` reads into

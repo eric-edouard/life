@@ -27,9 +27,10 @@ struct ItemRow: View {
     /// The draft a quick edit replaced: kept faded above the new one.
     @State private var earlierDraft: String?
     @State private var editing: String?
-    /// His own text for the draft while its edit field is open (nil: closed), and whether opening it took the matter.
+    /// His own text for the draft while its edit field is open (nil: closed), and the take its opening started: true
+    /// once it took the matter from Life.
     @State private var handEdit: String?
-    @State private var tookToEdit = false
+    @State private var handEditTake: Task<Bool, Never>?
 
     private var key: LifeStore.ActionKey { .answer(ref: ask.ref) }
     private var action: ActionState<ActionProof> { life.state(of: key) }
@@ -211,6 +212,10 @@ struct ItemRow: View {
             detail.transition(Motion.appears)
         }
         .onChange(of: canOpen) { if !canOpen { isOpen = false } }
+        // Folded with his edit field open: as if he left it.
+        .onChange(of: isOpen) {
+            if !isOpen, handEdit != nil, let check = ask.check ?? keptCheck { leaveHandEdit(check) }
+        }
         .onAppear { if startsOpen { isOpen = canOpen } }
         // A newer ask Life brings folds the one before it.
         .onChange(of: startsOpen) { if !startsOpen { Motion.animate { isOpen = false } } }
@@ -274,7 +279,7 @@ struct ItemRow: View {
                 QuietChip("Cancel", isMuted: true) { leaveHandEdit(check) }
             }
             .appears(Motion.fade)
-        } else if let text = check.draft?.text, !action.isRunning {
+        } else if check.canHandEdit, let text = check.draft?.text, !action.isRunning {
             QuietChip("Edit", symbol: "pencil", isMuted: true) { openHandEdit(check, text) }
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
@@ -282,23 +287,26 @@ struct ItemRow: View {
 
     private func openHandEdit(_ check: Check, _ text: String) {
         handEdit = text
-        guard let matter = check.matterID, ask.check?.isLifesOwn != true else { return }
-        Task { tookToEdit = await life.takeMatterToEdit(matter) }
+        guard let matter = check.conversationMatter else { return }
+        handEditTake = Task { await life.takeMatterToEdit(matter) }
     }
 
+    /// The field closed with his text unchanged (Cancel, Send of the same words, the row folding): a matter its opening
+    /// took goes back to Life, once the take has ended.
     private func leaveHandEdit(_ check: Check) {
-        let wasUnchanged = handEdit == check.draft?.text
+        let isUnchanged = handEdit == check.draft?.text
         handEdit = nil
-        if wasUnchanged, tookToEdit, let matter = check.matterID {
-            Task { await life.holdMatter(matter, isHis: false) }
-        }
-        tookToEdit = false
+        guard let take = handEditTake, let matter = check.conversationMatter else { return }
+        handEditTake = nil
+        guard isUnchanged else { return }
+        Task { if await take.value { await life.holdMatter(matter, isHis: false) } }
     }
 
     private func sendHandEdit(_ check: Check) {
         guard let text = handEdit?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
         guard text != check.draft?.text else { return leaveHandEdit(check) }
-        (handEdit, tookToEdit) = (nil, false)
+        // His edit holds the matter itself: the take stands.
+        (handEdit, handEditTake) = (nil, nil)
         Task { await life.answer(.editing(ask.ref, to: text)) }
     }
 
