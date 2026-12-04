@@ -1,14 +1,6 @@
 {
   "earlier": null,
   "version": "opening-1",
-  "owner": "Sam",
-  "openingAsks": [
-    "dec_000000000034",
-    "dec_000000000030",
-    "dec_000000000035",
-    "dec_000000000023",
-    "dec_000000000019"
-  ],
   "items": [
     {
       "at": "2026-11-26T07:00:00.000Z",
@@ -62,7 +54,7 @@
         "question": "Call the bank to confirm your new card?",
         "ref": "dec_000000000019",
         "title": "Call the bank",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
@@ -129,12 +121,39 @@
         "question": "Which one?",
         "ref": "dec_000000000001",
         "title": "Text Ben",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000001",
       "state": "needs_you"
     }
-  ]
+  ],
+  "opening": {
+    "asks": [],
+    "greeting": "Hi Sam!",
+    "parts": [
+      {
+        "part": "now",
+        "refs": [
+          "dec_000000000034",
+          "dec_000000000030",
+          "dec_000000000035",
+          "dec_000000000023",
+          "dec_000000000019"
+        ],
+        "says": "Here's what's waiting on you right now:"
+      },
+      {
+        "part": "questions",
+        "refs": [
+          "dec_000000000041",
+          "dec_000000000042",
+          "dec_000000000043",
+          "dec_000000000044"
+        ],
+        "says": "When you have a moment, I have a few questions:"
+      }
+    ]
+  }
 }

@@ -51,7 +51,7 @@
         "networkIdentity": null,
         "contactsCard": null,
         "pushId": "push-fix-signed-out-line",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
@@ -108,7 +108,7 @@
         "networkIdentity": null,
         "contactsCard": null,
         "pushId": "push-fix-signed-out-messenger",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
@@ -190,7 +190,7 @@
         },
         "contactsCard": null,
         "pushId": "push-person-inf_tile-fitter-3f1a",
-        "urgency": "improves"
+        "openingPart": "questions"
       },
       "kind": "ask",
       "later": null,
@@ -272,7 +272,7 @@
         },
         "contactsCard": null,
         "pushId": "push-person-inf_kip",
-        "urgency": "improves"
+        "openingPart": "questions"
       },
       "kind": "ask",
       "later": null,
@@ -346,7 +346,7 @@
         "networkIdentity": null,
         "contactsCard": null,
         "pushId": "push-person-inf_madame-vexil",
-        "urgency": "improves"
+        "openingPart": "questions"
       },
       "kind": "ask",
       "later": null,
@@ -415,7 +415,7 @@
         "networkIdentity": null,
         "contactsCard": null,
         "pushId": "push-ana",
-        "urgency": "improves"
+        "openingPart": "questions"
       },
       "kind": "ask",
       "later": null,
@@ -497,7 +497,7 @@
         },
         "contactsCard": null,
         "pushId": "push-site-lawyer",
-        "urgency": "improves"
+        "openingPart": "questions"
       },
       "kind": "ask",
       "later": null,
@@ -579,7 +579,7 @@
         },
         "contactsCard": null,
         "pushId": "push-pet-agent",
-        "urgency": "improves"
+        "openingPart": "questions"
       },
       "kind": "ask",
       "later": null,
@@ -670,7 +670,7 @@
         "networkIdentity": null,
         "contactsCard": null,
         "pushId": "push-move-matter_000000000001-obs_000000000001",
-        "urgency": "improves"
+        "openingPart": null
       },
       "kind": "ask",
       "later": null,
@@ -761,7 +761,7 @@
         "networkIdentity": null,
         "contactsCard": null,
         "pushId": "push-move-matter_000000000002-obs_000000000002",
-        "urgency": "improves"
+        "openingPart": null
       },
       "kind": "ask",
       "later": null,

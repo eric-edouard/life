@@ -222,8 +222,8 @@
       "confirm": [],
       "networkIdentity": null,
       "contactsCard": null,
-      "pushId": "47c2deda3a5b51cd",
-      "urgency": "improves"
+      "openingPart": "questions",
+      "pushId": "47c2deda3a5b51cd"
     }
   ]
 }

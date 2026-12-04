@@ -10,8 +10,8 @@ struct ThreadView: View {
     var onDismissKeyboard: () -> Void = {}
     @Binding var isInterviewShown: Bool
     @State private var opening = OpeningScreen()
-    /// The rest of the opening's asks, shown on the pill's tap.
-    @State private var showsMore = false
+    /// The parts whose rest of asks shows, on their pill's tap.
+    @State private var showsMore: Set<OpeningPart> = []
     @State private var position = ScrollPosition()
     @State private var viewport: CGFloat = 0
     @State private var measured: TargetFrame?
@@ -42,7 +42,7 @@ struct ThreadView: View {
 
     /// The greeting, optional post-pair setup, and compact text-first list of what waits on him.
     @ViewBuilder private var openingRows: some View {
-        Text("Hi").font(.greeting).foregroundStyle(Palette.fg).id(Self.greeting)
+        Text(opening.greeting ?? "Hi").font(.greeting).foregroundStyle(Palette.fg).id(Self.greeting)
             .padding(.top, Metrics.Spacing.xs).accessibilityAddTraits(.isHeader)
         if onboarding.record.isBegun {
             OnboardingView(
@@ -54,20 +54,20 @@ struct ThreadView: View {
         waitingRows
     }
 
-    /// Life's lead line, broken items (never capped), top blocking asks, and the pill for the rest.
+    /// Each part as Life says it: its line, its first asks, and the pill for the rest.
     @ViewBuilder private var waitingRows: some View {
-        if !(opening.broken + opening.top).isEmpty {
-            Text("Here's what's waiting on you").font(.threadBody).foregroundStyle(Palette.fg)
-        }
-        // One list: rows space alike whichever kind they are (the thread's item gap never falls between two runs).
-        rowBlock(opening.broken + opening.top + (showsMore ? opening.more : []))
-        if !showsMore, !opening.more.isEmpty {
-            Button {
-                Motion.animate { showsMore = true }
-            } label: {
-                TintPill(title: "\(opening.more.count) more")
+        ForEach(opening.parts, id: \.part) { part in
+            let isOpen = showsMore.contains(part.part)
+            Text(part.says).font(.threadBody).foregroundStyle(Palette.fg)
+            rowBlock(part.top + (isOpen ? part.more : []))
+            if !isOpen, !part.more.isEmpty {
+                Button {
+                    Motion.animate { _ = showsMore.insert(part.part) }
+                } label: {
+                    TintPill(title: "\(part.more.count) more")
+                }
+                .buttonStyle(.plain).frame(maxWidth: .infinity).frame(minHeight: Metrics.tapTarget)
             }
-            .buttonStyle(.plain).frame(maxWidth: .infinity).frame(minHeight: Metrics.tapTarget)
         }
     }
 
@@ -182,7 +182,7 @@ struct ThreadView: View {
             .onChange(of: scenePhase, initial: true) { _, phase in
                 if phase == .background { opening.left(at: life.now()) }
                 guard phase == .active, opening.came(at: life.now()) else { return }
-                showsMore = false
+                showsMore = []
                 if let read = life.items.value { opening.take(read, at: life.now()) }
                 thread.scroll.go(.follow(nil))
                 position.scrollTo(edge: .top)

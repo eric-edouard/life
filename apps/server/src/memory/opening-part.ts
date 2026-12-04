@@ -2,46 +2,51 @@ import { clock, daysBefore } from "../core/clock";
 import type { CheckGroup } from "../core/names";
 import { wall, zoneNow } from "./zones";
 
-/** `blocks`: a registered agent waits on him, or Life cannot answer at all; `improves`: Life already uses its guess, or only asks. */
-export type Urgency = "blocks" | "improves";
+/**
+ * Where an open check stands on his opening screen (his words of 4 Dec 2026), the one rule for what needs him: `now`
+ * (what waits on him right now: the badge), `questions` (Life's own questions, for when he has a moment), `done`
+ * (what Life reads as probably done, his word to confirm).
+ */
+export type OpeningPart = "now" | "questions" | "done";
 
 /**
  * A your move card's key for how its step is asked (`askOfStep`): a symbol, so it rides with the check through every
- * copy (`{...c}`) but never reaches the wire (JSON drops symbol keys); `urgency` says what blocks.
+ * copy (`{...c}`) but never reaches the wire (JSON drops symbol keys); `openingPart` says where it stands.
  */
 export const HOW_ASKED: unique symbol = Symbol("how asked");
 
 interface Rankable {
-  /** His complaint on it at work with the caretaker: it then only improves. */
+  /** His complaint on it at work with the caretaker: it then leaves his opening screen. */
   beingFixed?: unknown;
   deadline: string | null;
   group: CheckGroup;
-  /** A your move card's: whether it blocks him and whether it is on its matter's page only (`askOfStep`). */
+  /** A your move card's: whether it is due (`now`) and whether it is on its matter's page only (`askOfStep`). */
   [HOW_ASKED]?: ReturnType<typeof askOfStep>;
 }
 
-/**
- * What blocks (the badge): something broken that needs him (`fix`), an agent's decision, and what Life cannot answer at
- * all (a name with no person, an ambiguous Contacts card); then his own step (`your move`), only when `askOfStep` says
- * it blocks. Never one the caretaker is at work on (`beingFixed`). Everything else (a voice to name, his yes of
- * 26 Nov 2026 to "Voices to name"; Life's guesses in use, an offer) improves.
- */
-const BLOCKING = new Set<CheckGroup>([
-  "fix",
-  "decision",
-  "name",
-  "contacts card",
-  "your move",
-]);
+/** What waits on him right now: something broken (`fix`), an agent's decision, what Life cannot answer at all (a name with no person, an ambiguous Contacts card). */
+const NOW = new Set<CheckGroup>(["fix", "decision", "name", "contacts card"]);
 
 const isMove = (c: Pick<Rankable, "group">) => c.group === "your move";
 
-export const urgencyOf = (c: Rankable): Urgency =>
-  BLOCKING.has(c.group) &&
-  !c.beingFixed &&
-  (!isMove(c) || c[HOW_ASKED]?.isBlocking)
-    ? "blocks"
-    : "improves";
+/**
+ * A check's part of his opening screen (`OpeningPart`), null when it is not on it: `now` for what `NOW` names and his
+ * step `askOfStep` says is due; `done` for an ending check (its step reads probably done until his word); `questions`
+ * for the rest (a voice to name, a guess in use, a new matter's offer). Never there: a step not due yet or hidden (on its
+ * matter's page only), or a card the caretaker is at work on (`beingFixed`).
+ */
+export const openingPartOf = (c: Rankable): OpeningPart | null => {
+  if (c.beingFixed) {
+    return null;
+  }
+  if (isMove(c)) {
+    return c[HOW_ASKED]?.isBlocking ? "now" : null;
+  }
+  if (c.group === "ending") {
+    return "done";
+  }
+  return NOW.has(c.group) ? "now" : "questions";
+};
 
 /**
  * How his open step is asked (his words of 28 Nov 2026), pure: never hidden here (the attention gate hides, `askOf` in
@@ -52,9 +57,10 @@ export const askOfStep = (due: string | undefined, today: string) => ({
   isMoveHidden: false,
 });
 
-/** Whether a check shows in his inbox: every kind but an ending check, which shows on its matter's page (`checksOnMatterOf`): its link is Life's evidence, the step reads probably done until his word (the cognitive-load rule of 22 Nov 2026); nor a your move card `askOfStep` hides. */
+/** Whether a check shows in his inbox: every kind but an ending check, which his opening screen (`done`) and its matter's page ask (the cognitive-load rule of 22 Nov 2026), nor a your move card the attention gate hides (on its matter's page only). */
 export const isInboxCheck = (c: Pick<Rankable, "group" | typeof HOW_ASKED>) =>
   c.group !== "ending" && !c[HOW_ASKED]?.isMoveHidden;
+
 /** Important: the gate read it high, or he marked its matter. */
 const isImportant = (c: Orderable) =>
   c.importance === "high" || Boolean(c.matter?.important);
@@ -115,16 +121,16 @@ export const inboxOrderOf = <C extends Orderable>(list: C[]): C[] => {
   });
 };
 
-/** How many of `list` block him: the app's badge, and the one place to change what it counts. */
-export const blockingCountOf = (list: Rankable[]) =>
-  list.filter((c) => urgencyOf(c) === "blocks").length;
+/** How many of `list` wait on him right now (`now`): the app's badge, and the one place to change what it counts. */
+export const nowCountOf = (list: Rankable[]) =>
+  list.filter((c) => openingPartOf(c) === "now").length;
 
 /** The inbox counts by group, for the badge, and for deadlines due by the end of the owner's current day. */
 export function inboxOf(list: Rankable[], now = clock()) {
   const zone = zoneNow();
   const today = wall(now.toISOString(), zone).day;
   return {
-    blocking: blockingCountOf(list),
+    blocking: nowCountOf(list),
     counts: Object.fromEntries(
       [...Map.groupBy(list, (c) => c.group)].map(([g, l]) => [g, l.length])
     ),

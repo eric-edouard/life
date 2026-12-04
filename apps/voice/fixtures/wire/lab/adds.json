@@ -57,7 +57,7 @@
         "question": "Add it to your calendar?",
         "ref": "dec_000000000001",
         "title": "Add the parents' meeting?",
-        "urgency": "blocks"
+        "openingPart": "now"
       },
       "kind": "ask",
       "later": null,

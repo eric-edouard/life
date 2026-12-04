@@ -366,16 +366,16 @@ private func everyKindOfCheck() throws -> [Check] {
     #expect(lifes.askingRuntime(among: agents) == nil)
 }
 
-/// A whole inbox made from the server's own read: one ask per ref (its push `push-<ref>`), with the urgency given.
+/// A whole inbox made from the server's own read: one ask per ref (its push `push-<ref>`), in the part of his opening screen given.
 private func asks(
-    _ urgencies: [(String, Urgency)], groups: [String: String] = [:], preTicked: [String: String] = [:]
+    _ parts: [(String, OpeningPart)], groups: [String: String] = [:], preTicked: [String: String] = [:]
 ) throws -> Inbox {
     let wire = try #require(
         JSONSerialization.jsonObject(with: Data(wireText("life/read_inbox.json").utf8)) as? [String: Any])
     let first = try #require((wire["checks"] as? [[String: Any]])?.first)
-    let checks = urgencies.map { ref, urgency in
+    let checks = parts.map { ref, part in
         first.merging([
-            "ref": ref, "pushId": "push-\(ref)", "urgency": urgency.rawValue,
+            "ref": ref, "pushId": "push-\(ref)", "openingPart": part.rawValue,
             "group": groups[ref] ?? first["group"] ?? "",
             "preTicked": preTicked[ref] ?? NSNull(),
         ]) { $1 }
@@ -384,119 +384,10 @@ private func asks(
     return try decoded(Inbox.self, String(decoding: JSONSerialization.data(withJSONObject: body), as: UTF8.self))
 }
 
-@Test func theInboxRunsWhatBlocksThenWhatCanWait() throws {
-    let inbox = try asks([("i1", .improves), ("b1", .blocks), ("i2", .improves), ("b2", .blocks)])
-    let order = inbox.ordered(deferred: [])
-    #expect(order.checks.map(\.ref) == ["b1", "b2", "i1", "i2"])
-    #expect(order.canWaitFrom == 2)
-    // His answer to the last blocking ask leads to the first that can wait.
-    #expect(order.checks.ref(after: "b2") == "i1" && order.checks.ref(after: "i2") == nil)
-    #expect(order.check(on: nil)?.ref == "b1" && order.check(on: "gone")?.ref == "b1")
-}
-
-@Test func withNothingBlockingWhatCanWaitStartsFirstAndWithNothingImprovingThereIsNoHeading() throws {
-    #expect(try asks([("i1", .improves)]).ordered(deferred: []).canWaitFrom == 0)
-    #expect(try asks([("b1", .blocks)]).ordered(deferred: []).canWaitFrom == nil)
-    #expect(try asks([]).ordered(deferred: []).checks.isEmpty)
-}
-
-@Test func anAskKeptForLaterStaysInsideItsOwnKind() throws {
-    let inbox = try asks([("b1", .blocks), ("b2", .blocks), ("i1", .improves), ("i2", .improves)])
-    #expect(inbox.ordered(deferred: ["b1", "i1"]).checks.map(\.ref) == ["b2", "b1", "i2", "i1"])
-}
-
-@Test func anAnswerHeldOrInFlightIsLeftOutSoTheListNeverFlashesItBack() throws {
-    let order = try asks([("b1", .blocks), ("b2", .blocks), ("i1", .improves)]).ordered(
-        deferred: [], except: ["b1", "i1"])
-    #expect(order.checks.map(\.ref) == ["b2"] && order.canWaitFrom == nil)
-}
-
 @Test func theFilledOptionIsTheFirst() throws {
     #expect(
-        try asks([("b1", .blocks)]).checks[0].filled?.id == #require(asks([("b1", .blocks)]).checks[0].options.first).id
+        try asks([("b1", .now)]).checks[0].filled?.id == #require(asks([("b1", .now)]).checks[0].options.first).id
     )
-}
-
-@Test func theListsFilterKeepsTheOrderAndNeverEmptiesIt() throws {
-    let order = try asks(
-        [("b1", .blocks), ("v1", .blocks), ("i1", .improves), ("v2", .improves)],
-        groups: ["v1": "voice", "v2": "voice"]
-    ).ordered(deferred: [])
-    #expect(order.kinds.count == 2 && order.kinds.contains(.voice))
-    let voices = order.only(.voice)
-    #expect(voices.checks.map(\.ref) == ["v1", "v2"] && voices.canWaitFrom == 1)
-    #expect(order.only(nil) == order)
-    // A kind with none waiting is no filter at all.
-    #expect(order.only(.newMatter) == order)
-}
-
-/// A kind with 2 or more pre-ticked asks folds into its first, which holds every ask of the kind (pre-ticked or not),
-/// unless he goes one by one; a lone pre-ticked ask stays a card. A ref folded away opens its bulk ask.
-@Test func aKindLifePreTicksFoldsIntoOneBulkAsk() throws {
-    let order = try asks(
-        [("b1", .blocks), ("e1", .blocks), ("e2", .blocks), ("e3", .improves)],
-        groups: ["e1": "ending", "e2": "ending", "e3": "ending"],
-        preTicked: ["e1": "outdated", "e3": "outdated"]
-    ).ordered(deferred: [])
-    let folded = order.folded()
-    #expect(folded.checks.map(\.ref) == ["b1", "e1"] && folded.canWaitFrom == nil)
-    #expect(folded.bulk.mapValues { $0.map(\.ref) } == ["e1": ["e1", "e2", "e3"]])
-    #expect(folded.check(on: "e3")?.ref == "e1")
-    #expect(order.folded(except: [.ending]) == order)
-    let groups = Check.bulkGroups(try #require(folded.bulk["e1"])).map { $0.map(\.ref) }
-    #expect(groups == [["e2"], ["e1", "e3"]])
-}
-
-/// The voices to name are one way into the run, even one alone and with nothing guessed or pre-ticked: never a bulk list.
-@Test func theVoicesToNameFoldIntoOneRunEntry() throws {
-    let order = try asks(
-        [("b1", .blocks), ("v1", .blocks), ("v2", .blocks)], groups: ["v1": "voice", "v2": "voice"]
-    ).ordered(deferred: [])
-    #expect(order.folded().bulk.mapValues { $0.map(\.ref) } == ["v1": ["v1", "v2"]])
-    let one = try asks([("v1", .blocks)], groups: ["v1": "voice"], preTicked: ["v1": "not-relevant"]).ordered(
-        deferred: [])
-    #expect(one.folded().bulk.keys.contains("v1"))
-}
-
-/// A same person ask folds with the guessed people's (one screen of Yes or No rows); a kind he is answering row by row
-/// stays one card down to its last row.
-@Test func guessedPeopleAndSamePersonAsksShareOneBulkAsk() throws {
-    let order = try asks(
-        [("g1", .improves), ("s1", .improves), ("g2", .improves)],
-        groups: ["g1": "guessed person", "s1": "same person", "g2": "guessed person"],
-        preTicked: ["g1": "this-is", "s1": "same-person", "g2": "this-is"]
-    ).ordered(deferred: [])
-    #expect(order.folded().bulk.mapValues { $0.map(\.ref) } == ["g1": ["g1", "s1", "g2"]])
-    let one = try asks([("g1", .improves)], groups: ["g1": "guessed person"], preTicked: ["g1": "this-is"])
-        .ordered(deferred: [])
-    #expect(one.folded().bulk.isEmpty)
-    #expect(one.folded(working: [.guessedPerson: one.checks[0]]).bulk.keys.contains("g1"))
-    // Same person has no filter chip of its own: it is the guessed people's.
-    #expect(order.kinds == [.guessedPerson] && order.only(.guessedPerson).checks.count == 3)
-}
-
-/// His "Same person" on the guesses' card (22 Nov): the row he answered was the card's first, and the fold took a
-/// guess's own row with it. The card keeps its page (no leave and come back under a new ref), and the row the fold took
-/// leaves instead of offering answers Life would refuse.
-@Test func theGuessesCardKeepsItsPageWhenItsFirstRowIsAnswered() throws {
-    let before = try asks(
-        [("b1", .blocks), ("s1", .improves), ("g1", .improves), ("g2", .improves)],
-        groups: ["s1": "same person", "g1": "guessed person", "g2": "guessed person"],
-        preTicked: ["s1": "same-person", "g1": "this-is", "g2": "this-is"]
-    ).ordered(deferred: [])
-    let head = before.checks[1]
-    #expect(before.folded().bulk.keys.sorted() == ["s1"])
-    // After the fold: s1 answered, g1 folded away with it.
-    let after = try asks(
-        [("b1", .blocks), ("g2", .improves)], groups: ["g2": "guessed person"], preTicked: ["g2": "this-is"]
-    ).ordered(deferred: [])
-    let folded = after.folded(working: [.guessedPerson: head])
-    #expect(folded.checks.map(\.ref) == ["b1", "s1"])
-    #expect(folded.bulk.mapValues { $0.map(\.ref) } == ["s1": ["g2"]])
-    #expect(folded.check(on: "s1")?.ref == "s1")
-    let rows = [Check].guessRows(
-        met: before.checks.dropFirst().map(\.self), open: try #require(folded.bulk["s1"]), answered: ["s1"])
-    #expect(rows.map(\.ref) == ["s1", "g2"])
 }
 
 /// A row he answered is answered as soon as Life confirms it, never back at Yes or No while the read that drops it is
@@ -510,26 +401,6 @@ private func asks(
     #expect(refused.guessState(words: "No", isOpen: true) == .rest)
     #expect(ActionState<ActionProof>.idle.guessState(words: "No", isOpen: false) == .answered(yes: false))
     #expect(ActionState<ActionProof>.idle.guessState(words: nil, isOpen: true) == .rest)
-}
-
-/// His answer leaves him on the first ask after it that is still there, passing over one his answer took away too.
-@Test func anAnswerLeadsToTheFirstAskStillThere() throws {
-    let order = try asks([("b1", .blocks), ("b3", .blocks)]).ordered(deferred: [])
-    #expect(order.next(of: ["b2", "b3"]) == "b3")
-    #expect(order.next(of: ["gone"]) == nil)
-}
-
-/// His Mark as done moved him to the next ask, then the inbox read came back reordered (22 Nov: "an automatic swipe
-/// back"). A read in the background keeps him on his ask whatever came or moved around it; only his ask gone moves him,
-/// to the next still there, never back to the first.
-@Test func aReadInTheBackgroundKeepsHimOnHisAsk() throws {
-    let was = ["b1", "b2", "b3", "b4"]
-    let reordered = try asks([("b0", .blocks), ("b3", .blocks), ("b1", .blocks), ("b2", .blocks)]).ordered(deferred: [])
-    #expect(reordered.staying(on: "b2", was: was) == "b2")
-    let gone = try asks([("b1", .blocks), ("b4", .blocks)]).ordered(deferred: [])
-    #expect(gone.staying(on: "b2", was: was) == "b4")
-    #expect(gone.staying(on: "b3", was: ["b1", "b3"]) == "b1")
-    #expect(try asks([]).ordered(deferred: []).staying(on: "b2", was: was) == nil)
 }
 
 /// A group's heading on the bulk card follows the answer Life pre-ticks on it.
@@ -617,7 +488,7 @@ private func asks(
 
 /// A notification's card counts only for its own push, read from the Life the phone is paired with now.
 @Test func aKeptCardCountsOnlyUnderThePairingItWasReadFrom() throws {
-    let check = try asks([("n1", .blocks)]).checks[0]
+    let check = try asks([("n1", .now)]).checks[0]
     let wire = try #require(
         JSONSerialization.jsonObject(with: Data(wireText("life/read_inbox.json").utf8)) as? [String: Any])
     let first = try #require((wire["checks"] as? [[String: Any]])?.first)

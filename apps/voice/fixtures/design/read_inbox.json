@@ -38,7 +38,7 @@
         "pages": 0
       },
       "title": "Get the lease signed and back to Hélène Aubert",
-      "urgency": "blocks"
+      "openingPart": "now"
     },
     {
       "asker": "Claude Code",
@@ -92,7 +92,7 @@
             "pages": 0
           },
           "title": "A name Life can’t place: “Hélène A.”, on WhatsApp",
-          "urgency": "improves"
+          "openingPart": "questions"
         }
       ],
       "context": "She asked on Thursday whether it was signed. It is.",
@@ -150,7 +150,7 @@
         "pages": 0
       },
       "title": "Tell Hélène the signed lease is on its way",
-      "urgency": "blocks"
+      "openingPart": "now"
     },
     {
       "asker": "Claude Code",
@@ -205,7 +205,7 @@
         "to": "Sam"
       },
       "title": "Where Mum’s lunch should be",
-      "urgency": "blocks"
+      "openingPart": "now"
     },
     {
       "about": ["Bastien Morel"],
@@ -260,7 +260,7 @@
         "to": "Sam"
       },
       "title": "A name with no person: “Bastien Morel”",
-      "urgency": "blocks"
+      "openingPart": "now"
     },
     {
       "asker": "Claude Code",
@@ -324,7 +324,7 @@
         "pages": 0
       },
       "title": "Pay the dive course deposit",
-      "urgency": "blocks"
+      "openingPart": "now"
     },
     {
       "asker": "Claude Code",
@@ -383,7 +383,7 @@
         "pages": 0
       },
       "title": "Pay the dive course deposit",
-      "urgency": "blocks"
+      "openingPart": "now"
     },
     {
       "asker": "Claude Code",
@@ -442,7 +442,7 @@
         "pages": 0
       },
       "title": "Pay the dive course deposit",
-      "urgency": "blocks"
+      "openingPart": "now"
     },
     {
       "asker": "Claude Code",
@@ -500,7 +500,7 @@
         "pages": 0
       },
       "title": "Pay the flat’s internet bill",
-      "urgency": "blocks"
+      "openingPart": "now"
     },
     {
       "asker": "Claude Code",
@@ -537,7 +537,7 @@
         "pages": 0
       },
       "title": "Book the dive gear",
-      "urgency": "blocks"
+      "openingPart": "now"
     },
     {
       "about": ["Atelier Morel"],
@@ -592,7 +592,7 @@
         "to": "Sam"
       },
       "title": "A name with no person: “Atelier Morel”",
-      "urgency": "blocks"
+      "openingPart": "now"
     },
     {
       "about": ["Marc"],
@@ -706,7 +706,7 @@
         "to": "Sam"
       },
       "title": "A name with no person: “Marc”",
-      "urgency": "blocks"
+      "openingPart": "now"
     },
     {
       "asker": "Codex",
@@ -741,7 +741,7 @@
         "pages": 0
       },
       "title": "Quote for Nora Keller, step 7",
-      "urgency": "blocks"
+      "openingPart": "now"
     },
     {
       "asker": "Codex",
@@ -776,7 +776,7 @@
         "pages": 0
       },
       "title": "Quote for Nora Keller, step 8",
-      "urgency": "blocks"
+      "openingPart": "now"
     },
     {
       "asker": "Codex",
@@ -811,7 +811,7 @@
         "pages": 0
       },
       "title": "Quote for Nora Keller, step 9",
-      "urgency": "blocks"
+      "openingPart": "now"
     },
     {
       "asker": "Codex",
@@ -846,7 +846,7 @@
         "pages": 0
       },
       "title": "Quote for Nora Keller, step 10",
-      "urgency": "blocks"
+      "openingPart": "now"
     },
     {
       "asker": "Codex",
@@ -881,7 +881,7 @@
         "pages": 0
       },
       "title": "Quote for Nora Keller, step 11",
-      "urgency": "blocks"
+      "openingPart": "now"
     },
     {
       "asker": "Codex",
@@ -916,7 +916,7 @@
         "pages": 0
       },
       "title": "Quote for Nora Keller, step 12",
-      "urgency": "blocks"
+      "openingPart": "now"
     },
     {
       "asker": "life",
@@ -1006,7 +1006,7 @@
         "pages": 0
       },
       "title": "A voice from Sunday, 12 minutes",
-      "urgency": "blocks"
+      "openingPart": "questions"
     },
     {
       "asker": "life",
@@ -1093,7 +1093,7 @@
         "pages": 0
       },
       "title": "A voice from Saturday, 4 minutes with Sam",
-      "urgency": "blocks"
+      "openingPart": "questions"
     },
     {
       "asker": "life",
@@ -1137,7 +1137,7 @@
         "pages": 0
       },
       "title": "Place a Contacts card",
-      "urgency": "blocks"
+      "openingPart": "now"
     },
     {
       "asker": "life",
@@ -1195,7 +1195,7 @@
         "pages": 0
       },
       "title": "A name Life can’t place: “Idris B.”, on WhatsApp",
-      "urgency": "improves"
+      "openingPart": "questions"
     },
     {
       "asker": "life",
@@ -1250,7 +1250,7 @@
         "to": "Sam"
       },
       "title": "Idris Benali owed Sam the supplier price",
-      "urgency": "improves"
+      "openingPart": "done"
     },
     {
       "asker": "life",
@@ -1304,7 +1304,7 @@
         "pages": 0
       },
       "title": "A voice from Sunday, 8 seconds",
-      "urgency": "improves"
+      "openingPart": "questions"
     },
     {
       "asker": "life",
@@ -1357,8 +1357,8 @@
         "pages": 0
       },
       "title": "A name Life can’t place: “Cam”, on WhatsApp",
-      "urgency": "improves",
-      "context": "> Cam: on se voit samedi au marché ?\n\n*WhatsApp, Mon 9 Nov*"
+      "context": "> Cam: on se voit samedi au marché ?\n\n*WhatsApp, Mon 9 Nov*",
+      "openingPart": "questions"
     },
     {
       "asker": "life",
@@ -1406,7 +1406,7 @@
         "to": "Camille Vance"
       },
       "title": "Life found a new matter: a table for Mum’s 60th",
-      "urgency": "improves"
+      "openingPart": "questions"
     },
     {
       "asker": "life",
@@ -1453,7 +1453,6 @@
         "pages": 0
       },
       "title": "Roof gutter",
-      "urgency": "improves",
       "matter": {
         "id": "matter_gutter",
         "name": "Roof gutter"
@@ -1477,7 +1476,8 @@
         "channel": null,
         "text": "I need to call the roofer back",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -1524,7 +1524,6 @@
         "pages": 0
       },
       "title": "Kitchen quote, Halden house",
-      "urgency": "improves",
       "matter": {
         "id": "matter_kitchen",
         "name": "Kitchen quote, Halden house"
@@ -1548,7 +1547,8 @@
         "channel": null,
         "text": "I need to send Idris the March quote",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -1595,7 +1595,6 @@
         "pages": 0
       },
       "title": "Garden shed permit",
-      "urgency": "improves",
       "matter": {
         "id": "matter_shed",
         "name": "Garden shed permit"
@@ -1619,7 +1618,8 @@
         "channel": null,
         "text": "I need to ask the council about the shed",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -1666,7 +1666,6 @@
         "pages": 0
       },
       "title": "Table for Mum’s 60th",
-      "urgency": "improves",
       "matter": {
         "id": "matter_table",
         "name": "Table for Mum’s 60th"
@@ -1690,7 +1689,8 @@
         "channel": null,
         "text": "I need to reply to Camille about Saturday",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -1737,7 +1737,6 @@
         "pages": 0
       },
       "title": "Car insurance",
-      "urgency": "improves",
       "matter": {
         "id": "matter_car_insurance",
         "name": "Car insurance"
@@ -1761,7 +1760,8 @@
         "channel": null,
         "text": "I need to book the car service",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -1808,7 +1808,6 @@
         "pages": 0
       },
       "title": "Moving boxes",
-      "urgency": "improves",
       "matter": {
         "id": "matter_moving_boxes",
         "name": "Moving boxes"
@@ -1832,7 +1831,8 @@
         "channel": null,
         "text": "I need to thank Paul for the boxes",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -1879,7 +1879,6 @@
         "pages": 0
       },
       "title": "Home",
-      "urgency": "improves",
       "matter": {
         "id": "matter_home",
         "name": "Home"
@@ -1903,7 +1902,8 @@
         "channel": null,
         "text": "I need to renew the parking permit",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -1950,7 +1950,6 @@
         "pages": 0
       },
       "title": "Quote for Nora Keller",
-      "urgency": "improves",
       "matter": {
         "id": "matter_nora",
         "name": "Quote for Nora Keller"
@@ -1974,7 +1973,8 @@
         "channel": null,
         "text": "I need to answer Nora about the plans",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -2021,7 +2021,6 @@
         "pages": 0
       },
       "title": "Kitchen quote, Halden house",
-      "urgency": "improves",
       "matter": {
         "id": "matter_kitchen",
         "name": "Kitchen quote, Halden house"
@@ -2045,7 +2044,8 @@
         "channel": null,
         "text": "I need to measure the kitchen window",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -2092,7 +2092,6 @@
         "pages": 0
       },
       "title": "Kitchen quote, Halden house",
-      "urgency": "improves",
       "matter": {
         "id": "matter_kitchen",
         "name": "Kitchen quote, Halden house"
@@ -2116,7 +2115,8 @@
         "channel": null,
         "text": "I need to pick the worktop colour",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -2163,7 +2163,6 @@
         "pages": 0
       },
       "title": "Halden house",
-      "urgency": "improves",
       "matter": {
         "id": "matter_halden_house",
         "name": "Halden house"
@@ -2187,7 +2186,8 @@
         "channel": null,
         "text": "I need to ask Inès for the site plan",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -2234,7 +2234,6 @@
         "pages": 0
       },
       "title": "Roof gutter",
-      "urgency": "improves",
       "matter": {
         "id": "matter_gutter",
         "name": "Roof gutter"
@@ -2258,7 +2257,8 @@
         "channel": null,
         "text": "I need to send the gutter photos",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -2305,7 +2305,6 @@
         "pages": 0
       },
       "title": "Halden house",
-      "urgency": "improves",
       "matter": {
         "id": "matter_halden_house",
         "name": "Halden house"
@@ -2329,7 +2328,8 @@
         "channel": null,
         "text": "I need to find the boiler manual",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -2376,7 +2376,6 @@
         "pages": 0
       },
       "title": "Halden house",
-      "urgency": "improves",
       "matter": {
         "id": "matter_halden_house",
         "name": "Halden house"
@@ -2400,7 +2399,8 @@
         "channel": null,
         "text": "I need to ask Samir about the beam",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -2447,7 +2447,6 @@
         "pages": 0
       },
       "title": "Halden house",
-      "urgency": "improves",
       "matter": {
         "id": "matter_halden_house",
         "name": "Halden house"
@@ -2471,7 +2470,8 @@
         "channel": null,
         "text": "I need to book the chimney sweep",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -2518,7 +2518,6 @@
         "pages": 0
       },
       "title": "Garden shed permit",
-      "urgency": "improves",
       "matter": {
         "id": "matter_shed",
         "name": "Garden shed permit"
@@ -2542,7 +2541,8 @@
         "channel": null,
         "text": "I need to check the fence line",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -2589,7 +2589,6 @@
         "pages": 0
       },
       "title": "Garden shed permit",
-      "urgency": "improves",
       "matter": {
         "id": "matter_shed",
         "name": "Garden shed permit"
@@ -2613,7 +2612,8 @@
         "channel": null,
         "text": "I need to order the shed base",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -2660,7 +2660,6 @@
         "pages": 0
       },
       "title": "Holidays",
-      "urgency": "improves",
       "matter": {
         "id": "matter_holidays",
         "name": "Holidays"
@@ -2684,7 +2683,8 @@
         "channel": null,
         "text": "I need to send Camille the photos",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -2731,7 +2731,6 @@
         "pages": 0
       },
       "title": "Camille’s birthday",
-      "urgency": "improves",
       "matter": {
         "id": "matter_camille_s_birthday",
         "name": "Camille’s birthday"
@@ -2755,7 +2754,8 @@
         "channel": null,
         "text": "I need to book the restaurant for her birthday",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -2802,7 +2802,6 @@
         "pages": 0
       },
       "title": "Passport for Léa",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_1",
         "name": "Passport for Léa"
@@ -2826,7 +2825,8 @@
         "channel": null,
         "text": "I need to follow up on Passport for Léa",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -2873,7 +2873,6 @@
         "pages": 0
       },
       "title": "Passport for Léa",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_1",
         "name": "Passport for Léa"
@@ -2897,7 +2896,8 @@
         "channel": null,
         "text": "I need to close Passport for Léa for good",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -2944,7 +2944,6 @@
         "pages": 0
       },
       "title": "Bike repair",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_2",
         "name": "Bike repair"
@@ -2968,7 +2967,8 @@
         "channel": null,
         "text": "I need to follow up on Bike repair",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -3015,7 +3015,6 @@
         "pages": 0
       },
       "title": "Bike repair",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_2",
         "name": "Bike repair"
@@ -3039,7 +3038,8 @@
         "channel": null,
         "text": "I need to close Bike repair for good",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -3086,7 +3086,6 @@
         "pages": 0
       },
       "title": "Dentist follow-up",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_3",
         "name": "Dentist follow-up"
@@ -3110,7 +3109,8 @@
         "channel": null,
         "text": "I need to follow up on Dentist follow-up",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -3157,7 +3157,6 @@
         "pages": 0
       },
       "title": "Dentist follow-up",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_3",
         "name": "Dentist follow-up"
@@ -3181,7 +3180,8 @@
         "channel": null,
         "text": "I need to close Dentist follow-up for good",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -3228,7 +3228,6 @@
         "pages": 0
       },
       "title": "Gym membership",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_4",
         "name": "Gym membership"
@@ -3252,7 +3251,8 @@
         "channel": null,
         "text": "I need to follow up on Gym membership",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -3299,7 +3299,6 @@
         "pages": 0
       },
       "title": "Gym membership",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_4",
         "name": "Gym membership"
@@ -3323,7 +3322,8 @@
         "channel": null,
         "text": "I need to close Gym membership for good",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -3370,7 +3370,6 @@
         "pages": 0
       },
       "title": "Old laptop sale",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_5",
         "name": "Old laptop sale"
@@ -3394,7 +3393,8 @@
         "channel": null,
         "text": "I need to follow up on Old laptop sale",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -3441,7 +3441,6 @@
         "pages": 0
       },
       "title": "Old laptop sale",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_5",
         "name": "Old laptop sale"
@@ -3465,7 +3464,8 @@
         "channel": null,
         "text": "I need to close Old laptop sale for good",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -3512,7 +3512,6 @@
         "pages": 0
       },
       "title": "Garden table",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_6",
         "name": "Garden table"
@@ -3536,7 +3535,8 @@
         "channel": null,
         "text": "I need to follow up on Garden table",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -3583,7 +3583,6 @@
         "pages": 0
       },
       "title": "Garden table",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_6",
         "name": "Garden table"
@@ -3607,7 +3606,8 @@
         "channel": null,
         "text": "I need to close Garden table for good",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -3654,7 +3654,6 @@
         "pages": 0
       },
       "title": "Piano lessons",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_7",
         "name": "Piano lessons"
@@ -3678,7 +3677,8 @@
         "channel": null,
         "text": "I need to follow up on Piano lessons",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -3725,7 +3725,6 @@
         "pages": 0
       },
       "title": "Piano lessons",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_7",
         "name": "Piano lessons"
@@ -3749,7 +3748,8 @@
         "channel": null,
         "text": "I need to close Piano lessons for good",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -3796,7 +3796,6 @@
         "pages": 0
       },
       "title": "Tax letter 2025",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_8",
         "name": "Tax letter 2025"
@@ -3820,7 +3819,8 @@
         "channel": null,
         "text": "I need to follow up on Tax letter 2025",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -3867,7 +3867,6 @@
         "pages": 0
       },
       "title": "Tax letter 2025",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_8",
         "name": "Tax letter 2025"
@@ -3891,7 +3890,8 @@
         "channel": null,
         "text": "I need to close Tax letter 2025 for good",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -3938,7 +3938,6 @@
         "pages": 0
       },
       "title": "Phone contract",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_9",
         "name": "Phone contract"
@@ -3962,7 +3961,8 @@
         "channel": null,
         "text": "I need to follow up on Phone contract",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -4009,7 +4009,6 @@
         "pages": 0
       },
       "title": "Phone contract",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_9",
         "name": "Phone contract"
@@ -4033,7 +4032,8 @@
         "channel": null,
         "text": "I need to close Phone contract for good",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -4080,7 +4080,6 @@
         "pages": 0
       },
       "title": "Storage unit",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_10",
         "name": "Storage unit"
@@ -4104,7 +4103,8 @@
         "channel": null,
         "text": "I need to follow up on Storage unit",
         "to": null
-      }
+      },
+      "openingPart": null
     },
     {
       "asker": "life",
@@ -4151,7 +4151,6 @@
         "pages": 0
       },
       "title": "Storage unit",
-      "urgency": "improves",
       "matter": {
         "id": "matter_dormant_10",
         "name": "Storage unit"
@@ -4175,7 +4174,8 @@
         "channel": null,
         "text": "I need to close Storage unit for good",
         "to": null
-      }
+      },
+      "openingPart": null
     }
   ],
   "deadlinesToday": 1

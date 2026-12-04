@@ -1,7 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { digest } from "../core/hash";
 import { NO_LONGER_OPEN } from "../memory/answer-check";
-import { inboxOf, isInboxCheck } from "../memory/check-urgency";
 import {
   byAsked,
   checksAndKeyNow,
@@ -12,6 +11,7 @@ import type { Decision } from "../memory/decision-lines";
 import { findMessage } from "../memory/find-refs";
 import type { Check, HeldRead } from "../memory/life-checks";
 import { readFiles, showFiles } from "../memory/message-files";
+import { inboxOf, isInboxCheck } from "../memory/opening-part";
 import { readObservationSource } from "../memory/read-appointments";
 import { withPayeeAccountsOf } from "../memory/your-move";
 import { readEventZone } from "../memory/zones";
@@ -85,7 +85,7 @@ function readHeld(): HeldRead | null {
   };
 }
 
-/** Every open check now (`checksNow`), of every kind: his inbox, in its order (`inboxOrderOf`). The status's `left` counts them; the badge, what blocks (`blockingCountOf`). */
+/** Every open check now (`checksNow`), of every kind: his inbox, in its order (`inboxOrderOf`). The status's `left` counts them; the badge, what blocks (`nowCountOf`). */
 export const openChecksNow = () => checksNow(readHeld(), monthBudgetOf());
 
 /** His inbox now: the open checks it shows (`isInboxCheck`: an ending check shows on its matter's page only). The badge, pushes, the status's `left`, the nightly and his phone's inbox read it. */

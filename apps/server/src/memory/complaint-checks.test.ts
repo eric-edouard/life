@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import type { CheckInputs } from "./check-context";
-import { urgencyOf } from "./check-urgency";
 import { checksOf } from "./checks";
 import { about, inputs, line, nameRow } from "./checks-test-inputs";
 import { causeOf } from "./complaint-checks";
 import type { Check } from "./life-checks";
+import { openingPartOf } from "./opening-part";
 
 // "Wrong…" on the checks: offered on Life's own cards, its cause, and a card his complaint is at work on. Made-up lines.
 
@@ -81,5 +81,5 @@ test("“Wrong…” is on Life's own cards alone; its cause holds through a cou
     "name:dre",
   ]);
   expect(fixed[2]?.beingFixed).toEqual(fixing.get(name.misread?.cause ?? ""));
-  expect(urgencyOf(fixed[2] as Check)).toBe("improves");
+  expect(openingPartOf(fixed[2] as Check)).toBeNull();
 });

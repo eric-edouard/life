@@ -130,7 +130,7 @@ test("the thread is only turns: its scroll content draws the turn list and the o
       "@ViewBuilder private var openingRows: some View {"
     )
   ).toEqual([
-    'Text("Hi").font(.greeting).foregroundStyle(Palette.fg).id(Self.greeting)',
+    'Text(opening.greeting ?? "Hi").font(.greeting).foregroundStyle(Palette.fg).id(Self.greeting)',
     "if onboarding.record.isBegun {",
     "waitingRows",
   ]);

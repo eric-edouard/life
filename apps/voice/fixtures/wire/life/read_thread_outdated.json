@@ -33,7 +33,10 @@
       "timeZone": "Africa/Lagos"
     }
   ],
-  "openingAsks": [],
-  "owner": "Test",
+  "opening": {
+    "asks": [],
+    "greeting": "Hi Test! Nothing's waiting on you.",
+    "parts": []
+  },
   "version": "fixed"
 }

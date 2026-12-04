@@ -219,8 +219,8 @@
         }
       },
       "contactsCard": null,
-      "pushId": "a23260946067d0fe",
-      "urgency": "blocks"
+      "openingPart": "now",
+      "pushId": "a23260946067d0fe"
     },
     {
       "said": null,
@@ -325,8 +325,8 @@
       "confirm": [],
       "networkIdentity": null,
       "contactsCard": null,
-      "pushId": "cdc5e5e8356ed8a6",
-      "urgency": "blocks"
+      "openingPart": "now",
+      "pushId": "cdc5e5e8356ed8a6"
     },
     {
       "said": null,
@@ -414,8 +414,8 @@
       "confirm": [],
       "networkIdentity": null,
       "contactsCard": null,
-      "pushId": "f0bf086db1fae378",
-      "urgency": "blocks"
+      "openingPart": "now",
+      "pushId": "f0bf086db1fae378"
     },
     {
       "about": [],
@@ -496,8 +496,8 @@
       "confirm": [],
       "networkIdentity": null,
       "contactsCard": null,
-      "pushId": "f686b7df91114fb8",
-      "urgency": "improves"
+      "openingPart": null,
+      "pushId": "f686b7df91114fb8"
     },
     {
       "about": [],
@@ -556,8 +556,8 @@
       },
       "confirm": [],
       "networkIdentity": null,
-      "pushId": "e17351fad95db35b",
-      "urgency": "improves"
+      "openingPart": "questions",
+      "pushId": "e17351fad95db35b"
     },
     {
       "said": {
@@ -628,8 +628,8 @@
       "confirm": [],
       "networkIdentity": null,
       "contactsCard": null,
-      "pushId": "47c2deda3a5b51cd",
-      "urgency": "improves"
+      "openingPart": "questions",
+      "pushId": "47c2deda3a5b51cd"
     },
     {
       "about": ["Sam"],
@@ -733,8 +733,8 @@
       },
       "confirm": [],
       "networkIdentity": null,
-      "pushId": "134bc106744b3159",
-      "urgency": "blocks"
+      "openingPart": "now",
+      "pushId": "134bc106744b3159"
     },
     {
       "about": ["+33600000009"],
@@ -799,8 +799,8 @@
       },
       "confirm": [],
       "networkIdentity": null,
-      "pushId": "82723bbf297c00df",
-      "urgency": "blocks"
+      "openingPart": "now",
+      "pushId": "82723bbf297c00df"
     },
     {
       "about": ["+33600000001"],
@@ -881,8 +881,8 @@
           "ref": "person:inf_kit"
         }
       },
-      "pushId": "a789ea3107eed39b",
-      "urgency": "improves"
+      "openingPart": "questions",
+      "pushId": "a789ea3107eed39b"
     },
     {
       "about": ["+33600000001"],
@@ -941,8 +941,8 @@
       },
       "confirm": [],
       "networkIdentity": null,
-      "pushId": "87f3c9ef6bcd1334",
-      "urgency": "improves"
+      "openingPart": "questions",
+      "pushId": "87f3c9ef6bcd1334"
     },
     {
       "about": [],
@@ -1032,8 +1032,8 @@
       "confirm": [],
       "networkIdentity": null,
       "contactsCard": null,
-      "pushId": "0ec1de1a26d04e58",
-      "urgency": "improves"
+      "openingPart": "questions",
+      "pushId": "0ec1de1a26d04e58"
     }
   ],
   "blocking": 5,
@@ -1050,5 +1050,5 @@
   },
   "deadlinesToday": 0,
   "total": 11,
-  "version": "7f992c4c65e2a9c9"
+  "version": "c0d6a61fd9f3bc2e"
 }

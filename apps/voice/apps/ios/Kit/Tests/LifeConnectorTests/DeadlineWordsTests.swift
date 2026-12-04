@@ -10,7 +10,7 @@ private let thursday = Date(timeIntervalSince1970: 1_795_111_200)
 
 private func check(_ extra: String, group: String = "decision") throws -> Check {
     let json = """
-        {"ref":"c1","group":"\(group)","title":"t","question":"q","asker":"Codex","urgency":"blocks",
+        {"ref":"c1","group":"\(group)","title":"t","question":"q","asker":"Codex","openingPart":"now",
          "options":[{"id":"go","label":"Go"},{"id":"stop","label":"Stop"}],"clips":[],"likelyPeople":[],"links":[],
          "deadline":"2026-11-19T18:00:00Z"\(extra)}
         """

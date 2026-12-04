@@ -50,7 +50,7 @@
     "question": "Do it?",
     "ref": "dec_000000000001",
     "title": "Edit by tap",
-    "urgency": "blocks"
+    "openingPart": "now"
   },
   {
     "about": [],
@@ -103,7 +103,7 @@
     "question": "Do it?",
     "ref": "dec_000000000002",
     "title": "Edit by words",
-    "urgency": "blocks"
+    "openingPart": "now"
   },
   {
     "about": [],
@@ -166,7 +166,7 @@
     "question": "Do it?",
     "ref": "dec_000000000003",
     "title": "I've paid",
-    "urgency": "blocks"
+    "openingPart": "now"
   },
   {
     "about": [],
@@ -223,7 +223,7 @@
     "question": "Do it?",
     "ref": "dec_000000000004",
     "title": "Dive",
-    "urgency": "blocks"
+    "openingPart": "now"
   },
   {
     "about": [],
@@ -283,7 +283,7 @@
     "question": "Do it?",
     "ref": "dec_000000000005",
     "title": "Run",
-    "urgency": "blocks"
+    "openingPart": "now"
   },
   {
     "about": [],
@@ -336,7 +336,7 @@
     "question": "Do it?",
     "ref": "dec_000000000006",
     "title": "Edit by hand",
-    "urgency": "blocks"
+    "openingPart": "now"
   },
   {
     "about": [],
@@ -393,7 +393,7 @@
     "question": "Do it?",
     "ref": "dec_000000000007",
     "title": "Being redone",
-    "urgency": "blocks"
+    "openingPart": "now"
   },
   {
     "about": [],
@@ -449,6 +449,6 @@
     "question": "Do it?",
     "ref": "dec_000000000008",
     "title": "Changed",
-    "urgency": "blocks"
+    "openingPart": "now"
   }
 ]

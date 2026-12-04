@@ -7,7 +7,6 @@ import { readAppointments } from "./appointments";
 import { locationOf, mapUrlsOf } from "./calendar-events";
 import { literalOf, type Quote } from "./check-quotes";
 import { saidOfLine, saidOfQuote, whereOf } from "./check-sentences";
-import { askOfStep, HOW_ASKED } from "./check-urgency";
 import { plain } from "./doubts";
 import { type AgentHold, isHeldOf } from "./held-matters";
 import { type Check, LIFE_CHECKS } from "./life-checks";
@@ -21,6 +20,7 @@ import {
   OWED_BY_HIM,
 } from "./matter-read";
 import { amountOf, type Need, needsShownOf, parseAmount } from "./needs";
+import { askOfStep, HOW_ASKED } from "./opening-part";
 import type { People } from "./who";
 import { dayStart, zoneNow } from "./zones";
 

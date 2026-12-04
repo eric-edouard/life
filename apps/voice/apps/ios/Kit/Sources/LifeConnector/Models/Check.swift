@@ -15,9 +15,10 @@ public enum CheckGroup: String, UnknownTolerant, Sendable {
     case unknown
 }
 
-/// Whether a check blocks (a worker waits on him, or Life cannot answer at all) or only improves (Life already uses its guess, or asks whether a step is done): `urgencyOf`, `memory/check-urgency.ts`. Kept for the inbox screen, which draws the line between what blocks and what can wait from it.
-public enum Urgency: String, UnknownTolerant, Sendable {
-    case blocks, improves
+/// Where a check stands on his opening screen (`openingPartOf`, `memory/opening-part.ts`): waiting on him right now,
+/// one of Life's questions for when he has a moment, or what Life reads as probably done.
+public enum OpeningPart: String, UnknownTolerant, Sendable {
+    case now, questions, done
     case unknown
 }
 
@@ -230,8 +231,9 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
     /// An opaque id of this card that a push carries (never its `ref`).
     public let pushId: String?
     public let group: CheckGroup
-    /// Absent in a fixture or a read kept before Life sent it.
-    public let urgency: Urgency?
+    /// Nil when it is on no part of his opening screen (a step not due yet, a card being fixed), in a fixture, or a read
+    /// kept before Life sent it.
+    public let openingPart: OpeningPart?
     public let title: String
     public let question: String
     public let asker: String
@@ -508,10 +510,6 @@ extension Check {
 
     /// The option the card fills (the first in order): the one answer it asks for, the others sit quieter.
     public var filled: Option? { optionsInOrder.first }
-
-    /// The kind of bulk card this ask folds into: a same person ask joins the guessed people's (one screen of "Is this
-    /// X?" rows, the same person one first); any other is its own group's.
-    public var bulkKind: CheckGroup { group == .samePerson ? .guessedPerson : group }
 
     /// The person a guess row asks about: who Life holds the account to be, else the name the question gives.
     public var guessedName: String {

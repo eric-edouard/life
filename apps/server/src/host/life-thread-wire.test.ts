@@ -106,11 +106,11 @@ beforeEach(async () => {
                 onSilence: d.onSilence,
                 ...decisionCardOf(d),
                 confirm: [],
+                openingPart: "now",
                 pushId: `push-${d.id}`,
                 question: d.question,
                 ref: d.id,
                 title: d.title,
-                urgency: "blocks",
               } as never,
               new Map(),
               PEOPLE
@@ -167,7 +167,7 @@ test("an open draft card, a sent iMessage draft with no Undo and a card that wen
   expectWire("read_thread_outdated", outdated, true);
 });
 
-test("an open card his Later holds is later, with the day it comes back", async () => {
+test("an open card his Later holds is later, with the day it comes back, and on no part of his opening screen", async () => {
   const held = await card("whatsapp", "Ask Kit");
   open = [held];
   const later = spyOn(
@@ -177,5 +177,9 @@ test("an open card his Later holds is later, with the day it comes back", async 
   const page = await thread();
   later.mockRestore();
   expect(JSON.stringify(page)).toContain('"later"');
+  expect((page as unknown as { opening: unknown }).opening).toMatchObject({
+    greeting: "Hi Test! Nothing's waiting on you.",
+    parts: [],
+  });
   expectWire("read_thread_later", page, true);
 });

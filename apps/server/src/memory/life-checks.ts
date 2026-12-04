@@ -7,11 +7,11 @@ import type { CheckGroup } from "../core/names";
 import type { AnswerIcon } from "../records/answer-icon";
 import type { NamingQueueItem } from "../sources/voice-speakers";
 import type { PlanStep } from "./card-request";
-import type { askOfStep, HOW_ASKED } from "./check-urgency";
 import type { Decision, doneSeenShownOf } from "./decision-lines";
 import type { StoredDraft } from "./draft";
 import type { AgentHold } from "./held-matters";
 import type { needsShownOf } from "./needs";
+import type { askOfStep, HOW_ASKED } from "./opening-part";
 import type { Party } from "./party";
 import type { RefKind } from "./refs";
 
@@ -205,7 +205,7 @@ export interface Check {
   asker: string;
   /** When it was asked; null for Life's guesses (worked out when read). */
   at: string | null;
-  /** His complaint on this card's cause at work with the caretaker (received, its assignment open, its event not dropped): the complaint (an ask id), since when, and the caretaker's own line when only this complaint is its work; absent: none. Such a card no longer blocks (`urgencyOf`). */
+  /** His complaint on this card's cause at work with the caretaker (received, its assignment open, its event not dropped): the complaint (an ask id), since when, and the caretaker's own line when only this complaint is its work; absent: none. Such a card leaves his opening screen (`openingPartOf`). */
   beingFixed?: BeingFixed;
   /** The spans of recording a card plays (`audio` is what the app plays from the voice server): a voice's, newest first as the voice server gives them, or a spoken name's one clip of its sentence (`check-sentences.ts`); none for every other kind. */
   clips: {

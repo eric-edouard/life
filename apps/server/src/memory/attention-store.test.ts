@@ -22,7 +22,6 @@ import {
   readAttentionMatters,
   readAttentionMattersForGate,
 } from "./attention-store";
-import { isInboxCheck } from "./check-urgency";
 import { checksOf, checksOnMatterOf } from "./checks";
 import { inputs } from "./checks-test-inputs";
 import {
@@ -34,6 +33,7 @@ import {
 } from "./deletions";
 import { attentionPolicyHash } from "./instructions";
 import { CORRECTIONS } from "./memory-files";
+import { isInboxCheck } from "./opening-part";
 
 const dirs: string[] = [];
 const tempFile = () => {

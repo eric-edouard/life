@@ -6,7 +6,6 @@ import type { Correction } from "../records/observation";
 import { pushIdOf } from "../sources/voice-server-push";
 import type { CheckInputs } from "./check-context";
 import { shownStepsOf } from "./check-sentences";
-import { urgencyOf } from "./check-urgency";
 import { checksNow, checksOf, checksOnMatterOf } from "./checks";
 import {
   about,
@@ -25,6 +24,7 @@ import { ABOUT, type Check } from "./life-checks";
 import * as matters from "./matters";
 import { OBSERVATIONS, UNITS } from "./memory-files";
 import { locked } from "./memory-lock";
+import { openingPartOf } from "./opening-part";
 import type { GuessedQueueItem } from "./voice-guesses";
 
 /** One registered agent anchored on `step`, active unless `over` says otherwise (`heldByAgents`' facts). */
@@ -337,7 +337,7 @@ test("every voice in lifelog's queue is a check in the inbox, with its clips and
     "> See you Friday\n\n*a recorded conversation,"
   );
   // A voice to name never blocks (his yes of 26 Nov 2026 to "Voices to name"), a guess in use or not.
-  expect(cards.every((c) => urgencyOf(c) === "improves")).toBe(true);
+  expect(cards.every((c) => openingPartOf(c) === "questions")).toBe(true);
   expect(byRef(dana)?.ref.endsWith("~person:dana")).toBe(true);
   // Heard in one conversation, no name heard: the bulk card starts it ticked "Don't name"; a guess in use the voice server
   // calls likely, "Yes"; the others unticked.

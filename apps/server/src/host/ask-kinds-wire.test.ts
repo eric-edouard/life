@@ -246,11 +246,11 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       onMatters: [],
       onSilence: d.onSilence,
       ...decisionCardOf(d),
+      openingPart: "now",
       pushId: `push-${d.id}`,
       question: d.question,
       ref: d.id,
       title: d.title,
-      urgency: "blocks",
     })),
     true
   );

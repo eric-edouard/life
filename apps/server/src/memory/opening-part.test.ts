@@ -1,19 +1,22 @@
 import { expect, test } from "bun:test";
+import { checksOnMatterOf } from "./checks";
 import {
   askOfStep,
-  blockingCountOf,
   HOW_ASKED,
   inboxOrderOf,
   isInboxCheck,
-  urgencyOf,
-} from "./check-urgency";
-import { checksOnMatterOf } from "./checks";
+  nowCountOf,
+  openingPartOf,
+} from "./opening-part";
 
 const check = (group: string, subject: string | null = null) =>
   ({ deadline: null, group, subject }) as never;
 
-test("what blocks: a decision, a name and a card (these block); a your move card only when due soon; a voice and the rest improve", () => {
+// His opening screen in three parts (his words of 4 Dec 2026): what waits on him now, Life's questions, what looks done.
+test("the opening screen's parts: a fix, a decision, a name and a card now; an ending done; a voice, a guess and an offer are questions; a step not due, and a card being fixed, on none", () => {
   const list = [
+    check("fix"),
+    { ...(check("fix") as object), beingFixed: { ask: "a1" } } as never,
     check("decision"),
     check("voice"),
     check("name"),
@@ -25,19 +28,21 @@ test("what blocks: a decision, a name and a card (these block); a your move card
     check("new matter"),
     check("ending"),
   ];
-  expect(list.map(urgencyOf)).toEqual([
-    "blocks",
-    "improves",
-    "blocks",
-    "blocks",
-    "improves",
-    "improves",
-    "improves",
-    "improves",
-    "improves",
-    "improves",
+  expect(list.map(openingPartOf)).toEqual([
+    "now",
+    null,
+    "now",
+    "questions",
+    "now",
+    "now",
+    null,
+    "questions",
+    "questions",
+    "questions",
+    "questions",
+    "done",
   ]);
-  expect(blockingCountOf(list)).toBe(3);
+  expect(nowCountOf(list)).toBe(4);
 });
 
 // The badge counts a your move card only when `askOfStep` says it blocks; the cut changes the count, never which cards
@@ -55,13 +60,13 @@ test("a your move card blocks only when `askOfStep` says so (`isBlocking`); a bl
       { [HOW_ASKED]: { isBlocking: true, isMoveHidden: false } }
     ),
   ];
-  expect(list.map((c) => urgencyOf(c))).toEqual([
-    "improves",
-    "improves",
-    "improves",
-    "blocks",
+  expect(list.map((c) => openingPartOf(c))).toEqual([
+    "questions",
+    null,
+    null,
+    "now",
   ]);
-  expect(blockingCountOf(list)).toBe(1);
+  expect(nowCountOf(list)).toBe(1);
   expect(inboxOrderOf(list).map((c: { ref: string }) => c.ref)).toEqual([
     "move-soon",
     "move-later",
