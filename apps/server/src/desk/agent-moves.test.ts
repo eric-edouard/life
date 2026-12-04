@@ -24,7 +24,12 @@ import {
   withdrawOpenCards,
   writeNotes,
 } from "./agent-actions";
-import { advanceMoves, applyHandOver } from "./agent-moves";
+import {
+  advanceMoves,
+  applyHandOver,
+  deltaCharsOf,
+  deltaTextOf,
+} from "./agent-moves";
 import { closeAssignment } from "./agent-turns/recover-agent-turns";
 import { cardHomeOf } from "./card-home";
 import { readPeopleOnce, wakeDue } from "./desk-clock";
@@ -569,4 +574,38 @@ test("the store step gives a store of the shape before moves its tables, behind 
   expect(shape()).toEqual(before);
   expect(copies()).toHaveLength(1);
   expect(existsSync(path)).toBe(true);
+});
+
+test("a move's delta lists the files changed and commands run, then the newest exchanges, within the receiving runtime's share of its window", () => {
+  const at = "2026-11-18T09:00:00.000Z";
+  const did = (text: string, more: { command?: string; files?: string[] }) => ({
+    at,
+    kind: "did" as const,
+    text,
+    ...more,
+  });
+  const exchanges = [
+    { at, kind: "told" as const, text: "Test: fix the parser" },
+    did("Edit a.ts", { files: ["a.ts"] }),
+    did("Bash bun test", { command: "bun test" }),
+    did("Edit b.ts", { files: ["b.ts", "a.ts"] }),
+    did("Bash bun test", { command: "bun test" }),
+    { at, kind: "said" as const, text: "x".repeat(200) },
+  ];
+  const whole = deltaTextOf(exchanges, 10_000);
+  expect(whole.isWhole).toBe(true);
+  expect(whole.text.split("\n").slice(0, 3)).toEqual([
+    "Files it changed: a.ts, b.ts",
+    "Commands it ran:",
+    "- bun test",
+  ]);
+  // Too small for every exchange: the lists stay, the newest exchanges are kept.
+  const cut = deltaTextOf(exchanges, 300);
+  expect(cut.isWhole).toBe(false);
+  expect(cut.text).toContain("Files it changed: a.ts, b.ts");
+  expect(cut.text).toContain("x".repeat(200));
+  expect(cut.text).not.toContain("fix the parser");
+  // Sized from the receiving runtime's window, never one fixed length: pi's million holds more than Claude Code's.
+  expect(deltaCharsOf("pi")).toBeGreaterThan(deltaCharsOf("claude"));
+  expect(deltaCharsOf("claude")).toBeGreaterThan(8000);
 });

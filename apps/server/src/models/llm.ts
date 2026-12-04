@@ -569,6 +569,10 @@ export const providerOf = (engine: Engine) => {
   return { integration, label };
 };
 
+/** Tokens one call of `engine` can hold (`Provider.contextTokens`). */
+export const contextTokensOf = (engine: Engine) =>
+  PROVIDERS[engine].contextTokens;
+
 /**
  * The fewest characters a token holds, a low bound on purpose: a text of n characters is at most n / CHARS_PER_TOKEN
  * tokens. So what is sized by it fits, and a count of tokens made with it is a ceiling.

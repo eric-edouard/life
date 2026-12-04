@@ -2,9 +2,11 @@
 // read by code for a move's delta (`moveDeltaOf`, `desk/agent-moves.ts`; after Cindy's delta handoff): what the session was told, what
 // its model said and each tool it called, with when. No model reads or summarizes them here.
 
-/** One exchange of a session: `told` (a message it was sent), `said` (its model's words), `did` (a tool call: its name and arguments). */
+/** One exchange of a session: `told` (a message it was sent), `said` (its model's words), `did` (a tool call: its name and arguments, with the `files` it changed and the `command` it ran, when it did). */
 export interface Exchange {
   at: string;
+  command?: string;
+  files?: string[];
   kind: "did" | "said" | "told";
   text: string;
 }
@@ -25,6 +27,53 @@ const parsed = (line: string): Record<string, unknown> | undefined => {
 
 const argsOf = (args: unknown) =>
   typeof args === "string" ? args : JSON.stringify(args ?? {});
+
+/** A tool that changes files, and one that runs a command, by its name: the same rule for every runtime's tools. */
+const CHANGES_FILES = /edit|write|patch/i;
+const RUNS_COMMAND = /bash|shell|exec/i;
+/** The files Codex's `apply_patch` text names. */
+const PATCH_FILE = /^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm;
+
+/** What tool call `name` changed and ran, read from its arguments' shape (`file_path`, `path`, `notebook_path`; a patch's text; `command` or `cmd`, a string or an argv). */
+function changesOf(
+  name: string,
+  args: unknown
+): Pick<Exchange, "command" | "files"> {
+  const a = (typeof args === "object" && args) || {};
+  const at = (k: string) => (a as Record<string, unknown>)[k];
+  const patch = typeof args === "string" ? args : at("input");
+  const files = CHANGES_FILES.test(name)
+    ? [
+        ...["file_path", "path", "notebook_path"].map(at),
+        ...(typeof patch === "string"
+          ? [...patch.matchAll(PATCH_FILE)].map((m) => m[1])
+          : []),
+      ].filter((f): f is string => typeof f === "string" && f.length > 0)
+    : [];
+  const run = RUNS_COMMAND.test(name)
+    ? (at("command") ?? at("cmd"))
+    : undefined;
+  const command = Array.isArray(run) ? run.join(" ") : run;
+  return {
+    ...(files.length ? { files } : {}),
+    ...(typeof command === "string" && command.trim()
+      ? { command: cut(command.trim()) }
+      : {}),
+  };
+}
+
+/** A tool call's exchange: its name and arguments as text, with what it changed and ran (`changesOf`); `args` as the runtime wrote them (an object, or JSON or a patch's text). */
+const didOf = (
+  at: unknown,
+  name: string | undefined,
+  args: unknown
+): Exchange[] => {
+  const parsedArgs = typeof args === "string" ? (parsed(args) ?? args) : args;
+  return one(at, "did", `${name} ${argsOf(args)}`).map((e) => ({
+    ...e,
+    ...changesOf(name ?? "", parsedArgs),
+  }));
+};
 
 /** One exchange, none when it holds no words. */
 const one = (at: unknown, kind: Exchange["kind"], text: string): Exchange[] =>
@@ -53,7 +102,7 @@ function blocksOf(at: unknown, isAgent: boolean, content: unknown) {
       return one(at, isAgent ? "said" : "told", b.text ?? "");
     }
     if (b.type === "tool_use" || b.type === "toolCall") {
-      return one(at, "did", `${b.name} ${argsOf(b.input ?? b.arguments)}`);
+      return didOf(at, b.name, b.input ?? b.arguments);
     }
     return [];
   });
@@ -87,11 +136,7 @@ export const codexExchangesOf = (lines: string[]) =>
       return [];
     }
     if (p.type === "function_call" || p.type === "custom_tool_call") {
-      return one(
-        e.timestamp,
-        "did",
-        `${p.name} ${argsOf(p.arguments ?? p.input)}`
-      );
+      return didOf(e.timestamp, p.name, p.arguments ?? p.input);
     }
     if (
       !(p.type === "message" && (p.role === "user" || p.role === "assistant"))
