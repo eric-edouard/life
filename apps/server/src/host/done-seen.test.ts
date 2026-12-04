@@ -8,6 +8,7 @@ import { DECISIONS, doneSeenByOf } from "../memory/decision-lines";
 import {
   answerDecision,
   decisionsNow,
+  recordDoneSeen,
   requestDecision,
 } from "../memory/decisions";
 import { needsShownOf } from "../memory/needs";
@@ -234,6 +235,24 @@ test("a payment another card sees by its payee is never put to this one; two of 
     payment({ id: "b", merchant: "SOMEONE ELSE" }),
   ];
   expect(card && (await readSeenDone([card]))).toEqual(new Map());
+});
+
+test("a watcher's maybe landing after his Drop leaves his answer; his tap never takes another card's payment", async () => {
+  const dropped = await transfer();
+  await answer(dropped.id, ["drop"]);
+  // The watcher's read began before his Drop and writes after it.
+  recordDoneSeen(dropped.id, { eventId: "payments:x", state: "maybe" });
+  expect(decisionsNow().find((d) => d.id === dropped.id)).toMatchObject({
+    answer: { options: ["drop"] },
+    state: "answered",
+  });
+  const mine = await transfer();
+  await transfer({
+    needs: [{ ...NEEDS[0], holder: "Corner Coffee" }, NEEDS[1]],
+  });
+  booked = [payment({ id: "coffee", merchant: "CORNER COFFEE" })];
+  const { r } = await answer(mine.id, ["paid"]);
+  expect(r).toMatchObject({ doneSeen: { state: "not_found" } });
 });
 
 test("only money out of exactly that amount in that currency, booked on or after the card's day, is its payment", async () => {
@@ -501,6 +520,12 @@ test("a card's parts are checked when asked, each refusal pointing at its page; 
   await expect(transfer({ needs: [NEEDS[0]] })).rejects.toThrow(
     "needs one `amount` need"
   );
+  const { holder: _, ...noHolder } = NEEDS[0] as Record<string, unknown>;
+  await expect(
+    transfer({
+      needs: [{ ...noHolder, holderLocalScript: "นาย ทดสอบ" }, NEEDS[1]],
+    })
+  ).rejects.toThrow("`holderLocalScript` goes with its `holder`");
   await expect(transfer({ doneSeenBy: "tap" })).rejects.toThrow(
     'a `looks` option needs `doneSeenBy: "payment"`'
   );

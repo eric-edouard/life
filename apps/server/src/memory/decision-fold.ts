@@ -72,6 +72,12 @@ const isNothingSentOf = (d: Pick<Decision, "drafts" | "sends">) =>
     (s) => s.kind === "send-failed" && s.error.startsWith("not sent:")
   );
 
+/** His answer is one `looks` option alone, with no words: the answer whose look writes the next `done-seen`. */
+const isLookAnswerOf = (d: Pick<Decision, "answer" | "options">) =>
+  !d.answer?.note &&
+  d.answer?.options.length === 1 &&
+  d.options.some((o) => o.id === d.answer?.options[0] && o.looks);
+
 /**
  * `d` with Life's look `l` read: the first `seen` stands; an answer's look that saw nothing sure (`not_found`, `maybe`)
  * voids it; a `maybe` of the watcher's is put to him until a `seen`; else unchanged.
@@ -84,7 +90,8 @@ function withDoneSeen(d: Omit<Decision, "state">, l: DoneSeen) {
     return { ...d, doneSeen: l };
   }
   if (d.answer) {
-    return d.doneSeen ? d : voidedBy(d, l);
+    // Only his look's own outcome voids it: a watcher's `maybe` landing after his Drop or his words leaves that answer.
+    return d.doneSeen || !isLookAnswerOf(d) ? d : voidedBy(d, l);
   }
   return l.state === "maybe" ? { ...d, doneSeen: l } : d;
 }

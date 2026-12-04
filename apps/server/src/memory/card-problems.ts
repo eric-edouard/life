@@ -301,6 +301,10 @@ function lookProblemOf(
     (ask.doneSeenBy === "payment" &&
       ask.needs?.filter((n) => n.kind === "amount").length !== 1 &&
       '`doneSeenBy: "payment"` needs one `amount` need (fetch("ask/payment"))') ||
+    (ask.needs?.some(
+      (n) => n.kind === "account" && n.holderLocalScript && !n.holder
+    ) &&
+      'an `account`\'s `holderLocalScript` goes with its `holder`, the name his card shows (fetch("ask/account"))') ||
     (ask.doneSeenBy === "payment" &&
       payeeNamesOf(ask.needs).length === 0 &&
       '`doneSeenBy: "payment"` needs the payee\'s name as the bank shows it: the `account`\'s `holder` or the `link`\'s `vendor` (fetch("ask/payment"))')

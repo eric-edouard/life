@@ -156,7 +156,11 @@ export const lookForDone: LookForDone = async (d) => {
   if (doneSeenByOf(d) === "access") {
     return lookAtMac(d);
   }
-  const found = (await readSeenDone([d])).get(d.id);
+  // Every open payment card is read with it, so another card's own payment is never put to him as a `maybe` here.
+  const open = decisionsNow().filter(
+    (x) => x.id !== d.id && x.state === "open" && doneSeenByOf(x) === "payment"
+  );
+  const found = (await readSeenDone([d, ...open])).get(d.id);
   const isShown =
     found?.state === "maybe" &&
     d.doneSeen?.state === "maybe" &&

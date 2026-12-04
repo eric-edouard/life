@@ -154,6 +154,12 @@ struct AskFullScreenView: View {
         if isSend {
             return DraftDelivery(action) == .sent
         }
+        // A look that saw nothing sure keeps the card open: he reads its line and may tap again.
+        if case .succeeded(.answered(let result), _) = action,
+            let seen = result.doneSeen?.state, seen != .seen
+        {
+            return false
+        }
         return action.isDone(isSend: false)
     }
 
