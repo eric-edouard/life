@@ -388,3 +388,42 @@ test('a project\'s "never push" reaches the push of a card on a matter of that p
     { kind: "card.new", level: "passive", pushId: card(7).pushId },
   ]);
 });
+
+test("an agent's card with no matter pushes under its project's instructions, as its gate and its door read them", async () => {
+  open = cards(1);
+  await pushNewCards();
+  await forget();
+  recordInstruction({
+    effect: "interrupt",
+    said: "Always ping me about the roof.",
+    scope: "project:roof",
+    text: "Push the roof's cards.",
+  });
+  held.mockReturnValue(true);
+  const { id } = await requestDecision(
+    "planner",
+    {
+      context: "A made-up reason to ask.",
+      deadline: later(2).toISOString(),
+      options: [
+        { id: "yes", label: "Book it" },
+        { id: "no", label: "Wait" },
+      ],
+      question: "Book the roofer?",
+      title: "He has a slot.",
+    },
+    undefined,
+    undefined,
+    { project: "roof" }
+  );
+  await pushNewCardsIfChanged();
+  expect(push.mock.calls).toEqual([
+    [
+      {
+        kind: "card.new",
+        level: "time-sensitive",
+        pushId: voiceServerPush.pushIdOf(id),
+      },
+    ],
+  ]);
+});

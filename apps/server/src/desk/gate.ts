@@ -3,12 +3,7 @@ import { clock, daysBefore, HOUR, iso } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { Level } from "../core/names";
-import {
-  agentOf,
-  assignmentOfCard,
-  lastTurns,
-  MAIN_ASK,
-} from "../host/desk-read";
+import { assignmentOfCard, lastTurns, MAIN_ASK } from "../host/desk-read";
 import { ownerMomentNow } from "../host/owner-state";
 import { recordArrivalHome } from "../memory/arrival-home";
 import { cardInstructionsOf } from "../memory/card-problems";
@@ -407,7 +402,7 @@ async function gateCard(
   const instructions = cardInstructionsOf({
     drafts: d.drafts,
     matter: d.matter,
-    project: d.agent ? agentOf(desk.db, d.agent)?.project : undefined,
+    project: d.project,
   });
   const readings = d.delivered?.rules?.includes("bad moment")
     ? momentReadAgainOf(d.delivered.readings)

@@ -495,7 +495,7 @@ export async function askDecision(
     },
     undefined,
     undefined,
-    { claim, instructions, prefer: matter, seen }
+    { claim, instructions, prefer: matter, project, seen }
   );
 }
 
