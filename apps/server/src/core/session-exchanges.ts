@@ -142,13 +142,16 @@ const EXIT =
 const FAILING = /\bFAIL\s+([^\s"']+)|([^\s"']+\.(?:test|spec)\.\w+)/;
 const FAILING_MAX = 3;
 
-/** What a command's result says of it: `exit N` from its status line, else `failed` or `ok` from the runtime's error flag; when it failed, the first test paths its output names. */
+/** What a command's result says of it: `ok` on the runtime's clean flag, else `exit N` from its status line, else `failed` on its error flag; when it failed, the first test paths its output names. */
 function outcomeOf(r: ToolResult): Pick<Exchange, "failing" | "outcome"> {
+  // A runtime's clean flag is its word: its output, whatever it prints, is never read for a failure.
+  if (r.isError === false) {
+    return { outcome: "ok" };
+  }
   const exit = r.text.match(EXIT);
   const code = exit?.[1] ?? exit?.[2];
-  const flagged = r.isError ? "failed" : "ok";
   const outcome =
-    code === undefined ? r.isError !== undefined && flagged : `exit ${code}`;
+    code === undefined ? r.isError === true && "failed" : `exit ${code}`;
   if (!outcome) {
     return {};
   }

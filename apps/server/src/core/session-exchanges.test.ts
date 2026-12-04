@@ -240,7 +240,9 @@ test("delta-command-outcomes: each runtime's command result read as its outcome,
             type: "tool_result",
           },
           {
-            content: [{ text: "a.ts", type: "text" }],
+            // A clean command whose output prints an exit line and a test path is still ok.
+            content: [{ text: "Exit code 1\nsrc/e.test.ts", type: "text" }],
+            is_error: false,
             tool_use_id: "t2",
             type: "tool_result",
           },
