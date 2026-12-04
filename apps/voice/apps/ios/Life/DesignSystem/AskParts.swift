@@ -119,12 +119,7 @@ struct NeedRows: View {
                             .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                         }
                         .buttonStyle(.plain).accessibilityLabel(copied == i ? "Copied" : label)
-                        .sensoryFeedback(.success, trigger: copied == i)
-                        .task(id: copied) {
-                            guard copied == i else { return }
-                            try? await Task.sleep(for: .seconds(2))
-                            copied = nil
-                        }
+                        .sensoryFeedback(.success, trigger: copied == i) { _, isCopied in isCopied }
                     case .open(let url, let label)?:
                         Link(destination: url) {
                             Glyph(.open, size: 16).foregroundStyle(Palette.muted)
@@ -135,6 +130,14 @@ struct NeedRows: View {
                     }
                 }
             }
+        }
+        // One clock for the tick: a second copy restarts it, and a cancelled wait clears nothing.
+        .task(id: copied) {
+            guard copied != nil else { return }
+            do {
+                try await Task.sleep(for: .seconds(2))
+                copied = nil
+            } catch {}
         }
         .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s).frame(
             maxWidth: .infinity, alignment: .leading
