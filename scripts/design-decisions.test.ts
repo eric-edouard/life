@@ -87,7 +87,7 @@ const checks: Record<string, () => void> = {
     const place = app("Thread/BlockViews")
       .split("case .place(let place):")[1]
       ?.split("case .question")[0];
-    expect(place).toContain('URLComponents(string: "https://maps.apple.com/")');
+    expect(place).toContain('maps(place, at: "https://maps.apple.com/"');
     expect(place).toContain("openURL(url)");
   },
   "first-design-variants": () => {
@@ -103,7 +103,6 @@ const checks: Record<string, () => void> = {
   "full-screen-matter-and-ask": () => {
     const ask = app("Items/AskFullScreenView");
     expect(ask).toContain("MatterBreadcrumbLink(");
-    expect(ask).toContain("MatterControlBar(");
     expect(ask).toContain("life.beginDraftEdit(");
     expect(app("Field/AskField")).toContain("AID.askHandEdit(");
     const matter = app("Items/MatterFullScreenView");
@@ -229,6 +228,17 @@ const checks: Record<string, () => void> = {
     expect(app("DesignSystem/SentLine")).toContain("if canUndo {");
     expect(app("DesignSystem/SentLine")).toContain(
       "case .confirming(let warning):"
+    );
+  },
+  "step-titled-asks-and-selection": () => {
+    expect(app("Items/AskFullScreenView")).not.toContain("MatterControlBar(");
+    expect(app("Items/MatterFullScreenView")).toContain("closeMatter(");
+    expect(app("DesignSystem/LifeWords")).toContain("SelectableText(");
+    expect(app("DesignSystem/ThreadComponents")).toContain(
+      ".overlay(alignment: .topLeading)"
+    );
+    expect(read("apps/server/src/memory/your-move.ts")).toContain(
+      "title: step.text"
     );
   },
   "thread-keyboard": () => {

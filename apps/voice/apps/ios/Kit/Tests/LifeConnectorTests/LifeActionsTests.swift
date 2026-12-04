@@ -51,6 +51,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         holds.withLock { $0.append((id, isHis)) }
         return #"{"done":[]}"#
     }
+    func closeMatter(_ id: String, isDropped: Bool) async throws -> String { #"{"done":[]}"# }
     func askMainSession(
         _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String {

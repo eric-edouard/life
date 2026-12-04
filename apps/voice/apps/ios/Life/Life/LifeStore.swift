@@ -33,8 +33,8 @@ final class LifeStore {
         case answer(ref: String)
         /// His Remove or Undo of an appointment Life added to his calendar, by its id.
         case appointment(String)
-        /// His "I'm handling it" or hand-back on a matter, by its id.
-        case matterHolder(String)
+        /// His "I'm handling it", hand-back, or close of a matter, by its id.
+        case matter(String)
     }
 
     /// Every action by what it acts on: its steps as they stream, then its proof or why not.
@@ -371,7 +371,7 @@ final class LifeStore {
     @discardableResult
     func holdMatter(_ id: String, isHis: Bool) async -> Bool {
         let (api, pairing, isWritten) = (api, actions.pairing, OSAllocatedUnfairLock(initialState: false))
-        await perform(.matterHolder(id)) { [runner] in
+        await perform(.matter(id)) { [runner] in
             await runner.record(emit: $0) { _ in
                 let text = try await api.holdMatter(id, isHis: isHis)
                 isWritten.withLock { $0 = MatterHolderAnswer.isWritten(text) }
@@ -380,6 +380,14 @@ final class LifeStore {
         }
         // Written on a Life paired before this one: nothing of it is this Life's to hand back.
         return pairing == actions.pairing && isWritten.withLock { $0 }
+    }
+
+    /// His word that matter `id` is done, or dropped (`isDropped`): its open steps end.
+    func closeMatter(_ id: String, isDropped: Bool) async {
+        let api = api
+        await perform(.matter(id)) { [runner] in
+            await runner.record(emit: $0) { _ in try await api.closeMatter(id, isDropped: isDropped) }
+        }
     }
 
     /// His halo settings saved: the aura Life kept, as it answered.

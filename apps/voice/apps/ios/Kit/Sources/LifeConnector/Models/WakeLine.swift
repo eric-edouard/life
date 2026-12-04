@@ -37,6 +37,10 @@ public enum WakeLine: Decodable, Sendable, Equatable {
         /// The line also covers a call (a call has no words and is never his own).
         public let calls: Bool
         public let broken: Broken?
+        /// The mail account it is limited to, as the agent wrote it.
+        public let account: String?
+        /// Group chats only (true) or one-to-one only (false); nil: both.
+        public let isGroup: Bool?
 
         /// The person it listens for, by name: who they are now, else the words as written.
         public var person: String? { party?.name ?? personAsWritten }

@@ -47,7 +47,7 @@ struct MatterBreadcrumbLink: View {
 }
 
 /// Who moves next on a matter, with the single tap that hands control between Life and the owner
-/// ("I'm handling it" / "Hand back"). Shared by both `AskFullScreenView` and `MatterFullScreenView`.
+/// ("I'm handling it" / "Hand back"), on `MatterFullScreenView`.
 struct MatterControlBar: View {
     let matterId: String
     let mover: Matter.NextMover
@@ -216,7 +216,6 @@ struct MatterCodingStrip: View {
 
             if let detailText {
                 MarkdownView(text: detailText, paragraph: .body15)
-                    .foregroundStyle(Palette.fg)
             }
 
             if let externalURL, let openLink {

@@ -6,6 +6,8 @@ enum Motion {
     static let standard = Animation.smooth(duration: 0.3)
     /// Something arriving: the selection bar, a card appearing.
     static let rise = Animation.spring(duration: 0.35, bounce: 0.12)
+    /// A reaction landing on a bubble: a quick, springy pop, as a message reaction does.
+    static let react = Animation.spring(duration: 0.4, bounce: 0.45)
     /// Turn by turn's spring (the prototype's `--spring`): his words rising, shrinking to a caption, an answer landing.
     static let turn = Animation.spring(duration: 0.62, bounce: 0.2)
     /// Something going: fades and moves 8 pt the way it came.

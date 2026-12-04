@@ -82,12 +82,12 @@ test("a dormant matter whose open step is his shows one your move card: his step
     question: "Buy paint for the garden fence",
     ref: `move:${MATTER.id}/${OWN.ref}`,
     subject: OWN.ref,
-    title: "Garden fence",
+    title: "Buy paint for the garden fence",
   });
   expect(card?.context).toContain("Next step: Buy the paint.");
   expect(card?.options).toEqual([
     {
-      ends: "matter",
+      ends: "step",
       icon: "done",
       id: "done",
       label: "Mark as done",
@@ -95,7 +95,7 @@ test("a dormant matter whose open step is his shows one your move card: his step
     },
     { icon: "agent", id: "start", label: "Hand over", takes: null },
     { icon: "later", id: "not-now", label: "Not now", takes: null },
-    { ends: "matter", icon: "drop", id: "drop", label: "Drop", takes: null },
+    { ends: "step", icon: "drop", id: "drop", label: "Drop", takes: null },
   ]);
   // One card per matter: while it is offered as a new matter, that card asks first; once the offer ends, his move.
   const running = { matters: [{ ...MATTER, status: "moving" as const }] };

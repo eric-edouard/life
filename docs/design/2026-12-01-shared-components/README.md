@@ -12,7 +12,7 @@
 | Fields and credentials | Field, CredentialField: empty, entered, email, password, phone, code, username/token and error; no voice input to credentials |
 | Read-along | ReadAlong: ready, fetching, playing, paused, failed, no timings, no audio |
 | Links and identity | LinkCard, NetworkMark, Face, Glyph, DurationText: known and unknown destination, missing key fact, initials, fallback and source |
-| Headers and feedback | SheetHeader, Caps, BadgedIcon, RatingRow, ReactionBar, ReactionMark, HeldSeparator and EarlierDraftRow |
+| Headers and feedback | SheetHeader, Caps, BadgedIcon, RatingRow, ReactionMark, HeldSeparator and EarlierDraftRow |
 
 
 All examples use fictional data. Switches and choices work locally.

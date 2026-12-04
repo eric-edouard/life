@@ -55,7 +55,6 @@
   "QRImage": "DesignSystem/AskParts.swift",
   "QuietChip": "DesignSystem/Pieces.swift",
   "RatingRow": "DesignSystem/ThreadComponents.swift",
-  "ReactionBar": "DesignSystem/Pieces.swift",
   "ReactionMark": "DesignSystem/ThreadComponents.swift",
   "ReadAlong": "DesignSystem/ReadAlong.swift",
   "ReplaceSheet": "Pendant/ReplaceSheet.swift",

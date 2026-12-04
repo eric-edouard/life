@@ -311,3 +311,29 @@ test("an account filter takes any address of his account, aliases included, and 
   expect(fires(filter({ is_group: true }), line)).toBe(false);
   expect(fires(filter({ is_group: false }), line)).toBe(false);
 });
+
+test("a narrowed line says so: the mail account it waits on, and group chats or one-to-one only (life#2107)", () => {
+  expect(
+    wakesOnOf(
+      [
+        filter({ account: "work@example.com", text_matches: "invoice" }),
+        filter({ is_group: false, person: "Test Ana" }),
+      ],
+      ctx()
+    )
+  ).toEqual([
+    {
+      account: "work@example.com",
+      calls: false,
+      kind: "message",
+      words: "invoice",
+    },
+    {
+      calls: true,
+      isGroup: false,
+      kind: "message",
+      party: ana,
+      personAsWritten: "Test Ana",
+    },
+  ]);
+});

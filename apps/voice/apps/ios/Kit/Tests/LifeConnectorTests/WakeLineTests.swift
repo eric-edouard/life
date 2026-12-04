@@ -220,3 +220,12 @@ private struct AnyAgents: Decodable {
     let agent = try LibraryStore.feedDecoder.decode(RegisteredAgent.self, from: Data(json.utf8))
     #expect(agent.rowLine(locale: english, timeZone: utc) == "Paused: open on your Mac since 14:05")
 }
+
+@Test func aNarrowedLineSaysItsAccountAndChatKindUnderIt() throws {
+    let mail = try clause(#"[{"kind":"message","calls":false,"account":"work@example.com","words":"invoice"}]"#)
+    #expect(mail.aside == "To work@example.com")
+    // A person's line narrowed to one-to-one chats is a clause, never a plain person row.
+    let ana = try clause(#"[{"kind":"message","calls":true,"isGroup":false,"personAsWritten":"Test Ana"}]"#)
+    #expect(ana.text == "Test Ana writes")
+    #expect(ana.aside == "One-to-one chats only")
+}
