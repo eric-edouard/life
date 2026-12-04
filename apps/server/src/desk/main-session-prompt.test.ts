@@ -38,7 +38,7 @@ test("his reactions put since his ask before this one reach the next turn as dat
     { at: "2026-12-02T10:30:00.000Z", by: "owner", with: "👎" },
   ]);
   entry("This ask", "2026-12-03T08:00:00.000Z", "", []);
-  const line = messageOf(db, { words: "This ask" })
+  const line = messageOf(db, { words: "This ask" }, 4)
     .split("\n")
     .find((l) => l.startsWith("His reactions"));
   expect(line).toContain('❤️ on entry 2 ("The plumber comes Tuesday.")');

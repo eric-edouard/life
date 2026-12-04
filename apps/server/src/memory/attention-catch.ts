@@ -2,6 +2,7 @@ import { clock, DAY } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isOnline } from "../models/llm";
+import { isArriving } from "./arrival-gate";
 import {
   chatItemOf,
   chunkCharsOf,
@@ -72,7 +73,8 @@ export async function catchUpOnRule(
   // Every line, not only what the arrival's gate lets through: his reply in a chat, or a group he never wrote in, may
   // still hold what his rule asks to catch.
   const items = built
-    .filter((b) => !b.unit.drop)
+    // Only what arrives (chats and mail, never notes, imports, activity or a work tracker), as the arrival reads.
+    .filter((b) => !b.unit.drop && isArriving(b.unit.source))
     .flatMap((b) =>
       chatLines(b, people.resolve).map((l) => chatItemOf(b, l, people))
     );

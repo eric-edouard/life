@@ -14,6 +14,7 @@ import {
 } from "./decision-lines";
 import { actDueOf, actOutcomeOf } from "./decisions";
 import { isBatchOf } from "./draft";
+import { readMatterNow } from "./matter-folds";
 import { localDate } from "./zones";
 
 /**
@@ -82,11 +83,14 @@ export function rateDecision(
     schemaVersion: DECISIONS_VERSION,
   };
   appendJsonl(DECISIONS, Rated, [line]);
-  if (d.matter) {
-    recordAttentionControl(d.matter, {
-      feedback: mark && FEEDBACK_OF_MARK[mark],
-      kind: "feedback",
-    });
+  // On the matter it was folded into, if it was.
+  const matter = d.matter && readMatterNow()(d.matter);
+  if (matter) {
+    recordAttentionControl(
+      matter,
+      { feedback: mark && FEEDBACK_OF_MARK[mark], kind: "feedback" },
+      { now }
+    );
   }
   return line;
 }

@@ -57,6 +57,20 @@ test("a catch rule screens again the days already seen, in its scope only, newes
           "The boiler quote is 900."
         ),
         unitOf("2", "person:p-two", "2026-11-30T10:00:00.000Z", "Lunch?"),
+        // A note in scope never arrives: never screened.
+        {
+          ...unitOf(
+            "4",
+            "person:p-one",
+            "2026-12-02T10:00:00.000Z",
+            "Note: call the plumber."
+          ),
+          unit: {
+            ...unitOf("4", "person:p-one", "2026-12-02T10:00:00.000Z", "x")
+              .unit,
+            source: "notes",
+          },
+        },
         // He replied after it: the arrival's gate would drop the line; a catch reads it.
         {
           ...unitOf(

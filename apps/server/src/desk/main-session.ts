@@ -484,7 +484,7 @@ async function answerNow(
         const run = await runtime.talk(
           mainAgentOf(a),
           isFresh ? null : a.session,
-          `${isFresh ? carriedOf(db, entry) : ""}${messageOf(db, ask)}`,
+          `${isFresh ? carriedOf(db, entry) : ""}${messageOf(db, ask, entry)}`,
           heard.hear,
           signal
         );
