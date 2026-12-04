@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { clock } from "../core/clock";
+import { clock, DAY } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -30,6 +30,18 @@ import { matcherOf, messageMatchableOf, readMessageEvents } from "./events";
 // model call either way. Writes only `attention-matters.jsonl`, by its one single-line appender; nothing leaves the Mac.
 
 const CURSOR = join(LIFE_STATE_DIR, "watch", "matter-waits.json");
+/** What the watcher keeps: the message cursor, and each matter and event it matched (`seenKeyOf`) with when, since
+ * payments are read again each beat over a look-back. */
+interface Cursor {
+  cursor: string | null;
+  seen?: Record<string, string>;
+}
+/** How long a matched pair is kept: past payments' 35-day look-back and a day of zones. */
+const SEEN_FOR = 36 * DAY;
+
+/** A matter and an event it matched, kept so the same event never matches it again. */
+export const seenKeyOf = (matterId: string, sourceRef: string) =>
+  `${matterId} ${sourceRef}`;
 const PAYMENTS = EVENT_CHANNELS.find(
   (c) => c.name === "payments"
 ) as EventChannel;
@@ -66,13 +78,15 @@ export interface WaitEvent {
 
 /**
  * The first event each waiting matter's wait matches, at or after its `since` (by day when the event has no instant),
- * in the events' order: one event per matter; a message may answer every matter waiting on it, a payment settles one.
+ * in the events' order, never one it already matched (`seen`): one event per matter; a message may answer every
+ * matter waiting on it, a payment settles one.
  * The one place a wait's `since` is tested. Pure.
  */
 export function matchesOf(
   waiting: readonly Waiting[],
   events: readonly WaitEvent[],
-  claimed: ReadonlySet<string> = new Set()
+  claimed: ReadonlySet<string> = new Set(),
+  seen: ReadonlySet<string> = new Set()
 ) {
   const taken = new Set(claimed);
   const found = new Map<string, AttentionSource>();
@@ -83,7 +97,10 @@ export function matchesOf(
         break;
       }
       if (
-        !found.has(x.matter.id) &&
+        !(
+          found.has(x.matter.id) ||
+          seen.has(seenKeyOf(x.matter.id, e.source.sourceRef))
+        ) &&
         isOnOrAfter(e.when ?? e.source, x.matter.wait?.since ?? "") &&
         x.isMatch(e.matchable)
       ) {
@@ -144,12 +161,18 @@ export async function lookForMatterWaits(now = clock()) {
       matters.filter((m) => m.wait),
       people
     );
+    const kept = readJson<Cursor>(CURSOR);
+    const seen = Object.fromEntries(
+      Object.entries(kept?.seen ?? {}).filter(
+        ([, when]) => now.getTime() - Date.parse(when) < SEEN_FOR
+      )
+    );
     if (waiting.length === 0) {
-      writeJson(CURSOR, { cursor: null });
+      writeJson(CURSOR, { cursor: null, seen } satisfies Cursor);
       return;
     }
     const read = await readMessageEvents(
-      readJson<{ cursor: string | null }>(CURSOR)?.cursor ?? null,
+      kept?.cursor ?? null,
       MAX_PAGE,
       people,
       (m, e) => ({
@@ -168,7 +191,14 @@ export async function lookForMatterWaits(now = clock()) {
     ];
     const at = now.toISOString();
     const rules = attentionRulesNow(now);
-    for (const [id, source] of matchesOf(waiting, events, claimed)) {
+    const matched = matchesOf(
+      waiting,
+      events,
+      claimed,
+      new Set(Object.keys(seen))
+    );
+    for (const [id, source] of matched) {
+      seen[seenKeyOf(id, source.sourceRef)] = at;
       const m = waiting.find((w) => w.matter.id === id)?.matter;
       const next =
         m &&
@@ -184,7 +214,7 @@ export async function lookForMatterWaits(now = clock()) {
         });
       }
     }
-    writeJson(CURSOR, { cursor: read.cursor });
+    writeJson(CURSOR, { cursor: read.cursor, seen } satisfies Cursor);
   } finally {
     looking = false;
   }

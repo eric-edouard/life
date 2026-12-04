@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { AttentionMatter } from "../records/attention";
-import { matchesOf, waitingOf } from "./matter-waits";
+import { matchesOf, seenKeyOf, waitingOf } from "./matter-waits";
 
 // The code that runs matters' waits (plan step 3): made-up chats and amounts.
 
@@ -104,4 +104,24 @@ test("a payment booked without an instant matches a wait begun the same day, by 
     matchesOf(waiting, [dateOnly("2026-11-28")]).get("matter_000000000007")
       ?.sourceRef
   ).toBe("payments:d-2026-11-28");
+});
+
+test("a wait that does not end its matter never matches the same payment twice, yet still hears an earlier one booked late", () => {
+  const waiting = waitingOf([matter("matter_000000000008", DEPOSIT)]);
+  const late = {
+    ...payment(250, "p0"),
+    source: { at: "2026-11-28T11:00:00.000Z", sourceRef: "payments:p0" },
+  };
+  const first = matchesOf(waiting, [payment(250, "p1")]);
+  expect(first.get("matter_000000000008")?.sourceRef).toBe("payments:p1");
+  const seen = new Set([seenKeyOf("matter_000000000008", "payments:p1")]);
+  // The next beat reads the payments again, now with one imported late.
+  expect(matchesOf(waiting, [payment(250, "p1")], new Set(), seen).size).toBe(
+    0
+  );
+  expect(
+    matchesOf(waiting, [payment(250, "p1"), late], new Set(), seen).get(
+      "matter_000000000008"
+    )?.sourceRef
+  ).toBe("payments:p0");
 });
