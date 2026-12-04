@@ -22,7 +22,7 @@ new connector write (none planned). The PR builds everything else and stops at t
 
 ## Lane A: delivery (`desk/gate.ts`, `host/owner-state.ts`, `host/card-push.ts`, `memory/instructions.ts`, `sources/matrix.ts`, `desk/desk-clock.ts` `wakeDue`)
 
-- [ ] **A, one provider, every instruction.** Gaps 2, 7; area 1 items 1, 4; area 3 item 1.
+- [x] **A, one provider, every instruction.** Gaps 2, 7; area 1 items 1, 4; area 3 item 1.
   - **The card hold is the only hold** (the owner, 4 Dec): gap 1 and area 1 item 6 are not taken. Background work is
     never held at a bad moment; the gate's card hold stays as it is (held at a meeting, call or Focus, released early
     near a deadline). Remove the scheduled-wake hold (`desk-clock.ts:612-650`) if that makes the code simpler and the
@@ -40,7 +40,7 @@ new connector write (none planned). The PR builds everything else and stops at t
 
 ## Lane B: attention (`memory/attention-*.ts`, `memory/rule-matches.ts`, the night step that runs the sweep, `desk/thread-entries.ts`)
 
-- [ ] **B1, every matter re-checked, identity, bounded index.** Gap 3; area 4 items 2, 6, 8, 9.
+- [x] **B1, every matter re-checked, identity, bounded index.** Gap 3; area 4 items 2, 6, 8, 9.
   - The sweep never starves the oldest: due matters ordered oldest-due first, and the per-night cap set from the due
     count so each due matter is looked at within a bounded number of nights (`attention-sweep.ts:25,66-72`). Say what
     it reads per night at 10 years of data.
@@ -52,7 +52,7 @@ new connector write (none planned). The PR builds everything else and stops at t
     (`attention-observer.ts:633-685`; one run from 03:55Z has none).
   - The population eval: the PR that changes an attention prompt or the observer runs `scripts/eval-attention.ts` on
     its small sample and reports pass/fail; written into `docs/operations.md` "Measuring".
-- [ ] **B2, attention learns.** Waits for A and B1. Gap 5; area 4 item 7; area 3 item 5. Round 1's A2.
+- [x] **B2, attention learns.** Waits for A and B1. Gap 5; area 4 item 7; area 3 item 5. Round 1's A2.
   - Reactions on Life's cards and agent lines become replaceable and removable, and reach the agent's next turn.
   - Feedback writers: useful and not useful from those reactions and from his own words; a wrong closure rejected
     through Undo; each kept where the observer and the gate read it.
@@ -62,7 +62,7 @@ new connector write (none planned). The PR builds everything else and stops at t
 
 ## Lane C: runtimes (`desk/runtimes/*`, `desk/spending-stop.ts`, `core/prices.ts`, `desk/coding-worktree.ts`, `desk/door-mcp.ts`; C3: `desk/agent-moves.ts`, `desk/runtime-fallback.ts`, `core/session-exchanges.ts`, `host/move-read.ts`)
 
-- [ ] **C1, safety across runtimes.** Gaps 4, 6, 8; area 6; area 5 item 9.
+- [x] **C1, safety across runtimes.** Gaps 4, 6, 8; area 6; area 5 item 9.
   - Helpers lose the door on Claude SDK and Codex: a Task or `spawn_agent` helper can't call `finish`,
     `request_decision` or `set_wait` (`claude-sdk-runtime.ts:306`, `door-mcp.ts:214`). Proved by a live run, not only
     a test.
@@ -74,18 +74,18 @@ new connector write (none planned). The PR builds everything else and stops at t
     Claude and Codex find sessions by folder (`settle-agent-turn.ts:169`): an agent with a session in its old folder
     starts fresh cleanly in the worktree, never resumes into the wrong one.
   - Bash without secrets: refuse a Claude CLI old enough to leak the door key (a minimum version at start).
-- [ ] **C2a, pi and steering.** Waits for C1. Area 2 items 4, 5; area 5 item 11.
+- [x] **C2a, pi and steering.** Waits for C1. Area 2 items 4, 5; area 5 item 11.
   - A 429 is a rate limit, never an overflow, on pi 1.6.0 (patch pi-ai, as Nod's `patches/`).
   - Compaction settings for small windows.
   - A message arriving mid-turn steers a worker's turn too, not only the main session's.
-- [ ] **C2b, Claude and Codex parity.** Waits for C1; beside C2a. Area 2 items 1, 2, 6, 7, 8, 11.
+- [x] **C2b, Claude and Codex parity.** Waits for C1; beside C2a. Area 2 items 1, 2, 6, 7, 8, 11.
   - The stop after repeated invalid calls of one tool on Claude and Codex, resetting on success.
   - Codex's own silent-model timeout.
   - Large results spilled with the cap from the model's window on Claude; on Codex too if its hooks allow (prove or
     say why not); the data wrapper on Codex results, not only the notice.
   - The last few images kept on Claude and Codex.
   - A test proving Codex's guard hook fires on MCP calls.
-- [ ] **C3, handoff.** Area 5 items 6, 7. Its own files (above), so it runs beside C1.
+- [x] **C3, handoff.** Area 5 items 6, 7. Its own files (above), so it runs beside C1.
   - The delta handoff carries the files touched and the commands run, sized from the target's window, not a fixed
     8,000 characters.
   - The trip back from pi carries its delta: `returnFromFallbacks` (`runtime-fallback.ts:145-188`) goes through the
@@ -93,7 +93,7 @@ new connector write (none planned). The PR builds everything else and stops at t
 
 ## Lane D: what he sees agents do (`memory/action-log.ts` moved to `host/`, `host/http/mcp-action-log.ts`, `core/settings.ts`, `desk/main-session-lines.ts`)
 
-- [ ] **D, the full action log, no repeated lines.** Area 3 items 4, 7.
+- [x] **D, the full action log, no repeated lines.** Area 3 items 4, 7.
   - The action log gains settings, directory changes, agent changes, corrections, deletions and appointments, each
     with the words that allowed it. Its reader moves to `host/`, where agent and directory changes live
     (`memory/` can't import them).
@@ -104,7 +104,7 @@ new connector write (none planned). The PR builds everything else and stops at t
 
 ## Then
 
-- [ ] Rerun `score-borrowed`; write `docs/research/<date>-borrowed-features/report.md`. Every area at 9 or more, or the
+- [x] Rerun `score-borrowed`; write `docs/research/<date>-borrowed-features/report.md`. Every area at 9 or more, or the
   gap comes back into a plan.
 
 ## Debt plan
