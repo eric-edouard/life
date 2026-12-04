@@ -181,8 +181,29 @@ test("readMail reads every account, dedupes, skips junk and drafts, and knows th
   expect(mailRoot(base)).toBe(root);
   // A sent box by a whole word of its name, accented or not: "Consent forms" and "À envoyer" are not.
   expect(mailAccounts(root, join(base, "none.sqlite"))).toEqual([
-    { addresses: ["me@mine.test", "me@other.test"], id: acct, name: acct },
+    {
+      address: "me@mine.test",
+      addresses: ["me@mine.test", "me@other.test"],
+      id: acct,
+      name: acct,
+    },
   ]);
+  // Signed in with an address it never sends from (iCloud's Apple ID): known by the first it sends from.
+  const signedIn = (username: string) => {
+    const path = join(base, `${username}.sqlite`);
+    const accounts = new Database(path);
+    accounts.run(
+      "create table ZACCOUNT (Z_PK integer primary key, ZIDENTIFIER text, ZACCOUNTDESCRIPTION text, ZUSERNAME text, ZPARENTACCOUNT integer)"
+    );
+    accounts.run("insert into ZACCOUNT values (1, ?, 'Mine', ?, null)", [
+      acct,
+      username,
+    ]);
+    accounts.close();
+    return mailAccounts(root, path)[0]?.address;
+  };
+  expect(signedIn("me@appleid.test")).toBe("me@mine.test");
+  expect(signedIn("Me@Other.test")).toBe("me@other.test");
   // A sender his Contacts hold is marked.
   const events = readMail(
     new Date("2026-10-08T00:00:00Z"),
@@ -231,6 +252,7 @@ test("readMail reads every account, dedupes, skips junk and drafts, and knows th
 
   expect(events.slice(0, -1)).toEqual([
     {
+      account: "me@mine.test",
       at: "2026-10-09T08:00:00.000Z",
       bulk: false,
       chat: "mail:7",
@@ -244,6 +266,7 @@ test("readMail reads every account, dedupes, skips junk and drafts, and knows th
       transaction: true,
     },
     {
+      account: "me@mine.test",
       at: "2026-10-09T08:01:00.000Z",
       bulk: true,
       chat: "mail:7",
@@ -257,6 +280,7 @@ test("readMail reads every account, dedupes, skips junk and drafts, and knows th
       text: "Re: Devis",
     },
     {
+      account: "me@mine.test",
       at: "2026-10-09T08:03:00.000Z",
       bulk: false,
       chat: "mail:10",

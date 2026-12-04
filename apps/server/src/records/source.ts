@@ -49,6 +49,8 @@ export type Photo = z.infer<typeof Photo>;
 /** A normalized source event. Ids are stable per source, so syncing twice never duplicates. */
 export const SourceEvent = z
   .object({
+    // Mail only: the address of his account it reached, lower-cased (`readOwnMailAccounts`); none when Mail's account has no address.
+    account: z.string().optional(),
     at: isoDateTime,
     // Mail only: Mail saw a mailing-list id or an unsubscribe link, i.e. a newsletter or a marketing send.
     bulk: z.boolean().optional(),

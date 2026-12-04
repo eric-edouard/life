@@ -5,7 +5,7 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { decode, encode } from "../memory/changes";
 import { enabledSources } from "../memory/sources";
-import { nameRefusalOf, type People, readPeople } from "../memory/who";
+import { type People, readPeople } from "../memory/who";
 import { EventFilter } from "../records/registered-agent";
 import {
   type CallPayload as CallRead,
@@ -25,6 +25,7 @@ import {
   MessagePayload,
   matcherOf,
   NOT_FOUND,
+  unknownInFilterOf,
   waitChannelsOf,
 } from "./events";
 import { filterRefusalOf } from "./wait-filters";
@@ -87,7 +88,7 @@ const callAppsOf = () =>
     .map((s) => s.name);
 
 const callArgumentsOf = (apps: string[]) =>
-  EventFilter.pick({ chat: true, person: true })
+  EventFilter.pick({ chat: true, is_group: true, person: true })
     .extend({
       channels: z
         .array(apps.length ? z.enum(apps as [string, ...string[]]) : z.never())
@@ -224,7 +225,7 @@ export async function pollChannelEvents(
   if (!isMatch) {
     throw new ProtocolError(
       INVALID_PARAMS,
-      nameRefusalOf(filter.person ?? "", people)
+      unknownInFilterOf(filter, people) ?? ""
     );
   }
   const now = clock().getTime();

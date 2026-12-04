@@ -255,7 +255,7 @@ permission.
 - `correct_memory`, `answer_check` (a `same-person` merges two people) and `delete_from_memory` are annotated destructive so clients ask first. `change_todo_item` is not (a remove goes to
   Recently Deleted, nothing is lost), so the agent uses it unattended.
 - **Events:** MCP's Events extension (`io.modelcontextprotocol/events`, a draft), by poll: `events/list` names
-  `message.received` with the arguments an agent filters on (`person`, `channels`, `chat`, `from_me`, `text_matches`),
+  `message.received` with the arguments an agent filters on (`person`, `channels`, `chat`, `from_me`, `account`, `is_group`, `text_matches`),
   `events/poll` returns what matched past the agent's cursor: who, where and when, never the text (`events.ts`).
   `call.ended`, `payment.booked` and `stay.arrived` are the desk's own events, for any paired agent (his yes of 4 Dec
   2026; `channel-events-poll.ts`): the same readers, filter check (`filterRefusalOf`, `wait-filters.ts`) and facts as

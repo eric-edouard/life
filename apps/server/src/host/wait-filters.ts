@@ -1,4 +1,4 @@
-import type { EventFilter } from "../records/registered-agent";
+import { type EventFilter, hasMessageKeys } from "../records/registered-agent";
 import { type EventChannel, isWatchable } from "./event-channels";
 
 // What a wait's filter may hold, checked once for every listener: the desk's `set_wait` and the connector's
@@ -45,10 +45,6 @@ function watchRefusalOf(
     : "`watch` is an http(s) address or a file's absolute path";
 }
 
-/** Whether `f` holds a key only a message answers. */
-const hasMessageKeys = (f: EventFilter) =>
-  Boolean(f.person || f.chat || f.from_me);
-
 /** Why a wait may not hold filter `f`, or null: a channel unknown, off or unreadable, or keys its channels cannot answer (a message's on event channels only, a quantity or a place none of them holds, a `watch` beside any channel but a watched one, or missing on one). */
 export function filterRefusalOf(
   f: EventFilter,
@@ -69,7 +65,7 @@ export function filterRefusalOf(
     named.every((n) => channels.some((c) => c.name === n)) &&
     hasMessageKeys(f)
   ) {
-    return "`person`, `chat` and `from_me` are a message's: a filter on event channels only takes `text_matches`, `quantity`, a place and `watch`";
+    return "`person`, `chat`, `from_me`, `account` and `is_group` are a message's: a filter on event channels only takes `text_matches`, `quantity`, a place and `watch`";
   }
   const keys =
     watchRefusalOf(f, named, channels) ?? placeRefusalOf(f, named, channels);

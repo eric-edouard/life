@@ -24,7 +24,7 @@ import { latestInUseOf } from "../memory/ref-kinds";
 import { sourceOf } from "../memory/sources";
 import { meant, type People, readPeople } from "../memory/who";
 import { dayNow, localDate, localTime } from "../memory/zones";
-import type { EventFilter } from "../records/registered-agent";
+import { type EventFilter, hasMessageKeys } from "../records/registered-agent";
 import { deskHealthOf, type Health, STANDING_ROLES } from "./agent-health";
 import {
   type AgentNow,
@@ -52,7 +52,6 @@ import {
 } from "./desk-read";
 import { type TurnTokens, tokensSince } from "./desk-turn-reads";
 import { EVENT_CHANNELS, type EventChannel } from "./event-channels";
-import { matcherOf } from "./events";
 import { openChecksNow } from "./inbox";
 import { matterRowsNowOf } from "./matter-rows";
 import { agentMoveReadOf, matterMoveReadOf } from "./move-read";
@@ -143,10 +142,8 @@ function messageLineOf(f: EventFilter, c: WakesOnContext): ListenLine[] {
   return [
     {
       ...(apps ? { apps } : {}),
-      ...(f.person && matcherOf(f, people) === null
-        ? { broken: "unknown_person" as const }
-        : {}),
-      calls: !(f.text_matches || f.from_me),
+      ...(f.person && !known ? { broken: "unknown_person" as const } : {}),
+      calls: !(f.text_matches || f.from_me || f.account),
       ...(f.chat ? { chat: chatOf(f.chat, apps, c) } : {}),
       ...(f.from_me ? { fromHim: true as const } : {}),
       kind: "message",
@@ -163,7 +160,7 @@ function eventLinesOf(
   channels: WakesOnContext["channels"]
 ): ListenLine[] {
   const near = placeOf(f);
-  if (f.person || f.chat || f.from_me) {
+  if (hasMessageKeys(f)) {
     return [];
   }
   return channels

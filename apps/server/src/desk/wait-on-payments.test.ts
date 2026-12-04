@@ -198,7 +198,9 @@ test("a wait refuses payments off, an unknown or off channel, and keys its chann
       { quantity: "eur_out" },
       { above: 5, channels: ["payments"] },
       { channels: ["payments"], quantity: "kcal" },
-      { channels: ["payments"], person: "Test Ana" }
+      { channels: ["payments"], person: "Test Ana" },
+      { account: "me@example.com", channels: ["payments"] },
+      { account: "nobody@example.com" }
     )
   ).toEqual([
     null,
@@ -208,7 +210,11 @@ test("a wait refuses payments off, an unknown or off channel, and keys its chann
     "`quantity` needs `channels`",
     "`above` and `below` need a `quantity`",
     "no channel named holds kcal",
-    expect.stringContaining("`person`, `chat` and `from_me` are a message's"),
+    expect.stringContaining(
+      "`person`, `chat`, `from_me`, `account` and `is_group` are a message's"
+    ),
+    expect.stringContaining("are a message's"),
+    "nobody@example.com is no account of his; his accounts: none",
   ]);
   money.isOn = false;
   expect(await refusals({ channels: ["payments"] })).toEqual([

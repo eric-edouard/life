@@ -374,7 +374,7 @@ function storedRows(archive: string) {
 
 const OTHER = "other@example.com";
 
-test("a mail from his other address reads as his, not as the account it was copied under", async () => {
+test("a mail from his other address reads as his, not as the account it was copied under, which it carries", async () => {
   const g = fakeGog();
   g.live.set(ME, ["g1"]);
   g.live.set(OTHER, ["g0"]);
@@ -385,11 +385,11 @@ test("a mail from his other address reads as his, not as the account it was copi
   await gmailCopier({ accounts: () => [ME, OTHER], archive, run: g.run })();
   expect(
     readGmail(EPOCH, archive)
-      .map((e) => [e.id, e.fromMe, e.sender])
+      .map((e) => [e.id, e.fromMe, e.sender, e.account])
       .sort()
   ).toEqual([
-    ["gmail:th-g0/g0.mid@mail.example.com", false, "ana@example.com"],
-    ["gmail:th-g1/g1.mid@mail.example.com", true, "me"],
+    ["gmail:th-g0/g0.mid@mail.example.com", false, "ana@example.com", OTHER],
+    ["gmail:th-g1/g1.mid@mail.example.com", true, "me", ME],
   ]);
 });
 

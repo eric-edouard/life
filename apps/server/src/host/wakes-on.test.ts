@@ -4,7 +4,12 @@ import type { EventFilter } from "../records/registered-agent";
 import type { SourceEvent } from "../records/source";
 import { callMatchableOf } from "./ended-calls";
 import { EVENT_CHANNELS, type Matchable } from "./event-channels";
-import { matcherOf, messageMatchableOf, messagePayloadOf } from "./events";
+import {
+  matcherOf,
+  messageMatchableOf,
+  messagePayloadOf,
+  unknownInFilterOf,
+} from "./events";
 import { type WakesOnContext, wakesOnOf } from "./registered-agents";
 
 // What will wake an agent (`wakesOn`): each line is checked against the real `matcherOf`, over made-up people, chats
@@ -261,4 +266,48 @@ test("the lines keep the filters' order, then the open card (with its deadline),
       kind: "answer",
     },
   ]);
+});
+
+test("an account filter takes any address of his account, aliases included, and a group filter what the app can tell", () => {
+  const accounts = () => [
+    { address: "me@work.test", addresses: ["alias@work.test", "me@work.test"] },
+    { address: "me@home.test", addresses: ["me@home.test"] },
+  ];
+  const mail = (account?: string) =>
+    message({
+      ...(account ? { account } : {}),
+      chat: "mail:1",
+      id: "mail:m1",
+      source: "mail",
+    });
+  const onWork = matcherOf(
+    filter({ account: "Alias@Work.test" }),
+    people,
+    accounts
+  );
+  expect(onWork?.(mail("me@work.test"))).toBe(true);
+  expect(onWork?.(mail("me@home.test"))).toBe(false);
+  // A chat, and a mail whose account Mail can't name, reached no account.
+  expect(onWork?.(mail())).toBe(false);
+  expect(onWork?.(message())).toBe(false);
+  // No account of his: refused with his accounts, never a filter that waits forever.
+  const stranger = filter({ account: "ana@example.com" });
+  expect(matcherOf(stranger, people, accounts)).toBeNull();
+  expect(unknownInFilterOf(stranger, people, accounts)).toBe(
+    "ana@example.com is no account of his; his accounts: alias@work.test or me@work.test, me@home.test"
+  );
+  expect(unknownInFilterOf(filter({}), people, accounts)).toBeNull();
+
+  expect(fires(filter({ is_group: true }), message({ chat: GROUP }))).toBe(
+    true
+  );
+  expect(fires(filter({ is_group: false }), message({ chat: GROUP }))).toBe(
+    false
+  );
+  expect(fires(filter({ is_group: false }), message({ chat: DM }))).toBe(true);
+  expect(fires(filter({ is_group: true }), call({ chat: GROUP }))).toBe(true);
+  // An app that can't tell by its id matches neither.
+  const line = message({ chat: "!room:line", source: "line" });
+  expect(fires(filter({ is_group: true }), line)).toBe(false);
+  expect(fires(filter({ is_group: false }), line)).toBe(false);
 });

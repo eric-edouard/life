@@ -15,7 +15,7 @@ const isPattern = (source: string) => {
 /**
  * Which events an agent waits for: one filter for the connector's poll and a registered agent's wait, matched in one
  * place (`matcherOf` over `Matchable`, `host/events.ts`, whose rules say what a field an event cannot answer does).
- * Messages (`message.received`): who wrote it, in which apps or chat, his own or others', and a pattern on its text;
+ * Messages (`message.received`): who wrote it, in which apps or chat, the account of his it reached, group or 1:1, his own or others', and a pattern on its text;
  * the calls that ended in the same chats (`call.ended`); and, for a registered agent's wait, an event channel's
  * events, by name in `channels`, by `quantity` between `above` and `below`, by a pattern (a payment's,
  * `payment.booked`; an arrival's line, `stay.arrived`), and by a place (`latitude`, `longitude`, `radius_m`: an
@@ -27,6 +27,13 @@ export const EventFilter = z
       .number()
       .optional()
       .describe("With `quantity`: only when it is more than this"),
+    account: z
+      .string()
+      .max(320)
+      .optional()
+      .describe(
+        "Only mail that reached this account of his: any of its addresses, aliases included (an unknown one is refused with his accounts)"
+      ),
     below: z
       .number()
       .optional()
@@ -43,6 +50,12 @@ export const EventFilter = z
       .boolean()
       .default(false)
       .describe("His own messages instead of everyone else's"),
+    is_group: z
+      .boolean()
+      .optional()
+      .describe(
+        "Only group chats (true) or only 1:1 chats (false); mail and the apps that can't tell (LINE, Instagram, Messenger, LinkedIn, Telegram) match neither"
+      ),
     latitude: z
       .number()
       .min(-90)
@@ -91,6 +104,16 @@ export const EventFilter = z
   })
   .strict();
 export type EventFilter = z.infer<typeof EventFilter>;
+
+/** Whether `f` holds a key only a message answers: an event channel's event never matches it. */
+export const hasMessageKeys = (f: EventFilter) =>
+  Boolean(
+    f.person ||
+      f.chat ||
+      f.from_me ||
+      f.account !== undefined ||
+      f.is_group !== undefined
+  );
 
 /** What an active registered agent waits for: messages, and one deadline (`until`), with its reason. */
 export const AgentWait = z

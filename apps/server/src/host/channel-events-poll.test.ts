@@ -200,6 +200,10 @@ test("call.ended: a call in the chat named comes once its words are heard, with 
     ]);
     expect((await poll(got.cursor)).events).toEqual([]);
     await expect(poll(null, { text_matches: "hi" } as never)).rejects.toThrow();
+    // A call's group or 1:1 is a key the poll takes, as a desk wait does.
+    await expect(
+      poll(null, { chat: "1@s.whatsapp.net", is_group: false } as never)
+    ).resolves.toBeDefined();
   } finally {
     setSettings({ sources });
   }

@@ -123,7 +123,7 @@ export function readArchived<R extends Row>(
   archive: string | Database,
   sender: (raw: string) => string,
   more: (r: R) => Partial<
-    Pick<SourceEvent, "bulk" | "marked" | "phoneCall" | "text">
+    Pick<SourceEvent, "account" | "bulk" | "marked" | "phoneCall" | "text">
   > & {
     files: SourceFile[];
   },
