@@ -777,12 +777,7 @@ test("your move: Mark as done ends its step alone; Drop ends another's the same 
       readCorrections().map((c) =>
         c.kind === "outdated" ? [...c.observations, c.outcome] : c.kind
       )
-    ).toEqual([
-      [paint.ref, undefined],
-      [sell.ref, "dropped"],
-      nn,
-      nn,
-    ]);
+    ).toEqual([[paint.ref, undefined], [sell.ref, "dropped"], nn, nn]);
   } finally {
     restoreBook();
   }
