@@ -26,7 +26,6 @@ struct PicturesBlock: View {
     let refs: [String]
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @Environment(\.zoomNamespace) private var zoomNamespace
 
     #if DEBUG
         var sampleParties: [String: Party]?
@@ -61,7 +60,7 @@ struct PicturesBlock: View {
                             .frame(minWidth: Metrics.tapTarget)
                         }
                         .buttonStyle(.plain)
-                        .zoomSource(sourceID, in: zoomNamespace)
+                        .zoomSource(sourceID)
                     }
                 }
             }

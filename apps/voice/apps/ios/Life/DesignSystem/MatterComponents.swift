@@ -21,7 +21,6 @@ struct MatterBreadcrumbLink: View {
     let title: String
     let open: (_ zoomID: String) -> Void
 
-    @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var zoomID = UUID().uuidString
 
     var body: some View {
@@ -42,7 +41,7 @@ struct MatterBreadcrumbLink: View {
             .background(Palette.tint, in: .capsule)
         }
         .buttonStyle(.plain)
-        .zoomSource(zoomID, in: zoomNamespace)
+        .zoomSource(zoomID)
         .accessibilityLabel("Open matter \(title)")
     }
 }

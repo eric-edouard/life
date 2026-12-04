@@ -54,9 +54,11 @@ struct AskFullScreenView: View {
     @State private var keptTo: String?
     /// Live matter state for this ask (who moves next + "I'm handling it" / "Hand back").
     @State private var matterRead = ReadState<Matter>()
-    /// Hand-edited draft text while the inline editor is open (nil: closed), and the take task started on open.
-    @State private var handEdit: String?
-    @State private var handEditTake: Task<Bool, Never>?
+
+    private var isEditingThisDraft: Bool {
+        guard let ref = ask?.ref ?? activeRef else { return false }
+        return life.draftEdit?.ref == ref
+    }
 
     private var activeRef: String? {
         if let resolvedRef { return resolvedRef }
@@ -112,9 +114,18 @@ struct AskFullScreenView: View {
                 }
                 .onDisappear {
                     if let ref = activeRef, life.openedAskRef == ref { life.openedAskRef = nil }
-                    if handEdit != nil, let check = ask?.check ?? keptCheck {
-                        leaveHandEdit(check)
+                    if isEditingThisDraft { life.cancelDraftEdit() }
+                }
+                .onChange(of: life.draftEdit) { old, new in
+                    if old != nil || new != nil, let matterId = activeMatterID {
+                        Task { await refreshMatter(matterId) }
                     }
+                }
+                .task(id: autoReturnToken) {
+                    guard autoReturnToken != nil else { return }
+                    try? await Task.sleep(for: .seconds(2))
+                    guard !Task.isCancelled, !isConfirmingUndo, !isEditingThisDraft else { return }
+                    dismiss()
                 }
                 .onChange(of: latestReplacementRef, initial: true) { _, next in
                     guard let next else { return }
@@ -143,11 +154,20 @@ struct AskFullScreenView: View {
         }
     }
 
+    /// Non-nil once the user's answer or outgoing send is confirmed done: drives the 2-second settle -> auto-return.
+    private var autoReturnToken: String? {
+        guard let ask, let tapped, !isConfirmingUndo, !isEditingThisDraft else { return nil }
+        let check = ask.check ?? keptCheck
+        let isSend = check?.options.first { $0.id == tapped }?.outgoing == true
+        let action = life.state(of: .answer(ref: ask.ref))
+        guard action.isDone(isSend: isSend) else { return nil }
+        return "\(ask.ref):\(tapped)"
+    }
+
     private var askShell: some View {
         ZoomPageShell(
             sourceID: presentation.sourceID,
-            trailingLabel: topRightMeta,
-            bottomBar: { floatingActions }
+            trailingLabel: topRightMeta
         ) {
             if let ask {
                 askBody(ask)
@@ -266,13 +286,18 @@ struct AskFullScreenView: View {
                     .foregroundStyle(Palette.fg)
             }
 
-            if case .failed(let failure, _) = action, let why = reason(of: failure) {
+            if case .failed(let failure, _) = action,
+                let why = reason(of: failure, channel: check?.draft?.channel ?? keptCheck?.draft?.channel)
+            {
                 Text(why)
                     .font(.line)
                     .foregroundStyle(Palette.flag)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier(AID.askFailure(ask.ref))
             }
+
+            // Option A: primary Ask actions sit inline right beneath the draft / card, above the persistent AskField.
+            inlineActions(ask: ask, action: action)
 
             if isConfirmingUndo || (action.isRunning && ask.undoLine != nil) {
                 SentLine(
@@ -380,9 +405,10 @@ struct AskFullScreenView: View {
         ask: ThreadAsk, check: Check, action: ActionState<ActionProof>
     ) -> some View {
         let whyText = check.context?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        let delivery: DraftDelivery = ask.closed?.sent != nil ? .sent : DraftDelivery(action)
         if let draft = DraftBlock(
             check: check,
-            delivery: ask.closed?.sent != nil ? .sent : .notSent,
+            delivery: delivery,
             isBoxed: false,
             why: whyText,
             maxChatHeight: 420
@@ -390,14 +416,20 @@ struct AskFullScreenView: View {
             draft
         }
 
-        if ask.isAnswerable, !life.isQueued(ask.ref) {
-            handEditor(ask: ask, check: check, action: action)
+        if ask.isAnswerable, !life.isQueued(ask.ref), !isEditingThisDraft,
+            check.canHandEdit, let text = check.draft?.text, !action.isRunning
+        {
+            let title = AskLook(check: check).title(fallback: ask.title)
+            QuietChip("Edit", symbol: "pencil", isMuted: true) {
+                life.beginDraftEdit(ref: ask.ref, title: title, matter: check.conversationMatter, text: text)
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
 
         let availableEdits = (check.edits ?? []).filter {
             !usedEdits.contains($0) || ($0 == editing && life.thread.isWorking)
         }
-        if ask.isAnswerable, !life.isQueued(ask.ref), handEdit == nil, !availableEdits.isEmpty {
+        if ask.isAnswerable, !life.isQueued(ask.ref), !isEditingThisDraft, !availableEdits.isEmpty {
             EditChips(edits: availableEdits, busy: life.thread.isWorking ? editing : nil) { label in
                 editing = label
                 usedEdits.insert(label)
@@ -405,61 +437,6 @@ struct AskFullScreenView: View {
                     label, screen: MainSessionScreen(open: ask.ref, tab: "thread"), tap: true,
                     matter: check.conversationMatter)
             }
-        }
-    }
-
-    /// Draft hand-edit and dictation field: opening holds the matter so Life stops redrafting;
-    /// sending replaces the card with his exact text (`answer_check` `edit`); leaving unchanged hands back.
-    @ViewBuilder private func handEditor(
-        ask: ThreadAsk, check: Check, action: ActionState<ActionProof>
-    ) -> some View {
-        if let text = handEdit {
-            VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
-                DictationField(
-                    prompt: "Your message",
-                    text: Binding(get: { text }, set: { handEdit = $0 }),
-                    send: { sendHandEdit(ask: ask, check: check) },
-                    isCard: true
-                )
-                .identified(AID.askHandEdit(ask.ref))
-                QuietChip("Cancel", isMuted: true) { leaveHandEdit(check) }
-            }
-            .appears(Motion.fade)
-        } else if check.canHandEdit, let text = check.draft?.text, !action.isRunning {
-            QuietChip("Edit", symbol: "pencil", isMuted: true) { openHandEdit(check, text) }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-    }
-
-    private func openHandEdit(_ check: Check, _ text: String) {
-        Motion.animate { handEdit = text }
-        guard let matter = check.conversationMatter else { return }
-        handEditTake = Task {
-            let took = await life.holdMatter(matter, isHis: true)
-            if took { await refreshMatter(matter) }
-            return took
-        }
-    }
-
-    private func leaveHandEdit(_ check: Check) {
-        Motion.animate { handEdit = nil }
-        guard let take = handEditTake, let matter = check.conversationMatter else { return }
-        handEditTake = nil
-        Task {
-            if await take.value {
-                await life.holdMatter(matter, isHis: false)
-                await refreshMatter(matter)
-            }
-        }
-    }
-
-    private func sendHandEdit(ask: ThreadAsk, check: Check) {
-        guard let text = handEdit?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
-        guard text != check.draft?.text else { return leaveHandEdit(check) }
-        (handEdit, handEditTake) = (nil, nil)
-        Task {
-            await life.answer(.editing(ask.ref, to: text))
-            if let matter = check.conversationMatter { await refreshMatter(matter) }
         }
     }
 
@@ -534,47 +511,64 @@ struct AskFullScreenView: View {
         return paragraphs.joined(separator: "\n\n").nilIfEmpty
     }
 
-    // MARK: Floating Bottom Actions
+    // MARK: Inline Actions (Option A)
 
-    @ViewBuilder private var floatingActions: some View {
-        if let ask, let check = ask.check, ask.isAnswerable, !life.isQueued(ask.ref), handEdit == nil {
-            let key = LifeStore.ActionKey.answer(ref: ask.ref)
-            let action = life.state(of: key)
+    @ViewBuilder private func inlineActions(ask: ThreadAsk, action: ActionState<ActionProof>) -> some View {
+        let check = ask.check ?? keptCheck
+        let tappedOption = check?.options.first { $0.id == tapped }
+        let isSend = tappedOption?.outgoing == true
+        let isConfirmed = tapped != nil && action.isDone(isSend: isSend)
+
+        if let check, (ask.isAnswerable || isConfirmed), !life.isQueued(ask.ref), !isEditingThisDraft {
             let look = AskLook(check: check)
             let options = answers(of: check)
-            let isFailed = { if case .failed = action { true } else { false } }()
+            let failure: ActionFailure? = { if case .failed(let f, _) = action { f } else { nil } }()
+            let isUncertain = failure?.mayHaveHappened == true
             let shown: (Check.Option) -> String = { option in
-                isFailed && option.id == tapped ? "Not sent" : look.label(option)
+                guard failure != nil, option.id == tapped else { return look.label(option) }
+                return isUncertain ? "May have gone" : "Not sent"
             }
             let byLabel = Dictionary(options.map { (shown($0), $0) }, uniquingKeysWith: { first, _ in first })
             let guess = check.group == .contactsCard ? check.likelyPeople.first : nil
             let pick = check.recommended ?? (options.count > 1 ? options.first?.id : nil)
             let recommended = guess != nil ? "Yes" : options.first { $0.id == pick }.map(shown)
             let allAnswers = (guess != nil ? ["Yes"] : []) + options.map(shown)
-            let title = look.title(fallback: ask.title)
-            let tell = AnswerPills.Tell(
-                phase: life.telling?.ref == ask.ref ? .armed : .idle,
-                id: AID.askTell(ask.ref)
-            ) {
-                life.telling = .init(ref: ask.ref, title: title, matter: check.conversationMatter)
-                if let door { door.closeAll() } else { dismiss() }
-            }
+            let busyOptionLabel =
+                action.isRunning ? tapped.flatMap { id in options.first { $0.id == id }.map(shown) } : nil
+            let handedPassed = action.steps.contains { $0.id == "handed" && $0.passedAt != nil }
+            let liveBusyLabel: String? =
+                isSend && action.isRunning ? (handedPassed ? "Confirming…" : "Sending…") : nil
+            let confirmedPill: (answer: String, label: String)? =
+                isConfirmed
+                ? tapped.flatMap { id in options.first { $0.id == id }.map(shown) }.map {
+                    (answer: $0, label: isSend ? "Sent" : "Done")
+                }
+                : nil
+            let uncertainLabels: [String] =
+                if isUncertain, let tapped, let uncertainOpt = options.first(where: { $0.id == tapped }) {
+                    [shown(uncertainOpt)]
+                } else {
+                    []
+                }
+            // Never allow accidental double-send when Life isn't sure whether the message went out.
+            let disabledSet = Set(
+                options.filter { ($0.takes == .note || $0.takes == .personOrName) && words.isEmpty }.map(shown)
+                    + uncertainLabels
+            )
 
             AnswerPills(
                 answers: allAnswers,
                 recommended: recommended,
                 sends: check.options.first { $0.outgoing == true }.map { look.label($0) },
                 isOneRow: look.isYesNo,
-                busy: action.isRunning ? tapped.flatMap { id in options.first { $0.id == id }.map(shown) } : nil,
-                disabled: Set(
-                    options.filter { ($0.takes == .note || $0.takes == .personOrName) && words.isEmpty }.map(shown)
-                ),
+                busy: busyOptionLabel,
+                busyLabel: liveBusyLabel,
+                confirmed: confirmedPill,
+                disabled: disabledSet,
                 identify: { byLabel[$0].map { AID.askAnswer(ask.ref, $0.id) } },
-                say: { label in answerLabel(label, ask: ask, check: check) },
-                tell: tell
+                say: { label in answerLabel(label, ask: ask, check: check) }
             )
-            .padding(.horizontal, Metrics.Spacing.l)
-            .padding(.vertical, Metrics.Spacing.m)
+            .padding(.top, Metrics.Spacing.s)
         }
     }
 
@@ -630,9 +624,28 @@ struct AskFullScreenView: View {
         }
     }
 
-    private func reason(of failure: ActionFailure) -> String? {
+    private func reason(of failure: ActionFailure, channel: String?) -> String? {
         if let by = failure.wrote?.by { return "\(by) wrote since." }
-        return failure.reason.lowercased().hasPrefix("not sent") ? "It did not go. Nothing was sent." : failure.reason
+        let raw = failure.reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        let target = channel.flatMap { $0.isEmpty ? nil : $0 } ?? "the chat"
+        if failure.mayHaveHappened {
+            let lower = raw.lowercased()
+            if lower.contains("check ") { return raw }
+            if raw.isEmpty || lower == "it may have gone." || lower == "may have gone." {
+                return "Life isn't sure if this sent. Check \(target) before sending again."
+            }
+            return "\(raw) Check \(target) before sending again."
+        }
+        let lower = raw.lowercased()
+        if lower.hasPrefix("not sent:") {
+            let detail = raw.dropFirst("not sent:".count).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !detail.isEmpty { return "Not sent: \(detail)" }
+            return "It did not go. Nothing was sent."
+        }
+        if lower == "not sent" || lower == "not sent." {
+            return "It did not go. Nothing was sent."
+        }
+        return raw.isEmpty ? "It did not go. Nothing was sent." : raw
     }
 
     private func outcome(of ask: ThreadAsk) -> (state: ItemState, line: String)? {

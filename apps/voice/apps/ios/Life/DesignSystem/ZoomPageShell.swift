@@ -1,16 +1,42 @@
 import SwiftUI
+import UIKit
+
+/// Weak registry mapping `sourceID` strings to live `UIView` anchors on screen for UIKit's native
+/// `UIViewController.Transition.zoom(options:)` (`dimmingVisualEffect` progressive backdrop blur).
+@MainActor final class ZoomSourceRegistry {
+    private final class WeakBox {
+        weak var view: UIView?
+        init(_ view: UIView) { self.view = view }
+    }
+
+    private var boxes: [String: WeakBox] = [:]
+
+    func register(_ view: UIView, for id: String) {
+        boxes[id] = WeakBox(view)
+    }
+
+    func unregister(_ view: UIView, for id: String) {
+        if boxes[id]?.view === view { boxes.removeValue(forKey: id) }
+    }
+
+    func view(for id: String) -> UIView? {
+        guard let view = boxes[id]?.view, view.window != nil else { return nil }
+        return view
+    }
+}
 
 extension EnvironmentValues {
-    /// Shared namespace owned by `RootView` so chat links and `.fullScreenCover` pair for native `.navigationTransition(.zoom)`.
-    @Entry var zoomNamespace: Namespace.ID?
+    /// Shared UIKit zoom-source registry owned by `RootView` so chat links, matter breadcrumbs, and faces pair with
+    /// UIKit's `UIViewController.Transition.zoom(options:)` (`dimmingVisualEffect` blur).
+    @Entry var zoomSources: ZoomSourceRegistry?
 }
 
 /// Reusable full-screen page shell for focused views over the thread (Asks, Matters, People):
 /// - Uses a native `NavigationStack` + `.toolbar` back chevron so regular iPhones show it top-left and iPhone Duo
 ///   automatically places it on the right-side vertical system bar reachable with one thumb.
-/// - When `sourceID` is provided (zoom transition), uses `.containerBackground(.clear, for: .navigation)` so the
-///   `.fullScreenCover`'s native `.presentationBackground(.regularMaterial)` blurs cleanly and interpolates
-///   progressively with iOS's interactive zoom-dismiss gesture (and stacks cleanly from Ask -> Matter).
+/// - When `sourceID` is provided (zoom transition), renders transparently (`.containerBackground(.clear, for: .navigation)`)
+///   over UIKit's gesture-interpolated `UIZoomTransitionOptions.dimmingVisualEffect` backdrop blur while `RootView`'s
+///   single persistent `AskField` remains floating at the bottom.
 /// - When `sourceID` is `nil` (e.g. instant launch from a push notification), uses solid `Palette.bg` with zero
 ///   chat flash underneath.
 struct ZoomPageShell<Content: View, BottomBar: View>: View {
@@ -50,7 +76,7 @@ struct ZoomPageShell<Content: View, BottomBar: View>: View {
                 .padding(.top, Metrics.Spacing.s)
                 .padding(.bottom, Metrics.Spacing.xl)
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .scrollBounceBehavior(.always, axes: .vertical)
             .scrollContentBackground(.hidden)
             .scrollEdgeEffectStyle(.soft, for: .vertical)
             .scrollDismissesKeyboard(.interactively)
@@ -87,12 +113,56 @@ struct ZoomPageShell<Content: View, BottomBar: View>: View {
 }
 
 extension View {
-    /// Marks this view as a `.matchedTransitionSource` when a zoom namespace is present.
-    @ViewBuilder func zoomSource(_ id: String, in namespace: Namespace.ID?) -> some View {
-        if let namespace {
-            matchedTransitionSource(id: id, in: namespace)
+    /// Registers this view's frame as a UIKit zoom-transition source view for `sourceID`.
+    func zoomSource(_ id: String) -> some View {
+        modifier(ZoomSourceModifier(id: id))
+    }
+}
+
+private struct ZoomSourceModifier: ViewModifier {
+    let id: String
+    @Environment(\.zoomSources) private var registry
+
+    func body(content: Content) -> some View {
+        if let registry {
+            content.background {
+                ZoomSourceAnchor(id: id, registry: registry)
+            }
         } else {
-            self
+            content
         }
+    }
+}
+
+private struct ZoomSourceAnchor: UIViewRepresentable {
+    let id: String
+    let registry: ZoomSourceRegistry
+
+    func makeUIView(context: Context) -> AnchorView {
+        let view = AnchorView()
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = false
+        view.registry = registry
+        view.sourceID = id
+        registry.register(view, for: id)
+        return view
+    }
+
+    func updateUIView(_ uiView: AnchorView, context: Context) {
+        if uiView.sourceID != id {
+            if let old = uiView.sourceID { registry.unregister(uiView, for: old) }
+            uiView.sourceID = id
+        }
+        uiView.registry = registry
+        registry.register(uiView, for: id)
+    }
+
+    static func dismantleUIView(_ uiView: AnchorView, coordinator: ()) {
+        if let id = uiView.sourceID { uiView.registry?.unregister(uiView, for: id) }
+    }
+
+    final class AnchorView: UIView {
+        weak var registry: ZoomSourceRegistry?
+        var sourceID: String?
     }
 }

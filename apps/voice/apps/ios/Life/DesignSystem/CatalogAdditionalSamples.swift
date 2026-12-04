@@ -330,8 +330,6 @@
     }
 
     private struct ZoomPageShellSample: View {
-        @Namespace private var namespace
-
         var body: some View {
             ZoomPageShell(sourceID: "sample", bottomBar: { EmptyView() }) {
                 Text("Focus page content")

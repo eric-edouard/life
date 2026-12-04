@@ -25,6 +25,10 @@ struct AnswerPills: View {
     /// A yes/no question: answers share a row, the likelier one filled and last before Tell Life.
     var isOneRow = false
     var busy: String?
+    /// Live progress text shown in place of the busy pill's label (e.g. "Sending…", "Confirming…").
+    var busyLabel: String?
+    /// Confirmed pill that morphed to calm sage (`Palette.ok`) with a checkmark (e.g. `("Send", "Sent")`).
+    var confirmed: (answer: String, label: String)?
     /// The answers that cannot be tapped yet (one that takes his words, before he wrote them).
     var disabled: Set<String> = []
     /// The id of an answer's button, for the end-to-end tests.
@@ -66,22 +70,31 @@ struct AnswerPills: View {
                 if let tell { TellLifePill(tell: tell) }
             }
         }
-        .allowsHitTesting(busy == nil)
+        .allowsHitTesting(busy == nil && confirmed == nil)
     }
 
     private func pill(_ answer: String, _ kind: PillStyle.Kind, size: PillStyle.Size = .row) -> some View {
-        Button {
+        let isBusy = answer == busy
+        let isConfirmed = answer == confirmed?.answer
+        let resolvedKind: PillStyle.Kind = isConfirmed ? .done : kind
+        let isDimmed = (busy != nil && !isBusy) || (confirmed != nil && !isConfirmed)
+        return Button {
             say(answer)
         } label: {
             HStack(spacing: Metrics.Spacing.s) {
-                // Answer labels wrap even in compact pills.
-                Text(answer).lineLimit(size == .compact ? 3 : nil)
-                if answer == sends { Glyph(.send, size: 14).accessibilityHidden(true) }
+                if isConfirmed {
+                    Glyph(.tick, size: 14).accessibilityHidden(true)
+                    Text(confirmed?.label ?? answer).lineLimit(size == .compact ? 3 : nil)
+                } else {
+                    // Answer labels wrap even in compact pills.
+                    Text(isBusy ? (busyLabel ?? answer) : answer).lineLimit(size == .compact ? 3 : nil)
+                    if !isBusy, answer == sends { Glyph(.send, size: 14).accessibilityHidden(true) }
+                }
             }
         }
-        .buttonStyle(.pill(kind, size: size, isBusy: answer == busy)).identified(identify(answer))
+        .buttonStyle(.pill(resolvedKind, size: size, isBusy: isBusy)).identified(identify(answer))
         .disabled(disabled.contains(answer))
-        .opacity(busy == nil || answer == busy ? 1 : Metrics.Opacity.dim)
+        .opacity(isDimmed ? Metrics.Opacity.dim : 1)
     }
 }
 

@@ -25,7 +25,6 @@ struct ChatLinkRow: View {
 
     @State private var isExpanded = false
     @State private var zoomID = UUID().uuidString
-    @Environment(\.zoomNamespace) private var zoomNamespace
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var hasSummary: Bool {
@@ -93,7 +92,7 @@ struct ChatLinkRow: View {
             }
         }
         .opacity(isFaded ? Metrics.Opacity.faded : 1)
-        .zoomSource(zoomID, in: zoomNamespace)
+        .zoomSource(zoomID)
         .motion(Motion.standard, value: isExpanded)
     }
 
