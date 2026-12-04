@@ -284,7 +284,7 @@ export function attentionBookOf(
   const find = matterFinderOf(book);
 
   // Fold owner pins on top of AttentionMatter defaults (owner word wins over model output).
-  const ownerDirs = rec.directions.filter((d) => d.by === "owner");
+  const ownerDirs = rec.directions;
   const ownerDirByMatter = new Map<
     string,
     { goal?: MatterView["goal"]; nextStep?: MatterView["nextStep"] }

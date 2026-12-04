@@ -39,7 +39,7 @@ import {
 } from "./situation-parts";
 import { nameKey } from "./units";
 import { meant, type People, readPeople } from "./who";
-import { isMoveHiddenOf, type StepReadings } from "./your-move";
+import { isMoveHiddenOf, type MoveGate } from "./your-move";
 import { dayNow } from "./zones";
 
 // The connector's reads of matters (`read_matters`, `read_matter`): the matters as `matterOf` reads them now, as data
@@ -660,7 +660,7 @@ export const ownerHeldIdsOf = (
 ) => new Set(attention.flatMap((m) => (m.ownerHoldsSince ? [m.id] : [])));
 
 export function newMatterOffersOf(
-  c: StepReadings & {
+  c: MoveGate & {
     decisions: HandOutFacts["decisions"];
     dismissed: readonly (readonly string[])[];
     heldByAgents: readonly AgentHold[] | null;

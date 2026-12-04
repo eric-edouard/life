@@ -398,7 +398,6 @@ const deferOf = (c: Check, a: CheckAnswer) => {
   );
 };
 
-/** Mark as done or Drop on a your move card: only through his own answer_check, which gives `endYourMove`. */
 /** His answer to an ending check: written on its attention matter (`write`), the one kind of ending check left. */
 function endingOf<T>(ref: string, write: (id: string) => T | null | undefined) {
   const done = ref.startsWith("matter_") ? write(ref) : null;
@@ -408,6 +407,7 @@ function endingOf<T>(ref: string, write: (id: string) => T | null | undefined) {
   return done;
 }
 
+/** Mark as done or Drop on a your move card: only through his own answer_check, which gives `endYourMove`. */
 function endYourMoveOf(x: WriterExtras) {
   if (!x.endYourMove) {
     throw new Error(

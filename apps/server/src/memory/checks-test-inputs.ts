@@ -62,7 +62,6 @@ function withoutGroups(
     r === "person:dana" ? "Dana" : r.replace("unknown:", "");
   const refOf = (r: string) => over.folds?.[r] ?? r;
   return {
-    answered: new Set(),
     atOrganizations: [],
     decisions: [],
     deleted: new Set(),

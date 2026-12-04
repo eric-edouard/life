@@ -83,7 +83,6 @@ import {
   deletionsNow,
   PAGES,
   readDismissedMatterPins,
-  readFactCheckAnswers,
   readUnitsWithHisWords,
   ZONES,
 } from "./memory-files";
@@ -110,8 +109,8 @@ import { voiceChecksOf } from "./voice-checks";
 import { withConversations, withVoiceGuesses } from "./voice-guesses";
 import { readPeople, readUnresolvedPeople } from "./who";
 import {
+  type MoveGate,
   readPlaces,
-  type StepReadings,
   yourMoveChecksOf,
   yourMoveStepsOf,
 } from "./your-move";
@@ -200,11 +199,11 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
         matter: d.matter,
       }));
   },
-  /** Every uncertain (`probably_done`) attention closure he has not answered. */
+  /** Every uncertain (`probably_done`) attention closure. */
   ending: (c) => [
     ...(c.probablyDoneAttention ?? []).flatMap((m) => {
       const closingRef = m.closingRefs?.[0];
-      if (!closingRef || c.deleted.has(m.id) || c.answered.has(m.id)) {
+      if (!closingRef || c.deleted.has(m.id)) {
         return [];
       }
       const closingSource = m.sources.find((s) => s.sourceRef === closingRef);
@@ -623,9 +622,6 @@ async function readChecks(
       .filter((o) => o.importance >= KEEP_AT && !records.retired.has(o.id))
       .map((o) => o.id)
   );
-  const answered = new Set(
-    [...readFactCheckAnswers()].flatMap(([ref, a]) => (a.answer ? [ref] : []))
-  );
   const nameGroups = nameGroupsOf({
     hisUnitsOf: readUnitsWithHisWords,
     kept,
@@ -633,7 +629,7 @@ async function readChecks(
     people,
     unresolved,
   });
-  const ask: StepReadings = {
+  const ask: MoveGate = {
     isAttentionHidden: attentionMoveHiddenOf(attentionMatters, clock()),
     today,
   };
@@ -646,7 +642,6 @@ async function readChecks(
   });
   const key = secretIn("pushIdKey");
   const checks = checksOf({
-    answered,
     atOrganizations: readAtOrganizationPairs(people),
     decisions,
     deleted: deletionsNow().refs,

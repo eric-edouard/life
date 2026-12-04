@@ -37,7 +37,7 @@ const dueOf = (when?: string) =>
 type MoveStep = Pick<MatterStepNow, "at" | "day" | "kind" | "when" | "with">;
 
 /** How your-move cards and the hand-out gate open steps, with his day. */
-export interface StepReadings {
+export interface MoveGate {
   /** Unified attention-store move-hiding gate (`attentionMoveHiddenOf`). */
   isAttentionHidden?: (matter: string) => boolean;
   today: string;
@@ -45,7 +45,7 @@ export interface StepReadings {
 
 /** How each of matter `matter`'s steps is asked (`askOfStep`) over `c`'s attention gate. Pure. */
 const askOf =
-  (c: StepReadings, matter: string) =>
+  (c: MoveGate, matter: string) =>
   (_s: Step & MoveStep, due: string | undefined) => {
     const base = askOfStep(due, c.today);
     if (!c.isAttentionHidden) {
@@ -87,7 +87,7 @@ export function yourMoveOf<S extends MoveStep>(
 
 /** Whether matter `v`'s card shows a hidden step (`yourMoveOf`: every step he owes on it is hidden): the hand-out's `move_hidden`. Pure. */
 export const isMoveHiddenOf =
-  (c: StepReadings) =>
+  (c: MoveGate) =>
   (v: { id: string; openSteps?: readonly (Step & MoveStep)[] }) =>
     Boolean(
       yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v.id))?.isMoveHidden
@@ -100,7 +100,7 @@ export const yourMoveStepsOf = (
     open: boolean;
     openSteps: Step[];
   }[],
-  c: StepReadings
+  c: MoveGate
 ) =>
   matters.flatMap((v) =>
     v.open ? (yourMoveOf(v, askOf(c, v.id))?.step.ref ?? []) : []
@@ -131,7 +131,7 @@ type Step = Pick<
 >;
 
 /** What the cards are worked out from: a part of the checks' inputs (`CheckInputs`). */
-export interface YourMoveInputs extends StepReadings {
+export interface YourMoveInputs extends MoveGate {
   decisions: readonly { matter?: string; question: string; subject?: string }[];
   /** The matters he dismissed as new matter offers, as pinned steps: no Start on their card either. */
   dismissed: readonly (readonly string[])[];

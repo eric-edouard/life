@@ -42,6 +42,7 @@ import { advance, ahead, asgOf, setup } from "./test-desk";
 
 afterEach(() => {
   setSystemTime();
+  rmSync(ARRIVAL_FILE, { force: true });
 });
 
 /** An open matter that interrupts (`shouldInterrupt`): offered, strong, high, never shown. */

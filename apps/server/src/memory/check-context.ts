@@ -47,8 +47,6 @@ export type Where = string;
 
 /** Everything the checks are worked out from; `checksNow` reads it, `checksOf` is pure over it. */
 export interface CheckInputs {
-  /** Refs of the fact-check answers he gave (any answer settles that line's check). */
-  answered: ReadonlySet<string>;
   /** The people of his directory who may be at an organization of it (`atOrganizationPairsOf`), worked out once by the reader. */
   atOrganizations: readonly AtOrganization[];
   /** The open decisions (`decisionsNow`), each as asked by the agent holding it now, with its session (`HeldRead.cardHolders`). */

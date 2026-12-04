@@ -92,8 +92,8 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
   (`nameGroupsOf`, life#724). A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked.
 - What blocks him comes only from `urgencyOf` (`check-urgency.ts`). His inbox holds every open ask but an ending check
   (`isInboxCheck`; 22 Nov 2026) and a your move card `askOfStep` hides, in `inboxOrderOf`'s order; the badge counts what
-  blocks (a your move card only when `askOfStep` says so). `askOfStep` is the one rule for his steps: the model's step
-  readings, code's dates and floor (28 Nov 2026).
+  blocks (a your move card only when `askOfStep` says so). `askOfStep` is the one rule for his steps: it blocks when
+  due within 3 days (4 Dec 2026).
 - An agent's card pushes once, when the gate delivers it (`desk/gate.ts`); Life's own checks push nothing
   (25 Nov 2026). Time-sensitive only within 3 hours of its deadline, else per his `interrupt` or `quiet` instruction
   (`pushLevelOf`, by the one precedence `effectOf`: narrowest scope, then latest line), never for a sensitive subject;
