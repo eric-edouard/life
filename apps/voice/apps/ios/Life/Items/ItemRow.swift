@@ -27,6 +27,9 @@ struct ItemRow: View {
     /// The draft a quick edit replaced: kept faded above the new one.
     @State private var earlierDraft: String?
     @State private var editing: String?
+    /// His own text for the draft while its edit field is open (nil: closed), and whether opening it took the matter.
+    @State private var handEdit: String?
+    @State private var tookToEdit = false
 
     private var key: LifeStore.ActionKey { .answer(ref: ask.ref) }
     private var action: ActionState<ActionProof> { life.state(of: key) }
@@ -187,7 +190,7 @@ struct ItemRow: View {
     /// "Tell Life about this", on the open item only: armed for this item, or told and waiting for Life's answer.
     private var tell: AnswerPills.Tell {
         .init(phase: life.telling?.ref == ask.ref ? .armed : .idle, id: AID.askTell(ask.ref)) {
-            life.telling = .init(ref: ask.ref, title: title)
+            life.telling = .init(ref: ask.ref, title: title, matter: ask.check?.conversationMatter)
         }
     }
 
@@ -242,6 +245,7 @@ struct ItemRow: View {
             if let earlierDraft, ask.isAnswerable { EarlierDraftRow(words: earlierDraft, face: face, icon: icon) }
             if let check = ask.check, ask.isAnswerable, !isQueued {
                 card(check)
+                handEditor(check)
             } else if let check = ask.check, isQueued {
                 // His answer waits for Life: the message that will go is shown.
                 if let draft = DraftBlock(check: check, isBoxed: false) { draft } else { question }
@@ -255,6 +259,47 @@ struct ItemRow: View {
             }
         }
         .motion(Motion.standard, value: action.isRunning)
+    }
+
+    /// The draft's own edit field: opening it holds the matter (Life stops redrafting), Send replaces the card with his
+    /// text (`answer_check` `edit`), leaving it unchanged hands the matter back if opening took it.
+    @ViewBuilder private func handEditor(_ check: Check) -> some View {
+        if let text = handEdit {
+            VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
+                DictationField(
+                    prompt: "Your message", text: Binding(get: { text }, set: { handEdit = $0 }),
+                    send: { sendHandEdit(check) }, isCard: true
+                )
+                .identified(AID.askHandEdit(ask.ref))
+                QuietChip("Cancel", isMuted: true) { leaveHandEdit(check) }
+            }
+            .appears(Motion.fade)
+        } else if let text = check.draft?.text, !action.isRunning {
+            QuietChip("Edit", symbol: "pencil", isMuted: true) { openHandEdit(check, text) }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    private func openHandEdit(_ check: Check, _ text: String) {
+        handEdit = text
+        guard let matter = check.matterID, ask.check?.isLifesOwn != true else { return }
+        Task { tookToEdit = await life.takeMatterToEdit(matter) }
+    }
+
+    private func leaveHandEdit(_ check: Check) {
+        let wasUnchanged = handEdit == check.draft?.text
+        handEdit = nil
+        if wasUnchanged, tookToEdit, let matter = check.matterID {
+            Task { await life.holdMatter(matter, isHis: false) }
+        }
+        tookToEdit = false
+    }
+
+    private func sendHandEdit(_ check: Check) {
+        guard let text = handEdit?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
+        guard text != check.draft?.text else { return leaveHandEdit(check) }
+        (handEdit, tookToEdit) = (nil, false)
+        Task { await life.answer(.editing(ask.ref, to: text)) }
     }
 
     /// The one tap on the folded row: a task's Later, or a send's Undo (the prototype's line, "Sent to Lena · Undo").
@@ -328,7 +373,9 @@ struct ItemRow: View {
             edit: { label in
                 editing = label
                 usedEdits.insert(label)
-                _ = life.thread.ask(label, screen: MainSessionScreen(open: ask.ref, tab: "thread"), tap: true)
+                _ = life.thread.ask(
+                    label, screen: MainSessionScreen(open: ask.ref, tab: "thread"), tap: true,
+                    matter: check.conversationMatter)
             }, isInItem: true, look: look,
             pick: { party in
                 guard let request = check.answer(naming: .person(party.ref)) else { return }

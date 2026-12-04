@@ -32,6 +32,8 @@ final class LifeStore {
         case answer(ref: String)
         /// His Remove or Undo of an appointment Life added to his calendar, by its id.
         case appointment(String)
+        /// His "I'm handling it" or hand-back on a matter, by its id.
+        case matterHolder(String)
     }
 
     /// Every action by what it acts on: its steps as they stream, then its proof or why not.
@@ -56,6 +58,8 @@ final class LifeStore {
     struct Telling: Equatable {
         let ref: String
         let title: String
+        /// The matter whose conversation his words go to (its worker), else nil: Ask Life.
+        var matter: String?
     }
     var telling: Telling?
     /// The voice ask being named (the Ask Life field is where he types or says the name), and the words typed so far.
@@ -311,6 +315,26 @@ final class LifeStore {
             }
         }
         return state(of: .appointment(id))
+    }
+
+    /// Who moves next on matter `id`: he (`isHis`, "I'm handling it") or Life (his hand-back).
+    @discardableResult
+    func holdMatter(_ id: String, isHis: Bool) async -> ActionState<ActionProof> {
+        let api = api
+        await perform(.matterHolder(id)) { [runner] in
+            await runner.record(emit: $0) { _ in try await api.holdMatter(id, isHis: isHis) }
+        }
+        return state(of: .matterHolder(id))
+    }
+
+    /// His edit field opened on a draft of matter `id`: he holds it while he edits. Whether this took it (it was Life's),
+    /// so leaving the field unchanged hands it back; already his, nothing changes.
+    func takeMatterToEdit(_ id: String) async -> Bool {
+        let held = try? await api.readMatter(id)
+        let matter = held.flatMap { try? LibraryStore.feedDecoder.decode(Matter.self, from: Data($0.utf8)) }
+        guard let matter, matter.ownerHoldsSince == nil else { return false }
+        if case .succeeded = await holdMatter(id, isHis: true) { return true }
+        return false
     }
 
     /// His halo settings saved: the aura Life kept, as it answered.

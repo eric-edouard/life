@@ -154,9 +154,20 @@ public struct Matter: Decodable, Sendable, Equatable {
     public let moveTo: String?
     public let moveBlocked: MoveBlocked?
     public let move: AgentMove?
+    /// Since when he holds it (his "I'm handling it", his own send, his hand edit): Life moves next when nil.
+    public let ownerHoldsSince: Date?
+    /// His words in its conversation, oldest first, as its worker was handed them.
+    public let told: [Told]
+
+    /// One of his messages on it: `redraft` is a change he asked of its draft.
+    public struct Told: Decodable, Sendable, Equatable {
+        public let at: Date
+        public let words: String
+        public let kind: String
+    }
 
     private enum Key: String, CodingKey {
-        case situation, steps, agents, checks, spending, holder, moveTo, moveBlocked, move
+        case situation, steps, agents, checks, spending, holder, moveTo, moveBlocked, move, ownerHoldsSince, told
     }
 
     public init(from decoder: any Decoder) throws {
@@ -171,5 +182,7 @@ public struct Matter: Decodable, Sendable, Equatable {
         moveTo = try container.decodeIfPresent(String.self, forKey: .moveTo)
         moveBlocked = try container.decodeIfPresent(MoveBlocked.self, forKey: .moveBlocked)
         move = try container.decodeIfPresent(AgentMove.self, forKey: .move)
+        ownerHoldsSince = try container.decodeIfPresent(Date.self, forKey: .ownerHoldsSince)
+        told = try container.decodeIfPresent([Told].self, forKey: .told) ?? []
     }
 }

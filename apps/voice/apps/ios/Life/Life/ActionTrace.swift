@@ -16,6 +16,7 @@ func traceAction(
     switch key {
     case .answer(let ref): fields["kind"] = "answer"; fields["ref"] = ref
     case .appointment(let id): fields["kind"] = "appointment"; fields["ref"] = id
+    case .matterHolder(let id): fields["kind"] = "matter_holder"; fields["ref"] = id
     }
     if let tap { fields["key"] = String(tap.prefix(8)) }
     if let limit {
