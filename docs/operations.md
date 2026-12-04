@@ -567,7 +567,8 @@ when that folder exists:
   true then is never wrong because it changed later;
 
 Cases only accumulate. A case file goes into the live data repo only after its fix merges: `cases` reads that one
-folder from every worktree, so a case committed early fails the check for every other branch. The stage letters: capture (C), hearing and routing (H), extraction (E), ownership (O), task
+folder from every worktree, so a case committed early fails the check for every other branch. A branch
+cut before that merge fails it too: rebase on main, never push past it. The stage letters: capture (C), hearing and routing (H), extraction (E), ownership (O), task
 lifecycle (T), retrieval (R), agent judgment (J), follow-through (F), delivery and notification (N), expectation versus
 policy (P).
 
