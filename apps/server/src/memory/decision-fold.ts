@@ -78,6 +78,11 @@ const isLookAnswerOf = (d: Pick<Decision, "answer" | "options">) =>
   d.answer?.options.length === 1 &&
   d.options.some((o) => o.id === d.answer?.options[0] && o.looks);
 
+/** Whether `d` is a payment card he paid: Life saw the payment, or (payments off) he answered with its `looks` option alone. */
+export const isPaidCardOf = (d: Omit<Decision, "state">) =>
+  d.doneSeenBy === "payment" &&
+  (d.answer ? isLookAnswerOf(d) : d.doneSeen?.state === "seen");
+
 /**
  * `d` with Life's look `l` read: the first `seen` stands; an answer's look that saw nothing sure (`not_found`, `maybe`)
  * voids it; a `maybe` of the watcher's is put to him until a `seen`; else unchanged.

@@ -145,7 +145,36 @@ test("his I've paid finds the payment: Life looks, the card ends, the asker hear
   expect((await eventsOf(from))[0]?.data).toMatchObject({
     answer: { options: ["paid"] },
     doneSeen: { eventId: "payments:p1", state: "seen" },
+    slip: `payment-slip:${id}`,
   });
+  // Its slip opens by that ref: none here, the Photos source being off.
+  expect(
+    await openById(`payment-slip:${id}`, undefined, undefined, () =>
+      Promise.resolve("")
+    )
+  ).toEqual({ slips: [], why: "the Photos source is off" });
+});
+
+test("a slip opens only for a paid payment card", async () => {
+  const openSlip = (card: string) =>
+    openById(`payment-slip:${card}`, undefined, undefined, () =>
+      Promise.resolve("")
+    );
+  const { id } = await transfer();
+  expect(await openSlip(id)).toContain(`${id} is not a paid payment card`);
+  const plain = await transfer({
+    doneSeenBy: undefined,
+    needs: undefined,
+    options: [
+      { id: "yes", label: "Yes" },
+      { id: "no", label: "No" },
+    ],
+  });
+  expect(await openSlip(plain.id)).toContain("is not a paid payment card");
+  expect(await openSlip("dec_000000000000")).toContain(
+    "dec_000000000000 is not a paid payment card"
+  );
+  expect(await openSlip("dec_x")).toContain("is not a slip ref");
 });
 
 test("not found: the card is open again saying so; the watcher's look later sees it, and the card ends with no answer of his", async () => {

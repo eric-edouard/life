@@ -100,7 +100,7 @@ the Mac's access (his files, his accounts). The risk that remains: an agent acti
 refuses, a send by a path the guard can't read included; past the guard, the gate is its instruction, not enforcement. Between that and harm stand the model's judgment, wakes
 that hand facts and never words (a payment's category, the money app's own word, is a fact; a text can choose a wake, never ride on it), and Life's own send path (a card's draft, his answer). The risk is his, accepted.
 
-A card that asks him to pay (`doneSeenBy: "payment"`) makes Life read his payments on the Mac, on his "I've paid" and every 5 minutes while the card is open, and match by code (money out of the card's amount in its currency, on or after the card's day, whose merchant holds every word of the card's payee, in Latin or the bank's own script, its last word maybe cut short): its asker learns only which payment matched (its event id). When the only payment of that amount names someone else, his card asks him whether it is his (its payee and time, shown to him only), and his "I've paid" on it is his yes. Nothing of it leaves the Mac.
+A card that asks him to pay (`doneSeenBy: "payment"`) makes Life read his payments on the Mac, on his "I've paid" and every 5 minutes while the card is open, and match by code (money out of the card's amount in its currency, on or after the card's day, whose merchant holds every word of the card's payee, in Latin or the bank's own script, its last word maybe cut short): its asker learns only which payment matched (its event id). Once a card is paid, its slip ref (`payment-slip:<id>`, `memory/payment-slip.ts`) gives any reader of the connector the paths of the images in his Photos that may be its bank's slip (saved by an app or a screenshot, from the card's asking to 15 minutes after it was paid, whose words Photos read show the amount or are not read yet), only while the `photos` source is on: a path, never the image; it leaves the Mac only as a card's draft file, on his Send. When the only payment of that amount names someone else, his card asks him whether it is his (its payee and time, shown to him only), and his "I've paid" on it is his yes. Nothing of it leaves the Mac.
 
 ## Network
 
@@ -138,7 +138,7 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   that text includes each day's Apple Health lines (sleep and workouts). With the `photos` source on, it includes each
   day's photo lines: times, Apple's place and address, coordinates to 10 m, scene words, the words Apple found in the
   photos, the names Apple's People gives, his captions and, with `describePhotos` on, Life's own one-paragraph description of each
-  photo; never an image, a face or a face print of the Photos source. The images of the files in his messages (a
+  photo; never an image, a face or a face print of the Photos source (a slip's image goes only as a card's draft file he sends, above). The images of the files in his messages (a
   photo, a PDF's pages), once each, when the message arrives or at night (his word of 19 Nov 2026). The episodes call also sees the email addresses
   of the people its day involves (his directory and Contacts cards), so a legal name can be tied to a nickname (his yes
   of 20 Nov 2026). A voice note's words, as text, like the rest.

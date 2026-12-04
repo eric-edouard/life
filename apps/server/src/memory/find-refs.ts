@@ -7,6 +7,7 @@ import { readImportedConversation } from "../sources/assistants";
 import type { Descriptor } from "../sources/contract";
 import { openStore, turnPlace, withStore } from "../sources/voice-server";
 import { askPageOf, noAskPageOf } from "./card-request";
+import { isPaidCardOf, readAll } from "./decision-fold";
 import { isDeleted } from "./deletions";
 import { matterOfSteps } from "./matter-read";
 import { readMatterBook } from "./matters";
@@ -70,6 +71,7 @@ export type Hit =
     }
   | { from: string; kind: "payments"; to: string }
   | { kind: "person" }
+  | { card: string; kind: "slip" }
   | { kind: "turn"; place: { conversation: string; offset: number } }
   | { kind: "unit"; unit: Unit };
 
@@ -78,6 +80,14 @@ const miss = (why: string): { found: false; why: string } => ({
   found: false,
   why,
 });
+
+/** A paid payment card's slip: found when the card exists and he paid it, its images read only when opened. */
+function findSlip(card: string) {
+  const d = readAll().get(card);
+  return d && isPaidCardOf(d)
+    ? hit({ card, kind: "slip" as const })
+    : miss(`${card} is not a paid payment card`);
+}
 
 /** A unit by its id. */
 export async function findUnit(id: string) {
@@ -128,6 +138,8 @@ export async function findRef(
       return payments()
         ? hit({ from: ref.from, kind: "payments", to: ref.to })
         : miss("payments are off");
+    case "slip":
+      return findSlip(ref.card);
     case "card":
       return miss(`a card (${ref.id}) is his to answer in Life, not to fetch`);
     case "episode":
