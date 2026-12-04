@@ -226,11 +226,10 @@ export function contestOfAskIn(
     return { replacing };
   }
   const merged = ask.merges ? waitingOnOf(all, ask.merges, by) : undefined;
-  const merging = merged
-    ? [merged.held.id, merged.waiting.id]
-    : revised
-      ? [revised.id]
-      : [];
+  const merging = merged ? [merged.held.id, merged.waiting.id] : [];
+  if (revised) {
+    merging.push(revised.id);
+  }
   return {
     contests: heldChatOf(all, drafts, by, merging, isSending),
     merged,

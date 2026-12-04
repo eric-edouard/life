@@ -1,77 +1,66 @@
-# Card revision: his words on a draft change that card, in place (4 Dec 2026)
+# Card revision: his "Change something…" changes that card, in place (4 Dec 2026)
 
 ## The incident
 
-A T3 card (asker `t3-life-poc`, paired agent) held a French draft to a supplier. He answered "Tell the agent…": the
+A T3 card (asker `t3-life-poc`, a paired agent) held a French draft to a supplier. He answered "Tell the agent…": the
 draft should be Thai. His words went to the main session as an ask, which wrote a second card (asker `owner`,
 `contests` the first) and answered in Ask Life's thread. The French card stayed on screen; the new one landed
-elsewhere in his list. He wants his words to reach the agent that drafted, and the card to change where it is.
+elsewhere in his list. He wants his words to reach the agent that drafted it, and the card to change where it is.
 
-## Why it happened (the code)
+## Why it happened
 
-- The phone sends a card's "Tell the agent…" and its quick edits as `ask_main_session` with `matter` (the card's
-  matter) (`LifeThread.tell`, `AskFullScreenView`).
-- `tellMatter` (`desk/main-session-handed-work.ts`) routes by the matter's **open desk assignment**, never by the
-  card's asker. A paired agent's card has no assignment, so his words fall through to an ask of the main session
-  (#2148). The card's asker is never told.
-- With a desk assignment, the redraft path withdraws the card at once (`withdrawStaleDrafts`) and the agent asks a
-  **new** card later: the card vanishes, a new one appears at the top. Same problem, quieter.
-- A redraft replaces at once only for the **same asker** (`editReplacesOf`). The main session asked as `owner`, so its
-  card became a draft contest (waits, then `replaces`, old one up until his Send or its deadline).
+- The phone sends a card's "Tell the agent…" as `ask_main_session` with `matter`. `tellMatter` routes by the
+  matter's open desk assignment, never by the card's asker: a paired agent's card has none, so his words fell through
+  to an ask of the main session (#2148).
+- A redraft replaces at once only for the same asker (`editReplacesOf`); the main session asked as `owner`, so its
+  card became a draft contest (waits, then `replaces`; the old one stays until his Send).
 
-## The design: a card revision
+## The design (his picks of 4 Dec 2026)
 
-One concept, glossary line "revision": his words on an open card asking its asker to change it. Not a hand edit (his
-own text), not an ask (Ask Life), not a contest.
+1. **A gesture of its own.** A draft card gets a "Change something…" button. Only it asks for a revision: his words,
+   typed or dictated on the card, go to `answer_check` with `revise` (his token only). The ask field and "Tell the
+   agent…" keep today's behaviour and never revise a card: nothing guesses from his words.
+2. **The card stays, being redone.** One `revision-asked` line (`askRevision`, `memory/card-revision.ts`). The card
+   stays `open`, in its place; the wire says `revision: {at, words, state: "redoing"}` and his Send is refused until
+   the new draft comes. Nothing lands in Ask Life's thread.
+3. **Its asker is told.** `decision.revision_asked` (his words as data): a paired agent's poll, and the desk's wake for
+   its own agents (the same list, `DECISION_EVENTS`; first in line, and on a matter he holds too).
+4. **The asker revises the same card.** `request_decision` with `revises` and `changed: ["edit:words"]`: refused
+   unless it is the asker's own open card he asked to change (the desk's door checks the assignment). One append writes
+   the old card's `withdrawn` (`replacedBy`) and the new card, which keeps the old one's `at` (its place in his list;
+   "someone wrote since" still counts from it), is delivered with no push when the old one was, and shows his words
+   (`revised`). A card waiting on the old one waits on the new one (`heldNowOf`). The asker hears no withdrawal of its
+   own revision.
+5. **Silence.** No revision within `REVISION_WAIT` (10 minutes): `revision.state` is `not_changed`, his Send is back.
 
-1. **A gesture of its own** (his refinement, 4 Dec 2026). A draft card gets its own button ("Change it", wording by the
-   design). Only that button asks for a revision: his words, typed or dictated right there, on the same screen, go to
-   `answer_check` with `revise: <his words>` (his token only). The ask field and "Tell the agent…" keep today's
-   behaviour (a matter conversation or an ask) and never revise a card: nothing guesses from his words. The writer
-   `askRevision` (`memory/card-revision.ts`) appends one `revision-asked` line. Refused on a card not open, a batch,
-   or one being sent.
-2. **The card shows it at once, where it is.** State `revising`: the card keeps its place, its Send is off, it shows his
-   words and "Redoing…". Nothing lands in Ask Life's thread.
-3. **Its asker is told, by code, by who asked it.** A desk agent's card: the assignment's agent is woken with his
-   words as `redraft` (today's `handOn`, without withdrawing). A paired agent's card: a `decision.revision_asked`
-   event on its poll (facts: card id; it reads his words with `read_inbox` as data). The main session is not involved.
-4. **The asker revises the same card.** `request_decision` with `revises: <card id>`: refused unless the same asker
-   (desk: the same assignment) and the card is `revising` or open. One append writes the new card and the old one's
-   `withdrawn` (`revisedBy`), so there is never a moment with two. The new card carries `changed: ["edit:words"]`
-   and keeps the old card's place in his list (`inboxOrderOf` orders a revision chain by its first card's `at`).
-   The phone swaps the card in place and shows his words above "Changed".
-5. **Silence.** No revision within `REVISION_WAIT` (10 minutes): the card is open again, as it was, with "The agent
-   didn't change it" (his Send back). Never a stale card left up until a deadline.
+Refused: a card with no draft or a batch, a card no agent asked (his own app's, Life's: he edits it by hand).
 
-`tellMatter`'s redraft (words on the matter) is unchanged: a different gesture. A revision's new card says
-`changed: ["edit:words"]`.
+## Plan review (Gemini, folded in)
 
-## Option B (not picked)
-
-Keep the main session in the loop: his words still go there, and it may revise any card in place (`revises` open to
-the main session). Smaller, but the agent that drafted never hears, two agents edit one card, and with no T3 trial a
-native agent's card still goes through the main session.
+Kept the card `open` (a derived `revision`, not a new state) so no `state === "open"` reader changes; his Send is
+refused while redoing; the revision's checks run synchronously just before its append; a waiting card follows the
+revision; `replacedBy` reused; the revision delivered silently. Not taken: a stateless poll for paired agents (every
+decision event is cursor-based; a missed one shows "Not changed" after 10 minutes, his Send back).
 
 ## Phone (iOS UI thread)
 
-Designed and built in the iOS UI thread, in the app (the designs page is retired; the button, his words on the card,
-Redoing…, Changed, Not changed), from the life-design skill and this
-plan's wire: `answer_check` `revise`, the card's `revision` (`{words, at}`, `state: "revising"`), and the new card's
-`revises`.
-
-## Build
-
-- `memory/card-revision.ts` (new: `askRevision`, the `revises` check), `decision-lines.ts` (the `revision-asked`
-  line), `decisions.ts` (state `revising`), `host/events.ts` (`decision.revision_asked`: the paired agent's poll and
-  the desk's wake, one list), `host/http/mcp.ts` (`answer_check` `revise`, `request_decision` `revises`), the T3 POC's
-  card routing (`tools/t3-life-poc`, one event name).
-- Docs: glossary ("revision"; "matter conversation", "hand edit", "decision" lines), `docs/tasks.md`,
-  `acts-and-sends.md` (a new `answer_check` writer), `desk.md` (the redraft line).
-- Regression case from the incident, made-up names: a paired agent's draft card, his words on it, its asker told,
-  its revision replaces it in place, no ask entry, no second card.
+Designed and built in the app by the iOS UI thread (the designs page is retired), from this wire:
+- `answer_check` `{ref, revise: "<his words>"}` → `{kind: "revising", ref}`.
+- On each decision card (`read_inbox`, `read_thread`): `revision` (`null` or `{at, words, state: "redoing" |
+  "not_changed"}`), and `revised` (`null` or `{at, words}`: his words this card answered; show "Changed").
+- The old card closes as `withdrawn` with `replacedBy` (the full-screen Ask already follows it).
 
 ## Debt plan
 
-- Deletes the withdraw-then-redraft gap and the `tellMatter` redraft branch; one path for a card's change whoever asked.
-- Adds one line kind and one event; no migration (an optional field old lines lack).
-- Follow-up kept out: a batch card's revision (several drafts) is refused for now, with its reason.
+Track: strict (`memory/decisions.ts`, the send path's refusal, a new connector write)
+Signed: anthropic/claude-opus-5-5 (effort: medium)
+Inventory: `rg "contests|editReplacesOf|replacedBy|DECISION_EVENT_OF"`: `memory/decisions.ts`, `draft-contest.ts`,
+`decision-fold.ts`, `decision-lines.ts`, `checks.ts`, `host/events.ts`, `desk/desk-clock.ts`, `desk/agent-wait.ts`,
+`host/http/mcp-answer-check.ts`, `tools/t3-life-poc/poc.ts`.
+Shape: one writer (`askRevision`), one line kind, one event in the existing decision events list, the replacement in
+`draft-contest.ts` beside the redraft's (`contestOfAskIn`, moved out of `decisions.ts`).
+State: `revision-asked` lines in `decisions.jsonl` (lock-free single-line append, like every decisions line); no
+migration (an optional field old lines lack).
+Deletes: the contest logic leaves `decisions.ts` for `draft-contest.ts`; a redraft no longer sends its own asker a
+spurious `decision.withdrawn`. The ask-routing fallback for card words (#2148) stays: it is the other gesture.
+Net lines: about +300 / −40 (tests and docs included).
