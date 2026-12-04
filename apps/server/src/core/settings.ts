@@ -188,6 +188,9 @@ export const Settings = z
      * `webSearch`: the providers `web_search` asks, in order, for an agent of his own Life on pi (`web-search/`); one
      * whose key his environment lacks is skipped. Left out, Life's chain (`WEB_SEARCH_CHAIN`, the owner's word of 22 Nov
      * 2026).
+     * `t3Seat`: his own T3 Code install as the seat of a matter's coding step (plan step 7, #2040; `desk/t3-thread.ts`):
+     * the T3 provider instance, model and model options its threads run on. Left out, no T3 code runs: pi codes in
+     * its own worktree (`desk/coding-worktree.ts`).
      */
     desk: z
       .object({
@@ -212,6 +215,14 @@ export const Settings = z
               .strict()
           )
           .default({}),
+        t3Seat: z
+          .object({
+            model: z.string().min(1),
+            options: z.record(z.string(), z.string()).optional(),
+            provider: z.string().min(1),
+          })
+          .strict()
+          .optional(),
         webSearch: z.array(WebSearchProviderName).min(1).optional(),
       })
       .strict()

@@ -52,6 +52,8 @@ export const COMPLAINT_RECEIVED = "complaint.received";
 export const IMPORT_PAUSED = "import.paused";
 /** His hand-back of a matter he held, to its open assignment: the desk's event alone, facts only (the matter, since when he held it; `desk/hand-back.ts`). */
 export const MATTER_HANDED_BACK = "matter.handed_back";
+/** A T3 thread of a matter's coding step changed (its run ended, a question, a pull request's state): the desk's event alone, facts only (`desk/t3-thread.ts`). */
+export const T3_THREAD_CHANGED = "t3_thread.changed";
 /** His words the main session told one agent (`tell_agent`): the desk's event alone, facts only (where his words are, never them; `desk/spoken-ask-intake.ts`). */
 export const ASK_SPOKEN = "ask.spoken";
 /** How far back an ended call can be recovered: the desk asks again each poll, so a late pendant sync still wakes. */
