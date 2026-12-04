@@ -130,6 +130,21 @@ test("a block split across partials is checked once it closes and drawn once", a
   ]);
 });
 
+test("a partial with no text is refused, no pick-up; a final shorter than what streamed still wins", async () => {
+  const lines: MainSessionLine[] = [];
+  const end = askMainSession(t.desk, { words: "When?" }, (l) => lines.push(l));
+  await Bun.sleep(1);
+  const entry = lastEntry();
+  expect(receiveOutsideAnswer(t.desk, entry, undefined, true)).toContain(
+    "`partial` goes with `text`"
+  );
+  expect(lines.some((l) => l.kind === "thinking")).toBe(false);
+  receiveOutsideAnswer(t.desk, entry, "At 1, maybe 2.", true);
+  receiveOutsideAnswer(t.desk, entry, "At 1");
+  expect(await end).toMatchObject({ kind: "reply", text: "At 1" });
+  expect(entryOf(entry)?.answer).toBe("At 1");
+});
+
 test("two asks at once each wait on their own answer", async () => {
   const a = askMainSession(t.desk, { words: "First?" }, () => undefined);
   const b = askMainSession(t.desk, { words: "Second?" }, () => undefined);
