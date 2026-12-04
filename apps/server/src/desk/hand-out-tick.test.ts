@@ -723,3 +723,26 @@ test("regression case timed-close-swallows-his-words: no tick close while his wo
   await endAgentsWithoutCard(desk);
   expect(byId(desk, id).outcome).toBe(NO_CARD_OUTCOME);
 });
+
+test("a worker whose retries are spent holds no close for his words: the close goes", async () => {
+  const desk = deskOf();
+  const [id = ""] = await handOutNext(desk, book().read);
+  await begin(desk, id);
+  queue(desk.db, ASK_SPOKEN, [
+    { assignment: id, eventId: "ask_2", payload: { ask: "ask_2" } },
+  ]);
+  setSystemTime(new Date(clock().getTime() + 3 * HOUR));
+  // Its turn failed, then every retry failed too.
+  desk.db.run(
+    "update turn set ended_at = ?1, outcome = 'failed' where assignment_id = ?2",
+    [clock().toISOString(), id]
+  );
+  for (let i = 0; i < 3; i += 1) {
+    desk.db.run(
+      "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, outcome) values (?1, ?2, 'retry', ?3, ?3, 'failed')",
+      [personal, id, clock().toISOString()]
+    );
+  }
+  await endAgentsWithoutCard(desk);
+  expect(byId(desk, id).outcome).toBe(NO_CARD_OUTCOME);
+});

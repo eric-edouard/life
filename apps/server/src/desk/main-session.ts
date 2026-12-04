@@ -615,7 +615,7 @@ export const isAsking = (desk: Desk, key: string) => {
   return Boolean(h && h.phase !== "settled");
 };
 
-/** His reaction to Life's entry `entry` (null: taken off): kept on it, never his word for an act or an answer; it starts no turn. Why not, when it can't be. */
+/** His reaction to Life's entry `entry` (null: taken off): kept on it, never his word for an act or an answer; it starts no turn of the main session (on an agent's late reply it wakes that agent: `react`). Why not, when it can't be. */
 export const reactToEntry = (desk: Desk, entry: number, r: string | null) =>
   react(desk.db, entry, "owner", r) === "missing"
     ? `No entry ${entry} to react to.`
