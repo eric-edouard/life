@@ -135,7 +135,7 @@ struct MatterFullScreenView: View {
         }
 
         // 3. Current Draft (if one is waiting)
-        if let draftCheck, let draft = DraftBlock(check: draftCheck, isBoxed: false, maxChatHeight: 280) {
+        if let draftCheck, let draft = DraftBlock(check: draftCheck, isBoxed: false) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 HStack {
                     MatterSectionHeading("Current draft")
