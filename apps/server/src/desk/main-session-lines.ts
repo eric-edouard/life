@@ -196,12 +196,13 @@ export function stepOf(title: string, args: Record<string, unknown> = {}) {
   return { kind: "step" as const, verb, what };
 }
 
-const LIFE_REACTION = /^\s*(👀|👍)\s*/u;
+const LIFE_REACTION = /^\s*(👍)\s*/u;
 
 /**
  * How a turn's updates reach his phone: a step for each tool call, its words as they come and each block once checked
  * (`checkedBlockOf`), in order. A step after words starts them, and the blocks, again: the answer is its text after
- * its last tool call. Its leading 👀 or 👍 is Life's reaction to his words, never words.
+ * its last tool call. Its leading 👍 (an act done) is Life's reaction to his words, never words; 👀 is code's alone
+ * (`eyesOn`, work handed on).
  */
 export function hearAnswer(
   desk: Desk,

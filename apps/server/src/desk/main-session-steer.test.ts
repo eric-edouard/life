@@ -19,7 +19,7 @@ afterAll(() => setSettings({ desk: null }));
 const STEERED =
   /^He sent this while you were working\..*"Tuesday, not Monday"/s;
 
-test("an ask while one runs goes into its turn (steered, his words of it now the turn's), Life's eyes on it; it ends with that turn, answered there", async () => {
+test("an ask while one runs goes into its turn (steered, his words of it now the turn's), no mark on it; it ends with that turn, answered there", async () => {
   const first = askMainSession(
     t.desk,
     { words: "Book the plumber" },
@@ -32,7 +32,7 @@ test("an ask while one runs goes into its turn (steered, his words of it now the
     queued.push(l)
   );
   await Bun.sleep(5);
-  expect(queued).toEqual([{ kind: "reaction", with: "👀" }]);
+  expect(queued).toEqual([]);
   expect(t.fake.steered).toEqual([
     { ref, text: expect.stringMatching(STEERED) },
   ]);
@@ -44,7 +44,6 @@ test("an ask while one runs goes into its turn (steered, his words of it now the
   });
   expect(await second).toMatchObject({
     kind: "reply",
-    reaction: "👀",
     text: "",
   });
   expect(t.fake.said).toHaveLength(1);

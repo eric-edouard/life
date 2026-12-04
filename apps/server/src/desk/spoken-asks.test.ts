@@ -101,7 +101,7 @@ test("a spoken ask is the desk's, never pulled as a change", () => {
   ).not.toContain(id);
 });
 
-test("a spoken ask is one ask of the main session: his words in his thread with Life's eyes, one push, then its answer; asked once", async () => {
+test("a spoken ask is one ask of the main session: his words in his thread with no mark on them, one push, then its answer; asked once", async () => {
   const d = deskOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
@@ -115,9 +115,7 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
       answered_at: null,
       words: `hey Life, add test milk to my list ${n}`,
     });
-    expect(JSON.parse(d.entryOf(id)?.reactions ?? "[]")).toMatchObject([
-      { by: "life", with: "👀" },
-    ]);
+    expect(d.entryOf(id)?.reactions).toBe("[]");
     // Never his words through Apple: the kind alone, until its answer replaces it.
     const pushId = expect.stringMatching(PUSH_ID);
     expect(pushes.mock.calls).toEqual([[{ kind: "thread.heard", pushId }]]);

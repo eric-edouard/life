@@ -50,7 +50,7 @@ const lastEntry = () =>
     .query<{ id: number }, []>("select max(id) as id from thread_entry")
     .get()?.id ?? 0;
 
-test("an ask runs no turn: Life's eyes at once, the answer picked up then given once, checked and stored", async () => {
+test("an ask runs no turn and no mark goes on his words; the answer picked up then given once, checked and stored", async () => {
   const lines: MainSessionLine[] = [];
   const end = askMainSession(
     t.desk,
@@ -59,7 +59,7 @@ test("an ask runs no turn: Life's eyes at once, the answer picked up then given 
   );
   await Bun.sleep(1);
   const entry = lastEntry();
-  expect(lines).toEqual([{ kind: "reaction", with: "👀" }]);
+  expect(lines).toEqual([]);
   expect(receiveOutsideAnswer(t.desk, entry, undefined)).toBeUndefined();
   expect(lines.at(-1)).toEqual({ kind: "thinking" });
   expect(
@@ -101,7 +101,6 @@ test("the answer so far streams what it adds; one that doesn't extend it starts 
     text: "Lunch with Test Ana at 1. Then gym.",
   });
   expect(lines.filter((l) => l.kind !== "thinking")).toEqual([
-    { kind: "reaction", with: "👀" },
     { kind: "words", text: "Let me look." },
     { kind: "step", verb: "Looking", what: "into it" },
     { kind: "words", text: "Lunch with" },
