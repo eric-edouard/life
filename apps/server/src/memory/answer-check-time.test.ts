@@ -1,8 +1,9 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { writeWhole } from "../core/files";
-import { answerCheck, laterOf } from "./answer-check";
+import { answerCheck } from "./answer-check";
 import { INSTRUCTIONS, recordInstruction } from "./instructions";
+import { laterOf } from "./later-time";
 import type { Check } from "./life-checks";
 import { CORRECTIONS, readCorrections, ZONES } from "./memory-files";
 import { localDate, noteZones } from "./zones";
