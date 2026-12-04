@@ -338,8 +338,10 @@ export const isToPayee = (
     return (
       words.length > 0 &&
       words.every((w) => {
-        const whole = said.indexOf(w);
-        const i = whole >= 0 ? whole : isCutOf(said[last] ?? "", w) ? last : -1;
+        let i = said.indexOf(w);
+        if (i < 0 && isCutOf(said[last] ?? "", w)) {
+          i = last;
+        }
         if (i < 0) {
           return false;
         }
