@@ -63,6 +63,14 @@ export const primarySourceOf = (upsert: AttentionUpsert) =>
   upsert.sources[0]?.sourceRef ??
   "";
 
+/**
+ * A stored matter's primary source: its `primarySource`, else (a matter made before 3 Dec 2026 stored none) the first
+ * source it cites, the one it was made from, since a matter's sources keep their order. Derived at read; its next
+ * revision stores it (`carriedMatterOf`), so no stored line is rewritten.
+ */
+export const primaryOfMatter = (m: AttentionMatter) =>
+  m.primarySource ?? m.sources[0]?.sourceRef;
+
 /** Deterministic `matter_<12 hex>` id of a new matter: its primary source and `matterKey` (Nod's identity). Ids made before 3 Dec 2026 hashed the key alone and stay as they are. */
 export const attentionMatterIdOf = (matterKey: string, primary: string) =>
   `matter_${digest("sha256", `${primary}\0${matterKey.trim().toLowerCase()}`, 12)}`;
@@ -296,7 +304,8 @@ function carriedMatterOf(
   upsert: AttentionUpsert,
   isClosed: boolean
 ) {
-  const primarySource = current?.primarySource ?? primarySourceOf(upsert);
+  const primarySource =
+    (current && primaryOfMatter(current)) ?? primarySourceOf(upsert);
   const id =
     current?.id ??
     upsert.id ??
