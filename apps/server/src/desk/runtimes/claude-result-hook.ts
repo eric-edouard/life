@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { recordAgentAct } from "../../core/agent-acts";
 import { AGENT_ACTS, LIFE_STATE_DIR } from "../../core/paths";
-import { contextTokensOf } from "../../models/llm";
+import { AGENT_CONTEXT_TOKENS, agentWindowOf } from "../../models/llm";
 import { agentActOf } from "../send-guard";
 import { resultTextOf } from "./tool-results";
 
@@ -80,7 +80,7 @@ interface ResultHeard {
   tool_use_id?: string;
 }
 
-/** The window of the model a Claude session runs on, asked of it once (`getContextUsage`); unanswered: Claude's row. */
+/** An agent's window on the model a Claude session runs on (`agentWindowOf`), asked of it once (`getContextUsage`); unanswered: `AGENT_CONTEXT_TOKENS`. */
 export function windowOfSession(
   session: () => {
     getContextUsage: (o: {
@@ -93,8 +93,8 @@ export function windowOfSession(
     window ??= session()
       .getContextUsage({ detail: "summary" })
       .then(
-        (u) => u.rawMaxTokens,
-        () => contextTokensOf("claude")
+        (u) => agentWindowOf(u.rawMaxTokens),
+        () => AGENT_CONTEXT_TOKENS
       );
     return window;
   };

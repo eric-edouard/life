@@ -27,8 +27,8 @@ import {
 import {
   advanceMoves,
   applyHandOver,
-  deltaCharsOf,
   deltaTextOf,
+  MOVE_DELTA_CHARS,
 } from "./agent-moves";
 import { closeAssignment } from "./agent-turns/recover-agent-turns";
 import { cardHomeOf } from "./card-home";
@@ -625,7 +625,6 @@ test("a move's delta lists the files changed and commands run with their newest 
   expect(cut.text).toContain("Files it changed:\n- b.ts\n- a.ts");
   expect(cut.text).toContain("x".repeat(200));
   expect(cut.text).not.toContain("fix the parser");
-  // Sized from the receiving runtime's window, never one fixed length: pi's million holds more than Claude Code's.
-  expect(deltaCharsOf("pi")).toBeGreaterThan(deltaCharsOf("claude"));
-  expect(deltaCharsOf("claude")).toBeGreaterThan(8000);
+  // A sixteenth of an agent's 300k window, the same on every runtime.
+  expect(MOVE_DELTA_CHARS).toBe(56_250);
 });

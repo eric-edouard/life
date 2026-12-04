@@ -3,7 +3,7 @@ import { clock, MIN } from "../core/clock";
 import { asDataOf } from "../core/data-tag";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import { CHARS_PER_TOKEN, Engine } from "../core/names";
+import { CHARS_PER_TOKEN } from "../core/names";
 import type { Exchange } from "../core/session-exchanges";
 import {
   type AgentRow,
@@ -38,7 +38,7 @@ import { readMatterBook } from "../memory/matters";
 import { oneMatter } from "../memory/read-matters";
 import { readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
-import { contextTokensOf, piRouteOf } from "../models/llm";
+import { AGENT_CONTEXT_TOKENS } from "../models/llm";
 import { type AgentChange, hasFixedSubject } from "../records/registered-agent";
 import { insertAgent } from "./agent-actions";
 import { fenceOpenTurn } from "./agent-turns/recover-agent-turns";
@@ -510,17 +510,10 @@ export async function writeRuntimeBlocks(desk: Desk) {
   }
 }
 
-/** The share of the receiving runtime's window a move's delta may fill (Nod keeps one tool result under a sixteenth). */
-const MOVE_DELTA_SHARE = 1 / 16;
-
-/** The characters a move's delta to runtime `runtime` may fill: `MOVE_DELTA_SHARE` of its model's window (Claude Code's and Codex's engines'; pi's route for pi and any other). */
-export const deltaCharsOf = (runtime: string) => {
-  const engine = Engine.safeParse(runtime);
-  const tokens = engine.success
-    ? contextTokensOf(engine.data)
-    : piRouteOf().contextTokens;
-  return Math.floor(tokens * MOVE_DELTA_SHARE * CHARS_PER_TOKEN);
-};
+/** The characters a move's delta may fill: a sixteenth of an agent's window (Nod keeps one tool result under it). */
+export const MOVE_DELTA_CHARS = Math.floor(
+  (AGENT_CONTEXT_TOKENS / 16) * CHARS_PER_TOKEN
+);
 
 /** The newest of `lines` within `chars`, in their order. Pure. */
 function newestWithin(lines: readonly string[], chars: number) {
@@ -537,7 +530,7 @@ function newestWithin(lines: readonly string[], chars: number) {
 }
 
 /**
- * A move's delta from `exchanges`, within `chars` (`deltaCharsOf`): the files they changed and the commands they ran
+ * A move's delta from `exchanges`, within `chars` (`MOVE_DELTA_CHARS`): the files they changed and the commands they ran
  * (each with its newest run's outcome and failing test paths, after Cindy's delta handoff), the newest of each within a
  * quarter, then the newest exchanges within what is left. Pure.
  */
@@ -606,7 +599,7 @@ const turnWindowsOf = (db: Desk["db"], s: string, ref: string) =>
  * 3 Dec 2026): its exchanges since the notes were last written (a whole agent's: the oldest of its open assignments')
  * and since the receiving session last spoke (a parked session a switch back reopens), on a matter move (`isMatter`)
  * only within that matter's turns; its files and commands, then the newest of it, within the receiving runtime's
- * share (`deltaTextOf`, `deltaCharsOf`), as data. Read by code from the session's own file (`Runtime.readExchanges`),
+ * share (`deltaTextOf`, `MOVE_DELTA_CHARS`), as data. Read by code from the session's own file (`Runtime.readExchanges`),
  * no model; none when nothing is new or the file can't be read.
  */
 async function deltaOf(
@@ -642,7 +635,7 @@ async function deltaOf(
   if (!exchanges.length) {
     return [];
   }
-  const { isWhole, text } = deltaTextOf(exchanges, deltaCharsOf(to.runtime));
+  const { isWhole, text } = deltaTextOf(exchanges, MOVE_DELTA_CHARS);
   return [
     `What its last session did since those notes (${isWhole ? "all of it" : "the newest of it"}: the files it changed, the commands it ran, what it was told, what it said, what it did), read from that session:`,
     asDataOf("move_delta", text),

@@ -2,7 +2,12 @@ import { errorOf, fromModel } from "../../core/log-line";
 import { RULES_HEADING } from "../../core/names";
 import { isOwnLife } from "../../core/platform";
 import { readProgram } from "../../core/proc";
-import { CODEX_AGENT_OFF, CODEX_HOME, CODEX_OFF } from "../../models/llm";
+import {
+  AGENT_CONTEXT_TOKENS,
+  CODEX_AGENT_OFF,
+  CODEX_HOME,
+  CODEX_OFF,
+} from "../../models/llm";
 import { type CodexServer, codexServerOf } from "./codex-server";
 import {
   type ActiveTurn,
@@ -144,6 +149,8 @@ export function codexThreadParamsOf(a: Agent, isOwn: boolean) {
         }
       : { ...SECOND_LIFE_CODEX, shell_environment_policy: agentEnv }),
     mcp_servers: mcpServers,
+    // The thread compacts past an agent's window (Codex's own: near its model's, 500k on Sol).
+    model_auto_compact_token_limit: AGENT_CONTEXT_TOKENS,
     // A thinking model shows an open reasoning item, so the silent-model timer never cuts it (`SILENT_CODEX_MS`).
     model_reasoning_summary: "auto",
     ...(a.model ? { model: a.model } : {}),

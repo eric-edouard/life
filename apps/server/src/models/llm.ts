@@ -166,6 +166,16 @@ const OPENROUTER_MODELS: Record<Tier, string> = {
 export const ASK_EFFORT = "low";
 
 /**
+ * The context a desk agent's session holds before it compacts, on every runtime (the owner's word of 4 Dec 2026: 300k,
+ * not 200k). What derives from an agent's window (pi's compaction, a tool result kept out, a move's delta) reads it.
+ */
+export const AGENT_CONTEXT_TOKENS = 300_000;
+
+/** An agent's window on a model of `modelWindow` tokens: `AGENT_CONTEXT_TOKENS`, or the model's own when smaller. */
+export const agentWindowOf = (modelWindow: number) =>
+  Math.min(modelWindow, AGENT_CONTEXT_TOKENS);
+
+/**
  * What the desk's pi agents run on (the owner's decisions of 22 Nov 2026, `docs/plans/pi-runtime.md`, and #1931): the
  * memory's main-tier OpenRouter model and effort, on its zero-retention hosts — `fast` (priority hosts, falling back
  * to cheap) for interactive sessions and their follow-throughs, `cheap` for background sessions.
@@ -181,7 +191,7 @@ export function piRouteOf(speed: RouteSpeed = "cheap") {
     speed === "fast" ? OPENROUTER_FAST_HOSTS : OPENROUTER_CHEAP_HOSTS
   ).split(",");
   return {
-    contextTokens: PROVIDERS.openrouter.contextTokens,
+    contextTokens: agentWindowOf(PROVIDERS.openrouter.contextTokens),
     effort: base.effort,
     hosts,
     model: base.model,
@@ -574,10 +584,6 @@ export const providerOf = (engine: Engine) => {
   const { integration, label } = PROVIDERS[engine];
   return { integration, label };
 };
-
-/** Tokens one call of `engine` can hold (`Provider.contextTokens`). */
-export const contextTokensOf = (engine: Engine) =>
-  PROVIDERS[engine].contextTokens;
 
 /**
  * Characters of input one call of `llm` can take: its context less room for the answer (the API engines' cap, taken

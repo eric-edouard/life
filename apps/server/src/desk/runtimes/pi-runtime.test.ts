@@ -80,9 +80,9 @@ test("a turn that ends past its compaction point compacts its session before it 
   expect(env[PI_EXTENSION_ENV.rules]).toBe("Made-up rules.");
 });
 
-test("a turn's end compacts at a share of the model's window; with no window known, only pi's own trigger does", () => {
-  expect(COMPACT_AT).toBe(419_430);
-  expect(compactAtOf(300_000)).toBe(120_000);
+test("a session compacts at one point, its window less pi's reserve; with no window known, only pi's own trigger does", () => {
+  expect(COMPACT_AT).toBe(1_048_576 - 16_384);
+  expect(compactAtOf(300_000)).toBe(283_616);
   expect(compactAtOf(undefined)).toBe(Number.POSITIVE_INFINITY);
 });
 
@@ -120,9 +120,9 @@ test("a small window compacts inside its window and keeps only part of it whole;
     keepRecentTokens: 1024,
     reserveTokens: 4096,
   });
-  expect(compactionOf(1_048_576)).toEqual({
+  expect(compactionOf(300_000)).toEqual({
     keepRecentTokens: 20_000,
-    reserveTokens: 1_048_576 - 2 * COMPACT_AT,
+    reserveTokens: 16_384,
   });
 });
 
