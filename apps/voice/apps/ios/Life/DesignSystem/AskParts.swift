@@ -108,9 +108,15 @@ struct NeedRows: View {
                             UIPasteboard.general.string = text
                             copied = i
                         } label: {
-                            Image(systemName: copied == i ? "checkmark" : "doc.on.doc").font(.line)
-                                .foregroundStyle(Palette.muted).contentTransition(.symbolEffect(.replace))
-                                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                            Group {
+                                if copied == i {
+                                    Glyph(.tick, size: 16)
+                                } else {
+                                    Image(systemName: "doc.on.doc").font(.line)
+                                }
+                            }
+                            .foregroundStyle(Palette.muted)
+                            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                         }
                         .buttonStyle(.plain).accessibilityLabel(copied == i ? "Copied" : label)
                         .sensoryFeedback(.success, trigger: copied == i)
