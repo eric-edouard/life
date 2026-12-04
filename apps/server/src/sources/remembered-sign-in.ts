@@ -5,7 +5,6 @@ import { SECRETS, writePrivate, writeSecret } from "../core/secret";
 import {
   BRIDGES,
   type LoginStep,
-  REFUSED,
   readLogins,
   signInOf,
   startLogin,
@@ -152,9 +151,7 @@ async function startWith(
           setStarted(n.name, { retryAt: now + RETRY_EVERY });
         }
       });
-  } catch (e) {
-    if (REFUSED.test((e as Error).message)) {
-      forgetForm(n.name);
-    }
+  } catch {
+    // The bridge not answering, or refusing a call (a 4xx): no word on his password, which stays for the next try.
   }
 }

@@ -148,11 +148,17 @@ async function readSignIns() {
 export const fixesNow = async (
   budget: MonthBudget | undefined,
   today: string
-) =>
-  fixesOf(
-    (await readSignIns()).map((s) =>
-      s.state === "signed-out" ? { ...s, pin: pinOf(s.name) } : s
-    ),
-    budget,
-    today.slice(0, 7)
+) => fixesOf(withPins(await readSignIns()), budget, today.slice(0, 7));
+
+/**
+ * Each signed-out network with the PIN the watcher got for it, read now: a PIN lasts 2 minutes, less than the bridges'
+ * read here (`BRIDGES_EVERY`), so a network with one is signed out even before that read sees it.
+ */
+export function withPins(signIns: readonly SignIn[]): SignIn[] {
+  const pinned = NETWORKS.filter(
+    (n) => pinOf(n.name) && !signIns.some((s) => s.name === n.name)
+  ).map((n): SignIn => ({ label: n.label, name: n.name, state: "signed-out" }));
+  return [...signIns, ...pinned].map((s) =>
+    s.state === "signed-out" ? { ...s, pin: pinOf(s.name) } : s
   );
+}

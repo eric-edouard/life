@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { BRIDGES } from "../sources/matrix";
 import { checksOf } from "./checks";
 import { inputs } from "./checks-test-inputs";
-import { fixesOf, signInsOf } from "./fix-checks";
+import { fixesOf, signInsOf, withPins } from "./fix-checks";
 
 const budget = (spent: number, projected: number) => ({
   isPassed: spent >= 50,
@@ -81,4 +84,22 @@ test("a sign-in Life started itself puts its PIN on the card, under the same ref
   );
   expect(fix?.question).toBe("Open LINE on your phone and enter 482913.");
   expect(fix?.ref).toBe("fix:signed-out/line");
+});
+
+test("a PIN the watcher got shows at once, before the bridges' read sees LINE signed out", () => {
+  const started = join(BRIDGES, "sign-back-in.json");
+  mkdirSync(BRIDGES, { recursive: true });
+  writeFileSync(
+    started,
+    JSON.stringify({
+      line: { pin: "111222", pinUntil: Date.now() + 60_000, retryAt: 0 },
+    })
+  );
+  try {
+    expect(withPins([])).toEqual([
+      { label: "LINE", name: "line", pin: "111222", state: "signed-out" },
+    ]);
+  } finally {
+    rmSync(started, { force: true });
+  }
 });
