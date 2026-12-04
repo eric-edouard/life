@@ -375,17 +375,28 @@ const monthEndOf = (now = clock()) => {
  * (`laterOf`); one with none defers it (plan step 3, "Not now"): no lapse brings it back, only new evidence, and the
  * check waits for the matter's private recheck instead of tomorrow 9:00.
  */
-const deferOf = (c: Check, a: CheckAnswer) => {
-  if (a.until && Date.parse(a.until) <= clock().getTime()) {
+/** Refuses his own Later time unless it is to come and goes with `later` or `not-now` alone. */
+const checkUntilOf = ({ options, until }: CheckAnswer) => {
+  if (!until) {
+    return;
+  }
+  if (
+    options.length !== 1 ||
+    !["later", "not-now"].includes(options[0] ?? "")
+  ) {
+    throw new Error("Not done: `until` goes with `later` or `not-now` alone.");
+  }
+  if (Date.parse(until) <= clock().getTime()) {
     throw new Error("Not done: `until` is not in the future.");
   }
+};
+
+const deferOf = (c: Check, a: CheckAnswer) => {
   const instruction = laterInstructionOf(c);
   const isHome = Boolean(instruction && isHomeLaterOf(instruction));
-  const isDated =
-    !!a.until ||
-    isHome ||
-    Boolean(instruction && laterTimeOf(instruction)) ||
-    !!c.deadline;
+  const isDated = Boolean(
+    a.until || isHome || (instruction && laterTimeOf(instruction)) || c.deadline
+  );
   const matterId =
     c.matter?.id ?? (c.group === "new matter" ? c.ref : undefined);
   const deferred =
@@ -693,6 +704,7 @@ export async function answerCheck(
   } = {}
 ) {
   const { ref } = check;
+  checkUntilOf(a);
   if (a.options.length === 1 && a.options[0] === LATER) {
     const done = await deferOf(check, a);
     onStep?.("recorded");
@@ -704,9 +716,6 @@ export async function answerCheck(
       recordedAs: undefined,
       ref,
     };
-  }
-  if (a.until && a.options[0] !== "not-now") {
-    throw new Error("Not done: `until` goes with `later` or `not-now` alone.");
   }
   if (check.group === "decision") {
     return {
