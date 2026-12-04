@@ -113,13 +113,17 @@ export function readClaudeBlock(program: string) {
   const block = exec([program, "--version"], { env: cliEnv(), timeout: 5000 })
     .then((r) => {
       if (r.code !== 0) {
+        claudeBlocks.delete(at); // a failed ask (a timeout after wake) is asked again, never kept
         return `claude --version failed: ${r.stderr.slice(-200) || r.code}`;
       }
       return isClaudeNewEnough(r.stdout)
         ? undefined
         : `Claude Code ${r.stdout.trim()} is too old: Life needs ${MIN_CLAUDE_VERSION.join(".")} or later, so the door's key never reaches an agent's shell. Update Claude Code.`;
     })
-    .catch((e) => `claude --version failed: ${e}`);
+    .catch((e) => {
+      claudeBlocks.delete(at);
+      return `claude --version failed: ${e}`;
+    });
   claudeBlocks.set(at, block);
   return block;
 }

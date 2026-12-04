@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
@@ -59,6 +59,19 @@ test("Claude Code older than 2.1.261 is refused, by its block and at open: its d
     readProgram: () => old,
   });
   await expect(runtime.start(agent, "brief")).rejects.toThrow("too old");
+});
+
+test("a failed claude --version is asked again, never kept (a timeout after wake must not block agents until restart)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-flaky-claude-"));
+  const flaky = join(dir, "claude");
+  writeFileSync(flaky, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  utimesSync(flaky, 1, 1); // the same mtime both times, so only the failure decides whether it is asked again
+  expect(await readClaudeBlock(flaky)).toContain("claude --version failed");
+  writeFileSync(flaky, "#!/bin/sh\necho '2.1.300 (Claude Code)'\n", {
+    mode: 0o755,
+  });
+  utimesSync(flaky, 1, 1);
+  expect(await readClaudeBlock(flaky)).toBeUndefined();
 });
 
 test("claudeQueryOptionsOf enforces bypassPermissions + PreToolUse, gated mcpServersDelivery, snapshot: false only on isAsk, and LIFE_DESK_AGENT", async () => {

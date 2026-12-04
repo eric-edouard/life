@@ -283,13 +283,12 @@ export async function readClaudeExchanges(ref: string) {
   return file ? claudeExchangesOf(linesOf(file)) : [];
 }
 
-/** Whether Claude session `ref` is running elsewhere, idle on disk, or gone. */
 /** The bytes of a session file read for its folder: Claude's first lines, Codex's first (`session_meta`), both name it early. */
 const HEAD_BYTES = 256 * 1024;
 const CWD = /"cwd":("(?:[^"\\]|\\.)*")/;
 
 /** The folder the first of `lines` naming one (`"cwd"`, a top-level field: inside text it is escaped) says. */
-const cwdOf = (lines: string[]) => {
+export const cwdOf = (lines: string[]) => {
   for (const l of lines) {
     const m = CWD.exec(l);
     if (m?.[1]) {
@@ -306,6 +305,7 @@ export const readClaudeSessionFolder = (ref: string) => {
     : undefined;
 };
 
+/** Whether Claude session `ref` is running elsewhere, idle on disk, or gone. */
 export async function readClaudeSessionState(
   ref: string
 ): Promise<SessionState> {
