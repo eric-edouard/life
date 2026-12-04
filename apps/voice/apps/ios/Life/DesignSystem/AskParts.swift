@@ -92,7 +92,7 @@ struct NeedRows: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: Metrics.Spacing.m) {
                     Image(systemName: symbol(row.glyph)).font(.line).foregroundStyle(Palette.muted)
                         .frame(width: 20).accessibilityHidden(true)

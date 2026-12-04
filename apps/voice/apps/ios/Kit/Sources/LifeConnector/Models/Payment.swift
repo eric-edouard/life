@@ -28,13 +28,6 @@ public struct PayCode: Sendable, Equatable {
 public enum BankApp: String, CaseIterable, Sendable {
     case kplus, revolut
 
-    public var name: String {
-        switch self {
-        case .kplus: "K PLUS"
-        case .revolut: "Revolut"
-        }
-    }
-
     /// Where his tap tries, in order: the app's own links (no public link fills a transfer, only-you catalogue, 20 Nov),
     /// then its App Store page, whose Open always reaches it.
     /// ponytail: the Thai banks publish no scheme; K PLUS's two are guesses, the App Store page is the floor.
