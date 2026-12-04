@@ -50,6 +50,13 @@ export function rateOffersOf(
 // His lines on a card after his answer: his Undo of it (`answer-withdrawn`, `withdrawAnswer`) and his mark on how Life
 // did ("How am I doing?", `rated`). Append-only, one synchronous line each, like the answer.
 
+/** His mark on a card asked on a matter, as his feedback on that matter. */
+const FEEDBACK_OF_MARK = {
+  bad: "not_useful",
+  good: "useful",
+  okay: "useful",
+} as const;
+
 /**
  * Appends his mark on card `id` ("How am I doing?"; null takes it back), once it is answered and offered
  * (`rateOffersOf`). On a card asked on a matter it is also his feedback on that matter: bad is not useful, okay or good
@@ -77,7 +84,7 @@ export function rateDecision(
   appendJsonl(DECISIONS, Rated, [line]);
   if (d.matter) {
     recordAttentionControl(d.matter, {
-      feedback: mark === null ? null : mark === "bad" ? "not_useful" : "useful",
+      feedback: mark && FEEDBACK_OF_MARK[mark],
       kind: "feedback",
     });
   }

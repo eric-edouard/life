@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDesk } from "./desk-store";
 import { messageOf } from "./main-session-prompt";
+import { react } from "./thread-entries";
 
 // Made-up thread entries.
 
@@ -44,4 +45,32 @@ test("his reactions put since his ask before this one reach the next turn as dat
   expect(line).toContain('👎 on entry 3 ("A late reply from an agent.")');
   expect(line).not.toContain("😐");
   expect(line).not.toContain("👍");
+});
+
+test("a reaction is one per person: a new one replaces it, null takes it off, Life's stays; a missing entry says so", () => {
+  const db = openDesk(
+    join(mkdtempSync(join(tmpdir(), "life-react-")), "d.sqlite")
+  );
+  db.run(
+    "insert into thread_entry (asked_at, words, answer) values ('2026-12-03T08:00:00.000Z', 'Hi', 'Hello.')"
+  );
+  const marks = () =>
+    (
+      JSON.parse(
+        db
+          .query<{ reactions: string }, []>(
+            "select reactions from thread_entry where id = 1"
+          )
+          .get()?.reactions ?? "[]"
+      ) as { by: string; with: string }[]
+    ).map((r) => `${r.by} ${r.with}`);
+  expect(react(db, 1, "life", "👀")).toBe("changed");
+  expect(react(db, 1, "owner", "❤️")).toBe("changed");
+  expect(react(db, 1, "owner", "❤️")).toBe("unchanged");
+  expect(react(db, 1, "owner", "👍")).toBe("changed");
+  expect(marks()).toEqual(["life 👀", "owner 👍"]);
+  expect(react(db, 1, "owner", null)).toBe("changed");
+  expect(react(db, 1, "owner", null)).toBe("unchanged");
+  expect(marks()).toEqual(["life 👀"]);
+  expect(react(db, 99, "owner", null)).toBe("missing");
 });

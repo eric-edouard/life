@@ -127,11 +127,13 @@ interface AppointmentCandidate {
   unitId: string;
 }
 
-/** One line of a chat or mail unit as the stages read it: its source ref, its words with time and speaker, the people. */
+/** One line of a unit as the stages read it: its source ref (a chat or mail line's by default; a voice turn's given), its words with time and speaker, the people. */
 export function chatItemOf(
   b: Built,
-  l: ReturnType<typeof chatLines>[number],
-  people: { nameOf: (ref: string) => string; refOf: (ref: string) => string }
+  l: { at: string; ref: string; speaker: string; text: string },
+  people: { nameOf: (ref: string) => string; refOf: (ref: string) => string },
+  sourceRef = sourceRefOf(b.unit.source, l.ref) ||
+    eventKey({ id: l.ref, source: b.unit.source })
 ): AttentionBatchItem {
   const { source } = b.unit;
   return {
@@ -144,7 +146,7 @@ export function chatItemOf(
           .filter((p) => p !== OWNER)
       ),
     ],
-    sourceRef: sourceRefOf(source, l.ref) || eventKey({ id: l.ref, source }),
+    sourceRef,
     text: messageLine(time(l.at), people.nameOf(l.speaker), l.text),
     unitId: b.unit.id,
   };
@@ -243,20 +245,7 @@ async function collectVoiceItems(
       if (ref in seen) {
         continue;
       }
-      items.push({
-        at: l.at,
-        channel: b.unit.source,
-        people: [
-          ...new Set(
-            [l.speaker, ...b.unit.people]
-              .map((p) => people.refOf(p))
-              .filter((p) => p !== OWNER)
-          ),
-        ],
-        sourceRef: ref,
-        text: messageLine(time(l.at), people.nameOf(l.speaker), l.text),
-        unitId: b.unit.id,
-      });
+      items.push(chatItemOf(b, l, people, ref));
     }
   }
   return items;
