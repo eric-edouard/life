@@ -177,18 +177,20 @@ function collectChatItems(
     truth?: Truth;
   },
   seen: SeenMap,
-  now: Date
+  now: Date,
+  night: boolean
 ): { candidates: AppointmentCandidate[]; items: AttentionBatchItem[] } {
-  const waiting = new Set(
-    filesDueOnArrival(
-      evidence.fileEvents,
-      evidence.fileLines ?? readFiles(),
-      new Set()
-    ).due.map(eventKey)
-  );
+  // By day a message waits for its file's description; at night it is read as it stands (the night describes the rest).
+  const waiting = night
+    ? []
+    : filesDueOnArrival(
+        evidence.fileEvents,
+        evidence.fileLines ?? readFiles(),
+        new Set()
+      ).due.map(eventKey);
   const readSet = new Set([...Object.keys(seen), ...waiting]);
   const ownerNames = people.truth ? ownerNamesOf(people.truth) : [];
-  const due = arrivalsDue(evidence, { ownerNames, read: readSet }, now);
+  const due = arrivalsDue(evidence, { ownerNames, read: readSet }, now, night);
   const items: AttentionBatchItem[] = [];
   const candidates: AppointmentCandidate[] = [];
 
@@ -490,6 +492,8 @@ export async function runAttentionArrival(
     appointments?: false | ((ready: AppointmentCandidate[]) => Promise<number>);
     file?: string;
     filterAsk?: FilterAsk;
+    /** The night's pass (`screenHeldArrivals`): the gate's hold rules off, no file waited for. */
+    night?: boolean;
     now?: Date;
     observerAsk?: ObserverAsk;
     online?: typeof isOnline;
@@ -516,7 +520,8 @@ export async function runAttentionArrival(
     evidence,
     people,
     seen,
-    now
+    now,
+    opts.night ?? false
   );
   const voiceItems = await collectVoiceItems(
     evidence.voice,
@@ -565,7 +570,9 @@ export async function runAttentionArrival(
       nextSeen[k] = stamp;
     }
   }
-  writeWhole(seenPath, `${JSON.stringify(nextSeen, null, 2)}\n`);
+  // The watcher and the night may screen at once: what the other saw meanwhile is kept.
+  const merged = { ...readSeen(seenPath, now, print).kept, ...nextSeen };
+  writeWhole(seenPath, `${JSON.stringify(merged, null, 2)}\n`);
 
   return { applied, appointmentReads, items: items.length, reviewed };
 }

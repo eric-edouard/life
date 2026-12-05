@@ -9,6 +9,7 @@ import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { settings } from "../core/settings";
 import { appointments } from "../memory/appointments";
+import { runAttentionArrival } from "../memory/attention-arrival";
 import { seedLoneSteps } from "../memory/attention-lone";
 import { markOfferedForInbox } from "../memory/attention-store";
 import { sweepAttentionMatters } from "../memory/attention-sweep";
@@ -76,7 +77,7 @@ import {
 import { screenLine } from "../memory/screen-blocks";
 import { situations } from "../memory/situations";
 import { readSourceUse, sourceUseLine } from "../memory/source-use";
-import { enabledSources, keptStores } from "../memory/sources";
+import { enabledSources, keptStores, quietly } from "../memory/sources";
 import { forReaders } from "../memory/status-inputs";
 import { publishUnits } from "../memory/unit-writer";
 import type { Built } from "../memory/units";
@@ -228,7 +229,44 @@ export async function archiveLine(since: string) {
   return `Archive: ${listed.length > 0 ? `FAILED: ${listed.join("; ")}` : "no failure"}`;
 }
 
+/** Days before today the night screens what the day held: within the seen file's retention. */
+const HELD_DAYS = 3;
+/** Arrival passes one night runs at most (each up to `MAX_CHUNKS_PER_TICK` chunks). */
+const HELD_PASSES = 25;
+
+/**
+ * Every incoming message is screened: the night screens what the day's gate held (`group-not-his`, `still-written`)
+ * or the watcher never reached, the `HELD_DAYS` days before today, with the same chunks and seen file, so nothing
+ * screened is read again. Passes run until nothing is left or a pass leaves as much as before. Per night at any age of
+ * the data: those days' units, and only their unscreened messages.
+ */
+async function screenHeldArrivals(now: Date) {
+  const today = dayNow(now);
+  const people = await readPeople();
+  const evidence = await gather(
+    { from: daysBefore(today, HELD_DAYS), to: daysBefore(today, 1) },
+    people,
+    { files: false, log: quietly, voice: false }
+  );
+  let left = Number.POSITIVE_INFINITY;
+  for (let pass = 0; pass < HELD_PASSES; pass += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: each pass sees what the last one screened
+    const { items } = await runAttentionArrival(evidence, people, {
+      appointments: false,
+      night: true,
+      now,
+    });
+    if (items === 0 || items >= left) {
+      return;
+    }
+    left = items;
+  }
+}
+
 async function runNightlyAttentionSweep(now: Date) {
+  await screenHeldArrivals(now).catch((e: Error) =>
+    log("run.error", { ...errorOf(e), step: "attention.held" })
+  );
   // The lone steps he owes first, so the sweep reads them like any matter (case look-2-lone-step-never-read).
   await seedLoneSteps(now).catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "attention.seed" })

@@ -484,4 +484,50 @@ describe("runAttentionArrival", () => {
     // The first chunk ran once; only the one that threw runs again.
     expect(sizes).toEqual([MAX_CHUNK_ITEMS, 1, 1]);
   });
+
+  // Gap of 5 Dec 2026: the gate held a group he never wrote in "for the night", and the night never read it.
+  test("a group message he never wrote in, held all day, is screened by the night's pass, once", async () => {
+    const dir = tempDir();
+    const seenPath = join(dir, "attention-seen.json");
+    const group = sampleBuilt();
+    group.unit = {
+      ...group.unit,
+      key: "120363000000000001@g.us",
+      people: ["person:p-one", "person:p-two"],
+      title: "Climbing",
+    };
+    group.messages = [
+      ...group.messages,
+      {
+        at: "2026-12-02T10:01:00.000Z",
+        fromMe: false,
+        id: "m2",
+        sender: "person:p-two",
+        text: "Who brings the rope on Sunday?",
+      },
+    ];
+    let screened = 0;
+    const run = (night: boolean) =>
+      runAttentionArrival(
+        { built: [group], fileEvents: [], fileLines: new Map() },
+        people,
+        {
+          appointments: false,
+          file: join(dir, "attention-matters.jsonl"),
+          filterAsk: async () => {
+            screened += 1;
+            return { review: false };
+          },
+          night,
+          now: new Date("2026-12-03T05:00:00.000Z"),
+          online: async () => true,
+          readers: stubReaders,
+          seenPath,
+        }
+      );
+    expect((await run(false)).items).toBe(0);
+    expect((await run(true)).items).toBe(2);
+    expect(screened).toBe(1);
+    expect((await run(true)).items).toBe(0);
+  });
 });

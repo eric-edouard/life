@@ -7,7 +7,7 @@ import { type Built, holdsName, isAgentReport, isAutomatedOf } from "./units";
 
 // The arrival gate (docs/glossary.md): which of today's units hold an arrival (new lines no read has shown) worth the
 // arrival reader now. Model-free and pure: it decides *when* a unit is read, never *whether*; a unit it holds back waits
-// for the night, which reads it as it does today.
+// for the night, which screens it with the rules off (`screenHeldArrivals`).
 
 /** A chat is still being written while its last line is this recent… */
 export const ARRIVAL_QUIET = 2 * MIN;
@@ -86,21 +86,25 @@ const RULES: [string, (s: Seen) => boolean][] = [
   ],
 ];
 
-/** For each of today's units, whether it is due at `now` (with its unread messages) or which rule holds it for the night. */
+/**
+ * For each unit, whether it is due at `now` (with its unread messages) or which rule holds it for the night. At `night`,
+ * the rules below hold nothing: the night screens what the day held (`screenHeldArrivals`).
+ */
 export function arrivalsDue(
   { built }: Pick<Evidence, "built">,
   read: ArrivalReads,
-  now: Date
+  now: Date,
+  night = false
 ): GateAnswer[] {
   return built.map((b): GateAnswer => {
     const fresh = freshOf(b, read);
-    const wait = waitOf({ b, fresh, now: now.getTime(), read });
+    const wait = waitOf({ b, fresh, now: now.getTime(), read }, night);
     return wait ? { unit: b, wait } : { due: true, fresh, unit: b };
   });
 }
 
 /** The rule that holds a unit for the night, or nothing when it is due. */
-function waitOf(seen: Seen) {
+function waitOf(seen: Seen, night: boolean) {
   if (seen.b.unit.drop) {
     return "dropped";
   }
@@ -110,7 +114,7 @@ function waitOf(seen: Seen) {
   if (seen.fresh.length === 0) {
     return "nothing-new";
   }
-  return isAlwaysThrough(seen)
+  return night || isAlwaysThrough(seen)
     ? undefined
     : RULES.find(([, test]) => test(seen))?.[0];
 }
