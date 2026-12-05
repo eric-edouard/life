@@ -71,7 +71,23 @@ function withoutGroups(
     isParked: () => false,
     kept: new Set(lines.map((l) => l.id)),
     lines,
-    matters: [],
+    // A guess is asked only while an open matter rides on it: the inferred people's open matter, unless `over` says.
+    matters: over.inferred?.length
+      ? [
+          {
+            id: "matter_000000000005",
+            lone: false,
+            name: "the sink repair",
+            open: true,
+            owedTo: [],
+            projects: [],
+            status: "moving",
+            steps: [],
+            waitingOn: [],
+            with: over.inferred.map((id) => `person:${id}`),
+          },
+        ]
+      : [],
     nameContexts: new Map(),
     paged: new Set(),
     samePersons: [],

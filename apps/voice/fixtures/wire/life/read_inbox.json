@@ -125,7 +125,7 @@
           "asker": "life",
           "at": null,
           "clips": [],
-          "context": "Life read their messages as Kit, the watchmaker (70% sure).\n\n> Kit here, from the shop\n\n*[whatsapp, 2 Oct](life:unit_000000000001)*",
+          "context": "Life's guess: Kit, the watchmaker. Your answer files their messages under the right person; until then Life goes by its guess.",
           "deadline": null,
           "draft": null,
           "goal": null,
@@ -134,13 +134,19 @@
           "likelyPeople": [],
           "links": [],
           "notSent": null,
-          "onMatters": [],
+          "onMatters": [
+            {
+              "id": "matter_aaaaaaaaaaaa",
+              "important": true,
+              "name": "Mend Gran's watch"
+            }
+          ],
           "onSilence": null,
           "options": [
             {
               "icon": "done",
               "id": "this-is",
-              "label": "Yes",
+              "label": "That's right",
               "takes": null
             },
             {
@@ -148,36 +154,31 @@
               "id": "same-person",
               "label": "Someone else…",
               "takes": "person or name"
-            },
-            {
-              "icon": "no",
-              "id": "not-this-person",
-              "label": "No",
-              "takes": null
             }
           ],
           "preTicked": "this-is",
-          "question": "Is this Kit?",
+          "question": "Who's messaging you on WhatsApp about Mend Gran's watch?",
           "ref": "person:inf_kit",
           "ridesOn": {
-            "matterIds": [],
-            "matters": 0,
+            "matterIds": ["matter_aaaaaaaaaaaa"],
+            "matters": 1,
             "observations": 1,
             "pages": 0
           },
-          "said": null,
+          "said": {
+            "at": "2026-10-02",
+            "by": null,
+            "channel": "WhatsApp",
+            "text": "Kit here, from the shop",
+            "to": null
+          },
           "since": null,
           "subject": null,
           "title": "Know who someone is",
-          "lifeLinks": [
-            {
-              "kind": "unit",
-              "ref": "unit_000000000001"
-            }
-          ],
+          "lifeLinks": [],
           "matter": null,
           "misread": {
-            "cause": "01b070ee5ba7f83a"
+            "cause": "0a5be8bdd37e16db"
           },
           "confirm": [],
           "networkIdentity": {
@@ -221,6 +222,221 @@
       "contactsCard": null,
       "openingPart": "now",
       "pushId": "a23260946067d0fe"
+    },
+    {
+      "about": [],
+      "asker": "life",
+      "at": null,
+      "clips": [],
+      "contactsCard": null,
+      "context": "Their Contacts card says “Owner, Test Bakery”.",
+      "deadline": null,
+      "draft": null,
+      "goal": null,
+      "group": "at organization",
+      "kind": "person",
+      "likelyPeople": [
+        {
+          "kind": "person",
+          "name": "person:test-bakery",
+          "ref": "person:test-bakery"
+        }
+      ],
+      "links": [],
+      "notSent": null,
+      "onMatters": [
+        {
+          "id": "matter_aaaaaaaaaaaa",
+          "important": true,
+          "name": "Mend Gran's watch"
+        }
+      ],
+      "onSilence": null,
+      "options": [
+        {
+          "icon": "done",
+          "id": "yes",
+          "label": "Yes",
+          "takes": null
+        },
+        {
+          "icon": "no",
+          "id": "not-at-organization",
+          "label": "No",
+          "takes": null
+        }
+      ],
+      "preTicked": null,
+      "question": "Is Kit at person:test-bakery as Owner?",
+      "ref": "at:person:test-bakery~person:inf_kit~89ff3122",
+      "ridesOn": {
+        "matterIds": ["matter_aaaaaaaaaaaa"],
+        "matters": 1,
+        "observations": 1,
+        "pages": 0
+      },
+      "said": null,
+      "since": null,
+      "subject": null,
+      "title": "Link someone to an organization",
+      "lifeLinks": [],
+      "matter": null,
+      "misread": {
+        "cause": "a2fc300ae36cf927"
+      },
+      "confirm": [],
+      "networkIdentity": null,
+      "openingPart": "questions",
+      "pushId": "e17351fad95db35b"
+    },
+    {
+      "about": ["+33600000001"],
+      "asker": "life",
+      "at": null,
+      "clips": [],
+      "contactsCard": null,
+      "context": "Life's guess: Kit, the watchmaker. Your answer files their messages under the right person; until then Life goes by its guess.",
+      "deadline": null,
+      "draft": null,
+      "goal": null,
+      "group": "guessed person",
+      "kind": "person",
+      "likelyPeople": [],
+      "links": [],
+      "notSent": null,
+      "onMatters": [
+        {
+          "id": "matter_aaaaaaaaaaaa",
+          "important": true,
+          "name": "Mend Gran's watch"
+        }
+      ],
+      "onSilence": null,
+      "options": [
+        {
+          "icon": "done",
+          "id": "this-is",
+          "label": "That's right",
+          "takes": null
+        },
+        {
+          "icon": "person",
+          "id": "same-person",
+          "label": "Someone else…",
+          "takes": "person or name"
+        }
+      ],
+      "preTicked": "this-is",
+      "question": "Who's messaging you on WhatsApp about Mend Gran's watch?",
+      "ref": "person:inf_kit",
+      "ridesOn": {
+        "matterIds": ["matter_aaaaaaaaaaaa"],
+        "matters": 1,
+        "observations": 1,
+        "pages": 0
+      },
+      "said": {
+        "at": "2026-10-02",
+        "by": null,
+        "channel": "WhatsApp",
+        "text": "Kit here, from the shop",
+        "to": null
+      },
+      "since": null,
+      "subject": null,
+      "title": "Know who someone is",
+      "lifeLinks": [],
+      "matter": null,
+      "misread": {
+        "cause": "0a5be8bdd37e16db"
+      },
+      "confirm": [],
+      "networkIdentity": {
+        "chat": "33600000001@s.whatsapp.net",
+        "handle": "+33600000001",
+        "network": "WhatsApp",
+        "newest": {
+          "at": "2026-10-12T09:05:00.000Z",
+          "by": "Kit Watches",
+          "text": "Kit here, from the shop"
+        },
+        "openUrl": "https://wa.me/33600000001",
+        "shownName": "Kit Watches",
+        "party": {
+          "kind": "person",
+          "line": "the watchmaker",
+          "name": "Kit",
+          "ref": "person:inf_kit"
+        }
+      },
+      "openingPart": "questions",
+      "pushId": "a789ea3107eed39b"
+    },
+    {
+      "about": ["+33600000001"],
+      "asker": "life",
+      "at": null,
+      "clips": [],
+      "contactsCard": null,
+      "context": "They go by the same whole name; nothing Life holds joins them.",
+      "deadline": null,
+      "draft": null,
+      "goal": null,
+      "group": "same person",
+      "kind": "person",
+      "likelyPeople": [
+        {
+          "kind": "person",
+          "name": "Robin",
+          "ref": "person:partner"
+        }
+      ],
+      "links": [],
+      "notSent": null,
+      "onMatters": [
+        {
+          "id": "matter_aaaaaaaaaaaa",
+          "important": true,
+          "name": "Mend Gran's watch"
+        }
+      ],
+      "onSilence": null,
+      "options": [
+        {
+          "icon": "link",
+          "id": "same-person",
+          "label": "Same person",
+          "takes": null
+        },
+        {
+          "icon": "people",
+          "id": "not-this-person",
+          "label": "Different",
+          "takes": null
+        }
+      ],
+      "preTicked": "same-person",
+      "question": "Is Kit (the watchmaker, +33600000001) the same person as Robin (his partner)?",
+      "ref": "same:person:inf_kit~person:partner",
+      "ridesOn": {
+        "matterIds": ["matter_aaaaaaaaaaaa"],
+        "matters": 1,
+        "observations": 1,
+        "pages": 0
+      },
+      "said": null,
+      "since": null,
+      "subject": null,
+      "title": "Join one person",
+      "lifeLinks": [],
+      "matter": null,
+      "misread": {
+        "cause": "6c04307dd5deaa49"
+      },
+      "confirm": [],
+      "networkIdentity": null,
+      "openingPart": "questions",
+      "pushId": "87f3c9ef6bcd1334"
     },
     {
       "said": null,
@@ -500,66 +716,6 @@
       "pushId": "f686b7df91114fb8"
     },
     {
-      "about": [],
-      "asker": "life",
-      "at": null,
-      "clips": [],
-      "contactsCard": null,
-      "context": "Their Contacts card says “Owner, Test Bakery”.",
-      "deadline": null,
-      "draft": null,
-      "goal": null,
-      "group": "at organization",
-      "kind": "person",
-      "likelyPeople": [
-        {
-          "kind": "person",
-          "name": "person:test-bakery",
-          "ref": "person:test-bakery"
-        }
-      ],
-      "links": [],
-      "notSent": null,
-      "onMatters": [],
-      "onSilence": null,
-      "options": [
-        {
-          "icon": "done",
-          "id": "yes",
-          "label": "Yes",
-          "takes": null
-        },
-        {
-          "icon": "no",
-          "id": "not-at-organization",
-          "label": "No",
-          "takes": null
-        }
-      ],
-      "preTicked": null,
-      "question": "Is Kit at person:test-bakery as Owner?",
-      "ref": "at:person:test-bakery~person:inf_kit~89ff3122",
-      "ridesOn": {
-        "matterIds": [],
-        "matters": 0,
-        "observations": 1,
-        "pages": 0
-      },
-      "said": null,
-      "since": null,
-      "subject": null,
-      "title": "Link someone to an organization",
-      "lifeLinks": [],
-      "matter": null,
-      "misread": {
-        "cause": "a2fc300ae36cf927"
-      },
-      "confirm": [],
-      "networkIdentity": null,
-      "openingPart": "questions",
-      "pushId": "e17351fad95db35b"
-    },
-    {
       "said": {
         "at": "2026-10-12",
         "by": null,
@@ -803,148 +959,6 @@
       "pushId": "82723bbf297c00df"
     },
     {
-      "about": ["+33600000001"],
-      "asker": "life",
-      "at": null,
-      "clips": [],
-      "contactsCard": null,
-      "context": "Life read their messages as Kit, the watchmaker (70% sure).\n\n> Kit here, from the shop\n\n*[whatsapp, 2 Oct](life:unit_000000000001)*",
-      "deadline": null,
-      "draft": null,
-      "goal": null,
-      "group": "guessed person",
-      "kind": "person",
-      "likelyPeople": [],
-      "links": [],
-      "notSent": null,
-      "onMatters": [],
-      "onSilence": null,
-      "options": [
-        {
-          "icon": "done",
-          "id": "this-is",
-          "label": "Yes",
-          "takes": null
-        },
-        {
-          "icon": "person",
-          "id": "same-person",
-          "label": "Someone else…",
-          "takes": "person or name"
-        },
-        {
-          "icon": "no",
-          "id": "not-this-person",
-          "label": "No",
-          "takes": null
-        }
-      ],
-      "preTicked": "this-is",
-      "question": "Is this Kit?",
-      "ref": "person:inf_kit",
-      "ridesOn": {
-        "matterIds": [],
-        "matters": 0,
-        "observations": 1,
-        "pages": 0
-      },
-      "said": null,
-      "since": null,
-      "subject": null,
-      "title": "Know who someone is",
-      "lifeLinks": [
-        {
-          "kind": "unit",
-          "ref": "unit_000000000001"
-        }
-      ],
-      "matter": null,
-      "misread": {
-        "cause": "01b070ee5ba7f83a"
-      },
-      "confirm": [],
-      "networkIdentity": {
-        "chat": "33600000001@s.whatsapp.net",
-        "handle": "+33600000001",
-        "network": "WhatsApp",
-        "newest": {
-          "at": "2026-10-12T09:05:00.000Z",
-          "by": "Kit Watches",
-          "text": "Kit here, from the shop"
-        },
-        "openUrl": "https://wa.me/33600000001",
-        "shownName": "Kit Watches",
-        "party": {
-          "kind": "person",
-          "line": "the watchmaker",
-          "name": "Kit",
-          "ref": "person:inf_kit"
-        }
-      },
-      "openingPart": "questions",
-      "pushId": "a789ea3107eed39b"
-    },
-    {
-      "about": ["+33600000001"],
-      "asker": "life",
-      "at": null,
-      "clips": [],
-      "contactsCard": null,
-      "context": "They go by the same whole name; nothing Life holds joins them.",
-      "deadline": null,
-      "draft": null,
-      "goal": null,
-      "group": "same person",
-      "kind": "person",
-      "likelyPeople": [
-        {
-          "kind": "person",
-          "name": "Robin",
-          "ref": "person:partner"
-        }
-      ],
-      "links": [],
-      "notSent": null,
-      "onMatters": [],
-      "onSilence": null,
-      "options": [
-        {
-          "icon": "link",
-          "id": "same-person",
-          "label": "Same person",
-          "takes": null
-        },
-        {
-          "icon": "people",
-          "id": "not-this-person",
-          "label": "Different",
-          "takes": null
-        }
-      ],
-      "preTicked": "same-person",
-      "question": "Is Kit (the watchmaker, +33600000001) the same person as Robin (his partner)?",
-      "ref": "same:person:inf_kit~person:partner",
-      "ridesOn": {
-        "matterIds": [],
-        "matters": 0,
-        "observations": 1,
-        "pages": 0
-      },
-      "said": null,
-      "since": null,
-      "subject": null,
-      "title": "Join one person",
-      "lifeLinks": [],
-      "matter": null,
-      "misread": {
-        "cause": "6c04307dd5deaa49"
-      },
-      "confirm": [],
-      "networkIdentity": null,
-      "openingPart": "questions",
-      "pushId": "87f3c9ef6bcd1334"
-    },
-    {
       "about": [],
       "asker": "life",
       "at": null,
@@ -1038,17 +1052,17 @@
   ],
   "counts": {
     "decision": 3,
-    "your move": 1,
     "at organization": 1,
+    "guessed person": 1,
+    "same person": 1,
+    "your move": 1,
     "new matter": 1,
     "name": 1,
     "contacts card": 1,
-    "guessed person": 1,
-    "same person": 1,
     "voice": 1
   },
   "deadlinesToday": 0,
   "now": 5,
   "total": 11,
-  "version": "c0d6a61fd9f3bc2e"
+  "version": "40802eb824dfaa75"
 }

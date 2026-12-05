@@ -10,7 +10,7 @@ import { offerEndOf } from "./matter-read";
 import { deletionsNow, readUnitsFor } from "./memory-files";
 import { locate, type SourceLine } from "./quote-check";
 import { OWNER } from "./read-truth";
-import { kindOf } from "./sources";
+import { kindOf, sourceOf } from "./sources";
 import { holdsName, isFrozen, nameKey } from "./units";
 import type { People } from "./who";
 import { readEach, spokenLines, unitLines } from "./words";
@@ -277,7 +277,12 @@ export async function readSentences(c: {
       units.flatMap((u) => (u.title === u.key ? [] : [[u.id, u.title]]))
     ),
     /** Where each unit read was said: what a card's quote links (`CheckInputs.where`). */
-    where: new Map(units.map((u) => [u.id, `${u.source}, ${plain(u.date)}`])),
+    where: new Map(
+      units.map((u) => [
+        u.id,
+        { at: u.date, channel: sourceOf(u.source).label },
+      ])
+    ),
   };
 }
 

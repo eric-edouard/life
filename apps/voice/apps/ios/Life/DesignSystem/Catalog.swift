@@ -440,6 +440,8 @@ import SwiftUI
                     AskSentence(markdown: "She asked on Friday.", isMuted: true)
                 },
                 Sample("AskFoot") { AskFoot(text: "Yes: I move the booking to Sunday.") },
+                Sample("SaidMessage") { SaidMessage(text: "Les papiers du chat sont prêts.", line: "LINE, Thu 8 Oct") },
+                Sample("LineTranslation") { LineTranslation(text: "Les papiers du chat sont prêts.") },
                 Sample("PersonCards") { PersonCards(people: Self.people) },
                 Sample("PersonChips") { PersonChips(people: Self.people + [.owner]) },
                 Sample("NeedRows") {

@@ -471,9 +471,10 @@ extension Check.Draft.File {
 }
 
 /// A message in a language his phone isn't set to, translated to English (Life's memory language) under its words,
-/// muted, inside its bubble. On the phone, by Apple's on-device Translation: the words never leave it. Nothing shows
-/// while the language is unsure, the same as his, or not downloaded for Translation on his phone.
-private struct LineTranslation: View {
+/// muted, inside its bubble (a draft's chat strip, a guessed person's message). On the phone, by Apple's on-device
+/// Translation: the words never leave it. Nothing shows while the language is unsure, the same as his, or not
+/// downloaded for Translation on his phone.
+struct LineTranslation: View {
     let text: String
     @State private var english: String?
 
@@ -501,7 +502,9 @@ private struct LineTranslation: View {
         recognizer.processString(text)
         guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first, confidence >= 0.8
         else { return nil }
-        let his = Set(Locale.preferredLanguages.map { Locale.Language(identifier: $0).languageCode }).union([english.languageCode])
+        let his = Set(Locale.preferredLanguages.map { Locale.Language(identifier: $0).languageCode }).union([
+            english.languageCode
+        ])
         let found = Locale.Language(identifier: language.rawValue)
         return his.contains(found.languageCode) ? nil : found
     }

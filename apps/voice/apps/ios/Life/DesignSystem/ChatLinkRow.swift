@@ -33,12 +33,12 @@ struct ChatLinkRow: View {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
                 leadingMarker.frame(width: Metrics.Spacing.l)
                 Text("\(Text(title).strikethrough(isSettled, color: Palette.muted)) \(chevron)")
-                .font(.threadBody)
-                .foregroundStyle(isSettled ? Palette.muted : Palette.fg)
-                .lineSpacing(4)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                    .font(.threadBody)
+                    .foregroundStyle(isSettled ? Palette.muted : Palette.fg)
+                    .lineSpacing(4)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, Metrics.Spacing.xs)
             .contentShape(.rect)

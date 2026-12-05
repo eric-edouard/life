@@ -38,9 +38,13 @@ const ASKED_UNTIL_22_NOV =
 const ID = "inf_kit";
 const REF = `person:${ID}`;
 
-test("a guess nothing rides on gives no check; three lines on one guess give one check riding three", () => {
-  const none = inputs([line()], { inferred: [ID] });
+test("a guess is asked only while an open matter rides on it; three lines on one guess give one check riding three", () => {
+  const none = inputs([line()], { inferred: [ID], matters: [] });
   expect(checksOf(none)).toEqual([]);
+  // Kept lines alone no longer ask: Life goes by its guess, unasked (his choice of 5 Dec 2026).
+  expect(
+    checksOf(inputs([about(REF), about(REF)], { inferred: [ID], matters: [] }))
+  ).toEqual([]);
   // A name on a line below the kept ones rides on nothing either.
   const small = line();
   const dre = [nameRow("Dre", small.id)];
@@ -48,36 +52,52 @@ test("a guess nothing rides on gives no check; three lines on one guess give one
     checksOf(inputs([small], { kept: new Set(), unresolved: dre }))
   ).toEqual([]);
   const lines = [about(REF), about(REF), about(REF), about("person:zoe")];
-  const [check, ...more] = checksOf(inputs(lines, { inferred: [ID] }));
+  const [check, ...more] = checksOf(
+    inputs(lines, {
+      inferred: [ID],
+      where: new Map([
+        ["unit_000000000001", { at: "2026-10-02", channel: "WhatsApp" }],
+      ]),
+    })
+  );
   expect(more).toEqual([]);
   expect(check).toMatchObject({
     kind: "person",
     ref: REF,
-    ridesOn: { matters: 0, observations: 3, pages: 0 },
+    ridesOn: { matters: 1, observations: 3, pages: 0 },
   });
-  // The identity ask: "Is this <whole name>?", and why Life thinks so in one sentence.
-  expect(check?.question).toBe("Is this Kit inf_kit?");
-  // Life's guess is its recommendation, listed first; on silence nothing is taken; its kind gives the title and context.
+  // Who is messaging about the open matter, on which network; never "Is this <the name it already has>?".
+  expect(check?.question).toBe(
+    "Who's messaging you on WhatsApp about the sink repair?"
+  );
+  // Life's guess is its recommendation, listed first; on silence nothing is taken; its message is `said`, whole.
   expect(check).toMatchObject({
     asker: "life",
-    // The words the guess rests on, quoted once and escaped; its unit was not read, so where is plain text.
     context:
-      "Life read their messages as Kit inf\\_kit, the plumber (70% sure).\n\n> inf\\_kit said hello\n\n*an earlier message*",
+      "Life's guess: Kit inf\\_kit, the plumber. Your answer files their messages under the right person; until then Life goes by its guess.",
     draft: null,
     lifeLinks: [],
     onSilence: null,
+    said: {
+      at: "2026-10-02",
+      by: null,
+      channel: "WhatsApp",
+      text: "inf_kit said hello",
+      to: null,
+    },
     title: "Know who someone is",
   });
-  expect(check?.options.map((o) => o.id)).toEqual([
-    "this-is",
-    "same-person",
-    "not-this-person",
+  // Two answers: "That's right" and "Someone else…"; no No.
+  expect(check?.options.map((o) => [o.id, o.label])).toEqual([
+    ["this-is", "That's right"],
+    ["same-person", "Someone else…"],
   ]);
   expect(check?.about).toEqual(["+33600000001"]);
   const printed = checksText([check as Check]);
-  expect(printed).toContain(`1. [guessed person] ${REF}: Is this Kit inf_kit?`);
+  expect(printed).toContain(
+    `1. [guessed person] ${REF}: Who's messaging you on WhatsApp about the sink repair?`
+  );
   expect(printed).toContain("about: +33600000001");
-  expect(printed.split("said hello")).toHaveLength(2);
 });
 
 test("his word, this-is or same-person to the guess, removes the check; a not-this-person on one handle does not", () => {
@@ -135,7 +155,13 @@ test("the order of Life's own guesses, with no ranks by kind: the longest waitin
           status: "moving" as const,
           steps: stepsOf(a.id),
           waitingOn: [],
-          with: [],
+          // A guess is asked only while an open matter rides on it: a's by its step, the others by who it is with.
+          with: [
+            "person:inf_b",
+            "person:inf_c",
+            "person:inf_d",
+            "person:inf_e",
+          ],
         },
       ],
       paged: new Set(["person:inf_d"]),
@@ -197,7 +223,7 @@ test("open decisions come first, soonest deadline first, each naming the agent t
     status: "moving" as const,
     steps: stepsOf(o.id),
     waitingOn: [],
-    with: [],
+    with: [REF],
   });
   const base = inputs([about(REF), about(REF)], {
     decisions: [
@@ -235,7 +261,7 @@ test("open decisions come first, soonest deadline first, each naming the agent t
   });
   expect(
     checksOf({ ...base, matters: [matter(false)] }).map((c) => c.ref)
-  ).toEqual(["dec_00000000000b", REF]);
+  ).toEqual(["dec_00000000000b"]);
   // Probably done (a link, or Life reads it over) still waits on his word: its decision stays, on its matter.
   expect(
     checksOf({
@@ -243,11 +269,10 @@ test("open decisions come first, soonest deadline first, each naming the agent t
       matters: [{ ...matter(false), status: "probably_done" as never }],
     }).find((c) => c.ref === "dec_00000000000a")?.matter
   ).toMatchObject({ id: "matter_bbbbbbbbbbbb" });
-  // A step no matter holds any more (a re-group) keeps its decision.
+  // A step no matter holds any more (a re-group) keeps its decision; the guess, with no open matter, is not asked.
   expect(checksOf({ ...base, matters: [] }).map((c) => c.ref)).toEqual([
     "dec_00000000000b",
     "dec_00000000000a",
-    REF,
   ]);
 });
 
@@ -669,7 +694,7 @@ test("a decision whose draft goes to a guessed person carries that guess; a matt
     status: "moving" as const,
     steps: stepsOf(o.id),
     waitingOn: [],
-    with: [],
+    with: [REF],
   };
   const draft = {
     channel: "whatsapp",
@@ -710,6 +735,7 @@ test("a decision whose draft goes to a guessed person carries that guess; a matt
   });
   expect(checksOnMatterOf(onMatter, m.id).map((c) => c.ref)).toEqual([
     "dec_00000000000d",
+    REF,
   ]);
   expect(checksOnMatterOf(onMatter, "matter_zzzzzzzzzzzz")).toEqual([]);
 });
