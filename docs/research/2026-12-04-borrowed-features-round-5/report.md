@@ -1,6 +1,6 @@
 # Borrowed features, rescored after round 5 (4 Dec 2026)
 
-Explanation: the rerun of the `score-borrowed` skill after round 5 (`docs/plans/2026-12-04-borrowed-to-nine-round-5.md`,
+Explanation: the rerun of the `score-borrowed` skill after round 5 (`docs/plans/2026-12-04-borrowed-to-nine-rounds.md`,
 PRs #2201, #2202), at Life `4f96cbdc8`. Three read-only reviewers covered the areas round 5 touched: 3, 4 and 5.
 Areas 1, 2 and 6 have not changed since round 4. The scores rest on code, tests and logs. Life's own agents are stopped
 for the owner's T3 trial, and the app was swapped several times today.

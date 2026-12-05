@@ -1,6 +1,6 @@
 # Borrowed features, rescored after round 3 (4 Dec 2026)
 
-Explanation: the rerun of the `score-borrowed` skill after round 3 (`docs/plans/2026-12-04-borrowed-to-nine-round-3.md`,
+Explanation: the rerun of the `score-borrowed` skill after round 3 (`docs/plans/2026-12-04-borrowed-to-nine-rounds.md`,
 PRs #2170 to #2174). Six read-only reviewers (areas 6 and 7 shared one) at Life `71075d359`, with Nod and Cindy pinned
 as before. Life's own agents were stopped for the owner's T3 trial, and the running app predates round 3, so the scores
 rest on code, tests and logs from before it. Means are recomputed from the item scores, with n/a items excluded.
