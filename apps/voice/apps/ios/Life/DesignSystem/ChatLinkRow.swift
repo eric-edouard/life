@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Text-first bulleted link row inside chat for an ask, matter, or voice item:
-/// - Normal crisp white Markdown bullet (`•`, coral when urgent/today); settled, a muted tick and the title muted and
+/// - A round dot, bigger than a font bullet (coral when urgent/today); settled, a muted tick and the title muted and
 ///   struck through. Every marker takes the same width, so titles line up whatever stands before them.
 /// - Bold title, no underline, its chevron inline after the last word in the same font (his pick of 5 Dec 2026)
 /// - Tight natural Markdown spacing and maximum horizontal width, with a unique per-instance `.zoomSource`
@@ -23,6 +23,9 @@ struct ChatLinkRow: View {
     let onOpen: (String) -> Void
 
     @State private var zoomID = UUID().uuidString
+    @ScaledMetric(relativeTo: .body) private var dotSize: CGFloat = 7
+    /// How far above the baseline the dot's bottom sits, so its middle meets the title's x-height middle.
+    @ScaledMetric(relativeTo: .body) private var dotLift: CGFloat = 1
 
     private var isSettled: Bool { marker == .settled }
 
@@ -52,6 +55,13 @@ struct ChatLinkRow: View {
         .zoomSource(zoomID)
     }
 
+    /// The bullet: a round dot, bigger than the font's `•`, sat on the title's x-height middle.
+    private func dot(_ color: Color) -> some View {
+        Circle().fill(color).frame(width: dotSize, height: dotSize)
+            .alignmentGuide(.firstTextBaseline) { $0[.bottom] + dotLift }
+            .accessibilityHidden(true)
+    }
+
     @ViewBuilder private var leadingMarker: some View {
         switch marker {
         case .settled:
@@ -59,21 +69,9 @@ struct ChatLinkRow: View {
                 .foregroundStyle(Palette.muted)
         case .underWay(let progress):
             StillRing(progress: progress, size: Metrics.pieSmall)
-        case .urgent:
-            Text("•")
-                .font(.threadStrong)
-                .foregroundStyle(Palette.flag)
-                .accessibilityHidden(true)
-        case .muted:
-            Text("•")
-                .font(.threadStrong)
-                .foregroundStyle(Palette.muted)
-                .accessibilityHidden(true)
-        case .bullet:
-            Text("•")
-                .font(.threadStrong)
-                .foregroundStyle(Palette.fg)
-                .accessibilityHidden(true)
+        case .urgent: dot(Palette.flag)
+        case .muted: dot(Palette.muted)
+        case .bullet: dot(Palette.fg)
         }
     }
 }
