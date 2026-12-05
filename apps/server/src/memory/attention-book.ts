@@ -164,10 +164,12 @@ function resolveSteps(
   resolved: MatterView | null
 ): MatterStepNow[] {
   const byRef = new Map<string, MatterStepNow>();
+  const stored = new Map(m.steps.map((s) => [s.ref, s]));
   for (const s of resolved?.steps ?? []) {
     byRef.set(s.ref, {
       ...s,
-      ending: s.ending ?? stepEndingFromAttention(m),
+      // Its own stored ending (the observer's), else the matter's.
+      ending: s.ending ?? stepEndingFromAttention(m, stored.get(s.ref)),
     });
   }
   const sourceByRef = new Map(m.sources.map((s) => [s.sourceRef, s]));

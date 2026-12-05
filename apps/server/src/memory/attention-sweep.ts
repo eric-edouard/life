@@ -8,6 +8,7 @@ import { isAttentionMoveHidden } from "./attention-book";
 import { recordAttentionControl } from "./attention-controls";
 import { isPolicyStale, subjectOfMatter } from "./attention-filter";
 import {
+  defaultObserverReaders,
   type ObserveResult,
   type ObserverAsk,
   type ObserverReaders,
@@ -223,6 +224,8 @@ export async function sweepAttentionMatters(
     }
   };
 
+  // One set of readers for the sweep: the matter book is read once, not once per matter.
+  const readers = opts.readers ?? defaultObserverReaders(now);
   for (const queued of due) {
     const m = pool.get(queued.id) ?? queued;
     const lookedAt = only ? { ...m, nextCheck: now.toISOString() } : m;
@@ -237,7 +240,7 @@ export async function sweepAttentionMatters(
           ask: opts.ask,
           engine: opts.engine,
           now,
-          readers: opts.readers,
+          readers,
         }
       );
       inspected.add(m.id);

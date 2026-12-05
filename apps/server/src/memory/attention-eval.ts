@@ -181,6 +181,7 @@ export function readersFromFixture(data: EvalReaderData): ObserverReaders {
         status: "ok",
       });
     },
+    openSteps: async () => new Map(),
     payments: (req) => {
       const q = req.query?.toLowerCase();
       const matched = q

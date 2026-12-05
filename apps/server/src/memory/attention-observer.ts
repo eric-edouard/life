@@ -36,10 +36,11 @@ import {
   upsertKeepingOf,
 } from "./attention-state";
 import { sourceRefOf } from "./deletions";
-import { findIndexedObservations } from "./find-refs";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
+import { readMatterBook } from "./matters";
 import { begin, readsOf } from "./run";
 import { search } from "./search";
+import { readPeople } from "./who";
 import { dayNow } from "./zones";
 
 // Stage 2 Bounded Read-Request Matter Observer:
@@ -66,6 +67,8 @@ const ObserverTurn = z
 
 export interface ObserverReaders {
   appointments: () => Promise<ObserverReadResult>;
+  /** Each matter's open steps as his card shows them (the matter book), by matter id: what an update may end. */
+  openSteps: () => Promise<ReadonlyMap<string, readonly ShownStep[]>>;
   payments: (
     req: Extract<ReadRequest, { kind: "payments" }>
   ) => Promise<ObserverReadResult>;
@@ -121,9 +124,36 @@ async function rereadCitedSources(
   }
 }
 
+/** An open step as his card shows it, with its words: the model ends it by its `ref`. */
+export type ShownStep = AttentionStep & { text: string };
+
+/** Each matter's open steps as the book reads them now (`readMatterBook`); none when it can't be read. */
+async function readOpenSteps(today: string) {
+  try {
+    const book = await readMatterBook(await readPeople(), today);
+    return new Map(
+      book.map((v) => [
+        v.id,
+        v.openSteps.map(
+          (s): ShownStep => ({
+            kind: s.kind as AttentionStep["kind"],
+            ref: s.ref,
+            text: s.text,
+            ...(s.when ? { due: s.when } : {}),
+          })
+        ),
+      ])
+    );
+  } catch {
+    return new Map<string, ShownStep[]>();
+  }
+}
+
 /** Default read-only lookups backed by Life's own deletion-aware readers (offline-safe, no network). */
 export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
   const today = dayNow(now);
+  // The book is read once per set of readers (one look, or a whole sweep), and only when a matter is shown.
+  let book: ReturnType<typeof readOpenSteps> | undefined;
   return {
     appointments: () => {
       try {
@@ -144,6 +174,10 @@ export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
       } catch {
         return Promise.resolve(unavailable({ kind: "appointments" }));
       }
+    },
+    openSteps: () => {
+      book ??= readOpenSteps(today);
+      return book;
     },
     payments: async (req) => {
       try {
@@ -411,27 +445,26 @@ function applyTurnMutations(
   return { applied, rejected };
 }
 
-/** What the model sees of matters: each with its open steps' words (observations, one index read), so it can end them. */
-const matterViewsOf = (matters: readonly AttentionMatter[]) => {
-  const words = findIndexedObservations([
-    ...new Set(
-      matters.flatMap((m) =>
-        m.steps.filter((s) => s.ending === undefined).map((s) => s.ref)
-      )
-    ),
-  ]);
-  const shown = (s: AttentionStep) => {
-    const text = s.ending === undefined ? words.get(s.ref)?.text : undefined;
-    return text === undefined ? s : { ...s, text };
-  };
-  return matters.map((m) => matterViewOf(m, shown));
+/** What the model sees of matters: each with its open steps as his card shows them (`openSteps`, read only for some), else its stored ones. */
+const matterViewsOf = async (
+  matters: readonly AttentionMatter[],
+  readers: Pick<ObserverReaders, "openSteps">
+) => {
+  if (matters.length === 0) {
+    return [];
+  }
+  const shown = await readers.openSteps();
+  return matters.map((m) =>
+    matterViewOf(
+      m,
+      shown.get(m.id) ?? m.steps.filter((s) => s.ending === undefined)
+    )
+  );
 };
 
 const matterViewOf = (
   m: AttentionMatter,
-  shown: (
-    s: AttentionStep
-  ) => AttentionStep | (AttentionStep & { text: string })
+  steps: readonly (AttentionStep | ShownStep)[]
 ) => ({
   areas: m.areas,
   benefit: m.benefit ?? null,
@@ -453,7 +486,7 @@ const matterViewOf = (
   snoozedUntil: m.snoozedUntil,
   sources: m.sources,
   state: m.state,
-  steps: m.steps.map(shown),
+  steps,
   title: m.title,
   unknowns: m.unknowns,
   wait: m.wait ?? null,
@@ -462,7 +495,7 @@ const matterViewOf = (
 /** Builds the JSON payload sent to Stage 2 Observer for one round. */
 const roundPayloadOf = (
   input: { items: readonly AttentionBatchItem[] },
-  matters: ReturnType<typeof matterViewsOf>,
+  matters: Awaited<ReturnType<typeof matterViewsOf>>,
   openIndex: ReturnType<typeof openIndexOf>,
   reads: readonly ObserverReadResult[],
   rules: ReturnType<typeof attentionRulesNow>,
@@ -492,11 +525,12 @@ const roundPayloadOf = (
  * A `matter` read: the store's matters (closed ones included) whose title, goal or key hold every word of `query`,
  * or whose people hold `person`. Found ones become updatable in this run (`byId`).
  */
-function lookUpMatters(
+async function lookUpMatters(
   req: Extract<ReadRequest, { kind: "matter" }>,
   lookup: readonly AttentionMatter[],
-  byId: Map<string, AttentionMatter>
-): ObserverReadResult {
+  byId: Map<string, AttentionMatter>,
+  readers: Pick<ObserverReaders, "openSteps">
+): Promise<ObserverReadResult> {
   const words = (req.query ?? "")
     .toLowerCase()
     .split(WHITESPACE)
@@ -518,7 +552,7 @@ function lookUpMatters(
   }
   return {
     fresh: {},
-    payload: matterViewsOf(found),
+    payload: await matterViewsOf(found, readers),
     request: req,
     status: "ok",
   };
@@ -627,7 +661,7 @@ export async function observeAttention(
             prompt: ATTENTION_OBSERVER_PROMPT,
             reads: sourceReads,
           });
-    const matterViews = matterViewsOf(input.matters);
+    const matterViews = await matterViewsOf(input.matters, readers);
     for (let round = 1; round <= MAX_OBSERVER_ROUNDS; round += 1) {
       rounds = round;
       const payload = roundPayloadOf(
@@ -655,7 +689,7 @@ export async function observeAttention(
       const results = await Promise.all(
         batch.map((req) =>
           req.kind === "matter"
-            ? lookUpMatters(req, lookup, byId)
+            ? lookUpMatters(req, lookup, byId, readers)
             : runRead(req, readers)
         )
       );
