@@ -253,4 +253,20 @@ test("a source citing a unit is cited as the unit's line or episode its quote is
     new Map([[U, { text: "the item" }]])
   );
   expect(handed.refs).toEqual([U, U]);
+
+  // Raw model output: a null source is left to the schema, never read; a handed unit is never read again.
+  const readsBefore = unitReads;
+  await citedOf(
+    closing("Posted the signed forms by EMS"),
+    [],
+    new Map([[U, { text: "the item" }]])
+  );
+  const raw = await citeUnitLines(
+    { resolves: [{ sources: [null] }] },
+    [],
+    readUnit,
+    new Map()
+  );
+  expect(raw?.resolves).toEqual([{ sources: [null] }]);
+  expect(unitReads).toBe(readsBefore);
 });

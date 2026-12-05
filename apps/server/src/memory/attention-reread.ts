@@ -120,12 +120,6 @@ export async function readUnitForObserver(
   }
 }
 
-/**
- * The record a cited source names, read again now; none when it is gone or unreadable. A message or voice turn from its
- * source and an observation through the unit it was read from (a quote may run across its lines), as text; an episode
- * as it stands (`episodesNow`) on the days around `at`, verified by its id. A source unreadable now (the voice server
- * down) fails only the write citing it, never the look.
- */
 /** The episodes as they stand (`episodesNow`, his deletions and corrections applied) on the days around `at`. */
 async function episodesAround(at: string) {
   const day = at.slice(0, 10);
@@ -145,6 +139,12 @@ const episodeRead = (ep: Episode): FreshRead => ({
   verifiedRecord: true,
 });
 
+/**
+ * The record a cited source names, read again now; none when it is gone or unreadable. A message or voice turn from its
+ * source and an observation through the unit it was read from (a quote may run across its lines), as text; an episode
+ * as it stands (`episodesNow`) on the days around `at`, verified by its id. A source unreadable now (the voice server
+ * down) fails only the write citing it, never the look.
+ */
 export const readSourceAgain = (
   cited: Pick<AttentionSource, "at" | "sourceRef">
 ): Promise<FreshRead | undefined> =>
@@ -204,7 +204,8 @@ const refOf = (source: unknown) => {
 async function citableOfUnits(
   sources: readonly unknown[],
   reads: readonly ObserverReadResult[],
-  readUnit: ReadUnit
+  readUnit: ReadUnit,
+  readInRun: ReadonlyMap<string, FreshRead>
 ): Promise<Map<string, readonly Readable[]>> {
   const opened = new Map(
     reads.flatMap((r) =>
@@ -216,8 +217,14 @@ async function citableOfUnits(
   const cited = new Map<string, string>();
   for (const x of sources) {
     const ref = refOf(x);
-    const { at } = x as UnitCited;
-    if (ref && UnitId.safeParse(ref).success && typeof at === "string") {
+    const { at, quote } = (x ?? {}) as UnitCited;
+    if (
+      ref &&
+      UnitId.safeParse(ref).success &&
+      !readInRun.has(ref) &&
+      typeof at === "string" &&
+      typeof quote === "string"
+    ) {
       cited.set(ref, cited.get(ref) ?? at);
     }
   }
@@ -284,7 +291,8 @@ export async function citeUnitLines<
   const citable = await citableOfUnits(
     writes.flatMap((w) => sourcesOf(w) ?? []),
     reads,
-    readUnit
+    readUnit,
+    readInRun
   );
   const withCited = (list: unknown[] | undefined) =>
     list?.map((write) => {
