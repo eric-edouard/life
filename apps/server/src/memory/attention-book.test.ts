@@ -6,6 +6,7 @@ import {
   isAttentionMoveHidden,
 } from "./attention-book";
 import { sourceVersionsOf } from "./attention-state";
+import { matterEndOf } from "./matter-end";
 import type { MatterRecords } from "./matter-read";
 import { threadPlanOf } from "./matter-thread";
 
@@ -380,5 +381,22 @@ describe("attentionMoveHiddenOf", () => {
     expect(
       isAttentionMoveHidden({ ...changed, materialChange: "none" }, now)
     ).toBe(true);
+  });
+});
+
+// Regression case closed-matters-invalid-date: a closed matter whose every step is no record now (its facts read
+// again) kept no instant, and `read_matters` closed failed whole with "Invalid Date". It ends when it closed.
+test("closed-matters-invalid-date: a closed matter with no step left ends when it closed", () => {
+  const m = baseAttention({
+    closedAt: "2026-12-03T08:00:00.000Z",
+    sources: [],
+    state: "done",
+    steps: [{ kind: "to_do", ref: "obs_00000000bbbb" }],
+  });
+  const [v] = attentionBookOf([m], baseRecords(), "2026-12-05");
+  expect(v?.steps).toEqual([]);
+  expect(v && matterEndOf(v)).toEqual({
+    at: "2026-12-03T08:00:00.000Z",
+    outcome: "done",
   });
 });

@@ -248,6 +248,7 @@ function projectAttentionMatter(
     m.sources.reduce((best, s) => (s.at > best ? s.at : best), "") || m.at;
   return {
     areas: uniq([...m.areas, ...(resolved?.areas ?? [])]),
+    ...(open ? {} : { closedAt: m.closedAt ?? m.at }),
     ...(m.state === "probably_done" && m.closingRefs?.length
       ? { endingRecords: m.closingRefs }
       : {}),
