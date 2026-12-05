@@ -29,7 +29,8 @@ import type { DecisionState } from "../memory/decision-lines";
 import { LEDGER, readLedger } from "../memory/memory-files";
 import { complaintOf, isComplaint } from "../records/ledger-entry";
 import { readPacket, rulesOf } from "./agent-actions";
-import { CARETAKER_BRIEF, receiveComplaints } from "./complaint-intake";
+import { caretakerBriefOf } from "./caretaker-brief";
+import { receiveComplaints } from "./complaint-intake";
 import { wakeDue } from "./desk-clock";
 import { doorFetch } from "./desk-door";
 import { closeAssignmentRow, type Desk, openDesk } from "./desk-store";
@@ -119,7 +120,10 @@ test("a complaint reaches the caretaker once its ask, its row and its receipt ar
   const second = await tell("key-2", { report: true });
   expect(second.ask).not.toBe(first.ask);
   const caretaker = agentInRole(desk.db, "caretaker");
-  expect(caretaker).toMatchObject({ brief: CARETAKER_BRIEF, status: "active" });
+  expect(caretaker).toMatchObject({
+    brief: caretakerBriefOf(),
+    status: "active",
+  });
   const asg = currentAssignmentOf(desk.db, caretaker?.id ?? "")?.id ?? "";
   expect(received()).toEqual(
     [first.ask, second.ask].map((id) => ({
@@ -327,10 +331,10 @@ test("the caretaker reads a complaint through its door only on the assignment th
   } finally {
     recorded.mockRestore();
   }
-  // On his own Life with his Life work threads set, a cause in Life's code goes to them, on the complaint's words; its
-  // rule is read fresh, so a caretaker registered before it gets it too. Off: neither the rule nor the tool.
+  // On his own Life with his Life work threads set, a cause in Life's code goes to them, once per complaint, on its
+  // words; its brief is read fresh, so a caretaker registered before it gets it too. Off: a mail to the developer.
   const caretaker = agentInRole(desk.db, "caretaker");
-  expect(caretaker && rulesOf(caretaker, true)).not.toContain("send_life_work");
+  expect(caretaker && rulesOf(caretaker, true)).toContain("Life's developer");
   const was = settings().desk;
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
   const sent = spyOn(lifeWork, "sendLifeWork").mockResolvedValue({
@@ -340,9 +344,9 @@ test("the caretaker reads a complaint through its door only on the assignment th
     desk: { lifeWork: { core: "t-core", ui: "t-ui" }, runtimes: {} },
   });
   try {
-    expect(caretaker && rulesOf(caretaker, true)).toContain(
-      lifeWork.CARETAKER_LIFE_WORK
-    );
+    const rules = (caretaker && rulesOf(caretaker, true)) ?? "";
+    expect(rules).toContain("send_life_work");
+    expect(rules).not.toContain("an audit of what went wrong");
     const brief = { brief: "The name reader drops cousins.", to: "core" };
     const notHis = await call("send_life_work", {
       ...brief,
@@ -355,7 +359,7 @@ test("the caretaker reads a complaint through its door only on the assignment th
     });
     expect(handed.content[0]?.text).toContain("t-core");
     expect(sent).toHaveBeenCalledTimes(1);
-    expect(sent.mock.calls[0]?.[2]).toBe("Dre is my cousin Mina");
+    expect(sent.mock.calls[0]?.[1]).toBe(`complaint ${fourth?.event_id}`);
   } finally {
     sent.mockRestore();
     own.mockRestore();

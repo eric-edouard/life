@@ -66,12 +66,9 @@ import { runAgentTurn } from "./agent-turns/run-agent-turn";
 import { sessionAgentFor } from "./agent-turns/settle-agent-turn";
 import { eventLineOf, STARTS_PER_TICK } from "./agent-wait";
 import { pollArrivals } from "./arrival-route";
+import { caretakerBriefOf } from "./caretaker-brief";
 import { codingFolderOf, isSessionElsewhere } from "./coding-worktree";
-import {
-  CARETAKER_BRIEF,
-  receiveComplaints,
-  receivePausedImports,
-} from "./complaint-intake";
+import { receiveComplaints, receivePausedImports } from "./complaint-intake";
 import { takeBackIfLeft, takeBackMainIfLeft } from "./continue-on-mac";
 import { type Desk, saveCursor } from "./desk-store";
 import {
@@ -684,7 +681,7 @@ export async function tick(desk: Desk, isPollDue = true) {
   await applyAgentChanges(desk);
   await advanceMoves(desk);
   standUp(desk, "main", MAIN_BRIEF);
-  standUp(desk, "caretaker", CARETAKER_BRIEF);
+  standUp(desk, "caretaker", caretakerBriefOf());
   // Ask Life may come at any moment: the main session is taken back from his Mac whenever he left it, no wake needed.
   await takeBackMainIfLeft(desk);
   await receiveComplaints(desk);

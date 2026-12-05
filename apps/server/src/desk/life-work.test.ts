@@ -47,8 +47,7 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
   expect(
     await sendLifeWork(
       desk,
-      1,
-      "the font is too small",
+      "1 the font is too small",
       "ui",
       "The answer's font is too small",
       WORK,
@@ -62,8 +61,7 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
   expect(
     await sendLifeWork(
       desk,
-      1,
-      "the font is too small",
+      "1 the font is too small",
       "core",
       "again",
       WORK,
@@ -73,8 +71,7 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
   // Another ask steered into the same turn is its own send.
   await sendLifeWork(
     desk,
-    1,
-    "add a weekly summary",
+    "1 add a weekly summary",
     "core",
     "Add a weekly summary",
     WORK,
@@ -84,8 +81,7 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
   expect(sends()).toContain("to t-core\n");
   await sendLifeWork(
     desk,
-    2,
-    "the font is too small",
+    "2 the font is too small",
     "ui",
     "Still small",
     WORK,
@@ -99,20 +95,20 @@ test("off, on a second Life, or with T3 not answering: nothing sent; a failed se
   const { desk } = setup();
   expect(readLifeWork(false)).toBeUndefined();
   await expect(
-    sendLifeWork(desk, 1, "fix it", "core", "brief", undefined, t3)
+    sendLifeWork(desk, "1 fix it", "core", "brief", undefined, t3)
   ).rejects.toThrow("no Life work threads");
   await expect(
-    sendLifeWork(desk, 2, "fix it", "core", "brief", WORK, {
+    sendLifeWork(desk, "2 fix it", "core", "brief", WORK, {
       ...t3,
       bin: "/nonexistent/t3",
     })
   ).rejects.toThrow("did not confirm");
   // T3 may have taken it before its reply was lost: the same ask never sends again, his next one does.
   await expect(
-    sendLifeWork(desk, 2, "fix it", "core", "brief", WORK, t3)
+    sendLifeWork(desk, "2 fix it", "core", "brief", WORK, t3)
   ).rejects.toThrow("did not confirm");
   expect(sends()).toBe("");
-  await sendLifeWork(desk, 3, "fix it", "core", "brief", WORK, t3);
+  await sendLifeWork(desk, "3 fix it", "core", "brief", WORK, t3);
   expect(countOf(sends())).toBe(1);
 });
 

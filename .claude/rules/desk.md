@@ -110,7 +110,7 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
 - The caretaker (22 Nov 2026) says nothing technical, fixes memory itself with `correct_memory` (`said` from the
   complaint, `complaintWordsIn`), and sends a fault in Life's code only as an anonymized card mailed to
   `DEVELOPER_CONTACT` on his Send; on his own Life with Life work set, that fault goes to his Life work threads
-  instead (`send_life_work` on the complaint's words, `CARETAKER_LIFE_WORK`; 5 Dec 2026). It also wakes on a paused import (`import.paused`, `receivePausedImports`): an
+  instead (`send_life_work` on the complaint's words, `caretakerBriefOf`; 5 Dec 2026). It also wakes on a paused import (`import.paused`, `receivePausedImports`): an
   export Life cannot read yet, its shape report (no words) offered as a mail to the developer; the import resumes by
   itself after an update.
 - The main session (`desk/main-session.ts`, one at most, 21 Nov 2026) wakes only on his words, never the clock, an

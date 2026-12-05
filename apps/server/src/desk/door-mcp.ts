@@ -402,7 +402,7 @@ export function doorServer(desk: Desk, id: string) {
         throw new Error(`Not done: ${hisAlone} is his word.`);
       }
       const words = isCaretaker
-        ? complaintWordsIn(desk, s, said)
+        ? complaintWordsIn(desk, s, said).words
         : hisWordsOf(turn, said);
       const { matter } = correction;
       const done = isHisOnly(correction)
@@ -659,10 +659,11 @@ export function doorServer(desk: Desk, id: string) {
         to: z.enum(["core", "ui"]),
       }),
       async ({ brief, said, to }, s, turn) => {
-        const ask = isCaretakerFix("send_life_work", agentOf(desk.db, id))
-          ? complaintWordsIn(desk, s, said)
-          : hisWordsOf(turn, said);
-        const done = await sendLifeWork(desk, turn?.id ?? 0, ask, to, brief);
+        // Once per ask: the caretaker's complaint, or the main session's turn and his words of it.
+        const key = isCaretakerFix("send_life_work", agentOf(desk.db, id))
+          ? `complaint ${complaintWordsIn(desk, s, said).ask}`
+          : `turn ${turn?.id ?? 0} ${hisWordsOf(turn, said)}`;
+        const done = await sendLifeWork(desk, key, to, brief);
         acted(turn, { kind: "fix" });
         return done;
       }
