@@ -238,6 +238,33 @@ test("a stopped caretaker leaves a complaint unreceived, his words kept; it is r
   desk.db.run("delete from assignment where id = 'asg_other'");
 }, 15_000);
 
+/** Calls tool `name` on agent `id`'s door with `args`, as its session would. */
+const doorCallOf = (id: string) => async (name: string, args: object) => {
+  const res = await doorFetch(desk)(
+    new Request(`http://127.0.0.1/mcp/${id}`, {
+      body: JSON.stringify({
+        id: 1,
+        jsonrpc: "2.0",
+        method: "tools/call",
+        params: { arguments: args, name },
+      }),
+      headers: {
+        accept: "application/json, text/event-stream",
+        authorization: `Bearer ${doorOf(id).key}`,
+        "content-type": "application/json",
+      },
+      method: "POST",
+    })
+  );
+  const data = (await res.text())
+    .split("\n")
+    .find((l) => l.startsWith("data:"));
+  return JSON.parse(data?.slice(5) ?? "{}").result as {
+    content: { text: string }[];
+    isError?: boolean;
+  };
+};
+
 test("the caretaker reads a complaint through its door only on the assignment that received it, and waits with no plan card first", async () => {
   const id = agentInRole(desk.db, "caretaker")?.id ?? "";
   const [, , , fourth] = received();
@@ -245,31 +272,7 @@ test("the caretaker reads a complaint through its door only on the assignment th
     "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'first turn', ?)",
     [id, fourth?.assignment_id ?? "", clock().toISOString()]
   );
-  const call = async (name: string, args: object) => {
-    const res = await doorFetch(desk)(
-      new Request(`http://127.0.0.1/mcp/${id}`, {
-        body: JSON.stringify({
-          id: 1,
-          jsonrpc: "2.0",
-          method: "tools/call",
-          params: { arguments: args, name },
-        }),
-        headers: {
-          accept: "application/json, text/event-stream",
-          authorization: `Bearer ${doorOf(id).key}`,
-          "content-type": "application/json",
-        },
-        method: "POST",
-      })
-    );
-    const data = (await res.text())
-      .split("\n")
-      .find((l) => l.startsWith("data:"));
-    return JSON.parse(data?.slice(5) ?? "{}").result as {
-      content: { text: string }[];
-      isError?: boolean;
-    };
-  };
+  const call = doorCallOf(id);
   const mine = await call("read_complaint", { ask: fourth?.event_id });
   // A door read is data: its JSON inside the data tag's two lines.
   const [open, ...inside] = (mine.content[0]?.text ?? "").split("\n");
@@ -331,8 +334,15 @@ test("the caretaker reads a complaint through its door only on the assignment th
   } finally {
     recorded.mockRestore();
   }
-  // On his own Life with his Life work threads set, a cause in Life's code goes to them, once per complaint, on its
-  // words; its brief is read fresh, so a caretaker registered before it gets it too. Off: a mail to the developer.
+  const told = await call("tell_agent", { agent: id, said: WORDS });
+  expect(told.content[0]?.text).toContain("the main session's alone");
+});
+
+test("on his own Life with his Life work threads set, the caretaker sends a cause in Life's code to them, once per complaint, on its words", async () => {
+  const id = agentInRole(desk.db, "caretaker")?.id ?? "";
+  const [, , , fourth] = received();
+  const call = doorCallOf(id);
+  // Its brief is read fresh, so a caretaker registered before it gets it too. Off: a mail to the developer.
   const caretaker = agentInRole(desk.db, "caretaker");
   expect(caretaker && rulesOf(caretaker, true)).toContain("Life's developer");
   const was = settings().desk;
@@ -365,8 +375,6 @@ test("the caretaker reads a complaint through its door only on the assignment th
     own.mockRestore();
     setSettings({ desk: was ?? null });
   }
-  const told = await call("tell_agent", { agent: id, said: WORDS });
-  expect(told.content[0]?.text).toContain("the main session's alone");
 });
 
 test("a caretaker that finishes while a complaint it never handed waits gives it back: received again for a caretaker that reads it, its receipt never stranded on a closed assignment", async () => {
