@@ -10,7 +10,7 @@ import { asksFor } from "../host/asks";
 import { agentOf, currentAssignmentOf, queuedEvents } from "../host/desk-read";
 import type { Messaging } from "../host/events";
 import { MATTER_OVER_OUTCOME } from "../memory/held-matters";
-import { recordInstruction } from "../memory/instructions";
+import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
 import { CORRECTIONS, recordCorrection } from "../memory/memory-files";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
@@ -135,6 +135,7 @@ function setup(embedder: Embedder | null = fakeEmbedder([])) {
 const spies: { mockRestore: () => void }[] = [];
 afterEach(() => {
   setSystemTime();
+  rmSync(INSTRUCTIONS, { force: true });
   for (const s of spies.splice(0)) {
     s.mockRestore();
   }
@@ -194,7 +195,7 @@ test("a matter's agent is woken by its people's messages and by messages close t
   ).toBeGreaterThanOrEqual(0.55);
 });
 
-test("his out mode on a matter keeps its news from an assignment the desk opened; one he started still hears it", async () => {
+test("his out mode on someone the matter is owed to keeps its news from an assignment the desk opened; one he started still hears it", async () => {
   await mocked();
   const { agent, desk, write } = setup();
   desk.db.run("update assignment set opened_by = 'desk' where agent_id = ?", [
@@ -202,9 +203,9 @@ test("his out mode on a matter keeps its news from an assignment the desk opened
   ]);
   recordInstruction({
     effect: "out",
-    said: "Leave the bead order to my other assistant",
-    scope: `matter:${matter.id}`,
-    text: "Life does nothing unasked on the bead order.",
+    said: "Leave everything about Ana to my other assistant",
+    scope: "person:ana",
+    text: "Life does nothing unasked about Ana.",
   });
   await pollMessages(desk, readPeopleOnce());
   write("Test Ana", "ok");

@@ -192,7 +192,15 @@ function loadArrivalFacts(
   );
   const out: AttentionMatter[] = [];
   const facts = offerable.flatMap((m) => {
-    if (isOut({ id: m.id, projects: m.projects, with: m.people })) {
+    if (
+      isOut({
+        id: m.id,
+        owedTo: [],
+        projects: m.projects,
+        waitingOn: [],
+        with: m.people,
+      })
+    ) {
       out.push(m);
       return [];
     }

@@ -430,19 +430,23 @@ export function handOutGateOf(
 
 /**
  * Whether his mode on matter `v` is `out` among `live` (`modeOf`): Life does nothing there unasked. Its subject is its
- * attention matter's (in `attention`, by id) with its projects as the book reads them (his pin, its steps'), else the
- * book's own. The one reader of `out` for the hand-out and the desk's wakes. Pure.
+ * attention matter's (in `attention`, by id) with its projects as the book reads them (his pin, its steps') and the
+ * book's people added, else the book's own. The one reader of `out` for the hand-out and the desk's wakes. Pure.
  */
 export const isOutOf =
   (
     live: ReturnType<typeof instructionsNow>,
     attention: ReadonlyMap<string, AttentionMatter>
   ) =>
-  (v: Pick<MatterView, "id" | "projects" | "with">) => {
+  (
+    v: Pick<MatterView, "id" | "owedTo" | "projects" | "waitingOn" | "with">
+  ) => {
     const m = attention.get(v.id);
+    // Everyone on it (`matterPeopleOf`), never `with` alone: a lone promise's person is in `owedTo`.
+    const people = [...(m?.people ?? []), ...matterPeopleOf(v)];
     const subject = m
-      ? { ...subjectOfMatter(m), projects: v.projects }
-      : { matter: v.id, people: v.with, projects: v.projects };
+      ? { ...subjectOfMatter(m), people, projects: v.projects }
+      : { matter: v.id, people, projects: v.projects };
     return modeOf(instructionsOn(live, subject)) === "out";
   };
 

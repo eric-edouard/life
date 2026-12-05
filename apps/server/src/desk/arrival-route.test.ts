@@ -22,7 +22,7 @@ import {
   readAttentionMatters,
 } from "../memory/attention-store";
 import { NO_DELETIONS, sourceRefOf } from "../memory/deletions";
-import { recordInstruction } from "../memory/instructions";
+import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
 import { UNITS } from "../memory/memory-files";
 import { dayStart, localDate } from "../memory/zones";
 import type { AttentionMatter } from "../records/attention";
@@ -51,6 +51,7 @@ import { advance, ahead, asgOf, setup } from "./test-desk";
 afterEach(() => {
   setSystemTime();
   rmSync(ARRIVAL_FILE, { force: true });
+  rmSync(INSTRUCTIONS, { force: true });
 });
 
 /** An open matter that interrupts (`shouldInterrupt`): offered, strong, high, never shown. */
