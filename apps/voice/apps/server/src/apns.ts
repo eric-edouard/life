@@ -64,7 +64,8 @@ export function latestPushToken(db: Db) {
 }
 
 // Sends one push to the phone's latest token and records it: `apns.sent` with what it was for,
-// the push's own kind, APNs' status, id and reason, and the token's first characters;
+// the push's own kind and, for a notice, Life's push id (so a push Life accepted is traced to
+// Apple's answer), APNs' status, id and reason, and the token's first characters;
 // `apns.failed` when no answer came; `apns.skipped` without a token, so it sends nothing. A
 // token APNs calls dead (410: the app was removed; or BadDeviceToken) is dropped, unless a fresh
 // one already replaced it: pushes wait for the phone's next token instead of failing on the old
@@ -101,6 +102,7 @@ export async function sendPush(
       apnsId: response.apnsId ?? null,
       kind: push.kind,
       ms: Math.round(performance.now() - started),
+      pushId: "pushId" in push ? push.pushId : null,
       reason,
       status: response.status,
     });

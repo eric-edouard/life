@@ -3,6 +3,7 @@ import { generateKeyPairSync, randomUUID } from "node:crypto";
 import type { Push } from "@life/server/src/core/push";
 import {
   latestPushToken,
+  phoneNotice,
   phoneNudger,
   pusherFor,
   storePushToken,
@@ -155,6 +156,31 @@ test("a token APNs calls dead is dropped, so pushes wait for the phone's next on
     token: "abababab",
   });
   expect(seen.map((e) => e.name)).toContain("apns.token_dropped");
+});
+
+// Regression: a card push Life logged as accepted is traced to Apple's answer by its push id.
+test("a notice's APNs answer is recorded with Life's push id", async () => {
+  storePushToken(env.db, PUSH_TOKEN);
+  const push = pusher(
+    400,
+    JSON.stringify({ reason: "DeviceTokenNotForTopic" })
+  );
+  await phoneNotice(
+    env.db,
+    push
+  )({ kind: "card.new", level: "time-sensitive", pushId: PUSH_ID });
+  const res = await appWith(push).request(
+    `/events?since=${new Date(Date.now() - 60_000).toISOString()}`,
+    { headers: { Authorization: `Bearer ${OWNER_TOKEN}` } }
+  );
+  const seen = (await res.json()) as { fields: object; name: string }[];
+  expect(seen.find((e) => e.name === "apns.sent")?.fields).toMatchObject({
+    about: "notice",
+    kind: "card.new",
+    pushId: PUSH_ID,
+    reason: "DeviceTokenNotForTopic",
+    status: 400,
+  });
 });
 
 test("APNs' 429 or a failed answer never drops the phone's token", async () => {
