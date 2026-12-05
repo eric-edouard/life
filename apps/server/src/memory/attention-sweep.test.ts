@@ -11,7 +11,11 @@ import { subjectOfMatter } from "./attention-filter";
 import type { ObserverReaders } from "./attention-observer";
 import { recheckOf } from "./attention-state";
 import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
-import { dueAtOf, sweepAttentionMatters } from "./attention-sweep";
+import {
+  dueAtOf,
+  dueAttentionMatters,
+  sweepAttentionMatters,
+} from "./attention-sweep";
 import { deletionsOf } from "./deletions";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 import { CORRECTIONS } from "./memory-files";
@@ -77,7 +81,88 @@ const dueMatter = (): AttentionMatter => ({
   unknowns: [],
 });
 
+// look-1-asked-before-looked: the 4 Dec rebuild spread first looks over 14 days, so a step due Friday asked him from
+// Tuesday while its matter waited its turn, though his reply that it was done sat in Life. The night before a step he
+// owes starts asking him, the observer looks first, ahead of routine rechecks under the cap; once looked, once only.
+test("look-1-asked-before-looked: the observer looks the night before his step asks him", () => {
+  const owed = {
+    ...dueMatter(),
+    nextCheck: "2026-12-14T08:00:00.000Z",
+    steps: [
+      { due: "2026-11-20", kind: "to_do" as const, ref: "msg:whatsapp|m0" },
+      { due: "2026-12-06", kind: "promise" as const, ref: "msg:whatsapp|m1" },
+    ],
+  };
+  // The overdue step's ask day passed before the revision: the later step's rules.
+  expect(new Date(dueAtOf(owed)).toISOString()).toBe(
+    "2026-12-02T00:00:00.000Z"
+  );
+  // Looked at since: its own check again.
+  const looked = { ...owed, at: "2026-12-02T05:00:00.000Z" };
+  expect(new Date(dueAtOf(looked)).toISOString()).toBe(owed.nextCheck);
+  // A wait on someone never asks him; a snoozed card asks nobody then.
+  const waits = {
+    ...owed,
+    steps: [
+      {
+        due: "2026-12-06",
+        kind: "waiting_on_someone" as const,
+        ref: "msg:whatsapp|m1",
+      },
+    ],
+  };
+  expect(new Date(dueAtOf(waits)).toISOString()).toBe(owed.nextCheck);
+  expect(
+    new Date(
+      dueAtOf({ ...owed, snoozedUntil: "2026-12-10T00:00:00.000Z" })
+    ).toISOString()
+  ).toBe(owed.nextCheck);
+
+  // Under the cap, ahead of an older routine recheck.
+  const routine = Array.from({ length: 3 }, (_, i) => ({
+    ...dueMatter(),
+    id: `matter_00000000000${i}`,
+    nextCheck: "2026-11-25T08:00:00.000Z",
+  }));
+  const tonight = dueAttentionMatters([...routine, owed], {
+    cap: 1,
+    now: new Date("2026-12-02T05:00:00.000Z"),
+    policyHashFor: (m) => m.policyHash,
+  });
+  expect(tonight.map((m) => m.id)).toEqual([owed.id]);
+  // Still first when its own check fell due earlier still.
+  const early = { ...owed, nextCheck: "2026-11-20T08:00:00.000Z" };
+  expect(
+    dueAttentionMatters([...routine, early], {
+      cap: 1,
+      now: new Date("2026-12-02T05:00:00.000Z"),
+      policyHashFor: (m) => m.policyHash,
+    }).map((m) => m.id)
+  ).toEqual([owed.id]);
+  // A step that ended (his Mark as done) pulls nothing.
+  const ended = {
+    ...owed,
+    steps: owed.steps.map((x) => ({ ...x, ending: "done" as const })),
+  };
+  expect(new Date(dueAtOf(ended)).toISOString()).toBe(owed.nextCheck);
+});
+
 describe("sweepAttentionMatters (#1951)", () => {
+  test("a look asked by hand (look-at) never brings back a matter he snoozed before his snooze ends", async () => {
+    const file = tempFile();
+    const snoozedUntil = "2026-12-09T08:00:00.000Z";
+    appendAttentionMatter({ ...dueMatter(), snoozedUntil }, file);
+    const res = await sweepAttentionMatters({
+      ask: async () => ({ resolves: [], upserts: [] }),
+      file,
+      now: new Date("2026-12-02T12:00:00.000Z"),
+      only: ["matter_111111111111"],
+      readers: stubReaders,
+      refOf: (r) => r,
+    });
+    expect(res.applied.map((m) => m.nextCheck)).toEqual([snoozedUntil]);
+  });
+
   test("advances policyHash and moves a due nextCheck to its private recheck on clean no-op inspection", async () => {
     const file = tempFile();
     const now = new Date("2026-12-02T12:00:00.000Z");

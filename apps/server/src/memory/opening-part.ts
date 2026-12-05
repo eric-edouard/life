@@ -48,12 +48,15 @@ export const openingPartOf = (c: Rankable): OpeningPart | null => {
   return NOW.has(c.group) ? "now" : "questions";
 };
 
+/** A step he owes asks him from this many days before its due day (`askOfStep`); the sweep looks the night before. */
+export const ASK_WITHIN_DAYS = 3;
+
 /**
  * How his open step is asked (his words of 28 Nov 2026), pure: never hidden here (the attention gate hides, `askOf` in
  * `your-move.ts`); it blocks when its due day (`due`, a whole date) is within 3 days, passed included.
  */
 export const askOfStep = (due: string | undefined, today: string) => ({
-  isBlocking: due !== undefined && due <= daysBefore(today, -3),
+  isBlocking: due !== undefined && due <= daysBefore(today, -ASK_WITHIN_DAYS),
   isMoveHidden: false,
 });
 
