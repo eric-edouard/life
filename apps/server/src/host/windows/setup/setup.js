@@ -280,13 +280,14 @@ function go(by) {
 
 // MARK: - Drawing
 
-/** The sources setup offers: Google first, no Gmail duplicate, no Apple Health (enabled on phone sync), and no macOS ones (`appHere`). */
+/** The sources setup offers: Google first, no Gmail duplicate, no Apple Health (enabled on phone sync), no Payments (its setting), and no macOS ones (`appHere`). */
 function sources() {
   const all = S.ints.filter(
     (x) =>
       x.group === "sources" &&
       x.id !== "source:gmail" &&
-      x.id !== "source:apple-health"
+      x.id !== "source:apple-health" &&
+      x.id !== "payments"
   );
   return [
     ...all.filter((x) => x.id === "google"),

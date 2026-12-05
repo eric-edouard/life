@@ -1,6 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY, HOUR, iso, MIN } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
+import { PAYMENTS_FIXTURE } from "../payments/backend-fixture";
 import type { Payment } from "../payments/contract";
 import type { Stay } from "../sources/voice-server";
 import { pollChannelEvents } from "./channel-events-poll";
@@ -35,6 +36,7 @@ function money() {
   const state: { why: string } = { why: "" };
   const channels = [
     paymentsChannelOf(() => ({
+      ...PAYMENTS_FIXTURE,
       between: (from: string, to: string) =>
         state.why
           ? Promise.reject(new Error(state.why))

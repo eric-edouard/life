@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { PAYMENTS_FIXTURE } from "../payments/backend-fixture";
 import type { Episode } from "../records/episode";
 import type { Observation } from "../records/observation";
 import { type Draft, reconcile } from "./calendar-events";
@@ -259,6 +260,7 @@ test("read_day and the incremental Past calendar use the recorded fold; an unres
     await import("../payments/backend"),
     "payments"
   ).mockReturnValue({
+    ...PAYMENTS_FIXTURE,
     between: () =>
       Promise.resolve([
         {

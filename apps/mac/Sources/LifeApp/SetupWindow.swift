@@ -596,10 +596,12 @@ final class Setup {
 
   // MARK: - Step 5: what Life reads
 
-  /// The sources setup offers, Google first, without Gmail duplicate or Apple Health (enabled automatically from iPhone).
+  /// The sources setup offers, Google first, without Gmail duplicate, Apple Health (enabled automatically from iPhone)
+  /// or Payments (its `payments` setting, nothing to turn on here).
   var sourceIntegrations: [Integration] {
     let all = supervisor.integrations.filter {
       $0.group == "sources" && $0.id != "source:gmail" && $0.id != "source:apple-health"
+        && $0.id != "payments"
     }
     return all.filter { $0.id == "google" } + all.filter { $0.id != "google" }
   }

@@ -16,7 +16,11 @@ import {
   type IntegrationHealth,
   integrationHealthOf,
 } from "../integration-health";
-import { integrationFactsOf, readIntegrationReads } from "../integrations";
+import {
+  integrationFactsOf,
+  readIntegrationReads,
+  readPayments,
+} from "../integrations";
 import { EMAIL_STEP, mailedTo } from "../report";
 import { type Card, firstOf } from "./card";
 import { crashCard } from "./crash-card";
@@ -49,8 +53,9 @@ const since = (list: LogLine[], ms: number, now: number) =>
 /** Every read the status snapshot is made of, each cached for as long as it may lag; the integrations' reads are shared. */
 async function reads(now: Date) {
   const t = now.getTime();
-  const [integration, rest] = await Promise.all([
+  const [integration, payments, rest] = await Promise.all([
     readIntegrationReads(now),
+    readPayments(now),
     Promise.all([
       cached("status", 5000, () => lifeStatus(now)),
       cached("log", 5000, () => recentEvents<LogLine>(8, "")),
@@ -78,6 +83,7 @@ async function reads(now: Date) {
     health: readHealth(),
     left,
     mac,
+    payments,
     // The watcher's own rule (`health.ts`), as `lifeStatus` reports it.
     polling: status.watcher.state === "ok",
     sent: of("email.sent", 2),
@@ -157,8 +163,27 @@ const unreadableCard = (d: Descriptor, h: IntegrationHealth): Card => ({
   word: h.word,
 });
 
+/** Payments while they are on: fresh, or red with the last bank sync once stale, so the health mail says so. */
+function paymentsCards(r: Reads): Card[] {
+  if (!r.payments) {
+    return [];
+  }
+  const h = integrationHealthOf(r.payments.facts);
+  return [
+    {
+      group: "sources",
+      headline: h.why ? clip(h.why, 200) : h.word,
+      id: "payments",
+      name: "Payments",
+      tone: h.tone,
+      word: h.word,
+    },
+  ];
+}
+
 function sourceCards(r: Reads): Card[] {
   return [
+    ...paymentsCards(r),
     ...enabledSources().flatMap((d) => {
       const h = integrationHealthOf(integrationFactsOf(d, r));
       if (h.state === "waiting_on_user") {

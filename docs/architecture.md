@@ -231,7 +231,7 @@ core  ←  records  ←  models, sources, todo-list, payments, web-search, apify
 | `models/` | The model providers (`PROVIDERS`), the call and its cache |
 | `sources/` | One reader per outside store, and the source contract (`contract.ts`) |
 | `todo-list/` | The to-do list contract (`TodoListBackend`), its two backends |
-| `payments/` | The payments contract (`PaymentsBackend`) and its one backend, his `money` CLI |
+| `payments/` | The payments contract (`PaymentsBackend`: its payments, its watcher, its last sync, its terms) and its one backend, his `money` CLI |
 | `apify/` | Apify, his agents' paid scrapers: the store priced at his tier, a run started under a card's cap on his yes, a run read back (`backend.ts`) |
 | `web-search/` | The web search contract (`WebSearchProvider`), one file per provider, and the chain over them (`webSearch`, `backend.ts`); only the desk uses it |
 | `memory/` | The pipeline (units, episodes, observations, pages), the ledger and its readers, people and places, search, the source registry (`sources.ts`, with the agent's own source) and the nightly email's rendering |

@@ -98,7 +98,7 @@
       },
       {
         "from": "payments",
-        "allow": ["core"]
+        "allow": ["core", "records"]
       },
       {
         "from": "web-search",

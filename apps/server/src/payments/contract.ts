@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { IntegrationTerms } from "../records/integration";
 
 // The payments contract: what a payment is to Life (`Payment`) and where it comes from (`PaymentsBackend`). Money is
 // the backend's to decide (whose money, what counts, the category); Life only places a payment in his day.
@@ -24,6 +25,13 @@ export const Payment = z.object({
 });
 export type Payment = z.infer<typeof Payment>;
 
+/** When a backend last read his banks without a failure (null: never yet), and its last bank error (null: it worked). */
+export const PaymentsSync = z.object({
+  error: z.string().nullable(),
+  okAt: z.iso.datetime({ offset: true }).nullable(),
+});
+export type PaymentsSync = z.infer<typeof PaymentsSync>;
+
 export interface PaymentsBackend {
   /** The payments booked from `from` to `to` (YYYY-MM-DD, both included); a read past `timeoutMs` fails. */
   between: (
@@ -31,4 +39,10 @@ export interface PaymentsBackend {
     to: string,
     o?: { timeoutMs?: number }
   ) => Promise<Payment[]>;
+  /** Its terms as the Payments integration: what it is good for and what leaves the computer. */
+  integration: IntegrationTerms;
+  /** Its last bank read (`PaymentsSync`): the Payments row's health; a read past `timeoutMs` fails. */
+  readSync: (o?: { timeoutMs?: number }) => Promise<PaymentsSync>;
+  /** The command that keeps its payments fresh, run forever: the host keeps it running (`payments watch`). */
+  watcher: readonly string[];
 }

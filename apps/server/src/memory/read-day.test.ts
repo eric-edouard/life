@@ -2,6 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { appendJsonl, writeWhole } from "../core/files";
+import { PAYMENTS_FIXTURE } from "../payments/backend-fixture";
 import { Episode } from "../records/episode";
 import { Unit } from "../records/unit";
 import { dayRecords } from "./day-records";
@@ -173,6 +174,7 @@ test("a payment after crossing the date line stays under its episode on that his
     await import("../payments/backend"),
     "payments"
   ).mockReturnValue({
+    ...PAYMENTS_FIXTURE,
     between: () =>
       Promise.resolve([
         {

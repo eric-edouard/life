@@ -23,6 +23,7 @@ import {
 } from "../memory/sources";
 import { localDate } from "../memory/zones";
 import { providerOf, readEngine, readEngineCheck } from "../models/llm";
+import { payments } from "../payments/backend";
 import type { IntegrationTerms, Requirement } from "../records/integration";
 import type { Descriptor, Holding, Newest } from "../sources/contract";
 import { NETWORKS, type Network } from "../sources/networks";
@@ -296,6 +297,27 @@ function integrationOf(o: {
   };
 }
 
+/** Payments' facts and terms while they are on: its backend's last bank read, read once a minute; none while off. */
+export async function readPayments(
+  now: Date
+): Promise<{ facts: IntegrationFacts; terms: IntegrationTerms } | undefined> {
+  const backend = payments();
+  if (!backend) {
+    return;
+  }
+  const sync = await cached("payments sync", MIN, () =>
+    safe(() => backend.readSync({ timeoutMs: 10_000 }))
+  );
+  const facts: IntegrationFacts = {
+    kind: "payments",
+    now: now.getTime(),
+    on: true,
+    requirements: [],
+    sync: sync.ok ? { ok: true, ...sync.value } : sync,
+  };
+  return { facts, terms: backend.integration };
+}
+
 /** Voice's terms: it has no registry entry of its own. */
 const VOICE_TERMS: IntegrationTerms = {
   privacy:
@@ -515,23 +537,23 @@ export function aiFactsOf(
 }
 
 /**
- * Every integration now, in the order a user meets them: the AI, voice, Google, each source on this system, then each
- * messaging network. Served to the host app's setup window and the phone.
+ * Every integration now, in the order a user meets them: the AI, voice, Google, each source on this system, payments
+ * while they are on, then each messaging network. Served to the host app's setup window and the phone.
  */
 export async function integrationsNow(now = clock()): Promise<Integration[]> {
   const engine = readEngine();
   const { integration: aiTerms, label } = providerOf(engine);
   const today = localDate(now.toISOString());
   const from = settings().backfillFrom;
-  const [reads, engineCheck, state, holdingSources, paused] = await Promise.all(
-    [
+  const [reads, engineCheck, state, holdingSources, paused, paymentsRead] =
+    await Promise.all([
       readIntegrationReads(now),
       cached(`engine check:${engine}`, MIN, () => readEngineCheck(engine)),
       readBackfillState(),
       holdingSourcesOf(),
       pausedImportsNow(),
-    ]
-  );
+      readPayments(now),
+    ]);
   const holding = new Map(holdingSources.map((s) => [s.name, s.holding]));
   const pausedNames = new Set(paused.map((p) => p.source));
   const linesFor = (d: Descriptor) =>
@@ -611,11 +633,23 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
       terms: d.integration as IntegrationTerms,
     })
   );
+  const paymentsRow = paymentsRead
+    ? [
+        integrationOf({
+          ...paymentsRead,
+          group: "sources",
+          icon: "payments",
+          id: "payments",
+          name: "Payments",
+        }),
+      ]
+    : [];
   return [
     ai,
     voice,
     google,
     ...sources,
+    ...paymentsRow,
     ...networkIntegrationsOf(reads, linesFor),
   ];
 }
