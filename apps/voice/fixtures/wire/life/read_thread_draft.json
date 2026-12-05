@@ -86,6 +86,7 @@
           }
         }
       },
+      "isOpen": true,
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000001",

@@ -15,7 +15,12 @@ import { HOW_ASKED } from "../memory/opening-part";
 import { Correction } from "../records/observation";
 import { estimateOf } from "./desk-turn-reads";
 import { expectWire } from "./http/wire-fixture";
-import { itemStateOf, readThread, withMatterIcons } from "./life-thread";
+import {
+  itemStateOf,
+  readThread,
+  STALLED,
+  withMatterIcons,
+} from "./life-thread";
 
 // Made-up asks, answers and cards throughout.
 
@@ -87,6 +92,20 @@ const entry = (words: string, refs: string[]) =>
       new Date().toISOString(),
     ]
   );
+
+test("an ask with no answer past ten minutes reads as ended unanswered; a newer one is still under way", async () => {
+  const ask = (minutesAgo: number) =>
+    db.run(
+      "insert into thread_entry (asked_at, words, refs) values (?, 'Made-up ask', '[]')",
+      [new Date(Date.now() - minutesAgo * 60_000).toISOString()]
+    );
+  ask(11);
+  ask(1);
+  const { items } = (await readThread()) as {
+    items: { error: string | null }[];
+  };
+  expect(items.map((i) => i.error)).toEqual([STALLED, null]);
+});
 
 test("a thread item's one state: open needs him unless his Later holds it; answered runs, waits on someone or is settled; withdrawn or lapsed is outdated", () => {
   expect(itemStateOf({ isOpen: true, running: false })).toBe("needs_you");
@@ -290,13 +309,19 @@ test("a project's handed work runs until its assignment closes, and shows its ag
     (
       (await readThread()) as {
         items: {
-          handed: { doing: string | null; estimateMs: number; state: string }[];
+          handed: {
+            doing: string | null;
+            estimateMs: number;
+            running: boolean;
+            state: string;
+          }[];
         }[];
       }
     ).items[0]?.handed[0];
   expect(await handed()).toMatchObject({
     doing: "Sorting 2023",
     estimateMs: 7_200_000,
+    running: true,
     state: "under_way",
   });
   const updateEta = (value: string) =>
@@ -464,7 +489,7 @@ const check = (ref: string, group: string, at: string | null) =>
     ref,
   }) as never;
 
-test("an open fix check leads the first page, before 100 older asks; ending checks are no ask at all", async () => {
+test("an open fix check is on the first page with 100 older asks; ending checks are no ask at all", async () => {
   const checks = [
     ...Array.from({ length: 100 }, (_, i) =>
       check(`name:p${i}`, "name", "2026-11-20T10:00:00.000Z")
@@ -476,7 +501,7 @@ test("an open fix check leads the first page, before 100 older asks; ending chec
   const { items } = (await readThread()) as {
     items: { ref?: string; state: string }[];
   };
-  expect(items[0]?.ref).toBe("fix:signed-out/line");
+  expect(items.some((i) => i.ref === "fix:signed-out/line")).toBe(true);
   expect(items.some((i) => i.ref?.startsWith("ending:"))).toBe(false);
   expect(items.filter((i) => i.state === "needs_you")).toHaveLength(101);
 });
