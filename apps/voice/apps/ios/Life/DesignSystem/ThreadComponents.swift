@@ -69,6 +69,8 @@ extension View {
 struct ThreadTurnQuestion: View {
     enum State { case sent, waiting, failed }
     let words: String
+    /// The photos and files that went with his words, over them.
+    var files: [ThreadFile] = []
     var state = State.sent
     var reaction: Reaction?
     /// A failed question is tapped to ask again.
@@ -139,7 +141,8 @@ struct ThreadTurnQuestion: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: catalog.number("owner.statusGap")) {
-            question
+            if !files.isEmpty { SentFiles(files: files) }
+            if !words.isEmpty { question }
             if state == .waiting {
                 // As the prototype's `.q`: a clock and when it goes.
                 HStack(spacing: Metrics.Spacing.xs) {

@@ -1,8 +1,10 @@
+import LifeConnector
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A photo or file he picked for his next ask: it waits in the field's tray until he sends it or removes it.
+/// A photo or file he picked for his next ask: it waits in the field's tray, uploading to Life's Mac from the moment he
+/// picks it, until he sends it or removes it.
 struct AskAttachment: Identifiable, Equatable {
     let id = UUID()
     let name: String
@@ -10,41 +12,38 @@ struct AskAttachment: Identifiable, Equatable {
     let data: Data
     /// A picture's small copy for its tile; any other file shows its name and size.
     let thumbnail: UIImage?
+    /// The file once Life's Mac holds it: what his ask carries.
+    var sent: ThreadFile?
+    /// Why it could not go, in plain words; a tap tries again.
+    var failure: String?
 
     /// Life takes a file up to this size.
     static let largest = 25 * 1024 * 1024
     /// How many go with one ask.
     static let most = 10
 
+    var isUploading: Bool { sent == nil && failure == nil }
+    var mime: String { type.preferredMIMEType ?? "application/octet-stream" }
     var size: String { ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file) }
 
-    static func == (a: AskAttachment, b: AskAttachment) -> Bool { a.id == b.id }
-
-    /// A photo goes as a JPEG, its long edge at most 2048 pt.
+    /// A photo goes whole, as a JPEG: fine text in it must stay readable.
     static func photo(_ image: UIImage, named name: String = "Photo.jpg") -> AskAttachment? {
-        let scale = min(1, 2048 / max(image.size.width, image.size.height, 1))
-        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = 1
-        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            image.draw(in: CGRect(origin: .zero, size: size))
-        }
-        guard let data = resized.jpegData(compressionQuality: 0.85) else { return nil }
-        return AskAttachment(name: name, type: .jpeg, data: data, thumbnail: thumbnail(of: resized))
+        guard let data = image.jpegData(compressionQuality: 0.9) else { return nil }
+        return AskAttachment(name: name, type: .jpeg, data: data, thumbnail: thumbnail(of: image))
     }
 
-    /// A file from Files, read inside its security scope; nil past `largest` or unreadable.
+    /// A file from Files, read inside its security scope; nil when unreadable.
     static func file(at url: URL) -> AskAttachment? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url), data.count <= largest else { return nil }
+        guard let data = try? Data(contentsOf: url) else { return nil }
         let type = UTType(filenameExtension: url.pathExtension) ?? .data
         let image = type.conforms(to: .image) ? UIImage(data: data) : nil
         return AskAttachment(
             name: url.lastPathComponent, type: type, data: data, thumbnail: image.flatMap(thumbnail(of:)))
     }
 
-    /// Picks from the photo library, loaded one by one in the order he chose them.
+    /// Picks from the photo library, in the order he chose them.
     static func photos(_ items: [PhotosPickerItem]) async -> [AskAttachment] {
         var picked: [AskAttachment] = []
         for item in items {
@@ -58,51 +57,73 @@ struct AskAttachment: Identifiable, Equatable {
     }
 
     private static func thumbnail(of image: UIImage) -> UIImage? {
-        image.preparingThumbnail(of: CGSize(width: attachTileSide, height: attachTileSide))
+        image.preparingThumbnail(of: CGSize(width: Metrics.attachTile * 3, height: Metrics.attachTile * 3))
     }
-
-    private static let attachTileSide = Metrics.attachTile * 3
 }
 
-/// The tray over the field's words: each photo a rounded tile, each other file a chip with its name and size, each
-/// with its remove disc. It scrolls sideways past the field's width.
+/// The tray over the field's words, as Claude's app draws it: each photo a rounded square, each other file a card with
+/// its name and size, each with its remove disc; a spinner while it uploads, the reason and a retry if it failed. It
+/// scrolls sideways past the field's width.
 struct AttachmentTray: View {
     @Binding var attachments: [AskAttachment]
+    let retry: (AskAttachment.ID) -> Void
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: Metrics.Spacing.s) {
                 ForEach(attachments) { attachment in
                     tile(attachment)
+                        .overlay { state(attachment) }
                         .overlay(alignment: .topTrailing) { remove(attachment) }
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
             }
-            .padding(.top, Metrics.Spacing.m).padding(.trailing, Metrics.Spacing.s)
+            .padding(.top, Metrics.Spacing.m).padding(.horizontal, Metrics.Spacing.m)
         }
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
     }
 
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Metrics.Radius.block, style: .continuous)
+    }
+
     @ViewBuilder private func tile(_ attachment: AskAttachment) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Metrics.Radius.control, style: .continuous)
-        if let thumbnail = attachment.thumbnail {
-            Image(uiImage: thumbnail).resizable().scaledToFill()
-                .frame(width: Metrics.attachTile, height: Metrics.attachTile)
-                .clipShape(shape)
-                .accessibilityLabel(attachment.name)
-        } else {
-            HStack(spacing: Metrics.Spacing.s) {
-                Glyph(.doc, size: 22).foregroundStyle(Palette.muted)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(attachment.name).font(.bodyStrong).lineLimit(1).truncationMode(.middle)
+        Group {
+            if let thumbnail = attachment.thumbnail {
+                Image(uiImage: thumbnail).resizable().scaledToFill()
+                    .frame(width: Metrics.attachTile, height: Metrics.attachTile)
+            } else {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    Glyph(.doc, size: 20).foregroundStyle(Palette.muted)
+                    Spacer(minLength: 0)
+                    Text(attachment.name).font(.bodyStrong).lineLimit(2).truncationMode(.middle)
                     Text(attachment.size).font(.meta).foregroundStyle(Palette.muted)
                 }
+                .padding(Metrics.Spacing.m)
+                .frame(width: Metrics.attachTile * 1.6, height: Metrics.attachTile, alignment: .leading)
+                .background(Palette.tint)
             }
-            .padding(.horizontal, Metrics.Spacing.m)
-            .frame(maxWidth: 200, minHeight: Metrics.attachTile, maxHeight: Metrics.attachTile, alignment: .leading)
-            .background(Palette.tint, in: shape)
-            .accessibilityElement(children: .combine)
+        }
+        .clipShape(shape)
+        .opacity(attachment.isUploading || attachment.failure != nil ? Metrics.Opacity.dim : 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(attachment.name)
+        .accessibilityValue(attachment.failure ?? (attachment.isUploading ? "Uploading" : ""))
+    }
+
+    @ViewBuilder private func state(_ attachment: AskAttachment) -> some View {
+        if attachment.isUploading {
+            Spinner().foregroundStyle(Palette.fg)
+        } else if let failure = attachment.failure {
+            Button {
+                retry(attachment.id)
+            } label: {
+                Glyph(.undo, size: 18).foregroundStyle(Palette.fg)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Try again: \(failure)")
         }
     }
 
@@ -110,14 +131,79 @@ struct AttachmentTray: View {
         Button {
             withAnimation(Motion.standard) { attachments.removeAll { $0.id == attachment.id } }
         } label: {
-            Glyph(.close, size: 10).foregroundStyle(Palette.bg)
+            Glyph(.close, size: 10).foregroundStyle(Palette.fg)
                 .frame(width: Metrics.attachRemove, height: Metrics.attachRemove)
-                .background(Palette.fg, in: .circle)
+                .glassEffect(.regular, in: .circle)
+                .padding(Metrics.Spacing.xs)
                 .frame(width: Metrics.tapTarget, height: Metrics.tapTarget, alignment: .topTrailing)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .offset(x: Metrics.Spacing.xs, y: -Metrics.Spacing.xs)
         .accessibilityLabel("Remove \(attachment.name)")
+    }
+}
+
+/// The photos and files of his sent ask, over his words: the phone's copy, else Life's, each opening in Quick Look.
+struct SentFiles: View {
+    let files: [ThreadFile]
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: Metrics.Spacing.s) {
+                ForEach(files) { SentFileTile(file: $0) }
+            }
+        }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
+        .defaultScrollAnchor(.trailing)
+        .fixedSize(horizontal: files.count < 3, vertical: false)
+    }
+}
+
+private struct SentFileTile: View {
+    let file: ThreadFile
+    @Environment(LifeStore.self) private var life: LifeStore?
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @State private var kept: URL?
+    @State private var thumbnail: UIImage?
+
+    var body: some View {
+        Button {
+            if let kept { door?.open(.quickLook(kept)) }
+        } label: {
+            Group {
+                if file.isImage {
+                    ZStack {
+                        Palette.tint
+                        if let thumbnail { Image(uiImage: thumbnail).resizable().scaledToFill() }
+                    }
+                    .frame(width: Metrics.attachTile * 1.4, height: Metrics.attachTile * 1.4)
+                } else {
+                    HStack(spacing: Metrics.Spacing.s) {
+                        Glyph(.doc, size: 20).foregroundStyle(Palette.muted)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(file.name).font(.bodyStrong).lineLimit(1).truncationMode(.middle)
+                            if let size = file.size {
+                                Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
+                                    .font(.meta).foregroundStyle(Palette.muted)
+                            }
+                        }
+                    }
+                    .padding(Metrics.Spacing.m)
+                    .frame(maxWidth: 220, alignment: .leading)
+                    .background(Palette.tint)
+                }
+            }
+            .clipShape(.rect(cornerRadius: Metrics.Radius.block, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(file.name)
+        .task(id: file.id) {
+            kept = await life?.fileOnPhone(file)
+            if file.isImage, let kept, let image = UIImage(contentsOfFile: kept.path) {
+                thumbnail = await image.byPreparingThumbnail(
+                    ofSize: CGSize(width: Metrics.attachTile * 4, height: Metrics.attachTile * 4))
+            }
+        }
     }
 }

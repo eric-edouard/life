@@ -481,6 +481,38 @@ final class LifeStore {
         try V.parsed(text)
     }
 
+    // MARK: Files
+
+    /// Where the photos and files of his asks are kept on the phone: a folder per Life id, the file under its name, so
+    /// Quick Look reads its type. A cache: the system may clear it, and a file then comes from Life again.
+    static func keptFile(_ file: ThreadFile) -> URL {
+        let name = (file.name as NSString).lastPathComponent
+        return URL.cachesDirectory.appending(path: "life-files").appending(path: file.id)
+            .appending(path: name.isEmpty ? "file" : name)
+    }
+
+    /// Keeps a photo's or file's bytes on Life's Mac, and a copy here: the file his next ask carries.
+    func upload(_ data: Data, name: String, type: String) async throws -> ThreadFile {
+        let file = ThreadFile(id: try await api.uploadFile(data, type: type), name: name, type: type, size: data.count)
+        keep(data, as: file)
+        return file
+    }
+
+    /// A file of his thread on the phone: the copy kept, else Life's bytes, then kept. Nil when Life no longer has it.
+    func fileOnPhone(_ file: ThreadFile) async -> URL? {
+        let url = Self.keptFile(file)
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+        guard let data = try? await api.readFile(file.id) else { return nil }
+        keep(data, as: file)
+        return url
+    }
+
+    private func keep(_ data: Data, as file: ThreadFile) {
+        let url = Self.keptFile(file)
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
+    }
+
     // MARK: Asks
 
     /// The ask `ref`: as he left it once Life took his answer, else as the newest read has it.

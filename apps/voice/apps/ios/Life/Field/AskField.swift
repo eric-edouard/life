@@ -1,3 +1,4 @@
+import LifeConnector
 import SwiftUI
 
 extension EnvironmentValues {
@@ -18,6 +19,8 @@ struct AskField: View {
     @Binding var text: String
     /// Photos and files going with his next ask, shown in the tray over the words.
     @Binding var attachments: [AskAttachment]
+    /// Whether this send takes files: not his words into a matter's conversation, which takes words only.
+    var canAttach = true
     let isWorking: Bool
     @Binding var isSpeaking: Bool
     var isFocused: FocusState<Bool>.Binding
@@ -33,6 +36,8 @@ struct AskField: View {
     var cancelDraftEdit: () -> Void = {}
 
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(LifeStore.self) private var life
+    private var isAttaching: Bool { canAttach && draftEdit == nil }
 
     private var hasBar: Bool { draftEdit != nil || telling != nil }
 
@@ -49,24 +54,25 @@ struct AskField: View {
             } else if let telling {
                 bar(telling)
             }
-            if !attachments.isEmpty, draftEdit == nil {
-                AttachmentTray(attachments: $attachments)
-                    .padding(.leading, Metrics.Spacing.m)
+            if !attachments.isEmpty, isAttaching {
+                AttachmentTray(attachments: $attachments, retry: upload)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             HStack(alignment: .bottom, spacing: 0) {
-                if draftEdit == nil, !isSpeaking {
+                if isAttaching, !isSpeaking {
                     attachMenu.transition(.opacity)
                 }
                 DictationField(
                     prompt: prompt, text: $text,
                     axis: .vertical, focused: isFocused, send: send, isCard: true, listening: $isSpeaking,
-                    stop: draftEdit == nil && isWorking && text.isEmpty ? stop : nil
+                    stop: draftEdit == nil && isWorking && text.isEmpty && attachments.isEmpty ? stop : nil,
+                    isSendable: isAttaching && !attachments.isEmpty
+                        ? attachments.allSatisfy { $0.sent != nil } : nil
                 )
                 .identified(draftEdit.map { AID.askHandEdit($0.ref) })
                 .font(.ownerMessage).foregroundStyle(Palette.fg)
             }
-            .padding(.leading, draftEdit != nil ? Metrics.Spacing.l : Metrics.Spacing.xs)
+            .padding(.leading, isAttaching ? Metrics.Spacing.xs : Metrics.Spacing.l)
             .padding(.trailing, Metrics.Spacing.xs)
             .background(hasBar ? Palette.tint : .clear, in: .rect(cornerRadius: Metrics.Radius.sheet))
             .padding(.horizontal, hasBar ? Metrics.Spacing.xs : 0)
@@ -79,22 +85,40 @@ struct AskField: View {
         .motion(Motion.standard, value: isSpeaking)
     }
 
-    /// The plus before the words: the system's menu of where a photo or file comes from.
+    /// The plus before the words: the system's menu of where a photo or file comes from, each with its mark.
     private var attachMenu: some View {
         Menu {
-            Button("Photo Library") {
-                door.open(.photos { items in Task { add(await AskAttachment.photos(items)) } })
-            }
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                Button("Take Photo") {
+                Button {
                     door.open(.camera { image in add([AskAttachment.photo(image)].compactMap { $0 }) })
+                } label: {
+                    Label {
+                        Text("Camera")
+                    } icon: {
+                        Glyph.menuIcon(.camera)
+                    }
                 }
             }
-            Button("Choose Files") {
+            Button {
+                door.open(.photos { items in Task { add(await AskAttachment.photos(items)) } })
+            } label: {
+                Label {
+                    Text("Photos")
+                } icon: {
+                    Glyph.menuIcon(.photo)
+                }
+            }
+            Button {
                 door.open(
                     .filesPicker(types: [.item]) { result in
                         add(((try? result.get()) ?? []).compactMap(AskAttachment.file(at:)))
                     })
+            } label: {
+                Label {
+                    Text("Files")
+                } icon: {
+                    Glyph.menuIcon(.clip)
+                }
             }
         } label: {
             Glyph(.plus, size: 20).foregroundStyle(Palette.fg)
@@ -106,8 +130,36 @@ struct AskField: View {
         .accessibilityLabel("Add photos or files")
     }
 
+    /// Takes what he picked, up to the most an ask carries, and starts each upload at once.
     private func add(_ picked: [AskAttachment]) {
-        attachments.append(contentsOf: picked.prefix(AskAttachment.most - attachments.count))
+        let taken = picked.prefix(AskAttachment.most - attachments.count)
+        attachments.append(contentsOf: taken)
+        taken.forEach { upload($0.id) }
+    }
+
+    /// Sends one to Life's Mac; its tile shows how that went.
+    private func upload(_ id: AskAttachment.ID) {
+        guard let at = attachments.firstIndex(where: { $0.id == id }) else { return }
+        let attachment = attachments[at]
+        guard attachment.data.count <= AskAttachment.largest else {
+            attachments[at].failure = "Too large: Life takes files up to 25 MB."
+            return
+        }
+        attachments[at].failure = nil
+        Task {
+            let outcome: Result<ThreadFile, MCPError>
+            do {
+                outcome = .success(
+                    try await life.upload(attachment.data, name: attachment.name, type: attachment.mime))
+            } catch {
+                outcome = .failure(MCPError.of(error))
+            }
+            guard let at = attachments.firstIndex(where: { $0.id == id }) else { return }
+            switch outcome {
+            case .success(let file): attachments[at].sent = file
+            case .failure(let failure): attachments[at].failure = failure.reason
+            }
+        }
     }
 
     private func editBar(_ edit: LifeStore.DraftEdit) -> some View {

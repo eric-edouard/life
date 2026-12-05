@@ -120,6 +120,19 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     #expect(life.askedKeys.withLock { $0.count } == 2)
 }
 
+@MainActor @Test func filesGoWithAnAskEvenAloneButNeverIntoAMattersConversation() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"reply","entry":9,"text":"A receipt.","refs":[],"acts":[]}"# }
+    let thread = LifeThread(api: life)
+    let photo = ThreadFile(id: "file_a", name: "Receipt.jpg", type: "image/jpeg")
+    #expect(!thread.ask("Look", files: [photo], screen: MainSessionScreen(), matter: "matter/m"))
+    #expect(thread.ask(" ", files: [photo], screen: MainSessionScreen()))
+    try await until { thread.entries.first?.phase == .answered }
+    #expect(thread.entries.first?.files == [photo] && thread.entries.first?.words == "")
+    let sent = try #require(life.askedRequests.withLock { $0.first })
+    #expect(sent.files == [.init(id: "file_a", name: "Receipt.jpg", type: "image/jpeg")] && sent.words == "")
+}
+
 @MainActor @Test func tellingLifeAboutAnItemIsHisTurnPrefixedWithItsTitleAndOpeningIt() async throws {
     let life = FakeLife()
     let held = holdReply(life)

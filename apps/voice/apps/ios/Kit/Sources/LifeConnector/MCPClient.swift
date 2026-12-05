@@ -79,6 +79,49 @@ public struct MCPClient: Sendable {
 
     private struct Unauthorized: Error {}
 
+    /// Keeps a photo's or file's bytes on Life's Mac (`POST /files`, the raw bytes): Life's id for them.
+    func uploadFile(_ data: Data, type: String) async throws -> String {
+        let data = try await files(method: "POST", path: "files", body: data, type: type)
+        struct Kept: Decodable { let id: String }
+        guard let kept = try? JSONDecoder().decode(Kept.self, from: data) else {
+            throw MCPError.failed("Life's answer holds no file.")
+        }
+        return kept.id
+    }
+
+    /// A file's bytes (`GET /files/<id>`), while an entry of his thread shows it.
+    func readFile(_ id: String) async throws -> Data {
+        try await files(method: "GET", path: "files/\(id)", body: nil, type: nil)
+    }
+
+    /// One exchange with Life's file door, with the pairing's bearer, again once with a fresh one after a 401.
+    private func files(method: String, path: String, body: Data?, type: String?) async throws -> Data {
+        let pairing = try await session.pairing(at: nil)
+        var bearer = try await session.bearer(of: pairing)
+        for attempt in 0...1 {
+            var request = URLRequest(url: pairing.origin.appending(path: path))
+            request.macLink = pairing.macLink
+            request.httpMethod = method
+            request.httpBody = body
+            // A photo takes longer than a read to go over a slow link.
+            request.timeoutInterval = body == nil ? Self.readTimeoutSeconds : 60
+            request.setValue("Bearer \(bearer)", forHTTPHeaderField: "authorization")
+            if let type { request.setValue(type, forHTTPHeaderField: "content-type") }
+            let (data, answer) = try await http.data(for: request)
+            switch answer.statusCode {
+            case 401:
+                guard attempt == 0 else { throw MCPError.notPaired }
+                bearer = try await session.refreshed(rejecting: bearer, of: pairing)
+                continue
+            case 413: throw MCPError.failed("Too large: Life takes files up to 25 MB.")
+            case 404: throw MCPError.failed("Life no longer has this file.")
+            case 200..<300: return data
+            default: throw MCPError.failed("Life answered \(answer.statusCode).")
+            }
+        }
+        throw MCPError.notPaired
+    }
+
     private static func check(_ answer: HTTPURLResponse) throws {
         guard answer.statusCode != 401 else { throw Unauthorized() }
         guard (200..<300).contains(answer.statusCode) else {

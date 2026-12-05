@@ -1,5 +1,6 @@
 import LifeConnector
 import PhotosUI
+import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -35,6 +36,8 @@ enum OutsideThread {
     case photos(picked: ([PhotosPickerItem]) -> Void)
     /// The camera, for one photo.
     case camera(picked: (UIImage) -> Void)
+    /// Quick Look, on a photo or file of his asks kept on the phone.
+    case quickLook(URL)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
     case pairOtherOptions(onPreviewFlow: (() -> Void)?)
     #if DEBUG
@@ -247,6 +250,10 @@ private struct ModalLevel: ViewModifier {
         if case .filesPicker(let types, let picked)? = top?.what { (types, picked) } else { nil }
     }
 
+    private var lookedAt: URL? {
+        if case .quickLook(let url)? = top?.what { url } else { nil }
+    }
+
     private var photos: (([PhotosPickerItem]) -> Void)? {
         if case .photos(let picked)? = top?.what { picked } else { nil }
     }
@@ -262,7 +269,7 @@ private struct ModalLevel: ViewModifier {
     private var sheet: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .pendant, .camera, .confirm, .filesPicker, .photos: return nil
+        case .pendant, .camera, .confirm, .filesPicker, .photos, .quickLook: return nil
         default: return top
         }
     }
@@ -300,7 +307,9 @@ private struct ModalLevel: ViewModifier {
             .photosPicker(
                 isPresented: isShown(photos != nil),
                 selection: Binding(get: { [] }, set: { photos?($0) }),
-                maxSelectionCount: AskAttachment.most, selectionBehavior: .ordered, matching: .images)
+                maxSelectionCount: AskAttachment.most, selectionBehavior: .ordered, matching: .images
+            )
+            .quickLookPreview(Binding(get: { lookedAt }, set: { if $0 == nil { door.closeModal(from: level) } }))
     }
 
     @ViewBuilder private func sheetPage(_ what: OutsideThread) -> some View {
@@ -325,7 +334,7 @@ private struct ModalLevel: ViewModifier {
                 if let image { picked(image) }
             }
             .ignoresSafeArea()
-        case .ask, .matter, .profile, .confirm, .filesPicker, .photos: EmptyView()
+        case .ask, .matter, .profile, .confirm, .filesPicker, .photos, .quickLook: EmptyView()
         #if DEBUG
             case .gallery: CatalogView { door.closeModal(from: level) }
         #endif

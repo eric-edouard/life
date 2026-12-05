@@ -126,6 +126,23 @@ public enum AskMarker: Sendable, Equatable {
 
 /// An entry of the thread as Life keeps it (`read_thread`'s `entry` items): his words and Life's answer, or a late reply of an
 /// agent (no words of his; `follows` the entry of his ask it answers). The one source the thread is drawn from.
+/// A photo or file that went with his ask (`files` of `ask_main_session` and `read_thread`): its bytes are Life's, read
+/// by id (`GET /files/<id>`) while an entry of his thread shows it.
+public struct ThreadFile: Codable, Sendable, Hashable, Identifiable {
+    public let id: String
+    public let name: String
+    /// Its mime type (`image/jpeg`).
+    public let type: String
+    /// Nil once Life no longer holds the bytes; nil too in the phone's own copy before Life's record holds it.
+    public var size: Int?
+
+    public init(id: String, name: String, type: String, size: Int? = nil) {
+        (self.id, self.name, self.type, self.size) = (id, name, type, size)
+    }
+
+    public var isImage: Bool { type.hasPrefix("image/") }
+}
+
 public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     /// A reaction on it: Life's on his words (`by` `life`), his on the answer (`by` `owner`).
     public struct Reaction: Codable, Sendable, Equatable {
@@ -160,6 +177,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public let handed: [Handed]
     public let reactions: [Reaction]
     public let refs: [String]
+    public var files: [ThreadFile]? = nil
 }
 
 /// One page of `read_thread`: its asks and its entries.
