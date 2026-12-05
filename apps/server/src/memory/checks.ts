@@ -83,7 +83,7 @@ import {
   CLOSENESS,
   deletionsNow,
   PAGES,
-  readDismissedChecks,
+  readCorrections,
   readDismissedMatterPins,
   readUnitsWithHisWords,
   ZONES,
@@ -465,6 +465,14 @@ const sessionOf = (d: Decision & { session?: string }) => {
 };
 
 /** The checks, in his inbox's order (`inboxOrderOf`). Pure over what is stored. */
+/** The refs of Life's own questions he said are not worth asking (`check-dismissed`): never asked again. */
+const readDismissedChecks = () =>
+  new Set(
+    readCorrections().flatMap((c) =>
+      c.kind === "check-dismissed" ? [c.ref] : []
+    )
+  );
+
 export const checksOf = (inputs: CheckInputs): Check[] => {
   const c = ctxOf(inputs);
   const matterOf = matterFinderOf(inputs.matters);
