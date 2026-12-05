@@ -255,7 +255,10 @@ async function findMatterOrObservation(
     : miss(`no observation ${id}`);
 }
 
-/** An observation as the index holds it (its source's channel and ref), none when absent or he deleted it. */
+/**
+ * An observation as the index holds it (its source's channel and ref), none when absent or he deleted it. The index lags
+ * his other corrections until its next rebuild: a gating read applies them live (`readObservationNow`).
+ */
 export function findIndexedObservation(id: string) {
   const observation = readIndex((db) =>
     db
