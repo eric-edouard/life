@@ -13,16 +13,14 @@
           "estimateMs": 300000,
           "kind": "research",
           "running": true,
-          "since": "2026-11-18T10:00:00.000Z",
-          "state": "under_way"
+          "since": "2026-11-18T10:00:00.000Z"
         },
         {
           "doing": null,
           "estimateMs": 60000,
           "kind": "reply",
           "running": false,
-          "since": "2026-11-18T10:00:00.000Z",
-          "state": "settled"
+          "since": "2026-11-18T10:00:00.000Z"
         }
       ],
       "id": 1,

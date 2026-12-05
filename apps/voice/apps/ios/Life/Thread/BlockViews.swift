@@ -13,10 +13,11 @@ struct BlockView: View {
     let block: LifeBlock
     let actions: BlockActions
     @Environment(\.openURL) private var openURL
+    @Environment(LifeStore.self) private var life
 
     var body: some View {
         switch block {
-        case .items(let refs): ItemsBlock(refs: refs)
+        case .items(let refs): AskList(rows: AskRow.rows(of: refs, ask: life.ask))
         case .pictures(let refs): PicturesBlock(refs: refs)
         case .table(let table):
             TableBlock(columns: table.columns, rows: table.rows, total: table.total)
@@ -33,12 +34,7 @@ struct BlockView: View {
         case .place(let place):
             PlaceBlock(
                 name: place.name, address: place.address,
-                tap: { action in
-                    guard action == .openMaps, let url = maps(place, at: "https://maps.apple.com/", key: "q") else {
-                        return
-                    }
-                    openURL(url)
-                }
+                tap: { if let url = maps(place, at: "https://maps.apple.com/", key: "q") { openURL(url) } }
             )
             .contextMenu {
                 if let url = maps(place, at: "https://maps.apple.com/", key: "q") {

@@ -199,8 +199,7 @@ struct StillRing: View {
     }
 }
 
-/// Where an item of the thread stands, as its row draws it. Held asks are not rows: they arrive under a
-/// `HeldSeparator`.
+/// Where an item of the thread stands, as its row draws it.
 enum ItemState: Hashable {
     case needsYou, later, waitingOnSomeone, settled, outdated, queued, stopped
     /// Life is looking for the step done (his "I paid it"): a spinner and its line, until it says.
@@ -246,8 +245,6 @@ struct ThreadItemRow<Detail: View>: View {
     var isOpen = false
     /// The ask's ref, when the row is a live ask: the end-to-end tests find its controls by it (`AID`).
     var ref: String?
-    /// The one tap beside the folded row (a task's Later, a send's Undo); nil on a row that has none.
-    var pill: RowPill?
     /// It has a card to unfold: the chevron. A row whose tap does something else (asks again) has none.
     var canFold = true
     var isInteractive = true
@@ -278,16 +275,6 @@ struct ThreadItemRow<Detail: View>: View {
                 if state == .queued, let ref {
                     Color.clear.frame(width: 1, height: 1).accessibilityLabel("Goes when Life is back")
                         .accessibilityIdentifier(AID.askQueued(ref))
-                }
-                // One tap beside the row, 32 high (the prototype's `.lt`).
-                if let pill, !isOpen, state != .settled {
-                    Button(action: pill.tap) {
-                        Text(pill.title).font(.heading).foregroundStyle(Palette.muted)
-                            .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: 32)
-                            .background(Palette.tint, in: .capsule)
-                            .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain).identified(pill.id)
                 }
             }
             if isOpen {
@@ -321,7 +308,7 @@ struct ThreadItemRow<Detail: View>: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if canFold, !isCard, pill == nil || isOpen {
+            if canFold, !isCard {
                 Glyph(.fold, size: 18).foregroundStyle(Palette.muted).rotationEffect(
                     .degrees(isOpen ? 0 : 180))
             }
@@ -357,11 +344,6 @@ struct ThreadItemRow<Detail: View>: View {
                 Glyph(.tick, size: 13).foregroundStyle(Palette.ok)
                     .accessibilityLabel("Settled").identified(ref.map(AID.askSettled))
                 if let line { Text(line).font(.line).foregroundStyle(Palette.muted) }
-                if let pill {
-                    Text("·").font(.line).foregroundStyle(Palette.muted)
-                    Button(pill.title, action: pill.tap).font(.lineStrong).buttonStyle(.plain)
-                        .frame(minHeight: Metrics.tapTarget).identified(pill.id)
-                }
             }
         default: if let line { Self.coral(line).font(.line).foregroundStyle(Palette.muted).contentTransition(.opacity) }
         }
@@ -397,23 +379,6 @@ struct ItemDisc: View {
             }
         }
         .frame(width: size, height: size).background(Palette.tint, in: .circle).accessibilityHidden(true)
-    }
-}
-
-/// The one tap beside a folded row: its words, its id for the end-to-end tests, what it does.
-struct RowPill {
-    let title: String
-    let id: String?
-    let tap: () -> Void
-}
-
-/// One quiet line over asks that were held (a meeting, a Focus, Sleep): "While you were in your meeting". Words only.
-struct HeldSeparator: View {
-    let text: String
-
-    var body: some View {
-        Text(text).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center).frame(
-            maxWidth: .infinity)
     }
 }
 
@@ -483,14 +448,6 @@ struct RatingRow: View {
     }
 }
 
-/// An accessibility id only when there is one: an empty id would override the children's.
-private struct OptionalID: ViewModifier {
-    let id: String?
-    @ViewBuilder func body(content: Content) -> some View {
-        if let id { content.accessibilityIdentifier(id) } else { content }
-    }
-}
-
 /// A notice Life starts, an ask's header only: a round icon, the title, one muted line; no tap, no answers (the design
 /// "into the chat", 30 Nov 2026).
 struct NoticeBlock: View {
@@ -526,6 +483,6 @@ struct NoticeBlock: View {
         }
         .frame(minHeight: Metrics.tapTarget)
         .accessibilityElement(children: .combine)
-        .modifier(OptionalID(id: id))
+        .identified(id)
     }
 }

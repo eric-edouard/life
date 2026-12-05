@@ -1,3 +1,4 @@
+import LifeConnector
 import SwiftUI
 
 /// Text-first bulleted link row inside chat for an ask, matter, or voice item:
@@ -7,16 +8,9 @@ import SwiftUI
 /// - Tight natural Markdown spacing and maximum horizontal width, with a unique per-instance `.zoomSource`
 ///   so tapping scales smoothly into `ZoomPageShell`.
 struct ChatLinkRow: View {
-    enum Marker: Equatable {
-        case bullet
-        case urgent
-        case settled
-        case underWay(Double)
-        case muted
-    }
-
     let title: String
-    var marker: Marker = .bullet
+    /// Nil: no bullet, its room kept, for a row that isn't an item ("Show N more").
+    var marker: AskMarker = .bullet
     var isFaded: Bool = false
     var accessibilityID: String?
     /// Receives this row's unique zoom `sourceID` so the full-screen cover zooms directly out of this row.
@@ -67,8 +61,8 @@ struct ChatLinkRow: View {
         case .settled:
             Glyph(.tick, size: 13)
                 .foregroundStyle(Palette.muted)
-        case .underWay(let progress):
-            StillRing(progress: progress, size: Metrics.pieSmall)
+        case .underWay:
+            StillRing(progress: 0.2, size: Metrics.pieSmall)
         case .urgent: dot(Palette.flag)
         case .muted: dot(Palette.muted)
         case .bullet: dot(Palette.fg)

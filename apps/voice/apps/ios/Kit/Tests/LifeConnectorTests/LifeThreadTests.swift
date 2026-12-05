@@ -276,13 +276,6 @@ private let replyText = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"ac
     #expect(keys.count == 2 && keys[1] == firstKey)
 }
 
-@Test func aFenceTheServerNeverSentIsNotDrawn() {
-    let text = "Hi\n```life:items\n[\"life:card/a\"]\n```\n```life:items\n[\"life:card/b\"]\n```"
-    let sentKey = LifeBlock.key(kind: "items", json: Data(#"["life:card/a"]"#.utf8))!
-    #expect(AnswerPart.parts(of: text, sent: [sentKey]) == [.markdown("Hi"), .block(.items(["card/a"]))])
-    #expect(AnswerPart.parts(of: text, sent: []) == [.markdown("Hi")])
-}
-
 private func wireEntry(
     _ id: Int, words: String, answer: String? = nil, error: String? = nil, at: Date = Date()
 ) throws -> ThreadWireEntry {
@@ -470,7 +463,7 @@ extension JSONDecoder {
     let first = thread.entries.last
     #expect(first?.words == "What's waiting on me?" && first?.phase == .answered)
     #expect(
-        AnswerPart.parts(of: first?.answer ?? "", sent: Set(first?.checked ?? []))
+        AnswerPart.parts(of: first?.answer ?? "")
             == [.block(.items(["card/a", "card/b"]))])
     thread.showWaiting([])
     #expect(thread.entries.last?.answer == "Nothing waits on you.")
@@ -580,8 +573,8 @@ extension JSONDecoder {
     let thread = LifeThread(api: life)
     thread.ask("Help", screen: MainSessionScreen())
     let id = try #require(thread.entries.first?.id)
-    try await until { thread.live[id]?.parts.count == 4 }
-    #expect(thread.live[id]?.provisionalParts == [.markdown("Here are your choices.")])
+    try await until { thread.live[id]?.words.count == 4 }
+    #expect(thread.live[id]?.words.filter { !$0.isEmpty } == ["Here are your choices."])
     hold.finish()
     try await until { thread.entries.first?.phase == .answered }
     #expect(thread.live[id] == nil)

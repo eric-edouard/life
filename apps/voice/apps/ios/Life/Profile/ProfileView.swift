@@ -45,7 +45,7 @@ struct ProfileView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                if !read.asks.isEmpty { ItemsBlock(refs: read.asks) }
+                if !read.asks.isEmpty { AskList(rows: AskRow.rows(of: read.asks, ask: life.ask)) }
                 matters(read.openShown(isAll: false, all: nil))
                 SituationView(parts: read.situation)
                 details(read.details)

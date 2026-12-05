@@ -148,8 +148,6 @@ function entriesOf(db: Database, from: string, to: string, now: Date) {
           kind: h.kind,
           running: Boolean(h.running),
           since: h.handed_at,
-          // ponytail: `state` only for phones before `running`; drop once the phone reads `running`.
-          state: itemStateOf({ isOpen: false, running: Boolean(h.running) }),
         };
       }),
     })),

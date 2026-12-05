@@ -279,11 +279,11 @@ test("an entry carries its handed work (kind, estimate, whether it runs) and bot
     [new Date(Date.now() - 40_000).toISOString(), new Date().toISOString()]
   );
   const page = (await readThread()) as {
-    items: { handed: { kind: string; state: string }[] }[];
+    items: { handed: { kind: string; running: boolean }[] }[];
   };
-  expect(page.items[0]?.handed.map((h) => [h.kind, h.state])).toEqual([
-    ["research", "under_way"],
-    ["reply", "settled"],
+  expect(page.items[0]?.handed.map((h) => [h.kind, h.running])).toEqual([
+    ["research", true],
+    ["reply", false],
   ]);
   expectWire("read_thread_handed", { ...page, version: "fixed" }, true);
 });
@@ -313,7 +313,6 @@ test("a project's handed work runs until its assignment closes, and shows its ag
             doing: string | null;
             estimateMs: number;
             running: boolean;
-            state: string;
           }[];
         }[];
       }
@@ -322,7 +321,7 @@ test("a project's handed work runs until its assignment closes, and shows its ag
     doing: "Sorting 2023",
     estimateMs: 7_200_000,
     running: true,
-    state: "under_way",
+    running: true,
   });
   const updateEta = (value: string) =>
     db.run("update quiet_line set eta = ? where assignment_id = 'asg_p'", [
@@ -366,18 +365,18 @@ test("a project's handed work runs until its assignment closes, and shows its ag
   expect(await handed()).toMatchObject({
     doing: null,
     estimateMs: fallback,
-    state: "under_way",
+    running: true,
   });
   db.run("drop table quiet_line");
   expect(await handed()).toMatchObject({
     doing: null,
     estimateMs: fallback,
-    state: "under_way",
+    running: true,
   });
   db.run("update assignment set closed_at = ? where id = 'asg_p'", [
     new Date().toISOString(),
   ]);
-  expect((await handed())?.state).toBe("settled");
+  expect((await handed())?.running).toBe(false);
 });
 
 test("an entry his deletion names is hidden at read, before the desk blanks it", async () => {

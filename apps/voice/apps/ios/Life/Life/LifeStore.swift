@@ -163,7 +163,8 @@ final class LifeStore {
     private var isFlushing = false
     @ObservationIgnored private var hasReadSinceLaunch = false
 
-    private static let itemsKey = "read_thread"
+    /// `.2`: asks say `isOpen` since 5 Dec 2026; a copy kept before is never read.
+    private static let itemsKey = "read_thread.2"
     private static let queuedKey = "queued_answers"
 
     init(

@@ -50,14 +50,6 @@ public enum LifeBlock: Equatable, Sendable {
     /// The version of Life's blocks this phone draws, sent with every ask.
     public static let catalog = 2
 
-    /// A block as the server sent it: its kind and its JSON with keys sorted, so a fence and a `block` line compare equal.
-    public static func key(kind: String, json: Data) -> String? {
-        guard let body = try? JSONSerialization.jsonObject(with: json, options: .fragmentsAllowed),
-            let data = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .fragmentsAllowed])
-        else { return nil }
-        return kind + ":" + String(decoding: data, as: UTF8.self)
-    }
-
     public init?(kind: String, json: Data) {
         guard let body = try? JSONSerialization.jsonObject(with: json, options: .fragmentsAllowed) else { return nil }
         let o = body as? [String: Any] ?? [:]
@@ -145,28 +137,14 @@ public enum AnswerPart: Equatable, Sendable {
     case block(LifeBlock)
 
     /// An answer's parts in order. A fence of any indent, with ``` or ~~~, whose first word is `life:<kind>`, is a block
-    /// (shown when it reads, dropped when it does not), never Markdown. With `sent`, only a block whose key the server
-    /// streamed is drawn: a fence the model wrote that the server never checked is dropped (nil: every one, for live text).
-    public static func parts(of text: String, sent: Set<String>? = nil) -> [AnswerPart] {
+    /// (shown when it reads, dropped when it does not), never Markdown. Life checks every block of an answer before it
+    /// sends it (`checkedBlockOf`), so each one that reads is drawn.
+    public static func parts(of text: String) -> [AnswerPart] {
         scan(text).compactMap { piece in
             switch piece {
             case .prose(let text): return .markdown(text)
-            case .fence(let kind, let json):
-                guard
-                    sent.map({ set in LifeBlock.key(kind: kind, json: json).map { set.contains($0) } == true }) ?? true,
-                    let block = LifeBlock(kind: kind, json: json)
-                else { return nil }
-                return .block(block)
+            case .fence(let kind, let json): return LifeBlock(kind: kind, json: json).map(AnswerPart.block)
             }
-        }
-    }
-
-    /// The keys of the blocks that read in an answer (`LifeBlock.key`): an answer read from Life's thread was checked
-    /// whole by the server, so every one of them is drawn.
-    public static func blockKeys(of text: String) -> [String] {
-        scan(text).compactMap { piece in
-            guard case .fence(let kind, let json) = piece, LifeBlock(kind: kind, json: json) != nil else { return nil }
-            return LifeBlock.key(kind: kind, json: json)
         }
     }
 

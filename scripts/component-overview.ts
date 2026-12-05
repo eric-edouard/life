@@ -32,8 +32,6 @@ const OPEN = /^- ([A-Z]\w+) · (.+)$/gm;
 
 /** Components the approved design does not call: each with the reason, so a new one cannot slip in unexamined. */
 export const notInAppV4: Record<string, string> = {
-  CatalogComponent:
-    "it draws whichever catalog entry a screen names, so it is in no one App v4 scenario",
   CatalogGallery: "the component gallery is a Debug tool opened from Settings",
   WhichPersonBlock:
     "an ask's person question is QuestionBlock's (`kind: person`), which draws it",

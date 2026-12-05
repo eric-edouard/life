@@ -1,7 +1,7 @@
 ---
 name: life-design
 description: >
-  Life's current design brief for anything a person sees: app UI, A2UI blocks, cards, notifications, and mail.
+  Life's current design brief for anything a person sees: app UI, answer blocks, cards, notifications, and mail.
   Read before designing or implementing UI.
 ---
 
@@ -14,12 +14,9 @@ description: >
 - Ask first with the exact content before sends, spending, or irreversible acts (`.claude/rules/acts-and-sends.md`, `SECURITY.md`).
 - Newest explicit pick wins within scope; never re-ask settled picks. Label gaps picked/not built; decision history lives in `docs/design/philosophy.md`.
 
-## Compose from the A2UI v1.0 catalog
+## Answer blocks are native views
 
-- Compose live UI from fixed Swift-rendered A2UI v1.0 primitives in `apps/voice/apps/ios/Kit/Sources/LifeConnector/Resources/life-catalog.json` (`Card`, `Row`, `Column`, `List`, `Divider`, `Tabs`, `Text`, `Icon`, `Image`, `Badge`, `Face`, `Progress`, `Button`, `CheckBox`, `ChoicePicker`, `TextField`).
-- Semantic tokens only (`role`, `gap`, `tone`, `variant`) — never raw font sizes, pixel paddings, hex colours, or draft/send surfaces (`apps/server/src/records/design-catalog.test.ts`).
-- Reuse existing primitives first; only add a new custom Swift leaf to `LifeA2UICatalog` when a reusable primitive cannot be composed.
-- Live component templates live in `apps/voice/apps/ios/Kit/Sources/LifeConnector/Resources/design-catalog.json` (served from `<state>/design/`) and preview directly in the iPhone app's Component Gallery. The legacy HTML library in `docs/design/system/` is archived for history only.
+- Every answer block kind (place and question included) is its own SwiftUI view in `apps/voice/apps/ios/Life/DesignSystem/`, drawn with Life's tokens (`Palette`, `Metrics`, `Typography`, `Glyph`, `PillStyle`); the app has no A2UI renderer (owner, 5 Dec 2026). Preview them in the iPhone app's Component Gallery. The legacy HTML library in `docs/design/system/` is archived for history only.
 
 ## Look, chrome, and motion
 
@@ -46,7 +43,6 @@ description: >
 
 | Need | Paths and symbols |
 |---|---|
-| A2UI catalog & templates | `apps/voice/apps/ios/Kit/Sources/LifeConnector/Resources/life-catalog.json`, `apps/voice/apps/ios/Kit/Sources/LifeConnector/Resources/design-catalog.json`, `apps/server/src/records/design-catalog.ts` → `DesignCatalog`, `DesignSystem/Blocks/CatalogComponent.swift` |
 | Brand & Swift tokens | `assets/brand/tokens.css`, `docs/brand.md`, `apps/voice/apps/ios/Shared/Palette.swift`, `apps/voice/apps/ios/Shared/Metrics.swift` |
 | Answer blocks | `apps/server/src/records/answer-blocks.ts` → `BLOCKS`, `Thread/BlockViews.swift` |
 | Conversation shell & field | `Thread/ThreadView.swift`, `Field/AskField.swift`, `Field/SendFlight.swift`, `Root/OutsideThread.swift` |

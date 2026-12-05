@@ -1,15 +1,33 @@
-import LifeConnector
 import SwiftUI
 
-/// A place as a wide tile: its name, its address, "Maps" on the right; a tap opens Maps. What it looks like is the
-/// catalog's `place` component (`DesignSystem/Blocks/`); this view names it and hands it the block's data.
+/// A place as a wide tile: a pin, its name over its address, "Maps" on the right; a tap opens Maps.
 struct PlaceBlock: View {
     let name: String
     let address: String
-    /// The action the component's data offers (`open_maps`), which only the thread's block can carry out.
-    var tap: (CatalogAction) -> Void = { _ in }
+    var tap: () -> Void = {}
 
     var body: some View {
-        CatalogComponent(name: "place", data: ["address": address, "name": name], tap: tap)
+        Button(action: tap) {
+            HStack(spacing: Metrics.Spacing.m) {
+                Glyph(.pin)
+                    .foregroundStyle(Palette.muted)
+                    .frame(width: Metrics.disc, height: Metrics.disc)
+                    .background(Palette.tint, in: .circle)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    Text(name).font(.rowTitle)
+                    Text(address).font(.line).foregroundStyle(Palette.muted)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Text("Maps").font(.meta).foregroundStyle(Palette.faint)
+            }
+            .foregroundStyle(Palette.fg)
+            .padding(.vertical, Metrics.Spacing.m)
+            .padding(.horizontal, Metrics.Spacing.l)
+            .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 }

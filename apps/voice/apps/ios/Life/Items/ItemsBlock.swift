@@ -1,21 +1,37 @@
 import LifeConnector
 import SwiftUI
 
-/// Life's `items` block: the asks its refs name, rendered as text-first tappable links (`ItemRow` / `ChatLinkRow`).
-/// Tapping any item opens its full-screen zoom Ask view; never unfolds full Ask cards inside the chat thread.
-struct ItemsBlock: View {
-    let refs: [String]
+/// A list of asks as text-first links (`ItemRow`, every voice in one `VoicesRow`): the one list every run of asks
+/// goes through (the opening's parts, what Life brought, an `items` block, a matter's or a profile's asks), so rows sit
+/// the same distance apart everywhere. `more` asks held back end it as one more row, "Show N more", with no bullet;
+/// its tap is `showMore`. A tap opens the ask's full-screen view; a card never unfolds in the thread.
+struct AskList: View {
+    let rows: [AskRow]
+    /// Life brought them to the bottom of the thread on its own: each led by its context.
+    var isBrought = false
     var isOnTheirMatter = false
+    var more = 0
+    var showMore: () -> Void = {}
     @Environment(LifeStore.self) private var life
 
     var body: some View {
-        let asks = refs.compactMap { life.ask($0) }.filter { $0.check?.group != .voice }
-        let hasVoices = refs.contains { life.ask($0)?.check?.group == .voice } || refs.contains(OpeningScreen.voices)
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            ForEach(asks) {
-                ItemRow(ask: $0, isOnTheirMatter: isOnTheirMatter)
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                ForEach(rows, id: \.self) { row in
+                    switch row {
+                    case .voices: VoicesRow().appears(Motion.arrives)
+                    case .ask(let ref):
+                        if let ask = life.ask(ref) {
+                            ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter, isBrought: isBrought)
+                                .appears(Motion.arrives)
+                        }
+                    }
+                }
+                if more > 0 {
+                    Button(action: showMore) { TintPill(title: "Show \(more) more") }
+                        .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
+                }
             }
-            if hasVoices { VoicesRow() }
         }
     }
 }

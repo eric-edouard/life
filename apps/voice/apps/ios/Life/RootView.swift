@@ -319,12 +319,10 @@ struct RootView: View {
     /// Opens any `life:` ref in its full-screen view (Matter, Person profile, or Ask).
     private func open(_ ref: String, name: String? = nil) {
         dismissKeyboard()
-        if ref.hasPrefix("matter_") {
-            door.open(.matter(MatterPresentation(matterId: ref, title: name, sourceID: nil)))
-        } else if ref.hasPrefix("person:") {
-            door.open(.profile(ProfilePresentation(ref: ref, name: name, sourceID: nil)))
-        } else {
-            door.open(.ask(.ref(ref, sourceID: nil)))
+        switch LifeRefPage(ref) {
+        case .matter: door.open(.matter(MatterPresentation(matterId: ref, title: name, sourceID: nil)))
+        case .profile: door.open(.profile(ProfilePresentation(ref: ref, name: name, sourceID: nil)))
+        case .ask: door.open(.ask(.ref(ref, sourceID: nil)))
         }
     }
 

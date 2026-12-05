@@ -24,7 +24,6 @@
   "FaceIDRow": "Settings/FaceIDRow.swift",
   "Field": "DesignSystem/Pieces.swift",
   "Glyph": "DesignSystem/Glyphs.swift",
-  "HeldSeparator": "DesignSystem/ThreadComponents.swift",
   "HisAnswer": "DesignSystem/OnboardingBlocks.swift",
   "IncidentCards": "Pendant/IncidentCards.swift",
   "ItemDisc": "DesignSystem/ThreadComponents.swift",

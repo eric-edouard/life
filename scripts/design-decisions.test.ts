@@ -35,6 +35,12 @@ const checks: Record<string, () => void> = {
     expect(tv).toContain(".scrollBounceBehavior(.always, axes: .vertical)");
     expect(tv).toContain(".scrollDismissesKeyboard(.interactively)");
   },
+  "native-answer-blocks": () => {
+    for (const block of ["PlaceBlock", "QuestionBlock"]) {
+      expect(app(`DesignSystem/${block}`)).not.toContain("CatalogComponent");
+    }
+    expect(read(`${ios}project.yml`)).not.toContain("a2ui");
+  },
   "chat-window": () => {
     const url = "https://example.org/chat";
     expect(
@@ -74,15 +80,7 @@ const checks: Record<string, () => void> = {
       'href="https://maps.apple.com/?q=Example%2C%20Test%20village"'
     );
     expect(html).toContain(">Maps<");
-    // The look is the catalog's now: "Maps" is its data, and the block only names the component.
-    expect(app("DesignSystem/PlaceBlock")).toContain(
-      'CatalogComponent(name: "place"'
-    );
-    expect(
-      read(
-        "apps/voice/apps/ios/Kit/Sources/LifeConnector/Resources/design-catalog.json"
-      )
-    ).toContain('"text": "Maps"');
+    expect(app("DesignSystem/PlaceBlock")).toContain('Text("Maps")');
     const place = app("Thread/BlockViews")
       .split("case .place(let place):")[1]
       ?.split("case .question")[0];
@@ -123,7 +121,7 @@ const checks: Record<string, () => void> = {
       'private var chevron: Text { Text(verbatim: "›") }'
     );
     expect(linkRow).not.toContain("isExpanded");
-    expect(app("Thread/ThreadView")).toContain(
+    expect(app("Items/ItemsBlock")).toContain(
       'TintPill(title: "Show \\(more) more")'
     );
     expect(read("apps/server/src/host/life-thread.ts")).toContain(

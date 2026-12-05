@@ -12,7 +12,7 @@ private func read(
     state: (String) -> String = { _ in "needs_you" }
 ) throws -> ThreadRead {
     let items = refs.map { ref, group in
-        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state(ref))","card":{"ref":"\#(ref)","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
+        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state(ref))","isOpen":\#(state(ref) != "settled"),"card":{"ref":"\#(ref)","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
     }
     func part(_ name: String, _ refs: [String]) -> String {
         #"{"part":"\#(name)","says":"\#(name)","refs":[\#(refs.map { #""\#($0)""# }.joined(separator: ","))]}"#
@@ -26,7 +26,10 @@ private func read(
 
 private extension OpeningScreen {
     func rows(_ part: OpeningPart) -> (top: [String], more: [String]) {
-        parts.first { $0.part == part }.map { ($0.top, $0.more) } ?? ([], [])
+        let names = { (rows: [AskRow]) in
+            rows.map { if case .ask(let ref) = $0 { ref } else { "voices" } }
+        }
+        return parts.first { $0.part == part }.map { (names($0.top), names($0.more)) } ?? ([], [])
     }
 }
 
@@ -118,7 +121,7 @@ private extension OpeningScreen {
         try read(
             [("d1", "decision"), ("g1", "guessed person"), ("v1", "voice"), ("v2", "voice")], opening: ["d1"],
             questions: ["g1", "v1", "v2"]), at: .now)
-    #expect(o.rows(.now).top == ["d1"] && o.rows(.questions).top == ["g1", OpeningScreen.voices])
+    #expect(o.rows(.now).top == ["d1"] && o.rows(.questions).top == ["g1", "voices"])
 
     // Voices arriving on a subsequent read (e.g. after a slow naming-queue read) still appear once.
     var late = OpeningScreen()
@@ -127,10 +130,10 @@ private extension OpeningScreen {
     #expect(late.parts.isEmpty && late.greeting == "Hi Kit! Nothing's waiting on you.")
     late.take(try read([("v1", "voice")], opening: [], questions: ["v1"]), at: t0 + minute)
     // Something waits now: the greeting no longer says nothing does.
-    #expect(late.rows(.questions).top == [OpeningScreen.voices] && late.greeting == "Hi Kit!")
+    #expect(late.rows(.questions).top == ["voices"] && late.greeting == "Hi Kit!")
     late.take(
         try read([("v1", "voice"), ("v2", "voice")], opening: [], questions: ["v1", "v2"]), at: t0 + 2 * minute)
-    #expect(late.rows(.questions).top == [OpeningScreen.voices] && late.brought.isEmpty)
+    #expect(late.rows(.questions).top == ["voices"] && late.brought.isEmpty)
 }
 
 @Test func aQuotedQuestionRevealsItsHiddenDay() {
@@ -157,4 +160,29 @@ private extension OpeningScreen {
     #expect(opening.isShown(afterMidnight) && opening.isShown(inParis))
     #expect(calendar.dayOf(afterMidnight, zone: nil) != calendar.dayOf(afterMidnight, zone: "Asia/Bangkok"))
     #expect(calendar.dayOf(afterMidnight, zone: "missing/zone") == calendar.dayOf(afterMidnight))
+}
+
+@Test func theTimelineDrawsTheSittingAroundTheOpeningWithWhatLifeBroughtBetweenTurns() throws {
+    var o = OpeningScreen()
+    o.came(at: t0)
+    o.take(try read([("d1", "decision")], opening: ["d1"]), at: t0)
+    o.take(try read([("d1", "decision"), ("d2", "decision")], opening: ["d1", "d2"]), at: t0 + 2 * minute)
+    let before = ThreadEntry(id: UUID(), at: t0 - 60 * minute, words: "Before", key: "", phase: .answered)
+    let first = ThreadEntry(id: UUID(), at: t0 + minute, words: "First", key: "", phase: .answered)
+    let second = ThreadEntry(id: UUID(), at: t0 + 3 * minute, words: "Second", key: "", phase: .answered)
+    let timeline = ThreadTimeline(
+        entries: [before, first, second], lateReplies: { _ in [] }, opening: o, calendar: Calendar(identifier: .gregorian))
+    let kinds = timeline.lines.map { line -> String in
+        switch line {
+        case .showEarlier: "earlier"
+        case .mark(.day): "day"
+        case .mark(.clock): "clock"
+        case .opening: "opening"
+        case .brought(let rows): "brought \(rows)"
+        case .turn(let turn, _, _, let isApart): "\(turn.entry.words)\(isApart ? " apart" : "")"
+        }
+    }
+    // His earlier turn waits behind Show earlier; Life brought d2 between his two turns of this sitting.
+    #expect(kinds == ["earlier", "opening", "First", "brought [LifeConnector.AskRow.ask(\"d2\")]", "Second apart"])
+    #expect(timeline.latest == second.id && !timeline.isOpeningOnly)
 }
