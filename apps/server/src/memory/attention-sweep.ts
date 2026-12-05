@@ -49,7 +49,7 @@ const RETRY_AFTER = DAY;
 export function askLookOf(m: AttentionMatter): number | undefined {
   const atMs = Date.parse(m.at);
   const looks = m.steps.flatMap((s) => {
-    if (!(s.due && isOwedByHim(s.kind))) {
+    if (!(s.due && isOwedByHim(s.kind)) || s.ending) {
       return [];
     }
     const look = Date.parse(s.due) - (ASK_WITHIN_DAYS + 1) * DAY;
@@ -100,7 +100,7 @@ export function dueAttentionMatters(
     if (isNextCheck || isPolicyStale(m, opts.now, opts.policyHashFor)) {
       due.push({
         atMs: isNextCheck ? dueAt : Date.parse(m.at),
-        isAskLook: isNextCheck && dueAt === askLookOf(m),
+        isAskLook: (askLookOf(m) ?? Number.POSITIVE_INFINITY) <= nowMs,
         isNextCheck,
         m,
       });
@@ -149,9 +149,12 @@ function inspectedRevisionOf(
     return undefined;
   }
   const at = now.toISOString();
-  const nextCheck = isRejected
+  // His snooze still holds: a look never brings it back before he asked.
+  const isSnoozed = m.snoozedUntil !== null && m.snoozedUntil > at;
+  const afterLook = isRejected
     ? iso(now.getTime() + RETRY_AFTER)
     : recheckOf({ at, id: m.id });
+  const nextCheck = isSnoozed ? m.snoozedUntil : afterLook;
   return {
     ...m,
     at,

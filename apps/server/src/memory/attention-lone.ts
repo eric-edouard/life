@@ -1,6 +1,6 @@
 import { clock } from "../core/clock";
 import type { AttentionMatter } from "../records/attention";
-import { PersonRef } from "../records/fields";
+import { PersonRef, slug } from "../records/fields";
 import type { Observation } from "../records/observation";
 import { isAttentionMoveHidden, liveMatterBook } from "./attention-book";
 import { subjectOfMatter } from "./attention-filter";
@@ -25,12 +25,6 @@ const uniq = <T>(list: T[]) => [...new Set(list)];
 // A step he owes that no matter holds (a lone observation) was never read again by any model: its card asked him for
 // weeks though his reply that it was done sat in Life (case look-2-lone-step-never-read). Each becomes a one-step
 // attention matter, so the observer reads it like any other.
-
-/** The step kinds he owes that an observation carries (a to-do item closes by his tick in his list, never here). */
-const OWED_OBSERVATION_TYPES: readonly Observation["type"][] = [
-  "promise",
-  "to_do",
-];
 
 /**
  * The one-step attention matter for a lone observation of a step he owes, shown as its card shows today: offered when
@@ -78,9 +72,12 @@ export function loneStepMatterOf(
     policyHash: "0000000000000000",
     primarySource: sourceRef,
     projects: uniq(
-      subjects.flatMap((s) =>
-        s.startsWith("project:") ? [s.slice("project:".length)] : []
-      )
+      subjects.flatMap((s) => {
+        const project = s.slice("project:".length);
+        return s.startsWith("project:") && slug.safeParse(project).success
+          ? [project]
+          : [];
+      })
     ),
     rev: 1,
     schemaVersion: 1,
@@ -110,7 +107,7 @@ export function loneStepMattersOf(
   const byId = new Map(observations.map((o) => [o.id, o]));
   return book.flatMap((v) => {
     const o = v.lone ? byId.get(v.steps[0]?.ref ?? "") : undefined;
-    if (!(o && OWED_OBSERVATION_TYPES.includes(o.type))) {
+    if (!(o && isOwedByHim(o.type))) {
       return [];
     }
     const m = loneStepMatterOf(o, policyHashOf);
@@ -146,13 +143,13 @@ export async function lookAt(
         .filter(
           (m) =>
             (m.state === "open" || m.state === "offered") &&
-            m.steps.some((s) => isOwedByHim(s.kind)) &&
+            m.steps.some((s) => isOwedByHim(s.kind) && !s.ending) &&
             !isAttentionMoveHidden(m, now)
         )
         .map((m) => m.id)
     : ids;
   const only = picked.slice(0, opts.limit ?? picked.length);
-  const lanes = Math.max(1, opts.parallel ?? 4);
+  const lanes = Math.min(Math.max(1, opts.parallel ?? 4), only.length);
   const results = await Promise.all(
     Array.from({ length: lanes }, (_, lane) =>
       sweepAttentionMatters({

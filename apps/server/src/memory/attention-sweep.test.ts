@@ -130,9 +130,39 @@ test("look-1-asked-before-looked: the observer looks the night before his step a
     policyHashFor: (m) => m.policyHash,
   });
   expect(tonight.map((m) => m.id)).toEqual([owed.id]);
+  // Still first when its own check fell due earlier still.
+  const early = { ...owed, nextCheck: "2026-11-20T08:00:00.000Z" };
+  expect(
+    dueAttentionMatters([...routine, early], {
+      cap: 1,
+      now: new Date("2026-12-02T05:00:00.000Z"),
+      policyHashFor: (m) => m.policyHash,
+    }).map((m) => m.id)
+  ).toEqual([owed.id]);
+  // A step that ended (his Mark as done) pulls nothing.
+  const ended = {
+    ...owed,
+    steps: owed.steps.map((x) => ({ ...x, ending: "done" as const })),
+  };
+  expect(new Date(dueAtOf(ended)).toISOString()).toBe(owed.nextCheck);
 });
 
 describe("sweepAttentionMatters (#1951)", () => {
+  test("a look asked by hand (look-at) never brings back a matter he snoozed before his snooze ends", async () => {
+    const file = tempFile();
+    const snoozedUntil = "2026-12-09T08:00:00.000Z";
+    appendAttentionMatter({ ...dueMatter(), snoozedUntil }, file);
+    const res = await sweepAttentionMatters({
+      ask: async () => ({ resolves: [], upserts: [] }),
+      file,
+      now: new Date("2026-12-02T12:00:00.000Z"),
+      only: ["matter_111111111111"],
+      readers: stubReaders,
+      refOf: (r) => r,
+    });
+    expect(res.applied.map((m) => m.nextCheck)).toEqual([snoozedUntil]);
+  });
+
   test("advances policyHash and moves a due nextCheck to its private recheck on clean no-op inspection", async () => {
     const file = tempFile();
     const now = new Date("2026-12-02T12:00:00.000Z");

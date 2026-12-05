@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { AttentionMatter } from "../records/attention";
 import type { Observation } from "../records/observation";
 import { attentionBookOf, isAttentionMoveHidden } from "./attention-book";
 import { loneStepMattersOf } from "./attention-lone";
@@ -18,7 +19,7 @@ const obs = (n: number, over: Partial<Observation>) =>
     quote: "I'll send you the forms by Friday",
     source: { channel: "whatsapp", ref: `m${n}` },
     speaker: OWNER,
-    subjects: [OWNER, "person:p-one", "project:house"],
+    subjects: [OWNER, "person:p-one", "project:house", "project:inf_guess"],
     text: "Send the forms to P-one",
     type: "promise",
     unit: `unit_${String(n).padStart(12, "0")}`,
@@ -64,6 +65,10 @@ test("look-2-lone-step-never-read: a lone step he owes joins the store, once, as
     [{ due: "2026-11-06", kind: "promise", ref: promise.id }],
     [{ kind: "to_do", ref: voice.id }],
   ]);
+  // As stored: every seeded line passes the record's schema (a project ref no slug takes is left out).
+  for (const x of seeded) {
+    expect(AttentionMatter.parse(x)).toEqual(x);
+  }
   const [m, v] = seeded;
   expect(m?.sources[0]?.sourceRef).toBe("msg:whatsapp|m1");
   expect(v?.sources[0]?.sourceRef).toBe("job7:4@2026-11-02T09:00:00.000Z");
