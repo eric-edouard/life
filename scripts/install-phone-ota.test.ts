@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import project from "../apps/voice/apps/ios/project.yml";
 import {
   exportOptionsPlist,
   normalizeHexSerial,
@@ -35,6 +36,38 @@ test("otaVariantOf defines full prod targets and slim dev target", () => {
   expect(dev.defaultPort).toBe(8444);
   expect(dev.localPort).toBe(46_244);
   expect(dev.targets.map((t) => t.bundleId)).toEqual(["com.example.life.dev"]);
+});
+
+test("otaVariantOf prod covers every transitive target dependency of Life in project.yml", () => {
+  const baseBundleId: string = project.settings.base.PHONE_BUNDLE_ID;
+  const targets = project.targets as Record<
+    string,
+    {
+      dependencies?: { target?: string }[];
+      settings?: { base?: { PRODUCT_BUNDLE_IDENTIFIER?: string } };
+    }
+  >;
+  const expected = new Set<string>();
+  const visit = (name: string) => {
+    const spec = targets[name];
+    if (!spec) {
+      return;
+    }
+    const rawId = spec.settings?.base?.PRODUCT_BUNDLE_IDENTIFIER;
+    if (rawId) {
+      expected.add(rawId.replace("$(PHONE_BUNDLE_ID)", baseBundleId));
+    }
+    for (const dep of spec.dependencies ?? []) {
+      if (dep.target) {
+        visit(dep.target);
+      }
+    }
+  };
+  visit("Life");
+  const actual = otaVariantOf("prod", baseBundleId).targets.map(
+    (t) => t.bundleId
+  );
+  expect(actual.toSorted()).toEqual([...expected].toSorted());
 });
 
 test("parseCliArgs selects prod by default and dev with --dev, with config and port overrides", () => {

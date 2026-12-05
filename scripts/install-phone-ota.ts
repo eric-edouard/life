@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { buildNumber, clock } from "@life/server/src/core/clock";
 import { $ } from "bun";
 import project from "../apps/voice/apps/ios/project.yml";
+import { archive as archiveDsyms } from "../apps/voice/scripts/dsyms";
 import { inHeavyLane } from "./heavy-lane";
 
 // Fast remote Ad Hoc OTA install over private tailnet HTTPS (`tailscale serve --bg --https=<port>`):
@@ -809,6 +810,11 @@ async function main() {
   await step(`archive (${variant.scheme}, ${opts.configuration})`, () =>
     $`xcodebuild ${archiveFlags}`.cwd(IOS)
   );
+  if (opts.configuration === "Release") {
+    await step("dsyms", () =>
+      archiveDsyms(join(archivePath, "dSYMs"), "*.dSYM", commit)
+    );
+  }
 
   await Bun.write(exportPlist, exportOptionsPlist({ profiles, teamId }));
   await step("export ipa", () =>
