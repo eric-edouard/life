@@ -256,6 +256,7 @@ export const madeUpBase: Omit<CheckInputs, "nameGroups"> = {
   ],
   deleted: new Set(),
   dismissed: [],
+  dismissedChecks: new Set(),
   heldByAgents: [
     {
       agent: "agt_000000000001",

@@ -60,6 +60,8 @@ export interface CheckInputs {
   deleted: ReadonlySet<string>;
   /** The matters he dismissed as new matter checks, each as the steps it was pinned to (`readDismissedMatterPins`). */
   dismissed: readonly (readonly string[])[];
+  /** Life's own questions he said are not worth asking, by subject (`cardSubjectOf`, `readDismissedChecks`): never asked again. */
+  dismissedChecks: ReadonlySet<string>;
   /** The fix asks now (`fixesNow`), code's fixed list. */
   fixes?: readonly Fix[];
   /** His complaints at work with the caretaker, by the cause each names (`causeOf`): that card shows it being fixed. */

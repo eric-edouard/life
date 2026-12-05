@@ -83,6 +83,7 @@ import {
   CLOSENESS,
   deletionsNow,
   PAGES,
+  readCorrections,
   readDismissedMatterPins,
   readUnitsWithHisWords,
   ZONES,
@@ -107,7 +108,11 @@ import {
 } from "./same-person";
 import { PROJECT_SITUATIONS, projectOf } from "./situation-parts";
 import { voiceChecksOf } from "./voice-checks";
-import { withConversations, withVoiceGuesses } from "./voice-guesses";
+import {
+  cardSubjectOf,
+  withConversations,
+  withVoiceGuesses,
+} from "./voice-guesses";
 import { readPeople, readUnresolvedPeople } from "./who";
 import {
   type MoveGate,
@@ -464,6 +469,14 @@ const sessionOf = (d: Decision & { session?: string }) => {
 };
 
 /** The checks, in his inbox's order (`inboxOrderOf`). Pure over what is stored. */
+/** The subjects (`cardSubjectOf`) of Life's own questions he said are not worth asking (`check-dismissed`): never asked again, a voice group's after a new recording too. */
+const readDismissedChecks = () =>
+  new Set(
+    readCorrections().flatMap((c) =>
+      c.kind === "check-dismissed" ? [cardSubjectOf(c.ref)] : []
+    )
+  );
+
 export const checksOf = (inputs: CheckInputs): Check[] => {
   const c = ctxOf(inputs);
   const matterOf = matterFinderOf(inputs.matters);
@@ -473,6 +486,10 @@ export const checksOf = (inputs: CheckInputs): Check[] => {
   const found = inboxOrderOf(
     Object.values(BUILDERS)
       .flatMap((build) => build(c))
+      // One of Life's own questions he dismissed is never asked again.
+      .filter(
+        ({ check }) => !inputs.dismissedChecks.has(cardSubjectOf(check.ref))
+      )
       .map(({ basis, check, day, matter: pick, quote, matterRank }) => {
         const context = withQuoteOf(
           check.context,
@@ -699,6 +716,7 @@ async function readChecks(
     decisions,
     deleted: deletionsNow().refs,
     dismissed: readDismissedMatterPins(),
+    dismissedChecks: readDismissedChecks(),
     fixes,
     fixing: fixingOf(held?.complaints?.(all) ?? []),
     heldByAgents: held?.read() ?? null,

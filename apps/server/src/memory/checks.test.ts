@@ -16,6 +16,7 @@ import {
   line,
   nameRow,
   stepsOf,
+  voice,
 } from "./checks-test-inputs";
 import { checksText } from "./checks-text";
 import type { AgentHold } from "./held-matters";
@@ -290,40 +291,6 @@ test("open decisions come first, soonest deadline first, each naming the agent t
     "dec_00000000000a",
   ]);
 });
-
-const voice = (id: string, over: Partial<GuessedQueueItem> = {}) =>
-  ({
-    clips: [
-      {
-        at: "2026-10-01T10:00:00.000Z",
-        audio: { end: 4, jobId: "job-1", start: 1 },
-        text: "See you Friday",
-        until: null,
-        words: [
-          [0, 400, 3],
-          [500, 700, 4],
-          [800, 1400, 7],
-        ],
-      },
-    ],
-    conversations: 3,
-    evidence: [
-      {
-        at: "2026-10-01T10:00:00.000Z",
-        conversationId: "c1",
-        text: "See you Friday",
-      },
-    ],
-    id,
-    isLikely: false,
-    kind: "new_person",
-    likely: [DANA_ID, "00000000-0000-4000-8000-000000000002"],
-    name: null,
-    personId: null,
-    voices: [{ conversationId: "c1", jobId: "job-1", speakerLabel: "A" }],
-    words: 40,
-    ...over,
-  }) satisfies GuessedQueueItem;
 
 test("every voice in lifelog's queue is a check in the inbox, with its clips and the people it may be", () => {
   const items = Array.from({ length: 60 }, (_, i) => voice(`v${i}`));
