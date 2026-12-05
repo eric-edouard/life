@@ -115,6 +115,20 @@ test("a guess is asked only while an open matter rides on it; three lines on one
   expect(printed).toContain("about: +33600000001");
 });
 
+// Regression case main-session-dismiss-check: a question he dismissed ("I don't care") is never asked again.
+test("a question he dismissed (`check-dismissed`, by its ref) is never asked again", () => {
+  const lines = [about(REF), about(REF)];
+  expect(checksOf(inputs(lines, { inferred: [ID] })).map((c) => c.ref)).toEqual(
+    [REF]
+  );
+  expect(
+    checksOf({
+      ...inputs(lines, { inferred: [ID] }),
+      dismissedChecks: new Set([REF]),
+    })
+  ).toEqual([]);
+});
+
 test("his word, this-is or same-person to the guess, removes the check; a not-this-person on one handle does not", () => {
   const lines = [about(REF)];
   const at = "2026-10-03T10:00:00.000Z";

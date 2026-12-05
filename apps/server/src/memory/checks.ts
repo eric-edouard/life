@@ -83,6 +83,7 @@ import {
   CLOSENESS,
   deletionsNow,
   PAGES,
+  readDismissedChecks,
   readDismissedMatterPins,
   readUnitsWithHisWords,
   ZONES,
@@ -473,6 +474,8 @@ export const checksOf = (inputs: CheckInputs): Check[] => {
   const found = inboxOrderOf(
     Object.values(BUILDERS)
       .flatMap((build) => build(c))
+      // One of Life's own questions he dismissed is never asked again.
+      .filter(({ check }) => !inputs.dismissedChecks.has(check.ref))
       .map(({ basis, check, day, matter: pick, quote, matterRank }) => {
         const context = withQuoteOf(
           check.context,
@@ -699,6 +702,7 @@ async function readChecks(
     decisions,
     deleted: deletionsNow().refs,
     dismissed: readDismissedMatterPins(),
+    dismissedChecks: readDismissedChecks(),
     fixes,
     fixing: fixingOf(held?.complaints?.(all) ?? []),
     heldByAgents: held?.read() ?? null,

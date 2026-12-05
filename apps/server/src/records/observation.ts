@@ -207,6 +207,8 @@ export type Cut = z.infer<typeof Cut>;
  * `matter-direction` is his goal or next step for a matter, pinned by its steps (all of them, as `read_matter` lists
  * them): his goal always wins over Life's draft, his next step until the matter gets a new step (`directionsOf`).
  * `new-matter-dismissed` is his Dismiss on a new matter check, pinned by its steps: that matter is never offered again.
+ * `check-dismissed` is his word that one of Life's own questions (`DISMISSABLE_CHECKS`) is not worth asking, by its ref
+ * ("I don't care"): it is never asked again (`checksNow`); his word only.
  * `matter-important` is his one mark on a matter, on or off, pinned by its steps: the latest for a matter wins
  * (`importantIdsOf`); his word only, never Life's or an agent's. `matter-icon` is his pick of a matter's icon, pinned by
  * its steps: the latest for a matter wins, null gives it back to Life's pick (`chosenIconsOf`); his word only.
@@ -301,6 +303,13 @@ export const Correction = z
         kind: z.literal("matter-direction"),
         nextStep: NextStep.optional(),
         ...PINNED,
+      })
+      .strict(),
+    z
+      .object({
+        ...Correcting,
+        kind: z.literal("check-dismissed"),
+        ref: z.string().min(1),
       })
       .strict(),
     z

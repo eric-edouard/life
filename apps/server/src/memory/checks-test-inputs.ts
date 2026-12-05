@@ -66,6 +66,7 @@ function withoutGroups(
     decisions: [],
     deleted: new Set(),
     dismissed: [],
+    dismissedChecks: new Set(),
     heldByAgents: [],
     isForHandOut: () => false,
     isParked: () => false,

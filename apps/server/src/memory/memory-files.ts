@@ -729,6 +729,14 @@ export const readDismissedMatterPins = () =>
     c.kind === "new-matter-dismissed" ? [c.steps] : []
   );
 
+/** The refs of Life's own questions he said are not worth asking (`check-dismissed`): never asked again. */
+export const readDismissedChecks = () =>
+  new Set(
+    rowsOf(CORRECTIONS, Correction).flatMap((c) =>
+      c.kind === "check-dismissed" ? [c.ref] : []
+    )
+  );
+
 /** The lines of the people his Contacts name, as appended (`contactsNow` folds them). */
 export const readContactLines = () => rowsOf(CONTACT_PEOPLE, ContactPerson);
 

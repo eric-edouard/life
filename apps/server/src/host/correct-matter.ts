@@ -1,4 +1,5 @@
 import { clock } from "../core/clock";
+import type { CheckGroup } from "../core/names";
 import { answerCheck, LATER } from "../memory/answer-check";
 import {
   endAttentionSteps,
@@ -45,6 +46,7 @@ const HIS_ONLY_KINDS = new Set([
   "matter-project",
   "matter-reopened",
   "deferred",
+  "check-dismissed",
 ]);
 
 /** Whether a memory correction is his alone (his token, or his words through Ask Life), through `correctMatter`: one on a whole matter, or one of his marks. */
@@ -78,6 +80,37 @@ export async function checkLaterByHisWord(
     "session"
   );
   return done;
+}
+
+/** Life's own questions about who someone is: the checks his word may dismiss for good. Cards with answers of their own never are. */
+const DISMISSABLE_CHECKS: ReadonlySet<CheckGroup> = new Set([
+  "at organization",
+  "contacts card",
+  "guessed person",
+  "name",
+  "same person",
+  "voice",
+]);
+
+/**
+ * His word that the open question `ref` is not worth asking ("I don't care", answering it through Ask Life): one
+ * `check-dismissed` line, `note` his words; it is never asked again. Refused for a card with answers of its own.
+ */
+export async function dismissCheckByHisWord(
+  correction: Record<string, unknown>,
+  note: string
+) {
+  const { ref } = correction;
+  if (typeof ref !== "string") {
+    throw new Error("Not done: give the question's `ref`.");
+  }
+  const check = await openCheckOf(ref);
+  if (!DISMISSABLE_CHECKS.has(check.group)) {
+    throw new Error(
+      `Not done: a ${check.group} card is answered with its own options; his Later (\`deferred\`) puts it off.`
+    );
+  }
+  return [await recordCorrection({ kind: "check-dismissed", note, ref })];
 }
 
 /** His correction, written once it parses and its next step's `context` opens (`nextStepContextProblemOf`): the door of his own words. */
