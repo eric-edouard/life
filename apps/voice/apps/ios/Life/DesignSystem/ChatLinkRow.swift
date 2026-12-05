@@ -13,8 +13,6 @@ struct ChatLinkRow: View {
         case settled
         case underWay(Double)
         case muted
-        /// No bullet, its room kept: a row that isn't an item ("Show N more").
-        case none
     }
 
     let title: String
@@ -74,7 +72,6 @@ struct ChatLinkRow: View {
         case .urgent: dot(Palette.flag)
         case .muted: dot(Palette.muted)
         case .bullet: dot(Palette.fg)
-        case .none: EmptyView()
         }
     }
 }
