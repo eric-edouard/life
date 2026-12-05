@@ -55,10 +55,10 @@ struct NetworkIdentityRow: View {
                 if let party = identity.party {
                     Face(party: party, size: Metrics.disc)
                 } else if identity.shownName == nil, let network = identity.network {
-                    NetworkMark(network: network, size: 22).frame(width: Metrics.disc, height: Metrics.disc)
+                    NetworkMark(network: network.lowercased(), size: 22).frame(width: Metrics.disc, height: Metrics.disc)
                         .background(Palette.tint, in: .circle)
                 } else {
-                    Text(initials).font(.rowTitle).foregroundStyle(Palette.muted)
+                    Text(SaidWords.initials(name)).font(.rowTitle).foregroundStyle(Palette.muted)
                         .frame(width: Metrics.disc, height: Metrics.disc).background(Palette.tint, in: .circle)
                 }
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
@@ -80,9 +80,6 @@ struct NetworkIdentityRow: View {
     }
 
     private var name: String { identity.shownName ?? identity.party?.name ?? "No name shown" }
-    private var initials: String {
-        name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
-    }
     /// The network, then the handle he can read: a WhatsApp `@lid` is an id no one knows them by.
     private var line: String? {
         let handle = identity.handle.flatMap { $0.hasSuffix("@lid") ? nil : $0 }

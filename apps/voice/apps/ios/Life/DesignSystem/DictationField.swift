@@ -170,7 +170,6 @@ struct DictationField: View {
         }
     }
 
-    /// His words have their own row: written, at rest.
     /// The words take their own row once he is in the field, or it holds words.
     private var isStacked: Bool {
         dictation.phase == .rest && (focused?.wrappedValue == true || !text.isEmpty)

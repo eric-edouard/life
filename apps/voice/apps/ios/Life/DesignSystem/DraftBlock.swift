@@ -297,7 +297,7 @@ private struct ChatHead: View {
             if !check.isRecipientGuessed, let party = check.networkIdentity?.party {
                 Face(party: party, size: Metrics.disc)
             } else {
-                Text(name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased())
+                Text(SaidWords.initials(name))
                     .font(.rowTitle).frame(width: Metrics.disc, height: Metrics.disc).background(
                         Palette.tint, in: .circle)
             }
