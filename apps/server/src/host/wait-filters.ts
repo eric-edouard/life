@@ -33,7 +33,7 @@ export const windowRefusalOf = ({ after, before }: EventFilter) =>
     : null;
 
 /**
- * Why filter `f`'s keys don't fit the channels it names, or null: on event channels only, a key only a message answers (`hasMessageKeys` or explicit `from_me`), or `person` on none that says who was on its events; a filter on a
+ * Why filter `f`'s keys don't fit the channels it names, or null: on event channels only, a key only a message answers (`hasMessageKeys`), or `person` on none that says who was on its events; a filter on a
  * busy channel (`isBusy`, the lifelog) that names no person, words or window.
  */
 function eventKeysRefusalOf(
@@ -52,7 +52,7 @@ function eventKeysRefusalOf(
   ) {
     return null;
   }
-  if (hasMessageKeys(f) || f.from_me !== undefined) {
+  if (hasMessageKeys(f)) {
     return "`chat`, `from_me`, `account` and `is_group` are a message's: a filter on event channels only takes `person` (where they say who was on them), `text_matches`, `quantity`, a place, and a window";
   }
   return f.person && !events.some((c) => c.hasPeople)

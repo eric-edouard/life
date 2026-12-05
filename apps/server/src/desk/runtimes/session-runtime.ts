@@ -166,6 +166,8 @@ export interface ActiveTurnBase {
   onBegun: () => void;
   onUpdate?: (u: Update) => void;
   resolve: (r: TurnOutcome) => void;
+  /** The model step under way (`Run.step`), set by the runtime as each model message starts. */
+  step?: string;
 }
 
 /** Shared active-turn state (`current`, `ended`, `cancel`) and `{ begun, ended }` + `providerPause` lifecycle for a native runtime connection. */
@@ -180,7 +182,7 @@ export function turnSlot<T extends ActiveTurnBase>(
     begin<E extends object>(
       onUpdate: ((u: Update) => void) | undefined,
       extra: E
-    ): { begun: Promise<void>; ended: Promise<RunEnd>; turn: T } {
+    ): Required<Run> & { turn: T } {
       let beginOk: () => void = () => undefined;
       let beginFail: (e: Error) => void = () => undefined;
       const begun = new Promise<void>((ok, fail) => {
@@ -233,7 +235,7 @@ export function turnSlot<T extends ActiveTurnBase>(
       } as unknown as T;
       current = turn;
       ended = turnEnded;
-      return { begun, ended: turnEnded, turn };
+      return { begun, ended: turnEnded, step: () => turn.step, turn };
     },
     cancel() {
       if (current) {
@@ -485,7 +487,13 @@ export function sessionRuntime(
       }
       return end;
     });
-    return { begun: run.begun, ended, link: row.link(c.ref), ref: c.ref };
+    return {
+      begun: run.begun,
+      ended,
+      link: row.link(c.ref),
+      ref: c.ref,
+      step: run.step,
+    };
   }
 
   /** The kept session on `ref` while its talk runs. */

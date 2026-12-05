@@ -1,6 +1,8 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
-import { agentOf } from "../host/desk-read";
+import { agentOf, openTurn } from "../host/desk-read";
 import { finish, openAssignment, register, setWait } from "./agent-actions";
+import { trackActiveTurn } from "./agent-turns/active-turns";
+import { watchTurnRun } from "./agent-turns/settle-agent-turn";
 import { wakeDue } from "./desk-clock";
 import { steerRunningTurns } from "./steer-running-turns";
 import { ANA, ahead, on, setup } from "./test-desk";
@@ -166,6 +168,67 @@ test("steered-parallel-finish: both finish calls of one step are refused; the ne
   expect(both.map((r) => r.status)).toEqual(["rejected", "rejected"]);
   expect(on(desk, id).closed_at).toBeNull();
   setSystemTime(step + 60_000);
+  await finish(desk, on(desk, id), "done");
+  expect(on(desk, id).closed_at).not.toBeNull();
+});
+
+// steered-step-by-id (5 Dec 2026): "the same step" was judged by a 2 s timer, so a slow step's second act passed his
+// words unread, and a fast next step's act was refused. A runtime that names its steps (Claude, pi) is judged by them.
+test("steered-step-by-id: with no step named, an act 1.9 s after the refusal is refused and one 2.1 s after passes", async () => {
+  const { desk, id, queue } = await running();
+  queue(id, "react_1", "reply.reacted");
+  await steerRunningTurns(desk);
+  const at = Date.now();
+  setSystemTime(at);
+  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow("he spoke");
+  setSystemTime(at + 1900);
+  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow("he spoke");
+  setSystemTime(at + 2100);
+  await finish(desk, on(desk, id), "done");
+  expect(on(desk, id).closed_at).not.toBeNull();
+});
+
+test("steered-step-by-id: the same step 2.1 s on is refused; the next step 1.9 s on passes", async () => {
+  const { desk, fake, id, queue } = await running();
+  fake.step = "msg_1";
+  queue(id, "react_1", "reply.reacted");
+  await steerRunningTurns(desk);
+  const at = Date.now();
+  setSystemTime(at);
+  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow("he spoke");
+  setSystemTime(at + 2100);
+  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow("he spoke");
+  fake.step = "msg_2";
+  setSystemTime(at + 1900);
+  await finish(desk, on(desk, id), "done");
+  expect(on(desk, id).closed_at).not.toBeNull();
+});
+
+test("steered-step-by-id: a reminder's run starts with no refusal, though its step names repeat (pi counts from one)", async () => {
+  const { desk, fake, id, queue } = await running();
+  fake.step = "1";
+  queue(id, "react_1", "reply.reacted");
+  await steerRunningTurns(desk);
+  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow("he spoke");
+  const turn = openTurn(desk.db, id);
+  watchTurnRun(desk, turn?.id ?? 0, {
+    begun: Promise.resolve(),
+    ended: new Promise(() => undefined),
+    step: () => "1",
+  });
+  await finish(desk, on(desk, id), "done");
+  expect(on(desk, id).closed_at).not.toBeNull();
+});
+
+test("steered-step-by-id: a parked turn keeps no refusal from its last run's step", async () => {
+  const { desk, fake, id, queue } = await running();
+  fake.step = "msg_1";
+  queue(id, "react_1", "reply.reacted");
+  await steerRunningTurns(desk);
+  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow("he spoke");
+  trackActiveTurn(desk.db, openTurn(desk.db, id)?.id ?? 0, {
+    isWatched: false,
+  });
   await finish(desk, on(desk, id), "done");
   expect(on(desk, id).closed_at).not.toBeNull();
 });

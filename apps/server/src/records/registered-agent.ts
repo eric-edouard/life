@@ -110,7 +110,11 @@ export const EventFilter = z
   .strict();
 export type EventFilter = z.infer<typeof EventFilter>;
 
-/** Whether `f` holds a key only a message answers (its chat, his own, his account, group or 1:1): an event channel's event never matches it. */
+/**
+ * Whether `f` holds a key only a message answers (its chat, his own, his account, group or 1:1): an event channel's event
+ * never matches it. `from_me: false` is none: no event is his, so every one matches it (`matcherOf`). The one rule for
+ * both a wait's refusal (`wait-filters.ts`) and its lines (`wakesOnOf`).
+ */
 export const hasMessageKeys = (f: EventFilter) =>
   Boolean(
     f.chat || f.from_me || f.account !== undefined || f.is_group !== undefined

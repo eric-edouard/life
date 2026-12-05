@@ -26,12 +26,8 @@ import {
 } from "../agent-wait";
 import type { Desk } from "../desk-store";
 import type { RunEnd, Runtime } from "../runtimes/contract";
-import {
-  activeTurnOf,
-  closeTurnInTx,
-  isWatchedTurn,
-  settleAgentTurn,
-} from "./settle-agent-turn";
+import { activeTurnOf, isWatchedTurn } from "./active-turns";
+import { closeTurnInTx, settleAgentTurn } from "./settle-agent-turn";
 
 // Recovery and fencing for open desk turns: startup cut recovery (`endTurnsCutByRestart`), unwatched lost-turn cleanup
 // (`endLostTurns`), unbegun launch timeouts (`endUnbegunTurns`), Undo withdrawal (`stopWithdrawn`), and move/stop

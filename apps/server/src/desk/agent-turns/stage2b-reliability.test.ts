@@ -35,6 +35,7 @@ import { type Connection, sessionRuntime } from "../runtimes/session-runtime";
 import { spendingStopInTurn } from "../spending-stop";
 import { advance, on, setup } from "../test-desk";
 import { turnRefusalOf } from "../turn-refusal";
+import { trackActiveTurn } from "./active-turns";
 import {
   closeAssignment,
   endLostTurns,
@@ -44,11 +45,7 @@ import {
   stopWithdrawn,
 } from "./recover-agent-turns";
 import { claimAgentTurn, selectQueuedEvents } from "./run-agent-turn";
-import {
-  markTurnBegun,
-  settleAgentTurn,
-  trackActiveTurn,
-} from "./settle-agent-turn";
+import { markTurnBegun, settleAgentTurn } from "./settle-agent-turn";
 
 // Stage 2B execution reliability regressions (#1976): durable ask/handoff receipts, durable turn_event membership
 // across restart, versioned card re-answers behind the public event ID, question lifetime across failed unbegun turns,

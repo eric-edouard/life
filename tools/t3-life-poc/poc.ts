@@ -310,7 +310,7 @@ async function wakeOnDecisions(
 
 /**
  * Arrivals Life hands this answerer while its Personal agent stands stopped (`arrival.confirmed`): facts only, to the
- * main session, each once. A first poll starts at the newest.
+ * main session, each once. A first poll reads what was handed in the last 12 hours.
  */
 async function wakeOnArrivals(
   state: State,

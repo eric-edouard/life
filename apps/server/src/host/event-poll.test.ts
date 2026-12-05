@@ -151,23 +151,30 @@ test("each ask carries the cards around it: what was asked, his answer and the d
 });
 
 // Gap of 5 Dec 2026: with the Personal agent stopped, a confirmed arrival went to no one. The answerer polls the ones
-// handed to it (`answerer_event`), from its cursor; a first poll starts at the newest.
-test("arrival.confirmed: the answerer alone, from its cursor, a first poll at the newest", async () => {
+// handed to it (`answerer_event`), from its cursor.
+// Regression (5 Dec 2026, answerer-first-poll): a first poll started at the newest row, so an arrival handed before the
+// watcher's first poll (or after it lost its cursor) was never delivered, its matter already marked offered.
+test("arrival.confirmed: the answerer alone, from its cursor; a first poll reads what was handed within the look-back", async () => {
   const arrivalPoll = (cursor: string | null, agent = "t3-test") =>
     pollEvents({ arguments: {}, cursor, name: "arrival.confirmed" }, agent);
-  expect((await arrivalPoll(null)).events).toEqual([]);
   db.run(
     "create table answerer_event (event_id text primary key, name text not null, payload text not null, handed_at text not null)"
   );
-  const hand = (id: string) =>
+  expect((await arrivalPoll(null)).events).toEqual([]);
+  const hand = (id: string, ago = 0) =>
     db.run("insert into answerer_event values (?, 'arrival.confirmed', ?, ?)", [
       id,
       JSON.stringify({ id, source: "whatsapp" }),
-      new Date().toISOString(),
+      new Date(Date.now() - ago).toISOString(),
     ]);
+  hand("whatsapp:0", 13 * 3_600_000);
+  // A first poll that reads none still never hands the older ones after.
+  const empty = await arrivalPoll(null);
+  expect(empty.events).toEqual([]);
+  expect((await arrivalPoll(empty.cursor)).events).toEqual([]);
   hand("whatsapp:1");
   const first = await arrivalPoll(null);
-  expect(first.events).toEqual([]);
+  expect(first.events.map((e) => e.eventId)).toEqual(["arrival:whatsapp:1"]);
   hand("whatsapp:2");
   const next = await arrivalPoll(first.cursor);
   expect(next.events.map((e) => e.eventId)).toEqual(["arrival:whatsapp:2"]);

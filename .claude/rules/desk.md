@@ -116,8 +116,8 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
   session and workers alike. The main session: every ask while its turn opens or runs, written or spoken, however many,
   goes into it (`steeredOf`), its words then the turn's `said`; spoken words never set his phone (`isSpokenWords`). A
   worker (`steerRunningTurns`): its own assignment's waking events, his words included, handed to the turn (his words
-  then refuse the `finish` and card calls of its next step, `steered_word`: `ONE_STEP_MS` after the first
-  refusal, the door seeing no step; never consumed unread at its end); what is due on its other assignments (`assignmentWakeOf`,
+  then refuse the `finish` and card calls of its next step, `steered_word`: the same step by its runtime's
+  `Run.step` (Claude's message id, pi's count), `ONE_STEP_MS` where none is named (Codex); never consumed unread at its end); what is due on its other assignments (`assignmentWakeOf`,
   the clock's one wake rule) as facts, never handed, its door acts staying on this assignment. Only a runtime that
   refuses the steer leaves a wake for the next turn; never add a path that waits behind a running turn instead.
 - Each such act takes `said` from his words of that ask (`hisWordsIn`): proof the words are his, not that the act

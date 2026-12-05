@@ -30,7 +30,7 @@ import { answerEntry, endEntryWith, followEntry } from "./thread-entries";
  * when idle 255 s).
  */
 const LIMITS = { answerMs: 5 * MIN, heartbeatMs: MIN, pickUpMs: 20_000 };
-export const NO_ANSWER = "T3 didn't answer: say it again.";
+export const NO_ANSWER = "No answer came: say it again.";
 
 /** At most one step a second counts from the answerer; the rest are dropped (his yes of 4 Dec 2026). */
 const STEP_EVERY_MS = 1000;
@@ -99,12 +99,18 @@ export async function answerOutside(
   const waiting = waitingIn(db);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
+  /** A later wait on this entry (his retry) took it over: this one leaves the entry to it. */
+  let isSuperseded = false;
   const ended = await new Promise<string | { text: string }>((resolve) => {
-    // Settled once, synchronously: a second word on this entry finds nothing waiting.
+    // Settled once, synchronously: a second word on this entry finds nothing waiting. A later wait on the same entry
+    // (his retry of it) is its own: this one never removes it.
     const finish = (result: string | { text: string }) => {
       clearTimeout(timer);
       clearInterval(heartbeat);
-      waiting.delete(entry);
+      isSuperseded = waiting.get(entry) !== w;
+      if (!isSuperseded) {
+        waiting.delete(entry);
+      }
       signal.removeEventListener("abort", onAbort);
       resolve(result);
     };
@@ -142,7 +148,9 @@ export async function answerOutside(
     }
   });
   if (typeof ended === "string") {
-    endEntryWith(db, entry, ended, true);
+    if (!isSuperseded) {
+      endEntryWith(db, entry, ended, true);
+    }
     return { entry, kind: "error", what: ended };
   }
   hearSoFar(ended.text, true);

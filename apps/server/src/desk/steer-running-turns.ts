@@ -13,12 +13,9 @@ import { DECISION_ANSWERED, DECISION_REVISION_ASKED } from "../host/events";
 import { moveOn } from "../host/move-read";
 import { readIsOwnerHolding } from "../memory/matter-folds";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
+import { activeTurnOf, type SelectedEvent } from "./agent-turns/active-turns";
 import { selectQueuedEvents } from "./agent-turns/run-agent-turn";
-import {
-  activeTurnOf,
-  handEventsTo,
-  type SelectedEvent,
-} from "./agent-turns/settle-agent-turn";
+import { handSteeredEventsTo } from "./agent-turns/settle-agent-turn";
 import { eventLineOf, nextWakeOf, wakingEventsOf } from "./agent-wait";
 import type { Desk } from "./desk-store";
 
@@ -170,7 +167,7 @@ const isSteerableTurn = (db: Desk["db"], id: number) => {
  * A wake for a busy agent steers its running turn; it never queues (his ruling of 4 Dec 2026). Each running worker
  * turn this process drives (the main session steers its own) gets, in one steer:
  * - the events queued for its own assignment that would wake it and it was not handed (`wakingEventsOf`,
- *   `turn_event`), his spoken asks included; taken, they are handed to that turn (`handEventsTo`), so its settlement
+ *   `turn_event`), his spoken asks included; taken, they are handed to that turn (`handSteeredEventsTo`), so its settlement
  *   consumes them, and his words among them refuse its next `finish` or card once (`steered_word`);
  * - what is due now on its agent's other assignments (`assignmentWakeOf`, never a retry), as facts naming each: not
  *   handed, so that assignment's own turn still acts on them, and kept on the turn (`steeredFacts`) so each goes once.
@@ -251,7 +248,7 @@ async function steerTurn(
     if (turnOf(db, t.id)?.ended_at) {
       return false;
     }
-    handEventsTo(db, t.id, events);
+    handSteeredEventsTo(db, t.id, events);
     return true;
   })();
   if (isHanded) {

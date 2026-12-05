@@ -22,7 +22,6 @@ import { MAIN_QUESTION } from "../agent-questions";
 import {
   defaultWaitOf,
   failuresOf,
-  forgetStepRefusal,
   HIS_WORDS,
   MAX_HANDED,
 } from "../agent-wait";
@@ -37,6 +36,12 @@ import {
   SessionLive,
   type Usage,
 } from "../runtimes/contract";
+import {
+  activeTurnOf,
+  type SelectedEvent,
+  trackActiveTurn,
+  unwatchTurn,
+} from "./active-turns";
 
 // One settlement path for every desk turn (clock wakes, Ask Life, reminders, move fencing, recovery): tracks active
 // in-process turns with their exact frozen/handed event rows and cancel hooks, marks a turn begun once, and settles
@@ -56,31 +61,6 @@ const ROLE_NAMES: Partial<Record<AgentRole, string>> = {
 
 /** The main session's effort when neither he nor the desk's settings set one: every runtime takes `low`. */
 const MAIN_EFFORT = "low";
-
-/** An exact assignment-scoped event row frozen at selection and revalidated before dispatch. */
-export interface SelectedEvent {
-  assignmentId: string;
-  eventId: string;
-  handed: number;
-  name: string;
-  payload: string;
-  receivedAt: string;
-  rowid: number;
-}
-
-/** In-process state for a turn this process claimed and drives. */
-export interface ActiveTurn {
-  /** Cancels an opening or running turn (used by Stop, move fencing, unbegun timeout, agent stop). */
-  cancel?: () => Promise<void> | void;
-  /** True while `tryRemind` is awaiting `runtime.send` for this turn's reminder continuation. */
-  isReminding?: boolean;
-  /** True while this process actively watches a run for this turn (false while parked on `SessionLive`). */
-  isWatched?: boolean;
-  /** Exact event rows revalidated and handed to this turn's prompt. */
-  selectedEvents?: SelectedEvent[];
-  /** What its agent's other assignments woke on, already steered into it (`steerRunningTurns`): each goes once. */
-  steeredFacts?: Set<string>;
-}
 
 /** Whether a session started by this turn is interactive (Ask Life, user-initiated agent/matter, card answer, main question, or work handed from Ask Life). */
 function isInteractiveStart(
@@ -189,43 +169,6 @@ export const sessionAgentFor = (
   start: Parameters<typeof sessionSpeedOf>[2]
 ): SessionAgent => sessionAgentOf(a, sessionSpeedOf(db, a, start));
 
-/** The turns this process claimed or watches: any other open turn was started before a restart. */
-const activeByDb = new WeakMap<Desk["db"], Map<number, ActiveTurn>>();
-function activeIn(db: Desk["db"]) {
-  const turns = activeByDb.get(db) ?? new Map<number, ActiveTurn>();
-  activeByDb.set(db, turns);
-  return turns;
-}
-
-/** Tracks turn `turn` as owned by this process (merging any provided fields with an existing entry). */
-export function trackActiveTurn(
-  db: Desk["db"],
-  turn: number,
-  patch: Partial<ActiveTurn> = {}
-) {
-  const map = activeIn(db);
-  const current = map.get(turn) ?? {};
-  const next: ActiveTurn = {
-    ...current,
-    isWatched: current.isWatched ?? true,
-    ...patch,
-  };
-  map.set(turn, next);
-  return next;
-}
-
-export const activeTurnOf = (db: Desk["db"], turn: number) =>
-  activeByDb.get(db)?.get(turn);
-
-export const isWatchedTurn = (db: Desk["db"], turn: number) => {
-  const active = activeByDb.get(db)?.get(turn);
-  return Boolean(active?.isWatched || active?.isReminding);
-};
-
-export const unwatchTurn = (db: Desk["db"], turn: number) => {
-  activeByDb.get(db)?.delete(turn);
-};
-
 /**
  * Marks turn `turn` under way, once, and increments `handed` ONLY on the exact event rows frozen and dispatched to this
  * turn (`active.selectedEvents`): no timestamp-based acknowledgment. Persists the actually incremented rows in
@@ -244,23 +187,40 @@ export const markTurnBegun = (db: Desk["db"], turn: number) =>
     }
     db.run("update turn set begun_at = ? where id = ?", [now(), turn]);
     log("desk.turn", { assignment: t.assignment_id, phase: "begun", turn });
-    handEventsTo(db, turn, activeTurnOf(db, turn)?.selectedEvents ?? [], false);
+    handEventsTo(db, turn, activeTurnOf(db, turn)?.selectedEvents ?? []);
     return true;
   })();
 
 /**
- * Hands the exact event rows `events` to turn `turn` (call inside a transaction): `handed` + 1 on each still queued,
- * and a `turn_event` row, so the turn's settlement consumes or drops only them. A steer (`isSteer`, mid-run) also keeps
- * his words among them in `steered_word`, until a refusal applies them. A steer by default: `steerRunningTurns` calls it
- * with three arguments; only `markTurnBegun` hands a wake's own events.
+ * Hands events steered into running turn `turn` (`steerRunningTurns`, `handEventsTo`), and keeps his words among them in
+ * `steered_word`, until a refusal applies them.
  */
-export function handEventsTo(
+export const handSteeredEventsTo = (
   db: Desk["db"],
   turn: number,
-  events: readonly SelectedEvent[],
-  isSteer = true
+  events: readonly SelectedEvent[]
+) => {
+  for (const e of handEventsTo(db, turn, events)) {
+    if (HIS_WORDS.includes(e.name)) {
+      db.run(
+        "insert or ignore into steered_word (turn_id, event_rowid) values (?, ?)",
+        [turn, e.rowid]
+      );
+    }
+  }
+};
+
+/**
+ * Hands the exact event rows `events` to turn `turn` (call inside a transaction): `handed` + 1 on each still queued,
+ * and a `turn_event` row, so the turn's settlement consumes or drops only them: a wake's own as its turn begins
+ * (`markTurnBegun`), or a steer's (`handSteeredEventsTo`). The ones handed.
+ */
+function handEventsTo(
+  db: Desk["db"],
+  turn: number,
+  events: readonly SelectedEvent[]
 ) {
-  for (const e of events) {
+  return events.filter((e) => {
     const { changes } = db.run(
       "update event set handed = handed + 1 where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null",
       [e.assignmentId, e.rowid, e.eventId, e.receivedAt]
@@ -270,19 +230,20 @@ export function handEventsTo(
         "insert or ignore into turn_event (turn_id, assignment_id, event_rowid, event_id, received_at) values (?, ?, ?, ?, ?)",
         [turn, e.assignmentId, e.rowid, e.eventId, e.receivedAt]
       );
-      if (isSteer && HIS_WORDS.includes(e.name)) {
-        db.run(
-          "insert or ignore into steered_word (turn_id, event_rowid) values (?, ?)",
-          [turn, e.rowid]
-        );
-      }
     }
-  }
+    return changes > 0;
+  });
 }
 
 /** Watches `run` of turn `turn`, marking begun and settling when it ends. */
 export function watchTurnRun(desk: Desk, turn: number, run: Run) {
-  trackActiveTurn(desk.db, turn, { isReminding: false, isWatched: true });
+  // A new run starts with no refusal: its steps are its own (pi counts each run's from one).
+  trackActiveTurn(desk.db, turn, {
+    isReminding: false,
+    isWatched: true,
+    step: run.step,
+    stepRefusal: undefined,
+  });
   const begun = run.begun.then(
     () => markTurnBegun(desk.db, turn),
     () => false
@@ -385,7 +346,6 @@ export function closeTurnInTx(
   );
   db.run("delete from turn_event where turn_id = ?", [t.id]);
   db.run("delete from steered_word where turn_id = ?", [t.id]);
-  forgetStepRefusal(db, t.id);
   applyUsage(db, t, usage);
   log("desk.turn", {
     assignment: t.assignment_id,
