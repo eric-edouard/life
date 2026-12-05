@@ -200,9 +200,9 @@ test("a filter built from a printed key matches an event of that chat", async ()
   ] as const) {
     const match = matcherOf({ chat, from_me: false }, people);
     const e = event(source, chat);
-    expect(match?.(messageMatchableOf(messagePayloadOf(e, people), e))).toBe(
-      true
-    );
+    expect(
+      match?.(messageMatchableOf(messagePayloadOf(e, people), e, people))
+    ).toBe(true);
   }
 });
 

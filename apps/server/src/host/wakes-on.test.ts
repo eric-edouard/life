@@ -51,7 +51,7 @@ const sourceEvent = (over: Partial<SourceEvent> = {}): SourceEvent => {
 };
 const message = (over: Partial<SourceEvent> = {}) => {
   const e = sourceEvent(over);
-  return messageMatchableOf(messagePayloadOf(e, people), e);
+  return messageMatchableOf(messagePayloadOf(e, people), e, people);
 };
 const call = (over: Partial<SourceEvent> = {}) => {
   const e = sourceEvent(over);

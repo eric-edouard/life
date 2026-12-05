@@ -611,8 +611,10 @@ export function readGmail(
         ? { marked: true as const }
         : {}),
       ...recipientsFieldOf(r.recipients),
-      ...(r.eventId && !r.eventId.startsWith("export:")
-        ? { sendId: `gmail:${r.eventId}` }
+      ...(r.eventId
+        ? {
+            sendId: `gmail:${r.eventId.startsWith("export:") ? r.eventId.slice("export:".length) : r.eventId}`,
+          }
         : {}),
     }),
     before

@@ -78,7 +78,7 @@ test("one event per closed conversation, none while it is open; facts only, neve
   const people = await readPeople();
   const events = await channel.read(
     START + 2 * HOUR,
-    [{ channels: ["voice"], from_me: false, text_matches: "boat" }],
+    [{ channels: ["voice"], text_matches: "boat" }],
     people
   );
   expect(events.map((x) => x.eventId)).toEqual([`j1:0@${at(0)}`]);
@@ -102,11 +102,7 @@ test("words are read only for a filter whose other keys pass, once per conversat
   said("c1", "j1", 0, 10);
   const people = await readPeople();
   const read = (f: Record<string, unknown>) =>
-    channel.read(
-      START + 2 * HOUR,
-      [{ channels: ["voice"], from_me: false, ...f }],
-      people
-    );
+    channel.read(START + 2 * HOUR, [{ channels: ["voice"], ...f }], people);
   // Its window is after the conversation: no words read.
   await read({ after: at(60), text_matches: "boat" });
   expect(reads).toEqual([]);
@@ -116,7 +112,7 @@ test("words are read only for a filter whose other keys pass, once per conversat
   const [e] = await read({ text_matches: "boat" });
   await read({ text_matches: "boat" });
   expect(reads).toEqual(["j1"]);
-  const filter = { channels: ["voice"], from_me: false };
+  const filter = { channels: ["voice"] };
   expect(
     matcherOf(
       { ...filter, text_matches: "boat" },

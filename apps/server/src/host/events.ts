@@ -508,8 +508,8 @@ export const isGroupOf = (source: SourceName, chat: string) => {
 };
 
 /** Non-owner recipient refs on his own sent mail (`e.recipients`), resolved through `people`. */
-const recipientRefsOf = (e: SourceEvent, people?: People) => {
-  if (!(e.fromMe && e.recipients?.length && people)) {
+const recipientRefsOf = (e: SourceEvent, people: People) => {
+  if (!(e.fromMe && e.recipients?.length)) {
     return [];
   }
   const refs: string[] = [];
@@ -526,7 +526,7 @@ const recipientRefsOf = (e: SourceEvent, people?: People) => {
 export const messageMatchableOf = (
   m: MessagePayload,
   e: SourceEvent,
-  people?: People
+  people: People
 ): Matchable => ({
   ...(e.account ? { account: e.account } : {}),
   at: m.at,
