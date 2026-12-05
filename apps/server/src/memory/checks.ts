@@ -520,9 +520,9 @@ export const checksOnMatterOf = <C extends Pick<Check, "matter" | "ridesOn">>(
  * `subject` name (a guessed person's own ref, the pair a same person or an at organization card joins, the person a
  * voice is guessed to be). Pure.
  */
-const partiesOf = (
-  c: Pick<Check, "group" | "likelyPeople" | "ref" | "subject">
-) =>
+type CheckParties = Pick<Check, "likelyPeople" | "ref" | "subject"> &
+  Partial<Pick<Check, "group">>;
+const partiesOf = (c: CheckParties) =>
   [
     // A guessed person's likely people are only its matter's, suggested instead: the card is about the guess alone.
     ...(c.group === "guessed person" ? [] : c.likelyPeople.map((p) => p.ref)),
@@ -538,10 +538,7 @@ const partiesOf = (
  * row's `needsYou` counts them. Pure.
  */
 export function noMatterChecksByPartyOf<
-  C extends Pick<
-    Check,
-    "group" | "likelyPeople" | "matter" | "ref" | "subject"
-  >,
+  C extends CheckParties & Pick<Check, "matter">,
 >(list: readonly C[], canon: (ref: string) => string) {
   const by = new Map<string, C[]>();
   for (const c of list.filter((x) => !x.matter)) {
