@@ -25,8 +25,13 @@ import {
   succeedsOf,
   successorsOf,
 } from "./re-read-succession";
-import { outdatedBy, reopenedAtOf } from "./retirements";
-import { isMailerHandle, UNKNOWN } from "./units";
+import {
+  agentReportsRetiredOf,
+  isAgentReportSpeaker,
+  outdatedBy,
+  reopenedAtOf,
+} from "./retirements";
+import { isAgentReport, isMailerHandle, UNKNOWN } from "./units";
 import { observationsNow, type People } from "./who";
 
 // Read-only matter book & pin helpers: reads `attention-matters.jsonl` via `liveMatterBook` and folds
@@ -175,6 +180,11 @@ export async function readMatterRecords(people: People) {
   const succeeded = new Set(observations.flatMap((o) => o.succeeds ?? []));
   const retired = new Map(
     [
+      // First, so a recorded retirement of the same fact (later in the list) wins.
+      ...agentReportsRetiredOf(
+        observations,
+        isAgentReportSpeaker(isAgentReport)
+      ),
       ...outdatedBy(people.corrections).filter((r) =>
         succeeded.has(r.observation)
       ),
