@@ -310,7 +310,7 @@ private struct ZoomOverlayStageModifier: ViewModifier {
         }
         Task { @MainActor in
             // The thread takes taps from the first frame (above); the layer goes once its veil has cleared.
-            try? await Task.sleep(for: .milliseconds(reduceMotion ? 270 : 420))
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 320 : 420))
             onDismissed()
         }
     }
