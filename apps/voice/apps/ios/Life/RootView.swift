@@ -394,6 +394,7 @@ struct RootView: View {
                 if !isOverlayOpen {
                     if life.isOutOfReach {
                         offlineButton
+                            .floatingTapTarget()
                             .glassEffect(.regular.interactive(), in: .circle)
                             .glassEffectID("offline", in: navGlass)
                     }
@@ -404,11 +405,13 @@ struct RootView: View {
                     #endif
                     #if DEBUG
                         galleryButton
+                            .floatingTapTarget()
                             .glassEffect(.regular.interactive(), in: .circle)
                             .glassEffectID("gallery", in: navGlass)
                     #endif
                 }
-                primaryNavButton()
+                primaryNavButton
+                    .floatingTapTarget()
                     .glassEffect(.regular.interactive(), in: .circle)
                     .glassEffectID("primary-nav", in: navGlass)
                 if isOverlayOpen {
@@ -421,9 +424,8 @@ struct RootView: View {
         .motion(Motion.zoomOpen, value: isOverlayOpen)
     }
 
-    /// The one top button: the Pendant (Settings folded inside) on the chat, `<` Back while an overlay is open. In the
-    /// Duo's rail the system sizes its round glass itself; a fixed frame there stretches it into a tall pill.
-    private func primaryNavButton(isInToolbar: Bool = false) -> some View {
+    /// The one top button: the Pendant (Settings folded inside) on the chat, `<` Back while an overlay is open.
+    private var primaryNavButton: some View {
         let isOverlayOpen = door.topOverlay != nil
         return Button {
             if isOverlayOpen {
@@ -442,8 +444,6 @@ struct RootView: View {
                         .transition(.scale.combined(with: .opacity))
                 }
             }
-            .frame(width: isInToolbar ? nil : Metrics.tapTarget, height: isInToolbar ? nil : Metrics.tapTarget)
-            .contentShape(.circle)
             .motion(Motion.standard, value: isOverlayOpen)
         }
         .buttonStyle(.plain)
@@ -462,7 +462,7 @@ struct RootView: View {
         if !isOverlayOpen, life.isOutOfReach {
             ToolbarItem(placement: .topBarTrailing) { offlineButton }
         }
-        ToolbarItem(placement: .topBarTrailing) { primaryNavButton(isInToolbar: true) }
+        ToolbarItem(placement: .topBarTrailing) { primaryNavButton }
         #if DEV_VARIANT
             if !isOverlayOpen {
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
@@ -480,7 +480,6 @@ struct RootView: View {
             Text("!")
                 .font(.rowTitle)
                 .foregroundStyle(Palette.flag)
-                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Life is out of reach")
@@ -493,8 +492,7 @@ struct RootView: View {
             } label: {
                 Glyph(.paintbrush)
                     .foregroundStyle(Palette.fg)
-                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-            }
+                }
             .buttonStyle(.plain)
             .accessibilityLabel("Component gallery")
         }
@@ -539,4 +537,12 @@ private struct OpeningNote: ViewModifier {
     let screen: PhoneChange.Value
 
     func body(content: Content) -> some View { content.onAppear { life?.thread.note(.opened, screen) } }
+}
+
+extension View {
+    /// A floating top button's round 44 pt glass. Only the floating bar sets it: in the Duo's rail the system sizes the
+    /// round glass itself, and a fixed frame there stretches it into a tall pill.
+    fileprivate func floatingTapTarget() -> some View {
+        frame(width: Metrics.tapTarget, height: Metrics.tapTarget).contentShape(.circle)
+    }
 }

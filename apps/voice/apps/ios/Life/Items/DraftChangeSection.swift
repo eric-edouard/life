@@ -8,6 +8,8 @@ struct DraftChangeSection: View {
     let check: Check
     let action: ActionState<ActionProof>
     let isEditingThisDraft: Bool
+    /// Answered on this screen (never Later): its controls stay in place, off.
+    let isAnswered: Bool
     /// His change on its way, until Life's card carries it as `revision`.
     @Binding var sentChange: String?
     @Binding var tapped: String?
@@ -41,7 +43,7 @@ struct DraftChangeSection: View {
         }
 
         // While his answer goes and once it went, the chips stay where they are, off, so nothing under the draft moves.
-        let isAnswering = action.isRunning || (tapped != nil && !ask.isAnswerable)
+        let isAnswering = action.isRunning || isAnswered
         let isOpen = (ask.isAnswerable || isAnswering) && !life.isQueued(ask.ref) && !isEditingThisDraft
         let canEdit = isOpen && check.canHandEdit && change?.state != .redoing
         let canChange = isOpen && check.canRevise && change?.state != .redoing && !isAskingChange

@@ -251,7 +251,7 @@ struct AskFullScreenView: View {
             if let check, check.draft != nil {
                 DraftChangeSection(
                     ask: ask, check: check, action: action, isEditingThisDraft: isEditingThisDraft,
-                    sentChange: $sentChange, tapped: $tapped, quickEdits: $quickEdits)
+                    isAnswered: isAnswered, sentChange: $sentChange, tapped: $tapped, quickEdits: $quickEdits)
                 if isShown {
                     askExtras(ask: ask, check: check, look: look)
                         .disabled(isAnswered || action.isRunning)
@@ -491,10 +491,11 @@ struct AskFullScreenView: View {
     /// Only shown when the ask has an active state badge (settled, queued, later, waiting, outdated, or live outcome).
     /// Never duplicates `check.question` under the title.
     private func stateBadgeLine(of ask: ThreadAsk, look: AskLook?, outcome: AnswerOutcome?) -> String? {
-        // After his tap only the answer's own pill moves: no line pops in over the title to shift the page.
+        if life.isQueued(ask.ref) { return UICopy.queued }
+        // A look that keeps the card open says what it saw; otherwise, after his tap, only the answer's own pill moves.
+        if let outcome, outcome.state == .looking || outcome.state == .waitingOnSomeone { return outcome.line }
         if tapped != nil, tapped != AnswerPills.later { return nil }
         if let outcome { return outcome.line }
-        if life.isQueued(ask.ref) { return UICopy.queued }
         let recipient = ask.check?.draft?.to ?? keptTo
         return switch ask.state {
         case .needsYou, .unknown: nil

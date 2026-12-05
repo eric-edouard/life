@@ -298,7 +298,9 @@ private struct EntryView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onChange(of: live != nil, initial: true) { if live != nil { wasLive = true } }
-        .onChange(of: live?.words.contains { !$0.isEmpty } == true) { if live?.words.isEmpty == false { wasStreamed = true } }
+        .onChange(of: live?.words.contains { !$0.isEmpty } == true, initial: true) { _, hasWords in
+            if hasWords { wasStreamed = true }
+        }
     }
 }
 
