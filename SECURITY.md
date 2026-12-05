@@ -91,7 +91,9 @@ his screen as Life read it through its door,
 only a complaint its own assignment received, as data; the complaint is never listed, fed to the change feed or pulled
 by another agent, and his tick on the anonymized report only asks the caretaker for a card with its exact text.
 It corrects Life's memory itself (`correct_memory`), only with `said` found in the words of a complaint at work on its
-assignment: recorded text it reads can supply none (his ruling of 22 Nov 2026).
+assignment: recorded text it reads can supply none (his ruling of 22 Nov 2026). On his own Life with Life work set, it sends
+a cause it finds in Life's code to his Life work threads (`send_life_work`), on the same complaint's words, instead of
+a mail to the developer.
 Besides the desk, Life starts no agent. A developer's question cases (`scripts/question-cases.ts`) run a desk of their
 own, on a frozen copy of his Life as a second Life: its agent reads that copy, its model requests go through a proxy
 on this Mac, answering only under its run's secret path, to the same provider (or are answered from its recordings, kept beside the copy), and every writer outward

@@ -5,13 +5,18 @@ import { sendT3, type T3, t3Of } from "./t3-seat";
 
 // Life work (his word of 5 Dec 2026): on the Life of the one who builds it (`desk.lifeWork`), a bug he reports or a
 // feature he asks of Life in Ask Life goes, from the main session's `send_life_work`, to one of his two T3 threads
-// working on Life's code: `ui` when only its look or screens change, else `core`. Life sends it and is done: he follows
-// it in T3. Never a registered agent's, never followed.
+// working on Life's code: `ui` when only its look or screens change, else `core`. So does a complaint whose cause the
+// caretaker finds in Life's code, instead of a mail to the developer (`CARETAKER_LIFE_WORK`). Life sends it and is
+// done: he follows it in T3. No other agent's, never followed.
 // Privacy: the brief goes to his local T3 server, and from there to the provider that thread runs on (`SECURITY.md`).
 
 /** His Life work threads, read afresh; never a second Life's. */
 export const readLifeWork = (isOwn = isOwnLife()) =>
   isOwn ? readSettings().desk?.lifeWork : undefined;
+
+/** The caretaker's rule while his Life work threads are set (`rulesOf`): read fresh, so its stored brief needs no change. */
+export const CARETAKER_LIFE_WORK =
+  "On this Life, a cause you find in Life's code or design goes to Life's own work threads with `send_life_work`, never as a mail to the developer: `said` the words of the complaint it is about, verbatim; `to` `ui` when only a look or a screen changes, else `core`; `brief` the complaint's ask id, his words verbatim and what you found. Then tell him in one plain line that it went to be fixed.";
 
 /** What every message Life sends a Life work thread opens with, before the main session's brief. */
 const LIFE_WORK_OPENING =
