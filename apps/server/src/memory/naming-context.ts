@@ -44,7 +44,8 @@ const CONTEXT_WINDOW = 3;
 
 /**
  * His first rule: the phone calls that overlap [from, to), the ones that matter to who is in the room. A picked-up
- * call overlaps when its span does; one with no end seen when it starts inside; one not picked up never. `people`
+ * call overlaps when its span does; one with no end seen, or picked up on another device (its end unknown here), when it
+ * starts inside; one not picked up never. `people`
  * are the person refs on them (a one-to-one chat's person, else the senders of the calls), `lines` how a model is shown
  * them, in time order, at most `CALLS_CHARS` characters. A desk wake checks its own call within the supplied chat context.
  */
@@ -66,7 +67,10 @@ export function overlappingPhoneCallsOf(
       ? windows.some(
           (span) => Date.parse(span.at) < end && Date.parse(span.until) > start
         )
-      : e.phoneCall.seconds === undefined && began >= start && began < end;
+      : (e.phoneCall.seconds === undefined ||
+          Boolean(e.phoneCall.answeredElsewhere)) &&
+          began >= start &&
+          began < end;
   };
   const found = [...chatGroups(events).values()].flatMap((chat) => {
     const calls = chat.filter(

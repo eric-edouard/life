@@ -15,7 +15,7 @@ import {
   nowCountOf,
   openingPartOf,
 } from "./opening-part";
-import { placesOf, withPayeeAccountsOf } from "./your-move";
+import { isMoveHiddenOf, placesOf, withPayeeAccountsOf } from "./your-move";
 import { noteZones, wall, zoneNow } from "./zones";
 
 // Your move cards: a matter's step that is his stays in his inbox, dormant or not, until he does it, hands it to an
@@ -158,6 +158,14 @@ test("wait-shown-as-his-move: a matter waiting on an event never asks him; its c
   });
   expect(waiting.filter(isInboxCheck)).toEqual([]);
   expect(waiting.map(openingPartOf)).toEqual([null]);
+  // The hand-out reads the same rule: no Start offered on a card that is not asked.
+  expect(
+    isMoveHiddenOf({ today })({
+      ...MATTER,
+      nextStep: { ...MATTER.nextStep, kind: "wait_event" },
+      openSteps: [due, WAIT],
+    })
+  ).toBe(true);
   for (const kind of ["do", "wait_owner"] as const) {
     const [card] = moves({
       matters: [

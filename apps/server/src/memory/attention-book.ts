@@ -13,12 +13,11 @@ import {
 } from "./matter-pins";
 import type { MatterRecords, MatterStepNow, MatterView } from "./matter-read";
 import {
-  ACTIONABLE,
-  daysFrom,
-  isEnded,
+  isOpenStep,
   matterBookOf,
   matterFinderOf,
-  STUCK_DAYS,
+  rolesOf,
+  statusOf,
 } from "./matter-read";
 import {
   ATTENTION_MATTERS,
@@ -35,14 +34,13 @@ import {
   SUPERSESSIONS,
   UNRESOLVED,
 } from "./memory-files";
-import { TRUTH } from "./read-truth";
+import { OWNER, TRUTH } from "./read-truth";
 import { localDate } from "./zones";
 
 // Projects `AttentionMatter` records from `memory/attention-matters.jsonl` into `MatterView`
 // so every `readMatterBook` consumer (Desk, inbox checks, situations, icons, thread views)
 // reads from one source of truth while preserving owner pins and Reminders/Tasks step state.
 
-const MOVING_DAYS = 14;
 const uniq = <T>(list: readonly T[]) => [...new Set(list)];
 
 /** Every file the matter book is read from, units aside (for change-stamp invalidation). */
@@ -204,6 +202,7 @@ function resolveSteps(
   );
 }
 
+/** Where an attention matter stands: its stored state when it ended (done, dismissed, probably done), else `statusOf`. */
 function statusFromAttention(
   m: AttentionMatter,
   steps: MatterStepNow[],
@@ -216,41 +215,34 @@ function statusFromAttention(
   if (m.state === "probably_done") {
     return { open: false, status: "probably_done" };
   }
-  const newestOpen = openSteps.at(-1);
-  const deadlineDay = m.deadline ? localDate(m.deadline) : undefined;
-  const passed = (day?: string) =>
-    Boolean(day && day < today && daysFrom(day, today) <= STUCK_DAYS);
-  if (
-    passed(deadlineDay) ||
-    (newestOpen?.when && newestOpen.when < today) ||
-    openSteps.some((s) => passed(s.when))
-  ) {
-    return { open: true, status: "stuck" };
-  }
-  if (newestOpen?.kind === "waiting_on_someone") {
-    return { open: true, status: "waiting_on_someone" };
-  }
-  const newestDay = steps.at(-1)?.day ?? localDate(m.at);
+  const deadline = m.deadline ? localDate(m.deadline) : undefined;
   return {
     open: true,
-    status: daysFrom(newestDay, today) <= MOVING_DAYS ? "moving" : "dormant",
+    status: statusOf(
+      { deadline, open: true, openSteps, since: localDate(m.at), steps },
+      today
+    ),
   };
 }
 
 function projectAttentionMatter(
   m: AttentionMatter,
   resolved: MatterView | null,
+  rec: Pick<MatterRecords, "refOf"> & { speakerOf: Map<string, string> },
   today: string
 ): MatterView {
   const steps = resolveSteps(m, resolved);
-  const openSteps = steps.filter(
-    (s) => ACTIONABLE.includes(s.kind) && !isEnded(s)
-  );
+  const openSteps = steps.filter(isOpenStep);
   const { open, status } = statusFromAttention(m, steps, openSteps, today);
-  const owedTo = resolved?.owedTo ?? [];
-  const waitingOn = resolved?.waitingOn ?? [];
+  // Roles from the steps as they end on his card (`resolveSteps`), never the book's view, which never saw the endings
+  // (case card-contradicts-itself). A step with no record is Life's own made for him: his.
+  const roles = rolesOf(
+    steps,
+    (ref) => rec.speakerOf.get(ref) ?? OWNER,
+    rec.refOf
+  );
   const extraWith = m.people.filter(
-    (p) => !(owedTo.includes(p) || waitingOn.includes(p))
+    (p) => !(roles.owedTo.includes(p) || roles.waitingOn.includes(p))
   );
   const contentAt =
     m.sources.reduce((best, s) => (s.at > best ? s.at : best), "") || m.at;
@@ -260,7 +252,7 @@ function projectAttentionMatter(
       ? { endingRecords: m.closingRefs }
       : {}),
     goal: { at: contentAt, by: "life", text: m.goal },
-    hasOwnOpenStep: resolved?.hasOwnOpenStep ?? openSteps.length > 0,
+    hasOwnOpenStep: roles.hasOwnOpenStep,
     id: m.id,
     important: open && m.impact === "high",
     lone: false,
@@ -271,12 +263,12 @@ function projectAttentionMatter(
       : {}),
     open,
     openSteps,
-    owedTo,
+    owedTo: roles.owedTo,
     projects: uniq([...m.projects, ...(resolved?.projects ?? [])]),
     status,
     steps,
-    waitingOn,
-    with: uniq([...(resolved?.with ?? []), ...extraWith]),
+    waitingOn: roles.waitingOn,
+    with: uniq([...roles.with, ...extraWith]),
   };
 }
 
@@ -302,8 +294,12 @@ export function attentionBookOf(
   const resolvedById = new Map(
     legacyBook.filter((v) => !v.lone).map((v) => [v.id, v])
   );
+  const speakers = {
+    refOf: rec.refOf,
+    speakerOf: new Map(rec.observations.map((o) => [o.id, o.speaker])),
+  };
   const projected = attentionMatters.map((m) =>
-    projectAttentionMatter(m, resolvedById.get(m.id) ?? null, today)
+    projectAttentionMatter(m, resolvedById.get(m.id) ?? null, speakers, today)
   );
   const held = new Set(projected.flatMap((v) => v.steps.map((s) => s.ref)));
   const lones = legacyBook.filter(
