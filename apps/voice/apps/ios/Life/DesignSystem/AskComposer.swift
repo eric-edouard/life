@@ -25,7 +25,7 @@ struct AskComposer<Plus: View>: View {
         let dictation = run.dictation
         VStack(alignment: .leading, spacing: 0) {
             if let problem = dictation.problem {
-                ProblemLine(problem: problem) { run.fix(problem, text: text, focused: focused) }.appears()
+                run.problemLine(problem) { run.fix(problem, text: text, focused: focused) }.appears()
             }
             if dictation.phase != .rest {
                 words
@@ -59,7 +59,7 @@ struct AskComposer<Plus: View>: View {
                             .padding(.vertical, Metrics.Spacing.xs)
                             .frame(minHeight: 36, alignment: .center)
                     } else {
-                        DictationStream(dictation: dictation)
+                        run.stream
                             .frame(minHeight: 36, alignment: .center)
                     }
                 }
@@ -74,11 +74,8 @@ struct AskComposer<Plus: View>: View {
                     case .stop:
                         StopKey(stop: stop).transition(.scale.combined(with: .opacity))
                     case .send(let isLit):
-                        DictationKeys(
-                            dictation: dictation, hasWords: isLit, send: send,
-                            start: { run.start(text: text, focused: focused) }, isCard: true
-                        )
-                        .transition(.scale.combined(with: .opacity))
+                        run.keys(hasWords: isLit, send: send) { run.start(text: text, focused: focused) }
+                            .transition(.scale.combined(with: .opacity))
                     }
                 }
                 .motion(Motion.standard, value: keys == .stop)
@@ -98,7 +95,7 @@ struct AskComposer<Plus: View>: View {
     @ViewBuilder private var words: some View {
         if run.isLive {
             let (head, tail) = DictatedText.parts(in: text, at: run.keptCaret)
-            LiveWordsText(head: head, words: run.live.words, tail: tail).lineLimit(5).truncationMode(.head)
+            run.liveWords(head: head, tail: tail).lineLimit(5).truncationMode(.head)
         } else if text.isEmpty {
             Text(prompt)
                 .foregroundStyle(Palette.muted.opacity(0.45))
@@ -158,17 +155,3 @@ private struct ComposerLayout: Layout {
         isStacked ? width : max(0, width - lead.width - keys.width)
     }
 }
-
-#if DEBUG
-    /// The gallery's Ask Life field, holding words: Send, or Stop while Life works.
-    struct AskComposerSample: View {
-        let keys: Composer.Keys
-        @FocusState private var isFocused: Bool
-
-        var body: some View {
-            AskComposer<EmptyView>(
-                prompt: "Ask Life", text: .constant("Sunday at 10:00"), focused: $isFocused, keys: keys, send: {},
-                stop: {}, listening: .constant(false), plus: nil)
-        }
-    }
-#endif

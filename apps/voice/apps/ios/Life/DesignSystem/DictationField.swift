@@ -186,7 +186,7 @@ private struct Dictating: ViewModifier {
 }
 
 /// Why the last press brought no words, on the field's top line in `flag`, and its quiet link when one fixes it.
-struct ProblemLine: View {
+private struct ProblemLine: View {
     let problem: Dictation.Problem
     let fix: () -> Void
 
@@ -201,7 +201,7 @@ struct ProblemLine: View {
 /// The field's keys, two 36 discs (44 to hit) in one glass container, so they sample each other and melt as the
 /// microphone leaves and comes home: the microphone, clear glass, and Send, a solid `fg` disc (the Claude app's Stop,
 /// his reference of 22 Nov), only where the field has a Send. Send is lit with words or a run to send.
-struct DictationKeys: View {
+private struct DictationKeys: View {
     let dictation: Dictation
     let hasWords: Bool
     let send: (() -> Void)?
@@ -491,7 +491,7 @@ private struct ListeningLine: View {
 /// The run's sound: bars 2.5 wide and 2.5 apart, 3 high in silence (dots) to 22, born at the right and moving left one
 /// bar per sample, continuously (a step per sample under Reduce Motion), faded over the last 48 points; flat dots at 35%
 /// where nothing was heard yet.
-struct DictationStream: View {
+private struct DictationStream: View {
     let dictation: Dictation
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -529,7 +529,7 @@ struct DictationStream: View {
 /// Instant dictation's words between the field's own text (`head`, `tail`), each glyph fading in from the left as its
 /// word lands (`LiveWords.opacity`); a word already shown never fades again, so a partial turning final doesn't flicker.
 /// With Reduce Motion they appear at once.
-struct LiveWordsText: View {
+private struct LiveWordsText: View {
     var head = ""
     let words: [LiveWord]
     var tail = ""
@@ -613,3 +613,18 @@ private struct WordFade: TextRenderer {
         }
     }
 #endif
+
+extension FieldDictation {
+    /// Ask Life's composer (`AskComposer`) draws the same pieces as the plain field, in its own layout.
+    func problemLine(_ problem: Dictation.Problem, fix: @escaping () -> Void) -> some View {
+        ProblemLine(problem: problem, fix: fix)
+    }
+
+    var stream: some View { DictationStream(dictation: dictation) }
+
+    func keys(hasWords: Bool, send: @escaping () -> Void, start: @escaping () -> Void) -> some View {
+        DictationKeys(dictation: dictation, hasWords: hasWords, send: send, start: start, isCard: true)
+    }
+
+    func liveWords(head: String, tail: String) -> some View { LiveWordsText(head: head, words: live.words, tail: tail) }
+}

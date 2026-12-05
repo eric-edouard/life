@@ -15,7 +15,7 @@ Everything over the thread (in-chat Asks/Matters/Profiles, native `SettingsScree
 
 Sending in `AskField` while an Ask, Matter or Profile is open goes through `LifeThread.tell` (that matter's worker when
 it has one, else Ask Life with the item), then `door.closeOverlays()`. A draft's Edit chip uses the same field
-(`LifeStore.draftEdit`, `answer_check` `edit`). Its words and keys are `AskComposer` (`Field/AskComposer.swift`); which
+(`LifeStore.draftEdit`, `answer_check` `edit`). Its words and keys are `AskComposer` (`DesignSystem/AskComposer.swift`); which
 key shows and when the words take their own row are Kit's (`Composer`). Each attachment uploads to Life's `POST /files`
 the moment he picks it (`AskAttachment`: photos as JPEG 0.8, long edge at most 3072 px); the phone's copy
 (`LifeStore.keptFile`) goes once no entry of `read_thread` shows it.
