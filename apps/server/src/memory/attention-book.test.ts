@@ -391,7 +391,7 @@ test("closed-matters-invalid-date: a closed matter with no step left ends when i
     closedAt: "2026-12-03T08:00:00.000Z",
     sources: [],
     state: "done",
-    steps: [{ due: null, kind: "to_do", ref: "obs_00000000bbbb" }],
+    steps: [{ kind: "to_do", ref: "obs_00000000bbbb" }],
   });
   const [v] = attentionBookOf([m], baseRecords(), "2026-12-05");
   expect(v?.steps).toEqual([]);
