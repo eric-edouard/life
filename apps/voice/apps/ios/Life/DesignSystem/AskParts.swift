@@ -55,8 +55,10 @@ struct NetworkIdentityRow: View {
                 if let party = identity.party {
                     Face(party: party, size: Metrics.disc)
                 } else if identity.shownName == nil, let network = identity.network {
-                    NetworkMark(network: network.lowercased(), size: 22).frame(width: Metrics.disc, height: Metrics.disc)
-                        .background(Palette.tint, in: .circle)
+                    NetworkMark(network: network.lowercased(), size: 22).frame(
+                        width: Metrics.disc, height: Metrics.disc
+                    )
+                    .background(Palette.tint, in: .circle)
                 } else {
                     Text(SaidWords.initials(name)).font(.rowTitle).foregroundStyle(Palette.muted)
                         .frame(width: Metrics.disc, height: Metrics.disc).background(Palette.tint, in: .circle)

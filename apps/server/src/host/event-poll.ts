@@ -26,6 +26,8 @@ import { cardsAroundOf, conversationAroundOf } from "./life-thread";
 // talk just before it (`conversationAroundOf`: his words and Life's answers, deleted ones hidden), as `ask_main_session`
 // hands them to the main session, and the cards in his thread around it (`cardsAroundOf`: what he just answered or sent,
 // drafts included, his yes of 4 Dec 2026). Computed at poll from the desk's thread entries: every ask still waiting, whatever the cursor.
+// His attached files go as their paths on this Mac, never their bytes (`/files` refuses an agent's token): only an answerer
+// running on this Mac can open them.
 // Privacy: his asks' words, the talk and cards around them go only to the paired agent `desk.asksAnsweredBy` names; unset, none is polled.
 
 export const ASK_RECEIVED = "ask.received";

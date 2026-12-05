@@ -74,7 +74,6 @@ import {
   type CheckMatter,
   type HeldRead,
   LIFE_CHECKS,
-  preTickedOf,
 } from "./life-checks";
 import { MATTER_ICON_PICKS } from "./matter-icons";
 import { isAwaitingHisWord, matterFinderOf } from "./matter-read";
@@ -252,7 +251,6 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
             onMatters: [],
             onSilence: null,
             options: [...LIFE_CHECKS.ending.options],
-            preTicked: preTickedOf({ group: "ending", kind: "ending" }),
             question: "Is this done?",
             ref: m.id,
             ridesOn: {
@@ -301,7 +299,6 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
         options: LIFE_CHECKS.fix.options.filter((o) =>
           (f.options as readonly string[]).includes(o.id)
         ),
-        preTicked: preTickedOf({ group: "fix", kind: "fix" }),
         question: f.question,
         ref: f.ref,
         ridesOn: { ...ridingOf([]), observations: 0, pages: 0 },

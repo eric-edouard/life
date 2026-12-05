@@ -167,11 +167,6 @@ const isDataRead = (name: string) =>
   name === "find_apify_actors" ||
   name === "tell_agent";
 
-/**
- * Agent `id`'s door: its tools, registered as the connector's are (`tool()`), each refused unless the agent is active
- * (`read_packet` aside), and each acting on the assignment its call is on (`assignmentOfCall`): its desk turn's, or,
- * outside one, the one named.
- */
 /** What on a matter is his word alone, never the caretaker's fix: the correction kind and what it decides. */
 const HIS_WORD_ALONE: Record<string, string> = {
   "check-dismissed": "a question not worth asking",
@@ -203,6 +198,11 @@ async function hisCorrectionOf(
   );
 }
 
+/**
+ * Agent `id`'s door: its tools, registered as the connector's are (`tool()`), each refused unless the agent is active
+ * (`read_packet` aside), and each acting on the assignment its call is on (`assignmentOfCall`): its desk turn's, or,
+ * outside one, the one named.
+ */
 export function doorServer(desk: Desk, id: string) {
   const server = new McpServer({ name: "desk", version: "1" });
   DOORS.add(server);

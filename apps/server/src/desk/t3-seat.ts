@@ -5,7 +5,8 @@ import { cliEnv, HOME, isOwnLife } from "../core/platform";
 import { exec, execOk, readProgram } from "../core/proc";
 import { readSettings } from "../core/settings";
 
-// The coding seat in T3 Code (plan step 7, #2040): the only code of Life that knows T3. A matter's agent may hand its
+// The coding seat in T3 Code (plan step 7, #2040): the one place Life runs T3's `t3` CLI and reads its store (`life-work.ts`
+// and `t3-thread.ts` go through it). A matter's agent may hand its
 // coding step to one T3 thread, through the `t3` CLI of his own T3 install, and Life follows that thread by reading it.
 // Privacy: the brief (the goal, the repo, the acceptance condition and the references the agent gives) goes to the
 // local T3 server, and from there to the provider his T3 runs that thread on; off when `desk.t3Seat` is unset.

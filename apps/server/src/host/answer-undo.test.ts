@@ -14,7 +14,7 @@ import {
   requestDecision,
 } from "../memory/decisions";
 import { laterPartFailed } from "../sources/contract";
-import { undoAnswer, undoOf } from "./answer-result";
+import { undoAnswer, undoOf } from "./answer-undo";
 import { decisionAnswerEventIdOf } from "./events";
 
 // His Undo (`undoAnswer`): made-up cards and chats throughout.

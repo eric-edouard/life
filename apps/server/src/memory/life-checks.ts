@@ -1,11 +1,10 @@
 // Each kind of check (`checks.ts`): its group, and for Life's own guesses their title, context and options. An option's
-// label is his app's button, a few words for him; what choosing it does, in words a model reads, is in `answer_check`'s
-// description (`host/http/mcp.ts`), and what his answer must carry is `takes`.
+// label is his app's button, a few words for him, and what his answer must carry is `takes`: a model answering for him
+// (`answer_check`, `host/http/mcp-answer-check.ts`) picks an option by its label.
 
 import type { z } from "zod";
 import type { CheckGroup } from "../core/names";
 import type { AnswerIcon } from "../records/answer-icon";
-import type { NamingQueueItem } from "../sources/voice-speakers";
 import type { PlanStep } from "./card-request";
 import type { Decision, doneSeenShownOf } from "./decision-lines";
 import type { StoredDraft } from "./draft";
@@ -276,8 +275,6 @@ export interface Check {
   options: CheckOption[];
   /** A plan card's steps, in order (`PlanStep`); null on a decision with none (an older plan card: its plan is in `context`); absent on every other kind. */
   plan?: z.infer<typeof PlanStep>[] | null;
-  /** The pre-ticked answer: the option id a bulk card starts this row ticked with (`preTickedOf`), worked out when read, never stored; null or absent: unticked. */
-  preTicked?: string | null;
   /** What he decides, in one sentence (a guess's worded by a template, no model). */
   question: string;
   /** What his answer acts on: a decision's id, an observation id (ending), a person ref (a guessed person, a card), or `name:<nameKey>` (a name not placed). */
@@ -317,45 +314,6 @@ export interface BeingFixed {
   /** The caretaker's open card's question on that complaint's assignment; null with none (the plain "fixing this"). */
   line: string | null;
   since: string;
-}
-
-/**
- * The pre-ticked answer (`Check.preTicked`): the option a bulk card starts a row ticked with; he unticks the wrong ones.
- * An ending reads probably done; a voice whose guess is in use (`subject`) and whose sound alone names them (the voice server's
- * `isLikely`), "Yes"; a voice of no one Life knows (the voice server's `new_person`: a known person's own name is never in `name`), heard in
- * one conversation with no name heard, its sound compared with the people the voice server knows (a `likely` list: none means no
- * sample of it, so it may be anyone, him included), "Don't name"; a guessed person, "Yes"; two accounts that may be one person, "Same
- * person" (the bulk card of guesses draws these as Yes or No rows, answered one by one); null for anything else.
- */
-export function preTickedOf(
-  c: Pick<Check, "kind"> & Partial<Pick<Check, "group" | "subject">>,
-  voice?: Pick<
-    NamingQueueItem,
-    "conversations" | "isLikely" | "kind" | "likely" | "name"
-  >
-): string | null {
-  if (c.kind === "ending") {
-    return "outdated";
-  }
-  // A guess Life already uses, and two accounts that may be one person: his "Yes" is the answer a row starts from.
-  if (c.group === "guessed person") {
-    return "this-is";
-  }
-  if (c.group === "same person") {
-    return "same-person";
-  }
-  if (c.kind !== "voice" || !voice) {
-    return null;
-  }
-  if (c.subject && voice.isLikely) {
-    return "is-them";
-  }
-  return voice.kind === "new_person" &&
-    voice.conversations === 1 &&
-    !voice.name &&
-    voice.likely.length > 0
-    ? "not-relevant"
-    : null;
 }
 
 /** Open cards by id, each as its holder's: the agent and its session now, if any. */

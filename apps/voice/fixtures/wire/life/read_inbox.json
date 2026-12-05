@@ -162,7 +162,6 @@
               "takes": null
             }
           ],
-          "preTicked": "this-is",
           "question": "Is +33600000001 the watchmaker?",
           "ref": "person:inf_kit",
           "ridesOn": {
@@ -272,7 +271,6 @@
           "takes": null
         }
       ],
-      "preTicked": null,
       "question": "Is Kit at person:test-bakery as Owner?",
       "ref": "at:person:test-bakery~person:inf_kit~89ff3122",
       "ridesOn": {
@@ -338,7 +336,6 @@
           "takes": null
         }
       ],
-      "preTicked": "this-is",
       "question": "Is +33600000001 the watchmaker?",
       "ref": "person:inf_kit",
       "ridesOn": {
@@ -427,7 +424,6 @@
           "takes": null
         }
       ],
-      "preTicked": "same-person",
       "question": "Is Kit (the watchmaker, +33600000001) the same person as Robin (his partner)?",
       "ref": "same:person:inf_kit~person:partner",
       "ridesOn": {
@@ -869,7 +865,6 @@
           "takes": null
         }
       ],
-      "preTicked": null,
       "question": "Who is \"Sam\"?",
       "ref": "name:sam",
       "ridesOn": {
@@ -947,7 +942,6 @@
           "takes": "person or name"
         }
       ],
-      "preTicked": null,
       "question": "Whose contact is this?",
       "ref": "person:con_lou",
       "ridesOn": {
@@ -1036,7 +1030,6 @@
           "takes": null
         }
       ],
-      "preTicked": null,
       "question": "Who is this?",
       "ref": "voice:v1~b9462232",
       "ridesOn": {
@@ -1076,5 +1069,5 @@
   "deadlinesToday": 0,
   "now": 5,
   "total": 11,
-  "version": "b4ccbe36cffe436b"
+  "version": "1a2d43afd6df8221"
 }

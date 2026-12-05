@@ -30,7 +30,6 @@
             "takes": null
           }
         ],
-        "preTicked": null,
         "question": "Sign in to LINE again?",
         "ref": "fix:signed-out/line",
         "ridesOn": {
@@ -87,7 +86,6 @@
             "takes": null
           }
         ],
-        "preTicked": null,
         "question": "Sign in to Messenger again?",
         "ref": "fix:signed-out/messenger",
         "ridesOn": {
@@ -156,7 +154,6 @@
             "takes": null
           }
         ],
-        "preTicked": "this-is",
         "question": "Is this the tile fitter?",
         "ref": "person:inf_tile-fitter-3f1a",
         "ridesOn": {
@@ -238,7 +235,6 @@
             "takes": null
           }
         ],
-        "preTicked": "this-is",
         "question": "Is this Kip?",
         "ref": "person:inf_kip",
         "ridesOn": {
@@ -325,7 +321,6 @@
             "takes": null
           }
         ],
-        "preTicked": "this-is",
         "question": "Is this Madame Vexil?",
         "ref": "person:inf_madame-vexil",
         "ridesOn": {
@@ -394,7 +389,6 @@
             "takes": null
           }
         ],
-        "preTicked": "this-is",
         "question": "Is this Ana?",
         "ref": "person:inf_ana",
         "ridesOn": {
@@ -463,7 +457,6 @@
             "takes": null
           }
         ],
-        "preTicked": "this-is",
         "question": "Is this the site lawyer?",
         "ref": "person:inf_site-lawyer",
         "ridesOn": {
@@ -545,7 +538,6 @@
             "takes": null
           }
         ],
-        "preTicked": "this-is",
         "question": "Is this the pet export agent?",
         "ref": "person:inf_pet-agent",
         "ridesOn": {
@@ -640,7 +632,6 @@
             "takes": null
           }
         ],
-        "preTicked": null,
         "question": "Call the two lawyers again about the builder.",
         "ref": "move:matter_000000000001/obs_000000000001",
         "ridesOn": {
@@ -731,7 +722,6 @@
             "takes": null
           }
         ],
-        "preTicked": null,
         "question": "Check the plans filed with the town hall.",
         "ref": "move:matter_000000000002/obs_000000000002",
         "ridesOn": {

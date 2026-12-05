@@ -8,12 +8,7 @@ import type { NameContext, nameGroupsOf } from "./check-sentences";
 import type { Decision } from "./decision-lines";
 import type { Fix } from "./fix-checks";
 import type { AgentHold } from "./held-matters";
-import {
-  type BeingFixed,
-  type Check,
-  LIFE_CHECKS,
-  preTickedOf,
-} from "./life-checks";
+import { type BeingFixed, type Check, LIFE_CHECKS } from "./life-checks";
 import {
   isAwaitingHisWord,
   type MatterStepNow,
@@ -266,7 +261,6 @@ export function ranked(
             onMatters: [],
             onSilence: null,
             options: [...LIFE_CHECKS[group].options],
-            preTicked: preTickedOf({ group, kind }),
             question: fields.question,
             ref: fields.ref,
             ridesOn: rides,

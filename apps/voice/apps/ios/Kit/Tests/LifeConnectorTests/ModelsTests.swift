@@ -368,7 +368,7 @@ private func everyKindOfCheck() throws -> [Check] {
 
 /// A whole inbox made from the server's own read: one ask per ref (its push `push-<ref>`), in the part of his opening screen given.
 private func asks(
-    _ parts: [(String, OpeningPart)], groups: [String: String] = [:], preTicked: [String: String] = [:]
+    _ parts: [(String, OpeningPart)], groups: [String: String] = [:]
 ) throws -> Inbox {
     let wire = try #require(
         JSONSerialization.jsonObject(with: Data(wireText("life/read_inbox.json").utf8)) as? [String: Any])
@@ -377,7 +377,6 @@ private func asks(
         first.merging([
             "ref": ref, "pushId": "push-\(ref)", "openingPart": part.rawValue,
             "group": groups[ref] ?? first["group"] ?? "",
-            "preTicked": preTicked[ref] ?? NSNull(),
         ]) { $1 }
     }
     let body = wire.merging(["checks": checks, "total": checks.count]) { $1 }
@@ -401,12 +400,6 @@ private func asks(
     #expect(refused.guessState(words: "No", isOpen: true) == .rest)
     #expect(ActionState<ActionProof>.idle.guessState(words: "No", isOpen: false) == .answered(yes: false))
     #expect(ActionState<ActionProof>.idle.guessState(words: nil, isOpen: true) == .rest)
-}
-
-/// A group's heading on the bulk card follows the answer Life pre-ticks on it.
-@Test func theBulkCardHeadsEachGroupByItsPreTickedAnswer() {
-    #expect(CheckGroup.ending.bulkHeading(nil) == "Needs you")
-    #expect(CheckGroup.ending.bulkHeading("outdated") == "Look done" && CheckGroup.ending.bulkHeading("x") == nil)
 }
 
 /// A name card with no one to suggest offers "Create <name>", the longest name it asks about.
