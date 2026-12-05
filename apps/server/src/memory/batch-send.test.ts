@@ -6,12 +6,8 @@ import type { SourceEvent } from "../records/source";
 import { withdrawDraftsAnsweredInChat } from "./answered-himself";
 import { withdrawAnswer } from "./decision-after-answer";
 import { DECISIONS, DECISIONS_VERSION, Line } from "./decision-lines";
-import {
-  actOutcomeOf,
-  answerDecision,
-  decisionsNow,
-  requestDecision,
-} from "./decisions";
+import { actOutcomeOf } from "./decision-state";
+import { answerDecision, decisionsNow, requestDecision } from "./decisions";
 import type { StoredDraft } from "./draft";
 import { isChatTwiceOf } from "./draft-contest";
 import type { sendDraft } from "./draft-send";

@@ -458,6 +458,11 @@ const STARTS_MODEL = [
   /\[\s*process\.execPath/,
 ];
 const RUNS_PROGRAMS = /Bun\.spawn|Bun\.\$|\bexec\(|spawnSync|child_process/;
+// Any use of the Claude Agent SDK but a type-only import starts `claude`, found by the SDK itself or given.
+const SDK_TYPES =
+  /^(?:import|export)\s+type\s+(?:\{[^{};]*\}|\*(?:\s+as\s+\w+)?|\w+)\s+from\s+"@anthropic-ai\/claude-agent-sdk";?/gm;
+const isUsingClaudeSdk = (text: string) =>
+  text.replaceAll(SDK_TYPES, "").includes("@anthropic-ai/claude-agent-sdk");
 
 // Life's own model calls are llm.ts's; the desk's runtimes start his registered agents' sessions (.claude/rules/desk.md);
 // voice.ts starts voice's Mac helper (its summaries on the pinned Codex) and that Codex's own sign-in;
@@ -474,8 +479,9 @@ test("only llm.ts, the desk's runtimes and voice start the model CLIs", async ()
   expect(
     code.filter(
       (_, i) =>
-        RUNS_PROGRAMS.test(texts[i] ?? "") &&
-        STARTS_MODEL.some((p) => p.test(texts[i] ?? ""))
+        isUsingClaudeSdk(texts[i] ?? "") ||
+        (RUNS_PROGRAMS.test(texts[i] ?? "") &&
+          STARTS_MODEL.some((p) => p.test(texts[i] ?? "")))
     )
   ).toEqual([
     "apps/server/src/desk/runtimes/claude-sdk-runtime.ts",

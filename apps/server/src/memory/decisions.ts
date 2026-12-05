@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { clock, MIN } from "../core/clock";
+import { clock } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { newId } from "../core/hash";
 import { log } from "../core/log";
@@ -12,22 +12,9 @@ import {
   outgoingProblemOf,
   pageHintOf,
 } from "./card-problems";
-import { Ask, Keep, type Option, Withdrawal } from "./card-request";
-import {
-  ADD_LIMIT_MS,
-  type AddEventByHisWord,
-  addNeverEndedOf,
-  RUN_LIMIT_MS,
-  type RunApifyByHisWord,
-  ranNeverEndedOf,
-} from "./decision-add";
-import { deliveryOf } from "./decision-delivery";
-import {
-  isRevisingOf,
-  isSendEndedOf,
-  readAll,
-  voidedBy,
-} from "./decision-fold";
+import { Ask, Keep, Withdrawal } from "./card-request";
+import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
+import { isRevisingOf, isSendEndedOf, readAll } from "./decision-fold";
 import {
   Added,
   Answered,
@@ -35,9 +22,7 @@ import {
   DECISIONS,
   DECISIONS_VERSION,
   type Decision,
-  type DecisionState,
   DoneSeen,
-  doneSeenByOf,
   doneSeenShownOf,
   Ended,
   Kept,
@@ -46,10 +31,16 @@ import {
   Withdrawn,
   withdrawnOf,
 } from "./decision-lines";
-import { sendOnAnswer, sendsNeverEndedOf } from "./decision-send";
-import { draftsOf, isSendable, type StoredDraft } from "./draft";
+import { sendOnAnswer } from "./decision-send";
 import {
-  CHANGED_DRAFT,
+  type Act,
+  actDueOf,
+  actOfOption,
+  stateOf,
+  withOutcomeOf,
+} from "./decision-state";
+import { draftsOf, type StoredDraft } from "./draft";
+import {
   contestOf,
   contestOfAskIn,
   heldNowOf,
@@ -61,11 +52,10 @@ import {
   waitingOnOf,
   waitsOf,
 } from "./draft-contest";
-import { resolveDraft, sendDraft, sendLimitMs } from "./draft-send";
+import { resolveDraft, sendDraft } from "./draft-send";
 import { cardRefsProblemOf, readsOnce } from "./find-refs";
 import { readMatterNow } from "./matter-folds";
 import { isAwaitingHisWord, matterOfSteps, openStepsOf } from "./matter-read";
-import { apifyRunOf, eventOf } from "./needs";
 
 // The decisions: a question an agent puts to him, as one card: a title and a question of one line each, the exact
 // draft he approves when there is one (or a batch's drafts, each into its own chat, all sent by his one pick: the
@@ -85,135 +75,6 @@ import { apifyRunOf, eventOf } from "./needs";
 // checks (`checks.ts`). Lines of schemaVersion 1 and 2 (before 18 Nov 2026) are kept, never read.
 
 const PROJECT_OR_AREA = /^(?:project|area):/;
-
-const stateOf = (d: Omit<Decision, "state">, now: Date): DecisionState => {
-  if (d.answer) {
-    return "answered";
-  }
-  if (d.doneSeen?.state === "seen") {
-    return "seen";
-  }
-  if (d.withdrawn) {
-    return "withdrawn";
-  }
-  const delivery = deliveryOf(d, now).state;
-  if (delivery === "held" || delivery === "sent_back") {
-    return delivery;
-  }
-  return Date.parse(d.deadline) <= now.getTime() ? "lapsed" : "open";
-};
-
-type Act = "add" | "end" | "look" | "run" | "send";
-
-/** What an option does when he picks it alone with no words: `send` the card's draft (its `outgoing` option), `look` for its step done (`looks`, while Life can), `end` its step or matter (`ends`), else nothing. */
-const actOfOption = (
-  d: Pick<Decision, "doneSeenBy" | "drafts" | "needs">,
-  o?: z.infer<typeof Option>
-) => {
-  if (o?.adds && eventOf(d.needs)) {
-    return "add";
-  }
-  if (o?.runs && apifyRunOf(d.needs)) {
-    return "run";
-  }
-  if (o?.outgoing && d.drafts.length > 0 && d.drafts.every(isSendable)) {
-    return "send";
-  }
-  if (o?.looks && doneSeenByOf(d) !== "tap") {
-    return "look";
-  }
-  return o?.ends ? "end" : undefined;
-};
-
-/** What an answer does besides being recorded: its one option picked alone, with no words of his changing it (`actOfOption`). */
-export const actOf = (
-  d: Pick<Decision, "doneSeenBy" | "drafts" | "needs" | "options">,
-  options: string[],
-  note?: string
-): Act | undefined =>
-  note || options.length !== 1
-    ? undefined
-    : actOfOption(
-        d,
-        d.options.find((o) => o.id === options[0])
-      );
-
-/** What his answer is due to do (`actOf`), if anything. */
-export const actDueOf = (d: Omit<Decision, "state">) =>
-  d.answer ? actOf(d, d.answer.options, d.answer.note) : undefined;
-
-/** The outcome of his answer's act, as stored: the send's (its last draft's line, once every draft has one), the look's, or the end's. */
-export const actOutcomeOf = (
-  d: Pick<Decision, "added" | "doneSeen" | "drafts" | "end" | "ran" | "sends">,
-  act: Act
-) =>
-  ({
-    add: d.added,
-    end: d.end,
-    look: d.doneSeen,
-    run: d.ran,
-    send: isSendEndedOf(d) ? d.sends.at(-1) : undefined,
-  })[act];
-
-/** An act with no outcome this long past its own limit never ended (a crash): the reads before it and the line's write. */
-const ACT_GRACE = MIN;
-/** The most an end may take: a tick per to-do item, a minute each (`TICK_LIMIT_MS`, host). ponytail: fixed; a matter of more than 29 open to-do items may read as never ended while it still ticks. */
-const END_LIMIT_MS = 30 * MIN;
-/** The most a look may take: one read of his accounts (host's payments read gives up at 20 s). */
-export const LOOK_LIMIT_MS = 30_000;
-
-/** `d` with its act's outcome as stored, or, past its limit (a send's path's own, `sendLimitMs`) and `ACT_GRACE` with none, one that never ended. */
-function withOutcomeOf(
-  d: Omit<Decision, "state">,
-  now: Date
-): Omit<Decision, "state"> {
-  const act = actDueOf(d);
-  if (!(act && d.answer) || actOutcomeOf(d, act)) {
-    return d;
-  }
-  const limits = {
-    add: ADD_LIMIT_MS,
-    end: END_LIMIT_MS,
-    look: LOOK_LIMIT_MS,
-    run: RUN_LIMIT_MS,
-    send: sendLimitMs(d.drafts),
-  };
-  const end = Date.parse(d.answer.at) + limits[act] + ACT_GRACE;
-  if (now.getTime() < end) {
-    return d;
-  }
-  const line: Pick<Ended, "at" | "id" | "schemaVersion"> = {
-    at: new Date(end).toISOString(),
-    id: d.id,
-    schemaVersion: DECISIONS_VERSION,
-  };
-  // A look that never finished found nothing: the card is open again, as after any `not_found`.
-  if (act === "look") {
-    return voidedBy(d, {
-      ...line,
-      error: "the look never finished",
-      kind: "done-seen",
-      state: "not_found",
-    });
-  }
-  if (act === "add") {
-    return { ...d, added: addNeverEndedOf(d, line.at) };
-  }
-  if (act === "run") {
-    return { ...d, ran: ranNeverEndedOf(d, line.at) };
-  }
-  return act === "send"
-    ? { ...d, sends: sendsNeverEndedOf(d, line.at) }
-    : {
-        ...d,
-        end: {
-          ...line,
-          error:
-            "may not have ended: it started and never finished: read the matter before asking again",
-          kind: "ended",
-        },
-      };
-}
 
 /** Closes the step or matter of the decision `d` by his word (host: `endByHisWord`); throws when it could not. */
 export type EndByHisWord = (d: Omit<Decision, "state">) => Promise<unknown>;
@@ -264,11 +125,6 @@ function readOpenDecision(id: string, now: Date, isWaitingToo = false) {
 /** Whether a decision's subject is a matter step (else a project, an area or none). */
 export const isOnMatter = (subject?: string): subject is string =>
   subject !== undefined && !PROJECT_OR_AREA.test(subject);
-
-/** Whether its asker did not withdraw it itself: he answered in its draft's chat himself, or another card took its place (`replacedBy`). */
-const isWithdrawnForIt = (w?: Withdrawn) =>
-  w?.answeredInChatAt !== undefined ||
-  (w?.replacedBy !== undefined && w.why !== CHANGED_DRAFT);
 
 /** Why Life withdraws a card whose step or words he deleted, as its asker reads it. */
 const STEP_DELETED = "he deleted what it rests on";
@@ -760,41 +616,3 @@ export async function answerDecision(
   );
   return [line, ...(await sendOnAnswer(stored, { deliver, onStep }))];
 }
-
-/**
- * When a decision settled, as its asker hears it: its act's outcome when his answer sent its draft or ended its step
- * (none while the act runs), else his answer's instant, the withdrawal's line (never his message's instant, which a
- * poll's window may have passed), or the deadline for a lapse.
- */
-export const settledAtOf = (d: Decision) => {
-  if (d.state === "seen") {
-    return d.doneSeen?.at;
-  }
-  const act = actDueOf(d);
-  return act
-    ? actOutcomeOf(d, act)?.at
-    : (d.answer?.at ??
-        d.withdrawn?.at ??
-        // A lapse whose answer a `not sent:` voided after the deadline settles then, so a poll past the deadline still sees it.
-        (d.notSent && d.notSent.at > d.deadline ? d.notSent.at : d.deadline));
-};
-
-/**
- * The decisions answered, seen done, lapsed, or withdrawn for their asker (`isWithdrawnForIt`) in [`from`, `to`), by when
- * they settled (`settledAtOf`; the asker's own withdrawal is its own act). Half-open, so a poll's next window starts at
- * this one's end and none is seen twice or skipped.
- */
-export const settledBetween = (list: Decision[], from: Date, to: Date) =>
-  list
-    .map((d) => ({ at: Date.parse(settledAtOf(d) ?? ""), d }))
-    .filter(
-      ({ at, d }) =>
-        (d.state === "answered" ||
-          d.state === "lapsed" ||
-          d.state === "seen" ||
-          (d.state === "withdrawn" && isWithdrawnForIt(d.withdrawn))) &&
-        at >= from.getTime() &&
-        at < to.getTime()
-    )
-    .toSorted((a, b) => a.at - b.at)
-    .map((x) => x.d);

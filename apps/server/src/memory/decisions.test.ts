@@ -12,12 +12,8 @@ import { DAY, HOUR, MIN } from "../core/clock";
 import { notSentOf } from "./decision-after-answer";
 import type { Decision } from "./decision-lines";
 import { DECISIONS } from "./decision-lines";
-import {
-  answerDecision,
-  decisionsNow,
-  requestDecision,
-  settledBetween,
-} from "./decisions";
+import { settledBetween } from "./decision-state";
+import { answerDecision, decisionsNow, requestDecision } from "./decisions";
 import { isSendable, type StoredDraft } from "./draft";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "./draft-send";

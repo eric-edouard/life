@@ -5,7 +5,7 @@ import { AGENT_CONTEXT_TOKENS, agentWindowOf } from "../../models/llm";
 import { agentActOf } from "../send-guard";
 import { resultTextOf } from "./tool-results";
 
-// Claude's `PostToolUse` hooks (`claude-sdk-runtime.ts`): its outside results (the shell, the web, MCP servers, a read of
+// Claude's `PostToolUse` hooks (`claude-query-options.ts`): its outside results (the shell, the web, MCP servers, a read of
 // a kept result) rewritten in each tool's own shape, and each call that ran kept as an agent's act.
 
 /** Where Claude's long outside results are kept (`tool-results.ts`), a day each. */

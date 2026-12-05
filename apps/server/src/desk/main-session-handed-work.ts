@@ -20,14 +20,8 @@ import type {
 import { pendingCardsOf } from "./agent-actions";
 import { askAssignment, QUESTION_WAIT } from "./agent-questions";
 import { type Desk, recordToldWork } from "./desk-store";
-import {
-  askLifeRefOf,
-  askMainSession,
-  entryOfTurn,
-  eyesOn,
-  isAsking,
-  storedAnswerOf,
-} from "./main-session";
+import { askMainSession, isAsking, storedAnswerOf } from "./main-session";
+import { askLifeRefOf, entryOfTurn, eyesOn } from "./main-session-turn-state";
 import { ownAssignmentOf } from "./role-agents";
 import { answerEntry, openEntry } from "./thread-entries";
 

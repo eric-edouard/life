@@ -76,6 +76,11 @@ import { readApifyRun } from "./apify-reads";
 import { complaintWordsIn, readComplaint } from "./complaint-intake";
 import { type Desk, inQuietLineOrder, writeQuietLine } from "./desk-store";
 import {
+  askAgent,
+  assignmentRecordOf,
+  tellAgent,
+} from "./main-session-handed-work";
+import {
   askLifeRefOf,
   changedOn,
   entryOfTurn,
@@ -83,12 +88,7 @@ import {
   hisWordsIn,
   isSpokenWords,
   keepAct,
-} from "./main-session";
-import {
-  askAgent,
-  assignmentRecordOf,
-  tellAgent,
-} from "./main-session-handed-work";
+} from "./main-session-turn-state";
 import {
   promote,
   readHandedConversation,

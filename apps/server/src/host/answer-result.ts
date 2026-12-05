@@ -27,10 +27,9 @@ import {
   actDueOf,
   actOf,
   actOutcomeOf,
-  decisionsNow,
-  type EndByHisWord,
   LOOK_LIMIT_MS,
-} from "../memory/decisions";
+} from "../memory/decision-state";
+import { decisionsNow, type EndByHisWord } from "../memory/decisions";
 import { isBatchOf, type StoredDraft } from "../memory/draft";
 import {
   sendLimitMs,

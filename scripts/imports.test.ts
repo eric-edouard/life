@@ -29,6 +29,11 @@ const SECRET_COMPARE = /timingSafeEqual/;
 const UTC_DAY = /toISOString\(\)\.slice\(0, ?10\)/;
 const LINE_BREAK = /\r?\n/;
 const DESK_IMPORT = /from "[^"]*\/desk\//;
+// A type-only import of the Claude SDK starts nothing; every other mention of it counts.
+const SDK_TYPES =
+  /^(?:import|export)\s+type\s+(?:\{[^{};]*\}|\*(?:\s+as\s+\w+)?|\w+)\s+from\s+"@anthropic-ai\/claude-agent-sdk";?/gm;
+const withoutSdkTypes = (among: Map<string, string>) =>
+  new Map([...among].map(([f, t]) => [f, t.replaceAll(SDK_TYPES, "")]));
 const MODEL_SPAWN =
   /"claude",\s*"-p"|"codex",\s*"exec"|CODEX_BIN,\s*"exec"|"app-server"|@anthropic-ai\/claude-agent-sdk|\[\s*process\.execPath|\/chat\/completions|process\.env\.LIFE_FOUNDATION_MODEL/;
 // A call's reads written by hand: a literal keyed by a source or `memory`.
@@ -345,9 +350,9 @@ test("every model call is made in a known file, and every memory call goes throu
   expect(importers(["startDescriber"], "describer", withScripts())).toEqual([
     "apps/server/src/host/describe-photos.ts",
   ]);
-  expect(running(MODEL_SPAWN, withScripts()).toSorted()).toEqual(
-    MODEL_CALL_FILES
-  );
+  expect(
+    running(MODEL_SPAWN, withoutSdkTypes(withScripts())).toSorted()
+  ).toEqual(MODEL_CALL_FILES);
   expect(
     linesMatching(
       READS_LITERAL,

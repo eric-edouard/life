@@ -3,12 +3,8 @@ import { setSettings } from "../core/settings";
 import { agentInRole, openTurn } from "../host/desk-read";
 import type { MainSessionLine } from "../records/main-session-wire";
 import { openDesk } from "./desk-store";
-import {
-  askMainSession,
-  hisWordsIn,
-  isSpokenWords,
-  stopMainSession,
-} from "./main-session";
+import { askMainSession, stopMainSession } from "./main-session";
+import { hisWordsIn, isSpokenWords } from "./main-session-turn-state";
 import { reply, setup, type TestDesk } from "./test-desk";
 
 // Steering (Nod's, 3 Dec 2026; every ask, his ruling of 4 Dec 2026): his ask while the main session's turn opens or runs

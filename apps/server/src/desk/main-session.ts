@@ -1,15 +1,11 @@
 import { clock } from "../core/clock";
-import { digest } from "../core/hash";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { asksAnswererOf } from "../core/settings";
 import { agentOf, assignmentOf, MAIN_ASK, openTurn } from "../host/desk-read";
 import { MOVE_REASONS } from "../host/move-read";
-import { type CHANGES, isRedraftOf } from "../memory/card-request";
-import { folded, locate } from "../memory/quote-check";
 import { lifeRefsOf } from "../memory/refs";
 import type {
-  MainSessionAct,
   MainSessionAnswer,
   MainSessionLine,
 } from "../records/main-session-wire";
@@ -25,6 +21,7 @@ import {
   messageOf,
   steeredOf,
 } from "./main-session-prompt";
+import { lifeReacts, type TurnState, turnsIn } from "./main-session-turn-state";
 import { endWithinLimitTracked } from "./main-turn-limit";
 import {
   roleAssignmentOf,
@@ -60,8 +57,6 @@ import {
 /** How many asks are kept by his app's key: a retry of one replays its lines and ends as it does, never asks twice. */
 const ASKS_KEPT = 20;
 
-/** Life's reaction on his words when work is handed on (never to say it got them: it always does, his word of 4 Dec 2026). */
-const EYES = "👀";
 /** What his phone says while the main session is stopped (his T3 trial stopped it, 4 Dec 2026). */
 const MAIN_STOPPED = "Life's main session is stopped.";
 
@@ -88,118 +83,6 @@ interface Heard extends ActiveAsk {
 const asksOf = new WeakMap<Desk["db"], Map<string, Heard>>();
 /** The ask currently opening or running on `db`'s main session: what legacy keyless Stop targets. */
 const currentAskOf = new WeakMap<Desk["db"], ActiveAsk>();
-/** One running turn of his words: his words, its thread entry, its durable ask key, its acts in order and how it speaks to his phone. */
-interface TurnState {
-  acts: MainSessionAct[];
-  /** Client-provided durable ask key (`MainSessionAsk.key`), if any. */
-  askKey?: string;
-  entry: number;
-  /** His words are what he tapped (`MainSessionAsk.tap`). */
-  isTap: boolean;
-  say: (l: MainSessionLine) => void;
-  /** His words of the ask, then of each ask steered into its turn; spoken ones (`Ask.spoken`) never reach his phone's ask. */
-  words: { isSpoken: boolean; text: string }[];
-}
-const turnsOf = new WeakMap<Desk["db"], Map<number, TurnState>>();
-const turnsIn = (db: Desk["db"]) => {
-  const byTurn = turnsOf.get(db) ?? new Map<number, TurnState>();
-  turnsOf.set(db, byTurn);
-  return byTurn;
-};
-
-const NOT_HIS =
-  "Not done: `said` must be his own words of this ask, verbatim (8 characters at least, or all of them).";
-
-/**
- * The one gate of the main session's acts: `said` found in his words of its turn `turn` (`locate`: no accents, case,
- * quote style or spacing; 8 characters at least, or his whole words, like "Done" on a matter), returned as he said them. It proves the words are his, sent this
- * ask, never that the act matches them: anything outward stays a card he taps. Throws when they are not there.
- */
-export const hisWordsIn = (
-  desk: Desk,
-  turn: number | undefined,
-  said: string
-) => hisWordOf(desk, turn, said).verbatim;
-
-/** `hisWordsIn`'s find: his words holding `said`, as he said them, and whether any of them were spoken. */
-function hisWordOf(desk: Desk, turn: number | undefined, said: string) {
-  const words =
-    turn === undefined ? undefined : turnsIn(desk.db).get(turn)?.words;
-  if (words === undefined) {
-    throw new Error(NOT_HIS);
-  }
-  // His whole words of one message (an ask, or one steered into its turn), however short.
-  const wanted = folded(said).out.trim();
-  const whole = wanted
-    ? words.find((w) => folded(w.text).out.trim() === wanted)
-    : undefined;
-  if (whole !== undefined) {
-    return { isSpoken: whole.isSpoken, verbatim: whole.text };
-  }
-  const found = locate(
-    said,
-    words.map((w) => w.text)
-  );
-  if (!found) {
-    throw new Error(NOT_HIS);
-  }
-  return {
-    isSpoken: words
-      .slice(found.line, found.lastLine + 1)
-      .some((w) => w.isSpoken),
-    verbatim: found.verbatim,
-  };
-}
-
-/**
- * What a card the main session asks on its turn `turn` says changed: a redraft (`edit:tap` or `edit:words`, whichever it
- * wrote) is said by how he asked it, from his ask (`tap`), never by the session.
- */
-export function changedOn(
-  desk: Desk,
-  turn: number | undefined,
-  changed: readonly (typeof CHANGES)[number][] | undefined
-) {
-  if (!isRedraftOf(changed)) {
-    return changed;
-  }
-  const by =
-    turn !== undefined && turnsIn(desk.db).get(turn)?.isTap
-      ? "edit:tap"
-      : "edit:words";
-  return [...new Set(changed?.map((c) => (c.startsWith("edit:") ? by : c)))];
-}
-
-/**
- * Whether `said`, his words of turn `turn`, came spoken to Life, or the turn opened on spoken words: either way its
- * answer never reaches his phone's Ask Life. Throws when they are not his (`hisWordsIn`).
- */
-export const isSpokenWords = (
-  desk: Desk,
-  turn: number | undefined,
-  said: string
-) =>
-  (turn !== undefined &&
-    turnsIn(desk.db).get(turn)?.words[0]?.isSpoken === true) ||
-  hisWordOf(desk, turn, said).isSpoken;
-
-/** What the main session did on its turn `turn`, by one of its door's acts, in order. */
-export function keepAct(desk: Desk, turn: number, act: MainSessionAct) {
-  turnsIn(desk.db).get(turn)?.acts.push(act);
-}
-
-/** Puts Life's reaction `r` on his words of entry `entry` (replacing its earlier one), and tells his phone when the turn is running. */
-function lifeReacts(
-  desk: Desk,
-  entry: number,
-  r: string,
-  say?: (l: MainSessionLine) => void
-) {
-  if (react(desk.db, entry, "life", r) === "changed") {
-    say?.({ kind: "reaction", with: r });
-  }
-}
-
 /** The main session's agent and its own assignment: registered when none stands, else why there is none. */
 async function mainOf(desk: Desk) {
   const { db } = desk;
@@ -726,56 +609,4 @@ export function askMainSession(
     }
   }
   return end;
-}
-
-/**
- * The durable scope of an Ask Life turn's outgoing receipt: its client `ask_key` when present, else its `thread_entry`
- * id, else the numeric turn id (never a `-1` sentinel).
- */
-function askScopeOf(desk: Desk, turn: number | undefined) {
-  const state = turn === undefined ? undefined : turnsIn(desk.db).get(turn);
-  if (state?.askKey) {
-    return `ask:${state.askKey}`;
-  }
-  if (state) {
-    return `entry:${state.entry}`;
-  }
-  if (turn !== undefined) {
-    const row = desk.db
-      .query<{ ask_key: string | null; id: number }, [number]>(
-        "select id, ask_key from thread_entry where turn_id = ? limit 1"
-      )
-      .get(turn);
-    if (row) {
-      return row.ask_key ? `ask:${row.ask_key}` : `entry:${row.id}`;
-    }
-    return `turn:${turn}`;
-  }
-  return "none";
-}
-
-/**
- * The ref of an ask of the desk one of the main session's acts records on its turn `turn`: keyed by the durable ask
- * key (or thread entry id when keyless), act and its arguments, so retrying the same ask across dispatch or restart
- * never duplicates handoffs or outgoing acts, and two distinct acts never share a ref. Its `tell-life:` prefix is Ask
- * Life's old name, kept: the ledger stores it.
- */
-export const askLifeRefOf = (
-  desk: Desk,
-  turn: number | undefined,
-  act: string,
-  args: unknown
-) =>
-  `tell-life:${askScopeOf(desk, turn)}:${act}:${digest("sha256", JSON.stringify(args), 12)}`;
-
-/** His thread entry of main session turn `turn`; none outside a turn of his words. */
-export const entryOfTurn = (desk: Desk, turn: number | undefined) =>
-  turn === undefined ? undefined : turnsIn(desk.db).get(turn)?.entry;
-
-/** Life's eyes on his words of main session turn `turn`: work handed on from them. */
-export function eyesOn(desk: Desk, turn: number | undefined) {
-  const state = turn === undefined ? undefined : turnsIn(desk.db).get(turn);
-  if (state) {
-    lifeReacts(desk, state.entry, EYES, state.say);
-  }
 }
