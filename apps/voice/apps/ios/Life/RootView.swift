@@ -177,6 +177,7 @@ struct RootView: View {
         // A new card's push reads the asks again; a tapped notification opens the full-screen Ask directly with zero
         // flash of chat and zero keyboard autofocus.
         .onChange(of: capture.cardPushes) { Task { await life.refreshItems() } }
+        .onChange(of: keptFileIDs) { _, ids in life.dropFiles(except: ids) }
         .onChange(of: capture.routeToOpen, initial: true) {
             guard let route = capture.routeToOpen else { return }
             capture.routeToOpen = nil
@@ -300,6 +301,11 @@ struct RootView: View {
         .padding(.trailing, sideBar == .trailing ? Metrics.Spacing.xs : Metrics.Spacing.l)
         .padding(.vertical, Metrics.Spacing.s)
         .opacity(isPhraseShown ? 0 : 1).allowsHitTesting(!isPhraseShown)
+    }
+
+    /// The files the phone may keep a copy of: his thread's, and the tray's.
+    private var keptFileIDs: Set<String> {
+        Set(thread.entries.flatMap { $0.files ?? [] }.map(\.id) + attachments.compactMap(\.sent?.id))
     }
 
     /// Whether his next send takes files: not into a matter's conversation, which takes words only.

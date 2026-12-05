@@ -507,6 +507,15 @@ final class LifeStore {
         return url
     }
 
+    /// Drops the phone's copies of files no entry of his thread shows any more (his deletion takes them back), but
+    /// `ids`: those shown and those waiting in the tray.
+    func dropFiles(except ids: Set<String>) {
+        let folder = URL.cachesDirectory.appending(path: "life-files")
+        for id in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where !ids.contains(id) {
+            try? FileManager.default.removeItem(at: folder.appending(path: id))
+        }
+    }
+
     private func keep(_ data: Data, as file: ThreadFile) {
         let url = Self.keptFile(file)
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
