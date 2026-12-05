@@ -39,7 +39,8 @@ struct AskLook {
     var face: ItemFace? {
         if let network = check.signInNetwork { return .network(network) }
         if check.group == .guessedPerson {
-            return (check.networkIdentity?.party ?? check.likelyPeople.first).map { .party($0) }
+            // Never a likely person: those are its matter's people, suggested instead of the guess.
+            return check.networkIdentity?.party.map { .party($0) }
         }
         if [.contactsCard, .atOrganization, .samePerson].contains(check.group) {
             return check.likelyPeople.first.map { .party($0) }

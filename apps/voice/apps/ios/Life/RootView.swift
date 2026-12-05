@@ -286,14 +286,17 @@ struct RootView: View {
     }
 
     private var askField: some View {
-        AskField(
-            text: $text, attachments: $attachments, canAttach: canAttach, isWorking: thread.isWorking,
+        // While he names who an ask is about, the field searches his people and its Send names them (`nameTyped`).
+        let isNaming = life.naming != nil
+        return AskField(
+            text: isNaming ? Binding(get: { life.namingWords }, set: { life.namingWords = $0 }) : $text,
+            attachments: $attachments, canAttach: canAttach && !isNaming, isWorking: thread.isWorking && !isNaming,
             isSpeaking: $isSpeaking,
             isFocused: $isAsking,
-            contextPrompt: activeOverlayContext?.prompt,
+            contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
             draftEdit: life.draftEdit,
             telling: life.telling,
-            send: send,
+            send: isNaming ? { Task { await life.nameTyped() } } : send,
             stop: { Task { await thread.stop() } },
             cancelTelling: { life.telling = nil },
             cancelDraftEdit: { life.cancelDraftEdit() }

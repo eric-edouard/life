@@ -776,6 +776,7 @@ test("his own situation is checked against the episodes the index holds, by the 
 
 test("a check on no matter is about the people it may be and the person refs its ref and subject name, folded; one on a matter is its matter's", () => {
   const ask = (ref: string, over: Partial<Check> = {}) => ({
+    group: "voice" as Check["group"],
     likelyPeople: [],
     matter: null,
     ref,

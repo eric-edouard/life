@@ -43,8 +43,6 @@ struct AskFullScreenView: View {
     @State private var isNotFound = false
 
     @State private var words = ""
-    /// His "Someone else…": the field for their name, open under the answers.
-    @State private var isNaming = false
     @State private var isConfirmingUndo = false
     /// The option his tap answered (`AnswerPills.later` for Later): its pill spins, then settles.
     @State private var tapped: String?
@@ -267,14 +265,19 @@ struct AskFullScreenView: View {
                     .textSelection(.enabled)
             }
 
-            // Option A: primary Ask actions sit inline right beneath the draft / card, above the persistent AskField.
-            AskActionsSection(
-                ask: ask, check: check ?? keptCheck, action: action, tapped: tapped, words: words,
-                isRedoing: (check ?? keptCheck)?.change(sent: sentChange)?.state == .redoing,
-                isEditingThisDraft: isEditingThisDraft, isConfirmingUndo: $isConfirmingUndo,
-                answer: { id in answer(id, ask: ask) },
-                later: { until in later(ask, until: until) },
-                undo: { undoTapped(ask) })
+            // Option A: primary Ask actions sit inline right beneath the draft / card, above the persistent AskField;
+            // while he names who it is, the people to pick stand in their place.
+            if life.naming == ask.ref, let check = check ?? keptCheck {
+                naming(check)
+            } else {
+                AskActionsSection(
+                    ask: ask, check: check ?? keptCheck, action: action, tapped: tapped, words: words,
+                    isRedoing: (check ?? keptCheck)?.change(sent: sentChange)?.state == .redoing,
+                    isEditingThisDraft: isEditingThisDraft, isConfirmingUndo: $isConfirmingUndo,
+                    answer: { id in answer(id, ask: ask) },
+                    later: { until in later(ask, until: until) },
+                    undo: { undoTapped(ask) })
+            }
 
             if hasRating(ask) {
                 RatingRow(
@@ -386,12 +389,10 @@ struct AskFullScreenView: View {
             }
         }
 
-        // His words, sent by the field's own Send: always for a note; for a name, once his "Someone else…" opened it.
-        if let wordsOption = (look ?? AskLook(check: check)).answers.first(where: {
-            $0.takes == .note || ($0.takes == .personOrName && isNaming)
-        }) {
+        // His words for an answer that takes a note, sent by the field's own Send.
+        if let wordsOption = (look ?? AskLook(check: check)).answers.first(where: { $0.takes == .note }) {
             Field(
-                prompt: wordsOption.takes == .note ? "Your words" : "Their name", text: $words,
+                prompt: "Your words", text: $words,
                 send: { if !words.trimmingCharacters(in: .whitespaces).isEmpty { answer(wordsOption.id, ask: ask) } }
             )
             .appears(Motion.fade)
@@ -417,6 +418,26 @@ struct AskFullScreenView: View {
 
     // MARK: Actions & Helpers
 
+    /// The people he may name instead of Life's guess, and Back to its answers.
+    private func naming(_ check: Check) -> some View {
+        let (suggested, others, newName) = life.namingPeople(for: check)
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            Button("Back") { Motion.animate { life.naming = nil } }
+                .buttonStyle(.pill(.quiet, size: .row))
+            PersonPickList(
+                suggested: suggested, others: others, newName: newName,
+                pick: { party in
+                    Task { await life.answerNaming(check, check.answer(naming: .person(party.ref)), who: party.name) }
+                },
+                create: { name in Task { await life.answerNaming(check, check.answer(naming: .name(name)), who: name) }
+                }
+            )
+        }
+        .appears(Motion.fade)
+        // Leaving the card leaves the Ask Life field asking, never naming.
+        .onDisappear { if life.naming == check.ref { life.naming = nil } }
+    }
+
     /// His tap on the answer `id`: Later, the contacts card's guess, else the option with his words when it takes them.
     private func answer(_ id: String, ask: ThreadAsk) {
         guard let check = ask.check ?? keptCheck else { return }
@@ -429,9 +450,10 @@ struct AskFullScreenView: View {
             return
         }
         guard let option = check.options.first(where: { $0.id == id }) else { return }
-        // "Someone else…" first opens the field for their name; its Send answers.
-        if option.takes == .personOrName, words.trimmingCharacters(in: .whitespaces).isEmpty {
-            Motion.animate { isNaming = true }
+        // "Someone else…" opens the people to pick; the Ask Life field searches them, and its Send names who it is.
+        if option.takes == .personOrName {
+            tapped = option.id
+            Motion.animate { life.startNaming(check) }
             return
         }
         tapped = option.id
@@ -440,8 +462,7 @@ struct AskFullScreenView: View {
                 AnswerRequest(
                     ref: ask.ref,
                     options: [option.id],
-                    note: option.takes == .note ? words : nil,
-                    name: option.takes == .personOrName ? words : nil
+                    note: option.takes == .note ? words : nil
                 )
             )
         }

@@ -84,7 +84,10 @@ function withoutGroups(
             status: "moving",
             steps: [],
             waitingOn: [],
-            with: over.inferred.map((id) => `person:${id}`),
+            with: [
+              ...over.inferred.map((id) => `person:${id}`),
+              `person:${DANA_ID}`,
+            ],
           },
         ]
       : [],

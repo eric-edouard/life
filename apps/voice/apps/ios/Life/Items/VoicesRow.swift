@@ -29,10 +29,8 @@ struct VoicesFullScreenContent: View {
     var initialRef: String?
     @State private var selectedRef: String?
     @State private var clip = 0
-    @State private var isNaming = false
     @Environment(LifeStore.self) private var life
     @Environment(\.calendar) private var calendar
-    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.closeOverlay) private var closeOverlay
 
     private var asks: [ThreadAsk] { life.voiceAsks }
@@ -56,6 +54,7 @@ struct VoicesFullScreenContent: View {
                 if let last = life.namedVoice, last.ref != check.ref { lastLine(last) }
                 if !check.clips.isEmpty { moment(check) }
 
+                let isNaming = life.naming == check.ref
                 if !isNaming,
                     let why = suggestion(check).flatMap({ guess in
                         check.voiceGuesses?.first { $0.person.ref == guess.ref }?.why
@@ -74,11 +73,10 @@ struct VoicesFullScreenContent: View {
             }
             .opacity(isRunning ? Metrics.Opacity.dim : 1)
             .allowsHitTesting(!isRunning)
-            .motion(Motion.standard, value: isNaming)
+            .motion(Motion.standard, value: life.naming)
             .motion(Motion.standard, value: check.ref)
             .onChange(of: check.ref) { previous, _ in
                 clip = 0
-                isNaming = false
                 if life.naming == previous { life.naming = nil }
             }
             .onDisappear {
@@ -146,7 +144,7 @@ struct VoicesFullScreenContent: View {
                 let name = guess.isOwner ? "me" : String(guess.name.split(separator: " ").first ?? "")
                 pill("It’s \(name)", .filled, id: "is-them") {
                     let option = check.options.first { $0.id == "is-them" }
-                    Task { await life.answerVoice(check, option.flatMap(check.answer), who: guess.name) }
+                    Task { await life.answerNaming(check, option.flatMap(check.answer), who: guess.name) }
                 }
             } else {
                 pill("Say who it is", .filled, id: "else") { startNaming(check) }
@@ -154,7 +152,7 @@ struct VoicesFullScreenContent: View {
             PillRow {
                 if guess != nil { pill("Someone else", .quiet, id: "else") { startNaming(check) } }
                 pill("Not a person", .quiet, id: "media") {
-                    Task { await life.answerVoice(check, check.answerMedia, who: nil) }
+                    Task { await life.answerNaming(check, check.answerMedia, who: nil) }
                 }
                 pill(UICopy.later, .quiet, id: "later") { Task { await life.later(check.ref) } }
             }
@@ -174,70 +172,27 @@ struct VoicesFullScreenContent: View {
     }
 
     private func startNaming(_ check: Check) {
-        life.namingWords = ""
-        life.naming = check.ref
-        isNaming = true
-        Task { await life.refreshPeople() }
+        life.startNaming(check)
     }
 
+    /// The people to pick from; the Ask Life field below is where he types or says the name.
     private func naming(_ check: Check) -> some View {
-        let typed = life.namingWords.trimmingCharacters(in: .whitespaces)
-        let matches = life.namingMatches
+        let (suggested, others, newName) = life.namingPeople(for: check)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            Field(
-                prompt: "Type or say their name",
-                text: Binding(get: { life.namingWords }, set: { life.namingWords = $0 })
-            )
-            .onSubmit {
-                Task { await life.nameTyped() }
-            }
-            .submitLabel(.done)
-
-            ForEach(matches, id: \.ref) { party in
-                person(party.name, id: party.ref, face: Face(party: party, size: Metrics.disc)) {
-                    Task { await life.answerVoice(check, check.answer(naming: .person(party.ref)), who: party.name) }
-                }
-            }
-            if !typed.isEmpty,
-                !matches.contains(where: { $0.name.localizedCaseInsensitiveCompare(typed) == .orderedSame })
-            {
-                person(typed, id: "new", face: Glyph(.person, size: 18), note: "new person") {
-                    Task {
-                        await life.answerVoice(check, check.answer(naming: .name(typed)), who: typed)
-                    }
-                }
-            }
             PillRow {
-                pill("Back", .quiet, id: "back") {
-                    isNaming = false
-                    life.naming = nil
-                }
+                pill("Back", .quiet, id: "back") { life.naming = nil }
                 pill("Leave unnamed", .quiet, id: "unnamed") {
-                    Task { await life.answerVoice(check, check.answerDontName, who: nil) }
+                    Task { await life.answerNaming(check, check.answerDontName, who: nil) }
                 }
             }
+            PersonPickList(
+                suggested: suggested, others: others, newName: newName,
+                pick: { party in
+                    Task { await life.answerNaming(check, check.answer(naming: .person(party.ref)), who: party.name) }
+                },
+                create: { name in Task { await life.answerNaming(check, check.answer(naming: .name(name)), who: name) }
+                }
+            )
         }
-    }
-
-    private func person(
-        _ name: String, id: String, face: some View, note: String? = nil, pick: @escaping () -> Void
-    ) -> some View {
-        Button(action: pick) {
-            HStack(spacing: Metrics.Spacing.m) {
-                face
-                    .frame(width: Metrics.disc, height: Metrics.disc)
-                    .background(Palette.fg.opacity(Metrics.Opacity.wash), in: .circle)
-                Text(name).font(.bodyStrong).fontWeight(.semibold).lineLimit(typeSize > .large ? nil : 1)
-                Spacer(minLength: 0)
-                if let note { Text(note).font(.line).foregroundStyle(Palette.muted) }
-            }
-            .padding(.horizontal, Metrics.Spacing.m)
-            .padding(.vertical, Metrics.Spacing.xs)
-            .frame(minHeight: Metrics.tapTarget)
-            .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.pill))
-            .contentShape(.rect(cornerRadius: Metrics.Radius.pill))
-        }
-        .buttonStyle(.plain)
-        .identified(AID.voicesPerson(id))
     }
 }
