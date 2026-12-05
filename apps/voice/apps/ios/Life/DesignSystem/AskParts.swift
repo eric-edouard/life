@@ -21,17 +21,18 @@ struct AskSentence: View {
 /// A message an ask rests on, as its chat shows it to him: its words in their bubble, their English under them when
 /// in another language (`LineTranslation`), then where and when it was said ("LINE, Thu 8 Oct").
 struct SaidMessage: View {
-    let said: Check.Said
+    let text: String
+    let line: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                Text(said.text).font(.body15).foregroundStyle(Palette.fg).textSelection(.enabled)
-                LineTranslation(text: said.text)
+                Text(text).font(.body15).foregroundStyle(Palette.fg).textSelection(.enabled)
+                LineTranslation(text: text)
             }
             .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
             .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
-            if let line = said.line().nilIfEmpty {
+            if let line {
                 Text(line).font(.line).foregroundStyle(Palette.muted)
             }
         }

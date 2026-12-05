@@ -158,7 +158,7 @@ private struct AskBody: View {
             }
         case .guessedPerson:
             // The message Life's guess rests on, translated when in another language.
-            if let said = check.said { SaidMessage(said: said) }
+            if let said = check.said { SaidMessage(text: said.text, line: said.line().nilIfEmpty) }
         case .newMatter:
             if let goal = check.goal { AskSentence(markdown: goal) }
         case .ending:
