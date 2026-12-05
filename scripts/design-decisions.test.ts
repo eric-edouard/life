@@ -119,10 +119,12 @@ const checks: Record<string, () => void> = {
   },
   "inline-chevron-rows": () => {
     const linkRow = app("DesignSystem/ChatLinkRow");
-    expect(linkRow).toContain("static var inlineChevron: Text");
+    expect(linkRow).toContain(
+      'Image(systemName: "chevron.forward")).font(.footnote'
+    );
     expect(linkRow).not.toContain("isExpanded");
     expect(app("Thread/ThreadView")).toContain(
-      '"Show \\(part.more.count) more'
+      'ChatLinkRow(title: "Show \\(more) more", marker: .none)'
     );
     expect(read("apps/server/src/host/life-thread.ts")).toContain(
       'greeting: parts.length ? "Hi"'

@@ -13,6 +13,8 @@ struct ChatLinkRow: View {
         case settled
         case underWay(Double)
         case muted
+        /// No bullet, its room kept: a row that isn't an item ("Show N more").
+        case none
     }
 
     let title: String
@@ -29,16 +31,16 @@ struct ChatLinkRow: View {
 
     private var isSettled: Bool { marker == .settled }
 
+    /// The chevron is a word of the title: it follows its last word, a size smaller.
+    private var chevron: Text { Text(Image(systemName: "chevron.forward")).font(.footnote.weight(.semibold)) }
+
     var body: some View {
         Button {
             onOpen(zoomID)
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
                 leadingMarker.frame(width: Metrics.Spacing.l)
-                // The chevron is a word of the title: it follows its last word, a size smaller.
-                Text(
-                    "\(Text(title).strikethrough(isSettled, color: Palette.muted)) \(Text.inlineChevron)"
-                )
+                Text("\(Text(title).strikethrough(isSettled, color: Palette.muted)) \(chevron)")
                 .font(.threadStrong)
                 .foregroundStyle(isSettled ? Palette.muted : Palette.fg)
                 .lineSpacing(4)
@@ -72,11 +74,7 @@ struct ChatLinkRow: View {
         case .urgent: dot(Palette.flag)
         case .muted: dot(Palette.muted)
         case .bullet: dot(Palette.fg)
+        case .none: EmptyView()
         }
     }
-}
-
-extension Text {
-    /// The chevron that ends a link's words: smaller than the words, on their line (a row's title, "Show N more").
-    static var inlineChevron: Text { Text(Image(systemName: "chevron.forward")).font(.footnote.weight(.semibold)) }
 }

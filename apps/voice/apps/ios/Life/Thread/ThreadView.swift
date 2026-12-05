@@ -59,19 +59,8 @@ struct ThreadView: View {
         ForEach(opening.parts, id: \.part) { part in
             let isOpen = showsMore.contains(part.part)
             Text(part.says).font(.threadBody).foregroundStyle(Palette.fg)
-            rowBlock(part.top + (isOpen ? part.more : []))
-            if !isOpen, !part.more.isEmpty {
-                Button {
-                    Motion.animate { _ = showsMore.insert(part.part) }
-                } label: {
-                    // The list's last line, under its titles: bold, its chevron inline like a row's.
-                    Text("Show \(part.more.count) more \(Text.inlineChevron)")
-                        .font(.threadStrong).foregroundStyle(Palette.muted)
-                        .padding(.leading, Metrics.Spacing.l + Metrics.Spacing.s)
-                        .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget, alignment: .leading)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
+            rowBlock(part.top + (isOpen ? part.more : []), more: isOpen ? 0 : part.more.count) {
+                Motion.animate { _ = showsMore.insert(part.part) }
             }
         }
     }
@@ -105,8 +94,11 @@ struct ThreadView: View {
         }
     }
 
-    /// A run of ask rows: the one list every run goes through, so rows sit the same distance apart everywhere.
-    @ViewBuilder private func rowBlock(_ refs: [String], isBrought: Bool = false) -> some View {
+    /// A run of ask rows: the one list every run goes through, so rows sit the same distance apart everywhere. `more`
+    /// asks held back end it as one more row, "Show N more", with no bullet; its tap is `showMore`.
+    @ViewBuilder private func rowBlock(
+        _ refs: [String], isBrought: Bool = false, more: Int = 0, showMore: @escaping () -> Void = {}
+    ) -> some View {
         if !refs.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(refs, id: \.self) { ref in
@@ -115,6 +107,9 @@ struct ThreadView: View {
                     } else if let ask = life.ask(ref) {
                         ItemRow(ask: ask, isBrought: isBrought).id(ref).appears(Motion.arrives)
                     }
+                }
+                if more > 0 {
+                    ChatLinkRow(title: "Show \(more) more", marker: .none) { _ in showMore() }
                 }
             }
         }
