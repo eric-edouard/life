@@ -34,7 +34,7 @@ export function fakeRuntime() {
         ? new Promise<void>((ok, fail) => begins.set(ref, { fail, ok }))
         : Promise.resolve(),
       ended: new Promise<RunEnd>((resolve) => runs.set(ref, resolve)),
-      step: () => fake.step,
+      step: (): string | undefined => fake.step,
     };
     lastRuns.set(ref, r);
     return r;
