@@ -120,7 +120,7 @@ const checks: Record<string, () => void> = {
   "inline-chevron-rows": () => {
     const linkRow = app("DesignSystem/ChatLinkRow");
     expect(linkRow).toContain(
-      'Image(systemName: "chevron.forward")).font(.footnote'
+      'private var chevron: Text { Text(verbatim: "›") }'
     );
     expect(linkRow).not.toContain("isExpanded");
     expect(app("Thread/ThreadView")).toContain(

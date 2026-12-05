@@ -31,8 +31,8 @@ struct ChatLinkRow: View {
 
     private var isSettled: Bool { marker == .settled }
 
-    /// The chevron is a word of the title: it follows its last word, a size smaller.
-    private var chevron: Text { Text(Image(systemName: "chevron.forward")).font(.footnote.weight(.semibold)) }
+    /// The chevron is a word of the title: the font's own `›` after its last word, no system symbol.
+    private var chevron: Text { Text(verbatim: "›") }
 
     var body: some View {
         Button {
