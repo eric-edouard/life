@@ -262,7 +262,7 @@ test("payments go red once no bank sync worked for 12 hours, as when the watcher
   expect(payments({ error: null, ok: true, okAt: ago(16 * HOUR) })).toEqual({
     state: "broken",
     tone: "bad",
-    why: "Last bank sync 16 hours ago; the payments watcher has not synced since.",
+    why: "Last bank sync 16 hours ago; nothing has synced since.",
     word: "stale",
   });
   expect(

@@ -1,7 +1,6 @@
 import { isOn } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
 import { readOwner } from "../memory/read-truth";
-import { payments } from "../payments/backend";
 import { readVoiceSecrets } from "../sources/voice-server-call";
 import { LOCAL_PORT } from "./http/http";
 import { localKey } from "./http/local-key";
@@ -48,7 +47,6 @@ export function appAnswer() {
     supervised: supervisedOf({
       desk,
       hasVoiceKey: hasVoiceKey(),
-      payments: payments() !== undefined,
       windows: WINDOWS,
     }),
   };

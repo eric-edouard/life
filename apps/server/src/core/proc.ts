@@ -261,7 +261,7 @@ const loginEnvs = new Map<string, Record<string, string>>();
 
 /**
  * The environment of his login shell (his keys, his PATH), read by running it interactive and login: `env -0` between
- * two markers, so a profile's own output never mixes in. Only an agent of his own Life (`host-sessions.ts`) and the payments watcher, his own tool (`host/payments-watch.ts`), are given it.
+ * two markers, so a profile's own output never mixes in. Only an agent of his own Life is given it (`host-sessions.ts`).
  * A failure gives `{}` and is logged without a value, and is tried again next time. Values are never logged or stored.
  * ponytail: read once per desk process, so a change to his shell profile takes effect at the desk's next start;
  * upgrade path: read again when the profile's mtime changes.

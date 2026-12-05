@@ -1,7 +1,7 @@
 import type { PaymentsBackend } from "./contract";
 
 // Tests only: a payments backend's parts beside `between` (a test spreads it and gives its own): inert terms, no sync
-// yet, no watcher.
+// yet.
 
 export const PAYMENTS_FIXTURE: Omit<PaymentsBackend, "between"> = {
   integration: {
@@ -10,5 +10,4 @@ export const PAYMENTS_FIXTURE: Omit<PaymentsBackend, "between"> = {
     value: { answer: "€12 at the bakery.", ask: "What did I pay today?" },
   },
   readSync: () => Promise.resolve({ error: null, okAt: null }),
-  watcher: [],
 };

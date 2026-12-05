@@ -224,7 +224,7 @@ function pendantHealthOf(f: PendantFacts): IntegrationHealth {
   return { state: "working", tone: quiet.tone, word: quiet.word };
 }
 
-/** The payments backend syncs every 6 h: no good bank read for twice that, its watcher stopped or a bank fails. */
+/** The payments backend syncs every 6 h (its own watcher, outside Life): no good bank read for twice that, it stopped or a bank fails. */
 export const PAYMENTS_STALE_MS = 12 * HOUR;
 
 /**
@@ -255,7 +255,7 @@ function paymentsHealthOf(f: PaymentsFacts): IntegrationHealth {
     tone: "bad",
     why: error
       ? `${last}; the bank read fails: ${error}`
-      : `${last}; the payments watcher has not synced since.`,
+      : `${last}; nothing has synced since.`,
     word: "stale",
   };
 }

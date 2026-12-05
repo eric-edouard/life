@@ -3,7 +3,8 @@ import { execOk } from "../core/proc";
 import { Payment, type PaymentsBackend, PaymentsSync } from "./contract";
 
 // The money backend: his `money` CLI (`money tx --from --to`, JSON), never its database. Only `backend.ts` uses it.
-// `money tx` never calls a bank, so a read is local and quick; `money watch` is what reads the banks, every 6 h.
+// `money tx` and `money status` never call a bank, so a read is local and quick. Its own watcher (`money watch`, his
+// launchd job, outside Life) reads the banks every 6 h; Life only reads when that last worked.
 
 export const money: PaymentsBackend = {
   between: async (from, to, o = {}) => {
@@ -18,13 +19,12 @@ export const money: PaymentsBackend = {
       );
     }
     return r.data;
-  }, // privacy: its watcher (`money watch`) reads his bank account through Enable Banking and his bank's mails through
-  // gog (Gmail), sends payee names and amounts to Claude (his Claude Code) for categories, and asks frankfurter.app
-  // for the day's rate; his phone's payment notifications reach it through his own Cloudflare tunnel. Off: the
-  // `payments` setting.
+  },
+  // privacy: Life only runs the money CLI's local reads (`money tx`, `money status`); nothing leaves the Mac through
+  // Life. Off: the `payments` setting.
   integration: {
     privacy:
-      "The money app reads your banks through Enable Banking and your bank's mails in Gmail, sends payee names and amounts to Claude to sort them, gets the day's exchange rate from frankfurter.app, and takes your phone's payment alerts through your own Cloudflare tunnel.",
+      "Life reads your money app's payments and its last bank sync on this computer. Nothing leaves it through Life.",
     requirements: [],
     value: {
       answer: "€84, most of it at lunch near the office.",
@@ -35,5 +35,4 @@ export const money: PaymentsBackend = {
     PaymentsSync.parse(
       JSON.parse(await execOk(["money", "status"], { timeout: o.timeoutMs }))
     ),
-  watcher: ["money", "watch"],
 };

@@ -63,7 +63,6 @@ import {
   started,
 } from "./init";
 import { migrateSettings } from "./migrate";
-import { paymentsCommand } from "./payments-watch";
 import { duration } from "./report";
 import { restore } from "./restore";
 import { signInCommand } from "./sign-in";
@@ -516,8 +515,6 @@ const commands: Record<string, () => number | Promise<number>> = {
     console.log(pairLinkOf(origin as string, code, pairTokenOf(), mac));
     return 0;
   },
-  /** The payments backend's watcher, kept running by the host: `payments watch` (host/payments-watch.ts). */
-  payments: () => paymentsCommand(process.argv.slice(3)),
   /**
    * The settings as JSON (`settings`), or some parts of them replaced (`settings set '<json>'`, checked whole before
    * anything is written): the app reads and writes them only through this, so their shape lives in one place.

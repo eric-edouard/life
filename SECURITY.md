@@ -163,13 +163,6 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   tools it calls (`step`, his yes of 4 Dec 2026), shown as Life's own step lines, nothing stored; it sends nothing to
   anyone. Life's
   main session then runs no turn. Off: unset `desk.asksAnsweredBy`.
-- With the `payments` setting on, through the money app's watcher that Life.app keeps running (`life payments watch`,
-  `host/payments-watch.ts`; his ask of 5 Dec 2026): his bank account's reads through Enable Banking
-  (`api.enablebanking.com`, under his bank consent), his bank's payment mails read from Gmail through gog, payee names
-  and amounts to Claude through his own Claude Code (to sort them into categories), a request for the day's exchange
-  rate to `api.frankfurter.dev` (no data of his), and his secrets read through the 1Password CLI; his phone's payment
-  alerts reach the Mac through his own Cloudflare tunnel. The money app is his own tool: Life starts it and reads
-  `money tx` and `money status` locally. Off with the `payments` setting.
 - To a paired agent that polls the connector's `call.ended`, `payment.booked`, `stay.arrived` or
   `conversation.recorded` (his yes of 4 Dec 2026; `host/channel-events-poll.ts`, `voiceChannelOf`, `host/event-channels.ts`): the facts
   a desk wake hands, which its reads already give (`fetch`, `read_payments`, `read_places_visited`, `read_day`): a

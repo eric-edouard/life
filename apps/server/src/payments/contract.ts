@@ -43,6 +43,4 @@ export interface PaymentsBackend {
   integration: IntegrationTerms;
   /** Its last bank read (`PaymentsSync`): the Payments row's health; a read past `timeoutMs` fails. */
   readSync: (o?: { timeoutMs?: number }) => Promise<PaymentsSync>;
-  /** The command that keeps its payments fresh, run forever: the host keeps it running (`payments watch`). */
-  watcher: readonly string[];
 }
