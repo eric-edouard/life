@@ -1,4 +1,5 @@
 import { clock } from "../core/clock";
+import { answerCheck, LATER } from "../memory/answer-check";
 import {
   endAttentionSteps,
   recordAttentionControl,
@@ -25,6 +26,7 @@ import { isoDateTime } from "../records/fields";
 import { Correction } from "../records/observation";
 import { changeMatterTodoItems, TICK_LIMIT_MS } from "./change-todo-item";
 import type { ToolCall } from "./http/mcp-tool";
+import { openCheckOf } from "./inbox";
 
 // His word on a whole matter, by its id (`correct_memory` with `matter`): Life reads which of its steps he means as
 // the matter stands now (`matterOf`), so his app never decides what is open or what a goal is pinned to.
@@ -49,6 +51,31 @@ const HIS_ONLY_KINDS = new Set([
 export const isHisOnly = (correction: Record<string, unknown>) =>
   correction.matter !== undefined ||
   HIS_ONLY_KINDS.has(String(correction.kind));
+
+/**
+ * His Later on the open card or question `ref` by his words through Ask Life (`deferred` at the main session's door: "I
+ * don't care", "never mind"): the same Later his tap writes (`answerCheck`), its matter held with it, `note` his words.
+ * Returns the lines written.
+ */
+export async function checkLaterByHisWord(
+  correction: Record<string, unknown>,
+  note: string
+) {
+  const { ref, until } = correction;
+  if (typeof ref !== "string") {
+    throw new Error("Not done: give the card's or question's `ref`.");
+  }
+  const { done } = await answerCheck(
+    await openCheckOf(ref),
+    {
+      note,
+      options: [LATER],
+      ...(typeof until === "string" ? { until } : {}),
+    },
+    "session"
+  );
+  return done;
+}
 
 /** His correction, written once it parses and its next step's `context` opens (`nextStepContextProblemOf`): the door of his own words. */
 export async function recordHisCorrection(

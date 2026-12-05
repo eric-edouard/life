@@ -24,6 +24,7 @@ import {
 import { changeAskedTodoItem } from "../host/change-todo-item";
 import { complainThroughAskLife } from "../host/complaints";
 import {
+  checkLaterByHisWord,
   correctMatter,
   isHisOnly,
   recordHisCorrection,
@@ -172,10 +173,30 @@ const isDataRead = (name: string) =>
  */
 /** What on a matter is his word alone, never the caretaker's fix: the correction kind and what it decides. */
 const HIS_WORD_ALONE: Record<string, string> = {
+  deferred: "a Later on his inbox",
   "matter-feedback": "whether a matter was worth it",
   "matter-holder": "who moves next on a matter",
   "matter-later": "when a matter comes back",
 };
+
+/** His correction through `correct_memory`, its words `words`: the lines written. */
+async function hisCorrectionOf(
+  correction: Record<string, unknown>,
+  words: string
+) {
+  // His Later on a card or question of his inbox (`ref`): the same Later his tap writes, its matter held with it.
+  if (correction.kind === "deferred") {
+    return await checkLaterByHisWord(correction, words);
+  }
+  if (!isHisOnly(correction)) {
+    return [await recordHisCorrection(correction)];
+  }
+  const isNoted =
+    correction.kind === "outdated" || correction.kind === "matter-reopened";
+  return await correctMatter(
+    isNoted ? { ...correction, note: words } : correction
+  );
+}
 
 export function doorServer(desk: Desk, id: string) {
   const server = new McpServer({ name: "desk", version: "1" });
@@ -385,7 +406,7 @@ export function doorServer(desk: Desk, id: string) {
   );
   door(
     "correct_memory",
-    "The main session, on his words (`said`, his own words of this ask, verbatim), or the caretaker, on his complaint's (`said`, the words of a complaint it is fixing, verbatim): one correction to Life's memory, as the connector's `correct_memory` takes it for `memory` (`correction`: a fact wrong, kind `wrong`, or no longer true or done, kind `outdated`, with its obs_ ids; on a whole matter, `matter` its id: kind `outdated` (he says it is done: its open steps close, its to-do items ticked, his words its note; with `outcome` `dropped`, he drops it: its to-do items removed, not ticked), `matter-reopened` (he reopens a closed matter: its ticked to-do items unticked, its facts open again, his words its note), `matter-holder` (`holder` `owner`: his \"I'm handling it\", Life starts nothing on it; `life`: he hands it back), `matter-later` (his Later: `until` an ISO time to come, or none: until something changes; off his list meanwhile), `matter-feedback` (`feedback` `useful` or `not_useful`: whether it was worth his attention, as he said; null takes his mark back), `matter-direction` (`goal`, `nextStep`), `matter-important`, `matter-project`, `matter-icon`). Returns the lines written.",
+    "The main session, on his words (`said`, his own words of this ask, verbatim), or the caretaker, on his complaint's (`said`, the words of a complaint it is fixing, verbatim): one correction to Life's memory, as the connector's `correct_memory` takes it for `memory` (`correction`: a fact wrong, kind `wrong`, or no longer true or done, kind `outdated`, with its obs_ ids; on a whole matter, `matter` its id: kind `outdated` (he says it is done: its open steps close, its to-do items ticked, his words its note; with `outcome` `dropped`, he drops it: its to-do items removed, not ticked), `matter-reopened` (he reopens a closed matter: its ticked to-do items unticked, its facts open again, his words its note), `matter-holder` (`holder` `owner`: his \"I'm handling it\", Life starts nothing on it; `life`: he hands it back), `matter-later` (his Later: `until` an ISO time to come, or none: until something changes; off his list meanwhile), `matter-feedback` (`feedback` `useful` or `not_useful`: whether it was worth his attention, as he said; null takes his mark back), `matter-direction` (`goal`, `nextStep`), `matter-important`, `matter-project`, `matter-icon`; or his Later on a card or question of his inbox, kind `deferred` with its `ref` (`until` an ISO time to come, or none: until something changes), when his words dismiss it, like \"I don't care\" answering it: never tell him to tap Later). Returns the lines written.",
     z.object({
       correction: z.record(z.string(), z.unknown()),
       said: z.string().min(1).max(8000),
@@ -405,14 +426,7 @@ export function doorServer(desk: Desk, id: string) {
         ? complaintWordsIn(desk, s, said).words
         : hisWordsOf(turn, said);
       const { matter } = correction;
-      const done = isHisOnly(correction)
-        ? await correctMatter(
-            correction.kind === "outdated" ||
-              correction.kind === "matter-reopened"
-              ? { ...correction, note: words }
-              : correction
-          )
-        : [await recordHisCorrection(correction)];
+      const done = await hisCorrectionOf(correction, words);
       acted(turn, {
         kind: "done",
         ...(typeof matter === "string" ? { matter } : {}),
