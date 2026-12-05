@@ -114,8 +114,10 @@ test("an observation by its index row, a unit, a file's line", async () => {
   ) =>
     read({
       query: () => ({
-        get: (id: string) =>
-          id === OBS ? { date: "2026-10-14", id, text: "Kit fixed it" } : null,
+        all: (ids: string) =>
+          (JSON.parse(ids) as string[])
+            .filter((id) => id === OBS)
+            .map((id) => ({ date: "2026-10-14", id, text: "Kit fixed it" })),
       }),
     })) as typeof memoryFiles.readIndex);
   spyOn(memoryFiles, "readUnit").mockImplementation((id) =>
