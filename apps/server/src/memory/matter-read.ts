@@ -486,6 +486,10 @@ export const OWED_BY_HIM: MatterStepNow["kind"][] = [
   "todo_item",
 ];
 
+/** Whether a step of `kind` is one he owes (`OWED_BY_HIM`), whatever record holds it. */
+export const isOwedByHim = (kind: string) =>
+  (OWED_BY_HIM as readonly string[]).includes(kind);
+
 /** Running: open and not dormant, or open and marked important. What `read_matters` lists. */
 export const isRunning = (
   v: Pick<MatterView, "open" | "status"> &

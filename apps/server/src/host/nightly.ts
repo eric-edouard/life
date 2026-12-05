@@ -9,6 +9,7 @@ import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { settings } from "../core/settings";
 import { appointments } from "../memory/appointments";
+import { seedLoneSteps } from "../memory/attention-lone";
 import { markOfferedForInbox } from "../memory/attention-store";
 import { sweepAttentionMatters } from "../memory/attention-sweep";
 import {
@@ -228,6 +229,10 @@ export async function archiveLine(since: string) {
 }
 
 async function runNightlyAttentionSweep(now: Date) {
+  // The lone steps he owes first, so the sweep reads them like any matter (case look-2-lone-step-never-read).
+  await seedLoneSteps(now).catch((e: Error) =>
+    log("run.error", { ...errorOf(e), step: "attention.seed" })
+  );
   await sweepAttentionMatters({ now }).catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "attention.sweep" })
   );

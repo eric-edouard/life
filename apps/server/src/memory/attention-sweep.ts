@@ -4,6 +4,7 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { Engine } from "../core/names";
 import type { AttentionMatter } from "../records/attention";
+import { isAttentionMoveHidden } from "./attention-book";
 import { recordAttentionControl } from "./attention-controls";
 import { isPolicyStale, subjectOfMatter } from "./attention-filter";
 import {
@@ -24,7 +25,9 @@ import {
   readAttentionMattersForGate,
 } from "./attention-store";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
+import { isOwedByHim } from "./matter-read";
 import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
+import { ASK_WITHIN_DAYS } from "./opening-part";
 import { readPeople } from "./who";
 
 // Nightly / periodic attention sweep: selects open/offered matters due (`dueAtOf`)
@@ -38,14 +41,36 @@ export const SWEEP_NIGHTS = 7;
 /** How far a rejected inspection pushes the matter's next look. */
 const RETRY_AFTER = DAY;
 
-/** When an open matter is next due: its `nextCheck`, else (a revision stored before every open one carried one) its private recheck. */
+/**
+ * When the observer looks before a step he owes starts asking him (`askOfStep`, case look-1-asked-before-looked): the
+ * earliest open step's ask day still after the matter's revision, as the UTC midnight before it (ahead of his night in
+ * every zone), never while its card is hidden then. A look moves `at` past it, so it pulls once. Pure.
+ */
+export function askLookOf(m: AttentionMatter): number | undefined {
+  const atMs = Date.parse(m.at);
+  const looks = m.steps.flatMap((s) => {
+    if (!(s.due && isOwedByHim(s.kind))) {
+      return [];
+    }
+    const look = Date.parse(s.due) - (ASK_WITHIN_DAYS + 1) * DAY;
+    return look > atMs && !isAttentionMoveHidden(m, new Date(look))
+      ? [look]
+      : [];
+  });
+  return looks.length > 0 ? Math.min(...looks) : undefined;
+}
+
+/** When an open matter is next due: its `nextCheck` (else, a revision stored before every open one carried one, its private recheck), or sooner the look before a step asks him (`askLookOf`). */
 export const dueAtOf = (m: AttentionMatter) =>
-  Date.parse(m.nextCheck ?? recheckOf(m));
+  Math.min(
+    Date.parse(m.nextCheck ?? recheckOf(m)),
+    askLookOf(m) ?? Number.POSITIVE_INFINITY
+  );
 
 /**
  * Pure selector of due open/offered matters:
  * - Includes matters with `dueAtOf(m) <= now` OR `isPolicyStale`.
- * - Orders deterministically: due `nextCheck` matters first, oldest due first (a look moves a matter's next check
+ * - Orders deterministically: a look before a step asks him first (`askLookOf`, never starved by the cap), then due `nextCheck` matters, oldest due first (a look moves a matter's next check
  *   on, a rejected one by `RETRY_AFTER`, so none starves), then policy-stale matters (oldest `at` first). A look that
  *   throws moves nothing: that matter keeps its place and its one slot.
  * - Caps output at `cap`, by default the due count over `SWEEP_NIGHTS`, never under `MIN_SWEEP_MATTERS`.
@@ -59,7 +84,12 @@ export function dueAttentionMatters(
   }
 ): AttentionMatter[] {
   const nowMs = opts.now.getTime();
-  const due: { atMs: number; isNextCheck: boolean; m: AttentionMatter }[] = [];
+  const due: {
+    atMs: number;
+    isAskLook: boolean;
+    isNextCheck: boolean;
+    m: AttentionMatter;
+  }[] = [];
 
   for (const m of matters) {
     if (m.state !== "open" && m.state !== "offered") {
@@ -70,6 +100,7 @@ export function dueAttentionMatters(
     if (isNextCheck || isPolicyStale(m, opts.now, opts.policyHashFor)) {
       due.push({
         atMs: isNextCheck ? dueAt : Date.parse(m.at),
+        isAskLook: isNextCheck && dueAt === askLookOf(m),
         isNextCheck,
         m,
       });
@@ -82,6 +113,7 @@ export function dueAttentionMatters(
   return due
     .toSorted(
       (a, b) =>
+        Number(b.isAskLook) - Number(a.isAskLook) ||
         Number(b.isNextCheck) - Number(a.isNextCheck) ||
         a.atMs - b.atMs ||
         a.m.id.localeCompare(b.m.id)

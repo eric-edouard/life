@@ -3,6 +3,7 @@ import { addOnOf } from "../core/add-ons";
 import { clock, isMeasuredCopy } from "../core/clock";
 import { answerCheck } from "../memory/answer-check";
 import { appointments } from "../memory/appointments";
+import { lookAt } from "../memory/attention-lone";
 import { writeWaitChecks } from "../memory/attention-sweep";
 import { changeFeed, readObservation } from "../memory/changes";
 import { checksText } from "../memory/checks-text";
@@ -79,7 +80,9 @@ const OPTIONS = {
   latitude: { type: "string" },
   limit: { type: "string" },
   longitude: { type: "string" },
+  moves: { type: "boolean" },
   only: { type: "string" },
+  parallel: { type: "string" },
   part: { type: "string" },
   person: { type: "string" },
   place: { type: "string" },
@@ -346,6 +349,17 @@ const HANDLERS: Record<string, Handler> = {
     await reindex();
     return 0;
   },
+  /** `look-at <matter ids…> | --moves [--limit n] [--parallel n]`: the lone steps seeded, then the observer looks now (`lookAt`), as the night would. */
+  "look-at": (values, rest) =>
+    rest.length > 0 || values.moves
+      ? json(
+          lookAt(rest, {
+            limit: count(values.limit),
+            moves: Boolean(values.moves),
+            parallel: count(values.parallel),
+          })
+        )
+      : usage(),
   "matter-situations": step(async () => matterSituations(await readPeople())),
   /** `mentions`: the kept mentions (the night's) counted by how they are placed, as of today. Counts only, never a word. */
   mentions: async () => {
@@ -452,7 +466,7 @@ const HANDLERS: Record<string, Handler> = {
 
 function usage() {
   console.error(
-    "usage: bun life memory episodes [--days 7 | --from d [--to d]] | extract [--days 7 | --from d [--to d]] | appointments | historical-units [--from d --to d] | hear-voice-notes --from d [--to d] | passages [--from d --to d] | closeness | communication-styles | contact-people | exchange-counts | exchange-reads [--days 7] [--force] | conversation-summaries [--from d] [--force] | voice-naming [--from d] [--force] [--again] | mentions | recorded-days | histories [--from YYYY-MM] [--force] | personas | pages [--only <id>] [--rebuild] | nightly [--force] | index | correct '<json>' | delete '<json>' [--dry] | answer-check <ref> <option> [why] [--person person:<id>] | search <words> [--from d] [--to d] | fetch <id> [--from-turn n] [--limit n] [--at instant] [--until instant] | day <YYYY-MM-DD> | person [name] [--before d] [--part now|latest|reach|page|persona|story|year|month|evidence] [--span YYYY[-MM] | <accounts to skip, for reach>] | places --at <instant|date> | --place <name> | --latitude n --longitude n [--radius m] [--from d] [--to d] | area <id> | chats --who <name|handle> | --chat <id> [--from d] [--to d] [--before instant] | topics [tag] [--person <id>] | checks | status | runs [--steps a,b] [--cursor c] [--limit n] | source-use [--days 7] [--json] | changes [--types a,b] [--about ref] [--run r] [--since iso] [--cursor c] [--limit n] | observation <obs_id>"
+    "usage: bun life memory episodes [--days 7 | --from d [--to d]] | extract [--days 7 | --from d [--to d]] | appointments | historical-units [--from d --to d] | hear-voice-notes --from d [--to d] | passages [--from d --to d] | closeness | communication-styles | contact-people | exchange-counts | exchange-reads [--days 7] [--force] | conversation-summaries [--from d] [--force] | voice-naming [--from d] [--force] [--again] | mentions | recorded-days | histories [--from YYYY-MM] [--force] | personas | pages [--only <id>] [--rebuild] | nightly [--force] | index | correct '<json>' | delete '<json>' [--dry] | answer-check <ref> <option> [why] [--person person:<id>] | search <words> [--from d] [--to d] | fetch <id> [--from-turn n] [--limit n] [--at instant] [--until instant] | day <YYYY-MM-DD> | person [name] [--before d] [--part now|latest|reach|page|persona|story|year|month|evidence] [--span YYYY[-MM] | <accounts to skip, for reach>] | places --at <instant|date> | --place <name> | --latitude n --longitude n [--radius m] [--from d] [--to d] | area <id> | chats --who <name|handle> | --chat <id> [--from d] [--to d] [--before instant] | topics [tag] [--person <id>] | checks | status | runs [--steps a,b] [--cursor c] [--limit n] | source-use [--days 7] [--json] | changes [--types a,b] [--about ref] [--run r] [--since iso] [--cursor c] [--limit n] | observation <obs_id> | look-at <matter ids…> | --moves [--limit n] [--parallel n]"
   );
   return Promise.resolve(2);
 }

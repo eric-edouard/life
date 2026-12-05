@@ -24,7 +24,7 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 - `attention-matters.jsonl`: `appendAttentionMatter` (`memory/attention-store.ts`; it stores every open revision with a
   next check, `withNextCheck`, numbered past every stored revision of its matter, so a deletion's hidden key, read by
   time, never catches a later write): his controls directly; every other writer (the observer and the catch re-check, the
-  sweep, an offer mark, and a matter wait's match, `host/matter-waits.ts`, which only runs the observer's filter)
+  sweep, the night's seed of the lone steps he owes (`seedLoneSteps`), an offer mark, and a matter wait's match, `host/matter-waits.ts`, which only runs the observer's filter)
   through `appendUnlessMoved` (a batch: `appendAllUnlessMoved`, which also drops the later revisions of a stale id), which
   drops a stale write so his controls always win; single-line synchronous appends
   outside `memory-lock.ts`; `readAttentionMatters` projects the latest revision per id
