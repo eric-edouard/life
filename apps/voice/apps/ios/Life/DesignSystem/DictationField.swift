@@ -33,6 +33,8 @@ struct DictationField: View {
     var cancelled: ((String) -> Void)?
     /// Ask Life's card while Life works: the field is off and its keys are one Stop.
     var stop: (() -> Void)?
+    /// Whether Send is lit, when more than words decides it (Ask Life's photos and files); nil: by the words.
+    var isSendable: Bool?
 
     @Environment(\.library) private var library
     @Environment(SyncStore.self) private var sync
@@ -174,7 +176,7 @@ struct DictationField: View {
     /// This field's run is heard instantly and has words (a stream that failed keeps them until the Mac's land): only
     /// one microphone runs at a time.
     private var isLive: Bool { dictation.phase != .rest && !live.words.isEmpty }
-    private var hasWords: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var hasWords: Bool { isSendable ?? !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     @ViewBuilder private var field: some View {
         let field = TextField(prompt, text: $text, selection: $selection, axis: axis).tint(Palette.fg)

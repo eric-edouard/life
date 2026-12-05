@@ -101,6 +101,10 @@ public protocol LifeAPI: Sendable {
     func askMainSession(
         _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String
+    /// A photo's or file's bytes kept on Life's Mac for his next ask (`POST /files`): Life's id for them.
+    func uploadFile(_ data: Data, type: String) async throws -> String
+    /// The bytes of a file an entry of his thread shows (`GET /files/<id>`).
+    func readFile(_ id: String) async throws -> Data
 }
 
 /// How `read_appointments` names one: by its push's id, or its own.
@@ -190,6 +194,12 @@ public struct MCPLifeAPI: LifeAPI {
         // Even his presence takes the stream's 15 s idle limit: a cold session opens in about 8.
         try await client.call("ask_main_session", request, answerKey: answerKey, onProgress: onProgress)
     }
+
+    public func uploadFile(_ data: Data, type: String) async throws -> String {
+        try await client.uploadFile(data, type: type)
+    }
+
+    public func readFile(_ id: String) async throws -> Data { try await client.readFile(id) }
 }
 
 /// `correct_memory`'s arguments for a correction on a whole matter.

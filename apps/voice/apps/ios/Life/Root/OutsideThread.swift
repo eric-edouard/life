@@ -1,4 +1,6 @@
 import LifeConnector
+import PhotosUI
+import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -28,8 +30,14 @@ enum OutsideThread {
     case pendantPair, pendantReplace
     /// "Are you sure?" before an act that can't be taken back.
     case confirm(Confirmation)
-    /// iOS's Files picker, for a folder.
-    case filesPicker(picked: (Result<URL, any Error>) -> Void)
+    /// iOS's Files picker: one folder, or any files, several at once.
+    case filesPicker(types: [UTType], picked: (Result<[URL], any Error>) -> Void)
+    /// iOS's photo library picker, several at once.
+    case photos(limit: Int, picked: ([PhotosPickerItem]) -> Void)
+    /// The camera, for one photo.
+    case camera(picked: (UIImage) -> Void)
+    /// Quick Look, on a photo or file of his asks kept on the phone.
+    case quickLook(URL)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
     case pairOtherOptions(onPreviewFlow: (() -> Void)?)
     #if DEBUG
@@ -238,20 +246,30 @@ private struct ModalLevel: ViewModifier {
         if case .confirm(let c)? = top?.what { c } else { nil }
     }
 
-    private var picked: ((Result<URL, any Error>) -> Void)? {
-        if case .filesPicker(let picked)? = top?.what { picked } else { nil }
+    private var files: (types: [UTType], picked: (Result<[URL], any Error>) -> Void)? {
+        if case .filesPicker(let types, let picked)? = top?.what { (types, picked) } else { nil }
+    }
+
+    private var lookedAt: URL? {
+        if case .quickLook(let url)? = top?.what { url } else { nil }
+    }
+
+    private var photos: (limit: Int, picked: ([PhotosPickerItem]) -> Void)? {
+        if case .photos(let limit, let picked)? = top?.what { (limit, picked) } else { nil }
     }
 
     private var fullScreen: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
-        if case .pendant = top.what { return top }
-        return nil
+        switch top.what {
+        case .pendant, .camera: return top
+        default: return nil
+        }
     }
 
     private var sheet: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .pendant, .confirm, .filesPicker: return nil
+        case .pendant, .camera, .confirm, .filesPicker, .photos, .quickLook: return nil
         default: return top
         }
     }
@@ -261,7 +279,8 @@ private struct ModalLevel: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        let picked = picked
+        let files = files
+        let photos = photos
         return
             content
             .fullScreenCover(
@@ -279,9 +298,18 @@ private struct ModalLevel: ViewModifier {
             } message: { c in
                 Text(c.message)
             }
-            .fileImporter(isPresented: isShown(picked != nil), allowedContentTypes: [.folder]) { result in
-                picked?(result)
+            .fileImporter(
+                isPresented: isShown(files != nil), allowedContentTypes: files?.types ?? [],
+                allowsMultipleSelection: files?.types != [.folder]
+            ) { result in
+                files?.picked(result)
             }
+            .photosPicker(
+                isPresented: isShown(photos != nil),
+                selection: Binding(get: { [] }, set: { photos?.picked($0) }),
+                maxSelectionCount: photos?.limit ?? 1, selectionBehavior: .ordered, matching: .images
+            )
+            .quickLookPreview(Binding(get: { lookedAt }, set: { if $0 == nil { door.closeModal(from: level) } }))
     }
 
     @ViewBuilder private func sheetPage(_ what: OutsideThread) -> some View {
@@ -300,10 +328,46 @@ private struct ModalLevel: ViewModifier {
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Palette.sheet)
-        case .ask, .matter, .profile, .confirm, .filesPicker: EmptyView()
+        case .camera(let picked):
+            CameraPicker { image in
+                door.closeModal(from: level)
+                if let image { picked(image) }
+            }
+            .ignoresSafeArea()
+        case .ask, .matter, .profile, .confirm, .filesPicker, .photos, .quickLook: EmptyView()
         #if DEBUG
             case .gallery: CatalogView { door.closeModal(from: level) }
         #endif
         }
+    }
+}
+
+/// The system camera, taking one photo.
+private struct CameraPicker: UIViewControllerRepresentable {
+    let taken: (UIImage?) -> Void
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ picker: UIImagePickerController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(taken: taken) }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let taken: (UIImage?) -> Void
+        init(taken: @escaping (UIImage?) -> Void) { self.taken = taken }
+
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            taken(info[.originalImage] as? UIImage)
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { taken(nil) }
     }
 }

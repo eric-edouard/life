@@ -4,7 +4,8 @@ import SwiftUI
 /// the one place they live. A mark is stroked in the surrounding foreground style, `weight` as the prototype strokes it.
 struct Glyph: View {
     enum Mark {
-        case search, mic, send, close, fold, offline, mac, open, tick, bubble, calendar, pin, doc, person, undo, back,
+        case search, mic, plus, photo, clip, send, close, fold, offline, mac, open, tick, bubble, calendar, pin, doc,
+            person, undo, back,
             stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play,
             shield, copy,
             settings
@@ -13,6 +14,14 @@ struct Glyph: View {
             switch self {
             case .search: ("M16.5 16.5 21 21M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z", 1.8)
             case .mic: ("M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3", 2.0)
+            case .plus: ("M12 5v14M5 12h14", 2)
+            case .photo:
+                (
+                    "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM3 16l5-5 5 5 3-3 5 5M17 8.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z",
+                    1.8
+                )
+            case .clip:
+                ("M20 11.5 12.5 19a5 5 0 0 1-7-7l8-8a3.3 3.3 0 0 1 4.7 4.7l-8 8a1.7 1.7 0 0 1-2.4-2.4l7.2-7.2", 1.8)
             case .send: ("m6 14 6-6 6 6M12 8v10", 2)
             case .close: ("M6 6l12 12M18 6 6 18", 2)
             case .fold: ("m6 15 6-6 6 6", 2)
@@ -98,6 +107,22 @@ struct Glyph: View {
         }
         .frame(width: size, height: size).accessibilityHidden(true)
     }
+}
+
+extension Glyph {
+    /// The mark as an image, for a system menu's row (which draws only images): tinted like the menu's text.
+    @MainActor static func menuIcon(_ mark: Mark) -> Image {
+        if let drawn = menuIcons[mark] { return Image(uiImage: drawn) }
+        let renderer = ImageRenderer(content: Glyph(mark, size: 22).foregroundStyle(.black))
+        renderer.scale = 3
+        guard let image = renderer.uiImage else { return Image(uiImage: UIImage()) }
+        let drawn = image.withRenderingMode(.alwaysTemplate)
+        menuIcons[mark] = drawn
+        return Image(uiImage: drawn)
+    }
+
+    /// Each mark drawn once: a menu's body runs on every keystroke of the field it sits in.
+    @MainActor private static var menuIcons: [Mark: UIImage] = [:]
 }
 
 /// An SVG path's `d` on a 24 grid, scaled to the rect it is drawn in: M, L, H, V, C, A and Z, absolute and relative.

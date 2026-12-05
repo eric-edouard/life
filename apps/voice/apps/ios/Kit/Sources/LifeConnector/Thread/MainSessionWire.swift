@@ -77,6 +77,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     }
     /// The version of Life's blocks this phone draws (`BLOCK_KINDS` in `AnswerBlocks.swift`).
     public var catalog: Int?
+    /// The photos and files Life holds that go with his words, in his order.
+    public var files: [File]?
     /// The matter his words are in the conversation of: told by code to its worker, no main session turn.
     public var matter: String?
     /// What changed on his phone since his last ask: only with his words.
@@ -90,12 +92,20 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     /// When he wrote his words (ISO): words written offline go later, and Life's prompt says both times.
     public var wroteAt: String?
 
+    /// One file of `files`: Life's id, with the name and type it goes by in this ask.
+    public struct File: Encodable, Sendable, Equatable {
+        public let id, name, type: String
+    }
+
     public static func ask(
-        _ words: String, screen: MainSessionScreen, tap: Bool = false, wroteAt: Date, phoneChanges: [PhoneChange] = [],
+        _ words: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, wroteAt: Date,
+        phoneChanges: [PhoneChange] = [],
         matter: String? = nil
     ) -> Self {
         Self(
-            catalog: LifeBlock.catalog, matter: matter, phoneChanges: phoneChanges.isEmpty ? nil : phoneChanges,
+            catalog: LifeBlock.catalog,
+            files: files.isEmpty ? nil : files.map { File(id: $0.id, name: $0.name, type: $0.type) }, matter: matter,
+            phoneChanges: phoneChanges.isEmpty ? nil : phoneChanges,
             screen: screen,
             tap: tap ? true : nil, words: words, wroteAt: wroteAt.formatted(.iso8601))
     }

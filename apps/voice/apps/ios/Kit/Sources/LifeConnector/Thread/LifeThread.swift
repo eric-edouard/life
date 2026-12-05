@@ -21,6 +21,8 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public let at: Date
     public var timeZone: String?
     public let words: String
+    /// The photos and files that went with his words, in his order.
+    public var files: [ThreadFile]?
     /// The key that makes a retry ask once.
     public var key: String
     public var phase: Phase
@@ -214,6 +216,7 @@ public final class LifeThread {
         e.lifeReaction = w.reactions.last { $0.by == "life" }?.with
         e.ownerReaction = reacted[w.id] ?? Self.ownerReaction(w)
         e.why = w.error
+        e.files = w.files
         (e.follows, e.handed, e.reactions) = (w.follows, w.handed, w.reactions)
         return e
     }
@@ -222,31 +225,35 @@ public final class LifeThread {
 
     /// Whether Life's record holds this ask of his, still unanswered: the same words, within a minute.
     private func isTheAsk(_ e: ThreadEntry, _ w: ThreadWireEntry) -> Bool {
-        e.entry == nil && w.words == e.words && abs(w.at.timeIntervalSince(e.at)) < 60
+        e.entry == nil && (w.words ?? "") == e.words && (w.files ?? []).map(\.id) == (e.files ?? []).map(\.id)
+            && abs(w.at.timeIntervalSince(e.at)) < 60
     }
 
     /// Whether Life is answering something now (the edge's blue).
     public var isWorking: Bool { entries.contains { $0.phase == .sending } }
 
     /// Sends the field's words, returning whether they answered the setup interview.
-    public func send(_ words: String, screen: MainSessionScreen, asking step: OnboardingStep?, isInterviewShown: Bool)
-        -> Bool
-    {
+    public func send(
+        _ words: String, files: [ThreadFile] = [], screen: MainSessionScreen, asking step: OnboardingStep?,
+        isInterviewShown: Bool
+    ) -> Bool {
         let target = Onboarding.screen(screen, asking: step, isOpeningShown: isInterviewShown)
-        return ask(words, screen: target) && target.tab == Onboarding.setupInterviewTab
+        return ask(words, files: files, screen: target) && target.tab == Onboarding.setupInterviewTab
     }
 
-    /// His words, sent at once with what is on his screen. The call runs on; the entry shows its state.
-    /// Whether the words were taken: none, when they are empty.
+    /// His words and the files Life already holds (`files`, uploaded), sent at once with what is on his screen. The call
+    /// runs on; the entry shows its state. Whether they were taken: not when both are empty, nor files into a matter's
+    /// conversation (it takes words only).
     @discardableResult public func ask(
-        _ text: String, screen: MainSessionScreen, tap: Bool = false, matter: String? = nil
+        _ text: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, matter: String? = nil
     ) -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return false }
+        guard !text.isEmpty || !files.isEmpty, matter == nil || files.isEmpty else { return false }
         var entry = ThreadEntry(
             id: UUID(), at: now(), timeZone: TimeZone.current.identifier, words: text, key: UUID().uuidString,
             phase: .sending)
         entry.tap = tap ? true : nil
+        entry.files = files.isEmpty ? nil : files
         entry.matter = matter
         entry.screen = screen
         scroll.go(.follow(entry.id))
@@ -261,11 +268,13 @@ public final class LifeThread {
     /// the screen's open one. On a matter (`matter`), his words as he wrote them, told by code to its worker; else
     /// "About <title>: <his words>". Returns the text sent, nil when his words are empty.
     @discardableResult public func tell(
-        about ref: String, titled title: String, matter: String? = nil, _ words: String
+        about ref: String, titled title: String, matter: String? = nil, _ words: String, files: [ThreadFile] = []
     ) -> String? {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        let said = matter == nil ? "About \(title): \(words)" : words
-        guard !words.isEmpty, ask(said, screen: MainSessionScreen(open: ref, tab: "thread"), matter: matter) else {
+        let said = matter != nil ? words : words.isEmpty ? "About \(title)" : "About \(title): \(words)"
+        guard !words.isEmpty || !files.isEmpty,
+            ask(said, files: files, screen: MainSessionScreen(open: ref, tab: "thread"), matter: matter)
+        else {
             return nil
         }
         return said
@@ -344,10 +353,11 @@ public final class LifeThread {
             // A failed entry of Life's record: the same words, as a new ask.
             retried.insert(number)
             let retryID = UUID()
-            pending.append(
-                ThreadEntry(
-                    id: retryID, at: now(), timeZone: TimeZone.current.identifier, words: old.words,
-                    key: UUID().uuidString, phase: .sending))
+            var retry = ThreadEntry(
+                id: retryID, at: now(), timeZone: TimeZone.current.identifier, words: old.words,
+                key: UUID().uuidString, phase: .sending)
+            (retry.files, retry.matter) = (old.files, old.matter)
+            pending.append(retry)
             scroll.go(.follow(retryID))
             Task { await deliver(retryID, screen: screen, in: pairing) }
             save()
@@ -406,7 +416,7 @@ public final class LifeThread {
         do {
             let text = try await api.askMainSession(
                 .ask(
-                    e.words, screen: e.screen ?? screen, tap: e.tap == true, wroteAt: e.at,
+                    e.words, files: e.files ?? [], screen: e.screen ?? screen, tap: e.tap == true, wroteAt: e.at,
                     phoneChanges: sent, matter: e.matter),
                 answerKey: e.key, onProgress: { feed.yield($0) })
             outcome = .success(MainSessionResult(text))

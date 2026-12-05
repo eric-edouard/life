@@ -23,6 +23,8 @@ struct RootView: View {
     /// A phrase is shown to someone (`PhraseShown`): the field and the top controls fade.
     @State private var isPhraseShown = false
     @State private var text = ""
+    /// Photos and files picked for his next ask (sent with it once Life takes files).
+    @State private var attachments: [AskAttachment] = []
     @State private var isSpeaking = false
     @FocusState private var isAsking: Bool
     /// Whether the setup interview is asking for his words in the thread.
@@ -175,6 +177,9 @@ struct RootView: View {
         // A new card's push reads the asks again; a tapped notification opens the full-screen Ask directly with zero
         // flash of chat and zero keyboard autofocus.
         .onChange(of: capture.cardPushes) { Task { await life.refreshItems() } }
+        .onChange(of: keptFileIDs, initial: true) { _, ids in life.dropFiles(except: ids) }
+        // Another Life: the tray's files are the last one's.
+        .onChange(of: life.pairedOrigin) { attachments = [] }
         .onChange(of: capture.routeToOpen, initial: true) {
             guard let route = capture.routeToOpen else { return }
             capture.routeToOpen = nil
@@ -282,10 +287,13 @@ struct RootView: View {
 
     private var askField: some View {
         AskField(
-            text: $text, isWorking: thread.isWorking, isSpeaking: $isSpeaking, isFocused: $isAsking,
+            text: $text, attachments: $attachments, canAttach: canAttach, isWorking: thread.isWorking,
+            isSpeaking: $isSpeaking,
+            isFocused: $isAsking,
             contextPrompt: activeOverlayContext?.prompt,
             draftEdit: life.draftEdit,
-            telling: life.telling, send: send,
+            telling: life.telling,
+            send: send,
             stop: { Task { await thread.stop() } },
             cancelTelling: { life.telling = nil },
             cancelDraftEdit: { life.cancelDraftEdit() }
@@ -296,6 +304,14 @@ struct RootView: View {
         .padding(.vertical, Metrics.Spacing.s)
         .opacity(isPhraseShown ? 0 : 1).allowsHitTesting(!isPhraseShown)
     }
+
+    /// The files the phone may keep a copy of: his thread's, and the tray's.
+    private var keptFileIDs: Set<String> {
+        Set(thread.entries.flatMap { $0.files ?? [] }.map(\.id) + attachments.compactMap(\.sent?.id))
+    }
+
+    /// Whether his next send takes files: not into a matter's conversation, which takes words only.
+    private var canAttach: Bool { (life.telling?.matter ?? activeOverlayContext?.matter) == nil }
 
     /// Puts `words` in the field to send or change, and focuses it.
     private func fillAsk(_ words: String) {
@@ -343,13 +359,20 @@ struct RootView: View {
             Task { await life.commitDraftEdit(trimmed) }
             return
         }
+        // His photos and files go once Life's Mac holds every one (Send is off until then); a matter's conversation
+        // takes words only, so they wait in the tray.
+        let files = canAttach ? attachments.compactMap(\.sent) : []
+        guard files.count == (canAttach ? attachments.count : 0) else { return }
         let previousLast = thread.entries.last?.id
         defer {
+            if !files.isEmpty, thread.entries.last?.id != previousLast { attachments = [] }
             if let sent = thread.entries.last?.id, sent != previousLast { sendFlight.launch(entryID: sent) }
         }
         // "Tell Life about this" sends a normal turn about the armed item and returns to the main chat.
         if let telling = life.telling {
-            if thread.tell(about: telling.ref, titled: telling.title, matter: telling.matter, text) != nil {
+            if thread.tell(about: telling.ref, titled: telling.title, matter: telling.matter, text, files: files)
+                != nil
+            {
                 life.telling = nil
                 isAsking = false
                 door.closeOverlays()
@@ -359,7 +382,7 @@ struct RootView: View {
         }
         // Sending while an Ask, Matter, or Profile overlay is open scopes the turn to it and returns to chat.
         if let ctx = activeOverlayContext {
-            if thread.tell(about: ctx.ref, titled: ctx.title, matter: ctx.matter, text) != nil {
+            if thread.tell(about: ctx.ref, titled: ctx.title, matter: ctx.matter, text, files: files) != nil {
                 isAsking = false
                 door.closeOverlays()
             }
@@ -369,7 +392,7 @@ struct RootView: View {
         // Sent: the keyboard goes. The field is disabled while Life writes and would take the focus back after it.
         isAsking = false
         if thread.send(
-            text, screen: screen, asking: onboarding.next,
+            text, files: files, screen: screen, asking: onboarding.next,
             isInterviewShown: life.isPaired && isInterviewShown && door.shown.isEmpty)
         {
             onboarding.answer(.setupInterview, isLeft: false)
@@ -492,7 +515,7 @@ struct RootView: View {
             } label: {
                 Glyph(.paintbrush)
                     .foregroundStyle(Palette.fg)
-                }
+            }
             .buttonStyle(.plain)
             .accessibilityLabel("Component gallery")
         }
