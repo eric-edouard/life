@@ -204,7 +204,7 @@ private struct SentFileTile: View {
                         }
                     }
                     .padding(Metrics.Spacing.m)
-                    .frame(maxWidth: 220, alignment: .leading)
+                    .frame(maxWidth: Metrics.attachTile * 2.5, alignment: .leading)
                     .background(Palette.tint)
                 }
             }

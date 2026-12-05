@@ -125,7 +125,7 @@ struct AskField: View {
             }
         } label: {
             Glyph(.plus, size: 20).foregroundStyle(Palette.fg)
-                .frame(width: Metrics.tapTarget, height: 52)
+                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                 .contentShape(.rect)
         }
         .menuOrder(.fixed)
