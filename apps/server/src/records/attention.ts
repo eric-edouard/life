@@ -67,7 +67,7 @@ const ObservedStep = AttentionStep.extend({ text: z.string().optional() })
   .transform(({ text: _shown, ...step }): AttentionStep => step);
 
 /** A card's link prefix (`life:<ref>`). */
-const LIFE_LINK = /^life:/;
+export const LIFE_LINK = /^life:/;
 
 /** One piece of evidence anchored to a canonical deletion-aware source ref (never a mutable unitId or unit.hash). */
 export const AttentionSource = z

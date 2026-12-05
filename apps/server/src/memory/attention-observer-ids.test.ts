@@ -258,3 +258,75 @@ test("a matter read finds any matter by words or person and lets the run update 
   expect(res.rejected).toEqual([]);
   expect(res.applied.map((m) => [m.id, m.rev])).toEqual([[hidden.id, 2]]);
 });
+
+// observer-cites-a-unit: a new matter citing a unit the run opened, as a card link and as its primary, is stored on the
+// unit's line its quote is in, that line its primary.
+test("a unit the run opened, cited and named primary, is stored as its line", async () => {
+  const U = "unit_000000000077";
+  const LINE = "msg:gmail|forms-7";
+  let rounds = 0;
+  const readers = fakeReaders();
+  readers.unit = (request) =>
+    Promise.resolve({
+      fresh: { [LINE]: { text: "Posted the signed forms by EMS today" } },
+      payload: "",
+      request,
+      status: "ok",
+    });
+  const res = await observeAttention(
+    {
+      items: [
+        {
+          at: "2026-12-02T09:00:00Z",
+          channel: "gmail",
+          people: [],
+          sourceRef: "msg:gmail|reminder-7",
+          text: "Did the forms go out?",
+        },
+      ],
+      matters: [],
+    },
+    {
+      ask: () => {
+        rounds += 1;
+        return Promise.resolve(
+          rounds === 1
+            ? { need: [{ kind: "unit", unitId: U }] }
+            : {
+                upserts: [
+                  {
+                    evidence: "strong",
+                    goal: "Confirm the forms arrived",
+                    impact: "medium",
+                    matterKey: "signed-forms",
+                    primary: `life:${U}`,
+                    sources: [
+                      {
+                        at: "2026-12-02T09:00:00Z",
+                        quote: "Did the forms go out?",
+                        sourceRef: "msg:gmail|reminder-7",
+                      },
+                      {
+                        at: "2026-12-01T09:00:00Z",
+                        quote: "Posted the signed forms by EMS",
+                        sourceRef: `life:${U}`,
+                      },
+                    ],
+                    title: "Signed forms",
+                  },
+                ],
+              }
+        );
+      },
+      now: NOW,
+      readers,
+    }
+  );
+  expect(res.rejected).toEqual([]);
+  const [matter] = res.applied;
+  expect(matter?.sources.map((s) => s.sourceRef)).toEqual([
+    "msg:gmail|reminder-7",
+    LINE,
+  ]);
+  expect(matter?.primarySource).toBe(LINE);
+});

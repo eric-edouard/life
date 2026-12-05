@@ -706,7 +706,7 @@ export async function observeAttention(
     step?.end({ ok, rounds });
   }
 
-  const cited = await citeUnitLines(finalTurn, readers.unit, readInRun);
+  const cited = citeUnitLines(finalTurn, reads, readInRun);
   await rereadCitedSources(cited, byId, readInRun, readers);
   const { applied, rejected } = applyTurnMutations(cited, byId, {
     at,

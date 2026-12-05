@@ -169,16 +169,17 @@ test("a card link's life: prefix never enters a stored source", () => {
 // observer-cites-a-unit: the model opened a unit and closed on it by the unit's id; a unit is no stored source (units
 // are rebuilt), so the guard refused a closure its quote proved. Such a source is cited as the unit's line its quote is
 // in, that line read; with no such line it stays as given and is refused.
-test("a source citing a unit it opened is cited as the unit's line its quote is in", async () => {
-  const readUnit = async (req: { kind: "unit"; unitId: string }) => ({
-    fresh: {
-      "msg:line|7": { text: "Posted the signed forms by EMS today" },
-      "msg:line|8": { text: "Thanks!" },
+test("a source citing a unit it opened is cited as the unit's line its quote is in", () => {
+  const reads = [
+    {
+      fresh: {
+        "msg:line|7": { text: "Posted the signed forms by EMS today" },
+        "msg:line|8": { text: "Thanks!" },
+      },
+      request: { kind: "unit" as const, unitId: U },
+      status: "ok" as const,
     },
-    payload: "",
-    request: req,
-    status: "ok" as const,
-  });
+  ];
   const closing = (quote: string) => ({
     resolves: [
       {
@@ -188,9 +189,9 @@ test("a source citing a unit it opened is cited as the unit's line its quote is 
     ],
   });
   const readInRun = new Map<string, FreshRead>();
-  const cited = await citeUnitLines(
+  const cited = citeUnitLines(
     closing("Posted the signed forms by EMS"),
-    readUnit,
+    reads,
     readInRun
   );
   const [write] = cited?.resolves ?? [];
@@ -199,9 +200,9 @@ test("a source citing a unit it opened is cited as the unit's line its quote is 
   expect(verifySources([source as AttentionSource], readInRun).ok).toBe(true);
 
   const none = new Map<string, FreshRead>();
-  const kept = await citeUnitLines(
+  const kept = citeUnitLines(
     closing("The forms are still on the desk"),
-    readUnit,
+    reads,
     none
   );
   expect(kept).toEqual(closing("The forms are still on the desk"));
@@ -210,10 +211,6 @@ test("a source citing a unit it opened is cited as the unit's line its quote is 
   // An item it was handed by its unit stays as given.
   const handed = new Map<string, FreshRead>([[U, { text: "the item" }]]);
   expect(
-    await citeUnitLines(
-      closing("Posted the signed forms by EMS"),
-      readUnit,
-      handed
-    )
+    citeUnitLines(closing("Posted the signed forms by EMS"), reads, handed)
   ).toEqual(closing("Posted the signed forms by EMS"));
 });
