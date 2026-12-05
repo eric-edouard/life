@@ -79,3 +79,17 @@ extension Check {
         return shownMatter.map(\.name).flatMap { $0 == title ? nil : $0 }
     }
 }
+
+extension Date {
+    /// The 24-hour clock, as the design writes times ("17:00").
+    public var clock: String { clock(in: .current) }
+    public func clock(in zone: TimeZone) -> String {
+        formatted(Date.FormatStyle(locale: Locale(identifier: "en_GB"), timeZone: zone).hour().minute())
+    }
+
+    /// Relative day label ("Today", "Tomorrow", "Fri 6 Dec") with optional 24-hour clock.
+    public func relativeDay(now: Date, withTime: Bool = false) -> String {
+        let day = DeadlineWords.day(self, now: now)
+        return withTime ? "\(day) \(clock)" : day
+    }
+}

@@ -12,9 +12,9 @@ const read = (path: string) => readFileSync(join(root, path), "utf8");
 const ios = "apps/voice/apps/ios/";
 const phone = (path: string) => read(ios + path).replace(/^\s*\/\/.*$/gm, "");
 const app = (path: string) => phone(`Life/${path}.swift`);
-/** The Ask screen and its two sections. */
+/** The Ask screen, its head and its two sections. */
 const askScreen = () =>
-  ["AskFullScreenView", "AskActionsSection", "DraftChangeSection"]
+  ["AskFullScreenView", "AskHeader", "AskActionsSection", "DraftChangeSection"]
     .map((name) => app(`Items/${name}`))
     .join("\n");
 

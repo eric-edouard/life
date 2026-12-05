@@ -309,12 +309,10 @@ private struct ZoomOverlayStageModifier: ViewModifier {
             dragOffset = .zero
             progress = 0
         }
+        // The thread takes taps from the first frame (above); the layer goes once its veil has cleared.
         withAnimation(reduceMotion ? Motion.standard : Motion.veilOut) {
             veil = 0
-        }
-        Task { @MainActor in
-            // The thread takes taps from the first frame (above); the layer goes once its veil has cleared.
-            try? await Task.sleep(for: .milliseconds(reduceMotion ? 320 : 420))
+        } completion: {
             onDismissed()
         }
     }

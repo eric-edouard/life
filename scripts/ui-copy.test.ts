@@ -34,7 +34,7 @@ test("static words and the chat’s named slot match on both platforms", () => {
       "handed",
     ],
     "DesignSystem/TableBlock": ["total"],
-    "Items/AskFullScreenView": ["queued", "later"],
+    "Items/AskFullScreenView": ["queued"],
   })) {
     const text = source(`${app}/${file}.swift`).replace(comments, "");
     for (const key of keys) {

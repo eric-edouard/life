@@ -4,7 +4,7 @@ import Library
 import ServerAPI
 import SwiftUI
 
-/// Every free-text field of the app: typing, and dictation as the spec of 22 Nov draws it
+/// Every free-text field of the app but Ask Life's (`AskComposer`): typing, and dictation as the spec of 22 Nov draws it
 /// (`docs/product/app-design/dictation-2026-11-22.md` in his data repo): the field ends with its keys, the microphone and,
 /// where the field has a single submit, Send (`DictationKeys`). A tap on the microphone starts a run and the next stops it;
 /// a hold talks while held; a hold slid up sends (`DictationPress`). At each stop the run's words land where the caret
@@ -22,38 +22,146 @@ struct DictationField: View {
     /// microphone's).
     var listens = false
     /// A field with a Send: the solid disc after the microphone, and a hold slid up from it. Every field with a single
-    /// submit passes one (Ask Life, a matter's goal or next step, the new agent's goal) in place of its own Save or Start
-    /// button; a card's answers stay buttons.
+    /// submit passes one (a matter's goal or next step, the new agent's goal) in place of its own Save or Start button; a
+    /// card's answers stay buttons.
     var send: (() -> Void)?
-    /// Ask Life's card (`ask-strip-2026-11-22.md`, "Live dictation on nav v3"): the words on top, up to 5 lines, then one
-    /// row, cancel, the sound meter, stop and Send. Cancel hands what was said to `cancelled`, for its Undo.
-    var isCard = false
-    /// Whether a run is under way, for the edge's lights.
-    var listening: Binding<Bool>?
-    var cancelled: ((String) -> Void)?
-    /// Ask Life's card while Life works and the field is empty: its keys are one Stop. He can still type: words turn it
-    /// back to Send, which steers the answer under way.
-    var stop: (() -> Void)?
-    /// Whether Send is lit, when more than words decides it (Ask Life's photos and files); nil: by the words.
-    var isSendable: Bool?
-    /// The card's control before the words (Ask Life's +): beside them on one line, under them once he writes.
-    var leading: AnyView?
 
-    @Environment(\.library) private var library
-    @Environment(SyncStore.self) private var sync
-    @Environment(\.openURL) private var openURL
-    @State private var dictation = Dictation(
+    @State private var run = FieldDictation()
+
+    var body: some View {
+        let dictation = run.dictation
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            if let problem = dictation.problem {
+                ProblemLine(problem: problem) { run.fix(problem, text: text, focused: focused) }.appears()
+            }
+            HStack(alignment: axis == .vertical ? .bottom : .center, spacing: Metrics.Spacing.s) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    // An empty tall field dictates on its one line, as a one-line field does.
+                    let isLineInPlace = dictation.phase != .rest && (axis == .horizontal || text.isEmpty)
+                    let isTallLive = !isLineInPlace && run.isLive
+                    // Both stay in the stack: the field keeps its height, the live text grows it as words come.
+                    ZStack(alignment: .topLeading) {
+                        field.opacity(isLineInPlace || isTallLive ? 0 : 1)
+                        if isTallLive {
+                            let (head, tail) = DictatedText.parts(in: text, at: run.keptCaret)
+                            // The caller's line limit holds; past it, the newest words stay in sight.
+                            LiveWordsText(head: head, words: run.live.words, tail: tail).truncationMode(.head)
+                        }
+                    }
+                    .overlay(alignment: .leading) {
+                        if isLineInPlace {
+                            ListeningLine(dictation: dictation, live: run.isLive ? run.live : nil).appears()
+                        }
+                    }
+                    if !isLineInPlace, dictation.phase != .rest {
+                        ListeningLine(dictation: dictation, live: nil).appears()
+                    }
+                }
+                // One line sits centred on the keys; more grow up from them.
+                .frame(minHeight: Metrics.tapTarget)
+                DictationKeys(
+                    dictation: dictation, hasWords: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                    send: send, start: { run.start(text: text, focused: focused) })
+            }
+        }
+        .dictating(run, text: $text, listens: listens, focused: focused, send: send)
+    }
+
+    @ViewBuilder private var field: some View {
+        let field = TextField(prompt, text: $text, selection: $run.selection, axis: axis).tint(Palette.fg)
+            .accessibilityLabel(label ?? prompt)
+        if let focused { field.focused(focused) } else { field }
+    }
+}
+
+/// One field's dictation, held by the field (`DictationField`, `AskComposer`) as its `@State`: the run, and the caret
+/// its words land at.
+@MainActor @Observable final class FieldDictation {
+    let dictation = Dictation(
         begin: { _ in throw Dictation.StartFailure.notStarted },
         words: { try await ServerClient.production.dictationWords($0) },
         refused: { AVAudioApplication.shared.recordPermission == .denied })
-    @State private var selection: TextSelection?
+    var selection: TextSelection?
     /// The text and caret when the run started: the keyboard goes away while he speaks, and the words land there
     /// (at the end when the text changed since).
-    @State private var caret: (text: String, selection: TextSelection?)?
-    private let live = LiveWords.shared
+    private var caret: (text: String, selection: TextSelection?)?
+    let live = LiveWords.shared
 
-    var body: some View {
-        Group { if isCard { card } else { inline } }
+    /// This field's run is heard instantly and has words (a stream that failed keeps them until the Mac's land): only
+    /// one microphone runs at a time.
+    var isLive: Bool { dictation.phase != .rest && !live.words.isEmpty }
+
+    /// The text and caret when the run started, as `DictatedText` reads them.
+    var keptCaret: (text: String, selection: Range<String.Index>?)? {
+        var picked: Range<String.Index>?
+        if case .selection(let range)? = caret?.selection?.indices { picked = range }
+        return caret.map { (text: $0.text, selection: picked) }
+    }
+
+    /// A run from rest.
+    func start(text: String, focused: FocusState<Bool>.Binding?) {
+        keepCaret(text: text, focused: focused)
+        dictation.start()
+    }
+
+    /// Keeps the caret for the words, and puts the keyboard away while he speaks: the words don't bring it back.
+    private func keepCaret(text: String, focused: FocusState<Bool>.Binding?) {
+        caret = (text, selection)
+        focused?.wrappedValue = false
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    /// The words at the caret he left, then, for a run stopped by Send, the Send, which reads the text with them.
+    func land(_ landed: Dictation.Landed, in text: Binding<String>, send: (() -> Void)?) {
+        live.clear()
+        // A run that heard nothing still sends what the field holds, when it was stopped by Send.
+        if let landing = DictatedText.inserting(landed.words, into: text.wrappedValue, at: keptCaret) {
+            text.wrappedValue = landing.text
+            selection = TextSelection(insertionPoint: landing.caret)
+            AccessibilityNotification.Announcement(landed.words).post()
+        }
+        if landed.sends { send?() }
+    }
+
+    /// Stops the run and drops its words.
+    func cancel() {
+        dictation.cancel()
+        live.clear()
+    }
+
+    func fix(_ problem: Dictation.Problem, text: String, focused: FocusState<Bool>.Binding?) {
+        if problem == .notWritten { keepCaret(text: text, focused: focused) }  // Speak again starts a run
+        dictation.fix {
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+        }
+    }
+}
+
+extension View {
+    /// What every dictating field does around its run: the motion and haptics of its phases, the run begun as it appears
+    /// (and started at once when it `listens`), ended as it goes, and its words landed.
+    func dictating(
+        _ run: FieldDictation, text: Binding<String>, listens: Bool, focused: FocusState<Bool>.Binding?,
+        listening: Binding<Bool>? = nil, send: (() -> Void)?
+    ) -> some View {
+        modifier(Dictating(run: run, text: text, listens: listens, focused: focused, listening: listening, send: send))
+    }
+}
+
+private struct Dictating: ViewModifier {
+    let run: FieldDictation
+    @Binding var text: String
+    let listens: Bool
+    let focused: FocusState<Bool>.Binding?
+    let listening: Binding<Bool>?
+    let send: (() -> Void)?
+
+    @Environment(\.library) private var library
+    @Environment(SyncStore.self) private var sync
+
+    func body(content: Content) -> some View {
+        let dictation = run.dictation
+        content
             .motion(Motion.standard, value: dictation.phase)
             .motion(Motion.standard, value: dictation.problem)
             .sensoryFeedback(trigger: dictation.phase) { old, new in
@@ -67,188 +175,18 @@ struct DictationField: View {
             .sensoryFeedback(.error, trigger: dictation.problem) { _, new in new != nil }
             .onAppear {
                 dictation.begin = DictationCapture.run(library: library, sync: sync)
-                if listens { start() }
+                if listens { run.start(text: text, focused: focused) }
             }
             .onDisappear { dictation.cancel() }
             .onChange(of: dictation.phase) { _, phase in listening?.wrappedValue = phase != .rest }
             .onChange(of: dictation.landed) { _, landed in
-                if let landed { land(landed) }
+                if let landed { run.land(landed, in: $text, send: send) }
             }
-    }
-
-    private var inline: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            if let problem = dictation.problem { ProblemLine(problem: problem) { fix(problem) }.appears() }
-            HStack(alignment: axis == .vertical ? .bottom : .center, spacing: Metrics.Spacing.s) {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    // An empty tall field dictates on its one line, as a one-line field does.
-                    let isLineInPlace = dictation.phase != .rest && (axis == .horizontal || text.isEmpty)
-                    let isTallLive = !isLineInPlace && isLive
-                    // Both stay in the stack: the field keeps its height, the live text grows it as words come.
-                    ZStack(alignment: .topLeading) {
-                        field.opacity(isLineInPlace || isTallLive ? 0 : 1)
-                        if isTallLive {
-                            let (head, tail) = DictatedText.parts(in: text, at: keptCaret)
-                            // The caller's line limit holds; past it, the newest words stay in sight.
-                            LiveWordsText(head: head, words: live.words, tail: tail).truncationMode(.head)
-                        }
-                    }
-                    .overlay(alignment: .leading) {
-                        if isLineInPlace { ListeningLine(dictation: dictation, live: isLive ? live : nil).appears() }
-                    }
-                    if !isLineInPlace, dictation.phase != .rest {
-                        ListeningLine(dictation: dictation, live: nil).appears()
-                    }
-                }
-                // One line sits centred on the keys; more grow up from them.
-                .frame(minHeight: Metrics.tapTarget)
-                DictationKeys(dictation: dictation, hasWords: hasWords, send: send, start: start)
-            }
-        }
-    }
-
-    /// Ask Life's card: grows upward with the words (its foot row never moves); the meter shows with the live words.
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let problem = dictation.problem { ProblemLine(problem: problem) { fix(problem) }.appears() }
-            if dictation.phase != .rest {
-                cardWords
-                    .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
-                    .padding(.top, Metrics.Spacing.m)
-                    .transition(Motion.appears)
-            }
-            // One line while empty; once he writes, the words take their own full row over the + and the keys (as
-            // ChatGPT's and Claude's composers do). One layout keeps every piece's identity, so a press on the
-            // microphone survives the change.
-            ComposerLayout(isStacked: isStacked) {
-                ZStack {
-                    // The cross belongs to listening: the idle field is one capsule (the prototype's `idleField`).
-                    if dictation.phase != .rest {
-                        Button(action: cancel) {
-                            Glyph(.close, size: 16).foregroundStyle(Palette.muted)
-                                .frame(width: 36, height: Metrics.tapTarget).contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Cancel dictation")
-                        .transition(.opacity)
-                    } else if let leading {
-                        leading.transition(.opacity)
-                    }
-                }
-                .padding(.vertical, Metrics.Spacing.xs)
-                ZStack(alignment: .leading) {
-                    if dictation.phase == .rest {
-                        field.lineLimit(isStacked ? 8 : 1)
-                            .padding(.vertical, Metrics.Spacing.xs)
-                            .frame(minHeight: 36, alignment: .center)
-                    } else {
-                        DictationStream(dictation: dictation)
-                            .frame(minHeight: 36, alignment: .center)
-                    }
-                }
-                .padding(.vertical, Metrics.Spacing.s)
-                // Stacked words line up with the + below; with no +, the field's own leading inset holds them.
-                .padding(.leading, isStacked && leading != nil ? Metrics.Spacing.m : 0)
-                .padding(.trailing, isStacked ? Metrics.Spacing.m : 0)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                // Stop and the keys trade places as a scale and fade in the same spot, as the Back button does.
-                ZStack {
-                    if let stop {
-                        StopKey(stop: stop).transition(.scale.combined(with: .opacity))
-                    } else {
-                        DictationKeys(
-                            dictation: dictation, hasWords: hasWords, send: send, start: start, isCard: true
-                        )
-                        .transition(.scale.combined(with: .opacity))
-                    }
-                }
-                .motion(Motion.standard, value: stop != nil)
-                .padding(.vertical, Metrics.Spacing.xs)
-            }
-            .frame(minHeight: 52)
-            .motion(Motion.standard, value: isStacked)
-        }
-    }
-
-    /// The words take their own row once he is in the field, or it holds words.
-    private var isStacked: Bool {
-        dictation.phase == .rest && (focused?.wrappedValue == true || !text.isEmpty)
-    }
-
-    @ViewBuilder private var cardWords: some View {
-        if isLive {
-            let (head, tail) = DictatedText.parts(in: text, at: keptCaret)
-            LiveWordsText(head: head, words: live.words, tail: tail).lineLimit(5).truncationMode(.head)
-        } else if text.isEmpty {
-            Text(prompt)
-                .foregroundStyle(Palette.muted.opacity(0.45))
-                .lineLimit(1)
-        } else {
-            Text(text).lineLimit(5).truncationMode(.head)
-        }
-    }
-
-    /// Stops the run, drops its words and hands what was said back (his text and the words heard), for Undo.
-    private func cancel() {
-        let said = DictatedText.said(typed: text, heard: isLive ? live.words.map(\.text) : [])
-        dictation.cancel()
-        live.clear()
-        cancelled?(said)
-    }
-
-    /// This field's run is heard instantly and has words (a stream that failed keeps them until the Mac's land): only
-    /// one microphone runs at a time.
-    private var isLive: Bool { dictation.phase != .rest && !live.words.isEmpty }
-    private var hasWords: Bool { isSendable ?? !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-
-    @ViewBuilder private var field: some View {
-        let field = TextField(prompt, text: $text, selection: $selection, axis: axis).tint(Palette.fg)
-            .accessibilityLabel(label ?? prompt)
-        if let focused { field.focused(focused) } else { field }
-    }
-
-    /// A run from rest.
-    private func start() {
-        keepCaret()
-        dictation.start()
-    }
-
-    /// Keeps the caret for the words, and puts the keyboard away while he speaks: the words don't bring it back.
-    private func keepCaret() {
-        caret = (text, selection)
-        focused?.wrappedValue = false
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-    }
-
-    /// The text and caret when the run started, as `DictatedText` reads them.
-    private var keptCaret: (text: String, selection: Range<String.Index>?)? {
-        var picked: Range<String.Index>?
-        if case .selection(let range)? = caret?.selection?.indices { picked = range }
-        return caret.map { (text: $0.text, selection: picked) }
-    }
-
-    /// The words at the caret he left, then, for a run stopped by Send, the Send, which reads the text with them.
-    private func land(_ landed: Dictation.Landed) {
-        live.clear()
-        // A run that heard nothing still sends what the field holds, when it was stopped by Send.
-        if let landing = DictatedText.inserting(landed.words, into: text, at: keptCaret) {
-            text = landing.text
-            selection = TextSelection(insertionPoint: landing.caret)
-            AccessibilityNotification.Announcement(landed.words).post()
-        }
-        if landed.sends { send?() }
-    }
-
-    private func fix(_ problem: Dictation.Problem) {
-        if problem == .notWritten { keepCaret() }  // Speak again starts a run
-        dictation.fix {
-            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-        }
     }
 }
 
 /// Why the last press brought no words, on the field's top line in `flag`, and its quiet link when one fixes it.
-private struct ProblemLine: View {
+struct ProblemLine: View {
     let problem: Dictation.Problem
     let fix: () -> Void
 
@@ -263,7 +201,7 @@ private struct ProblemLine: View {
 /// The field's keys, two 36 discs (44 to hit) in one glass container, so they sample each other and melt as the
 /// microphone leaves and comes home: the microphone, clear glass, and Send, a solid `fg` disc (the Claude app's Stop,
 /// his reference of 22 Nov), only where the field has a Send. Send is lit with words or a run to send.
-private struct DictationKeys: View {
+struct DictationKeys: View {
     let dictation: Dictation
     let hasWords: Bool
     let send: (() -> Void)?
@@ -339,21 +277,6 @@ private struct SendKey: View {
     }
 
     private var isOn: Bool { isLit || dictation.isSending }
-}
-
-/// Stop, while Life works: one solid `fg` disc with a square in it, in the place of the keys.
-private struct StopKey: View {
-    let stop: () -> Void
-
-    var body: some View {
-        Button(action: stop) {
-            Glyph(.stop, size: 14).foregroundStyle(Palette.on).frame(width: 36, height: 36)
-                .background(Palette.fg, in: .circle)
-                .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain).accessibilityLabel("Stop")
-    }
 }
 
 private struct CardOrGlass: ViewModifier {
@@ -568,7 +491,7 @@ private struct ListeningLine: View {
 /// The run's sound: bars 2.5 wide and 2.5 apart, 3 high in silence (dots) to 22, born at the right and moving left one
 /// bar per sample, continuously (a step per sample under Reduce Motion), faded over the last 48 points; flat dots at 35%
 /// where nothing was heard yet.
-private struct DictationStream: View {
+struct DictationStream: View {
     let dictation: Dictation
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -606,7 +529,7 @@ private struct DictationStream: View {
 /// Instant dictation's words between the field's own text (`head`, `tail`), each glyph fading in from the left as its
 /// word lands (`LiveWords.opacity`); a word already shown never fades again, so a partial turning final doesn't flicker.
 /// With Reduce Motion they appear at once.
-private struct LiveWordsText: View {
+struct LiveWordsText: View {
     var head = ""
     let words: [LiveWord]
     var tail = ""
@@ -690,38 +613,3 @@ private struct WordFade: TextRenderer {
         }
     }
 #endif
-
-/// Ask Life's card row, three pieces: before the words (the + or the cross), the words, the keys. In one line, centred;
-/// stacked, the words fill the width on top and the other two sit under them at each end.
-private struct ComposerLayout: Layout {
-    var isStacked: Bool
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? 320
-        let (lead, keys) = (subviews[0].sizeThatFits(.unspecified), subviews[2].sizeThatFits(.unspecified))
-        let words = subviews[1].sizeThatFits(.init(width: wordsWidth(width, lead: lead, keys: keys), height: nil))
-        let foot = max(lead.height, keys.height)
-        return CGSize(width: width, height: isStacked ? words.height + foot : max(words.height, foot))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let (lead, keys) = (subviews[0].sizeThatFits(.unspecified), subviews[2].sizeThatFits(.unspecified))
-        let words = ProposedViewSize(width: wordsWidth(bounds.width, lead: lead, keys: keys), height: nil)
-        if isStacked {
-            subviews[1].place(at: bounds.origin, proposal: words)
-            subviews[0].place(
-                at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading, proposal: .unspecified)
-            subviews[2].place(
-                at: CGPoint(x: bounds.maxX, y: bounds.maxY), anchor: .bottomTrailing, proposal: .unspecified)
-        } else {
-            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
-            subviews[1].place(
-                at: CGPoint(x: bounds.minX + lead.width, y: bounds.midY), anchor: .leading, proposal: words)
-            subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
-        }
-    }
-
-    private func wordsWidth(_ width: CGFloat, lead: CGSize, keys: CGSize) -> CGFloat {
-        isStacked ? width : max(0, width - lead.width - keys.width)
-    }
-}

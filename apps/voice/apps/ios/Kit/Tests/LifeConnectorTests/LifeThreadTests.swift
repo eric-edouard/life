@@ -125,8 +125,8 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     life.asked = { _ in #"{"kind":"reply","entry":9,"text":"A receipt.","refs":[],"acts":[]}"# }
     let thread = LifeThread(api: life)
     let photo = ThreadFile(id: "file_a", name: "Receipt.jpg", type: "image/jpeg")
-    #expect(!thread.ask("Look", files: [photo], screen: MainSessionScreen(), matter: "matter/m"))
-    #expect(thread.ask(" ", files: [photo], screen: MainSessionScreen()))
+    #expect(thread.ask("Look", files: [photo], screen: MainSessionScreen(), matter: "matter/m") == nil)
+    #expect(thread.ask(" ", files: [photo], screen: MainSessionScreen()) != nil)
     try await until { thread.entries.first?.phase == .answered }
     #expect(thread.entries.first?.files == [photo] && thread.entries.first?.words == "")
     let sent = try #require(life.askedRequests.withLock { $0.first })
@@ -158,8 +158,9 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     let thread = LifeThread(api: life)
     #expect(thread.tell(about: "card/a", titled: "Dentist", "  ") == nil)
     #expect(thread.entries.isEmpty)
-    #expect(thread.tell(about: "card/a", titled: "Dentist", " I moved it ") == "About Dentist: I moved it")
+    let told = thread.tell(about: "card/a", titled: "Dentist", " I moved it ")
     let e = try #require(thread.entries.first)
+    #expect(told == e.id)
     #expect(e.words == "About Dentist: I moved it")
     #expect(e.screen == MainSessionScreen(open: "card/a", tab: "thread"))
     try await until { held.hasStarted() }
@@ -173,27 +174,12 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     #expect(thread.entries.first?.answer == "Done.")
 }
 
-/// Regression case `steer-while-answering`: words he sends while Life answers go out at once (Life steers the answer
-/// under way with them); the phone never holds them back until the first answer ends.
-@MainActor @Test func wordsSentWhileLifeAnswersGoOutAtOnceToSteerIt() async throws {
-    let life = FakeLife()
-    let held = holdReply(life)
-    defer { held.release() }
-    let thread = LifeThread(api: life)
-    thread.ask("Plan my week", screen: MainSessionScreen())
-    try await until { held.hasStarted() }
-    #expect(thread.isWorking)
-    thread.ask("Skip Friday", screen: MainSessionScreen())
-    try await until { life.askedRequests.withLock { $0.count } == 2 }
-    #expect(life.askedRequests.withLock { $0.map(\.words) } == ["Plan my week", "Skip Friday"])
-}
-
 @MainActor @Test func tellingAMatterSendsHisWordsAsWrittenToItsConversation() async throws {
     let life = FakeLife()
     life.asked = { _ in #"{"kind":"reply","entry":4,"text":"Told the Planner agent.","refs":[],"acts":[]}"# }
     let thread = LifeThread(api: life)
     thread.note(.appearance, .dark)
-    #expect(thread.tell(about: "dec_a", titled: "Dentist", matter: "matter_a", " Make it Friday ") == "Make it Friday")
+    #expect(thread.tell(about: "dec_a", titled: "Dentist", matter: "matter_a", " Make it Friday ") != nil)
     try await until { thread.entries.first?.phase == .answered }
     let sent = try #require(life.askedRequests.withLock { $0.first })
     #expect(sent.words == "Make it Friday" && sent.matter == "matter_a")
@@ -231,10 +217,11 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     #expect(resumed.entries.count == 1)
     var setup = Onboarding()
     setup.begin()
-    let answered = resumed.send(
-        "I run a shop", screen: MainSessionScreen(tab: "thread"),
-        asking: setup.next(known: []), isInterviewShown: true)
-    if answered { setup.answer(.setupInterview, isLeft: false) }
+    let screen = Onboarding.screen(
+        MainSessionScreen(tab: "thread"), asking: setup.next(known: []), isOpeningShown: true)
+    if resumed.ask("I run a shop", screen: screen) != nil, screen.tab == Onboarding.setupInterviewTab {
+        setup.answer(.setupInterview, isLeft: false)
+    }
     try await until { life.askedRequests.withLock { !$0.isEmpty } }
     #expect(life.askedRequests.withLock { $0.last?.screen?.tab } == Onboarding.setupInterviewTab)
     #expect(setup.answered.contains(.setupInterview))
@@ -648,14 +635,11 @@ extension JSONDecoder {
     let thread = LifeThread(api: life)
     var setup = Onboarding()
     setup.begin()
-    #expect(
-        !thread.send(
-            "settings", screen: MainSessionScreen(tab: "thread"),
-            asking: setup.next(known: []), isInterviewShown: false))
-    #expect(
-        !thread.send(
-            "How does this work?", screen: MainSessionScreen(tab: "thread"),
-            asking: setup.next(known: []), isInterviewShown: false))
+    let screen = Onboarding.screen(
+        MainSessionScreen(tab: "thread"), asking: setup.next(known: []), isOpeningShown: false)
+    #expect(screen.tab == "thread")
+    #expect(thread.ask("settings", screen: screen) != nil)
+    #expect(thread.ask("How does this work?", screen: screen) != nil)
     try await until { life.askedRequests.withLock { $0.count } == 2 }
     #expect(life.askedRequests.withLock { $0.first?.words } == "settings")
     #expect(life.askedRequests.withLock { $0.last?.screen?.tab } == "thread")

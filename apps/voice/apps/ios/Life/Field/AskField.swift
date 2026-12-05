@@ -59,13 +59,12 @@ struct AskField: View {
                 AttachmentTray(attachments: $attachments, retry: upload)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-            DictationField(
-                prompt: prompt, text: $text,
-                axis: .vertical, focused: isFocused, send: send, isCard: true, listening: $isSpeaking,
-                stop: draftEdit == nil && isWorking && text.isEmpty && attachments.isEmpty ? stop : nil,
-                isSendable: isAttaching && !attachments.isEmpty
-                    ? attachments.allSatisfy { $0.sent != nil } : nil,
-                leading: isAttaching ? AnyView(attachMenu) : nil
+            AskComposer(
+                prompt: prompt, text: $text, focused: isFocused,
+                keys: Composer.keys(
+                    isWorking: isWorking, isEditingDraft: draftEdit != nil, text: text,
+                    filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching),
+                send: send, stop: stop, listening: $isSpeaking, plus: isAttaching ? attachMenu : nil
             )
             .identified(draftEdit.map { AID.askHandEdit($0.ref) })
             .font(.ownerMessage).foregroundStyle(Palette.fg)

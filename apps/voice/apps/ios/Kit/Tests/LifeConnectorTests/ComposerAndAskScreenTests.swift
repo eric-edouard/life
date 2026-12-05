@@ -1,0 +1,92 @@
+import Foundation
+import Testing
+
+@testable import LifeConnector
+
+/// Stop while Life answers with nothing written or attached; anything in the field makes it Send, which steers.
+@Test func theComposersKeysAreStopOnlyWhileLifeAnswersAndTheFieldIsEmpty() {
+    func keys(working: Bool = true, draft: Bool = false, _ text: String = "", files: [Bool] = [], takes: Bool = true)
+        -> Composer.Keys
+    {
+        Composer.keys(isWorking: working, isEditingDraft: draft, text: text, filesUp: files, takesFiles: takes)
+    }
+    #expect(keys() == .stop)
+    #expect(keys("Skip Friday") == .send(isLit: true))
+    #expect(keys("  ") == .send(isLit: false))
+    #expect(keys(working: false) == .send(isLit: false))
+    #expect(keys(draft: true) == .send(isLit: false))
+    // Files: lit once every one is up, words or not.
+    #expect(keys(files: [true, false]) == .send(isLit: false))
+    #expect(keys(files: [true, true]) == .send(isLit: true))
+    #expect(keys("Look", files: [false]) == .send(isLit: false))
+    // A send that takes no files (a matter's conversation) is lit by its words alone.
+    #expect(keys("Look", files: [false], takes: false) == .send(isLit: true))
+}
+
+@Test func theWordsTakeTheirOwnRowOnceHeIsInTheFieldOrItHoldsWords() {
+    #expect(!Composer.isStacked(isDictating: false, isFocused: false, text: ""))
+    #expect(Composer.isStacked(isDictating: false, isFocused: true, text: ""))
+    #expect(Composer.isStacked(isDictating: false, isFocused: false, text: "Hi"))
+    #expect(!Composer.isStacked(isDictating: true, isFocused: true, text: "Hi"))
+}
+
+/// Regression case `people-walk-keeps-its-place`: going through guessed people, the card shown can be replaced by a
+/// newer one that is not in the list he opened; the walk's place and its "2 of 4" stay, and the next one still comes.
+@Test func goingThroughPeopleKeepsItsPlaceWhenTheCardShownIsReplaced() throws {
+    let refs = ["dec_a", "dec_b", "dec_c", "dec_d"]
+    var open: Set = ["dec_b", "dec_d"]
+    var walk = try #require(PeopleWalk(refs, isOpen: open.contains))
+    #expect(walk.ref == "dec_b" && walk.counter == "2 of 4")
+    // He answers; Life replaces dec_b by dec_b2, which the list never held.
+    open = ["dec_b2", "dec_d"]
+    #expect(walk.counter == "2 of 4")
+    walk = try #require(walk.next(isOpen: open.contains))
+    #expect(walk.ref == "dec_d" && walk.counter == "4 of 4")
+    #expect(walk.next(isOpen: open.contains) == nil)
+    #expect(PeopleWalk(refs, isOpen: { _ in false }) == nil)
+}
+
+private func ask(_ state: String, card: String = "{}", at: String? = nil, later: String? = nil) throws -> ThreadAsk {
+    var fields: [String: Any] = [
+        "ref": "dec_a", "state": state, "isOpen": false,
+        "card": try JSONSerialization.jsonObject(with: Data(card.utf8)),
+    ]
+    fields["at"] = at
+    fields["later"] = later
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    return try decoder.decode(ThreadAsk.self, from: JSONSerialization.data(withJSONObject: fields))
+}
+
+/// Where an ask stands is said from Life's state for it, never decided on the phone.
+@Test func theAskScreenSaysWhereTheAskStandsFromLifesState() throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let line = { (a: ThreadAsk) in a.standingLine(now: now, recipient: "Kit", waitingOn: nil) }
+    #expect(line(try ask("needs_you")) == nil)
+    #expect(line(try ask("settled")) == "Done")
+    #expect(line(try ask("settled", card: #"{"sent":{}}"#)) == "Sent to Kit")
+    #expect(try ask("settled", card: #"{"sent":{}}"#).standingLine(now: now, recipient: nil, waitingOn: nil) == "Sent")
+    #expect(line(try ask("outdated")) == "Out of date")
+    #expect(line(try ask("outdated", card: #"{"withdrawn":{"why":"Kit already replied"}}"#)) == "Kit already replied")
+    #expect(line(try ask("under_way")) == "Under way")
+    #expect(line(try ask("later")) == "Later")
+    #expect(line(try ask("later", later: "2027-01-20T09:00:00Z"))?.hasPrefix("Back ") == true)
+    #expect(line(try ask("waiting_on_someone")) == "Waiting for a reply")
+    let waiting = try ask("waiting_on_someone", at: "2027-01-15T08:00:00Z")
+    #expect(waiting.standingLine(now: now, recipient: nil, waitingOn: "Kit")?.hasPrefix("Waiting on Kit · ") == true)
+}
+
+@Test func aCardsContextLeavesOutWhatTheScreenAlreadySays() throws {
+    func check(context: String) throws -> Check {
+        let fields: [String: Any] = [
+            "ref": "dec_1", "group": "decision", "title": "Book the movers", "question": "Book them?", "asker": "a",
+            "options": [], "clips": [], "likelyPeople": [], "links": [], "context": context,
+        ]
+        return try JSONDecoder().decode(Check.self, from: JSONSerialization.data(withJSONObject: fields))
+    }
+    let shown = ["Book the movers", "Book them?"]
+    let context = try check(context: "\n Book the movers \n\nThey quoted 300.\n\nbook them?")
+    #expect(context.contextBeyond(shown) == "They quoted 300.")
+    #expect(try check(context: "Book them?").contextBeyond(shown) == nil)
+    #expect(try check(context: "  ").contextBeyond(shown) == nil)
+}

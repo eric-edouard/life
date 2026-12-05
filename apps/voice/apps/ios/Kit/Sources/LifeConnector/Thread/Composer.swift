@@ -1,0 +1,26 @@
+/// Ask Life's field's rules (`AskComposer` draws them).
+public enum Composer {
+    /// What its keys are: Stop while Life answers and nothing is written or attached (outside a draft's hand-edit), else
+    /// Send. He can always type: words turn Stop back into Send, which steers the answer under way.
+    public enum Keys: Equatable, Sendable {
+        case stop
+        /// Lit by words, or, with files, once every file is up.
+        case send(isLit: Bool)
+    }
+
+    /// `filesUp`: whether each attached file is up (its upload done); `takesFiles`: whether this send takes them (not his
+    /// hand-edit of a draft, nor his words into a matter's conversation).
+    public static func keys(
+        isWorking: Bool, isEditingDraft: Bool, text: String, filesUp: [Bool], takesFiles: Bool
+    ) -> Keys {
+        if isWorking, !isEditingDraft, text.isEmpty, filesUp.isEmpty { return .stop }
+        if takesFiles, !filesUp.isEmpty { return .send(isLit: !filesUp.contains(false)) }
+        return .send(isLit: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    /// Whether the words take their own full-width row over the + and the keys: once he is in the field, or it holds
+    /// words, and never while he dictates.
+    public static func isStacked(isDictating: Bool, isFocused: Bool, text: String) -> Bool {
+        !isDictating && (isFocused || !text.isEmpty)
+    }
+}

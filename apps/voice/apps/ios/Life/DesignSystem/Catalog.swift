@@ -209,12 +209,8 @@ import SwiftUI
                 Sample("DictationField") {
                     DictationField.catalogStates
                     DictationField(prompt: "Ask Life", text: .constant("")).disabled(true)
-                    DictationField(prompt: "Ask Life", text: .constant("Sunday at 10:00"), send: {}, isCard: true)
-                        .disabled(
-                            true)
-                    DictationField(prompt: "Ask Life", text: .constant("Sunday at 10:00"), isCard: true, stop: {})
-                        .disabled(
-                            true)
+                    AskComposerSample(keys: .send(isLit: true)).disabled(true)
+                    AskComposerSample(keys: .stop).disabled(true)
                 },
                 Sample("NetworkIdentityRow") {
                     // A guessed person as WhatsApp shows them, then one known only by a group's anonymous id.
