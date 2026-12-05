@@ -265,11 +265,13 @@ public final class LifeThread {
     }
 
     /// "Tell Life about this": his words about the item `ref` called `title`, one of his normal turns, with that item as
-    /// the screen's open one. On a matter (`matter`), his words as he wrote them, told by code to its worker; else
-    /// "About <title>: <his words>". Returns the text sent, nil when his words are empty.
+    /// the screen's open one. On a matter (`matter`), his words as he wrote them, told by code to its worker; else, and
+    /// whenever he attached files (a matter's conversation takes words only), "About <title>: <his words>". Returns the
+    /// text sent, nil when his words are empty.
     @discardableResult public func tell(
         about ref: String, titled title: String, matter: String? = nil, _ words: String, files: [ThreadFile] = []
     ) -> String? {
+        let matter = files.isEmpty ? matter : nil
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
         let said = matter != nil ? words : words.isEmpty ? "About \(title)" : "About \(title): \(words)"
         guard !words.isEmpty || !files.isEmpty,

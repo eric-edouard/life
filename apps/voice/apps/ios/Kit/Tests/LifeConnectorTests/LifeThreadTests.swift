@@ -131,6 +131,11 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     #expect(thread.entries.first?.files == [photo] && thread.entries.first?.words == "")
     let sent = try #require(life.askedRequests.withLock { $0.first })
     #expect(sent.files == [.init(id: "file_a", name: "Receipt.jpg", type: "image/jpeg")] && sent.words == "")
+    // Told on a matter's card with a photo: it goes to Life about that card, not into the matter's conversation.
+    #expect(thread.tell(about: "dec_a", titled: "Dentist", matter: "matter/m", "This one", files: [photo]) != nil)
+    try await until { life.askedRequests.withLock { $0.count } == 2 }
+    let told = try #require(life.askedRequests.withLock { $0.last })
+    #expect(told.matter == nil && told.words == "About Dentist: This one" && told.files?.count == 1)
 }
 
 @MainActor @Test func askingAgainAFailedRecordKeepsItsFiles() async throws {

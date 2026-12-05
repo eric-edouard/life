@@ -48,7 +48,9 @@ struct BlockView: View {
                 copy([place.name, place.address], title: "Copy address")
             }
         case .question(let q):
-            if let say = actions.say { QuestionBlock(answers: q.answers, recommended: q.recommended, say: { _ = say($0) }) }
+            if let say = actions.say {
+                QuestionBlock(answers: q.answers, recommended: q.recommended, say: { _ = say($0) })
+            }
         case .whichPerson(let people):
             if let say = actions.say { WhichPersonBlock(people: people, say: { _ = say($0) }) }
         case .profile(let ref): ProfileView(ref: ref)

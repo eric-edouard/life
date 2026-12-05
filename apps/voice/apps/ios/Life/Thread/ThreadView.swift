@@ -5,7 +5,6 @@ import SwiftUI
 /// out, drawn in order.
 struct ThreadView: View, Equatable {
     let thread: LifeThread
-    var hasTrailingSideBar = false
     var onDismissKeyboard: () -> Void = {}
     @Binding var isInterviewShown: Bool
     @State private var opening = OpeningScreen()
@@ -15,6 +14,7 @@ struct ThreadView: View, Equatable {
     @State private var viewport: CGFloat = 0
     @State private var measured: TargetFrame?
     @Environment(\.designCatalog) private var catalog
+    @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.calendar) private var calendar
     @Environment(\.scenePhase) private var scenePhase
     @Environment(LifeStore.self) private var life
@@ -24,7 +24,7 @@ struct ThreadView: View, Equatable {
     /// closed over the thread) makes a new one doing the same thing, and comparing it would redraw the whole thread
     /// under every navigation.
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.thread === b.thread && a.hasTrailingSideBar == b.hasTrailingSideBar
+        a.thread === b.thread
     }
 
     private var actions: BlockActions { BlockActions(say: { thread.ask($0, screen: life.threadScreen) }) }
