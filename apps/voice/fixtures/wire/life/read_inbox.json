@@ -132,6 +132,7 @@
           "group": "guessed person",
           "kind": "person",
           "likelyPeople": [],
+          "suggestedPeople": [],
           "links": [],
           "notSent": null,
           "onMatters": [
@@ -306,6 +307,7 @@
       "group": "guessed person",
       "kind": "person",
       "likelyPeople": [],
+      "suggestedPeople": [],
       "links": [],
       "notSent": null,
       "onMatters": [
@@ -1020,13 +1022,13 @@
         },
         {
           "id": "media",
-          "label": "TV, video or music",
+          "label": "TV or video",
           "takes": null
         },
         {
           "icon": "hide",
           "id": "not-relevant",
-          "label": "Background voice",
+          "label": "Don't name",
           "takes": null
         }
       ],
@@ -1069,5 +1071,5 @@
   "deadlinesToday": 0,
   "now": 5,
   "total": 11,
-  "version": "ce8836e051bd15bc"
+  "version": "edf37ad75a840cb6"
 }

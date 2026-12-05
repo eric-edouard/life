@@ -161,23 +161,13 @@ export type NameRow = Pick<
   "date" | "nameAsWritten" | "observation" | "unit" | "via"
 >;
 
-/** The names he said not to name ("I don't care", `not-worth-naming`), by `nameKey`: never asked, as a name or a guess. */
-export const notWorthNamingOf = (people: Pick<People, "corrections">) =>
-  new Set(
-    people.corrections
-      .flatMap((x) =>
-        x.kind === "not-worth-naming" ? [nameKey(x.nameOrHandle)] : []
-      )
-      .filter(Boolean)
-  );
-
 /**
  * The names Life cannot place that are asked, one group per name (`nameKey`): the names as written, the kept lines that
  * hold them and the one the card shows: the newest whose quote holds the name, else the newest. A name is asked only
  * while the person matters (his word of 20 Nov 2026, life#724): it was seen on `NAME_ASKED_AFTER_DAYS` days or more (any
  * row), or he exchanged with them (they spoke in a unit holding his words too: `hisUnitsOf`, asked once for the names
- * still in doubt); never a description unless its sender wrote it (this rule decides: the extraction prompt only keeps new rows clean), nor a
- * name he said not to name (`not-worth-naming`). A card needs a row with an observation; a name not asked stays as
+ * still in doubt); never a description unless its sender wrote it (this rule decides: the extraction prompt only keeps new rows clean).
+ * His "I don't care" on a name's question is a dismissed check (`check-dismissed`, `checksOf`). A card needs a row with an observation; a name not asked stays as
  * written, and is asked again when it returns.
  */
 export function nameGroupsOf<L extends NameLine>(c: {
@@ -185,11 +175,10 @@ export function nameGroupsOf<L extends NameLine>(c: {
   hisUnitsOf: (units: readonly string[]) => ReadonlySet<string>;
   kept: ReadonlySet<string>;
   lines: readonly L[];
-  /** Who a name is, and his corrections: a name he said not to name (`not-worth-naming`) is never asked. */
-  people: Pick<People, "corrections" | "resolve">;
+  /** Who a name is. */
+  people: Pick<People, "resolve">;
   unresolved: readonly NameRow[];
 }) {
-  const unnamed = notWorthNamingOf(c.people);
   const keyOf = (r: NameRow) => nameKey(r.nameAsWritten) || r.nameAsWritten;
   const placed = c.unresolved.filter((r) => !c.people.resolve(r.nameAsWritten));
   const rowsBy = Map.groupBy(placed, keyOf);
@@ -202,7 +191,7 @@ export function nameGroupsOf<L extends NameLine>(c: {
     const names = [...new Set(rows.map((r) => r.nameAsWritten))];
     const all = rowsBy.get(key) ?? rows;
     const isMentionOnly = all.every((r) => r.via !== "speaker");
-    return unnamed.has(key) || (isMentionOnly && isDescription(names))
+    return isMentionOnly && isDescription(names)
       ? []
       : [
           {

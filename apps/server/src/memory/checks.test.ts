@@ -109,7 +109,10 @@ test("a guess is asked only while an open matter rides on it; three lines on one
   ]);
   expect(check?.about).toEqual(["+33600000001"]);
   // "Someone else…" suggests the people its matter is with first, never the guess itself.
-  expect(check?.likelyPeople.map((p) => p.ref)).toEqual([`person:${DANA_ID}`]);
+  expect(check?.suggestedPeople?.map((p) => p.ref)).toEqual([
+    `person:${DANA_ID}`,
+  ]);
+  expect(check?.likelyPeople).toEqual([]);
   const printed = checksText([check as Check]);
   expect(printed).toContain(
     `1. [guessed person] ${REF}: Is +33600000001 the plumber?`
@@ -143,20 +146,16 @@ test("his word, this-is, same-person or I don't care to the guess, removes the c
     person: REF,
     schemaVersion: 1,
   };
-  const notCared: Correction = {
-    at,
-    kind: "not-worth-naming",
-    nameOrHandle: "+33600000001",
-    schemaVersion: 1,
-  };
   const checks = (corrections: Correction[]) =>
     checksOf(inputs(lines, { corrections, inferred: [ID] }));
   expect(checks([])).toHaveLength(1);
   expect(checks([thisIs, refused])).toHaveLength(1);
   expect(checks([confirmed])).toEqual([]);
   expect(checks([merged])).toEqual([]);
-  // His "I don't care": never asked again.
-  expect(checks([notCared])).toEqual([]);
+  // His "I don't care" on this guess (`check-dismissed`, by its ref): never asked again.
+  expect(
+    checksOf(inputs(lines, { dismissedChecks: new Set([REF]), inferred: [ID] }))
+  ).toEqual([]);
 });
 
 test("the order of Life's own guesses, with no ranks by kind: the longest waiting first, whatever rides on them", () => {

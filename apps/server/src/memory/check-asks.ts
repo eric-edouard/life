@@ -1,31 +1,40 @@
+import { isReadableHandle } from "../core/names";
+import { relationWordOf } from "../records/relation-words";
 import { literalOf } from "./check-quotes";
 
 // The words of a person check's ask: its question, and its context, why Life asks (a Contacts card's too), its recorded
 // words literal.
 
 const NAMES_WHICH = /^(the|a|an|his|her|their|your)\s|^\S*['’]s\s/i;
-/** A network's own id (`…@lid`, a bridge's `@…:server`, Life's `inf_…`) or bare digits: nothing he would read as a name. */
-const NOT_A_NAME = /[@:]|^inf_|^\d+$/;
 const VOWEL = /^[aeiou]/i;
 
-/** A relation read as what someone is: "a friend", "an agent"; one that already names whose or which ("Sam's daughter", "the plumber") as it is. */
-const asWhatOf = (relation: string) =>
-  NAMES_WHICH.test(relation)
-    ? relation
-    : `${VOWEL.test(relation) ? "an" : "a"} ${relation}`;
+/**
+ * A relation read as what someone is, in the question's English: a relation word Life knows by its English name ("ami"
+ * is "a friend"), one that already names whose or which ("Sam's daughter", "the plumber") as it is, any other with "a"
+ * or "an" only when his memory is in English, else as written: no English article before his language's words.
+ */
+const asWhatOf = (relation: string, memoryLanguage: string) => {
+  const word = relationWordOf(relation);
+  if (NAMES_WHICH.test(relation) || !(word || memoryLanguage === "English")) {
+    return relation;
+  }
+  const what = word ?? relation;
+  return `${VOWEL.test(what) ? "an" : "a"} ${what}`;
+};
 
 /**
  * A guessed person's ask (his choice of 5 Dec 2026): Life's guess as a yes or no, "Is <the name they go by> <who Life
- * thinks they are>?"; one known only by a network's id is "this <network> contact".
+ * thinks they are>?"; one known only by a network's id (`isReadableHandle`) is "this <network> contact".
  */
 export const guessQuestionOf = (
   p: { namesAndHandles: string[]; relation: string },
-  channel: string | undefined
+  channel: string | undefined,
+  memoryLanguage: string
 ) => {
   const who =
-    p.namesAndHandles.find((h) => !NOT_A_NAME.test(h)) ??
+    p.namesAndHandles.find(isReadableHandle) ??
     `this ${channel ? `${channel} ` : ""}contact`;
-  return `Is ${who} ${asWhatOf(p.relation)}?`;
+  return `Is ${who} ${asWhatOf(p.relation, memoryLanguage)}?`;
 };
 
 /** A Contacts card's ask: "Whose contact is this?", its context (which card) and the card's own name and handles; the people it may be are the options. */

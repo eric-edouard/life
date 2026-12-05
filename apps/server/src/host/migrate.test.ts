@@ -11,7 +11,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { APP_FOLDERS } from "../core/platform";
-import { dayStart } from "../memory/zones";
 import { Correction } from "../records/observation";
 import {
   canMoveVoiceFolders,
@@ -87,34 +86,30 @@ test("the settings step folds `lifelog.url` into `voice.url` and drops `lifelog`
   expect(settingsOf(done)).toBe(done);
 });
 
-test("the corrections step: a Not now becomes Later on its card's ref, line for line; every other line stays byte for byte", async () => {
+test("the corrections step: his I don't care on a name becomes that name's question dismissed, line for line; every other line stays byte for byte", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
   mkdirSync(join(dir, "memory"));
   const path = join(dir, "memory", "corrections.jsonl");
   const other =
     '{"at":"2026-11-15T09:00:00.000Z","kind":"wrong","observations":["obs_000000000001"],"schemaVersion":1}';
-  const notNow = JSON.stringify({
+  const uncared = JSON.stringify({
     at: "2026-11-15T09:00:00.000Z",
-    kind: "your-move-not-now",
-    matter: "matter_000000000007",
+    kind: "not-worth-naming",
+    nameOrHandle: "Kit",
     schemaVersion: 1,
-    steps: ["obs_000000000002", "obs_000000000003"],
-    until: "2026-11-18",
   });
-  writeFileSync(path, `${other}\n${notNow}\n${other}\n`);
+  writeFileSync(path, `${other}\n${uncared}\n${other}\n`);
   await migrateSettings(mkdtempSync(join(tmpdir(), "life-migrate-")), dir);
   const lines = readFileSync(path, "utf8").split("\n");
   expect(lines).toHaveLength(4);
   expect(lines[0]).toBe(other);
   expect(lines[2]).toBe(other);
-  const moved = Correction.parse(JSON.parse(lines[1] ?? ""));
-  expect(moved).toMatchObject({
-    kind: "deferred",
-    ref: "move:matter_000000000007",
+  expect(Correction.parse(JSON.parse(lines[1] ?? ""))).toEqual({
+    at: "2026-11-15T09:00:00.000Z",
+    kind: "check-dismissed",
+    ref: "name:kit",
+    schemaVersion: 1,
   });
-  expect(Date.parse((moved as { until: string }).until)).toBe(
-    dayStart("2026-11-18").getTime()
-  );
   // Run again, nothing changes.
   const before = readFileSync(path, "utf8");
   await migrateSettings(mkdtempSync(join(tmpdir(), "life-migrate-")), dir);

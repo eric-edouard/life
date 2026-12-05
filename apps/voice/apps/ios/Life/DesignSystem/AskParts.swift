@@ -82,10 +82,9 @@ struct NetworkIdentityRow: View {
     }
 
     private var name: String { identity.shownName ?? identity.party?.name ?? "No name shown" }
-    /// The network, then the handle he can read: a WhatsApp `@lid` is an id no one knows them by.
+    /// The network, then the handle (Life sends only one he can read).
     private var line: String? {
-        let handle = identity.handle.flatMap { $0.hasSuffix("@lid") ? nil : $0 }
-        return [identity.network, handle].compactMap(\.self).joined(separator: " · ").nilIfEmpty
+        [identity.network, identity.handle].compactMap(\.self).joined(separator: " · ").nilIfEmpty
     }
 }
 

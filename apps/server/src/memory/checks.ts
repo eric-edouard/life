@@ -44,7 +44,6 @@ import {
 import { literalOf, withQuoteOf } from "./check-quotes";
 import {
   nameGroupsOf,
-  notWorthNamingOf,
   readSentences,
   saidOfLine,
   saidOfQuote,
@@ -107,7 +106,6 @@ import {
   samePersonPairsOf,
 } from "./same-person";
 import { PROJECT_SITUATIONS, projectOf } from "./situation-parts";
-import { nameKey } from "./units";
 import { voiceChecksOf } from "./voice-checks";
 import {
   cardSubjectOf,
@@ -358,8 +356,6 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
   person: (c) => {
     const { people } = c;
     const byGuess = keptBy(c, (l) => guessedOf(l, people));
-    // His "I don't care" on a name: a guess going by it is never asked; Life keeps its guess.
-    const uncared = notWorthNamingOf(people);
     const guessed = [
       ...new Map(people.inferred.map((p) => [p.id, p])).values(),
     ].flatMap((p) => {
@@ -369,10 +365,7 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
       const [matterId] = ridesOn(c, lines, [ref]).matterIds;
       const matter = c.matters.find((m) => m.id === matterId);
       // One ask per person: a guess folded into another is asked through the one it folds into.
-      if (
-        !(matter && people.isGuess(ref) && people.refOf(ref) === ref) ||
-        p.namesAndHandles.some((n) => uncared.has(nameKey(n)))
-      ) {
+      if (!(matter && people.isGuess(ref) && people.refOf(ref) === ref)) {
         return [];
       }
       // The message it rests on, shown whole (the phone translates it); none from a recording, whose quote is Life's summary.
@@ -384,15 +377,11 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
         "guessed person",
         {
           about: p.namesAndHandles,
-          // Who it may be instead (his "Someone else…" suggests them first): the people its matter is with.
-          likelyPeople: [
-            ...new Set(
-              [...matter.waitingOn, ...matter.owedTo, ...matter.with]
-                .map((r) => people.refOf(r))
-                .filter((r) => r !== ref)
-            ),
-          ].map(people.partyOf),
-          question: guessQuestionOf(p, message?.where?.channel),
+          question: guessQuestionOf(
+            p,
+            message?.where?.channel,
+            settings().memoryLanguage
+          ),
           ref,
           said: message?.where
             ? {
@@ -403,6 +392,14 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
                 to: null,
               }
             : null,
+          // Who it may be instead (his "Someone else…" suggests them first): the people its matter is with.
+          suggestedPeople: [
+            ...new Set(
+              [...matter.waitingOn, ...matter.owedTo, ...matter.with]
+                .map((r) => people.refOf(r))
+                .filter((r) => r !== ref)
+            ),
+          ].map(people.partyOf),
         },
         lines,
         [ref],
@@ -537,16 +534,14 @@ export const checksOnMatterOf = <C extends Pick<Check, "matter" | "ridesOn">>(
   list.filter((c) => c.matter?.id === id || c.ridesOn.matterIds.includes(id));
 
 /**
- * The people and organizations a check is about: who it may be (`likelyPeople`), and the person refs its `ref` and
+ * The people and organizations a check is about: who it may be (`likelyPeople`, never a guess's `suggestedPeople`), and the person refs its `ref` and
  * `subject` name (a guessed person's own ref, the pair a same person or an at organization card joins, the person a
  * voice is guessed to be). Pure.
  */
-type CheckParties = Pick<Check, "likelyPeople" | "ref" | "subject"> &
-  Partial<Pick<Check, "group">>;
+type CheckParties = Pick<Check, "likelyPeople" | "ref" | "subject">;
 const partiesOf = (c: CheckParties) =>
   [
-    // A guessed person's likely people are only its matter's, suggested instead: the card is about the guess alone.
-    ...(c.group === "guessed person" ? [] : c.likelyPeople.map((p) => p.ref)),
+    ...c.likelyPeople.map((p) => p.ref),
     c.ref,
     c.subject ?? "",
     ...Object.values(samePersonPairOf(c.ref)),

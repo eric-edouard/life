@@ -166,6 +166,10 @@ const correct = (said: object[], a: CheckAnswer) =>
     )
   );
 
+/** His "I don't care" on one of Life's own questions: that question (`ref`) is never asked again (`check-dismissed`), as his words through Ask Life dismiss it. */
+const dismissedOf = (c: Pick<Check, "ref">, a: CheckAnswer) =>
+  correct([{ kind: "check-dismissed", ref: c.ref }], a);
+
 /** His answer's refusal when the ask he saw is gone (answered, or changed since it was shown), in words his app shows as they are. */
 export const NO_LONGER_OPEN =
   "Not done: this ask is no longer open; it was answered or changed since it was shown, so nothing was saved.";
@@ -463,12 +467,8 @@ const WRITERS: {
     },
   },
   "guessed person": {
-    // Each name it goes by, as a name card's "I don't care": it is never asked again, and Life keeps its guess.
-    "not-relevant": (c, a) =>
-      correct(
-        c.about.map((n) => ({ kind: "not-worth-naming", nameOrHandle: n })),
-        a
-      ),
+    // His "I don't care": this guess is never asked again, and Life keeps it; another going by the same name still is.
+    "not-relevant": dismissedOf,
     "same-person": async (c, a, x) =>
       correct(
         [{ from: c.ref, kind: "same-person", to: await namedIn(a, x) }],
@@ -484,11 +484,7 @@ const WRITERS: {
       ),
   },
   name: {
-    "not-relevant": (c, a) =>
-      correct(
-        c.about.map((n) => ({ kind: "not-worth-naming", nameOrHandle: n })),
-        a
-      ),
+    "not-relevant": dismissedOf,
     // His name for it (default the card's first name) and his words as what it is to him; each name of the card is it.
     organization: async (c, a, x) => {
       const party = await partyNamed(

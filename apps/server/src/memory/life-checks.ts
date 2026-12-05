@@ -254,7 +254,7 @@ export interface Check {
   kind: CheckKind;
   /** The `life:` links of its `context`, each with its kind (`lifeLinksOf`): worked out when read, never stored. */
   lifeLinks: { kind: RefKind; ref: string }[];
-  /** Who it may be, as parties (`partyOf`): a voice's likely people, a Contacts card's candidates, the people who go by a name, a guessed person's matter's people (suggested for "Someone else…"); none for other kinds. */
+  /** Who it may be, as parties (`partyOf`): a voice's likely people, a Contacts card's candidates, the people who go by a name; none for other kinds. The card is about each of them (`partiesOf`). */
   likelyPeople: Party[];
   /** Where to look, as asked (a registered agent's: the session it asked from first; what "Open in" opens is `session`). */
   links: string[];
@@ -303,6 +303,8 @@ export interface Check {
   since: Said | null;
   /** What in his life it belongs to, when not `ref` itself: a matter step, `project:<id>`, `area:<id>`; for a voice, the person the voice server suggests; null: none. */
   subject: string | null;
+  /** A guessed person's suggestions for "Someone else…": the people its matter is with, offered first; never who the card is about. Absent on other kinds. */
+  suggestedPeople?: Party[];
   /** What it is trying to do, in one line. */
   title: string;
   /** A voice's: the people the voice naming guessed (known today), each with why, code's words (`whyOf`), null for a guess made before it; absent on every other kind. */

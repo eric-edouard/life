@@ -163,6 +163,26 @@ test("a decision's guess beside it gets its identity too; a check none was found
   expect(shown.confirm[0]?.networkIdentity).toEqual(identity);
 });
 
+// Regression case network-identity-readable-handle (life#2339): a WhatsApp `@lid` is never sent as their handle; the
+// phone draws the handle as sent.
+test("network-identity-readable-handle: a handle no one can read leaves the card as null", () => {
+  const identity = {
+    ...networkIdentityOf(unit(), [message({})], "Dana"),
+    handle: "123456@lid",
+  };
+  interface Shown extends NetworkIdentified {
+    confirm: Shown[];
+    ref: string;
+  }
+  const check: Shown = { confirm: [], ref: "person:inf_kit" };
+  const shown = withNetworkIdentity(
+    check,
+    new Map([["person:inf_kit", identity]]),
+    kitPeople
+  );
+  expect(shown.networkIdentity).toEqual({ ...identity, handle: null });
+});
+
 test("read from the index, the unit files and one span of the source: a card's handle finds its newest 1:1 chat, not a group", async () => {
   const handle = "+33600000004";
   const chat = "33600000004@s.whatsapp.net";

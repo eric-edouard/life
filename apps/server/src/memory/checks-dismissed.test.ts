@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { checksOf } from "./checks";
+import { checksOf, noMatterChecksByPartyOf } from "./checks";
 import { about, inputs, voice } from "./checks-test-inputs";
 import { cardSubjectOf } from "./voice-guesses";
 
@@ -37,4 +37,20 @@ test("a voice question he dismissed is not asked again once its group gains a re
       dismissedChecks: new Set([cardSubjectOf(first)]),
     })
   ).toEqual([]);
+});
+
+// A guessed person's suggestions (`suggestedPeople`, its matter's people) are who it may be instead, never who it is
+// about: it is listed under its own ref alone.
+test("a guess on no matter is about itself, not its suggestions", () => {
+  const bo = { kind: "person" as const, name: "Bo", ref: "person:bo" };
+  const guessed = {
+    likelyPeople: [],
+    matter: null,
+    ref: "person:inf_lou",
+    subject: null,
+    suggestedPeople: [bo],
+  };
+  expect([...noMatterChecksByPartyOf([guessed], (r) => r).keys()]).toEqual([
+    "person:inf_lou",
+  ]);
 });

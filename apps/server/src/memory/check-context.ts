@@ -256,6 +256,9 @@ export function ranked(
             group,
             kind,
             likelyPeople: fields.likelyPeople ?? [],
+            ...(fields.suggestedPeople && {
+              suggestedPeople: fields.suggestedPeople,
+            }),
             links: [],
             notSent: null,
             onMatters: [],

@@ -113,6 +113,34 @@ export async function dismissCheckByHisWord(
   return [await recordCorrection({ kind: "check-dismissed", note, ref })];
 }
 
+/**
+ * His correction, through the connector (his token) or Ask Life's door (`words`, his own words of the ask): his Later
+ * on a check (`deferred`), his dismissal of one of Life's own questions (`check-dismissed`), a mark or change on a
+ * whole matter (`correctMatter`), else written as given. Returns the lines written.
+ */
+export async function correctByHisWord(
+  correction: Record<string, unknown>,
+  words = typeof correction.note === "string" ? correction.note : "",
+  report?: ToolCall["report"]
+) {
+  // His Later on a card or question of his inbox (`ref`): the same Later his tap writes, its matter held with it.
+  if (correction.kind === "deferred") {
+    return await checkLaterByHisWord(correction, words);
+  }
+  if (correction.kind === "check-dismissed") {
+    return await dismissCheckByHisWord(correction, words);
+  }
+  if (!isHisOnly(correction)) {
+    return [await recordHisCorrection(correction)];
+  }
+  const isNoted =
+    correction.kind === "outdated" || correction.kind === "matter-reopened";
+  return await correctMatter(
+    isNoted && words ? { ...correction, note: words } : correction,
+    report
+  );
+}
+
 /** His correction, written once it parses and its next step's `context` opens (`nextStepContextProblemOf`): the door of his own words. */
 export async function recordHisCorrection(
   said: unknown,

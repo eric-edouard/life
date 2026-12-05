@@ -234,8 +234,8 @@ test("every prompt says to name a person by their name or who they are to the ow
   }
 });
 
-// Regression case extract-3-pledge-not-promise: a pledge about how he will behave toward someone close is no promise
-// Life tracks (it became a your move card).
+// The prompt's line for case extract-3-pledge-not-promise (graded on the model by its trial, `bun scripts/eval.ts`): a
+// pledge about how he will behave toward someone close is no promise Life tracks (it became a your move card).
 test("the facts prompt keeps a pledge about his behaviour out of `promise`; only with relationships on is it how things are between them", () => {
   const was = settings().personal;
   const row = () =>

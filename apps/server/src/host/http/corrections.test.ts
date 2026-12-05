@@ -1,8 +1,11 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, spyOn, test } from "bun:test";
 import { clock } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
+import { readCorrections } from "../../memory/memory-files";
 import { voiceServer } from "../../sources/store-fixtures";
 import { forward } from "../../sources/voice-server";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as inbox from "../inbox";
 import { correct } from "./mcp";
 
 const server = voiceServer({
@@ -50,4 +53,24 @@ test("correct names what is missing and sends a merge as lifelog takes it", asyn
     body: { personId: "p2" },
     path: "/people/p1/merge",
   });
+});
+
+// Regression case connector-dismiss-check: his token's `correct_memory` writes what the main session's door writes for
+// his "I don't care" (`check-dismissed`), not "no matter undefined".
+test("connector-dismiss-check: his token dismisses one of Life's own questions as Ask Life does; an agent may not", async () => {
+  const open = spyOn(inbox, "openCheckOf").mockResolvedValue({
+    group: "guessed person",
+    kind: "guessed person",
+    ref: "person:inf_kit",
+  } as never);
+  try {
+    const correction = { kind: "check-dismissed", ref: "person:inf_kit" };
+    await expect(
+      correct({ correction, kind: "memory" }, "agt_000000000001")
+    ).rejects.toThrow();
+    await correct({ correction, kind: "memory" });
+    expect(readCorrections().at(-1)).toMatchObject(correction);
+  } finally {
+    open.mockRestore();
+  }
 });

@@ -24,8 +24,8 @@ export const lastEndedStepOf = (v: Pick<MatterView, "open" | "steps">) =>
 /**
  * How a closed matter ended (`read_matters`' closed rows): `at`, when its last step ended (`lastEndedStepOf`), else, for
  * one done by quiet or read over by Life with steps still open, its last step's instant, else (no step left, its sources
- * deleted) when it closed; `outcome` `probably_done`
- * (`status`), `dropped` when that last ending was a Drop, else `done`. None while it is open. Pure.
+ * deleted) when it closed, else no `at`; `outcome` `probably_done` (`status`), `dropped` when that last ending was a Drop,
+ * else `done`. None while it is open. Pure.
  */
 export function matterEndOf(
   v: Pick<MatterView, "closedAt" | "open" | "openSteps" | "status" | "steps">
@@ -36,11 +36,9 @@ export function matterEndOf(
   const ending = lastEndedStepOf(v)?.ending;
   const isDropped =
     ending !== undefined && "dropped" in ending && ending.dropped === true;
-  return {
-    at:
-      ending && v.openSteps.length === 0
-        ? ending.at
-        : (v.steps.at(-1)?.at ?? v.closedAt ?? ""),
-    outcome: outcomeOf(v.status, isDropped),
-  };
+  const at =
+    ending && v.openSteps.length === 0
+      ? ending.at
+      : (v.steps.at(-1)?.at ?? v.closedAt);
+  return { ...(at && { at }), outcome: outcomeOf(v.status, isDropped) };
 }

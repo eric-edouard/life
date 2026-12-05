@@ -67,8 +67,7 @@ test("a guessed person: that's right confirms it by one name, someone else folds
       person: guess.ref,
     },
     { from: guess.ref, kind: "same-person", to: "person:kit" },
-    { kind: "not-worth-naming", nameOrHandle: "Kit" },
-    { kind: "not-worth-naming", nameOrHandle: "+33600000001" },
+    { kind: "check-dismissed", ref: guess.ref },
   ]);
 });
 
@@ -239,11 +238,14 @@ test("Organization on a name check adds it to his directory by his name for it (
   }
 });
 
-test("Don't name on a name check: every way it was written is never asked again (life#724)", async () => {
+// Regression case dont-care-one-question: his tapped "I don't care" dismisses that one question by its ref, as his
+// words through Ask Life do; never every name it goes by, which silenced every other guess of the same name.
+test("dont-care-one-question: I don't care on a name or a guess dismisses that question alone (life#724)", async () => {
   await answerCheck(name, { options: ["not-relevant"] });
+  await answerCheck(guess, { options: ["not-relevant"] });
   expect(said()).toEqual([
-    { kind: "not-worth-naming", nameOrHandle: "Kit" },
-    { kind: "not-worth-naming", nameOrHandle: "kit" },
+    { kind: "check-dismissed", ref: name.ref },
+    { kind: "check-dismissed", ref: guess.ref },
   ]);
 });
 
