@@ -91,9 +91,9 @@ export function claudeLoginBlockOf(
   if (!status.loggedIn) {
     return `Claude Code is not signed in under ${login.configDir}: sign in there as ${login.email} (\`CLAUDE_CONFIG_DIR=${login.configDir} claude\`, then /login).`;
   }
-  return status.email === login.email
+  return status.email?.toLowerCase() === login.email.toLowerCase()
     ? undefined
-    : `Claude Code under ${login.configDir} is signed in as ${status.email}, not ${login.email}: no agent runs on the wrong account. Sign in there as ${login.email}.`;
+    : `Claude Code under ${login.configDir} is signed in as ${status.email ?? "an account with no email"}, not ${login.email}: no agent runs on the wrong account. Sign in there as ${login.email}.`;
 }
 
 /** Why Claude Code at `program` is too old or fails `--version`; asked again whenever the program changed (an update unblocks it with no restart). */

@@ -649,7 +649,10 @@ export async function readClaudeAuthStatus(
       timeout: 5000,
     });
     const { email, loggedIn } = JSON.parse(stdout);
-    return { email, loggedIn: loggedIn === true };
+    return {
+      email: typeof email === "string" ? email : undefined,
+      loggedIn: loggedIn === true,
+    };
   } catch {
     return { loggedIn: false };
   }

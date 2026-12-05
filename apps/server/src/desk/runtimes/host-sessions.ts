@@ -214,6 +214,9 @@ export async function isRunByAnother(args: string[], own?: Set<number>) {
   return stdout.split("\n").some((pid) => pid.trim() && !mine.has(Number(pid)));
 }
 
+/** Whether the desk's sessions run on their own login (`desk.claudeLogin`): his Claude app reads only the default one's. */
+const isOnOwnLogin = () => settings().desk?.claudeLogin !== undefined;
+
 /** Opens his Claude app (`desk.claudeApp`) on session `ref` by its own import of a CLI session (`claude://resume`), in front or not: `open`'s exit code. */
 const openInClaudeApp = async (ref: string, isInFront: boolean) =>
   (
@@ -231,6 +234,11 @@ const openInClaudeApp = async (ref: string, isInFront: boolean) =>
  * the desk's wakes (`isSessionOpen`) until he leaves it (`takeBackIfLeft`).
  */
 export async function continueInClaudeApp(_: Agent, ref: string) {
+  if (isOnOwnLogin()) {
+    throw new Error(
+      "Your agents use another Claude account than your Claude app, so it can't open this session."
+    );
+  }
   if ((await openInClaudeApp(ref, true)) !== 0) {
     throw new Error("No answer from your Mac");
   }
@@ -242,7 +250,7 @@ export async function continueInClaudeApp(_: Agent, ref: string) {
  * 2026); only his typing there does, which the desk's session-open rule and take-back handle. Never throws: a failure is logged.
  */
 export async function listInClaudeApp(a: Agent, ref: string) {
-  if (!transcriptOf(ref)) {
+  if (isOnOwnLogin() || !transcriptOf(ref)) {
     return;
   }
   const code = await openInClaudeApp(ref, false);

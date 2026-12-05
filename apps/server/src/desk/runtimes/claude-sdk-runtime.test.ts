@@ -16,6 +16,7 @@ import type {
 import { RULES_HEADING } from "../../core/names";
 import { AGENT_ACTS } from "../../core/paths";
 import { readSettings, rereadSettings, setSettings } from "../../core/settings";
+import { readOpenSessionRecords } from "../../host/open-session-records";
 import { doorOf } from "../door-keys";
 import { fakeQueryFactory } from "./claude-fake-query";
 import {
@@ -39,7 +40,7 @@ import {
   READS_SERVER,
   type Update,
 } from "./contract";
-import { transcriptOf } from "./host-sessions";
+import { continueInClaudeApp, transcriptOf } from "./host-sessions";
 
 const agent: Agent = {
   door: doorOf("agt_0123456789ab"),
@@ -106,8 +107,29 @@ cat "$CLAUDE_CONFIG_DIR/status.json"
     expect(await readClaudeBlock(program)).toContain(
       "signed in as kim@example.com, not sam@example.com"
     );
-    statusAs({ email: "sam@example.com", loggedIn: true });
+    await expect(
+      claudeSdkRuntime(true, 1000, undefined, {
+        readBlock: readClaudeBlock,
+        readProgram: () => program,
+      }).start(agent, "brief")
+    ).rejects.toThrow("not sam@example.com");
+    statusAs({ loggedIn: true });
+    expect(await readClaudeBlock(program)).toContain(
+      "signed in as an account with no email"
+    );
+    statusAs({ email: "Sam@Example.com", loggedIn: true });
     expect(await readClaudeBlock(program)).toBeUndefined();
+    // A live record of the desk's login is read beside his default login's.
+    mkdirSync(join(configDir, "sessions"));
+    writeFileSync(
+      join(configDir, "sessions", `${process.pid}.json`),
+      JSON.stringify({ pid: process.pid, sessionId: "sess-9" })
+    );
+    expect(readOpenSessionRecords().get("sess-9")?.pid).toBe(process.pid);
+    // His Claude app reads only the default login's sessions.
+    await expect(continueInClaudeApp(agent, "sess-9")).rejects.toThrow(
+      "another Claude account"
+    );
     const opts = await claudeQueryOptionsOf(agent, {
       isOwn: true,
       program,
