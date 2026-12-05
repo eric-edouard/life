@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
+import { readPeople } from "../memory/who";
+import type { SourceEvent } from "../records/source";
 import { type Matchable, matcherOf } from "./event-match";
+import { messageMatchableOf, messagePayloadOf } from "./events";
 
 // The one matcher's window (`after`, `before`): made-up events.
 
@@ -23,4 +26,75 @@ test("a window keeps the events overlapping it: a span still going at `after`, b
   expect(
     match({ after: "2026-11-20T09:00:00.000Z" }, { channel: "whatsapp" })
   ).toBe(false);
+});
+
+test("omitted `from_me` matches both his own and others' messages; explicit true/false restrict to one side", () => {
+  const theirs: Matchable = { channel: "whatsapp", fromMe: false };
+  const his: Matchable = { channel: "whatsapp", fromMe: true };
+  const call: Matchable = { channel: "whatsapp" };
+  const both = matcherOf({});
+  expect(both?.(theirs)).toBe(true);
+  expect(both?.(his)).toBe(true);
+  expect(both?.(call)).toBe(true);
+  const onlyTheirs = matcherOf({ from_me: false });
+  expect(onlyTheirs?.(theirs)).toBe(true);
+  expect(onlyTheirs?.(his)).toBe(false);
+  expect(onlyTheirs?.(call)).toBe(true);
+  const onlyHis = matcherOf({ from_me: true });
+  expect(onlyHis?.(theirs)).toBe(false);
+  expect(onlyHis?.(his)).toBe(true);
+  expect(onlyHis?.(call)).toBe(false);
+});
+
+test("his own sent mail matches a `person` wait via `recipients` (To/Cc, excluding owner), and his own group message matches `chat`", async () => {
+  const people = await readPeople();
+  const sentMail: SourceEvent = {
+    at: "2026-11-20T10:00:00.000Z",
+    chat: "mail:thread-2",
+    chatName: "Contract",
+    fromMe: true,
+    id: "mail:sent-1",
+    recipients: ["owner@example.com", "Test Ana"],
+    sender: "owner@example.com",
+    source: "mail",
+    text: "Attached",
+  };
+  const selfMail: SourceEvent = {
+    ...sentMail,
+    chat: "mail:thread-3",
+    id: "mail:self-1",
+    recipients: ["owner@example.com"],
+  };
+  const groupSend: SourceEvent = {
+    at: "2026-11-20T10:01:00.000Z",
+    chat: "120363000000000001@g.us",
+    chatName: "House",
+    fromMe: true,
+    id: "whatsapp:grp-1",
+    sender: "me",
+    source: "whatsapp",
+    text: "All set",
+  };
+  const byPerson = matcherOf({ person: "Test Ana" }, people);
+  const byGroupChat = matcherOf({ chat: "120363000000000001@g.us" }, people);
+  expect(
+    byPerson?.(
+      messageMatchableOf(messagePayloadOf(sentMail, people), sentMail, people)
+    )
+  ).toBe(true);
+  expect(
+    byPerson?.(
+      messageMatchableOf(messagePayloadOf(selfMail, people), selfMail, people)
+    )
+  ).toBe(false);
+  expect(
+    byPerson?.(
+      messageMatchableOf(messagePayloadOf(groupSend, people), groupSend, people)
+    )
+  ).toBe(false);
+  expect(
+    byGroupChat?.(
+      messageMatchableOf(messagePayloadOf(groupSend, people), groupSend, people)
+    )
+  ).toBe(true);
 });

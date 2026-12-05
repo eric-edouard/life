@@ -12,8 +12,8 @@ import {
 
 /**
  * An event as a filter sees it: a message, a call or a channel's event, each adapted where it is read. Its rules,
- * written once (`matcherOf`): no `fromMe` counts as not his, so `from_me: false` passes it and `from_me: true` does
- * not; a `chat`, `account`, `isGroup`, `people`, `text`, quantity or `point` an event cannot answer matches nothing (a call has no text, a
+ * written once (`matcherOf`): omitted `from_me` matches both his own and others' (and events with no `fromMe`, like
+ * calls or payments); explicit `from_me: false` passes no `fromMe` and `from_me: true` does not; a `chat`, `account`, `isGroup`, `people`, `text`, quantity or `point` an event cannot answer matches nothing (a call has no text, a
  * payment no chat, people or point, a chat no account, mail and the bridged networks no `isGroup`). An event channel's event is matched only by a filter whose `channels` names it. The text is only
  * tested: an event never carries it.
  */
@@ -87,7 +87,7 @@ export function matcherOf(
     : undefined;
   const { above, below, quantity } = filter;
   return (x: Matchable) =>
-    (x.fromMe ?? false) === filter.from_me &&
+    (filter.from_me === undefined || (x.fromMe ?? false) === filter.from_me) &&
     isWhere(x, filter, account) &&
     (!wanted || (x.people ?? []).includes(`person:${wanted}`)) &&
     // ponytail: a backtracking pattern stalls the desk's message poll for every agent (200 characters and a compile check bound its size, not its match time; the author is his own agent or paired app). A linear-time engine at this one call if it ever bites.

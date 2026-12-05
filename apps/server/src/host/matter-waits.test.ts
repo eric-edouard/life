@@ -68,6 +68,32 @@ test("a matter's wait matches the first event from its chat at or after its sinc
   expect(found.get("matter_000000000001")?.sourceRef).toBe("msg:whatsapp|r1");
 });
 
+test("a matter wait omitting `from_me` stays incoming-only so his own follow-up never closes it", () => {
+  const waiting = waitingOf([
+    matter("matter_000000000099", [{ chat: "chat-locksmith" }], true),
+  ]);
+  const own = {
+    matchable: {
+      channel: "whatsapp",
+      chat: "chat-locksmith",
+      fromMe: true,
+      text: "just checking in",
+    },
+    source: {
+      at: "2026-11-28T12:00:00.000Z",
+      channel: "whatsapp",
+      sourceRef: "msg:whatsapp|own1",
+    },
+  };
+  expect(matchesOf(waiting, [own]).size).toBe(0);
+  expect(
+    matchesOf(waiting, [
+      own,
+      message("chat-locksmith", "2026-11-28T12:05:00.000Z", "reply1"),
+    ]).get("matter_000000000099")?.sourceRef
+  ).toBe("msg:whatsapp|reply1");
+});
+
 test("silence matches nothing; a payment by its amount settles one matter only, and never one already claimed", () => {
   const waiting = waitingOf([
     matter("matter_000000000002", DEPOSIT, true),

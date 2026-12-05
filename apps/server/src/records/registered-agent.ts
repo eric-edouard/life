@@ -58,8 +58,10 @@ export const EventFilter = z
       .describe("Only this chat: its key, as `read_chats` gives it"),
     from_me: z
       .boolean()
-      .default(false)
-      .describe("His own messages instead of everyone else's"),
+      .optional()
+      .describe(
+        "Only his own messages (true) or only others' (false); omit for both"
+      ),
     is_group: z
       .boolean()
       .optional()
@@ -82,7 +84,7 @@ export const EventFilter = z
       .string()
       .optional()
       .describe(
-        "Who: a name, handle or person id. Matches who wrote it; on his own messages, the other side of a 1:1 chat"
+        "Who: a name, handle or person id. Matches who wrote it; on his own messages, the other side of a 1:1 chat or a mail's recipients"
       ),
     quantity: z
       .string()

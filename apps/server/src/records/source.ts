@@ -82,8 +82,12 @@ export const SourceEvent = z
       .optional(),
     // Photos only.
     photo: Photo.optional(),
+    // Mail only: recipient addresses (To, Cc, Bcc), lower-cased.
+    recipients: z.array(z.string()).optional(),
     // The sender's handle as the source shows it: phone, email, a network's participant id.
     sender: z.string(),
+    // When a source's send path returns a different id than `id` (e.g. Gmail's `gmail:<id>`), for deduping Life's own draft sends.
+    sendId: z.string().optional(),
     // The voice server has turns in the watcher's store, not events.
     source: SourceName.exclude(["voice"]),
     text: z.string(),

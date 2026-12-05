@@ -650,6 +650,16 @@ function parse(path: string, id: string) {
   return read;
 }
 
+/** Optional `recipients` field from a newline-separated `recipients` column, lower-cased and trimmed. */
+export const recipientsFieldOf = (raw: string | null) => {
+  const recipients = (raw ?? "")
+    .toLowerCase()
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return recipients.length ? { recipients } : {};
+};
+
 /** A mail he sent only to himself: his words to Life, to keep (a mark). `recipients`: one address a line. */
 export const isToSelf = (
   sender: string,
@@ -715,6 +725,7 @@ export function readMail(
       ...(isToSelf(sender, r.recipients, mine)
         ? { marked: true as const }
         : {}),
+      ...recipientsFieldOf(r.recipients),
       sender,
       source: "mail",
       text: `${r.prefix ?? ""}${subject}\n${read?.words ?? ""}`.trim(),

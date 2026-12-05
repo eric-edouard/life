@@ -27,7 +27,12 @@ import {
   readArchived,
 } from "./archived";
 import { isSentToAny, type SentMail } from "./contract";
-import { isToSelf, ownWordsOf, readOwnMailAddresses } from "./mail";
+import {
+  isToSelf,
+  ownWordsOf,
+  readOwnMailAddresses,
+  recipientsFieldOf,
+} from "./mail";
 
 // The Gmail source: every account he signed in with Google (`readGoogleAccounts`) copied into `archive/gmail.sqlite` and
 // read from there, never from Google. One row a message (Gmail's never change): its Message-ID is its id, so a reply
@@ -537,6 +542,7 @@ export const copyGmail = gmailCopier();
 interface GmailRow extends Row {
   account: string;
   bulk: number;
+  eventId: string | null;
   files: string | null;
   recipients: string | null;
 }
@@ -551,7 +557,7 @@ const sqlTextOf = (values: string[]) =>
  */
 const rowsSql = (mine: string[]) => `select m.id, m.chat, m.chatName, m.sender,
     coalesce(m.sender in (${sqlTextOf(mine)}), 0) as fromMe,
-    m.at, m.type, m.text, m.deleted, m.account, m.bulk, m.recipients, f.files
+    m.at, m.type, m.text, m.deleted, m.account, m.bulk, m.eventId, m.recipients, f.files
   from messages m
   left join files f on f.rowid = (select max(rowid) from files x
     where x.chat = m.chat and x.eventId = m.eventId)
@@ -603,6 +609,12 @@ export function readGmail(
       ...(r.bulk ? { bulk: true } : {}),
       ...(isToSelf(r.sender ?? "", r.recipients, mine)
         ? { marked: true as const }
+        : {}),
+      ...recipientsFieldOf(r.recipients),
+      ...(r.eventId
+        ? {
+            sendId: `gmail:${r.eventId.startsWith("export:") ? r.eventId.slice("export:".length) : r.eventId}`,
+          }
         : {}),
     }),
     before

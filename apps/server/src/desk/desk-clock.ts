@@ -43,6 +43,7 @@ import {
 } from "../host/events";
 import { monthBudgetOf } from "../host/spending";
 import { MAX_PAGE } from "../memory/changes";
+import { eventIdsOf } from "../memory/decision-lines";
 import { decisionsNow } from "../memory/decisions";
 import { onlyDraftOf } from "../memory/draft";
 import { CONTEST_WAIT, cardsHearingOf } from "../memory/draft-contest";
@@ -127,6 +128,39 @@ export function readPeopleOnce(): ReadPeople {
   };
 }
 
+/** Sent draft ids (`eventIdsOf`, including multi-part `moreEventIds`) keyed by each open assignment that already hears `decision.answered` for that card, so its own draft send never double-wakes it. */
+function sentByAssignmentOf(
+  db: Desk["db"],
+  assignments: { id: string; opened_at: string }[]
+) {
+  const sent = new Set<string>();
+  const openIds = new Set(assignments.map((a) => a.id));
+  const oldestOpenedAt = assignments.reduce(
+    (min, a) => (a.opened_at < min ? a.opened_at : min),
+    assignments[0]?.opened_at ?? ""
+  );
+  const all = decisionsNow();
+  for (const d of all) {
+    const sentLines = d.sends.filter((s) => s.kind === "sent");
+    if (
+      sentLines.length === 0 ||
+      sentLines.every((s) => s.at < oldestOpenedAt)
+    ) {
+      continue;
+    }
+    const ids = sentLines.flatMap(eventIdsOf);
+    for (const c of cardsHearingOf(d, all)) {
+      const assignment = assignmentOfCard(db, c);
+      if (assignment && openIds.has(assignment)) {
+        for (const id of ids) {
+          sent.add(`${assignment}\0${id}`);
+        }
+      }
+    }
+  }
+  return sent;
+}
+
 /**
  * Reads the new messages once and queues each for one open assignment of each agent it concerns (`routeOf`): one waiting
  * for it (`message.received`), else one on a matter it relates to (`relatedMessages`, `matter.related`), in the
@@ -158,16 +192,31 @@ export async function pollMessages(desk: Desk, readPeopleNow: ReadPeople) {
         matchers
           .filter(
             (x) =>
-              isOnOrAfter(m, x.since) && x.isMatch(messageMatchableOf(m, e))
+              isOnOrAfter(m, x.since) &&
+              x.isMatch(messageMatchableOf(m, e, people))
           )
           .map((x) => x.id)
       );
       return ids.size || nets.length
-        ? { fromMe: e.fromMe, ids, m, text: e.text }
+        ? { fromMe: e.fromMe, ids, m, sendId: e.sendId, text: e.text }
         : null;
     },
     sources
   );
+  const ownSent = read.items.some((x) => x.fromMe)
+    ? sentByAssignmentOf(db, assignments)
+    : new Set<string>();
+  const sendIdByMessage = new Map(
+    read.items.flatMap((x) => (x.sendId ? [[x.m.id, x.sendId]] : []))
+  );
+  // ponytail: Apple Mail (`mail.ts`) has no Gmail API id (`sendId`), so a card sent via Gmail read back through Mail alone is not deduped by id.
+  const isOwnSend = (assignment: string, mId: string) => {
+    const sendId = sendIdByMessage.get(mId);
+    return (
+      ownSent.has(`${assignment}\0${mId}`) ||
+      (sendId !== undefined && ownSent.has(`${assignment}\0${sendId}`))
+    );
+  };
   const wakes = routeOf(
     [
       ...read.items.flatMap(({ ids, m }) =>
@@ -183,7 +232,7 @@ export async function pollMessages(desk: Desk, readPeopleNow: ReadPeople) {
         ...w,
         name: MATTER_RELATED,
       })),
-    ],
+    ].filter((w) => !isOwnSend(w.assignment, w.eventId)),
     holdersOf(db, assignments)
   );
   db.transaction(() => {
