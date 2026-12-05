@@ -632,16 +632,29 @@ async function creditsNow() {
   }
 }
 
-/** Whether the Claude Code program `program` is signed in, by its own `auth status`; any failure is not. */
-export async function claudeSignedInNow(program: string) {
+/**
+ * Who the Claude Code program `program` is signed in as, by its own `auth status` under `configDir` (none: its default
+ * login); any failure is signed out.
+ */
+export async function readClaudeAuthStatus(
+  program: string,
+  configDir?: string
+): Promise<{ email?: string; loggedIn: boolean }> {
   try {
     const { stdout } = await exec([program, "auth", "status", "--json"], {
-      env: cliEnv(),
+      env: {
+        ...cliEnv(),
+        ...(configDir ? { CLAUDE_CONFIG_DIR: configDir } : {}),
+      },
       timeout: 5000,
     });
-    return JSON.parse(stdout).loggedIn === true;
+    const { email, loggedIn } = JSON.parse(stdout);
+    return {
+      email: typeof email === "string" ? email : undefined,
+      loggedIn: loggedIn === true,
+    };
   } catch {
-    return false;
+    return { loggedIn: false };
   }
 }
 
@@ -665,7 +678,7 @@ export async function readEngineCheck(engine = readEngine()) {
   const program = isClaude ? readProgram("claude") : "claude";
   return {
     claudeFound: !isClaude || program !== "claude",
-    claudeSignedIn: !isClaude || (await claudeSignedInNow(program)),
+    claudeSignedIn: !isClaude || (await readClaudeAuthStatus(program)).loggedIn,
     credits: wantsCredits ? await creditsNow() : null,
     host,
     // Each key it takes, the page where it is made, and whether it is set.

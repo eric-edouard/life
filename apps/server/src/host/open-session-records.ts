@@ -2,15 +2,18 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MIN } from "../core/clock";
 import { LIFE_STATE_DIR } from "../core/paths";
-import { HOME } from "../core/platform";
+import { CLAUDE_HOME } from "../core/platform";
+import { deskClaudeHome } from "../core/settings";
 
 // The record of each live process holding an agent's session outside the desk's runs: Claude's own (`<pid>.json` in
-// `~/.claude/sessions`: his app's, a terminal's, the desk's own runs) and Life's, of a pi session he continues in
+// `~/.claude/sessions`: his app's, a terminal's; the desk's own runs under its login's, `deskClaudeHome`) and Life's, of a pi session he continues in
 // Terminal (`desk/runtimes/pi-terminal.ts`, the same shape, `entrypoint` `life-terminal`). Each is gone, or its pid dead,
 // once its process ends. One reader for the desk (whether a session is open, `isSessionOpen`) and the agents' read
 // (where it is open, `sessionOpenInOf`).
 
-const CLAUDE_SESSIONS = join(HOME, ".claude", "sessions");
+/** Claude's record folders: his default login's and the desk's own (`desk.claudeLogin`), once when they are one. */
+const claudeSessionsDirs = () =>
+  [...new Set([CLAUDE_HOME, deskClaudeHome()])].map((h) => join(h, "sessions"));
 /** Where Life's Terminal launcher writes its record while pi runs there. */
 export const TERMINAL_SESSIONS = join(LIFE_STATE_DIR, "desk", "open-sessions");
 /** The `entrypoint` of Life's Terminal launcher's records. */
@@ -69,7 +72,7 @@ function recordOf(text: string): OpenSessionRecord | undefined {
 
 /** Every live record, by session. A record being written or gone is skipped: the next read says. */
 export function readOpenSessionRecords(
-  dirs = [CLAUDE_SESSIONS, TERMINAL_SESSIONS]
+  dirs = [...claudeSessionsDirs(), TERMINAL_SESSIONS]
 ) {
   const live = new Map<string, OpenSessionRecord>();
   for (const dir of dirs) {

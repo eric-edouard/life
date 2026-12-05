@@ -11,7 +11,7 @@ import {
 } from "./names";
 import { recordOwnerChange } from "./owner-changes";
 import { LIFE_STATE_DIR } from "./paths";
-import { HOME, isOwnLife } from "./platform";
+import { CLAUDE_HOME, HOME, isOwnLife } from "./platform";
 
 // What makes one install differ from another, in one file: who it serves, where its parts are, what is turned on.
 // Secrets are not here: they stay in the environment (`.env` for a checkout, the app passes them to the helper). A
@@ -186,6 +186,9 @@ export const Settings = z
      * nothing is committed.
      * `claudeApp`: the Claude app (an absolute path to its `.app`) his "Continue on your Mac" opens a Claude agent's session in; left out,
      * `/Applications/Claude.app`. Two Claude apps share one bundle id, so it is named by path (22 Nov 2026).
+     * `claudeLogin`: the Claude Code login his own agents' Claude sessions run on (`CLAUDE_CONFIG_DIR`, as T3's provider
+     * instances point theirs), and the account it must be signed in as: on another, or signed out, no Claude session
+     * starts (`readClaudeBlock`). Left out, Claude Code's default login (`~/.claude`).
      * `webSearch`: the providers `web_search` asks, in order, for an agent of his own Life on pi (`web-search/`); one
      * whose key his environment lacks is skipped. Left out, Life's chain (`WEB_SEARCH_CHAIN`, the owner's word of 22 Nov
      * 2026).
@@ -207,6 +210,13 @@ export const Settings = z
           .optional(),
         asksAnsweredBy: z.string().min(1).optional(),
         claudeApp: z.string().refine(isAbsolute, "an absolute path").optional(),
+        claudeLogin: z
+          .object({
+            configDir: z.string().refine(isAbsolute, "an absolute path"),
+            email: z.email(),
+          })
+          .strict()
+          .optional(),
         defaultRuntime: RuntimeName.optional(),
         roleRuntimes: z.partialRecord(AgentRole, RuntimeName).optional(),
         runtimes: z
@@ -376,6 +386,10 @@ export const settings = () => {
   read ??= readSettings();
   return read;
 };
+
+/** The Claude Code folder his own agents' Claude sessions live in (`desk.claudeLogin`), else Claude Code's default. */
+export const deskClaudeHome = () =>
+  settings().desk?.claudeLogin?.configDir ?? CLAUDE_HOME;
 
 /** For a process that outlives settings changes made by other processes (the Windows host): the next `settings()` reads the file again. */
 export const rereadSettings = () => {

@@ -12,7 +12,7 @@ import { AGENT_ACTS_ENV } from "../../core/agent-acts";
 import { clock, DAY } from "../../core/clock";
 import { linesOf, writeWhole } from "../../core/files";
 import { AGENT_ACTS, LIFE_CODE_DIR, PI_DIR } from "../../core/paths";
-import { HOME, isOwnLife } from "../../core/platform";
+import { CLAUDE_HOME, HOME, isOwnLife } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { SECRETS, writeSecret } from "../../core/secret";
 import { piExchangesOf } from "../../core/session-exchanges";
@@ -231,9 +231,6 @@ const settingsOf = (
     ...(claude ? [join(claude, "skills")] : []),
   ],
 });
-
-/** His Claude folder, where Claude Code reads his instructions and hooks (a test passes its own). */
-const CLAUDE_HOME = join(HOME, ".claude");
 
 /** A file's text, or none when it is not there. */
 const readTextIfThere = (path: string) => {
