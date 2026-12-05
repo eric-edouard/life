@@ -153,7 +153,9 @@ const SEND_RULES: {
     name: "a connector's send",
     why: (c) => {
       const tool = c.tool_name.split("__").at(-1) ?? "";
+      // Life work's hand-off gives his words to his own T3 thread, never anyone else: no send in his name.
       return c.tool_name.startsWith("mcp__") &&
+        c.tool_name !== "mcp__desk__send_life_work" &&
         (SEND_TOOL.test(tool) || tool === "respond_to_event")
         ? `Agents don't send, reply, forward or answer invitations. A draft is fine. ${CARD}`
         : undefined;
