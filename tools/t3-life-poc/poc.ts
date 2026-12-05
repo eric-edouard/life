@@ -218,7 +218,8 @@ async function wakeOnEvents(
   state: State,
   thread: string,
   wait: Wait,
-  slow: boolean
+  slow: boolean,
+  woken: Wake[]
 ) {
   const hits: Polled["events"] = [];
   const next: Record<string, string> = {};
@@ -238,7 +239,7 @@ async function wakeOnEvents(
     }
   }
   const byId = new Map(hits.map((e) => [e.eventId, e]));
-  const fresh = new Set(unwokenOf(readWakes(DIR), thread, [...byId.keys()]));
+  const fresh = new Set(unwokenOf(woken, thread, [...byId.keys()]));
   const unique = [...byId.values()].filter((e) => fresh.has(e.eventId));
   if (unique.length > 0) {
     await wake(
@@ -248,7 +249,7 @@ async function wakeOnEvents(
         lagMs: lagOf(unique.map((e) => e.timestamp)),
         thread,
       },
-      `Life: what you wait for happened (${wait.reason ?? "your wait"}). Read it through Life, then work on and write your next wait. Events woke you ${wakesOfDay(readWakes(DIR), thread, Date.now()) + 1} times in 24 hours: if this one brought nothing for your outcome, tighten the wait.\n${unique.map(factOf).join("\n")}`
+      `Life: what you wait for happened (${wait.reason ?? "your wait"}). Read it through Life, then work on and write your next wait. Events woke you ${wakesOfDay(woken, thread, Date.now()) + 1} times in 24 hours: if this one brought nothing for your outcome, tighten the wait.\n${unique.map(factOf).join("\n")}`
     );
   }
   Object.assign(state.cursors, next);
@@ -259,18 +260,21 @@ export const isDue = (wait: Wait, fired: string | undefined, now: number) =>
   Boolean(wait.until && Date.parse(wait.until) <= now && fired !== wait.until);
 
 /** His answers to the decisions this POC asked, each to the thread that asked it (else the main session). */
-async function wakeOnDecisions(state: State, main: string | undefined) {
+async function wakeOnDecisions(
+  state: State,
+  main: string | undefined,
+  woken: Wake[]
+) {
   const threads = readDecisionThreads();
   for (const name of DECISION_EVENTS) {
     const key = `decision:${name}`;
     // biome-ignore lint/performance/noAwaitInLoops: few polls; one at a time keeps the connector calm
     const page = await poll(name, {}, state.cursors[key]);
     const polled = state.cursors[key] === undefined ? [] : page.events;
-    const wakes = readWakes(DIR);
     // A crash between a wake and the state's save polls the same answers again: each goes to its thread once.
     const events = polled.filter(
       (e) =>
-        unwokenOf(wakes, threads[String(e.data.id)] ?? main ?? "", [e.eventId])
+        unwokenOf(woken, threads[String(e.data.id)] ?? main ?? "", [e.eventId])
           .length > 0
     );
     logStepIns(
@@ -401,10 +405,12 @@ async function tick(state: State, readMatters: boolean) {
     state.downSince = undefined;
   }
   const waits = readWaits();
+  // The seen ledger, read once a tick: a wake is logged right after its send.
+  const woken = readWakes(DIR);
   for (const { thread, wait } of waits) {
     try {
       // biome-ignore lint/performance/noAwaitInLoops: one session at a time keeps the connector calm
-      await wakeOnEvents(state, thread, wait, readMatters);
+      await wakeOnEvents(state, thread, wait, readMatters, woken);
     } catch (e) {
       const why = (e as Error).message;
       const key = `${JSON.stringify(wait.events)} ${why}`;
@@ -429,7 +435,7 @@ async function tick(state: State, readMatters: boolean) {
     }
   }
   const main = readMain()?.thread;
-  await wakeOnDecisions(state, main);
+  await wakeOnDecisions(state, main, woken);
   const covered = new Set(waits.flatMap((w) => w.wait.matters ?? []));
   await wakeMainOnMatters(state, main, covered, now, readMatters);
   try {

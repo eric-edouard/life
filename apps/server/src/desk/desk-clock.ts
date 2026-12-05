@@ -249,14 +249,13 @@ export async function pollCalls(
         CALL_ENDED,
         wakes.flatMap(({ assignment, payload }) => {
           const call = heard.get(payload.id);
-          // A recorded call whose recording the agent was already handed (`matter.related`) is not handed again.
-          const heardAsWords = handedConversationsOf(
-            db,
-            assignment,
-            MATTER_RELATED
-          );
+          // A recorded call whose words the agent was already handed through its end (`matter.related`) is not handed again.
+          const asWords = handedConversationsOf(db, assignment, MATTER_RELATED);
           return call &&
-            !call.recordings.some((r) => heardAsWords.has(r.conversation))
+            !call.recordings.some(
+              (r) =>
+                (asWords.get(r.conversation) ?? 0) >= Date.parse(call.until)
+            )
             ? [{ assignment, eventId: endedCallEventIdOf(call), payload: call }]
             : [];
         })

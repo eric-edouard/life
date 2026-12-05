@@ -429,15 +429,16 @@ export async function pollRecordings(desk: Desk, readPeopleNow: ReadPeople) {
     return;
   }
   const people = await readPeopleNow();
-  // A recording an agent was already handed as its call (`call.ended`) is not handed again as words.
+  // A recording's words an agent was already handed as its call (`call.ended`, to the call's end) are not handed again.
   const wakes = routeOf(
     await relatedRecordings(desk, await netsOf(desk, people), people),
     holdersOf(desk.db, assignments)
   ).filter(
     (w) =>
-      !handedConversationsOf(desk.db, w.assignment, CALL_ENDED).has(
+      Date.parse(w.payload.at) >
+      (handedConversationsOf(desk.db, w.assignment, CALL_ENDED).get(
         w.payload.conversation
-      )
+      ) ?? 0)
   );
   desk.db.transaction(() => queue(desk.db, MATTER_RELATED, wakes))();
 }

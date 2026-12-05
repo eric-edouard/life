@@ -497,13 +497,13 @@ test("a call the agent's own wait and its matter's both want wakes the matter's,
 test("a recorded call is one conversation: an agent handed its recording (matter.related) gets no call.ended for it, and back", async () => {
   const { agent, calls, heard, poll, queued, desk } = await calling();
   const asg = asgOf(desk, agent);
-  // The matter net already handed this agent the recording's words (made-up unit and part).
+  // The matter net already handed this agent the recording's words through the call's end (made-up unit and part).
   queue(desk.db, "matter.related", [
     {
       assignment: asg,
-      eventId: `unit-c1@${at(9)}`,
+      eventId: `unit-c1@${at(15)}`,
       payload: {
-        at: at(9),
+        at: at(15),
         conversation: "c1",
         id: "unit-c1",
         source: "voice",
@@ -526,13 +526,14 @@ test("a recorded call is one conversation: an agent handed its recording (matter
       eventId: "whatsapp:call40.ended",
       payload: {
         recordings: [{ conversation: "c9", turn: "j9:0@x", turns: 1 }],
+        until: at(50),
       },
     },
   ]);
   expect([...handedConversationsOf(desk.db, asg, "call.ended")]).toEqual([
-    "c9",
+    ["c9", Date.parse(at(50))],
   ]);
   expect([...handedConversationsOf(desk.db, asg, "matter.related")]).toEqual([
-    "c1",
+    ["c1", Date.parse(at(15))],
   ]);
 });
