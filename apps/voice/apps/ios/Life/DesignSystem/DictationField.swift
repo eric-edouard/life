@@ -147,7 +147,9 @@ struct DictationField: View {
                     }
                 }
                 .padding(.vertical, Metrics.Spacing.s)
-                .padding(.horizontal, isStacked ? Metrics.Spacing.m : 0)
+                // Stacked words line up with the + below; with no +, the field's own leading inset holds them.
+                .padding(.leading, isStacked && leading != nil ? Metrics.Spacing.m : 0)
+                .padding(.trailing, isStacked ? Metrics.Spacing.m : 0)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // Stop and the keys trade places as a scale and fade in the same spot, as the Back button does.
                 ZStack {
