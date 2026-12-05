@@ -10,12 +10,12 @@ import {
   readAttentionMattersForGate,
 } from "../memory/attention-store";
 import { wroteSince } from "../memory/draft-send";
+import { instructionsNow } from "../memory/instructions";
 import {
   ATTENTION_MATTERS,
   deletionsNow,
   readUnitsOf,
 } from "../memory/memory-files";
-import { instructionsNow } from "../memory/instructions";
 import { isOutOf } from "../memory/read-matters";
 import { localDate } from "../memory/zones";
 import type { AttentionMatter } from "../records/attention";

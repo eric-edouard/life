@@ -17,8 +17,8 @@ import { isOnOrAfter } from "../host/event-channels";
 import { CALL_ENDED, type MessagePayload } from "../host/events";
 import { pinnedAssignmentsOf } from "../host/move-read";
 import { MATTER_BOOK_READS } from "../memory/attention-book";
-import { decisionsNow } from "../memory/decisions";
 import { readAttentionMattersForGate } from "../memory/attention-store";
+import { decisionsNow } from "../memory/decisions";
 import { MATTER_OVER_OUTCOME } from "../memory/held-matters";
 import { instructionsNow } from "../memory/instructions";
 import {
