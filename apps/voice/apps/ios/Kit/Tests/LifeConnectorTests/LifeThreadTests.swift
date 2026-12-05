@@ -174,6 +174,22 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     #expect(thread.entries.first?.answer == "Done.")
 }
 
+/// Regression case `steer-while-answering`: words he sends while Life answers go out at once (Life steers the answer
+/// under way with them); the phone never holds them back until the first answer ends. The field staying open for them
+/// is the phone's flow `C21SteerWhileAnsweringTests`.
+@MainActor @Test func wordsSentWhileLifeAnswersGoOutAtOnceToSteerIt() async throws {
+    let life = FakeLife()
+    let held = holdReply(life)
+    defer { held.release() }
+    let thread = LifeThread(api: life)
+    _ = thread.ask("Plan my week", screen: MainSessionScreen())
+    try await until { held.hasStarted() }
+    #expect(thread.isWorking)
+    #expect(thread.ask("Skip Friday", screen: MainSessionScreen()) != nil)
+    try await until { life.askedRequests.withLock { $0.count } == 2 }
+    #expect(life.askedRequests.withLock { $0.map(\.words) } == ["Plan my week", "Skip Friday"])
+}
+
 @MainActor @Test func tellingAMatterSendsHisWordsAsWrittenToItsConversation() async throws {
     let life = FakeLife()
     life.asked = { _ in #"{"kind":"reply","entry":4,"text":"Told the Planner agent.","refs":[],"acts":[]}"# }
