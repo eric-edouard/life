@@ -86,14 +86,9 @@ struct RootView: View {
                 NavigationStack {
                     ZStack {
                         Palette.bg.ignoresSafeArea()
-                        ThreadView(
-                            thread: thread,
-                            onDismissKeyboard: dismissKeyboard,
-                            isInterviewShown: $isInterviewShown
-                        )
-                        .equatable()
-                        .id(life.parties.generation.current)
-                        .environment(\.isTopLayer, door.shown.isEmpty)
+                        ThreadView(thread: thread, isInterviewShown: $isInterviewShown)
+                            .id(life.parties.generation.current)
+                            .environment(\.isTopLayer, door.shown.isEmpty)
 
                         InChatOverlayStack(door: door)
                     }
@@ -359,41 +354,29 @@ struct RootView: View {
         // matter go to Life, not its conversation (`LifeThread.tell`).
         let files = attachments.compactMap(\.sent)
         guard files.count == attachments.count else { return }
-        let previousLast = thread.entries.last?.id
-        defer {
-            if !files.isEmpty, thread.entries.last?.id != previousLast { attachments = [] }
-            if let sent = thread.entries.last?.id, sent != previousLast { sendFlight.launch(entryID: sent) }
-        }
-        // "Tell Life about this" sends a normal turn about the armed item and returns to the main chat.
-        if let telling = life.telling {
-            if thread.tell(about: telling.ref, titled: telling.title, matter: telling.matter, text, files: files)
-                != nil
-            {
-                life.telling = nil
-                isAsking = false
-                door.closeOverlays()
+        // "Tell Life about this" (or an open Ask, Matter, or Profile) sends a normal turn about that item and returns to
+        // the main chat.
+        let about = life.telling ?? activeOverlayContext.map { .init(ref: $0.ref, title: $0.title, matter: $0.matter) }
+        let screen = Onboarding.screen(
+            life.threadScreen, asking: onboarding.next,
+            isOpeningShown: life.isPaired && isInterviewShown && door.shown.isEmpty)
+        let sent =
+            if let about {
+                thread.tell(about: about.ref, titled: about.title, matter: about.matter, text, files: files)
+            } else {
+                thread.ask(text, files: files, screen: screen)
             }
-            text = ""
-            return
-        }
-        // Sending while an Ask, Matter, or Profile overlay is open scopes the turn to it and returns to chat.
-        if let ctx = activeOverlayContext {
-            if thread.tell(about: ctx.ref, titled: ctx.title, matter: ctx.matter, text, files: files) != nil {
-                isAsking = false
-                door.closeOverlays()
-            }
-            text = ""
-            return
-        }
-        // Sent: the keyboard goes. The field is disabled while Life writes and would take the focus back after it.
+        text = ""
+        guard let sent else { return }
         isAsking = false
-        if thread.send(
-            text, files: files, screen: life.threadScreen, asking: onboarding.next,
-            isInterviewShown: life.isPaired && isInterviewShown && door.shown.isEmpty)
-        {
+        attachments = []
+        sendFlight.launch(entryID: sent)
+        if about != nil {
+            life.telling = nil
+            door.closeOverlays()
+        } else if screen.tab == Onboarding.setupInterviewTab {
             onboarding.answer(.setupInterview, isLeft: false)
         }
-        text = ""
     }
 
     /// The iPhone Duo: its system bar on the side (folded, or unfolded on its side), or unfolded upright.

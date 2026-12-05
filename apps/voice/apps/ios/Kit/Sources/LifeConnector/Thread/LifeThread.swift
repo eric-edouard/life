@@ -232,23 +232,14 @@ public final class LifeThread {
     /// Whether Life is answering something now (the edge's blue).
     public var isWorking: Bool { entries.contains { $0.phase == .sending } }
 
-    /// Sends the field's words, returning whether they answered the setup interview.
-    public func send(
-        _ words: String, files: [ThreadFile] = [], screen: MainSessionScreen, asking step: OnboardingStep?,
-        isInterviewShown: Bool
-    ) -> Bool {
-        let target = Onboarding.screen(screen, asking: step, isOpeningShown: isInterviewShown)
-        return ask(words, files: files, screen: target) && target.tab == Onboarding.setupInterviewTab
-    }
-
     /// His words and the files Life already holds (`files`, uploaded), sent at once with what is on his screen. The call
-    /// runs on; the entry shows its state. Whether they were taken: not when both are empty, nor files into a matter's
-    /// conversation (it takes words only).
+    /// runs on; the entry shows its state. The sent entry's id; nil when nothing was taken: both empty, or files into a
+    /// matter's conversation (it takes words only).
     @discardableResult public func ask(
         _ text: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, matter: String? = nil
-    ) -> Bool {
+    ) -> UUID? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || !files.isEmpty, matter == nil || files.isEmpty else { return false }
+        guard !text.isEmpty || !files.isEmpty, matter == nil || files.isEmpty else { return nil }
         var entry = ThreadEntry(
             id: UUID(), at: now(), timeZone: TimeZone.current.identifier, words: text, key: UUID().uuidString,
             phase: .sending)
@@ -261,25 +252,21 @@ public final class LifeThread {
         save()
         let pairing = currentPairing
         Task { await deliver(entry.id, screen: screen, in: pairing) }
-        return true
+        return entry.id
     }
 
     /// "Tell Life about this": his words about the item `ref` called `title`, one of his normal turns, with that item as
     /// the screen's open one. On a matter (`matter`), his words as he wrote them, told by code to its worker; else, and
-    /// whenever he attached files (a matter's conversation takes words only), "About <title>: <his words>". Returns the
-    /// text sent, nil when his words are empty.
+    /// whenever he attached files (a matter's conversation takes words only), "About <title>: <his words>". The sent
+    /// entry's id; nil when his words and files are empty.
     @discardableResult public func tell(
         about ref: String, titled title: String, matter: String? = nil, _ words: String, files: [ThreadFile] = []
-    ) -> String? {
+    ) -> UUID? {
         let matter = files.isEmpty ? matter : nil
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
         let said = matter != nil ? words : words.isEmpty ? "About \(title)" : "About \(title): \(words)"
-        guard !words.isEmpty || !files.isEmpty,
-            ask(said, files: files, screen: MainSessionScreen(open: ref, tab: "thread"), matter: matter)
-        else {
-            return nil
-        }
-        return said
+        guard !words.isEmpty || !files.isEmpty else { return nil }
+        return ask(said, files: files, screen: MainSessionScreen(open: ref, tab: "thread"), matter: matter)
     }
 
     /// A change he made on his phone (a setting, a screen opened), kept for his next words: one per key, the latest.

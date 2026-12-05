@@ -3,9 +3,8 @@ import SwiftUI
 
 /// The opening screen and the conversation in one continuous chat-first scroll view: the lines `ThreadTimeline` works
 /// out, drawn in order.
-struct ThreadView: View, Equatable {
+struct ThreadView: View {
     let thread: LifeThread
-    var onDismissKeyboard: () -> Void = {}
     @Binding var isInterviewShown: Bool
     @State private var opening = OpeningScreen()
     /// The parts whose rest of asks shows, on their "Show N more" tap.
@@ -20,14 +19,7 @@ struct ThreadView: View, Equatable {
     @Environment(LifeStore.self) private var life
     @Environment(OnboardingStore.self) private var onboarding
 
-    /// What changes what the thread draws. Its closure is left out: each pass of `RootView` (every page opened or
-    /// closed over the thread) makes a new one doing the same thing, and comparing it would redraw the whole thread
-    /// under every navigation.
-    nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.thread === b.thread
-    }
-
-    private var actions: BlockActions { BlockActions(say: { thread.ask($0, screen: life.threadScreen) }) }
+    private var actions: BlockActions { BlockActions(say: { thread.ask($0, screen: life.threadScreen) != nil }) }
 
     private static var greeting: String { "greeting" }
     nonisolated private struct TargetFrame: Equatable, Sendable {
@@ -149,7 +141,7 @@ struct ThreadView: View, Equatable {
                                 thread.scroll.go(.row(origin.id))
                             }
                         } else {
-                            EntryView(entry: entry, live: thread.live[entry.id], thread: thread, actions: actions)
+                            EntryView(entry: entry, thread: thread, actions: actions)
                         }
                     }, at: .follow(turn.id), target: target)
             }, at: .row(turn.id), target: target)
@@ -189,7 +181,11 @@ struct ThreadView: View, Equatable {
             .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : catalog.number("thread.gutter"))
             .padding(.vertical, catalog.number("thread.gutter"))
             .contentShape(.rect)
-            .onTapGesture { onDismissKeyboard() }
+            // A tap beside the turns puts the keyboard away (the field's focus follows).
+            .onTapGesture {
+                UIApplication.shared.sendAction(
+                    #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            }
             .coordinateSpace(name: "threadContent")
         }
         .scrollEdgeEffectStyle(.soft, for: .vertical)
@@ -226,7 +222,6 @@ struct ThreadView: View, Equatable {
 /// What Life does and says for one of his asks.
 private struct EntryView: View {
     let entry: ThreadEntry
-    let live: LiveAnswer?
     let thread: LifeThread
     let actions: BlockActions
     private static let reactions = Reaction.rating.map(\.rawValue)
@@ -235,6 +230,13 @@ private struct EntryView: View {
     @State private var wasLive = false
     /// Its words streamed in on screen: the settled answer takes their place without arriving again.
     @State private var wasStreamed = false
+    /// Its answer read into parts once: another turn's streamed word redraws this one, which needn't read it again.
+    @State private var parsed: (answer: String, parts: [AnswerPart])?
+
+    private func parts(of answer: String) -> [AnswerPart] {
+        if let parsed, parsed.answer == answer { return parsed.parts }
+        return AnswerPart.parts(of: answer)
+    }
 
     private var underWay: [ThreadWireEntry.Handed] { (entry.handed ?? []).filter { $0.running == true } }
 
@@ -256,6 +258,8 @@ private struct EntryView: View {
     }
 
     var body: some View {
+        // Read here, not by the thread: a streamed word redraws its own turn, never the whole timeline.
+        let live = thread.live[entry.id]
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if let live, case let words = live.words.filter({ !$0.isEmpty }), !words.isEmpty {
                 AnswerView(parts: words.map(AnswerPart.markdown), actions: BlockActions())
@@ -273,7 +277,7 @@ private struct EntryView: View {
                 }
                 .frame(maxWidth: .infinity).appears(Motion.arrives)
             } else if let answer = entry.answer {
-                AnswerView(parts: AnswerPart.parts(of: answer), actions: actions, arrives: wasLive && !wasStreamed)
+                AnswerView(parts: parts(of: answer), actions: actions, arrives: wasLive && !wasStreamed)
                     // A long press selects his words in place; his reaction is in the selection's menu.
                     .selectionMenu { _ in
                         [
@@ -305,6 +309,9 @@ private struct EntryView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onChange(of: live != nil, initial: true) { if live != nil { wasLive = true } }
+        .onChange(of: entry.answer, initial: true) { _, answer in
+            parsed = answer.map { ($0, AnswerPart.parts(of: $0)) }
+        }
         .onChange(of: live?.words.contains { !$0.isEmpty } == true, initial: true) { _, hasWords in
             if hasWords { wasStreamed = true }
         }

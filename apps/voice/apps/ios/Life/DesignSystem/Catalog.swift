@@ -209,12 +209,10 @@ import SwiftUI
                 Sample("DictationField") {
                     DictationField.catalogStates
                     DictationField(prompt: "Ask Life", text: .constant("")).disabled(true)
-                    DictationField(prompt: "Ask Life", text: .constant("Sunday at 10:00"), send: {}, isCard: true)
-                        .disabled(
-                            true)
-                    DictationField(prompt: "Ask Life", text: .constant("Sunday at 10:00"), isCard: true, stop: {})
-                        .disabled(
-                            true)
+                },
+                Sample("AskComposer") {
+                    AskComposerSample(keys: .send(isLit: true)).disabled(true)
+                    AskComposerSample(keys: .stop).disabled(true)
                 },
                 Sample("NetworkIdentityRow") {
                     // A guessed person as WhatsApp shows them, then one known only by a group's anonymous id.
@@ -601,6 +599,17 @@ import SwiftUI
             SettingValueRow(title: "Monthly spend", choices: ["10 €", "25 €", "50 €"], selection: "25 €")
             SettingValueRow(
                 title: "Monthly spend", choices: ["10 €", "25 €", "50 €"], selection: "50 €", isTicked: true)
+        }
+    }
+
+    private struct AskComposerSample: View {
+        let keys: Composer.Keys
+        @FocusState private var isFocused: Bool
+
+        var body: some View {
+            AskComposer<EmptyView>(
+                prompt: "Ask Life", text: .constant("Sunday at 10:00"), focused: $isFocused, keys: keys, send: {},
+                stop: {}, listening: .constant(false), plus: nil)
         }
     }
 

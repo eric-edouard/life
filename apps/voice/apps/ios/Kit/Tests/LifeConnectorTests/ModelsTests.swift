@@ -175,8 +175,13 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
     #expect(draft.contextLinkTitle == "Why this reply?")
     #expect(draft.lifeLinks == [.init(ref: "msg:whatsapp|whatsapp:155@s.whatsapp.net/M1", kind: .message)])
     #expect(all.filter { ($0.context ?? "").isEmpty }.allSatisfy { $0.contextLinkTitle == nil })
-    let guess = try #require(draft.confirm?.first)
-    #expect(guess.contextLinkTitle?.hasPrefix("Why ") == true && guess.contextLinkTitle != "Why it asks")
+    // A guessed person's link names whom it guesses (the inbox's guess carries no context since #2335).
+    let guess = try JSONDecoder().decode(
+        Check.self,
+        from: Data(
+            #"{"ref":"dec_g","group":"guessed person","title":"t","question":"q","asker":"a","options":[],"clips":[],"likelyPeople":[{"kind":"person","name":"Kit","ref":"person:kit"}],"links":[],"context":"Seen in the chat."}"#
+                .utf8))
+    #expect(guess.contextLinkTitle == "Why Kit?")
     for check in all where check.contextLinkTitle != nil && check.draft == nil {
         switch check.group {
         case .ending: #expect(check.contextLinkTitle == "Why done?")

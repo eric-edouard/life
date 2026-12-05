@@ -81,6 +81,34 @@ that safe.
    stale and are not drawn (his ask of 5 Dec 2026). When the keyboard opens, the chat and a page slide up so their end
    stays above it.
 
+## The phone
+
+The dated picks behind each line are in [`design/philosophy.md`](design/philosophy.md).
+
+- The thread is chat-first. Asks and matters in it are text links (`ChatLinkRow`), never cards. A tapped ask, matter
+  or person opens full screen over the thread with a blurred backdrop, zoomed from the centre, swiped sideways to close,
+  the thread's scroll kept.
+- A tapped card push opens its Ask at once: no flash of the chat, no keyboard.
+- One field sits at the bottom everywhere but the Pendant and Settings. It is one line (+, words, keys); once he is in
+  it or it holds words, the words take their own full-width row above +, microphone and Send. While Life answers, an
+  empty field shows Stop; with words, Send steers the answer under way.
+- Photos and files go with an ask from the field's + (Camera, Photos, Files). Send waits until all are up, and his sent
+  ask shows them. A matter's conversation takes words only.
+- A draft's Edit opens it in that same field, holding the matter while open and handing it back if cancelled unchanged.
+- An ask's answers sit right under its draft or card. Only the tapped button shows progress ("Sending…",
+  "Confirming…", then a calm "✓ Sent" or "✓ Done"), the others fade, and the screen goes back on its own after a
+  second; the row then stays settled in place. A failure shows Life's reason, never goes away on its own, and a send
+  that may have gone can't be sent again.
+- A matter shows who moves next ("I'm handling it" / "Hand back") and closes or drops whole by his word; an ask's
+  Mark as done ends its step alone.
+- A card's buttons are its options. One that needs a person, a name or a note asks for it on tap; one this build
+  doesn't know opens "Tell the agent…". Its context is one link that opens a sheet (a `life:` link inside it opens
+  there, with Back; a web link opens in Safari's view). Its needs are rows; a link shows its full host and opens only on
+  his tap. A QR is the card's hero with its text, a transfer's bank adds its app's card, and its amount has a copy
+  button. Life's "seen it done" is one line above the answers. While Life is looking, one busy answer stands in their
+  place.
+- A phrase shown to someone fills the screen while the field and the top controls fade.
+
 ## Money
 
 Life's paid services run under one monthly amount the person sets. It is a soft cap (the owner's choice of 23 Nov

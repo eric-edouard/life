@@ -122,7 +122,7 @@ test("the thread is only turns: its scroll content draws the turn list and the o
   expect(
     children(
       thread,
-      "struct ThreadView: View, Equatable {",
+      "struct ThreadView: View {",
       "@ViewBuilder private var openingRows: some View {"
     )
   ).toEqual([

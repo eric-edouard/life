@@ -12,9 +12,9 @@ const read = (path: string) => readFileSync(join(root, path), "utf8");
 const ios = "apps/voice/apps/ios/";
 const phone = (path: string) => read(ios + path).replace(/^\s*\/\/.*$/gm, "");
 const app = (path: string) => phone(`Life/${path}.swift`);
-/** The Ask screen and its two sections. */
+/** The Ask screen, its head and its two sections. */
 const askScreen = () =>
-  ["AskFullScreenView", "AskActionsSection", "DraftChangeSection"]
+  ["AskFullScreenView", "AskHeader", "AskActionsSection", "DraftChangeSection"]
     .map((name) => app(`Items/${name}`))
     .join("\n");
 
@@ -150,7 +150,9 @@ const checks: Record<string, () => void> = {
     expect(pills).toContain("Button(UICopy.pickTime) { pickLater(nil) }");
     const ask = askScreen();
     expect(ask).toContain("LaterChoice.choices(");
-    expect(ask).toContain('"Back \\(');
+    expect(
+      phone("Kit/Sources/LifeConnector/Items/AskStanding.swift")
+    ).toContain('"Back \\(');
   },
   "latest-suggestions": () => {
     expect(read(".claude/skills/life-design/SKILL.md")).toContain(
