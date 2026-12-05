@@ -88,6 +88,10 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
   agent: no door, no send guard). The desk follows it by reading (`t3_thread.changed`, facts only), sends at most once
   per turn and never while it runs or he holds the matter; his typing there (T3's store, `createdBy`, read-only; never
   the text) is his take, and his hand-back in Life resumes the same thread.
+- Life work (5 Dec 2026; `desk.lifeWork`, `desk/life-work.ts`): only while set, and never a second Life's, the main
+  session, on his words reporting a bug in Life or asking a feature of it, sends them to one of his two T3 threads
+  working on Life's code (`send_life_work`: `ui` for look and screens only, else `core`), once per ask. Life sends and
+  is done: no row, no wake; he follows it in T3.
 - An agent changes a project's repo only on a card he approved, never writes its notes there, and never starts a
   session of its own (20 Nov 2026). The Personal agent may draft to a project's work contacts until it has an agent.
 - The night, the watcher, the connector and recorded content never start an agent.
