@@ -31,7 +31,6 @@
             "takes": null
           }
         ],
-        "preTicked": null,
         "question": "Sign in to LINE again?",
         "ref": "fix:signed-out/line",
         "ridesOn": {
@@ -88,7 +87,6 @@
             "takes": null
           }
         ],
-        "preTicked": null,
         "question": "Sign in to Messenger again?",
         "ref": "fix:signed-out/messenger",
         "ridesOn": {
@@ -507,7 +505,6 @@
             "takes": null
           }
         ],
-        "preTicked": "this-is",
         "question": "Is this the tile fitter?",
         "ref": "person:inf_tile-fitter-3f1a",
         "ridesOn": {

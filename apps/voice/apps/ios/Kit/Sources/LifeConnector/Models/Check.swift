@@ -303,9 +303,6 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
     /// The matters the answer rides on, by name.
     public let onMatters: [MatterRef]?
     public let options: [Option]
-    /// The option a bulk ask starts this row ticked with (`preTickedOf`, the server's rule); nil: not ticked, or from a
-    /// Life that predates it.
-    public let preTicked: String?
     public let clips: [Clip]
     public let likelyPeople: [Party]
     /// A voice: the people the voice naming guessed, each with Life's reason in a few words (`why`, nil when none was
@@ -537,17 +534,6 @@ extension Check {
         return question.replacingOccurrences(of: "Is this ", with: "").replacingOccurrences(of: "?", with: "")
     }
 
-    /// The option the row starts ticked with in a bulk ask, when Life pre-ticks one this card offers.
-    public var preTickedOption: Option? { options.first { $0.id == preTicked } }
-
-    /// Rows of a bulk ask in its groups: the rows Life ticks nothing on first ("Needs you": only he can answer them),
-    /// then one per pre-ticked option, in the order they first come.
-    public static func bulkGroups(_ checks: [Check]) -> [[Check]] {
-        let ids = checks.compactMap(\.preTicked).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        return ([nil] + ids.map(Optional.some)).map { id in checks.filter { $0.preTicked == id } }
-            .filter { !$0.isEmpty }
-    }
-
     /// The option he picks by naming someone (`takes` a person, or a person or a name), when the card has one.
     public var namingOption: Option? { options.first { $0.takes == .person || $0.takes == .personOrName } }
 
@@ -706,27 +692,6 @@ extension String {
     fileprivate var wordsOrNil: String? {
         let words = trimmingCharacters(in: .whitespacesAndNewlines)
         return words.isEmpty ? nil : words
-    }
-}
-
-extension CheckGroup {
-    /// The bulk card's question.
-    public var bulkQuestion: String {
-        switch self {
-        case .ending: "Are these done?"
-        case .voice: "Voices to name"
-        case .guessedPerson: "Are these the right people?"
-        default: "Answer these?"
-        }
-    }
-
-    /// A group's heading on the bulk card, by the answer Life pre-ticks on it (nil: none); nil draws none.
-    public func bulkHeading(_ preTicked: String?) -> String? {
-        switch (self, preTicked) {
-        case (_, nil): "Needs you"
-        case (.ending, "outdated"): "Look done"
-        default: nil
-        }
     }
 }
 

@@ -393,7 +393,6 @@
             "takes": null
           }
         ],
-        "preTicked": "this-is",
         "question": "Is this the tile fitter?",
         "ref": "person:inf_tile-fitter-3f1a",
         "ridesOn": {

@@ -6,7 +6,7 @@ import {
 import type { Quote } from "./check-quotes";
 import type { Deletions } from "./deletions";
 import { plain } from "./doubts";
-import { type Check, LIFE_CHECKS, preTickedOf } from "./life-checks";
+import { type Check, LIFE_CHECKS } from "./life-checks";
 import { deletionsNow } from "./memory-files";
 import { OWNER } from "./read-truth";
 import {
@@ -92,23 +92,6 @@ export const voiceChecksOf = (
         // The people it could be are `likelyPeople`, Life's suggestion first; "Yes" only when that suggestion is in use.
         options: LIFE_CHECKS.voice.options.filter(
           (o) => who || o.id !== "is-them"
-        ),
-        // "Yes" is pre-ticked only on the person the voice server's likeness scored (`personId`), never on a name heard beside it.
-        preTicked: preTickedOf(
-          {
-            kind: "voice",
-            subject:
-              known &&
-              known ===
-                voicePersonOf(
-                  people.resolve,
-                  item.personId,
-                  item.names?.[item.personId ?? ""]
-                )
-                ? known
-                : null,
-          },
-          item
         ),
         question: voiceQuestionOf(known, who),
         ref: voiceCardRefOf(people, item),

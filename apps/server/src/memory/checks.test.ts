@@ -355,15 +355,6 @@ test("every voice in lifelog's queue is a check in the inbox, with its clips and
   // A voice to name never blocks (his yes of 26 Nov 2026 to "Voices to name"), a guess in use or not.
   expect(cards.every((c) => openingPartOf(c) === "questions")).toBe(true);
   expect(byRef(dana)?.ref.endsWith("~person:dana")).toBe(true);
-  // Heard in one conversation, no name heard: the bulk card starts it ticked "Don't name"; a guess in use the voice server
-  // calls likely, "Yes"; the others unticked.
-  expect(byRef("voice:v3")?.preTicked).toBe("not-relevant");
-  expect(byRef("voice:v5")?.preTicked).toBe("is-them");
-  expect(
-    [dana, "voice:v1", "voice:v2", "voice:v4", "voice:v6", "voice:v7"].map(
-      (r) => byRef(r)?.preTicked
-    )
-  ).toEqual([null, null, null, null, null, null]);
 });
 
 const HEX16 = /^[0-9a-f]{16}$/;

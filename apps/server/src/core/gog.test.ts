@@ -43,6 +43,19 @@ test("the command line is the one both callers built before", () => {
   ).toEqual(["gog", "tasks", "lists"]);
 });
 
+// Regression case gog-flag-value-split: a `--name value` after a dash value would reach gog as a bare flag, its value a query word.
+test("a flag and its value as two words beside a dash value is refused", () => {
+  expect(() =>
+    gogCall("gmail", "a@example.test", [
+      "messages",
+      "search",
+      "-in:drafts",
+      "--max",
+      "50",
+    ])
+  ).toThrow("write --max as --name=value");
+});
+
 // Regression case gmail-query-read-as-flag: the backfill's "-in:drafts -in:spam" reached gog as the flag `-i`.
 test("a value starting with a dash goes after --, every flag before it", () => {
   expect(

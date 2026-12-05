@@ -5,7 +5,8 @@ import { setSettings } from "../core/settings";
 import { DECISIONS } from "../memory/decision-lines";
 import { decisionsNow, requestDecision } from "../memory/decisions";
 import { CORRECTIONS } from "../memory/memory-files";
-import { afterAnswer, answerWithResult } from "./answer-result";
+import { answerWithResult } from "./answer-result";
+import { afterAnswer } from "./answer-undo";
 import { expectWire } from "./http/wire-fixture";
 
 // What his pick of an `adds` or `runs` option and his mark on a card write: made-up ids throughout.

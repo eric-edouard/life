@@ -398,7 +398,6 @@
               "takes": null
             }
           ],
-          "preTicked": "this-is",
           "question": "Is +33600000001 the watchmaker?",
           "ref": "person:inf_kit",
           "ridesOn": {
@@ -501,7 +500,6 @@
           "takes": null
         }
       ],
-      "preTicked": "outdated",
       "question": "Is this done?",
       "ref": "matter_aaaaaaaaaaaa",
       "ridesOn": {
@@ -584,7 +582,6 @@
           "takes": null
         }
       ],
-      "preTicked": null,
       "question": "Is Kit at person:test-bakery as Owner?",
       "ref": "at:person:test-bakery~person:inf_kit~89ff3122",
       "ridesOn": {
@@ -650,7 +647,6 @@
           "takes": null
         }
       ],
-      "preTicked": "this-is",
       "question": "Is +33600000001 the watchmaker?",
       "ref": "person:inf_kit",
       "ridesOn": {
@@ -739,7 +735,6 @@
           "takes": null
         }
       ],
-      "preTicked": "same-person",
       "question": "Is Kit (the watchmaker, +33600000001) the same person as Robin (his partner)?",
       "ref": "same:person:inf_kit~person:partner",
       "ridesOn": {

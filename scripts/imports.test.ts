@@ -60,15 +60,24 @@ const CAPS: Record<string, number> = {
 };
 
 /**
- * Server production files whose total lines (including blanks/comments) pre-date the non-CAPS total-line guard
- * (they still pass Biome's non-blank 800-line rule, so they are NOT in `biome.json`'s override). Each cap is its exact
- * length, lowered as it shrinks; once <= 800 it leaves this list.
+ * Files over 800 total lines (blanks and comments included) that pre-date the total-line guard: server files that still
+ * pass Biome's non-blank rule (so NOT in `biome.json`'s override), and, since 6 Dec 2026, scripts and Swift, each with
+ * its split issue. Each cap is its exact length, lowered as it shrinks; once <= 800 it leaves this list.
  */
 const TOTAL_LINE_CAPS: Record<string, number> = {
+  "apps/mac/Sources/LifeApp/SetupWindow.swift": 1068, // #2346
   "apps/server/src/memory/memory-files.ts": 825,
   "apps/server/src/memory/units.ts": 852,
   "apps/server/src/memory/words.ts": 853,
   "apps/server/src/sources/voice-server.ts": 842,
+  "apps/voice/apps/ios/Kit/Sources/Capture/DrainCoordinator.swift": 1129, // #2349
+  "apps/voice/apps/ios/Kit/Sources/SourceStore/SourceStore.swift": 825, // #2344
+  "apps/voice/apps/ios/Kit/Tests/UploadTests/UploadTests.swift": 1124, // #2348
+  "apps/voice/apps/ios/Life/DesignSystem/Pieces.swift": 822, // #2343
+  "apps/voice/apps/ios/Life/Life/LifeStore.swift": 917, // #2345
+  "apps/voice/apps/ios/Life/Onboarding/OnboardingFlowView.swift": 1090, // #2347
+  "scripts/install-phone-ota.ts": 904, // #2341
+  "scripts/replay-attention-migrate.ts": 806, // #2342
 };
 
 let code: Map<string, string> | undefined;
@@ -295,7 +304,8 @@ test("a file over 800 lines never grows: its cap in CAPS is its length, lowered 
     JSON.stringify(o.linter).includes('"noExcessiveLinesPerFile":"off"')
   );
   expect(off?.includes).toEqual(Object.keys(CAPS).toSorted());
-  // Guard total lines (including blanks/comments) on every non-CAPS server production file: none may silently drift past 800.
+  // Guard total lines (including blanks/comments) on every other server production file, script, voice file and Swift
+  // file: none may silently drift past 800.
   const totalCapEntries = Object.keys(TOTAL_LINE_CAPS).map((path) => {
     const lines = readFileSync(join(LIFE_CODE_DIR, path), "utf8")
       .trimEnd()
@@ -305,7 +315,15 @@ test("a file over 800 lines never grows: its cap in CAPS is its length, lowered 
   expect(totalCapEntries).toEqual(
     Object.entries(TOTAL_LINE_CAPS).map(([path, cap]) => [path, cap, true])
   );
-  const uncappedOver = [...texts()]
+  const swift = repoFiles(LIFE_CODE_DIR, ["apps"], [".swift"]).map(
+    (f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")] as const
+  );
+  const uncappedOver = [
+    ...[...codeOf()].filter(
+      ([f]) => !(f.startsWith("apps/server/src/") && f.endsWith(".test.ts"))
+    ),
+    ...swift,
+  ]
     .filter(([f]) => !(f in CAPS || f in TOTAL_LINE_CAPS))
     .flatMap(([f, text]) => {
       const lines = text.trimEnd().split(LINE_BREAK).length;

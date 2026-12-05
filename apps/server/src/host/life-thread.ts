@@ -27,7 +27,7 @@ import {
 } from "../memory/opening-part";
 import { readPeople } from "../memory/who";
 import { dayNow, readEventZone } from "../memory/zones";
-import { undoOf } from "./answer-result";
+import { undoOf } from "./answer-undo";
 import { shownAskFilesOf } from "./ask-files";
 import { quietLineOf, quietLineRefOf, readDesk } from "./desk-read";
 import { hasColumn } from "./desk-shape";
