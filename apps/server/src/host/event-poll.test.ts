@@ -149,3 +149,28 @@ test("each ask carries the cards around it: what was asked, his answer and the d
     },
   ]);
 });
+
+// Gap of 5 Dec 2026: with the Personal agent stopped, a confirmed arrival went to no one. The answerer polls the ones
+// handed to it (`answerer_event`), from its cursor; a first poll starts at the newest.
+test("arrival.confirmed: the answerer alone, from its cursor, a first poll at the newest", async () => {
+  const arrivalPoll = (cursor: string | null, agent = "t3-test") =>
+    pollEvents({ arguments: {}, cursor, name: "arrival.confirmed" }, agent);
+  expect((await arrivalPoll(null)).events).toEqual([]);
+  db.run(
+    "create table answerer_event (event_id text primary key, name text not null, payload text not null, handed_at text not null)"
+  );
+  const hand = (id: string) =>
+    db.run("insert into answerer_event values (?, 'arrival.confirmed', ?, ?)", [
+      id,
+      JSON.stringify({ id, source: "whatsapp" }),
+      new Date().toISOString(),
+    ]);
+  hand("whatsapp:1");
+  const first = await arrivalPoll(null);
+  expect(first.events).toEqual([]);
+  hand("whatsapp:2");
+  const next = await arrivalPoll(first.cursor);
+  expect(next.events.map((e) => e.eventId)).toEqual(["arrival:whatsapp:2"]);
+  expect((await arrivalPoll(next.cursor)).events).toEqual([]);
+  await expect(arrivalPoll(null, "another")).rejects.toThrow("asksAnsweredBy");
+});

@@ -174,7 +174,14 @@ test("call.ended: a call in the chat named comes once its words are heard, with 
                     ...e,
                     payload: {
                       ...e.call,
-                      recordings: [{ turn: "turn:t1", turns: 3 }],
+                      recordings: [
+                        {
+                          conversation: "c1",
+                          lastAt: "2026-11-18T09:09:00.000Z",
+                          turn: "turn:t1",
+                          turns: 3,
+                        },
+                      ],
                     },
                   },
                 ]
@@ -195,7 +202,14 @@ test("call.ended: a call in the chat named comes once its words are heard, with 
       [
         "new.ended",
         expect.objectContaining({
-          recordings: [{ turn: "turn:t1", turns: 3 }],
+          recordings: [
+            {
+              conversation: "c1",
+              lastAt: "2026-11-18T09:09:00.000Z",
+              turn: "turn:t1",
+              turns: 3,
+            },
+          ],
           until: iso(START + 30 * MIN),
         }),
       ],

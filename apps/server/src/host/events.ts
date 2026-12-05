@@ -33,6 +33,7 @@ import { isLifeOutput, speakerOf } from "../memory/units";
 import { type People, readPeople } from "../memory/who";
 import { EventFilter } from "../records/registered-agent";
 import { eventKey, type SourceEvent } from "../records/source";
+import type { Unit } from "../records/unit";
 import type { Descriptor } from "../sources/contract";
 import {
   accountsLineOf,
@@ -59,6 +60,19 @@ export const DECISION_REVISION_ASKED = "decision.revision_asked";
 export const DRAFT_CONTESTED = "draft.contested";
 /** The holder kept its card against the waiting card of the agent woken: the desk's event alone, with the holder's why. */
 export const DRAFT_KEPT = "draft.kept";
+/**
+ * A confirmed arrival (`desk/arrival-route.ts`): queued for one agent, or, with no active agent to take it, handed to the
+ * agent that answers his asks (`desk.asksAnsweredBy`, polled by it alone). Facts only (`ArrivalFacts`).
+ */
+export const ARRIVAL_CONFIRMED = "arrival.confirmed";
+/** An arrival's facts: the desk's id of its newest message, where, who, and when it was confirmed. */
+export interface ArrivalFacts {
+  at: string;
+  chat: string;
+  id: string;
+  people: string[];
+  source: Unit["source"];
+}
 /** A call of his that ended, once the voice server holds its words (`ended-calls.ts`). */
 export const CALL_ENDED = "call.ended";
 /** His complaint (his words through Ask Life), received for the caretaker: the desk's event alone, its payload the ask's id, never his words (`desk/complaint-intake.ts`). */

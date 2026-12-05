@@ -2,6 +2,8 @@ import { clock, daysBefore, HOUR } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { SourceName } from "../core/names";
+import { asksAnswererOf } from "../core/settings";
+import { ARRIVAL_CONFIRMED, type ArrivalFacts } from "../host/events";
 import { markOffered, shouldInterrupt } from "../memory/attention-state";
 import {
   appendUnlessMoved,
@@ -25,24 +27,14 @@ import {
   PERSONAL_BRIEF,
   roleAssignmentOf,
   roleStartBlockOf,
+  standingAgentOf,
 } from "./role-agents";
 
 // A confirmed arrival's one wake (his yes of 20 Nov 2026): the arrival reader's confirmed answer (never Apple's alone)
 // chooses one agent, decided here once, beside the hand-out. The wake holds the event's facts, never its words.
 
-/** The event a confirmed arrival queues. */
-export const ARRIVAL_CONFIRMED = "arrival.confirmed";
-/** How far back each poll looks: a confirm older than this has had its wake, or its day's night reads it. */
+/** How many days of units each poll reads to place an arrival's chat (its matter interrupts however old). */
 const LOOK_BACK = 12 * HOUR;
-
-/** An arrival's facts: the desk's id of its newest message, where, who, and when it was confirmed. */
-export interface ArrivalFacts {
-  at: string;
-  chat: string;
-  id: string;
-  people: string[];
-  source: Unit["source"];
-}
 
 /**
  * Whether he answered an arrival: he wrote in its chat after its newest line, another person's (`events`: what was
@@ -165,14 +157,6 @@ export const arrivalNetsOf = (
     .filter((n) => facts.people.some((p) => n.people.has(p)))
     .map((n) => ({ assignment: n.assignment, by: { why: "person" as const } }));
 
-/**
- * Queues `arrival.confirmed` for the confirmed arrivals of the last 12 hours, each to one assignment
- * (`matterOrPersonalOf`: a matter's whose people wrote its lines, else the Personal agent's own, the desk registering
- * the Personal agent when none stands, `roleAssignmentOf`); one on his own promise waits `OWN_PROMISE_WAIT`. An arrival whose message the desk already queued for any
- * agent (its `message.received`, a `matter.related`, or this event on an earlier poll) is never queued again, so no
- * agent is woken twice and a restart, or a recipient that closed, routes nothing anew; one with nowhere to go now (the
- * Personal agent stopped, or none can be started) is tried again at the next poll.
- */
 /** Loads arrival facts from the open matters that interrupt (`attention-matters.jsonl`). */
 function loadArrivalFacts(
   o: {
@@ -209,6 +193,34 @@ function loadArrivalFacts(
   return { facts, matterByEventId };
 }
 
+/** Whether the Personal agent stands and is active: else no agent of Life takes an arrival no matter's agent took. */
+const isPersonalActive = (desk: Desk) =>
+  standingAgentOf(desk.db, "personal")?.status === "active";
+
+/** Hands `facts` to the agent that answers his asks (`answerer_event`, its `arrival.confirmed` poll), each once. */
+function handToAnswerer(desk: Desk, facts: ArrivalFacts[]) {
+  const insert = desk.db.query(
+    "insert or ignore into answerer_event (event_id, name, payload, handed_at) values (?, ?, ?, ?)"
+  );
+  const at = clock().toISOString();
+  desk.db.transaction(() => {
+    for (const f of facts) {
+      insert.run(f.id, ARRIVAL_CONFIRMED, JSON.stringify(f), at);
+    }
+  })();
+  log("desk.arrivals", { answerer: facts.map((f) => f.id) });
+}
+
+/**
+ * Queues `arrival.confirmed` for the open matters that interrupt, each to one assignment (`matterOrPersonalOf`: an
+ * active matter agent's whose people wrote its lines, else the active Personal agent's own). A stopped agent holds no
+ * news: with no active agent to take it, an arrival goes to the agent that answers his asks (`desk.asksAnsweredBy`,
+ * `answerer_event`, read through the connector), else to a Personal agent the desk registers when none stands; only with
+ * the Personal agent stopped or unable to start and no answerer does it wait for the next poll. One on his own promise
+ * waits `OWN_PROMISE_WAIT`. An arrival whose message the desk already queued for any agent (its `message.received`, a
+ * `matter.related`, or this event on an earlier poll) or handed to the answerer is never routed again, so no one is
+ * woken twice and a restart, or a recipient that closed, routes nothing anew. Each routed matter is marked offered.
+ */
 export async function pollArrivals(
   desk: Desk,
   readPeopleNow: ReadPeople,
@@ -250,9 +262,9 @@ export async function pollArrivals(
   const queued = new Set(
     desk.db
       .query<{ event_id: string }, string[]>(
-        `select distinct event_id from event where event_id in (${facts.map(() => "?").join(",")})`
+        "select event_id from event where event_id in (select value from json_each(?1)) union select event_id from answerer_event where event_id in (select value from json_each(?1))"
       )
-      .all(...facts.map((f) => f.id))
+      .all(JSON.stringify(facts.map((f) => f.id)))
       .map((r) => r.event_id)
   );
   for (const id of queued) {
@@ -296,6 +308,17 @@ export async function pollArrivals(
     markMatterOffered(id);
   }
   if (toPersonal.length === 0) {
+    return;
+  }
+  const answerer = asksAnswererOf();
+  if (answerer && !isPersonalActive(desk)) {
+    handToAnswerer(
+      desk,
+      toPersonal.map((r) => r.f)
+    );
+    for (const { f } of toPersonal) {
+      markMatterOffered(f.id);
+    }
     return;
   }
   const newest = toPersonal.reduce((a, r) => (r.f.at > a ? r.f.at : a), "");

@@ -56,7 +56,7 @@ interface InsideRow {
 
 /**
  * The recordings of speech from `from` to `to` (ISO instants, `to` exclusive) once their words are in, else null: one
- * entry per conversation holding turns that overlap the span (`OVERLAPS`, as `fetch` cut to it reads them), `turn` the
+ * entry per conversation holding turns that overlap the span (`OVERLAPS`, as `fetch` cut to it reads them), its id now (`conversation`: what the desk matches a recording by), `turn` the
  * ref of its first (`fetch` opens it as it is now, so it survives the voice server regrouping the conversation) and `turns` how
  * many. Null too when no turn overlaps, until the store has moved past the call with nothing of it still to come: then
  * none (`[]`), the call was not recorded (the pendant was off). A recording of it that lands later is heard then.
@@ -104,6 +104,8 @@ export function recordingsOf(store: Store, from: string, to: string) {
       first
         ? [
             {
+              conversation: first.conversation,
+              lastAt: (rest.at(-1) ?? first).start_at,
               turn: turnRef(first.job_id, first.turn_index, first.start_at),
               turns: rest.length + 1,
             },

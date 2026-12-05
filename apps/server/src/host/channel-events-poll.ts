@@ -64,6 +64,12 @@ interface ReadEvent {
 const CallRecordings = z
   .array(
     z.object({
+      conversation: z
+        .string()
+        .describe("The voice server's id of the conversation, as it is now"),
+      lastAt: z.iso
+        .datetime()
+        .describe("When the last of its turns overlapping the call began"),
       turn: z
         .string()
         .describe(

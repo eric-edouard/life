@@ -1,7 +1,9 @@
+import type { Database } from "bun:sqlite";
 import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
-import type { z as Z } from "zod";
+import { z } from "zod";
 import { clock, MIN } from "../core/clock";
 import { asksAnswererOf } from "../core/settings";
+import { decode, encode } from "../memory/changes";
 import {
   channelEventTypes,
   isChannelEvent,
@@ -9,6 +11,8 @@ import {
 } from "./channel-events-poll";
 import { readDesk } from "./desk-read";
 import {
+  ARRIVAL_CONFIRMED,
+  type ArrivalFacts,
   DECISION_EVENTS,
   eventTypes,
   type PollParams,
@@ -99,19 +103,95 @@ export function pollAsks(agent: string | undefined) {
   };
 }
 
+/** Whether the store has the answerer's table: a store the desk has not opened since it came reads none. */
+const hasAnswererEvents = (db: Database) =>
+  db
+    .query(
+      "select 1 from sqlite_master where type = 'table' and name = 'answerer_event'"
+    )
+    .get() !== null;
+
+/**
+ * `arrival.confirmed` for the answerer (`desk.asksAnsweredBy`) alone: the arrivals the desk handed it, no active agent
+ * taking them (`desk/arrival-route.ts`), facts only, past `cursor` (the row it read last); a first poll starts at the end.
+ */
+export function pollAnswererArrivals(
+  agent: string | undefined,
+  cursor: string | null
+) {
+  if (!agent || agent !== asksAnswererOf()) {
+    throw new ProtocolError(
+      INVALID_PARAMS,
+      "Only the agent that answers his asks (`desk.asksAnsweredBy`) polls arrivals"
+    );
+  }
+  const read = readDesk(
+    (db) => {
+      if (!hasAnswererEvents(db)) {
+        return { after: 0, rows: [] };
+      }
+      const after =
+        cursor === null
+          ? (db
+              .query<{ n: number | null }, []>(
+                "select max(rowid) as n from answerer_event"
+              )
+              .get()?.n ?? 0)
+          : decode(cursor, z.object({ row: z.int() }), { row: 0 }).row;
+      const rows = db
+        .query<
+          { handed_at: string; payload: string; row: number },
+          [string, number]
+        >(
+          "select rowid as row, payload, handed_at from answerer_event where name = ? and rowid > ? order by rowid"
+        )
+        .all(ARRIVAL_CONFIRMED, after);
+      return { after, rows };
+    },
+    { after: 0, rows: [] }
+  );
+  if (read.state !== "ok") {
+    throw new ProtocolError(
+      INVALID_PARAMS,
+      read.state === "off" ? "Life's desk is off" : read.why
+    );
+  }
+  const { after, rows } = read.value;
+  return {
+    cursor: encode({ row: rows.at(-1)?.row ?? after }),
+    events: rows.map((r) => {
+      const data = JSON.parse(r.payload) as ArrivalFacts;
+      return {
+        data,
+        eventId: `arrival:${data.id}`,
+        name: ARRIVAL_CONFIRMED,
+        timestamp: r.handed_at,
+      };
+    }),
+    hasMore: false,
+    // The desk routes arrivals each minute.
+    nextPollMs: MIN,
+    resultType: "complete",
+    truncated: false,
+  };
+}
+
 /** `events/list`: messages and decisions (`eventTypes`), calls, payments and arrivals (`channelEventTypes`). */
 export const listEvents = () => {
   const list = eventTypes();
   return { ...list, events: [...list.events, ...channelEventTypes()] };
 };
 
-/** `events/poll`: the caller's decisions settled since `cursor` (`pollDecisions`), his asks for their answerer (`pollAsks`), calls, payments and arrivals (`pollChannelEvents`), else its messages (`pollMessagesReceived`). */
+/** `events/poll`: the caller's decisions settled since `cursor` (`pollDecisions`), his asks and the arrivals handed to their answerer (`pollAsks`, `pollAnswererArrivals`), calls, payments and arrivals (`pollChannelEvents`), else its messages (`pollMessagesReceived`). */
 export const pollEvents = async (
-  p: Z.infer<typeof PollParams>,
+  p: z.infer<typeof PollParams>,
   agent: string | undefined
 ) => {
   if (p.name === ASK_RECEIVED) {
     return pollAsks(agent);
+  }
+  if (p.name === ARRIVAL_CONFIRMED) {
+    return pollAnswererArrivals(agent, p.cursor);
   }
   if (isChannelEvent(p.name)) {
     return await pollChannelEvents(p);

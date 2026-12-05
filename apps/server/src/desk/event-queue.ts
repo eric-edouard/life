@@ -49,6 +49,33 @@ export function queue(
   }
 }
 
+/**
+ * The voice conversations agent of `assignment` was already handed as `name`, each with how far: a call's recordings
+ * (`call.ended`, to the call's end) or a recording's words (`matter.related`, to its part's last line). A recorded call is
+ * one conversation: its words wake an agent once, by whichever came first; words after that still wake.
+ */
+export function handedConversationsOf(
+  db: Desk["db"],
+  assignment: string,
+  name: "call.ended" | "matter.related"
+) {
+  const rows = db
+    .query<{ c: string | null; to: string | null }, [string, string]>(
+      `select coalesce(json_extract(r.value, '$.conversation'), json_extract(e.payload, '$.conversation')) as c,
+        coalesce(json_extract(e.payload, '$.until'), json_extract(e.payload, '$.at')) as "to"
+      from event e join assignment s on s.id = e.assignment_id left join json_each(e.payload, '$.recordings') r
+      where e.name = ?2 and s.agent_id = (select agent_id from assignment where id = ?1)`
+    )
+    .all(assignment, name);
+  const to = new Map<string, number>();
+  for (const r of rows) {
+    if (r.c && r.to) {
+      to.set(r.c, Math.max(to.get(r.c) ?? 0, Date.parse(r.to)));
+    }
+  }
+  return to;
+}
+
 /** Why an event wakes an assignment: its wait matches, else the wide net (`matter-net.ts`) by a person or by meaning. */
 export type WakeWhy =
   | { why: "wait" }

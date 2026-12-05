@@ -35,6 +35,11 @@ paths:
 - One fact of a message acts: his writing in an open draft card's chat, or his mail to its recipients, withdraws the
   card and makes its matter his (`withdrawDraftsAnsweredInChat`, life#731; 4 Dec 2026).
 
+## Every incoming message is screened, and news for a matter always reaches someone who can act
+
+5 Dec 2026: what the arrival gate holds, the night screens (`screenHeldArrivals`); a stopped agent holds no news while
+the asks answerer stands (`pollArrivals`, `answerer_event`).
+
 ## Life starts and wakes his registered agents, and nothing else of Life does
 
 His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the only dispatcher.
