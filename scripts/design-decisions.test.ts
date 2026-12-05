@@ -209,9 +209,6 @@ const checks: Record<string, () => void> = {
     const field = app("Field/AskField");
     expect(field).toContain("if let draftEdit {");
     expect(field).toContain("AID.askHandEdit(");
-    expect(field).toContain(
-      ".glassEffect(.regular.interactive(), in: .rect(cornerRadius: Metrics.Radius.pill))"
-    );
     const ask = askScreen();
     expect(ask).toContain("struct AskFullScreenView");
     expect(ask).toContain("DraftDelivery(action)");

@@ -36,6 +36,8 @@ struct DictationField: View {
     var stop: (() -> Void)?
     /// Whether Send is lit, when more than words decides it (Ask Life's photos and files); nil: by the words.
     var isSendable: Bool?
+    /// The card's control before the words (Ask Life's +): beside them on one line, under them once he writes.
+    var leading: AnyView?
 
     @Environment(\.library) private var library
     @Environment(SyncStore.self) private var sync
@@ -115,21 +117,28 @@ struct DictationField: View {
                     .padding(.top, Metrics.Spacing.m)
                     .transition(Motion.appears)
             }
-            HStack(alignment: .bottom, spacing: Metrics.Spacing.xs) {
-                // The cross belongs to listening: the idle field is one capsule (the prototype's `idleField`).
-                if dictation.phase != .rest {
-                    Button(action: cancel) {
-                        Glyph(.close, size: 16).foregroundStyle(Palette.muted)
-                            .frame(width: 36, height: Metrics.tapTarget).contentShape(.rect)
+            // One line while empty; once he writes, the words take their own full row over the + and the keys (as
+            // ChatGPT's and Claude's composers do). One layout keeps every piece's identity, so a press on the
+            // microphone survives the change.
+            ComposerLayout(isStacked: isStacked) {
+                ZStack {
+                    // The cross belongs to listening: the idle field is one capsule (the prototype's `idleField`).
+                    if dictation.phase != .rest {
+                        Button(action: cancel) {
+                            Glyph(.close, size: 16).foregroundStyle(Palette.muted)
+                                .frame(width: 36, height: Metrics.tapTarget).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Cancel dictation")
+                        .transition(.opacity)
+                    } else if let leading {
+                        leading.transition(.opacity)
                     }
-                    .buttonStyle(.plain).padding(.vertical, Metrics.Spacing.xs)
-                    .accessibilityLabel("Cancel dictation")
-                    .transition(.opacity)
                 }
-                Group {
-                    // At rest the field sits in the row, one line like the prototype's idle capsule, growing up to 5.
+                .padding(.vertical, Metrics.Spacing.xs)
+                ZStack(alignment: .leading) {
                     if dictation.phase == .rest {
-                        field.lineLimit(text.isEmpty ? 1 : 5)
+                        field.lineLimit(isStacked ? 8 : 1)
                             .padding(.vertical, Metrics.Spacing.xs)
                             .frame(minHeight: 36, alignment: .center)
                     } else {
@@ -138,6 +147,9 @@ struct DictationField: View {
                     }
                 }
                 .padding(.vertical, Metrics.Spacing.s)
+                // Stacked words line up with the + below; with no +, the field's own leading inset holds them.
+                .padding(.leading, isStacked && leading != nil ? Metrics.Spacing.m : 0)
+                .padding(.trailing, isStacked ? Metrics.Spacing.m : 0)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // Stop and the keys trade places as a scale and fade in the same spot, as the Back button does.
                 ZStack {
@@ -154,8 +166,12 @@ struct DictationField: View {
                 .padding(.vertical, Metrics.Spacing.xs)
             }
             .frame(minHeight: 52)
+            .motion(Motion.standard, value: isStacked)
         }
     }
+
+    /// His words have their own row: written, at rest.
+    private var isStacked: Bool { dictation.phase == .rest && !text.isEmpty }
 
     @ViewBuilder private var cardWords: some View {
         if isLive {
@@ -672,3 +688,35 @@ private struct WordFade: TextRenderer {
         }
     }
 #endif
+
+/// Ask Life's card row, three pieces: before the words (the + or the cross), the words, the keys. In one line, centred;
+/// stacked, the words fill the width on top and the other two sit under them at each end.
+private struct ComposerLayout: Layout {
+    var isStacked: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 320
+        let (lead, keys) = (subviews[0].sizeThatFits(.unspecified), subviews[2].sizeThatFits(.unspecified))
+        let words = subviews[1].sizeThatFits(.init(width: wordsWidth(width, lead: lead, keys: keys), height: nil))
+        let foot = max(lead.height, keys.height)
+        return CGSize(width: width, height: isStacked ? words.height + foot : max(words.height, foot))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (lead, keys) = (subviews[0].sizeThatFits(.unspecified), subviews[2].sizeThatFits(.unspecified))
+        let words = ProposedViewSize(width: wordsWidth(bounds.width, lead: lead, keys: keys), height: nil)
+        if isStacked {
+            subviews[1].place(at: bounds.origin, proposal: words)
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading, proposal: .unspecified)
+            subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.maxY), anchor: .bottomTrailing, proposal: .unspecified)
+        } else {
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
+            subviews[1].place(at: CGPoint(x: bounds.minX + lead.width, y: bounds.midY), anchor: .leading, proposal: words)
+            subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
+        }
+    }
+
+    private func wordsWidth(_ width: CGFloat, lead: CGSize, keys: CGSize) -> CGFloat {
+        isStacked ? width : max(0, width - lead.width - keys.width)
+    }
+}

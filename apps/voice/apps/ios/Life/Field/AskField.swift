@@ -59,27 +59,24 @@ struct AskField: View {
                 AttachmentTray(attachments: $attachments, retry: upload)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-            HStack(alignment: .bottom, spacing: 0) {
-                if isAttaching, !isSpeaking {
-                    attachMenu.transition(.opacity)
-                }
-                DictationField(
-                    prompt: prompt, text: $text,
-                    axis: .vertical, focused: isFocused, send: send, isCard: true, listening: $isSpeaking,
-                    stop: draftEdit == nil && isWorking && text.isEmpty && attachments.isEmpty ? stop : nil,
-                    isSendable: isAttaching && !attachments.isEmpty
-                        ? attachments.allSatisfy { $0.sent != nil } : nil
-                )
-                .identified(draftEdit.map { AID.askHandEdit($0.ref) })
-                .font(.ownerMessage).foregroundStyle(Palette.fg)
-            }
+            DictationField(
+                prompt: prompt, text: $text,
+                axis: .vertical, focused: isFocused, send: send, isCard: true, listening: $isSpeaking,
+                stop: draftEdit == nil && isWorking && text.isEmpty && attachments.isEmpty ? stop : nil,
+                isSendable: isAttaching && !attachments.isEmpty
+                    ? attachments.allSatisfy { $0.sent != nil } : nil,
+                leading: isAttaching ? AnyView(attachMenu) : nil
+            )
+            .identified(draftEdit.map { AID.askHandEdit($0.ref) })
+            .font(.ownerMessage).foregroundStyle(Palette.fg)
             .padding(.leading, isAttaching ? Metrics.Spacing.xs : Metrics.Spacing.l)
             .padding(.trailing, Metrics.Spacing.xs)
             .background(hasBar ? Palette.tint : .clear, in: .rect(cornerRadius: Metrics.Radius.sheet))
             .padding(.horizontal, hasBar ? Metrics.Spacing.xs : 0)
             .padding(.bottom, hasBar ? Metrics.Spacing.xs : 0)
         }
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Metrics.Radius.pill))
+        // Not `.interactive()`: it takes the taps meant for the +'s menu once the field grows.
+        .glassEffect(.regular, in: .rect(cornerRadius: Metrics.Radius.pill))
         .motion(Motion.standard, value: telling)
         .motion(Motion.standard, value: draftEdit)
         .motion(Motion.standard, value: attachments)
