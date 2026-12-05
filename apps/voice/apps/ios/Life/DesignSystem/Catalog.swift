@@ -216,6 +216,19 @@ import SwiftUI
                         .disabled(
                             true)
                 },
+                Sample("NetworkIdentityRow") {
+                    // A guessed person as WhatsApp shows them, then one known only by a group's anonymous id.
+                    ForEach(
+                        [
+                            #"{"network":"WhatsApp","handle":"+33 6 12 34 56 78","shownName":"Idris B.","openUrl":"https://wa.me/33612345678"}"#,
+                            #"{"network":"WhatsApp","handle":"123456789@lid"}"#,
+                        ], id: \.self
+                    ) { json in
+                        if let identity = try? JSONDecoder().decode(Check.NetworkIdentity.self, from: Data(json.utf8)) {
+                            NetworkIdentityRow(identity: identity)
+                        }
+                    }
+                },
                 Sample("LinkCard") {
                     ForEach(["maps.apple.com", "doctolib.fr", "example.test"], id: \.self) { host in
                         if let url = URL(string: "https://" + host) {

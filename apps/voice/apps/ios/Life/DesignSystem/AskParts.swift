@@ -40,6 +40,56 @@ struct SaidMessage: View {
     }
 }
 
+/// Who a person check is about, as their network shows them: their face, the name it shows, the network and handle,
+/// and a chip that opens their chat there when the network has a link for it.
+struct NetworkIdentityRow: View {
+    let identity: Check.NetworkIdentity
+
+    @Environment(\.openURL) private var openURL
+    /// The system took no app for the chat's link: said under the row.
+    @State private var isUnopened = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            HStack(spacing: Metrics.Spacing.m) {
+                if let party = identity.party {
+                    Face(party: party, size: Metrics.disc)
+                } else if identity.shownName == nil, let network = identity.network {
+                    NetworkMark(network: network, size: 22).frame(width: Metrics.disc, height: Metrics.disc)
+                        .background(Palette.tint, in: .circle)
+                } else {
+                    Text(initials).font(.rowTitle).foregroundStyle(Palette.muted)
+                        .frame(width: Metrics.disc, height: Metrics.disc).background(Palette.tint, in: .circle)
+                }
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+                    Text(name).font(.rowTitle).foregroundStyle(Palette.fg).textSelection(.enabled)
+                    if let line { Text(line).font(.line).foregroundStyle(Palette.muted).textSelection(.enabled) }
+                }
+                Spacer(minLength: 0)
+            }
+            if let url = identity.openUrl {
+                QuietChip(UICopy.openChat(identity.network ?? "chat"), symbol: "arrow.up.right") {
+                    isUnopened = false
+                    openURL(url) { isUnopened = !$0 }
+                }
+            }
+            if isUnopened { Text("Couldn't open the chat.").font(.line).foregroundStyle(Palette.flag) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .motion(Motion.standard, value: isUnopened)
+    }
+
+    private var name: String { identity.shownName ?? identity.party?.name ?? "No name shown" }
+    private var initials: String {
+        name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
+    }
+    /// The network, then the handle he can read: a WhatsApp `@lid` is an id no one knows them by.
+    private var line: String? {
+        let handle = identity.handle.flatMap { $0.hasSuffix("@lid") ? nil : $0 }
+        return [identity.network, handle].compactMap(\.self).joined(separator: " · ").nilIfEmpty
+    }
+}
+
 /// What a tap on a pill leads to, one muted line ("Yes: I list her under Fernway.").
 struct AskFoot: View {
     let text: String

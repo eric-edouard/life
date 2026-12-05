@@ -171,7 +171,10 @@ struct DictationField: View {
     }
 
     /// His words have their own row: written, at rest.
-    private var isStacked: Bool { dictation.phase == .rest && !text.isEmpty }
+    /// The words take their own row once he is in the field, or it holds words.
+    private var isStacked: Bool {
+        dictation.phase == .rest && (focused?.wrappedValue == true || !text.isEmpty)
+    }
 
     @ViewBuilder private var cardWords: some View {
         if isLive {
@@ -707,11 +710,14 @@ private struct ComposerLayout: Layout {
         let words = ProposedViewSize(width: wordsWidth(bounds.width, lead: lead, keys: keys), height: nil)
         if isStacked {
             subviews[1].place(at: bounds.origin, proposal: words)
-            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading, proposal: .unspecified)
-            subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.maxY), anchor: .bottomTrailing, proposal: .unspecified)
+            subviews[0].place(
+                at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading, proposal: .unspecified)
+            subviews[2].place(
+                at: CGPoint(x: bounds.maxX, y: bounds.maxY), anchor: .bottomTrailing, proposal: .unspecified)
         } else {
             subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
-            subviews[1].place(at: CGPoint(x: bounds.minX + lead.width, y: bounds.midY), anchor: .leading, proposal: words)
+            subviews[1].place(
+                at: CGPoint(x: bounds.minX + lead.width, y: bounds.midY), anchor: .leading, proposal: words)
             subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
         }
     }

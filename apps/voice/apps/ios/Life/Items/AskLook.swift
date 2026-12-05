@@ -163,7 +163,9 @@ private struct AskBody: View {
                 PersonChips(people: guesses + [.owner], pick: pick)
             }
         case .guessedPerson:
-            // The message Life's guess rests on, translated when in another language.
+            // Who it is, as their network shows them, then the message Life's guess rests on, translated when in
+            // another language.
+            if let identity = check.networkIdentity { NetworkIdentityRow(identity: identity) }
             if let said = check.said { SaidMessage(text: said.text, line: said.line().nilIfEmpty) }
         case .newMatter:
             if let goal = check.goal { AskSentence(markdown: goal) }
