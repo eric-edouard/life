@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
-import { clock } from "../core/clock";
+import { clock, DAY } from "../core/clock";
 import { DESK_AGENT, OWNER_ASKER } from "../core/names";
 import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
@@ -594,6 +594,32 @@ test("`correct_memory` `deferred` on a question of his inbox writes his Later on
       note: "I don't care",
       ref: "check:guessed-test",
     });
+    // A `until` not a time to come is refused, nothing written; one to come is his Later's own time.
+    const before = readCorrections().length;
+    for (const until of [
+      1_900_000_000_000,
+      null,
+      "2020-01-01T00:00:00+00:00",
+    ]) {
+      // biome-ignore lint/performance/noAwaitInLoops: one ask at a time, as his phone sends them
+      await asked(
+        "About Who's messaging you about the test matter?: not until next week",
+        playDoor("correct_memory", {
+          correction: { kind: "deferred", ref: "check:guessed-test", until },
+          said: "not until next week",
+        })
+      );
+    }
+    expect(readCorrections()).toHaveLength(before);
+    const until = new Date(clock().getTime() + 7 * DAY).toISOString();
+    await asked(
+      "About Who's messaging you about the test matter?: not until next week",
+      playDoor("correct_memory", {
+        correction: { kind: "deferred", ref: "check:guessed-test", until },
+        said: "not until next week",
+      })
+    );
+    expect(readCorrections().at(-1)).toMatchObject({ kind: "deferred", until });
   } finally {
     open.mockRestore();
   }

@@ -331,6 +331,13 @@ test("the caretaker reads a complaint through its door only on the assignment th
     expect(later.content[0]?.text).toContain(
       "when a matter comes back is his word"
     );
+    const deferred = await call("correct_memory", {
+      correction: { kind: "deferred", ref: "check:guessed-test" },
+      said: "Dre is my cousin Mina",
+    });
+    expect(deferred.content[0]?.text).toContain(
+      "a Later on his inbox is his word"
+    );
   } finally {
     recorded.mockRestore();
   }

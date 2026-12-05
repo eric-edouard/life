@@ -65,12 +65,15 @@ export async function checkLaterByHisWord(
   if (typeof ref !== "string") {
     throw new Error("Not done: give the card's or question's `ref`.");
   }
+  if (until !== undefined && !isoDateTime.safeParse(until).success) {
+    throw new Error("Not done: `until` is a time to come (ISO), or left out.");
+  }
   const { done } = await answerCheck(
     await openCheckOf(ref),
     {
       note,
       options: [LATER],
-      ...(typeof until === "string" ? { until } : {}),
+      ...(until === undefined ? {} : { until: String(until) }),
     },
     "session"
   );
