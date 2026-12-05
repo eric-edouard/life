@@ -10,6 +10,7 @@ import { asksFor } from "../host/asks";
 import { agentOf, currentAssignmentOf, queuedEvents } from "../host/desk-read";
 import type { Messaging } from "../host/events";
 import { MATTER_OVER_OUTCOME } from "../memory/held-matters";
+import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
 import { CORRECTIONS, recordCorrection } from "../memory/memory-files";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
@@ -134,6 +135,7 @@ function setup(embedder: Embedder | null = fakeEmbedder([])) {
 const spies: { mockRestore: () => void }[] = [];
 afterEach(() => {
   setSystemTime();
+  rmSync(INSTRUCTIONS, { force: true });
   for (const s of spies.splice(0)) {
     s.mockRestore();
   }
@@ -191,6 +193,33 @@ test("a matter's agent is woken by its people's messages and by messages close t
   expect(
     JSON.parse(events[1]?.payload ?? "").similarity
   ).toBeGreaterThanOrEqual(0.55);
+});
+
+test("his out mode on someone the matter is owed to keeps its news from an assignment the desk opened; one he started still hears it", async () => {
+  await mocked();
+  const { agent, desk, write } = setup();
+  desk.db.run("update assignment set opened_by = 'desk' where agent_id = ?", [
+    agent,
+  ]);
+  recordInstruction({
+    effect: "out",
+    said: "Leave everything about Ana to my other assistant",
+    scope: "person:ana",
+    text: "Life does nothing unasked about Ana.",
+  });
+  await pollMessages(desk, readPeopleOnce());
+  write("Test Ana", "ok");
+  write("Test Shop", "The beads are ready for pickup on Friday");
+  await pollMessages(desk, readPeopleOnce());
+  expect(queuedEvents(desk.db, asgOf(desk, agent))).toEqual([]);
+  desk.db.run("update assignment set opened_by = 'owner' where agent_id = ?", [
+    agent,
+  ]);
+  const later = write("Test Shop", "The beads are ready for pickup on Monday");
+  await pollMessages(desk, readPeopleOnce());
+  expect(
+    queuedEvents(desk.db, asgOf(desk, agent)).map((e) => e.event_id)
+  ).toEqual([later]);
 });
 
 // Regression, 20 Nov 2026 (the debt verdict on PR 1): a message read after the shared cursor but sent before an

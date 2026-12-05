@@ -22,6 +22,7 @@ import {
   readAttentionMatters,
 } from "../memory/attention-store";
 import { NO_DELETIONS, sourceRefOf } from "../memory/deletions";
+import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
 import { UNITS } from "../memory/memory-files";
 import { dayStart, localDate } from "../memory/zones";
 import type { AttentionMatter } from "../records/attention";
@@ -50,6 +51,7 @@ import { advance, ahead, asgOf, setup } from "./test-desk";
 afterEach(() => {
   setSystemTime();
   rmSync(ARRIVAL_FILE, { force: true });
+  rmSync(INSTRUCTIONS, { force: true });
 });
 
 /** An open matter that interrupts (`shouldInterrupt`): offered, strong, high, never shown. */
@@ -402,6 +404,41 @@ test("a mark of a matter he moved since the poll read it is dropped: his Dismiss
   // The same poll's read, from before his Dismiss: its mark is stale.
   await pollArrivals(s.desk, readPeopleOnce(), arrivals);
   expect(states()).toEqual(["dismissed"]);
+});
+
+test("an arrival about someone under his out mode wakes no agent and is marked offered; another person's still wakes Personal", async () => {
+  const s = setup();
+  const agent = await s.waiting();
+  s.desk.db.run("update agent set role = 'personal' where id = ?", [agent]);
+  advance(5 * MIN);
+  recordInstruction({
+    effect: "out",
+    said: "Leave everything about Kit to my other assistant",
+    scope: "person:test-kit",
+    text: "Life does nothing unasked about Kit.",
+  });
+  const at = clock().toISOString();
+  const arrivals = arrivalsOf(
+    [
+      ["whatsapp|whatsapp:9", ["person:ana"], at],
+      ["whatsapp|whatsapp:11", ["person:test-kit"], at],
+    ],
+    [unitOf()]
+  );
+  for (const m of arrivals.attentionMatters) {
+    appendAttentionMatter(m, ARRIVAL_FILE);
+  }
+  await pollArrivals(s.desk, readPeopleOnce(), arrivals);
+  expect(
+    queuedEvents(s.desk.db, asgOf(s.desk, agent))
+      .filter((e) => e.name === ARRIVAL_CONFIRMED)
+      .map((e) => e.event_id)
+  ).toEqual(["whatsapp:9"]);
+  expect(
+    readAttentionMatters(NO_DELETIONS, undefined, ARRIVAL_FILE).map(
+      (x) => x.state
+    )
+  ).toEqual(["offered", "offered"]);
 });
 
 test("a desk tick's confirmed arrivals of several people, from chat, mail and voice, each wake Personal once with its facts", async () => {
