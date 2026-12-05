@@ -183,9 +183,12 @@ test("a stopped caretaker leaves a complaint unreceived, his words kept; it is r
   desk.db.run("update agent set status = 'stopped' where id = ?", [caretaker]);
   // Named as stopped, with how it resumes: never a promise of a fix that waits on nothing (regression: complaints held
   // unseen behind a caretaker stopped for days).
-  await expect(tell("key-3", { limitMs: 600 })).rejects.toThrow(
-    "the caretaker is stopped, so nothing will fix it until it resumes"
+  // Refused at once, well before its wait's limit.
+  const at = performance.now();
+  await expect(tell("key-3", { limitMs: 5000 })).rejects.toThrow(
+    `the caretaker (${caretaker}) is stopped, so nothing will fix it until it resumes`
   );
+  expect(performance.now() - at).toBeLessThan(4000);
   desk.db.run("update agent set status = 'active' where id = ?", [caretaker]);
   const third = await tell("key-3");
   expect(received().at(-1)?.event_id).toBe(third.ask);

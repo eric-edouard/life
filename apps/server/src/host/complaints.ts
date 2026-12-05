@@ -22,22 +22,28 @@ const POLL_MS = 500;
 async function reached(id: string, limitMs: number) {
   for (let waited = 0; ; waited += POLL_MS) {
     const r = readDesk(
-      (db) => ({
-        isReceived: Boolean(complaintReceiptOf(db, id)),
-        stopped: agentInRole(db, "caretaker")?.status === "stopped",
-      }),
-      { isReceived: false, stopped: false }
+      (db) => {
+        const caretaker = agentInRole(db, "caretaker");
+        return {
+          isReceived: Boolean(complaintReceiptOf(db, id)),
+          stoppedId: caretaker?.status === "stopped" ? caretaker.id : undefined,
+        };
+      },
+      { isReceived: false, stoppedId: undefined }
     );
     if (r.state === "ok" && r.value.isReceived) {
       return { ask: id, reached: "caretaker" };
     }
+    // A stopped caretaker receives nothing: refused at once, never after the wait.
+    if (r.state === "ok" && r.value.stoppedId) {
+      throw new Error(
+        `Not done: the caretaker (${r.value.stoppedId}) is stopped, so nothing will fix it until it resumes. His words are recorded: tell him so and offer to resume it (\`change_registered_agent\`, resume, agent ${r.value.stoppedId}, on his yes).`
+      );
+    }
     if (waited >= limitMs) {
       const why = {
         off: "the desk is off",
-        ok:
-          r.state === "ok" && r.value.stopped
-            ? "the caretaker is stopped, so nothing will fix it until it resumes: tell him so and offer to resume it (`change_registered_agent`, resume, on his yes)"
-            : `the desk has not received it in ${limitMs / 1000} s`,
+        ok: `the desk has not received it in ${limitMs / 1000} s`,
         unreadable: r.state === "unreadable" ? r.why : "",
       }[r.state];
       throw new Error(
