@@ -536,7 +536,8 @@ export async function runAttentionArrival(
   }
 
   const stamp = `${now.toISOString()} ${print}`;
-  const nextSeen: SeenMap = { ...kept };
+  // Only what this pass sees: merged into the file as it is at the end, so another pass's stamps meanwhile stay.
+  const nextSeen: SeenMap = {};
   const chars = chunkCharsOf(
     readAttentionMatters(deletionsNow(), people.refOf, file),
     rules
@@ -570,7 +571,6 @@ export async function runAttentionArrival(
       nextSeen[k] = stamp;
     }
   }
-  // The watcher and the night may screen at once: what the other saw meanwhile is kept.
   const merged = { ...readSeen(seenPath, now, print).kept, ...nextSeen };
   writeWhole(seenPath, `${JSON.stringify(merged, null, 2)}\n`);
 

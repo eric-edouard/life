@@ -467,7 +467,10 @@ async function tick(state: State, readMatters: boolean) {
   const main = readMain()?.thread;
   await wakeOnDecisions(state, main, woken);
   if (readMatters) {
-    await wakeOnArrivals(state, main, woken);
+    // Refused while this agent doesn't answer his asks or the desk is off: noted, the matters still read.
+    await wakeOnArrivals(state, main, woken).catch((e: Error) =>
+      console.error(new Date().toISOString(), "arrivals:", e.message)
+    );
   }
   const covered = new Set(waits.flatMap((w) => w.wait.matters ?? []));
   await wakeMainOnMatters(state, main, covered, now, readMatters);

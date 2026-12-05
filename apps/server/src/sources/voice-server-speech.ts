@@ -105,6 +105,7 @@ export function recordingsOf(store: Store, from: string, to: string) {
         ? [
             {
               conversation: first.conversation,
+              lastAt: (rest.at(-1) ?? first).start_at,
               turn: turnRef(first.job_id, first.turn_index, first.start_at),
               turns: rest.length + 1,
             },

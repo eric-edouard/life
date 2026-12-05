@@ -106,7 +106,7 @@ test("a call that ended with its words in queues one call.ended: facts and recor
   ]);
   expect([payload.at, payload.until]).toEqual([at(5), at(15)]);
   expect(payload.recordings).toEqual([
-    { conversation: "c1", turn: `j1:0@${at(6)}`, turns: 2 },
+    { conversation: "c1", lastAt: at(9), turn: `j1:0@${at(6)}`, turns: 2 },
   ]);
   expect(row?.payload).not.toContain("hello");
   // A desk reopened on the same store hears it as already queued.
@@ -294,8 +294,8 @@ test("two voice sources queue one complete set of refs after both settle", async
   await poll();
   expect(queued().map((e) => JSON.parse(e.payload).recordings)).toEqual([
     [
-      { conversation: "c1", turn: `j1:0@${at(6)}`, turns: 2 },
-      { conversation: "c2", turn: `j2:0@${at(9)}`, turns: 1 },
+      { conversation: "c1", lastAt: at(14), turn: `j1:0@${at(6)}`, turns: 2 },
+      { conversation: "c2", lastAt: at(9), turn: `j2:0@${at(9)}`, turns: 1 },
     ],
   ]);
 });
@@ -321,7 +321,14 @@ test("late recordings recover a ready call; an older call without speech goes ou
   ).toEqual([
     [
       "whatsapp:call30.ended",
-      [{ conversation: "c1", turn: `j1:0@${at(35)}`, turns: 1 }],
+      [
+        {
+          conversation: "c1",
+          lastAt: at(35),
+          turn: `j1:0@${at(35)}`,
+          turns: 1,
+        },
+      ],
     ],
     ["whatsapp:call5.unrecorded", []],
   ]);
@@ -409,7 +416,7 @@ test("a WhatsApp call picked up on another device ends with the conversation rec
       true,
       at(5),
       at(20),
-      [{ conversation: "c1", turn: `j1:0@${at(6)}`, turns: 2 }],
+      [{ conversation: "c1", lastAt: at(19), turn: `j1:0@${at(6)}`, turns: 2 }],
     ],
   ]);
 });
@@ -497,13 +504,14 @@ test("a call the agent's own wait and its matter's both want wakes the matter's,
 test("a recorded call is one conversation: an agent handed its recording (matter.related) gets no call.ended for it, and back", async () => {
   const { agent, calls, heard, poll, queued, desk } = await calling();
   const asg = asgOf(desk, agent);
-  // The matter net already handed this agent the recording's words through the call's end (made-up unit and part).
+  // The matter net already handed this agent the recording's words through its last turn, as `relatedRecordings`
+  // stamps it: the last line's start (made-up unit and part).
   queue(desk.db, "matter.related", [
     {
       assignment: asg,
-      eventId: `unit-c1@${at(15)}`,
+      eventId: `unit-c1@${at(9)}`,
       payload: {
-        at: at(15),
+        at: at(9),
         conversation: "c1",
         id: "unit-c1",
         source: "voice",
@@ -534,6 +542,6 @@ test("a recorded call is one conversation: an agent handed its recording (matter
     ["c9", Date.parse(at(50))],
   ]);
   expect([...handedConversationsOf(desk.db, asg, "matter.related")]).toEqual([
-    ["c1", Date.parse(at(15))],
+    ["c1", Date.parse(at(9))],
   ]);
 });

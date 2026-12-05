@@ -72,7 +72,12 @@ test("a turn crossing the call's opening is the call's, as fetch cut to the call
     ],
   });
   expect(recordingsOf(s, FROM, TO)).toEqual([
-    { conversation: "c1", turn: "j1:1@2026-10-14T09:59:50.000Z", turns: 1 },
+    {
+      conversation: "c1",
+      lastAt: "2026-10-14T09:59:50.000Z",
+      turn: "j1:1@2026-10-14T09:59:50.000Z",
+      turns: 1,
+    },
   ]);
 });
 
@@ -90,7 +95,12 @@ test("a later turn of the same phone makes the words in, unless an earlier recor
   expect(recordingsOf(s, FROM, TO)).toBeNull();
   put(s, { jobs: [job("j0", 0)] });
   expect(recordingsOf(s, FROM, TO)).toEqual([
-    { conversation: "c1", turn: "j1:0@2026-10-14T10:02:00.000Z", turns: 2 },
+    {
+      conversation: "c1",
+      lastAt: "2026-10-14T10:03:00.000Z",
+      turn: "j1:0@2026-10-14T10:02:00.000Z",
+      turns: 2,
+    },
   ]);
 });
 
@@ -108,8 +118,13 @@ test("older recordings with no source id cannot settle each other", () => {
   expect(recordingsOf(s, FROM, TO)).toBeNull();
   put(s, { conversations: [conversation("c1", { closed: true, endAt: TO })] });
   expect(recordingsOf(s, FROM, TO)).toEqual([
-    { conversation: "c1", turn: `j1:0@${FROM}`, turns: 1 },
-    { conversation: "c2", turn: "j2:0@2026-10-14T10:03:00.000Z", turns: 1 },
+    { conversation: "c1", lastAt: FROM, turn: `j1:0@${FROM}`, turns: 1 },
+    {
+      conversation: "c2",
+      lastAt: "2026-10-14T10:03:00.000Z",
+      turn: "j2:0@2026-10-14T10:03:00.000Z",
+      turns: 1,
+    },
   ]);
 });
 
@@ -164,7 +179,12 @@ test("a withdrawn recording inside the call keeps the words pending until a reco
   // The voice server joins the re-sent pages into a recording that starts at another page.
   put(s, { jobs: [{ ...job("j0b", 2), pages: [[2, 4]] }] });
   expect(recordingsOf(s, FROM, TO)).toEqual([
-    { conversation: "c1", turn: "j1:0@2026-10-14T10:02:00.000Z", turns: 2 },
+    {
+      conversation: "c1",
+      lastAt: "2026-10-14T10:05:00.000Z",
+      turn: "j1:0@2026-10-14T10:02:00.000Z",
+      turns: 2,
+    },
   ]);
 });
 
@@ -182,7 +202,12 @@ test("a withdrawn recording that held the call's opening keeps it pending until 
   expect(recordingsOf(s, FROM, TO)).toBeNull();
   put(s, { jobs: [{ ...job("j0b", 3), pages: [[3, 5]] }] });
   expect(recordingsOf(s, FROM, TO)).toEqual([
-    { conversation: "c1", turn: "j1:0@2026-10-14T10:05:00.000Z", turns: 1 },
+    {
+      conversation: "c1",
+      lastAt: "2026-10-14T10:05:00.000Z",
+      turn: "j1:0@2026-10-14T10:05:00.000Z",
+      turns: 1,
+    },
   ]);
 });
 
@@ -207,7 +232,12 @@ test("a hole long before the call never holds it back: a withdrawn page sent aga
       ],
     });
     expect(recordingsOf(s, from, to)).toEqual([
-      { conversation: "c2", turn: "j9:0@2026-10-15T10:05:00.000Z", turns: 1 },
+      {
+        conversation: "c2",
+        lastAt: "2026-10-15T10:05:00.000Z",
+        turn: "j9:0@2026-10-15T10:05:00.000Z",
+        turns: 1,
+      },
     ]);
   }
 });
@@ -227,8 +257,18 @@ test("one entry per conversation, each with its first turn and its count", () =>
     ],
   });
   expect(recordingsOf(s, FROM, TO)).toEqual([
-    { conversation: "c1", turn: "j1:0@2026-10-14T10:01:00.000Z", turns: 1 },
-    { conversation: "c2", turn: "j1:1@2026-10-14T10:02:00.000Z", turns: 2 },
+    {
+      conversation: "c1",
+      lastAt: "2026-10-14T10:01:00.000Z",
+      turn: "j1:0@2026-10-14T10:01:00.000Z",
+      turns: 1,
+    },
+    {
+      conversation: "c2",
+      lastAt: "2026-10-14T10:03:00.000Z",
+      turn: "j1:1@2026-10-14T10:02:00.000Z",
+      turns: 2,
+    },
   ]);
 });
 
@@ -295,8 +335,18 @@ test("a submitted recording whose capture span overlaps the call holds the wake 
     turns: [turn("jB", 0, "2026-10-14T10:07:00.000Z", "c2")],
   });
   expect(recordingsOf(s1, FROM, TO)).toEqual([
-    { conversation: "c1", turn: "jA:0@2026-10-14T10:02:00.000Z", turns: 1 },
-    { conversation: "c2", turn: "jB:0@2026-10-14T10:07:00.000Z", turns: 1 },
+    {
+      conversation: "c1",
+      lastAt: "2026-10-14T10:02:00.000Z",
+      turn: "jA:0@2026-10-14T10:02:00.000Z",
+      turns: 1,
+    },
+    {
+      conversation: "c2",
+      lastAt: "2026-10-14T10:07:00.000Z",
+      turn: "jB:0@2026-10-14T10:07:00.000Z",
+      turns: 1,
+    },
   ]);
 
   // Order 2: B settled first while A is still submitted -> null until A completes.
@@ -332,8 +382,18 @@ test("a submitted recording whose capture span overlaps the call holds the wake 
     turns: [turn("jA", 0, "2026-10-14T10:02:00.000Z", "c1")],
   });
   expect(recordingsOf(s2, FROM, TO)).toEqual([
-    { conversation: "c1", turn: "jA:0@2026-10-14T10:02:00.000Z", turns: 1 },
-    { conversation: "c2", turn: "jB:0@2026-10-14T10:07:00.000Z", turns: 1 },
+    {
+      conversation: "c1",
+      lastAt: "2026-10-14T10:02:00.000Z",
+      turn: "jA:0@2026-10-14T10:02:00.000Z",
+      turns: 1,
+    },
+    {
+      conversation: "c2",
+      lastAt: "2026-10-14T10:07:00.000Z",
+      turn: "jB:0@2026-10-14T10:07:00.000Z",
+      turns: 1,
+    },
   ]);
 });
 
@@ -350,6 +410,7 @@ test("an unrelated queued legacy job without a source id never blocks a closed r
   expect(recordingsOf(s, FROM, TO)).toEqual([
     {
       conversation: "c1",
+      lastAt: "2026-10-14T10:05:00.000Z",
       turn: "j-legacy:0@2026-10-14T10:05:00.000Z",
       turns: 1,
     },
