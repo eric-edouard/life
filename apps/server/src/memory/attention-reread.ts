@@ -1,10 +1,15 @@
 import { z } from "zod";
 import { daysBefore } from "../core/clock";
-import { type AttentionSource, LIFE_LINK } from "../records/attention";
+import {
+  type AttentionResolve,
+  type AttentionSource,
+  type AttentionUpsert,
+  LIFE_LINK,
+} from "../records/attention";
 import type { Episode } from "../records/episode";
 import { EpisodeId, UnitId } from "../records/fields";
 import { ObservationId } from "../records/observation";
-import { type FreshRead, isQuoteIn } from "./attention-state";
+import { type FreshRead, isQuoteFound, isQuoteIn } from "./attention-state";
 import { sourceRefOf } from "./deletions";
 import { findIndexedObservation, findMessage, findUnit } from "./find-refs";
 import {
@@ -140,24 +145,24 @@ async function episodesAround(at: string) {
   );
 }
 
+/** An episode read as it stands: a record verified by its id, with Life's summary of it. */
 const episodeRead = (ep: Episode): FreshRead => ({
-  text: `${ep.title}. ${ep.what}`,
+  summary: `${ep.title}. ${ep.what}`,
   verifiedRecord: true,
 });
 
 /**
  * The record a cited source names, read again now; none when it is gone or unreadable. A message or voice turn from its
- * source and an observation through the unit it was read from (a quote may run across its lines) and, while it
- * stands, its own words, as text; an episode
- * as it stands (`episodesNow`) on the days around `at`, verified by its id. A source unreadable now (the voice server
- * down) fails only the write citing it, never the look.
+ * source and an observation through the unit it was read from (a quote may run across its lines), as text, with its
+ * own text as Life's summary while it stands; an episode as it stands (`episodesNow`, on the days around `at`),
+ * verified by its id. A source unreadable now (the voice server down) fails only the write citing it, never the look.
  */
 export const readSourceAgain = (
   cited: Pick<AttentionSource, "at" | "sourceRef">
 ): Promise<FreshRead | undefined> =>
   readSourceNow(cited).catch(() => undefined);
 
-/** An observation through its unit's lines and, while it stands, its own words; none when he deleted it or said it is wrong. */
+/** An observation through its unit's lines, with its own text as Life's summary while it stands; none when he deleted it or said it is wrong. */
 async function readObservationNow(id: string): Promise<FreshRead | undefined> {
   // His corrections read live: the index lags them until its next rebuild.
   const corrections = readCorrections();
@@ -169,12 +174,14 @@ async function readObservationNow(id: string): Promise<FreshRead | undefined> {
   if (!(lines && lines.length > 0)) {
     return;
   }
-  // Its own words too while it stands, like an episode's; a retired or outdated one only through its unit's lines.
+  // Its own text while it stands, like an episode's summary; a retired or outdated one only through its unit's lines.
   const stands =
     o.superseded_by === null &&
     !outdatedBy(corrections).some((r) => r.observation === o.id);
-  const own = stands ? [o.text] : [];
-  return { text: [...own, ...lines.map((l) => l.text)].join("\n") };
+  return {
+    text: lines.map((l) => l.text).join("\n"),
+    ...(stands && { summary: o.text }),
+  };
 }
 
 async function readSourceNow({
@@ -203,21 +210,16 @@ async function readSourceNow({
     : undefined;
 }
 
+/** What a cited unit can be cited as: a ref and its read. */
 type Readable = [ref: string, read: FreshRead];
 type ReadUnit = (
   req: Extract<ReadRequest, { kind: "unit" }>
 ) => Promise<ObserverReadResult>;
-interface UnitCited {
-  at?: unknown;
-  quote?: unknown;
-  sourceRef?: unknown;
+/** The writes of an observer turn, parsed: what `citeUnitLines` and `withoutLifeQuotes` rewrite. */
+export interface CitingWrites {
+  resolves: AttentionResolve[];
+  upserts: AttentionUpsert[];
 }
-
-/** A source's ref without a card link's `life:`. */
-const refOf = (source: unknown) => {
-  const r = (source as UnitCited | null)?.sourceRef;
-  return typeof r === "string" ? r.replace(LIFE_LINK, "") : undefined;
-};
 
 /**
  * What each unit the writes cite can be cited as, by its id: its lines (from the run's reads when it opened it, else
@@ -225,7 +227,7 @@ const refOf = (source: unknown) => {
  * its episode's words).
  */
 async function citableOfUnits(
-  sources: readonly unknown[],
+  sources: readonly AttentionSource[],
   reads: readonly ObserverReadResult[],
   readUnit: ReadUnit,
   readInRun: ReadonlyMap<string, FreshRead>
@@ -238,17 +240,13 @@ async function citableOfUnits(
     )
   );
   const cited = new Map<string, string>();
-  for (const x of sources) {
-    const ref = refOf(x);
-    const { at, quote } = (x ?? {}) as UnitCited;
+  for (const { at, quote, sourceRef } of sources) {
     if (
-      ref &&
-      UnitId.safeParse(ref).success &&
-      !readInRun.has(ref) &&
-      typeof at === "string" &&
-      typeof quote === "string"
+      quote !== undefined &&
+      UnitId.safeParse(sourceRef).success &&
+      !readInRun.has(sourceRef)
     ) {
-      cited.set(ref, cited.get(ref) ?? at);
+      cited.set(sourceRef, cited.get(sourceRef) ?? at);
     }
   }
   const citable = await Promise.all(
@@ -277,71 +275,89 @@ async function citableOfUnits(
  * as given.
  */
 function citedAsOf(
-  source: unknown,
+  source: AttentionSource,
   citable: ReadonlyMap<string, readonly Readable[]>,
   readInRun: Map<string, FreshRead>
-) {
-  const s = source as UnitCited | null;
-  const ref = refOf(source) ?? "";
-  const quote = s?.quote;
+): AttentionSource {
+  const { quote, sourceRef } = source;
   const found =
-    typeof quote === "string" && !readInRun.has(ref)
-      ? citable
-          .get(ref)
-          ?.find(([, f]) => f.text !== undefined && isQuoteIn(quote, f.text))
+    quote !== undefined && !readInRun.has(sourceRef)
+      ? citable.get(sourceRef)?.find(([, read]) => isQuoteFound(quote, read))
       : undefined;
   if (!found) {
     return source;
   }
   readInRun.set(...found);
-  return { ...s, sourceRef: found[0] };
+  return { ...source, sourceRef: found[0] };
 }
 
-/** The model's writes with each source citing a whole unit given as what of it its quote is in (`citedAsOf`), an upsert's `primary` with it, before any check. */
-export async function citeUnitLines<
-  T extends { resolves?: unknown[]; upserts?: unknown[] },
->(
-  turn: T | undefined,
+/** The writes with each source citing a whole unit given as what of it its quote is in (`citedAsOf`), an upsert's `primary` with it, before any check. */
+export async function citeUnitLines(
+  writes: CitingWrites,
   reads: readonly ObserverReadResult[],
   readUnit: ReadUnit,
   readInRun: Map<string, FreshRead>
-): Promise<T | undefined> {
-  const writes = [...(turn?.resolves ?? []), ...(turn?.upserts ?? [])];
-  const sourcesOf = (w: unknown) => {
-    const x = (w as { sources?: unknown } | null)?.sources;
-    return Array.isArray(x) ? (x as unknown[]) : undefined;
-  };
+): Promise<CitingWrites> {
   const citable = await citableOfUnits(
-    writes.flatMap((w) => sourcesOf(w) ?? []),
+    [...writes.resolves, ...writes.upserts].flatMap((w) => w.sources),
     reads,
     readUnit,
     readInRun
   );
-  const withCited = (list: unknown[] | undefined) =>
-    list?.map((write) => {
-      const given = sourcesOf(write);
-      if (!given) {
-        return write;
-      }
-      const w = write as { primary?: unknown };
-      const sources = given.map((x) => citedAsOf(x, citable, readInRun));
-      const primary = given.findIndex(
-        (x, i) =>
-          sources[i] !== x &&
-          typeof w.primary === "string" &&
-          refOf(x) === w.primary.replace(LIFE_LINK, "")
+  const citedOf = (sources: AttentionSource[]) =>
+    sources.map((x) => citedAsOf(x, citable, readInRun));
+  return {
+    resolves: writes.resolves.map((r) => ({
+      ...r,
+      sources: citedOf(r.sources),
+    })),
+    upserts: writes.upserts.map((u) => {
+      const sources = citedOf(u.sources);
+      const i = u.sources.findIndex(
+        (x, j) =>
+          sources[j] !== x && x.sourceRef === u.primary?.replace(LIFE_LINK, "")
       );
       return {
-        ...w,
+        ...u,
         sources,
-        ...(primary >= 0 && { primary: refOf(sources[primary]) }),
+        ...(i >= 0 && { primary: sources[i]?.sourceRef }),
       };
-    });
-  return (
-    turn && {
-      ...turn,
-      resolves: withCited(turn.resolves),
-      upserts: withCited(turn.upserts),
+    }),
+  };
+}
+
+/**
+ * The writes with each quote kept only where it is someone's own words as read in this run: a quote found only in
+ * Life's summary (an episode's, an observation's text) is dropped, the source then resting on its record, read now as
+ * it stands, by its ref alone (marked so in `readInRun`; .claude/rules/memory.md, "Reading"). Run after every cited
+ * source is read and before the check.
+ */
+export function withoutLifeQuotes(
+  writes: CitingWrites,
+  readInRun: Map<string, FreshRead>
+): CitingWrites {
+  const kept = (s: AttentionSource): AttentionSource => {
+    const read = readInRun.get(s.sourceRef);
+    if (
+      s.quote === undefined ||
+      read?.summary === undefined ||
+      (read.text !== undefined && isQuoteIn(s.quote, read.text)) ||
+      !isQuoteIn(s.quote, read.summary)
+    ) {
+      return s;
     }
-  );
+    readInRun.set(s.sourceRef, { ...read, verifiedRecord: true });
+    const { quote: _, ...source } = s;
+    return source;
+  };
+  return {
+    resolves: writes.resolves.map((r) => ({
+      ...r,
+      sources: r.sources.map(kept),
+    })),
+    upserts: writes.upserts.map((u) => ({
+      ...u,
+      sources: u.sources.map(kept),
+    })),
+  };
 }

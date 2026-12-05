@@ -102,9 +102,11 @@ export const attentionMatterIdOf = (matterKey: string, primary: string) =>
 
 /** One source verified as read fresh in the current Observer run. */
 export interface FreshRead {
-  /** Actual text of the source (required when `source.quote` is present). */
+  /** Life's own words for the source (an episode's summary, an observation's text): a quote found only here still proves the source was read, but is no one's words, so it is dropped before storing (`withoutLifeQuotes`). */
+  summary?: string;
+  /** Someone's own words in the source (a message, a voice turn, a unit's lines), never Life's summary of them: what a quote is checked against. */
   text?: string;
-  /** True for structured records (payments, appointments, to-do items) verified by ID. */
+  /** True for structured records (payments, appointments, to-do items, episodes) verified by their id. */
   verifiedRecord?: boolean;
 }
 
@@ -115,9 +117,13 @@ const CUT_MARK = /\s*(?:…|\.\.\.)$/u;
 export const isQuoteIn = (quote: string, text: string) =>
   Boolean(locate(quote.replace(CUT_MARK, ""), [text]));
 
+/** A quote found in a read's words or in Life's summary of them. */
+export const isQuoteFound = (quote: string, read: FreshRead) =>
+  [read.text, read.summary].some((t) => t !== undefined && isQuoteIn(quote, t));
+
 /**
- * Verifies every cited source was read fresh in the current run:
- * text quotes must pass `locate` (`quote-check.ts`); structured records must be ID-verified.
+ * Verifies every cited source was read fresh in the current run: a quote found by `locate` (`quote-check.ts`) in its
+ * words or Life's summary of them; without a quote, a record verified by its id.
  */
 export function verifySources(
   sources: readonly AttentionSource[],
@@ -131,7 +137,7 @@ export function verifySources(
       continue;
     }
     if (s.quote !== undefined) {
-      if (!(entry.text && isQuoteIn(s.quote, entry.text))) {
+      if (!isQuoteFound(s.quote, entry)) {
         missing.push(s.sourceRef);
       }
     } else if (!entry.verifiedRecord) {

@@ -114,6 +114,9 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
 
 - Facts are read by episode (`episodes.ts`, then `extract.ts` over its unread units); a grown chat for its new lines
   (`Extracted.lines`), earlier facts a reading to correct, never evidence.
+- A matter's quote is someone's own words (a message, a voice turn, a unit's lines). Life's summaries (an episode's, an
+  observation's text) may prove a source was read now, never stand as a quote: a quote found only there is dropped and
+  the source rests on its record by id (`withoutLifeQuotes`, `attention-reread.ts`).
 - Only extraction retires an observation, besides his word (a fact-check answer or an `outdated` correction).
 - Historical collection and zones are model-free (`docs/operations.md`); stored zones change only by appended lines.
   Imports and model backfills require `backfillEngine`, no fallback, none scheduled until prompts are frozen (his OK

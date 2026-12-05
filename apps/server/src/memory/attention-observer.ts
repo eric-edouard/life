@@ -19,12 +19,14 @@ import {
   subjectOfMatter,
 } from "./attention-filter";
 import {
+  type CitingWrites,
   citeUnitLines,
   type ObserverReadResult,
   ReadRequest,
   readSourceAgain,
   readUnitForObserver,
   unavailable,
+  withoutLifeQuotes,
 } from "./attention-reread";
 import {
   applyResolve,
@@ -94,7 +96,7 @@ export interface ObserverReaders {
  * record as it is now, never on its stored text or on a search's summary of it (`verifySources`).
  */
 async function rereadCitedSources(
-  turn: z.infer<typeof ObserverTurn> | undefined,
+  writes: CitingWrites,
   byId: ReadonlyMap<string, AttentionMatter>,
   readInRun: Map<string, FreshRead>,
   readers: ObserverReaders
@@ -105,13 +107,10 @@ async function rereadCitedSources(
     new Set(byId.get(id ?? "")?.sources.map((s) => s.sourceRef));
   const cited = new Map(
     [
-      ...(turn?.resolves ?? []).flatMap(
-        (r) => AttentionResolve.safeParse(r).data?.sources ?? []
-      ),
-      ...(turn?.upserts ?? []).flatMap((raw) => {
-        const u = AttentionUpsert.safeParse(raw).data;
-        const stored = citedBy(u?.id);
-        return (u?.sources ?? []).filter((s) => !stored.has(s.sourceRef));
+      ...writes.resolves.flatMap((r) => r.sources),
+      ...writes.upserts.flatMap((u) => {
+        const stored = citedBy(u.id);
+        return u.sources.filter((s) => !stored.has(s.sourceRef));
       }),
     ]
       .filter((s) => !readInRun.has(s.sourceRef))
@@ -423,16 +422,35 @@ function applyOneResolve(
   return { matter: res.matter, ok: true };
 }
 
+/** A turn's writes, each parsed once, and one rejection for each that does not parse. */
+function parsedWritesOf(turn: z.infer<typeof ObserverTurn> | undefined) {
+  const rejected: ObserveRejection[] = [];
+  const parsedAs = <T>(
+    raws: unknown[] | undefined,
+    schema: z.ZodType<T>,
+    kind: "resolve" | "upsert"
+  ) =>
+    (raws ?? []).flatMap((raw) => {
+      const parsed = schema.safeParse(raw);
+      if (!parsed.success) {
+        rejected.push({ kind, reason: "invalid_schema" });
+      }
+      return parsed.success ? [parsed.data] : [];
+    });
+  const writes: CitingWrites = {
+    resolves: parsedAs(turn?.resolves, AttentionResolve, "resolve"),
+    upserts: parsedAs(turn?.upserts, AttentionUpsert, "upsert"),
+  };
+  return { rejected, writes };
+}
+
 function applyTurnMutations(
-  turn: z.infer<typeof ObserverTurn> | undefined,
+  writes: CitingWrites,
   byId: Map<string, AttentionMatter>,
   opts: MutationContext
 ): { applied: AttentionMatter[]; rejected: ObserveRejection[] } {
   const applied: AttentionMatter[] = [];
   const rejected: ObserveRejection[] = [];
-  if (!turn) {
-    return { applied, rejected };
-  }
   const record = (
     r:
       | { matter: AttentionMatter; ok: true }
@@ -445,21 +463,11 @@ function applyTurnMutations(
       rejected.push(r.rejection);
     }
   };
-  for (const rawUpsert of turn.upserts ?? []) {
-    const parsed = AttentionUpsert.safeParse(rawUpsert);
-    if (!parsed.success) {
-      rejected.push({ kind: "upsert", reason: "invalid_schema" });
-      continue;
-    }
-    record(applyOneUpsert(parsed.data, byId, opts));
+  for (const upsert of writes.upserts) {
+    record(applyOneUpsert(upsert, byId, opts));
   }
-  for (const rawResolve of turn.resolves ?? []) {
-    const parsed = AttentionResolve.safeParse(rawResolve);
-    if (!parsed.success) {
-      rejected.push({ kind: "resolve", reason: "invalid_schema" });
-      continue;
-    }
-    record(applyOneResolve(parsed.data, byId, opts));
+  for (const resolve of writes.resolves) {
+    record(applyOneResolve(resolve, byId, opts));
   }
   return { applied, rejected };
 }
@@ -751,9 +759,16 @@ export async function observeAttention(
     step?.end({ ok, rounds });
   }
 
-  const cited = await citeUnitLines(finalTurn, reads, readers.unit, readInRun);
+  const parsed = parsedWritesOf(finalTurn);
+  const cited = await citeUnitLines(
+    parsed.writes,
+    reads,
+    readers.unit,
+    readInRun
+  );
   await rereadCitedSources(cited, byId, readInRun, readers);
-  const { applied, rejected } = applyTurnMutations(cited, byId, {
+  const writes = withoutLifeQuotes(cited, readInRun);
+  const { applied, rejected } = applyTurnMutations(writes, byId, {
     at,
     lookup,
     madeBy: opts.madeBy ?? step?.madeBy(ATTENTION_OBSERVER_PROMPT),
@@ -761,6 +776,7 @@ export async function observeAttention(
     policyHashOfUpsert,
     readInRun,
   });
+  rejected.unshift(...parsed.rejected);
   if (parseFailed) {
     rejected.push({ kind: "parse", reason: "invalid_turn_json" });
   }
