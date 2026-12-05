@@ -1,7 +1,6 @@
-import type { Database } from "bun:sqlite";
 import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { clock, MIN } from "../core/clock";
+import { clock, HOUR, MIN } from "../core/clock";
 import { asksAnswererOf } from "../core/settings";
 import { decode, encode } from "../memory/changes";
 import {
@@ -103,17 +102,13 @@ export function pollAsks(agent: string | undefined) {
   };
 }
 
-/** Whether the store has the answerer's table: a store the desk has not opened since it came reads none. */
-const hasAnswererEvents = (db: Database) =>
-  db
-    .query(
-      "select 1 from sqlite_master where type = 'table' and name = 'answerer_event'"
-    )
-    .get() !== null;
+/** How far back an answerer's first poll (no cursor: its first ever, or its state lost) reads what the desk handed it. */
+const FIRST_POLL_LOOK_BACK = 12 * HOUR;
 
 /**
  * `arrival.confirmed` for the answerer (`desk.asksAnsweredBy`) alone: the arrivals the desk handed it, no active agent
- * taking them (`desk/arrival-route.ts`), facts only, past `cursor` (the row it read last); a first poll starts at the end.
+ * taking them (`desk/arrival-route.ts`), facts only, past `cursor` (the row it read last); a first poll reads what was handed within `FIRST_POLL_LOOK_BACK`: the desk marked
+ * those matters offered when it handed them, so none is lost to a watcher that started late or lost its cursor.
  */
 export function pollAnswererArrivals(
   agent: string | undefined,
@@ -127,25 +122,22 @@ export function pollAnswererArrivals(
   }
   const read = readDesk(
     (db) => {
-      if (!hasAnswererEvents(db)) {
-        return { after: 0, rows: [] };
-      }
       const after =
         cursor === null
-          ? (db
-              .query<{ n: number | null }, []>(
-                "select max(rowid) as n from answerer_event"
-              )
-              .get()?.n ?? 0)
+          ? 0
           : decode(cursor, z.object({ row: z.int() }), { row: 0 }).row;
+      const since =
+        cursor === null
+          ? new Date(clock().getTime() - FIRST_POLL_LOOK_BACK).toISOString()
+          : "";
       const rows = db
         .query<
           { handed_at: string; payload: string; row: number },
-          [string, number]
+          [string, number, string]
         >(
-          "select rowid as row, payload, handed_at from answerer_event where name = ? and rowid > ? order by rowid"
+          "select rowid as row, payload, handed_at from answerer_event where name = ? and rowid > ? and handed_at >= ? order by rowid"
         )
-        .all(ARRIVAL_CONFIRMED, after);
+        .all(ARRIVAL_CONFIRMED, after, since);
       return { after, rows };
     },
     { after: 0, rows: [] }

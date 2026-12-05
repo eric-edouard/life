@@ -85,7 +85,14 @@ interface ActiveTurn extends ActiveTurnBase {
 
 type HeardTurn = Pick<
   ActiveTurn,
-  "invalidCalls" | "onBegun" | "onUpdate" | "stop" | "stopWhy" | "usage" | "why"
+  | "invalidCalls"
+  | "onBegun"
+  | "onUpdate"
+  | "step"
+  | "stop"
+  | "stopWhy"
+  | "usage"
+  | "why"
 >;
 
 /** What a pi line tells the run's listener, if anything. */
@@ -187,6 +194,9 @@ export function runHeard(c: HeardTurn, l: PiLine): RunEnd | undefined {
   }
   if (l.type === "tool_execution_end") {
     toolEndHeard(c, l);
+  }
+  if (l.type === "message_start" && l.message?.role === "assistant") {
+    c.step = String(Number(c.step ?? 0) + 1);
   }
   if (l.type === "message_end" && l.message?.role === "assistant") {
     addUsage(c.usage, l.message.usage);
@@ -381,7 +391,7 @@ export const piOpenOf =
     );
 
     const prompt: Connection["prompt"] = (message, onUpdate) => {
-      const { begun, ended, turn } = turns.begin(onUpdate, {
+      const { begun, ended, step, turn } = turns.begin(onUpdate, {
         usage: {
           billedUsd: 0,
           contextFirst: null,
@@ -402,7 +412,7 @@ export const piOpenOf =
           });
         }
       });
-      return { begun, ended };
+      return { begun, ended, step };
     };
     const stop = async () => {
       if (!turns.current) {

@@ -170,6 +170,38 @@ test("steered-parallel-finish: both finish calls of one step are refused; the ne
   expect(on(desk, id).closed_at).not.toBeNull();
 });
 
+// steered-step-by-id (5 Dec 2026): "the same step" was judged by a 2 s timer, so a slow step's second act passed his
+// words unread, and a fast next step's act was refused. A runtime that names its steps (Claude, pi) is judged by them.
+test("steered-step-by-id: with no step named, an act 1.9 s after the refusal is refused and one 2.1 s after passes", async () => {
+  const { desk, id, queue } = await running();
+  queue(id, "react_1", "reply.reacted");
+  await steerRunningTurns(desk);
+  const at = Date.now();
+  setSystemTime(at);
+  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow("he spoke");
+  setSystemTime(at + 1900);
+  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow("he spoke");
+  setSystemTime(at + 2100);
+  await finish(desk, on(desk, id), "done");
+  expect(on(desk, id).closed_at).not.toBeNull();
+});
+
+test("steered-step-by-id: the same step 2.1 s on is refused; the next step 1.9 s on passes", async () => {
+  const { desk, fake, id, queue } = await running();
+  fake.step = "msg_1";
+  queue(id, "react_1", "reply.reacted");
+  await steerRunningTurns(desk);
+  const at = Date.now();
+  setSystemTime(at);
+  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow("he spoke");
+  setSystemTime(at + 2100);
+  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow("he spoke");
+  fake.step = "msg_2";
+  setSystemTime(at + 1900);
+  await finish(desk, on(desk, id), "done");
+  expect(on(desk, id).closed_at).not.toBeNull();
+});
+
 test("steered-parallel-finish: his spoken ask steered in refuses both finish calls of one step", async () => {
   const { desk, id, queue } = await running();
   queue(id, "ask_1", "ask.spoken");

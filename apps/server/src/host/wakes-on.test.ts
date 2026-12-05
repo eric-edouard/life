@@ -372,7 +372,9 @@ test("a voice filter with a person and a window is one voice line with the party
   ]);
 });
 
-test("legacy stored event-channel filters with `from_me: false` still render their wakesOn line", () => {
+// One rule (#2260): `from_me: false` is no message key: an event is never his, so it matches and keeps its line;
+// `from_me: true` is one, refused on event channels alone (`hasMessageKeys`).
+test("an event-channel filter with `from_me: false` keeps its wakesOn line", () => {
   expect(
     wakesOnOf(
       [

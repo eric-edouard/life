@@ -1,7 +1,10 @@
 import { Database } from "bun:sqlite";
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
-import { ANSWER_FIRST } from "@life/server/src/records/answer-blocks";
+import {
+  ANSWER_FIRST,
+  MATTER_WORDS,
+} from "@life/server/src/records/answer-blocks";
 import type { Delivery } from "./t3-send";
 
 // Proof of concept: not part of Life (README.md). His Ask Life asks, answered by his T3 main session: Life's
@@ -67,9 +70,9 @@ export function askMessageOf(a: Asked) {
     a.screen
       ? `On his screen as he asked (refs, data): ${JSON.stringify(a.screen)}`
       : "",
-    // Life's own line for words on a matter (`matterLineOf`, desk/main-session-prompt.ts), as the main session gets it.
+    // Life's own rule for words on a matter (`MATTER_WORDS`), as the main session gets it.
     a.screen?.open
-      ? `If the item open is a matter, or a card on one (\`fetch\` it), his words are about that matter and must change it, never only the card or an answer. Done: \`correct_memory\` kind \`outdated\` on it. Someone else handles it, or it is not his: the same with \`outcome\` \`dropped\`, off his list. He will do it himself: \`matter-holder\` \`owner\`. Not now: \`matter-later\`, with \`until\` when he named a time. Work for Life: start it like any ask. Then say in one short sentence what changed ("Off your list: Sam is on it.").`
+      ? `If the item open is a matter, or a card on one (\`fetch\` it), his words are about that matter and must change it, never only the card or an answer. ${MATTER_WORDS}`
       : "",
     // Regression (4 Dec 2026): ask 61's thread ended with a question to him in a thread he never reads.
     `Work you start from this ask that ends after this turn (a thread, a delegate): its task must say to end by bringing its result back to him under this ask, phrased for his phone (his language, one screen, any question for him included: he answers it in Ask Life), by running \`bun ${FOLLOW_UP_COMMAND} ${a.entry}\` with that Markdown on stdin (a quoted heredoc). It never ends in a thread he doesn't read.`,

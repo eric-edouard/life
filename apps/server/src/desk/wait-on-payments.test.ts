@@ -202,7 +202,7 @@ test("a wait refuses payments off, an unknown or off channel, and keys its chann
       { channels: ["payments"], quantity: "kcal" },
       { channels: ["payments"], person: "Test Ana" },
       { account: "me@example.com", channels: ["payments"] },
-      { channels: ["payments"], from_me: false },
+      { channels: ["payments"], from_me: true },
       { account: "nobody@example.com" }
     )
   ).toEqual([

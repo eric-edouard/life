@@ -460,10 +460,15 @@ function handleStreamEvent(
       type?: string;
     };
     delta?: { text?: string; thinking?: string; type?: string };
+    message?: { id?: string };
     type?: string;
   },
   turn: ActiveTurn
 ) {
+  if (ev.type === "message_start") {
+    turn.step = ev.message?.id;
+    return;
+  }
   if (
     ev.type === "content_block_start" &&
     ev.content_block?.type === "tool_use"
@@ -698,7 +703,7 @@ const openOf =
 
     const prompt = (message: string, onUpdate?: (u: Update) => void): Run => {
       spending.begin();
-      const { begun, ended } = turns.begin(onUpdate, {
+      const { begun, ended, step } = turns.begin(onUpdate, {
         calls: 0,
         invalidCalls: invalidCallsOf(),
         spent: new Map(),
@@ -711,7 +716,7 @@ const openOf =
         session_id: ref,
         type: "user",
       });
-      return { begun, ended };
+      return { begun, ended, step };
     };
 
     const stop = async () => {

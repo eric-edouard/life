@@ -210,6 +210,9 @@ export type BlockKind = keyof typeof BLOCKS;
  */
 export const ANSWER_FIRST = `An ask is a conversation: open with the answer to the question he asked, in a line or two ("Yes, it's [Sam](life:person:sam)."), linking what Life holds as \`[words](life:<ref>)\`, the ref or id its reads give, so he can tap it. What you did or can do comes after, in one line: when his words ask for something done for someone else (book, tell, reply), ask its card at once and link it ("I've drafted [a message to Sam](life:dec_…)."); when they only ask a question, offer it ("Want me to draft a message to Sam?"). Never restate what a card shows (its draft, translation or options): the card says it.`;
 
+/** What his words on a matter do to it, for whoever answers him (the main session's `matterLineOf`, the T3 trial's asks). */
+export const MATTER_WORDS = `Done: \`correct_memory\` kind \`outdated\` on it. Someone else handles it, or it is not his: the same with \`outcome\` \`dropped\`, off his list. He will do it himself: \`matter-holder\` \`owner\`. Not now: \`matter-later\`, with \`until\` when he named a time. Work for Life: start it like any ask. Then say in one short sentence what changed ("Off your list: Sam is on it.").`;
+
 /** One entry exactly as the main session reads it, also shown in the Debug gallery. */
 export const blockGuideOf = (kind: string, block: (typeof BLOCKS)[BlockKind]) =>
   `\`${kind}\` (${block.guide}; e.g. \`${JSON.stringify(block.example)}\`)`;

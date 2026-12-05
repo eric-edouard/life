@@ -273,6 +273,32 @@ test("nothing picks it up, or no answer after the pick-up: the plain line, the e
   ).toBeGreaterThan(1);
 });
 
+// waiter-kept (5 Dec 2026): a wait that ended removed whatever waited on its entry, so his retry's wait, set on the
+// same entry, lost the answer.
+test("waiter-kept: a wait that times out leaves a later wait on the same entry to get the answer", async () => {
+  const entry = Number(
+    t.desk.db.run("insert into thread_entry (asked_at, words) values (?, ?)", [
+      new Date().toISOString(),
+      "Hello?",
+    ]).lastInsertRowid
+  );
+  const wait = (pickUpMs: number) =>
+    answerOutside(
+      t.desk,
+      { words: "Hello?" },
+      entry,
+      () => undefined,
+      new AbortController().signal,
+      () => undefined,
+      { answerMs: 1000, heartbeatMs: 1000, pickUpMs }
+    );
+  const first = wait(10);
+  const retry = wait(1000);
+  expect(await first).toMatchObject({ kind: "error", what: NO_ANSWER });
+  receiveOutsideAnswer(t.desk, entry, "Hi.");
+  expect(await retry).toMatchObject({ kind: "reply", text: "Hi." });
+});
+
 test("his Stop, keyed or not, ends the ask; a late answer is refused", async () => {
   for (const key of [undefined, "k-stop"]) {
     const end = askMainSession(

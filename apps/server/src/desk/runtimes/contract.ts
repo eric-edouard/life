@@ -39,6 +39,11 @@ export interface RunEnd {
 export interface Run {
   begun: Promise<void>;
   ended: Promise<RunEnd>;
+  /**
+   * The model step under way (one model call: its parallel tool calls share it), as the runtime names it: Claude its
+   * message id, pi a count of its messages. None before the first, or on a runtime that names none (Codex).
+   */
+  step?: () => string | undefined;
 }
 
 /** One model call's usage, as pi's assistant messages carry it. */

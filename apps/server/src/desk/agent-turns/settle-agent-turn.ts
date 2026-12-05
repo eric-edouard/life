@@ -22,9 +22,10 @@ import { MAIN_QUESTION } from "../agent-questions";
 import {
   defaultWaitOf,
   failuresOf,
-  forgetStepRefusal,
+  forgetTurnSteps,
   HIS_WORDS,
   MAX_HANDED,
+  watchTurnSteps,
 } from "../agent-wait";
 import { codingFolderOf } from "../coding-worktree";
 import { closeAssignmentRow, type Desk, writeWait } from "../desk-store";
@@ -244,23 +245,40 @@ export const markTurnBegun = (db: Desk["db"], turn: number) =>
     }
     db.run("update turn set begun_at = ? where id = ?", [now(), turn]);
     log("desk.turn", { assignment: t.assignment_id, phase: "begun", turn });
-    handEventsTo(db, turn, activeTurnOf(db, turn)?.selectedEvents ?? [], false);
+    handEventsTo(db, turn, activeTurnOf(db, turn)?.selectedEvents ?? []);
     return true;
   })();
 
 /**
- * Hands the exact event rows `events` to turn `turn` (call inside a transaction): `handed` + 1 on each still queued,
- * and a `turn_event` row, so the turn's settlement consumes or drops only them. A steer (`isSteer`, mid-run) also keeps
- * his words among them in `steered_word`, until a refusal applies them. A steer by default: `steerRunningTurns` calls it
- * with three arguments; only `markTurnBegun` hands a wake's own events.
+ * Hands events steered into running turn `turn` (`steerRunningTurns`, `handEventsTo`), and keeps his words among them in
+ * `steered_word`, until a refusal applies them.
  */
-export function handEventsTo(
+export const handSteeredEventsTo = (
   db: Desk["db"],
   turn: number,
-  events: readonly SelectedEvent[],
-  isSteer = true
+  events: readonly SelectedEvent[]
+) => {
+  for (const e of handEventsTo(db, turn, events)) {
+    if (HIS_WORDS.includes(e.name)) {
+      db.run(
+        "insert or ignore into steered_word (turn_id, event_rowid) values (?, ?)",
+        [turn, e.rowid]
+      );
+    }
+  }
+};
+
+/**
+ * Hands the exact event rows `events` to turn `turn` (call inside a transaction): `handed` + 1 on each still queued,
+ * and a `turn_event` row, so the turn's settlement consumes or drops only them: a wake's own as its turn begins
+ * (`markTurnBegun`), or a steer's (`handSteeredEventsTo`). The ones handed.
+ */
+function handEventsTo(
+  db: Desk["db"],
+  turn: number,
+  events: readonly SelectedEvent[]
 ) {
-  for (const e of events) {
+  return events.filter((e) => {
     const { changes } = db.run(
       "update event set handed = handed + 1 where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null",
       [e.assignmentId, e.rowid, e.eventId, e.receivedAt]
@@ -270,18 +288,14 @@ export function handEventsTo(
         "insert or ignore into turn_event (turn_id, assignment_id, event_rowid, event_id, received_at) values (?, ?, ?, ?, ?)",
         [turn, e.assignmentId, e.rowid, e.eventId, e.receivedAt]
       );
-      if (isSteer && HIS_WORDS.includes(e.name)) {
-        db.run(
-          "insert or ignore into steered_word (turn_id, event_rowid) values (?, ?)",
-          [turn, e.rowid]
-        );
-      }
     }
-  }
+    return changes > 0;
+  });
 }
 
 /** Watches `run` of turn `turn`, marking begun and settling when it ends. */
 export function watchTurnRun(desk: Desk, turn: number, run: Run) {
+  watchTurnSteps(desk.db, turn, run.step);
   trackActiveTurn(desk.db, turn, { isReminding: false, isWatched: true });
   const begun = run.begun.then(
     () => markTurnBegun(desk.db, turn),
@@ -385,7 +399,7 @@ export function closeTurnInTx(
   );
   db.run("delete from turn_event where turn_id = ?", [t.id]);
   db.run("delete from steered_word where turn_id = ?", [t.id]);
-  forgetStepRefusal(db, t.id);
+  forgetTurnSteps(db, t.id);
   applyUsage(db, t, usage);
   log("desk.turn", {
     assignment: t.assignment_id,

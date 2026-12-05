@@ -88,7 +88,9 @@ public struct OpeningScreen: Equatable, Sendable {
         let broughtRefs = Set(brought.map(\.ref))
         // Voices that come on a later read (a slow naming-queue read) still show once, in Life's questions.
         if !shown.contains(.voices), let questions = opening.parts.first(where: { $0.part == .questions }),
-            questions.refs.contains(where: { read.ask($0)?.isAnswerable == true && read.ask($0)?.check?.group == .voice })
+            questions.refs.contains(where: {
+                read.ask($0)?.isAnswerable == true && read.ask($0)?.check?.group == .voice
+            })
         {
             let had = parts.first { $0.part == .questions }
             let part = Part(
@@ -103,7 +105,8 @@ public struct OpeningScreen: Equatable, Sendable {
         // A your move card waits for the next opening's rows: brought, it sat under his ask (4 Dec 2026).
         brought += (opening.parts.first { $0.part == .now }?.refs ?? []).filter { ref in
             let ask = read.ask(ref)
-            return !shown.contains(.ask(ref)) && !broughtRefs.contains(ref) && ask?.isAnswerable == true && ask?.check?.group != .yourMove
+            return !shown.contains(.ask(ref)) && !broughtRefs.contains(ref) && ask?.isAnswerable == true
+                && ask?.check?.group != .yourMove
         }.map { Brought(ref: $0, at: now) }
     }
 

@@ -216,18 +216,23 @@ export function refuseWhileHisWordsUnread({ db }: Desk, s: AssignmentRow) {
       "Not done: he said more since this turn began. End this turn with `set_wait`: his words wake your next one at once."
     );
   }
-  // His words steered into this turn: refused once, which applies them, and so is every act of that same step (its
-  // parallel calls, `ONE_STEP_MS`); the next step's passes. Words steered in meanwhile wait for the step after.
-  const refusals = stepRefusalsIn(db);
+  // His words steered into this turn: refused once, which applies them, and so is every act of that same model step (its
+  // parallel calls); the next step's passes. Words steered in meanwhile wait for the step after.
+  const steps = turnStepsIn(db).get(turn.id) ?? {};
   const nowMs = clock().getTime();
-  const refusedAt = refusals.get(turn.id);
-  const isSameStep = refusedAt !== undefined && nowMs - refusedAt < ONE_STEP_MS;
+  const step = steps.step?.();
+  const { refusal } = steps;
+  const isSameStep =
+    refusal !== undefined &&
+    (refusal.step !== undefined && step !== undefined
+      ? refusal.step === step
+      : nowMs - refusal.at < ONE_STEP_MS);
   if (
     isSameStep ||
     db.run("delete from steered_word where turn_id = ?", [turn.id]).changes > 0
   ) {
     if (!isSameStep) {
-      refusals.set(turn.id, nowMs);
+      turnStepsIn(db).set(turn.id, { ...steps, refusal: { at: nowMs, step } });
     }
     throw new Error(
       "Not done: he spoke while you worked. Read what came in and take it up before you finish or ask."
@@ -236,19 +241,31 @@ export function refuseWhileHisWordsUnread({ db }: Desk, s: AssignmentRow) {
 }
 
 /**
- * How long the acts after a steered-word refusal count as the same step: the desk sees no step at the door, and a model's
- * next step comes only after the refusal's tool result has gone back to it, a model call away.
+ * How long the acts after a steered-word refusal count as the same step when its runtime names no step (`Run.step`:
+ * Codex, or a turn this process doesn't watch): a model's next step comes only after the refusal's tool result has gone
+ * back to it, a model call away.
  */
 const ONE_STEP_MS = 2000;
 
-/** When each open turn's last steered-word refusal was, in this process (a restart cuts the turn anyway). */
-const stepRefusalsByDb = new WeakMap<Desk["db"], Map<number, number>>();
-function stepRefusalsIn(db: Desk["db"]) {
-  const refusals = stepRefusalsByDb.get(db) ?? new Map<number, number>();
-  stepRefusalsByDb.set(db, refusals);
-  return refusals;
+/** Each open turn's run's step (`Run.step`) and its last steered-word refusal, in this process (a restart cuts the turn anyway). */
+interface TurnSteps {
+  refusal?: { at: number; step?: string };
+  step?: () => string | undefined;
+}
+const turnStepsByDb = new WeakMap<Desk["db"], Map<number, TurnSteps>>();
+function turnStepsIn(db: Desk["db"]) {
+  const steps = turnStepsByDb.get(db) ?? new Map<number, TurnSteps>();
+  turnStepsByDb.set(db, steps);
+  return steps;
 }
 
-/** Forgets turn `turn`'s refusal when it closes. */
-export const forgetStepRefusal = (db: Desk["db"], turn: number) =>
-  stepRefusalsIn(db).delete(turn);
+/** Follows the steps of turn `turn`'s run (`watchTurnRun`): a reminder's run keeps the turn's last refusal. */
+export const watchTurnSteps = (
+  db: Desk["db"],
+  turn: number,
+  step: (() => string | undefined) | undefined
+) => turnStepsIn(db).set(turn, { ...turnStepsIn(db).get(turn), step });
+
+/** Forgets turn `turn`'s steps when it closes. */
+export const forgetTurnSteps = (db: Desk["db"], turn: number) =>
+  turnStepsIn(db).delete(turn);

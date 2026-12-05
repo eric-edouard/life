@@ -390,7 +390,8 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
         try JSONDecoder().decode(
             ThreadAsk.self,
             from: Data(
-                #"{"ref":"dec_1","state":"settled","isOpen":false,"card":{"title":"T","question":"Q","undo":\#(undo)}}"#.utf8))
+                #"{"ref":"dec_1","state":"settled","isOpen":false,"card":{"title":"T","question":"Q","undo":\#(undo)}}"#
+                    .utf8))
     }
     #expect(try ask(#"{"line":"It will be deleted"}"#).undoLine == "It will be deleted")
     #expect(try ask("null").undoLine == nil)

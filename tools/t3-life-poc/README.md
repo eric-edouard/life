@@ -2,8 +2,9 @@
 
 **Proof of concept: not part of Life, owner-only. His working system until he says otherwise (his ruling of 4 Dec
 2026):** he uses it for a few days so we see how he uses it and where he steps in, then what we learn goes into Life.
-Life.app never ships it, never depends on it, and nothing in `apps/` imports it. It talks to Life only through the connector, like any outside agent
-(#2044).
+Life.app never ships it, never depends on it, and nothing in `apps/` imports it. At run time it talks to Life only through
+the connector, like any outside agent (#2044); it imports Life's own answer rules (`records/answer-blocks.ts`), so its
+asks read the same rules as the main session's.
 
 ## What it is
 

@@ -174,7 +174,7 @@ create table if not exists turn_event (
   received_at text not null,
   primary key (turn_id, event_rowid)
 );
--- His words steered into a running turn (\`handEventsTo\`) that no refusal of its \`finish\` or card has applied yet
+-- His words steered into a running turn (\`handSteeredEventsTo\`) that no refusal of its \`finish\` or card has applied yet
 -- (\`refuseWhileHisWordsUnread\`): Nod's revision counter. Its settlement never consumes them.
 create table if not exists steered_word (
   turn_id integer not null,

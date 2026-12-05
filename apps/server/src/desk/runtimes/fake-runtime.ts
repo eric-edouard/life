@@ -34,6 +34,7 @@ export function fakeRuntime() {
         ? new Promise<void>((ok, fail) => begins.set(ref, { fail, ok }))
         : Promise.resolve(),
       ended: new Promise<RunEnd>((resolve) => runs.set(ref, resolve)),
+      step: () => fake.step,
     };
     lastRuns.set(ref, r);
     return r;
@@ -202,6 +203,8 @@ export function fakeRuntime() {
     sessions,
     /** Every steer it took, in order. */
     steered: [] as { ref: string; text: string }[],
+    /** The model step its runs are on (`Run.step`): none, as a runtime that names none. */
+    step: undefined as string | undefined,
     /** The sessions `stop` was called for, in order. */
     stopped: [] as string[],
   };

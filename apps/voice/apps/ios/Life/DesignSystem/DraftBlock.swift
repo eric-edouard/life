@@ -501,7 +501,9 @@ private struct LineTranslation: View {
         recognizer.processString(text)
         guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first, confidence >= 0.8
         else { return nil }
-        let his = Set(Locale.preferredLanguages.map { Locale.Language(identifier: $0).languageCode }).union([english.languageCode])
+        let his = Set(Locale.preferredLanguages.map { Locale.Language(identifier: $0).languageCode }).union([
+            english.languageCode
+        ])
         let found = Locale.Language(identifier: language.rawValue)
         return his.contains(found.languageCode) ? nil : found
     }

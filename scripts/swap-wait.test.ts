@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { WAITING_ASKS } from "@life/server/src/host/event-poll";
 
 // What a Life.app swap waits on (`tools/swap-wait.sql`), on a made-up store. Regression (4 Dec 2026): a swap restarted
 // Life 20 s into his ask, answered from outside (no desk turn), so the answer was lost.
@@ -18,20 +19,30 @@ test("a swap waits on his ask still waiting on an answer, never on one answered,
     "create table turn (agent_id text, started_at text, begun_at text, ended_at text)"
   );
   db.run(
-    "create table thread_entry (id integer primary key, asked_at text not null, words text, answer text, error text, deleted_at text)"
+    "create table thread_entry (id integer primary key, asked_at text not null, words text, answer text, error text, turn_id integer, deleted_at text, ask_key text, screen text)"
   );
   const waits = () => Object.values(db.query(WAIT).get() ?? {})[0];
-  const ask = (at: string, answer: string | null, error: string | null) =>
+  const ask = (
+    at: string,
+    answer: string | null,
+    error: string | null,
+    turn: number | null = null
+  ) =>
     db.run(
-      "insert into thread_entry (asked_at, words, answer, error) values (?, 'Send it on WhatsApp too', ?, ?)",
-      [at, answer, error]
+      "insert into thread_entry (asked_at, words, answer, error, turn_id) values (?, 'Send it on WhatsApp too', ?, ?, ?)",
+      [at, answer, error, turn]
     );
+  // The swap counts exactly the asks the desk resumes (`WAITING_ASKS`) within its 6 minutes.
+  const desk = () => db.query(WAITING_ASKS).all(ago(6 * 60_000)).length;
   expect(waits()).toBe(0);
   ask(ago(10 * 60_000), null, null);
   ask(ago(5000), "Done.", null);
-  ask(ago(5000), null, "T3 didn't answer: say it again.");
+  ask(ago(5000), null, "No answer came: say it again.");
+  ask(ago(5000), null, null, 1);
   expect(waits()).toBe(0);
+  expect(desk()).toBe(0);
   ask(ago(20_000), null, null);
   expect(waits()).toBe(1);
+  expect(desk()).toBe(1);
   db.close();
 });
