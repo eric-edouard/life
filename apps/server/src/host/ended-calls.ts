@@ -146,8 +146,9 @@ function pickedUpSpansOf(rings: string[], watchDir: string) {
   if (rings.length === 0 || !canHearCalls(watchDir)) {
     return spans;
   }
-  const store = readStore(watchDir);
+  let store: ReturnType<typeof readStore> | undefined;
   try {
+    store = readStore(watchDir);
     for (const rang of rings) {
       const at = iso(Date.parse(rang));
       const until = pickedUpCallEndOf(store, at);
@@ -155,8 +156,14 @@ function pickedUpSpansOf(rings: string[], watchDir: string) {
         spans.set(rang, { at, until });
       }
     }
+  } catch (error) {
+    log("source.read", {
+      ...errorOf(error),
+      ok: false,
+      what: "picked-up calls",
+    });
   } finally {
-    store.db.close();
+    store?.db.close();
   }
   return spans;
 }

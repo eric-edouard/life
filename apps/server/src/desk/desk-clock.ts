@@ -218,6 +218,10 @@ export async function pollCalls(
     return;
   }
   const people = await readPeopleNow();
+  // A call already handed with its words is never handed again unrecorded (its recording withdrawn for a re-send).
+  const isHandedTo = db.query<{ n: number }, [string, string]>(
+    "select 1 as n from event e join assignment s on s.id = e.assignment_id where e.event_id = ?1 and s.agent_id = (select agent_id from assignment where id = ?2)"
+  );
   const wakes = agentWakesOf(
     db,
     assignments,
@@ -228,7 +232,7 @@ export async function pollCalls(
       matchable: callMatchableOf(call),
       payload: call,
     }))
-  );
+  ).filter((w) => !isHandedTo.get(w.eventId, w.assignment));
   try {
     const heard = new Map(
       (

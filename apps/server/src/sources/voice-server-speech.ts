@@ -92,7 +92,7 @@ export function recordingsOf(store: Store, from: string, to: string) {
     return null;
   }
   if (!lastBySource.size) {
-    return hasTurnFrom(store, to) ? [] : null;
+    return isPastUnrecorded(store, from, to) ? [] : null;
   }
   for (const last of lastBySource.values()) {
     if (!isSourceSettledThrough(store, last, from, to)) {
@@ -112,15 +112,24 @@ export function recordingsOf(store: Store, from: string, to: string) {
   );
 }
 
-/** Whether the store holds a turn begun at or after `at`: it has moved past it. */
-const hasTurnFrom = ({ db }: Store, at: string) =>
-  Boolean(
-    db
-      .query<{ n: number }, [string]>(
-        `select 1 as n from turns t join conversations c on c.id = t.conversation_id where ${LIVE} and t.start_at >= ? limit 1`
-      )
-      .get(at)
+/**
+ * Whether the store has moved past `from`..`to` with no turn in it: it holds a later turn, and none of that turn's
+ * source's recordings before it is still to come (`isPendingBefore`).
+ */
+function isPastUnrecorded(store: Store, from: string, to: string) {
+  const after = store.db
+    .query<{ first_page: number | null; source_id: string | null }, [string]>(
+      `select j.source_id, j.first_page from turns t join conversations c on c.id = t.conversation_id
+        left join transcription_jobs j on j.id = t.job_id
+        where ${LIVE} and t.start_at >= ? order by t.start_at limit 1`
+    )
+    .get(to);
+  return (
+    !!after &&
+    (after.source_id === null ||
+      !isPendingBefore(store, after.source_id, from, to, after.first_page))
   );
+}
 
 /** How soon after a call rings his first words on it are recorded (at most 2 minutes on 54 calls, 5 Dec 2026). */
 export const PICKED_UP_WITHIN = 3 * MIN;

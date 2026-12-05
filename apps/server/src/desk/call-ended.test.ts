@@ -344,6 +344,23 @@ test("a call not recorded goes out unrecorded, and again with its words if the p
   ]);
 });
 
+test("a call handed with its words is never handed again unrecorded when its recording is withdrawn", async () => {
+  const { calls, heard, poll, queued } = await calling();
+  calls.push(call(5));
+  heard({
+    conversations: [conversation("c1"), conversation("c2")],
+    jobs: [job("j1", 1), job("j2", 5)],
+    turns: [turn("j1", 0, 6), turn("j2", 0, 30, "c2")],
+  });
+  advance(HOUR);
+  await poll();
+  heard({
+    removed: [{ firstPage: 1, kind: "job", ref: "j1", sourceId: "phone-1" }],
+  });
+  await poll();
+  expect(queued().map((e) => e.event_id)).toEqual(["whatsapp:call5.ended"]);
+});
+
 // call-picked-up-on-phone-never-ended: a WhatsApp call he picked up on his phone has no length on the Mac, so it never woke a wait.
 test("a WhatsApp call picked up on another device ends with the conversation recorded with it", async () => {
   const { calls, heard, poll, queued } = await calling();
