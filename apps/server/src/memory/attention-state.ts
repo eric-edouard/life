@@ -83,6 +83,9 @@ export interface FreshRead {
   verifiedRecord?: boolean;
 }
 
+/** The mark a summary leaves where it cut a quote, which a model may copy: the words before it must still be the source's. */
+const CUT_MARK = /\s*(?:…|\.\.\.)$/u;
+
 /**
  * Verifies every cited source was read fresh in the current run:
  * text quotes must pass `locate` (`quote-check.ts`); structured records must be ID-verified.
@@ -99,7 +102,9 @@ export function verifySources(
       continue;
     }
     if (s.quote !== undefined) {
-      if (!(entry.text && locate(s.quote, [entry.text]))) {
+      if (
+        !(entry.text && locate(s.quote.replace(CUT_MARK, ""), [entry.text]))
+      ) {
         missing.push(s.sourceRef);
       }
     } else if (!entry.verifiedRecord) {

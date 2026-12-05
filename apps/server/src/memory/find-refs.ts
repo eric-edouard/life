@@ -242,6 +242,21 @@ async function findMatterOrObservation(
   if (matter || kind === "matter") {
     return matter ? hit({ kind: "matter", matter }) : miss(`no matter ${id}`);
   }
+  const observation = findIndexedObservation(id);
+  return observation
+    ? hit({
+        kind: "observation",
+        observation: {
+          date: observation.date,
+          id: observation.id,
+          text: observation.text,
+        },
+      })
+    : miss(`no observation ${id}`);
+}
+
+/** An observation as the index holds it (its source's channel and ref), none when absent or he deleted it. */
+export function findIndexedObservation(id: string) {
   const observation = readIndex((db) =>
     db
       .query<
@@ -269,15 +284,8 @@ async function findMatterOrObservation(
       },
       deletionsNow()
     )
-    ? hit({
-        kind: "observation",
-        observation: {
-          date: observation.date,
-          id: observation.id,
-          text: observation.text,
-        },
-      })
-    : miss(`no observation ${id}`);
+    ? observation
+    : undefined;
 }
 
 /** A message by its id, from its source's store whatever its age (`messageAt`), as its reader gives it; never Life's own. */

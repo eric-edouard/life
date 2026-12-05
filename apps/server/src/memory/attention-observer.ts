@@ -6,9 +6,11 @@ import { payments } from "../payments/backend";
 import {
   type AttentionMatter,
   AttentionResolve,
+  type AttentionSource,
   AttentionUpsert,
 } from "../records/attention";
-import type { MadeBy } from "../records/fields";
+import { EpisodeId, type MadeBy } from "../records/fields";
+import { ObservationId } from "../records/observation";
 import { readAppointments } from "./appointments";
 import {
   type AttentionBatchItem,
@@ -26,14 +28,16 @@ import {
   sourcesCheckedOf,
   upsertKeepingOf,
 } from "./attention-state";
-import { sourceRefOf } from "./deletions";
-import { findMessage, findUnit } from "./find-refs";
+import { isGone, sourceRefOf } from "./deletions";
+import { findIndexedObservation, findMessage, findUnit } from "./find-refs";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
+import { deletionsNow, readEpisodeFiles } from "./memory-files";
 import { parseRef } from "./refs";
 import { begin, readsOf } from "./run";
 import { search } from "./search";
+import { kindOf } from "./sources";
 import { readPeople } from "./who";
-import { fetchOf, unitLines } from "./words";
+import { fetchOf, spokenLines, unitLines } from "./words";
 import { dayNow } from "./zones";
 
 // Stage 2 Bounded Read-Request Matter Observer:
@@ -106,8 +110,10 @@ export interface ObserverReaders {
   search: (
     req: Extract<ReadRequest, { kind: "search" }>
   ) => Promise<ObserverReadResult>;
-  /** One record a matter cites, read again now (a message or a voice turn), before a closure may rest on it. */
-  source: (sourceRef: string) => Promise<FreshRead | undefined>;
+  /** One record a model cites, read again now (a message, a voice turn, an observation's or an episode), before a write may rest on it. */
+  source: (
+    cited: Pick<AttentionSource, "at" | "sourceRef">
+  ) => Promise<FreshRead | undefined>;
   unit: (
     req: Extract<ReadRequest, { kind: "unit" }>
   ) => Promise<ObserverReadResult>;
@@ -121,6 +127,9 @@ const unavailable = (request: ReadRequest): ObserverReadResult => ({
 
 const FETCH_MISSING =
   /^\((?:not found|nothing found|no words:|no conversation|no unit)/m;
+
+/** A card's link prefix, which a model may keep on a ref it read in a summary. */
+const LIFE_LINK = /^life:/;
 
 const isTurnRef = (id: string) => id.includes(":") && id.includes("@");
 
@@ -139,12 +148,22 @@ async function readUnitForObserver(
       if ("why" in found || !found.unit) {
         return unavailable(req);
       }
-      const lines = unitLines(found.unit, await readPeople());
-      for (const m of lines?.built.messages ?? []) {
-        const ref = sourceRefOf(found.unit.source, m.id);
-        if (ref.length > 0) {
-          fresh[ref] = { text: m.text };
-          sourceRefs.push(ref);
+      // A recording's turns as extraction reads them (`spokenLines`), a chat's or mail's messages by their refs.
+      const { unit } = found;
+      const people = await readPeople();
+      const lines =
+        kindOf(unit.source) === "voice"
+          ? ((await spokenLines([unit], people.resolve, people.truth)).get(
+              unit.id
+            ) ?? [])
+          : (unitLines(unit, people)?.built.messages ?? []).map((m) => ({
+              ref: sourceRefOf(unit.source, m.id),
+              text: m.text,
+            }));
+      for (const l of lines) {
+        if (l.ref.length > 0) {
+          fresh[l.ref] = { text: l.text };
+          sourceRefs.push(l.ref);
         }
       }
     } else if (isTurnRef(req.unitId)) {
@@ -162,10 +181,36 @@ async function readUnitForObserver(
   }
 }
 
-/** A message or voice turn `sourceRef` names, read again from its source now; none when it is gone or unreadable. */
-async function readSourceAgain(
-  sourceRef: string
-): Promise<FreshRead | undefined> {
+/**
+ * The record a cited source names, read again now; none when it is gone or unreadable. A message or voice turn from its
+ * source; an observation through the unit it was read from (a quote may run across its lines); an episode (`life:`
+ * or bare) on its day as an ID-verified record. Case observer-cites-what-it-searched.
+ */
+async function readSourceAgain({
+  at,
+  sourceRef,
+}: Pick<AttentionSource, "at" | "sourceRef">): Promise<FreshRead | undefined> {
+  const id = sourceRef.replace(LIFE_LINK, "");
+  if (ObservationId.safeParse(id).success) {
+    const unitId = findIndexedObservation(id)?.unit;
+    const lines = unitId
+      ? Object.values(
+          (await readUnitForObserver({ kind: "unit", unitId })).fresh
+        ).flatMap((f) => f.text ?? [])
+      : [];
+    return lines.length > 0
+      ? { text: lines.join("\n"), verifiedRecord: true }
+      : undefined;
+  }
+  if (EpisodeId.safeParse(id).success) {
+    const day = at.slice(0, 10);
+    const ep = (
+      await readEpisodeFiles([daysBefore(day, 1), day, daysBefore(day, -1)])
+    ).find((e) => e.line.id === id)?.line;
+    return ep && !isGone(id, deletionsNow())
+      ? { text: `${ep.title}. ${ep.what}`, verifiedRecord: true }
+      : undefined;
+  }
   if (isTurnRef(sourceRef)) {
     const read = await readUnitForObserver({ kind: "unit", unitId: sourceRef });
     const text = read.fresh[sourceRef]?.text;
@@ -182,28 +227,27 @@ async function readSourceAgain(
 }
 
 /**
- * Reads again each source a `resolve` in `turn` gives that its matter already cites but this run has not read, into
- * `readInRun`: a closure rests on the record as it is now, never on its stored text (`applyResolve`).
+ * Reads again each source a write in `turn` cites that this run has not read, into `readInRun`: a write rests on the
+ * record as it is now, never on its stored text or on a search's summary of it (`verifySources`).
  */
-async function rereadClosingSources(
+async function rereadCitedSources(
   turn: z.infer<typeof ObserverTurn> | undefined,
-  byId: ReadonlyMap<string, AttentionMatter>,
   readInRun: Map<string, FreshRead>,
   readers: ObserverReaders
 ) {
-  const refs = new Set(
-    (turn?.resolves ?? []).flatMap((raw) => {
-      const parsed = AttentionResolve.safeParse(raw);
-      const cited = new Set(
-        byId.get(parsed.data?.id ?? "")?.sources.map((s) => s.sourceRef)
-      );
-      return (parsed.data?.sources ?? [])
-        .map((s) => s.sourceRef)
-        .filter((ref) => cited.has(ref) && !readInRun.has(ref));
-    })
+  const cited = new Map(
+    [
+      ...(turn?.resolves ?? []).map((r) => AttentionResolve.safeParse(r).data),
+      ...(turn?.upserts ?? []).map((u) => AttentionUpsert.safeParse(u).data),
+    ]
+      .flatMap((w) => w?.sources ?? [])
+      .filter((s) => !readInRun.has(s.sourceRef))
+      .map((s) => [s.sourceRef, s] as const)
   );
   const reads = await Promise.all(
-    [...refs].map(async (ref) => [ref, await readers.source(ref)] as const)
+    [...cited.values()].map(
+      async (s) => [s.sourceRef, await readers.source(s)] as const
+    )
   );
   for (const [ref, fresh] of reads) {
     if (fresh) {
@@ -735,7 +779,7 @@ export async function observeAttention(
     step?.end({ ok, rounds });
   }
 
-  await rereadClosingSources(finalTurn, byId, readInRun, readers);
+  await rereadCitedSources(finalTurn, readInRun, readers);
   const { applied, rejected } = applyTurnMutations(finalTurn, byId, {
     at,
     lookup,
