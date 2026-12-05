@@ -142,6 +142,8 @@ struct RootView: View {
             }
         }
         .onChange(of: door.overlays.map(\.id)) {
+            // Any screen opened or closed ends naming: the field never answers an ask he no longer sees.
+            life.naming = nil
             guard let edit = life.draftEdit else { return }
             if case .ask(let presentation) = door.topOverlay {
                 let topRef: String? =

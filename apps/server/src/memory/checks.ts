@@ -378,9 +378,9 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
           // Who it may be instead (his "Someone else…" suggests them first): the people its matter is with.
           likelyPeople: [
             ...new Set(
-              [...matter.waitingOn, ...matter.owedTo, ...matter.with].filter(
-                (r) => people.refOf(r) !== ref
-              )
+              [...matter.waitingOn, ...matter.owedTo, ...matter.with]
+                .map((r) => people.refOf(r))
+                .filter((r) => r !== ref)
             ),
           ].map(people.partyOf),
           question: guessQuestionOf(p, message?.where?.channel),

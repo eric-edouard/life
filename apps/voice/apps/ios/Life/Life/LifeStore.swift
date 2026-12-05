@@ -731,9 +731,12 @@ final class LifeStore {
     /// else he knows (`peopleToPick`), never him; and the words as a new person when no one listed has that name.
     func namingPeople(for check: Check) -> (suggested: [Party], others: [Party], newName: String?) {
         let words = namingWords.trimmingCharacters(in: .whitespacesAndNewlines)
-        let everyone = people.value?.sections(kind: .people, query: words).flatMap(\.rows).map(\.party) ?? []
+        // Close people head the list and come again under their letter: each once.
+        var seen = Set<String>()
+        let everyone = (people.value?.sections(kind: .people, query: words).flatMap(\.rows).map(\.party) ?? [])
+            .filter { seen.insert($0.ref).inserted }
         let suggested = check.likelyPeople.filter {
-            !$0.isOwner && (words.isEmpty || $0.name.localizedCaseInsensitiveContains(words))
+            !$0.isOwner && (words.isEmpty || $0.name.localizedStandardContains(words))
         }
         let others = Array(check.peopleToPick(among: everyone).dropFirst(check.likelyPeople.count))
         let isNamed = (suggested + others).contains { $0.name.localizedCaseInsensitiveCompare(words) == .orderedSame }

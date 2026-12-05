@@ -422,8 +422,11 @@ struct AskFullScreenView: View {
     private func naming(_ check: Check) -> some View {
         let (suggested, others, newName) = life.namingPeople(for: check)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            Button("Back") { Motion.animate { life.naming = nil } }
-                .buttonStyle(.pill(.quiet, size: .row))
+            Button("Back") {
+                tapped = nil
+                Motion.animate { life.naming = nil }
+            }
+            .buttonStyle(.pill(.quiet, size: .row))
             PersonPickList(
                 suggested: suggested, others: others, newName: newName,
                 pick: { party in
@@ -434,8 +437,6 @@ struct AskFullScreenView: View {
             )
         }
         .appears(Motion.fade)
-        // Leaving the card leaves the Ask Life field asking, never naming.
-        .onDisappear { if life.naming == check.ref { life.naming = nil } }
     }
 
     /// His tap on the answer `id`: Later, the contacts card's guess, else the option with his words when it takes them.
