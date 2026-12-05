@@ -257,26 +257,27 @@ async function findMatterOrObservation(
 
 /** Observations as the index holds them (their source's channel and ref), by id, in one read; none absent or he deleted. */
 export function findIndexedObservations(ids: readonly string[]) {
+  if (ids.length === 0) {
+    return new Map();
+  }
   const rows =
-    ids.length === 0
-      ? []
-      : (readIndex((db) =>
-          db
-            .query<
-              {
-                channel: string | null;
-                date: string;
-                id: string;
-                ref: string | null;
-                text: string;
-                unit: string | null;
-              },
-              string[]
-            >(
-              `select id, date, text, channel, ref, unit from observations where id in (${ids.map(() => "?").join(",")})`
-            )
-            .all(...ids)
-        ) ?? []);
+    readIndex((db) =>
+      db
+        .query<
+          {
+            channel: string | null;
+            date: string;
+            id: string;
+            ref: string | null;
+            text: string;
+            unit: string | null;
+          },
+          [string]
+        >(
+          "select id, date, text, channel, ref, unit from observations where id in (select value from json_each(?))"
+        )
+        .all(JSON.stringify(ids))
+    ) ?? [];
   const deletions = deletionsNow();
   return new Map(
     rows

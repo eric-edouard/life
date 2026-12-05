@@ -411,19 +411,28 @@ function applyTurnMutations(
   return { applied, rejected };
 }
 
-/** A matter's steps with the words of each open one (an observation, read from the index), so the model can end it. */
-const stepsShownOf = (steps: readonly AttentionStep[]) => {
-  const words = findIndexedObservations(
-    steps.filter((s) => s.ending === undefined).map((s) => s.ref)
-  );
-  return steps.map((s) => {
+/** What the model sees of matters: each with its open steps' words (observations, one index read), so it can end them. */
+const matterViewsOf = (matters: readonly AttentionMatter[]) => {
+  const words = findIndexedObservations([
+    ...new Set(
+      matters.flatMap((m) =>
+        m.steps.filter((s) => s.ending === undefined).map((s) => s.ref)
+      )
+    ),
+  ]);
+  const shown = (s: AttentionStep) => {
     const text = s.ending === undefined ? words.get(s.ref)?.text : undefined;
     return text === undefined ? s : { ...s, text };
-  });
+  };
+  return matters.map((m) => matterViewOf(m, shown));
 };
 
-/** What the model sees of one matter. */
-const matterViewOf = (m: AttentionMatter) => ({
+const matterViewOf = (
+  m: AttentionMatter,
+  shown: (
+    s: AttentionStep
+  ) => AttentionStep | (AttentionStep & { text: string })
+) => ({
   areas: m.areas,
   benefit: m.benefit ?? null,
   closedAt: m.closedAt ?? null,
@@ -444,7 +453,7 @@ const matterViewOf = (m: AttentionMatter) => ({
   snoozedUntil: m.snoozedUntil,
   sources: m.sources,
   state: m.state,
-  steps: stepsShownOf(m.steps),
+  steps: m.steps.map(shown),
   title: m.title,
   unknowns: m.unknowns,
   wait: m.wait ?? null,
@@ -452,10 +461,8 @@ const matterViewOf = (m: AttentionMatter) => ({
 
 /** Builds the JSON payload sent to Stage 2 Observer for one round. */
 const roundPayloadOf = (
-  input: {
-    items: readonly AttentionBatchItem[];
-    matters: readonly AttentionMatter[];
-  },
+  input: { items: readonly AttentionBatchItem[] },
+  matters: ReturnType<typeof matterViewsOf>,
   openIndex: ReturnType<typeof openIndexOf>,
   reads: readonly ObserverReadResult[],
   rules: ReturnType<typeof attentionRulesNow>,
@@ -463,7 +470,7 @@ const roundPayloadOf = (
   round: number
 ) => ({
   items: input.items,
-  matters: input.matters.map(matterViewOf),
+  matters,
   now: at,
   openIndex,
   reads: reads.map((r) => ({
@@ -511,7 +518,7 @@ function lookUpMatters(
   }
   return {
     fresh: {},
-    payload: found.map(matterViewOf),
+    payload: matterViewsOf(found),
     request: req,
     status: "ok",
   };
@@ -620,9 +627,18 @@ export async function observeAttention(
             prompt: ATTENTION_OBSERVER_PROMPT,
             reads: sourceReads,
           });
+    const matterViews = matterViewsOf(input.matters);
     for (let round = 1; round <= MAX_OBSERVER_ROUNDS; round += 1) {
       rounds = round;
-      const payload = roundPayloadOf(input, openIndex, reads, rules, at, round);
+      const payload = roundPayloadOf(
+        input,
+        matterViews,
+        openIndex,
+        reads,
+        rules,
+        at,
+        round
+      );
       // biome-ignore lint/performance/noAwaitInLoops: sequential read-request loop capped at 3 rounds
       const raw = await askOnceRound(payload, round);
       const parsed = ObserverTurn.safeParse(raw);
