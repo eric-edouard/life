@@ -116,11 +116,14 @@ struct TypeStep: Equatable {
             base = UIFont(descriptor: descriptor, size: self.size)
         } else {
             let system = UIFont.systemFont(ofSize: self.size, weight: systemWeight)
-            if italic, let italicDesc = system.fontDescriptor.withSymbolicTraits(.traitItalic) {
-                base = UIFont(descriptor: italicDesc, size: self.size)
-            } else {
-                base = system
-            }
+            // Weight and slant together: `withSymbolicTraits` alone drops the weight, so bold italic read regular.
+            let slanted: [UIFontDescriptor.TraitKey: Any] = [
+                .weight: systemWeight, .symbolic: UIFontDescriptor.SymbolicTraits.traitItalic.rawValue,
+            ]
+            base =
+                italic
+                ? UIFont(descriptor: system.fontDescriptor.addingAttributes([.traits: slanted]), size: self.size)
+                : system
         }
         let category = size.contentSizeCategory
         return UIFontMetrics(forTextStyle: style).scaledFont(

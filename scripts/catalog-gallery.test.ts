@@ -34,6 +34,10 @@ test("each design component has its own reachable gallery sample", () => {
     Object.keys(exceptions).sort()
   );
   expect(pages.length).toBe(new Set(pages).size);
+  // Every sample matches the pattern above, so none drops out of these checks unseen.
+  expect(pages.length).toBe(
+    catalogs.reduce((n, source) => n + source.split('Sample("').length - 1, 0)
+  );
 });
 
 test("the named gallery exceptions only shrink", () => {
