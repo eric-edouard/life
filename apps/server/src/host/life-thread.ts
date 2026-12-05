@@ -96,8 +96,13 @@ interface EntryRow {
   words: string | null;
 }
 
+/** How long an ask with neither answer nor error is taken to be under way: past it, it ended unanswered (`STALLED`). */
+const UNDER_WAY_FOR = 10 * 60_000;
+/** The error an ask past `UNDER_WAY_FOR` with no answer reads with. */
+export const STALLED = "Life did not answer.";
+
 /** The entries asked in [`from`, `to`) with their handed work (its kind, since when, whether it runs, its quiet line and its estimate), and whether any is older. */
-function entriesOf(db: Database, from: string, to: string) {
+function entriesOf(db: Database, from: string, to: string, now: Date) {
   const rows = db
     .query<EntryRow, [string, string]>(
       "select id, asked_at, words, answer, error, refs, reactions, answered_at, follows from thread_entry where asked_at >= ? and asked_at < ? and deleted_at is null order by asked_at"
@@ -120,6 +125,12 @@ function entriesOf(db: Database, from: string, to: string) {
   return {
     entries: rows.map((e) => ({
       ...e,
+      error:
+        e.error ??
+        (e.answer === null &&
+        now.getTime() - Date.parse(e.asked_at) > UNDER_WAY_FOR
+          ? STALLED
+          : null),
       handed: handed.all(e.id).map((h) => {
         // While it runs, its agent's quiet line written since the hand-over: what it does now, its eta as the time from
         // the hand-over (else the kind's estimate).
@@ -135,7 +146,9 @@ function entriesOf(db: Database, from: string, to: string) {
               ? etaMs
               : estimateOf(db, h.kind),
           kind: h.kind,
+          running: Boolean(h.running),
           since: h.handed_at,
+          // ponytail: `state` only for phones before `running`; drop once the phone reads `running`.
           state: itemStateOf({ isOpen: false, running: Boolean(h.running) }),
         };
       }),
@@ -256,7 +269,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
   const to = o.before ?? now.toISOString();
   const from = new Date(Date.parse(to) - PAGE_DAYS * DAY).toISOString();
   const gone = deletionsNow().refs;
-  const desk = readDesk((db) => entriesOf(db, from, to), {
+  const desk = readDesk((db) => entriesOf(db, from, to, now), {
     entries: [],
     isOlder: false,
   });
@@ -310,6 +323,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
         card: check
           ? withMatterIcons(checkWithEventZones(check), looks)
           : closedCardOf(d, offers),
+        isOpen: Boolean(check),
         kind: "ask" as const,
         later: later ?? null,
         ref: d.id,
@@ -330,10 +344,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
       : [...open.values()]
           .filter(isLifesThreadCheck)
           .map((c) => lifesCheckItemOf(c, aboutAtOf(c) ?? to, now, looks))),
-  ].toSorted(
-    // What is broken and needs him comes before anything else (docs/product.md): open fix checks lead the page.
-    (a, b) => Number(isFix(b)) - Number(isFix(a)) || a.at.localeCompare(b.at)
-  );
+  ].toSorted((a, b) => a.at.localeCompare(b.at));
   const opening = o.before
     ? undefined
     : openingOf(
@@ -370,6 +381,7 @@ const lifesCheckItemOf = (
   return {
     at,
     card: withMatterIcons(checkWithEventZones(c), looks),
+    isOpen: true,
     kind: "ask" as const,
     later: later ?? null,
     ref: c.ref,
@@ -428,15 +440,6 @@ export const aboutAtOf = (c: Check) => {
     return null;
   }
   return isDay(about) ? dayStart(about).toISOString() : about;
-};
-
-/** An open fix check no one is on yet (the inbox puts one the caretaker is at work on last, `before`). */
-const isFix = (x: object) => {
-  const c =
-    "card" in x ? (x.card as { beingFixed?: unknown; group?: string }) : {};
-  return (
-    "group" in c && c.group === "fix" && !("beingFixed" in c && c.beingFixed)
-  );
 };
 
 /** A thread entry's ref, as a deletion names it. */
