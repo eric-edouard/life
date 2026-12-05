@@ -7,12 +7,6 @@ options:
 packages:
   LifeKit:
     path: Kit
-  a2ui:
-    url: https://github.com/a2ui-project/a2ui
-    from: 0.12.0
-  swift-json-schema:
-    url: https://github.com/ajevans99/swift-json-schema
-    from: 0.13.1
 settings:
   base:
     # The two settings to change to build under another team: every bundle id, the app group and the background
@@ -76,16 +70,6 @@ targetTemplates:
         product: LifeConnector
       - package: LifeKit
         product: ContextMarkdown
-      - package: a2ui
-        product: A2UISwiftCore
-      - package: a2ui
-        product: A2UISwiftUI
-      - package: a2ui
-        product: BasicCatalog
-      - package: a2ui
-        product: BasicCatalogSwiftUI
-      - package: swift-json-schema
-        product: JSONSchema
       # IrohLib inside: embedded once here, linked by the notification extensions.
       - package: LifeKit
         product: MacLinkFramework

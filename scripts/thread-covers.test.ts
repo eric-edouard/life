@@ -110,16 +110,12 @@ test("the thread is only turns: its scroll content draws the turn list and the o
   expect(
     children(
       thread,
-      "private var threaded: some View {",
+      "private func threaded(_ timeline: ThreadTimeline) -> some View {",
       'VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {'
     )
   ).toEqual([
-    // Chrome: the pill that brings an earlier day.
-    "if opening.earlierDay(of: dates, calendar: calendar) != nil {",
-    "ForEach(Array(history.enumerated()), id: \\.element.id) { i, row in",
-    "if opening.at != nil {",
-    "ForEach(Array(sitting.enumerated()), id: \\.element.id) { i, row in",
-    "broughtRows(after: sitting.last?.entry.at ?? opening.at, upTo: nil)",
+    // The timeline's lines (Show earlier, marks, the opening, turns, brought asks), then the notices.
+    "ForEach(timeline.lines) { line($0, of: timeline, target: target) }",
     "Notices()",
   ]);
   // The opening: the greeting, the setup conversation, and what waits on him only with no conversation on it.
@@ -132,7 +128,7 @@ test("the thread is only turns: its scroll content draws the turn list and the o
   ).toEqual([
     'Text(opening.greeting ?? "Hi").font(.greeting).foregroundStyle(Palette.fg).id(Self.greeting)',
     "if onboarding.record.isBegun {",
-    "waitingRows",
+    "ForEach(opening.parts, id: \\.part) { part in",
   ]);
 });
 

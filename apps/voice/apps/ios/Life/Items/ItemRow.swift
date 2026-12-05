@@ -19,25 +19,6 @@ struct ItemRow: View {
         isOnTheirMatter && !ask.question.isEmpty ? ask.question : look?.title(fallback: ask.title) ?? ask.title
     }
 
-    private var isQueued: Bool { life.isQueued(ask.ref) }
-
-    private var marker: ChatLinkRow.Marker {
-        if isQueued { return .muted }
-        switch ask.state {
-        case .settled: return .settled
-        case .underWay: return .underWay(0.2)
-        case .outdated, .later, .waitingOnSomeone: return .muted
-        case .needsYou, .unknown:
-            if let deadline = ask.check?.deadline,
-                ["today", "tonight"].contains(DeadlineWords.day(deadline, now: life.now()))
-            {
-                return .urgent
-            }
-            if ask.check?.group == .fix { return .urgent }
-            return .bullet
-        }
-    }
-
     private var lead: String? {
         guard isBrought else { return nil }
         return ask.check?.context.map { words in
@@ -67,7 +48,7 @@ struct ItemRow: View {
             }
             ChatLinkRow(
                 title: title,
-                marker: marker,
+                marker: ask.marker(now: life.now(), isQueued: life.isQueued(ask.ref)),
                 isFaded: ask.state == .outdated,
                 accessibilityID: AID.askRow(ask.ref)
             ) { zoomID in

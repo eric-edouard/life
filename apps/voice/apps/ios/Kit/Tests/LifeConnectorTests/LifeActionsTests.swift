@@ -390,7 +390,7 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
         try JSONDecoder().decode(
             ThreadAsk.self,
             from: Data(
-                #"{"ref":"dec_1","state":"settled","card":{"title":"T","question":"Q","undo":\#(undo)}}"#.utf8))
+                #"{"ref":"dec_1","state":"settled","isOpen":false,"card":{"title":"T","question":"Q","undo":\#(undo)}}"#.utf8))
     }
     #expect(try ask(#"{"line":"It will be deleted"}"#).undoLine == "It will be deleted")
     #expect(try ask("null").undoLine == nil)
@@ -403,9 +403,9 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
         #"""
         {"earlier":"2026-11-20","version":"v1","items":[
          {"kind":"entry","id":"e1","at":"2026-11-21T10:00:00Z","words":"hi"},
-         {"kind":"ask","ref":"dec_1","at":"2026-11-21T10:00:00Z","state":"later","later":"2026-11-22T10:00:00Z",
+         {"kind":"ask","ref":"dec_1","at":"2026-11-21T10:00:00Z","state":"later","isOpen":true,"later":"2026-11-22T10:00:00Z",
           "card":{"title":"T","question":"Q","undo":null}},
-         {"kind":"ask","ref":"dec_2","state":"from_the_future","card":{"title":"U"}},
+         {"kind":"ask","ref":"dec_2","state":"from_the_future","isOpen":false,"card":{"title":"U"}},
          {"kind":"future"}]}
         """#)
     #expect(page.asks.map(\.ref) == ["dec_1", "dec_2"])
@@ -418,13 +418,13 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
 // his steps resolved from `opening.asks`, never the thread.
 @Test func whatWaitsOnHimIsTheNowPartStillOpen() throws {
     func card(_ ref: String, _ group: String, state: String = "needs_you") -> String {
-        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state)","card":{"ref":"\#(ref)","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
+        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state)","isOpen":\#(state != "settled"),"card":{"ref":"\#(ref)","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
     }
     let page = try ThreadRead.parsed(
         #"{"items":[\#(card("fix:signed-out/chat", "fix")),\#(card("dec_1", "decision", state: "settled"))],"#
             + #""opening":{"greeting":"Hi Kit!","asks":[\#(card("move:m1", "your move"))],"#
             + #""parts":[{"part":"now","says":"S","refs":["fix:signed-out/chat","dec_1","move:m1"]}]}}"#)
-    #expect(page.asks.map(\.ref) == ["fix:signed-out/chat", "dec_1"])
+    #expect(page.asks.map(\.ref) == ["fix:signed-out/chat", "dec_1", "move:m1"])
     #expect(page.opening?.greeting == "Hi Kit!" && page.ask("move:m1")?.check?.group == .yourMove)
     #expect(page.blocking.map(\.ref) == ["fix:signed-out/chat", "move:m1"])
 }

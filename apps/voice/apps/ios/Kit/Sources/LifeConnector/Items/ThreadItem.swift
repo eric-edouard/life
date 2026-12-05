@@ -52,7 +52,6 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
 
     public let ref: String
     public let at: Date?
-    public let timeZone: String?
     public private(set) var state: State
     /// Until when his Later holds it.
     public let later: Date?
@@ -62,24 +61,22 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
 
     public var id: String { ref }
 
-    private enum CodingKeys: String, CodingKey { case ref, at, timeZone, state, later, card }
+    private enum CodingKeys: String, CodingKey { case ref, at, state, later, card, isOpen }
 
     /// A notification's open card, until the next whole thread read.
     public init(check: Check) {
-        (ref, at, timeZone, state, later, self.check, closed) = (check.ref, check.at, nil, .needsYou, nil, check, nil)
+        (ref, at, state, later, self.check, closed) = (check.ref, check.at, .needsYou, nil, check, nil)
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         ref = try c.decode(String.self, forKey: .ref)
         at = try? c.decodeIfPresent(Date.self, forKey: .at)
-        timeZone = try? c.decodeIfPresent(String.self, forKey: .timeZone)
         state = (try? c.decode(State.self, forKey: .state)) ?? .unknown
         later = try? c.decodeIfPresent(Date.self, forKey: .later)
-        // An open card is a whole `Check`; a closed one has no `ref` of its own.
-        let open = try? c.decodeIfPresent(Check.self, forKey: .card)
-        check = open
-        closed = open == nil ? try? c.decodeIfPresent(Closed.self, forKey: .card) : nil
+        let isOpen = try c.decode(Bool.self, forKey: .isOpen)
+        check = isOpen ? try? c.decodeIfPresent(Check.self, forKey: .card) : nil
+        closed = isOpen ? nil : try? c.decodeIfPresent(Closed.self, forKey: .card)
     }
 
     /// The words of the ask: the card's title, open or closed.
@@ -95,6 +92,25 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     }
     /// What his Undo does, when it has one.
     public var undoLine: String? { closed?.undo.map { $0.line ?? "" } }
+
+    /// How its row's mark reads (`ChatLinkRow`): queued while his answer waits for Life; a tick once settled; urgent
+    /// when it needs him today or tonight, or is a fix.
+    public func marker(now: Date, isQueued: Bool) -> AskMarker {
+        if isQueued { return .muted }
+        switch state {
+        case .settled: return .settled
+        case .underWay: return .underWay
+        case .outdated, .later, .waitingOnSomeone: return .muted
+        case .needsYou, .unknown:
+            let isToday = check?.deadline.map { ["today", "tonight"].contains(DeadlineWords.day($0, now: now)) } ?? false
+            return isToday || check?.group == .fix ? .urgent : .bullet
+        }
+    }
+}
+
+/// The mark before an ask's row (`ThreadAsk.marker`).
+public enum AskMarker: Sendable, Equatable {
+    case bullet, urgent, settled, underWay, muted
 }
 
 /// An entry of the thread as Life keeps it (`read_thread`'s `entry` items): his words and Life's answer, or a late reply of an
@@ -117,8 +133,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         public let kind: Kind
         public let since: Date?
         public let estimateMs: Int?
-        /// `under_way` while an agent's turn runs on it, else `settled`.
-        public let state: ThreadAsk.State
+        /// Whether an agent's turn still runs on it; nil in a copy the phone kept from before Life said it.
+        public let running: Bool?
     }
 
     /// Life's number for the entry: what a reaction names.
@@ -135,13 +151,6 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public let refs: [String]
 }
 
-extension ThreadAsk.State: Encodable {
-    public func encode(to encoder: any Encoder) throws {
-        var c = encoder.singleValueContainer()
-        try c.encode(rawValue)
-    }
-}
-
 /// One page of `read_thread`: its asks and its entries.
 public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParties, VersionedRead {
     /// His opening screen as Life says it (`openingOf`, `host/life-thread.ts`): the greeting, then each part with its line
@@ -156,13 +165,13 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         public let parts: [Part]
     }
 
+    /// Every ask of the page, the thread's then the opening screen's it does not hold (his steps, what looks done).
     public let asks: [ThreadAsk]
     public let entries: [ThreadWireEntry]
     public let earlier: String?
     public let version: String?
     public let opening: Opening?
-    /// The opening screen's asks the thread does not hold (his steps, what looks done): drawn from here alone.
-    public let openingAsks: [ThreadAsk]
+    private let byRef: [String: ThreadAsk]
 
     private enum CodingKeys: String, CodingKey { case items, earlier, version, opening }
     private enum OpeningKeys: String, CodingKey { case asks }
@@ -174,17 +183,8 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         version = try c.decodeIfPresent(String.self, forKey: .version)
         opening = try? c.decodeIfPresent(Opening.self, forKey: .opening)
         var asks: [ThreadAsk] = []
-        if let o = try? c.nestedContainer(keyedBy: OpeningKeys.self, forKey: .opening),
-            var items = try? o.nestedUnkeyedContainer(forKey: .asks)
-        {
-            while !items.isAtEnd {
-                if let ask = try? ThreadAsk(from: items.superDecoder()) { asks.append(ask) }
-            }
-        }
-        openingAsks = asks
-        var items = try c.nestedUnkeyedContainer(forKey: .items)
-        asks = []
         var entries: [ThreadWireEntry] = []
+        var items = try c.nestedUnkeyedContainer(forKey: .items)
         while !items.isAtEnd {
             let item = try items.superDecoder()
             switch (try? Kind(from: item))?.kind {
@@ -193,19 +193,25 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
             default: break
             }
         }
+        if let o = try? c.nestedContainer(keyedBy: OpeningKeys.self, forKey: .opening),
+            var more = try? o.nestedUnkeyedContainer(forKey: .asks)
+        {
+            while !more.isAtEnd {
+                if let ask = try? ThreadAsk(from: more.superDecoder()) { asks.append(ask) }
+            }
+        }
         (self.asks, self.entries) = (asks, entries)
+        byRef = Dictionary(asks.map { ($0.ref, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    public var parties: [Party] { (asks + openingAsks).flatMap { $0.check?.parties ?? [] } }
-    public func ask(_ ref: String) -> ThreadAsk? {
-        asks.first { $0.ref == ref } ?? openingAsks.first { $0.ref == ref }
-    }
+    public var parties: [Party] { asks.flatMap { $0.check?.parties ?? [] } }
+    public func ask(_ ref: String) -> ThreadAsk? { byRef[ref] }
     /// What waits on him right now (the opening screen's `now` part), still answerable: the round button's count and the
     /// app's badge (his ask of 26 Nov 2026: the badge counts only what needs him now, never every open ask).
     public var blocking: [ThreadAsk] {
         (opening?.parts.first { $0.part == .now }?.refs ?? []).compactMap(ask).filter(\.isAnswerable)
     }
-    /// The voices he can name now: they fold into one row of the opening screen's questions (`OpeningScreen.voices`).
+    /// The voices he can name now: they fold into one row of the opening screen's questions (`AskRow.voices`).
     public var voices: [ThreadAsk] { asks.filter { $0.isAnswerable && $0.check?.group == .voice } }
 }
 
@@ -255,5 +261,14 @@ extension AnswerRequest: Decodable {
             undo: try c.decodeIfPresent(Bool.self, forKey: .undo),
             rate: try c.decodeIfPresent(RatingMark.self, forKey: .rate),
             edit: try c.decodeIfPresent(String.self, forKey: .edit))
+    }
+}
+
+/// The full-screen page a `life:` ref opens, by its shape: a matter's, someone's profile, else an ask's.
+public enum LifeRefPage: Sendable, Equatable {
+    case matter, profile, ask
+
+    public init(_ ref: String) {
+        self = ref.hasPrefix("matter_") ? .matter : ref.hasPrefix("person:") ? .profile : .ask
     }
 }

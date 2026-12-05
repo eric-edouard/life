@@ -194,9 +194,7 @@ test("the minimum hit area matches Swift; large answer groups stack and labels w
   expect(native("Pieces")).toContain(
     "lineLimit(typeSize.isAccessibilitySize ? nil"
   );
-  for (const name of ["ThreadComponents", "PhraseBlock"]) {
-    expect(native(name)).toContain(
-      "minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget"
-    );
-  }
+  expect(native("PhraseBlock")).toContain(
+    "minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget"
+  );
 });

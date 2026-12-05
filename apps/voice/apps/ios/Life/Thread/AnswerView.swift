@@ -15,8 +15,6 @@ struct AnswerView: View {
     /// An unrecognized `life:` link tapped in a part unfolds as plain text under it.
     @State private var unfolded: [Int: String] = [:]
 
-    private static let matterPrefix = "matter_"
-
     var body: some View {
         VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
             ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
@@ -42,7 +40,8 @@ struct AnswerView: View {
             openURL(url)
             return .handled
         }
-        if ref.hasPrefix(Self.matterPrefix) || ref.hasPrefix("person:") || life?.ask(ref) != nil {
+        // An ask opens only when Life holds it; any other ref unfolds.
+        if LifeRefPage(ref) != .ask || life?.ask(ref) != nil {
             openURL(url)
             return .handled
         }

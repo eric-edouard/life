@@ -1,8 +1,5 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import lifeCatalog from "../../../voice/apps/ios/Kit/Sources/LifeConnector/Resources/life-catalog.json";
-import { LIFE_CODE_DIR } from "../core/paths";
 import { BLOCKS } from "./answer-blocks";
 import {
   A2UI_COMPONENTS,
@@ -32,7 +29,7 @@ test("the bundled A2UI catalog arranges answer blocks, and its params and exampl
   expect(place().example).toEqual(block.example);
 });
 
-test("life-catalog.json enforces semantic tokens only, no draft/send surface, and 100% Swift catalog parity", () => {
+test("life-catalog.json enforces semantic tokens only, and no draft/send surface (the app draws every block natively since 5 Dec 2026)", () => {
   const forbiddenProps = new Set([
     "background",
     "color",
@@ -47,15 +44,7 @@ test("life-catalog.json enforces semantic tokens only, no draft/send surface, an
   ]);
   expect(A2UI_COMPONENTS).not.toContain("Draft");
   expect(A2UI_COMPONENTS).not.toContain("Send");
-  const swift = readFileSync(
-    join(
-      LIFE_CODE_DIR,
-      "apps/voice/apps/ios/Life/DesignSystem/Blocks/CatalogComponent.swift"
-    ),
-    "utf8"
-  );
-  for (const [name, def] of Object.entries(lifeCatalog.components)) {
-    expect(swift).toContain(`"${name}"`);
+  for (const def of Object.values(lifeCatalog.components)) {
     if ("properties" in def && def.properties) {
       for (const prop of Object.keys(def.properties)) {
         expect(forbiddenProps.has(prop)).toBe(false);

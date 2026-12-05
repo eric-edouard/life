@@ -152,7 +152,8 @@ enum MainSessionLine: Equatable {
     case thinking
     case step(verb: String, what: String)
     case words(String)
-    case block(LifeBlock, key: String)
+    /// A block Life checked: the words after it are a new stretch (the block itself shows in the settled answer).
+    case block
     case reaction(String)
 
     init?(_ data: Data) {
@@ -170,13 +171,7 @@ enum MainSessionLine: Equatable {
         case "step": self = .step(verb: o["verb"] as? String ?? "", what: o["what"] as? String ?? "")
         case "words": guard let text = o["text"] as? String else { return nil }; self = .words(text)
         case "reaction": guard let with = o["with"] as? String else { return nil }; self = .reaction(with)
-        case "block":
-            guard let type = o["type"] as? String, let body = o["block"],
-                JSONSerialization.isValidJSONObject(body) || body is String,
-                let json = try? JSONSerialization.data(withJSONObject: body),
-                let block = LifeBlock(kind: type, json: json), let key = LifeBlock.key(kind: type, json: json)
-            else { return nil }
-            self = .block(block, key: key)
+        case "block": self = .block
         default: return nil
         }
     }

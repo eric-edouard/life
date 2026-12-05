@@ -429,16 +429,7 @@
                             "text": spokenWords[$0..<min($0 + 4, spokenWords.count)].joined(separator: " ") + " ",
                         ]
                     }
-                let lines: [[String: Any]] =
-                    [["kind": "step", "verb": "Reading", "what": "your asks"]] + spoken
-                    // Each block of the answer, as the server streams the ones it checked.
-                    + AnswerPart.blockKeys(of: text).compactMap { key -> [String: Any]? in
-                        guard let colon = key.firstIndex(of: ":"),
-                            let block = try? JSONSerialization.jsonObject(
-                                with: Data(key[key.index(after: colon)...].utf8), options: .fragmentsAllowed)
-                        else { return nil }
-                        return ["kind": "block", "type": String(key[..<colon]), "block": block]
-                    }
+                let lines: [[String: Any]] = [["kind": "step", "verb": "Reading", "what": "your asks"]] + spoken
                 return ended(
                     String(decoding: (try? JSONSerialization.data(withJSONObject: reply)) ?? Data(), as: UTF8.self),
                     lines: lines, pace: held.scenario.pace)

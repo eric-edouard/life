@@ -273,9 +273,6 @@ import SwiftUI
                         }
                     }
                 },
-                Sample("HeldSeparator", route: ("thread", 7)) {
-                    section("Held asks") { HeldSeparator(text: "While you were in your meeting · 14:00 to 15:00") }
-                },
                 Sample("NoticeBlock", route: ("thread", 8)) {
                     section("Notice, and back") {
                         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -331,15 +328,6 @@ import SwiftUI
                 },
                 Sample("PlaceBlock", route: ("asks", 8), model: .place) {
                     PlaceBlock(name: "Café Lune", address: "12 Rue Neuve, Lille")
-                },
-                Sample("CatalogComponent") {
-                    section("A component from the catalog: its built-in tree, on its own made-up example") {
-                        ForEach(["place", "phrase"], id: \.self) { name in
-                            if let entry = DesignCatalog.builtIn.component(name) {
-                                CatalogComponent(name: name, data: entry.example)
-                            }
-                        }
-                    }
                 },
                 Sample("WhichPersonBlock", model: .which_person) { WhichPersonBlock(people: Self.people) },
                 Sample("LiveSettingsBlock", model: .settings) { settings },

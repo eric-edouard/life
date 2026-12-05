@@ -22,16 +22,13 @@ extension Calendar {
 public struct OpeningScreen: Equatable, Sendable {
     public static let cleanAfter: TimeInterval = 5 * 60
     public static let cap = 3
-    /// The one row every voice to name folds into (never a real ask's ref), in place of the first voice of its part; a
-    /// voice still never counts in the badge.
-    public static let voices = "voices"
 
-    /// One part of this opening as Life says it: its line, its first `cap` rows and the rest behind the pill, as refs.
+    /// One part of this opening as Life says it: its line, its first `cap` rows and the rest behind the pill.
     public struct Part: Equatable, Sendable {
         public let part: OpeningPart
         public let says: String
-        public let top: [String]
-        public let more: [String]
+        public let top: [AskRow]
+        public let more: [AskRow]
     }
 
     /// When the screen last opened clean: the greeting's time. Nil until the first opening.
@@ -78,7 +75,7 @@ public struct OpeningScreen: Equatable, Sendable {
         guard hasRows else {
             greeting = opening.greeting
             parts = opening.parts.compactMap { part in
-                let rows = Self.foldingVoices(part.refs.filter { read.ask($0)?.isAnswerable == true }, in: read)
+                let rows = AskRow.rows(of: part.refs.filter { read.ask($0)?.isAnswerable == true }, ask: read.ask)
                 guard !rows.isEmpty else { return nil }
                 return Part(
                     part: part.part, says: part.says, top: Array(rows.prefix(Self.cap)),
@@ -87,14 +84,15 @@ public struct OpeningScreen: Equatable, Sendable {
             hasRows = true
             return
         }
-        let shown = Set(parts.flatMap { $0.top + $0.more } + brought.map(\.ref))
+        let shown = Set(parts.flatMap { $0.top + $0.more })
+        let broughtRefs = Set(brought.map(\.ref))
         // Voices that come on a later read (a slow naming-queue read) still show once, in Life's questions.
-        if !shown.contains(Self.voices), let questions = opening.parts.first(where: { $0.part == .questions }),
+        if !shown.contains(.voices), let questions = opening.parts.first(where: { $0.part == .questions }),
             questions.refs.contains(where: { read.ask($0)?.isAnswerable == true && read.ask($0)?.check?.group == .voice })
         {
             let had = parts.first { $0.part == .questions }
             let part = Part(
-                part: .questions, says: questions.says, top: (had?.top ?? []) + [Self.voices], more: had?.more ?? [])
+                part: .questions, says: questions.says, top: (had?.top ?? []) + [.voices], more: had?.more ?? [])
             greeting = opening.greeting
             if let at = parts.firstIndex(where: { $0.part == .questions }) {
                 parts[at] = part
@@ -105,17 +103,8 @@ public struct OpeningScreen: Equatable, Sendable {
         // A your move card waits for the next opening's rows: brought, it sat under his ask (4 Dec 2026).
         brought += (opening.parts.first { $0.part == .now }?.refs ?? []).filter { ref in
             let ask = read.ask(ref)
-            return !shown.contains(ref) && ask?.isAnswerable == true && ask?.check?.group != .yourMove
+            return !shown.contains(.ask(ref)) && !broughtRefs.contains(ref) && ask?.isAnswerable == true && ask?.check?.group != .yourMove
         }.map { Brought(ref: $0, at: now) }
-    }
-
-    /// `refs` with every voice folded into one `voices` row, where the first one stood.
-    private static func foldingVoices(_ refs: [String], in read: ThreadRead) -> [String] {
-        let isVoice = { (ref: String) in read.ask(ref)?.check?.group == .voice }
-        guard let first = refs.firstIndex(where: isVoice) else { return refs }
-        var rows = refs.filter { !isVoice($0) }
-        rows.insert(voices, at: first)
-        return rows
     }
 
     public func isShown(_ date: Date) -> Bool { shownFrom.map { !(date < $0) } ?? true }
@@ -136,5 +125,21 @@ public struct OpeningScreen: Equatable, Sendable {
     /// Show earlier: one more day of `dates` shows.
     public mutating func showEarlier(of dates: [(at: Date, zone: String?)], calendar: Calendar) {
         if let day = earlierDay(of: dates, calendar: calendar) { shownFrom = day }
+    }
+}
+
+/// A row of a list of asks: one ask by ref, or the one row every voice to name folds into (a voice never counts in the
+/// badge).
+public enum AskRow: Hashable, Sendable {
+    case ask(String)
+    case voices
+
+    /// `refs` as rows: every voice folded into one `voices` row, where the first one stood; a ref `ask` lacks is kept
+    /// (its row draws nothing until it reads).
+    public static func rows(of refs: [String], ask: (String) -> ThreadAsk?) -> [AskRow] {
+        func isVoice(_ ref: String) -> Bool { ask(ref)?.check?.group == .voice }
+        var rows = refs.filter { !isVoice($0) }.map(AskRow.ask)
+        if let first = refs.firstIndex(where: isVoice) { rows.insert(.voices, at: first) }
+        return rows
     }
 }

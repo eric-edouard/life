@@ -26,11 +26,9 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var phase: Phase
     /// Life's number for this entry once it answered: what a reaction names.
     public var entry: Int?
-    /// Life's answer: Markdown, with its blocks fenced (`AnswerPart.parts`).
+    /// Life's answer: Markdown, with its blocks fenced (`AnswerPart.parts`), every one checked by Life before it is sent.
     public var answer: String?
     public var refs: [String] = []
-    /// Keys of the blocks the server streamed (`LifeBlock.key`): only these are drawn from the answer's fences.
-    public var checked: [String] = []
     /// Life's reaction to his words, and his to Life's answer.
     public var lifeReaction: String?
     public var ownerReaction: String?
@@ -79,12 +77,9 @@ public struct LiveAnswer: Equatable, Sendable {
     }
     public var stage = Stage.sending
     public var step: Step?
-    public var parts: [AnswerPart] = []
-
-    /// A streamed block can still be withdrawn or replaced. Mount its controls only in the settled answer.
-    public var provisionalParts: [AnswerPart] {
-        parts.filter { if case .markdown = $0 { true } else { false } }
-    }
+    /// The answer's words so far, a run per stretch between its blocks. A streamed block can still be withdrawn or
+    /// replaced, so blocks show only in the settled answer.
+    public var words: [String] = []
 }
 
 /// His one conversation with Life's main session (`ask_main_session`). He sends words; the session streams its steps and
@@ -129,8 +124,6 @@ public final class LifeThread {
     private var known: [PhoneChange.Key: PhoneChange.Value]
     private static let key = "thread"
     private static let kept = 300
-    /// How long an ask Life's record holds with no answer is taken to be under way.
-    private static let underWayFor: TimeInterval = 600
 
     /// What the cache keeps: only a copy of what is above.
     private struct Kept: Codable {
@@ -208,19 +201,16 @@ public final class LifeThread {
 
     private func entry(of w: ThreadWireEntry) -> ThreadEntry {
         let tail = String(format: "%012d", w.id)
-        let unanswered = w.answer == nil && w.error == nil
-        let isOver = unanswered && now().timeIntervalSince(w.at) > Self.underWayFor
         var e = ThreadEntry(
             id: UUID(uuidString: "00000000-0000-0000-0000-\(tail)") ?? UUID(), at: w.at, words: w.words ?? "", key: "",
-            phase: w.error != nil || isOver ? .failed : unanswered ? .sending : .answered)
+            phase: w.error != nil ? .failed : w.answer == nil ? .sending : .answered)
         e.timeZone = w.timeZone
         e.entry = w.id
         e.answer = w.answer
         e.refs = w.refs
-        e.checked = w.answer.map(AnswerPart.blockKeys(of:)) ?? []
         e.lifeReaction = w.reactions.last { $0.by == "life" }?.with
         e.ownerReaction = reacted[w.id] ?? Self.ownerReaction(w)
-        e.why = w.error ?? (isOver ? "Life did not answer." : nil)
+        e.why = w.error
         (e.follows, e.handed, e.reactions) = (w.follows, w.handed, w.reactions)
         return e
     }
@@ -322,7 +312,6 @@ public final class LifeThread {
             phase: .answered)
         entry.isPhoneTurn = true
         entry.answer = answer
-        entry.checked = AnswerPart.blockKeys(of: answer)
         scroll.go(.follow(entry.id))
         pending.append(entry)
         latestLandedAnswer = entry.id
@@ -349,7 +338,7 @@ public final class LifeThread {
         } else if let old = entries.first(where: { $0.id == id }), old.phase == .failed, let number = old.entry,
             old.follows == nil
         {
-            // A failed entry of Life's record (its error, or no answer past `underWayFor`): the same words, as a new ask.
+            // A failed entry of Life's record: the same words, as a new ask.
             retried.insert(number)
             let retryID = UUID()
             pending.append(
@@ -460,15 +449,10 @@ public final class LifeThread {
         case .step(let verb, let what): live[id] = LiveAnswer(stage: .thinking, step: .init(verb: verb, what: what))
         case .words(let text):
             guard var l = live[id] else { return }
-            if case .markdown(let before)? = l.parts.last {
-                l.parts[l.parts.count - 1] = .markdown(before + text)
-            } else {
-                l.parts.append(.markdown(text))
-            }
+            if l.words.isEmpty { l.words = [""] }
+            l.words[l.words.count - 1] += text
             live[id] = l
-        case .block(let block, let key):
-            live[id]?.parts.append(.block(block))
-            update(id) { $0.checked.append(key) }
+        case .block: live[id]?.words.append("")
         case .reaction(let emoji): update(id) { $0.lifeReaction = emoji }
         }
     }

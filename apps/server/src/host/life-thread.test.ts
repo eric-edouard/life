@@ -279,11 +279,11 @@ test("an entry carries its handed work (kind, estimate, whether it runs) and bot
     [new Date(Date.now() - 40_000).toISOString(), new Date().toISOString()]
   );
   const page = (await readThread()) as {
-    items: { handed: { kind: string; state: string }[] }[];
+    items: { handed: { kind: string; running: boolean }[] }[];
   };
-  expect(page.items[0]?.handed.map((h) => [h.kind, h.state])).toEqual([
-    ["research", "under_way"],
-    ["reply", "settled"],
+  expect(page.items[0]?.handed.map((h) => [h.kind, h.running])).toEqual([
+    ["research", true],
+    ["reply", false],
   ]);
   expectWire("read_thread_handed", { ...page, version: "fixed" }, true);
 });
@@ -313,7 +313,6 @@ test("a project's handed work runs until its assignment closes, and shows its ag
             doing: string | null;
             estimateMs: number;
             running: boolean;
-            state: string;
           }[];
         }[];
       }
@@ -322,7 +321,6 @@ test("a project's handed work runs until its assignment closes, and shows its ag
     doing: "Sorting 2023",
     estimateMs: 7_200_000,
     running: true,
-    state: "under_way",
   });
   const updateEta = (value: string) =>
     db.run("update quiet_line set eta = ? where assignment_id = 'asg_p'", [
@@ -366,18 +364,18 @@ test("a project's handed work runs until its assignment closes, and shows its ag
   expect(await handed()).toMatchObject({
     doing: null,
     estimateMs: fallback,
-    state: "under_way",
+    running: true,
   });
   db.run("drop table quiet_line");
   expect(await handed()).toMatchObject({
     doing: null,
     estimateMs: fallback,
-    state: "under_way",
+    running: true,
   });
   db.run("update assignment set closed_at = ? where id = 'asg_p'", [
     new Date().toISOString(),
   ]);
-  expect((await handed())?.state).toBe("settled");
+  expect((await handed())?.running).toBe(false);
 });
 
 test("an entry his deletion names is hidden at read, before the desk blanks it", async () => {
@@ -426,12 +424,17 @@ test("How am I doing? shows on the first card he answered in the app that day, w
   recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, now);
   await answerDecision(id, ["tue"], undefined, { now, via: "connector" });
   rateDecision(id, "good", now);
+  // The asker's turn has not taken his answer yet.
+  db.run("insert into event (event_id, name) values (?, 'decision.answered')", [
+    `${id}.answered`,
+  ]);
   const page = (await readThread()) as {
-    items: { card: { rate?: unknown }; ref?: string }[];
+    items: { card: { rate?: unknown }; ref?: string; state?: string }[];
   };
-  expect(page.items.find((i) => i.ref === id)?.card.rate).toEqual({
-    mark: "good",
-  });
+  const answered = page.items.find((i) => i.ref === id);
+  expect(answered?.card.rate).toEqual({ mark: "good" });
+  expect(answered?.state).toBe("under_way");
+  expectWire("read_thread_answered", { ...page, version: "fixed" }, true);
 });
 
 test("an old open card shows only on the first page; after it closes it belongs to its dated page", async () => {

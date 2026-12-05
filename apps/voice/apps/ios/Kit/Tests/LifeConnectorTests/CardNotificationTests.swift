@@ -277,7 +277,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
 @Test func aCachedNotificationFocusIsReconciledLikeAKeptCard() throws {
     let card = check(pushId: "aaaaaaaaaaaaaaaa")
     let cached = try ThreadRead.parsed(
-        #"{"items":[{"kind":"ask","ref":"dec_aaaaaaaaaaaaaaaa","state":"needs_you","card":\#(card)}]}"#)
+        #"{"items":[{"kind":"ask","ref":"dec_aaaaaaaaaaaaaaaa","state":"needs_you","isOpen":true,"card":\#(card)}]}"#)
     let ask = try #require(cached.asks.first)
     let tap = Date(timeIntervalSince1970: 10)
     var held = PushedCards()
