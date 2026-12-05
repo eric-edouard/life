@@ -23,6 +23,25 @@ struct VoicesRow: View {
     }
 }
 
+/// The guessed people as one link row: its tap goes through them one by one, each card as it stands alone.
+struct PeopleRow: View {
+    let refs: [String]
+    @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+
+    var body: some View {
+        let open = refs.filter { life.ask($0)?.isAnswerable == true }
+        if !open.isEmpty {
+            ChatLinkRow(
+                title: open.count == 1 ? "Confirm one person" : "Confirm \(open.count) people",
+                marker: .bullet, accessibilityID: AID.peopleRow
+            ) { zoomID in
+                door?.open(.ask(.people(open, sourceID: zoomID)))
+            }
+        }
+    }
+}
+
 /// Full-screen voice naming experience inside `AskFullScreenView`: plays one short clip at a time, offers Life's
 /// suggestion or person search (keyboard never opens unless the user explicitly taps "Someone else" / "Say who it is").
 struct VoicesFullScreenContent: View {

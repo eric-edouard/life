@@ -463,6 +463,12 @@ const WRITERS: {
     },
   },
   "guessed person": {
+    // Each name it goes by, as a name card's "I don't care": it is never asked again, and Life keeps its guess.
+    "not-relevant": (c, a) =>
+      correct(
+        c.about.map((n) => ({ kind: "not-worth-naming", nameOrHandle: n })),
+        a
+      ),
     "same-person": async (c, a, x) =>
       correct(
         [{ from: c.ref, kind: "same-person", to: await namedIn(a, x) }],

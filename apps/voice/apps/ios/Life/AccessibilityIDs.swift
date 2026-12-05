@@ -27,6 +27,7 @@ enum AID {
     static let tellCancel = "tell.cancel"
     // The folded voices row and its card (`VoicesRow`)
     static let voicesRow = "voices.row"
+    static let peopleRow = "people.row"
     static func voicesAnswer(_ id: String) -> String { "voices.answer.\(id)" }
     static let voicesAnother = "voices.another"
     static let voicesUndo = "voices.undo"

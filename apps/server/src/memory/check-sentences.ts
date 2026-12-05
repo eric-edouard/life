@@ -161,6 +161,14 @@ export type NameRow = Pick<
   "date" | "nameAsWritten" | "observation" | "unit" | "via"
 >;
 
+/** The names he said not to name ("I don't care", `not-worth-naming`), by `nameKey`: never asked, as a name or a guess. */
+export const notWorthNamingOf = (people: Pick<People, "corrections">) =>
+  new Set(
+    people.corrections.flatMap((x) =>
+      x.kind === "not-worth-naming" ? [nameKey(x.nameOrHandle)] : []
+    )
+  );
+
 /**
  * The names Life cannot place that are asked, one group per name (`nameKey`): the names as written, the kept lines that
  * hold them and the one the card shows: the newest whose quote holds the name, else the newest. A name is asked only
@@ -179,11 +187,7 @@ export function nameGroupsOf<L extends NameLine>(c: {
   people: Pick<People, "corrections" | "resolve">;
   unresolved: readonly NameRow[];
 }) {
-  const unnamed = new Set(
-    c.people.corrections.flatMap((x) =>
-      x.kind === "not-worth-naming" ? [nameKey(x.nameOrHandle)] : []
-    )
-  );
+  const unnamed = notWorthNamingOf(c.people);
   const keyOf = (r: NameRow) => nameKey(r.nameAsWritten) || r.nameAsWritten;
   const placed = c.unresolved.filter((r) => !c.people.resolve(r.nameAsWritten));
   const rowsBy = Map.groupBy(placed, keyOf);

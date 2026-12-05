@@ -20,6 +20,7 @@ struct AskList: View {
                 ForEach(rows, id: \.self) { row in
                     switch row {
                     case .voices: VoicesRow().appears(Motion.arrives)
+                    case .people(let refs): PeopleRow(refs: refs).appears(Motion.arrives)
                     case .ask(let ref):
                         if let ask = life.ask(ref) {
                             ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter, isBrought: isBrought)
