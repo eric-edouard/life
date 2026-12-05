@@ -22,9 +22,8 @@ struct BlockView: View {
         case .table(let table):
             TableBlock(columns: table.columns, rows: table.rows, total: table.total)
                 .contextMenu {
-                    copy(
-                        ([table.columns] + table.rows).map { $0.joined(separator: "\t") }
-                            + (table.total.map { [$0] } ?? []))
+                    copy(([table.columns] + table.rows).map { $0.joined(separator: "\t") }
+                        + (table.total.map { [$0] } ?? []))
                 }
         case .document(let doc):
             DocumentBlock(title: doc.title, lines: doc.lines, total: doc.total, kind: doc.kind)

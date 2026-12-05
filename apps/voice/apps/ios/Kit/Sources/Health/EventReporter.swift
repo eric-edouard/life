@@ -33,8 +33,7 @@ public actor EventReporter {
         guard window.count < Self.limit else { return false }
         window.count += 1
         windows[name] = window
-        try await outbox.enqueue(
-            AppEvent(at: at ?? now, name: name, fields: fields), path: "events", urgent: false, now: now)
+        try await outbox.enqueue(AppEvent(at: at ?? now, name: name, fields: fields), path: "events", urgent: false, now: now)
         return true
     }
 }

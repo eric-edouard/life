@@ -103,8 +103,7 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         case .underWay: return .underWay
         case .outdated, .later, .waitingOnSomeone: return .muted
         case .needsYou, .unknown:
-            let isToday =
-                check?.deadline.map { ["today", "tonight"].contains(DeadlineWords.day($0, now: now)) } ?? false
+            let isToday = check?.deadline.map { ["today", "tonight"].contains(DeadlineWords.day($0, now: now)) } ?? false
             return isToday || check?.group == .fix ? .urgent : .bullet
         }
     }

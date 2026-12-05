@@ -12,10 +12,9 @@ import Testing
     }
     // Friday 4 Dec, 14:00.
     let afternoon = LaterChoice.choices(now: at(4, 14), calendar: calendar, isOnMatter: true)
-    #expect(
-        afternoon.map(\.label) == [
-            "In an hour", "This evening", "Tomorrow morning", "Next week", "When something changes",
-        ])
+    #expect(afternoon.map(\.label) == [
+        "In an hour", "This evening", "Tomorrow morning", "Next week", "When something changes",
+    ])
     #expect(afternoon.map(\.until) == [at(4, 15), at(4, 18), at(5, 9), at(7, 9), nil])
     // Late, off a matter: no evening, no "when something changes".
     let late = LaterChoice.choices(now: at(4, 21), calendar: calendar, isOnMatter: false)

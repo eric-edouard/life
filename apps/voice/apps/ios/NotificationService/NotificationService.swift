@@ -65,12 +65,10 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
     private func finish(with card: CardNotification?, life: URL?, badge: Int?, timedOut: Bool = false) {
         guard let held = take() else { return }
         if card == nil {
-            AppEvents.record(
-                "notification.fallback",
-                [
-                    "reason": timedOut ? "timedOut" : "unread",
-                    "ms": String(Int((ContinuousClock.now - held.received) / .milliseconds(1))),
-                ])
+            AppEvents.record("notification.fallback", [
+                "reason": timedOut ? "timedOut" : "unread",
+                "ms": String(Int((ContinuousClock.now - held.received) / .milliseconds(1))),
+            ])
         }
         held.deliver(card.map { held.original.written(by: $0, life: life, badge: badge) } ?? held.original)
     }

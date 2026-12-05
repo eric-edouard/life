@@ -187,8 +187,7 @@ struct ThreadView: View {
         .scrollBounceBehavior(.always, axes: .vertical)
         .defaultScrollAnchor(timeline.isOpeningOnly ? .top : .bottom, for: .alignment)
         .defaultScrollAnchor(
-            !timeline.isOpeningOnly && move?.destination == .bottom ? .bottom : nil, for: .sizeChanges
-        )
+            !timeline.isOpeningOnly && move?.destination == .bottom ? .bottom : nil, for: .sizeChanges)
         .scrollPosition($position)
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: CGFloat.self) {
@@ -259,16 +258,16 @@ private struct EntryView: View {
                 .frame(maxWidth: .infinity).appears(Motion.arrives)
             } else if let answer = entry.answer {
                 AnswerView(parts: AnswerPart.parts(of: answer), actions: actions, arrives: wasLive)
-                    // A long press selects his words in place; his reaction is in the selection's menu.
-                    .selectionMenu { _ in
-                        [
-                            UIMenu(
-                                title: "React", options: .displayInline,
-                                children: Self.reactions.map { e in
-                                    UIAction(title: e) { _ in Task { await thread.react(entry.id, with: e) } }
-                                })
-                        ]
-                    }
+                // A long press selects his words in place; his reaction is in the selection's menu.
+                .selectionMenu { _ in
+                    [
+                        UIMenu(
+                            title: "React", options: .displayInline,
+                            children: Self.reactions.map { e in
+                                UIAction(title: e) { _ in Task { await thread.react(entry.id, with: e) } }
+                            })
+                    ]
+                }
                 if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
                 // "About N min left" counts down: drawn again each minute.
                 if !underWay.isEmpty {

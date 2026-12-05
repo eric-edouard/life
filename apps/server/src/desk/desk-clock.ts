@@ -54,6 +54,7 @@ import { WATCH } from "../sources/voice-server";
 import { readPacket } from "./agent-actions";
 import { applyAgentChanges } from "./agent-changes";
 import { advanceMoves, movedLinesOf, writeRuntimeBlocks } from "./agent-moves";
+import type { SelectedEvent } from "./agent-turns/active-turns";
 import {
   deleteStaleDecisionAnswers,
   endLostTurns,
@@ -61,10 +62,7 @@ import {
   stopWithdrawn,
 } from "./agent-turns/recover-agent-turns";
 import { runAgentTurn } from "./agent-turns/run-agent-turn";
-import {
-  type SelectedEvent,
-  sessionAgentFor,
-} from "./agent-turns/settle-agent-turn";
+import { sessionAgentFor } from "./agent-turns/settle-agent-turn";
 import { eventLineOf, STARTS_PER_TICK } from "./agent-wait";
 import { pollArrivals } from "./arrival-route";
 import { codingFolderOf, isSessionElsewhere } from "./coding-worktree";

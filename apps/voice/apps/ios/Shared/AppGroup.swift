@@ -32,8 +32,7 @@ nonisolated enum AppGroup {
     /// The events kept by `keep`, oldest first, taken once.
     static func takeKeptEvents() -> [KeptEvent] {
         defer { defaults.removeObject(forKey: Key.keptEvents) }
-        return defaults.data(forKey: Key.keptEvents).flatMap { try? JSONDecoder().decode([KeptEvent].self, from: $0) }
-            ?? []
+        return defaults.data(forKey: Key.keptEvents).flatMap { try? JSONDecoder().decode([KeptEvent].self, from: $0) } ?? []
     }
 
     /// People's pictures (`PictureCache`), in the group's caches, where they have always been kept; the target's own

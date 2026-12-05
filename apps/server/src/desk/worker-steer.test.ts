@@ -1,6 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
-import { agentOf } from "../host/desk-read";
+import { agentOf, openTurn } from "../host/desk-read";
 import { finish, openAssignment, register, setWait } from "./agent-actions";
+import { watchTurnRun } from "./agent-turns/settle-agent-turn";
 import { wakeDue } from "./desk-clock";
 import { steerRunningTurns } from "./steer-running-turns";
 import { ANA, ahead, on, setup } from "./test-desk";
@@ -198,6 +199,22 @@ test("steered-step-by-id: the same step 2.1 s on is refused; the next step 1.9 s
   await expect(finish(desk, on(desk, id), "done")).rejects.toThrow("he spoke");
   fake.step = "msg_2";
   setSystemTime(at + 1900);
+  await finish(desk, on(desk, id), "done");
+  expect(on(desk, id).closed_at).not.toBeNull();
+});
+
+test("steered-step-by-id: a reminder's run starts with no refusal, though its step names repeat (pi counts from one)", async () => {
+  const { desk, fake, id, queue } = await running();
+  fake.step = "1";
+  queue(id, "react_1", "reply.reacted");
+  await steerRunningTurns(desk);
+  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow("he spoke");
+  const turn = openTurn(desk.db, id);
+  watchTurnRun(desk, turn?.id ?? 0, {
+    begun: Promise.resolve(),
+    ended: new Promise(() => undefined),
+    step: () => "1",
+  });
   await finish(desk, on(desk, id), "done");
   expect(on(desk, id).closed_at).not.toBeNull();
 });

@@ -69,8 +69,7 @@ public struct ThreadTimeline {
                 .map { Line.mark(.clock($0)) }
         }
         let brought = { (after: Date?, upTo: Date?) -> [Line] in
-            let refs = opening.brought.filter { b in after.map { b.at >= $0 } ?? true && upTo.map { b.at < $0 } ?? true
-            }
+            let refs = opening.brought.filter { b in after.map { b.at >= $0 } ?? true && upTo.map { b.at < $0 } ?? true }
             return refs.isEmpty ? [] : [.brought(refs.map { .ask($0.ref) })]
         }
         let turn = { (t: Turn, previousDay: DateComponents?, isApart: Bool) in

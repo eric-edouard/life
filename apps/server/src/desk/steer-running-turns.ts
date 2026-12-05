@@ -13,12 +13,9 @@ import { DECISION_ANSWERED, DECISION_REVISION_ASKED } from "../host/events";
 import { moveOn } from "../host/move-read";
 import { readIsOwnerHolding } from "../memory/matter-folds";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
+import { activeTurnOf, type SelectedEvent } from "./agent-turns/active-turns";
 import { selectQueuedEvents } from "./agent-turns/run-agent-turn";
-import {
-  activeTurnOf,
-  handSteeredEventsTo,
-  type SelectedEvent,
-} from "./agent-turns/settle-agent-turn";
+import { handSteeredEventsTo } from "./agent-turns/settle-agent-turn";
 import { eventLineOf, nextWakeOf, wakingEventsOf } from "./agent-wait";
 import type { Desk } from "./desk-store";
 

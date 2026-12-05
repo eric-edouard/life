@@ -473,9 +473,7 @@ struct AskFullScreenView: View {
     private func change(of check: Check) -> (words: String, state: ChangeState)? {
         // His newest change first: a card that answered one may be asked another.
         if let sentChange { return (sentChange, .redoing) }
-        if let revision = check.revision {
-            return (revision.words, revision.state == .notChanged ? .notChanged : .redoing)
-        }
+        if let revision = check.revision { return (revision.words, revision.state == .notChanged ? .notChanged : .redoing) }
         return check.revised.map { ($0.words, .changed) }
     }
 

@@ -15,10 +15,7 @@ import Testing
 @Test func aNewCardOpensItsCardAndSeveralOpenTheInbox() {
     // As `apns.ts` sends it: the kind, the card's id, and no count (the badge is the phone's own read).
     let one: [AnyHashable: Any] = [
-        "aps": [
-            "alert": ["title": "Life needs your answer", "body": "Tap to see what it asks."], "thread-id": "life-cards",
-            "category": "life.card",
-        ],
+        "aps": ["alert": ["title": "Life needs your answer", "body": "Tap to see what it asks."], "thread-id": "life-cards", "category": "life.card"],
         "kind": "card.new", "pushId": "9f2c41d07ab35e68",
     ]
     #expect(NotificationRoute(userInfo: one) == .card("9f2c41d07ab35e68", card: nil, life: nil))

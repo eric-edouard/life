@@ -122,22 +122,25 @@ export function pollAnswererArrivals(
   }
   const read = readDesk(
     (db) => {
+      // A first poll starts past the last row handed before the look-back, so its cursor is right even when it reads none.
       const after =
         cursor === null
-          ? 0
+          ? (db
+              .query<{ n: number | null }, [string]>(
+                "select max(rowid) as n from answerer_event where handed_at < ?"
+              )
+              .get(
+                new Date(clock().getTime() - FIRST_POLL_LOOK_BACK).toISOString()
+              )?.n ?? 0)
           : decode(cursor, z.object({ row: z.int() }), { row: 0 }).row;
-      const since =
-        cursor === null
-          ? new Date(clock().getTime() - FIRST_POLL_LOOK_BACK).toISOString()
-          : "";
       const rows = db
         .query<
           { handed_at: string; payload: string; row: number },
-          [string, number, string]
+          [string, number]
         >(
-          "select rowid as row, payload, handed_at from answerer_event where name = ? and rowid > ? and handed_at >= ? order by rowid"
+          "select rowid as row, payload, handed_at from answerer_event where name = ? and rowid > ? order by rowid"
         )
-        .all(ARRIVAL_CONFIRMED, after, since);
+        .all(ARRIVAL_CONFIRMED, after);
       return { after, rows };
     },
     { after: 0, rows: [] }

@@ -168,6 +168,10 @@ test("arrival.confirmed: the answerer alone, from its cursor; a first poll reads
       new Date(Date.now() - ago).toISOString(),
     ]);
   hand("whatsapp:0", 13 * 3_600_000);
+  // A first poll that reads none still never hands the older ones after.
+  const empty = await arrivalPoll(null);
+  expect(empty.events).toEqual([]);
+  expect((await arrivalPoll(empty.cursor)).events).toEqual([]);
   hand("whatsapp:1");
   const first = await arrivalPoll(null);
   expect(first.events.map((e) => e.eventId)).toEqual(["arrival:whatsapp:1"]);

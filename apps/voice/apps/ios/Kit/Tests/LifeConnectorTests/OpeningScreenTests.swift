@@ -21,8 +21,7 @@ private func read(
     let parts = [("now", opening), ("questions", questions)].filter { !$0.1.isEmpty }.map(part)
     let greeting = parts.isEmpty ? "Hi Kit! Nothing's waiting on you." : "Hi Kit!"
     return try ThreadRead.parsed(
-        #"{"opening":{"greeting":"\#(greeting)","asks":[],"parts":[\#(parts.joined(separator: ","))]},"items":[\#(items.joined(separator: ","))]}"#
-    )
+        #"{"opening":{"greeting":"\#(greeting)","asks":[],"parts":[\#(parts.joined(separator: ","))]},"items":[\#(items.joined(separator: ","))]}"#)
 }
 
 private extension OpeningScreen {
@@ -70,8 +69,7 @@ private extension OpeningScreen {
     o.came(at: t0)
     o.take(try read([("d1", "decision"), ("d2", "decision")], opening: ["d1", "d2"]), at: .now)
     // d1 answered: it leaves Life's opening, its row stays; LINE breaks meanwhile: its fix is brought, once.
-    o.take(
-        try read([("fix:line", "fix"), ("d1", "decision"), ("d2", "decision")], opening: ["fix:line", "d2"]), at: t0)
+    o.take(try read([("fix:line", "fix"), ("d1", "decision"), ("d2", "decision")], opening: ["fix:line", "d2"]), at: t0)
     #expect(o.rows(.now).top == ["d1", "d2"] && o.brought == [.init(ref: "fix:line", at: t0)])
     // A new ask: Life brings it to the bottom, once.
     o.take(try read([("d2", "decision"), ("d3", "decision")], opening: ["d2", "d3"]), at: t0)
@@ -173,8 +171,7 @@ private extension OpeningScreen {
     let first = ThreadEntry(id: UUID(), at: t0 + minute, words: "First", key: "", phase: .answered)
     let second = ThreadEntry(id: UUID(), at: t0 + 3 * minute, words: "Second", key: "", phase: .answered)
     let timeline = ThreadTimeline(
-        entries: [before, first, second], lateReplies: { _ in [] }, opening: o,
-        calendar: Calendar(identifier: .gregorian))
+        entries: [before, first, second], lateReplies: { _ in [] }, opening: o, calendar: Calendar(identifier: .gregorian))
     let kinds = timeline.lines.map { line -> String in
         switch line {
         case .showEarlier: "earlier"
