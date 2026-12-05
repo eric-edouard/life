@@ -135,6 +135,8 @@ test("a pure wait on someone, a closed matter, a parked project or an open decis
 // on its page only; his own wait (`wait_owner`) and a plain `do` still ask.
 test("wait-shown-as-his-move: a matter waiting on an event never asks him; its card stays on its page", () => {
   const today = "2026-10-20";
+  // Due tomorrow: without the wait it would block, in his now part.
+  const due = { ...OWN, when: "2026-10-21" };
   const waiting = moves({
     matters: [
       {
@@ -144,6 +146,7 @@ test("wait-shown-as-his-move: a matter waiting on an event never asks him; its c
           kind: "wait_event",
           waitsOn: "The neighbour's colour pick",
         },
+        openSteps: [due, WAIT],
       },
     ],
     today,
@@ -155,7 +158,6 @@ test("wait-shown-as-his-move: a matter waiting on an event never asks him; its c
   });
   expect(waiting.filter(isInboxCheck)).toEqual([]);
   expect(waiting.map(openingPartOf)).toEqual([null]);
-  const due = { ...OWN, when: "2026-10-21" };
   for (const kind of ["do", "wait_owner"] as const) {
     const [card] = moves({
       matters: [
