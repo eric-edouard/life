@@ -63,14 +63,28 @@ export function gogCall(
     env.GOG_KEYRING_PASSWORD = password;
   }
   const signingIn = kind === "auth" && args[0] === "add";
+  const own = [
+    ...(account ? [`--account=${account}`] : []),
+    "--json",
+    ...(signingIn ? [] : ["--no-input"]),
+  ];
+  // gog reads any word starting with "-" as a flag (Gmail's query "-in:drafts" read as `-i`): from the first value
+  // that does, every flag goes first and the values after "--". Life's own flags are always `--name[=value]`.
+  const at = args.findIndex((a) => a.startsWith("-") && !a.startsWith("--"));
+  if (at < 0) {
+    return [["gog", kind, ...args, ...own], { env }];
+  }
+  const rest = args.slice(at);
+  const isFlag = (a: string) => a.startsWith("--");
   return [
     [
       "gog",
       kind,
-      ...args,
-      ...(account ? [`--account=${account}`] : []),
-      "--json",
-      ...(signingIn ? [] : ["--no-input"]),
+      ...args.slice(0, at),
+      ...rest.filter(isFlag),
+      ...own,
+      "--",
+      ...rest.filter((a) => !isFlag(a)),
     ],
     { env },
   ];
