@@ -168,7 +168,7 @@ async function pushNew(open: Open[], whole: boolean, now = clock()) {
 
 /**
  * One at a time, in his inbox's order: the phone shows them as they come. Each one the voice server took is a
- * `card.push_accepted` line (the voice server may still skip Apple), by its push id.
+ * `card.push_accepted` line (the voice server may still skip Apple), by its push id; Apple's answer is its `apns.sent` event there.
  */
 async function pushInOrder(pushes: CardPush[]) {
   for (const p of pushes) {
