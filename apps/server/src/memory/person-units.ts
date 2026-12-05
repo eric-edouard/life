@@ -180,6 +180,21 @@ export const chatUnitsFor = (
     .toSorted((a, b) => b.date.localeCompare(a.date))
     .slice(0, TRIED);
 
+/**
+ * The chat-days `refs` are in, newest first, `TRIED` at most: where a network identity is read from a group when they
+ * have no 1:1 chat. A day the index files with them alone stays in: only its key tells a group (`isDirect`).
+ */
+export const groupChatUnitsFor = (
+  units: readonly IndexedUnit[],
+  refs: ReadonlySet<string>
+) =>
+  units
+    .filter(
+      (u) => kindOf(u.source) === "chat" && u.people.some((p) => refs.has(p))
+    )
+    .toSorted((a, b) => b.date.localeCompare(a.date))
+    .slice(0, TRIED);
+
 /** How many chats `readChatsTitled` names at most. */
 const TITLED = 5;
 
