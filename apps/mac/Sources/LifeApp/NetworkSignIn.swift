@@ -371,7 +371,6 @@ struct MacSignInWebView: NSViewRepresentable {
     static let noPasskeys = """
       (() => { try {
         Object.defineProperty(window, 'PublicKeyCredential', { value: undefined, configurable: true });
-        Object.defineProperty(navigator, 'credentials', { value: undefined, configurable: true });
       } catch (e) {} })();
       """
     static let requestHook = """
