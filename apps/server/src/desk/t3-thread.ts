@@ -64,13 +64,20 @@ async function readSendable(
   t3: T3
 ) {
   const { seat } = t3;
+  // The caretaker never edits itself: without the seat it writes the audit, as on any other Life.
+  const instead =
+    a.role === "caretaker"
+      ? "write the audit instead"
+      : "make the edits yourself";
   if (!seat) {
-    throw new Error("Not done: his T3 seat is off: make the edits yourself.");
+    throw new Error(`Not done: his T3 seat is off: ${instead}.`);
   }
-  const repo = codingRepoOf(a);
+  const repo = codingRepoOf(a, seat.lifeRepo);
   if (!repo) {
     throw new Error(
-      "Not done: only a project's agent whose folder is in one of his repos codes in T3."
+      a.role === "caretaker"
+        ? `Not done: his Life keeps no checkout of Life's code: ${instead}.`
+        : "Not done: only a project's agent whose folder is in one of his repos codes in T3."
     );
   }
   if (readIsOwnerHolding()(s.matter_id)) {
@@ -78,7 +85,7 @@ async function readSendable(
   }
   const blocked = await readT3Block(t3);
   if (blocked) {
-    throw new Error(`Not done: ${blocked}. Make the edits yourself.`);
+    throw new Error(`Not done: ${blocked}: ${instead}.`);
   }
   const row = rowOf(desk.db, s.id);
   if (row && turn !== undefined && row.sent_turn === turn) {

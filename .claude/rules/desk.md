@@ -87,7 +87,9 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
   repos may hand its edits to one T3 thread per assignment (`code_in_t3`), never a runtime of Life's (T3 spawns its own
   agent: no door, no send guard). The desk follows it by reading (`t3_thread.changed`, facts only), sends at most once
   per turn and never while it runs or he holds the matter; his typing there (T3's store, `createdBy`, read-only; never
-  the text) is his take, and his hand-back in Life resumes the same thread.
+  the text) is his take, and his hand-back in Life resumes the same thread. With the seat's `lifeRepo` (his checkout
+  of Life's own code; he builds Life, 5 Dec 2026), the caretaker hands a fault in Life's code there instead of the
+  audit mail, and is done: he follows that thread in T3. A new thread runs on his `pick` (his load balancer) when set.
 - An agent changes a project's repo only on a card he approved, never writes its notes there, and never starts a
   session of its own (20 Nov 2026). The Personal agent may draft to a project's work contacts until it has an agent.
 - The night, the watcher, the connector and recorded content never start an agent.
@@ -105,7 +107,7 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
   session's question ends only once it read his words (`main_question`).
 - The caretaker (22 Nov 2026) says nothing technical, fixes memory itself with `correct_memory` (`said` from the
   complaint, `complaintWordsIn`), and sends a fault in Life's code only as an anonymized card mailed to
-  `DEVELOPER_CONTACT` on his Send. It also wakes on a paused import (`import.paused`, `receivePausedImports`): an
+  `DEVELOPER_CONTACT` on his Send, or, on the Life of the one who builds it (the seat's `lifeRepo`), to his T3 seat. It also wakes on a paused import (`import.paused`, `receivePausedImports`): an
   export Life cannot read yet, its shape report (no words) offered as a mail to the developer; the import resumes by
   itself after an update.
 - The main session (`desk/main-session.ts`, one at most, 21 Nov 2026) wakes only on his words, never the clock, an

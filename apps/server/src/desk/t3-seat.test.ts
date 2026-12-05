@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readT3Block, readT3Thread, type T3 } from "./t3-seat";
+import { pickedSeatOf, readT3Block, readT3Thread, type T3 } from "./t3-seat";
 
 /** A fake `t3`: `thread show` answers `shown` for thread `t-1`, and T3's "no longer available" for any other. */
 function fakeT3(shown: unknown, store?: (db: Database) => void): T3 {
@@ -85,4 +85,26 @@ describe("the T3 seat", () => {
     );
     expect(await readT3Block(changed)).toMatch(CHANGED);
   });
+});
+
+test("a new thread runs on his picker's choice, and on the seat's own when the picker fails or is unset", async () => {
+  const seat = { model: "seat-model", provider: "seatProvider" };
+  const dir = mkdtempSync(join(tmpdir(), "t3-pick-"));
+  const picker = (body: string) => {
+    const path = join(dir, `pick-${Bun.hash(body).toString(36)}`);
+    writeFileSync(path, `#!/bin/sh\n${body}\n`);
+    chmodSync(path, 0o755);
+    return path;
+  };
+  const ok = picker(
+    `echo '{"t3ModelSelection":{"instanceId":"p","model":"m","options":[{"id":"fastMode","value":false}]}}'`
+  );
+  expect(await pickedSeatOf({ ...seat, pick: ok })).toEqual({
+    model: "m",
+    options: { fastMode: "false" },
+    provider: "p",
+  });
+  const failing = { ...seat, pick: picker("exit 1") };
+  expect(await pickedSeatOf(failing)).toBe(failing);
+  expect(await pickedSeatOf(seat)).toBe(seat);
 });
