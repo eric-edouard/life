@@ -110,8 +110,9 @@ struct AnswerPills: View {
             }
         }
         .buttonStyle(.pill(resolvedKind, size: size, isBusy: isBusy)).identified(identify(answer.id))
-        .disabled(disabled.contains(answer.id))
+        .disabled(disabled.contains(answer.id) || isDimmed)
         .opacity(isDimmed ? Metrics.Opacity.dim : 1)
+        .animation(Motion.standard, value: isDimmed)
     }
 
     private func answerButton(_ answer: Answer, isBusy: Bool, isConfirmed: Bool, size: PillStyle.Size) -> some View {

@@ -8,6 +8,8 @@ struct DraftChangeSection: View {
     let check: Check
     let action: ActionState<ActionProof>
     let isEditingThisDraft: Bool
+    /// Answered on this screen (never Later): its controls stay in place, off.
+    let isAnswered: Bool
     /// His change on its way, until Life's card carries it as `revision`.
     @Binding var sentChange: String?
     @Binding var tapped: String?
@@ -40,7 +42,9 @@ struct DraftChangeSection: View {
             draft
         }
 
-        let isOpen = ask.isAnswerable && !life.isQueued(ask.ref) && !isEditingThisDraft && !action.isRunning
+        // While his answer goes and once it went, the chips stay where they are, off, so nothing under the draft moves.
+        let isAnswering = action.isRunning || isAnswered
+        let isOpen = (ask.isAnswerable || isAnswering) && !life.isQueued(ask.ref) && !isEditingThisDraft
         let canEdit = isOpen && check.canHandEdit && change?.state != .redoing
         let canChange = isOpen && check.canRevise && change?.state != .redoing && !isAskingChange
         if canEdit || canChange {
@@ -57,8 +61,11 @@ struct DraftChangeSection: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
+            .disabled(isAnswering)
+            .opacity(isAnswering ? Metrics.Opacity.dim : 1)
+            .animation(Motion.standard, value: isAnswering)
         }
-        if isAskingChange, isOpen {
+        if isAskingChange, isOpen, !isAnswering {
             VStack(alignment: .trailing, spacing: Metrics.Spacing.xs) {
                 DictationField(
                     prompt: "What should change?", text: $changeWords, axis: .vertical,
@@ -71,7 +78,7 @@ struct DraftChangeSection: View {
         let availableEdits = (check.edits ?? []).filter {
             !quickEdits.used.contains($0) || ($0 == quickEdits.editing && life.thread.isWorking)
         }
-        if ask.isAnswerable, !life.isQueued(ask.ref), !isEditingThisDraft, !availableEdits.isEmpty {
+        if isOpen, !availableEdits.isEmpty {
             EditChips(edits: availableEdits, busy: life.thread.isWorking ? quickEdits.editing : nil) { label in
                 quickEdits.editing = label
                 quickEdits.used.insert(label)
@@ -79,6 +86,8 @@ struct DraftChangeSection: View {
                     label, screen: MainSessionScreen(open: ask.ref, tab: "thread"), tap: true,
                     matter: check.conversationMatter)
             }
+            .disabled(isAnswering)
+            .opacity(isAnswering ? Metrics.Opacity.dim : 1)
         }
     }
 

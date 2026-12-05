@@ -230,15 +230,18 @@ struct AskFullScreenView: View {
         let outcome = outcome(of: ask)
         let state = itemState(of: ask, outcome: outcome)
         let action = life.state(of: .answer(ref: ask.ref))
+        // Answered on this screen: the card keeps its whole shape, its controls off, until it returns to the chat.
+        let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
+        let isShown = (ask.isAnswerable || isAnswered) && !life.isQueued(ask.ref)
 
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             editorialHeader(ask: ask, check: check, look: look, title: title, state: state, outcome: outcome)
 
             // What and why first: a draft's reason sits under its title, then the chat, all one scroll.
             if let check, check.draft != nil,
                 let why = check.context?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
             {
-                MarkdownView(text: why, paragraph: .body15, tone: Palette.muted)
+                MarkdownView(text: why, paragraph: .threadBody, tone: Palette.fg)
             }
 
             if let earlierDraft, ask.isAnswerable {
@@ -248,13 +251,15 @@ struct AskFullScreenView: View {
             if let check, check.draft != nil {
                 DraftChangeSection(
                     ask: ask, check: check, action: action, isEditingThisDraft: isEditingThisDraft,
-                    sentChange: $sentChange, tapped: $tapped, quickEdits: $quickEdits)
-                if ask.isAnswerable, !life.isQueued(ask.ref) {
+                    isAnswered: isAnswered, sentChange: $sentChange, tapped: $tapped, quickEdits: $quickEdits)
+                if isShown {
                     askExtras(ask: ask, check: check, look: look)
+                        .disabled(isAnswered || action.isRunning)
                 }
-            } else if let check, ask.isAnswerable, !life.isQueued(ask.ref) {
+            } else if let check, isShown {
                 nonDraftLead(check: check, title: title)
                 askExtras(ask: ask, check: check, look: look)
+                    .disabled(isAnswered || action.isRunning)
             } else if !ask.question.isEmpty, ask.question != title {
                 Text(ask.question)
                     .font(.threadBody)
@@ -298,7 +303,7 @@ struct AskFullScreenView: View {
     @ViewBuilder private func editorialHeader(
         ask: ThreadAsk, check: Check?, look: AskLook?, title: String, state: ItemState, outcome: AnswerOutcome?
     ) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             // Easy one-tap jump from any Ask into its full-screen Matter view.
             if let matterId = check?.matterID ?? keptCheck?.matterID {
                 let matterName = check?.matter?.name ?? keptCheck?.matter?.name ?? "Matter"
@@ -367,7 +372,7 @@ struct AskFullScreenView: View {
         }
 
         if let contextText = deduplicatedContext(of: check, excluding: [title, questionText]) {
-            MarkdownView(text: contextText, paragraph: .body15, tone: Palette.muted)
+            MarkdownView(text: contextText, paragraph: .threadBody, tone: Palette.fg)
         }
     }
 
@@ -486,8 +491,11 @@ struct AskFullScreenView: View {
     /// Only shown when the ask has an active state badge (settled, queued, later, waiting, outdated, or live outcome).
     /// Never duplicates `check.question` under the title.
     private func stateBadgeLine(of ask: ThreadAsk, look: AskLook?, outcome: AnswerOutcome?) -> String? {
-        if let outcome { return outcome.line }
         if life.isQueued(ask.ref) { return UICopy.queued }
+        // A look that keeps the card open says what it saw; otherwise, after his tap, only the answer's own pill moves.
+        if let outcome, outcome.state == .looking || outcome.state == .waitingOnSomeone { return outcome.line }
+        if tapped != nil, tapped != AnswerPills.later { return nil }
+        if let outcome { return outcome.line }
         let recipient = ask.check?.draft?.to ?? keptTo
         return switch ask.state {
         case .needsYou, .unknown: nil

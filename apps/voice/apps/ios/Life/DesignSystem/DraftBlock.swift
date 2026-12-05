@@ -108,7 +108,6 @@ struct DraftBlock: View {
                         .offset(x: -Metrics.Spacing.s, y: Metrics.Spacing.m)
                 }
                 .padding(.bottom, Metrics.Spacing.m)
-            status(isMine: false)
         } else {
             // As each path sends it: where a caption goes apart (iMessage), each file then the words; else the words
             // on the first file, then each next file alone.
@@ -120,7 +119,6 @@ struct DraftBlock: View {
                 side(isMine: true) { drafted(draftContent) }
                 fileBubbles(files.dropFirst())
             }
-            status(isMine: true)
         }
     }
 
@@ -258,7 +256,6 @@ struct DraftBlock: View {
                 RoundedRectangle(cornerRadius: Metrics.Radius.control).strokeBorder(Palette.line, style: Self.dashed)
             }
         }
-        status(isMine: true)
     }
 
     // MARK: Parts
@@ -271,40 +268,6 @@ struct DraftBlock: View {
                 Text(name).fontWeight(.semibold)
                 if let size { Text(size.formatted(.byteCount(style: .file))).font(.line).opacity(0.75) }
             }
-        }
-    }
-
-    /// Where the ticks will be: "Not sent" and a clock; once handed, one tick; once in the chat, two; a call that never
-    /// gave its answer, "May have gone".
-    @ViewBuilder private func status(isMine: Bool) -> some View {
-        if delivery != .notSent { statusLine(isMine: isMine) }
-    }
-
-    private func statusLine(isMine: Bool) -> some View {
-        HStack(spacing: 5) {
-            switch delivery {
-            case .notSent: Image(systemName: "clock")
-            case .mayHaveGone: Image(systemName: "questionmark.circle")
-            case .handed: Image(systemName: "checkmark").transition(.scale.combined(with: .opacity))
-            case .sent:
-                HStack(spacing: -7) {
-                    Image(systemName: "checkmark")
-                    Image(systemName: "checkmark")
-                }
-                .transition(.scale.combined(with: .opacity))
-            }
-            Text(statusWords)
-        }
-        .font(.line).foregroundStyle(Palette.muted)
-        .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
-    }
-
-    private var statusWords: String {
-        switch delivery {
-        case .notSent: "Not sent"
-        case .handed: "Sending"
-        case .sent: "Sent"
-        case .mayHaveGone: "May have gone"
         }
     }
 }

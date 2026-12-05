@@ -555,7 +555,13 @@ extension JSONDecoder {
 @MainActor @Test func provisionalBlocksWaitForSettlement() async throws {
     let life = FakeLife()
     let (stream, hold) = AsyncStream<Void>.makeStream()
-    defer { hold.finish() }
+    let (again, holdAgain) = AsyncStream<Void>.makeStream()
+    let (last, holdLast) = AsyncStream<Void>.makeStream()
+    defer {
+        hold.finish()
+        holdAgain.finish()
+        holdLast.finish()
+    }
     life.asked = { progress in
         for line in [
             #"{"kind":"words","text":"Here are your choices."}"#,
@@ -566,8 +572,11 @@ extension JSONDecoder {
             progress(Data(line.utf8))
         }
         for await _ in stream {}
-        // A later step withdraws the provisional blocks.
+        // A later step keeps the words on screen until the next words replace them.
         progress(Data(#"{"kind":"step","verb":"Reading","what":"Again"}"#.utf8))
+        for await _ in again {}
+        progress(Data(#"{"kind":"words","text":"Fresh."}"#.utf8))
+        for await _ in last {}
         return replyText
     }
     let thread = LifeThread(api: life)
@@ -576,6 +585,12 @@ extension JSONDecoder {
     try await until { thread.live[id]?.words.count == 4 }
     #expect(thread.live[id]?.words.filter { !$0.isEmpty } == ["Here are your choices."])
     hold.finish()
+    try await until { thread.live[id]?.isPastStep == true }
+    #expect(thread.live[id]?.words.filter { !$0.isEmpty } == ["Here are your choices."])
+    #expect(thread.live[id]?.step?.what == "Again")
+    holdAgain.finish()
+    try await until { thread.live[id]?.words == ["Fresh."] }
+    holdLast.finish()
     try await until { thread.entries.first?.phase == .answered }
     #expect(thread.live[id] == nil)
     #expect(thread.entries.first?.answer == "Done.")
