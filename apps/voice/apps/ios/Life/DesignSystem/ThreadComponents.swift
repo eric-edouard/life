@@ -253,8 +253,6 @@ struct ThreadItemRow<Detail: View>: View {
     /// What the row says under its title: "Jade · today", "Later · 9:00", why it went out of date.
     var line: String?
     var isOpen = false
-    /// The ask's ref, when the row is a live ask: the end-to-end tests find its controls by it (`AID`).
-    var ref: String?
     /// It has a card to unfold: the chevron. A row whose tap does something else (asks again) has none.
     var canFold = true
     var isInteractive = true
@@ -271,7 +269,7 @@ struct ThreadItemRow<Detail: View>: View {
             HStack(spacing: Metrics.Spacing.s) {
                 if isInteractive {
                     Button(action: toggle) { header }
-                        .buttonStyle(.plain).identified(ref.map(AID.askRow))
+                        .buttonStyle(.plain)
                         .accessibilityValue(
                             [
                                 state == .stopped ? "Stopped" : nil,
@@ -280,11 +278,7 @@ struct ThreadItemRow<Detail: View>: View {
                         )
                         .accessibilityHint(canFold && !isCard ? (isOpen ? "Folds" : "Unfolds") : "")
                 } else {
-                    header.identified(ref.map(AID.askRow))
-                }
-                if state == .queued, let ref {
-                    Color.clear.frame(width: 1, height: 1).accessibilityLabel("Goes when Life is back")
-                        .accessibilityIdentifier(AID.askQueued(ref))
+                    header
                 }
             }
             if isOpen {
@@ -352,7 +346,7 @@ struct ThreadItemRow<Detail: View>: View {
         case .settled:
             HStack(spacing: Metrics.Spacing.xs) {
                 Glyph(.tick, size: 13).foregroundStyle(Palette.ok)
-                    .accessibilityLabel("Settled").identified(ref.map(AID.askSettled))
+                    .accessibilityLabel("Settled")
                 if let line { Text(line).font(.line).foregroundStyle(Palette.muted) }
             }
         default: if let line { Self.coral(line).font(.line).foregroundStyle(Palette.muted).contentTransition(.opacity) }

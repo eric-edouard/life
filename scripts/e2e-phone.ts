@@ -14,9 +14,9 @@ const SOURCE = "iPhone 18 Pro";
 const CLONES = ["e2e-1"];
 const STAMP = join(DERIVED, "built");
 
-/** The test class of a flow id (`O7` is `O7QueueTiedToItsLifeTests`), or the name as given. */
+/** The test class of a flow id (`O7` is `O7QueueTiedToItsLifeTests`, never `O70…`), or the name as given. */
 const flowClass = (id: string) =>
-  new RegExp(`class (${id}\\w*Tests)\\b`).exec(
+  new RegExp(`class (${id}(?:[A-Z]\\w*)?Tests)\\b`).exec(
     readFileSync(join(IOS, "LifeE2E/Flows.swift"), "utf8")
   )?.[1] ?? id;
 const run = (cmd: string[], cwd = IOS) => {
@@ -143,7 +143,7 @@ lap("simulators ready");
 const args = process.argv.slice(2);
 const at = args.indexOf("--watch");
 const flow = at < 0 ? "" : args[at + 1];
-const classes = at < 0 ? args : [flowClass(flow ?? "")];
+const classes = (at < 0 ? args : [flow ?? ""]).map(flowClass);
 let recording: ReturnType<typeof Bun.spawn> | undefined;
 if (flow) {
   run(["open", "-a", "Simulator"]);
@@ -193,25 +193,26 @@ recording?.kill("SIGINT");
 for (const d of udids) {
   run(["xcrun", "simctl", "shutdown", d.udid]);
 }
-const lines = test.out.split("\n");
-if (!test.ok) {
-  const summary = JSON.parse(
-    Bun.spawnSync([
-      "xcrun",
-      "xcresulttool",
-      "get",
-      "test-results",
-      "summary",
-      "--path",
-      RESULT,
-    ]).stdout.toString() || "{}"
-  );
-  for (const f of summary.testFailures ?? []) {
-    console.log(`${f.testName}: ${f.failureText}`);
-  }
+const summary = JSON.parse(
+  Bun.spawnSync([
+    "xcrun",
+    "xcresulttool",
+    "get",
+    "test-results",
+    "summary",
+    "--path",
+    RESULT,
+  ]).stdout.toString() || "{}"
+) as {
+  passedTests?: number;
+  totalTestCount?: number;
+  testFailures?: { testName: string; failureText: string }[];
+};
+for (const f of summary.testFailures ?? []) {
+  console.log(`${f.testName}: ${f.failureText}`);
 }
-console.log(
-  lines.filter((l) => l.includes("Executed ")).at(-1) ?? test.out.slice(-1500)
-);
-lap(test.ok ? "passed" : "FAILED");
-process.exit(test.ok ? 0 : 1);
+// A name that matches no flow runs nothing, which xcodebuild calls a success.
+const ok = test.ok && (summary.totalTestCount ?? 0) > 0;
+console.log(`${summary.passedTests ?? 0} of ${summary.totalTestCount ?? 0} flows passed`);
+lap(ok ? "passed" : "FAILED");
+process.exit(ok ? 0 : 1);

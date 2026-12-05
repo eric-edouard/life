@@ -87,6 +87,8 @@ class FlowTest: XCTestCase {
     func askLife(_ words: String = "What's waiting on me?") {
         appears(field, "the thread")
         field.tap()
+        // A tap while a sheet over the thread still slides away doesn't reach the field.
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }
         field.typeText(words)
         let send = app.buttons["Send"]
         appears(send, "Send")
@@ -102,13 +104,6 @@ class FlowTest: XCTestCase {
         vanishes(app.keyboards.firstMatch, "the keyboard put away")
     }
 
-    /// The round count's tap: what waits on him, listed in the thread with no call to Life.
-    func openWaiting() {
-        let count = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Waiting on you")).firstMatch
-        appears(count, "the count of what waits")
-        count.tap()
-    }
-
     /// His ask of Life, then the ask it brings back unfolded.
     func openTheAsk() {
         askLife()
@@ -117,27 +112,47 @@ class FlowTest: XCTestCase {
         row.tap()
     }
 
-    /// Taps `row` until `shown` is there and stays: a row the thread redraws while its answer lands folds again.
-    func unfold(_ row: XCUIElement, until shown: XCUIElement) {
-        for _ in 0..<6 {
-            if shown.waitForExistence(timeout: 2) {
-                Thread.sleep(forTimeInterval: 1.5)
-                if shown.exists { return }
-            } else {
-                row.tap()
-            }
-        }
-    }
-
-    /// The draft Life brings once the screen is open (the scenario's step 1 adds it): it lands at the bottom unfolded,
-    /// then sent in one tap and settled.
+    /// The draft Life brings once the screen is open (the scenario's step 1 adds it): its row lands at the bottom, opens
+    /// the ask, then is sent in one tap and settled.
     func sendTheBroughtDraft() {
         appears(field, "the thread")
         step(1)
-        let send = element(AID.askAnswer(Self.ask, "send"))
-        appears(send, "the draft Life brought, unfolded")
+        tap(AID.askRow(Self.ask))
         tap(AID.askAnswer(Self.ask, "send"))
-        appears(element(AID.askSettled(Self.ask)), "Settled")
+        rowSays(Self.settled)
+        vanishes(back, "the ask's page, closed once sent")
+    }
+
+    /// The page's Back, while a page (an ask, a matter, a person) is open over the thread.
+    var back: XCUIElement { app.buttons["Back"] }
+
+    /// Back to the thread. In a Debug build the gallery's button, its glass still leaving the bar, can take that tap
+    /// (about one run in three): its sheet is closed and Back tapped again. A Release build has no gallery.
+    func goBack(_ page: String) {
+        let gallery = app.navigationBars["Component gallery"]
+        for _ in 0..<3 where back.exists {
+            back.tap()
+            if gallery.waitForExistence(timeout: 2) {
+                gallery.buttons["Close"].tap()
+                vanishes(gallery, "the gallery, closed")
+            }
+        }
+        vanishes(back, "\(page), closed")
+    }
+
+    /// Words on the screen, in a label or in Life's selectable text (a text view).
+    func text(_ words: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+    }
+
+    static let settled = "Settled"
+    /// `UICopy.queued`: an answer taken while Life is out of reach.
+    static let queued = "Goes when you’re back"
+
+    /// Waits for the ask's row in the thread to say `value` (its mark's words), under the ask's page or not.
+    func rowSays(_ value: String, within seconds: Double = 20) {
+        let row = element(AID.askRow(Self.ask))
+        poll("the ask's row: \(value)", within: seconds) { row.exists && row.value as? String == value }
     }
 
     func tap(_ id: String) {

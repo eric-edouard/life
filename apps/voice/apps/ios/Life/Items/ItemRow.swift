@@ -53,6 +53,8 @@ struct ItemRow: View {
             ) { zoomID in
                 door?.open(.ask(.ref(ask.ref, sourceID: zoomID)))
             }
+            // What its mark shows, said: the end-to-end flows read it too.
+            .accessibilityValue(life.isQueued(ask.ref) ? UICopy.queued : ask.state == .settled ? "Settled" : "")
             .contextMenu { menu }
         }
         .id(ask.ref)

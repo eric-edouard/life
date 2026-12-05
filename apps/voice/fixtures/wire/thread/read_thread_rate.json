@@ -32,6 +32,7 @@
         "undo": null,
         "withdrawn": null
       },
+      "isOpen": false,
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000001",
