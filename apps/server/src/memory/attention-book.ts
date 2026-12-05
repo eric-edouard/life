@@ -156,6 +156,9 @@ function synthesizeStep(
   };
 }
 
+/** An observation's id: a step that stands only as its record (`resolveSteps`). */
+const isObservationRef = (ref: string) => ref.startsWith("obs_");
+
 function resolveSteps(
   m: AttentionMatter,
   resolved: MatterView | null
@@ -177,10 +180,12 @@ function resolveSteps(
     if (step.ref.startsWith("unit_") && hasResolved) {
       continue;
     }
-    // A step with no record and no source of its own (a retired or replaced observation the observer named) is not
-    // made up from another source's words and day: that read a September fact as a December step due in September (#2120).
+    // A step with no record and no source of its own is not made up from another source's words and day: that read a
+    // September fact as a December step due in September (#2120). Nor is an observation with no record now: it stands
+    // only as itself, and absent it was read again away (replaced: its successor is its step; gone) or deleted. Made up
+    // from its own source it read as one more copy of the goal that nothing could end (stale-7).
     const source = sourceByRef.get(step.ref);
-    if (!source) {
+    if (!source || isObservationRef(step.ref)) {
       continue;
     }
     const kind: MatterStepNow["kind"] =
@@ -188,7 +193,7 @@ function resolveSteps(
     byRef.set(step.ref, synthesizeStep(m, step.ref, kind, source, step));
   }
   if (byRef.size === 0) {
-    for (const s of m.sources) {
+    for (const s of m.sources.filter((x) => !isObservationRef(x.sourceRef))) {
       byRef.set(s.sourceRef, synthesizeStep(m, s.sourceRef, "to_do", s));
     }
   }
