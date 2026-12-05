@@ -101,11 +101,9 @@ export const sentIdsOf = (ids: readonly string[]) => ({
 export const eventIdsOf = (
   s: Pick<z.infer<typeof Sent>, "eventId" | "moreEventIds">
 ) => [s.eventId, ...(s.moreEventIds ?? [])];
-export const SendFailed = Sent.omit({
-  eventId: true,
-  kind: true,
-  moreEventIds: true,
-})
+/** `eventId`, `moreEventIds`: the parts of a half-sent draft that went, when the next was surely not sent (`laterPartFailed`): his Undo deletes them. */
+export const SendFailed = Sent.omit({ kind: true })
+  .partial({ eventId: true })
   .extend({
     /** False when the same draft can never go (the file is gone or changed, no chat, the channel is off): his next tap would fail alike. */
     canRetry: z.literal(false).optional(),

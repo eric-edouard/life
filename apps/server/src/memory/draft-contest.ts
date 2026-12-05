@@ -206,6 +206,12 @@ function revisedOf(
     asker.asker === DESK_AGENT
       ? d?.asker === DESK_AGENT
       : d !== undefined && isSameAsker(d, asker);
+  // His Send can land between his "Change something…" and this revision: say so, so his change is never lost unsaid.
+  if (d && isOwn && d.revision && d.state === "answered") {
+    throw new Error(
+      `Not done: he already answered ${id} before your revision came; tell him his change wasn't made.`
+    );
+  }
   if (!(d && isOwn && d.state === "open" && d.revision)) {
     throw new Error(
       `Not done: ${id} is no open card of yours he asked to change; read it again.`

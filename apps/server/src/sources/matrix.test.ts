@@ -740,7 +740,7 @@ test("several parts: handed once, as the first PUT returns; a later part the bri
         () => handed.push(home.seen.length)
       )
     ).rejects.toThrow(
-      "may have gone: 1 of its 2 parts were sent, then the homeserver took it ($ev2)"
+      "may have gone: 1 of its 2 parts were sent, the next may have gone (the homeserver took it ($ev2)"
     );
   } finally {
     home.server.stop();

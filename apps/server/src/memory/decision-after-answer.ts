@@ -119,10 +119,7 @@ export function withdrawAnswer(id: string, unsent?: string, now = clock()) {
   }
   // Only a one-draft card's sent message, deleted, is undone: a batch's sends are never.
   const [send] = d.sends;
-  if (
-    send &&
-    (isBatchOf(d) || !(send.kind === "sent" && send.eventId === unsent))
-  ) {
+  if (send && (isBatchOf(d) || !(unsent && send.eventId === unsent))) {
     throw new Error(
       "Not done: his answer sent the draft; only deleting that message undoes it."
     );

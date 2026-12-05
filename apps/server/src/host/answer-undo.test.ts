@@ -12,6 +12,7 @@ import {
   decisionsNow,
   requestDecision,
 } from "../memory/decisions";
+import { laterPartFailed } from "../sources/contract";
 import { undoAnswer, undoOf } from "./answer-result";
 import { decisionAnswerEventIdOf } from "./events";
 
@@ -95,6 +96,26 @@ test("Undo of a sent draft: refused where the chat allows no delete, nothing tri
   expect(undoOf(read(id))).toBeNull();
   await expect(undoAnswer(id)).rejects.toThrow("doesn't let Life delete");
   expect(read(id).state).toBe("answered");
+});
+
+// Regression case (5 Dec 2026 review): a draft whose later part failed lost the ids of the parts that reached the chat,
+// so his Undo could never delete them. They are kept when the next part surely didn't go, and only then.
+test("a half-sent draft keeps the ids that went when the next part was not sent, none when it may have gone", async () => {
+  const sendWith = async (next: string) => {
+    const { id } = await card();
+    await answerDecision(id, ["send"], undefined, {
+      deliver: () =>
+        Promise.reject(laterPartFailed(new Error(next), ["whatsapp:155/1"], 2)),
+      via: "connector",
+    });
+    return read(id).sends[0];
+  };
+  expect(await sendWith("not sent: no room")).toMatchObject({
+    error: expect.stringContaining("the next was not sent"),
+    eventId: "whatsapp:155/1",
+    kind: "send-failed",
+  });
+  expect((await sendWith("may have gone: no answer"))?.eventId).toBeUndefined();
 });
 
 test("Undo while the send his answer started is under way: refused with nothing written, so it can never send twice", async () => {

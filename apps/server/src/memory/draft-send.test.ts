@@ -356,7 +356,9 @@ const fileWith = (bytes: string, name = "menu.txt") => {
   return { dir, path };
 };
 
-test("a file is stamped by its real path, name, size, type and digest; one that isn't a file, or that the chat refuses, is refused", async () => {
+// Regression case (5 Dec 2026 review): a link named link.txt was stamped "link.txt" while its target's bytes went:
+// the card named one file and sent another. The name is the real file's now.
+test("a file is stamped by its real path, its real name, size, type and digest; one that isn't a file, or that the chat refuses, is refused", async () => {
   const seen: Parameters<SendPath["refusal"]>[0][] = [];
   const net = source("sendnet", [ana()], false, (d) => {
     seen.push(d);
@@ -375,7 +377,7 @@ test("a file is stamped by its real path, name, size, type and digest; one that 
   expect(stored.files).toEqual([
     {
       mime: "text/plain",
-      name: "link.txt",
+      name: "menu.txt",
       path: realpathSync(path),
       sha256: digest("sha256", Buffer.from("lunch menu"), 64),
       size: 10,
