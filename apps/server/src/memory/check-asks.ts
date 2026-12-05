@@ -6,7 +6,7 @@ import { literalOf } from "./check-quotes";
 const NAMES_WHICH = /^(the|a|an|his|her|their|your)\s|^\S*'s\s/i;
 const VOWEL = /^[aeiou]/i;
 
-/** A relation read as what someone is: "a friend", "an agent"; one that already names whose or which ("Alice's daughter", "the plumber") as it is. */
+/** A relation read as what someone is: "a friend", "an agent"; one that already names whose or which ("Sam's daughter", "the plumber") as it is. */
 const asWhatOf = (relation: string) =>
   NAMES_WHICH.test(relation)
     ? relation

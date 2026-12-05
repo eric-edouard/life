@@ -15,9 +15,9 @@ test("a guess asks yes or no: is the name they go by who Life thinks", () => {
     guessQuestionOf({
       name: "Kit",
       namesAndHandles: ["Kit"],
-      relation: "Alice's daughter",
+      relation: "Sam's daughter",
     })
-  ).toBe("Is Kit Alice's daughter?");
+  ).toBe("Is Kit Sam's daughter?");
   expect(
     guessQuestionOf({
       ...plumber,
