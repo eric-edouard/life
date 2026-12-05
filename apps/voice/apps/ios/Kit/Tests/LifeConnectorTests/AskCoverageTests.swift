@@ -86,6 +86,40 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
     #expect(read.entries.contains { !$0.reactions.isEmpty })
 }
 
+/// The phone reads a thread from before asks said `isOpen` (a copy kept, a Mac not yet rebuilt) as it reads one after:
+/// no ask dropped, each the same, open or closed (5 Dec 2026: a build that required it showed his thread empty). Every
+/// thread fixture of `wire/` (life, thread, lab), its opening's asks included: `ThreadRead` drops an item it can't read.
+@Test func everyThreadAskDecodesWithOrWithoutIsOpen() throws {
+    let wire = lifeFixtures.deletingLastPathComponent()
+    let paths = try ["life", "thread", "lab"].flatMap { dir in
+        try FileManager.default.contentsOfDirectory(atPath: wire.appending(path: dir).path())
+            .filter { $0.hasSuffix(".json") }.map { "\(dir)/\($0)" }
+    }
+    func withoutIsOpen(_ items: Any?) -> [[String: Any]] {
+        (items as? [[String: Any]] ?? []).map { $0.filter { $0.key != "isOpen" } }
+    }
+    var checked = 0
+    for path in paths {
+        let text = try wireText(path)
+        guard var object = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+            let items = object["items"] as? [[String: Any]],
+            let read = try? LibraryStore.feedDecoder.decode(ThreadRead.self, from: Data(text.utf8))
+        else { continue }
+        object["items"] = withoutIsOpen(items)
+        if var opening = object["opening"] as? [String: Any] {
+            opening["asks"] = withoutIsOpen(opening["asks"])
+            object["opening"] = opening
+        }
+        let old = try LibraryStore.feedDecoder.decode(
+            ThreadRead.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(read.asks.count >= items.filter { $0["kind"] as? String == "ask" }.count, "\(path)")
+        #expect(old.asks == read.asks, "\(path)")
+        #expect(old.entries.count == items.filter { $0["kind"] as? String == "entry" }.count, "\(path)")
+        checked += 1
+    }
+    #expect(checked > 20)
+}
+
 /// Only an answer that settles a card is kept as settled on the phone; the rest leave it open or as it was.
 @Test func whatLeavesACardOpen() {
     #expect(AnswerRequest(ref: "r", options: ["done"]).leavesOpen == false)
