@@ -122,9 +122,15 @@ export async function readUnitForObserver(
 /**
  * The record a cited source names, read again now; none when it is gone or unreadable. A message or voice turn from its
  * source and an observation through the unit it was read from (a quote may run across its lines), as text; an episode
- * as it stands (`episodesNow`) on the days around `at`, verified by its id.
+ * as it stands (`episodesNow`) on the days around `at`, verified by its id. A source unreadable now (the voice server
+ * down) fails only the write citing it, never the look.
  */
-export async function readSourceAgain({
+export const readSourceAgain = (
+  cited: Pick<AttentionSource, "at" | "sourceRef">
+): Promise<FreshRead | undefined> =>
+  readSourceNow(cited).catch(() => undefined);
+
+async function readSourceNow({
   at,
   sourceRef,
 }: Pick<AttentionSource, "at" | "sourceRef">): Promise<FreshRead | undefined> {

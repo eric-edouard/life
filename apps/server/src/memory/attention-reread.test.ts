@@ -119,6 +119,15 @@ test("an observation he deleted, or with no unit, is not read", async () => {
   expect(await readSourceAgain({ at: AT, sourceRef: OBS })).toBeUndefined();
 });
 
+test("a recording the voice server can't serve now is unread, never a failed look", async () => {
+  indexed(U);
+  recording();
+  spyOn(words, "spokenLines").mockImplementation(() =>
+    Promise.reject(new Error("voice server: 503"))
+  );
+  expect(await readSourceAgain({ at: AT, sourceRef: OBS })).toBeUndefined();
+});
+
 // An episode as it stands (`episodesNow`): its latest day's line, verified by its id; gone when he deleted it, every
 // unit of it, or said it is wrong.
 test("an episode is read as it stands now, its latest line, gone with his deletions and corrections", async () => {
