@@ -19,6 +19,7 @@ import {
   subjectOfMatter,
 } from "./attention-filter";
 import {
+  citeUnitLines,
   type ObserverReadResult,
   ReadRequest,
   readSourceAgain,
@@ -705,8 +706,9 @@ export async function observeAttention(
     step?.end({ ok, rounds });
   }
 
-  await rereadCitedSources(finalTurn, byId, readInRun, readers);
-  const { applied, rejected } = applyTurnMutations(finalTurn, byId, {
+  const cited = await citeUnitLines(finalTurn, readers.unit, readInRun);
+  await rereadCitedSources(cited, byId, readInRun, readers);
+  const { applied, rejected } = applyTurnMutations(cited, byId, {
     at,
     lookup,
     madeBy: opts.madeBy ?? step?.madeBy(ATTENTION_OBSERVER_PROMPT),

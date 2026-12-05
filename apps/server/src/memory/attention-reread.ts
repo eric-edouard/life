@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { daysBefore } from "../core/clock";
 import type { AttentionSource } from "../records/attention";
-import { EpisodeId } from "../records/fields";
+import { EpisodeId, UnitId } from "../records/fields";
 import { ObservationId } from "../records/observation";
-import type { FreshRead } from "./attention-state";
+import { type FreshRead, isQuoteIn } from "./attention-state";
 import { sourceRefOf } from "./deletions";
 import { findIndexedObservation, findMessage, findUnit } from "./find-refs";
 import { episodesNow, readCorrections, readEpisodeFiles } from "./memory-files";
@@ -169,4 +169,70 @@ async function readSourceNow({
   return found.found && found.kind === "message"
     ? { text: found.event.text }
     : undefined;
+}
+
+type ReadUnit = (req: {
+  kind: "unit";
+  unitId: string;
+}) => Promise<ObserverReadResult>;
+
+/** A source citing a whole unit it opened (never a stored source: units are rebuilt) as the line of it its quote is in; else as given. An item it was handed by its unit stays as given. */
+async function lineCitedOf(
+  source: unknown,
+  readUnit: ReadUnit,
+  readInRun: Map<string, FreshRead>
+) {
+  const s = source as { quote?: unknown; sourceRef?: unknown } | null;
+  if (
+    !(
+      typeof s?.sourceRef === "string" &&
+      typeof s.quote === "string" &&
+      UnitId.safeParse(s.sourceRef).success &&
+      !readInRun.has(s.sourceRef)
+    )
+  ) {
+    return source;
+  }
+  const { quote } = s;
+  const read = await readUnit({ kind: "unit", unitId: s.sourceRef });
+  const line = Object.entries(read.fresh).find(
+    ([, f]) => f.text !== undefined && isQuoteIn(quote, f.text)
+  );
+  if (!line) {
+    return source;
+  }
+  readInRun.set(...line);
+  return { ...s, sourceRef: line[0] };
+}
+
+/** The model's writes with each source that cites a whole unit given as its line (`lineCitedOf`, read into `readInRun`), before any check. */
+export async function citeUnitLines<
+  T extends { resolves?: unknown[]; upserts?: unknown[] },
+>(
+  turn: T | undefined,
+  readUnit: ReadUnit,
+  readInRun: Map<string, FreshRead>
+): Promise<T | undefined> {
+  const withLines = (writes: unknown[] | undefined) =>
+    writes &&
+    Promise.all(
+      writes.map(async (write) => {
+        const sources = (write as { sources?: unknown } | null)?.sources;
+        return Array.isArray(sources)
+          ? {
+              ...(write as object),
+              sources: await Promise.all(
+                sources.map((x) => lineCitedOf(x, readUnit, readInRun))
+              ),
+            }
+          : write;
+      })
+    );
+  return (
+    turn && {
+      ...turn,
+      resolves: await withLines(turn.resolves),
+      upserts: await withLines(turn.upserts),
+    }
+  );
 }
