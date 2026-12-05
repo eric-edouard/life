@@ -142,6 +142,8 @@ export type Descriptor = {
   handleOf?: (key: string) => string | undefined;
   /** The network's own link that opens a 1:1 chat with a handle (WhatsApp's `wa.me`, Messages' `sms:`, Telegram's `t.me`, Mail's `mailto:`); none for a handle it can't open, or a network without one. */
   chatLinkOf?: (handle: string) => string | undefined;
+  /** The name the network itself shows for a sender who is in no one's contacts (WhatsApp's push name); none when it shows none. Read from the network's own store, never stored. */
+  shownNameOf?: (handle: string) => string | undefined;
   /**
    * For a chat or mail source with an ordered store: the messages its store first wrote from row `from` on (none
    * without one), oldest row first, and one past its last row (`events.ts`). An edit, a delete or a second copy of a message is not a new

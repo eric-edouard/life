@@ -25,6 +25,7 @@ import {
   phoneCallOf,
   readEndedWhatsappCalls,
   readWhatsapp,
+  readWhatsappPushName,
   WHATSAPP,
   whatsappEventOf,
   whatsappGhostOf,
@@ -721,4 +722,16 @@ test("a pre-checkpoint WhatsApp archive persists its baseline before inserts so 
   } finally {
     wa.close();
   }
+});
+
+test("a sender's push name is read by their handle, a phone as its JID; none without the table", () => {
+  const { source, wa } = whatsappFixture();
+  expect(readWhatsappPushName("+33 6 00 00 00 08", source)).toBeUndefined();
+  wa.run("create table ZWAPROFILEPUSHNAME (ZJID text, ZPUSHNAME text)");
+  wa.run(
+    "insert into ZWAPROFILEPUSHNAME values ('33600000008@s.whatsapp.net', 'Ari'), ('777@lid', 'Bo'), ('888@lid', '')"
+  );
+  expect(readWhatsappPushName("+33 6 00 00 00 08", source)).toBe("Ari");
+  expect(readWhatsappPushName("777@lid", source)).toBe("Bo");
+  expect(readWhatsappPushName("888@lid", source)).toBeUndefined();
 });

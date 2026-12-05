@@ -5,6 +5,7 @@ import type { SourceEvent } from "../records/source";
 import { buildIndex } from "./index-writer";
 import { INDEX, UNITS } from "./memory-files";
 import {
+  groupIdentityOf,
   type NetworkIdentified,
   type NetworkIdentity,
   networkIdentityOf,
@@ -115,6 +116,27 @@ test("a WhatsApp chat whose key holds no phone takes the sender's, and a @lid al
     newest: null,
     shownName: "Kit Shop",
   });
+});
+
+test("in a group, their newest message names the group as the chat, their handle and how to open them; a @lid alone opens nothing", () => {
+  const group = "120000000000000002@g.us";
+  const lid = "654321@lid";
+  const said = [
+    message({ chat: group, sender: lid, text: "First from Ari" }),
+    message({ chat: group, sender: "+33600000005", text: "Someone else" }),
+    message({ chat: group, sender: lid, text: "Ari again" }),
+    message({ chat: group, fromMe: true, sender: lid, text: "Mine" }),
+  ];
+  const isAri = (s: string) => s === lid;
+  expect(groupIdentityOf(unit({ key: group }), said, isAri)).toEqual({
+    chat: group,
+    handle: lid,
+    network: "WhatsApp",
+    newest: { at: "2026-11-02T09:00:00.000Z", by: lid, text: "Ari again" },
+    openUrl: null,
+    shownName: null,
+  });
+  expect(groupIdentityOf(unit({ key: group }), said, () => false)).toBeNull();
 });
 
 /** Who the identities name: Kit, by his WhatsApp number; Dana is the owner. */
@@ -235,6 +257,87 @@ test("read from the index, the unit files and one span of the source: a card's h
     expect(asked).toEqual([
       [new Date(direct.start), new Date(Date.parse(direct.end) + 1)],
     ]);
+  } finally {
+    spy.mockRestore();
+    rmSync(UNITS, { force: true, recursive: true });
+    rmSync(INDEX, { force: true });
+  }
+});
+
+test("with no 1:1 chat, a card's handle finds the newest group chat-day it wrote in", async () => {
+  const handle = "+33600000006";
+  const key = "120000000000000003@g.us";
+  const group = unitFixture({
+    date: "2026-11-05",
+    end: "2026-11-05T18:00:00.000Z",
+    id: "unit_00000000000f",
+    key,
+    people: [`unknown:${handle}`, "person:inf_sam", "person:me"],
+    refs: ["whatsapp:1"],
+    source: "whatsapp",
+    start: "2026-11-05T17:00:00.000Z",
+    title: "Climbing",
+  });
+  const spy = spyOn(sources, "sourceOf").mockImplementation(
+    (name) =>
+      ({
+        ...sources.SOURCES.find((s) => s.name === name),
+        read: () => [
+          message({
+            at: "2026-11-05T17:10:00.000Z",
+            chat: key,
+            sender: handle,
+            text: "Rope is mine",
+          }),
+          message({
+            at: "2026-11-05T17:20:00.000Z",
+            chat: key,
+            sender: "+33600000007",
+            text: "Sam here",
+          }),
+        ],
+      }) as never
+  );
+  mkdirSync(UNITS, { recursive: true });
+  mkdirSync(dirname(INDEX), { recursive: true });
+  try {
+    writeFileSync(
+      join(UNITS, `${group.date}.jsonl`),
+      `${JSON.stringify(group)}\n`
+    );
+    buildIndex(
+      [],
+      INDEX,
+      {
+        corrections: [],
+        live: new Set(),
+        retired: new Map(),
+        standing: new Map(),
+      },
+      [{ unit: group }]
+    );
+    const card = {
+      about: [handle],
+      confirm: [],
+      kind: "person",
+      ref: "person:con_ari",
+    };
+    const found = await readNetworkIdentities([card], {
+      nameOf: () => "Dana",
+      partyOf: (ref: string) => ({ kind: "person", name: "Ari", ref }),
+      refOf: (r: string) => r,
+      resolve: () => null,
+      truth: {
+        people: [{ handles: {}, id: "me", name: "Dana" }],
+        projects: [],
+      },
+    } as never);
+    expect(found.get("person:con_ari")).toMatchObject({
+      chat: key,
+      handle,
+      newest: { at: "2026-11-05T17:10:00.000Z", text: "Rope is mine" },
+      openUrl: "https://wa.me/33600000006",
+    });
   } finally {
     spy.mockRestore();
     rmSync(UNITS, { force: true, recursive: true });

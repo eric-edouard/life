@@ -84,6 +84,7 @@ import {
   readEndedWhatsappCalls,
   readWhatsapp,
   readWhatsappPictures,
+  readWhatsappPushName,
   whatsappEventOf,
   whatsappGhostOf,
   whatsappHandleOf,
@@ -184,6 +185,7 @@ const LISTED: Descriptor[] = [
       opensHint:
         "a new person's id as <digits>@s.whatsapp.net (a group it never saw can't be opened)",
     },
+    shownNameOf: (handle: string) => readWhatsappPushName(handle),
     silentAfter: 24 * HOUR,
     store: {
       app: "WhatsApp",
