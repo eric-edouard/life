@@ -35,12 +35,6 @@ const checks: Record<string, () => void> = {
     expect(tv).toContain(".scrollBounceBehavior(.always, axes: .vertical)");
     expect(tv).toContain(".scrollDismissesKeyboard(.interactively)");
   },
-  "native-answer-blocks": () => {
-    for (const block of ["PlaceBlock", "QuestionBlock"]) {
-      expect(app(`DesignSystem/${block}`)).not.toContain("CatalogComponent");
-    }
-    expect(read(`${ios}project.yml`)).not.toContain("a2ui");
-  },
   "chat-window": () => {
     const url = "https://example.org/chat";
     expect(
@@ -155,6 +149,12 @@ const checks: Record<string, () => void> = {
     expect(read(".claude/skills/life-design/SKILL.md")).toContain(
       "follow-ups only under latest answer; no rotating empty-field suggestions"
     );
+  },
+  "native-answer-blocks": () => {
+    for (const block of ["PlaceBlock", "QuestionBlock"]) {
+      expect(app(`DesignSystem/${block}`)).not.toContain("CatalogComponent");
+    }
+    expect(read(`${ios}project.yml`)).not.toContain("a2ui");
   },
   "native-settings-screen": () => {
     const screen = app("Settings/SettingsScreen");

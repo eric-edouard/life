@@ -321,7 +321,6 @@ test("a project's handed work runs until its assignment closes, and shows its ag
     doing: "Sorting 2023",
     estimateMs: 7_200_000,
     running: true,
-    running: true,
   });
   const updateEta = (value: string) =>
     db.run("update quiet_line set eta = ? where assignment_id = 'asg_p'", [
@@ -425,12 +424,17 @@ test("How am I doing? shows on the first card he answered in the app that day, w
   recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, now);
   await answerDecision(id, ["tue"], undefined, { now, via: "connector" });
   rateDecision(id, "good", now);
+  // The asker's turn has not taken his answer yet.
+  db.run("insert into event (event_id, name) values (?, 'decision.answered')", [
+    `${id}.answered`,
+  ]);
   const page = (await readThread()) as {
-    items: { card: { rate?: unknown }; ref?: string }[];
+    items: { card: { rate?: unknown }; ref?: string; state?: string }[];
   };
-  expect(page.items.find((i) => i.ref === id)?.card.rate).toEqual({
-    mark: "good",
-  });
+  const answered = page.items.find((i) => i.ref === id);
+  expect(answered?.card.rate).toEqual({ mark: "good" });
+  expect(answered?.state).toBe("under_way");
+  expectWire("read_thread_answered", { ...page, version: "fixed" }, true);
 });
 
 test("an old open card shows only on the first page; after it closes it belongs to its dated page", async () => {
