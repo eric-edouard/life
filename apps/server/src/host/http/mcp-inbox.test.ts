@@ -37,10 +37,10 @@ test("read_inbox: every open ask; counts by group, those that block, those due b
   try {
     const first = JSON.parse((await read({ limit: 2 })).content[0].text);
     expect(first).toEqual({
-      blocking: 2,
       checks: [check("a", "decision", now), check("b", "guessed person")],
       counts: { decision: 2, "guessed person": 1 },
       deadlinesToday: 1,
+      now: 2,
       total: 3,
       version: expect.any(String),
     });
@@ -88,10 +88,10 @@ test("read_inbox with a pushId: that one card or none, the whole inbox's counts;
       (await read({ limit: 1, pushId: second.pushId })).content[0].text
     );
     expect(one).toEqual({
-      blocking: 1,
       checks: [second],
       counts: { decision: 1, "guessed person": 1 },
       deadlinesToday: 0,
+      now: 1,
       total: 2,
       version: expect.any(String),
     });

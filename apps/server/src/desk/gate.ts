@@ -33,7 +33,7 @@ type Instruction = ReturnType<typeof instructionsFor>[number];
 // failed call delivering with no push, are the safety: a model can't talk a card past them, nor its failure push one.
 
 export const GATE_PROMPT = "desk-gate.v2";
-/** A call that takes longer delivers the card with no push: the instant tier answers in 2 s at most (4 Dec 2026). */
+/** A call that takes longer delivers the card with no push; each call's time is on its `desk.gate` line (`ms`). */
 const GATE_WITHIN_MS = 5000;
 /** The longest hold, and how near its deadline a card is never held. */
 const MAX_HOLD = 12 * HOUR;
@@ -419,9 +419,11 @@ async function gateCard(
   // A hold that ended is checked against the moment now only: its own rule (a batch moment, a reply hour, his `quiet`)
   // would hold it again for good.
   const isReadAgain = d.delivered?.verdict === "hold";
+  const asked = performance.now();
   const readings = isReadAgain
     ? momentReadAgainOf(d.delivered?.readings)
     : await readGate(gateCardOf(d), instructions, waiting, moment.line);
+  const ms = isReadAgain ? undefined : Math.round(performance.now() - asked);
   const assignment = assignmentOfCard(desk.db, d);
   const wasSentBack = all.some(
     (o) =>
@@ -451,7 +453,12 @@ async function gateCard(
     { ...line, ...(readings ? { readings } : {}), verdict: v.verdict },
     clock()
   );
-  log("desk.gate", { card: d.id, rules: v.rules, verdict: v.verdict });
+  log("desk.gate", {
+    card: d.id,
+    ...(ms === undefined ? {} : { ms }),
+    rules: v.rules,
+    verdict: v.verdict,
+  });
   if (v.verdict === "send_back" && assignment) {
     queue(desk.db, SENT_BACK, [
       { assignment, eventId: `${d.id}.${SENT_BACK}`, payload: { id: d.id } },

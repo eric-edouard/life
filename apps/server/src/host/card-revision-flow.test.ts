@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { DAY, MIN } from "../core/clock";
 import { askRevision } from "../memory/card-revision";
 import { decisionCardOf } from "../memory/checks";
+import { REVISION_WAIT } from "../memory/decision-fold";
 import { DECISIONS } from "../memory/decision-lines";
 import {
   answerDecision,
@@ -125,6 +126,18 @@ test("with no revision in 10 minutes the card shows not changed and his Send is 
     (e: Error) => e.message
   );
   expect(sent).not.toContain("change its draft");
+});
+
+// Regression case (5 Dec 2026 review, made-up names): his answer landed after his "Change something…"; the late
+// revision was refused as "no open card of yours", so its agent never told him his change wasn't made.
+test("a revision that comes after he answered says he already answered it", async () => {
+  const { id } = await card(AGENT);
+  askRevision(id, "Warmer");
+  setSystemTime(at(REVISION_WAIT / MIN + 1));
+  await answerDecision(id, ["no"]);
+  await expect(
+    card(AGENT, { changed: ["edit:words"], revises: id })
+  ).rejects.toThrow(`he already answered ${id}`);
 });
 
 test("a card no agent asked can't be sent back to one", async () => {

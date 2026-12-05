@@ -143,7 +143,7 @@ async function stampFile(path: string, room: number) {
     bytes,
     stamp: {
       mime: Bun.file(real).type.split(";")[0] as string,
-      name: basename(path),
+      name: basename(real),
       path: real,
       sha256: digest("sha256", Buffer.from(bytes), 64),
       size: bytes.length,

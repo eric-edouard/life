@@ -124,7 +124,13 @@ test("a bridge just started has logins with no state yet: not settled until each
 });
 
 /** A made-up homeserver: answers a join (or refuses it) and a send, and keeps each request. */
-function fakeHomeserver(joined = 200, uploaded = 200, events = ["$ev1"]) {
+/** A made-up homeserver; its PUT number `refusedPut` (1 the first) is refused with a 400. */
+function fakeHomeserver(
+  joined = 200,
+  uploaded = 200,
+  events = ["$ev1"],
+  refusedPut = 0
+) {
   let puts = 0;
   const seen: {
     auth: string | null;
@@ -156,6 +162,9 @@ function fakeHomeserver(joined = 200, uploaded = 200, events = ["$ev1"]) {
         );
       }
       puts += 1;
+      if (puts === refusedPut) {
+        return Response.json({ errcode: "M_FORBIDDEN" }, { status: 400 });
+      }
       return Response.json({
         event_id: events[Math.min(puts, events.length) - 1],
       });
@@ -740,7 +749,7 @@ test("several parts: handed once, as the first PUT returns; a later part the bri
         () => handed.push(home.seen.length)
       )
     ).rejects.toThrow(
-      "may have gone: 1 of its 2 parts were sent, then the homeserver took it ($ev2)"
+      "may have gone: 1 of its 2 parts were sent, the next may have gone (the homeserver took it ($ev2)"
     );
   } finally {
     home.server.stop();
@@ -748,6 +757,14 @@ test("several parts: handed once, as the first PUT returns; a later part the bri
   // join, two uploads, the first PUT: handed then, once.
   expect(handed).toEqual([4]);
   expect(home.seen.filter((r) => r.method === "PUT")).toHaveLength(2);
+  // Regression case (5 Dec 2026 review): the next refused, Life's ids of the parts that went ride on the error, for his
+  // Undo (`unsend` finds no raw Matrix event); none above, where the next may have gone.
+  const refused = fakeHomeserver(200, 200, ["$ev1"], 2);
+  const e = await pathWith({ "!full": FULL }, refused)
+    .send({ chat: ROOM_, files: [file("a"), file("b")] }, "dec_000000000020")
+    .catch((error: Error & { sentIds?: string[] }) => error)
+    .finally(() => refused.server.stop());
+  expect(e).toMatchObject({ sentIds: [`fake:${ROOM_}/101`] });
 });
 
 test("a bridged message's id is its homeserver number: a reply finds the event through the homeserver, and only one the bridge holds", async () => {

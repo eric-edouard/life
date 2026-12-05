@@ -292,7 +292,8 @@ outside the lock, schemaVersion 3, by `kind`:
   past the first with its `draftIndex`, its place in `drafts`, since 28 Nov 2026): `id`, `at`, and the
   `eventId` (the sent message's id: Life's own event id where it knows it, else the network's) once its network took it,
   with `moreEventIds` (since 4 Dec 2026: the ids of its later parts, in order, when it went as several messages: a file each),
-  or the `error` (which says whether it may have gone, or began `not sent:`: nothing went), and `canRetry: false` when the same draft
+  or the `error` (which says whether it may have gone, or began `not sent:`: nothing went; a half-sent draft's, whose next
+  part was surely not sent, keeps the `eventId` and `moreEventIds` of the parts that went, for his Undo), and `canRetry: false` when the same draft
   can never go (the file gone or changed, no chat, the channel off). A `not sent:` line (on a batch, once every draft's line is in and all are `not sent:`) voids the answer before it: the
   decision is open again and the next answer is the first (`notSent` holds it, `voided` every answer one voided, each with its outcome, so a repeat of any of those taps by its `answerKey` finds its own); any other
   outcome belongs to the answer it follows. With no outcome 5 minutes after his answer, the send never ended (worked out

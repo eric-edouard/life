@@ -133,13 +133,13 @@ export function inboxOf(list: Rankable[], now = clock()) {
   const zone = zoneNow();
   const today = wall(now.toISOString(), zone).day;
   return {
-    blocking: nowCountOf(list),
     counts: Object.fromEntries(
       [...Map.groupBy(list, (c) => c.group)].map(([g, l]) => [g, l.length])
     ),
     deadlinesToday: list.filter(
       (c) => c.deadline && wall(c.deadline, zone).day <= today
     ).length,
+    now: nowCountOf(list),
     total: list.length,
   };
 }

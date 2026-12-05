@@ -231,8 +231,14 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         try await api.readInbox(pushId: "push-1", at: $0)
     }
     #expect(read?.life == origin && read?.card.title.isEmpty == false)
-    // The badge a notification carries is the read's own count of what blocks, never a push's: the fixture's `blocking`.
+    // The badge a notification carries is the read's own count of what blocks, never a push's: the fixture's `now`.
     #expect(read?.badge == 5)
+    // A read cached before the rename still gives it, from `blocking`.
+    let old = String(
+        decoding: try JSONSerialization.data(
+            withJSONObject: body.merging(["blocking": 4]) { $1 }
+                .filter { $0.key != "now" }), as: UTF8.self)
+    #expect(Inbox.badge(in: old) == 4)
     // Paired with B between the push and its read: the read refuses rather than reading B under A's name.
     store.save(credentials(host: b, access: "access-b"))
     let crossed = await CardNotification.read(pushId: "push-1", pairedWith: origin, asksFaceID: false) {

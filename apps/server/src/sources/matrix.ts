@@ -6,7 +6,12 @@ import { MIN } from "../core/clock";
 import { MACHINE_DIR } from "../core/platform";
 import { SECRETS } from "../core/secret";
 import { openReadOnly } from "../core/sqlite";
-import type { Outgoing, Picture, SendPath } from "./contract";
+import {
+  laterPartFailed,
+  type Outgoing,
+  type Picture,
+  type SendPath,
+} from "./contract";
 import {
   chatTakesOf,
   contentOf,
@@ -449,9 +454,6 @@ export async function unlinkBridge(bridge: string) {
   }
 }
 
-/** A send error's outcome words, dropped when a later part's error is worded for the whole draft. */
-const OUTCOME = /^(not sent|may have gone): /;
-
 /** A refusal before the homeserver stored anything: a 4xx. A 5xx may come after it stored the event. */
 export const REFUSED = /^4\d\d /;
 
@@ -510,11 +512,7 @@ async function sendEvent(
       onHanded: i === 0 ? onHanded : undefined,
       txn: i === 0 ? txn : `${txn}.f${i}`,
     }).catch((e: Error) => {
-      throw i === 0
-        ? e
-        : new Error(
-            `may have gone: ${i} of its ${parts.length} parts were sent, then ${e.message.replace(OUTCOME, "")}`
-          );
+      throw i === 0 ? e : laterPartFailed(e, events, parts.length);
     });
     events.push(event);
   }
@@ -781,10 +779,13 @@ export function matrixSend(
       if (!room) {
         throw new Error(`not sent: ${bridge} holds no room for this chat`);
       }
-      const events = await sendEvent(bridge, room, d, named, txn, w, onHanded);
-      return d.reaction
-        ? events
-        : events.map((e) => idOf(d.chat, e, w.bridges, w.synapse));
+      // Life's own ids, as `unsend` takes them back, a half-sent draft's too (a reaction's stay the network's).
+      const ids = (es: string[]) =>
+        d.reaction ? es : es.map((e) => idOf(d.chat, e, w.bridges, w.synapse));
+      const sent = sendEvent(bridge, room, d, named, txn, w, onHanded);
+      return sent.then(ids, (e: Error & { sentIds?: string[] }) => {
+        throw Object.assign(e, e.sentIds && { sentIds: ids(e.sentIds) });
+      });
     },
     takes: (chat) => chatTakesOf(featuresOf(chat)),
     // Undo of a send (`unsendDraft`): a redaction, where the room's features allow a delete for everyone now.

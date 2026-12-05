@@ -84,10 +84,17 @@ async function sendOne(
     since: sinceOf(d),
   }).then(
     (ids) => ({ ...sentIdsOf(ids), kind: "sent" as const }),
-    (e: Error & { canRetry?: false; wrote?: SendFailed["wrote"] }) => ({
+    (
+      e: Error & {
+        canRetry?: false;
+        sentIds?: string[];
+        wrote?: SendFailed["wrote"];
+      }
+    ) => ({
       error: e.message,
       kind: "send-failed" as const,
       ...(e.canRetry === false ? { canRetry: false as const } : {}),
+      ...(e.sentIds?.length ? sentIdsOf(e.sentIds) : {}),
       ...(e.wrote ? { wrote: e.wrote } : {}),
     })
   );

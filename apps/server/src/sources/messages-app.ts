@@ -6,7 +6,12 @@ import { HOME } from "../core/platform";
 import { exec } from "../core/proc";
 import { openReadOnly } from "../core/sqlite";
 import { takesProblemOf } from "./chat-takes";
-import type { ChatTakes, Outgoing, SendPath } from "./contract";
+import {
+  type ChatTakes,
+  laterPartFailed,
+  type Outgoing,
+  type SendPath,
+} from "./contract";
 import { DB, messageIdOf, textFromAttributedBody, toAppleNs } from "./imessage";
 
 // The one iMessage send: Messages.app does it, told by osascript (the only place Life names that app,
@@ -59,13 +64,6 @@ interface Sent {
 }
 
 /** The send path of iMessage and SMS chats into Messages.app (`Descriptor.send`). */
-/** A draft's part after the first failed: the draft as a whole may have gone, with how far it got. */
-const laterPartFailed = (e: Error, sent: number, parts: number) =>
-  new Error(
-    `may have gone: ${sent} of its ${parts} parts were sent, the next ${e.message.startsWith("not sent") ? "was not sent" : "may have gone"} (${e.message})`,
-    { cause: e }
-  );
-
 export function messagesAppSend({
   confirmMs = CONFIRM_MS,
   pollMs = POLL_MS,
@@ -243,7 +241,7 @@ export function messagesAppSend({
         } catch (e) {
           throw ids.length === 0
             ? e
-            : laterPartFailed(e as Error, ids.length, parts.length);
+            : laterPartFailed(e as Error, ids, parts.length);
         }
       }
       return ids;
