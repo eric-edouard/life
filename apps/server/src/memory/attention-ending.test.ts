@@ -114,4 +114,16 @@ test("ending-asked-on-own-line: a close needs a newer line, a held matter is ask
   expect(his.state).toBe("done");
   expect(his.closedBy).toBeUndefined();
   expect(his.endingAskedAt).toBeUndefined();
+  // His word stays: the observer can no longer close or hold it.
+  expect(
+    applyResolve(
+      his,
+      AttentionResolve.parse({
+        ending: "probably_done",
+        id: m.id,
+        sources: [{ at: T1, sourceRef: "pay_001" }],
+      }),
+      opts
+    )
+  ).toEqual({ ok: false, reason: "already_closed" });
 });
