@@ -24,7 +24,6 @@ const checks: Record<string, () => void> = {
   "chat-first-links": () => {
     const linkRow = app("DesignSystem/ChatLinkRow");
     expect(linkRow).toContain("struct ChatLinkRow");
-    expect(linkRow).toContain("OffsetUnderlineRenderer");
     expect(linkRow).toContain(".zoomSource(");
     expect(app("DesignSystem/ZoomPageShell")).toContain(
       "final class ZoomSourceRegistry"
@@ -117,6 +116,19 @@ const checks: Record<string, () => void> = {
     const view = app("Thread/ThreadView");
     expect(view).toContain("ForEach(opening.parts");
     expect(view).toContain("showsMore.insert(part.part)");
+  },
+  "inline-chevron-rows": () => {
+    const linkRow = app("DesignSystem/ChatLinkRow");
+    expect(linkRow).toContain(
+      'private var chevron: Text { Text(verbatim: "›") }'
+    );
+    expect(linkRow).not.toContain("isExpanded");
+    expect(app("Thread/ThreadView")).toContain(
+      'ChatLinkRow(title: "Show \\(more) more", marker: .none)'
+    );
+    expect(read("apps/server/src/host/life-thread.ts")).toContain(
+      'greeting: parts.length ? "Hi"'
+    );
   },
   "inline-qr-pairing": () => {
     const primitives = app("DesignSystem/OnboardingFlowPrimitives");

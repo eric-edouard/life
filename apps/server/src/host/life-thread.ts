@@ -26,8 +26,6 @@ import {
 } from "../memory/opening-part";
 import { readPeople } from "../memory/who";
 import { dayNow, dayStart, isDay, readEventZone } from "../memory/zones";
-import { readOwnerName } from "../models/prompt-parts";
-import { firstNameOf } from "../records/truth";
 import { undoOf } from "./answer-result";
 import { quietLineOf, quietLineRefOf, readDesk } from "./desk-read";
 import { hasColumn } from "./desk-shape";
@@ -357,15 +355,6 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
   };
 }
 
-/** What he is called, for the greeting: the first word only, while prompts keep his whole `called`; null when his directory can't be read (a new install), and the phone says "Hi". */
-const ownerNameOf = () => {
-  try {
-    return firstNameOf(readOwnerName());
-  } catch {
-    return null;
-  }
-};
-
 /** Life's own check that shows in his thread: every one but an agent's decision (its card is placed by its delivery) and his your move card. */
 const isLifesThreadCheck = (c: Check) =>
   c.group !== "decision" && c.group !== "your move";
@@ -400,12 +389,12 @@ const OPENING_PARTS: readonly { part: OpeningPart; says: string }[] = [
 ];
 
 /**
- * What his phone's opening screen shows (his ask of 4 Dec 2026), as Life says it: `greeting`, by what he is called;
+ * What his phone's opening screen shows (his ask of 4 Dec 2026), as Life says it: `greeting` ("Hi", his pick of 5 Dec 2026);
  * `parts`, each of `OPENING_PARTS` with its line and the refs of the open checks in it (`openingPartOf`), in his inbox's
  * order (`inboxOrderOf`), an empty one left out; `asks`, the item (`itemOf`) of each of those refs `inThread` lacks (a
  * your move card, an ending check), so the phone draws every row from this read. An agent's decision shows only once
  * delivered (in the thread): the gate may hold it; an ask his Later holds (`isWaiting` false) shows on no part, so
- * with every ask held he hears that nothing waits. Pure but for `ownerNameOf`.
+ * with every ask held he hears that nothing waits. Pure.
  */
 const openingOf = <I>(
   checks: readonly Check[],
@@ -423,13 +412,11 @@ const openingOf = <I>(
     const refs = (byPart.get(part) ?? []).map((c) => c.ref);
     return refs.length ? [{ part, refs, says }] : [];
   });
-  const owner = ownerNameOf();
-  const hi = owner ? `Hi ${owner}!` : "Hi!";
   return {
     asks: OPENING_PARTS.flatMap(({ part }) => byPart.get(part) ?? [])
       .filter((c) => !inThread.has(c.ref))
       .map(itemOf),
-    greeting: parts.length ? hi : `${hi} Nothing's waiting on you.`,
+    greeting: parts.length ? "Hi" : "Hi. Nothing's waiting on you.",
     parts,
   };
 };

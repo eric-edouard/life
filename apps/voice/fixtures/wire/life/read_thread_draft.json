@@ -95,7 +95,7 @@
   ],
   "opening": {
     "asks": [],
-    "greeting": "Hi Test!",
+    "greeting": "Hi",
     "parts": [
       {
         "part": "now",

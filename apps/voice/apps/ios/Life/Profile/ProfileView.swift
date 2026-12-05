@@ -67,7 +67,6 @@ struct ProfileView: View {
                 ForEach(open, id: \.id) { matter in
                     ChatLinkRow(
                         title: matter.name,
-                        summary: matter.needsYou == true ? "Needs you" : nil,
                         marker: matter.needsYou == true ? .urgent : .bullet
                     ) { zoomID in
                         door?.open(

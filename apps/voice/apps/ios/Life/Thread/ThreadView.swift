@@ -10,7 +10,7 @@ struct ThreadView: View {
     var onDismissKeyboard: () -> Void = {}
     @Binding var isInterviewShown: Bool
     @State private var opening = OpeningScreen()
-    /// The parts whose rest of asks shows, on their pill's tap.
+    /// The parts whose rest of asks shows, on their "Show N more" tap.
     @State private var showsMore: Set<OpeningPart> = []
     @State private var position = ScrollPosition()
     @State private var viewport: CGFloat = 0
@@ -54,19 +54,13 @@ struct ThreadView: View {
         waitingRows
     }
 
-    /// Each part as Life says it: its line, its first asks, and the pill for the rest.
+    /// Each part as Life says it: its line, its first asks, and "Show N more" for the rest.
     @ViewBuilder private var waitingRows: some View {
         ForEach(opening.parts, id: \.part) { part in
             let isOpen = showsMore.contains(part.part)
             Text(part.says).font(.threadBody).foregroundStyle(Palette.fg)
-            rowBlock(part.top + (isOpen ? part.more : []))
-            if !isOpen, !part.more.isEmpty {
-                Button {
-                    Motion.animate { _ = showsMore.insert(part.part) }
-                } label: {
-                    TintPill(title: "\(part.more.count) more")
-                }
-                .buttonStyle(.plain).frame(maxWidth: .infinity).frame(minHeight: Metrics.tapTarget)
+            rowBlock(part.top + (isOpen ? part.more : []), more: isOpen ? 0 : part.more.count) {
+                Motion.animate { _ = showsMore.insert(part.part) }
             }
         }
     }
@@ -100,8 +94,11 @@ struct ThreadView: View {
         }
     }
 
-    /// A run of ask rows: the one list every run goes through, so rows sit the same distance apart everywhere.
-    @ViewBuilder private func rowBlock(_ refs: [String], isBrought: Bool = false) -> some View {
+    /// A run of ask rows: the one list every run goes through, so rows sit the same distance apart everywhere. `more`
+    /// asks held back end it as one more row, "Show N more", with no bullet; its tap is `showMore`.
+    @ViewBuilder private func rowBlock(
+        _ refs: [String], isBrought: Bool = false, more: Int = 0, showMore: @escaping () -> Void = {}
+    ) -> some View {
         if !refs.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(refs, id: \.self) { ref in
@@ -111,6 +108,9 @@ struct ThreadView: View {
                         ItemRow(ask: ask, isBrought: isBrought).id(ref).appears(Motion.arrives)
                     }
                 }
+                if more > 0 {
+                    ChatLinkRow(title: "Show \(more) more", marker: .none) { _ in showMore() }
+                }
             }
         }
     }
@@ -118,7 +118,8 @@ struct ThreadView: View {
     /// Asks Life brought between two rows of the sitting (`upTo` nil: after the last), rendered as text-first links.
     @ViewBuilder private func broughtRows(after: Date?, upTo: Date?) -> some View {
         rowBlock(
-            opening.brought.filter { b in after.map { b.at >= $0 } ?? true && upTo.map { b.at < $0 } ?? true }.map(\.ref),
+            opening.brought.filter { b in after.map { b.at >= $0 } ?? true && upTo.map { b.at < $0 } ?? true }.map(
+                \.ref),
             isBrought: true)
     }
 

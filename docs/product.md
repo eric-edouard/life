@@ -65,7 +65,7 @@ that safe.
    what is broken. These few are the only fixed points; everything else Life brings up. The phone opens on them (his yes
    of 26 Nov 2026): at launch, or back after 5 minutes away, a clean screen greets him, then Life's parts in order
    (what waits on him now, its questions, what looks done; his pick of 5 Dec 2026), each Life's sentence, at most 3
-   rows and a pill that unfolds the rest in place; an empty part is left out; the count stays the open "now" total. Show earlier brings back a day at a time. Back sooner, the sitting continues. Unsent words stay in the field.
+   rows and a bold "Show N more" line that unfolds the rest in place; the greeting is "Hi"; an empty part is left out; the count stays the open "now" total. Show earlier brings back a day at a time. Back sooner, the sitting continues. Unsent words stay in the field.
 8. Life's insides never show; what it did always can. No agents, roles, models or prompts on screen (agent health
    lives only in Settings' diagnostics); while Life works, one quiet step line that changes with each read ("Reading
    your chats") (his decision of 28 Nov 2026). What was done is always findable, and undoable where it can be.
