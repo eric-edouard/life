@@ -43,6 +43,7 @@ struct ZoomPageShell<Content: View>: View {
     var sourceID: String?
     var trailingLabel: String?
     @ViewBuilder var content: () -> Content
+    @State private var position = ScrollPosition()
 
     init(
         sourceID: String? = nil,
@@ -73,10 +74,23 @@ struct ZoomPageShell<Content: View>: View {
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollDismissesKeyboard(.interactively)
+        .scrollPosition($position)
+        .scrollsToBottomWithKeyboard($position)
     }
 }
 
+extension EnvironmentValues {
+    /// Whether this layer (the thread, or one in-chat overlay) is the one on top: the thread and every overlay stay
+    /// mounted together, so a screen-wide event acts only on the top one.
+    @Entry var isTopLayer = true
+}
+
 extension View {
+    /// When the keyboard opens, the top layer's scroll end (the newest lines, a page's buttons) moves up above it.
+    func scrollsToBottomWithKeyboard(_ position: Binding<ScrollPosition>, unless isSkipped: Bool = false) -> some View {
+        modifier(ScrollsToBottomWithKeyboard(position: position, isSkipped: isSkipped))
+    }
+
     /// Registers this view's global frame as the zoom origin for `sourceID`.
     func zoomSource(_ id: String) -> some View {
         modifier(ZoomSourceModifier(id: id))
@@ -291,6 +305,19 @@ private struct ZoomOverlayStageModifier: ViewModifier {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(270))
             onDismissed()
+        }
+    }
+}
+
+private struct ScrollsToBottomWithKeyboard: ViewModifier {
+    @Binding var position: ScrollPosition
+    let isSkipped: Bool
+    @Environment(\.isTopLayer) private var isTopLayer
+
+    func body(content: Content) -> some View {
+        content.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            guard isTopLayer, !isSkipped else { return }
+            withAnimation { position.scrollTo(edge: .bottom) }
         }
     }
 }

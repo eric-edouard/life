@@ -3,8 +3,9 @@ import SwiftUI
 
 /// What a block may do: only his words, never an act of its own.
 struct BlockActions {
-    /// An answer he taps in a question goes to Life as his words.
-    var say: (String) -> Bool = { _ in false }
+    /// An answer he taps in a question goes to Life as his words. None on a past answer: once he has said more,
+    /// its questions are stale, so they are not drawn.
+    var say: ((String) -> Bool)?
 }
 
 /// One of Life's components (`LifeBlock`). Items and pictures are Life's own things by ref, drawn live (`Items/`); the
@@ -46,12 +47,16 @@ struct BlockView: View {
                 copy([place.name, place.address], title: "Copy address")
             }
         case .question(let q):
-            QuestionBlock(answers: q.answers, recommended: q.recommended, say: { _ = actions.say($0) })
+            if let say = actions.say { QuestionBlock(answers: q.answers, recommended: q.recommended, say: { _ = say($0) }) }
         case .whichPerson(let people):
-            WhichPersonBlock(people: people, say: { _ = actions.say($0) })
+            if let say = actions.say { WhichPersonBlock(people: people, say: { _ = say($0) }) }
         case .profile(let ref): ProfileView(ref: ref)
         case .settings(let keys, let offer):
-            LiveSettingsBlock(keys: keys, offer: offer, say: actions.say)
+            if let say = actions.say {
+                LiveSettingsBlock(keys: keys, offer: offer, say: say)
+            } else {
+                LiveSettingsBlock(keys: keys)
+            }
         }
     }
 }

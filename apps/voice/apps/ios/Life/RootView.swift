@@ -92,6 +92,7 @@ struct RootView: View {
                             isInterviewShown: $isInterviewShown
                         )
                         .id(life.parties.generation.current)
+                        .environment(\.isTopLayer, door.shown.isEmpty)
 
                         InChatOverlayStack(door: door)
                     }

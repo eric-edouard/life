@@ -211,6 +211,7 @@ struct InChatOverlayStack: View {
                 ) {
                     door.close(item.id)
                 }
+                .environment(\.isTopLayer, item.id == door.shown.last?.id)
         }
     }
 
