@@ -124,6 +124,42 @@ describe("attentionBookOf", () => {
     expect(w?.openSteps).toEqual([]);
   });
 
+  // observer-sees-step-words: the observer ends a step by the ref his card shows; the card read only the matter's state,
+  // so an ended step stayed his move while the matter stayed open.
+  test("a step the observer ended is no open step on his card, the matter still open", () => {
+    const fact = (id: string, text: string) => ({
+      area: null,
+      at: "2026-11-16T09:00:00.000Z",
+      date: "2026-11-16",
+      id,
+      importance: 3,
+      modality: "plan" as const,
+      quote: text,
+      speaker: "person:me",
+      subjects: [],
+      text,
+      type: "to_do" as const,
+      unit: "unit_000000000001",
+      when: null,
+    });
+    const records = {
+      ...baseRecords(),
+      observations: [
+        fact("obs_00000000cake", "Order a birthday cake"),
+        fact("obs_000000000dress", "Pay back the dress"),
+      ],
+    };
+    const m = baseAttention({
+      steps: [
+        { ending: "done", kind: "to_do", ref: "obs_00000000cake" },
+        { kind: "to_do", ref: "obs_000000000dress" },
+      ],
+    });
+    const [v] = attentionBookOf([m], records, "2026-12-02");
+    expect(v?.open).toBe(true);
+    expect(v?.openSteps.map((s) => s.ref)).toEqual(["obs_000000000dress"]);
+  });
+
   test("maps done, dismissed, and probably_done states cleanly", () => {
     const done = baseAttention({
       closedAt: "2026-12-02T08:00:00.000Z",

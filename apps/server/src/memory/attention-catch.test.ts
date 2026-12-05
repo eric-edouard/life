@@ -220,6 +220,7 @@ test("a chunk whose write went stale (his Dismiss during the call) is screened a
           request: { kind: "appointments" },
           status: "unavailable",
         }),
+        openSteps: async () => new Map(),
         payments: async (req) => ({
           fresh: {},
           request: req,

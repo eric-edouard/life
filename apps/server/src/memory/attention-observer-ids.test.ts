@@ -48,6 +48,7 @@ const fakeReaders = (): ObserverReaders => {
     Promise.resolve({ fresh: {}, payload, request, status: "ok" as const });
   return {
     appointments: () => ok({ kind: "appointments" as const }, []),
+    openSteps: async () => new Map(),
     payments: (req) => ok(req, []),
     search: (req) => ok(req),
     source: () => Promise.resolve(undefined),

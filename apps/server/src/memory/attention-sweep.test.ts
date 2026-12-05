@@ -39,6 +39,7 @@ const stubReaders: ObserverReaders = {
     request: { kind: "appointments" },
     status: "unavailable",
   }),
+  openSteps: async () => new Map(),
   payments: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),
   search: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),
   source: async () => undefined,

@@ -1,4 +1,4 @@
-import { afterEach, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,8 +26,6 @@ import {
   sweepAttentionMatters,
 } from "./attention-sweep";
 import { NO_DELETIONS } from "./deletions";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as findRefs from "./find-refs";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 
 const dirs: string[] = [];
@@ -38,7 +36,6 @@ const tempFile = () => {
 };
 
 afterEach(() => {
-  mock.restore();
   for (const d of dirs.splice(0)) {
     rmSync(d, { force: true, recursive: true });
   }
@@ -89,6 +86,7 @@ const fakeReaders = (
     request: { kind: "appointments" },
     status: "ok",
   }),
+  openSteps: async () => new Map(),
   payments: async (req) => ({
     fresh: {},
     payload: [],
@@ -720,36 +718,21 @@ test("a matter made before 3 Dec (no primarySource) matches by its first source,
   expect(same.applied[0]?.primarySource).toBe("msg:gmail|rent-dec");
 });
 
-// observer-sees-step-words: a matter's stored steps reached the model as bare ids, so an update could end only the
-// steps whose words it happened to read again (a cake already ordered stayed his move). Each open step now shows its
-// words; a step given back with them stores without them.
-test("the observer sees each open step's words, and a step it gives back with them stores without them", async () => {
+// observer-sees-step-words: a matter's stored steps reached the model as bare ids, never as his card shows them (a
+// replaced observation's newer reading, an episode's facts), so an update could not end a step his card asked (a cake
+// already ordered stayed his move). The model sees the card's open steps with their words; one given back with them
+// stores without them, and its ending is what the card shows.
+test("the observer sees the open steps his card shows, and a step it ends stores without its words", async () => {
   const ORDER = "obs_00000000cake";
-  const PAID = "obs_00000000paid";
-  spyOn(findRefs, "findIndexedObservations").mockImplementation(
-    (ids) =>
-      new Map(
-        ids
-          .filter((id) => id === ORDER)
-          .map((id) => [
-            id,
-            {
-              channel: "whatsapp",
-              date: "2026-11-16",
-              id,
-              ref: "msg:whatsapp|1",
-              text: "Order a birthday cake for five",
-              unit: null,
-            },
-          ])
-      )
-  );
+  const OLD = "obs_000000000old";
+  const order = {
+    kind: "to_do" as const,
+    ref: ORDER,
+    text: "Order a birthday cake for five",
+  };
   const matter = {
     ...makeMatter("birthday"),
-    steps: [
-      { kind: "to_do" as const, ref: ORDER },
-      { ending: "done" as const, kind: "to_do" as const, ref: PAID },
-    ],
+    steps: [{ kind: "to_do" as const, ref: OLD }],
   };
   let shown: unknown;
   const res = await observeAttention(
@@ -767,29 +750,21 @@ test("the observer sees each open step's words, and a step it gives back with th
               impact: "high",
               matterKey: matter.matterKey,
               sources: matter.sources,
-              steps: [
-                {
-                  ending: "done",
-                  kind: "to_do",
-                  ref: ORDER,
-                  text: "Order a birthday cake for five",
-                },
-              ],
+              steps: [{ ...order, ending: "done" }],
               title: matter.title,
             },
           ],
         });
       },
       now: NOW,
-      readers: fakeReaders(),
+      readers: fakeReaders({
+        openSteps: async () => new Map([[matter.id, [order]]]),
+      }),
     }
   );
-  expect(shown).toEqual([
-    { kind: "to_do", ref: ORDER, text: "Order a birthday cake for five" },
-    { ending: "done", kind: "to_do", ref: PAID },
-  ]);
+  expect(shown).toEqual([order]);
   expect(res.applied[0]?.steps).toEqual([
+    { kind: "to_do", ref: OLD },
     { ending: "done", kind: "to_do", ref: ORDER },
-    { ending: "done", kind: "to_do", ref: PAID },
   ]);
 });

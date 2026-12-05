@@ -255,51 +255,38 @@ async function findMatterOrObservation(
     : miss(`no observation ${id}`);
 }
 
-/** Observations as the index holds them (their source's channel and ref), by id, in one read; none absent or he deleted. */
-export function findIndexedObservations(ids: readonly string[]) {
-  if (ids.length === 0) {
-    return new Map();
-  }
-  const rows =
-    readIndex((db) =>
-      db
-        .query<
-          {
-            channel: string | null;
-            date: string;
-            id: string;
-            ref: string | null;
-            text: string;
-            unit: string | null;
-          },
-          [string]
-        >(
-          "select id, date, text, channel, ref, unit from observations where id in (select value from json_each(?))"
-        )
-        .all(JSON.stringify(ids))
-    ) ?? [];
-  const deletions = deletionsNow();
-  return new Map(
-    rows
-      .filter(
-        (o) =>
-          !isDeleted(
-            {
-              channel: o.channel ?? undefined,
-              id: o.id,
-              ref: o.ref ?? "",
-              unit: o.unit ?? undefined,
-            },
-            deletions
-          )
+/** An observation as the index holds it (its source's channel and ref), none when absent or he deleted it. */
+export function findIndexedObservation(id: string) {
+  const observation = readIndex((db) =>
+    db
+      .query<
+        {
+          channel: string | null;
+          date: string;
+          id: string;
+          ref: string | null;
+          text: string;
+          unit: string | null;
+        },
+        [string]
+      >(
+        "select id, date, text, channel, ref, unit from observations where id = ?"
       )
-      .map((o) => [o.id, o])
+      .get(id)
   );
+  return observation &&
+    !isDeleted(
+      {
+        channel: observation.channel ?? undefined,
+        id: observation.id,
+        ref: observation.ref ?? "",
+        unit: observation.unit ?? undefined,
+      },
+      deletionsNow()
+    )
+    ? observation
+    : undefined;
 }
-
-/** An observation as the index holds it (`findIndexedObservations`). */
-export const findIndexedObservation = (id: string) =>
-  findIndexedObservations([id]).get(id);
 
 /** A message by its id, from its source's store whatever its age (`messageAt`), as its reader gives it; never Life's own. */
 export function findMessageIn(
