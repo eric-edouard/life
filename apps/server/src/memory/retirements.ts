@@ -53,3 +53,38 @@ export const reopenedAtOf = (corrections: readonly Correction[]) =>
       )
       .toSorted((a, b) => a[1].localeCompare(b[1])) // the latest last: it overwrites
   );
+
+/** What an agent's report says: `agent:<name>`, or a mail from his agents' report senders (`isReportSender`, by handle). */
+export const isAgentReportSpeaker =
+  (isReportSender: (handle: string) => boolean) => (speaker: string) =>
+    speaker.startsWith("agent:") ||
+    (speaker.startsWith("unknown:") &&
+      isReportSender(speaker.slice("unknown:".length)));
+
+/**
+ * His agents' reports are never a step he owes (his ruling of 5 Dec 2026): each to-do, promise or wait read from one is
+ * retired as of its own instant, so its matter's card never asks it. Pure.
+ */
+export const agentReportsRetiredOf = (
+  observations: readonly {
+    at: string;
+    id: string;
+    speaker: string;
+    type: string;
+  }[],
+  isReport: (speaker: string) => boolean
+): Retirement[] =>
+  observations
+    .filter(
+      (o) =>
+        ["to_do", "promise", "waiting_on_someone"].includes(o.type) &&
+        isReport(o.speaker)
+    )
+    .map((o) => ({
+      at: o.at,
+      by: o.id,
+      observation: o.id,
+      schemaVersion: 1 as const,
+      validTo: o.at.slice(0, 10),
+      why: "His agents' report: never a step he owes.",
+    }));
