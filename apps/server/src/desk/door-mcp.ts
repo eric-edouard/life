@@ -659,8 +659,8 @@ export function doorServer(desk: Desk, id: string) {
         to: z.enum(["core", "ui"]),
       }),
       async ({ brief, said, to }, _, turn) => {
-        hisWordsOf(turn, said);
-        const done = await sendLifeWork(desk, turn?.id ?? 0, to, brief);
+        const ask = hisWordsOf(turn, said);
+        const done = await sendLifeWork(desk, turn?.id ?? 0, ask, to, brief);
         acted(turn, { kind: "fix" });
         return done;
       }

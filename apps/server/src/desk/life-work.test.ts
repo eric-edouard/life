@@ -48,6 +48,7 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
     await sendLifeWork(
       desk,
       1,
+      "the font is too small",
       "ui",
       "The answer's font is too small",
       WORK,
@@ -58,12 +59,39 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
   expect(sends()).toContain("stay out of the code, tests, commits");
   expect(sends()).toContain("The answer's font is too small");
   // A repeat of the same ask gets the first send, never a second message.
-  expect(await sendLifeWork(desk, 1, "core", "again", WORK, t3)).toEqual({
-    thread: "t-ui",
-  });
-  await sendLifeWork(desk, 2, "core", "Add a weekly summary", WORK, t3);
+  expect(
+    await sendLifeWork(
+      desk,
+      1,
+      "the font is too small",
+      "core",
+      "again",
+      WORK,
+      t3
+    )
+  ).toEqual({ thread: "t-ui" });
+  // Another ask steered into the same turn is its own send.
+  await sendLifeWork(
+    desk,
+    1,
+    "add a weekly summary",
+    "core",
+    "Add a weekly summary",
+    WORK,
+    t3
+  );
   expect(countOf(sends())).toBe(2);
   expect(sends()).toContain("to t-core\n");
+  await sendLifeWork(
+    desk,
+    2,
+    "the font is too small",
+    "ui",
+    "Still small",
+    WORK,
+    t3
+  );
+  expect(countOf(sends())).toBe(3);
 });
 
 test("off, on a second Life, or with T3 not answering: nothing sent; a failed send is not retried within its ask", async () => {
@@ -71,20 +99,20 @@ test("off, on a second Life, or with T3 not answering: nothing sent; a failed se
   const { desk } = setup();
   expect(readLifeWork(false)).toBeUndefined();
   await expect(
-    sendLifeWork(desk, 1, "core", "brief", undefined, t3)
+    sendLifeWork(desk, 1, "fix it", "core", "brief", undefined, t3)
   ).rejects.toThrow("no Life work threads");
   await expect(
-    sendLifeWork(desk, 2, "core", "brief", WORK, {
+    sendLifeWork(desk, 2, "fix it", "core", "brief", WORK, {
       ...t3,
       bin: "/nonexistent/t3",
     })
-  ).rejects.toThrow("T3 did not take it");
+  ).rejects.toThrow("did not confirm");
   // T3 may have taken it before its reply was lost: the same ask never sends again, his next one does.
   await expect(
-    sendLifeWork(desk, 2, "core", "brief", WORK, t3)
-  ).rejects.toThrow("T3 did not take it");
+    sendLifeWork(desk, 2, "fix it", "core", "brief", WORK, t3)
+  ).rejects.toThrow("did not confirm");
   expect(sends()).toBe("");
-  await sendLifeWork(desk, 3, "core", "brief", WORK, t3);
+  await sendLifeWork(desk, 3, "fix it", "core", "brief", WORK, t3);
   expect(countOf(sends())).toBe(1);
 });
 
