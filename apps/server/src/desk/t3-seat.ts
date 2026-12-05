@@ -96,10 +96,8 @@ export async function readT3Block(t = t3Of()) {
   }
 }
 
-/** The seat's thread settings (`desk.t3Seat`): T3's provider instance, model and model options, his picker and Life's checkout. */
+/** What a thread Life starts runs on (`desk.t3Seat`, `desk.lifeFix`): T3's provider instance, model and model options, and his picker. */
 export interface Seat {
-  /** His checkout of Life's own code: the caretaker's repo (`t3-thread.ts`). */
-  lifeRepo?: string;
   model: string;
   options?: Record<string, string>;
   /** His load balancer: prints JSON whose `t3ModelSelection` a new thread runs on. */

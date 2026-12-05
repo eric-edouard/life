@@ -43,10 +43,7 @@ to his agents through the desk, which starts and wakes them.
   his last complaint, leaves it waiting (his next complaint tries once more), and the answer says so. The
   caretaker reads it through its door (`read_complaint`, only on the assignment that received it; an agent reads his words the main session told it the same way, `read_spoken_ask`); while it holds it, the
   card with that cause shows `beingFixed` and stops blocking. An assignment that closes gives back the complaints it
-  never handed to a turn: the desk receives them again. On the Life of the one who builds it (the T3 seat's
-  `lifeRepo`, 5 Dec 2026), a fault in Life's code goes to a T3 thread in his checkout of Life (`code_in_t3`), briefed
-  with his words, the card and what the caretaker found; it reads the rest through its Life connector and ships the
-  fix, asking him in T3 if it must. Right after, each export copy Life cannot read yet is received
+  never handed to a turn: the desk receives them again. Right after, each export copy Life cannot read yet is received
   the same way (`receivePausedImports`: its `import.paused` event, its payload the source and the shape report, never a
   word; the caretaker offers it as a mail to `DEVELOPER_CONTACT`, and the import resumes by itself after an update).
 - Old ledger lines of an agent's updates and replies (`TASK_LINES`) are history, parsed and never written; `read_memory_changes`

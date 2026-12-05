@@ -23,17 +23,18 @@ export function standingAgentOf(db: Desk["db"], role: AgentRole) {
 /**
  * Registers `role`'s agent on `brief` when none stands, each tick (his word of 22 Nov 2026): with no assignment, so it runs
  * no turn until his words or a complaint come (`roleAssignmentOf` opens one then). None while its last agent's first turn
- * never began (what comes next for it tries again: `roleStartBlockOf`), or on a full desk. One standing keeps `brief`.
+ * never began (what comes next for it tries again: `roleStartBlockOf`), or on a full desk.
  */
 export function standUp(desk: Desk, role: AgentRole, brief: string) {
   const { db } = desk;
   db.transaction(() => {
-    const standing = standingAgentOf(db, role);
-    // Its stored brief follows the code's, as the main session's does: its next session starts on it.
-    if (standing && standing.brief !== brief) {
-      db.run("update agent set brief = ? where id = ?", [brief, standing.id]);
-    }
-    if (!(standing || agentInRole(db, role)?.why_not_started || isFull(db))) {
+    if (
+      !(
+        standingAgentOf(db, role) ||
+        agentInRole(db, role)?.why_not_started ||
+        isFull(db)
+      )
+    ) {
       insertAgent(db, { brief, role, runtime: runtimeOf({ role }) });
     }
   })();

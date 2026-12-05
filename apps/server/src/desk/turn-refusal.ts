@@ -85,6 +85,7 @@ const MAIN_TOOLS = new Set([
   "delete_from_memory",
   "read_assignment",
   "record_instruction",
+  "start_life_fix",
   "tell_agent",
   "tell_life",
 ]);

@@ -147,19 +147,18 @@ afterEach(() => {
   setSystemTime();
 });
 
-function onSeat(isOn = true, seat: T3["seat"] = SEAT, role?: "caretaker") {
+function onSeat(isOn = true) {
   setSettings({
     desk: {
       ...was,
       runtimes: was?.runtimes ?? {},
-      t3Seat: isOn ? seat : undefined,
+      t3Seat: isOn ? SEAT : undefined,
     },
   });
   const { desk } = setup();
   const id = register(desk, {
     brief: "Test brief: fix the export button",
     folder: madeUpRepo(),
-    role,
     runtime: "fake",
   });
   const asg = asgOf(desk, id);
@@ -168,7 +167,7 @@ function onSeat(isOn = true, seat: T3["seat"] = SEAT, role?: "caretaker") {
     asg,
   ]);
   appendAttentionMatter(matter());
-  const t = fakeT3(isOn ? seat : undefined);
+  const t = fakeT3(isOn ? SEAT : undefined);
   const call = (turn: number, brief: string) =>
     codeInT3(
       desk,
@@ -297,29 +296,4 @@ test("a second Life never gets his T3 seat", () => {
   onSeat();
   expect(readT3Seat(true)).toEqual(SEAT);
   expect(readT3Seat(false)).toBeUndefined();
-});
-
-test("the caretaker codes only in his checkout of Life's code, on his picker's model; without one it writes the audit", async () => {
-  const none = onSeat(true, SEAT, "caretaker");
-  await expect(none.call(1, "Fix the reply")).rejects.toThrow(
-    "write the audit instead"
-  );
-  expect(existsSync(join(none.t.dir, "started"))).toBe(false);
-
-  const lifeRepo = madeUpRepo();
-  const pick = join(mkdtempSync(join(tmpdir(), "t3-pick-")), "pick");
-  writeFileSync(
-    pick,
-    `#!/bin/sh\necho '{"ok":true,"t3ModelSelection":{"instanceId":"pickedProvider","model":"picked-model","options":[{"id":"effort","value":"medium"}]}}'\n`
-  );
-  chmodSync(pick, 0o755);
-  const { call, t } = onSeat(true, { ...SEAT, lifeRepo, pick }, "caretaker");
-  await call(1, "Fix the reply that repeats itself");
-  const started = readFileSync(join(t.dir, "started"), "utf8");
-  expect(started).toContain(
-    `start ${gitOut(lifeRepo, ["rev-parse", "--show-toplevel"]).trim()} -`
-  );
-  expect(started).toContain(
-    "--provider pickedProvider --model picked-model --option effort=medium"
-  );
 });

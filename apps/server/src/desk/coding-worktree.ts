@@ -42,19 +42,9 @@ function repoOf(folder: string) {
   return top.exitCode === 0 ? top.stdout.toString().trim() : undefined;
 }
 
-/**
- * The repo of agent `a`'s coding step in the T3 seat (`t3-thread.ts`), whatever its runtime: a coding agent's folder in
- * git (`isCodingAgent`); the caretaker's, his checkout of Life's code (`lifeRepo`, his own seat's). None: it has none.
- */
-export const codingRepoOf = (
-  a: Pick<AgentRow, "folder" | "role">,
-  lifeRepo?: string
-) => {
-  if (a.role === "caretaker") {
-    return lifeRepo ? repoOf(lifeRepo) : undefined;
-  }
-  return isCodingAgent(a) ? repoOf(a.folder) : undefined;
-};
+/** The repo of agent `a`'s coding step (`isCodingAgent`, its folder in git), whatever its runtime: the T3 seat's (`t3-thread.ts`). None: it has none. */
+export const codingRepoOf = (a: Pick<AgentRow, "folder" | "role">) =>
+  isCodingAgent(a) ? repoOf(a.folder) : undefined;
 
 /**
  * Where a session of agent `a` runs: an agent with no standing role whose folder is in a git repo outside Life's own

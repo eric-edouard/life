@@ -111,11 +111,6 @@ test("the main session and the caretaker stand from the desk's start: an agent r
   stand();
   expect(agentInRole(db, "caretaker")).toMatchObject({ status: "active" });
   expect(agentInRole(db, "caretaker")?.id).not.toBe(caretaker);
-  // A changed brief in code reaches the one standing, not only a new one.
-  standUp(desk, "caretaker", "fix what went wrong, in T3");
-  expect(agentInRole(db, "caretaker")?.brief).toBe(
-    "fix what went wrong, in T3"
-  );
 });
 
 test("a standing role's session is titled by its role until he names it", () => {
