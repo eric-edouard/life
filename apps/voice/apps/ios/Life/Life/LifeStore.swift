@@ -163,8 +163,8 @@ final class LifeStore {
     private var isFlushing = false
     @ObservationIgnored private var hasReadSinceLaunch = false
 
-    /// `.2`: asks say `isOpen` since 5 Dec 2026; a copy kept before is never read.
-    private static let itemsKey = "read_thread.2"
+    /// The same key across wire changes: a cold start with no Mac in reach shows the copy kept (`ThreadAsk` reads both).
+    private static let itemsKey = "read_thread"
     private static let queuedKey = "queued_answers"
 
     init(

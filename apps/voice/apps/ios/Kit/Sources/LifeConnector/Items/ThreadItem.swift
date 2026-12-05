@@ -74,9 +74,10 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         at = try? c.decodeIfPresent(Date.self, forKey: .at)
         state = (try? c.decode(State.self, forKey: .state)) ?? .unknown
         later = try? c.decodeIfPresent(Date.self, forKey: .later)
-        let isOpen = try c.decode(Bool.self, forKey: .isOpen)
-        check = isOpen ? try? c.decodeIfPresent(Check.self, forKey: .card) : nil
-        closed = isOpen ? nil : try? c.decodeIfPresent(Closed.self, forKey: .card)
+        // A read from before 5 Dec 2026 (a kept copy, or a Mac not yet rebuilt) has no `isOpen`: a whole `Check` is open.
+        let isOpen = try c.decodeIfPresent(Bool.self, forKey: .isOpen)
+        check = isOpen != false ? try? c.decodeIfPresent(Check.self, forKey: .card) : nil
+        closed = isOpen == true || check != nil ? nil : try? c.decodeIfPresent(Closed.self, forKey: .card)
     }
 
     /// The words of the ask: the card's title, open or closed.

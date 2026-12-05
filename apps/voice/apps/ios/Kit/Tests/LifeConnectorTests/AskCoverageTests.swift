@@ -86,6 +86,29 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
     #expect(read.entries.contains { !$0.reactions.isEmpty })
 }
 
+/// The phone reads a thread from before asks said `isOpen` (a copy kept, a Mac not yet rebuilt) as it reads one after:
+/// no ask dropped, each as open or closed (5 Dec 2026: a build that required it showed his thread empty).
+@Test func everyThreadAskDecodesWithOrWithoutIsOpen() throws {
+    let names = try FileManager.default.contentsOfDirectory(atPath: lifeFixtures.path())
+        .filter { $0.hasPrefix("read_thread") && $0.hasSuffix(".json") }
+    #expect(names.count > 5)
+    for name in names {
+        let text = try wireText("life/\(name)")
+        let object = try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        let items = object["items"] as? [[String: Any]] ?? []
+        var old = object
+        old["items"] = items.map { $0.filter { $0.key != "isOpen" } }
+        let read = try LibraryStore.feedDecoder.decode(ThreadRead.self, from: Data(text.utf8))
+        let oldRead = try LibraryStore.feedDecoder.decode(
+            ThreadRead.self, from: JSONSerialization.data(withJSONObject: old))
+        let asks = items.filter { $0["kind"] as? String == "ask" }.count
+        #expect(read.asks.count >= asks, "\(name)")
+        #expect(oldRead.asks.map(\.ref) == read.asks.map(\.ref), "\(name)")
+        #expect(oldRead.asks.map(\.isAnswerable) == read.asks.map(\.isAnswerable), "\(name)")
+        #expect(oldRead.entries.count == items.filter { $0["kind"] as? String == "entry" }.count, "\(name)")
+    }
+}
+
 /// Only an answer that settles a card is kept as settled on the phone; the rest leave it open or as it was.
 @Test func whatLeavesACardOpen() {
     #expect(AnswerRequest(ref: "r", options: ["done"]).leavesOpen == false)
