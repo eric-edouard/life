@@ -51,10 +51,11 @@ The design data (`apps/voice/fixtures/design/`, one JSON file per connector read
 - **Install on the phone** with `bun run install:phone -- --no-watch`; include the Watch only when the Watch app
   changed. If the Watch install fails with "Connection invalid", the owner restarts the Watch on its charger and you
   retry once.
-- **Fast remote dev install (OTA)** with `bun run install:phone:dev [--notes "…"]`: builds the slim phone-only
-  `LifeDev` target (`$(PHONE_BUNDLE_ID).dev`, `DEV_VARIANT` — no Watch/extensions, Pendant Bluetooth off, `life-dev://`
-  scheme) from the current working tree in Debug, exports an Ad Hoc `.ipa`, and serves it over private tailnet HTTPS
-  (`tailscale serve --bg --https=8444`) so the phone installs away from the Mac without touching the daily-driver app.
+- **Remote OTA install** with `bun run install:phone:ota [--notes "…"]` (full `Life` in Release, Watch + extensions +
+  Bluetooth, served over private tailnet HTTPS on `:8445`) or `bun run install:phone:dev [--notes "…"]` (slim
+  phone-only `LifeDev` target, `$(PHONE_BUNDLE_ID).dev`, `DEV_VARIANT` — no Watch/extensions, Pendant Bluetooth off,
+  `life-dev://` scheme, Debug, served on `:8444`). Both archive the current working tree, export an Ad Hoc `.ipa`, and
+  serve it via `tailscale serve` so the phone installs away from the Mac.
 - **Write SwiftUI** after reading Xcode's own `swiftui-whats-new-27` and `swiftui-specialist` skills, in
   `/Applications/Xcode.app/Contents/PlugIns/IDEIntelligenceChat.framework/Versions/A/Resources/`, and the scoped iOS UI & motion skills in `apps/voice/apps/ios/.skills/` (`apple-motion-feel`, `liquid-glass`, `liquid-glass-motion`, `swiftui-ui-patterns`) when designing or animating interfaces.
 
