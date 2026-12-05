@@ -95,12 +95,12 @@ struct ThreadView: View {
     }
 
     /// A run of ask rows: the one list every run goes through, so rows sit the same distance apart everywhere. `more`
-    /// asks held back end it as one more row, "Show N more", with no bullet; its tap is `showMore`.
+    /// asks held back end it with a muted "Show N more" pill on the left; its tap is `showMore`.
     @ViewBuilder private func rowBlock(
         _ refs: [String], isBrought: Bool = false, more: Int = 0, showMore: @escaping () -> Void = {}
     ) -> some View {
         if !refs.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 ForEach(refs, id: \.self) { ref in
                     if ref == OpeningScreen.voices {
                         VoicesRow().id(ref).appears(Motion.arrives)
@@ -109,7 +109,8 @@ struct ThreadView: View {
                     }
                 }
                 if more > 0 {
-                    ChatLinkRow(title: "Show \(more) more", marker: .none) { _ in showMore() }
+                    Button(action: showMore) { TintPill(title: "Show \(more) more") }
+                        .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
                 }
             }
         }

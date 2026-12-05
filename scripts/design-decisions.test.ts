@@ -124,7 +124,7 @@ const checks: Record<string, () => void> = {
     );
     expect(linkRow).not.toContain("isExpanded");
     expect(app("Thread/ThreadView")).toContain(
-      'ChatLinkRow(title: "Show \\(more) more", marker: .none)'
+      'TintPill(title: "Show \\(more) more")'
     );
     expect(read("apps/server/src/host/life-thread.ts")).toContain(
       'greeting: parts.length ? "Hi"'
