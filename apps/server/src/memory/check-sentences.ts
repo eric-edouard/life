@@ -164,9 +164,11 @@ export type NameRow = Pick<
 /** The names he said not to name ("I don't care", `not-worth-naming`), by `nameKey`: never asked, as a name or a guess. */
 export const notWorthNamingOf = (people: Pick<People, "corrections">) =>
   new Set(
-    people.corrections.flatMap((x) =>
-      x.kind === "not-worth-naming" ? [nameKey(x.nameOrHandle)] : []
-    )
+    people.corrections
+      .flatMap((x) =>
+        x.kind === "not-worth-naming" ? [nameKey(x.nameOrHandle)] : []
+      )
+      .filter(Boolean)
   );
 
 /**

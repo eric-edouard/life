@@ -143,12 +143,13 @@ public enum AskRow: Hashable, Sendable {
     /// each where the first one stood; a ref `ask` lacks is kept (its row draws nothing until it reads).
     public static func rows(of refs: [String], ask: (String) -> ThreadAsk?) -> [AskRow] {
         func group(_ ref: String) -> CheckGroup? { ask(ref)?.check?.group }
-        let people = refs.filter { group($0) == .guessedPerson }
+        // Only the open ones fold: a settled guess keeps its own row.
+        let people = refs.filter { group($0) == .guessedPerson && ask($0)?.isAnswerable == true }
         return refs.reduce(into: []) { rows, ref in
             let row: AskRow =
                 switch group(ref) {
                 case .voice: .voices
-                case .guessedPerson where people.count > 1: .people(people)
+                case .guessedPerson where people.count > 1 && people.contains(ref): .people(people)
                 default: .ask(ref)
                 }
             if !rows.contains(row) { rows.append(row) }

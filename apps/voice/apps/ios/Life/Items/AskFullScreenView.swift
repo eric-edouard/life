@@ -202,7 +202,11 @@ struct AskFullScreenView: View {
                 isLoading = true
             }
         case .people(let refs):
-            if let first = refs.first(where: { life.ask($0)?.isAnswerable == true }) { open(first) }
+            if let first = refs.first(where: { life.ask($0)?.isAnswerable == true }) {
+                open(first)
+            } else {
+                isNotFound = true
+            }
         case .voices:
             break
         }
@@ -294,13 +298,16 @@ struct AskFullScreenView: View {
             if life.naming == ask.ref, let check = check ?? keptCheck {
                 naming(check)
             } else {
+                // Keyed by the card: going through people, the next one starts fresh (no Later menu left open).
                 AskActionsSection(
                     ask: ask, check: check ?? keptCheck, action: action, tapped: tapped, words: words,
                     isRedoing: (check ?? keptCheck)?.change(sent: sentChange)?.state == .redoing,
                     isEditingThisDraft: isEditingThisDraft, isConfirmingUndo: $isConfirmingUndo,
                     answer: { id in answer(id, ask: ask) },
                     later: { until in later(ask, until: until) },
-                    undo: { undoTapped(ask) })
+                    undo: { undoTapped(ask) }
+                )
+                .id(ask.ref)
             }
 
             if hasRating(ask) {
