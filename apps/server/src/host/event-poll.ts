@@ -65,6 +65,8 @@ export function pollAsks(agent: string | undefined) {
       return {
         events: rows.map((r) => {
           const around = conversationAroundOf(db, r.id);
+          // His deletion hides the entry from the talk at once (before the desk blanks it): then nothing of it goes.
+          const own = around.find((e) => e.id === r.id);
           return {
             data: {
               around: around.filter((e) => e.id !== r.id),
@@ -72,13 +74,15 @@ export function pollAsks(agent: string | undefined) {
               cards: cardsAroundOf(r.asked_at),
               entry: r.id,
               // The files he attached, in his order, each at its path on this Mac (the answerer runs here).
-              files: askFilesOf(db, r.id).map((f) => ({
-                ...f,
-                path: askFilePathOf(f.id),
-              })),
+              files: own
+                ? askFilesOf(db, r.id).map((f) => ({
+                    ...f,
+                    path: askFilePathOf(f.id),
+                  }))
+                : [],
               // The refs on his screen as his phone sent them (`ask_main_session`'s `screen`): the item open, the tab.
               screen: r.screen ? (JSON.parse(r.screen) as unknown) : null,
-              words: around.find((e) => e.id === r.id)?.words ?? "",
+              words: own?.words ?? "",
             },
             eventId: `ask:${r.id}`,
             name: ASK_RECEIVED,

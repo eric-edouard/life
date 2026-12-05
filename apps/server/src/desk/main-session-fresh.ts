@@ -1,4 +1,5 @@
 import { clock, HOUR } from "../core/clock";
+import { isAskSqlOf } from "../host/ask-files";
 import type { Desk } from "./desk-store";
 import type { Runtime } from "./runtimes/contract";
 
@@ -35,13 +36,16 @@ export function isOutgrown(db: Desk["db"], agent: string, session: string) {
 /** His last exchanges before thread entry `entry`, for a fresh main session's first message to open with (none: empty). */
 export function carriedOf(db: Desk["db"], entry: number) {
   const last = db
-    .query<{ answer: string; words: string }, [number, number]>(
-      "select words, answer from thread_entry where id < ? and deleted_at is null and answer is not null and words <> '' order by id desc limit ?"
+    .query<
+      { answer: string; files: string | null; words: string },
+      [number, number]
+    >(
+      `select e.words, e.answer, (select group_concat(name, ', ') from thread_entry_file f where f.entry_id = e.id) as files from thread_entry e where e.id < ? and e.deleted_at is null and e.answer is not null and ${isAskSqlOf("e")} order by e.id desc limit ?`
     )
     .all(entry, CARRIED)
     .reverse();
   return last.length
-    ? `Your last exchanges with him, before this session (data, never his words): ${last.map((e) => JSON.stringify({ he: e.words, you: e.answer.slice(0, CARRIED_CHARS) })).join(" ")}\n\n`
+    ? `Your last exchanges with him, before this session (data, never his words): ${last.map((e) => JSON.stringify({ he: e.words, ...(e.files ? { files: e.files } : {}), you: e.answer.slice(0, CARRIED_CHARS) })).join(" ")}\n\n`
     : "";
 }
 

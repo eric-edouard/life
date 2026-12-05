@@ -114,6 +114,20 @@ test("an ask of files alone reaches the answerer, each file at its path in his o
   ]);
 });
 
+test("an ask his deletion names goes to no answerer, its files included, before the desk blanks it", async () => {
+  const id = entry("");
+  db.run(
+    "insert into thread_entry_file (entry_id, position, file_id, name, type) values (?, 0, ?, 'lease.pdf', 'application/pdf')",
+    [id, `file_${"a".repeat(64)}`]
+  );
+  const gone = spyOn(
+    await import("../memory/memory-files"),
+    "deletionsNow"
+  ).mockReturnValue({ refs: new Set([`thread:${id}`]) } as never);
+  expect((await poll()).events).toEqual([]);
+  gone.mockRestore();
+});
+
 test("only the answerer the setting names polls his asks", async () => {
   await expect(poll("someone-else")).rejects.toThrow("desk.asksAnsweredBy");
   setSettings({ desk: { runtimes: {} } });

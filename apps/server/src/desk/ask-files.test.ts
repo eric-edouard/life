@@ -12,6 +12,7 @@ import { CORRECTIONS } from "../memory/memory-files";
 import { MainSessionAsk } from "../records/main-session-wire";
 import { Correction } from "../records/observation";
 import { openDesk } from "./desk-store";
+import { carriedOf } from "./main-session-fresh";
 import { messageOf } from "./main-session-prompt";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 import { openEntry } from "./thread-entries";
@@ -67,7 +68,7 @@ test("his app uploads a file once by its bytes; an agent's token or none is refu
   expect((await upload("", await his())).status).toBe(400);
 });
 
-test("a file is downloaded only while an entry of his thread shows it, and goes with his deletion", async () => {
+test("a file is downloaded only while an entry of his thread shows it; a deletion naming the entry hides it at once, and the sweep then removes it", async () => {
   const { id } = (await (await upload("made-up pdf", await his())).json()) as {
     id: string;
   };
@@ -103,6 +104,33 @@ test("a file is downloaded only while an entry of his thread shows it, and goes 
   ).toEqual({ name: "" });
   expect(sweepAskFiles(db)).toBe(1);
   expect(existsSync(askFilePathOf(id))).toBe(false);
+  // Attached again after the deletion: kept for the ask he is writing.
+  await upload("made-up pdf", await his());
+  expect(sweepAskFiles(db)).toBe(0);
+  expect(existsSync(askFilePathOf(id))).toBe(true);
+});
+
+test("two uploads of the same bytes at once both keep the file", async () => {
+  const bearer = await his();
+  const both = await Promise.all([
+    upload("same made-up photo", bearer),
+    upload("same made-up photo", bearer),
+  ]);
+  expect(both.map((r) => r.status)).toEqual([200, 200]);
+  const kept = (await both[0]?.json()) as { id: string };
+  expect(existsSync(askFilePathOf(kept.id))).toBe(true);
+});
+
+test("a fresh session carries his last exchanges, one of files alone with its files' names", () => {
+  const id = `file_${"c".repeat(64)}`;
+  const entry = openEntry(db, { files: [photo(id)] });
+  db.run("update thread_entry set answer = 'A beach at dusk.' where id = ?", [
+    entry,
+  ]);
+  // The formatter sorts keys, so the line's order is checked as text.
+  expect(carriedOf(db, entry + 1)).toContain(
+    '{"he":"","files":"beach.jpg","you":"A beach at dusk."}'
+  );
 });
 
 test("bytes no ask holds go a day after their upload; a held file stays", async () => {

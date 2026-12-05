@@ -66,7 +66,8 @@ export function askFileRoutes(verify: Verify) {
       }
       return new Response(Bun.file(file.path), {
         headers: {
-          "cache-control": "private, max-age=31536000, immutable",
+          // Never kept by a cache: his deletion must take it back.
+          "cache-control": "no-store",
           // Never drawn as a page by anything that opens it: his phone saves it and shows it itself.
           "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,
           "content-type": file.type,

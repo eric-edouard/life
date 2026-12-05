@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -6,6 +7,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  utimesSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { clock, DAY } from "../core/clock";
@@ -35,14 +37,19 @@ const HEX = /^[0-9a-f]{64}$/;
 export const askFilePathOf = (id: string) =>
   join(ASK_FILES_DIR, id.slice("file_".length));
 
-/** Keeps `bytes` once by their sha256: their id and size. The same bytes again change nothing. */
+/** Keeps `bytes` once by their sha256: their id and size. The same bytes again keep the file and renew its upload time. */
 export async function storeAskFile(bytes: Uint8Array) {
   const hex = new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
   const id = `file_${hex}`;
   const path = askFilePathOf(id);
-  if (!existsSync(path)) {
+  if (existsSync(path)) {
+    // Uploaded again: its unclaimed day starts now, and a deletion before now frees it no more.
+    const now = clock();
+    utimesSync(path, now, now);
+  } else {
     mkdirSync(ASK_FILES_DIR, { mode: 0o700, recursive: true });
-    const part = `${path}.${process.pid}.part`;
+    // Its own part per write: two uploads of the same bytes at once never share one.
+    const part = `${path}.${randomUUID()}.part`;
     await Bun.write(part, bytes);
     renameSync(part, path);
   }
@@ -95,26 +102,28 @@ export function liveAskFileOf(
 }
 
 /**
- * Removes the bytes no live entry holds: at once once his deletion blanked every entry that held them, else a day after
- * their upload (never asked with); and a torn upload's part.
+ * Removes the bytes no live entry holds: once his deletion blanked every entry that held them (unless uploaded again
+ * since), or a day after their last upload; and a torn upload's part.
  */
 export function sweepAskFiles(db: Database) {
   if (!existsSync(ASK_FILES_DIR)) {
     return 0;
   }
   const rows = db
-    .query<{ id: string; isLive: number }, []>(
-      "select f.file_id as id, max(e.deleted_at is null) as isLive from thread_entry_file f join thread_entry e on e.id = f.entry_id group by f.file_id"
+    .query<{ deletedAt: string | null; id: string; isLive: number }, []>(
+      "select f.file_id as id, max(e.deleted_at is null) as isLive, max(e.deleted_at) as deletedAt from thread_entry_file f join thread_entry e on e.id = f.entry_id group by f.file_id"
     )
     .all();
-  const isLive = new Map(rows.map((r) => [r.id, r.isLive === 1]));
+  const held = new Map(rows.map((r) => [r.id, r]));
   const before = clock().getTime() - UNCLAIMED_FOR;
   let removed = 0;
   for (const name of readdirSync(ASK_FILES_DIR)) {
     const path = join(ASK_FILES_DIR, name);
-    const live = HEX.test(name) ? isLive.get(`file_${name}`) : undefined;
+    const h = HEX.test(name) ? held.get(`file_${name}`) : undefined;
+    const uploadedAt = statSync(path).mtimeMs;
     const isGone =
-      live === false || (live === undefined && statSync(path).mtimeMs < before);
+      h?.isLive !== 1 &&
+      (uploadedAt < before || uploadedAt <= Date.parse(h?.deletedAt ?? ""));
     if (isGone) {
       rmSync(path, { force: true });
       removed += 1;
