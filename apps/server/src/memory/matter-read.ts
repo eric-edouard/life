@@ -139,6 +139,8 @@ export interface MatterStepNow {
 
 export interface MatterView {
   areas: string[];
+  /** When an attention matter closed (its stored `closedAt`): its end when no step is left to tell it (`matterEndOf`). */
+  closedAt?: string;
   /** The records its latest direction cites as showing it over (a "looks over" draft has no `nextStep`); within the links step's reach (`isOutOfReach`). */
   endingRecords?: readonly string[];
   /** Where it is going (`directionsOf`); none until Life drafts one or he says it. */
