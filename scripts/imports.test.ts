@@ -31,7 +31,7 @@ const LINE_BREAK = /\r?\n/;
 const DESK_IMPORT = /from "[^"]*\/desk\//;
 // A type-only import of the Claude SDK starts nothing; every other mention of it counts.
 const SDK_TYPES =
-  /(?:import|export) type [^;]*? from "@anthropic-ai\/claude-agent-sdk";?/g;
+  /^(?:import|export)\s+type\s+(?:\{[^{};]*\}|\*(?:\s+as\s+\w+)?|\w+)\s+from\s+"@anthropic-ai\/claude-agent-sdk";?/gm;
 const withoutSdkTypes = (among: Map<string, string>) =>
   new Map([...among].map(([f, t]) => [f, t.replaceAll(SDK_TYPES, "")]));
 const MODEL_SPAWN =

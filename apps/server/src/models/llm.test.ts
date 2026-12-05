@@ -460,7 +460,7 @@ const STARTS_MODEL = [
 const RUNS_PROGRAMS = /Bun\.spawn|Bun\.\$|\bexec\(|spawnSync|child_process/;
 // Any use of the Claude Agent SDK but a type-only import starts `claude`, found by the SDK itself or given.
 const SDK_TYPES =
-  /(?:import|export) type [^;]*? from "@anthropic-ai\/claude-agent-sdk";?/g;
+  /^(?:import|export)\s+type\s+(?:\{[^{};]*\}|\*(?:\s+as\s+\w+)?|\w+)\s+from\s+"@anthropic-ai\/claude-agent-sdk";?/gm;
 const isUsingClaudeSdk = (text: string) =>
   text.replaceAll(SDK_TYPES, "").includes("@anthropic-ai/claude-agent-sdk");
 
