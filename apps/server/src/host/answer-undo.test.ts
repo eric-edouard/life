@@ -5,6 +5,7 @@ import { dirname } from "node:path";
 import { DAY } from "../core/clock";
 import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
+import { withdrawAnswer } from "../memory/decision-after-answer";
 import type { Decision } from "../memory/decision-lines";
 import { DECISIONS } from "../memory/decision-lines";
 import {
@@ -108,14 +109,20 @@ test("a half-sent draft keeps the ids that went when the next part was not sent,
         Promise.reject(laterPartFailed(new Error(next), ["whatsapp:155/1"], 2)),
       via: "connector",
     });
-    return read(id).sends[0];
+    return id;
   };
-  expect(await sendWith("not sent: no room")).toMatchObject({
+  const known = await sendWith("not sent: no room");
+  expect(read(known).sends[0]).toMatchObject({
     error: expect.stringContaining("the next was not sent"),
     eventId: "whatsapp:155/1",
     kind: "send-failed",
   });
-  expect((await sendWith("may have gone: no answer"))?.eventId).toBeUndefined();
+  const unknown = await sendWith("may have gone: no answer");
+  expect(read(unknown).sends[0]?.eventId).toBeUndefined();
+  // Undo: deleting what went withdraws the half-sent answer; with nothing known to delete, it is refused.
+  withdrawAnswer(known, "whatsapp:155/1");
+  expect(read(known).state).toBe("open");
+  expect(() => withdrawAnswer(unknown)).toThrow("only deleting");
 });
 
 test("Undo while the send his answer started is under way: refused with nothing written, so it can never send twice", async () => {

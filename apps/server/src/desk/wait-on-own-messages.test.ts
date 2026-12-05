@@ -8,7 +8,12 @@ import { appendJsonl } from "../core/files";
 import { DESK_AGENT } from "../core/names";
 import { queuedEvents } from "../host/desk-read";
 import type { Messaging } from "../host/events";
-import { DECISIONS, DECISIONS_VERSION, Sent } from "../memory/decision-lines";
+import {
+  DECISIONS,
+  DECISIONS_VERSION,
+  SendFailed,
+  Sent,
+} from "../memory/decision-lines";
 import { answerDecision, requestDecision } from "../memory/decisions";
 import type { SourceEvent } from "../records/source";
 import { readGmail } from "../sources/gmail-archive";
@@ -123,12 +128,17 @@ test("a draft sent by Life never double-wakes the assignment that owns its card 
       moreEventIds: ["whatsapp:card-send-1-text"],
       schemaVersion: DECISIONS_VERSION,
     },
+  ]);
+  // The mail went half: its line is a failure that keeps the id of what went, heard as his own send all the same.
+  appendJsonl(DECISIONS, SendFailed, [
     {
       at: clock().toISOString(),
       draftIndex: 1,
+      error:
+        "may have gone: 1 of its 2 parts were sent, the next was not sent (no room)",
       eventId: "gmail:g-msg-42",
       id: card.id,
-      kind: "sent",
+      kind: "send-failed",
       schemaVersion: DECISIONS_VERSION,
     },
   ]);
