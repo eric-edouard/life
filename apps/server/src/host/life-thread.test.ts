@@ -36,6 +36,9 @@ beforeEach(async () => {
     "create table thread_entry (id integer primary key, ask_key text unique, asked_at text not null, words text, screen text, turn_id integer, answer text, error text, refs text not null default '[]', reactions text not null default '[]', answered_at text, deleted_at text, follows integer)"
   );
   db.run(
+    "create table thread_entry_file (entry_id integer, position integer, file_id text, name text, type text)"
+  );
+  db.run(
     "create table handed_work (entry_id integer, assignment_id text, kind text, handed_at text)"
   );
   db.run(

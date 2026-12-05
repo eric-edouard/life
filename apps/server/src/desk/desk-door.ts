@@ -6,6 +6,7 @@ import { DOOR_PORT, MAIN_SESSION_PATH, text } from "../host/http/http";
 import { keyRefusal } from "../host/http/local-key";
 import { buildServer } from "../host/http/mcp";
 import {
+  isAskOf,
   MainSessionAsk,
   type MainSessionLine,
 } from "../records/main-session-wire";
@@ -75,7 +76,7 @@ async function mainSessionFetch(
   if (!ask.success) {
     return text("not an ask", 400);
   }
-  if (!ask.data.words) {
+  if (!isAskOf(ask.data)) {
     const { answer, react, stop } = ask.data;
     let why: string | undefined;
     if (answer?.step) {

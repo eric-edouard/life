@@ -28,6 +28,7 @@ import {
 import { readPeople } from "../memory/who";
 import { dayNow, readEventZone } from "../memory/zones";
 import { undoOf } from "./answer-result";
+import { shownAskFilesOf } from "./ask-files";
 import { quietLineOf, quietLineRefOf, readDesk } from "./desk-read";
 import { hasColumn } from "./desk-shape";
 import { estimateOf, HANDED_END, type HandedKind } from "./desk-turn-reads";
@@ -132,6 +133,7 @@ function entriesOf(db: Database, from: string, to: string, now: Date) {
         now.getTime() - Date.parse(e.asked_at) > UNDER_WAY_FOR
           ? STALLED
           : null),
+      files: shownAskFilesOf(db, e.id),
       handed: handed.all(e.id).map((h) => {
         // While it runs, its agent's quiet line written since the hand-over: what it does now, its eta as the time from
         // the hand-over (else the kind's estimate).
@@ -304,6 +306,8 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
         answeredAt: e.answered_at,
         at: e.asked_at,
         error: e.error,
+        // The files he attached, in his order (`GET /files/<id>` serves each).
+        files: e.files,
         // A late reply of an agent: the entry of his ask it follows (no words of his).
         follows: e.follows,
         handed: e.handed,
@@ -436,7 +440,7 @@ const openingOf = <I>(
 export const threadEntryRefOf = (id: number) => `thread:${id}`;
 
 /** Whether a thread entry is hidden: a deletion (`gone`, its refs) names it, or its answer cites what one removed. */
-const isGoneOf = (
+export const isGoneOf = (
   gone: ReadonlySet<string>,
   e: Pick<EntryRow, "id" | "refs">
 ) =>

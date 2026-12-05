@@ -154,11 +154,34 @@ export const OutsideAnswer = z
     }
   );
 
+/** The most files one ask carries. */
+export const MAX_ASK_FILES = 10;
+
+/**
+ * A file he attached to his ask: `id`, what the connector's upload answered (`file_` and the bytes' sha256, so the
+ * same bytes are one file), with its `name` and `type` (mime) as his phone gave them; each ask keeps its own.
+ */
+export const AskFile = z
+  .object({
+    id: z.string().regex(/^file_[0-9a-f]{64}$/),
+    name: z.string().trim().min(1).max(255),
+    type: z
+      .string()
+      .regex(/^[a-z]+\/[a-z0-9.+-]+$/i)
+      .max(100),
+  })
+  .strict();
+export type AskFile = z.infer<typeof AskFile>;
+
+/** Whether an ask is one he asks (his words, his files, or both), not his Stop, a reaction or his presence. */
+export const isAskOf = (a: { files?: unknown[]; words?: string }) =>
+  Boolean(a.words || a.files?.length);
+
 /** A reaction: one emoji. */
 const Reaction = z.string().min(1).max(16);
 
 /**
- * His ask (`MainSessionAskFields`, its fields; `MainSessionAsk`, checked whole): his words, his screen, the catalog version his phone draws, and the key that makes a retry ask once; `tap`: his words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`; with his words only, `phoneChanges`, `wroteAt` (when he wrote them, his phone's clock: words sent late, offline) and `matter` (his words in that matter's conversation: told to its worker, no main session turn, `tellMatter`; with none, an ask about that matter). Or, with
+ * His ask (`MainSessionAskFields`, its fields; `MainSessionAsk`, checked whole): his words, the files he attached (`files`, with his words or alone), his screen, the catalog version his phone draws, and the key that makes a retry ask once; `tap`: his words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`; with his words only, `phoneChanges`, `wroteAt` (when he wrote them, his phone's clock: words sent late, offline) and `matter` (his words in that matter's conversation: told to its worker, no main session turn, `tellMatter`; with none, an ask about that matter). Or, with
  * no words: `stop` (the running ask cancelled), `react` (his reaction to one of Life's entries, null to take it off: kept
  * on it, one at a time, never his word for an act, and it starts no turn), or nothing (he is on the screen: the session is kept warm).
  */
@@ -167,6 +190,7 @@ export const MainSessionAskFields = z
     /** The outside answerer's word on his ask `entry` (`answer_ask`, `desk/main-session-outside.ts`): picked up, or with `text` its answer. */
     answer: OutsideAnswer.optional(),
     catalog: z.number().int().min(1).optional(),
+    files: z.array(AskFile).min(1).max(MAX_ASK_FILES).optional(),
     key: z.string().min(1).max(200).optional(),
     matter: MatterId.optional(),
     phoneChanges: z.array(PhoneChange).max(PHONE_CHANGE_KEYS.length).optional(),
@@ -183,14 +207,21 @@ export const MainSessionAskFields = z
   .strict();
 export const MainSessionAsk = MainSessionAskFields.refine(
   (a) =>
-    [a.words, a.react, a.stop, a.answer].filter((x) => x !== undefined)
-      .length <= 1,
+    [isAskOf(a) || undefined, a.react, a.stop, a.answer].filter(
+      (x) => x !== undefined
+    ).length <= 1,
   {
-    message: "`words`, `react`, `stop` and `answer` go one at a time",
+    message:
+      "`words` (or `files`), `react`, `stop` and `answer` go one at a time",
   }
-).refine((a) => a.words || !(a.phoneChanges || a.wroteAt || a.matter), {
-  message: "`phoneChanges`, `wroteAt` and `matter` go only with `words`",
-});
+)
+  .refine((a) => isAskOf(a) || !(a.phoneChanges || a.wroteAt || a.matter), {
+    message:
+      "`phoneChanges`, `wroteAt` and `matter` go only with `words` or `files`",
+  })
+  .refine((a) => !(a.files && a.matter), {
+    message: "`files` go to Life, not into a matter's conversation",
+  });
 export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
 
 /**

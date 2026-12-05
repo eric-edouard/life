@@ -5,6 +5,7 @@ import {
   OWNER_DATA_DIR,
   selfCommandOf,
 } from "../core/paths";
+import { askFilesLineOf } from "../host/ask-files";
 import { estimateOf, HANDED_KINDS } from "../host/desk-turn-reads";
 import { RECIPIENT_RULE } from "../memory/card-request";
 import { deletionsNow } from "../memory/memory-files";
@@ -97,8 +98,18 @@ const reactionsSinceOf = (db: Desk["db"], entry: number) => {
     );
 };
 
+/** His words of an ask as he spoke or wrote them, or that he sent files alone. */
+function wordsLineOf(ask: Ask) {
+  if (ask.spoken) {
+    return `His words, spoken to Life ("hey Life"${ask.spoken.conversation ? `, turn ${ask.spoken.turn} of conversation \`${ask.spoken.conversation}\`` : ""}): ${JSON.stringify(ask.words)}`;
+  }
+  return ask.words
+    ? `His words, through Ask Life${lateOf(ask.wroteAt)}: ${JSON.stringify(ask.words)}`
+    : `He sent files alone, through Ask Life${lateOf(ask.wroteAt)}, with no words: say what you see and what you can do with them.`;
+}
+
 /**
- * The message of one ask: his words as he sent them (or spoke them: the recording around them), when he wrote them if
+ * The message of one ask: his words as he sent them (or spoke them: the recording around them), the files he attached (their paths), when he wrote them if
  * they went late, his screen's refs, what changed on his phone and, given its entry (not a steer), his reactions since
  * his last ask (data, never his words: the `said` gate reads `words` alone), the setup interview's line when it is on, and how long each kind of
  * handed work takes now.
@@ -107,9 +118,8 @@ export const messageOf = (db: Desk["db"], ask: Ask, entry?: number) => {
   const setup = setupInterviewLineOf(ask.screen);
   const reactions = entry === undefined ? [] : reactionsSinceOf(db, entry);
   return [
-    ask.spoken
-      ? `His words, spoken to Life ("hey Life"${ask.spoken.conversation ? `, turn ${ask.spoken.turn} of conversation \`${ask.spoken.conversation}\`` : ""}): ${JSON.stringify(ask.words)}`
-      : `His words, through Ask Life${lateOf(ask.wroteAt)}: ${JSON.stringify(ask.words)}`,
+    wordsLineOf(ask),
+    ...(ask.files ? [askFilesLineOf(ask.files)] : []),
     ...(ask.matter ? [matterLineOf(ask.matter)] : []),
     ...(ask.screen
       ? [

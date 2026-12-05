@@ -3,6 +3,7 @@ import { z } from "zod";
 import { clock, HOUR, MIN } from "../core/clock";
 import { asksAnswererOf } from "../core/settings";
 import { decode, encode } from "../memory/changes";
+import { askFilePathOf, askFilesOf, isAskSqlOf } from "./ask-files";
 import {
   channelEventTypes,
   isChannelEvent,
@@ -38,8 +39,7 @@ export const ASK_KEPT_FOR = 30 * MIN;
  * His thread entries asked after `?` still waiting on an answer from outside: words, no answer, no error, no turn (a
  * native turn's entry is the main session's), not deleted. The desk resumes these after a restart (`resumeOutsideAsks`).
  */
-export const WAITING_ASKS =
-  "select id, ask_key, asked_at, screen, words from thread_entry where asked_at > ? and words != '' and answer is null and error is null and turn_id is null and deleted_at is null order by id";
+export const WAITING_ASKS = `select id, ask_key, asked_at, screen, words from thread_entry e where asked_at > ? and ${isAskSqlOf("e")} and answer is null and error is null and turn_id is null and deleted_at is null order by id`;
 
 /**
  * Every ask still waiting on an answer, for `agent`, which must be the answerer `desk.asksAnsweredBy` names: delivered
@@ -65,15 +65,24 @@ export function pollAsks(agent: string | undefined) {
       return {
         events: rows.map((r) => {
           const around = conversationAroundOf(db, r.id);
+          // His deletion hides the entry from the talk at once (before the desk blanks it): then nothing of it goes.
+          const own = around.find((e) => e.id === r.id);
           return {
             data: {
               around: around.filter((e) => e.id !== r.id),
               at: r.asked_at,
               cards: cardsAroundOf(r.asked_at),
               entry: r.id,
+              // The files he attached, in his order, each at its path on this Mac (the answerer runs here).
+              files: own
+                ? askFilesOf(db, r.id).map((f) => ({
+                    ...f,
+                    path: askFilePathOf(f.id),
+                  }))
+                : [],
               // The refs on his screen as his phone sent them (`ask_main_session`'s `screen`): the item open, the tab.
               screen: r.screen ? (JSON.parse(r.screen) as unknown) : null,
-              words: around.find((e) => e.id === r.id)?.words ?? "",
+              words: own?.words ?? "",
             },
             eventId: `ask:${r.id}`,
             name: ASK_RECEIVED,
@@ -93,8 +102,10 @@ export function pollAsks(agent: string | undefined) {
   return {
     // Nothing to resume from: each poll gives every ask still waiting.
     cursor: "",
-    // An entry he deleted before it was read carries no words: never handed on.
-    events: read.value.events.filter((e) => e.data.words),
+    // An entry he deleted before it was read carries no words or files: never handed on.
+    events: read.value.events.filter(
+      (e) => e.data.words || e.data.files.length
+    ),
     hasMore: false,
     nextPollMs: ASK_POLL_MS,
     resultType: "complete",

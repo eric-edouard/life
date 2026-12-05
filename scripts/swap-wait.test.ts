@@ -19,7 +19,10 @@ test("a swap waits on his ask still waiting on an answer, never on one answered,
     "create table turn (agent_id text, started_at text, begun_at text, ended_at text)"
   );
   db.run(
-    "create table thread_entry (id integer primary key, asked_at text not null, words text, answer text, error text, turn_id integer, deleted_at text, ask_key text, screen text)"
+    "create table thread_entry (id integer primary key, asked_at text not null, words text, answer text, error text, turn_id integer, deleted_at text, ask_key text, screen text, follows integer)"
+  );
+  db.run(
+    "create table thread_entry_file (entry_id integer, position integer, file_id text, name text, type text)"
   );
   const waits = () => Object.values(db.query(WAIT).get() ?? {})[0];
   const ask = (
@@ -44,5 +47,34 @@ test("a swap waits on his ask still waiting on an answer, never on one answered,
   ask(ago(20_000), null, null);
   expect(waits()).toBe(1);
   expect(desk()).toBe(1);
+  // An ask of files alone waits too; an agent's late reply (it follows an ask, no words) is never his ask.
+  const files = Number(
+    db.run("insert into thread_entry (asked_at, words) values (?, '')", [
+      ago(10_000),
+    ]).lastInsertRowid
+  );
+  db.run(
+    "insert into thread_entry_file (entry_id, position, file_id, name, type) values (?, 0, 'file_a', 'beach.jpg', 'image/jpeg')",
+    [files]
+  );
+  db.run(
+    "insert into thread_entry (asked_at, words, follows) values (?, '', 1)",
+    [ago(10_000)]
+  );
+  expect(waits()).toBe(2);
+  expect(desk()).toBe(2);
+  db.close();
+});
+
+test("a store from before ask files still reads", () => {
+  const db = new Database(":memory:");
+  db.run("create table agent (id text primary key, status text)");
+  db.run(
+    "create table turn (agent_id text, started_at text, begun_at text, ended_at text)"
+  );
+  db.run(
+    "create table thread_entry (id integer primary key, asked_at text not null, words text, answer text, error text, turn_id integer, deleted_at text, ask_key text, screen text, follows integer)"
+  );
+  expect(Object.values(db.query(WAIT).get() ?? {})[0]).toBe(0);
   db.close();
 });
