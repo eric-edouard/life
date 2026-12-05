@@ -1,6 +1,6 @@
 // Each kind of check (`checks.ts`): its group, and for Life's own guesses their title, context and options. An option's
-// label is his app's button, a few words for him; what choosing it does, in words a model reads, is in `answer_check`'s
-// description (`host/http/mcp.ts`), and what his answer must carry is `takes`.
+// label is his app's button, a few words for him, and what his answer must carry is `takes`: a model answering for him
+// (`answer_check`, `host/http/mcp-answer-check.ts`) picks an option by its label.
 
 import type { z } from "zod";
 import type { CheckGroup } from "../core/names";
