@@ -514,9 +514,9 @@ describe("runAttentionArrival", () => {
         {
           appointments: false,
           file: join(dir, "attention-matters.jsonl"),
-          filterAsk: async () => {
+          filterAsk: () => {
             screened += 1;
-            return { review: false };
+            return Promise.resolve({ review: false });
           },
           night,
           now: new Date("2026-12-03T05:00:00.000Z"),

@@ -174,7 +174,9 @@ test("call.ended: a call in the chat named comes once its words are heard, with 
                     ...e,
                     payload: {
                       ...e.call,
-                      recordings: [{ conversation: "c1", turn: "turn:t1", turns: 3 }],
+                      recordings: [
+                        { conversation: "c1", turn: "turn:t1", turns: 3 },
+                      ],
                     },
                   },
                 ]

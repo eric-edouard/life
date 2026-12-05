@@ -348,7 +348,11 @@ test("an unrelated queued legacy job without a source id never blocks a closed r
     turns: [turn("j-legacy", 0, "2026-10-14T10:05:00.000Z", "c1")],
   });
   expect(recordingsOf(s, FROM, TO)).toEqual([
-    { conversation: "c1", turn: "j-legacy:0@2026-10-14T10:05:00.000Z", turns: 1 },
+    {
+      conversation: "c1",
+      turn: "j-legacy:0@2026-10-14T10:05:00.000Z",
+      turns: 1,
+    },
   ]);
 });
 
