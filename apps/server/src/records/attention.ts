@@ -61,6 +61,9 @@ export const AttentionStep = z
   .strict();
 export type AttentionStep = z.infer<typeof AttentionStep>;
 
+/** A card's link prefix (`life:<ref>`). */
+const LIFE_LINK = /^life:/;
+
 /** One piece of evidence anchored to a canonical deletion-aware source ref (never a mutable unitId or unit.hash). */
 export const AttentionSource = z
   .object({
@@ -68,8 +71,15 @@ export const AttentionSource = z
     channel: z.string().min(1).optional(),
     /** Exact verbatim quote verified via `locate` for text sources; omitted for structured records. */
     quote: z.string().min(1).max(300).optional(),
-    /** Canonical ref (`messageRefOf`/`sourceRefOf`): `msg:<source>|<id>`, voice turn `job:turn@at`, payment id, or to-do key. */
-    sourceRef: z.string().min(1).max(400),
+    /**
+     * Canonical ref (`messageRefOf`/`sourceRefOf`): `msg:<source>|<id>`, voice turn `job:turn@at`, payment id, to-do key,
+     * observation or episode id. A card link's `life:` a model copies is dropped, so deletions and rejections match it.
+     */
+    sourceRef: z
+      .string()
+      .min(1)
+      .max(400)
+      .transform((r) => r.replace(LIFE_LINK, "")),
   })
   .strict();
 export type AttentionSource = z.infer<typeof AttentionSource>;

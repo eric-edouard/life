@@ -542,7 +542,7 @@ export function applyResolve(
   if (resolve.sources.some((s) => rejected.has(s.sourceRef))) {
     return { ok: false, reason: "closure_rejected" };
   }
-  // Every closing source read in this run (one the matter cites is read again first, `rereadClosingSources`), never
+  // Every closing source read in this run (each it cites is read again first, `rereadCitedSources`), never
   // its stored text; one it cites closes on the version it holds, never a second copy given another instant.
   const { missing } = verifySources(resolve.sources, opts.readInRun);
   if (missing.length > 0) {
