@@ -219,7 +219,7 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
     public func ask(_ ref: String) -> ThreadAsk? { byRef[ref] }
     /// What waits on him right now (the opening screen's `now` part), still answerable: the round button's count and the
     /// app's badge (his ask of 26 Nov 2026: the badge counts only what needs him now, never every open ask).
-    public var blocking: [ThreadAsk] {
+    public var nowAsks: [ThreadAsk] {
         (opening?.parts.first { $0.part == .now }?.refs ?? []).compactMap(ask).filter(\.isAnswerable)
     }
     /// The voices he can name now: they fold into one row of the opening screen's questions (`AskRow.voices`).

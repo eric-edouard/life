@@ -521,9 +521,9 @@ final class LifeStore {
     /// How many asks block him, less those he answered meanwhile: the app's badge and the Duo's Important count.
     var waitingCount: Int? { waitingRefs.map(\.count) }
 
-    /// The blocking asks' refs, in Life's order.
+    /// The `now` asks' refs, in Life's order.
     var waitingRefs: [String]? {
-        items.value.map { read in read.blocking.filter { !queued.holds($0.ref) }.map(\.ref) }
+        items.value.map { read in read.nowAsks.filter { !queued.holds($0.ref) }.map(\.ref) }
     }
 
     /// Instant synchronous lookup for a notification card (cached inbox, held push, or notification payload).

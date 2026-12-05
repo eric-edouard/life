@@ -52,7 +52,7 @@
       "projects": ["Shop fit-out"],
       "status": "moving",
       "agent": "agt_000000000001",
-      "blockingChecks": 1,
+      "nowChecks": 1,
       "needsYou": true
     }
   ],
@@ -68,5 +68,5 @@
     ],
     "status": "active"
   },
-  "version": "cb993047a680452d"
+  "version": "a7d9b6b15170a82d"
 }

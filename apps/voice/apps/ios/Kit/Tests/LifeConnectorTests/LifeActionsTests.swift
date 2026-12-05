@@ -427,5 +427,5 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
             + #""parts":[{"part":"now","says":"S","refs":["fix:signed-out/chat","dec_1","move:m1"]}]}}"#)
     #expect(page.asks.map(\.ref) == ["fix:signed-out/chat", "dec_1", "move:m1"])
     #expect(page.opening?.greeting == "Hi Kit!" && page.ask("move:m1")?.check?.group == .yourMove)
-    #expect(page.blocking.map(\.ref) == ["fix:signed-out/chat", "move:m1"])
+    #expect(page.nowAsks.map(\.ref) == ["fix:signed-out/chat", "move:m1"])
 }

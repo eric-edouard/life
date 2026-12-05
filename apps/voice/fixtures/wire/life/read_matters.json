@@ -52,14 +52,14 @@
       "projects": ["Shop fit-out"],
       "status": "moving",
       "agent": "agt_000000000001",
-      "blockingChecks": 1,
+      "nowChecks": 1,
       "needsYou": true
     },
     {
       "id": "matter_cccccccccccc",
       "name": "Frame Gran's photo",
       "status": "moving",
-      "blockingChecks": 0,
+      "nowChecks": 0,
       "needsYou": false
     },
     {
@@ -70,9 +70,9 @@
       "id": "matter_bbbbbbbbbbbb",
       "name": "Renew the lease",
       "status": "waiting_on_someone",
-      "blockingChecks": 0,
+      "nowChecks": 0,
       "needsYou": true
     }
   ],
-  "version": "604d9f68841a4795"
+  "version": "0f6259a39ce1fba2"
 }

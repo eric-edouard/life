@@ -10,9 +10,9 @@ import { readPerson } from "../personal/person-parts";
 import { checkWithEventZones, openChecksAndKeyNow, versionOf } from "./inbox";
 
 // A matter row as every reader gives it (`read_matters`, `read_matter`, the desk's count, a person's read): the row with
-// how many of its open checks block him and whether it needs him, over his open checks read once (`openChecksNow`).
+// how many of its open checks are in his `now` part and whether it needs him, over his open checks read once (`openChecksNow`).
 
-/** Each row with `blockingChecks` (its inbox's checks that block him, `checksOnMatterOf`) and `needsYou` (`needsYouOf`, the one rule): a check on its page only (`isInboxCheck`) counts in neither. Pure. */
+/** Each row with `nowChecks` (its inbox checks in the `now` part, `checksOnMatterOf`) and `needsYou` (`needsYouOf`, the one rule): a check on its page only (`isInboxCheck`) counts in neither. Pure. */
 export const matterRowsNowOf = <
   R extends { id: string; nextStep?: { kind: string }; status: string },
 >(
@@ -24,12 +24,12 @@ export const matterRowsNowOf = <
 ) =>
   rows.map((m) => {
     const on = checksOnMatterOf(open.filter(isInboxCheck), m.id);
-    const blockingChecks = nowCountOf(on);
+    const nowChecks = nowCountOf(on);
     const isYourMove = on.some((c) => c.group === "your move");
     return {
       ...m,
-      blockingChecks,
-      needsYou: needsYouOf(m, blockingChecks, isYourMove),
+      nowChecks,
+      needsYou: needsYouOf(m, nowChecks, isYourMove),
     };
   });
 

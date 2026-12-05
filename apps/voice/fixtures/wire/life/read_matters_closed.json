@@ -8,7 +8,7 @@
       "openedAt": "2026-10-05T10:00:00.000Z",
       "outcome": "probably_done",
       "status": "probably_done",
-      "blockingChecks": 0,
+      "nowChecks": 0,
       "needsYou": false
     },
     {
@@ -25,9 +25,9 @@
       },
       "projects": ["Old shop"],
       "status": "done",
-      "blockingChecks": 0,
+      "nowChecks": 0,
       "needsYou": false
     }
   ],
-  "version": "15189c1cb3ad70e0"
+  "version": "17166e8e6493150c"
 }

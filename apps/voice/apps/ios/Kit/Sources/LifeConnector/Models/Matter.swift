@@ -80,8 +80,6 @@ public struct MatterRow: Decodable, Sendable, Equatable, Identifiable {
     public let lastStepAt: Date?
     /// The id of the registered agent working on it.
     public let agent: String?
-    /// How many open checks about it block him (an agent's decision, a voice, a name); the others only improve the memory.
-    public let blockingChecks: Int?
     /// Whether it needs him (Life decides: its next step is his, or a check about it blocks him): the row's dot and the filter.
     public let needsYou: Bool?
     /// His one mark on it, by his word; absent when not marked. Life lists the marked ones first.

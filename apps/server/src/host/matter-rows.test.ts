@@ -33,7 +33,7 @@ test("a row needs him for his own next step or a check that blocks him, never fo
     ],
     [check("blocked", "name"), check("improved", "ending")]
   );
-  expect(rows.map((r) => [r.id, r.blockingChecks, r.needsYou])).toEqual([
+  expect(rows.map((r) => [r.id, r.nowChecks, r.needsYou])).toEqual([
     ["own", 0, true],
     ["stuck", 0, false],
     ["blocked", 1, true],

@@ -16,7 +16,7 @@ extension Calendar {
 /// The opening screen (the app v4 prototype, his yes of 26 Nov 2026; in three parts, his words of 4 Dec 2026). At launch,
 /// or back after `cleanAfter` or more in the background, the thread opens clean: Life's greeting, then each part of
 /// Life's `opening` (what waits on him now, Life's questions, what looks done) with its line, at most `cap` of its asks
-/// and a pill for the rest; his badge counts the first part (`ThreadRead.blocking`). What came before is one Show
+/// and a pill for the rest; his badge counts the first part (`ThreadRead.nowAsks`). What came before is one Show
 /// earlier away, a day at a time, and an earlier opening's greeting stays only as its time. Back sooner, nothing
 /// changes. Held for the launch only, never stored.
 public struct OpeningScreen: Equatable, Sendable {
