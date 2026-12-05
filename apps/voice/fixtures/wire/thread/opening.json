@@ -97,6 +97,7 @@
         "title": "Send Ben the call recap",
         "openingPart": "now"
       },
+      "isOpen": true,
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000034",
@@ -158,6 +159,7 @@
         "title": "Reply to Jade",
         "openingPart": "now"
       },
+      "isOpen": true,
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000030",
@@ -232,6 +234,7 @@
         "title": "Pick a clinic for the tattoo",
         "openingPart": "now"
       },
+      "isOpen": true,
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000035",
@@ -303,6 +306,7 @@
         "title": "Pay Paul 240 €",
         "openingPart": "now"
       },
+      "isOpen": true,
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000023",
@@ -363,6 +367,7 @@
         "matter": null,
         "openingPart": "now"
       },
+      "isOpen": true,
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000019",
@@ -470,6 +475,7 @@
         ],
         "openingPart": "questions"
       },
+      "isOpen": true,
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000041",
@@ -542,6 +548,7 @@
         "voiceGuesses": null,
         "openingPart": "questions"
       },
+      "isOpen": true,
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000042",
@@ -624,6 +631,7 @@
         "voiceGuesses": null,
         "openingPart": "questions"
       },
+      "isOpen": true,
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000043",
@@ -721,6 +729,7 @@
         ],
         "openingPart": "questions"
       },
+      "isOpen": true,
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000044",

@@ -11,7 +11,7 @@
     ///   `-e2eDir <dir>`: where the test and the app meet: the app appends every call to `calls.jsonl`, the test writes
     ///   the number of the scenario's current step to `step`.
     /// - `-e2ePaired <origin>`: starts paired to that fake Life; `-e2eReset`: forgets the pairing and the kept reads first;
-    ///   `-e2eOpenURL <link>`: opens a pairing link once the app is up; `-e2eClock <instant>`: the stores' `now`.
+    ///   `-e2eOpenURL <link>`: opens a pairing link once the app is up; `-e2eClock <instant>`: the stores' `now` starts there.
     ///
     /// A `URLProtocol` answers every request to `life-<origin>.e2e.test`: the sign-in and `/mcp` (streamed progress,
     /// scripted drops, unreachable steps, repeats of an answer served as Life's `answerWithResult` does).
@@ -21,10 +21,12 @@
         nonisolated static let isOn = defaults.string(forKey: "e2eScenario") != nil
         private static let dir = defaults.string(forKey: "e2eDir").map { URL(filePath: $0) }
 
-        /// The stores' clock: fixed when `-e2eClock` gives an instant.
+        /// The stores' clock: from the instant `-e2eClock` gives, ticking (a stopped clock dates every read alike, so the
+        /// store never sees a newer one).
         static let now: @Sendable () -> Date = {
-            let fixed = defaults.string(forKey: "e2eClock").flatMap { try? Date($0, strategy: .iso8601) }
-            return { fixed ?? Date() }
+            let start = defaults.string(forKey: "e2eClock").flatMap { try? Date($0, strategy: .iso8601) }
+            let launched = Date()
+            return { start.map { $0 + Date().timeIntervalSince(launched) } ?? Date() }
         }()
 
         /// Before any store opens: the protocol, a clean start, the seeded pairing. Animations off.

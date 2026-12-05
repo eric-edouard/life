@@ -96,6 +96,7 @@
         },
         "openingPart": "now"
       },
+      "isOpen": true,
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000001",
@@ -155,6 +156,7 @@
         "title": "Call the bank",
         "openingPart": "now"
       },
+      "isOpen": true,
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000019",

@@ -13,11 +13,9 @@ enum AID {
     static let noticeOutOfReach = "notice.outOfReach"
     static let noticeBack = "notice.back"
 
-    // One ask of the thread (`ItemRow`), by its ref
+    // One ask of the thread (`ItemRow`), by its ref; the row's value says whether it is settled or waits to go
     static func askRow(_ ref: String) -> String { "ask.row.\(ref)" }
     static func askAnswer(_ ref: String, _ option: String) -> String { "ask.answer.\(ref).\(option)" }
-    static func askQueued(_ ref: String) -> String { "ask.queued.\(ref)" }
-    static func askSettled(_ ref: String) -> String { "ask.settled.\(ref)" }
     static func askFailure(_ ref: String) -> String { "ask.failure.\(ref)" }
     static func askUndo(_ ref: String) -> String { "ask.undo.\(ref)" }
     static func askTell(_ ref: String) -> String { "ask.tell.\(ref)" }

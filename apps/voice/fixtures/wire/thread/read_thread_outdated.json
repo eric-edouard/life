@@ -27,6 +27,7 @@
           "why": "Jade wrote since"
         }
       },
+      "isOpen": false,
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000001",
@@ -126,6 +127,7 @@
         },
         "openingPart": "now"
       },
+      "isOpen": true,
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000002",
