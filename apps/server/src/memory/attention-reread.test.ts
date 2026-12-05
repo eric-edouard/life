@@ -2,8 +2,8 @@ import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { AttentionSource } from "../records/attention";
 import type { Episode } from "../records/episode";
 import type { Correction } from "../records/observation";
-import { readSourceAgain } from "./attention-reread";
-import { verifySources } from "./attention-state";
+import { citeUnitLines, readSourceAgain } from "./attention-reread";
+import { type FreshRead, verifySources } from "./attention-state";
 import { EPISODES_PROMPT } from "./episodes";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as findRefs from "./find-refs";
@@ -164,4 +164,53 @@ test("a card link's life: prefix never enters a stored source", () => {
   expect(
     AttentionSource.parse({ at: AT, sourceRef: `life:${EP}` }).sourceRef
   ).toBe(EP);
+});
+
+// observer-cites-a-unit: the model opened a unit and closed on it by the unit's id; a unit is no stored source (units
+// are rebuilt), so the guard refused a closure its quote proved. Such a source is cited as the unit's line its quote is
+// in, that line read; with no such line it stays as given and is refused.
+test("a source citing a unit it opened is cited as the unit's line its quote is in", () => {
+  const reads = [
+    {
+      fresh: {
+        "msg:line|7": { text: "Posted the signed forms by EMS today" },
+        "msg:line|8": { text: "Thanks!" },
+      },
+      request: { kind: "unit" as const, unitId: U },
+      status: "ok" as const,
+    },
+  ];
+  const closing = (quote: string) => ({
+    resolves: [
+      {
+        id: "matter_000000000001",
+        sources: [{ at: AT, quote, sourceRef: U }],
+      },
+    ],
+  });
+  const readInRun = new Map<string, FreshRead>();
+  const cited = citeUnitLines(
+    closing("Posted the signed forms by EMS"),
+    reads,
+    readInRun
+  );
+  const [write] = cited?.resolves ?? [];
+  const [source] = (write as { sources: AttentionSource[] }).sources;
+  expect(source?.sourceRef).toBe("msg:line|7");
+  expect(verifySources([source as AttentionSource], readInRun).ok).toBe(true);
+
+  const none = new Map<string, FreshRead>();
+  const kept = citeUnitLines(
+    closing("The forms are still on the desk"),
+    reads,
+    none
+  );
+  expect(kept).toEqual(closing("The forms are still on the desk"));
+  expect(none.size).toBe(0);
+
+  // An item it was handed by its unit stays as given.
+  const handed = new Map<string, FreshRead>([[U, { text: "the item" }]]);
+  expect(
+    citeUnitLines(closing("Posted the signed forms by EMS"), reads, handed)
+  ).toEqual(closing("Posted the signed forms by EMS"));
 });

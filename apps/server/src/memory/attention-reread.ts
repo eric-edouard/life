@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { daysBefore } from "../core/clock";
-import type { AttentionSource } from "../records/attention";
+import { type AttentionSource, LIFE_LINK } from "../records/attention";
 import { EpisodeId } from "../records/fields";
 import { ObservationId } from "../records/observation";
-import type { FreshRead } from "./attention-state";
+import { type FreshRead, isQuoteIn } from "./attention-state";
 import { sourceRefOf } from "./deletions";
 import { findIndexedObservation, findMessage, findUnit } from "./find-refs";
 import { episodesNow, readCorrections, readEpisodeFiles } from "./memory-files";
@@ -169,4 +169,80 @@ async function readSourceNow({
   return found.found && found.kind === "message"
     ? { text: found.event.text }
     : undefined;
+}
+
+/** The lines of each unit the run opened (`reads`), by its id. */
+const openedUnitsOf = (reads: readonly ObserverReadResult[]) =>
+  new Map(
+    reads.flatMap((r) =>
+      r.request.kind === "unit" && r.status === "ok"
+        ? [[r.request.unitId, Object.entries(r.fresh)] as const]
+        : []
+    )
+  );
+
+/**
+ * A source citing a whole unit the run opened (never a stored source: units are rebuilt) as the line of it its quote is
+ * in, that line read into `readInRun`; else as given. An item it was handed by its unit stays as given.
+ */
+function lineCitedOf(
+  source: unknown,
+  opened: ReturnType<typeof openedUnitsOf>,
+  readInRun: Map<string, FreshRead>
+) {
+  const s = source as { quote?: unknown; sourceRef?: unknown } | null;
+  const ref =
+    typeof s?.sourceRef === "string" ? s.sourceRef.replace(LIFE_LINK, "") : "";
+  const quote = s?.quote;
+  const line =
+    typeof quote === "string" && !readInRun.has(ref)
+      ? opened
+          .get(ref)
+          ?.find(([, f]) => f.text !== undefined && isQuoteIn(quote, f.text))
+      : undefined;
+  if (!line) {
+    return source;
+  }
+  readInRun.set(...line);
+  return { ...s, sourceRef: line[0] };
+}
+
+/** The model's writes with each source citing a whole unit it opened given as its line (`lineCitedOf`), an upsert's `primary` with it, before any check. */
+export function citeUnitLines<
+  T extends { resolves?: unknown[]; upserts?: unknown[] },
+>(
+  turn: T | undefined,
+  reads: readonly ObserverReadResult[],
+  readInRun: Map<string, FreshRead>
+): T | undefined {
+  const opened = openedUnitsOf(reads);
+  const withLines = (writes: unknown[] | undefined) =>
+    writes?.map((write) => {
+      const w = write as { primary?: unknown; sources?: unknown } | null;
+      if (!Array.isArray(w?.sources)) {
+        return write;
+      }
+      const sources = w.sources.map((x) => lineCitedOf(x, opened, readInRun));
+      const linkOf = (r: unknown) =>
+        typeof r === "string" ? r.replace(LIFE_LINK, "") : undefined;
+      const primary = w.sources.findIndex(
+        (x, i) =>
+          sources[i] !== x &&
+          linkOf((x as { sourceRef: string }).sourceRef) === linkOf(w.primary)
+      );
+      return {
+        ...w,
+        sources,
+        ...(primary >= 0 && {
+          primary: (sources[primary] as { sourceRef: string }).sourceRef,
+        }),
+      };
+    });
+  return (
+    turn && {
+      ...turn,
+      resolves: withLines(turn.resolves),
+      upserts: withLines(turn.upserts),
+    }
+  );
 }
