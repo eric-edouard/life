@@ -43,6 +43,33 @@ test("the command line is the one both callers built before", () => {
   ).toEqual(["gog", "tasks", "lists"]);
 });
 
+// Regression case gmail-query-read-as-flag: the backfill's "-in:drafts -in:spam" reached gog as the flag `-i`.
+test("a value starting with a dash goes after --, every flag before it", () => {
+  expect(
+    gogCall("gmail", "a@example.test", [
+      "messages",
+      "search",
+      "-in:drafts -in:spam",
+      "--max=50",
+      "--ids-only",
+      "--readonly",
+    ])[0]
+  ).toEqual([
+    "gog",
+    "gmail",
+    "messages",
+    "search",
+    "--max=50",
+    "--ids-only",
+    "--readonly",
+    "--account=a@example.test",
+    "--json",
+    "--no-input",
+    "--",
+    "-in:drafts -in:spam",
+  ]);
+});
+
 test("the child gets the keyring password from its file when the process has none, trimmed", () => {
   writeSecret("gogKeyring", "made-up-password\n");
   expect(gogCall("tasks", "a", [])[1].env[VAR]).toBe("made-up-password");
