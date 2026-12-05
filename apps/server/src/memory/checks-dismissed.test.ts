@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { checksOf, noMatterChecksByPartyOf } from "./checks";
+import {
+  checksOf,
+  dismissedSubjectsOf,
+  noMatterChecksByPartyOf,
+} from "./checks";
 import { about, inputs, voice } from "./checks-test-inputs";
 import { cardSubjectOf } from "./voice-guesses";
 
@@ -53,4 +57,21 @@ test("a guess on no matter is about itself, not its suggestions", () => {
   expect([...noMatterChecksByPartyOf([guessed], (r) => r).keys()]).toEqual([
     "person:inf_lou",
   ]);
+});
+
+test("his older I don't care on a name still hides that name's question until it is migrated", () => {
+  const at = "2026-11-01T09:00:00.000Z";
+  expect(
+    dismissedSubjectsOf([
+      {
+        at,
+        kind: "not-worth-naming",
+        nameOrHandle: "Bastien",
+        schemaVersion: 1,
+      },
+      { at, kind: "check-dismissed", ref: "person:inf_kit", schemaVersion: 1 },
+    ])
+  ).toEqual(
+    new Set([cardSubjectOf("name:bastien"), cardSubjectOf("person:inf_kit")])
+  );
 });

@@ -208,7 +208,8 @@ export type Cut = z.infer<typeof Cut>;
  * them): his goal always wins over Life's draft, his next step until the matter gets a new step (`directionsOf`).
  * `new-matter-dismissed` is his Dismiss on a new matter check, pinned by its steps: that matter is never offered again.
  * `check-dismissed` is his word that one of Life's own questions (`DISMISSABLE_CHECKS`) is not worth asking, by its ref
- * (his "I don't care", tapped or said): it is never asked again (`checksNow`); his word only. A name's is `name:<nameKey>`.
+ * (his "I don't care", tapped or said): it is never asked again (`checksNow`); his word only. A name's is `name:<nameKey>`;
+ * his older `not-worth-naming` on a name reads as that until it is migrated (no new one is written).
  * `matter-important` is his one mark on a matter, on or off, pinned by its steps: the latest for a matter wins
  * (`importantIdsOf`); his word only, never Life's or an agent's. `matter-icon` is his pick of a matter's icon, pinned by
  * its steps: the latest for a matter wins, null gives it back to Life's pick (`chosenIconsOf`); his word only.
@@ -272,6 +273,13 @@ export const Correction = z
         kind: z.literal("not-this-person"),
         nameOrHandle: z.string().min(1),
         person: PersonRef,
+      })
+      .strict(),
+    z
+      .object({
+        ...Correcting,
+        kind: z.literal("not-worth-naming"),
+        nameOrHandle: z.string().min(1),
       })
       .strict(),
     z
