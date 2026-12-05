@@ -112,11 +112,17 @@ struct Glyph: View {
 extension Glyph {
     /// The mark as an image, for a system menu's row (which draws only images): tinted like the menu's text.
     @MainActor static func menuIcon(_ mark: Mark) -> Image {
+        if let drawn = menuIcons[mark] { return Image(uiImage: drawn) }
         let renderer = ImageRenderer(content: Glyph(mark, size: 22).foregroundStyle(.black))
         renderer.scale = 3
         guard let image = renderer.uiImage else { return Image(uiImage: UIImage()) }
-        return Image(uiImage: image.withRenderingMode(.alwaysTemplate))
+        let drawn = image.withRenderingMode(.alwaysTemplate)
+        menuIcons[mark] = drawn
+        return Image(uiImage: drawn)
     }
+
+    /// Each mark drawn once: a menu's body runs on every keystroke of the field it sits in.
+    @MainActor private static var menuIcons: [Mark: UIImage] = [:]
 }
 
 /// An SVG path's `d` on a 24 grid, scaled to the rect it is drawn in: M, L, H, V, C, A and Z, absolute and relative.

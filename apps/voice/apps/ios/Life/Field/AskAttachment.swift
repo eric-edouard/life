@@ -22,6 +22,9 @@ struct AskAttachment: Identifiable, Equatable {
     /// How many go with one ask.
     static let most = 10
 
+    /// Its bytes are its id's: comparing them on each keystroke would cost up to 25 MB a file.
+    static func == (a: Self, b: Self) -> Bool { (a.id, a.sent, a.failure) == (b.id, b.sent, b.failure) }
+
     var isUploading: Bool { sent == nil && failure == nil }
     var mime: String { type.preferredMIMEType ?? "application/octet-stream" }
     var size: String { ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file) }

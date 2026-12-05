@@ -100,7 +100,10 @@ struct AskField: View {
                 }
             }
             Button {
-                door.open(.photos { items in Task { add(await AskAttachment.photos(items)) } })
+                door.open(
+                    .photos(limit: AskAttachment.most - attachments.count) { items in
+                        Task { add(await AskAttachment.photos(items)) }
+                    })
             } label: {
                 Label {
                     Text("Photos")

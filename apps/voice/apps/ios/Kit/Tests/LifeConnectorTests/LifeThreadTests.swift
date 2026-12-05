@@ -133,6 +133,19 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     #expect(sent.files == [.init(id: "file_a", name: "Receipt.jpg", type: "image/jpeg")] && sent.words == "")
 }
 
+@MainActor @Test func askingAgainAFailedRecordKeepsItsFiles() async throws {
+    let life = FakeLife()
+    let thread = LifeThread(api: life)
+    let photo = ThreadFile(id: "file_a", name: "Receipt.jpg", type: "image/jpeg", size: 3)
+    var record = try wireEntry(7, words: "", error: "Down")
+    record.files = [photo]
+    thread.adopt([record])
+    let failed = try #require(thread.entries.first { $0.entry == 7 })
+    thread.askAgain(failed.id, screen: MainSessionScreen())
+    try await until { life.askedRequests.withLock { !$0.isEmpty } }
+    #expect(life.askedRequests.withLock { $0.first?.files?.map(\.id) } == ["file_a"])
+}
+
 @MainActor @Test func tellingLifeAboutAnItemIsHisTurnPrefixedWithItsTitleAndOpeningIt() async throws {
     let life = FakeLife()
     let held = holdReply(life)

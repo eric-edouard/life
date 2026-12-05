@@ -122,27 +122,34 @@ struct ThreadTurnQuestion: View {
                     Button("Edit and ask again") { fillAsk(words) }
                 }
             }
-            // Only a failed question is a button: a disabled one would dim his words.
-            .onTapGesture { if state == .failed { retry() } }
-            .accessibilityAddTraits(state == .failed ? .isButton : [])
-            .accessibilityHint(state == .failed ? "Not sent. Tap to try again" : "")
-            .overlay(alignment: .topLeading) {
-                if let reaction {
-                    ReactionMark(reaction: reaction).frame(width: mark, height: mark)
-                        .padding(Metrics.Spacing.xs)
-                        .background(Palette.card, in: .circle)
-                        .overlay(Circle().stroke(Palette.bg, lineWidth: Metrics.Spacing.xs / 2))
-                        .offset(x: -mark / 2, y: -mark / 2)
-                        .transition(.scale(scale: 0.2, anchor: .bottomTrailing).combined(with: .opacity))
-                }
+    }
+
+    /// His files, then his words: one question, which a failed one's tap asks again and Life's reaction marks.
+    private var asked: some View {
+        VStack(alignment: .trailing, spacing: catalog.number("owner.statusGap")) {
+            if !files.isEmpty { SentFiles(files: files) }
+            if !words.isEmpty { question }
+        }
+        // Only a failed question is a button: a disabled one would dim his words.
+        .onTapGesture { if state == .failed { retry() } }
+        .accessibilityAddTraits(state == .failed ? .isButton : [])
+        .accessibilityHint(state == .failed ? "Not sent. Tap to try again" : "")
+        .overlay(alignment: .topLeading) {
+            if let reaction {
+                ReactionMark(reaction: reaction).frame(width: mark, height: mark)
+                    .padding(Metrics.Spacing.xs)
+                    .background(Palette.card, in: .circle)
+                    .overlay(Circle().stroke(Palette.bg, lineWidth: Metrics.Spacing.xs / 2))
+                    .offset(x: -mark / 2, y: -mark / 2)
+                    .transition(.scale(scale: 0.2, anchor: .bottomTrailing).combined(with: .opacity))
             }
-            .motion(Motion.react, value: reaction)
+        }
+        .motion(Motion.react, value: reaction)
     }
 
     var body: some View {
         VStack(alignment: .trailing, spacing: catalog.number("owner.statusGap")) {
-            if !files.isEmpty { SentFiles(files: files) }
-            if !words.isEmpty { question }
+            asked
             if state == .waiting {
                 // As the prototype's `.q`: a clock and when it goes.
                 HStack(spacing: Metrics.Spacing.xs) {

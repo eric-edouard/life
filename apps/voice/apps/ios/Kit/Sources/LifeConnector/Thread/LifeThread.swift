@@ -353,10 +353,11 @@ public final class LifeThread {
             // A failed entry of Life's record: the same words, as a new ask.
             retried.insert(number)
             let retryID = UUID()
-            pending.append(
-                ThreadEntry(
-                    id: retryID, at: now(), timeZone: TimeZone.current.identifier, words: old.words,
-                    key: UUID().uuidString, phase: .sending))
+            var retry = ThreadEntry(
+                id: retryID, at: now(), timeZone: TimeZone.current.identifier, words: old.words,
+                key: UUID().uuidString, phase: .sending)
+            (retry.files, retry.matter) = (old.files, old.matter)
+            pending.append(retry)
             scroll.go(.follow(retryID))
             Task { await deliver(retryID, screen: screen, in: pairing) }
             save()

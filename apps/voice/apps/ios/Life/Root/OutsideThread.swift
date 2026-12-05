@@ -33,7 +33,7 @@ enum OutsideThread {
     /// iOS's Files picker: one folder, or any files, several at once.
     case filesPicker(types: [UTType], picked: (Result<[URL], any Error>) -> Void)
     /// iOS's photo library picker, several at once.
-    case photos(picked: ([PhotosPickerItem]) -> Void)
+    case photos(limit: Int, picked: ([PhotosPickerItem]) -> Void)
     /// The camera, for one photo.
     case camera(picked: (UIImage) -> Void)
     /// Quick Look, on a photo or file of his asks kept on the phone.
@@ -254,8 +254,8 @@ private struct ModalLevel: ViewModifier {
         if case .quickLook(let url)? = top?.what { url } else { nil }
     }
 
-    private var photos: (([PhotosPickerItem]) -> Void)? {
-        if case .photos(let picked)? = top?.what { picked } else { nil }
+    private var photos: (limit: Int, picked: ([PhotosPickerItem]) -> Void)? {
+        if case .photos(let limit, let picked)? = top?.what { (limit, picked) } else { nil }
     }
 
     private var fullScreen: OutsideThreadDoor.Shown? {
@@ -306,8 +306,8 @@ private struct ModalLevel: ViewModifier {
             }
             .photosPicker(
                 isPresented: isShown(photos != nil),
-                selection: Binding(get: { [] }, set: { photos?($0) }),
-                maxSelectionCount: AskAttachment.most, selectionBehavior: .ordered, matching: .images
+                selection: Binding(get: { [] }, set: { photos?.picked($0) }),
+                maxSelectionCount: photos?.limit ?? 1, selectionBehavior: .ordered, matching: .images
             )
             .quickLookPreview(Binding(get: { lookedAt }, set: { if $0 == nil { door.closeModal(from: level) } }))
     }

@@ -860,6 +860,7 @@ final class LifeStore {
         cache.clear()
         designRead = ReadState()
         thread.startOver()
+        dropFiles(except: [])
         draftEditTake?.cancel()
         draftEditTake = nil
         (pushedCards, answeredAsks, rowSlots, telling, naming, draftEdit, openedAskRef) = (
