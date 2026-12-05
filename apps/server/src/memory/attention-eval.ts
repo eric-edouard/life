@@ -213,7 +213,7 @@ export function readersFromFixture(data: EvalReaderData): ObserverReaders {
         status: "ok",
       });
     },
-    source: (ref) => {
+    source: ({ sourceRef: ref }) => {
       const entry = Object.values(data.units).find((u) =>
         u.sourceRefs.includes(ref)
       );

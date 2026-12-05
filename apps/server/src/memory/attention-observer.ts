@@ -6,6 +6,7 @@ import { payments } from "../payments/backend";
 import {
   type AttentionMatter,
   AttentionResolve,
+  type AttentionSource,
   AttentionUpsert,
 } from "../records/attention";
 import type { MadeBy } from "../records/fields";
@@ -17,6 +18,13 @@ import {
   subjectOfMatter,
 } from "./attention-filter";
 import {
+  type ObserverReadResult,
+  ReadRequest,
+  readSourceAgain,
+  readUnitForObserver,
+  unavailable,
+} from "./attention-reread";
+import {
   applyResolve,
   applyUpsert,
   attentionMatterIdOf,
@@ -27,13 +35,9 @@ import {
   upsertKeepingOf,
 } from "./attention-state";
 import { sourceRefOf } from "./deletions";
-import { findMessage, findUnit } from "./find-refs";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
-import { parseRef } from "./refs";
 import { begin, readsOf } from "./run";
 import { search } from "./search";
-import { readPeople } from "./who";
-import { fetchOf, unitLines } from "./words";
 import { dayNow } from "./zones";
 
 // Stage 2 Bounded Read-Request Matter Observer:
@@ -42,45 +46,13 @@ import { dayNow } from "./zones";
 // `fetchOf`, `search`, `payments`, local `readAppointments`, `matter` over the whole attention store) and
 // validates every mutation through `attention-state.ts`.
 
-export const ATTENTION_OBSERVER_PROMPT = "memory-attention-observer.v6";
+export const ATTENTION_OBSERVER_PROMPT = "memory-attention-observer.v7";
 export const MAX_OBSERVER_ROUNDS = 3;
 /** Reads one run may make across its rounds (Nod's `readLimit`). */
 export const MAX_READS = 12;
 /** Matters one `matter` read returns. */
 export const MAX_LOOKED_UP_MATTERS = 8;
 const WHITESPACE = /\s+/;
-
-const isoDay = z.iso.date();
-
-export const ReadRequest = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("unit"), unitId: z.string().min(1) }).strict(),
-  z
-    .object({
-      from: isoDay.optional(),
-      kind: z.literal("search"),
-      query: z.string().trim().min(1).max(200),
-      to: isoDay.optional(),
-    })
-    .strict(),
-  z
-    .object({
-      from: isoDay.optional(),
-      kind: z.literal("payments"),
-      query: z.string().trim().min(1).max(200).optional(),
-      to: isoDay.optional(),
-    })
-    .strict(),
-  z.object({ kind: z.literal("appointments") }).strict(),
-  z
-    .object({
-      kind: z.literal("matter"),
-      person: z.string().trim().min(1).max(200).optional(),
-      query: z.string().trim().min(1).max(200).optional(),
-    })
-    .strict()
-    .refine((r) => r.query !== undefined || r.person !== undefined),
-]);
-export type ReadRequest = z.infer<typeof ReadRequest>;
 
 const ObserverTurn = z
   .object({
@@ -90,14 +62,6 @@ const ObserverTurn = z
   })
   .strict();
 
-export interface ObserverReadResult {
-  /** FreshRead entries verified by this read, keyed by canonical `sourceRef`. */
-  fresh: Record<string, FreshRead>;
-  payload?: unknown;
-  request: ReadRequest;
-  status: "ok" | "unavailable";
-}
-
 export interface ObserverReaders {
   appointments: () => Promise<ObserverReadResult>;
   payments: (
@@ -106,104 +70,47 @@ export interface ObserverReaders {
   search: (
     req: Extract<ReadRequest, { kind: "search" }>
   ) => Promise<ObserverReadResult>;
-  /** One record a matter cites, read again now (a message or a voice turn), before a closure may rest on it. */
-  source: (sourceRef: string) => Promise<FreshRead | undefined>;
+  /** One record a model cites, read again now (a message, a voice turn, an observation's or an episode), before a write may rest on it. */
+  source: (
+    cited: Pick<AttentionSource, "at" | "sourceRef">
+  ) => Promise<FreshRead | undefined>;
   unit: (
     req: Extract<ReadRequest, { kind: "unit" }>
   ) => Promise<ObserverReadResult>;
 }
 
-const unavailable = (request: ReadRequest): ObserverReadResult => ({
-  fresh: {},
-  request,
-  status: "unavailable",
-});
-
-const FETCH_MISSING =
-  /^\((?:not found|nothing found|no words:|no conversation|no unit)/m;
-
-const isTurnRef = (id: string) => id.includes(":") && id.includes("@");
-
-async function readUnitForObserver(
-  req: Extract<ReadRequest, { kind: "unit" }>
-): Promise<ObserverReadResult> {
-  try {
-    const text = await fetchOf(req.unitId);
-    if (FETCH_MISSING.test(text)) {
-      return unavailable(req);
-    }
-    const fresh: Record<string, FreshRead> = {};
-    const sourceRefs: string[] = [];
-    if (req.unitId.startsWith("unit_")) {
-      const found = await findUnit(req.unitId);
-      if ("why" in found || !found.unit) {
-        return unavailable(req);
-      }
-      const lines = unitLines(found.unit, await readPeople());
-      for (const m of lines?.built.messages ?? []) {
-        const ref = sourceRefOf(found.unit.source, m.id);
-        if (ref.length > 0) {
-          fresh[ref] = { text: m.text };
-          sourceRefs.push(ref);
-        }
-      }
-    } else if (isTurnRef(req.unitId)) {
-      fresh[req.unitId] = { text };
-      sourceRefs.push(req.unitId);
-    }
-    return {
-      fresh,
-      payload: { sourceRefs, text: text.slice(0, 12_000) },
-      request: req,
-      status: "ok",
-    };
-  } catch {
-    return unavailable(req);
-  }
-}
-
-/** A message or voice turn `sourceRef` names, read again from its source now; none when it is gone or unreadable. */
-async function readSourceAgain(
-  sourceRef: string
-): Promise<FreshRead | undefined> {
-  if (isTurnRef(sourceRef)) {
-    const read = await readUnitForObserver({ kind: "unit", unitId: sourceRef });
-    const text = read.fresh[sourceRef]?.text;
-    return text === undefined ? undefined : { text, verifiedRecord: true };
-  }
-  const ref = parseRef(sourceRef);
-  if ("error" in ref || ref.kind !== "message") {
-    return;
-  }
-  const found = findMessage(ref);
-  return found.found && found.kind === "message"
-    ? { text: found.event.text, verifiedRecord: true }
-    : undefined;
-}
-
 /**
- * Reads again each source a `resolve` in `turn` gives that its matter already cites but this run has not read, into
- * `readInRun`: a closure rests on the record as it is now, never on its stored text (`applyResolve`).
+ * Reads again each source a write in `turn` cites that this run has not read, into `readInRun`: a write rests on the
+ * record as it is now, never on its stored text or on a search's summary of it (`verifySources`).
  */
-async function rereadClosingSources(
+async function rereadCitedSources(
   turn: z.infer<typeof ObserverTurn> | undefined,
   byId: ReadonlyMap<string, AttentionMatter>,
   readInRun: Map<string, FreshRead>,
   readers: ObserverReaders
 ) {
-  const refs = new Set(
-    (turn?.resolves ?? []).flatMap((raw) => {
-      const parsed = AttentionResolve.safeParse(raw);
-      const cited = new Set(
-        byId.get(parsed.data?.id ?? "")?.sources.map((s) => s.sourceRef)
-      );
-      return (parsed.data?.sources ?? [])
-        .map((s) => s.sourceRef)
-        .filter((ref) => cited.has(ref) && !readInRun.has(ref));
-    })
+  // An update keeps a source its matter already cites as stored (`sourcesCheckedOf`): read again, a new instant given
+  // for it would make a second version of it. A closure reads it again and closes on the version stored (`applyResolve`).
+  const citedBy = (id: string | undefined) =>
+    new Set(byId.get(id ?? "")?.sources.map((s) => s.sourceRef));
+  const cited = new Map(
+    [
+      ...(turn?.resolves ?? []).flatMap(
+        (r) => AttentionResolve.safeParse(r).data?.sources ?? []
+      ),
+      ...(turn?.upserts ?? []).flatMap((raw) => {
+        const u = AttentionUpsert.safeParse(raw).data;
+        const stored = citedBy(u?.id);
+        return (u?.sources ?? []).filter((s) => !stored.has(s.sourceRef));
+      }),
+    ]
+      .filter((s) => !readInRun.has(s.sourceRef))
+      .map((s) => [s.sourceRef, s] as const)
   );
   const reads = await Promise.all(
-    [...refs].map(async (ref) => [ref, await readers.source(ref)] as const)
+    [...cited.values()].map(
+      async (s) => [s.sourceRef, await readers.source(s)] as const
+    )
   );
   for (const [ref, fresh] of reads) {
     if (fresh) {
@@ -735,7 +642,7 @@ export async function observeAttention(
     step?.end({ ok, rounds });
   }
 
-  await rereadClosingSources(finalTurn, byId, readInRun, readers);
+  await rereadCitedSources(finalTurn, byId, readInRun, readers);
   const { applied, rejected } = applyTurnMutations(finalTurn, byId, {
     at,
     lookup,

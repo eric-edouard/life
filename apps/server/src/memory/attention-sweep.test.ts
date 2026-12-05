@@ -386,7 +386,7 @@ describe("sweepAttentionMatters (#1951)", () => {
       }).then(() => readAttentionMatters(deletionsOf([]), undefined, file)[0]);
     };
     const reread: string[] = [];
-    const closed = await closeOn((ref) => {
+    const closed = await closeOn(({ sourceRef: ref }) => {
       reread.push(ref);
       return Promise.resolve({
         text: "Parcel arriving tomorrow",
@@ -397,6 +397,50 @@ describe("sweepAttentionMatters (#1951)", () => {
     expect(closed?.state).toBe("done");
     const gone = await closeOn(() => Promise.resolve(undefined));
     expect(gone?.state).toBe("open");
+  });
+
+  // Regression case observer-cites-what-it-searched: the model closed on what a search showed it (an observation, an
+  // episode, a quote a summary cut with "…"), never read in the run nor cited by the matter, and every closure was refused.
+  test("a closure on a ref the run only searched is read again, its cut quote checked on the words before the cut", async () => {
+    const now = new Date("2026-12-02T12:00:00.000Z");
+    const proof = {
+      at: "2026-11-21T01:08:00.000Z",
+      quote: "Met Ana at the cafe, we agreed on the plan, then…",
+      sourceRef: "obs_000000000077",
+    };
+    const closeOn = (text: string | undefined) => {
+      const file = tempFile();
+      const m = dueMatter();
+      appendAttentionMatter(m, file);
+      const reread: string[] = [];
+      return sweepAttentionMatters({
+        ask: async () => ({
+          resolves: [{ evidence: "strong", id: m.id, sources: [proof] }],
+        }),
+        file,
+        now,
+        readers: {
+          ...stubReaders,
+          source: ({ sourceRef }) => {
+            reread.push(sourceRef);
+            return Promise.resolve(
+              text === undefined ? undefined : { text, verifiedRecord: true }
+            );
+          },
+        },
+        refOf: (r) => r,
+      }).then(() => ({
+        reread,
+        state: readAttentionMatters(deletionsOf([]), undefined, file)[0]?.state,
+      }));
+    };
+    // Across two lines of its unit, the words before the cut.
+    const read = await closeOn(
+      "Met Ana at the cafe,\nwe agreed on the plan, then we left."
+    );
+    expect(read).toEqual({ reread: [proof.sourceRef], state: "done" });
+    expect((await closeOn("Met Ana at the bar")).state).toBe("open");
+    expect((await closeOn(undefined)).state).toBe("open");
   });
 });
 
