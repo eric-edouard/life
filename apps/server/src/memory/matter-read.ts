@@ -190,7 +190,8 @@ export const episodeAt = (m: Pick<Episode, "day" | "start">) =>
 /** Whether a step ended. */
 export const isEnded = (s: Pick<MatterStepNow, "ending">) =>
   s.ending !== undefined;
-const isOpenStep = (s: MatterStepNow) =>
+/** Whether a step is open: one that can be (`ACTIONABLE`) and has not ended. */
+export const isOpenStep = (s: MatterStepNow) =>
   ACTIONABLE.includes(s.kind) && !isEnded(s);
 /** Whether a step still waits on his word to end: open, or ended only by a link ("probably", until his word). */
 const isOpenUntilHisWord = (s: MatterStepNow) =>
@@ -266,33 +267,76 @@ function recordsOf(line: Line, ix: Index) {
   };
 }
 
-/** Where a matter stands on `today`: done when ended; stuck when the newest open step's date has passed, or another open step's within `STUCK_DAYS`; waiting when the newest open step is a wait (never the drafted `nextStep`); moving with a step in `MOVING_DAYS`; else dormant. Silence alone is never stuck. */
-function statusOf(
-  open: boolean,
-  steps: MatterStepNow[],
-  newestOpen: MatterStepNow | undefined,
+/**
+ * Where a matter stands on `today`: done when ended; stuck when the newest open step's date has passed, or its
+ * `deadline` (a day) or another open step's within `STUCK_DAYS`; waiting when the newest open step is a wait (never the
+ * drafted `nextStep`); moving with a step (else `since`, a day) in `MOVING_DAYS`; else dormant. Silence alone is never
+ * stuck. The book's and the attention book's one rule (`attentionBookOf`). Pure.
+ */
+export function statusOf(
+  v: {
+    deadline?: string;
+    open: boolean;
+    openSteps: readonly MatterStepNow[];
+    since: string;
+    steps: readonly MatterStepNow[];
+  },
   today: string
 ): MatterStatus {
-  if (!open) {
+  if (!v.open) {
     return "done";
   }
-  const passed = (s: MatterStepNow) => Boolean(s.when && s.when < today);
+  const newestOpen = v.openSteps.at(-1);
+  const isRecentlyPassed = (day?: string) =>
+    Boolean(day && day < today && daysFrom(day, today) <= STUCK_DAYS);
   if (
-    (newestOpen && passed(newestOpen)) ||
-    steps.some(
-      (s) =>
-        isOpenStep(s) &&
-        passed(s) &&
-        daysFrom(s.when as string, today) <= STUCK_DAYS
-    )
+    (newestOpen?.when && newestOpen.when < today) ||
+    isRecentlyPassed(v.deadline) ||
+    v.openSteps.some((s) => isRecentlyPassed(s.when))
   ) {
     return "stuck";
   }
   if (newestOpen?.kind === "waiting_on_someone") {
     return "waiting_on_someone";
   }
-  const newest = steps.at(-1) as MatterStepNow;
-  return daysFrom(newest.day, today) <= MOVING_DAYS ? "moving" : "dormant";
+  const newestDay = v.steps.at(-1)?.day ?? v.since;
+  return daysFrom(newestDay, today) <= MOVING_DAYS ? "moving" : "dormant";
+}
+
+/**
+ * A matter's people by role and whether an open step is his own, from its steps as they read now (endings applied):
+ * the people its open steps are with (every step's, for one with nothing to do, by the rule of `open`). History stays
+ * on the steps; an episode's cast (a sitting, on any subject) never counts. `speakerOf`: who said a step (an
+ * observation's speaker). The book's and the attention book's one rule. Pure.
+ */
+export function rolesOf(
+  steps: readonly MatterStepNow[],
+  speakerOf: (ref: string) => string | undefined,
+  refOf: (ref: string) => string
+): Pick<MatterView, "hasOwnOpenStep" | "owedTo" | "waitingOn" | "with"> {
+  const openSteps = steps.filter(isOpenStep);
+  const current = steps.some((s) => ACTIONABLE.includes(s.kind))
+    ? openSteps
+    : steps;
+  const roleOf = (isRole: (s: MatterStepNow) => boolean) =>
+    uniq(current.flatMap((s) => (s.with && isRole(s) ? [refOf(s.with)] : [])));
+  // A to-do is owed to its person only when that person asked it (its speaker), never to whom his own or his agent's names.
+  const owedTo = roleOf(
+    (s) =>
+      s.kind === "promise" ||
+      (s.kind === "to_do" && speakerOf(s.ref) === s.with)
+  );
+  const waitingOn = roleOf((s) => s.kind === "waiting_on_someone");
+  return {
+    hasOwnOpenStep: openSteps.some(
+      (s) => s.kind === "todo_item" || speakerOf(s.ref) === OWNER
+    ),
+    owedTo,
+    waitingOn,
+    with: roleOf(() => true).filter(
+      (r) => !(owedTo.includes(r) || waitingOn.includes(r))
+    ),
+  };
 }
 
 /** How a step ended, as the records say now: an observation retired. */
@@ -410,28 +454,12 @@ export function matterOf(
   const hasAction = steps.some((s) => ACTIONABLE.includes(s.kind));
   const open = hasAction ? openSteps.length > 0 : isGoingOn(steps, today);
   const newestOpenStep = openSteps.at(-1);
-  // Its people are where it stands now: the people its open steps are with (every step's, for one with nothing to do,
-  // by the rule of `open`). History stays on the steps; an episode's cast (a sitting, on any subject) never counts.
-  const current = hasAction ? openSteps : steps;
-  const roleOf = (isRole: (s: MatterStepNow) => boolean) =>
-    uniq(
-      current.flatMap((s) => (s.with && isRole(s) ? [rec.refOf(s.with)] : []))
-    );
-  // A to-do is owed to its person only when that person asked it (its speaker), never to whom his own or his agent's names.
-  const owedTo = roleOf(
-    (s) =>
-      s.kind === "promise" ||
-      (s.kind === "to_do" && ix.byId.get(s.ref)?.speaker === s.with)
-  );
-  const waitingOn = roleOf((s) => s.kind === "waiting_on_someone");
   return {
     areas: uniq([
       ...line.areas,
       ...records.observations.flatMap((o) => (o.area ? [o.area] : [])),
     ]),
-    hasOwnOpenStep: openSteps.some(
-      (s) => s.kind === "todo_item" || ix.byId.get(s.ref)?.speaker === OWNER
-    ),
+    ...rolesOf(steps, (ref) => ix.byId.get(ref)?.speaker, rec.refOf),
     id: line.id,
     // Only the book reads his marks (`matterBookOf`).
     important: false,
@@ -440,7 +468,6 @@ export function matterOf(
     newestOpenStep,
     open,
     openSteps,
-    owedTo,
     projects: uniq([
       ...line.projects,
       ...records.observations.flatMap((o) =>
@@ -449,12 +476,8 @@ export function matterOf(
           .map((s) => s.slice(8))
       ),
     ]),
-    status: statusOf(open, steps, newestOpenStep, today),
+    status: statusOf({ open, openSteps, since: newest.day, steps }, today),
     steps,
-    waitingOn,
-    with: roleOf(() => true).filter(
-      (r) => !(owedTo.includes(r) || waitingOn.includes(r))
-    ),
   };
 }
 

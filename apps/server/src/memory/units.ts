@@ -457,18 +457,11 @@ export function callWindowsOf({ at, phoneCall }: SourceEvent) {
   );
 }
 
-/** Whether a call event counts as answered evidence (not missed, unended, or disputed between WhatsApp records). */
-export function isAnsweredCall(e: SourceEvent) {
-  const call = e.phoneCall;
-  if (!call?.seconds || call.seconds <= 0) {
-    return false;
-  }
-  return !(
-    e.source === "whatsapp" &&
-    call.history &&
-    call.history.seconds <= 0
-  );
-}
+/** Whether a call event counts as answered evidence: picked up here or on another device (case call-answered-elsewhere); never missed, unended, or disputed between WhatsApp records. */
+export const isAnsweredCall = ({ phoneCall: call, source }: SourceEvent) =>
+  Boolean(call?.answeredElsewhere) ||
+  (Boolean(call?.seconds) &&
+    !(source === "whatsapp" && call?.history && call.history.seconds <= 0));
 
 /** Exact cuts use the shared part of two agreeing WhatsApp records. */
 export function callSpanOf(e: SourceEvent) {
@@ -495,6 +488,10 @@ export function callLine(e: SourceEvent, showWindow = true) {
     return storedCallLine(e);
   }
   const kind = call.video ? "video call" : "audio call";
+  // Its length is unknown here; its hash's line (`storedCallLine`) is unchanged: no day is read again.
+  if (call.answeredElsewhere) {
+    return `(${kind} at ${time(e.at)}, picked up on another device)`;
+  }
   if (call.seconds === undefined) {
     return `(${kind}, timing unverified)`;
   }

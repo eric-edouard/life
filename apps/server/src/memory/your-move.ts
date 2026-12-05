@@ -43,20 +43,23 @@ export interface MoveGate {
   today: string;
 }
 
-/** How each of matter `matter`'s steps is asked (`askOfStep`) over `c`'s attention gate. Pure. */
+/** A matter as its steps are asked: its id and whether its next step waits on an event. */
+type AskedMatter = Pick<MatterView, "id"> & {
+  nextStep?: Pick<NonNullable<MatterView["nextStep"]>, "kind">;
+};
+
+/**
+ * How each of matter `v`'s steps is asked (`askOfStep`): on its page only (hidden, never blocking) when `c`'s attention
+ * gate hides it or it waits on an event (someone else's move, a date: never his move; case wait-shown-as-his-move).
+ * Every path asks through it: the cards, the hand-out's `move_hidden`, the sentences the checks read. Pure.
+ */
 const askOf =
-  (c: MoveGate, matter: string) =>
+  (c: MoveGate, v: AskedMatter) =>
   (_s: Step & MoveStep, due: string | undefined) => {
     const base = askOfStep(due, c.today);
-    if (!c.isAttentionHidden) {
-      return base;
-    }
-    const isMoveHidden = c.isAttentionHidden(matter);
-    return {
-      ...base,
-      isBlocking: !isMoveHidden && base.isBlocking,
-      isMoveHidden,
-    };
+    return v.nextStep?.kind === "wait_event" || c.isAttentionHidden?.(v.id)
+      ? { ...base, isBlocking: false, isMoveHidden: true }
+      : base;
   };
 
 /**
@@ -88,22 +91,21 @@ export function yourMoveOf<S extends MoveStep>(
 /** Whether matter `v`'s card shows a hidden step (`yourMoveOf`: every step he owes on it is hidden): the hand-out's `move_hidden`. Pure. */
 export const isMoveHiddenOf =
   (c: MoveGate) =>
-  (v: { id: string; openSteps?: readonly (Step & MoveStep)[] }) =>
+  (v: AskedMatter & { openSteps?: readonly (Step & MoveStep)[] }) =>
     Boolean(
-      yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v.id))?.isMoveHidden
+      yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v))?.isMoveHidden
     );
 
 /** The steps the open matters' cards show (`yourMoveOf`): whose sentences the checks read. Pure. */
 export const yourMoveStepsOf = (
-  matters: readonly {
-    id: string;
+  matters: readonly (AskedMatter & {
     open: boolean;
     openSteps: Step[];
-  }[],
+  })[],
   c: MoveGate
 ) =>
   matters.flatMap((v) =>
-    v.open ? (yourMoveOf(v, askOf(c, v.id))?.step.ref ?? []) : []
+    v.open ? (yourMoveOf(v, askOf(c, v))?.step.ref ?? []) : []
   );
 
 /** The place each observation an appointment was read from is at, by the observation's id; one at two places has none. Pure. */
@@ -172,17 +174,11 @@ export function yourMovesOf(c: YourMoveInputs) {
   const isWorkedOn = isHeldOf(open.filter((h) => h.status === "active"));
   return new Map(
     c.matters.flatMap((v) => {
-      const move = v.open
-        ? yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v.id))
+      const shown = v.open
+        ? yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v))
         : undefined;
       const next = nextStepNow(v, c.decisions);
       const held = Boolean(isHeld(v));
-      // A matter waiting on an event (someone else's move, a date) never asks him: its card on its page only (case
-      // wait-shown-as-his-move).
-      const shown =
-        move && next?.kind === "wait_event"
-          ? { ...move, isBlocking: false, isMoveHidden: true }
-          : move;
       return shown &&
         next?.kind !== "wait_decision" &&
         !c.decisions.some((d) => d.matter === v.id) &&

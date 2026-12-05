@@ -160,6 +160,52 @@ describe("attentionBookOf", () => {
     expect(v?.openSteps.map((s) => s.ref)).toEqual(["obs_000000000dress"]);
   });
 
+  // card-contradicts-itself (#2258): a step the observer ended left his card's open steps, but its people's roles and
+  // whether a step was his own still came from the book's view, which never saw the ending: the promise was gone while
+  // its person stayed someone he owes.
+  test("card-contradicts-itself: an ended step's person leaves its roles with it; his own open step goes too", () => {
+    const step = (id: string, type: "promise" | "waiting_on_someone") => ({
+      area: null,
+      at: "2026-11-16T09:00:00.000Z",
+      date: "2026-11-16",
+      id,
+      importance: 3,
+      modality: "plan" as const,
+      quote: id,
+      speaker: "person:me",
+      subjects: [],
+      text: id,
+      type,
+      unit: "unit_000000000001",
+      when: null,
+      with: "person:p-two",
+    });
+    const records = {
+      ...baseRecords(),
+      observations: [
+        step("obs_000000promise", "promise"),
+        step("obs_000000waiting", "waiting_on_someone"),
+      ],
+    };
+    const ended = baseAttention({
+      people: [],
+      sources: [],
+      steps: [
+        { ending: "done", kind: "promise", ref: "obs_000000promise" },
+        {
+          ending: "done",
+          kind: "waiting_on_someone",
+          ref: "obs_000000waiting",
+        },
+      ],
+    });
+    const [v] = attentionBookOf([ended], records, "2026-12-02");
+    expect(v?.openSteps).toEqual([]);
+    expect(v?.owedTo).toEqual([]);
+    expect(v?.waitingOn).toEqual([]);
+    expect(v?.hasOwnOpenStep).toBe(false);
+  });
+
   test("maps done, dismissed, and probably_done states cleanly", () => {
     const done = baseAttention({
       closedAt: "2026-12-02T08:00:00.000Z",
