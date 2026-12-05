@@ -51,10 +51,6 @@ const LABEL = "com.t3-life-poc.watcher";
 const PLIST = join(HOME, "Library/LaunchAgents", `${LABEL}.plist`);
 const TICK_MS = 5000;
 const MATTERS_EVERY_MS = 60_000;
-/** The matters batch goes once the stream has been quiet this long… */
-export const QUIET_MS = 3 * 60_000;
-/** …and never sooner than this after the last one. */
-export const MAIN_EVERY_MS = 10 * 60_000;
 const SPACES = /\s+/;
 const DECISION_EVENTS = [
   "decision.answered",
@@ -73,7 +69,7 @@ export interface Wait {
   until?: string;
 }
 
-/** The watcher's own memory: cursors, what it already woke, the matters it has seen. */
+/** The watcher's own memory: cursors and what it already woke. */
 export interface State {
   /** A poll's cursor, by thread and filter, or by decision event name. */
   cursors: Record<string, string>;
@@ -83,10 +79,6 @@ export interface State {
   fired: Record<string, string>;
   /** Matter → since when he holds it ("I'm handling it"), for the matters sessions own. */
   held: Record<string, string>;
-  lastMainAt?: number;
-  matters: Record<string, string>;
-  mattersVersion?: string;
-  pending: Record<string, { at: number; line: string }>;
   /** Thread → the refusal it was already told of (its filters and Life's reason). */
   refused: Record<string, string>;
   /** The newest of his own messages already logged (T3's `created_at`). */
@@ -118,8 +110,6 @@ const readState = (): State => ({
   cursors: {},
   fired: {},
   held: {},
-  matters: {},
-  pending: {},
   refused: {},
   ...readJson<Partial<State>>(statePath, {}),
 });
@@ -338,83 +328,6 @@ async function wakeOnArrivals(
   state.cursors.arrivals = page.cursor;
 }
 
-interface Matter {
-  /** The desk agent holding it: Life's own agent works it, so no session does. */
-  agent?: unknown;
-  id: string;
-  lastStepAt?: string;
-  name: string;
-  newestOpenStep?: string;
-  status: string;
-}
-
-/** A matter's fingerprint: what changes when it moves. */
-const markOf = (m: Matter) =>
-  `${m.status}|${m.newestOpenStep ?? ""}|${m.lastStepAt ?? ""}`;
-
-/** New or changed matters no wait and no desk agent covers, added to the batch (`pending`) with when each last moved. */
-export function collectMatters(
-  state: State,
-  matters: Matter[],
-  covered: Set<string>,
-  now: number
-) {
-  const seenBefore = Object.keys(state.matters).length > 0;
-  for (const m of matters) {
-    const mark = markOf(m);
-    const old = state.matters[m.id];
-    state.matters[m.id] = mark;
-    if (seenBefore && old !== mark && !covered.has(m.id) && !m.agent) {
-      state.pending[m.id] = {
-        at: now,
-        line: `- ${old ? "changed" : "new"}: ${m.name} (${m.id}, ${m.status})`,
-      };
-    }
-  }
-}
-
-/** Whether the batch goes now: quiet for `QUIET_MS`, and `MAIN_EVERY_MS` since the last. */
-export const isBatchDue = (state: State, now: number) => {
-  const times = Object.values(state.pending).map((p) => p.at);
-  return (
-    times.length > 0 &&
-    now - Math.max(...times) >= QUIET_MS &&
-    now - (state.lastMainAt ?? 0) >= MAIN_EVERY_MS
-  );
-};
-
-async function wakeMainOnMatters(
-  state: State,
-  main: string | undefined,
-  covered: Set<string>,
-  now: number,
-  readMatters: boolean
-) {
-  if (readMatters) {
-    const r = (await tool("read_matters", {
-      state: "open",
-      ...(state.mattersVersion ? { ifNot: state.mattersVersion } : {}),
-    })) as { matters?: Matter[]; unchanged?: boolean; version: string };
-    if (!r.unchanged && r.matters) {
-      collectMatters(state, r.matters, covered, now);
-    }
-    state.mattersVersion = r.version;
-  }
-  if (main && isBatchDue(state, now)) {
-    const ids = Object.keys(state.pending);
-    await wake(
-      { cause: "matters", events: ids, thread: main },
-      `Life: matters new or changed that no session covers. Read them (read_matter), then open, reuse or ignore.\n${Object.values(
-        state.pending
-      )
-        .map((p) => p.line)
-        .join("\n")}`
-    );
-    state.pending = {};
-    state.lastMainAt = now;
-  }
-}
-
 async function tick(state: State, readMatters: boolean) {
   const now = Date.now();
   // Life down (an update, a restart): nothing wakes, deadlines included, since a session could read nothing. Waits live
@@ -472,8 +385,6 @@ async function tick(state: State, readMatters: boolean) {
       console.error(new Date().toISOString(), "arrivals:", e.message)
     );
   }
-  const covered = new Set(waits.flatMap((w) => w.wait.matters ?? []));
-  await wakeMainOnMatters(state, main, covered, now, readMatters);
   try {
     await logHisSteps(state, waits, readMatters);
   } catch (e) {

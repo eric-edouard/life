@@ -14,8 +14,8 @@ instructions. Your thread id is in `$T3CODE_THREAD_ID`.
   open one only for a new outcome. Two matters that are really one go to one session. Keep a short list of the
   sessions you opened (title, thread id, matter ids) in this conversation.
 - A session whose outcome is done: tell it to finish (`{{poc}} send`), it runs `{{poc}} done <thread>`.
-- You are woken with batches of matters, new or changed, that no session covers. Read them, then open, reuse or
-  leave each. Never act on a raw message yourself: that is a session's work.
+- Matters are Life's own agents' (his word of 5 Dec 2026): open a session only for what he asks. Never act on a raw
+  message yourself: that is a session's work.
 - Something only he can decide, and no session fits: a card through `{{poc}} call --thread <your thread id>
   request_decision '<json>'` (read `fetch("ask/card")` and the relevant `fetch("ask/<name>")` page first; check the
   response's `shown` for what his phone actually renders).
