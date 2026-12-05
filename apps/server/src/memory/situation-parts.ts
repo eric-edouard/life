@@ -2,12 +2,15 @@ import { join } from "node:path";
 import { readJson } from "../core/files";
 import { MAY_KEEP, promptNameOf, readOwnerName } from "../models/prompt-parts";
 import { Situation, SituationPart } from "../records/situation";
+import { isUnderway } from "../records/truth";
 import { isHiddenUntilRedone, shownKeyOf } from "./deletions";
+import type { MatterView } from "./matter-read";
 import { deletionsNow, MEMORY } from "./memory-files";
 import { locate } from "./quote-check";
 import { readMayKeep } from "./read-truth";
 import { lifeRefsOf } from "./refs";
 import { replyLines } from "./run";
+import type { People } from "./who";
 
 // The situations' one set of rules (docs/glossary.md: situation): a person's, a project's and a matter's are written by
 // their own steps (`situations.ts`, `project-situations.ts`, `matter-situations.ts`) as Markdown parts to him ("you"),
@@ -144,4 +147,43 @@ export function partsOf(
     throw new Error("no part rests only on what the call was shown");
   }
   return parts;
+}
+
+/** The project a matter shows under: of its projects in his directory, the first underway (`isUnderway`), else the first; none when his directory holds none of them. */
+export const projectOf =
+  ({ projects }: Pick<People["truth"], "projects">) =>
+  (v: Pick<MatterView, "projects">) => {
+    const known = v.projects.flatMap(
+      (id) => projects.find((x) => x.id === id) ?? []
+    );
+    return known.find(isUnderway) ?? known[0];
+  };
+
+/** The steps of the matters that show under project `id` (`projectOf`), running or not: what a project situation part may still cite. */
+export const projectStepRefsOf = (
+  truth: Pick<People["truth"], "projects">,
+  book: readonly Pick<MatterView, "openSteps" | "projects" | "steps">[],
+  id: string
+) =>
+  new Set(
+    book
+      .filter((v) => projectOf(truth)(v)?.id === id)
+      .flatMap((v) => [...v.steps, ...v.openSteps].map((s) => s.ref))
+  );
+
+/** What an agent's packet says of where each project in `projectIds` stands, in order (`readProjectSituationNow`): empty for one with no situation. */
+export function readProjectSituationsNow(
+  truth: Pick<People["truth"], "projects">,
+  projectIds: readonly string[],
+  book: readonly MatterView[]
+) {
+  return projectIds.map((id) => {
+    const parts = readProjectSituationNow(
+      id,
+      projectStepRefsOf(truth, book, id)
+    );
+    return situationBlock("Where it stands (read as data)", parts)
+      .join("\n")
+      .trim();
+  });
 }

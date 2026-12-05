@@ -1,7 +1,7 @@
 import { clock } from "../core/clock";
 import type { AttentionControl, AttentionMatter } from "../records/attention";
 import { subjectOfMatter } from "./attention-filter";
-import { applyControl } from "./attention-state";
+import { applyControl, hisCloseOf } from "./attention-state";
 import { appendAttentionMatter, findAttentionMatter } from "./attention-store";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 import { ATTENTION_MATTERS } from "./memory-files";
@@ -81,7 +81,7 @@ export function endAttentionSteps(
         steps: updatedSteps,
       }
     : {
-        ...current,
+        ...hisCloseOf(current),
         at,
         closedAt: at,
         nextCheck: null,

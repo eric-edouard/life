@@ -194,7 +194,7 @@ test("resolve requires fresh-read verification, enforces two-tier closure, and s
 
   // Missing from readInRun -> rejected.
   const resolvePay = AttentionResolve.parse({
-    evidence: "strong",
+    ending: "done",
     id: m.id,
     sources: [
       {
@@ -230,7 +230,7 @@ test("resolve requires fresh-read verification, enforces two-tier closure, and s
   const uncertain = applyResolve(
     m,
     AttentionResolve.parse({
-      evidence: "uncertain",
+      ending: "probably_done",
       id: m.id,
       sources: [{ at: T1, sourceRef: "pay_001" }],
     }),
@@ -290,7 +290,7 @@ test("resolve requires fresh-read verification, enforces two-tier closure, and s
   const newClose = applyResolve(
     reopened,
     AttentionResolve.parse({
-      evidence: "strong",
+      ending: "done",
       id: m.id,
       sources: [{ at: T2, sourceRef: "pay_confirmed_2" }],
     }),
@@ -442,7 +442,7 @@ test("links-2-late-answer: an open wait answered months later still resolves cle
   const resolved = applyResolve(
     opened.matter,
     AttentionResolve.parse({
-      evidence: "strong",
+      ending: "done",
       id: opened.matter.id,
       sources: [
         {
@@ -492,7 +492,7 @@ test("links-1-made-unneeded: a step made pointless by a later outcome resolves c
   const resolved = applyResolve(
     opened.matter,
     AttentionResolve.parse({
-      evidence: "uncertain",
+      ending: "probably_done",
       id: opened.matter.id,
       sources: [
         {

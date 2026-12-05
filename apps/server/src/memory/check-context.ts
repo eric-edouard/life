@@ -125,7 +125,7 @@ export interface CheckInputs {
     >[];
   };
   places?: YourMoveInputs["places"];
-  /** Attention matters closed with uncertain evidence (`probably_done`), surfaced as `"ending"` checks until confirmed or rejected. */
+  /** Held (`probably_done`) attention matters: those the observer asks him about (`endingAskedAt`) surface as `"ending"` checks until confirmed or rejected. */
   probablyDoneAttention?: readonly AttentionMatter[];
   /** The guesses that may be someone else (`samePersonPairsOf`), worked out once by the reader. */
   samePersons: ReturnType<typeof samePersonPairsOf>;

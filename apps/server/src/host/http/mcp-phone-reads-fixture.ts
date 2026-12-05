@@ -432,7 +432,7 @@ export const madeUpBase: Omit<CheckInputs, "nameGroups"> = {
         }) as Record<string, string>
       )[s] ?? null,
   },
-  // The ending: a matter Life read as probably done, on a message it quotes (#2085 removed link endings).
+  // The ending: a matter Life holds as probably done, on a message it quotes, that a later look asked him about.
   probablyDoneAttention: [
     {
       areas: [],
@@ -441,6 +441,7 @@ export const madeUpBase: Omit<CheckInputs, "nameGroups"> = {
       closingRefs: ["msg:whatsapp|m5"],
       deadline: null,
       delivery: "offer",
+      endingAskedAt: "2026-10-14T09:00:00.000Z",
       evidence: "uncertain",
       feedback: null,
       goal: "The shop has fixed the strap",

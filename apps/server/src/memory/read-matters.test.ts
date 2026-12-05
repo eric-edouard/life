@@ -15,10 +15,10 @@ import {
   needsYouOf,
   oneMatter,
   openMatters,
-  projectOf,
   readMatterProjectIds,
 } from "./read-matters";
 import { knownTestOf } from "./ref-kinds";
+import { projectOf } from "./situation-parts";
 
 /** A made-up party, named by its id. */
 const party = (ref: string) => ({

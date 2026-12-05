@@ -226,6 +226,7 @@ test("a chunk whose write went stale (his Dismiss during the call) is screened a
           request: req,
           status: "unavailable",
         }),
+        projectSituations: async (ids) => ids.map(() => ""),
         search: async (req) => ({
           fresh: {},
           request: req,

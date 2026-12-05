@@ -18,6 +18,7 @@ import {
 } from "./attention-observer";
 import {
   type FreshRead,
+  isOpen,
   markOffered,
   shouldInterrupt,
 } from "./attention-state";
@@ -87,6 +88,8 @@ export const EvalReaderData = z
           .strict()
       )
       .default([]),
+    /** Where each project stands, by project id, as the observer reads it (`projectSituations`). */
+    projectSituations: z.record(z.string(), z.string()).default({}),
     search: z.record(z.string(), z.string()).default({}),
     units: z
       .record(
@@ -118,6 +121,7 @@ export const AttentionEvalFixture = z
     readers: EvalReaderData.default({
       appointments: [],
       payments: [],
+      projectSituations: {},
       search: {},
       units: {},
     }),
@@ -200,6 +204,8 @@ export function readersFromFixture(data: EvalReaderData): ObserverReaders {
         status: "ok",
       });
     },
+    projectSituations: (ids) =>
+      Promise.resolve(ids.map((id) => data.projectSituations[id] ?? "")),
     search: (req) => {
       const q = req.query.toLowerCase();
       const hits = Object.entries(data.search)
@@ -304,14 +310,11 @@ function countFalseCloses(
   const initialById = new Map(fixture.initialMatters.map((m) => [m.id, m]));
   let falseCloses = 0;
   for (const m of finalMatters) {
-    if (m.state !== "done" && m.state !== "probably_done") {
-      continue;
-    }
-    if (closureIds.has(m.id)) {
+    if (isOpen(m) || closureIds.has(m.id)) {
       continue;
     }
     const init = initialById.get(m.id);
-    if (init && (init.state === "done" || init.state === "probably_done")) {
+    if (init && !isOpen(init)) {
       continue;
     }
     falseCloses += 1;

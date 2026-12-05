@@ -145,12 +145,16 @@ export const AttentionMatter = z
     at: isoDateTime,
     benefit: text(600).optional(),
     closedAt: isoDateTime.optional(),
+    /** Who closed it when Life did (its observer's resolve, or a wait that ends it); absent: his own close, or one made before 5 Dec 2026. */
+    closedBy: z.literal("life").optional(),
     closingRefs: z.array(z.string().min(1)).optional(),
     deadline: isoDateTime.nullable().default(null),
     /** When his Not now with no date of his own deferred it: no lapse brings it back, only new evidence. */
     deferredAt: isoDateTime.optional(),
     delayCost: text(600).optional(),
     delivery: AttentionDelivery,
+    /** When the observer, looking again at a matter it holds `probably_done`, judged his word worth asking: its ending check shows from then. */
+    endingAskedAt: isoDateTime.optional(),
     evidence: AttentionEvidence,
     feedback: AttentionFeedback.nullable().default(null),
     /** The matter this one was folded into (same ending, `memory/matter-endings.ts`): read as gone, its steps held there. */
@@ -222,11 +226,17 @@ export const AttentionUpsert = z
   .strict();
 export type AttentionUpsert = z.infer<typeof AttentionUpsert>;
 
-/** What Stage 2 Observer proposes to close an open or offered matter. */
+/**
+ * What Stage 2 Observer proposes to end an open, offered or held matter: `done` on clear proof, `probably_done` (held,
+ * watched, asked only on `ask`) on an indirect clue, `dismissed` when it no longer needs doing; `nextCheck`, when a
+ * held one is looked at again.
+ */
 export const AttentionResolve = z
   .object({
-    evidence: AttentionEvidence,
+    ask: z.literal(true).optional(),
+    ending: z.enum(["done", "probably_done", "dismissed"]),
     id: MatterId,
+    nextCheck: isoDateTime.optional(),
     sources: AttentionSources,
   })
   .strict();

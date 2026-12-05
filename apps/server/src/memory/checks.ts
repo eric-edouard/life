@@ -95,7 +95,6 @@ import {
   isOneOfHis,
   isParkedMatterOf,
   ownerHeldIdsOf,
-  projectOf,
   waitingIdsOf,
 } from "./read-matters";
 import { rankContextOf, rankedMattersOf } from "./read-open-items";
@@ -105,7 +104,7 @@ import {
   samePersonPairOf,
   samePersonPairsOf,
 } from "./same-person";
-import { PROJECT_SITUATIONS } from "./situation-parts";
+import { PROJECT_SITUATIONS, projectOf } from "./situation-parts";
 import { voiceChecksOf } from "./voice-checks";
 import { withConversations, withVoiceGuesses } from "./voice-guesses";
 import { readPeople, readUnresolvedPeople } from "./who";
@@ -216,11 +215,11 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
         matter: d.matter,
       }));
   },
-  /** Every uncertain (`probably_done`) attention closure. */
+  /** Every held (`probably_done`) attention matter whose observer judged his word worth asking (`endingAskedAt`). */
   ending: (c) => [
     ...(c.probablyDoneAttention ?? []).flatMap((m) => {
       const closingRef = m.closingRefs?.[0];
-      if (!closingRef || c.deleted.has(m.id)) {
+      if (!(closingRef && m.endingAskedAt) || c.deleted.has(m.id)) {
         return [];
       }
       const closingSource = m.sources.find((s) => s.sourceRef === closingRef);

@@ -41,6 +41,7 @@ const stubReaders: ObserverReaders = {
   }),
   openSteps: async () => new Map(),
   payments: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),
+  projectSituations: async (ids) => ids.map(() => ""),
   search: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),
   source: async () => undefined,
   unit: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),
@@ -80,6 +81,30 @@ const dueMatter = (): AttentionMatter => ({
   steps: [{ kind: "waiting_on_someone", ref: "msg:whatsapp|m1" }],
   title: "Parcel delivery",
   unknowns: [],
+});
+
+// ending-asked-on-own-line: a matter Life holds "probably done" stays watched, looked at after the open ones; one it
+// closed or let lapse is not.
+test("a held matter is due like an open one, after the open ones; a closed one is not", () => {
+  const open = { ...dueMatter(), id: "matter_000000000001" };
+  const held = {
+    ...dueMatter(),
+    closedAt: "2026-12-01T11:00:00.000Z",
+    closedBy: "life" as const,
+    id: "matter_000000000002",
+    nextCheck: "2026-11-20T08:00:00.000Z",
+    state: "probably_done" as const,
+  };
+  const lapsed = {
+    ...held,
+    id: "matter_000000000003",
+    state: "dismissed" as const,
+  };
+  const due = dueAttentionMatters([held, lapsed, open], {
+    now: new Date("2026-12-02T09:00:00.000Z"),
+    policyHashFor: (m) => m.policyHash,
+  });
+  expect(due.map((m) => m.id)).toEqual([open.id, held.id]);
 });
 
 // look-1-asked-before-looked: the 4 Dec rebuild spread first looks over 14 days, so a step due Friday asked him from
@@ -337,7 +362,7 @@ describe("sweepAttentionMatters (#1951)", () => {
       ask: () => {
         recordAttentionControl(m.id, { kind: "dismiss" }, { file, now });
         return Promise.resolve({
-          resolves: [{ evidence: "strong", id: m.id, sources: m.sources }],
+          resolves: [{ ending: "done", id: m.id, sources: m.sources }],
           upserts: [
             {
               evidence: "strong",
@@ -372,13 +397,20 @@ describe("sweepAttentionMatters (#1951)", () => {
   // Regression case attention-closure-on-stored-text: a closure rested on a cited source's stored quote.
   test("a closure on a source the matter cites reads it again first, and is refused when it no longer reads", async () => {
     const now = new Date("2026-12-02T12:00:00.000Z");
+    // The courier's later line, already cited: newer than the line that raised the matter.
+    const delivered = {
+      at: "2026-12-01T18:00:00.000Z",
+      channel: "whatsapp",
+      quote: "Parcel delivered",
+      sourceRef: "msg:whatsapp|m2",
+    };
     const closeOn = (source: ObserverReaders["source"]) => {
       const file = tempFile();
       const m = dueMatter();
-      appendAttentionMatter(m, file);
+      appendAttentionMatter({ ...m, sources: [...m.sources, delivered] }, file);
       return sweepAttentionMatters({
         ask: async () => ({
-          resolves: [{ evidence: "strong", id: m.id, sources: m.sources }],
+          resolves: [{ ending: "done", id: m.id, sources: [delivered] }],
         }),
         file,
         now,
@@ -390,11 +422,11 @@ describe("sweepAttentionMatters (#1951)", () => {
     const closed = await closeOn(({ sourceRef: ref }) => {
       reread.push(ref);
       return Promise.resolve({
-        text: "Parcel arriving tomorrow",
+        text: "Parcel delivered",
         verifiedRecord: true,
       });
     });
-    expect(reread).toEqual(["msg:whatsapp|m1"]);
+    expect(reread).toEqual(["msg:whatsapp|m2"]);
     expect(closed?.state).toBe("done");
     const gone = await closeOn(() => Promise.resolve(undefined));
     expect(gone?.state).toBe("open");
@@ -405,7 +437,7 @@ describe("sweepAttentionMatters (#1951)", () => {
   test("a closure on a ref the run only searched is read again, its cut quote checked on the words before the cut", async () => {
     const now = new Date("2026-12-02T12:00:00.000Z");
     const proof = {
-      at: "2026-11-21T01:08:00.000Z",
+      at: "2026-12-01T21:08:00.000Z",
       quote: "Met Ana at the cafe, we agreed on the plan, then…",
       sourceRef: "obs_000000000077",
     };
@@ -416,7 +448,7 @@ describe("sweepAttentionMatters (#1951)", () => {
       const reread: string[] = [];
       return sweepAttentionMatters({
         ask: async () => ({
-          resolves: [{ evidence: "strong", id: m.id, sources: [proof] }],
+          resolves: [{ ending: "done", id: m.id, sources: [proof] }],
         }),
         file,
         now,

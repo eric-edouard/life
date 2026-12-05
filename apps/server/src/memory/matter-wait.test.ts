@@ -155,27 +155,33 @@ test("a wait that ends a matter must name who or what alone can supply it; pages
 });
 
 test("the observer may close on a source the matter already cites once it is read again, never on its stored text (the erased computer)", () => {
-  const m = created();
-  const cited = m.sources[0] as AttentionMatter["sources"][number];
+  const base = created();
+  // The locksmith's later reply, already cited: newer than the line that raised the matter.
+  const cited = {
+    at: "2026-11-28T11:00:00.000Z",
+    quote: "fixed the handle",
+    sourceRef: "msg:whatsapp|d2",
+  };
+  const m = { ...base, sources: [...base.sources, cited] };
   const reread = new Map([
-    [cited.sourceRef, { text: cited.quote ?? "", verifiedRecord: true }],
+    [cited.sourceRef, { text: cited.quote, verifiedRecord: true }],
   ]);
   const stored = applyResolve(
     m,
-    { evidence: "strong", id: m.id, sources: [cited] },
+    { ending: "done", id: m.id, sources: [cited] },
     { at: T1, policyHash: POLICY, readInRun: new Map() }
   );
   expect(stored.ok).toBe(false);
   const r = applyResolve(
     m,
-    { evidence: "strong", id: m.id, sources: [cited] },
+    { ending: "done", id: m.id, sources: [cited] },
     { at: T1, policyHash: POLICY, readInRun: reread }
   );
   expect(r.ok && r.matter.state).toBe("done");
   const fresh = applyResolve(
     m,
     {
-      evidence: "strong",
+      ending: "done",
       id: m.id,
       sources: [{ at: T1, sourceRef: "msg:whatsapp|new" }],
     },
@@ -190,7 +196,7 @@ test("the observer may close on a source the matter already cites once it is rea
   const onStep = applyResolve(
     stepped,
     {
-      evidence: "strong",
+      ending: "done",
       id: m.id,
       sources: [{ at: T1, sourceRef: "obs_000000000001" }],
     },
@@ -200,7 +206,7 @@ test("the observer may close on a source the matter already cites once it is rea
   // A cited source given back with another instant closes on the stored one, never a second copy of it.
   const drifted = applyResolve(
     m,
-    { evidence: "strong", id: m.id, sources: [{ ...cited, at: T2 }] },
+    { ending: "done", id: m.id, sources: [{ ...cited, at: T2 }] },
     { at: T1, policyHash: POLICY, readInRun: reread }
   );
   expect(drifted.ok && drifted.matter.sources).toEqual(m.sources);
