@@ -50,6 +50,7 @@ const fakeReaders = (): ObserverReaders => {
     appointments: () => ok({ kind: "appointments" as const }, []),
     openSteps: async () => new Map(),
     payments: (req) => ok(req, []),
+    projectSituations: async (ids) => ids.map(() => ""),
     search: (req) => ok(req),
     source: () => Promise.resolve(undefined),
     unit: (req) => ok(req),
@@ -329,4 +330,50 @@ test("a unit the run opened, cited and named primary, is stored as its line", as
     LINE,
   ]);
   expect(matter?.primarySource).toBe(LINE);
+});
+
+// ending-asked-on-own-line: a held matter is judged on all it was asked to do, what closed it, and whether he was asked;
+// its project's standing comes with it.
+test("the observer sees a held matter's steps, closing refs and ask, and its project's situation", async () => {
+  const matter = {
+    ...makeMatter("held"),
+    closedAt: "2026-12-01T11:00:00.000Z",
+    closedBy: "life" as const,
+    closingRefs: ["msg:whatsapp|later"],
+    projects: ["test-app", "quiet"],
+    state: "probably_done" as const,
+    steps: [
+      {
+        ending: "probably_done" as const,
+        kind: "to_do" as const,
+        ref: "obs_000000000001",
+      },
+    ],
+  };
+  let payload: unknown;
+  await observeAttention(
+    { items: [], lookup: [matter], matters: [matter] },
+    {
+      ask: (p) => {
+        payload = p;
+        return Promise.resolve({});
+      },
+      now: NOW,
+      readers: {
+        ...fakeReaders(),
+        projectSituations: async (ids) =>
+          ids.map((id) => (id === "test-app" ? "Shipping the beta" : "")),
+      },
+    }
+  );
+  const shown = payload as {
+    matters: { closingRefs: string[]; endingAskedAt: null; steps: unknown }[];
+    projects: unknown;
+  };
+  expect(shown.matters[0]?.steps).toEqual(matter.steps);
+  expect(shown.matters[0]?.closingRefs).toEqual(["msg:whatsapp|later"]);
+  expect(shown.matters[0]?.endingAskedAt).toBeNull();
+  expect(shown.projects).toEqual([
+    { id: "test-app", situation: "Shipping the beta" },
+  ]);
 });

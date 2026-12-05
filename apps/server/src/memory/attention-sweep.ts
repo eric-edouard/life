@@ -31,7 +31,7 @@ import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
 import { ASK_WITHIN_DAYS } from "./opening-part";
 import { readPeople } from "./who";
 
-// Nightly / periodic attention sweep: selects open/offered matters due (`dueAtOf`)
+// Nightly / periodic attention sweep: selects open/offered matters, then held (`probably_done`) ones, due (`dueAtOf`)
 // or whose scoped `policyHash` is stale within the 14-day lookback window, oldest due first, with a per-night cap
 // set from the due count and per-matter error isolation, so every due matter is looked at within `SWEEP_NIGHTS`.
 
@@ -68,10 +68,15 @@ export const dueAtOf = (m: AttentionMatter) =>
     askLookOf(m) ?? Number.POSITIVE_INFINITY
   );
 
+/** Whether the sweep looks at `m`: open, offered, or held `probably_done` (the observer confirms, reopens, lets it lapse or asks him). */
+const isWatched = (m: AttentionMatter) =>
+  m.state === "open" || m.state === "offered" || m.state === "probably_done";
+
 /**
- * Pure selector of due open/offered matters:
+ * Pure selector of due watched matters (`isWatched`):
  * - Includes matters with `dueAtOf(m) <= now` OR `isPolicyStale`.
- * - Orders deterministically: a look before a step asks him first (`askLookOf`, never starved by the cap), then due `nextCheck` matters, oldest due first (a look moves a matter's next check
+ * - Orders deterministically: a look before a step asks him first (`askLookOf`, never starved by the cap), then the
+ *   open ones before the held ones, then due `nextCheck` matters, oldest due first (a look moves a matter's next check
  *   on, a rejected one by `RETRY_AFTER`, so none starves), then policy-stale matters (oldest `at` first). A look that
  *   throws moves nothing: that matter keeps its place and its one slot.
  * - Caps output at `cap`, by default the due count over `SWEEP_NIGHTS`, never under `MIN_SWEEP_MATTERS`.
@@ -93,7 +98,7 @@ export function dueAttentionMatters(
   }[] = [];
 
   for (const m of matters) {
-    if (m.state !== "open" && m.state !== "offered") {
+    if (!isWatched(m)) {
       continue;
     }
     const dueAt = dueAtOf(m);
@@ -115,6 +120,8 @@ export function dueAttentionMatters(
     .toSorted(
       (a, b) =>
         Number(b.isAskLook) - Number(a.isAskLook) ||
+        Number(a.m.state === "probably_done") -
+          Number(b.m.state === "probably_done") ||
         Number(b.isNextCheck) - Number(a.isNextCheck) ||
         a.atMs - b.atMs ||
         a.m.id.localeCompare(b.m.id)
@@ -189,10 +196,7 @@ export async function sweepAttentionMatters(
     attentionPolicyHash(subjectOfMatter(m), rules);
   const { only } = opts;
   const due = only
-    ? matters.filter(
-        (m) =>
-          only.includes(m.id) && (m.state === "open" || m.state === "offered")
-      )
+    ? matters.filter((m) => only.includes(m.id) && isWatched(m))
     : dueAttentionMatters(matters, {
         cap: opts.cap,
         now,

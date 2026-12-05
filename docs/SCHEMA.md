@@ -344,13 +344,16 @@ time), `projects`, `areas`, `steps` (`obs_…`, to-do ledger keys, or canonical 
 every folded matter's after a fold), `state`
 (`open` | `offered` | `probably_done` | `done` | `dismissed`), `materialChange`, `deadline`, `nextCheck`,
 `snoozedUntil`, `notifiedAt`, `notifiedDeadline`, `notifiedVersions`, `closedAt`, `closingRefs`, `rejectedClosures`,
+`closedBy` (`"life"` on a close Life made: the observer's `done`, `probably_done` or `dismissed` (no longer needed), or
+a matched wait; absent on his own, whose controls drop it; closes before 5 Dec 2026 lack it), `endingAskedAt` (when the
+observer, on a later look at a `probably_done` matter, judged his word worth asking: its ending check shows from then),
 `policyHash` (per-subject 16-hex SHA-256 of live `suppress`/`catch` rules), `feedback`, `primarySource` (the source
 record the matter is about; with `matterKey` its identity, and a new matter's id hashes both; absent on matters made
 before 3 Dec 2026, whose ids hash the key alone), `foldedInto` (the matter it was folded into, same ending: written only
 by the fold, `foldOf` in `memory/matter-endings.ts`), `wait` (its matter wait: `expects`, `events` (1–5 `EventFilter`s,
 messages and payments only), `ends`, `since`; set by the observer, kept while it omits it), `deferredAt` (his undated
 Not now: `defer`), `ownerHoldsSince` (he holds it: his `take`, "I'm handling it", or his hand edit, or his own send answering one of its
-cards; cleared only by his `hand_back`, or its close), `at`, `madeBy`, `schemaVersion`. Every open version is stored with a `nextCheck` (`withNextCheck`:
+cards; cleared only by his `hand_back`, or its close), `at`, `madeBy`, `schemaVersion`. Every open or `probably_done` version is stored with a `nextCheck` (`withNextCheck`:
 the observer's, else 1 to 14 days after the version, the day fixed by its id, `recheckOf`); lines before 3 Dec 2026
 lacking one read the same way (`dueAtOf`).
 Read via `readAttentionMatters`: any version whose `id`, `sources[].sourceRef`, or `steps[].ref` is deleted or cut

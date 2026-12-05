@@ -5,7 +5,7 @@ import { shownKeyOf } from "./deletions";
 import { isRunning, type MatterView, nextStepNow } from "./matter-read";
 import { matterBookAgain, readMatterRecords } from "./matters";
 import { meContext } from "./model-context";
-import { openDecisions, projectOf } from "./read-matters";
+import { openDecisions } from "./read-matters";
 import { readMayKeep } from "./read-truth";
 import {
   begin,
@@ -18,6 +18,7 @@ import {
   PROJECT_SITUATIONS,
   PROJECT_SITUATION_PROMPT as PROMPT,
   partsOf,
+  projectOf,
   projectSituationPath,
   promptNameNow,
   readStoredSituation,

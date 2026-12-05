@@ -648,7 +648,57 @@ test("a hidden closure the model made quiets nothing; an urgent matter after his
   expect(pushes(afterModel.id)).toBe(true);
 });
 
-test("probably_done attention matter emits an ending check (#1988)", () => {
+// ending-asked-on-own-line: Life's lapse (`dismissed`, `closedBy`) is never his closure, so it quiets nothing.
+test("a matter Life let lapse, hidden whole by a deletion, quiets nothing", () => {
+  const file = tempFile();
+  const ana = ["person:ana-test"];
+  const lapsed = threadMatterOf(
+    "msg:whatsapp|l1",
+    "2026-12-01T08:00:00.000Z",
+    ana
+  );
+  appendAttentionMatter(lapsed, file);
+  appendAttentionMatter(
+    {
+      ...lapsed,
+      at: "2026-12-01T09:00:00.000Z",
+      closedAt: "2026-12-01T09:00:00.000Z",
+      closedBy: "life",
+      closingRefs: ["msg:whatsapp|l1"],
+      rev: 2,
+      state: "dismissed",
+    },
+    file
+  );
+  const d = deletionsOf([
+    {
+      at: "2026-12-02T08:00:00.000Z",
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs: ["msg:whatsapp|l1"],
+      said: "delete that",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    },
+  ]);
+  const next = threadMatterOf(
+    "msg:whatsapp|l2",
+    "2026-12-03T08:00:00.000Z",
+    ana
+  );
+  appendAttentionMatter(next, file);
+  const read = readAttentionMattersForGate(d, undefined, file).find(
+    (m) => m.id === next.id
+  ) as AttentionMatter;
+  expect(shouldInterrupt(read, new Date("2026-12-03T08:05:00.000Z"))).toBe(
+    true
+  );
+});
+
+// Regression case ending-asked-on-own-line: a held matter asked him the morning after it was held, on its own raising line.
+test("a held (probably_done) matter emits an ending check only once the observer asks (#1988)", () => {
   const created = applyUpsert(
     undefined,
     AttentionUpsert.parse({
@@ -679,12 +729,17 @@ test("probably_done attention matter emits an ending check (#1988)", () => {
   if (!created.ok) {
     throw new Error("expected ok");
   }
-  const prob = {
+  const held = {
     ...created.matter,
     closedAt: "2026-12-02T09:05:00.000Z",
     closingRefs: ["msg:whatsapp|wb2"],
     state: "probably_done" as const,
   };
+  const quiet = checksOf(
+    inputs([], { matters: [], probablyDoneAttention: [held] })
+  );
+  expect(quiet.some((c) => c.group === "ending")).toBe(false);
+  const prob = { ...held, endingAskedAt: "2026-12-09T03:00:00.000Z" };
   const book = attentionBookOf(
     [prob],
     {

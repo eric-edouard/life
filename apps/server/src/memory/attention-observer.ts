@@ -38,9 +38,11 @@ import {
 } from "./attention-state";
 import { sourceRefOf } from "./deletions";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
+import type { MatterView } from "./matter-read";
 import { readMatterBook } from "./matters";
 import { begin, readsOf } from "./run";
 import { search } from "./search";
+import { readProjectSituationsNow } from "./situation-parts";
 import { readPeople } from "./who";
 import { dayNow } from "./zones";
 
@@ -50,7 +52,7 @@ import { dayNow } from "./zones";
 // `fetchOf`, `search`, `payments`, local `readAppointments`, `matter` over the whole attention store) and
 // validates every mutation through `attention-state.ts`.
 
-export const ATTENTION_OBSERVER_PROMPT = "memory-attention-observer.v7";
+export const ATTENTION_OBSERVER_PROMPT = "memory-attention-observer.v8";
 export const MAX_OBSERVER_ROUNDS = 3;
 /** Reads one run may make across its rounds (Nod's `readLimit`). */
 export const MAX_READS = 12;
@@ -73,6 +75,8 @@ export interface ObserverReaders {
   payments: (
     req: Extract<ReadRequest, { kind: "payments" }>
   ) => Promise<ObserverReadResult>;
+  /** Where each of `ids` stands (its project situation as agents read it), in order: empty for one with none. */
+  projectSituations: (ids: readonly string[]) => Promise<readonly string[]>;
   search: (
     req: Extract<ReadRequest, { kind: "search" }>
   ) => Promise<ObserverReadResult>;
@@ -128,25 +132,29 @@ async function rereadCitedSources(
 /** An open step as his card shows it, with its words: the model ends it by its `ref`. */
 export type ShownStep = AttentionStep & { text: string };
 
-/** Each matter's open steps as the book reads them now (`readMatterBook`); none when it can't be read. */
-async function readOpenSteps(today: string) {
+/** Each matter's open steps as the book reads them now, by matter id. */
+const openStepsOf = (book: readonly MatterView[]) =>
+  new Map(
+    book.map((v) => [
+      v.id,
+      v.openSteps.map(
+        (s): ShownStep => ({
+          kind: s.kind as AttentionStep["kind"],
+          ref: s.ref,
+          text: s.text,
+          ...(s.when ? { due: s.when } : {}),
+        })
+      ),
+    ])
+  );
+
+/** The matter book now and the people it was read with; none when it can't be read. */
+async function readBookNow(today: string) {
   try {
-    const book = await readMatterBook(await readPeople(), today);
-    return new Map(
-      book.map((v) => [
-        v.id,
-        v.openSteps.map(
-          (s): ShownStep => ({
-            kind: s.kind as AttentionStep["kind"],
-            ref: s.ref,
-            text: s.text,
-            ...(s.when ? { due: s.when } : {}),
-          })
-        ),
-      ])
-    );
+    const people = await readPeople();
+    return { book: await readMatterBook(people, today), people };
   } catch {
-    return new Map<string, ShownStep[]>();
+    // unreadable: the look goes on without the book
   }
 }
 
@@ -154,7 +162,11 @@ async function readOpenSteps(today: string) {
 export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
   const today = dayNow(now);
   // The book is read once per set of readers (one look, or a whole sweep), and only when a matter is shown.
-  let book: ReturnType<typeof readOpenSteps> | undefined;
+  let read: ReturnType<typeof readBookNow> | undefined;
+  const bookNow = () => {
+    read ??= readBookNow(today);
+    return read;
+  };
   return {
     appointments: () => {
       try {
@@ -176,9 +188,9 @@ export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
         return Promise.resolve(unavailable({ kind: "appointments" }));
       }
     },
-    openSteps: () => {
-      book ??= readOpenSteps(today);
-      return book;
+    openSteps: async () => {
+      const book = await bookNow();
+      return book ? openStepsOf(book.book) : new Map<string, ShownStep[]>();
     },
     payments: async (req) => {
       try {
@@ -212,6 +224,12 @@ export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
       } catch {
         return unavailable(req);
       }
+    },
+    projectSituations: async (ids) => {
+      const book = await bookNow();
+      return book
+        ? readProjectSituationsNow(book.people.truth, ids, book.book)
+        : ids.map(() => "");
     },
     search: async (req) => {
       try {
@@ -446,7 +464,10 @@ function applyTurnMutations(
   return { applied, rejected };
 }
 
-/** What the model sees of matters: each with its open steps as his card shows them (`openSteps`, read only for some), else its stored ones. */
+/**
+ * What the model sees of matters: each with its open steps as his card shows them (`openSteps`, read only for some),
+ * else its stored ones; a held one (`probably_done`) with every step it holds, each with its ending.
+ */
 const matterViewsOf = async (
   matters: readonly AttentionMatter[],
   readers: Pick<ObserverReaders, "openSteps">
@@ -458,7 +479,9 @@ const matterViewsOf = async (
   return matters.map((m) =>
     matterViewOf(
       m,
-      shown.get(m.id) ?? m.steps.filter((s) => s.ending === undefined)
+      m.state === "probably_done"
+        ? m.steps
+        : (shown.get(m.id) ?? m.steps.filter((s) => s.ending === undefined))
     )
   );
 };
@@ -470,9 +493,11 @@ const matterViewOf = (
   areas: m.areas,
   benefit: m.benefit ?? null,
   closedAt: m.closedAt ?? null,
+  closingRefs: m.closingRefs ?? [],
   deadline: m.deadline,
   delayCost: m.delayCost ?? null,
   delivery: m.delivery,
+  endingAskedAt: m.endingAskedAt ?? null,
   evidence: m.evidence,
   feedback: m.feedback,
   goal: m.goal,
@@ -498,6 +523,7 @@ const roundPayloadOf = (
   input: { items: readonly AttentionBatchItem[] },
   matters: Awaited<ReturnType<typeof matterViewsOf>>,
   openIndex: ReturnType<typeof openIndexOf>,
+  projects: readonly { id: string; situation: string }[],
   reads: readonly ObserverReadResult[],
   rules: ReturnType<typeof attentionRulesNow>,
   at: string,
@@ -507,6 +533,7 @@ const roundPayloadOf = (
   matters,
   now: at,
   openIndex,
+  projects,
   reads: reads.map((r) => ({
     payload: r.payload ?? null,
     request: r.request,
@@ -521,6 +548,22 @@ const roundPayloadOf = (
     text: r.text,
   })),
 });
+
+/** Where each project of the shown matters stands (`projectSituations`), those with a situation only. */
+async function projectsShownOf(
+  input: { matters: readonly AttentionMatter[] },
+  readers: Pick<ObserverReaders, "projectSituations">
+) {
+  const ids = [...new Set(input.matters.flatMap((m) => m.projects))];
+  if (ids.length === 0) {
+    return [];
+  }
+  const situations = await readers.projectSituations(ids);
+  return ids.flatMap((id, i) => {
+    const situation = situations[i]?.trim() ?? "";
+    return situation ? [{ id, situation }] : [];
+  });
+}
 
 /**
  * A `matter` read: the store's matters (closed ones included) whose title, goal or key hold every word of `query`,
@@ -663,12 +706,14 @@ export async function observeAttention(
             reads: sourceReads,
           });
     const matterViews = await matterViewsOf(input.matters, readers);
+    const projects = await projectsShownOf(input, readers);
     for (let round = 1; round <= MAX_OBSERVER_ROUNDS; round += 1) {
       rounds = round;
       const payload = roundPayloadOf(
         input,
         matterViews,
         openIndex,
+        projects,
         reads,
         rules,
         at,

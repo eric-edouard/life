@@ -213,13 +213,20 @@ const isUrgent = (m: AttentionMatter) =>
   m.evidence === "strong" && m.impact === "high" && m.deadline !== null;
 
 /**
- * Whether a matter's versions `revs` end closed by him: dismissed or marked not useful (his alone), or done by his
- * Done (`handled`, `endAttentionSteps`), which keeps the version before's `closingRefs` and `evidence`; the model's
- * close (`closedVersionOf`) sets fresh `closingRefs` from open, and `strong` evidence from `probably_done`. Pure.
+ * Whether a matter's versions `revs` end closed by him: marked not useful (his alone), or closed and not by Life
+ * (`closedBy`): dismissed, or done by his Done (`handled`, `endAttentionSteps`). A close made before 5 Dec 2026 carries
+ * no `closedBy`: his Done kept the version before's `closingRefs` and `evidence`, Life's close set fresh `closingRefs`
+ * from open and `strong` evidence from `probably_done` (they quiet only `QUIET_AFTER_HIDDEN_CLOSE_MS` after it). Pure.
  */
 function isHisClosure(revs: readonly AttentionMatter[]) {
   const last = revs.at(-1);
-  if (last?.state === "dismissed" || last?.feedback === "not_useful") {
+  if (last?.feedback === "not_useful") {
+    return true;
+  }
+  if (last?.closedBy === "life") {
+    return false;
+  }
+  if (last?.state === "dismissed") {
     return true;
   }
   if (last?.state !== "done") {

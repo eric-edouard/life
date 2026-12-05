@@ -93,6 +93,7 @@ const fakeReaders = (
     request: req,
     status: "ok",
   }),
+  projectSituations: async (ids) => ids.map(() => ""),
   search: async (req) => ({
     fresh: {},
     payload: "",
@@ -189,7 +190,7 @@ test("Stage 2 observer executes bounded read requests, verifies fresh payment cl
         return Promise.resolve({
           resolves: [
             {
-              evidence: "strong",
+              ending: "done",
               id: m.id,
               sources: [{ at: "2026-12-02T09:00:00Z", sourceRef: "pay_inv_2" }],
             },
@@ -255,7 +256,7 @@ test("Stage 2 observer rejects unverified closures when reads are unavailable an
         return Promise.resolve({
           resolves: [
             {
-              evidence: "strong",
+              ending: "done",
               id: m.id,
               sources: [{ at: "2026-12-02T09:00:00Z", sourceRef: "pay_fake" }],
             },
@@ -357,7 +358,7 @@ test("sweepAttentionMatters orders due matters deterministically, enforces cap, 
       return Promise.resolve({
         resolves: [
           {
-            evidence: "strong",
+            ending: "done",
             id: m1.id,
             sources: [{ at: "2026-12-02T09:00:00Z", sourceRef: "pay_m1" }],
           },
@@ -399,7 +400,7 @@ test("sweepAttentionMatters orders due matters deterministically, enforces cap, 
       return Promise.resolve({
         resolves: [
           {
-            evidence: "strong",
+            ending: "done",
             id: m1.id,
             sources: [{ at: "2026-12-02T09:00:00Z", sourceRef: "pay_m1" }],
           },
@@ -607,7 +608,7 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
   expect(fabricatedUnquoted.applied).toHaveLength(0);
   expect(fabricatedUnquoted.rejected[0]?.reason).toBe("unverified_sources");
 
-  // 4. Upsert + resolve on the same matter in one turn applies both in order.
+  // 4. Upsert + resolve on the same matter in one turn applies both in order (a lapse may rest on the line that raised it).
   const sameTurn = await observeAttention(
     { items: [item], matters: [created] },
     {
@@ -615,7 +616,7 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
         Promise.resolve({
           resolves: [
             {
-              evidence: "strong",
+              ending: "dismissed",
               id: created.id,
               sources: [
                 {
@@ -645,12 +646,12 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
   );
   expect(sameTurn.rejected).toHaveLength(0);
   expect(sameTurn.applied).toHaveLength(2);
-  expect(sameTurn.applied[1]?.state).toBe("done");
+  expect(sameTurn.applied[1]?.state).toBe("dismissed");
 });
 
-test("memory-attention-observer.v7 prompt JSON examples validate against strict Zod schemas", () => {
+test("memory-attention-observer.v8 prompt JSON examples validate against strict Zod schemas", () => {
   const prompt = readFileSync(
-    join(LIFE_CODE_DIR, "prompts", "memory-attention-observer.v7.md"),
+    join(LIFE_CODE_DIR, "prompts", "memory-attention-observer.v8.md"),
     "utf8"
   );
   const blocks = [...prompt.matchAll(/```json\n([\s\S]*?)```/g)].map(

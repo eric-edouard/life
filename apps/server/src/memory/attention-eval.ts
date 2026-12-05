@@ -87,6 +87,8 @@ export const EvalReaderData = z
           .strict()
       )
       .default([]),
+    /** Where each project stands, by project id, as the observer reads it (`projectSituations`). */
+    projectSituations: z.record(z.string(), z.string()).default({}),
     search: z.record(z.string(), z.string()).default({}),
     units: z
       .record(
@@ -118,6 +120,7 @@ export const AttentionEvalFixture = z
     readers: EvalReaderData.default({
       appointments: [],
       payments: [],
+      projectSituations: {},
       search: {},
       units: {},
     }),
@@ -200,6 +203,8 @@ export function readersFromFixture(data: EvalReaderData): ObserverReaders {
         status: "ok",
       });
     },
+    projectSituations: (ids) =>
+      Promise.resolve(ids.map((id) => data.projectSituations[id] ?? "")),
     search: (req) => {
       const q = req.query.toLowerCase();
       const hits = Object.entries(data.search)

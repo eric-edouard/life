@@ -112,7 +112,7 @@ test("runAttentionFixture scores recall, precision, closureRecall, and zero fals
       return Promise.resolve({
         resolves: [
           {
-            evidence: "strong",
+            ending: "done",
             id: existing.id,
             sources: [
               {
@@ -388,7 +388,7 @@ test("runAttentionFixture gates offers via shouldInterrupt/markOffered across ba
       return Promise.resolve({
         resolves: [
           {
-            evidence: "strong",
+            ending: "done",
             id: initialOpen.id,
             sources: [
               {

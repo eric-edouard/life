@@ -33,9 +33,11 @@ import type { Party } from "./party";
 import { rankContextOf, rankedMattersOf } from "./read-open-items";
 import { goalsOf } from "./read-truth";
 import {
+  projectOf,
+  projectStepRefsOf,
   readMatterSituationNow,
   readProjectSituationNow,
-  situationBlock,
+  readProjectSituationsNow,
 } from "./situation-parts";
 import { nameKey } from "./units";
 import { meant, type People, readPeople } from "./who";
@@ -330,51 +332,12 @@ export const isOneOfHis = (
   people: Pick<People, "isKnownToHim">
 ) => v.hasOwnOpenStep || knownPeopleOf(v, people).length > 0;
 
-/** The steps of the matters that show under project `id` (`projectOf`), running or not: what a project situation part may still cite. */
-export const projectStepRefsOf = (
-  truth: Pick<People["truth"], "projects">,
-  book: readonly Pick<MatterView, "openSteps" | "projects" | "steps">[],
-  id: string
-) =>
-  new Set(
-    book
-      .filter((v) => projectOf(truth)(v)?.id === id)
-      .flatMap((v) => [...v.steps, ...v.openSteps].map((s) => s.ref))
-  );
-
-/** What an agent's packet says of where each project in `projectIds` stands, in order (`readProjectSituationNow`): empty for one with no situation. */
-export function readProjectSituationsNow(
-  truth: Pick<People["truth"], "projects">,
-  projectIds: readonly string[],
-  book: readonly MatterView[]
-) {
-  return projectIds.map((id) => {
-    const parts = readProjectSituationNow(
-      id,
-      projectStepRefsOf(truth, book, id)
-    );
-    return situationBlock("Where it stands (read as data)", parts)
-      .join("\n")
-      .trim();
-  });
-}
-
 /** A matter's people he knows (`isKnownToHim`). */
 const knownPeopleOf = (
   v: Pick<MatterView, "owedTo" | "waitingOn" | "with">,
   { isKnownToHim }: Pick<People, "isKnownToHim">
 ) =>
   matterPeopleOf(v).filter((r) => r.startsWith("person:") && isKnownToHim(r));
-
-/** The project a matter shows under: of its projects in his directory, the first underway (`isUnderway`), else the first; none when his directory holds none of them. */
-export const projectOf =
-  ({ projects }: Pick<People["truth"], "projects">) =>
-  (v: Pick<MatterView, "projects">) => {
-    const known = v.projects.flatMap(
-      (id) => projects.find((x) => x.id === id) ?? []
-    );
-    return known.find(isUnderway) ?? known[0];
-  };
 
 /** Whether a matter is of a parked or done project: the project it shows under (`projectOf`) is not underway; one with no project in his directory, or one project underway, is not. */
 export const isParkedMatterOf = (truth: Pick<People["truth"], "projects">) => {

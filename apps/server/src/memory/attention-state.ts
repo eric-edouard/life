@@ -28,6 +28,18 @@ const RECHECK_SPREAD_DAYS = 14;
 export const isOpen = (m: Pick<AttentionMatter, "state">) =>
   m.state === "open" || m.state === "offered";
 
+/** `m` without what only an open matter holds: its wait and his deferral. */
+const openPartsDropped = <T extends Partial<AttentionMatter>>(m: T) => {
+  const { deferredAt: _d, ownerHoldsSince: _o, wait: _w, ...rest } = m;
+  return rest;
+};
+
+/** `m` as his own close leaves it: without the open parts and without Life's close marks (`isHisClosure` reads them). Pure. */
+export const hisCloseOf = (m: AttentionMatter) => {
+  const { closedBy: _b, endingAskedAt: _e, ...rest } = openPartsDropped(m);
+  return rest;
+};
+
 /**
  * The private recheck of an open matter given no check of its own: 1 to `RECHECK_SPREAD_DAYS` days after its version,
  * the day fixed by its id, so unscheduled matters spread over the nights. Never itself a reason to interrupt. Pure.
@@ -38,13 +50,26 @@ export function recheckOf(m: Pick<AttentionMatter, "at" | "id">): string {
   return iso(Date.parse(m.at) + offset * DAY);
 }
 
-/** `m` as stored: an open matter always carries its next check (`recheckOf` when none was set), a closed one none. Pure. */
+/**
+ * `m` as stored: an open matter always carries its next check (`recheckOf` when none was set), a held one
+ * (`probably_done`) too, a closed one none; Life's close marks (`closedBy`, `endingAskedAt`) only where they hold. Pure.
+ */
 export function withNextCheck(m: AttentionMatter): AttentionMatter {
-  if (!isOpen(m)) {
-    const { deferredAt: _d, ownerHoldsSince: _o, wait: _w, ...closed } = m;
-    return { ...closed, nextCheck: null };
+  const { closedBy, endingAskedAt, ...rest } = m;
+  if (isOpen(m)) {
+    return { ...rest, nextCheck: m.nextCheck ?? recheckOf(m) };
   }
-  return m.nextCheck === null ? { ...m, nextCheck: recheckOf(m) } : m;
+  const closed = {
+    ...openPartsDropped(rest),
+    ...(closedBy ? { closedBy } : {}),
+  };
+  return m.state === "probably_done"
+    ? {
+        ...closed,
+        ...(endingAskedAt ? { endingAskedAt } : {}),
+        nextCheck: m.nextCheck ?? recheckOf(m),
+      }
+    : { ...closed, nextCheck: null };
 }
 
 /** Deterministic fingerprint of sorted `(sourceRef, at)` source versions. */
@@ -457,7 +482,11 @@ export type ResolveResult =
   | {
       missing?: string[];
       ok: false;
-      reason: "already_closed" | "closure_rejected" | "unverified_sources";
+      reason:
+        | "already_closed"
+        | "closure_rejected"
+        | "no_newer_evidence"
+        | "unverified_sources";
     };
 
 /**
@@ -488,44 +517,102 @@ export function sourcesCheckedOf(
   return { sources: [...sources.values()], unread };
 }
 
-/** `m` without what only an open matter holds: its wait and his deferral. */
-const openPartsDropped = (m: AttentionMatter) => {
-  const { deferredAt: _d, ownerHoldsSince: _o, wait: _w, ...rest } = m;
-  return rest;
+/** A held matter's next look: the one the model asked for, within `MINIMUM_CHECK_MS` to `HORIZON_MS` of `at`, else its private recheck. Pure. */
+const heldCheckOf = (at: string, id: string, requested?: string) => {
+  const atMs = Date.parse(at);
+  const ms = requested ? Date.parse(requested) : Number.NaN;
+  return ms >= atMs + MINIMUM_CHECK_MS && ms <= atMs + HORIZON_MS
+    ? iso(ms)
+    : recheckOf({ at, id });
 };
 
-/** The one closing version of `current` on `sources` (`strong` -> `done`, `uncertain` -> `probably_done`). Pure. */
+/** The evidence a close by Life records: a lapse (`dismissed`) keeps the matter's own. */
+const CLOSING_EVIDENCE: Partial<
+  Record<AttentionResolve["ending"], AttentionMatter["evidence"]>
+> = { done: "strong", probably_done: "uncertain" };
+
+/**
+ * The one closing version of `current` on `sources`, by Life (`closedBy`): `done` (strong), `probably_done` (uncertain,
+ * held with a next check) or `dismissed` (no longer needed, its evidence as it was). Pure.
+ */
 function closedVersionOf(
   current: AttentionMatter,
   sources: readonly AttentionSource[],
   opts: {
     at: string;
-    evidence: AttentionMatter["evidence"];
+    ending: AttentionResolve["ending"];
     madeBy?: MadeBy;
+    nextCheck?: string;
     policyHash: string;
   }
 ): AttentionMatter {
-  const nextState = opts.evidence === "strong" ? "done" : "probably_done";
+  const { ending } = opts;
   return {
-    ...openPartsDropped(current),
+    ...hisCloseOf(current),
     at: opts.at,
     closedAt: opts.at,
+    closedBy: "life",
     closingRefs: sources.map((s) => s.sourceRef),
-    evidence: opts.evidence,
+    evidence: CLOSING_EVIDENCE[ending] ?? current.evidence,
     ...(opts.madeBy ? { madeBy: opts.madeBy } : {}),
-    nextCheck: null,
+    nextCheck:
+      ending === "probably_done"
+        ? heldCheckOf(opts.at, current.id, opts.nextCheck)
+        : null,
     policyHash: opts.policyHash,
     rev: current.rev + 1,
     snoozedUntil: null,
     sources: sourcesMergedOf(current.sources, sources),
-    state: nextState,
-    steps: current.steps.map((step) => ({ ...step, ending: nextState })),
+    state: ending,
+    steps: current.steps.map((step) => ({ ...step, ending })),
   };
 }
 
 /**
+ * Whether `closing` holds a source newer than the line that raised `m` (its primary source): what shows a matter done
+ * comes after it was asked for, never the asking itself. True when that line's instant is not known. Pure.
+ */
+const isNewerThanRaised = (
+  m: AttentionMatter,
+  closing: readonly AttentionSource[]
+) => {
+  const primary = primaryOfMatter(m);
+  const raised = m.sources.find((s) => s.sourceRef === primary)?.at;
+  return (
+    raised === undefined ||
+    closing.some((s) => Date.parse(s.at) > Date.parse(raised))
+  );
+};
+
+/**
+ * A look at a matter Life already holds `probably_done` that keeps it so: never closed again (its `closedAt`,
+ * `closingRefs` and its card's basis stay), its new sources kept, its next look moved, and, on `ask`, his word asked
+ * from now on (`endingAskedAt`). Pure.
+ */
+const heldAgainOf = (
+  current: AttentionMatter,
+  sources: readonly AttentionSource[],
+  resolve: AttentionResolve,
+  opts: { at: string; madeBy?: MadeBy; policyHash: string }
+): AttentionMatter => {
+  const askedAt = current.endingAskedAt ?? (resolve.ask ? opts.at : undefined);
+  return {
+    ...current,
+    at: opts.at,
+    ...(askedAt ? { endingAskedAt: askedAt } : {}),
+    ...(opts.madeBy ? { madeBy: opts.madeBy } : {}),
+    nextCheck: heldCheckOf(opts.at, current.id, resolve.nextCheck),
+    policyHash: opts.policyHash,
+    rev: current.rev + 1,
+    sources: sourcesMergedOf(current.sources, sources),
+  };
+};
+
+/**
  * Pure reducer applying an Observer `resolve` with fresh-read verification (every closing source read in this run, a
- * cited one read again), pair-scoped rejection check, and two-tier closure (`closedVersionOf`).
+ * cited one read again), pair-scoped rejection check, a `done` or `probably_done` resting on something newer than the
+ * line that raised it (`isNewerThanRaised`), then a close (`closedVersionOf`) or, on a held matter, a hold
+ * (`heldAgainOf`): his word is asked only on a look after the one that held it.
  */
 export function applyResolve(
   current: AttentionMatter,
@@ -550,19 +637,33 @@ export function applyResolve(
   if (missing.length > 0) {
     return { missing, ok: false, reason: "unverified_sources" };
   }
-  const closing = resolve.sources.map(
-    (s) =>
-      current.sources.find(
-        (x) => x.sourceRef === s.sourceRef && x.at === s.at
-      ) ??
-      current.sources.find((x) => x.sourceRef === s.sourceRef) ??
-      s
-  );
+  const closing = [
+    ...new Set(
+      resolve.sources.map(
+        (s) =>
+          current.sources.find(
+            (x) => x.sourceRef === s.sourceRef && x.at === s.at
+          ) ??
+          current.sources.find((x) => x.sourceRef === s.sourceRef) ??
+          s
+      )
+    ),
+  ];
+  if (resolve.ending !== "dismissed" && !isNewerThanRaised(current, closing)) {
+    return { ok: false, reason: "no_newer_evidence" };
+  }
+  if (current.state === "probably_done" && resolve.ending === "probably_done") {
+    return {
+      matter: heldAgainOf(current, closing, resolve, opts),
+      ok: true,
+    };
+  }
   return {
-    matter: closedVersionOf(current, [...new Set(closing)], {
+    matter: closedVersionOf(current, closing, {
       at: opts.at,
-      evidence: resolve.evidence,
+      ending: resolve.ending,
       madeBy: opts.madeBy,
+      nextCheck: resolve.nextCheck,
       policyHash: opts.policyHash,
     }),
     ok: true,
@@ -590,7 +691,7 @@ export function onWaitMatched(
   if (wait.ends) {
     return closedVersionOf(current, [source], {
       at: opts.at,
-      evidence: "strong",
+      ending: "done",
       policyHash: opts.policyHash,
     });
   }
@@ -614,7 +715,7 @@ export function applyControl(
   switch (control.kind) {
     case "handled":
       return {
-        ...openPartsDropped(base),
+        ...hisCloseOf(base),
         closedAt: opts.at,
         nextCheck: null,
         snoozedUntil: null,
@@ -623,7 +724,7 @@ export function applyControl(
       };
     case "dismiss":
       return {
-        ...openPartsDropped(base),
+        ...hisCloseOf(base),
         ...(control.by ? { closingRefs: [control.by] } : {}),
         closedAt: opts.at,
         nextCheck: null,
