@@ -620,20 +620,21 @@ async function answer(ref: string, a: CheckAnswer, call: ToolCall) {
   return result;
 }
 
-/** The answers (and Undos, `answer-undo.ts`) being recorded now, by check, with what each was given. */
-export const running = new Map<
+/** The answers and Undos being recorded now, by check, with what each was given. */
+const running = new Map<
   string,
-  { call: ToolCall; result: Promise<Record<string, unknown>>; said: string }
+  { result: Promise<Record<string, unknown>>; said: string }
 >();
 
 /**
- * Records his answer to the open check `ref` (`answerCheck`) and returns the proof: `done` (the lines written),
- * `changed`, `send`, `asker`. A repeat of an answered decision's answer, under any key, returns its first result and
- * writes and sends nothing (`call.answerKey` finds the tap of a send a `not sent:` outcome voided). A second call on the same check while one runs gets that one's result
- * when it gives the same answer; another answer is refused, whatever its key (none, or the same tap's).
+ * One answer or Undo on card `ref` at a time: a second call while one runs gets that one's result when it says the same
+ * (`said`); another is refused.
  */
-export function answerWithResult(ref: string, a: CheckAnswer, call: ToolCall) {
-  const said = saidOf(a);
+export function oneAnswerAtATime(
+  ref: string,
+  said: string,
+  run: () => Promise<Record<string, unknown>>
+) {
   const first = running.get(ref);
   if (first) {
     if (first.said !== said) {
@@ -643,7 +644,16 @@ export function answerWithResult(ref: string, a: CheckAnswer, call: ToolCall) {
     }
     return first.result;
   }
-  const result = answer(ref, a, call).finally(() => running.delete(ref));
-  running.set(ref, { call, result, said });
+  const result = run().finally(() => running.delete(ref));
+  running.set(ref, { result, said });
   return result;
 }
+
+/**
+ * Records his answer to the open check `ref` (`answerCheck`) and returns the proof: `done` (the lines written),
+ * `changed`, `send`, `asker`. A repeat of an answered decision's answer, under any key, returns its first result and
+ * writes and sends nothing (`call.answerKey` finds the tap of a send a `not sent:` outcome voided). A second call on the
+ * same check while one runs is `oneAnswerAtATime`'s, whatever its key (none, or the same tap's).
+ */
+export const answerWithResult = (ref: string, a: CheckAnswer, call: ToolCall) =>
+  oneAnswerAtATime(ref, saidOf(a), () => answer(ref, a, call));

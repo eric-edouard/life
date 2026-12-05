@@ -7,12 +7,12 @@ import { actDueOf, actOutcomeOf } from "../memory/decision-state";
 import { decisionsNow } from "../memory/decisions";
 import { isBatchOf } from "../memory/draft";
 import { unsendDraft, unsendLineOf } from "../memory/draft-send";
-import { forgetTaps, running } from "./answer-result";
+import { forgetTaps, oneAnswerAtATime } from "./answer-result";
 import { readDesk } from "./desk-read";
 import { decisionAnswerEventIdOf } from "./events";
 
 // After his answer to a card (`answer_check`'s `undo` and `rate`): his Undo, which takes the answer back while it did
-// nothing outside Life, and his mark on how Life did. One answer or Undo on a card at a time (`answerWithResult`'s `running`).
+// nothing outside Life, and his mark on how Life did. One answer or Undo on a card at a time (`oneAnswerAtATime`).
 
 /** Whether the asker's turn took his answer to `d` (its `decision.answered` handed to a turn): then Undo can't stop it. */
 const isTakenOf = (d: Decision) => {
@@ -100,17 +100,8 @@ export function afterAnswer(
  * with what was done, once the asker's turn took it or the answer did something outside Life; the desk's tick stops a
  * turn queued on it (`stopWithdrawn`).
  */
-export function undoAnswer(ref: string) {
-  // One answer or Undo on a card at a time, with the answers (`running`).
-  if (running.has(ref)) {
-    return Promise.reject(
-      new Error(`Not done: another answer to ${ref} is being recorded.`)
-    );
-  }
-  const result = undo(ref).finally(() => running.delete(ref));
-  running.set(ref, { call: { report: () => undefined }, result, said: "undo" });
-  return result;
-}
+export const undoAnswer = (ref: string) =>
+  oneAnswerAtATime(ref, "undo", () => undo(ref));
 
 async function undo(ref: string) {
   const d = decisionsNow().find((x) => x.id === ref);

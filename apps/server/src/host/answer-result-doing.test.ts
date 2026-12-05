@@ -116,6 +116,9 @@ test("his mark on an answered card is one rated line", async () => {
   });
   await call(id, ["no"], "tap-rate");
   const r = await afterAnswer(id, { rate: "good" });
-  expect(r.done.at(-1)).toMatchObject({ kind: "rated", mark: "good" });
+  expect((r.done as unknown[]).at(-1)).toMatchObject({
+    kind: "rated",
+    mark: "good",
+  });
   expectWire("answer_check_rated", r, true);
 });
