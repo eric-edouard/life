@@ -136,13 +136,23 @@ public struct OpeningScreen: Equatable, Sendable {
 public enum AskRow: Hashable, Sendable {
     case ask(String)
     case voices
+    /// Two or more guessed people, confirmed one after the other (his pick of 5 Dec 2026).
+    case people([String])
 
-    /// `refs` as rows: every voice folded into one `voices` row, where the first one stood; a ref `ask` lacks is kept
-    /// (its row draws nothing until it reads).
+    /// `refs` as rows: every voice folded into one `voices` row and two or more guessed people into one `people` row,
+    /// each where the first one stood; a ref `ask` lacks is kept (its row draws nothing until it reads).
     public static func rows(of refs: [String], ask: (String) -> ThreadAsk?) -> [AskRow] {
-        func isVoice(_ ref: String) -> Bool { ask(ref)?.check?.group == .voice }
-        var rows = refs.filter { !isVoice($0) }.map(AskRow.ask)
-        if let first = refs.firstIndex(where: isVoice) { rows.insert(.voices, at: first) }
-        return rows
+        func group(_ ref: String) -> CheckGroup? { ask(ref)?.check?.group }
+        // Only the open ones fold: a settled guess keeps its own row.
+        let people = refs.filter { group($0) == .guessedPerson && ask($0)?.isAnswerable == true }
+        return refs.reduce(into: []) { rows, ref in
+            let row: AskRow =
+                switch group(ref) {
+                case .voice: .voices
+                case .guessedPerson where people.count > 1 && people.contains(ref): .people(people)
+                default: .ask(ref)
+                }
+            if !rows.contains(row) { rows.append(row) }
+        }
     }
 }

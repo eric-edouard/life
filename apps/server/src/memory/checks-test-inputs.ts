@@ -105,6 +105,7 @@ function withoutGroups(
       ambiguousCards: over.cards ?? [],
       candidatesFor: () => [],
       contacts: [],
+      corrections: over.corrections ?? [],
       inferred: (over.inferred ?? []).map((id) => ({
         at: "2026-10-02T10:00:00.000Z",
         confidence: 0.7,
@@ -149,7 +150,6 @@ export function inputs(
     nameGroups: nameGroupsOf({
       ...base,
       hisUnitsOf: over.hisUnitsOf ?? ((units) => new Set(units)),
-      people: { ...base.people, corrections: over.corrections ?? [] },
       unresolved: over.unresolved ?? [],
     }),
   };

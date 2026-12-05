@@ -434,7 +434,7 @@ something in conversation (`bun life memory correct '<json>'`, which checks and 
 | `keep-mine` | `page`, `section` (`now`, `earlier`; on the owner's own page also `views`, `health`; on a close person's `between_us`), `text` | The line stays on the page as written |
 | `this-is` | `nameOrHandle`, `person: person:<id>`, optional `inConversation: <source>\|<unit key>` | A handle or name is that person (beats `truth/`); with `inConversation`, only in that conversation, chat or thread (a first name he said of one call is not every person of that name). A line without it holds everywhere |
 | `not-this-person` | `nameOrHandle`, `person` | Never resolve that handle or name to that person |
-| `not-worth-naming` | `nameOrHandle` | His "Don't name" on a name check: that name is never asked (`nameGroupsOf`); a later `this-is` still places it |
+| `not-worth-naming` | `nameOrHandle` | His "I don't care" on a name or a guessed person check: that name is never asked (`notWorthNamingOf`), nor a guess going by it; a later `this-is` still places it |
 | `same-person` | `from`, `to` (`person:<id>`) | Two person refs are one: `from` folds into `to` (an inferred person into a truth one) |
 | `not-at-organization` | `person`, `organization` (`person:<id>`) | His No on an at organization card: that person is not at that organization, and the pair is never asked again (`atOrganizationPairsOf`) |
 | `reread` | `units: [unit_…]` | Those units were read wrong (the model misjudged them; a wrong author needs none, see `speakerFrom`): its day's episodes are read again and it is extracted again, its observations replaced, when its day is next read (the night: the last 7 days; older: `backfill`). An episode filed under the wrong person needs `wrong` on its `ep_` too |

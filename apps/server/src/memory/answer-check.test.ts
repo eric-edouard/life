@@ -46,11 +46,11 @@ afterEach(() => rmSync(CORRECTIONS, { force: true }));
 const said = () =>
   readCorrections().map(({ at: _at, schemaVersion: _v, ...c }) => c);
 
-test("a guessed person: that's right confirms it by one name, someone else folds it into them; no No", async () => {
+test("a guessed person: that's right confirms it by one name, someone else folds it into them, I don't care leaves it unasked; no No", async () => {
   await answerCheck(guess, { note: "my plumber", options: ["this-is"] });
   await expect(
     answerCheck(guess, { options: ["not-this-person"] })
-  ).rejects.toThrow("pick one of same-person, this-is");
+  ).rejects.toThrow("pick one of not-relevant, same-person, this-is");
   await expect(
     answerCheck(guess, { options: ["same-person"] })
   ).rejects.toThrow("`person`");
@@ -58,6 +58,7 @@ test("a guessed person: that's right confirms it by one name, someone else folds
     options: ["same-person"],
     person: "person:kit",
   });
+  await answerCheck(guess, { options: ["not-relevant"] });
   expect(said()).toEqual([
     {
       kind: "this-is",
@@ -66,6 +67,8 @@ test("a guessed person: that's right confirms it by one name, someone else folds
       person: guess.ref,
     },
     { from: guess.ref, kind: "same-person", to: "person:kit" },
+    { kind: "not-worth-naming", nameOrHandle: "Kit" },
+    { kind: "not-worth-naming", nameOrHandle: "+33600000001" },
   ]);
 });
 

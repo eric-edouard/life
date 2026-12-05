@@ -28,7 +28,13 @@ private func read(
 private extension OpeningScreen {
     func rows(_ part: OpeningPart) -> (top: [String], more: [String]) {
         let names = { (rows: [AskRow]) in
-            rows.map { if case .ask(let ref) = $0 { ref } else { "voices" } }
+            rows.map { row in
+                switch row {
+                case .ask(let ref): ref
+                case .voices: "voices"
+                case .people(let refs): "people " + refs.joined(separator: " ")
+                }
+            }
         }
         return parts.first { $0.part == part }.map { (names($0.top), names($0.more)) } ?? ([], [])
     }
@@ -136,6 +142,19 @@ private extension OpeningScreen {
     late.take(
         try read([("v1", "voice"), ("v2", "voice")], opening: [], questions: ["v1", "v2"]), at: t0 + 2 * minute)
     #expect(late.rows(.questions).top == ["voices"] && late.brought.isEmpty)
+}
+
+@Test func twoOrMoreGuessedPeopleFoldIntoOneRowWhereTheFirstStood() throws {
+    var o = OpeningScreen()
+    o.came(at: t0)
+    o.take(
+        try read(
+            [("n1", "name"), ("g1", "guessed person"), ("v1", "voice"), ("g2", "guessed person")], opening: [],
+            questions: ["n1", "g1", "v1", "g2"]), at: .now)
+    #expect(o.rows(.questions).top == ["n1", "people g1 g2", "voices"])
+    // One alone stays its own row.
+    let one = AskRow.rows(of: ["g1"], ask: try read([("g1", "guessed person")], opening: []).ask)
+    #expect(one == [.ask("g1")])
 }
 
 @Test func aQuotedQuestionRevealsItsHiddenDay() {

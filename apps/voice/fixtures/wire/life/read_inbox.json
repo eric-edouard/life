@@ -154,6 +154,12 @@
               "id": "same-person",
               "label": "Someone else…",
               "takes": "person or name"
+            },
+            {
+              "icon": "hide",
+              "id": "not-relevant",
+              "label": "I don't care",
+              "takes": null
             }
           ],
           "preTicked": "this-is",
@@ -324,6 +330,12 @@
           "id": "same-person",
           "label": "Someone else…",
           "takes": "person or name"
+        },
+        {
+          "icon": "hide",
+          "id": "not-relevant",
+          "label": "I don't care",
+          "takes": null
         }
       ],
       "preTicked": "this-is",
@@ -1064,5 +1076,5 @@
   "deadlinesToday": 0,
   "now": 5,
   "total": 11,
-  "version": "9fb48111e6002691"
+  "version": "b4ccbe36cffe436b"
 }

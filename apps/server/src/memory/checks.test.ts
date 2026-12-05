@@ -101,10 +101,11 @@ test("a guess is asked only while an open matter rides on it; three lines on one
     })
   );
   expect(heard?.said).toBeNull();
-  // Two answers: "Yes" and "Someone else…"; no No.
+  // "Yes", "Someone else…" and "I don't care"; no No.
   expect(check?.options.map((o) => [o.id, o.label])).toEqual([
     ["this-is", "Yes"],
     ["same-person", "Someone else…"],
+    ["not-relevant", "I don't care"],
   ]);
   expect(check?.about).toEqual(["+33600000001"]);
   // "Someone else…" suggests the people its matter is with first, never the guess itself.
@@ -116,7 +117,7 @@ test("a guess is asked only while an open matter rides on it; three lines on one
   expect(printed).toContain("about: +33600000001");
 });
 
-test("his word, this-is or same-person to the guess, removes the check; a not-this-person on one handle does not", () => {
+test("his word, this-is, same-person or I don't care to the guess, removes the check; a not-this-person on one handle does not", () => {
   const lines = [about(REF)];
   const at = "2026-10-03T10:00:00.000Z";
   const thisIs: Correction = {
@@ -142,12 +143,20 @@ test("his word, this-is or same-person to the guess, removes the check; a not-th
     person: REF,
     schemaVersion: 1,
   };
+  const notCared: Correction = {
+    at,
+    kind: "not-worth-naming",
+    nameOrHandle: "+33600000001",
+    schemaVersion: 1,
+  };
   const checks = (corrections: Correction[]) =>
     checksOf(inputs(lines, { corrections, inferred: [ID] }));
   expect(checks([])).toHaveLength(1);
   expect(checks([thisIs, refused])).toHaveLength(1);
   expect(checks([confirmed])).toEqual([]);
   expect(checks([merged])).toEqual([]);
+  // His "I don't care": never asked again.
+  expect(checks([notCared])).toEqual([]);
 });
 
 test("the order of Life's own guesses, with no ranks by kind: the longest waiting first, whatever rides on them", () => {

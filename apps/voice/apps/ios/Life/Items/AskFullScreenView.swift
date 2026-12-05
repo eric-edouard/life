@@ -8,6 +8,8 @@ struct AskPresentation: Identifiable {
         case ref(String)
         case notification(pushId: String, kept: String?, origin: String?)
         case voices(selectedRef: String?)
+        /// Guessed people, one card after the other: an answer moves on to the next still open.
+        case people([String])
     }
 
     let id = UUID()
@@ -22,6 +24,10 @@ struct AskPresentation: Identifiable {
 
     static func notification(pushId: String, kept: String?, origin: String?) -> Self {
         Self(kind: .notification(pushId: pushId, kept: kept, origin: origin), sourceID: nil)
+    }
+
+    static func people(_ refs: [String], sourceID: String? = nil) -> Self {
+        Self(kind: .people(refs), sourceID: sourceID)
     }
 
     static func voices(selectedRef: String? = nil, sourceID: String? = nil) -> Self {
@@ -68,7 +74,18 @@ struct AskFullScreenView: View {
 
     private var ask: ThreadAsk? { activeRef.flatMap { life.ask(life.latestRef(from: $0)) } }
 
+    /// The guessed person after this one still open, when going through them.
+    private var nextPerson: String? {
+        guard case .people(let refs) = presentation.kind, let current = resolvedRef,
+            let at = refs.firstIndex(of: current)
+        else { return nil }
+        return refs[(at + 1)...].first { life.ask($0)?.isAnswerable == true }
+    }
+
     private var topRightMeta: String? {
+        if case .people(let refs) = presentation.kind, let at = resolvedRef.flatMap(refs.firstIndex(of:)) {
+            return "\(at + 1) of \(refs.count)"
+        }
         guard let ask else { return nil }
         if let deadline = ask.check?.deadline {
             return deadline.relativeDay(now: life.now())
@@ -86,7 +103,7 @@ struct AskFullScreenView: View {
                 VoicesFullScreenContent(initialRef: selectedRef)
             }
             .onAppear { resignKeyboard() }
-        case .ref, .notification:
+        case .ref, .notification, .people:
             askShell
                 .onAppear {
                     resignKeyboard()
@@ -100,7 +117,12 @@ struct AskFullScreenView: View {
                     guard autoReturnToken != nil else { return }
                     try? await Task.sleep(for: .seconds(1))
                     guard !Task.isCancelled, !isConfirmingUndo, !isEditingThisDraft else { return }
-                    closeOverlay()
+                    if let next = nextPerson {
+                        (tapped, sentChange) = (nil, nil)
+                        Motion.animate { open(next) }
+                    } else {
+                        closeOverlay()
+                    }
                 }
                 .onChange(of: activeRef.map(life.latestRef(from:)), initial: true) { _, latest in
                     guard let latest, latest != resolvedRef else { return }
@@ -179,6 +201,12 @@ struct AskFullScreenView: View {
             } else {
                 isLoading = true
             }
+        case .people(let refs):
+            if let first = refs.first(where: { life.ask($0)?.isAnswerable == true }) {
+                open(first)
+            } else {
+                isNotFound = true
+            }
         case .voices:
             break
         }
@@ -203,7 +231,7 @@ struct AskFullScreenView: View {
                 isNotFound = true
             }
             isLoading = false
-        case .voices:
+        case .voices, .people:
             break
         }
     }
@@ -270,13 +298,16 @@ struct AskFullScreenView: View {
             if life.naming == ask.ref, let check = check ?? keptCheck {
                 naming(check)
             } else {
+                // Keyed by the card: going through people, the next one starts fresh (no Later menu left open).
                 AskActionsSection(
                     ask: ask, check: check ?? keptCheck, action: action, tapped: tapped, words: words,
                     isRedoing: (check ?? keptCheck)?.change(sent: sentChange)?.state == .redoing,
                     isEditingThisDraft: isEditingThisDraft, isConfirmingUndo: $isConfirmingUndo,
                     answer: { id in answer(id, ask: ask) },
                     later: { until in later(ask, until: until) },
-                    undo: { undoTapped(ask) })
+                    undo: { undoTapped(ask) }
+                )
+                .id(ask.ref)
             }
 
             if hasRating(ask) {

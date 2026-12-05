@@ -95,6 +95,7 @@ export const LIFE_CHECKS = {
         label: "Someone else…",
         takes: "person or name",
       },
+      { icon: "hide", id: "not-relevant", label: "I don't care", takes: null },
     ],
     title: "Know who someone is",
   },

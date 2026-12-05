@@ -113,6 +113,7 @@ export interface CheckInputs {
     | "ambiguousCards"
     | "candidatesFor"
     | "contacts"
+    | "corrections"
     | "isGuess"
     | "nameOf"
     | "names"

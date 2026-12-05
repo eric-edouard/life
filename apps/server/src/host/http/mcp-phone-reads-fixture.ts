@@ -409,6 +409,7 @@ export const madeUpBase: Omit<CheckInputs, "nameGroups"> = {
         name: "Lou",
       },
     ],
+    corrections: [],
     inferred: [
       {
         at: "2026-10-02T10:00:00.000Z",
