@@ -166,51 +166,91 @@ test("a card link's life: prefix never enters a stored source", () => {
   ).toBe(EP);
 });
 
-// observer-cites-a-unit: the model opened a unit and closed on it by the unit's id; a unit is no stored source (units
-// are rebuilt), so the guard refused a closure its quote proved. Such a source is cited as the unit's line its quote is
-// in, that line read; with no such line it stays as given and is refused.
-test("a source citing a unit it opened is cited as the unit's line its quote is in", () => {
-  const reads = [
+// observer-cites-a-unit: the model closed on a unit by the unit's id, one it opened, saw in a search, or its matter
+// carried from the old store with the unit's episode's words; a unit is no stored source (units are rebuilt), so the
+// guard refused a closure its quote proved. Such a source is cited as the unit's line its quote is in (an opened unit
+// from the run's reads, any other read once), else the unit's episode whose words hold it; with neither it stays as
+// given and is refused.
+test("a source citing a unit is cited as the unit's line or episode its quote is in", async () => {
+  const lines = {
+    "msg:line|7": { text: "Posted the signed forms by EMS today" },
+    "msg:line|8": { text: "Thanks!" },
+  };
+  const opened = [
     {
-      fresh: {
-        "msg:line|7": { text: "Posted the signed forms by EMS today" },
-        "msg:line|8": { text: "Thanks!" },
-      },
+      fresh: lines,
       request: { kind: "unit" as const, unitId: U },
       status: "ok" as const,
     },
   ];
-  const closing = (quote: string) => ({
+  let unitReads = 0;
+  const readUnit = (request: { kind: "unit"; unitId: string }) => {
+    unitReads += 1;
+    return Promise.resolve({ fresh: lines, request, status: "ok" as const });
+  };
+  onDays([episode({ what: "Met Ana and sent her the signed set by EMS." })]);
+  const closing = (quote: string, sourceRef = U) => ({
     resolves: [
       {
         id: "matter_000000000001",
-        sources: [{ at: AT, quote, sourceRef: U }],
+        sources: [
+          { at: AT, quote, sourceRef },
+          { at: AT, quote, sourceRef },
+        ],
       },
     ],
   });
-  const readInRun = new Map<string, FreshRead>();
-  const cited = citeUnitLines(
-    closing("Posted the signed forms by EMS"),
-    reads,
-    readInRun
-  );
-  const [write] = cited?.resolves ?? [];
-  const [source] = (write as { sources: AttentionSource[] }).sources;
-  expect(source?.sourceRef).toBe("msg:line|7");
-  expect(verifySources([source as AttentionSource], readInRun).ok).toBe(true);
+  const citedOf = async (
+    turn: ReturnType<typeof closing>,
+    reads: typeof opened | [],
+    readInRun = new Map<string, FreshRead>()
+  ) => {
+    const cited = await citeUnitLines(turn, reads, readUnit, readInRun);
+    const [write] = cited?.resolves ?? [];
+    const { sources } = write as (typeof turn.resolves)[number];
+    return {
+      readInRun,
+      refs: sources.map((x) => x.sourceRef),
+      verified: verifySources(sources, readInRun).ok,
+    };
+  };
 
-  const none = new Map<string, FreshRead>();
-  const kept = citeUnitLines(
-    closing("The forms are still on the desk"),
-    reads,
-    none
+  const fromRun = await citedOf(
+    closing("Posted the signed forms by EMS"),
+    opened
   );
-  expect(kept).toEqual(closing("The forms are still on the desk"));
-  expect(none.size).toBe(0);
+  expect(fromRun).toMatchObject({
+    refs: ["msg:line|7", "msg:line|7"],
+    verified: true,
+  });
+  expect(unitReads).toBe(0);
+
+  // Seen only in a search, as a card link: read once.
+  const searched = await citedOf(
+    closing("Posted the signed forms by EMS", `life:${U}`),
+    []
+  );
+  expect(searched.refs).toEqual(["msg:line|7", "msg:line|7"]);
+  expect(unitReads).toBe(1);
+
+  // Its episode's words: cited as the episode.
+  const carried = await citedOf(
+    closing("sent her the signed set by EMS"),
+    opened
+  );
+  expect(carried).toMatchObject({ refs: [EP, EP], verified: true });
+
+  const kept = await citedOf(
+    closing("The forms are still on the desk"),
+    opened
+  );
+  expect(kept).toMatchObject({ refs: [U, U], verified: false });
 
   // An item it was handed by its unit stays as given.
-  const handed = new Map<string, FreshRead>([[U, { text: "the item" }]]);
-  expect(
-    citeUnitLines(closing("Posted the signed forms by EMS"), reads, handed)
-  ).toEqual(closing("Posted the signed forms by EMS"));
+  const handed = await citedOf(
+    closing("Posted the signed forms by EMS"),
+    opened,
+    new Map([[U, { text: "the item" }]])
+  );
+  expect(handed.refs).toEqual([U, U]);
 });
