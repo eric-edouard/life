@@ -112,6 +112,18 @@ test("a call is with the person of its one-to-one chat, else with the senders of
   expect(lines[0]).toContain("audio call");
 });
 
+// call-answered-elsewhere (#2252): a WhatsApp call he picked up on his phone has no length on the Mac; it was read as
+// not picked up, so its call.ended named nobody and naming never saw it.
+test("call-answered-elsewhere: a call he picked up on another device is on when it rings inside, like one with no end seen", () => {
+  const taken = (min: number) => ({
+    ...callAt(minute(min), 0),
+    phoneCall: { answeredElsewhere: true as const, seconds: 0, video: false },
+  });
+  expect(peopleOn([taken(10)])).toEqual(["person:ana"]);
+  expect(peopleOn([taken(-10)])).toEqual([]);
+  expect(peopleOn([callAt(minute(10), 0)])).toEqual([]);
+});
+
 test("a group call he started is with the senders of the group's chat", () => {
   const calls = [
     callAt(minute(10), 900, { chat: "chat-g2", fromMe: true, sender: "me" }),
