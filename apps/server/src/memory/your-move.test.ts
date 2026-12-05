@@ -130,6 +130,49 @@ test("a pure wait on someone, a closed matter, a parked project or an open decis
   }
 });
 
+// wait-shown-as-his-move: matters waiting on someone else (a notary's valuation, a refund an agent watches, a bank's
+// reply) asked him in his now part as if the move were his. A matter whose next step waits on an event keeps its card
+// on its page only; his own wait (`wait_owner`) and a plain `do` still ask.
+test("wait-shown-as-his-move: a matter waiting on an event never asks him; its card stays on its page", () => {
+  const today = "2026-10-20";
+  // Due tomorrow: without the wait it would block, in his now part.
+  const due = { ...OWN, when: "2026-10-21" };
+  const waiting = moves({
+    matters: [
+      {
+        ...MATTER,
+        nextStep: {
+          ...MATTER.nextStep,
+          kind: "wait_event",
+          waitsOn: "The neighbour's colour pick",
+        },
+        openSteps: [due, WAIT],
+      },
+    ],
+    today,
+  });
+  expect(waiting).toHaveLength(1);
+  expect(waiting[0]?.[HOW_ASKED]).toEqual({
+    isBlocking: false,
+    isMoveHidden: true,
+  });
+  expect(waiting.filter(isInboxCheck)).toEqual([]);
+  expect(waiting.map(openingPartOf)).toEqual([null]);
+  for (const kind of ["do", "wait_owner"] as const) {
+    const [card] = moves({
+      matters: [
+        {
+          ...MATTER,
+          nextStep: { ...MATTER.nextStep, kind },
+          openSteps: [due, WAIT],
+        },
+      ],
+      today,
+    });
+    expect(card?.[HOW_ASKED]?.isBlocking).toBe(true);
+  }
+});
+
 test("an active agent working on it holds it; an agent waiting on him shows his move; a stopped agent, a closed try or the desk off still shows it; Start only where an agent could take it", () => {
   const held = { heldByAgents: [holdOn(WAIT.ref)] };
   expect(moves(held)).toEqual([]);

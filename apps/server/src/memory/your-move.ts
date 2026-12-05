@@ -162,7 +162,7 @@ export interface YourMoveInputs extends MoveGate {
  * Each open matter whose step is his, by id: it has one (`yourMoveOf`), no open decision is on it (an agent's card
  * already asks him), its project is not parked (his own word), and no active agent's open assignment holds it (one that
  * can work on it now: a stopped agent's, or any while the desk is off, holds nothing here), or its agent waits on him
- * (`wait_owner`). A closed try holds nothing here (`isHeldOf`'s rule for the hand-out stays its own).
+ * (`wait_owner`). A matter waiting on an event (`wait_event`) keeps its card on its page only. A closed try holds nothing here (`isHeldOf`'s rule for the hand-out stays its own).
  * `held`: any open assignment holds it (then no Start); `isMoveHidden` and `isBlocking`: how its step is asked
  * (`askOfStep`, worked out here once per card). Pure.
  */
@@ -177,12 +177,18 @@ export function yourMovesOf(c: YourMoveInputs) {
         : undefined;
       const next = nextStepNow(v, c.decisions);
       const held = Boolean(isHeld(v));
-      return move &&
+      // A matter waiting on an event (someone else's move, a date) never asks him: its card on its page only (case
+      // wait-shown-as-his-move).
+      const shown =
+        move && next?.kind === "wait_event"
+          ? { ...move, isBlocking: false, isMoveHidden: true }
+          : move;
+      return shown &&
         next?.kind !== "wait_decision" &&
         !c.decisions.some((d) => d.matter === v.id) &&
         !c.isParked(v.id) &&
         (!isWorkedOn(v) || next?.kind === "wait_owner")
-        ? [[v.id, { held, ...move }] as const]
+        ? [[v.id, { held, ...shown }] as const]
         : [];
     })
   );
