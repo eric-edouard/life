@@ -9,22 +9,26 @@ struct LaunchSplashOverlay: View {
 
     private enum Phase { case visible, fadingMark, fadingCanvas, done }
 
-    /// Exact height matching `LaunchL.imageset` (52 pt) for a seamless handoff from SpringBoard.
-    private static let markSize: CGFloat = 52
+    /// The launch screen follows the phone's own light or dark, not Life's Appearance pick, so the handoff draws the
+    /// launch screen's own assets in the phone's scheme, centred on the whole screen as SpringBoard draws them.
+    private static var systemScheme: ColorScheme {
+        let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
+        return scene?.screen.traitCollection.userInterfaceStyle == .dark ? .dark : .light
+    }
 
     var body: some View {
         ZStack {
             if phase != .done {
-                Palette.bg
-                    .ignoresSafeArea()
+                Color("LaunchBg")
                     .opacity(phase == .fadingCanvas ? 0 : 1)
 
-                Glyph(.life, size: Self.markSize)
-                    .foregroundStyle(Palette.fg)
+                Image("LaunchL")
                     .scaleEffect(phase == .visible || reduceMotion ? 1.0 : 0.82)
                     .opacity(phase == .visible ? 1 : 0)
             }
         }
+        .ignoresSafeArea()
+        .environment(\.colorScheme, Self.systemScheme)
         .allowsHitTesting(phase != .done && phase != .fadingCanvas)
         .accessibilityHidden(true)
         .task(id: replayToken) {

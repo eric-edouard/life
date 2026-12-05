@@ -226,6 +226,8 @@ private struct EntryView: View {
     @Environment(LifeStore.self) private var life
     /// Life worked on it while it was on the screen: its answer arrives, part after part.
     @State private var wasLive = false
+    /// Its words streamed in on screen: the settled answer takes their place without arriving again.
+    @State private var wasStreamed = false
 
     private var underWay: [ThreadWireEntry.Handed] { (entry.handed ?? []).filter { $0.running == true } }
 
@@ -251,6 +253,9 @@ private struct EntryView: View {
             if let live, case let words = live.words.filter({ !$0.isEmpty }), !words.isEmpty {
                 AnswerView(parts: words.map(AnswerPart.markdown), actions: BlockActions())
                     .disabled(true).allowsHitTesting(false).accessibilityHidden(true)
+                if live.isPastStep, let step = live.step {
+                    StepsLine(verb: step.verb, what: step.what).frame(maxWidth: .infinity).appears(Motion.arrives)
+                }
             } else if let live {
                 Group {
                     if let step = live.step {
@@ -261,7 +266,7 @@ private struct EntryView: View {
                 }
                 .frame(maxWidth: .infinity).appears(Motion.arrives)
             } else if let answer = entry.answer {
-                AnswerView(parts: AnswerPart.parts(of: answer), actions: actions, arrives: wasLive)
+                AnswerView(parts: AnswerPart.parts(of: answer), actions: actions, arrives: wasLive && !wasStreamed)
                     // A long press selects his words in place; his reaction is in the selection's menu.
                     .selectionMenu { _ in
                         [
@@ -293,6 +298,7 @@ private struct EntryView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onChange(of: live != nil, initial: true) { if live != nil { wasLive = true } }
+        .onChange(of: live?.words.contains { !$0.isEmpty } == true) { if live?.words.isEmpty == false { wasStreamed = true } }
     }
 }
 

@@ -80,6 +80,9 @@ public struct LiveAnswer: Equatable, Sendable {
     /// The answer's words so far, a run per stretch between its blocks. A streamed block can still be withdrawn or
     /// replaced, so blocks show only in the settled answer.
     public var words: [String] = []
+    /// A step came after these words, so they were not the answer: they stay on screen until the next words replace
+    /// them, so the answer never blinks out and in again.
+    public var isPastStep = false
 }
 
 /// His one conversation with Life's main session (`ask_main_session`). He sends words; the session streams its steps and
@@ -446,9 +449,13 @@ public final class LifeThread {
         switch line {
         case .status(let stage): live[id]?.stage = stage
         case .thinking: live[id]?.stage = .thinking
-        case .step(let verb, let what): live[id] = LiveAnswer(stage: .thinking, step: .init(verb: verb, what: what))
+        case .step(let verb, let what):
+            var l = live[id] ?? LiveAnswer()
+            (l.stage, l.step, l.isPastStep) = (.thinking, .init(verb: verb, what: what), true)
+            live[id] = l
         case .words(let text):
             guard var l = live[id] else { return }
+            if l.isPastStep { (l.words, l.isPastStep) = ([], false) }
             if l.words.isEmpty { l.words = [""] }
             l.words[l.words.count - 1] += text
             live[id] = l

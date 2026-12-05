@@ -408,7 +408,7 @@ struct RootView: View {
                             .glassEffectID("gallery", in: navGlass)
                     #endif
                 }
-                primaryNavButton
+                primaryNavButton()
                     .glassEffect(.regular.interactive(), in: .circle)
                     .glassEffectID("primary-nav", in: navGlass)
                 if isOverlayOpen {
@@ -421,8 +421,9 @@ struct RootView: View {
         .motion(Motion.zoomOpen, value: isOverlayOpen)
     }
 
-    /// The one top button: the Pendant (Settings folded inside) on the chat, `<` Back while an overlay is open.
-    private var primaryNavButton: some View {
+    /// The one top button: the Pendant (Settings folded inside) on the chat, `<` Back while an overlay is open. In the
+    /// Duo's rail the system sizes its round glass itself; a fixed frame there stretches it into a tall pill.
+    private func primaryNavButton(isInToolbar: Bool = false) -> some View {
         let isOverlayOpen = door.topOverlay != nil
         return Button {
             if isOverlayOpen {
@@ -441,7 +442,7 @@ struct RootView: View {
                         .transition(.scale.combined(with: .opacity))
                 }
             }
-            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+            .frame(width: isInToolbar ? nil : Metrics.tapTarget, height: isInToolbar ? nil : Metrics.tapTarget)
             .contentShape(.circle)
             .motion(Motion.standard, value: isOverlayOpen)
         }
@@ -461,7 +462,7 @@ struct RootView: View {
         if !isOverlayOpen, life.isOutOfReach {
             ToolbarItem(placement: .topBarTrailing) { offlineButton }
         }
-        ToolbarItem(placement: .topBarTrailing) { primaryNavButton }
+        ToolbarItem(placement: .topBarTrailing) { primaryNavButton(isInToolbar: true) }
         #if DEV_VARIANT
             if !isOverlayOpen {
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
