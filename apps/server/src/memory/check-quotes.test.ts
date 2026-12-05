@@ -14,7 +14,7 @@ import * as words from "./words";
 const ID = "inf_kit";
 const REF = `person:${ID}`;
 
-test("recorded words stay literal in a guess's context, its message whole in `said`; a quote links only the unit read", () => {
+test("a guess has no context, its message whole in `said`; a quote links only the unit read", () => {
   const recorded =
     "see [the shop](https://shop.example) or [this](life:obs_000000000009) at https://x.example";
   const base = inputs([about(REF)], { inferred: [ID] });
@@ -42,8 +42,7 @@ test("recorded words stay literal in a guess's context, its message whole in `sa
     text: recorded,
     to: null,
   });
-  const html = Bun.markdown.html(guess?.context ?? "", { autolinks: true });
-  expect([...html.matchAll(/href="([^"]*)"/g)]).toEqual([]);
+  expect(guess?.context).toBeNull();
   expect(guess?.lifeLinks).toEqual([]);
   const held = line({ quote: recorded, unit: "unit_000000000001" });
   const linksOf = (w: CheckInputs["where"]) => {

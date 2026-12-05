@@ -76,6 +76,6 @@ extension Check {
                 .abbreviated)
             return "A voice, " + at.formatted(day)
         }
-        return (matter ?? onMatters?.first).map(\.name).flatMap { $0 == title ? nil : $0 }
+        return shownMatter.map(\.name).flatMap { $0 == title ? nil : $0 }
     }
 }

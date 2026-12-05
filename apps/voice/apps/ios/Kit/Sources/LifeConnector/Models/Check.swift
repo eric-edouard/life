@@ -226,6 +226,9 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
     /// The matter this ask is on: its own, else the first it rides on.
     public var matterID: String? { matter?.id ?? ridesOn?.matterIds?.first }
 
+    /// The matter shown for this ask: its own, else the first it rides on.
+    public var shownMatter: MatterRef? { matter ?? onMatters?.first }
+
     public var id: String { ref }
     public let ref: String
     /// An opaque id of this card that a push carries (never its `ref`).

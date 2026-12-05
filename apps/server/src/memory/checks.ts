@@ -367,9 +367,9 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
         return [];
       }
       // The message it rests on, shown whole (the phone translates it); none from a recording, whose quote is Life's summary.
-      const [first] = p.evidence;
-      const where = first && c.where.get(first.unit);
-      const isMessage = where && !where.isHeard;
+      const message = p.evidence
+        .map((e) => ({ quote: e.quote, where: c.where.get(e.unit) }))
+        .find((e) => e.where && !e.where.isHeard);
       return ranked(
         c,
         "guessed person",
@@ -377,12 +377,12 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
           about: p.namesAndHandles,
           question: guessQuestionOf(p),
           ref,
-          said: isMessage
+          said: message?.where
             ? {
-                at: where.at,
+                at: message.where.at,
                 by: null,
-                channel: where.channel,
-                text: first.quote,
+                channel: message.where.channel,
+                text: message.quote,
                 to: null,
               }
             : null,
