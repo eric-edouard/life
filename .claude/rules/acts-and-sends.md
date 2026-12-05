@@ -107,7 +107,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   his words, carried by Ask Life's answer and set by his phone on receipt, never on spoken words; 30 Nov 2026). A
   security setting (Face ID before send) is turned down only with his Face ID on the phone, as a send asks it; turned up,
   at once
-- `ask_main_session` (his token, over the door's loopback, keeping nothing; with `matter`, his words told by code to
+- `ask_main_session` (his token, over the door's loopback, keeping nothing but the files he attached, uploaded first by `POST /files`; with `matter`, his words told by code to
   that matter's worker); his complaint reaches the caretaker only this way
 - `answer_ask` (his T3 trial, his yes of 4 Dec 2026): only the paired agent `desk.asksAnsweredBy` names, over the door's
   loopback: picks up, may send its answer so far as it grows (`partial`, only his phone's words of that ask), then
@@ -122,7 +122,7 @@ Its message poll first hears voice notes with no line (`hearVoiceNotes`): readin
 
 ## Life serves no page
 
-Only `/mcp`, its OAuth, the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;
+Only `/mcp`, its OAuth, Ask Life's files (`/files`, his app's token only, never an agent's: an upload up to 25 MiB, and a download of a file his thread still shows; his ask of 5 Dec 2026; `http/ask-files-routes.ts`), the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;
 `voice-forward.ts`), the status reads and local messaging sign-in (`POST /network/sign-in`) behind the local key (loopback `Host`, no `Origin`), and the desk's door on loopback (one key per agent;
 `/guard`, `/spending` by its agent's key; `/main-session` behind the local key). Never take the
 local key on the public port (`docs/architecture.md`, "Pages").

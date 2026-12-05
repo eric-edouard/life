@@ -10,6 +10,7 @@ import { setSettings } from "../core/settings";
 import { recordDelivered } from "../memory/decision-delivery";
 import { DECISIONS, DECISIONS_VERSION, Line } from "../memory/decision-lines";
 import { answerDecision, withdrawDeletedCards } from "../memory/decisions";
+import { askFilePathOf } from "./ask-files";
 import { pollEvents } from "./event-poll";
 
 // `ask.received`: every ask of his still waiting (asked within 30 min), on every poll, for the answerer alone, each with
@@ -25,6 +26,9 @@ beforeEach(() => {
   db = new Database(DESK_STORE, { create: true, strict: true });
   db.run(
     "create table thread_entry (id integer primary key, ask_key text unique, asked_at text not null, words text, screen text, turn_id integer, answer text, error text, refs text not null default '[]', reactions text not null default '[]', answered_at text, deleted_at text, follows integer)"
+  );
+  db.run(
+    "create table thread_entry_file (entry_id integer, position integer, file_id text, name text, type text)"
   );
 });
 afterAll(() => {
@@ -70,6 +74,7 @@ test("every ask still waiting, on every poll, with his words and the talk before
         at: expect.any(String),
         cards: [],
         entry: waiting,
+        files: [],
         screen: null,
         words: "What's on today?",
       },
@@ -79,6 +84,34 @@ test("every ask still waiting, on every poll, with his words and the talk before
     },
   ]);
   expect((await poll()).events).toEqual(first.events);
+});
+
+test("an ask of files alone reaches the answerer, each file at its path in his order", async () => {
+  const id = entry("");
+  const a = `file_${"a".repeat(64)}`;
+  const b = `file_${"b".repeat(64)}`;
+  db.run(
+    "insert into thread_entry_file (entry_id, position, file_id, name, type) values (?1, 1, ?2, 'lease.pdf', 'application/pdf'), (?1, 0, ?3, 'beach.jpg', 'image/jpeg')",
+    [id, b, a]
+  );
+  const [ask] = (await poll()).events as {
+    data: { files: unknown[]; words: string };
+  }[];
+  expect(ask?.data.words).toBe("");
+  expect(ask?.data.files).toEqual([
+    {
+      id: a,
+      name: "beach.jpg",
+      path: askFilePathOf(a),
+      type: "image/jpeg",
+    },
+    {
+      id: b,
+      name: "lease.pdf",
+      path: askFilePathOf(b),
+      type: "application/pdf",
+    },
+  ]);
 });
 
 test("only the answerer the setting names polls his asks", async () => {

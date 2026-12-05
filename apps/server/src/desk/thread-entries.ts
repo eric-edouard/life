@@ -9,19 +9,28 @@ import { queue } from "./event-queue";
 // answerer's follow-up) and puts a reaction on one (his, on an agent's late reply, also to that agent). The main session
 // writes its answers (`main-session.ts`); his deletions have their own writer (`thread-deletions.ts`).
 
-/** His ask as a new thread entry: its id. */
+/** His ask as a new thread entry, with its files in his order: its id. */
 export const openEntry = (db: Desk["db"], ask: MainSessionAsk) =>
-  Number(
-    db.run(
-      "insert into thread_entry (ask_key, asked_at, words, screen) values (?, ?, ?, ?)",
-      [
-        ask.key ?? null,
-        clock().toISOString(),
-        ask.words ?? "",
-        ask.screen ? JSON.stringify(ask.screen) : null,
-      ]
-    ).lastInsertRowid
-  );
+  db.transaction(() => {
+    const id = Number(
+      db.run(
+        "insert into thread_entry (ask_key, asked_at, words, screen) values (?, ?, ?, ?)",
+        [
+          ask.key ?? null,
+          clock().toISOString(),
+          ask.words ?? "",
+          ask.screen ? JSON.stringify(ask.screen) : null,
+        ]
+      ).lastInsertRowid
+    );
+    for (const [position, f] of (ask.files ?? []).entries()) {
+      db.run(
+        "insert into thread_entry_file (entry_id, position, file_id, name, type) values (?, ?, ?, ?, ?)",
+        [id, position, f.id, f.name, f.type]
+      );
+    }
+    return id;
+  })();
 
 /**
  * An entry with no words of his that follows his ask `entry` while it stands (not deleted): `checked`, its words and

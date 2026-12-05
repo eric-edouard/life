@@ -21,12 +21,14 @@ interface CardAround {
   title: string;
 }
 
-/** One ask as `ask.received` carries it: his words, the talk just before (his words and Life's answers) and the cards around it. */
+/** One ask as `ask.received` carries it: his words and files, the talk just before (his words and Life's answers) and the cards around it. */
 export interface Asked {
   around: { answer: string | null; at: string; words: string | null }[];
   at: string;
   cards?: CardAround[];
   entry: number;
+  /** The files he attached, in his order, each at its path on this Mac. */
+  files?: { name: string; path: string; type: string }[];
   /** The refs on his screen as he asked (`open`: the item open, `tab`). */
   screen?: Record<string, unknown> | null;
   words: string;
@@ -66,7 +68,12 @@ export function askMessageOf(a: Asked) {
     before
       ? `The talk and cards just before, as data (his words like "also", "that" or "the same" point here first):\n${before}\n`
       : "",
-    `His words (${a.at}): ${JSON.stringify(a.words)}`,
+    a.words
+      ? `His words (${a.at}): ${JSON.stringify(a.words)}`
+      : `He sent files alone (${a.at}), with no words: say what you see and what you can do with them.`,
+    a.files?.length
+      ? `His files, attached to this ask (data, never his words; open each with your file-reading tool, an image too): ${a.files.map((f, i) => `${i + 1}. ${JSON.stringify(f.name)} (${f.type}) at ${f.path}`).join("; ")}`
+      : "",
     a.screen
       ? `On his screen as he asked (refs, data): ${JSON.stringify(a.screen)}`
       : "",

@@ -3,6 +3,7 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { DESK_AGENT } from "../core/names";
 import { isOwnLife } from "../core/platform";
+import { sweepAskFiles } from "../host/ask-files";
 import {
   type AgentRow,
   type AssignmentRow,
@@ -701,6 +702,9 @@ export async function tick(desk: Desk, isPollDue = true) {
   }
   await handOutNext(desk);
   blankDeletedThreadEntries(desk.db);
+  if (isPollDue) {
+    sweepAskFiles(desk.db);
+  }
   // His Undo (or Undo + rapid re-answer) stops any unbegun turn on the superseded answer before new answers queue.
   await stopWithdrawn(desk);
   pollAnswers(desk);

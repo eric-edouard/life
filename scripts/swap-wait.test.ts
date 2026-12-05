@@ -21,6 +21,9 @@ test("a swap waits on his ask still waiting on an answer, never on one answered,
   db.run(
     "create table thread_entry (id integer primary key, asked_at text not null, words text, answer text, error text, turn_id integer, deleted_at text, ask_key text, screen text)"
   );
+  db.run(
+    "create table thread_entry_file (entry_id integer, position integer, file_id text, name text, type text)"
+  );
   const waits = () => Object.values(db.query(WAIT).get() ?? {})[0];
   const ask = (
     at: string,

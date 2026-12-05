@@ -1,5 +1,6 @@
 import { clock, DAY, MIN, realTime } from "../core/clock";
 import { log } from "../core/log";
+import { isAskSqlOf } from "../host/ask-files";
 import { shownEntryOf } from "../host/life-thread";
 import { lifeRefsOf } from "../memory/refs";
 import type {
@@ -245,8 +246,8 @@ export async function followOutsideAnswer(
     blankDeletedThreadEntries(db);
     const ask = db
       .query<{ asked_at: string; follow_ups: number }, [number]>(
-        // His ask the answerer answered: his words, its answer, no desk turn, not ended or deleted, not his words told to a matter's agent (`tellMatter`).
-        "select asked_at, (select count(*) from thread_entry f where f.follows = e.id) follow_ups from thread_entry e where id = ? and words != '' and answer != '' and turn_id is null and error is null and deleted_at is null and not exists (select 1 from handed_work h where h.entry_id = e.id)"
+        // His ask the answerer answered: his words or files, its answer, no desk turn, not ended or deleted, not his words told to a matter's agent (`tellMatter`).
+        `select asked_at, (select count(*) from thread_entry f where f.follows = e.id) follow_ups from thread_entry e where id = ? and ${isAskSqlOf("e")} and answer != '' and turn_id is null and error is null and deleted_at is null and not exists (select 1 from handed_work h where h.entry_id = e.id)`
       )
       .get(entry);
     if (!ask) {

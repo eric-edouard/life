@@ -253,6 +253,15 @@ create table if not exists thread_entry (
   follows integer
 );
 create index if not exists thread_entry_by_asked on thread_entry (asked_at);
+create table if not exists thread_entry_file (
+  entry_id integer not null,
+  position integer not null,
+  file_id text not null,
+  name text not null,
+  type text not null,
+  primary key (entry_id, position)
+);
+create index if not exists thread_entry_file_by_file on thread_entry_file (file_id);
 create table if not exists handed_work (
   entry_id integer not null,
   assignment_id text not null,

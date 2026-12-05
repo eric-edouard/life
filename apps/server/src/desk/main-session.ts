@@ -2,10 +2,12 @@ import { clock } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { asksAnswererOf } from "../core/settings";
+import { askFilesOf } from "../host/ask-files";
 import { agentOf, assignmentOf, MAIN_ASK, openTurn } from "../host/desk-read";
 import { MOVE_REASONS } from "../host/move-read";
 import { lifeRefsOf } from "../memory/refs";
 import type {
+  AskFile,
   MainSessionAnswer,
   MainSessionLine,
 } from "../records/main-session-wire";
@@ -76,6 +78,8 @@ interface ActiveAsk {
 
 interface Heard extends ActiveAsk {
   end: Promise<MainSessionAnswer>;
+  /** Its files' ids in order (`filesKeyOf`): a retry under its key must carry the same. */
+  files: string;
   hearers: Set<(l: MainSessionLine) => void>;
   lines: MainSessionLine[];
   words?: string;
@@ -453,18 +457,21 @@ async function answerNow(
 
 /**
  * An ask stored under key `key` before this process knew it (a retry after a restart): its answer as stored, or why
- * not (other words); a stored ask that never ended runs again on its entry. Never rewrites what was answered.
+ * not (other words or files); a stored ask that never ended runs again on its entry. Never rewrites what was answered.
  */
 export function storedAnswerOf(
   db: Desk["db"],
   key: string,
-  words: string | undefined
+  ask: Pick<Ask, "files" | "words">
 ): MainSessionAnswer | { entry: number } | undefined {
   const e = askEntryOf(db, key);
   if (!e) {
     return;
   }
-  if (e.words !== (words ?? "")) {
+  if (
+    e.words !== (ask.words ?? "") ||
+    filesKeyOf(askFilesOf(db, e.id)) !== filesKeyOf(ask.files)
+  ) {
     return { kind: "error", what: "Not done: this key asked other words." };
   }
   if (!e.answered_at) {
@@ -488,6 +495,10 @@ export function storedAnswerOf(
         text: e.answer,
       };
 }
+
+/** An ask's files as one comparable key: their ids in his order. */
+const filesKeyOf = (files: AskFile[] | undefined) =>
+  (files ?? []).map((f) => f.id).join(" ");
 
 /** Whether this process is asking the main session the ask kept under key `key` (queued, opening, or running). */
 export const isAsking = (desk: Desk, key: string) => {
@@ -545,7 +556,10 @@ export function askMainSession(
   const byKey = asksOf.get(desk.db) ?? new Map<string, Heard>();
   asksOf.set(desk.db, byKey);
   const known = ask.key ? byKey.get(ask.key) : undefined;
-  if (known && known.words !== ask.words) {
+  if (
+    known &&
+    (known.words !== ask.words || known.files !== filesKeyOf(ask.files))
+  ) {
     return Promise.resolve({
       kind: "error",
       what: "Not done: this key asked other words.",
@@ -567,7 +581,7 @@ export function askMainSession(
     }
   };
   const { key } = ask;
-  const stored = key ? storedAnswerOf(desk.db, key, ask.words) : undefined;
+  const stored = key ? storedAnswerOf(desk.db, key, ask) : undefined;
   if (stored && "kind" in stored) {
     return Promise.resolve(stored);
   }
@@ -597,6 +611,7 @@ export function askMainSession(
   if (key) {
     const heard: Heard = Object.assign(handle, {
       end,
+      files: filesKeyOf(ask.files),
       hearers,
       lines,
       words: ask.words,

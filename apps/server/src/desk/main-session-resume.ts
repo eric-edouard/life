@@ -1,5 +1,6 @@
 import { clock } from "../core/clock";
 import { asksAnswererOf } from "../core/settings";
+import { askFilesOf } from "../host/ask-files";
 import { ASK_KEPT_FOR, WAITING_ASKS } from "../host/event-poll";
 import type { MainSessionScreen } from "../records/main-session-wire";
 import { type Desk, readSpokenAsksCursor } from "./desk-store";
@@ -39,6 +40,7 @@ export function resumeOutsideAsks(desk: Desk) {
       endEntryWith(db, e.id, CUT_BY_RESTART, true);
       continue;
     }
+    const files = askFilesOf(db, e.id);
     // Its answer is its own: `askMainSession` ends the entry whatever happens, and his retry joins it.
     askMainSession(
       desk,
@@ -47,7 +49,8 @@ export function resumeOutsideAsks(desk: Desk) {
         ...(e.screen
           ? { screen: JSON.parse(e.screen) as MainSessionScreen }
           : {}),
-        words: e.words,
+        ...(e.words ? { words: e.words } : {}),
+        ...(files.length ? { files } : {}),
       },
       () => undefined
     );

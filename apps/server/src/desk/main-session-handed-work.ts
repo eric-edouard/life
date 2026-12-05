@@ -133,9 +133,7 @@ export async function tellMatter(
       hear
     );
   }
-  const stored = ask.key
-    ? storedAnswerOf(desk.db, ask.key, ask.words)
-    : undefined;
+  const stored = ask.key ? storedAnswerOf(desk.db, ask.key, ask) : undefined;
   if (stored && "kind" in stored) {
     return stored;
   }

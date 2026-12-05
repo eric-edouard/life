@@ -4,12 +4,14 @@ import { off } from "../../core/outputs";
 import { asksAnswererOf } from "../../core/settings";
 import { BLOCKS } from "../../records/answer-blocks";
 import {
+  isAskOf,
   type MainSessionAnswer,
   type MainSessionAsk,
   MainSessionAskFields,
   type MainSessionLine,
   OutsideAnswer,
 } from "../../records/main-session-wire";
+import { hasAskFiles } from "../ask-files";
 import { DOOR_PORT, MAIN_SESSION_PATH } from "./http";
 import { localKey } from "./local-key";
 import { REVERSIBLE, tool } from "./mcp-tool";
@@ -39,7 +41,7 @@ async function* linesOf(body: ReadableStream<Uint8Array>) {
 }
 
 /**
- * Hands `ask` to the desk at `url`: with words, each line it streams goes to `report` and its answer is returned; with
+ * Hands `ask` to the desk at `url`: with words or files (each uploaded first, `POST /files`), each line it streams goes to `report` and its answer is returned; with
  * none, his Stop, his reaction or his presence (`{done, why}`). A desk that is off, can't be reached, or ends with no
  * answer, answers an error.
  */
@@ -51,6 +53,9 @@ export async function askDesk(
   const why = off("desk");
   if (why) {
     return error(why);
+  }
+  if (ask.files && !hasAskFiles(ask.files)) {
+    return error("A file of this ask is not on the Mac: attach it again.");
   }
   let res: Response;
   try {
@@ -67,7 +72,7 @@ export async function askDesk(
   if (!(res.ok && res.body)) {
     return error(`Life's desk refused: ${res.status}`);
   }
-  if (!ask.words) {
+  if (!isAskOf(ask)) {
     return (await res.json()) as { done: boolean; why?: string };
   }
   for await (const text of linesOf(res.body)) {
@@ -84,7 +89,7 @@ export function mainSessionTool(server: McpServer, notHis: string) {
   tool(
     server,
     "ask_main_session",
-    `His app's token only: Ask Life. His \`words\` (as he sent them, verbatim) to Life's main session, with \`screen\`, the refs on his screen (\`tab\`, \`open\`: the ref open, \`visible\`: up to 20 refs in view; never text), and \`catalog\`, the version of Life's blocks his phone draws. With \`words\` only: \`phoneChanges\`, what changed on his phone since his last ask (\`at\`, \`key\`, \`value\`, from closed lists; data for the prompt, never his words), and \`wroteAt\`, when he wrote them (words sent late). With \`words\` only, \`matter\` (a matter's id): his words in that matter's conversation, told to its worker as he sent them, no main session turn (a change of its draft when one waits for him); the reply says whom it told, or an error when no agent works on it yet. An ask while one runs waits its turn. Its progress notifications stream what it does as it goes, each a JSON line: \`thinking\`; \`step\` (\`verb\`, \`what\`: what it does now); \`words\` (\`text\`, a chunk of its Markdown); \`block\` (\`type\`, \`block\`: one of Life's components, once checked: ${Object.keys(
+    `His app's token only: Ask Life. His \`words\` (as he sent them, verbatim) to Life's main session, and \`files\`, the files he attached (up to 10, in his order: each \`id\` as \`POST /files\` answered it, its \`name\` and \`type\`; with his words or alone), with \`screen\`, the refs on his screen (\`tab\`, \`open\`: the ref open, \`visible\`: up to 20 refs in view; never text), and \`catalog\`, the version of Life's blocks his phone draws. With \`words\` only: \`phoneChanges\`, what changed on his phone since his last ask (\`at\`, \`key\`, \`value\`, from closed lists; data for the prompt, never his words), and \`wroteAt\`, when he wrote them (words sent late). With \`words\` only, \`matter\` (a matter's id): his words in that matter's conversation, told to its worker as he sent them, no main session turn (a change of its draft when one waits for him); the reply says whom it told, or an error when no agent works on it yet. An ask while one runs waits its turn. Its progress notifications stream what it does as it goes, each a JSON line: \`thinking\`; \`step\` (\`verb\`, \`what\`: what it does now); \`words\` (\`text\`, a chunk of its Markdown); \`block\` (\`type\`, \`block\`: one of Life's components, once checked: ${Object.keys(
       BLOCKS
     )
       .map((kind) => `\`${kind}\``)

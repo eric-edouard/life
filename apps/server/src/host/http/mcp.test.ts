@@ -162,7 +162,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_check` and `cha
   ).toEqual([
     "answer_ask(entry,follows,partial,step,text)",
     "answer_check(edit,name,note,options,person,rate,ref,revise,undo,until,value)",
-    "ask_main_session(catalog,matter,phoneChanges,react,screen,stop,tap,words,wroteAt)",
+    "ask_main_session(catalog,files,matter,phoneChanges,react,screen,stop,tap,words,wroteAt)",
     "change_appointment(action,appointment)",
     "change_directory_entry(action,aliases,area,domains,goal,handles,id,kind,language,name,number,people,pictureFrom,projects,relation,repos,said,status,text)",
     "change_registered_agent(action,agent,effort,folder,model,name,project,role,runtime,said,step)",

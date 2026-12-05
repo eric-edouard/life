@@ -6,6 +6,7 @@ import { LIFE_CODE_DIR } from "../../core/paths";
 import { isOwnLife } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { VOICE_URL } from "../../sources/voice-server-call";
+import { askFileRoutes } from "./ask-files-routes";
 import { ownerTokens } from "./auth";
 import { connector, HEADERS, LOCAL_PORT, PUBLIC_PORT } from "./http";
 import { keyRefusal } from "./local-key";
@@ -169,8 +170,8 @@ export const voiceAddressOf = ({
 }) => set ?? (own ? VOICE_URL : undefined);
 
 /**
- * The connector's parts: its issuer, /mcp (behind Life's own tokens) and Life's brand, bodies up to 256 KiB; and the
- * voice server's routes under `/voice` (`voiceAddressOf`).
+ * The connector's parts: its issuer, /mcp (behind Life's own tokens) and Life's brand, bodies up to 256 KiB; Ask Life's
+ * files (`/files`, his token, up to 25 MiB); and the voice server's routes under `/voice` (`voiceAddressOf`).
  */
 export function publicPortRoutes(
   voice = voiceAddressOf({ own: isOwnLife(), set: settings().voice?.url })
@@ -187,6 +188,8 @@ export function publicPortRoutes(
   if (voice) {
     app.all("/voice/*", forwardToVoice(voice));
   }
+  // Ask Life's files keep their own cap, so they come before Life's own.
+  app.route("/", askFileRoutes(verify));
   return app
     .use(bodyLimit({ maxSize: BODY }))
     .route("/", life.app)
