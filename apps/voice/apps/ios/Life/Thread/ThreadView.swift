@@ -10,7 +10,7 @@ struct ThreadView: View {
     var onDismissKeyboard: () -> Void = {}
     @Binding var isInterviewShown: Bool
     @State private var opening = OpeningScreen()
-    /// The parts whose rest of asks shows, on their pill's tap.
+    /// The parts whose rest of asks shows, on their "Show N more" tap.
     @State private var showsMore: Set<OpeningPart> = []
     @State private var position = ScrollPosition()
     @State private var viewport: CGFloat = 0

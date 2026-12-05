@@ -122,7 +122,7 @@ test("a thread item's one state: open needs him unless his Later holds it; answe
 });
 
 // His opening screen in three parts (his words of 4 Dec 2026): what waits on him now, Life's questions, what looks done.
-test("the opening screen: what he is called, and each part's asks in the inbox's order; the cards the thread lacks ride with it", async () => {
+test("the opening screen: a plain greeting, and each part's asks in the inbox's order; the cards the thread lacks ride with it", async () => {
   const check = (ref: string, group: string, isBlocking?: boolean) =>
     ({
       at: null,
@@ -144,17 +144,12 @@ test("the opening screen: what he is called, and each part's asks in the inbox's
       check("voice:v1", "voice"),
       check("new:m1", "new matter"),
       check("ending:m2", "ending"),
-    ]),
-    spyOn(
-      await import("../models/prompt-parts"),
-      "readOwnerName"
-    ).mockReturnValue("Kit Moreau")
+    ])
   );
   const first = (await readThread()) as {
     items: { ref?: string }[];
     opening: { asks: { ref: string }[] };
   };
-  // The greeting takes the first word of what he is called.
   expect(first).toMatchObject({
     opening: {
       greeting: "Hi",
