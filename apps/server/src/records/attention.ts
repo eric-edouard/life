@@ -61,6 +61,11 @@ export const AttentionStep = z
   .strict();
 export type AttentionStep = z.infer<typeof AttentionStep>;
 
+/** A step as the observer may give it back: the words it was shown (`text`, never stored) dropped. */
+const ObservedStep = AttentionStep.extend({ text: z.string().optional() })
+  .strict()
+  .transform(({ text: _shown, ...step }): AttentionStep => step);
+
 /** A card's link prefix (`life:<ref>`). */
 const LIFE_LINK = /^life:/;
 
@@ -209,7 +214,7 @@ export const AttentionUpsert = z
     primary: z.string().min(1).max(400).optional(),
     projects: z.array(slug).default([]),
     sources: AttentionSources,
-    steps: z.array(AttentionStep).default([]),
+    steps: z.array(ObservedStep).default([]),
     title: text(160),
     unknowns: z.array(text(500)).max(8).default([]),
     wait: MatterWait.optional(),

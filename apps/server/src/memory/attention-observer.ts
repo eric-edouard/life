@@ -7,6 +7,7 @@ import {
   type AttentionMatter,
   AttentionResolve,
   type AttentionSource,
+  type AttentionStep,
   AttentionUpsert,
 } from "../records/attention";
 import type { MadeBy } from "../records/fields";
@@ -35,6 +36,7 @@ import {
   upsertKeepingOf,
 } from "./attention-state";
 import { sourceRefOf } from "./deletions";
+import { findIndexedObservations } from "./find-refs";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 import { begin, readsOf } from "./run";
 import { search } from "./search";
@@ -409,6 +411,17 @@ function applyTurnMutations(
   return { applied, rejected };
 }
 
+/** A matter's steps with the words of each open one (an observation, read from the index), so the model can end it. */
+const stepsShownOf = (steps: readonly AttentionStep[]) => {
+  const words = findIndexedObservations(
+    steps.filter((s) => s.ending === undefined).map((s) => s.ref)
+  );
+  return steps.map((s) => {
+    const text = s.ending === undefined ? words.get(s.ref)?.text : undefined;
+    return text === undefined ? s : { ...s, text };
+  });
+};
+
 /** What the model sees of one matter. */
 const matterViewOf = (m: AttentionMatter) => ({
   areas: m.areas,
@@ -431,7 +444,7 @@ const matterViewOf = (m: AttentionMatter) => ({
   snoozedUntil: m.snoozedUntil,
   sources: m.sources,
   state: m.state,
-  steps: m.steps,
+  steps: stepsShownOf(m.steps),
   title: m.title,
   unknowns: m.unknowns,
   wait: m.wait ?? null,
