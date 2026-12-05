@@ -8,8 +8,8 @@
       "openedAt": "2026-10-05T10:00:00.000Z",
       "outcome": "probably_done",
       "status": "probably_done",
-      "nowChecks": 0,
-      "needsYou": false
+      "needsYou": false,
+      "nowChecks": 0
     },
     {
       "endedAt": "2026-10-03T10:00:00.000Z",
@@ -25,9 +25,9 @@
       },
       "projects": ["Old shop"],
       "status": "done",
-      "nowChecks": 0,
-      "needsYou": false
+      "needsYou": false,
+      "nowChecks": 0
     }
   ],
-  "version": "17166e8e6493150c"
+  "version": "a2e51245cc502c09"
 }
