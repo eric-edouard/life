@@ -75,6 +75,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   **Superseded in scope:** always-on edge and fixed positions superseded by [28 Nov, glow and Duo controls](#28-nov-2026).
 - The opening screen, at launch or back after 5 minutes: "Hi" and his first name, what is broken (never capped), at
   most 3 blocking asks and a pill for the rest ([product, rule 7][product-rules]) (owner, 26 Nov 2026).
+  **Superseded in scope:** what follows the greeting is settled by [5 Dec, home in three parts](#5-dec-2026).
 - Top controls: on the iPhone Duo all of them on the right, in every posture; on a regular iPhone the count top left,
   the pendant top right (owner, 28 Nov 2026).
 - What is broken and needs him comes first: the thread opens on Life's line and the one button that fixes it
@@ -523,6 +524,10 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 [parity][parity], [catalog][catalog], [assembly][assembly], [final][final], [integrate 2][integrate-2],
 [layout][layout], [nav][nav].
 
+### 5 Dec 2026
+
+- **Home in three parts, as Life says them:** the greeting, then up to three parts in a fixed order (what waits on him now, Life's questions, what looks done), each Life's sentence in chat text with at most 3 rows and an "N more" pill that unfolds the rest in place; an empty part is left out. Supersedes "broken items + ≤3 blocking asks" (owner, 5 Dec 2026). <!-- picks: home-three-parts -->
+
 ### 4 Dec 2026
 
 - **Later asks when:** an ask's Later pill opens the system menu: In an hour, This evening (while there is time), Tomorrow morning (9:00), Next week (Monday 9:00), When something changes (on a matter only), then Pick a time… (a compact date picker in place, future only, set by Later). The pill spins while Life records it; the ask stays open, reads "Back <when>" and offers Undo, never vanishing under him. Settles "what Later offers" in Open questions (his request, 4 Dec 2026). <!-- picks: later-asks-when -->
@@ -582,6 +587,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | `later-asks-when` | approved | Later opens a when-menu (hour, evening, tomorrow 9:00, next week, something changes on a matter, Pick a time…); pending spinner, then "Back <when>" with Undo, the ask kept open. | [AskComponents](../../apps/voice/apps/ios/Life/DesignSystem/AskComponents.swift) |
 | `persistent-input-and-zoom-blur` | approved | In-chat `InChatOverlayStack` overlays with 120fps GPU `.thinMaterial` progressive backdrop blur & swipe-to-dismiss (zero clipping) beneath one persistent context-aware `AskField`, native Duo vertical rail / true circular `<` back button, inline Option A Ask actions, live send progress (`Sending…` / `Confirming…` → calm sage `✓ Sent` → 1 s auto-return, his 4 Dec 2026 pick; the row then stays settled in place), and truthful `Not sent:` / `May have gone` errors. | [OutsideThread](../../apps/voice/apps/ios/Life/Root/OutsideThread.swift) |
 | `step-titled-asks-and-selection` | approved | A your move ask titled by its step (Mark as done ends that step; the whole matter closes on the Matter page), no who-moves-next bar on the Ask screen, Life's words selectable in place with native menus, Life's reaction on his bubble's corner. | [SelectableText](../../apps/voice/apps/ios/Life/DesignSystem/SelectableText.swift) |
+| `home-three-parts` | approved | Home greets him, then Life's parts in order (now, questions, done), each its sentence, at most 3 rows and an "N more" pill unfolding in place | [ThreadView](../../apps/voice/apps/ios/Life/Thread/ThreadView.swift) |
 | `full-screen-matter-and-ask` | approved | Full-screen Ask links directly into its full-screen Matter (`MatterFullScreenView`), folds in inline draft hand-edit/dictation, and Matter shows ending, who moves next (`"I'm handling it"` / `"Hand back"`), draft, wait & next check, coding progress, conversation, steps and cited evidence. | [Full-screen Matter & Ask](2026-12-04-matter-and-ask/index.html) |
 | `chat-first-links` | approved | Right-aligned owner bubble, left-aligned plain Life Markdown, text-first bold underlined `ChatLinkRow` links with chevron preview (no inline ask cards), and always-draggable keyboard dismiss. | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
 | `native-settings-screen` | approved | Native `SettingsScreen` (Connection, Diagnostics, Backup, Pair), opened from a row inside the Pendant since 4 Dec (no top-left button); no utility settings turns injected into chat. | [SettingsScreen](../../apps/voice/apps/ios/Life/Settings/SettingsScreen.swift) |
