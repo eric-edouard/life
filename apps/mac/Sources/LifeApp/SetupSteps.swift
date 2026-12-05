@@ -355,7 +355,7 @@ struct MessagingStep: View {
     case "line":
       "Sign in with your LINE email, password, and phone PIN."
     case "instagram", "messenger", "linkedin":
-      "Signs in through a private window on this Mac (Passwords and 1Password autofill work)."
+      "Signs in through a private window on this Mac, with your password or a code."
     default:
       "Connects locally through a bridge on this Mac."
     }
