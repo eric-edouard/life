@@ -9,10 +9,8 @@ public struct Inbox: Decodable, Sendable, Equatable {
     public let deadlinesToday: Int
     /// How many cards are `now` (`openingPart`): the badge; absent in a read kept before Life sent it.
     public let now: Int?
-    /// `now`'s old name, in a read cached before Life renamed it (5 Dec 2026): drop once a phone build reading `now` ships.
-    public let blocking: Int?
-    /// The badge: the `now` cards (every card in a read kept before Life sent either).
-    public var badge: Int { now ?? blocking ?? total }
+    /// The badge: the `now` cards (every card in a read kept before Life sent `now`).
+    public var badge: Int { now ?? total }
     /// Every open card is in it, none cut off by the read's limit: only then does a card it lacks no longer wait.
     public var isWhole: Bool { checks.count >= total }
     public let version: String?
@@ -56,14 +54,13 @@ public struct PushedCard: Sendable, Equatable {
             read?.checks.contains(where: { $0.ref == check.ref }) != true
         else { return read }
         let read =
-            read ?? Inbox(checks: [], counts: [:], total: 0, deadlinesToday: 0, now: 0, blocking: nil, version: nil)
+            read ?? Inbox(checks: [], counts: [:], total: 0, deadlinesToday: 0, now: 0, version: nil)
         var counts = read.counts
         counts[check.group.rawValue, default: 0] += 1
         return Inbox(
             checks: [check] + read.checks, counts: counts, total: read.total + 1,
             deadlinesToday: read.deadlinesToday,
-            now: (read.now ?? read.blocking).map { $0 + (check.openingPart == .now ? 1 : 0) }, blocking: nil,
-            version: nil)
+            now: read.now.map { $0 + (check.openingPart == .now ? 1 : 0) }, version: nil)
     }
 
     /// What a read asked at `asked` makes of it: nil while it says nothing yet (asked before the tap, or cut off by its

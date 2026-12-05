@@ -135,7 +135,8 @@ export const drawnAs: Record<string, RegExp> = {
   "option flag: icon": /\$0\.icon\b/,
   "option flag: id": /\boption\.id\b/,
   "option flag: label": /\boption\.label\b/,
-  "option flag: looks": /\.looks\b|\.looks == true/,
+  // His look is drawn through Kit's `AnswerOutcome` ("Looking in your bank…") on the Ask screen.
+  "option flag: looks": /\.looks\b|AnswerOutcome\.of\(/,
   "option flag: runs": /\$0\.runs\b|changed\?\.ran/,
   // His three marks, drawn by the rating row; the mapping from its marks is `RatingMark.of`.
   "rating mark: bad": /\bRatingMark\.of\b/,

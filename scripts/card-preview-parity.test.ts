@@ -8,15 +8,11 @@ import {
 } from "../apps/server/src/memory/card-request";
 
 // Keeps decision-card docs (`card-request.ts`, `tools/t3-life-poc/briefs/`) and phone preview (`card-preview.ts`)
-// aligned with the iOS UI (`AskLook.swift`, `AskFullScreenView.swift`, `Payment.swift`), so agents never tell the
+// aligned with the iOS UI (`AskLook.swift`, `Payment.swift`), so agents never tell the
 // owner to tap a hidden button or miss a card capability.
 
 const askLook = readFileSync(
   "apps/voice/apps/ios/Life/Items/AskLook.swift",
-  "utf8"
-);
-const askFullScreen = readFileSync(
-  "apps/voice/apps/ios/Life/Items/AskFullScreenView.swift",
   "utf8"
 );
 const paymentSwift = readFileSync(
@@ -45,11 +41,11 @@ test('t3-life-poc briefs point agents to fetch("ask/card")', () => {
 });
 
 test("cardShownOf stays aligned with iOS option hiding, footers, and bank apps", () => {
-  // Put-off option rules in Swift (`AskLook.swift` & `AskFullScreenView.swift`).
+  // Put-off option rules in Swift (`AskLook.swift`).
   expect(askLook).toContain(
     '["Not now", "Not yet"].contains(option.label) || option.id == "wait"'
   );
-  expect(askFullScreen).toContain('$0.icon != .later && $0.id != "not-now"');
+  expect(askLook).toContain('$0.icon != .later && $0.id != "not-now"');
   expect(askLook).not.toContain("if option.looks == true");
 
   const base = {

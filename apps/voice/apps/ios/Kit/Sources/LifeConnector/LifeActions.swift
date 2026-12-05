@@ -82,12 +82,15 @@ public struct LifeActions: Sendable {
         guard let send = result.send else { return .succeeded(.answered(result)) }
         switch send.state {
         case .notSent:
-            var failure = ActionFailure(
-                reason: send.reason ?? "It was not sent.", retry: send.canRetry == true ? .allowed : .no)
+            var failure = ActionFailure(reason: notSentLine(send.reason), retry: send.canRetry == true ? .allowed : .no)
             failure.wrote = send.wrote
             return .failed(failure)
         case .mayHaveGone:
-            return .failed(ActionFailure(reason: send.reason ?? "It may have gone.", retry: .no, mayHaveHappened: true))
+            let reason = send.reason?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return .failed(
+                ActionFailure(
+                    reason: reason.flatMap { $0.isEmpty ? nil : $0 } ?? "Life isn't sure if this sent.", retry: .no,
+                    mayHaveHappened: true))
         case .pending:
             return .failed(
                 ActionFailure(
@@ -100,6 +103,13 @@ public struct LifeActions: Sendable {
                     reason: "Life answered in a way this app does not read. It may have gone.",
                     retry: .no, mayHaveHappened: true))
         }
+    }
+
+    /// Life's `not sent:` reason (`host/answer-result.ts`) as the card says it: its detail, else that nothing went.
+    static func notSentLine(_ reason: String?) -> String {
+        let detail = (reason ?? "").replacing(/^\s*not sent\s*:?\.?/.ignoresCase(), with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return detail.isEmpty ? "It did not go. Nothing was sent." : "Not sent: \(detail)"
     }
 
     /// One recorded change: no plan of the phone's, only the 10 seconds Life is first assumed to need.

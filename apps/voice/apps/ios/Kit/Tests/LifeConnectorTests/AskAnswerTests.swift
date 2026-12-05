@@ -1,0 +1,98 @@
+import Foundation
+import Testing
+
+import Library
+
+@testable import LifeConnector
+
+private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
+    try LibraryStore.feedDecoder.decode(type, from: Data(text.utf8))
+}
+
+private func failed(_ send: String) throws -> ActionFailure? {
+    let result = try decoded(AnswerResult.self, #"{"ref":"dec_a","kind":"answered","send":\#(send)}"#)
+    guard case .failed(let failure) = LifeActions.ending(of: result) else { return nil }
+    return failure
+}
+
+/// Regression: a `not sent` with no reason showed the phone's own "It was not sent." because the screen's rewrite
+/// matched only Life's words; Kit now gives the card's line whole.
+@Test func aNotSentWithNoReasonSaysNothingWent() throws {
+    #expect(try failed(#"{"state":"not_sent"}"#)?.reason == "It did not go. Nothing was sent.")
+    #expect(try failed(#"{"state":"not_sent","reason":"not sent:"}"#)?.reason == "It did not go. Nothing was sent.")
+    #expect(
+        try failed(#"{"state":"not_sent","reason":"not sent: the bridge is down"}"#)?.reason
+            == "Not sent: the bridge is down")
+}
+
+@Test func aSendThatMayHaveGoneSaysWhereToLookFirst() throws {
+    let unsure = try #require(try failed(#"{"state":"may_have_gone"}"#))
+    #expect(unsure.line(checking: "WhatsApp") == "Life isn't sure if this sent. Check WhatsApp before sending again.")
+    #expect(unsure.line(checking: "") == "Life isn't sure if this sent. Check the chat before sending again.")
+    let parts = try #require(try failed(#"{"state":"may_have_gone","reason":"may have gone: 1 of its 2 parts"}"#))
+    #expect(parts.line(checking: nil) == "may have gone: 1 of its 2 parts Check the chat before sending again.")
+    // A reason that already says what to check is shown as is.
+    let pending = try #require(try failed(#"{"state":"pending"}"#))
+    #expect(pending.line(checking: "Mail") == pending.reason)
+}
+
+@Test func aSendSomeoneWroteBeforeNamesThem() {
+    var failure = ActionFailure(reason: "not sent: someone wrote", retry: .no)
+    failure.wrote = .init(at: nil, by: "Kit Moreau", text: nil)
+    #expect(failure.line(checking: "WhatsApp") == "Kit Moreau wrote since.")
+    #expect(
+        ActionFailure(reason: "Life is out of reach.", retry: .allowed).line(checking: nil) == "Life is out of reach.")
+}
+
+@Test func anAnswersOutcomeIsLifesWordsFirst() throws {
+    let result = { (json: String) in
+        ActionState<ActionProof>.succeeded(
+            .answered(try decoded(AnswerResult.self, #"{"ref":"dec_a","kind":"answered",\#(json)}"#)), steps: [])
+    }
+    let needs = try decoded(
+        [Check.Need].self, #"[{"kind":"event","line":"Fri 10:00"},{"kind":"apify","line":"Prices"}]"#)
+    #expect(
+        AnswerOutcome.of(try result(#""changed":{"added":{"eventId":"e1"}}"#), option: nil, needs: needs)
+            == AnswerOutcome(state: .settled, line: "In your calendar · Fri 10:00"))
+    #expect(
+        AnswerOutcome.of(try result(#""changed":{"ran":{"runId":"r1"}}"#), option: nil, needs: needs)
+            == AnswerOutcome(state: .running, line: "Running · Prices"))
+    // A failed event says nothing here: the card's failure line does.
+    #expect(
+        AnswerOutcome.of(try result(#""changed":{"added":{"error":"no calendar"}}"#), option: nil, needs: nil) == nil)
+    #expect(
+        AnswerOutcome.of(try result(#""doneSeen":{"state":"seen","line":"Paid on Tue"}"#), option: nil, needs: nil)
+            == AnswerOutcome(state: .settled, line: "Paid on Tue"))
+    #expect(
+        AnswerOutcome.of(try result(#""doneSeen":{"state":"not_found"}"#), option: nil, needs: nil)?.state
+            == .waitingOnSomeone)
+    #expect(AnswerOutcome.of(.idle, option: nil, needs: nil) == nil)
+}
+
+@Test func aReplacedCardIsFollowedToTheNewestOneKnown() throws {
+    let closed = { (ref: String, by: String) in
+        try decoded(
+            ThreadAsk.self,
+            #"{"ref":"\#(ref)","state":"outdated","isOpen":false,"card":{"withdrawn":{"replacedBy":"\#(by)"}}}"#)
+    }
+    let asks = [
+        "a": try closed("a", "b"), "b": try closed("b", "c"),
+        "c": try decoded(ThreadAsk.self, #"{"ref":"c","state":"needs_you"}"#),
+        "x": try closed("x", "y"), "y": try closed("y", "x"),
+    ]
+    #expect(ThreadAsk.latestRef(from: "a", ask: { asks[$0] }) == "c")
+    // A card not read yet, or a loop, stops where it is.
+    #expect(ThreadAsk.latestRef(from: "c", ask: { asks[$0] }) == "c")
+    #expect(ThreadAsk.latestRef(from: "x", ask: { asks[$0] }) == "y")
+    #expect(ThreadAsk.latestRef(from: "q", ask: { asks[$0] }) == "q")
+}
+
+@Test func hisNewestChangeToADraftComesFirst() throws {
+    let cards = try decoded([Check].self, wireText("life/ask_card_parts.json"))
+    let redoing = try #require(cards.first { $0.isRedoing })
+    let revised = try #require(cards.first { $0.revised != nil })
+    #expect(redoing.change(sent: nil) == .init(words: "Shorter, please", state: .redoing))
+    #expect(revised.change(sent: nil) == .init(words: "In Thai, please", state: .changed))
+    // His words on their way win over what Life last said.
+    #expect(revised.change(sent: "Warmer") == .init(words: "Warmer", state: .redoing))
+}

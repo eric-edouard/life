@@ -489,6 +489,24 @@ final class LifeStore {
         answeredAsks[ref] ?? items.value?.ask(ref) ?? pushedCards.asks.first { $0.ref == ref }
     }
 
+    /// The newest card standing in for `ref` (a hand-edit or a redraft replaced it), or `ref` itself.
+    func latestRef(from ref: String) -> String { ThreadAsk.latestRef(from: ref, ask: ask) }
+
+    /// "How am I doing?" once a day: the first closed ask that offers it today keeps it, across launches.
+    func isRatingOffered(on ref: String) -> Bool {
+        let defaults = UserDefaults.standard
+        guard defaults.string(forKey: Self.ratingDayKey) == ratingDay else { return true }
+        return defaults.string(forKey: Self.ratingRefKey) == ref
+    }
+
+    func keepRatingOffered(on ref: String) {
+        UserDefaults.standard.set(ratingDay, forKey: Self.ratingDayKey)
+        UserDefaults.standard.set(ref, forKey: Self.ratingRefKey)
+    }
+
+    private var ratingDay: String { now().formatted(.iso8601.year().month().day()) }
+    private static let ratingDayKey = "ratingDay", ratingRefKey = "ratingRef"
+
     var voiceAsks: [ThreadAsk] {
         let voices = items.value?.voices ?? []
         return voices
@@ -503,9 +521,9 @@ final class LifeStore {
     /// How many asks block him, less those he answered meanwhile: the app's badge and the Duo's Important count.
     var waitingCount: Int? { waitingRefs.map(\.count) }
 
-    /// The blocking asks' refs, in Life's order.
+    /// The `now` asks' refs, in Life's order.
     var waitingRefs: [String]? {
-        items.value.map { read in read.blocking.filter { !queued.holds($0.ref) }.map(\.ref) }
+        items.value.map { read in read.nowAsks.filter { !queued.holds($0.ref) }.map(\.ref) }
     }
 
     /// Instant synchronous lookup for a notification card (cached inbox, held push, or notification payload).

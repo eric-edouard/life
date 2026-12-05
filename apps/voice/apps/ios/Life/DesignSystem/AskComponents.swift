@@ -17,7 +17,21 @@ struct AnswerPills: View {
         let tap: () -> Void
     }
 
-    let answers: [String]
+    /// One answer: the id a tap answers with (an option's), and the words on its pill. Every other property names
+    /// answers by id, so two pills with the same words stay two answers.
+    struct Answer: Hashable {
+        let id: String
+        let label: String
+
+        init(id: String, label: String) { (self.id, self.label) = (id, label) }
+        /// An answer whose words are its id (the gallery's samples).
+        init(_ label: String) { self.init(id: label, label: label) }
+    }
+
+    /// The Later pill's id.
+    static let later = "later"
+
+    let answers: [Answer]
     var recommended: String?
     /// The answer that sends a draft: its words, then the send arrow.
     var sends: String?
@@ -27,8 +41,8 @@ struct AnswerPills: View {
     var busy: String?
     /// Live progress text shown in place of the busy pill's label (e.g. "Sending…", "Confirming…").
     var busyLabel: String?
-    /// Confirmed pill that morphed to calm sage (`Palette.ok`) with a checkmark (e.g. `("Send", "Sent")`).
-    var confirmed: (answer: String, label: String)?
+    /// Confirmed pill that morphed to calm sage (`Palette.ok`) with a checkmark (e.g. `(id: "send", label: "Sent")`).
+    var confirmed: (id: String, label: String)?
     /// The answers that cannot be tapped yet (one that takes his words, before he wrote them).
     var disabled: Set<String> = []
     /// The id of an answer's button, for the end-to-end tests.
@@ -41,33 +55,34 @@ struct AnswerPills: View {
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
+        let recommended = answers.first { $0.id == self.recommended }
         let rest =
-            (hasLater && recommended != UICopy.later ? [UICopy.later] : [])
-            + answers.filter { $0 != recommended && !(hasLater && $0 == UICopy.later) }
+            (hasLater && recommended?.id != Self.later ? [Answer(id: Self.later, label: UICopy.later)] : [])
+            + answers.filter { $0.id != recommended?.id && !(hasLater && $0.id == Self.later) }
         // At the largest sizes each answer gets the full width: a word is never broken to fit two.
         let per = size.isAccessibilitySize ? 1 : 2
         let oneRow = isOneRow && !size.isAccessibilitySize
         VStack(spacing: Metrics.Spacing.s) {
-            if !oneRow, let recommended, answers.contains(recommended) {
+            if !oneRow, let recommended {
                 pill(recommended, .filled)
             }
             if let tell, !size.isAccessibilitySize {
                 FlowLayout(spacing: Metrics.Spacing.s) {
-                    ForEach(rest, id: \.self) { pill($0, .quiet, size: .compact) }
-                    if oneRow, let recommended, answers.contains(recommended) {
+                    ForEach(rest, id: \.id) { pill($0, .quiet, size: .compact) }
+                    if oneRow, let recommended {
                         pill(recommended, .filled, size: .compact)
                     }
                     TellLifePill(tell: tell, size: .compact)
                 }
             } else if oneRow {
                 HStack(spacing: Metrics.Spacing.s) {
-                    ForEach(rest, id: \.self) { pill($0, .quiet) }
-                    if let recommended, answers.contains(recommended) { pill(recommended, .filled) }
+                    ForEach(rest, id: \.id) { pill($0, .quiet) }
+                    if let recommended { pill(recommended, .filled) }
                 }
             } else {
                 ForEach(Array(stride(from: 0, to: rest.count, by: per)), id: \.self) { i in
                     HStack(spacing: Metrics.Spacing.s) {
-                        ForEach(rest[i..<min(i + per, rest.count)], id: \.self) { pill($0, .quiet) }
+                        ForEach(rest[i..<min(i + per, rest.count)], id: \.id) { pill($0, .quiet) }
                     }
                 }
                 if let tell { TellLifePill(tell: tell) }
@@ -76,41 +91,41 @@ struct AnswerPills: View {
         .allowsHitTesting(busy == nil && confirmed == nil)
     }
 
-    private func pill(_ answer: String, _ kind: PillStyle.Kind, size: PillStyle.Size = .row) -> some View {
-        let isBusy = answer == busy
-        let isConfirmed = answer == confirmed?.answer
+    private func pill(_ answer: Answer, _ kind: PillStyle.Kind, size: PillStyle.Size = .row) -> some View {
+        let isBusy = answer.id == busy
+        let isConfirmed = answer.id == confirmed?.id
         let resolvedKind: PillStyle.Kind = isConfirmed ? .done : kind
         let isDimmed = (busy != nil && !isBusy) || (confirmed != nil && !isConfirmed)
         return Group {
-            if answer == UICopy.later, !laterChoices.isEmpty, !isBusy {
+            if answer.id == Self.later, !laterChoices.isEmpty, !isBusy {
                 Menu {
                     ForEach(laterChoices, id: \.label) { choice in Button(choice.label) { pickLater(choice) } }
                     Button(UICopy.pickTime) { pickLater(nil) }
                 } label: {
-                    Text(answer).lineLimit(size == .compact ? 3 : nil)
+                    Text(answer.label).lineLimit(size == .compact ? 3 : nil)
                 }
                 .menuStyle(.button)
             } else {
                 answerButton(answer, isBusy: isBusy, isConfirmed: isConfirmed, size: size)
             }
         }
-        .buttonStyle(.pill(resolvedKind, size: size, isBusy: isBusy)).identified(identify(answer))
-        .disabled(disabled.contains(answer))
+        .buttonStyle(.pill(resolvedKind, size: size, isBusy: isBusy)).identified(identify(answer.id))
+        .disabled(disabled.contains(answer.id))
         .opacity(isDimmed ? Metrics.Opacity.dim : 1)
     }
 
-    private func answerButton(_ answer: String, isBusy: Bool, isConfirmed: Bool, size: PillStyle.Size) -> some View {
+    private func answerButton(_ answer: Answer, isBusy: Bool, isConfirmed: Bool, size: PillStyle.Size) -> some View {
         Button {
-            say(answer)
+            say(answer.id)
         } label: {
             HStack(spacing: Metrics.Spacing.s) {
                 if isConfirmed {
                     Glyph(.tick, size: 14).accessibilityHidden(true)
-                    Text(confirmed?.label ?? answer).lineLimit(size == .compact ? 3 : nil)
+                    Text(confirmed?.label ?? answer.label).lineLimit(size == .compact ? 3 : nil)
                 } else {
                     // Answer labels wrap even in compact pills.
-                    Text(isBusy ? (busyLabel ?? answer) : answer).lineLimit(size == .compact ? 3 : nil)
-                    if !isBusy, answer == sends { Glyph(.send, size: 14).accessibilityHidden(true) }
+                    Text(isBusy ? (busyLabel ?? answer.label) : answer.label).lineLimit(size == .compact ? 3 : nil)
+                    if !isBusy, answer.id == sends { Glyph(.send, size: 14).accessibilityHidden(true) }
                 }
             }
         }

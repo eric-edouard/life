@@ -128,7 +128,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
         Issue.record("\(state)")
         return
     }
-    #expect(failure.reason.hasPrefix("not sent: someone wrote"))
+    #expect(failure.reason.hasPrefix("Not sent: someone wrote"))
     #expect(failure.retry == .allowed)
     // Life decided: the next tap is a new one, so a new key.
     #expect(!failure.isSameTap)
@@ -390,7 +390,8 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
         try JSONDecoder().decode(
             ThreadAsk.self,
             from: Data(
-                #"{"ref":"dec_1","state":"settled","isOpen":false,"card":{"title":"T","question":"Q","undo":\#(undo)}}"#.utf8))
+                #"{"ref":"dec_1","state":"settled","isOpen":false,"card":{"title":"T","question":"Q","undo":\#(undo)}}"#
+                    .utf8))
     }
     #expect(try ask(#"{"line":"It will be deleted"}"#).undoLine == "It will be deleted")
     #expect(try ask("null").undoLine == nil)
@@ -426,5 +427,5 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
             + #""parts":[{"part":"now","says":"S","refs":["fix:signed-out/chat","dec_1","move:m1"]}]}}"#)
     #expect(page.asks.map(\.ref) == ["fix:signed-out/chat", "dec_1", "move:m1"])
     #expect(page.opening?.greeting == "Hi Kit!" && page.ask("move:m1")?.check?.group == .yourMove)
-    #expect(page.blocking.map(\.ref) == ["fix:signed-out/chat", "move:m1"])
+    #expect(page.nowAsks.map(\.ref) == ["fix:signed-out/chat", "move:m1"])
 }

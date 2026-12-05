@@ -31,7 +31,7 @@ import { localDate } from "./zones";
 /** A matter row as the readers give it now (`matterRowsNowOf`, host): with its open checks that block him and `needsYou`. */
 export type MatterRowNow = MatterRow & {
   agent?: string;
-  blockingChecks: number;
+  nowChecks: number;
   needsYou: boolean;
 };
 

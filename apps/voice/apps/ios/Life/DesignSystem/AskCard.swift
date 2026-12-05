@@ -61,7 +61,7 @@ struct AskCard: View {
                 }
             }
             AnswerPills(
-                answers: answers, recommended: recommended,
+                answers: answers.map(AnswerPills.Answer.init), recommended: recommended,
                 sends: check?.options.first { $0.outgoing == true }.map { look?.label($0) ?? $0.label },
                 isOneRow: look?.isYesNo == true, busy: busy,
                 disabled: disabled, identify: identify, say: say, tell: tell

@@ -145,6 +145,15 @@ extension ActionFailure {
         return failure
     }()
 
+    /// The line a failed answer shows under its card, as is: who wrote since, else Life's reason, then where to look
+    /// before sending again when it may have gone (the draft's chat, else "the chat").
+    public func line(checking channel: String?) -> String {
+        if let by = wrote?.by { return "\(by) wrote since." }
+        guard mayHaveHappened, !reason.localizedCaseInsensitiveContains("check ") else { return reason }
+        let chat = channel.flatMap { $0.isEmpty ? nil : $0 } ?? "the chat"
+        return "\(reason) Check \(chat) before sending again."
+    }
+
     /// A call that did not give its answer, as the action it was part of ends. A broken connection leaves the call
     /// possibly run, so it is repeated as the same tap; what Life refused is final.
     public init(_ error: MCPError, step: String? = nil) {
