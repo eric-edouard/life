@@ -5,15 +5,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pollsOf } from "./event-routes";
-import {
-  collectMatters,
-  isBatchDue,
-  isDue,
-  isMattersBatchOnOf,
-  MAIN_EVERY_MS,
-  QUIET_MS,
-  type State,
-} from "./poc";
+import { isDue, type State } from "./poc";
 import { holdChangesOf, readHisMessages } from "./step-ins";
 import { summaryOf, unwokenOf, type Wake, wakesOfDay } from "./wakes";
 
@@ -21,16 +13,8 @@ const fresh = (): State => ({
   cursors: {},
   fired: {},
   held: {},
-  matters: {},
-  pending: {},
   refused: {},
 });
-const matter = (id: string, status = "moving") => ({
-  id,
-  name: `Errand ${id}`,
-  status,
-});
-
 test("a deadline wakes once", () => {
   const wait = { until: "2030-01-01T00:00:00Z" };
   const after = Date.parse("2030-01-01T00:00:01Z");
@@ -38,25 +22,6 @@ test("a deadline wakes once", () => {
   expect(isDue(wait, undefined, after)).toBe(true);
   expect(isDue(wait, wait.until, after)).toBe(false);
   expect(isDue({}, undefined, after)).toBe(false);
-});
-
-test("matters: the first read is a baseline; a new or changed one no wait covers is batched, sent after quiet", () => {
-  const s = fresh();
-  collectMatters(s, [matter("m1")], new Set(), 0);
-  expect(s.pending).toEqual({});
-  collectMatters(s, [matter("m1"), matter("m2")], new Set(), 1000);
-  collectMatters(s, [matter("m1", "stuck"), matter("m2")], new Set(), 2000);
-  collectMatters(
-    s,
-    [matter("m1", "stuck"), matter("m3"), { ...matter("m4"), agent: {} }],
-    new Set(["m3"]),
-    3000
-  );
-  expect(Object.keys(s.pending).sort()).toEqual(["m1", "m2"]);
-  expect(isBatchDue(s, 2000 + QUIET_MS - 1)).toBe(false);
-  s.lastMainAt = 2000 + QUIET_MS - MAIN_EVERY_MS + 1;
-  expect(isBatchDue(s, 2000 + QUIET_MS)).toBe(false);
-  expect(isBatchDue(s, 2000 + MAIN_EVERY_MS)).toBe(true);
 });
 
 test("the summary counts wakes per day, thread and cause", () => {
@@ -223,9 +188,4 @@ test("an event already woken for a thread is never sent to it again (a crash bef
   ];
   expect(unwokenOf(wakes, "t1", ["e1", "e2", "m1"])).toEqual(["e2", "m1"]);
   expect(unwokenOf(wakes, "t2", ["e1"])).toEqual(["e1"]);
-});
-
-test("watch --no-matters turns off the matters batch only", () => {
-  expect(isMattersBatchOnOf([])).toBe(true);
-  expect(isMattersBatchOnOf(["--no-matters"])).toBe(false);
 });
