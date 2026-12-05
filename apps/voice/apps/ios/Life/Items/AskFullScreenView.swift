@@ -347,7 +347,8 @@ struct AskFullScreenView: View {
             }
 
             // Only show a real person's face or network mark when meaningful (never a generic icon disc).
-            if check?.draft == nil {
+            // A draft names its chat in its head, a person check its person in its identity row.
+            if check?.draft == nil, !(check?.group == .guessedPerson && check?.networkIdentity != nil) {
                 if case .party(let party)? = look?.face {
                     HStack(spacing: Metrics.Spacing.s) {
                         Face(party: party, size: Metrics.Spacing.xl)
