@@ -105,8 +105,7 @@ struct AskFullScreenView: View {
                 .onChange(of: activeRef.map(life.latestRef(from:)), initial: true) { _, latest in
                     guard let latest, latest != resolvedRef else { return }
                     (tapped, sentChange) = (nil, nil)
-                    resolvedRef = latest
-                    life.openedAskRef = latest
+                    open(latest)
                 }
                 // A new draft on the same card or on the card that replaced it: the one before stays above it.
                 .onChange(of: ask?.check?.draft?.text ?? keptCheck?.draft?.text) { old, new in
@@ -173,12 +172,10 @@ struct AskFullScreenView: View {
     private func seedInitialAsk() {
         switch presentation.kind {
         case .ref(let ref):
-            resolvedRef = ref
-            life.openedAskRef = ref
+            open(ref)
         case .notification(let pushId, let kept, let origin):
             if let cached = life.cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin) {
-                resolvedRef = cached.ref
-                life.openedAskRef = cached.ref
+                open(cached.ref)
             } else {
                 isLoading = true
             }
@@ -190,19 +187,17 @@ struct AskFullScreenView: View {
     private func resolveIfNeeded() async {
         switch presentation.kind {
         case .ref(let ref):
-            resolvedRef = ref
-            life.openedAskRef = ref
+            open(ref)
             if life.ask(ref) == nil {
                 isLoading = true
                 await life.refreshItems()
                 isLoading = false
-                if life.ask(ref) == nil { isNotFound = true }
+                if life.ask(ref) == nil { isNotFound = true } else { open(ref) }
             }
         case .notification(let pushId, let kept, let origin):
             isLoading = resolvedRef == nil
             if let ref = await life.resolveNotifiedAsk(pushId: pushId, kept: kept, origin: origin) {
-                resolvedRef = ref
-                life.openedAskRef = ref
+                open(ref)
                 isNotFound = false
             } else if resolvedRef == nil {
                 isNotFound = true
@@ -211,6 +206,13 @@ struct AskFullScreenView: View {
         case .voices:
             break
         }
+    }
+
+    /// Shows `ref`, or the newest card that replaced it, and tells the field which ask is open.
+    private func open(_ ref: String) {
+        let latest = life.latestRef(from: ref)
+        resolvedRef = latest
+        life.openedAskRef = latest
     }
 
     private func resignKeyboard() {

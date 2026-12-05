@@ -55,10 +55,10 @@ struct AnswerPills: View {
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        let rest =
-            (hasLater && recommended != Self.later ? [Answer(id: Self.later, label: UICopy.later)] : [])
-            + answers.filter { $0.id != recommended && !(hasLater && $0.id == Self.later) }
         let recommended = answers.first { $0.id == self.recommended }
+        let rest =
+            (hasLater && recommended?.id != Self.later ? [Answer(id: Self.later, label: UICopy.later)] : [])
+            + answers.filter { $0.id != recommended?.id && !(hasLater && $0.id == Self.later) }
         // At the largest sizes each answer gets the full width: a word is never broken to fit two.
         let per = size.isAccessibilitySize ? 1 : 2
         let oneRow = isOneRow && !size.isAccessibilitySize
