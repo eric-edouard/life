@@ -153,7 +153,10 @@ const SEND_RULES: {
     name: "a connector's send",
     why: (c) => {
       const tool = c.tool_name.split("__").at(-1) ?? "";
+      // The door's own tools send nothing in his name (Life work's `send_life_work` hands his words to his own T3
+      // thread): a name with `send` in it there is no connector's send.
       return c.tool_name.startsWith("mcp__") &&
+        c.tool_name !== `mcp__desk__${tool}` &&
         (SEND_TOOL.test(tool) || tool === "respond_to_event")
         ? `Agents don't send, reply, forward or answer invitations. A draft is fine. ${CARD}`
         : undefined;

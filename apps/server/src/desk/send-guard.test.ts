@@ -66,6 +66,8 @@ const REFUSED: [string, GuardedCall][] = [
   ["a mail connector's forward", mcp("0f00__forward")],
   ["Codex's Gmail plugin send", mcp("codex_apps__gmail_send_email")],
   ["Beeper's send", mcp("beeper__send_message", { chatID: "x" })],
+  // A server id holding `__` is not the door, however it starts.
+  ["a send behind a door-like id", mcp("desk__x__send_message")],
   ["an answer to an invitation", mcp("cal__respond_to_event")],
   [
     "an event inviting someone",
@@ -168,6 +170,11 @@ const LET_THROUGH: [string, GuardedCall][] = [
   ],
   ["his connector's read, shortened by pi", mcp("life__read_matt_0123abcd")],
   ["Life's own card", mcp("desk__request_decision", { question: "Send?" })],
+  // Regression: Life work's hand-off was refused as a send, so his code asks reached no thread.
+  [
+    "Life's own hand-off to his Life work thread",
+    mcp("desk__send_life_work", { brief: "b", said: "s", to: "core" }),
+  ],
   [
     "a web page",
     mcp("claude-in-chrome__navigate", { url: "https://example.com" }),
