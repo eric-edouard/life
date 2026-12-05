@@ -375,7 +375,7 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
         "guessed person",
         {
           about: p.namesAndHandles,
-          question: guessQuestionOf(p),
+          question: guessQuestionOf(p, message?.where?.channel),
           ref,
           said: message?.where
             ? {

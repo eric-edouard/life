@@ -70,7 +70,7 @@ test("a guess is asked only while an open matter rides on it; three lines on one
     ridesOn: { matters: 1, observations: 3, pages: 0 },
   });
   // Life's guess as a yes or no: the name they go by, then who Life thinks they are.
-  expect(check?.question).toBe("Is +33600000001 Kit inf_kit, the plumber?");
+  expect(check?.question).toBe("Is +33600000001 the plumber?");
   // Life's guess is its recommendation, listed first; on silence nothing is taken; its message is `said`, whole.
   expect(check).toMatchObject({
     asker: "life",
@@ -108,7 +108,7 @@ test("a guess is asked only while an open matter rides on it; three lines on one
   expect(check?.about).toEqual(["+33600000001"]);
   const printed = checksText([check as Check]);
   expect(printed).toContain(
-    `1. [guessed person] ${REF}: Is +33600000001 Kit inf_kit, the plumber?`
+    `1. [guessed person] ${REF}: Is +33600000001 the plumber?`
   );
   expect(printed).toContain("about: +33600000001");
 });
