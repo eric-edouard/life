@@ -791,7 +791,6 @@
         "title": "Where the rail ends",
         "openingPart": "now"
       },
-      "isOpen": false,
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000051",
@@ -845,7 +844,6 @@
         "title": "Send the Article 23 letter",
         "openingPart": "now"
       },
-      "isOpen": false,
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000052",
@@ -907,7 +905,6 @@
         "title": "The lawyer’s answer",
         "openingPart": "now"
       },
-      "isOpen": false,
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000053",

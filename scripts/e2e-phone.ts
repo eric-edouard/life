@@ -213,6 +213,8 @@ for (const f of summary.testFailures ?? []) {
 }
 // A name that matches no flow runs nothing, which xcodebuild calls a success.
 const ok = test.ok && (summary.totalTestCount ?? 0) > 0;
-console.log(`${summary.passedTests ?? 0} of ${summary.totalTestCount ?? 0} flows passed`);
+console.log(
+  `${summary.passedTests ?? 0} of ${summary.totalTestCount ?? 0} flows passed`
+);
 lap(ok ? "passed" : "FAILED");
 process.exit(ok ? 0 : 1);
