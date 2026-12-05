@@ -64,10 +64,10 @@ const row = (ref: string, level?: PersonRow["level"], at?: string) => ({
   needsYou: false,
 });
 const matter = (n: number, over: Partial<MatterRowNow> = {}): MatterRowNow => ({
-  nowChecks: 0,
   id: `matter_${String(n).padStart(12, "0")}`,
   name: `Matter ${n}: ${"an errand with a long name ".repeat(4)}`,
   needsYou: false,
+  nowChecks: 0,
   people: { with: [party("person:ana", "Ana")] },
   status: "moving",
   ...over,

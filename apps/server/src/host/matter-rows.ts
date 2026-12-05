@@ -28,8 +28,8 @@ export const matterRowsNowOf = <
     const isYourMove = on.some((c) => c.group === "your move");
     return {
       ...m,
-      nowChecks,
       needsYou: needsYouOf(m, nowChecks, isYourMove),
+      nowChecks,
     };
   });
 
