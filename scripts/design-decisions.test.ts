@@ -113,6 +113,11 @@ const checks: Record<string, () => void> = {
     expect(matter).toContain("MatterStepRow(");
     expect(matter).toContain("MatterEvidenceRow(");
   },
+  "home-three-parts": () => {
+    const view = app("Thread/ThreadView");
+    expect(view).toContain("ForEach(opening.parts");
+    expect(view).toContain("showsMore.insert(part.part)");
+  },
   "inline-qr-pairing": () => {
     const primitives = app("DesignSystem/OnboardingFlowPrimitives");
     expect(primitives).toContain("struct OnboardingPairStage");
@@ -242,11 +247,6 @@ const checks: Record<string, () => void> = {
     expect(app("DesignSystem/SentLine")).toContain(
       "case .confirming(let warning):"
     );
-  },
-  "home-three-parts": () => {
-    const view = app("Thread/ThreadView");
-    expect(view).toContain("ForEach(opening.parts");
-    expect(view).toContain("showsMore.insert(part.part)");
   },
   "step-titled-asks-and-selection": () => {
     expect(app("Items/AskFullScreenView")).not.toContain("MatterControlBar(");
