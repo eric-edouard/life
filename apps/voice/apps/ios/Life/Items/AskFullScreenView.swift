@@ -43,6 +43,8 @@ struct AskFullScreenView: View {
     @State private var isNotFound = false
 
     @State private var words = ""
+    /// His "Someone else…": the field for their name, open under the answers.
+    @State private var isNaming = false
     @State private var isConfirmingUndo = false
     /// The option his tap answered (`AnswerPills.later` for Later): its pill spins, then settles.
     @State private var tapped: String?
@@ -379,21 +381,15 @@ struct AskFullScreenView: View {
             }
         }
 
+        // His words, sent by the field's own Send: always for a note; for a name, once his "Someone else…" opened it.
         if let wordsOption = (look ?? AskLook(check: check)).answers.first(where: {
-            $0.takes == .note || $0.takes == .personOrName
+            $0.takes == .note || ($0.takes == .personOrName && isNaming)
         }) {
-            HStack(spacing: Metrics.Spacing.s) {
-                Field(prompt: "Your words", text: $words)
-                    .onSubmit {
-                        if !words.isEmpty { answer(wordsOption.id, ask: ask) }
-                    }
-                    .submitLabel(.done)
-                Button("Save") {
-                    if !words.isEmpty { answer(wordsOption.id, ask: ask) }
-                }
-                .buttonStyle(.pill(.filled, size: .compact))
-                .disabled(words.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
+            Field(
+                prompt: wordsOption.takes == .note ? "Your words" : "Their name", text: $words,
+                send: { if !words.trimmingCharacters(in: .whitespaces).isEmpty { answer(wordsOption.id, ask: ask) } }
+            )
+            .appears(Motion.fade)
         }
     }
 
@@ -428,6 +424,11 @@ struct AskFullScreenView: View {
             return
         }
         guard let option = check.options.first(where: { $0.id == id }) else { return }
+        // "Someone else…" first opens the field for their name; its Send answers.
+        if option.takes == .personOrName, words.trimmingCharacters(in: .whitespaces).isEmpty {
+            Motion.animate { isNaming = true }
+            return
+        }
         tapped = option.id
         Task {
             await life.answer(

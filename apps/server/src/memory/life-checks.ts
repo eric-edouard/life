@@ -88,14 +88,13 @@ export const LIFE_CHECKS = {
   "guessed person": {
     context: null,
     options: [
-      { icon: "done", id: "this-is", label: "Yes", takes: null },
+      { icon: "done", id: "this-is", label: "That's right", takes: null },
       {
         icon: "person",
         id: "same-person",
         label: "Someone else…",
         takes: "person or name",
       },
-      { icon: "no", id: "not-this-person", label: "No", takes: null },
     ],
     title: "Know who someone is",
   },
@@ -293,7 +292,7 @@ export interface Check {
     observations: number;
     pages: number;
   };
-  /** The sentence the ask is about, as said: a name's own line (verbatim), the open step of an ending, the step a new matter began with; null for every other kind. */
+  /** The sentence the ask is about, as said: a name's own line (verbatim), a guessed person's message its guess rests on, the open step of an ending, the step a new matter began with; null for every other kind. */
   said: Said | null;
   /** A decision's session, what its "Open in" opens: a registered agent's card, its holder's session now (host's `cardHoldersOf`), never a link it was asked with; any other ask, its first link; absent when none, and on every other kind. */
   session?: string;
@@ -324,7 +323,7 @@ export interface BeingFixed {
  * An ending reads probably done; a voice whose guess is in use (`subject`) and whose sound alone names them (the voice server's
  * `isLikely`), "Yes"; a voice of no one Life knows (the voice server's `new_person`: a known person's own name is never in `name`), heard in
  * one conversation with no name heard, its sound compared with the people the voice server knows (a `likely` list: none means no
- * sample of it, so it may be anyone, him included), "Don't name"; a guessed person, "Yes"; two accounts that may be one person, "Same
+ * sample of it, so it may be anyone, him included), "Don't name"; a guessed person, "That's right"; two accounts that may be one person, "Same
  * person" (the bulk card of guesses draws these as Yes or No rows, answered one by one); null for anything else.
  */
 export function preTickedOf(

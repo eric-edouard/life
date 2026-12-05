@@ -81,10 +81,11 @@ struct AskActionsSection: View {
         let pick = check.recommended ?? (options.count > 1 ? options.first?.id : nil)
         let handedPassed = action.steps.contains { $0.id == "handed" && $0.passedAt != nil }
         let blocked = !isConfirmed && failure?.canTryAgain == false ? tapped : nil
-        // Never a second send or a retry Life refuses (`mayHaveHappened` or `retry == .no`).
+        // Never a second send or a retry Life refuses (`mayHaveHappened` or `retry == .no`). A name's pill ("Someone
+        // else…") stays on: its tap opens the field for the name.
         let disabled = Set(
             options.filter { option in
-                ((option.takes == .note || option.takes == .personOrName) && words.isEmpty)
+                (option.takes == .note && words.isEmpty)
                     || option.id == blocked || (isRedoing && option.outgoing == true)
             }.map(\.id))
 

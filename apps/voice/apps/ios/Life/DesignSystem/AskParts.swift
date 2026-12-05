@@ -18,6 +18,27 @@ struct AskSentence: View {
     }
 }
 
+/// A message an ask rests on, as its chat shows it to him: its words in their bubble, their English under them when
+/// in another language (`LineTranslation`), then where and when it was said ("LINE, Thu 8 Oct").
+struct SaidMessage: View {
+    let said: Check.Said
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                Text(said.text).font(.body15).foregroundStyle(Palette.fg).textSelection(.enabled)
+                LineTranslation(text: said.text)
+            }
+            .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
+            .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
+            if let line = said.line().nilIfEmpty {
+                Text(line).font(.line).foregroundStyle(Palette.muted)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// What a tap on a pill leads to, one muted line ("Yes: I list her under Fernway.").
 struct AskFoot: View {
     let text: String

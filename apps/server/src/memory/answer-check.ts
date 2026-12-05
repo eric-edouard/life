@@ -463,21 +463,12 @@ const WRITERS: {
     },
   },
   "guessed person": {
-    // One name or handle is enough: his `this-is` to the guess is what confirms it (`guessTestOf`).
-    "not-this-person": (c, a) =>
-      correct(
-        c.about.map((n) => ({
-          kind: "not-this-person",
-          nameOrHandle: n,
-          person: c.ref,
-        })),
-        a
-      ),
     "same-person": async (c, a, x) =>
       correct(
         [{ from: c.ref, kind: "same-person", to: await namedIn(a, x) }],
         a
       ),
+    // One name or handle is enough: his `this-is` to the guess is what confirms it (`guessTestOf`).
     "this-is": (c, a) =>
       correct(
         c.about

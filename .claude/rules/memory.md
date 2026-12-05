@@ -96,7 +96,8 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
   stored. What he is asked comes only from `checksNow` (`checks.ts`), never stored: one check per guess, no limit
   (14 Nov 2026).
 - An unplaced name is asked only while the person matters, never a description or a name he said not to name
-  (`nameGroupsOf`, life#724). A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked.
+  (`nameGroupsOf`, life#724). A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked;
+  another guessed person only while an open matter rides on it (his choice of 5 Dec 2026), else Life goes by its guess.
 - What needs him comes only from `openingPartOf` (`opening-part.ts`; his three parts of 4 Dec 2026: `now`, `questions`,
   `done`). His inbox holds every open ask but an ending check (`isInboxCheck`; 22 Nov 2026) and a your move card the
   attention gate hides, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`

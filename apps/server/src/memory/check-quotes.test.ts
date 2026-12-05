@@ -14,7 +14,7 @@ import * as words from "./words";
 const ID = "inf_kit";
 const REF = `person:${ID}`;
 
-test("recorded words stay literal in a guess's context; only where it was said links, to the unit read", () => {
+test("recorded words stay literal in a guess's context, its message whole in `said`; a quote links only the unit read", () => {
   const recorded =
     "see [the shop](https://shop.example) or [this](life:obs_000000000009) at https://x.example";
   const base = inputs([about(REF)], { inferred: [ID] });
@@ -26,17 +26,38 @@ test("recorded words stay literal in a guess's context; only where it was said l
       name: "[Kit](https://kit.example)",
     })),
   };
-  const linksOf = (where: CheckInputs["where"]) => {
-    const [check] = checksOf({ ...base, people, where });
-    // The card's quote is its context's alone: no `evidence` on the wire.
-    expect(check).not.toHaveProperty("evidence");
-    const html = Bun.markdown.html(check?.context ?? "", { autolinks: true });
+  const where = new Map([
+    ["unit_000000000001", { at: "2026-10-02", channel: "WhatsApp" }],
+  ]);
+  const [guess] = checksOf({ ...base, people, where });
+  // The card's message is its `said`, never `evidence` on the wire nor a quote in its context.
+  expect(guess).not.toHaveProperty("evidence");
+  expect(guess?.said).toEqual({
+    at: "2026-10-02",
+    by: null,
+    channel: "WhatsApp",
+    text: recorded,
+    to: null,
+  });
+  const html = Bun.markdown.html(guess?.context ?? "", { autolinks: true });
+  expect([...html.matchAll(/href="([^"]*)"/g)]).toEqual([]);
+  expect(guess?.lifeLinks).toEqual([]);
+  const held = line({ quote: recorded, unit: "unit_000000000001" });
+  const linksOf = (w: CheckInputs["where"]) => {
+    const [name] = checksOf({
+      ...inputs([held], { unresolved: [nameRow("Dre", held.id)] }),
+      where: w,
+    });
     return {
-      hrefs: [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]),
-      lifeLinks: check?.lifeLinks,
+      hrefs: [
+        ...Bun.markdown
+          .html(name?.context ?? "", { autolinks: true })
+          .matchAll(/href="([^"]*)"/g),
+      ].map((m) => m[1]),
+      lifeLinks: name?.lifeLinks,
     };
   };
-  expect(linksOf(new Map([["unit_000000000001", "whatsapp, 2 Oct"]]))).toEqual({
+  expect(linksOf(where)).toEqual({
     hrefs: ["life:unit_000000000001"],
     lifeLinks: [{ kind: "unit", ref: "unit_000000000001" }],
   });
@@ -84,23 +105,15 @@ test("a name's unit is read once, with the cards' sentences, and its quote links
 });
 
 test("a quote keeps its lines, each literal: a hard break between them, no recorded link or table", () => {
-  const base = inputs([about(REF)], { inferred: [ID] });
-  const people = {
-    ...base.people,
-    inferred: base.people.inferred.map((p) => ({
-      ...p,
-      evidence: [
-        {
-          quote: "Here it is:\n[the form](https://form.example) | a | b |",
-          unit: "unit_000000000001",
-        },
-      ],
-    })),
-  };
+  const held = line({
+    quote: "Here it is:\n[the form](https://form.example) | a | b |",
+    unit: "unit_000000000001",
+  });
   const [check] = checksOf({
-    ...base,
-    people,
-    where: new Map([["unit_000000000001", "whatsapp, 2 Oct"]]),
+    ...inputs([held], { unresolved: [nameRow("Dre", held.id)] }),
+    where: new Map([
+      ["unit_000000000001", { at: "2026-10-02", channel: "WhatsApp" }],
+    ]),
   });
   const html = Bun.markdown.html(check?.context ?? "", { autolinks: true });
   expect([...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual([

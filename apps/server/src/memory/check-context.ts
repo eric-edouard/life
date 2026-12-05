@@ -42,8 +42,11 @@ export type Line = Pick<
   | "unit"
 > & { source: Pick<Shown["source"], "channel"> };
 
-/** Where and when a record was said, in words: "whatsapp, 7 Sep". */
-export type Where = string;
+/** Where and when a record was said: its channel as he calls it ("LINE", "an episode") and its day. */
+export interface Where {
+  at: string;
+  channel: string;
+}
 
 /** Everything the checks are worked out from; `checksNow` reads it, `checksOf` is pure over it. */
 export interface CheckInputs {

@@ -286,6 +286,8 @@ export const madeUpBase: Omit<CheckInputs, "nameGroups"> = {
           ref: "obs_000000000005",
         },
       ],
+      // The guessed watchmaker: an open matter rides on the guess, so it is asked.
+      with: ["person:inf_kit"],
     },
     {
       ...matter,
@@ -519,7 +521,9 @@ export const madeUpBase: Omit<CheckInputs, "nameGroups"> = {
       words: 40,
     },
   ],
-  where: new Map([["unit_000000000001", "whatsapp, 2 Oct"]]),
+  where: new Map([
+    ["unit_000000000001", { at: "2026-10-02", channel: "WhatsApp" }],
+  ]),
 };
 export const madeUpInbox: CheckInputs = {
   ...madeUpBase,

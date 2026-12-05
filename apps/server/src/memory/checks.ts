@@ -37,6 +37,7 @@ import {
   NO_SAID,
   type Ranked,
   ranked,
+  ridesOn,
   ridingOf,
   type Where,
 } from "./check-context";
@@ -357,23 +358,38 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
       ...new Map(people.inferred.map((p) => [p.id, p])).values(),
     ].flatMap((p) => {
       const ref = `person:${p.id}`;
+      const lines = byGuess.get(ref) ?? [];
+      // Asked only while an open matter rides on it (his choice of 5 Dec 2026); else Life goes by its guess unasked.
+      const [matterId] = ridesOn(c, lines, [ref]).matterIds;
+      const matter = c.matters.find((m) => m.id === matterId);
+      // One ask per person: a guess folded into another is asked through the one it folds into.
+      if (!(matter && people.isGuess(ref) && people.refOf(ref) === ref)) {
+        return [];
+      }
+      // The message it rests on, shown whole (the phone translates it), never quoted into its context.
       const [first] = p.evidence;
       const where = first && c.where.get(first.unit);
-      // One ask per person: a guess folded into another is asked through the one it folds into.
-      return people.isGuess(ref) && people.refOf(ref) === ref
-        ? ranked(
-            c,
-            "guessed person",
-            {
-              about: p.namesAndHandles,
-              ...guessAskOf(p),
-              ref,
-            },
-            byGuess.get(ref) ?? [],
-            [ref],
-            first ? { text: first.quote, unit: first.unit, where } : null
-          )
-        : [];
+      return ranked(
+        c,
+        "guessed person",
+        {
+          about: p.namesAndHandles,
+          ...guessAskOf(p, matter.name, where?.channel),
+          ref,
+          said: first
+            ? {
+                at: where?.at ?? null,
+                by: null,
+                channel: where?.channel ?? null,
+                text: first.quote,
+                to: null,
+              }
+            : null,
+        },
+        lines,
+        [ref],
+        null
+      );
     });
     const byRef = keptBy(c, (l) =>
       [l.about ?? "", ...l.subjects].map((r) => people.refOf(r))
@@ -711,7 +727,7 @@ async function readChecks(
       ...where,
       ...records.episodes.map((m): [string, Where] => [
         m.id,
-        `an episode, ${plain(m.day)}`,
+        { at: m.day, channel: "an episode" },
       ]),
     ]),
   });
