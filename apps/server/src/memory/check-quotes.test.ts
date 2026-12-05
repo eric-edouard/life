@@ -27,7 +27,10 @@ test("recorded words stay literal in a guess's context, its message whole in `sa
     })),
   };
   const where = new Map([
-    ["unit_000000000001", { at: "2026-10-02", channel: "WhatsApp" }],
+    [
+      "unit_000000000001",
+      { at: "2026-10-02", channel: "WhatsApp", isHeard: false },
+    ],
   ]);
   const [guess] = checksOf({ ...base, people, where });
   // The card's message is its `said`, never `evidence` on the wire nor a quote in its context.
@@ -112,7 +115,10 @@ test("a quote keeps its lines, each literal: a hard break between them, no recor
   const [check] = checksOf({
     ...inputs([held], { unresolved: [nameRow("Dre", held.id)] }),
     where: new Map([
-      ["unit_000000000001", { at: "2026-10-02", channel: "WhatsApp" }],
+      [
+        "unit_000000000001",
+        { at: "2026-10-02", channel: "WhatsApp", isHeard: false },
+      ],
     ]),
   });
   const html = Bun.markdown.html(check?.context ?? "", { autolinks: true });
