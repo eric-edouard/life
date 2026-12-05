@@ -4,7 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// A photo or file he picked for his next ask: it waits in the field's tray, uploading to Life's Mac from the moment he
-/// picks it, until he sends it or removes it.
+/// picks it (each on its own, side by side, while he types), until he sends it or removes it.
 struct AskAttachment: Identifiable, Equatable {
     let id = UUID()
     let name: String
@@ -26,11 +26,22 @@ struct AskAttachment: Identifiable, Equatable {
     var mime: String { type.preferredMIMEType ?? "application/octet-stream" }
     var size: String { ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file) }
 
-    /// A photo goes whole, as a JPEG: fine text in it must stay readable.
+    /// A photo goes as a JPEG at 0.8, its long edge at most 3072 px (never enlarged): about 1 MB, small text in a
+    /// photographed page still readable.
     static func photo(_ image: UIImage, named name: String = "Photo.jpg") -> AskAttachment? {
-        guard let data = image.jpegData(compressionQuality: 0.9) else { return nil }
-        return AskAttachment(name: name, type: .jpeg, data: data, thumbnail: thumbnail(of: image))
+        let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+        let shrink = min(1, longEdge / max(pixels.width, pixels.height, 1))
+        let size = CGSize(width: (pixels.width * shrink).rounded(), height: (pixels.height * shrink).rounded())
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let drawn = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        guard let data = drawn.jpegData(compressionQuality: 0.8) else { return nil }
+        return AskAttachment(name: name, type: .jpeg, data: data, thumbnail: thumbnail(of: drawn))
     }
+
+    static let longEdge: CGFloat = 3072
 
     /// A file from Files, read inside its security scope; nil when unreadable.
     static func file(at url: URL) -> AskAttachment? {

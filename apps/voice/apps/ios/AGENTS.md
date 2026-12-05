@@ -13,7 +13,7 @@ Everything over the thread (in-chat Asks/Matters/Profiles, native `SettingsScree
 
 A tapped card push notification opens `AskFullScreenView` immediately with zero chat flash and zero keyboard autofocus. Sending in the persistent `AskField` while an Ask, Matter, or Profile is open routes via `LifeThread.tell` (to that matter's worker when it has one, else Ask Life with item context) and returns to the main chat (`door.closeOverlays()`).
 
-Photos and files go with an ask from the field's + (the system menu: Camera, Photos, Files; `AskField`, `AskAttachment`): each uploads to Life's `POST /files` the moment he picks it, Send waits until all are up, his sent ask shows them (`SentFiles`, Quick Look through `OutsideThread`), and the phone's copy (`LifeStore.keptFile`) goes once no entry of `read_thread` shows it. A matter's conversation takes words only.
+Photos and files go with an ask from the field's + (the system menu: Camera, Photos, Files; `AskField`, `AskAttachment`): each uploads to Life's `POST /files` the moment he picks it (photos as JPEG 0.8, long edge at most 3072 px; other files as they are), Send waits until all are up, his sent ask shows them (`SentFiles`, Quick Look through `OutsideThread`), and the phone's copy (`LifeStore.keptFile`) goes once no entry of `read_thread` shows it. A matter's conversation takes words only.
 
 A draft's Edit chip routes into that same persistent `AskField` (`LifeStore.draftEdit`, `answer_check` `edit`), holding the matter while open and handing back if cancelled unchanged.
 
