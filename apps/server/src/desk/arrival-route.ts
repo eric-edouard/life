@@ -15,6 +15,8 @@ import {
   deletionsNow,
   readUnitsOf,
 } from "../memory/memory-files";
+import { instructionsNow } from "../memory/instructions";
+import { isOutOf } from "../memory/read-matters";
 import { localDate } from "../memory/zones";
 import type { AttentionMatter } from "../records/attention";
 import type { SourceEvent } from "../records/source";
@@ -157,7 +159,7 @@ export const arrivalNetsOf = (
     .filter((n) => facts.people.some((p) => n.people.has(p)))
     .map((n) => ({ assignment: n.assignment, by: { why: "person" as const } }));
 
-/** Loads arrival facts from the open matters that interrupt (`attention-matters.jsonl`). */
+/** Loads arrival facts from the open matters that interrupt (`attention-matters.jsonl`), and those under his `out` mode apart (`isOutOf`). */
 function loadArrivalFacts(
   o: {
     attentionFile?: string;
@@ -182,7 +184,18 @@ function loadArrivalFacts(
     o.attentionMatters ??
     readAttentionMattersForGate(deletionsNow(), refOf, file)
   ).filter((m) => shouldInterrupt(m, now));
+  // ponytail: its projects as the attention matter holds them, not the book's (no book read per poll); a `project:`
+  // scoped `out` on a project only the book gives it still wakes. Read the book here if that ever happens.
+  const isOut = isOutOf(
+    instructionsNow(now),
+    new Map(offerable.map((m) => [m.id, m]))
+  );
+  const out: AttentionMatter[] = [];
   const facts = offerable.flatMap((m) => {
+    if (isOut({ id: m.id, projects: m.projects, with: m.people })) {
+      out.push(m);
+      return [];
+    }
     const f = attentionArrivalFactsOf(m, unitList, refOf);
     if (!f) {
       return [];
@@ -190,7 +203,7 @@ function loadArrivalFacts(
     matterByEventId.set(f.id, m);
     return [f];
   });
-  return { facts, matterByEventId };
+  return { facts, matterByEventId, out };
 }
 
 /** Whether the Personal agent stands and is active: else no agent of Life takes an arrival no matter's agent took. */
@@ -236,12 +249,20 @@ export async function pollArrivals(
   const now = o.now ?? clock();
   const since = new Date(now.getTime() - LOOK_BACK).toISOString();
   const people = await readPeopleNow();
-  const { facts, matterByEventId } = loadArrivalFacts(
+  const { facts, matterByEventId, out } = loadArrivalFacts(
     o,
     since,
     now,
     people.refOf
   );
+  // Under his `out` mode (`isOutOf`) no agent wakes: the matter is marked offered, as one he answered himself, so lifting
+  // `out` later never wakes an agent on old news; the hand-out still offers it then.
+  for (const m of out) {
+    appendUnlessMoved(
+      markOffered(m, now.toISOString()),
+      o.attentionFile ?? ATTENTION_MATTERS
+    );
+  }
   if (facts.length === 0) {
     return;
   }

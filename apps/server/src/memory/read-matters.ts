@@ -429,6 +429,24 @@ export function handOutGateOf(
 }
 
 /**
+ * Whether his mode on matter `v` is `out` among `live` (`modeOf`): Life does nothing there unasked. Its subject is its
+ * attention matter's (in `attention`, by id) with its projects as the book reads them (his pin, its steps'), else the
+ * book's own. The one reader of `out` for the hand-out and the desk's wakes. Pure.
+ */
+export const isOutOf =
+  (
+    live: ReturnType<typeof instructionsNow>,
+    attention: ReadonlyMap<string, AttentionMatter>
+  ) =>
+  (v: Pick<MatterView, "id" | "projects" | "with">) => {
+    const m = attention.get(v.id);
+    const subject = m
+      ? { ...subjectOfMatter(m), projects: v.projects }
+      : { matter: v.id, people: v.with, projects: v.projects };
+    return modeOf(instructionsOn(live, subject)) === "out";
+  };
+
+/**
  * Which agent takes matter `v`, by id, among `standing` (`agentForOf`): a project's agent only when the project it shows
  * under (`projectOf`) has a repo, since code work needs that folder and its rules; else the Personal agent, which reads
  * the project's context all the same (his yes of 25 Nov 2026, question 6). Pure.
@@ -465,17 +483,8 @@ export async function readHandOutMatters(
   const parked = ids(ranked.filter(isParked));
   const attention = readAttentionMattersForGate(deletionsNow(), people.refOf);
   const byId = new Map(attention.map((m) => [m.id, m]));
-  const live = instructionsNow();
-  const outIds = ids(
-    ranked.filter((v) => {
-      const m = byId.get(v.id);
-      // Its projects as the book reads them (his pin, its steps'), the rest as every mode reader builds it.
-      const subject = m
-        ? { ...subjectOfMatter(m), projects: v.projects }
-        : { matter: v.id, people: v.with, projects: v.projects };
-      return modeOf(instructionsOn(live, subject)) === "out";
-    })
-  );
+  const isOut = isOutOf(instructionsNow(), byId);
+  const outIds = ids(ranked.filter(isOut));
   const waiting = waitingIdsOf(attention, clock());
   const owned = ownerHeldIdsOf(attention);
   const today = dayNow();

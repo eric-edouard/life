@@ -18,7 +18,9 @@ import { CALL_ENDED, type MessagePayload } from "../host/events";
 import { pinnedAssignmentsOf } from "../host/move-read";
 import { MATTER_BOOK_READS } from "../memory/attention-book";
 import { decisionsNow } from "../memory/decisions";
+import { readAttentionMattersForGate } from "../memory/attention-store";
 import { MATTER_OVER_OUTCOME } from "../memory/held-matters";
+import { instructionsNow } from "../memory/instructions";
 import {
   endedStepsOf,
   isRunning,
@@ -28,8 +30,8 @@ import {
   matterTextOf,
 } from "../memory/matter-read";
 import { readMatterBookAndRecords } from "../memory/matters";
-import { readUnitsOf } from "../memory/memory-files";
-import { agentForMatterOf } from "../memory/read-matters";
+import { deletionsNow, readUnitsOf } from "../memory/memory-files";
+import { agentForMatterOf, isOutOf } from "../memory/read-matters";
 import { kindOf } from "../memory/sources";
 import { embedderNow } from "../memory/vectors";
 import type { People } from "../memory/who";
@@ -159,10 +161,10 @@ async function queryVectors(embedder: Embedder | null, texts: string[]) {
 
 /**
  * What the open assignments on a matter (an agent's own has none) read of it, its matter found by its anchors: the
- * nets, the assignments to close on it (`endOutcomeOf`; steps no matter holds count once every one has ended,
+ * nets (none for one the desk opened on a matter under his `out` mode, `isOutOf`), the assignments to close on it (`endOutcomeOf`; steps no matter holds count once every one has ended,
  * `endedStepsOf`), and those the fold moves to the agent that takes their matter (`agentForMatterOf`, among the
  * standing agents). The matter book is read again only once the assignments, their anchors, the standing agents, his
- * day or what it is read from (`MATTER_BOOK_READS`, by its change stamp: stats, no read) changed; a net whose vectors the embedder could not make
+ * instructions in force, his day or what it is read from (`MATTER_BOOK_READS`, by its change stamp: stats, no read) changed; a net whose vectors the embedder could not make
  * is not kept, so the next poll tries again.
  */
 async function readOnMatters(desk: Desk, people: People) {
@@ -175,10 +177,18 @@ async function readOnMatters(desk: Desk, people: People) {
     return { ends: [], folds: [], isWhole: true, nets: [] };
   }
   const standing = standingAgents(db);
+  const live = instructionsNow();
   const key = JSON.stringify([
+    live.map((i) => i.id),
     readChangeStamp(MATTER_BOOK_READS),
     dayNow(),
-    onMatters.map(({ a, steps }) => [a.id, a.agent_id, a.matter_id, steps]),
+    onMatters.map(({ a, steps }) => [
+      a.id,
+      a.agent_id,
+      a.matter_id,
+      a.opened_by,
+      steps,
+    ]),
     standing,
   ]);
   const was = kept.get(db);
@@ -195,6 +205,15 @@ async function readOnMatters(desk: Desk, people: People) {
       : () => undefined;
   const embedder = embedderOf(desk);
   const pinned = pinnedAssignmentsOf(db);
+  const isOut = isOutOf(
+    live,
+    new Map(
+      readAttentionMattersForGate(deletionsNow(), people.refOf).map((m) => [
+        m.id,
+        m,
+      ])
+    )
+  );
   let isWhole = true;
   const nets: Net[] = [];
   const ends: MatterEnd[] = [];
@@ -213,6 +232,10 @@ async function readOnMatters(desk: Desk, people: People) {
     // A matter he moved stays with its new agent (`pinnedAssignmentsOf`, his answer 3 of decision 78).
     if (to && to !== a.agent_id && !pinned.has(a.id)) {
       folds.push({ assignment: a.id, to });
+    }
+    // His `out` mode wakes no assignment the desk opened unasked; one he started keeps its news.
+    if (a.opened_by === "desk" && isOut(v)) {
+      continue;
     }
     const net = netOf(v);
     // biome-ignore lint/performance/noAwaitInLoops: one embedder, one batch at a time

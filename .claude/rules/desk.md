@@ -25,7 +25,9 @@ paths:
   - the attention pipeline's real-time arrival observer (`memory/attention-arrival.ts`, `memory/attention-observer.ts`,
     `desk/arrival-route.ts`): an open attention matter with `shouldInterrupt: true` wakes one agent, chosen in code
     (`matterOrPersonalOf`, `desk/event-queue.ts`); a message is queued for one agent at most, and for none once he wrote
-    in its chat after another person's lines.
+    in its chat after another person's lines, or while his mode on its matter is `out` (`isOutOf`, also the
+    hand-out's; the matter is marked offered). Under `out` a matter's news (`matter.related`) wakes only an assignment
+    he started, never one the desk opened (his yes of 5 Dec 2026).
 - His spoken ask (`wakeOf` high, `host/hear.ts`) wakes no agent: it is an ask of the main session, like Ask Life
   (`desk/spoken-ask-intake.ts`; 27 Nov 2026), which hands work on with `tell_agent` (`ask.spoken`: facts only).
 - His reaction on an agent's late reply (`reply.reacted`, `desk/thread-entries.ts`) wakes the agent whose desk turn wrote
