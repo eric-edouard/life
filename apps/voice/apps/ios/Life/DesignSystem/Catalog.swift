@@ -228,7 +228,7 @@ import SwiftUI
 
         var threadSamples: [Sample] {
             [
-                Sample("AnswerItalic", route: ("thread", -1)) {
+                Sample("AnswerItalic", route: ("thread", 7)) {
                     // `*words*` and `_words_` read italic; a quote's `*source*` line, after a blank line or not.
                     AnswerView(
                         parts: AnswerPart.parts(
