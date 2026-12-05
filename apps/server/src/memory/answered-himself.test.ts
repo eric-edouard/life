@@ -6,12 +6,8 @@ import type { Descriptor } from "../sources/contract";
 import { withdrawDraftsAnsweredInChat } from "./answered-himself";
 import { appendAttentionMatter, findAttentionMatter } from "./attention-store";
 import { DECISIONS } from "./decision-lines";
-import {
-  answerDecision,
-  decisionsNow,
-  requestDecision,
-  settledBetween,
-} from "./decisions";
+import { settledBetween } from "./decision-state";
+import { answerDecision, decisionsNow, requestDecision } from "./decisions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "./draft-send";
 import { ATTENTION_MATTERS } from "./memory-files";

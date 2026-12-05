@@ -24,8 +24,8 @@ import type { MainSessionLine } from "../records/main-session-wire";
 import type { Descriptor } from "../sources/contract";
 import { askDecision } from "./agent-actions";
 import { refuseWhileHisWordsUnread } from "./agent-wait";
-import { hisWordsIn } from "./main-session";
 import { CHANGE_ASKED, tellMatter } from "./main-session-handed-work";
+import { hisWordsIn } from "./main-session-turn-state";
 import { hisDraftChangesOf } from "./packet-records";
 import {
   advance,

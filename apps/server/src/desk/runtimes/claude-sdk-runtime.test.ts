@@ -12,19 +12,19 @@ import { AGENT_ACTS } from "../../core/paths";
 import { doorOf } from "../door-keys";
 import { fakeQueryFactory } from "./claude-fake-query";
 import {
+  claudeQueryOptionsOf,
+  isClaudeNewEnough,
+  MAIN_SESSION_TOOLS,
+  readClaudeBlock,
+  sendGuardHookOf,
+} from "./claude-query-options";
+import {
   agentActHook,
   claudeOutputOf,
   resultHookOf,
   windowOfSession,
 } from "./claude-result-hook";
-import {
-  claudeQueryOptionsOf,
-  claudeSdkRuntime,
-  isClaudeNewEnough,
-  MAIN_SESSION_TOOLS,
-  readClaudeBlock,
-  sendGuardHookOf,
-} from "./claude-sdk-runtime";
+import { claudeSdkRuntime } from "./claude-sdk-runtime";
 import { readsOf } from "./connector-reads";
 import {
   type Agent,

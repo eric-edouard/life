@@ -16,7 +16,8 @@ import {
 import { directChats } from "../memory/closeness";
 import { isPaidCardOf, sendOf } from "../memory/decision-fold";
 import { type Decision, eventIdsOf, sentIdsOf } from "../memory/decision-lines";
-import { decisionsNow, settledAtOf, settledBetween } from "../memory/decisions";
+import { settledAtOf, settledBetween } from "../memory/decision-state";
+import { decisionsNow } from "../memory/decisions";
 import { isBatchOf } from "../memory/draft";
 import { cardsHearingOf } from "../memory/draft-contest";
 import { hearVoiceNotes, readFiles, showFiles } from "../memory/message-files";

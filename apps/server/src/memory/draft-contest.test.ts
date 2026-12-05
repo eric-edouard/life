@@ -4,12 +4,8 @@ import { clock, DAY, MIN } from "../core/clock";
 import { logEvents, logFileOf } from "../core/log";
 import { askRevision } from "./card-revision";
 import { DECISIONS } from "./decision-lines";
-import {
-  answerDecision,
-  decisionsNow,
-  requestDecision,
-  settledBetween,
-} from "./decisions";
+import { settledBetween } from "./decision-state";
+import { answerDecision, decisionsNow, requestDecision } from "./decisions";
 import { CONTEST_WAIT } from "./draft-contest";
 
 // A draft's contest, made up: two agents each draft into Noa's group chat.

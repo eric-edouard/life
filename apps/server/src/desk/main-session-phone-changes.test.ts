@@ -3,7 +3,8 @@ import { AURA } from "../core/aura-fixture";
 import { clock } from "../core/clock";
 import { readSettings, setSettings } from "../core/settings";
 import { agentInRole } from "../host/desk-read";
-import { askMainSession, hisWordsIn } from "./main-session";
+import { askMainSession } from "./main-session";
+import { hisWordsIn } from "./main-session-turn-state";
 import { askedOf, callDoorOf, setup, type TestDesk } from "./test-desk";
 
 // What changed on his phone and when he wrote, in the main session's prompt: data beside his words, never his words;

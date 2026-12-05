@@ -5,7 +5,8 @@ import { MATTER_BOOK_READS } from "../memory/attention-book";
 import { rateOffersOf } from "../memory/decision-after-answer";
 import { deliveryOf } from "../memory/decision-delivery";
 import type { Decision } from "../memory/decision-lines";
-import { actOutcomeOf, decisionsNow } from "../memory/decisions";
+import { actOutcomeOf } from "../memory/decision-state";
+import { decisionsNow } from "../memory/decisions";
 import type {
   DeletionCopy,
   ThreadEntriesHolding,
