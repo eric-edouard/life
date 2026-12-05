@@ -60,6 +60,19 @@ export function fakeQueryFactory(
         stats.seen?.push(next.value);
         const text = String(next.value.message.content);
         if (text.includes("[hang]")) {
+          // Its model step starts, then a subagent's inside it: only the first is the turn's step (`Run.step`).
+          for (const [id, parent] of [
+            ["msg_top", null],
+            ["msg_sub", "tu_sub"],
+          ]) {
+            emit({
+              event: { message: { id }, type: "message_start" },
+              parent_tool_use_id: parent,
+              session_id: next.value.session_id,
+              type: "stream_event",
+              uuid: "00000000-0000-0000-0000-000000000004",
+            } as unknown as SDKMessage);
+          }
           emit({
             event: {
               delta: { text: "starting...", type: "text_delta" },

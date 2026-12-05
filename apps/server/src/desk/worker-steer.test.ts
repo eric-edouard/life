@@ -1,6 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { agentOf, openTurn } from "../host/desk-read";
 import { finish, openAssignment, register, setWait } from "./agent-actions";
+import { trackActiveTurn } from "./agent-turns/active-turns";
 import { watchTurnRun } from "./agent-turns/settle-agent-turn";
 import { wakeDue } from "./desk-clock";
 import { steerRunningTurns } from "./steer-running-turns";
@@ -214,6 +215,19 @@ test("steered-step-by-id: a reminder's run starts with no refusal, though its st
     begun: Promise.resolve(),
     ended: new Promise(() => undefined),
     step: () => "1",
+  });
+  await finish(desk, on(desk, id), "done");
+  expect(on(desk, id).closed_at).not.toBeNull();
+});
+
+test("steered-step-by-id: a parked turn keeps no refusal from its last run's step", async () => {
+  const { desk, fake, id, queue } = await running();
+  fake.step = "msg_1";
+  queue(id, "react_1", "reply.reacted");
+  await steerRunningTurns(desk);
+  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow("he spoke");
+  trackActiveTurn(desk.db, openTurn(desk.db, id)?.id ?? 0, {
+    isWatched: false,
   });
   await finish(desk, on(desk, id), "done");
   expect(on(desk, id).closed_at).not.toBeNull();

@@ -99,13 +99,16 @@ export async function answerOutside(
   const waiting = waitingIn(db);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
+  /** A later wait on this entry (his retry) took it over: this one leaves the entry to it. */
+  let isSuperseded = false;
   const ended = await new Promise<string | { text: string }>((resolve) => {
     // Settled once, synchronously: a second word on this entry finds nothing waiting. A later wait on the same entry
     // (his retry of it) is its own: this one never removes it.
     const finish = (result: string | { text: string }) => {
       clearTimeout(timer);
       clearInterval(heartbeat);
-      if (waiting.get(entry) === w) {
+      isSuperseded = waiting.get(entry) !== w;
+      if (!isSuperseded) {
         waiting.delete(entry);
       }
       signal.removeEventListener("abort", onAbort);
@@ -145,7 +148,9 @@ export async function answerOutside(
     }
   });
   if (typeof ended === "string") {
-    endEntryWith(db, entry, ended, true);
+    if (!isSuperseded) {
+      endEntryWith(db, entry, ended, true);
+    }
     return { entry, kind: "error", what: ended };
   }
   hearSoFar(ended.text, true);

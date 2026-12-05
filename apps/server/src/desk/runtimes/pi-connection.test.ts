@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Agent } from "./contract";
-import type { PiRow } from "./pi-connection";
+import { invalidCallsOf } from "./invalid-calls";
+import { type PiRow, runHeard } from "./pi-connection";
 import { PI_EXTENSION_COMMAND } from "./pi-extension";
 import { piRuntime } from "./pi-runtime";
 
@@ -212,4 +213,30 @@ test("a steer goes into the running turn as pi's `steer`, on `start` and on `tal
       .split("\n")
       .filter((c) => c !== "get_commands")
   ).toEqual(["prompt", "steer", "prompt", "steer"]);
+});
+
+// steered-step-by-id: pi's step is the count of its assistant messages begun in the run; a user's or a tool's is none.
+test("pi: each assistant message_start is the run's next step", () => {
+  const c = {
+    invalidCalls: invalidCallsOf(),
+    onBegun: () => undefined,
+    usage: {
+      billedUsd: 0,
+      contextFirst: null,
+      contextLast: null,
+      searchUsd: 0,
+      tokensCached: 0,
+      tokensIn: 0,
+      tokensOut: 0,
+    },
+  } as Parameters<typeof runHeard>[0];
+  const start = (role: string) =>
+    runHeard(c, { message: { role }, type: "message_start" });
+  start("user");
+  expect(c.step).toBeUndefined();
+  start("assistant");
+  start("toolResult");
+  expect(c.step).toBe("1");
+  start("assistant");
+  expect(c.step).toBe("2");
 });

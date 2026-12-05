@@ -295,6 +295,7 @@ test("waiter-kept: a wait that times out leaves a later wait on the same entry t
   const first = wait(10);
   const retry = wait(1000);
   expect(await first).toMatchObject({ kind: "error", what: NO_ANSWER });
+  expect(entryOf(entry)?.error).toBeNull();
   receiveOutsideAnswer(t.desk, entry, "Hi.");
   expect(await retry).toMatchObject({ kind: "reply", text: "Hi." });
 });

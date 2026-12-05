@@ -219,7 +219,10 @@ export function refuseWhileHisWordsUnread({ db }: Desk, s: AssignmentRow) {
   }
   // His words steered into this turn: refused once, which applies them, and so is every act of that same model step (its
   // parallel calls); the next step's passes. Words steered in meanwhile wait for the step after.
-  const active = activeTurnOf(db, turn.id);
+  // Only a run this process drives names its step: a parked turn's record holds its last run's.
+  const tracked = activeTurnOf(db, turn.id);
+  const active =
+    tracked?.isWatched || tracked?.isReminding ? tracked : undefined;
   const nowMs = clock().getTime();
   const step = active?.step?.();
   const refusal = active?.stepRefusal;

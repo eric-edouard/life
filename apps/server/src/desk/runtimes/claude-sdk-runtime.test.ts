@@ -497,6 +497,9 @@ test('Claude: a steer goes into the running turn as its next input (`priority: "
     await run.ended;
   };
   const s = await rt.start(agent, "[hang] first");
+  await s.begun;
+  // steered-step-by-id: the turn's step is its own message's, never a subagent's.
+  expect(s.step?.()).toBe("msg_top");
   await steered(s, "News one.");
   await steered(
     await rt.talk(agent, s.ref, "[hang] two", () => 0),
