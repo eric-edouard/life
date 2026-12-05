@@ -486,6 +486,7 @@ describe("runAttentionArrival", () => {
     expect(sizes).toEqual([MAX_CHUNK_ITEMS, 1, 1]);
   });
 
+  // night-never-screened-held: the night never read what the day's gate held.
   // Gap of 5 Dec 2026: the gate held a group he never wrote in "for the night", and the night never read it.
   test("a group message he never wrote in, held all day, is screened by the night's pass, once", async () => {
     const dir = tempDir();

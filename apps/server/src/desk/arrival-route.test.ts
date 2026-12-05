@@ -643,6 +643,7 @@ test("an arrival's id is the message's own SourceEvent id, the one `message.rece
   }
 });
 
+// stopped-agent-holds-news: with the Personal agent stopped for the T3 trial, an arrival was retried every poll, never delivered.
 test("a stopped agent holds no news: with the Personal agent stopped, an arrival no active agent takes goes to the answerer once, its matter offered", async () => {
   const s = setup();
   s.desk.runtimes.claude = s.fake.runtime;
