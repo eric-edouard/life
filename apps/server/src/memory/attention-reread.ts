@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { daysBefore } from "../core/clock";
 import { type AttentionSource, LIFE_LINK } from "../records/attention";
-import { EpisodeId } from "../records/fields";
+import type { Episode } from "../records/episode";
+import { EpisodeId, UnitId } from "../records/fields";
 import { ObservationId } from "../records/observation";
 import { type FreshRead, isQuoteIn } from "./attention-state";
 import { sourceRefOf } from "./deletions";
@@ -119,6 +120,25 @@ export async function readUnitForObserver(
   }
 }
 
+/** The episodes as they stand (`episodesNow`, his deletions and corrections applied) on the days around `at`. */
+async function episodesAround(at: string) {
+  const day = at.slice(0, 10);
+  const lines = await readEpisodeFiles([
+    daysBefore(day, 1),
+    day,
+    daysBefore(day, -1),
+  ]);
+  return episodesNow(
+    lines.map((l) => l.line),
+    readCorrections()
+  );
+}
+
+const episodeRead = (ep: Episode): FreshRead => ({
+  text: `${ep.title}. ${ep.what}`,
+  verifiedRecord: true,
+});
+
 /**
  * The record a cited source names, read again now; none when it is gone or unreadable. A message or voice turn from its
  * source and an observation through the unit it was read from (a quote may run across its lines), as text; an episode
@@ -142,19 +162,8 @@ async function readSourceNow({
       : undefined;
   }
   if (EpisodeId.safeParse(sourceRef).success) {
-    const day = at.slice(0, 10);
-    const lines = await readEpisodeFiles([
-      daysBefore(day, 1),
-      day,
-      daysBefore(day, -1),
-    ]);
-    const ep = episodesNow(
-      lines.map((l) => l.line),
-      readCorrections()
-    ).find((e) => e.id === sourceRef);
-    return ep
-      ? { text: `${ep.title}. ${ep.what}`, verifiedRecord: true }
-      : undefined;
+    const ep = (await episodesAround(at)).find((e) => e.id === sourceRef);
+    return ep ? episodeRead(ep) : undefined;
   }
   if (isTurnRef(sourceRef)) {
     const read = await readUnitForObserver({ kind: "unit", unitId: sourceRef });
@@ -171,78 +180,145 @@ async function readSourceNow({
     : undefined;
 }
 
-/** The lines of each unit the run opened (`reads`), by its id. */
-const openedUnitsOf = (reads: readonly ObserverReadResult[]) =>
-  new Map(
+type Readable = [ref: string, read: FreshRead];
+type ReadUnit = (
+  req: Extract<ReadRequest, { kind: "unit" }>
+) => Promise<ObserverReadResult>;
+interface UnitCited {
+  at?: unknown;
+  quote?: unknown;
+  sourceRef?: unknown;
+}
+
+/** A source's ref without a card link's `life:`. */
+const refOf = (source: unknown) => {
+  const r = (source as UnitCited | null)?.sourceRef;
+  return typeof r === "string" ? r.replace(LIFE_LINK, "") : undefined;
+};
+
+/**
+ * What each unit the writes cite can be cited as, by its id: its lines (from the run's reads when it opened it, else
+ * read now) and the episodes holding it around the source's `at` (a matter carried from the old store cites a unit with
+ * its episode's words).
+ */
+async function citableOfUnits(
+  sources: readonly unknown[],
+  reads: readonly ObserverReadResult[],
+  readUnit: ReadUnit,
+  readInRun: ReadonlyMap<string, FreshRead>
+): Promise<Map<string, readonly Readable[]>> {
+  const opened = new Map(
     reads.flatMap((r) =>
       r.request.kind === "unit" && r.status === "ok"
-        ? [[r.request.unitId, Object.entries(r.fresh)] as const]
+        ? [[r.request.unitId, r] as const]
         : []
     )
   );
+  const cited = new Map<string, string>();
+  for (const x of sources) {
+    const ref = refOf(x);
+    const { at, quote } = (x ?? {}) as UnitCited;
+    if (
+      ref &&
+      UnitId.safeParse(ref).success &&
+      !readInRun.has(ref) &&
+      typeof at === "string" &&
+      typeof quote === "string"
+    ) {
+      cited.set(ref, cited.get(ref) ?? at);
+    }
+  }
+  const citable = await Promise.all(
+    [...cited].map(async ([unitId, at]) => {
+      const [read, episodes] = await Promise.all([
+        opened.get(unitId) ?? readUnit({ kind: "unit", unitId }),
+        episodesAround(at).catch(() => []),
+      ]);
+      return [
+        unitId,
+        [
+          ...Object.entries(read.fresh),
+          ...episodes
+            .filter((e) => e.units.includes(unitId))
+            .map((e): Readable => [e.id, episodeRead(e)]),
+        ],
+      ] as const;
+    })
+  );
+  return new Map(citable);
+}
 
 /**
- * A source citing a whole unit the run opened (never a stored source: units are rebuilt) as the line of it its quote is
- * in, that line read into `readInRun`; else as given. An item it was handed by its unit stays as given.
+ * A source citing a whole unit (never a stored source: units are rebuilt) as what of it its quote is in, its line or
+ * its episode (`citableOfUnits`), that read into `readInRun`; else as given. An item it was handed by its unit stays
+ * as given.
  */
-function lineCitedOf(
+function citedAsOf(
   source: unknown,
-  opened: ReturnType<typeof openedUnitsOf>,
+  citable: ReadonlyMap<string, readonly Readable[]>,
   readInRun: Map<string, FreshRead>
 ) {
-  const s = source as { quote?: unknown; sourceRef?: unknown } | null;
-  const ref =
-    typeof s?.sourceRef === "string" ? s.sourceRef.replace(LIFE_LINK, "") : "";
+  const s = source as UnitCited | null;
+  const ref = refOf(source) ?? "";
   const quote = s?.quote;
-  const line =
+  const found =
     typeof quote === "string" && !readInRun.has(ref)
-      ? opened
+      ? citable
           .get(ref)
           ?.find(([, f]) => f.text !== undefined && isQuoteIn(quote, f.text))
       : undefined;
-  if (!line) {
+  if (!found) {
     return source;
   }
-  readInRun.set(...line);
-  return { ...s, sourceRef: line[0] };
+  readInRun.set(...found);
+  return { ...s, sourceRef: found[0] };
 }
 
-/** The model's writes with each source citing a whole unit it opened given as its line (`lineCitedOf`), an upsert's `primary` with it, before any check. */
-export function citeUnitLines<
+/** The model's writes with each source citing a whole unit given as what of it its quote is in (`citedAsOf`), an upsert's `primary` with it, before any check. */
+export async function citeUnitLines<
   T extends { resolves?: unknown[]; upserts?: unknown[] },
 >(
   turn: T | undefined,
   reads: readonly ObserverReadResult[],
+  readUnit: ReadUnit,
   readInRun: Map<string, FreshRead>
-): T | undefined {
-  const opened = openedUnitsOf(reads);
-  const withLines = (writes: unknown[] | undefined) =>
-    writes?.map((write) => {
-      const w = write as { primary?: unknown; sources?: unknown } | null;
-      if (!Array.isArray(w?.sources)) {
+): Promise<T | undefined> {
+  const writes = [...(turn?.resolves ?? []), ...(turn?.upserts ?? [])];
+  const sourcesOf = (w: unknown) => {
+    const x = (w as { sources?: unknown } | null)?.sources;
+    return Array.isArray(x) ? (x as unknown[]) : undefined;
+  };
+  const citable = await citableOfUnits(
+    writes.flatMap((w) => sourcesOf(w) ?? []),
+    reads,
+    readUnit,
+    readInRun
+  );
+  const withCited = (list: unknown[] | undefined) =>
+    list?.map((write) => {
+      const given = sourcesOf(write);
+      if (!given) {
         return write;
       }
-      const sources = w.sources.map((x) => lineCitedOf(x, opened, readInRun));
-      const linkOf = (r: unknown) =>
-        typeof r === "string" ? r.replace(LIFE_LINK, "") : undefined;
-      const primary = w.sources.findIndex(
+      const w = write as { primary?: unknown };
+      const sources = given.map((x) => citedAsOf(x, citable, readInRun));
+      const primary = given.findIndex(
         (x, i) =>
           sources[i] !== x &&
-          linkOf((x as { sourceRef: string }).sourceRef) === linkOf(w.primary)
+          typeof w.primary === "string" &&
+          refOf(x) === w.primary.replace(LIFE_LINK, "")
       );
       return {
         ...w,
         sources,
-        ...(primary >= 0 && {
-          primary: (sources[primary] as { sourceRef: string }).sourceRef,
-        }),
+        ...(primary >= 0 && { primary: refOf(sources[primary]) }),
       };
     });
   return (
     turn && {
       ...turn,
-      resolves: withLines(turn.resolves),
-      upserts: withLines(turn.upserts),
+      resolves: withCited(turn.resolves),
+      upserts: withCited(turn.upserts),
     }
   );
 }
