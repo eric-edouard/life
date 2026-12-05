@@ -22,6 +22,7 @@ import {
 import {
   callMatchableOf,
   canHearCalls,
+  endedCallEventIdOf,
   heardCallsOf,
   readEndedCalls,
 } from "../host/ended-calls";
@@ -201,8 +202,8 @@ export async function pollMessages(desk: Desk, readPeopleNow: ReadPeople) {
 /**
  * Queues `call.ended` for each open assignment whose wait wants a call that ended in the last seven days
  * (`readEndedCalls`), once the voice server holds the call's words (`recordingsOf`): the chat, the span, who was on it and where
- * its turns are, never a word. A call with no turn inside (the pendant was off) queues nothing and is looked at again
- * next poll until its end is seven days old; the queue keeps it once per agent and call (`queue`), so no cursor is kept. `at` is the time the polls look back from, passed
+ * its turns are, never a word. A call with no turn inside queues nothing until the store has moved past it, then goes
+ * out with no recordings (the pendant was off), and again if a recording of it lands before its end is seven days old; the queue keeps it once per agent and call (`queue`), so no cursor is kept. `at` is the time the polls look back from, passed
  * so a replay can set the evening.
  */
 export async function pollCalls(
@@ -221,7 +222,7 @@ export async function pollCalls(
     db,
     assignments,
     people,
-    readEndedCalls(people, desk.sources, at).map((call) => ({
+    readEndedCalls(people, desk.sources, at, watchDir).map((call) => ({
       at: call.until,
       eventId: `${call.id}.ended`,
       matchable: callMatchableOf(call),
@@ -241,9 +242,11 @@ export async function pollCalls(
       queue(
         db,
         CALL_ENDED,
-        wakes.flatMap(({ assignment, eventId, payload }) => {
+        wakes.flatMap(({ assignment, payload }) => {
           const call = heard.get(payload.id);
-          return call ? [{ assignment, eventId, payload: call }] : [];
+          return call
+            ? [{ assignment, eventId: endedCallEventIdOf(call), payload: call }]
+            : [];
         })
       )
     )();

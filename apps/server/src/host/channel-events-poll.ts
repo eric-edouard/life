@@ -10,6 +10,7 @@ import { EventFilter } from "../records/registered-agent";
 import {
   type CallPayload as CallRead,
   callMatchableOf,
+  endedCallEventIdOf,
   heardCallsOf,
   readEndedCalls,
 } from "./ended-calls";
@@ -60,18 +61,28 @@ interface ReadEvent {
   payload: unknown;
 }
 
-const CallRecordings = z.array(
-  z.object({
-    turn: z
-      .string()
-      .describe(
-        "A recorded turn's ref: `fetch` it with `at` and `until` set to the call's span for what was said"
-      ),
-    turns: z.int().describe("How many turns of this conversation overlap it"),
-  })
-);
+const CallRecordings = z
+  .array(
+    z.object({
+      turn: z
+        .string()
+        .describe(
+          "A recorded turn's ref: `fetch` it with `at` and `until` set to the call's span for what was said"
+        ),
+      turns: z.int().describe("How many turns of this conversation overlap it"),
+    })
+  )
+  .describe(
+    "Empty when the voice server holds none of it (not recorded): no words will come; one recording landing later sends the call again with it"
+  );
 
 const CallPayload = MessagePayload.extend({
+  answeredElsewhere: z
+    .literal(true)
+    .optional()
+    .describe(
+      "He picked it up on another device: its `until` is the end of the conversation recorded with it, which may run on past the call"
+    ),
   people: z.array(z.string()).describe("Who was on it (person:<id>)"),
   recordings: CallRecordings,
   until: z.iso.datetime().describe("When it ended; `at` is when it began"),
@@ -138,7 +149,7 @@ export const channelEventTypes = (channels = EVENT_CHANNELS) => [
   {
     delivery: ["poll"],
     description:
-      "A call of his that ended (phone, FaceTime or a chat app), once the voice server holds its words: the chat, who was on it, its span (`at` to `until`) and where its recorded turns are (`recordings`), never a word. For what was said, `fetch` a `recordings[].turn` ref with `at` and `until` set to the call's span. Name the chat or person: a bare filter wakes on every call.",
+      "A call of his that ended (phone, FaceTime or a chat app), once the voice server holds its words or has moved past it unrecorded (`recordings` empty): the chat, who was on it, its span (`at` to `until`) and where its recorded turns are (`recordings`), never a word. For what was said, `fetch` a `recordings[].turn` ref with `at` and `until` set to the call's span. Name the chat or person: a bare filter wakes on every call.",
     inputSchema: z.toJSONSchema(callArgumentsOf(callAppsOf()), { io: "input" }),
     name: CALL_ENDED,
     payloadSchema: z.toJSONSchema(CallPayload),
@@ -202,7 +213,7 @@ function pollOf(
 /**
  * `events/poll` for `call.ended` and the event channels' events (`payment.booked`, `stay.arrived`, `conversation.recorded`): the events matching `arguments` since the
  * cursor's start, each once. No cursor starts at now: what matches already is only marked seen. A call goes out once
- * its words are heard (`heardCallsOf`); until then it is asked again. A read that fails keeps the cursor.
+ * its words are heard or it is settled unrecorded (`heardCallsOf`); until then it is asked again. A read that fails keeps the cursor.
  */
 export async function pollChannelEvents(
   p: {
@@ -256,8 +267,10 @@ export async function pollChannelEvents(
     matching = (await poll.read(now, people)).filter(
       (e) => isOnOrAfter(e, iso(since)) && isMatch(e.matchable)
     );
+    const isNew = (e: ReadEvent) => !(cursor && e.eventId in cursor.seen);
+    // A call is asked by its `.ended` id, and goes out by the outcome's (`endedCallEventIdOf`).
     handed = cursor
-      ? await heardOf(matching.filter((e) => !(e.eventId in cursor.seen)))
+      ? (await heardOf(matching.filter(isNew))).filter(isNew)
       : [];
   } catch (error) {
     log("source.read", { ...errorOf(error), ok: false, what: p.name });
@@ -290,6 +303,8 @@ async function hearCalls(events: ReadEvent[]): Promise<ReadEvent[]> {
   );
   return events.flatMap((e) => {
     const call = e.call && heard.get(e.call.id);
-    return call ? [{ ...e, payload: call }] : [];
+    return call
+      ? [{ ...e, eventId: endedCallEventIdOf(call), payload: call }]
+      : [];
   });
 }

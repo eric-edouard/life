@@ -68,6 +68,8 @@ export const SourceEvent = z
     // none when no end was seen. Its text is the line Life writes for it (`callLine`, units.ts).
     phoneCall: z
       .object({
+        // He picked it up on another device (WhatsApp): its length (`seconds`, 0) is not known here.
+        answeredElsewhere: z.literal(true).optional(),
         history: z
           .object({ at: isoDateTime, seconds: z.number().nonnegative() })
           .nullable()

@@ -297,7 +297,7 @@ test("two voice sources queue one complete set of refs after both settle", async
   ]);
 });
 
-test("late recordings recover a ready call beside an older call without speech", async () => {
+test("late recordings recover a ready call; an older call without speech goes out unrecorded once the store is past it", async () => {
   const { calls, heard, poll, queued } = await calling();
   calls.push(call(5), call(30));
   advance(DAY);
@@ -310,8 +310,84 @@ test("late recordings recover a ready call beside an older call without speech",
   });
   await poll();
   await poll();
+  expect(
+    queued().map((event) => [
+      event.event_id,
+      JSON.parse(event.payload).recordings,
+    ])
+  ).toEqual([
+    ["whatsapp:call30.ended", [{ turn: `j1:0@${at(35)}`, turns: 1 }]],
+    ["whatsapp:call5.unrecorded", []],
+  ]);
+});
+
+test("a call not recorded goes out unrecorded, and again with its words if the pendant's recording lands late", async () => {
+  const { calls, heard, poll, queued } = await calling();
+  calls.push(call(5));
+  advance(DAY);
+  heard({
+    conversations: [conversation("c2")],
+    jobs: [{ ...job("j2", 5), sourceId: "phone-2" }],
+    turns: [turn("j2", 0, 50, "c2")],
+  });
+  await poll();
+  heard({
+    conversations: [conversation("c1", { closed: true, endAt: at(15) })],
+    jobs: [job("j1", 1)],
+    turns: [turn("j1", 0, 6)],
+  });
+  await poll();
+  await poll();
   expect(queued().map((event) => event.event_id)).toEqual([
-    "whatsapp:call30.ended",
+    "whatsapp:call5.unrecorded",
+    "whatsapp:call5.ended",
+  ]);
+});
+
+// call-picked-up-on-phone-never-ended: a WhatsApp call he picked up on his phone has no length on the Mac, so it never woke a wait.
+test("a WhatsApp call picked up on another device ends with the conversation recorded with it", async () => {
+  const { calls, heard, poll, queued } = await calling();
+  calls.push({
+    ...call(5),
+    phoneCall: {
+      answeredElsewhere: true,
+      history: { at: at(5), seconds: 0 },
+      seconds: 0,
+      video: false,
+    },
+  });
+  heard({
+    conversations: [conversation("c1", { endAt: at(20) })],
+    jobs: [job("j1", 1)],
+    turns: [turn("j1", 0, 6), turn("j1", 1, 19)],
+  });
+  advance(HOUR);
+  await poll();
+  expect(queued()).toEqual([]); // Its conversation may still go on.
+  heard({
+    conversations: [conversation("c1", { closed: true, endAt: at(20) })],
+  });
+  await poll();
+  await poll();
+  expect(
+    queued().map((e) => {
+      const payload = JSON.parse(e.payload);
+      return [
+        e.event_id,
+        payload.answeredElsewhere,
+        payload.at,
+        payload.until,
+        payload.recordings,
+      ];
+    })
+  ).toEqual([
+    [
+      "whatsapp:call5.ended",
+      true,
+      at(5),
+      at(20),
+      [{ turn: `j1:0@${at(6)}`, turns: 2 }],
+    ],
   ]);
 });
 

@@ -1,3 +1,4 @@
+import { iso, MIN } from "../core/clock";
 import {
   CONVERSATION_ENDS_AFTER,
   RECORDING_ENDS_ON_SILENCE_AFTER,
@@ -57,7 +58,8 @@ interface InsideRow {
  * The recordings of speech from `from` to `to` (ISO instants, `to` exclusive) once their words are in, else null: one
  * entry per conversation holding turns that overlap the span (`OVERLAPS`, as `fetch` cut to it reads them), `turn` the
  * ref of its first (`fetch` opens it as it is now, so it survives the voice server regrouping the conversation) and `turns` how
- * many. Null too when no turn overlaps.
+ * many. Null too when no turn overlaps, until the store has moved past the call with nothing of it still to come: then
+ * none (`[]`), the call was not recorded (the pendant was off). A recording of it that lands later is heard then.
  *
  * Each contributing source must have a turn at or after `to`, or its last overlapping turn must
  * belong to a recording that ended on silence and ended within
@@ -86,8 +88,11 @@ export function recordingsOf(store: Store, from: string, to: string) {
       r,
     ])
   );
-  if (!lastBySource.size || hasPendingInSpan(store, from, to)) {
+  if (hasPendingInSpan(store, from, to)) {
     return null;
+  }
+  if (!lastBySource.size) {
+    return hasTurnFrom(store, to) ? [] : null;
   }
   for (const last of lastBySource.values()) {
     if (!isSourceSettledThrough(store, last, from, to)) {
@@ -105,6 +110,41 @@ export function recordingsOf(store: Store, from: string, to: string) {
           ]
         : []
   );
+}
+
+/** Whether the store holds a turn begun at or after `at`: it has moved past it. */
+const hasTurnFrom = ({ db }: Store, at: string) =>
+  Boolean(
+    db
+      .query<{ n: number }, [string]>(
+        `select 1 as n from turns t join conversations c on c.id = t.conversation_id where ${LIVE} and t.start_at >= ? limit 1`
+      )
+      .get(at)
+  );
+
+/** How soon after a call rings his first words on it are recorded (at most 2 minutes on 54 calls, 5 Dec 2026). */
+export const PICKED_UP_WITHIN = 3 * MIN;
+
+/**
+ * When a call he picked up on another device ended, as far as the voice store knows (its length is not on the Mac): the
+ * end of the conversation holding the first turn within `PICKED_UP_WITHIN` of its ring, once the voice server closed
+ * it. Null while that conversation is open; the ring plus `PICKED_UP_WITHIN` when no turn is there (not recorded, or
+ * not in yet: `recordingsOf` tells).
+ * ponytail: a call joined into a conversation already going runs to that conversation's end; the phone reporting its
+ * calls' ends (CallKit) would make it exact.
+ */
+export function pickedUpCallEndOf({ db }: Store, rang: string) {
+  const answered = iso(Date.parse(rang) + PICKED_UP_WITHIN);
+  const first = db
+    .query<{ closed: number | null; end_at: string }, [string, string]>(
+      `select c.end_at, c.closed from turns t join conversations c on c.id = t.conversation_id
+        where ${LIVE} and t.start_at >= ?1 and t.start_at < ?2 order by t.start_at limit 1`
+    )
+    .get(rang, answered);
+  if (!first) {
+    return answered;
+  }
+  return first.closed === 1 ? first.end_at : null;
 }
 
 function isSourceSettledThrough(
