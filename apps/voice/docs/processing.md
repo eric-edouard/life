@@ -415,7 +415,7 @@ When ElevenLabs' webhook completes a job, a summary run ends, transcription is s
 audio it could send while the Pendant records (see Latency), the server sends the app a silent push
 (`content-available`, priority 5, `"voice": "processing"`) to its alert push token. The app runs the driver at once,
 in the foreground or woken in the background. iOS may hold or drop such pushes, and never delivers them after a
-force-quit, so the next Bluetooth sync or launch catches up. Each push is an `apns.sent` event (a notice's names Life's `pushId`, so a card Life logged `card.push_accepted` is traced to Apple's answer). The same token gets one
+force-quit, so the next Bluetooth sync or launch catches up. Each push APNs answers is an `apns.sent` event (`apns.skipped` without a token, `apns.failed` with no answer); a card's names Life's `pushId`, so a card Life logged `card.push_accepted` is traced to Apple's answer. The same token gets one
 alert of the server's own, "Open Life" when the Pendant's audio has waited on the phone past the owner's delay (see
 Latency), and the ones Life asks for. Every push is a `Push` (`@life/server/src/core/push`): a kind, a level and opaque
 ids, never words, a count or a badge; an alert's fixed words per kind live in `apns-request.ts`. An install holding
