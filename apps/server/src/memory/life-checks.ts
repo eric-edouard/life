@@ -249,7 +249,7 @@ export interface Check {
   kind: CheckKind;
   /** The `life:` links of its `context`, each with its kind (`lifeLinksOf`): worked out when read, never stored. */
   lifeLinks: { kind: RefKind; ref: string }[];
-  /** Who it may be, as parties (`partyOf`): a voice's likely people, a Contacts card's candidates, the people who go by a name; none for other kinds. */
+  /** Who it may be, as parties (`partyOf`): a voice's likely people, a Contacts card's candidates, the people who go by a name, a guessed person's matter's people (suggested for "Someone else…"); none for other kinds. */
   likelyPeople: Party[];
   /** Where to look, as asked (a registered agent's: the session it asked from first; what "Open in" opens is `session`). */
   links: string[];

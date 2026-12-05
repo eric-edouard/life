@@ -115,7 +115,8 @@ final class LifeStore {
         draftEditTake = nil
         await answer(.editing(edit.ref, to: trimmed))
     }
-    /// The voice ask being named (the Ask Life field is where he types or says the name), and the words typed so far.
+    /// The ask being named, a voice or his "Someone else…" (the Ask Life field is where he types or says the name), and
+    /// the words typed so far.
     var naming: String?
     var namingWords = ""
     /// The voice he named last: the line above the next one ("Clara Hart: named · Undo").
@@ -711,30 +712,50 @@ final class LifeStore {
         await refreshItems()
     }
 
-    /// His answer to a voice ask: who it is (`who`, for the line above the next one) or no one (`who` nil).
-    func answerVoice(_ check: Check, _ request: AnswerRequest?, who: String?) async {
+    /// His answer naming who an ask is about: who it is (`who`; on a voice, for the line above the next one) or no one
+    /// (`who` nil).
+    func answerNaming(_ check: Check, _ request: AnswerRequest?, who: String?) async {
         guard let request else { return }
         naming = nil
         namingWords = ""
-        if let who { namedVoice = NamedVoice(ref: check.ref, who: who) }
+        if let who, check.group == .voice { namedVoice = NamedVoice(ref: check.ref, who: who) }
         await answer(request)
     }
 
-    /// His people whose name holds the words typed in the field while a voice is named, at most three.
-    var namingMatches: [Party] {
-        guard !namingWords.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
-        let rows = people.value?.sections(kind: .people, query: namingWords).flatMap(\.rows) ?? []
-        return rows.prefix(3).map(\.party)
+    /// Starts naming who `check` is about: the Ask Life field becomes the search, his directory is read.
+    func startNaming(_ check: Check) {
+        namingWords = ""
+        naming = check.ref
+        Task { await refreshPeople() }
     }
 
-    /// The field's Send while a voice is named: the one person who matches exactly, else a new person by that name.
+    /// Who naming `check` may pick, narrowed by the words typed: Life's suggestions (its likely people), then everyone
+    /// else he knows (`peopleToPick`), never him; and the words as a new person when no one listed has that name.
+    func namingPeople(for check: Check) -> (suggested: [Party], others: [Party], newName: String?) {
+        let words = namingWords.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Close people head the list and come again under their letter: each once.
+        var seen = Set<String>()
+        let everyone = (people.value?.sections(kind: .people, query: words).flatMap(\.rows).map(\.party) ?? [])
+            .filter { seen.insert($0.ref).inserted }
+        let suggested = check.likelyPeople.filter {
+            !$0.isOwner && (words.isEmpty || $0.name.localizedStandardContains(words))
+        }
+        let others = Array(check.peopleToPick(among: everyone).dropFirst(check.likelyPeople.count))
+        let isNamed = (suggested + others).contains { $0.name.localizedCaseInsensitiveCompare(words) == .orderedSame }
+        return (suggested, others, words.isEmpty || isNamed ? nil : words)
+    }
+
+    /// The field's Send while naming: the one person whose name is the words, else a new person by that name.
     func nameTyped() async {
-        let typed = namingWords.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let ref = naming, let check = ask(ref)?.check, !typed.isEmpty else { return }
-        if let party = namingMatches.first(where: { $0.name.localizedCaseInsensitiveCompare(typed) == .orderedSame }) {
-            await answerVoice(check, check.answer(naming: .person(party.ref)), who: party.name)
-        } else {
-            await answerVoice(check, check.answer(naming: .name(typed)), who: typed)
+        guard let ref = naming, let check = ask(ref)?.check else { return }
+        let (suggested, others, newName) = namingPeople(for: check)
+        if let newName {
+            await answerNaming(check, check.answer(naming: .name(newName)), who: newName)
+        } else if let party = (suggested + others).first(where: {
+            $0.name.localizedCaseInsensitiveCompare(namingWords.trimmingCharacters(in: .whitespacesAndNewlines))
+                == .orderedSame
+        }) {
+            await answerNaming(check, check.answer(naming: .person(party.ref)), who: party.name)
         }
     }
 

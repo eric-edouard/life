@@ -106,6 +106,8 @@ test("a guess is asked only while an open matter rides on it; three lines on one
     ["same-person", "Someone else…"],
   ]);
   expect(check?.about).toEqual(["+33600000001"]);
+  // "Someone else…" suggests the people its matter is with first, never the guess itself.
+  expect(check?.likelyPeople.map((p) => p.ref)).toEqual([`person:${DANA_ID}`]);
   const printed = checksText([check as Check]);
   expect(printed).toContain(
     `1. [guessed person] ${REF}: Is +33600000001 the plumber?`

@@ -444,6 +444,11 @@ import SwiftUI
                 Sample("LineTranslation") { LineTranslation(text: "Les papiers du chat sont prêts.") },
                 Sample("PersonCards") { PersonCards(people: Self.people) },
                 Sample("PersonChips") { PersonChips(people: Self.people + [.owner]) },
+                Sample("PersonPickList") {
+                    PersonPickList(
+                        suggested: Array(Self.people.prefix(1)), others: Array(Self.people.dropFirst()),
+                        newName: "Clara", pick: { _ in }, create: { _ in })
+                },
                 Sample("NeedRows") {
                     NeedRows(rows: [
                         .init(glyph: .amount, text: "180 €", isFigure: true),

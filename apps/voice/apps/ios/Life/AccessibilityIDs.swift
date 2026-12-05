@@ -30,7 +30,7 @@ enum AID {
     static func voicesAnswer(_ id: String) -> String { "voices.answer.\(id)" }
     static let voicesAnother = "voices.another"
     static let voicesUndo = "voices.undo"
-    static func voicesPerson(_ ref: String) -> String { "voices.person.\(ref)" }
+    static func personPick(_ ref: String) -> String { "person.pick.\(ref)" }
     static func askRate(_ ref: String, _ mark: String) -> String { "ask.rate.\(ref).\(mark)" }
 
     // The onboarding's pills and buttons (`OnboardingView`), by their word
