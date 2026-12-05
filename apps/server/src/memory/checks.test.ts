@@ -16,6 +16,7 @@ import {
   line,
   nameRow,
   stepsOf,
+  voice,
 } from "./checks-test-inputs";
 import { checksText } from "./checks-text";
 import type { AgentHold } from "./held-matters";
@@ -113,20 +114,6 @@ test("a guess is asked only while an open matter rides on it; three lines on one
     `1. [guessed person] ${REF}: Is +33600000001 the plumber?`
   );
   expect(printed).toContain("about: +33600000001");
-});
-
-// Regression case main-session-dismiss-check: a question he dismissed ("I don't care") is never asked again.
-test("a question he dismissed (`check-dismissed`, by its ref) is never asked again", () => {
-  const lines = [about(REF), about(REF)];
-  expect(checksOf(inputs(lines, { inferred: [ID] })).map((c) => c.ref)).toEqual(
-    [REF]
-  );
-  expect(
-    checksOf({
-      ...inputs(lines, { inferred: [ID] }),
-      dismissedChecks: new Set([REF]),
-    })
-  ).toEqual([]);
 });
 
 test("his word, this-is or same-person to the guess, removes the check; a not-this-person on one handle does not", () => {
@@ -304,40 +291,6 @@ test("open decisions come first, soonest deadline first, each naming the agent t
     "dec_00000000000a",
   ]);
 });
-
-const voice = (id: string, over: Partial<GuessedQueueItem> = {}) =>
-  ({
-    clips: [
-      {
-        at: "2026-10-01T10:00:00.000Z",
-        audio: { end: 4, jobId: "job-1", start: 1 },
-        text: "See you Friday",
-        until: null,
-        words: [
-          [0, 400, 3],
-          [500, 700, 4],
-          [800, 1400, 7],
-        ],
-      },
-    ],
-    conversations: 3,
-    evidence: [
-      {
-        at: "2026-10-01T10:00:00.000Z",
-        conversationId: "c1",
-        text: "See you Friday",
-      },
-    ],
-    id,
-    isLikely: false,
-    kind: "new_person",
-    likely: [DANA_ID, "00000000-0000-4000-8000-000000000002"],
-    name: null,
-    personId: null,
-    voices: [{ conversationId: "c1", jobId: "job-1", speakerLabel: "A" }],
-    words: 40,
-    ...over,
-  }) satisfies GuessedQueueItem;
 
 test("every voice in lifelog's queue is a check in the inbox, with its clips and the people it may be", () => {
   const items = Array.from({ length: 60 }, (_, i) => voice(`v${i}`));

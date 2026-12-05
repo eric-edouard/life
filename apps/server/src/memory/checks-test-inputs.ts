@@ -4,6 +4,7 @@ import { type NameRow, nameGroupsOf } from "./check-sentences";
 import type { AgentHold } from "./held-matters";
 import { partyOf } from "./party";
 import { guessTestOf, latestInUseOf } from "./ref-kinds";
+import type { GuessedQueueItem } from "./voice-guesses";
 
 type Input = Partial<Omit<CheckInputs, "people">> & {
   corrections?: Correction[];
@@ -191,3 +192,38 @@ export const decision = (id: string, deadline: string, subject?: string) => ({
   ...(subject ? { subject } : {}),
   title: "It is due.",
 });
+
+/** A voice of lifelog's queue to name, heard in three conversations. */
+export const voice = (id: string, over: Partial<GuessedQueueItem> = {}) =>
+  ({
+    clips: [
+      {
+        at: "2026-10-01T10:00:00.000Z",
+        audio: { end: 4, jobId: "job-1", start: 1 },
+        text: "See you Friday",
+        until: null,
+        words: [
+          [0, 400, 3],
+          [500, 700, 4],
+          [800, 1400, 7],
+        ],
+      },
+    ],
+    conversations: 3,
+    evidence: [
+      {
+        at: "2026-10-01T10:00:00.000Z",
+        conversationId: "c1",
+        text: "See you Friday",
+      },
+    ],
+    id,
+    isLikely: false,
+    kind: "new_person",
+    likely: [DANA_ID, "00000000-0000-4000-8000-000000000002"],
+    name: null,
+    personId: null,
+    voices: [{ conversationId: "c1", jobId: "job-1", speakerLabel: "A" }],
+    words: 40,
+    ...over,
+  }) satisfies GuessedQueueItem;

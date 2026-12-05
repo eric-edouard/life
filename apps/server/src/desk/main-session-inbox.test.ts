@@ -28,7 +28,7 @@ const playDoor =
     t.fake.hear(r, { kind: "words", text: "**On it**." });
   };
 
-// regression: main-session-dismiss-check. His "I don't care" answering a question of his inbox is his Later on it,
+// regression: main-session-dismiss-check. His "ask me tomorrow" on a question of his inbox is his Later on it,
 // written by Life, never "tap Later".
 test("`correct_memory` `deferred` on a question of his inbox writes his Later on it, his words its note", async () => {
   const open = spyOn(inbox, "openCheckOf").mockResolvedValue({
@@ -38,10 +38,10 @@ test("`correct_memory` `deferred` on a question of his inbox writes his Later on
   } as never);
   try {
     const later = await asked(
-      "About Who's messaging you about the test matter?: I don't care",
+      "About Who's messaging you about the test matter?: ask me tomorrow",
       playDoor("correct_memory", {
         correction: { kind: "deferred", ref: "check:guessed-test" },
-        said: "I don't care",
+        said: "ask me tomorrow",
       })
     );
     expect(later.answer).toEqual(
@@ -50,7 +50,7 @@ test("`correct_memory` `deferred` on a question of his inbox writes his Later on
     expect(open).toHaveBeenCalledWith("check:guessed-test");
     expect(readCorrections().at(-1)).toMatchObject({
       kind: "deferred",
-      note: "I don't care",
+      note: "ask me tomorrow",
       ref: "check:guessed-test",
     });
     // A `until` not a time to come is refused, nothing written; one to come is his Later's own time.
