@@ -126,7 +126,7 @@ Net lines: about +1,800 / −600; B2's feedback is most of the growth, every fix
 ## Borrowed features to 9, round 3 (4 Dec 2026)
 
 Explanation: the plan to bring every area of `docs/research/2026-12-04-borrowed-features-round-2/report.md` (#2157)
-to 9, measured by rerunning `score-borrowed`. Round 2: round 2 (below). The
+to 9, measured by rerunning `score-borrowed`. Round 2: round 2 (above). The
 owner's word (4 Dec): bugs 1 to 5 of that report are real and must be fixed, each with its regression case.
 
 **Out of scope (the owner's rulings, in `areas.md` "Not taken"):** holding background work at a bad moment (the card

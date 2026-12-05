@@ -102,7 +102,7 @@ const readAllAttentionVersions = (file = ATTENTION_MATTERS) =>
  * checks the matter's own id, every `sources[].sourceRef` (raw and channel-qualified),
  * and every `steps[].ref`; and whether a deletion hid it by key before it was written (`isHiddenUntilRedone`).
  */
-export function isAttentionRevisionDeleted(
+export function isAttentionVersionDeleted(
   m: AttentionMatter,
   d: Deletions
 ): boolean {
@@ -170,7 +170,7 @@ function projectAttentionMatters(
     byId.set(m.id, list);
   }
   const latestOf = (revs: readonly AttentionMatter[] = []) =>
-    revs.findLast((r) => !isAttentionRevisionDeleted(r, d));
+    revs.findLast((r) => !isAttentionVersionDeleted(r, d));
   const fold = (m: AttentionMatter) =>
     refOf ? resolveAttentionPeople(m, refOf) : m;
   const live: AttentionMatter[] = [];
@@ -281,7 +281,7 @@ export function markOfferedForInbox(
   return count;
 }
 
-const revisionRefsOf = (m: AttentionMatter) => [
+const versionRefsOf = (m: AttentionMatter) => [
   ...new Set([
     ...m.steps.map((s) => s.ref),
     ...m.sources.flatMap((s) => {
@@ -304,7 +304,7 @@ export function attentionDeletionLayers(
 ): { id: string; steps: string[] }[] {
   return readAttentionMatters(d, undefined, file).map((m) => ({
     id: m.id,
-    steps: revisionRefsOf(m),
+    steps: versionRefsOf(m),
   }));
 }
 
@@ -315,7 +315,7 @@ export function attentionDeletionLayers(
 export const attentionShownLayers = (file = ATTENTION_MATTERS) =>
   readAllAttentionVersions(file).map((m) => ({
     id: shownKeyOf.attention(m.id, m.rev),
-    units: [m.id, ...revisionRefsOf(m)],
+    units: [m.id, ...versionRefsOf(m)],
   }));
 
 /** Looks up one live `AttentionMatter` by `id` (or undefined if absent/deleted). */
