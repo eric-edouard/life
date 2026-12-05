@@ -7,8 +7,14 @@ import { ObservationId } from "../records/observation";
 import { type FreshRead, isQuoteIn } from "./attention-state";
 import { sourceRefOf } from "./deletions";
 import { findIndexedObservation, findMessage, findUnit } from "./find-refs";
-import { episodesNow, readCorrections, readEpisodeFiles } from "./memory-files";
+import {
+  episodesNow,
+  hiding,
+  readCorrections,
+  readEpisodeFiles,
+} from "./memory-files";
 import { parseRef } from "./refs";
+import { outdatedBy } from "./retirements";
 import { kindOf } from "./sources";
 import { readPeople } from "./who";
 import { fetchOf, spokenLines, unitLines } from "./words";
@@ -151,19 +157,32 @@ export const readSourceAgain = (
 ): Promise<FreshRead | undefined> =>
   readSourceNow(cited).catch(() => undefined);
 
+/** An observation through its unit's lines and, while it stands, its own words; none when he deleted it or said it is wrong. */
+async function readObservationNow(id: string): Promise<FreshRead | undefined> {
+  // His corrections read live: the index lags them until its next rebuild.
+  const corrections = readCorrections();
+  const o = findIndexedObservation(id);
+  if (!o || hiding(corrections, o.id).some((c) => !c.page)) {
+    return;
+  }
+  const lines = o.unit ? await unitLinesNow(o.unit) : undefined;
+  if (!(lines && lines.length > 0)) {
+    return;
+  }
+  // Its own words too while it stands, like an episode's; a retired or outdated one only through its unit's lines.
+  const stands =
+    o.superseded_by === null &&
+    !outdatedBy(corrections).some((r) => r.observation === o.id);
+  const own = stands ? [o.text] : [];
+  return { text: [...own, ...lines.map((l) => l.text)].join("\n") };
+}
+
 async function readSourceNow({
   at,
   sourceRef,
 }: Pick<AttentionSource, "at" | "sourceRef">): Promise<FreshRead | undefined> {
   if (ObservationId.safeParse(sourceRef).success) {
-    const o = findIndexedObservation(sourceRef);
-    const lines = o?.unit ? await unitLinesNow(o.unit) : undefined;
-    if (!(o && lines && lines.length > 0)) {
-      return;
-    }
-    // Its own words too while it stands, like an episode's; a retired one only through its unit's lines.
-    const own = o.superseded_by === null ? [o.text] : [];
-    return { text: [...own, ...lines.map((l) => l.text)].join("\n") };
+    return readObservationNow(sourceRef);
   }
   if (EpisodeId.safeParse(sourceRef).success) {
     const ep = (await episodesAround(at)).find((e) => e.id === sourceRef);

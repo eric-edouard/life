@@ -117,24 +117,29 @@ test("an observation is read again through its unit's lines, as text its quote m
 
 // observer-cites-a-unit: a matter carried from the old store quotes an observation's own words; read as it stands, like
 // an episode, they hold the quote; a retired one is read only through its unit's lines.
-test("an observation that stands is read with its own words, a retired one without", async () => {
+test("an observation that stands is read with its own words; a retired or outdated one without; a wrong one not at all", async () => {
   recording();
+  const said = { at: AT, schemaVersion: 1 as const };
+  const own = {
+    at: AT,
+    quote: "Promised to pay for the dress",
+    sourceRef: OBS,
+  };
+  const line = { at: AT, quote: "No, let me pay for it.", sourceRef: OBS };
+  onDays([]);
   indexed(U);
-  expect(
-    await checked({
-      at: AT,
-      quote: "Promised to pay for the dress",
-      sourceRef: OBS,
-    })
-  ).toBe(true);
+  expect(await checked(own)).toBe(true);
   indexed(U, "obs_000000000078");
-  expect(
-    await checked({
-      at: AT,
-      quote: "Promised to pay for the dress",
-      sourceRef: OBS,
-    })
-  ).toBe(false);
+  expect(await checked(own)).toBe(false);
+  expect(await checked(line)).toBe(true);
+
+  // His corrections apply at once, before the index is rebuilt.
+  indexed(U);
+  onDays([], [{ ...said, kind: "outdated", observations: [OBS] }]);
+  expect(await checked(own)).toBe(false);
+  expect(await checked(line)).toBe(true);
+  onDays([], [{ ...said, kind: "wrong", observations: [OBS] }]);
+  expect(await readSourceAgain(line)).toBeUndefined();
 });
 
 test("an observation he deleted, or with no unit, is not read", async () => {
