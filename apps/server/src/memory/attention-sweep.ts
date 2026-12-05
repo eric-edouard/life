@@ -150,7 +150,8 @@ function inspectedRevisionOf(
   }
   const at = now.toISOString();
   // His snooze still holds: a look never brings it back before he asked.
-  const isSnoozed = m.snoozedUntil !== null && m.snoozedUntil > at;
+  const isSnoozed =
+    m.snoozedUntil !== null && Date.parse(m.snoozedUntil) > now.getTime();
   const afterLook = isRejected
     ? iso(now.getTime() + RETRY_AFTER)
     : recheckOf({ at, id: m.id });

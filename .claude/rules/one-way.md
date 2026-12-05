@@ -10,6 +10,8 @@ Before adding a helper, use the one that exists: search `docs/helpers.md` (the h
 
 - **Dependencies point one way** between `apps/server/src`'s layers: nothing imports the desk. Order and enforcement (`.fallowrc.json`, `scripts/imports.test.ts`): `docs/architecture.md`, "The code".
 
+- **Stored instants compare as numbers** (`Date.parse`), never as strings: `isoDateTime` takes an offset (`+07:00`).
+
 - **A sort compares one key per item** (a tuple of numbers or strings), never a pairwise rule that ties mixed pairs: that is no consistent sort (#2124).
 
 - **Settings are one strict file, read once per process** (`apps/server/src/core/settings.ts`). A part left out is off (one exception: `desk.webSearch` left out takes Life's chain, `WEB_SEARCH_CHAIN`, his word of 22 Nov 2026); a new key lands
