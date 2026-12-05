@@ -75,6 +75,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   **Superseded in scope:** always-on edge and fixed positions superseded by [28 Nov, glow and Duo controls](#28-nov-2026).
 - The opening screen, at launch or back after 5 minutes: "Hi" and his first name, what is broken (never capped), at
   most 3 blocking asks and a pill for the rest ([product, rule 7][product-rules]) (owner, 26 Nov 2026).
+  **Superseded in scope:** what follows the greeting is settled by [5 Dec, home in three parts](#5-dec-2026).
 - Top controls: on the iPhone Duo all of them on the right, in every posture; on a regular iPhone the count top left,
   the pendant top right (owner, 28 Nov 2026).
 - What is broken and needs him comes first: the thread opens on Life's line and the one button that fixes it
