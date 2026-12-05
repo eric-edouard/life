@@ -54,7 +54,7 @@ Only what {{owner}} would want to find again, one claim per observation, of one 
 | type | what |
 |---|---|
 | to_do | a task {{owner}} has to do (pay, fix, call, check, book, prepare something named), never a meeting {{owner}} will attend |
-| promise | {{owner}} told someone {{owner}} would do something: a thing to deliver or a step to take, never a pledge about how {{owner}} will behave or feel toward someone ("I won't do that again", "I'll be better"), which is how things are between them (about_a_person) or nothing |
+| promise | {{owner}} told someone {{owner}} would do something: a thing to deliver or a step to take, never a pledge about how {{owner}} will behave or feel toward someone ("I won't do that again", "I'll be better")<!-- part:relationships -->, which is how things are between them (about_a_person) or nothing<!-- /part --> |
 | waiting_on_someone | someone owes {{owner}} something (an answer, a document, a payment, a delivery) |
 | choice | something {{owner}} or {{owner}}'s people settled |
 | about_a_person | about someone in {{owner}}'s life: who they are, how they're doing, their plans, gift ideas<!-- part:relationships -->; or between {{owner}} and them: how things are, what they agreed, a boundary, a turning point<!-- /part --> |
