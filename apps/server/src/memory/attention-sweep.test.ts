@@ -94,7 +94,7 @@ test("look-1-asked-before-looked: the observer looks the night before his step a
       { due: "2026-12-06", kind: "promise" as const, ref: "msg:whatsapp|m1" },
     ],
   };
-  // The overdue step's ask day passed before the revision: the later step's rules.
+  // The overdue step's ask day passed before the version: the later step's rules.
   expect(new Date(dueAtOf(owed)).toISOString()).toBe(
     "2026-12-02T00:00:00.000Z"
   );
@@ -220,7 +220,7 @@ describe("sweepAttentionMatters (#1951)", () => {
     expect(latest?.nextCheck).toBe("2026-12-03T12:00:00.000Z");
   });
 
-  test("a matter with no nextCheck comes due 1 to 14 days after its last revision, spread by id, then moves on", async () => {
+  test("a matter with no nextCheck comes due 1 to 14 days after its last version, spread by id, then moves on", async () => {
     const file = tempFile();
     const base = { ...dueMatter(), nextCheck: null };
     const unscheduled = {
@@ -249,11 +249,11 @@ describe("sweepAttentionMatters (#1951)", () => {
       });
     expect((await sweepAt(dueAt - 1000)).checked).toBe(0);
     expect((await sweepAt(dueAt)).checked).toBe(1);
-    // The clean look bumped its revision: it is not due again the same night.
+    // The clean look bumped its version: it is not due again the same night.
     expect((await sweepAt(dueAt + 1000)).checked).toBe(0);
   });
 
-  test("a matter revised by an earlier look in the same sweep is not looked at again from its stale revision", async () => {
+  test("a matter revised by an earlier look in the same sweep is not looked at again from its stale version", async () => {
     const file = tempFile();
     const now = new Date("2026-12-02T12:00:00.000Z");
     const first = dueMatter();
@@ -295,7 +295,7 @@ describe("sweepAttentionMatters (#1951)", () => {
   });
 
   // Regression case attention-stale-write-over-his-control: a 30-290 s look wrote back over his Dismiss.
-  test("his Dismiss while the observer looks wins: the look's stale revision is dropped", async () => {
+  test("his Dismiss while the observer looks wins: the look's stale version is dropped", async () => {
     const file = tempFile();
     const now = new Date("2026-12-02T12:00:00.000Z");
     const m = dueMatter();
@@ -328,7 +328,7 @@ describe("sweepAttentionMatters (#1951)", () => {
     expect(latest?.title).toBe(m.title);
   });
 
-  test("his Dismiss while a look writes two revisions of the matter (an upsert, then a resolve) wins over both", async () => {
+  test("his Dismiss while a look writes two versions of the matter (an upsert, then a resolve) wins over both", async () => {
     const file = tempFile();
     const now = new Date("2026-12-02T12:00:00.000Z");
     const m = dueMatter();
@@ -446,8 +446,8 @@ describe("sweepAttentionMatters (#1951)", () => {
 });
 
 // Regression case attention-private-mark-stored (round 5, gap 1): the hidden closure's `private` is a read-time mark; the
-// sweep's re-check and his control copied it into the revisions they stored, so the matter stayed silent for good.
-test("a hidden closure's private mark is never stored: the sweep's revision and his control keep the model's delivery", async () => {
+// sweep's re-check and his control copied it into the versions they stored, so the matter stayed silent for good.
+test("a hidden closure's private mark is never stored: the sweep's version and his control keep the model's delivery", async () => {
   const file = tempFile();
   const people = ["person:ana-test"];
   const closed: AttentionMatter = { ...dueMatter(), people };

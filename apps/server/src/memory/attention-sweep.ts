@@ -44,7 +44,7 @@ const RETRY_AFTER = DAY;
 
 /**
  * When the observer looks before a step he owes starts asking him (`askOfStep`, case look-1-asked-before-looked): the
- * earliest open step's ask day still after the matter's revision, as the UTC midnight before it (ahead of his night in
+ * earliest open step's ask day still after the matter's version, as the UTC midnight before it (ahead of his night in
  * every zone), never while its card is hidden then. A look moves `at` past it, so it pulls once. Pure.
  */
 export function askLookOf(m: AttentionMatter): number | undefined {
@@ -61,7 +61,7 @@ export function askLookOf(m: AttentionMatter): number | undefined {
   return looks.length > 0 ? Math.min(...looks) : undefined;
 }
 
-/** When an open matter is next due: its `nextCheck` (else, a revision stored before every open one carried one, its private recheck), or sooner the look before a step asks him (`askLookOf`). */
+/** When an open matter is next due: its `nextCheck` (else, a version stored before every open one carried one, its private recheck), or sooner the look before a step asks him (`askLookOf`). */
 export const dueAtOf = (m: AttentionMatter) =>
   Math.min(
     Date.parse(m.nextCheck ?? recheckOf(m)),
@@ -131,15 +131,15 @@ export interface SweepResult {
 
 /**
  * Runs a bounded periodic sweep over due attention matters, isolating per-matter failures
- * so one bad matter never blocks the remaining due matters, and persists validated revisions
+ * so one bad matter never blocks the remaining due matters, and persists validated versions
  * via single-line `appendAllUnlessMoved` (never holding `memory-lock.ts` across LLM calls).
  */
 /**
- * The revision after an inspection that changed nothing: advances `policyHash` and moves a due matter on, its
+ * The version after an inspection that changed nothing: advances `policyHash` and moves a due matter on, its
  * `nextCheck` its next private recheck on a clean no-op (#1951; never itself a reason to interrupt) or pushed
  * `RETRY_AFTER` on a rejected one, so a matter the model keeps getting wrong is never due again every night.
  */
-function inspectedRevisionOf(
+function inspectedVersionOf(
   m: AttentionMatter,
   policyHash: string,
   now: Date,
@@ -204,7 +204,7 @@ export async function sweepAttentionMatters(
   const inspected = new Set<string>();
   // The pool as this sweep leaves it: a look at one matter may revise another that comes later.
   const pool = new Map(matters.map((x) => [x.id, x]));
-  // A stale write (he acted during the look) is dropped with every later revision of its matter, the pool holding the
+  // A stale write (he acted during the look) is dropped with every later version of its matter, the pool holding the
   // matter as he left it: it is looked at again at its next check.
   const record = (revs: readonly AttentionMatter[]) => {
     const written =
@@ -213,7 +213,7 @@ export async function sweepAttentionMatters(
       applied.push(next);
       pool.set(next.id, next);
     }
-    // The written ones are stored copies (renumbered past any hidden revision): on a drop, each matter as it now stands.
+    // The written ones are stored copies (renumbered past any hidden version): on a drop, each matter as it now stands.
     if (written.length < revs.length) {
       for (const id of new Set(revs.map((r) => r.id))) {
         const live = findAttentionMatter(id, file);
@@ -246,7 +246,7 @@ export async function sweepAttentionMatters(
       inspected.add(m.id);
       record(res.applied);
       if (res.applied.length === 0) {
-        const advanced = inspectedRevisionOf(
+        const advanced = inspectedVersionOf(
           lookedAt,
           policyHashFor(m),
           now,

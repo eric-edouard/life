@@ -19,12 +19,12 @@ import {
 } from "./main-session-outside";
 import { resumeOutsideAsks } from "./main-session-resume";
 import { CUT_BY_RESTART } from "./spoken-ask-intake";
-import { setup } from "./test-desk";
+import { setup, type TestDesk } from "./test-desk";
 
 // Ask Life answered from outside (his T3 trial): no turn of the main session, no mark on his words, the answer once,
 // heard and stored like a native one; nothing picked up or answered in time ends with a plain line. Made-up words.
 
-let t = setup();
+let t: TestDesk;
 const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
 beforeEach(() => {
   t = setup();

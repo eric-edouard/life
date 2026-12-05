@@ -307,12 +307,7 @@ export interface Check {
   voiceGuesses?: { person: Party; why: string | null }[];
   /** A your move card's: whether it blocks him and whether it is on its matter's page only (`askOfStep`); never on the wire; absent on every other kind. */
   [HOW_ASKED]?: ReturnType<typeof askOfStep>;
-  /** When what it is about happened (its builder's `day`: an instant, a local day, or "" when unknown), which places Life's own checks in his thread (`readThread`); never on the wire. */
-  [ABOUT]?: string;
 }
-
-/** `Check[ABOUT]`'s key: a symbol, so it never reaches the wire. */
-export const ABOUT: unique symbol = Symbol("about");
 
 /** A card whose cause his complaint is at work on (`Check.beingFixed`). */
 export interface BeingFixed {

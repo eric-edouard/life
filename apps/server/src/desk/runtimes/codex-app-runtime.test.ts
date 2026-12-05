@@ -79,7 +79,12 @@ process.stdin.on("data", (chunk) => {
       send({ id: msg.id, result: { userAgent: "fake-codex/1" } });
     } else if (msg.method === "thread/start") {
       threadCounter += 1;
-      send({ id: msg.id, result: { thread: { id: "thr_" + threadCounter } } });
+      const started = { id: msg.id, result: { thread: { id: "thr_" + threadCounter } } };
+      if (msg.params?.slow) {
+        setTimeout(() => send(started), 60);
+        continue;
+      }
+      send(started);
     } else if (msg.method === "thread/resume") {
       // Simulate lifetime cumulative thread totals replayed from rollout during thread/resume.
       cumInput = 1000;
@@ -423,6 +428,24 @@ test("a server let go once idle is never handed out again, and a request to it r
   await Bun.sleep(30);
   await expect(one.request("thread/start", {})).rejects.toThrow("exited");
   expect(await serverOf()).not.toBe(one);
+});
+
+// Regression case codex-idle-closes-starting-server (5 Dec 2026): the idle timer armed at launch closed the server under a
+// slow `thread/start` ("codex app-server exited" on a loaded Mac).
+test("a request in flight keeps the server warm: a thread slower to start than its idle wait still starts (#2203)", async () => {
+  const serverOf = codexServerOf(
+    () => Promise.resolve({ command: [fakeCodex, "app-server"], env: {} }),
+    () => ({ result: {} }),
+    10,
+    5000
+  );
+  const s = await serverOf();
+  expect(await s.request("thread/start", { slow: true })).toMatchObject({
+    thread: { id: "thr_1" },
+  });
+  expect(await serverOf()).toBe(s);
+  await Bun.sleep(30);
+  await expect(s.request("thread/start", {})).rejects.toThrow("exited");
 });
 
 const TURN_ID = /^turn_/;

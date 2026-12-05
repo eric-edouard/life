@@ -20,12 +20,12 @@ import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
 
 // Append-only store for unified attention matters (`memory/attention-matters.jsonl`):
 // single-line synchronous appends (never holding memory-lock across LLM calls),
-// and read-time projection that hides any revision citing a deleted or cut source
+// and read-time projection that hides any version citing a deleted or cut source
 // so deleted words never leak through model-authored paraphrases.
 
 /**
- * Single-line synchronous append of one validated `AttentionMatter` revision, an open one with its next check
- * (`withNextCheck`); returns it as stored. Its `rev` is past every stored revision of the matter: a writer counts from
+ * Single-line synchronous append of one validated `AttentionMatter` version, an open one with its next check
+ * (`withNextCheck`); returns it as stored. Its `rev` is past every stored version of the matter: a writer counts from
  * the live one, which a deletion may have taken back, and a repeated number would fall under that deletion's hidden key.
  */
 export function appendAttentionMatter(
@@ -34,7 +34,7 @@ export function appendAttentionMatter(
 ) {
   const stored = withNextCheck({
     ...m,
-    rev: readAllRevisions(file).reduce(
+    rev: readAllAttentionVersions(file).reduce(
       (rev, r) => (r.id === m.id ? Math.max(rev, r.rev + 1) : rev),
       m.rev
     ),
@@ -44,8 +44,8 @@ export function appendAttentionMatter(
 }
 
 /**
- * Appends `next`, a revision a model or code worked out from the matter's live revision `next.rev - 1` (none for a new
- * matter), only while that is still the live one: a revision written meanwhile (his Dismiss, Done, mark or Reopen during
+ * Appends `next`, a version a model or code worked out from the matter's live version `next.rev - 1` (none for a new
+ * matter), only while that is still the live one: a version written meanwhile (his Dismiss, Done, mark or Reopen during
  * a 30-290 s model run) wins, and this stale write is dropped (`attention.stale_write`) for its writer's next pass to
  * work out again from the matter as it now stands. His own controls append directly and always win. Returns it as
  * stored, or undefined when dropped.
@@ -63,8 +63,8 @@ export function appendUnlessMoved(
 }
 
 /**
- * One run's revisions in order through `appendUnlessMoved`; once one of a matter is stale, every later one of that
- * matter is dropped too (an upsert then a resolve: the resolve would otherwise sit on his control). A later revision
+ * One run's versions in order through `appendUnlessMoved`; once one of a matter is stale, every later one of that
+ * matter is dropped too (an upsert then a resolve: the resolve would otherwise sit on his control). A later version
  * of a matter whose earlier one was stored renumbered moves by as much. The written ones, as stored.
  */
 export function appendAllUnlessMoved(
@@ -87,7 +87,7 @@ export function appendAllUnlessMoved(
   });
 }
 
-const readAllRevisions = (file = ATTENTION_MATTERS) =>
+const readAllAttentionVersions = (file = ATTENTION_MATTERS) =>
   readAppended(
     file,
     AttentionMatter,
@@ -98,11 +98,11 @@ const readAllRevisions = (file = ATTENTION_MATTERS) =>
   );
 
 /**
- * Whether revision `m` cites any deleted or cut ref under `d`:
+ * Whether version `m` cites any deleted or cut ref under `d`:
  * checks the matter's own id, every `sources[].sourceRef` (raw and channel-qualified),
  * and every `steps[].ref`; and whether a deletion hid it by key before it was written (`isHiddenUntilRedone`).
  */
-export function isAttentionRevisionDeleted(
+export function isAttentionVersionDeleted(
   m: AttentionMatter,
   d: Deletions
 ): boolean {
@@ -125,12 +125,12 @@ export function isAttentionRevisionDeleted(
 }
 
 /**
- * Current attention matters projected from `file` (latest unaffected revision per `id`):
- * any revision citing a deleted/cut source is skipped, falling back to an earlier
- * unaffected revision if one exists (and `id` itself is not deleted), else hidden whole.
- * A matter whose last revision folds it into another (`foldedInto`) is hidden while that one is deleted or its live
- * revision holds the fold (is as new as it); when a deletion takes the survivor back before its fold, the folded
- * matter reads again as it was. A later revision of its own (the same arrival again) brings it back.
+ * Current attention matters projected from `file` (latest unaffected version per `id`):
+ * any version citing a deleted/cut source is skipped, falling back to an earlier
+ * unaffected version if one exists (and `id` itself is not deleted), else hidden whole.
+ * A matter whose last version folds it into another (`foldedInto`) is hidden while that one is deleted or its live
+ * version holds the fold (is as new as it); when a deletion takes the survivor back before its fold, the folded
+ * matter reads again as it was. A later version of its own (the same arrival again) brings it back.
  * When `refOf` is provided, `people[]` are dynamically folded at read time. Each as stored: what every writer reads.
  */
 export const readAttentionMatters = (
@@ -164,13 +164,13 @@ function projectAttentionMatters(
   file: string
 ) {
   const byId = new Map<string, AttentionMatter[]>();
-  for (const m of readAllRevisions(file)) {
+  for (const m of readAllAttentionVersions(file)) {
     const list = byId.get(m.id) ?? [];
     list.push(m);
     byId.set(m.id, list);
   }
   const latestOf = (revs: readonly AttentionMatter[] = []) =>
-    revs.findLast((r) => !isAttentionRevisionDeleted(r, d));
+    revs.findLast((r) => !isAttentionVersionDeleted(r, d));
   const fold = (m: AttentionMatter) =>
     refOf ? resolveAttentionPeople(m, refOf) : m;
   const live: AttentionMatter[] = [];
@@ -213,9 +213,9 @@ const isUrgent = (m: AttentionMatter) =>
   m.evidence === "strong" && m.impact === "high" && m.deadline !== null;
 
 /**
- * Whether a matter's revisions `revs` end closed by him: dismissed or marked not useful (his alone), or done by his
- * Done (`handled`, `endAttentionSteps`), which keeps the revision before's `closingRefs` and `evidence`; the model's
- * close (`closedRevisionOf`) sets fresh `closingRefs` from open, and `strong` evidence from `probably_done`. Pure.
+ * Whether a matter's versions `revs` end closed by him: dismissed or marked not useful (his alone), or done by his
+ * Done (`handled`, `endAttentionSteps`), which keeps the version before's `closingRefs` and `evidence`; the model's
+ * close (`closedVersionOf`) sets fresh `closingRefs` from open, and `strong` evidence from `probably_done`. Pure.
  */
 function isHisClosure(revs: readonly AttentionMatter[]) {
   const last = revs.at(-1);
@@ -225,7 +225,7 @@ function isHisClosure(revs: readonly AttentionMatter[]) {
   if (last?.state !== "done") {
     return false;
   }
-  // The revision that closed it: the first of its last run of `done` ones.
+  // The version that closed it: the first of its last run of `done` ones.
   const i = revs.findLastIndex((r) => r.state !== "done") + 1;
   const [before, closing] = [revs[i - 1], revs[i]];
   return Boolean(
@@ -281,7 +281,7 @@ export function markOfferedForInbox(
   return count;
 }
 
-const revisionRefsOf = (m: AttentionMatter) => [
+const versionRefsOf = (m: AttentionMatter) => [
   ...new Set([
     ...m.steps.map((s) => s.ref),
     ...m.sources.flatMap((s) => {
@@ -304,18 +304,18 @@ export function attentionDeletionLayers(
 ): { id: string; steps: string[] }[] {
   return readAttentionMatters(d, undefined, file).map((m) => ({
     id: m.id,
-    steps: revisionRefsOf(m),
+    steps: versionRefsOf(m),
   }));
 }
 
 /**
- * Attention matter revisions as `DeletionLayers["shown"]` keyed per `(id, rev)` so deleting
- * a unit/observation hides only revisions citing it and falls back cleanly to earlier unaffected revisions.
+ * Attention matter versions as `DeletionLayers["shown"]` keyed per `(id, rev)` so deleting
+ * a unit/observation hides only versions citing it and falls back cleanly to earlier unaffected versions.
  */
 export const attentionShownLayers = (file = ATTENTION_MATTERS) =>
-  readAllRevisions(file).map((m) => ({
+  readAllAttentionVersions(file).map((m) => ({
     id: shownKeyOf.attention(m.id, m.rev),
-    units: [m.id, ...revisionRefsOf(m)],
+    units: [m.id, ...versionRefsOf(m)],
   }));
 
 /** Looks up one live `AttentionMatter` by `id` (or undefined if absent/deleted). */

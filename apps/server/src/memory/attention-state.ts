@@ -22,14 +22,14 @@ const MINIMUM_CHECK_MS = 15 * MIN;
 const HORIZON_MS = 30 * DAY;
 /** Lead time before a deadline when an unnotified matter auto-schedules its check. */
 const DEADLINE_LEAD_MS = 24 * HOUR;
-/** An open matter given no check is looked at again within this many days of its revision, spread by id. */
+/** An open matter given no check is looked at again within this many days of its version, spread by id. */
 const RECHECK_SPREAD_DAYS = 14;
 
 export const isOpen = (m: Pick<AttentionMatter, "state">) =>
   m.state === "open" || m.state === "offered";
 
 /**
- * The private recheck of an open matter given no check of its own: 1 to `RECHECK_SPREAD_DAYS` days after its revision,
+ * The private recheck of an open matter given no check of its own: 1 to `RECHECK_SPREAD_DAYS` days after its version,
  * the day fixed by its id, so unscheduled matters spread over the nights. Never itself a reason to interrupt. Pure.
  */
 export function recheckOf(m: Pick<AttentionMatter, "at" | "id">): string {
@@ -66,7 +66,7 @@ export const primarySourceOf = (upsert: AttentionUpsert) =>
 /**
  * A stored matter's primary source: its `primarySource`, else (a matter made before 3 Dec 2026 stored none) the first
  * source it cites, the one it was made from, since a matter's sources keep their order. Derived at read; its next
- * revision stores it (`carriedMatterOf`), so no stored line is rewritten.
+ * version stores it (`carriedMatterOf`), so no stored line is rewritten.
  */
 export const primaryOfMatter = (m: AttentionMatter) =>
   m.primarySource ?? m.sources[0]?.sourceRef;
@@ -314,7 +314,7 @@ export type UpsertResult =
       reason: "deadline_passed" | "next_check_out_of_range" | "reopen_blocked";
     };
 
-/** Preserves identity, notification/snooze, feedback, revision, and merged steps across open updates; resets delivery on reopen. */
+/** Preserves identity, notification/snooze, feedback, version, and merged steps across open updates; resets delivery on reopen. */
 function carriedMatterOf(
   current: AttentionMatter | undefined,
   upsert: AttentionUpsert,
@@ -494,8 +494,8 @@ const openPartsDropped = (m: AttentionMatter) => {
   return rest;
 };
 
-/** The one closing revision of `current` on `sources` (`strong` -> `done`, `uncertain` -> `probably_done`). Pure. */
-function closedRevisionOf(
+/** The one closing version of `current` on `sources` (`strong` -> `done`, `uncertain` -> `probably_done`). Pure. */
+function closedVersionOf(
   current: AttentionMatter,
   sources: readonly AttentionSource[],
   opts: {
@@ -525,7 +525,7 @@ function closedRevisionOf(
 
 /**
  * Pure reducer applying an Observer `resolve` with fresh-read verification (every closing source read in this run, a
- * cited one read again), pair-scoped rejection check, and two-tier closure (`closedRevisionOf`).
+ * cited one read again), pair-scoped rejection check, and two-tier closure (`closedVersionOf`).
  */
 export function applyResolve(
   current: AttentionMatter,
@@ -559,7 +559,7 @@ export function applyResolve(
       s
   );
   return {
-    matter: closedRevisionOf(current, [...new Set(closing)], {
+    matter: closedVersionOf(current, [...new Set(closing)], {
       at: opts.at,
       evidence: resolve.evidence,
       madeBy: opts.madeBy,
@@ -570,7 +570,7 @@ export function applyResolve(
 }
 
 /**
- * The revision when event `source` matches `current`'s wait (`host/matter-waits.ts` matched it): closed, strong, on it
+ * The version when event `source` matches `current`'s wait (`host/matter-waits.ts` matched it): closed, strong, on it
  * when the wait `ends` the matter; else due now, so the observer rereads the evidence and resumes only if work remains.
  * None when the matter is not open, has no wait, or he rejected closing on it (that the event came at or after the wait
  * began is `matchesOf`'s test, by day for a payment booked without an instant). No model call. Pure.
@@ -588,7 +588,7 @@ export function onWaitMatched(
     return;
   }
   if (wait.ends) {
-    return closedRevisionOf(current, [source], {
+    return closedVersionOf(current, [source], {
       at: opts.at,
       evidence: "strong",
       policyHash: opts.policyHash,

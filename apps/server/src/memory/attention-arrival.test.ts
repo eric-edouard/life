@@ -265,7 +265,7 @@ describe("runAttentionArrival", () => {
           seenPath,
         }
       );
-    const revisionsOf = (key: string) =>
+    const versionsOf = (key: string) =>
       readFileSync(file, "utf8")
         .trim()
         .split("\n")
@@ -276,7 +276,7 @@ describe("runAttentionArrival", () => {
     ).not.toContain("msg:whatsapp|m1");
     await run();
     expect(observed).toBe(2);
-    expect(revisionsOf("new")).toBe(1);
+    expect(versionsOf("new")).toBe(1);
     const live = readAttentionMatters(NO_DELETIONS, undefined, file);
     expect(live.find((m) => m.id === old.id)?.state).toBe("dismissed");
     expect((await run()).items).toBe(0);

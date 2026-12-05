@@ -155,7 +155,7 @@ async function readChannelsFor(
 }
 
 /**
- * Appends each match's revision (`onWaitMatched`) and marks it in `seen`. A stale match (he acted on the matter
+ * Appends each match's version (`onWaitMatched`) and marks it in `seen`. A stale match (he acted on the matter
  * meanwhile) stays unseen, its page read again: the next minute matches it on the matter as it stands. Whether any was.
  */
 export function recordWaitMatches(
@@ -193,7 +193,7 @@ export function recordWaitMatches(
 
 /**
  * The watcher's minute for matter waits: one at a time; with no open matter waiting, nothing is read and the message
- * cursor starts again at now. Each match is one revision (`onWaitMatched`).
+ * cursor starts again at now. Each match is one version (`onWaitMatched`).
  */
 export async function lookForMatterWaits(now = clock()) {
   if (looking) {

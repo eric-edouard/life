@@ -50,7 +50,7 @@ afterEach(() => {
 
 const POLICY = "abcdef0123456789";
 
-test("appendAttentionMatter + readAttentionMatters projects latest unaffected revision and hides deleted/cut sources", () => {
+test("appendAttentionMatter + readAttentionMatters projects latest unaffected version and hides deleted/cut sources", () => {
   const file = tempFile();
   const rev1Res = applyUpsert(
     undefined,
@@ -161,7 +161,7 @@ test("appendAttentionMatter + readAttentionMatters projects latest unaffected re
   ]);
   expect(readAttentionMatters(bothGone, undefined, file)).toEqual([]);
 
-  // Deleting the matter id itself hides every revision.
+  // Deleting the matter id itself hides every version.
   const matterGone = deletionsOf([
     {
       at: "2026-12-01T11:10:00Z",
@@ -298,8 +298,8 @@ test("endAttentionSteps closes only named steps on multi-step matters and reopen
   ]);
 });
 
-/** A matter of two revisions in `file`, the second citing a unit he then deleted (at 10:00): rev 2 is hidden by key. */
-function deletedSecondRevision(file: string) {
+/** A matter of two versions in `file`, the second citing a unit he then deleted (at 10:00): rev 2 is hidden by key. */
+function deletedSecondVersion(file: string) {
   const rev1 = applyUpsert(
     undefined,
     AttentionUpsert.parse({
@@ -385,9 +385,9 @@ function deletedSecondRevision(file: string) {
   };
 }
 
-test("unit-deletion shown key hides only citing attention revisions and falls back to rev1 (#1943)", () => {
+test("unit-deletion shown key hides only citing attention versions and falls back to rev1 (#1943)", () => {
   const file = tempFile();
-  const { d, reached, rev2 } = deletedSecondRevision(file);
+  const { d, reached, rev2 } = deletedSecondVersion(file);
   expect(reached.shown).toEqual([shownKeyOf.attention(rev2.id, rev2.rev)]);
   const live = readAttentionMatters(d, undefined, file);
   expect(live).toHaveLength(1);
@@ -396,14 +396,14 @@ test("unit-deletion shown key hides only citing attention revisions and falls ba
 });
 
 // Regression case attention-deletion-freezes-matter: the next write took the hidden rev's number, so his Done stayed hidden.
-test("his Done after a deletion reads done: its revision is numbered past every stored one, never the hidden key", () => {
+test("his Done after a deletion reads done: its version is numbered past every stored one, never the hidden key", () => {
   const file = tempFile();
-  const { deletion, rev1 } = deletedSecondRevision(file);
+  const { deletion, rev1 } = deletedSecondVersion(file);
   appendJsonl(CORRECTIONS, Correction, [deletion]);
   try {
     const live = findAttentionMatter(rev1.id, file) as AttentionMatter;
     expect(live.rev).toBe(rev1.rev);
-    // A run's two revisions worked out from the live rev 1 while rev 2 is hidden: stored past it, the second carried along.
+    // A run's two versions worked out from the live rev 1 while rev 2 is hidden: stored past it, the second carried along.
     const written = appendAllUnlessMoved(
       [
         { ...live, rev: 2, title: "Contract, again" },
@@ -420,9 +420,9 @@ test("his Done after a deletion reads done: its revision is numbered past every 
   }
 });
 
-test("a revision written after the deletion under the hidden key (a matter frozen on disk) reads again; one before stays hidden", () => {
+test("a version written after the deletion under the hidden key (a matter frozen on disk) reads again; one before stays hidden", () => {
   const file = tempFile();
-  const { d, rev1, rev2 } = deletedSecondRevision(file);
+  const { d, rev1, rev2 } = deletedSecondVersion(file);
   const frozen = {
     ...rev1,
     at: "2026-12-01T11:00:00.000Z",
@@ -464,7 +464,7 @@ test("markOfferedForInbox advances state and notifiedAt when Desk is off (#1980)
   appendAttentionMatter(created.matter, file);
   const now = new Date("2026-12-01T08:05:00.000Z");
   expect(markOfferedForInbox(now, file)).toBe(1);
-  // Second pass does not re-offer the same unchanged revision.
+  // Second pass does not re-offer the same unchanged version.
   expect(markOfferedForInbox(now, file)).toBe(0);
   const [live] = readAttentionMatters(NO_DELETIONS, undefined, file);
   expect(live?.state).toBe("offered");
@@ -473,7 +473,7 @@ test("markOfferedForInbox advances state and notifiedAt when Desk is off (#1980)
 
 test("markOfferedForInbox drops a mark on a matter he moved since it was read: his Dismiss stands", () => {
   const file = tempFile();
-  const { rev1 } = deletedSecondRevision(file);
+  const { rev1 } = deletedSecondVersion(file);
   const read = readAttentionMatters(NO_DELETIONS, undefined, file).map((m) => ({
     ...m,
     delivery: "offer" as const,
@@ -599,7 +599,7 @@ test("a hidden closure the model made quiets nothing; an urgent matter after his
     cy
   );
   appendAttentionMatter(model, file);
-  // The model's close: fresh closing refs from its read (`closedRevisionOf`).
+  // The model's close: fresh closing refs from its read (`closedVersionOf`).
   appendAttentionMatter(
     {
       ...model,

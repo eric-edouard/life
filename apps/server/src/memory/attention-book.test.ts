@@ -279,7 +279,7 @@ describe("attentionBookOf", () => {
     expect(v?.projects).toEqual(["custom-proj"]);
   });
 
-  test("advancing m.at on non-content revision does not clobber owner nextStep", () => {
+  test("advancing m.at on non-content version does not clobber owner nextStep", () => {
     const m = baseAttention({
       at: "2026-12-03T09:00:00.000Z",
       nextStep: { kind: "do", text: "Model old next step" },

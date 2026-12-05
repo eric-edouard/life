@@ -9,7 +9,6 @@ import { rateDecision } from "../memory/decision-after-answer";
 import { recordDelivered } from "../memory/decision-delivery";
 import { DECISIONS } from "../memory/decision-lines";
 import { answerDecision, requestDecision } from "../memory/decisions";
-import { ABOUT } from "../memory/life-checks";
 import { CORRECTIONS } from "../memory/memory-files";
 import { HOW_ASKED } from "../memory/opening-part";
 import { Correction } from "../records/observation";
@@ -509,21 +508,14 @@ test("an open fix check is on the first page with 100 older asks; ending checks 
   expect(items.filter((i) => i.state === "needs_you")).toHaveLength(101);
 });
 
-// Regression case ask-thread-own-checks-at-now (4 Dec 2026): Life's own checks were placed at "now", so they fell under his newest ask and its answer
-// landed above them.
 // Regression case home-lost-your-move (4 Dec 2026): his urgent your move cards left his opening screen with the thread;
 // they ride in `opening` (its part and its card), never in the thread.
-test("Life's own checks sit at the time of what they are about, never under his newest ask; a due your move card opens his screen, never the thread", async () => {
+test("a due your move card opens his screen, never the thread", async () => {
   entry("Who drives me tomorrow?", []);
   spyOn(await import("./inbox"), "openChecksNow").mockResolvedValue([
-    { ...(check("voice:v1", "voice", null) as object), [ABOUT]: "2026-11-20" },
-    {
-      ...(check("person:sam", "person", null) as object),
-      [ABOUT]: "2026-11-21T09:00:00.000Z",
-    },
+    check("voice:v1", "voice", null),
     {
       ...(check("move:m1/step", "your move", null) as object),
-      [ABOUT]: "2026-11-22",
       [HOW_ASKED]: { isBlocking: true, isMoveHidden: false },
     },
   ] as never);
@@ -533,12 +525,7 @@ test("Life's own checks sit at the time of what they are about, never under his 
   };
   expect(opening.parts[0]?.refs).toEqual(["move:m1/step"]);
   expect(opening.asks.map((a) => a.ref)).toEqual(["move:m1/step"]);
-  expect(items.map((i) => i.ref ?? i.kind)).toEqual([
-    "voice:v1",
-    "person:sam",
-    "entry",
-  ]);
-  expect(items[1]?.at).toBe("2026-11-21T09:00:00.000Z");
+  expect(items.map((i) => i.ref).filter(Boolean)).toEqual(["voice:v1"]);
 });
 
 test("a card carries its matters' icons for the row's face; a matter with none stays as it was", () => {

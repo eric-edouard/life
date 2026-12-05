@@ -2,12 +2,12 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 import { clock } from "../core/clock";
 import { setSettings } from "../core/settings";
 import { askMainSession, keepMainSession } from "./main-session";
-import { askedOf, setup } from "./test-desk";
+import { askedOf, setup, type TestDesk } from "./test-desk";
 
 // The main session's fresh sessions (`main-session-fresh.ts`): past its size or quiet over an hour, the next ask starts
 // one from the brief and his last exchanges. Made-up words.
 
-let t = setup();
+let t: TestDesk;
 beforeEach(() => {
   t = setup();
   t.desk.runtimes = { pi: t.fake.runtime };

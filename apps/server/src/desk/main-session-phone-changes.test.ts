@@ -4,13 +4,13 @@ import { clock } from "../core/clock";
 import { readSettings, setSettings } from "../core/settings";
 import { agentInRole } from "../host/desk-read";
 import { askMainSession, hisWordsIn } from "./main-session";
-import { askedOf, callDoorOf, setup } from "./test-desk";
+import { askedOf, callDoorOf, setup, type TestDesk } from "./test-desk";
 
 // What changed on his phone and when he wrote, in the main session's prompt: data beside his words, never his words;
 // and his phone's settings set on his words.
 // Made-up words.
 
-let t = setup();
+let t: TestDesk;
 beforeEach(() => {
   t = setup();
   t.desk.runtimes = { pi: t.fake.runtime };

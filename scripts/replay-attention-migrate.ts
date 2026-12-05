@@ -365,7 +365,7 @@ const liveRulesOf = (
   );
 };
 
-/** Appends one restored revision for each migrated matter still as seeded (`restoredMatterOf`). */
+/** Appends one restored version for each migrated matter still as seeded (`restoredMatterOf`). */
 function restoreMigratedMattersInDir(
   dir: string,
   corrections: Correction[],

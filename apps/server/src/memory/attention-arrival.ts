@@ -48,7 +48,7 @@ import { dayNow, localDate, time, zoneNow } from "./zones";
 // Real-time arrival entry point for `host/watch.ts`: collects quiet-window-ready chat, mail,
 // and closed-voice items into `AttentionBatchItem[]`, cuts them into bounded chunks, runs Stage 1
 // (`filterAttentionBatch`) -> Stage 2 (`observeAttention`) on each with only the matters it touches
-// (`relevantMattersOf`), persists validated revisions via single-line `appendAllUnlessMoved`
+// (`relevantMattersOf`), persists validated versions via single-line `appendAllUnlessMoved`
 // (never holding `memory-lock.ts`), and preserves real-time `arrival_appointment` calendar sync.
 
 const SEEN_RETENTION_MS = 7 * DAY;
@@ -378,7 +378,7 @@ export interface ArrivalAttentionResult {
 }
 
 /**
- * One chunk through both stages, its revisions appended. Seen once screened out, once anything applied or nothing
+ * One chunk through both stages, its versions appended. Seen once screened out, once anything applied or nothing
  * was refused, or once out of tries; never after a stale write, whose re-screen writes only the matters it dropped.
  */
 export async function screenChunk(
@@ -392,7 +392,7 @@ export async function screenChunk(
     readers?: ObserverReaders;
   }
 ): Promise<{ applied: number; isSeen: boolean; reviewed: boolean }> {
-  // Read again per chunk: the previous chunk's revisions are what this one must see.
+  // Read again per chunk: the previous chunk's versions are what this one must see.
   const all = readAttentionMatters(deletionsNow(), refOf, file);
   const filter = await filterAttentionBatch(chunk, all, {
     ask: opts.filterAsk,
@@ -449,7 +449,7 @@ export async function screenChunk(
 }
 
 /**
- * `chunks` in order, each seeing the last one's revisions. A chunk that throws stops the run, keeping what the earlier
+ * `chunks` in order, each seeing the last one's versions. A chunk that throws stops the run, keeping what the earlier
  * chunks saw: they never run twice.
  */
 export async function screenChunks(
@@ -461,7 +461,7 @@ export async function screenChunks(
   // ponytail: the failed chunk retries every tick, no backoff; add one if a chunk keeps throwing while online.
   try {
     for (const chunk of chunks) {
-      // biome-ignore lint/performance/noAwaitInLoops: chunks run in order, each seeing the last one's revisions
+      // biome-ignore lint/performance/noAwaitInLoops: chunks run in order, each seeing the last one's versions
       const res = await screen(chunk);
       applied += res.applied;
       reviewed ||= res.reviewed;

@@ -10,7 +10,7 @@ import type {
   DeletionCopy,
   ThreadEntriesHolding,
 } from "../memory/delete-from-memory";
-import { ABOUT, type Check } from "../memory/life-checks";
+import type { Check } from "../memory/life-checks";
 import {
   iconNow,
   MATTER_ICON_PICKS,
@@ -25,7 +25,7 @@ import {
   openingPartOf,
 } from "../memory/opening-part";
 import { readPeople } from "../memory/who";
-import { dayNow, dayStart, isDay, readEventZone } from "../memory/zones";
+import { dayNow, readEventZone } from "../memory/zones";
 import { undoOf } from "./answer-result";
 import { quietLineOf, quietLineRefOf, readDesk } from "./desk-read";
 import { hasColumn } from "./desk-shape";
@@ -257,7 +257,7 @@ const closedCardOf = (
 /**
  * `read_thread`: the thread's page of `PAGE_DAYS` days ending at `before` (none: now), oldest first: his entries (but
  * one whose answer cites what he deleted) and the cards delivered in it, each with its state (`itemStateOf`); the
- * first page also holds Life's own open checks, each at the time of what it is about (`ABOUT`), never a your move card
+ * first page also holds Life's own open checks, as now (`c.at` when one has it), never a your move card
  * (his pick of 4 Dec 2026: on his opening screen and its matter's page only) or a decision. `earlier`: pass it as
  * `before` for the page before, null when there is none. The first page also holds `opening`, what his phone's opening
  * screen shows (`openingOf`). With `ifNot` its version, only `unchangedOf` it.
@@ -335,13 +335,13 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
         timeZone: readEventZone(d.at),
       };
     }),
-    // Life's own checks, never asked at an instant: on the first page, at the time of what each is about, so none
-    // falls under his newest ask (4 Dec 2026). His your move cards are on his opening screen only (his pick, 4 Dec 2026).
+    // Life's own checks, never asked at an instant: on the first page, as now (the phone places none by its `at`).
+    // His your move cards are on his opening screen only (his pick, 4 Dec 2026).
     ...(o.before
       ? []
       : [...open.values()]
           .filter(isLifesThreadCheck)
-          .map((c) => lifesCheckItemOf(c, aboutAtOf(c) ?? to, now, looks))),
+          .map((c) => lifesCheckItemOf(c, c.at ?? to, now, looks))),
   ].toSorted((a, b) => a.at.localeCompare(b.at));
   const opening = o.before
     ? undefined
@@ -349,7 +349,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
         checks,
         new Set(items.flatMap((i) => (i.kind === "ask" ? [i.ref] : []))),
         (c) => !laterUntilOf(c.ref, now),
-        (c) => lifesCheckItemOf(c, aboutAtOf(c) ?? to, now, looks)
+        (c) => lifesCheckItemOf(c, c.at ?? to, now, looks)
       );
   const version = versionOf(JSON.stringify({ items, opening }));
   if (o.ifNot === version) {
@@ -429,15 +429,6 @@ const openingOf = <I>(
     greeting: parts.length ? "Hi" : "Hi. Nothing's waiting on you.",
     parts,
   };
-};
-
-/** When a Life's own check's subject happened, as an instant (a local day: its start where he was); null when unknown. */
-export const aboutAtOf = (c: Check) => {
-  const about = c[ABOUT];
-  if (!about) {
-    return null;
-  }
-  return isDay(about) ? dayStart(about).toISOString() : about;
 };
 
 /** A thread entry's ref, as a deletion names it. */

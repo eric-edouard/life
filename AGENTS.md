@@ -35,6 +35,7 @@ bun run check                    # the gate: lint, types, fallow, tests, scrub, 
                                  # a clean tree that passed is recorded in the git common dir; its next push runs only scrub, cases, voice eval
                                  # a push runs what its diff touches; a landing push (or --full) runs it whole, Swift included
 bun test apps/server/src/memory/units.test.ts   # one test file
+bun test --isolate <files…>                     # several: each file its own data copy and clock, as the gate runs them
 bun run fix                      # format and lint fixes
 bun run design                   # the designs app (apps/design) over docs/design
 bun life <command>               # the CLI (apps/server/src/desk/life-entry.ts, host/cli.ts); `bun life memory …` for the pipeline and reads
@@ -186,7 +187,9 @@ merges, without asking him).
   `apps/server/src/host/http/`, the send paths (`memory/draft-send.ts`, `memory/decisions.ts`, each source's `send`,
   `host/report.ts`), writers of `memory/` and the ledger, migrations and store steps (`host/desk-shape.ts`), `prompts/`.
 - **Pairing from a worktree:** always pass `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"` when running `bun life pair` so it never creates stray `mac-link.key` files in a worktree's `derived/` folder.
-- A bug fix merges with its regression case (`docs/operations.md`, "Regression cases").
+- A bug fix merges with its regression case (`docs/operations.md`, "Regression cases"). Every PR's `## Debt plan` ends
+  with `Regression case: <id>` (its test names it) or `Regression case: none: <why>`; the debt verdict's reviewer
+  lists a missing line, or an id no test in the diff names, under Fix now.
 - A PR that changes `prompts/` says which cases of those stages it re-checked and how they came out; one adding a night
   step or a reader says what it reads per night at 10 years of data.
 - Prove a change cheaply: anything that would re-process data is proved first on the smallest sample that can show it

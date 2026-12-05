@@ -712,7 +712,7 @@ test("a matter made before 3 Dec (no primarySource) matches by its first source,
   // Another record with the same key is another matter.
   const other = await run("msg:gmail|unrelated");
   expect(other.applied[0]?.id).not.toBe(old.id);
-  // Its own first source finds it, and its next revision stores that primary.
+  // Its own first source finds it, and its next version stores that primary.
   const same = await run("msg:gmail|rent-dec");
   expect(same.applied[0]?.id).toBe(old.id);
   expect(same.applied[0]?.primarySource).toBe("msg:gmail|rent-dec");

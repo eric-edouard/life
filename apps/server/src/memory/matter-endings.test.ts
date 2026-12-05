@@ -137,14 +137,14 @@ test("a fold of a matter no longer open, or of one matter, writes nothing", () =
 test("a deletion taking the survivor back before its fold brings the folded matter back as it was", () => {
   const file = tempFile();
   const { a, b, c } = folded(file);
-  // The folded revision cites m2: deleting it takes the survivor back to its first revision; b's own revisions cite m2
+  // The folded version cites m2: deleting it takes the survivor back to its first version; b's own versions cite m2
   // too, so it stays hidden, never resurrected around the deletion.
   const live = readAttentionMatters(deleted(["msg:mail|m2"]), undefined, file);
   expect(live.map((m) => [m.id, m.rev])).toEqual([
     [a.id, 1],
     [c.id, 1],
   ]);
-  // A deletion of the survivor's step alone (b's revisions do not cite it): b reads again as it was.
+  // A deletion of the survivor's step alone (b's versions do not cite it): b reads again as it was.
   const back = readAttentionMatters(
     deleted(["obs_000000000001"]),
     undefined,
@@ -166,7 +166,7 @@ test("deleting the survivor hides what it absorbed", () => {
   expect(gone.some((m) => m.id === a.id || m.id === b.id)).toBe(false);
 });
 
-test("the absorbed matter's own later revision brings it back", () => {
+test("the absorbed matter's own later version brings it back", () => {
   const file = tempFile();
   const { b } = folded(file);
   appendAttentionMatter(

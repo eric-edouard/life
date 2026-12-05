@@ -46,7 +46,7 @@ const UNIT_BLIND = /^(project|matter):/;
 
 /**
  * Screens again the units of `evidence` in the scope of `catch` rule `line` (its people, its channel or chat), newest
- * items first, at most `MAX_CATCH_CHUNKS` chunks (`cut` counts the rest); their revisions appended as the arrival's
+ * items first, at most `MAX_CATCH_CHUNKS` chunks (`cut` counts the rest); their versions appended as the arrival's
  * are, a chunk left unseen screened again up to `MAX_REJECTED_TRIES` times (`unseen` counts those still unseen).
  * Writes no seen state.
  */
@@ -121,7 +121,7 @@ export async function catchUpOnRule(
     let applied = 0;
     let reviewed = false;
     for (let tries = 1; ; tries += 1) {
-      // biome-ignore lint/performance/noAwaitInLoops: each try sees the last one's revisions
+      // biome-ignore lint/performance/noAwaitInLoops: each try sees the last one's versions
       const res = await screenChunk(chunk, file, people.refOf, {
         ...opts,
         now,
