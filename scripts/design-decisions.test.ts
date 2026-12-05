@@ -150,7 +150,9 @@ const checks: Record<string, () => void> = {
     expect(pills).toContain("Button(UICopy.pickTime) { pickLater(nil) }");
     const ask = askScreen();
     expect(ask).toContain("LaterChoice.choices(");
-    expect(phone("Kit/Sources/LifeConnector/Items/AskStanding.swift")).toContain('"Back \\(');
+    expect(
+      phone("Kit/Sources/LifeConnector/Items/AskStanding.swift")
+    ).toContain('"Back \\(');
   },
   "latest-suggestions": () => {
     expect(read(".claude/skills/life-design/SKILL.md")).toContain(
