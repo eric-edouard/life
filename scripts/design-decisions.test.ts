@@ -243,6 +243,11 @@ const checks: Record<string, () => void> = {
       "case .confirming(let warning):"
     );
   },
+  "home-three-parts": () => {
+    const view = app("Thread/ThreadView");
+    expect(view).toContain("ForEach(opening.parts");
+    expect(view).toContain("showsMore.insert(part.part)");
+  },
   "step-titled-asks-and-selection": () => {
     expect(app("Items/AskFullScreenView")).not.toContain("MatterControlBar(");
     expect(app("Items/MatterFullScreenView")).toContain("closeMatter(");
