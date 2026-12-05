@@ -65,7 +65,7 @@ struct ThreadView: View {
                     Motion.animate { _ = showsMore.insert(part.part) }
                 } label: {
                     // The list's last line, under its titles: bold, its chevron inline like a row's.
-                    Text("Show \(part.more.count) more \(Image(systemName: "chevron.forward"))")
+                    Text("Show \(part.more.count) more \(Text.inlineChevron)")
                         .font(.threadStrong).foregroundStyle(Palette.muted)
                         .padding(.leading, Metrics.Spacing.l + Metrics.Spacing.s)
                         .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget, alignment: .leading)

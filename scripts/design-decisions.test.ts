@@ -119,7 +119,7 @@ const checks: Record<string, () => void> = {
   },
   "inline-chevron-rows": () => {
     const linkRow = app("DesignSystem/ChatLinkRow");
-    expect(linkRow).toContain('Image(systemName: "chevron.forward"))")');
+    expect(linkRow).toContain("static var inlineChevron: Text");
     expect(linkRow).not.toContain("isExpanded");
     expect(app("Thread/ThreadView")).toContain(
       '"Show \\(part.more.count) more'

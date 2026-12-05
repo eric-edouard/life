@@ -32,9 +32,9 @@ struct ChatLinkRow: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
                 leadingMarker.frame(width: Metrics.Spacing.l)
-                // The chevron is a word of the title: it follows its last word, in its font.
+                // The chevron is a word of the title: it follows its last word, a size smaller.
                 Text(
-                    "\(Text(title).strikethrough(isSettled, color: Palette.muted)) \(Image(systemName: "chevron.forward"))"
+                    "\(Text(title).strikethrough(isSettled, color: Palette.muted)) \(Text.inlineChevron)"
                 )
                 .font(.threadStrong)
                 .foregroundStyle(isSettled ? Palette.muted : Palette.fg)
@@ -76,4 +76,9 @@ struct ChatLinkRow: View {
                 .accessibilityHidden(true)
         }
     }
+}
+
+extension Text {
+    /// The chevron that ends a link's words: smaller than the words, on their line (a row's title, "Show N more").
+    static var inlineChevron: Text { Text(Image(systemName: "chevron.forward")).font(.footnote.weight(.semibold)) }
 }
