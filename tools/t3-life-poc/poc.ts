@@ -415,7 +415,11 @@ async function wakeMainOnMatters(
   }
 }
 
-async function tick(state: State, readMatters: boolean) {
+async function tick(
+  state: State,
+  readMatters: boolean,
+  isMattersBatchOn: boolean
+) {
   const now = Date.now();
   // Life down (an update, a restart): nothing wakes, deadlines included, since a session could read nothing. Waits live
   // here and Life keeps nothing of them, so none is lost: once it is back, this tick polls each one again past its
@@ -472,8 +476,10 @@ async function tick(state: State, readMatters: boolean) {
       console.error(new Date().toISOString(), "arrivals:", e.message)
     );
   }
-  const covered = new Set(waits.flatMap((w) => w.wait.matters ?? []));
-  await wakeMainOnMatters(state, main, covered, now, readMatters);
+  if (isMattersBatchOn) {
+    const covered = new Set(waits.flatMap((w) => w.wait.matters ?? []));
+    await wakeMainOnMatters(state, main, covered, now, readMatters);
+  }
   try {
     await logHisSteps(state, waits, readMatters);
   } catch (e) {
@@ -482,7 +488,15 @@ async function tick(state: State, readMatters: boolean) {
   }
 }
 
-async function watch() {
+/**
+ * Whether `watch`'s arguments keep the matters batch (uncovered matters sent to the main session each minute); `--no-matters`
+ * turns it off once Life's desk owns the matters (his word of 5 Dec 2026), the sessions' own waits still woken.
+ */
+export const isMattersBatchOnOf = (args: string[]) =>
+  !args.includes("--no-matters");
+
+async function watch(args: string[] = []) {
+  const isMattersBatchOn = isMattersBatchOnOf(args);
   watchAsks({
     call: tool,
     dir: DIR,
@@ -497,7 +511,7 @@ async function watch() {
     const readMatters = Date.now() - lastMatters >= MATTERS_EVERY_MS;
     try {
       // biome-ignore lint/performance/noAwaitInLoops: the watcher's loop: one tick, then the next
-      await tick(state, readMatters);
+      await tick(state, readMatters, isMattersBatchOn);
       if (readMatters) {
         lastMatters = Date.now();
       }

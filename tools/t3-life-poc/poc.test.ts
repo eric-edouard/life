@@ -9,6 +9,7 @@ import {
   collectMatters,
   isBatchDue,
   isDue,
+  isMattersBatchOnOf,
   MAIN_EVERY_MS,
   QUIET_MS,
   type State,
@@ -222,4 +223,9 @@ test("an event already woken for a thread is never sent to it again (a crash bef
   ];
   expect(unwokenOf(wakes, "t1", ["e1", "e2", "m1"])).toEqual(["e2", "m1"]);
   expect(unwokenOf(wakes, "t2", ["e1"])).toEqual(["e1"]);
+});
+
+test("watch --no-matters turns off the matters batch only", () => {
+  expect(isMattersBatchOnOf([])).toBe(true);
+  expect(isMattersBatchOnOf(["--no-matters"])).toBe(false);
 });
