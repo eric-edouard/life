@@ -14,12 +14,12 @@ import { BLOCKS, blockGuideOf } from "../records/answer-blocks";
 import { openAssignment, register } from "./agent-actions";
 import { MAIN_BRIEF } from "./main-session-prompt";
 import { ownAssignmentOf } from "./role-agents";
-import { askedOf, callDoorOf, setup } from "./test-desk";
+import { askedOf, callDoorOf, setup, type TestDesk } from "./test-desk";
 
 // Ask Life's answers: Markdown with Life's blocks, each checked before his phone draws it; and an ask through an act
 // already there. Made-up matters, receipts and words.
 
-let t = setup();
+let t: TestDesk;
 beforeEach(() => {
   t = setup();
   t.desk.runtimes = { claude: t.fake.runtime };

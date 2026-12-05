@@ -1,4 +1,4 @@
-import { expect, setSystemTime, spyOn } from "bun:test";
+import { expect, onTestFinished, setSystemTime, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -24,6 +24,8 @@ import { type Desk, openDesk } from "./desk-store";
 import { doorOf } from "./door-keys";
 import { askMainSession } from "./main-session";
 import { fakeRuntime } from "./runtimes/fake-runtime";
+
+export type TestDesk = ReturnType<typeof setup>;
 
 // The desk's tests' helpers: a fake runtime, the clock faked, a made-up chat (`wait-contract.test.ts`), a made-up book.
 
@@ -66,8 +68,11 @@ export const chatSource = (list: SourceEvent[]) =>
     silentAfter: 0,
   }) as Messaging;
 
+/** A test's desk, its clock faked from `T0` until the test ends (call it in a test or `beforeEach`, never a file's top). */
 export function setup() {
   setSystemTime(new Date(T0));
+  // The real clock back after each test: a faked one left set broke the next file's tests in one `bun test` (#2093).
+  onTestFinished(() => setSystemTime());
   const dir = mkdtempSync(join(tmpdir(), "life-desk-"));
   const fake = fakeRuntime();
   const messages: SourceEvent[] = [];

@@ -35,6 +35,7 @@ bun run check                    # the gate: lint, types, fallow, tests, scrub, 
                                  # a clean tree that passed is recorded in the git common dir; its next push runs only scrub, cases, voice eval
                                  # a push runs what its diff touches; a landing push (or --full) runs it whole, Swift included
 bun test apps/server/src/memory/units.test.ts   # one test file
+bun test --isolate <files…>                     # several: each file its own data copy and clock, as the gate runs them
 bun run fix                      # format and lint fixes
 bun run design                   # the designs app (apps/design) over docs/design
 bun life <command>               # the CLI (apps/server/src/desk/life-entry.ts, host/cli.ts); `bun life memory …` for the pipeline and reads

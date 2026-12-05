@@ -100,6 +100,8 @@ export function codexServerOf(
             reject(new Error("codex app-server exited"));
             return;
           }
+          // A request in flight keeps it warm: a slow `thread/start` on a loaded Mac once outlived `keepWarm` (#2203).
+          clearTimeout(timer);
           const id = nextId;
           nextId += 1;
           pending.set(id, { reject, resolve });
@@ -115,9 +117,9 @@ export function codexServerOf(
       },
     };
 
-    /** With no thread left: a retired server ends now, the current one after `keepWarm`. */
+    /** With no thread left and no request waiting: a retired server ends now, the current one after `keepWarm`. */
     const whenIdle = () => {
-      if (threads.size > 0) {
+      if (threads.size > 0 || pending.size > 0) {
         return;
       }
       clearTimeout(timer);
@@ -128,6 +130,7 @@ export function codexServerOf(
     const replied = (id: number, msg: RpcLine) => {
       const wait = pending.get(id);
       pending.delete(id);
+      whenIdle();
       if (msg.error) {
         wait?.reject(
           new Error(msg.error.message ?? `RPC error ${msg.error.code}`)

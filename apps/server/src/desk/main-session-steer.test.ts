@@ -9,12 +9,12 @@ import {
   isSpokenWords,
   stopMainSession,
 } from "./main-session";
-import { reply, setup } from "./test-desk";
+import { reply, setup, type TestDesk } from "./test-desk";
 
 // Steering (Nod's, 3 Dec 2026; every ask, his ruling of 4 Dec 2026): his ask while the main session's turn opens or runs
 // goes into that turn; only a runtime that refuses it makes it wait. Made-up words.
 
-let t = setup();
+let t: TestDesk;
 beforeEach(() => {
   t = setup();
   t.desk.runtimes = { pi: t.fake.runtime };

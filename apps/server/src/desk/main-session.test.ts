@@ -41,13 +41,13 @@ import { endWithinLimit } from "./main-turn-limit";
 import { ownAssignmentOf } from "./role-agents";
 import { SessionLive } from "./runtimes/contract";
 import { readSpokenAsk, receiveSpokenAsks } from "./spoken-ask-intake";
-import { askedOf, callDoorOf, reply, setup } from "./test-desk";
+import { askedOf, callDoorOf, reply, setup, type TestDesk } from "./test-desk";
 
 // The main session (Ask Life, slice 1): registered on his first words, one desk turn per ask on a session the runtime
 // keeps, its lines heard as they come, its answer the words after its last tool call; one ask at a time, a retry under
 // its key asks once, never woken by the clock, every door tool refused on its turn. Made-up words.
 
-let t = setup();
+let t: TestDesk;
 beforeEach(() => {
   t = setup();
   t.desk.runtimes = { pi: t.fake.runtime };
