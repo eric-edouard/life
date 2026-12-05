@@ -223,6 +223,10 @@
                             title: "Send invoice to Kit",
                             marker: .settled
                         ) { _ in }
+                        ChatLinkRow(
+                            title: "Renew the passport",
+                            marker: .later
+                        ) { _ in }
                     }
                 },
                 Sample("MatterSectionHeading") { MatterSectionHeading("Ending") },

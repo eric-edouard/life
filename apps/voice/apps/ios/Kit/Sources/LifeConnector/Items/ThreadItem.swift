@@ -103,14 +103,15 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     /// What his Undo does, when it has one.
     public var undoLine: String? { closed?.undo.map { $0.line ?? "" } }
 
-    /// How its row's mark reads (`ChatLinkRow`): queued while his answer waits for Life; a tick once settled; urgent
-    /// when it needs him today or tonight, or is a fix.
+    /// How its row's mark reads (`ChatLinkRow`): queued while his answer waits for Life; a tick once settled; a clock
+    /// while put off to later; urgent when it needs him today or tonight, or is a fix.
     public func marker(now: Date, isQueued: Bool) -> AskMarker {
         if isQueued { return .muted }
         switch state {
         case .settled: return .settled
         case .underWay: return .underWay
-        case .outdated, .later, .waitingOnSomeone: return .muted
+        case .later: return .later
+        case .outdated, .waitingOnSomeone: return .muted
         case .needsYou, .unknown:
             let isToday =
                 check?.deadline.map { ["today", "tonight"].contains(DeadlineWords.day($0, now: now)) } ?? false
@@ -122,6 +123,8 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
 /// The mark before an ask's row (`ThreadAsk.marker`).
 public enum AskMarker: Sendable, Equatable {
     case bullet, urgent, settled, underWay, muted
+    /// Put off to later: settled's variant, muted with a clock and never struck through.
+    case later
 }
 
 /// An entry of the thread as Life keeps it (`read_thread`'s `entry` items): his words and Life's answer, or a late reply of an
