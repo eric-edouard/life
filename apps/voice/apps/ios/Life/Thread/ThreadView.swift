@@ -27,10 +27,7 @@ struct ThreadView: View, Equatable {
         a.thread === b.thread && a.hasTrailingSideBar == b.hasTrailingSideBar
     }
 
-    /// What he has on screen, read when he asks: drawing never depends on which page is open over the thread.
-    private var screen: MainSessionScreen { life.queued.threadScreen(open: life.opened) }
-
-    private var actions: BlockActions { BlockActions(say: { thread.ask($0, screen: screen) }) }
+    private var actions: BlockActions { BlockActions(say: { thread.ask($0, screen: life.threadScreen) }) }
 
     private static var greeting: String { "greeting" }
     nonisolated private struct TargetFrame: Equatable, Sendable {
@@ -140,7 +137,7 @@ struct ThreadView: View, Equatable {
                         words: entry.words, files: entry.files ?? [],
                         state: entry.phase == .waiting ? .waiting : entry.phase == .failed ? .failed : .sent,
                         reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:))
-                    ) { thread.askAgain(entry.id, screen: screen) }
+                    ) { thread.askAgain(entry.id, screen: life.threadScreen) }
                     .id(entry.id)
                     .sendFlightLanding(id: entry.id)
                 }

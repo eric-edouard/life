@@ -89,7 +89,7 @@ export const drawnAs: Record<string, RegExp> = {
   "answer block: which_person": /\bWhichPersonBlock\(/,
   "card change: edit:hand": /\.editHand\b/,
   "card change: edit:tap": /\btap: true\b/,
-  "card change: edit:words": /\blife\.opened\b/,
+  "card change: edit:words": /\blife\.threadScreen\b/,
   "card change: message": /\bDraftBlock\(/,
   "check group: at organization": /\.atOrganization\b/,
   "check group: contacts card": /case \.contactsCard\b/,
