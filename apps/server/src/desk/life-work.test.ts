@@ -1,0 +1,122 @@
+import { expect, spyOn, test } from "bun:test";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as platform from "../core/platform";
+import { setSettings, settings } from "../core/settings";
+import { agentInRole } from "../host/desk-read";
+import { register } from "./agent-actions";
+import { readLifeWork, sendLifeWork } from "./life-work";
+import type { T3 } from "./t3-seat";
+import { askedOf, callDoorOf, setup } from "./test-desk";
+
+// Life work on a made-up `t3`: his words sent once per ask to his `ui` or `core` thread, after Life's rules; nothing when off.
+
+const WORK = { core: "t-core", ui: "t-ui" };
+
+/** A made-up `t3` whose `thread send <id>` appends `<id>` and the message to `sends`. */
+function fakeT3() {
+  const dir = mkdtempSync(join(tmpdir(), "life-work-"));
+  const bin = join(dir, "t3");
+  writeFileSync(
+    bin,
+    `#!/bin/sh\nif [ "$2" = "send" ]; then echo "to $3" >> "${dir}/sends"; cat >> "${dir}/sends"; echo >> "${dir}/sends"; echo '{}'; fi\n`
+  );
+  chmodSync(bin, 0o755);
+  const t3: T3 = { bin, store: join(dir, "statev2.sqlite") };
+  const sends = () =>
+    existsSync(join(dir, "sends"))
+      ? readFileSync(join(dir, "sends"), "utf8")
+      : "";
+  return { dir, sends, t3 };
+}
+
+const countOf = (sends: string) =>
+  sends.split("\nto ").length - (sends ? 0 : 1);
+
+test("his words go to his ui or core thread after Life's rules, once per ask", async () => {
+  const { sends, t3 } = fakeT3();
+  const { desk } = setup();
+  expect(
+    await sendLifeWork(
+      desk,
+      1,
+      "ui",
+      "The answer's font is too small",
+      WORK,
+      t3
+    )
+  ).toEqual({ thread: "t-ui" });
+  expect(sends()).toStartWith("to t-ui\n");
+  expect(sends()).toContain("stay out of the code, tests, commits");
+  expect(sends()).toContain("The answer's font is too small");
+  // A repeat of the same ask gets the first send, never a second message.
+  expect(await sendLifeWork(desk, 1, "core", "again", WORK, t3)).toEqual({
+    thread: "t-ui",
+  });
+  await sendLifeWork(desk, 2, "core", "Add a weekly summary", WORK, t3);
+  expect(countOf(sends())).toBe(2);
+  expect(sends()).toContain("to t-core\n");
+});
+
+test("off, on a second Life, or with T3 not answering: nothing sent; a failed send is not retried within its ask", async () => {
+  const { sends, t3 } = fakeT3();
+  const { desk } = setup();
+  expect(readLifeWork(false)).toBeUndefined();
+  await expect(
+    sendLifeWork(desk, 1, "core", "brief", undefined, t3)
+  ).rejects.toThrow("no Life work threads");
+  await expect(
+    sendLifeWork(desk, 2, "core", "brief", WORK, {
+      ...t3,
+      bin: "/nonexistent/t3",
+    })
+  ).rejects.toThrow("T3 did not take it");
+  // T3 may have taken it before its reply was lost: the same ask never sends again, his next one does.
+  await expect(
+    sendLifeWork(desk, 2, "core", "brief", WORK, t3)
+  ).rejects.toThrow("T3 did not take it");
+  expect(sends()).toBe("");
+  await sendLifeWork(desk, 3, "core", "brief", WORK, t3);
+  expect(countOf(sends())).toBe(1);
+});
+
+test("through the door: the main session alone, on his own words, sends it once per ask", async () => {
+  const { dir, sends } = fakeT3();
+  const was = { desk: settings().desk, path: process.env.PATH };
+  process.env.PATH = `${dir}:${process.env.PATH}`;
+  // His own Life: a second Life never offers it (`readLifeWork`).
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  setSettings({ desk: { lifeWork: WORK, runtimes: {} } });
+  try {
+    const t = setup();
+    t.desk.runtimes = { pi: t.fake.runtime };
+    const words = "The answer repeats its first line, fix it.";
+    const worker = register(t.desk, { brief: "Test brief", runtime: "pi" });
+    await askedOf(t, words, async (ref) => {
+      const main = agentInRole(t.desk.db, "main")?.id ?? "";
+      const call = (id: string, said: string) =>
+        callDoorOf(t, id, "send_life_work", { brief: words, said, to: "core" });
+      expect(await call(main, "Not the owner's words.")).toContain(
+        "must be his own words"
+      );
+      expect(await call(worker, words)).toContain("the main session's alone");
+      expect(sends()).toBe("");
+      expect(await call(main, words)).toContain("t-core");
+      expect(await call(main, words)).toContain("t-core");
+      expect(countOf(sends())).toBe(1);
+      t.fake.hear(ref, { kind: "words", text: "Sent." });
+    });
+  } finally {
+    own.mockRestore();
+    process.env.PATH = was.path;
+    setSettings({ desk: was.desk ?? null });
+  }
+});

@@ -117,20 +117,6 @@ export const PayWith = z
   .max(20);
 export type PayWith = z.infer<typeof PayWith>;
 
-/**
- * What a T3 thread Life starts runs on: T3's provider instance, model and model options; `pick`, a program of his (an
- * absolute path) printing his load balancer's JSON, whose `t3ModelSelection` replaces them at each start (any failure:
- * these).
- */
-const T3Thread = z
-  .object({
-    model: z.string().min(1),
-    options: z.record(z.string(), z.string()).optional(),
-    pick: z.string().refine(isAbsolute, "an absolute path").optional(),
-    provider: z.string().min(1),
-  })
-  .strict();
-
 export const Settings = z
   .object({
     /** Who mails him his agents' reports: the night judges them; the arrival reader skips them, message by message. */
@@ -209,9 +195,9 @@ export const Settings = z
      * `t3Seat`: his own T3 Code install as the seat of a matter's coding step (plan step 7, #2040; `desk/t3-thread.ts`):
      * the T3 provider instance, model and model options its threads run on. Left out, no T3 code runs: pi codes in
      * its own worktree (`desk/coding-worktree.ts`).
-     * `lifeFix`: on the Life of the one who builds it (his word of 5 Dec 2026), a bug in Life's code he reports in Ask
-     * Life starts a T3 thread in `repo`, his checkout of Life's code, that fixes and ships it (`desk/life-fix.ts`). Left
-     * out, the main session hands it to the caretaker as any complaint.
+     * `lifeWork`: on the Life of the one who builds it (his word of 5 Dec 2026), his two T3 threads working on Life's
+     * code, by id: a bug he reports or a feature he asks of Life in Ask Life goes to `ui` when only its look or screens
+     * change, else to `core` (`desk/life-work.ts`). Left out, the main session hands a bug to the caretaker.
      * `asksAnsweredBy`: the paired agent (`bun life pair <name>`) that answers Ask Life instead of the main session
      * (`desk/main-session-outside.ts`; his T3 trial, his yes of 4 Dec 2026): his asks reach it as `ask.received`, its
      * answer comes back by `answer_ask`. Left out, the main session answers.
@@ -235,9 +221,10 @@ export const Settings = z
           .strict()
           .optional(),
         defaultRuntime: RuntimeName.optional(),
-        lifeFix: T3Thread.extend({
-          repo: z.string().refine(isAbsolute, "an absolute path"),
-        }).optional(),
+        lifeWork: z
+          .object({ core: z.string().min(1), ui: z.string().min(1) })
+          .strict()
+          .optional(),
         roleRuntimes: z.partialRecord(AgentRole, RuntimeName).optional(),
         runtimes: z
           .partialRecord(
@@ -250,7 +237,14 @@ export const Settings = z
               .strict()
           )
           .default({}),
-        t3Seat: T3Thread.optional(),
+        t3Seat: z
+          .object({
+            model: z.string().min(1),
+            options: z.record(z.string(), z.string()).optional(),
+            provider: z.string().min(1),
+          })
+          .strict()
+          .optional(),
         webSearch: z.array(WebSearchProviderName).min(1).optional(),
       })
       .strict()

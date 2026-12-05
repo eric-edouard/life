@@ -151,10 +151,9 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   CLI to his T3 server on this Mac, and from there, with the repo, to the provider his T3 runs that thread on. Life
   reads T3's store read-only for one fact: whether a message of the thread is his own typing. A T3 thread is outside
   Life's send guard: it is his own T3 session, under his T3's own permissions. Off: unset `desk.t3Seat`.
-- With `desk.lifeFix` set (`desk/life-fix.ts`, 5 Dec 2026): the main session's brief for a bug he reported in Life's
-  own code (his words, the Ask Life refs, what it knows), the same way to his T3 server and the provider that thread
-  runs on, with his checkout of Life's code. Either one's `pick`, a program of his, only chooses the model. Off: unset
-  `desk.lifeFix`.
+- With `desk.lifeWork` set (`desk/life-work.ts`, 5 Dec 2026): the main session's brief for a bug he reported or a
+  feature he asked of Life (his words, the Ask Life refs, what it knows), the same way to one of his own T3 threads
+  and the provider it runs on. Off: unset `desk.lifeWork`.
 - With `desk.asksAnsweredBy` set (his T3 trial, his yes of 4 Dec 2026; `desk/main-session-outside.ts`,
   `host/event-poll.ts`): his Ask Life words, spoken or typed, and the talk just before them (his words and Life's
   answers, deleted ones hidden) and the cards in his thread around them (what each asked, his answer, whether it was

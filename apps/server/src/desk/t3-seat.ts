@@ -1,8 +1,6 @@
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { log } from "../core/log";
-import { errorOf } from "../core/log-line";
 import { cliEnv, HOME, isOwnLife } from "../core/platform";
 import { exec, execOk, readProgram } from "../core/proc";
 import { readSettings } from "../core/settings";
@@ -96,43 +94,11 @@ export async function readT3Block(t = t3Of()) {
   }
 }
 
-/** What a thread Life starts runs on (`desk.t3Seat`, `desk.lifeFix`): T3's provider instance, model and model options, and his picker. */
+/** The seat's thread settings (`desk.t3Seat`): T3's provider instance, model and model options. */
 export interface Seat {
   model: string;
   options?: Record<string, string>;
-  /** His load balancer: prints JSON whose `t3ModelSelection` a new thread runs on. */
-  pick?: string;
   provider: string;
-}
-
-interface Picked {
-  t3ModelSelection: {
-    instanceId: string;
-    model: string;
-    options?: { id: string; value: string | boolean }[];
-  };
-}
-
-/** What a new thread runs on: his picker's choice when it answers, else the seat as set. */
-export async function pickedSeatOf(seat: Seat): Promise<Seat> {
-  if (!seat.pick) {
-    return seat;
-  }
-  try {
-    const { t3ModelSelection: m } = JSON.parse(
-      await execOk([seat.pick], { env: cliEnv(), timeout: 30_000 })
-    ) as Picked;
-    return {
-      model: m.model,
-      options: Object.fromEntries(
-        (m.options ?? []).map((o) => [o.id, String(o.value)])
-      ),
-      provider: m.instanceId,
-    };
-  } catch (error) {
-    log("desk.t3", { ...errorOf(error), ok: false, step: "pick" });
-    return seat;
-  }
 }
 
 /** Starts a T3 thread in a new worktree of `folder`'s repo (branch `branch`, from `origin/HEAD`, else `HEAD`) with `brief`. */
@@ -143,7 +109,6 @@ export async function startT3Thread(
   branch: string,
   brief: string
 ) {
-  const on = await pickedSeatOf(seat);
   const base =
     (
       await exec(["git", "rev-parse", "--verify", "--quiet", "origin/HEAD"], {
@@ -164,10 +129,10 @@ export async function startT3Thread(
       "--branch",
       branch,
       "--provider",
-      on.provider,
+      seat.provider,
       "--model",
-      on.model,
-      ...Object.entries(on.options ?? {}).flatMap(([k, v]) => [
+      seat.model,
+      ...Object.entries(seat.options ?? {}).flatMap(([k, v]) => [
         "--option",
         `${k}=${v}`,
       ]),
