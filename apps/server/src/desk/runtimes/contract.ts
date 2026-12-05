@@ -97,7 +97,7 @@ export interface Agent {
   /**
    * The main session's (role `main`): kept small and quick, for his phone. It reads Life through the connector's reads
    * over stdio (not his connectors, a cloud round trip each), and on Claude and pi starts with none of his skills,
-   * global instruction files or connectors and only shell/read tools (`MAIN_SESSION_TOOLS` in `claude-sdk-runtime.ts`;
+   * global instruction files or connectors and only shell/read tools (`MAIN_SESSION_TOOLS` in `claude-query-options.ts`;
    * `bash`/`read` + `LIFE_PI_MAIN` in `pi-runtime.ts` / `pi-extension.ts`).
    */
   isMainSession?: boolean;

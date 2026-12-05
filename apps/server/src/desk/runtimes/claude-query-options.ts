@@ -3,7 +3,6 @@ import type {
   HookCallback,
   McpServerConfig,
   Options,
-  query,
 } from "@anthropic-ai/claude-agent-sdk";
 import { clock } from "../../core/clock";
 import { RULES_HEADING } from "../../core/names";
@@ -134,12 +133,6 @@ export function sendGuardHookOf(
       );
     }
   };
-}
-
-export interface ClaudeSdkDeps {
-  query?: typeof query;
-  readBlock?: (program: string) => Promise<string | undefined>;
-  readProgram?: (name: string) => string;
 }
 
 function claudeMcpServersOf(

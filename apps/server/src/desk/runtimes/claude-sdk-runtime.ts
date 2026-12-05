@@ -9,11 +9,7 @@ import {
 import { errorOf, fromModel } from "../../core/log-line";
 import { isOwnLife, WINDOWS } from "../../core/platform";
 import { readProgram } from "../../core/proc";
-import {
-  type ClaudeSdkDeps,
-  claudeQueryOptionsOf,
-  readClaudeBlock,
-} from "./claude-query-options";
+import { claudeQueryOptionsOf, readClaudeBlock } from "./claude-query-options";
 import { windowOfSession } from "./claude-result-hook";
 import { turnHooksOf } from "./claude-turn-hooks";
 import type { Run, Runtime, Update, Usage } from "./contract";
@@ -43,6 +39,12 @@ import { inTurnSpendingStop } from "./spending-in-turn";
 // across its runs (`start`, `send`, `talk`, `keep`; `sessionRuntime`) via streaming input (`AsyncIterable<SDKUserMessage>`).
 // Security invariant: `sendRefusalOf` runs in `hooks.PreToolUse` (never `canUseTool`, which `bypassPermissions` skips)
 // and fails closed on any error.
+
+export interface ClaudeSdkDeps {
+  query?: typeof query;
+  readBlock?: (program: string) => Promise<string | undefined>;
+  readProgram?: (name: string) => string;
+}
 
 /** A minimal single-consumer async queue for streaming `SDKUserMessage` prompts to `query()`. */
 function userMessageQueue() {
