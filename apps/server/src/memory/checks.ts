@@ -27,7 +27,7 @@ import {
 } from "./attention-book";
 import { readAttentionMattersForGate } from "./attention-store";
 import { planRoleOf } from "./card-problems";
-import { cardAskOf, guessAskOf } from "./check-asks";
+import { cardAskOf, guessQuestionOf } from "./check-asks";
 import {
   type CheckInputs,
   type Ctx,
@@ -366,21 +366,22 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
       if (!(matter && people.isGuess(ref) && people.refOf(ref) === ref)) {
         return [];
       }
-      // The message it rests on, shown whole (the phone translates it), never quoted into its context.
+      // The message it rests on, shown whole (the phone translates it); none from a recording, whose quote is Life's summary.
       const [first] = p.evidence;
       const where = first && c.where.get(first.unit);
+      const isMessage = where && !where.isHeard;
       return ranked(
         c,
         "guessed person",
         {
           about: p.namesAndHandles,
-          ...guessAskOf(p, matter.name, where?.channel),
+          question: guessQuestionOf(p),
           ref,
-          said: first
+          said: isMessage
             ? {
-                at: where?.at ?? null,
+                at: where.at,
                 by: null,
-                channel: where?.channel ?? null,
+                channel: where.channel,
                 text: first.quote,
                 to: null,
               }

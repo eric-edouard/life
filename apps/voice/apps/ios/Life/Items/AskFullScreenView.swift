@@ -306,7 +306,9 @@ struct AskFullScreenView: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             // Easy one-tap jump from any Ask into its full-screen Matter view.
             if let matterId = check?.matterID ?? keptCheck?.matterID {
-                let matterName = check?.matter?.name ?? keptCheck?.matter?.name ?? "Matter"
+                let matterName =
+                    check?.matter?.name ?? check?.onMatters?.first?.name ?? keptCheck?.matter?.name
+                    ?? keptCheck?.onMatters?.first?.name ?? "Matter"
                 MatterBreadcrumbLink(title: matterName) { zoomID in
                     door?.open(.matter(MatterPresentation(matterId: matterId, title: matterName, sourceID: zoomID)))
                 }

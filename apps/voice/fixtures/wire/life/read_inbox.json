@@ -125,7 +125,7 @@
           "asker": "life",
           "at": null,
           "clips": [],
-          "context": "Life's guess: Kit, the watchmaker. Your answer files their messages under the right person; until then Life goes by its guess.",
+          "context": null,
           "deadline": null,
           "draft": null,
           "goal": null,
@@ -146,7 +146,7 @@
             {
               "icon": "done",
               "id": "this-is",
-              "label": "That's right",
+              "label": "Yes",
               "takes": null
             },
             {
@@ -157,7 +157,7 @@
             }
           ],
           "preTicked": "this-is",
-          "question": "Who's messaging you on WhatsApp about Mend Gran's watch?",
+          "question": "Is +33600000001 Kit, the watchmaker?",
           "ref": "person:inf_kit",
           "ridesOn": {
             "matterIds": ["matter_aaaaaaaaaaaa"],
@@ -178,7 +178,7 @@
           "lifeLinks": [],
           "matter": null,
           "misread": {
-            "cause": "0a5be8bdd37e16db"
+            "cause": "a8b87aa425452059"
           },
           "confirm": [],
           "networkIdentity": {
@@ -295,7 +295,7 @@
       "at": null,
       "clips": [],
       "contactsCard": null,
-      "context": "Life's guess: Kit, the watchmaker. Your answer files their messages under the right person; until then Life goes by its guess.",
+      "context": null,
       "deadline": null,
       "draft": null,
       "goal": null,
@@ -316,7 +316,7 @@
         {
           "icon": "done",
           "id": "this-is",
-          "label": "That's right",
+          "label": "Yes",
           "takes": null
         },
         {
@@ -327,7 +327,7 @@
         }
       ],
       "preTicked": "this-is",
-      "question": "Who's messaging you on WhatsApp about Mend Gran's watch?",
+      "question": "Is +33600000001 Kit, the watchmaker?",
       "ref": "person:inf_kit",
       "ridesOn": {
         "matterIds": ["matter_aaaaaaaaaaaa"],
@@ -348,7 +348,7 @@
       "lifeLinks": [],
       "matter": null,
       "misread": {
-        "cause": "0a5be8bdd37e16db"
+        "cause": "a8b87aa425452059"
       },
       "confirm": [],
       "networkIdentity": {
@@ -1064,5 +1064,5 @@
   "deadlinesToday": 0,
   "now": 5,
   "total": 11,
-  "version": "40802eb824dfaa75"
+  "version": "b3a1312b9924ea79"
 }

@@ -46,6 +46,8 @@ export type Line = Pick<
 export interface Where {
   at: string;
   channel: string;
+  /** Recorded speech (the pendant): its unit holds a chapter's summary, so a quote of it is Life's words, never theirs. */
+  isHeard: boolean;
 }
 
 /** Everything the checks are worked out from; `checksNow` reads it, `checksOf` is pure over it. */

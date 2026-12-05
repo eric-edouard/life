@@ -56,7 +56,10 @@ test("a guess is asked only while an open matter rides on it; three lines on one
     inputs(lines, {
       inferred: [ID],
       where: new Map([
-        ["unit_000000000001", { at: "2026-10-02", channel: "WhatsApp" }],
+        [
+          "unit_000000000001",
+          { at: "2026-10-02", channel: "WhatsApp", isHeard: false },
+        ],
       ]),
     })
   );
@@ -66,15 +69,12 @@ test("a guess is asked only while an open matter rides on it; three lines on one
     ref: REF,
     ridesOn: { matters: 1, observations: 3, pages: 0 },
   });
-  // Who is messaging about the open matter, on which network; never "Is this <the name it already has>?".
-  expect(check?.question).toBe(
-    "Who's messaging you on WhatsApp about the sink repair?"
-  );
+  // Life's guess as a yes or no: the name they go by, then who Life thinks they are.
+  expect(check?.question).toBe("Is +33600000001 Kit inf_kit, the plumber?");
   // Life's guess is its recommendation, listed first; on silence nothing is taken; its message is `said`, whole.
   expect(check).toMatchObject({
     asker: "life",
-    context:
-      "Life's guess: Kit inf\\_kit, the plumber. Your answer files their messages under the right person; until then Life goes by its guess.",
+    context: null,
     draft: null,
     lifeLinks: [],
     onSilence: null,
@@ -87,15 +87,28 @@ test("a guess is asked only while an open matter rides on it; three lines on one
     },
     title: "Know who someone is",
   });
-  // Two answers: "That's right" and "Someone else…"; no No.
+  // Heard on the pendant: its quote is Life's summary, never shown as their words.
+  const [heard] = checksOf(
+    inputs(lines, {
+      inferred: [ID],
+      where: new Map([
+        [
+          "unit_000000000001",
+          { at: "2026-10-02", channel: "Pendant", isHeard: true },
+        ],
+      ]),
+    })
+  );
+  expect(heard?.said).toBeNull();
+  // Two answers: "Yes" and "Someone else…"; no No.
   expect(check?.options.map((o) => [o.id, o.label])).toEqual([
-    ["this-is", "That's right"],
+    ["this-is", "Yes"],
     ["same-person", "Someone else…"],
   ]);
   expect(check?.about).toEqual(["+33600000001"]);
   const printed = checksText([check as Check]);
   expect(printed).toContain(
-    `1. [guessed person] ${REF}: Who's messaging you on WhatsApp about the sink repair?`
+    `1. [guessed person] ${REF}: Is +33600000001 Kit inf_kit, the plumber?`
   );
   expect(printed).toContain("about: +33600000001");
 });
