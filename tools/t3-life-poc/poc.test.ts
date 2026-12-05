@@ -184,8 +184,7 @@ test("an event already woken for a thread is never sent to it again (a crash bef
   const at = "2030-01-01T00:00:00Z";
   const wakes: Wake[] = [
     { at, cause: "message", events: ["e1"], thread: "t1" },
-    { at, cause: "matters", events: ["m1"], thread: "t1" },
   ];
-  expect(unwokenOf(wakes, "t1", ["e1", "e2", "m1"])).toEqual(["e2", "m1"]);
+  expect(unwokenOf(wakes, "t1", ["e1", "e2"])).toEqual(["e2"]);
   expect(unwokenOf(wakes, "t2", ["e1"])).toEqual(["e1"]);
 });

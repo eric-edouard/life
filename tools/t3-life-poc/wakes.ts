@@ -6,13 +6,7 @@ import type { Delivery } from "./t3-send";
 
 export interface Wake {
   at: string;
-  cause:
-    | "arrival"
-    | "deadline"
-    | "decision"
-    | "matters"
-    | "message"
-    | "refused";
+  cause: "arrival" | "deadline" | "decision" | "message" | "refused";
   /** Where the wake went: into the running turn ("steered") or a new turn on an idle thread ("started"). */
   delivery?: Delivery;
   events: string[];
@@ -31,13 +25,11 @@ export const readWakes = (dir: string) => {
 
 /**
  * Of `events`, those not yet woken for `thread`: the seen ledger across ticks. A wake is logged right after its send, before the
- * state saves its cursor, so a crash in between re-polls events this drops. Matters batches carry matter ids, not events.
+ * state saves its cursor, so a crash in between re-polls events this drops.
  */
 export const unwokenOf = (wakes: Wake[], thread: string, events: string[]) => {
   const woken = new Set(
-    wakes
-      .filter((w) => w.thread === thread && w.cause !== "matters")
-      .flatMap((w) => w.events)
+    wakes.filter((w) => w.thread === thread).flatMap((w) => w.events)
   );
   return events.filter((e) => !woken.has(e));
 };

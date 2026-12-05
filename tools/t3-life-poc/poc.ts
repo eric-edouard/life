@@ -69,7 +69,7 @@ export interface Wait {
   until?: string;
 }
 
-/** The watcher's own memory: cursors, what it already woke, the matters it has seen. */
+/** The watcher's own memory: cursors and what it already woke. */
 export interface State {
   /** A poll's cursor, by thread and filter, or by decision event name. */
   cursors: Record<string, string>;
