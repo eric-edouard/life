@@ -14,7 +14,6 @@ struct VoicesRow: View {
             let title = asks.count == 1 ? "Name one voice" : "Name \(asks.count) voices"
             ChatLinkRow(
                 title: title,
-                summary: "Voices heard in your recent conversations",
                 marker: .bullet,
                 accessibilityID: AID.voicesRow
             ) { zoomID in

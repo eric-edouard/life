@@ -213,17 +213,14 @@
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                         ChatLinkRow(
                             title: "Reply to Sam about Saturday",
-                            summary: "Sam: “Are we still on for lunch at 12:30?”",
                             marker: .urgent
                         ) { _ in }
                         ChatLinkRow(
                             title: "Lisbon trip",
-                            summary: "Hotel booked, flight return still open.",
                             marker: .bullet
                         ) { _ in }
                         ChatLinkRow(
                             title: "Send invoice to Kit",
-                            summary: "Sent to Kit",
                             marker: .settled
                         ) { _ in }
                     }

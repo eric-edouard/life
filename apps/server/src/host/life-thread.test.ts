@@ -157,7 +157,7 @@ test("the opening screen: what he is called, and each part's asks in the inbox's
   // The greeting takes the first word of what he is called.
   expect(first).toMatchObject({
     opening: {
-      greeting: "Hi Kit!",
+      greeting: "Hi",
       parts: [
         {
           part: "now",

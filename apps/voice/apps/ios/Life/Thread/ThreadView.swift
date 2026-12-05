@@ -54,7 +54,7 @@ struct ThreadView: View {
         waitingRows
     }
 
-    /// Each part as Life says it: its line, its first asks, and the pill for the rest.
+    /// Each part as Life says it: its line, its first asks, and "Show N more" for the rest.
     @ViewBuilder private var waitingRows: some View {
         ForEach(opening.parts, id: \.part) { part in
             let isOpen = showsMore.contains(part.part)
@@ -64,9 +64,14 @@ struct ThreadView: View {
                 Button {
                     Motion.animate { _ = showsMore.insert(part.part) }
                 } label: {
-                    TintPill(title: "\(part.more.count) more")
+                    // The list's last line, under its titles: bold, its chevron inline like a row's.
+                    Text("Show \(part.more.count) more \(Image(systemName: "chevron.forward"))")
+                        .font(.threadStrong).foregroundStyle(Palette.muted)
+                        .padding(.leading, Metrics.Spacing.l + Metrics.Spacing.s)
+                        .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget, alignment: .leading)
+                        .contentShape(.rect)
                 }
-                .buttonStyle(.plain).frame(maxWidth: .infinity).frame(minHeight: Metrics.tapTarget)
+                .buttonStyle(.plain)
             }
         }
     }
@@ -118,7 +123,8 @@ struct ThreadView: View {
     /// Asks Life brought between two rows of the sitting (`upTo` nil: after the last), rendered as text-first links.
     @ViewBuilder private func broughtRows(after: Date?, upTo: Date?) -> some View {
         rowBlock(
-            opening.brought.filter { b in after.map { b.at >= $0 } ?? true && upTo.map { b.at < $0 } ?? true }.map(\.ref),
+            opening.brought.filter { b in after.map { b.at >= $0 } ?? true && upTo.map { b.at < $0 } ?? true }.map(
+                \.ref),
             isBrought: true)
     }
 

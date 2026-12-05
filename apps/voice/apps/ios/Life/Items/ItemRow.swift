@@ -2,8 +2,7 @@ import LifeConnector
 import SwiftUI
 
 /// Text-first ask link row in the chat thread (`ChatLinkRow`):
-/// - Crisp white Markdown bullet + bold underlined title (zero subtitle by default)
-/// - Optional compact chevron unfolds a quiet two-line preview underneath
+/// - Crisp white Markdown bullet + bold title with its inline chevron
 /// - Tapping zooms smoothly into `AskFullScreenView`.
 struct ItemRow: View {
     let ask: ThreadAsk
@@ -39,31 +38,6 @@ struct ItemRow: View {
         }
     }
 
-    /// Quiet two-line preview revealed ONLY when the chevron is tapped.
-    private var previewSummary: String? {
-        if isQueued { return UICopy.queued }
-        if ask.state == .settled {
-            let recipient = ask.check?.draft?.to
-            return ask.closed?.sent == nil ? "Done" : recipient.map { "Sent to \($0)" } ?? "Sent"
-        }
-        if ask.state == .outdated {
-            return ask.closed?.withdrawn?.why ?? "Out of date"
-        }
-        if let draftText = ask.check?.draft?.text?.trimmingCharacters(in: .whitespacesAndNewlines), !draftText.isEmpty {
-            let who = ask.check?.draft?.to
-            return who.map { "\($0): “\(draftText)”" } ?? "“\(draftText)”"
-        }
-        let question = ask.question.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !question.isEmpty, question != title {
-            return question
-        }
-        if let context = ask.check?.context?.trimmingCharacters(in: .whitespacesAndNewlines), !context.isEmpty {
-            return context
-        }
-        return [look?.line, ask.check?.deadline.map { DeadlineWords.day($0, now: life.now()) }]
-            .compactMap(\.self).joined(separator: " · ").nilIfEmpty
-    }
-
     private var lead: String? {
         guard isBrought else { return nil }
         return ask.check?.context.map { words in
@@ -93,7 +67,6 @@ struct ItemRow: View {
             }
             ChatLinkRow(
                 title: title,
-                summary: previewSummary,
                 marker: marker,
                 isFaded: ask.state == .outdated,
                 accessibilityID: AID.askRow(ask.ref)
