@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
-import { clock } from "../core/clock";
+import { clock, DAY } from "../core/clock";
 import { DESK_AGENT, OWNER_ASKER } from "../core/names";
 import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
@@ -17,12 +17,14 @@ import {
 } from "../host/desk-read";
 import { MAIN_SESSION_PATH } from "../host/http/http";
 import { localKey } from "../host/http/local-key";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as inbox from "../host/inbox";
 import { MOVE_REASONS } from "../host/move-read";
 import { askPageOf, RECIPIENT_RULE } from "../memory/card-request";
 import { decisionsNow } from "../memory/decisions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../memory/matters";
-import { LEDGER, readLedger } from "../memory/memory-files";
+import { LEDGER, readCorrections, readLedger } from "../memory/memory-files";
 import { readToldLife } from "../memory/told-life";
 import { complaintOf, isComplaint } from "../records/ledger-entry";
 import type { MainSessionLine } from "../records/main-session-wire";
@@ -66,6 +68,12 @@ const turnsOf = (id: string) =>
     )
     .all(id);
 
+/** A turn that calls door tool `name` with `args`, then answers "**On it**.". */
+const playDoor =
+  (name: string, args: Record<string, unknown>) => async (r: string) => {
+    await callDoor(main()?.id ?? "", name, args);
+    t.fake.hear(r, { kind: "words", text: "**On it**." });
+  };
 const asked = (words: string, play: (ref: string) => unknown, key?: string) =>
   askedOf(t, words, play, key);
 
@@ -484,14 +492,9 @@ test("an answer carries its turn's acts: an agent told (handed work, Life's eyes
   if (!ownAssignmentOf(t.desk.db, other)) {
     openAssignment(t.desk, other, { openedBy: "owner" });
   }
-  const play =
-    (name: string, args: Record<string, unknown>) => async (r: string) => {
-      await callDoor(main()?.id ?? "", name, args);
-      t.fake.hear(r, { kind: "words", text: "**On it**." });
-    };
   const told = await asked(
     "Tell the dentist agent to move my appointment",
-    play("tell_agent", { agent: other, said: "move my appointment" })
+    playDoor("tell_agent", { agent: other, said: "move my appointment" })
   );
   expect(told.answer).toEqual(
     reply("**On it**.", {
@@ -510,7 +513,7 @@ test("an answer carries its turn's acts: an agent told (handed work, Life's eyes
   ]);
   const carded = await asked(
     "Ask me later about the dentist bill",
-    play("request_decision", {
+    playDoor("request_decision", {
       ...card("The dentist bill?"),
       said: "Ask me later about the dentist bill",
     })
@@ -549,7 +552,7 @@ test("an answer carries its turn's acts: an agent told (handed work, Life's eyes
   try {
     const marked = await asked(
       "Mark the boiler as important",
-      play("correct_memory", {
+      playDoor("correct_memory", {
         correction: {
           important: true,
           kind: "matter-important",
@@ -563,6 +566,62 @@ test("an answer carries its turn's acts: an agent told (handed work, Life's eyes
     );
   } finally {
     book.mockRestore();
+  }
+});
+
+// regression: main-session-dismiss-check. His "I don't care" answering a question of his inbox is his Later on it,
+// written by Life, never "tap Later".
+test("`correct_memory` `deferred` on a question of his inbox writes his Later on it, his words its note", async () => {
+  const open = spyOn(inbox, "openCheckOf").mockResolvedValue({
+    group: "guessed person",
+    kind: "guessed person",
+    ref: "check:guessed-test",
+  } as never);
+  try {
+    const later = await asked(
+      "About Who's messaging you about the test matter?: I don't care",
+      playDoor("correct_memory", {
+        correction: { kind: "deferred", ref: "check:guessed-test" },
+        said: "I don't care",
+      })
+    );
+    expect(later.answer).toEqual(
+      reply("**On it**.", { acts: [{ kind: "done" }] })
+    );
+    expect(open).toHaveBeenCalledWith("check:guessed-test");
+    expect(readCorrections().at(-1)).toMatchObject({
+      kind: "deferred",
+      note: "I don't care",
+      ref: "check:guessed-test",
+    });
+    // A `until` not a time to come is refused, nothing written; one to come is his Later's own time.
+    const before = readCorrections().length;
+    for (const until of [
+      1_900_000_000_000,
+      null,
+      "2020-01-01T00:00:00+00:00",
+    ]) {
+      // biome-ignore lint/performance/noAwaitInLoops: one ask at a time, as his phone sends them
+      await asked(
+        "About Who's messaging you about the test matter?: not until next week",
+        playDoor("correct_memory", {
+          correction: { kind: "deferred", ref: "check:guessed-test", until },
+          said: "not until next week",
+        })
+      );
+    }
+    expect(readCorrections()).toHaveLength(before);
+    const until = new Date(clock().getTime() + 7 * DAY).toISOString();
+    await asked(
+      "About Who's messaging you about the test matter?: not until next week",
+      playDoor("correct_memory", {
+        correction: { kind: "deferred", ref: "check:guessed-test", until },
+        said: "not until next week",
+      })
+    );
+    expect(readCorrections().at(-1)).toMatchObject({ kind: "deferred", until });
+  } finally {
+    open.mockRestore();
   }
 });
 
