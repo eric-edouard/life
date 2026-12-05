@@ -152,6 +152,8 @@ private struct ZoomOverlayStageModifier: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var progress: CGFloat
+    /// The backdrop's blur, on its own slower, even curve so it eases in and out across the whole move.
+    @State private var veil: CGFloat
     @State private var dragOffset: CGSize = .zero
     @State private var isDragging = false
     @State private var didRejectDrag = false
@@ -172,22 +174,20 @@ private struct ZoomOverlayStageModifier: ViewModifier {
         self.onDismissed = onDismissed
         // Non-animated opens (push notifications) start fully open on frame 1 with zero chat flash.
         _progress = State(initialValue: animated ? 0 : 1)
+        _veil = State(initialValue: animated ? 0 : 1)
     }
 
     private var usesBlur: Bool { sourceID != nil }
 
-    private var effectiveProgress: CGFloat {
-        guard isDragging, dragOffset.width > 0 else { return progress }
-        let span = max(containerFrame.width * 0.72, 240)
-        let dragFraction = min(max(dragOffset.width / span, 0), 1)
-        return max(0, progress * (1 - dragFraction))
+    /// How far a swipe-back has gone, 0 to 1.
+    private var dragFraction: CGFloat {
+        guard isDragging, dragOffset.width > 0 else { return 0 }
+        return min(max(dragOffset.width / max(containerFrame.width * 0.72, 240), 0), 1)
     }
 
-    /// Curved blur ramp: settles smoothly at the end of entrance and unblurs right away on swipe-back.
-    private var blurFraction: CGFloat {
-        let p = effectiveProgress
-        return p * p
-    }
+    private var effectiveProgress: CGFloat { progress * (1 - dragFraction) }
+
+    private var blurFraction: CGFloat { veil * (1 - dragFraction) }
 
     /// Subtle clamped vertical travel from the tapped link (zero horizontal skew so scale stays strictly centered).
     private var verticalTravel: CGFloat {
@@ -216,19 +216,19 @@ private struct ZoomOverlayStageModifier: ViewModifier {
                 }
                 .opacity(blur)
                 .ignoresSafeArea()
-                .allowsHitTesting(p > 0.05)
+                .allowsHitTesting(!hasTriggeredDismiss && p > 0.05)
             } else {
                 Palette.bg
                     .opacity(p)
                     .ignoresSafeArea()
-                    .allowsHitTesting(p > 0.05)
+                    .allowsHitTesting(!hasTriggeredDismiss && p > 0.05)
             }
 
             // Layer 2: Centered scale/fade with stable identity so closing never resets scroll position.
             content
                 .scaleEffect(scale, anchor: .center)
                 .offset(x: offsetX, y: offsetY)
-                .opacity(min(1, p * 1.35))
+                .opacity(hasTriggeredDismiss ? p : min(1, p * 1.35))
                 .allowsHitTesting(!hasTriggeredDismiss)
         }
         .onGeometryChange(for: CGRect.self) {
@@ -242,6 +242,9 @@ private struct ZoomOverlayStageModifier: ViewModifier {
             guard animated, progress < 1 else { return }
             withAnimation(reduceMotion ? Motion.standard : Motion.zoomOpen) {
                 progress = 1
+            }
+            withAnimation(reduceMotion ? Motion.standard : Motion.veilIn) {
+                veil = 1
             }
         }
         .onChange(of: isClosing) { _, closing in
@@ -294,16 +297,20 @@ private struct ZoomOverlayStageModifier: ViewModifier {
         hasTriggeredDismiss = true
         onBeginClose()
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        let current = effectiveProgress
-        progress = current
+        progress = effectiveProgress
+        veil = blurFraction
         withAnimation(reduceMotion ? Motion.standard : Motion.zoomClose) {
             isDragging = false
             didRejectDrag = false
             dragOffset = .zero
             progress = 0
         }
+        withAnimation(reduceMotion ? Motion.standard : Motion.veilOut) {
+            veil = 0
+        }
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(270))
+            // The thread takes taps from the first frame (above); the layer goes once its veil has cleared.
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 270 : 420))
             onDismissed()
         }
     }

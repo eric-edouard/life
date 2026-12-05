@@ -82,6 +82,9 @@ enum Motion {
     static let zoomOpen = Animation.spring(duration: 0.42, bounce: 0.06)
     static let zoomClose = Animation.smooth(duration: 0.26)
     static let zoomSnap = Animation.spring(duration: 0.34, bounce: 0.12)
+    /// The overlay's backdrop blur: slower than the zoom and even from end to end, never bunched at one end.
+    static let veilIn = Animation.easeInOut(duration: 0.55)
+    static let veilOut = Animation.easeInOut(duration: 0.4)
 }
 
 extension Motion {
