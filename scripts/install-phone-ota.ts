@@ -8,27 +8,18 @@ import { $ } from "bun";
 import project from "../apps/voice/apps/ios/project.yml";
 import { inHeavyLane } from "./heavy-lane";
 
-// Fast remote OTA install of the slim phone-only dev variant (`LifeDev`, `com.ericedouard.life.dev`):
+// Fast remote Ad Hoc OTA install over private tailnet HTTPS (`tailscale serve --bg --https=<port>`):
+//   bun run install:phone:ota [--notes "what changed"] [--port 8445] [--debug] [--refresh-profile] [--no-serve]
 //   bun run install:phone:dev [--notes "what changed"] [--port 8444] [--release] [--refresh-profile] [--no-serve]
-// Builds the current working tree (uncommitted changes included) in Debug by default with warm DerivedData, exports an
-// Ad Hoc (`release-testing`) IPA using a locally cached `Apple Distribution` cert + `IOS_APP_ADHOC` profile (bootstrapped
-// once via `asc`), writes `manifest.plist` and `index.html` to a standing folder outside any worktree, and exposes it
-// on private tailnet-only HTTPS (`tailscale serve --bg --https=<port>`).
+// Default (`prod`) builds the full `Life` app (Bluetooth, Watch, Widgets, notification extensions) in Release;
+// `--dev` builds the slim phone-only `LifeDev` variant (`DEV_VARIANT`, Bluetooth off) in Debug.
+// Both share one locally cached `Apple Distribution` cert in `life-dev-signing.keychain-db`, bootstrap `IOS_APP_ADHOC`
+// profiles via `asc`, and serve `index.html` + `manifest.plist` + `.ipa` from a standing folder outside any worktree.
 
-const DEFAULT_PORT = 8444;
-const LOCAL_PORT = 46_244;
-const LAUNCH_LABEL = `${project.settings.base.PHONE_BUNDLE_ID}.ota-dev`;
-const PROFILE_NAME = "Life Dev AdHoc";
 const SIGNING_CERT = "Apple Distribution";
-const OTA_DIR = join(
+const VOICE_SUPPORT_DIR = join(
   homedir(),
-  "Library/Application Support/Life/voice/ota-dev"
-);
-const PUBLIC_DIR = join(OTA_DIR, "public");
-const LAUNCH_PLIST = join(
-  homedir(),
-  "Library/LaunchAgents",
-  `${LAUNCH_LABEL}.plist`
+  "Library/Application Support/Life/voice"
 );
 const PROFILES_DIR = join(
   homedir(),
@@ -38,7 +29,7 @@ const SIGNING_KEYCHAIN = join(
   homedir(),
   "Library/Keychains/life-dev-signing.keychain-db"
 );
-const KEYCHAIN_PASS_FILE = join(OTA_DIR, "keychain.pass");
+const KEYCHAIN_PASS_FILE = join(VOICE_SUPPORT_DIR, "ota-dev/keychain.pass");
 const ROOT = join(import.meta.dir, "..");
 const IOS = join(ROOT, "apps/voice/apps/ios");
 
@@ -46,6 +37,97 @@ const TRAILING_DOT = /\.$/;
 const NON_HEX = /[^0-9a-fA-F]/g;
 const LEADING_ZEROES = /^0+/;
 const QUOTED = /"([^"]+)"/g;
+const AD_HOC_DEVICE_CLASSES = new Set(["IPHONE", "IPAD", "APPLE_WATCH"]);
+
+export type OtaVariantKind = "dev" | "prod";
+
+export interface OtaTargetSpec {
+  bundleId: string;
+  name: string;
+  profileName: string;
+}
+
+export interface OtaVariant {
+  bundleId: string;
+  defaultConfiguration: "Debug" | "Release";
+  defaultPort: number;
+  derivedDirName: string;
+  hint: string;
+  ipaPrefix: string;
+  kind: OtaVariantKind;
+  launchLabel: string;
+  localPort: number;
+  otaDirName: string;
+  scheme: string;
+  targets: OtaTargetSpec[];
+  title: string;
+}
+
+export function otaVariantOf(
+  kind: OtaVariantKind,
+  baseBundleId: string
+): OtaVariant {
+  if (kind === "dev") {
+    const bundleId = `${baseBundleId}.dev`;
+    return {
+      bundleId,
+      defaultConfiguration: "Debug",
+      defaultPort: 8444,
+      derivedDirName: "phone-dev",
+      hint: "Tailscale-only Ad Hoc build. Pendant Bluetooth is off.",
+      ipaPrefix: "LifeDev",
+      kind: "dev",
+      launchLabel: `${baseBundleId}.ota-dev`,
+      localPort: 46_244,
+      otaDirName: "ota-dev",
+      scheme: "LifeDev",
+      targets: [{ bundleId, name: "Life Dev", profileName: "Life Dev AdHoc" }],
+      title: "Life Dev",
+    };
+  }
+  return {
+    bundleId: baseBundleId,
+    defaultConfiguration: "Release",
+    defaultPort: 8445,
+    derivedDirName: "phone-ota",
+    hint: "Tailscale-only Ad Hoc build. Full app (Bluetooth, Watch, Widgets).",
+    ipaPrefix: "Life",
+    kind: "prod",
+    launchLabel: `${baseBundleId}.ota`,
+    localPort: 46_245,
+    otaDirName: "ota",
+    scheme: "Life",
+    targets: [
+      { bundleId: baseBundleId, name: "Life", profileName: "Life AdHoc" },
+      {
+        bundleId: `${baseBundleId}.widgets`,
+        name: "Life Widgets",
+        profileName: "Life Widgets AdHoc",
+      },
+      {
+        bundleId: `${baseBundleId}.notification-service`,
+        name: "Life Notification Service",
+        profileName: "Life Notification Service AdHoc",
+      },
+      {
+        bundleId: `${baseBundleId}.notification-content`,
+        name: "Life Notification Content",
+        profileName: "Life Notification Content AdHoc",
+      },
+      {
+        bundleId: `${baseBundleId}.watchkitapp`,
+        name: "Life Watch",
+        profileName: "Life Watch AdHoc",
+      },
+      {
+        bundleId: `${baseBundleId}.watchkitapp.widgets`,
+        name: "Life Watch Widgets",
+        profileName: "Life Watch Widgets AdHoc",
+      },
+    ],
+    title: "Life",
+  };
+}
 
 const escapeXml = (value: string) =>
   value
@@ -56,10 +138,16 @@ const escapeXml = (value: string) =>
     .replaceAll("'", "&apos;");
 
 export function exportOptionsPlist(opts: {
-  bundleId: string;
-  profileName: string;
+  profiles: Record<string, string>;
   teamId: string;
 }): string {
+  const entries = Object.entries(opts.profiles)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(
+      ([bundleId, profileName]) =>
+        `    <key>${escapeXml(bundleId)}</key>\n    <string>${escapeXml(profileName)}</string>`
+    )
+    .join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -72,8 +160,7 @@ export function exportOptionsPlist(opts: {
   <string>release-testing</string>
   <key>provisioningProfiles</key>
   <dict>
-    <key>${escapeXml(opts.bundleId)}</key>
-    <string>${escapeXml(opts.profileName)}</string>
+${entries}
   </dict>
   <key>signingCertificate</key>
   <string>${SIGNING_CERT}</string>
@@ -139,6 +226,7 @@ export function otaLandingHtml(opts: {
   build: string;
   builtAt: string;
   commit: string;
+  hint: string;
   installUrl: string;
   ipaBytes: number;
   notes?: string;
@@ -173,7 +261,7 @@ export function otaLandingHtml(opts: {
     <p class="meta">Build ${escapeXml(opts.build)} · ${escapeXml(opts.commit)}<br>${escapeXml(opts.branch)} · ${mb} MB · ${escapeXml(opts.builtAt)}</p>
     ${noteBlock}
     <a class="install" href="${escapeXml(opts.installUrl)}">Install ${escapeXml(opts.title)}</a>
-    <p class="hint">Tailscale-only Ad Hoc build. Pendant Bluetooth is off.</p>
+    <p class="hint">${escapeXml(opts.hint)}</p>
   </main>
 </body>
 </html>
@@ -199,10 +287,14 @@ export function normalizeHexSerial(raw: string): string {
   return raw.replaceAll(NON_HEX, "").replace(LEADING_ZEROES, "").toUpperCase();
 }
 
-export function otaServerScript(publicDir: string, port: number): string {
+export function otaServerScript(
+  publicDir: string,
+  port: number,
+  ipaPrefix: string
+): string {
   return `import { join } from "node:path";
 const DIR = ${JSON.stringify(publicDir)};
-const IPA = /^\\/LifeDev-[0-9.]+\\.ipa$/;
+const IPA = /^\\/${ipaPrefix}-[0-9.]+\\.ipa$/;
 Bun.serve({
   hostname: "127.0.0.1",
   port: ${port},
@@ -278,20 +370,35 @@ async function waitHealthy(
   return waitHealthy(check, attempts - 1);
 }
 
-async function ensureLocalOtaServer(): Promise<void> {
-  const scriptPath = join(OTA_DIR, "serve.ts");
-  const expectedScript = otaServerScript(PUBLIC_DIR, LOCAL_PORT);
-  const logPath = join(homedir(), "Library/Logs", `${LAUNCH_LABEL}.log`);
+async function ensureLocalOtaServer(opts: {
+  ipaPrefix: string;
+  launchLabel: string;
+  localPort: number;
+  otaDir: string;
+  publicDir: string;
+}): Promise<void> {
+  const scriptPath = join(opts.otaDir, "serve.ts");
+  const expectedScript = otaServerScript(
+    opts.publicDir,
+    opts.localPort,
+    opts.ipaPrefix
+  );
+  const logPath = join(homedir(), "Library/Logs", `${opts.launchLabel}.log`);
+  const launchPlist = join(
+    homedir(),
+    "Library/LaunchAgents",
+    `${opts.launchLabel}.plist`
+  );
   const expectedPlist = otaLaunchAgentPlist({
     bunPath: process.execPath,
-    label: LAUNCH_LABEL,
+    label: opts.launchLabel,
     logPath,
     scriptPath,
   });
 
   const isHealthy = async () => {
     try {
-      const res = await fetch(`http://127.0.0.1:${LOCAL_PORT}/health`);
+      const res = await fetch(`http://127.0.0.1:${opts.localPort}/health`);
       return res.ok;
     } catch {
       return false;
@@ -302,45 +409,57 @@ async function ensureLocalOtaServer(): Promise<void> {
     !existsSync(scriptPath) ||
     (await Bun.file(scriptPath).text()) !== expectedScript;
   const plistChanged =
-    !existsSync(LAUNCH_PLIST) ||
-    (await Bun.file(LAUNCH_PLIST).text()) !== expectedPlist;
+    !existsSync(launchPlist) ||
+    (await Bun.file(launchPlist).text()) !== expectedPlist;
 
   if (!(scriptChanged || plistChanged) && (await isHealthy())) {
     return;
   }
 
-  await mkdir(dirname(LAUNCH_PLIST), { recursive: true });
+  await mkdir(dirname(launchPlist), { recursive: true });
+  await mkdir(opts.otaDir, { recursive: true });
   await Bun.write(scriptPath, expectedScript);
-  await Bun.write(LAUNCH_PLIST, expectedPlist);
+  await Bun.write(launchPlist, expectedPlist);
 
   const uid = process.getuid?.() ?? 501;
   const domain = `gui/${uid}`;
-  await $`launchctl bootout ${`${domain}/${LAUNCH_LABEL}`}`.quiet().nothrow();
-  await $`launchctl bootstrap ${domain} ${LAUNCH_PLIST}`.quiet();
+  await $`launchctl bootout ${`${domain}/${opts.launchLabel}`}`
+    .quiet()
+    .nothrow();
+  await $`launchctl bootstrap ${domain} ${launchPlist}`.quiet();
 
   if (!(await waitHealthy(isHealthy, 20))) {
     throw new Error(
-      `local OTA server did not start on 127.0.0.1:${LOCAL_PORT}`
+      `local OTA server did not start on 127.0.0.1:${opts.localPort}`
     );
   }
 }
 
-function parseCliArgs(argv: string[]) {
+export function parseCliArgs(argv: string[], baseBundleId: string) {
   const flagValue = (flag: string) => {
     const at = argv.indexOf(flag);
     return at >= 0 ? argv[at + 1] : undefined;
   };
+  const kind: OtaVariantKind = argv.includes("--dev") ? "dev" : "prod";
+  const variant = otaVariantOf(kind, baseBundleId);
   const portRaw = flagValue("--port");
-  const port = portRaw ? Number(portRaw) : DEFAULT_PORT;
+  const port = portRaw ? Number(portRaw) : variant.defaultPort;
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
     throw new Error(`invalid --port: ${portRaw}`);
   }
+  let configuration: "Debug" | "Release" = variant.defaultConfiguration;
+  if (argv.includes("--release")) {
+    configuration = "Release";
+  } else if (argv.includes("--debug")) {
+    configuration = "Debug";
+  }
   return {
-    configuration: argv.includes("--release") ? "Release" : "Debug",
+    configuration,
     notes: flagValue("--notes"),
     port,
     refreshProfile: argv.includes("--refresh-profile"),
     serve: !argv.includes("--no-serve"),
+    variant,
   };
 }
 
@@ -355,7 +474,7 @@ const ascJson = async <T>(...args: string[]) =>
   (await $`asc ${args} --output json`.quiet().json()) as T;
 
 async function ensureSigningKeychain(): Promise<string> {
-  await mkdir(OTA_DIR, { recursive: true });
+  await mkdir(dirname(KEYCHAIN_PASS_FILE), { recursive: true });
   let pass: string;
   if (existsSync(SIGNING_KEYCHAIN) && existsSync(KEYCHAIN_PASS_FILE)) {
     pass = (await Bun.file(KEYCHAIN_PASS_FILE).text()).trim();
@@ -425,7 +544,7 @@ async function ensureLocalDistributionCert(
     }
   }
 
-  const work = await mkdtemp(join(tmpdir(), "life-dev-cert-"));
+  const work = await mkdtemp(join(tmpdir(), "life-ota-cert-"));
   try {
     const keyPath = join(work, "dist.key");
     const csrPath = join(work, "dist.csr");
@@ -460,148 +579,178 @@ async function ensureLocalDistributionCert(
   }
 }
 
-async function ensureBundleId(bundleId: string): Promise<string> {
-  const listed = await ascJson<{
-    data: { id: string; attributes: { identifier: string } }[];
-  }>("bundle-ids", "list", "--paginate");
-  const existing = listed.data.find(
-    (b) => b.attributes.identifier === bundleId
-  );
-  if (existing) {
-    return existing.id;
-  }
-  const created = await ascJson<{ data: { id: string } }>(
-    "bundle-ids",
-    "create",
-    "--identifier",
-    bundleId,
-    "--name",
-    "Life Dev",
-    "--platform",
-    "IOS"
-  );
-  return created.data.id;
-}
-
-interface SigningCache {
-  bundleId: string;
+interface CachedProfile {
   expiresAt: string;
   profileName: string;
   profilePath: string;
   profileUuid: string;
 }
 
+interface SigningCache {
+  profiles: Record<string, CachedProfile>;
+}
+
 async function ensureAdHocSigning(opts: {
-  bundleId: string;
   force: boolean;
+  otaDir: string;
+  targets: OtaTargetSpec[];
   teamId: string;
-}): Promise<SigningCache> {
+}): Promise<Record<string, string>> {
   const keychainPass = await ensureSigningKeychain();
-  const cachePath = join(OTA_DIR, "signing.json");
+  const cachePath = join(opts.otaDir, "signing.json");
+  const now = clock().getTime();
   if (!opts.force && existsSync(cachePath)) {
-    const cached = (await Bun.file(cachePath).json()) as SigningCache;
-    const stillValid =
-      cached.bundleId === opts.bundleId &&
-      existsSync(cached.profilePath) &&
-      Date.parse(cached.expiresAt) - clock().getTime() > 24 * 60 * 60 * 1000;
-    if (stillValid && (await findLocalDistributionSerial(opts.teamId))) {
-      return cached;
+    const { profiles } = (await Bun.file(
+      cachePath
+    ).json()) as Partial<SigningCache>;
+    const allValid =
+      profiles !== undefined &&
+      opts.targets.every((target) => {
+        const entry = profiles[target.bundleId];
+        return (
+          entry !== undefined &&
+          entry.profileName === target.profileName &&
+          existsSync(entry.profilePath) &&
+          Date.parse(entry.expiresAt) - now > 24 * 60 * 60 * 1000
+        );
+      });
+    if (allValid && (await findLocalDistributionSerial(opts.teamId))) {
+      return Object.fromEntries(
+        opts.targets.map((t) => [t.bundleId, t.profileName])
+      );
     }
   }
 
   return await step("adhoc signing", async () => {
     const certId = await ensureLocalDistributionCert(opts.teamId, keychainPass);
-    const bundleRecordId = await ensureBundleId(opts.bundleId);
-    const devices = await ascJson<{
-      data: {
-        id: string;
-        attributes: { deviceClass: string; platform: string; status: string };
-      }[];
-    }>("devices", "list", "--paginate");
+    const [bundleList, devices, existingProfiles] = await Promise.all([
+      ascJson<{
+        data: { id: string; attributes: { identifier: string } }[];
+      }>("bundle-ids", "list", "--paginate"),
+      ascJson<{
+        data: {
+          id: string;
+          attributes: { deviceClass: string; platform: string; status: string };
+        }[];
+      }>("devices", "list", "--paginate"),
+      ascJson<{
+        data: { id: string; attributes: { name: string } }[];
+      }>("profiles", "list", "--profile-type", "IOS_APP_ADHOC", "--paginate"),
+    ]);
+
     const iosDeviceIds = devices.data
       .filter(
         (d) =>
           d.attributes.status === "ENABLED" &&
           d.attributes.platform === "IOS" &&
-          (d.attributes.deviceClass === "IPHONE" ||
-            d.attributes.deviceClass === "IPAD")
+          AD_HOC_DEVICE_CLASSES.has(d.attributes.deviceClass)
       )
       .map((d) => d.id);
     if (iosDeviceIds.length === 0) {
       throw new Error(
-        "no enabled iPhone or iPad registered in App Store Connect"
+        "no enabled iPhone, iPad, or Apple Watch registered in App Store Connect"
       );
     }
 
-    const existingProfiles = await ascJson<{
-      data: { id: string; attributes: { name: string } }[];
-    }>("profiles", "list", "--profile-type", "IOS_APP_ADHOC", "--paginate");
+    const bundleIdsByIdentifier = new Map(
+      bundleList.data.map((b) => [b.attributes.identifier, b.id])
+    );
+    const wantedProfileNames = new Set(opts.targets.map((t) => t.profileName));
     await Promise.all(
       existingProfiles.data
-        .filter((old) => old.attributes.name === PROFILE_NAME)
+        .filter((old) => wantedProfileNames.has(old.attributes.name))
         .map((old) => $`asc profiles delete --id ${old.id} --confirm`.quiet())
     );
 
-    const created = await ascJson<{
-      data: {
-        id: string;
-        attributes: {
-          expirationDate: string;
-          name: string;
-          profileContent: string;
-          uuid: string;
-        };
-      };
-    }>(
-      "profiles",
-      "create",
-      "--name",
-      PROFILE_NAME,
-      "--profile-type",
-      "IOS_APP_ADHOC",
-      "--bundle",
-      bundleRecordId,
-      "--certificate",
-      certId,
-      "--device",
-      iosDeviceIds.join(",")
-    );
-
     await mkdir(PROFILES_DIR, { recursive: true });
-    const profilePath = join(
-      PROFILES_DIR,
-      `${created.data.attributes.uuid}.mobileprovision`
+    const createdEntries = await Promise.all(
+      opts.targets.map(async (target): Promise<[string, CachedProfile]> => {
+        let bundleRecordId = bundleIdsByIdentifier.get(target.bundleId);
+        if (!bundleRecordId) {
+          const createdBundle = await ascJson<{ data: { id: string } }>(
+            "bundle-ids",
+            "create",
+            "--identifier",
+            target.bundleId,
+            "--name",
+            target.name,
+            "--platform",
+            "IOS"
+          );
+          bundleRecordId = createdBundle.data.id;
+        }
+
+        const created = await ascJson<{
+          data: {
+            id: string;
+            attributes: {
+              expirationDate: string;
+              name: string;
+              profileContent: string;
+              uuid: string;
+            };
+          };
+        }>(
+          "profiles",
+          "create",
+          "--name",
+          target.profileName,
+          "--profile-type",
+          "IOS_APP_ADHOC",
+          "--bundle",
+          bundleRecordId,
+          "--certificate",
+          certId,
+          "--device",
+          iosDeviceIds.join(",")
+        );
+
+        const profilePath = join(
+          PROFILES_DIR,
+          `${created.data.attributes.uuid}.mobileprovision`
+        );
+        await Bun.write(
+          profilePath,
+          Buffer.from(created.data.attributes.profileContent, "base64")
+        );
+        return [
+          target.bundleId,
+          {
+            expiresAt: created.data.attributes.expirationDate,
+            profileName: created.data.attributes.name,
+            profilePath,
+            profileUuid: created.data.attributes.uuid,
+          },
+        ];
+      })
     );
-    await Bun.write(
-      profilePath,
-      Buffer.from(created.data.attributes.profileContent, "base64")
-    );
-    const cache: SigningCache = {
-      bundleId: opts.bundleId,
-      expiresAt: created.data.attributes.expirationDate,
-      profileName: created.data.attributes.name,
-      profilePath,
-      profileUuid: created.data.attributes.uuid,
-    };
-    await mkdir(OTA_DIR, { recursive: true });
+    const cachedProfiles = Object.fromEntries(createdEntries);
+
+    const cache: SigningCache = { profiles: cachedProfiles };
+    await mkdir(opts.otaDir, { recursive: true });
     await Bun.write(cachePath, `${JSON.stringify(cache, null, 2)}\n`);
-    return cache;
+    return Object.fromEntries(
+      opts.targets.map((t) => [t.bundleId, t.profileName])
+    );
   });
 }
 
 async function main() {
   await inHeavyLane("release");
 
-  const opts = parseCliArgs(process.argv.slice(2));
+  const baseBundleId: string = project.settings.base.PHONE_BUNDLE_ID;
+  const opts = parseCliArgs(process.argv.slice(2), baseBundleId);
+  const { variant } = opts;
   const teamId: string = project.settings.base.DEVELOPMENT_TEAM;
-  const bundleId = `${project.settings.base.PHONE_BUNDLE_ID}.dev`;
   const marketingVersion: string = project.settings.base.MARKETING_VERSION;
-  const title = "Life Dev";
   const build = buildNumber();
+  const otaDir = join(VOICE_SUPPORT_DIR, variant.otaDirName);
+  const publicDir = join(otaDir, "public");
 
-  const signing = await ensureAdHocSigning({
-    bundleId,
+  const profiles = await ensureAdHocSigning({
     force: opts.refreshProfile,
+    otaDir,
+    targets: variant.targets,
     teamId,
   });
 
@@ -611,9 +760,9 @@ async function main() {
       .text()
   ).trim();
   const commonRoot = dirname(commonGitDir);
-  const derived = join(ROOT, ".build/phone-dev");
+  const derived = join(ROOT, ".build", variant.derivedDirName);
   const spmCache = join(commonRoot, ".build/spm-cache");
-  const archivePath = join(derived, "LifeDev.xcarchive");
+  const archivePath = join(derived, `${variant.scheme}.xcarchive`);
   const exportDir = join(derived, "export");
   const exportPlist = join(derived, "ExportOptions.plist");
 
@@ -637,7 +786,7 @@ async function main() {
     "-project",
     "Life.xcodeproj",
     "-scheme",
-    "LifeDev",
+    variant.scheme,
     "-configuration",
     opts.configuration,
     "-destination",
@@ -657,25 +806,18 @@ async function main() {
     "-quiet",
     "archive",
   ];
-  await step(`archive (${opts.configuration})`, () =>
+  await step(`archive (${variant.scheme}, ${opts.configuration})`, () =>
     $`xcodebuild ${archiveFlags}`.cwd(IOS)
   );
 
-  await Bun.write(
-    exportPlist,
-    exportOptionsPlist({
-      bundleId,
-      profileName: signing.profileName,
-      teamId,
-    })
-  );
+  await Bun.write(exportPlist, exportOptionsPlist({ profiles, teamId }));
   await step("export ipa", () =>
     $`xcodebuild -exportArchive -archivePath ${archivePath} -exportPath ${exportDir} -exportOptionsPlist ${exportPlist} -quiet`.cwd(
       IOS
     )
   );
 
-  const exportedIpa = join(exportDir, "LifeDev.ipa");
+  const exportedIpa = join(exportDir, `${variant.scheme}.ipa`);
   if (!existsSync(exportedIpa)) {
     throw new Error(`expected ${exportedIpa} after exportArchive`);
   }
@@ -685,56 +827,67 @@ async function main() {
     : "localhost";
   const baseUrl =
     opts.port === 443 ? `https://${host}` : `https://${host}:${opts.port}`;
-  const ipaName = `LifeDev-${build}.ipa`;
+  const ipaName = `${variant.ipaPrefix}-${build}.ipa`;
   const ipaUrl = `${baseUrl}/${ipaName}`;
   const manifestUrl = `${baseUrl}/manifest.plist?v=${build}`;
   const installUrl = otaInstallLink(manifestUrl);
 
-  await mkdir(PUBLIC_DIR, { recursive: true });
-  const otaIpa = join(PUBLIC_DIR, ipaName);
+  await mkdir(publicDir, { recursive: true });
+  const otaIpa = join(publicDir, ipaName);
   await cp(exportedIpa, otaIpa);
   const ipaBytes = (await stat(otaIpa)).size;
 
   await Bun.write(
-    join(PUBLIC_DIR, "manifest.plist"),
+    join(publicDir, "manifest.plist"),
     otaManifestPlist({
-      bundleId,
+      bundleId: variant.bundleId,
       ipaUrl,
-      title,
+      title: variant.title,
       version: `${marketingVersion}.${build}`,
     })
   );
   await Bun.write(
-    join(PUBLIC_DIR, "index.html"),
+    join(publicDir, "index.html"),
     otaLandingHtml({
       branch,
       build,
       builtAt: `${clock().toISOString().slice(0, 16).replace("T", " ")} UTC`,
       commit,
+      hint: variant.hint,
       installUrl,
       ipaBytes,
       notes: opts.notes,
-      title,
+      title: variant.title,
     })
   );
 
-  const oldIpas = (await readdir(PUBLIC_DIR)).filter(
+  const oldIpas = (await readdir(publicDir)).filter(
     (name) =>
-      name !== ipaName && name.startsWith("LifeDev-") && name.endsWith(".ipa")
+      name !== ipaName &&
+      name.startsWith(`${variant.ipaPrefix}-`) &&
+      name.endsWith(".ipa")
   );
   await Promise.all(
-    oldIpas.map((name) => rm(join(PUBLIC_DIR, name), { force: true }))
+    oldIpas.map((name) => rm(join(publicDir, name), { force: true }))
   );
 
   if (opts.serve) {
-    await step("ota server", () => ensureLocalOtaServer());
+    await step("ota server", () =>
+      ensureLocalOtaServer({
+        ipaPrefix: variant.ipaPrefix,
+        launchLabel: variant.launchLabel,
+        localPort: variant.localPort,
+        otaDir,
+        publicDir,
+      })
+    );
     await step("tailscale serve", () =>
-      $`tailscale serve --bg --https=${String(opts.port)} http://127.0.0.1:${String(LOCAL_PORT)}`.quiet()
+      $`tailscale serve --bg --https=${String(opts.port)} http://127.0.0.1:${String(variant.localPort)}`.quiet()
     );
   }
 
   console.log(
-    `\n${title} ${build} (${commit}, ${(ipaBytes / (1024 * 1024)).toFixed(1)} MB)`
+    `\n${variant.title} ${build} (${commit}, ${(ipaBytes / (1024 * 1024)).toFixed(1)} MB)`
   );
   console.log(`Install page: ${baseUrl}/`);
   console.log(`Direct link:  ${installUrl}`);
