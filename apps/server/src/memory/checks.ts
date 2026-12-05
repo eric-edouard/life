@@ -728,7 +728,7 @@ async function readChecks(
       ...where,
       ...records.episodes.map((m): [string, Where] => [
         m.id,
-        { at: m.day, channel: "an episode" },
+        { at: m.day, channel: "an episode", isHeard: false },
       ]),
     ]),
   });
