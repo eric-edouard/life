@@ -7,7 +7,7 @@ generates the gitignored `.xcodeproj`.
 
 The app is chat-first: `RootView` keeps `NavigationStack` at the root (preserving iPhone Duo's right-side vertical toolbar) and hosts `ThreadView` + `InChatOverlayStack` inside one `ZStack` beneath one persistent context-aware bottom `AskField` (`.safeAreaBar(edge: .bottom)`, riding the keyboard across Chat, Ask, Matter, and Profile; covered only by Pendant/Settings modals), one round Liquid Glass Pendant button (Settings is a native row inside the Pendant's full-screen `NavigationStack`, native `Button(role: .close)` on the Duo rail; the button morphs into `<` Back when an overlay opens), and edge glow when enabled.
 
-Asks and matters in chat render as text-first bold links (`ChatLinkRow`, no underline, the chevron inline after the title; never inline Ask cards); tapping any Ask, Matter, or Person link opens a full-screen `ZoomPageShell` directly inside `InChatOverlayStack` with 120fps GPU `.thinMaterial` progressive backdrop blur, centered zoom (scroll offset kept on close), and horizontal swipe-to-dismiss (zero safe-area clipping).
+Asks and matters in chat render as text-first links (`ChatLinkRow`, regular weight, no underline, the chevron inline after the title; never inline Ask cards); tapping any Ask, Matter, or Person link opens a full-screen `ZoomPageShell` directly inside `InChatOverlayStack` with 120fps GPU `.thinMaterial` progressive backdrop blur, centered zoom (scroll offset kept on close), and horizontal swipe-to-dismiss (zero safe-area clipping).
 
 Everything over the thread (in-chat Asks/Matters/Profiles, native `SettingsScreen` sheet, Pendant and its sheets, confirmations, Files picker) is a case of `Root/OutsideThread.swift`, opened through `OutsideThreadDoor` and presented there alone.
 

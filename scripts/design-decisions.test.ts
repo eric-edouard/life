@@ -120,6 +120,7 @@ const checks: Record<string, () => void> = {
     expect(linkRow).toContain(
       'private var chevron: Text { Text(verbatim: "›") }'
     );
+    expect(linkRow).toContain(".font(.threadBody)");
     expect(linkRow).not.toContain("isExpanded");
     expect(app("Items/ItemsBlock")).toContain(
       'TintPill(title: "Show \\(more) more")'

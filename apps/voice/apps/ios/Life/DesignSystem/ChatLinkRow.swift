@@ -4,7 +4,7 @@ import SwiftUI
 /// Text-first bulleted link row inside chat for an ask, matter, or voice item:
 /// - A round dot, bigger than a font bullet (coral when urgent/today); settled, a muted tick and the title muted and
 ///   struck through. Every marker takes the same width, so titles line up whatever stands before them.
-/// - Bold title, no underline, its chevron inline after the last word in the same font (his pick of 5 Dec 2026)
+/// - Regular-weight title, no underline, its chevron inline after the last word in the same font (his picks of 5 Dec 2026)
 /// - Tight natural Markdown spacing and maximum horizontal width, with a unique per-instance `.zoomSource`
 ///   so tapping scales smoothly into `ZoomPageShell`.
 struct ChatLinkRow: View {
@@ -33,7 +33,7 @@ struct ChatLinkRow: View {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
                 leadingMarker.frame(width: Metrics.Spacing.l)
                 Text("\(Text(title).strikethrough(isSettled, color: Palette.muted)) \(chevron)")
-                .font(.threadStrong)
+                .font(.threadBody)
                 .foregroundStyle(isSettled ? Palette.muted : Palette.fg)
                 .lineSpacing(4)
                 .multilineTextAlignment(.leading)
