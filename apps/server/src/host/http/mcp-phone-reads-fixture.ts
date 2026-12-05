@@ -522,7 +522,10 @@ export const madeUpBase: Omit<CheckInputs, "nameGroups"> = {
     },
   ],
   where: new Map([
-    ["unit_000000000001", { at: "2026-10-02", channel: "WhatsApp" }],
+    [
+      "unit_000000000001",
+      { at: "2026-10-02", channel: "WhatsApp", isHeard: false },
+    ],
   ]),
 };
 export const madeUpInbox: CheckInputs = {

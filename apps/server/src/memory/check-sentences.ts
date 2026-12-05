@@ -280,7 +280,11 @@ export async function readSentences(c: {
     where: new Map(
       units.map((u) => [
         u.id,
-        { at: u.date, channel: sourceOf(u.source).label },
+        {
+          at: u.date,
+          channel: sourceOf(u.source).label,
+          isHeard: sourceOf(u.source).kind === "voice",
+        },
       ])
     ),
   };

@@ -1,29 +1,31 @@
 import { expect, test } from "bun:test";
-import { cardAskOf, guessAskOf } from "./check-asks";
+import { cardAskOf, guessQuestionOf } from "./check-asks";
 
-test("a guess asks who is messaging about the matter, and says what the answer changes", () => {
+test("a guess asks yes or no: is the name they go by who Life thinks", () => {
   const plumber = {
     name: "Kit Moreau",
     namesAndHandles: ["+33600000001"],
-    relation: "the plumber",
+    relation: "plumber fixing the sink",
   };
-  expect(guessAskOf(plumber, "the sink repair", "WhatsApp")).toEqual({
-    context:
-      "Life's guess: Kit Moreau, the plumber. Your answer files their messages under the right person; until then Life goes by its guess.",
-    question: "Who's messaging you on WhatsApp about the sink repair?",
-  });
-  // A guess named only by the name they go by never asks "Is this <that name>?": the relation is the guess.
+  expect(guessQuestionOf(plumber)).toBe(
+    "Is +33600000001 Kit Moreau, a plumber fixing the sink?"
+  );
+  // Named only by the name they go by: the relation alone is the guess, never "Is this <that name>?".
   expect(
-    guessAskOf(
-      { ...plumber, name: "Pipes 24h", namesAndHandles: ["Pipes 24h"] },
-      "the sink repair",
-      undefined
-    )
-  ).toEqual({
-    context:
-      "Life's guess: the plumber. Your answer files their messages under the right person; until then Life goes by its guess.",
-    question: "Who's messaging you about the sink repair?",
-  });
+    guessQuestionOf({
+      name: "Kit",
+      namesAndHandles: ["Kit"],
+      relation: "Sam's daughter",
+    })
+  ).toBe("Is Kit Sam's daughter?");
+  expect(
+    guessQuestionOf({
+      ...plumber,
+      name: "Pipes 24h",
+      namesAndHandles: ["Pipes 24h"],
+      relation: "agent",
+    })
+  ).toBe("Is Pipes 24h an agent?");
 });
 
 test("a card names itself", () => {
