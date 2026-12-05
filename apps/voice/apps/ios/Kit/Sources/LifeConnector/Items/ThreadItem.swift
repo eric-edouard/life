@@ -211,7 +211,7 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
     public var blocking: [ThreadAsk] {
         (opening?.parts.first { $0.part == .now }?.refs ?? []).compactMap(ask).filter(\.isAnswerable)
     }
-    /// The voices he can name now: they fold into one row of the opening screen's questions (`OpeningScreen.voices`).
+    /// The voices he can name now: they fold into one row of the opening screen's questions (`AskRow.voices`).
     public var voices: [ThreadAsk] { asks.filter { $0.isAnswerable && $0.check?.group == .voice } }
 }
 

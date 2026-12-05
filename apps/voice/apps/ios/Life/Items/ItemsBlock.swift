@@ -3,7 +3,7 @@ import SwiftUI
 
 /// A list of asks as text-first links (`ItemRow`, every voice in one `VoicesRow`): the one list every run of asks
 /// goes through (the opening's parts, what Life brought, an `items` block, a matter's or a profile's asks), so rows sit
-/// the same distance apart everywhere. `more` asks held back end it as one more row, "Show N more", with no bullet;
+/// the same distance apart everywhere. `more` asks held back end it as one pill, "Show N more";
 /// its tap is `showMore`. A tap opens the ask's full-screen view; a card never unfolds in the thread.
 struct AskList: View {
     let rows: [AskRow]

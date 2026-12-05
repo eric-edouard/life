@@ -9,7 +9,7 @@ import SwiftUI
 ///   so tapping scales smoothly into `ZoomPageShell`.
 struct ChatLinkRow: View {
     let title: String
-    /// Nil: no bullet, its room kept, for a row that isn't an item ("Show N more").
+    /// The bullet before the title, from the ask's state (`AskMarker`).
     var marker: AskMarker = .bullet
     var isFaded: Bool = false
     var accessibilityID: String?
