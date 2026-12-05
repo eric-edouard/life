@@ -79,13 +79,16 @@ struct ZoomPageShell<Content: View>: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Whether this layer (the thread, or one in-chat overlay) is the one on top: the thread and every overlay stay
+    /// mounted together, so a screen-wide event acts only on the top one.
+    @Entry var isTopLayer = true
+}
+
 extension View {
-    /// When the keyboard opens, the scroll's end (the newest lines, a page's buttons) moves up above it.
+    /// When the keyboard opens, the top layer's scroll end (the newest lines, a page's buttons) moves up above it.
     func scrollsToBottomWithKeyboard(_ position: Binding<ScrollPosition>, unless isSkipped: Bool = false) -> some View {
-        onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            guard !isSkipped else { return }
-            withAnimation { position.wrappedValue.scrollTo(edge: .bottom) }
-        }
+        modifier(ScrollsToBottomWithKeyboard(position: position, isSkipped: isSkipped))
     }
 
     /// Registers this view's global frame as the zoom origin for `sourceID`.
@@ -302,6 +305,19 @@ private struct ZoomOverlayStageModifier: ViewModifier {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(270))
             onDismissed()
+        }
+    }
+}
+
+private struct ScrollsToBottomWithKeyboard: ViewModifier {
+    @Binding var position: ScrollPosition
+    let isSkipped: Bool
+    @Environment(\.isTopLayer) private var isTopLayer
+
+    func body(content: Content) -> some View {
+        content.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            guard isTopLayer, !isSkipped else { return }
+            withAnimation { position.scrollTo(edge: .bottom) }
         }
     }
 }

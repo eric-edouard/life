@@ -52,7 +52,11 @@ struct BlockView: View {
             if let say = actions.say { WhichPersonBlock(people: people, say: { _ = say($0) }) }
         case .profile(let ref): ProfileView(ref: ref)
         case .settings(let keys, let offer):
-            LiveSettingsBlock(keys: keys, offer: offer, say: actions.say ?? { _ in false })
+            if let say = actions.say {
+                LiveSettingsBlock(keys: keys, offer: offer, say: say)
+            } else {
+                LiveSettingsBlock(keys: keys)
+            }
         }
     }
 }

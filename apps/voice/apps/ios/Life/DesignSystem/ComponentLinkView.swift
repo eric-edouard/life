@@ -27,7 +27,7 @@ import SwiftUI
             switch (link.list, link.kind) {
             case ("answer block", _):
                 if let block = LifeBlock(kind: link.kind, json: props(Self.blocks[link.kind] ?? "{}")) {
-                    AnswerView(parts: [.block(block)], actions: BlockActions())
+                    AnswerView(parts: [.block(block)], actions: BlockActions(say: { _ in false }))
                 } else {
                     notLinkable
                 }
@@ -44,12 +44,12 @@ import SwiftUI
                 StepsLine(verb: value("verb") ?? "Looking at", what: value("what") ?? "your calendar")
             case ("main-session line", "thinking"): StepsLine()
             case ("main-session line", "words"), ("main-session line", "block"):
-                AnswerView(parts: AnswerPart.parts(of: value("text") ?? "Sunday at 10:00."), actions: BlockActions())
+                AnswerView(parts: AnswerPart.parts(of: value("text") ?? "Sunday at 10:00."), actions: BlockActions(say: { _ in false }))
             case ("phone turn", _):
                 if let answer = ThreadTurns.phoneAnswer(to: link.kind) {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                         ThreadTurnQuestion(words: link.kind)
-                        AnswerView(parts: AnswerPart.parts(of: answer.answer), actions: BlockActions())
+                        AnswerView(parts: AnswerPart.parts(of: answer.answer), actions: BlockActions(say: { _ in false }))
                     }
                 } else {
                     notLinkable

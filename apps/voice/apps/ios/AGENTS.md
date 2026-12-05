@@ -9,7 +9,7 @@ The app is chat-first: `RootView` keeps `NavigationStack` at the root (preservin
 
 Asks and matters in chat render as text-first links (`ChatLinkRow`, regular weight, no underline, the chevron inline after the title; never inline Ask cards); tapping any Ask, Matter, or Person link opens a full-screen `ZoomPageShell` directly inside `InChatOverlayStack` with 120fps GPU `.thinMaterial` progressive backdrop blur, centered zoom (scroll offset kept on close), and horizontal swipe-to-dismiss (zero safe-area clipping).
 
-Everything over the thread (in-chat Asks/Matters/Profiles, native `SettingsScreen` sheet, Pendant and its sheets, confirmations, Files picker) is a case of `Root/OutsideThread.swift`, opened through `OutsideThreadDoor` and presented there alone.
+Everything over the thread (in-chat Asks/Matters/Profiles, native `SettingsScreen` sheet, Pendant and its sheets, confirmations, Files picker) is a case of `Root/OutsideThread.swift`, opened through `OutsideThreadDoor` and presented there alone. The thread and every overlay stay mounted together, so a screen-wide event (the keyboard opening) acts only where `\.isTopLayer` is true.
 
 A tapped card push notification opens `AskFullScreenView` immediately with zero chat flash and zero keyboard autofocus. Sending in the persistent `AskField` while an Ask, Matter, or Profile is open routes via `LifeThread.tell` (to that matter's worker when it has one, else Ask Life with item context) and returns to the main chat (`door.closeOverlays()`).
 
