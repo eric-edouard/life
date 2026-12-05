@@ -8,6 +8,7 @@ import { clock } from "../../core/clock";
 import { RULES_HEADING } from "../../core/names";
 import { cliEnv } from "../../core/platform";
 import { exec } from "../../core/proc";
+import { settings } from "../../core/settings";
 import { AGENT_CONTEXT_TOKENS } from "../../models/llm";
 import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "../send-guard";
 import {
@@ -65,10 +66,44 @@ export function isClaudeNewEnough(versionOutput: string): boolean {
 const claudeBlocks = new Map<string, Promise<string | undefined>>();
 
 /**
- * Why Claude Code at `program` can't run agents: its `--version` failing, or a version older than `MIN_CLAUDE_VERSION`;
- * none when it can. Asked again whenever the program changed (an update unblocks it with no restart).
+ * Why Claude Code at `program` can't run agents: its version's block (`readVersionBlock`), or the desk's login
+ * (`desk.claudeLogin`) signed out or on another account than the one named, so no session ever runs on the wrong
+ * account (26 Nov 2026: hours of "monthly spend limit" on the wrong one). The login is asked at each open (~150 ms).
  */
-export function readClaudeBlock(program: string) {
+export async function readClaudeBlock(program: string) {
+  const block = await readVersionBlock(program);
+  const login = settings().desk?.claudeLogin;
+  if (block || !login) {
+    return block;
+  }
+  const r = await exec([program, "auth", "status"], {
+    env: { ...cliEnv(), CLAUDE_CONFIG_DIR: login.configDir },
+    timeout: 5000,
+  });
+  return claudeLoginBlockOf(r.stdout, login);
+}
+
+/** Why `claude auth status`'s `output` is not `login` signed in, or none. */
+export function claudeLoginBlockOf(
+  output: string,
+  login: { configDir: string; email: string }
+) {
+  let status: { email?: string; loggedIn?: boolean } = {};
+  try {
+    status = JSON.parse(output);
+  } catch {
+    // unreadable: signed out
+  }
+  if (!status.loggedIn) {
+    return `Claude Code is not signed in under ${login.configDir}: sign in there as ${login.email} (\`CLAUDE_CONFIG_DIR=${login.configDir} claude\`, then /login).`;
+  }
+  return status.email === login.email
+    ? undefined
+    : `Claude Code under ${login.configDir} is signed in as ${status.email}, not ${login.email}: no agent runs on the wrong account. Sign in there as ${login.email}.`;
+}
+
+/** Why Claude Code at `program` is too old or fails `--version`; asked again whenever the program changed (an update unblocks it with no restart). */
+function readVersionBlock(program: string) {
   const at = `${program}@${statSync(program, { throwIfNoEntry: false })?.mtimeMs}`;
   const asked = claudeBlocks.get(at);
   if (asked) {
@@ -164,9 +199,12 @@ async function claudeEnvOf(
   isOwn: boolean
 ): Promise<Record<string, string | undefined>> {
   const proxy = isOwn ? undefined : replayProxyOf();
+  const login = settings().desk?.claudeLogin;
   return {
     ...cliEnv(),
     ...(isOwn ? await loginEnvLess(CLAUDE_ENGINE_KEYS) : {}),
+    // The desk's login (`desk.claudeLogin`), as `readClaudeBlock` checked it.
+    ...(login ? { CLAUDE_CONFIG_DIR: login.configDir } : {}),
     // An agent's session compacts past `AGENT_CONTEXT_TOKENS`, in a turn and idle between wakes (Claude Code's own: near
     // 400k in a turn, 200k idle).
     CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(AGENT_CONTEXT_TOKENS),

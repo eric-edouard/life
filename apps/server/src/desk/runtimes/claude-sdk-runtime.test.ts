@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
@@ -9,6 +15,7 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import { RULES_HEADING } from "../../core/names";
 import { AGENT_ACTS } from "../../core/paths";
+import { readSettings, rereadSettings, setSettings } from "../../core/settings";
 import { doorOf } from "../door-keys";
 import { fakeQueryFactory } from "./claude-fake-query";
 import {
@@ -32,6 +39,7 @@ import {
   READS_SERVER,
   type Update,
 } from "./contract";
+import { transcriptOf } from "./host-sessions";
 
 const agent: Agent = {
   door: doorOf("agt_0123456789ab"),
@@ -63,6 +71,56 @@ test("Claude Code older than 2.1.261 is refused, by its block and at open: its d
     readProgram: () => old,
   });
   await expect(runtime.start(agent, "brief")).rejects.toThrow("too old");
+});
+
+test("the desk's Claude login (desk.claudeLogin) runs every session under its folder and refuses the wrong account or none", async () => {
+  // 26 Nov 2026: agents ran for hours on the wrong account ("monthly spend limit").
+  const dir = mkdtempSync(join(tmpdir(), "life-login-claude-"));
+  const program = join(dir, "claude");
+  writeFileSync(
+    program,
+    `#!/bin/sh
+[ "$1" = --version ] && { echo '2.1.300 (Claude Code)'; exit 0; }
+cat "$CLAUDE_CONFIG_DIR/status.json"
+`,
+    { mode: 0o755 }
+  );
+  const configDir = join(dir, "overflow");
+  mkdirSync(join(configDir, "projects", "-tmp"), { recursive: true });
+  writeFileSync(join(configDir, "projects", "-tmp", "sess-9.jsonl"), "");
+  const { desk } = readSettings();
+  setSettings({
+    desk: {
+      ...desk,
+      claudeLogin: { configDir, email: "sam@example.com" },
+      runtimes: desk?.runtimes ?? {},
+    },
+  });
+  rereadSettings();
+  try {
+    const statusAs = (status: object) =>
+      writeFileSync(join(configDir, "status.json"), JSON.stringify(status));
+    statusAs({ loggedIn: false });
+    expect(await readClaudeBlock(program)).toContain("not signed in");
+    statusAs({ email: "kim@example.com", loggedIn: true });
+    expect(await readClaudeBlock(program)).toContain(
+      "signed in as kim@example.com, not sam@example.com"
+    );
+    statusAs({ email: "sam@example.com", loggedIn: true });
+    expect(await readClaudeBlock(program)).toBeUndefined();
+    const opts = await claudeQueryOptionsOf(agent, {
+      isOwn: true,
+      program,
+      ref: "sess-9",
+    });
+    expect(opts.env?.CLAUDE_CONFIG_DIR).toBe(configDir);
+    expect(transcriptOf("sess-9")).toBe(
+      join(configDir, "projects", "-tmp", "sess-9.jsonl")
+    );
+  } finally {
+    setSettings({ desk: desk ?? null });
+    rereadSettings();
+  }
 });
 
 test("a failed claude --version is asked again, never kept (a timeout after wake must not block agents until restart)", async () => {

@@ -12,7 +12,7 @@ import {
   claudeExchangesOf,
   codexExchangesOf,
 } from "../../core/session-exchanges";
-import { settings } from "../../core/settings";
+import { deskClaudeHome, settings } from "../../core/settings";
 import { readOpenSessionRecords } from "../../host/open-session-records";
 import { mailedTo } from "../../host/report";
 import { CODEX_HOME } from "../../models/llm";
@@ -166,13 +166,12 @@ export function readCodexHooksTrust(program: string, env = cliEnv()) {
 
 // ---- claude host sessions
 
-const PROJECTS = join(HOME, ".claude", "projects");
-
-/** The session's transcript's path, if Claude wrote one. */
+/** The session's transcript's path, if Claude wrote one under the desk's login (`deskClaudeHome`). */
 export const transcriptOf = (ref: string) => {
+  const projects = join(deskClaudeHome(), "projects");
   try {
-    const path = new Bun.Glob(`*/${ref}.jsonl`).scanSync(PROJECTS).next().value;
-    return path ? join(PROJECTS, path) : undefined;
+    const path = new Bun.Glob(`*/${ref}.jsonl`).scanSync(projects).next().value;
+    return path ? join(projects, path) : undefined;
   } catch (e) {
     if (!isMissing(e)) {
       throw e;
