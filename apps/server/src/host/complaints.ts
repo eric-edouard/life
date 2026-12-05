@@ -5,7 +5,7 @@ import { stageOf } from "../memory/complaint-record";
 import type { Complaint } from "../records/ledger-entry";
 import { ask } from "./asks";
 import { WAIT_MS } from "./change-registered-agent";
-import { complaintReceiptOf, readDesk } from "./desk-read";
+import { agentInRole, complaintReceiptOf, readDesk } from "./desk-read";
 import { openChecksNow } from "./inbox";
 
 // His complaint: his words through Ask Life (the main session's `complain`), one ask of the desk in the ledger per
@@ -14,17 +14,30 @@ import { openChecksNow } from "./inbox";
 
 const POLL_MS = 500;
 
-/** Waits for the desk's receipt of complaint `id`: `reached` once received, else a refusal that names why. */
+/**
+ * Waits for the desk's receipt of complaint `id`: `reached` once received, else a refusal that names why. A stopped
+ * caretaker is named with how it resumes, so the main session can offer it rather than promise a fix that never comes
+ * (his ask of 5 Dec 2026: complaints had waited unseen behind one stopped since 26 Nov).
+ */
 async function reached(id: string, limitMs: number) {
   for (let waited = 0; ; waited += POLL_MS) {
-    const r = readDesk((db) => complaintReceiptOf(db, id), null);
-    if (r.state === "ok" && r.value) {
+    const r = readDesk(
+      (db) => ({
+        isReceived: Boolean(complaintReceiptOf(db, id)),
+        stopped: agentInRole(db, "caretaker")?.status === "stopped",
+      }),
+      { isReceived: false, stopped: false }
+    );
+    if (r.state === "ok" && r.value.isReceived) {
       return { ask: id, reached: "caretaker" };
     }
     if (waited >= limitMs) {
       const why = {
         off: "the desk is off",
-        ok: `the desk has not received it in ${limitMs / 1000} s`,
+        ok:
+          r.state === "ok" && r.value.stopped
+            ? "the caretaker is stopped, so nothing will fix it until it resumes: tell him so and offer to resume it (`change_registered_agent`, resume, on his yes)"
+            : `the desk has not received it in ${limitMs / 1000} s`,
         unreadable: r.state === "unreadable" ? r.why : "",
       }[r.state];
       throw new Error(

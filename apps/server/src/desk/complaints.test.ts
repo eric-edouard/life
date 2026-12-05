@@ -181,8 +181,10 @@ test("a complaint reaches the caretaker once its ask, its row and its receipt ar
 test("a stopped caretaker leaves a complaint unreceived, his words kept; it is received once it resumes; one a caretaker received is never received again after it finished, and a new complaint starts a new caretaker", async () => {
   const caretaker = agentInRole(desk.db, "caretaker")?.id ?? "";
   desk.db.run("update agent set status = 'stopped' where id = ?", [caretaker]);
+  // Named as stopped, with how it resumes: never a promise of a fix that waits on nothing (regression: complaints held
+  // unseen behind a caretaker stopped for days).
   await expect(tell("key-3", { limitMs: 600 })).rejects.toThrow(
-    "the desk has not received it in 0.6 s. His words are recorded"
+    "the caretaker is stopped, so nothing will fix it until it resumes"
   );
   desk.db.run("update agent set status = 'active' where id = ?", [caretaker]);
   const third = await tell("key-3");
