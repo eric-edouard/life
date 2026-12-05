@@ -31,7 +31,8 @@ struct DictationField: View {
     /// Whether a run is under way, for the edge's lights.
     var listening: Binding<Bool>?
     var cancelled: ((String) -> Void)?
-    /// Ask Life's card while Life works: the field is off and its keys are one Stop.
+    /// Ask Life's card while Life works and the field is empty: its keys are one Stop. He can still type: words turn it
+    /// back to Send, which steers the answer under way.
     var stop: (() -> Void)?
     /// Whether Send is lit, when more than words decides it (Ask Life's photos and files); nil: by the words.
     var isSendable: Bool?
@@ -138,14 +139,18 @@ struct DictationField: View {
                 }
                 .padding(.vertical, Metrics.Spacing.s)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Group {
+                // Stop and the keys trade places as a scale and fade in the same spot, as the Back button does.
+                ZStack {
                     if let stop {
-                        StopKey(stop: stop)
+                        StopKey(stop: stop).transition(.scale.combined(with: .opacity))
                     } else {
                         DictationKeys(
-                            dictation: dictation, hasWords: hasWords, send: send, start: start, isCard: true)
+                            dictation: dictation, hasWords: hasWords, send: send, start: start, isCard: true
+                        )
+                        .transition(.scale.combined(with: .opacity))
                     }
                 }
+                .motion(Motion.standard, value: stop != nil)
                 .padding(.vertical, Metrics.Spacing.xs)
             }
             .frame(minHeight: 52)
@@ -180,7 +185,7 @@ struct DictationField: View {
 
     @ViewBuilder private var field: some View {
         let field = TextField(prompt, text: $text, selection: $selection, axis: axis).tint(Palette.fg)
-            .accessibilityLabel(label ?? prompt).disabled(stop != nil)
+            .accessibilityLabel(label ?? prompt)
         if let focused { field.focused(focused) } else { field }
     }
 
