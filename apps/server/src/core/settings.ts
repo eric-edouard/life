@@ -11,7 +11,7 @@ import {
 } from "./names";
 import { recordOwnerChange } from "./owner-changes";
 import { LIFE_STATE_DIR } from "./paths";
-import { HOME, isOwnLife } from "./platform";
+import { CLAUDE_HOME, HOME, isOwnLife } from "./platform";
 
 // What makes one install differ from another, in one file: who it serves, where its parts are, what is turned on.
 // Secrets are not here: they stay in the environment (`.env` for a checkout, the app passes them to the helper). A
@@ -389,7 +389,7 @@ export const settings = () => {
 
 /** The Claude Code folder his own agents' Claude sessions live in (`desk.claudeLogin`), else Claude Code's default. */
 export const deskClaudeHome = () =>
-  settings().desk?.claudeLogin?.configDir ?? join(HOME, ".claude");
+  settings().desk?.claudeLogin?.configDir ?? CLAUDE_HOME;
 
 /** For a process that outlives settings changes made by other processes (the Windows host): the next `settings()` reads the file again. */
 export const rereadSettings = () => {

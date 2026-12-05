@@ -44,6 +44,8 @@ export function pathInside(
  * ever reads this computer's messages, mail, contacts or repos.
  */
 export const HOME = TEST ? join(LIFE_STATE_DIR, "home") : homedir();
+/** Claude Code's default folder: his own instructions, hooks, plugins and login. */
+export const CLAUDE_HOME = join(HOME, ".claude");
 /** A Windows folder its variable names, else its default under `HOME`; a test run's is always under its own `HOME`. */
 const winDir = (name: string, ...parts: string[]) =>
   (TEST ? undefined : process.env[name]) ?? join(HOME, ...parts);

@@ -9,7 +9,7 @@ import { RULES_HEADING } from "../../core/names";
 import { cliEnv } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { settings } from "../../core/settings";
-import { AGENT_CONTEXT_TOKENS } from "../../models/llm";
+import { AGENT_CONTEXT_TOKENS, readClaudeAuthStatus } from "../../models/llm";
 import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "../send-guard";
 import {
   agentActHook,
@@ -68,7 +68,8 @@ const claudeBlocks = new Map<string, Promise<string | undefined>>();
 /**
  * Why Claude Code at `program` can't run agents: its version's block (`readVersionBlock`), or the desk's login
  * (`desk.claudeLogin`) signed out or on another account than the one named, so no session ever runs on the wrong
- * account (26 Nov 2026: hours of "monthly spend limit" on the wrong one). The login is asked at each open (~150 ms).
+ * account (26 Nov 2026: hours of "monthly spend limit" on the wrong one). The login is asked afresh each time (a local
+ * read, ~150 ms): at each open and once a poll (`writeRuntimeBlocks`).
  */
 export async function readClaudeBlock(program: string) {
   const block = await readVersionBlock(program);
@@ -76,24 +77,17 @@ export async function readClaudeBlock(program: string) {
   if (block || !login) {
     return block;
   }
-  const r = await exec([program, "auth", "status"], {
-    env: { ...cliEnv(), CLAUDE_CONFIG_DIR: login.configDir },
-    timeout: 5000,
-  });
-  return claudeLoginBlockOf(r.stdout, login);
+  return claudeLoginBlockOf(
+    await readClaudeAuthStatus(program, login.configDir),
+    login
+  );
 }
 
-/** Why `claude auth status`'s `output` is not `login` signed in, or none. */
+/** Why `status` (`readClaudeAuthStatus`) is not `login` signed in, or none. */
 export function claudeLoginBlockOf(
-  output: string,
+  status: { email?: string; loggedIn: boolean },
   login: { configDir: string; email: string }
 ) {
-  let status: { email?: string; loggedIn?: boolean } = {};
-  try {
-    status = JSON.parse(output);
-  } catch {
-    // unreadable: signed out
-  }
   if (!status.loggedIn) {
     return `Claude Code is not signed in under ${login.configDir}: sign in there as ${login.email} (\`CLAUDE_CONFIG_DIR=${login.configDir} claude\`, then /login).`;
   }

@@ -3,7 +3,7 @@ import { MIN } from "../core/clock";
 import { cliEnv, WINDOWS } from "../core/platform";
 import { exec, readProgram } from "../core/proc";
 import { writeSignInKey } from "../core/secret";
-import { claudeSignedInNow, engineKeys } from "../models/llm";
+import { engineKeys, readClaudeAuthStatus } from "../models/llm";
 
 // The sign-in command: a key or an account made in his own browser, which the setup window runs and reads line by line.
 // `open: <url>` is a page it opens in the default browser (the command never opens one), `installing` means Claude Code
@@ -148,7 +148,7 @@ async function installClaude(): Promise<number> {
 /** Claude Code's sign-in in his browser: its own login runs, and its status says when he is in. */
 async function signInClaude(): Promise<number> {
   const program = readProgram("claude");
-  if (await claudeSignedInNow(program)) {
+  if ((await readClaudeAuthStatus(program)).loggedIn) {
     return 0;
   }
   const login = Bun.spawn([program, "auth", "login"], {
@@ -168,7 +168,7 @@ async function signInClaude(): Promise<number> {
   for (let waited = 0; waited < WAIT; waited += 2000) {
     // biome-ignore lint/performance/noAwaitInLoops: the status is polled every 2 s until he signs in
     await Bun.sleep(2000);
-    if (await claudeSignedInNow(program)) {
+    if ((await readClaudeAuthStatus(program)).loggedIn) {
       login.kill();
       return 0;
     }

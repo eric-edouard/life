@@ -9,6 +9,7 @@ import {
 import { errorOf, fromModel } from "../../core/log-line";
 import { isOwnLife, WINDOWS } from "../../core/platform";
 import { readProgram } from "../../core/proc";
+import { settings } from "../../core/settings";
 import { claudeQueryOptionsOf, readClaudeBlock } from "./claude-query-options";
 import { windowOfSession } from "./claude-result-hook";
 import { turnHooksOf } from "./claude-turn-hooks";
@@ -494,16 +495,22 @@ const openOf =
     };
   };
 
-/** Claude Code's host row (`SessionRow`). */
-const claudeSessionRow = (isOwn: boolean): SessionRow => ({
-  block: () => readClaudeBlock(readProgram("claude")),
-  continueOnMac: isOwn && !WINDOWS ? continueInClaudeApp : undefined,
-  link: (ref) => `claude://claude.ai/epitaxy/local_${ref}`,
-  listInApp: isOwn && !WINDOWS ? listInClaudeApp : undefined,
-  readExchanges: readClaudeExchanges,
-  readSessionFolder: readClaudeSessionFolder,
-  readSessionState: readClaudeSessionState,
-});
+/**
+ * Claude Code's host row (`SessionRow`). His Claude app reads only the default login's sessions, so a desk on its own
+ * login (`desk.claudeLogin`) offers no "Continue on your Mac" and lists nothing there.
+ */
+const claudeSessionRow = (isOwn: boolean): SessionRow => {
+  const isInHisApp = isOwn && !WINDOWS && !settings().desk?.claudeLogin;
+  return {
+    block: () => readClaudeBlock(readProgram("claude")),
+    continueOnMac: isInHisApp ? continueInClaudeApp : undefined,
+    link: (ref) => `claude://claude.ai/epitaxy/local_${ref}`,
+    listInApp: isInHisApp ? listInClaudeApp : undefined,
+    readExchanges: readClaudeExchanges,
+    readSessionFolder: readClaudeSessionFolder,
+    readSessionState: readClaudeSessionState,
+  };
+};
 
 /** Claude Code as a native runtime over `@anthropic-ai/claude-agent-sdk`. */
 export const claudeSdkRuntime = (

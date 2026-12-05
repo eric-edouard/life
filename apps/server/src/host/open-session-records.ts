@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MIN } from "../core/clock";
 import { LIFE_STATE_DIR } from "../core/paths";
-import { HOME } from "../core/platform";
+import { CLAUDE_HOME } from "../core/platform";
 import { deskClaudeHome } from "../core/settings";
 
 // The record of each live process holding an agent's session outside the desk's runs: Claude's own (`<pid>.json` in
@@ -13,9 +13,7 @@ import { deskClaudeHome } from "../core/settings";
 
 /** Claude's record folders: his default login's and the desk's own (`desk.claudeLogin`), once when they are one. */
 const claudeSessionsDirs = () =>
-  [...new Set([join(HOME, ".claude"), deskClaudeHome()])].map((h) =>
-    join(h, "sessions")
-  );
+  [...new Set([CLAUDE_HOME, deskClaudeHome()])].map((h) => join(h, "sessions"));
 /** Where Life's Terminal launcher writes its record while pi runs there. */
 export const TERMINAL_SESSIONS = join(LIFE_STATE_DIR, "desk", "open-sessions");
 /** The `entrypoint` of Life's Terminal launcher's records. */
