@@ -88,11 +88,12 @@ struct RootView: View {
                     ZStack {
                         Palette.bg.ignoresSafeArea()
                         ThreadView(
-                            thread: thread, screen: screen, actions: actions,
+                            thread: thread,
                             hasTrailingSideBar: sideBar == .trailing,
                             onDismissKeyboard: dismissKeyboard,
                             isInterviewShown: $isInterviewShown
                         )
+                        .equatable()
                         .id(life.parties.generation.current)
                         .environment(\.isTopLayer, door.shown.isEmpty)
 
@@ -341,12 +342,6 @@ struct RootView: View {
         case .profile: door.open(.profile(ProfilePresentation(ref: ref, name: name, sourceID: nil)))
         case .ask: door.open(.ask(.ref(ref, sourceID: nil)))
         }
-    }
-
-    private var actions: BlockActions {
-        BlockActions(say: {
-            thread.ask($0, screen: screen)
-        })
     }
 
     private func send() {
