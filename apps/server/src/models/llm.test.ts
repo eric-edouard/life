@@ -457,7 +457,9 @@ const STARTS_MODEL = [
   /readProgram\(\s*["'`](?:claude|codex)["'`]\s*\)/,
   /\[\s*process\.execPath/,
 ];
-const RUNS_PROGRAMS = /Bun\.spawn|Bun\.\$|\bexec\(|spawnSync|child_process/;
+// The Claude Agent SDK's bare `query(` starts the `claude` it is given.
+const RUNS_PROGRAMS =
+  /Bun\.spawn|Bun\.\$|\bexec\(|spawnSync|child_process|(?<![.\w])query\(/;
 
 // Life's own model calls are llm.ts's; the desk's runtimes start his registered agents' sessions (.claude/rules/desk.md);
 // voice.ts starts voice's Mac helper (its summaries on the pinned Codex) and that Codex's own sign-in;
