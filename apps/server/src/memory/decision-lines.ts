@@ -97,10 +97,9 @@ export const sentIdsOf = (ids: readonly string[]) => ({
   eventId: ids[0] as string,
   ...(ids.length > 1 ? { moreEventIds: ids.slice(1) } : {}),
 });
-/** Every message a `Sent` line's send made, in order. */
-export const eventIdsOf = (
-  s: Pick<z.infer<typeof Sent>, "eventId" | "moreEventIds">
-) => [s.eventId, ...(s.moreEventIds ?? [])];
+/** Every message a send line's send made, in order: none on a `SendFailed` line that keeps no ids. */
+export const eventIdsOf = (s: { eventId?: string; moreEventIds?: string[] }) =>
+  s.eventId ? [s.eventId, ...(s.moreEventIds ?? [])] : [];
 /** `eventId`, `moreEventIds`: the parts of a half-sent draft that went, when the next was surely not sent (`laterPartFailed`): his Undo deletes them. */
 export const SendFailed = Sent.omit({ kind: true })
   .partial({ eventId: true })

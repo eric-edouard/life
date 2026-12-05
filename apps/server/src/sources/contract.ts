@@ -66,7 +66,7 @@ const OUTCOME = /^(not sent|may have gone): /;
  * are all that reached the chat, and his Undo may delete them; else the failed part may be there too.
  */
 export const laterPartFailed = (e: Error, sentIds: string[], parts: number) => {
-  const isNextNotSent = e.message.startsWith("not sent");
+  const isNextNotSent = e.message.startsWith("not sent:");
   return Object.assign(
     new Error(
       `may have gone: ${sentIds.length} of its ${parts} parts were sent, the next ${isNextNotSent ? "was not sent" : "may have gone"} (${e.message.replace(OUTCOME, "")})`,

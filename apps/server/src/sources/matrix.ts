@@ -779,10 +779,13 @@ export function matrixSend(
       if (!room) {
         throw new Error(`not sent: ${bridge} holds no room for this chat`);
       }
-      const events = await sendEvent(bridge, room, d, named, txn, w, onHanded);
-      return d.reaction
-        ? events
-        : events.map((e) => idOf(d.chat, e, w.bridges, w.synapse));
+      // Life's own ids, as `unsend` takes them back, a half-sent draft's too (a reaction's stay the network's).
+      const ids = (es: string[]) =>
+        d.reaction ? es : es.map((e) => idOf(d.chat, e, w.bridges, w.synapse));
+      const sent = sendEvent(bridge, room, d, named, txn, w, onHanded);
+      return sent.then(ids, (e: Error & { sentIds?: string[] }) => {
+        throw Object.assign(e, e.sentIds && { sentIds: ids(e.sentIds) });
+      });
     },
     takes: (chat) => chatTakesOf(featuresOf(chat)),
     // Undo of a send (`unsendDraft`): a redaction, where the room's features allow a delete for everyone now.

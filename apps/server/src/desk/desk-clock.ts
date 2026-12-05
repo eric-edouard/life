@@ -142,7 +142,8 @@ function sentByAssignmentOf(
   );
   const all = decisionsNow();
   for (const d of all) {
-    const sentLines = d.sends.filter((s) => s.kind === "sent");
+    // A half-sent draft's line keeps the ids of the parts that went too.
+    const sentLines = d.sends.filter((s) => s.eventId);
     if (
       sentLines.length === 0 ||
       sentLines.every((s) => s.at < oldestOpenedAt)

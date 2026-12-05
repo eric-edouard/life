@@ -696,7 +696,7 @@ export function undoOf(d: Decision, now = clock()) {
   }
   const [send] = d.sends;
   if (send) {
-    // A batch's sends are never undone: only a one-draft card's message, deleted (a half-sent one's parts that went).
+    // A batch's sends are never undone: only a one-draft card's message (or the parts of it that went), deleted.
     const [draft] = d.drafts;
     const line =
       send.eventId && draft && !isBatchOf(d)
@@ -786,11 +786,7 @@ async function undo(ref: string) {
   const [send] = d.sends;
   const [draft] = d.drafts;
   if (send?.eventId && draft && !isBatchOf(d)) {
-    await unsendDraft(
-      draft,
-      eventIdsOf({ ...send, eventId: send.eventId }),
-      send.at
-    );
+    await unsendDraft(draft, eventIdsOf(send), send.at);
     unsent = send.eventId;
   }
   const line = withdrawAnswer(ref, unsent);
