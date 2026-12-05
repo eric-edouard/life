@@ -308,6 +308,36 @@ async function wakeOnDecisions(
   }
 }
 
+/**
+ * Arrivals Life hands this answerer while its Personal agent stands stopped (`arrival.confirmed`): facts only, to the
+ * main session, each once. A first poll starts at the newest.
+ */
+async function wakeOnArrivals(
+  state: State,
+  main: string | undefined,
+  woken: Wake[]
+) {
+  if (!main) {
+    return;
+  }
+  const page = await poll("arrival.confirmed", {}, state.cursors.arrivals);
+  const events = page.events.filter(
+    (e) => unwokenOf(woken, main, [e.eventId]).length > 0
+  );
+  if (events.length > 0) {
+    await wake(
+      {
+        cause: "arrival",
+        events: events.map((e) => e.eventId),
+        lagMs: lagOf(events.map((e) => e.timestamp)),
+        thread: main,
+      },
+      `Life: a message that needs him and that no agent of Life holds (facts only; read the chat with read_chats). Decide: a card (request_decision), a session, or nothing.\n${events.map((e) => JSON.stringify(e.data)).join("\n")}`
+    );
+  }
+  state.cursors.arrivals = page.cursor;
+}
+
 interface Matter {
   /** The desk agent holding it: Life's own agent works it, so no session does. */
   agent?: unknown;
@@ -436,6 +466,9 @@ async function tick(state: State, readMatters: boolean) {
   }
   const main = readMain()?.thread;
   await wakeOnDecisions(state, main, woken);
+  if (readMatters) {
+    await wakeOnArrivals(state, main, woken);
+  }
   const covered = new Set(waits.flatMap((w) => w.wait.matters ?? []));
   await wakeMainOnMatters(state, main, covered, now, readMatters);
   try {

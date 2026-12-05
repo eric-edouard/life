@@ -11,8 +11,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, daysBefore, MIN } from "../core/clock";
 import { logEvents, logFileOf } from "../core/log";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as platform from "../core/platform";
 import { setSettings } from "../core/settings";
 import { queuedEvents } from "../host/desk-read";
+import { ARRIVAL_CONFIRMED, type ArrivalFacts } from "../host/events";
 import { recordAttentionControl } from "../memory/attention-controls";
 import {
   appendAttentionMatter,
@@ -26,8 +29,6 @@ import type { Unit } from "../records/unit";
 import type { Descriptor } from "../sources/contract";
 import { insertAgent } from "./agent-actions";
 import {
-  ARRIVAL_CONFIRMED,
-  type ArrivalFacts,
   arrivalNetsOf,
   attentionArrivalFactsOf,
   hasAnsweredOf,
@@ -639,5 +640,52 @@ test("an arrival's id is the message's own SourceEvent id, the one `message.rece
       (r) => r
     );
     expect(got?.id).toBe(id);
+  }
+});
+
+test("a stopped agent holds no news: with the Personal agent stopped, an arrival no active agent takes goes to the answerer once, its matter offered", async () => {
+  const s = setup();
+  s.desk.runtimes.claude = s.fake.runtime;
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  setSettings({
+    desk: { asksAnsweredBy: "t3-test", defaultRuntime: "claude", runtimes: {} },
+  });
+  try {
+    const { id: personal } = insertAgent(s.desk.db, {
+      brief: PERSONAL_BRIEF,
+      role: "personal",
+      runtime: "claude",
+    });
+    s.desk.db.run("update agent set status = 'stopped' where id = ?", [
+      personal,
+    ]);
+    const arrivals = arrivalsOf(
+      [["whatsapp|whatsapp:21", ["person:ana"], clock().toISOString()]],
+      [unitOf()]
+    );
+    rmSync(ARRIVAL_FILE, { force: true });
+    appendAttentionMatter(
+      arrivals.attentionMatters[0] as AttentionMatter,
+      ARRIVAL_FILE
+    );
+    await pollArrivals(s.desk, readPeopleOnce(), arrivals);
+    await pollArrivals(s.desk, readPeopleOnce(), arrivals);
+    expect(
+      s.desk.db
+        .query<{ event_id: string; name: string }, []>(
+          "select event_id, name from answerer_event"
+        )
+        .all()
+    ).toEqual([{ event_id: "whatsapp:21", name: ARRIVAL_CONFIRMED }]);
+    expect(s.desk.db.query("select 1 from event").all()).toEqual([]);
+    // Its matter is marked offered once: it no longer interrupts, so no poll reads its chat again.
+    expect(
+      readAttentionMatters(NO_DELETIONS, undefined, ARRIVAL_FILE).map(
+        (m) => m.state
+      )
+    ).toEqual(["offered"]);
+  } finally {
+    own.mockRestore();
+    setSettings({ desk: null });
   }
 });

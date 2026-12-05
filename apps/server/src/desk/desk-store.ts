@@ -226,6 +226,12 @@ create table if not exists main_question (
   words text not null,
   read_at text
 );
+create table if not exists answerer_event (
+  event_id text primary key,
+  name text not null,
+  payload text not null,
+  handed_at text not null
+);
 create table if not exists handed_step (
   assignment_id text not null,
   step text not null,
