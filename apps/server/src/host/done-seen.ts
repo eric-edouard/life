@@ -47,7 +47,6 @@ function doneSeenFilterOf(d: Pick<Decision, "needs">): EventFilter | undefined {
       above: amount.value - HALF_CENT,
       below: amount.value + HALF_CENT,
       channels: [PAYMENTS.name],
-      from_me: false,
       quantity: `${amount.currency.toLowerCase()}_out`,
     }
   );

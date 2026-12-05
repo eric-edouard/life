@@ -371,3 +371,19 @@ test("a voice filter with a person and a window is one voice line with the party
     },
   ]);
 });
+
+test("legacy stored event-channel filters with `from_me: false` still render their wakesOn line", () => {
+  expect(
+    wakesOnOf(
+      [
+        {
+          above: 500,
+          channels: ["payments"],
+          from_me: false,
+          quantity: "eur_out",
+        },
+      ],
+      ctx()
+    )
+  ).toEqual([{ above: 500, kind: "payments", quantity: "eur_out" }]);
+});

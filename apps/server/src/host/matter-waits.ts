@@ -53,8 +53,9 @@ export const waitingOf = (
     if (matter.state !== "open" && matter.state !== "offered") {
       return [];
     }
+    // Matter waits (`memory-attention-observer`) omit `from_me` for incoming replies; keep incoming-only by default.
     const matchers = (matter.wait?.events ?? []).flatMap(
-      (f) => matcherOf(f, people) ?? []
+      (f) => matcherOf({ from_me: false, ...f }, people) ?? []
     );
     return matchers.length > 0
       ? [{ isMatch: (x) => matchers.some((m) => m(x)), matter }]
@@ -221,7 +222,7 @@ export async function lookForMatterWaits(now = clock()) {
       MAX_PAGE,
       people,
       (m, e) => ({
-        matchable: messageMatchableOf(m, e),
+        matchable: messageMatchableOf(m, e, people),
         source: {
           at: m.at,
           channel: m.source,

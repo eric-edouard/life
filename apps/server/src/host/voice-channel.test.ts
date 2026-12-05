@@ -141,11 +141,7 @@ test("a bare filter on voice is refused as too wide; a person, words or a window
   const channels = [voiceChannelOf()];
   const lists = { known: ["voice"], on: ["voice"] };
   const refusal = (f: Record<string, unknown>) =>
-    filterRefusalOf(
-      { channels: ["voice"], from_me: false, ...f },
-      lists,
-      channels
-    );
+    filterRefusalOf({ channels: ["voice"], ...f }, lists, channels);
   expect(refusal({})).toContain("too wide");
   expect(refusal({ person: "Test Ana" })).toBeNull();
   expect(refusal({ text_matches: "boat" })).toBeNull();

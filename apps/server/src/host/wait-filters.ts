@@ -52,7 +52,7 @@ function eventKeysRefusalOf(
   ) {
     return null;
   }
-  if (hasMessageKeys(f)) {
+  if (hasMessageKeys(f) || f.from_me !== undefined) {
     return "`chat`, `from_me`, `account` and `is_group` are a message's: a filter on event channels only takes `person` (where they say who was on them), `text_matches`, `quantity`, a place, and a window";
   }
   return f.person && !events.some((c) => c.hasPeople)

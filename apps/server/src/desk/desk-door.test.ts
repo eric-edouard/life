@@ -143,10 +143,7 @@ test("the door refuses a wrong key, another agent's key and an unknown agent ali
   const packet = await call(id, doorOf(id).key, "read_packet", {});
   const shown = packet.text?.split("Your wait: ")[1]?.split("\n")[0];
   const copy = JSON.parse(shown ?? "null");
-  expect(copy).toEqual({
-    ...wait,
-    events: [{ from_me: false, text_matches: "blue envelope" }],
-  });
+  expect(copy).toEqual(wait);
   expect(AgentWait.safeParse(copy).success).toBe(true);
 });
 

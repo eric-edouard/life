@@ -108,7 +108,7 @@ test("a first poll starts at now: nothing written before it comes", async () => 
   expect(first.hasMore).toBe(false);
 });
 
-test("one person on mail, WhatsApp and Telegram, by name; someone else and his own messages left out", async () => {
+test("one person on mail, WhatsApp and Telegram, by name: both sides by default; someone else left out", async () => {
   const { cursor, lists, sources } = await stores();
   lists.mail.push(message("mail", { chat: "thread-1", sender: "Test Ana" }));
   lists.whatsapp.push(message("whatsapp"));
@@ -122,8 +122,8 @@ test("one person on mail, WhatsApp and Telegram, by name; someone else and his o
     ["mail", "person:test-ana"],
     ["telegram", "person:test-ana"],
     ["whatsapp", "person:test-ana"],
+    ["whatsapp", "person:test-ana"],
   ]);
-  // No text in an event: the agent reads it by its id.
   expect(Object.keys(page.events[0]?.data ?? {})).not.toContain("text");
 });
 

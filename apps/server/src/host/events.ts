@@ -21,6 +21,7 @@ import { isBatchOf } from "../memory/draft";
 import { cardsHearingOf } from "../memory/draft-contest";
 import { hearVoiceNotes, readFiles, showFiles } from "../memory/message-files";
 import { slipRefOf } from "../memory/payment-slip";
+import { OWNER } from "../memory/read-truth";
 import {
   deletedReadOf,
   enabledSources,
@@ -424,7 +425,7 @@ export function eventTypes() {
       {
         delivery: ["poll"],
         description:
-          "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). By default others' messages to him; `from_me` for his own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never his name or common words; when a wake brought nothing for your work, tighten the wait.",
+          "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). Matches both others' messages and his own by default; `from_me: false` for only others', `true` for only his own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never his name or common words; when a wake brought nothing for your work, tighten the wait.",
         inputSchema: z.toJSONSchema(
           argumentsOf(channels).extend({
             account: EventFilter.shape.account.describe(
@@ -506,10 +507,26 @@ export const isGroupOf = (source: SourceName, chat: string) => {
   return group ? { isGroup: group(chat) } : {};
 };
 
-/** A message as a filter sees it: its writer (his own: the 1:1 chat's person, `messagePayloadOf`) and its text. */
+/** Non-owner recipient refs on his own sent mail (`e.recipients`), resolved through `people`. */
+const recipientRefsOf = (e: SourceEvent, people?: People) => {
+  if (!(e.fromMe && e.recipients?.length && people)) {
+    return [];
+  }
+  const refs: string[] = [];
+  for (const address of e.recipients) {
+    const who = people.resolve(address);
+    if (who && who !== OWNER) {
+      refs.push(people.refOf(who));
+    }
+  }
+  return refs;
+};
+
+/** A message as a filter sees it: its writer (his own: the 1:1 chat's person, `messagePayloadOf`, and a sent mail's recipients) and its text. */
 export const messageMatchableOf = (
   m: MessagePayload,
-  e: SourceEvent
+  e: SourceEvent,
+  people?: People
 ): Matchable => ({
   ...(e.account ? { account: e.account } : {}),
   at: m.at,
@@ -517,7 +534,12 @@ export const messageMatchableOf = (
   chat: m.chat,
   fromMe: e.fromMe,
   ...isGroupOf(e.source, e.chat),
-  people: m.person ? [m.person] : [],
+  people: [
+    ...new Set([
+      ...(m.person ? [m.person] : []),
+      ...recipientRefsOf(e, people),
+    ]),
+  ],
   text: e.text,
 });
 
@@ -626,7 +648,7 @@ export async function pollMessagesReceived(
     p.maxEvents ?? PAGE,
     people,
     (m, e) =>
-      isMatch(messageMatchableOf(m, e))
+      isMatch(messageMatchableOf(m, e, people))
         ? { data: m, eventId: m.id, name: MESSAGE_RECEIVED, timestamp: m.at }
         : null,
     sources

@@ -202,6 +202,7 @@ test("a wait refuses payments off, an unknown or off channel, and keys its chann
       { channels: ["payments"], quantity: "kcal" },
       { channels: ["payments"], person: "Test Ana" },
       { account: "me@example.com", channels: ["payments"] },
+      { channels: ["payments"], from_me: false },
       { account: "nobody@example.com" }
     )
   ).toEqual([
@@ -213,6 +214,9 @@ test("a wait refuses payments off, an unknown or off channel, and keys its chann
     "`above` and `below` need a `quantity`",
     "no channel named holds kcal",
     expect.stringContaining("`person` needs a channel that says who"),
+    expect.stringContaining(
+      "`chat`, `from_me`, `account` and `is_group` are a message's"
+    ),
     expect.stringContaining(
       "`chat`, `from_me`, `account` and `is_group` are a message's"
     ),
