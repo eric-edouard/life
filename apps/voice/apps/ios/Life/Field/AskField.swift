@@ -14,7 +14,8 @@ struct FillAsk {
 
 /// The one persistent field at the bottom of the app (chat, Ask, Matter, Profile): type, or hold the microphone to
 /// talk, then send. Adapts its placeholder to the open overlay, or joins a bar above the field when hand-editing a
-/// draft or armed with Tell Life. While Life answers and the field is empty, its keys are one Stop.
+/// draft or armed with Tell Life. While Life answers it stays open: empty, its keys are one Stop; with words, Send, which
+/// steers the answer under way (Life takes words sent mid-answer into that turn; the phone never holds them back).
 struct AskField: View {
     @Binding var text: String
     /// Photos and files going with his next ask, shown in the tray over the words.
