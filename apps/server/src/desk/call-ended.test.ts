@@ -501,6 +501,7 @@ test("a call the agent's own wait and its matter's both want wakes the matter's,
   ]);
 });
 
+// recorded-call-woke-twice: a recorded call woke its agent as call.ended and again as matter.related.
 test("a recorded call is one conversation: an agent handed its recording (matter.related) gets no call.ended for it, and back", async () => {
   const { agent, calls, heard, poll, queued, desk } = await calling();
   const asg = asgOf(desk, agent);
