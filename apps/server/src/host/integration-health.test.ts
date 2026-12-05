@@ -240,3 +240,41 @@ test("Google reads his accounts once he's signed in: before that it waits on him
     word: "off",
   });
 });
+
+test("payments go red once no bank sync worked for 12 hours, as when the watcher stopped unnoticed", () => {
+  const payments = (
+    sync:
+      | { ok: true; okAt: string | null; error: string | null }
+      | { ok: false; error: string }
+  ) =>
+    integrationHealthOf({
+      kind: "payments",
+      now,
+      on: true,
+      requirements: [],
+      sync,
+    });
+  expect(payments({ error: null, ok: true, okAt: ago(6 * HOUR) })).toEqual({
+    state: "working",
+    tone: "ok",
+    word: "fresh",
+  });
+  expect(payments({ error: null, ok: true, okAt: ago(16 * HOUR) })).toEqual({
+    state: "broken",
+    tone: "bad",
+    why: "Last bank sync 16 hours ago; nothing has synced since.",
+    word: "stale",
+  });
+  expect(
+    payments({ error: "consent expired", ok: true, okAt: ago(13 * HOUR) }).why
+  ).toBe("Last bank sync 13 hours ago; the bank read fails: consent expired");
+  expect(payments({ error: null, ok: true, okAt: null }).state).toBe(
+    "connecting"
+  );
+  expect(payments({ error: "money: not found", ok: false })).toEqual({
+    state: "broken",
+    tone: "bad",
+    why: "money: not found",
+    word: "can't read",
+  });
+});

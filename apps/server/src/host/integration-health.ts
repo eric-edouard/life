@@ -99,6 +99,13 @@ export type IntegrationFacts = {
       phoneSilent: boolean;
       recording: boolean;
     }
+  | {
+      kind: "payments";
+      sync:
+        | { ok: true; okAt: string | null; error: string | null }
+        | { ok: false; error: string };
+      now: number;
+    }
   | { kind: "ai"; online: boolean; host: string }
   | { kind: "voice"; answering: boolean; line: string }
   | { kind: "google" }
@@ -134,6 +141,8 @@ export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
       return sourceHealthOf(f);
     case "pendant":
       return pendantHealthOf(f);
+    case "payments":
+      return paymentsHealthOf(f);
     case "ai":
       return aiHealthOf(f);
     case "google":
@@ -148,6 +157,7 @@ export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
 type SourceFacts = Extract<IntegrationFacts, { kind: "source" }>;
 type PendantFacts = Extract<IntegrationFacts, { kind: "pendant" }>;
 type AiFacts = Extract<IntegrationFacts, { kind: "ai" }>;
+type PaymentsFacts = Extract<IntegrationFacts, { kind: "payments" }>;
 type VoiceFacts = Extract<IntegrationFacts, { kind: "voice" }>;
 
 /** A source's health: unreadable or bridge down is broken, nothing yet is connecting, else its tone. */
@@ -212,6 +222,42 @@ function pendantHealthOf(f: PendantFacts): IntegrationHealth {
     return { state: "connecting", tone: quiet.tone, word: quiet.word };
   }
   return { state: "working", tone: quiet.tone, word: quiet.word };
+}
+
+/** The payments backend syncs every 6 h (its own watcher, outside Life): no good bank read for twice that, it stopped or a bank fails. */
+export const PAYMENTS_STALE_MS = 12 * HOUR;
+
+/**
+ * Payments' health: its backend unreadable, or its last good bank read past `PAYMENTS_STALE_MS`, is broken (red, so the
+ * health mail says so); fresh otherwise. Its `why` names the last good sync and the bank's error.
+ */
+function paymentsHealthOf(f: PaymentsFacts): IntegrationHealth {
+  if (!f.sync.ok) {
+    return {
+      state: "broken",
+      tone: "bad",
+      why: f.sync.error,
+      word: "can't read",
+    };
+  }
+  const { okAt, error } = f.sync;
+  if (okAt && f.now - Date.parse(okAt) < PAYMENTS_STALE_MS) {
+    return { state: "working", tone: "ok", word: "fresh" };
+  }
+  if (!(okAt || error)) {
+    return { state: "connecting", tone: "idle", word: "nothing yet" };
+  }
+  const last = okAt
+    ? `Last bank sync ${Math.floor((f.now - Date.parse(okAt)) / HOUR)} hours ago`
+    : "No bank sync yet";
+  return {
+    state: "broken",
+    tone: "bad",
+    why: error
+      ? `${last}; the bank read fails: ${error}`
+      : `${last}; nothing has synced since.`,
+    word: "stale",
+  };
 }
 
 /** The AI's health: offline when its host can't be reached, else ready. */

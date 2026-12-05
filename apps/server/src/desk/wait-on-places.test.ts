@@ -2,6 +2,7 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, HOUR, iso, MIN } from "../core/clock";
 import { queuedEvents } from "../host/desk-read";
 import { paymentsChannelOf, placesChannelOf } from "../host/event-channels";
+import { PAYMENTS_FIXTURE } from "../payments/backend-fixture";
 import type { EventFilter } from "../records/registered-agent";
 import type { Stay } from "../sources/voice-server";
 import { register, setWait } from "./agent-actions";
@@ -42,7 +43,10 @@ async function waitingOn(...filters: Partial<EventFilter>[]) {
         ? Promise.reject(new Error(voiceServer.why))
         : Promise.resolve(list)
     ),
-    paymentsChannelOf(() => ({ between: () => Promise.resolve([]) })),
+    paymentsChannelOf(() => ({
+      ...PAYMENTS_FIXTURE,
+      between: () => Promise.resolve([]),
+    })),
   ];
   const id = register(s.desk, {
     brief: "Test brief: start when he reaches the site",

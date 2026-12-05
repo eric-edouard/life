@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
+import { PAYMENTS_FIXTURE } from "../payments/backend-fixture";
 import type { Payment } from "../payments/contract";
 import {
   type AnswerBlock,
@@ -26,6 +27,7 @@ const paid = (id: string, category: string, eur: number): Payment => ({
 test("unnarrowed, it names its ref, and its per-category lines hold a spending table's values", async () => {
   const backend = await import("../payments/backend");
   const spy = spyOn(backend, "payments").mockReturnValue({
+    ...PAYMENTS_FIXTURE,
     between: () =>
       Promise.resolve([
         paid("t1", "restaurants", 100),

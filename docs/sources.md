@@ -47,7 +47,7 @@ Mail he sent only to his own addresses, and every message of a chat with himself
 
 The calendar is not a source: the agent reads it. Nor are his payments: with the `payments` setting, `read_day` and
 `read_payments` read them from his money app (`money tx`, `apps/server/src/payments/`) and place each one in his day,
-at read time, and the desk reads them for agents' waits; no model reads them. (The Past calendar and the appointments are Life's output, `docs/tasks.md`; of its
+at read time, and the desk reads them for agents' waits; no model reads them. Its Payments row in the menu bar reads the money app's last good bank sync (`money status`, local) and goes red, into the health mail, after 12 hours without one; the money app's own watcher, outside Life, does the syncing. (The Past calendar and the appointments are Life's output, `docs/tasks.md`; of its
 own events Life reads back only whether one is confirmed or gone.)
 
 ## Not used yet

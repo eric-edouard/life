@@ -3,6 +3,7 @@ import { clock, HOUR, MIN } from "../core/clock";
 import { queuedEvents } from "../host/desk-read";
 import { paymentsChannelOf } from "../host/event-channels";
 import type { Messaging } from "../host/events";
+import { PAYMENTS_FIXTURE } from "../payments/backend-fixture";
 import type { Payment, PaymentsBackend } from "../payments/contract";
 import type { EventFilter } from "../records/registered-agent";
 import { openAssignment, register, setWait } from "./agent-actions";
@@ -44,6 +45,7 @@ async function waitingOn(...filters: Partial<EventFilter>[]) {
   const list: Payment[] = [];
   const money: { isOn: boolean; why: string } = { isOn: true, why: "" };
   const backend: PaymentsBackend = {
+    ...PAYMENTS_FIXTURE,
     between: (from, to) =>
       money.why
         ? Promise.reject(new Error(money.why))
