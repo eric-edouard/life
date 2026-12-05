@@ -44,12 +44,15 @@ import SwiftUI
                 StepsLine(verb: value("verb") ?? "Looking at", what: value("what") ?? "your calendar")
             case ("main-session line", "thinking"): StepsLine()
             case ("main-session line", "words"), ("main-session line", "block"):
-                AnswerView(parts: AnswerPart.parts(of: value("text") ?? "Sunday at 10:00."), actions: BlockActions(say: { _ in false }))
+                AnswerView(
+                    parts: AnswerPart.parts(of: value("text") ?? "Sunday at 10:00."),
+                    actions: BlockActions(say: { _ in false }))
             case ("phone turn", _):
                 if let answer = ThreadTurns.phoneAnswer(to: link.kind) {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                         ThreadTurnQuestion(words: link.kind)
-                        AnswerView(parts: AnswerPart.parts(of: answer.answer), actions: BlockActions(say: { _ in false }))
+                        AnswerView(
+                            parts: AnswerPart.parts(of: answer.answer), actions: BlockActions(say: { _ in false }))
                     }
                 } else {
                     notLinkable

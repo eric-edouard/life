@@ -31,6 +31,8 @@ extension EnvironmentValues {
     @Entry var zoomSources: ZoomSourceRegistry?
     /// Closes the enclosing in-chat overlay with its smooth zoom-out and progressive unblur animation.
     @Entry var closeOverlay = OverlayDismissAction {}
+    /// The system bar stands on the right (iPhone Duo): the thread and pages end near it, as the ask field does.
+    @Entry var hasTrailingSideBar = false
 }
 
 /// Reusable full-screen page shell for focused in-chat overlays (Asks, Matters, People):
@@ -44,6 +46,7 @@ struct ZoomPageShell<Content: View>: View {
     var trailingLabel: String?
     @ViewBuilder var content: () -> Content
     @State private var position = ScrollPosition()
+    @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
 
     init(
         sourceID: String? = nil,
@@ -66,7 +69,8 @@ struct ZoomPageShell<Content: View>: View {
                 content()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Metrics.Spacing.l)
+            .padding(.leading, Metrics.Spacing.l)
+            .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : Metrics.Spacing.l)
             .padding(.top, Metrics.Spacing.s)
             .padding(.bottom, Metrics.Spacing.l)
         }

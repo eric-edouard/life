@@ -88,7 +88,6 @@ struct RootView: View {
                         Palette.bg.ignoresSafeArea()
                         ThreadView(
                             thread: thread,
-                            hasTrailingSideBar: sideBar == .trailing,
                             onDismissKeyboard: dismissKeyboard,
                             isInterviewShown: $isInterviewShown
                         )
@@ -100,6 +99,7 @@ struct RootView: View {
                     }
                     .safeAreaBar(edge: .top, spacing: 0) { topControls }
                     .safeAreaBar(edge: .bottom, spacing: 0) { askField }
+                    .environment(\.hasTrailingSideBar, sideBar == .trailing)
                     .environment(\.fillAsk, FillAsk(fill: fillAsk))
                     .selectionMenu { words in
                         [
@@ -292,7 +292,7 @@ struct RootView: View {
         let isNaming = life.naming != nil
         return AskField(
             text: isNaming ? Binding(get: { life.namingWords }, set: { life.namingWords = $0 }) : $text,
-            attachments: $attachments, canAttach: canAttach && !isNaming, isWorking: thread.isWorking && !isNaming,
+            attachments: $attachments, canAttach: !isNaming, isWorking: thread.isWorking && !isNaming,
             isSpeaking: $isSpeaking,
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
@@ -314,9 +314,6 @@ struct RootView: View {
     private var keptFileIDs: Set<String> {
         Set(thread.entries.flatMap { $0.files ?? [] }.map(\.id) + attachments.compactMap(\.sent?.id))
     }
-
-    /// Whether his next send takes files: not into a matter's conversation, which takes words only.
-    private var canAttach: Bool { (life.telling?.matter ?? activeOverlayContext?.matter) == nil }
 
     /// Puts `words` in the field to send or change, and focuses it.
     private func fillAsk(_ words: String) {
@@ -358,10 +355,10 @@ struct RootView: View {
             Task { await life.commitDraftEdit(trimmed) }
             return
         }
-        // His photos and files go once Life's Mac holds every one (Send is off until then); a matter's conversation
-        // takes words only, so they wait in the tray.
-        let files = canAttach ? attachments.compactMap(\.sent) : []
-        guard files.count == (canAttach ? attachments.count : 0) else { return }
+        // His photos and files go once Life's Mac holds every one (Send is off until then); with files, words about a
+        // matter go to Life, not its conversation (`LifeThread.tell`).
+        let files = attachments.compactMap(\.sent)
+        guard files.count == attachments.count else { return }
         let previousLast = thread.entries.last?.id
         defer {
             if !files.isEmpty, thread.entries.last?.id != previousLast { attachments = [] }

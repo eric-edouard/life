@@ -27,7 +27,8 @@ struct DraftChangeSection: View {
     }
 
     var body: some View {
-        Group { content }
+        // The draft and what changes it read as one group: 12 pt to its chips, 8 pt between their rows.
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) { content }
             // A card that replaced this one starts with the field closed.
             .onChange(of: ask.ref) { (isAskingChange, changeWords) = (false, "") }
     }
@@ -41,7 +42,16 @@ struct DraftChangeSection: View {
         if let draft = DraftBlock(check: check, delivery: delivery, isBoxed: false) {
             draft
         }
+        Group(subviews: controls(change)) { rows in
+            if !rows.isEmpty {
+                VStack(alignment: .trailing, spacing: Metrics.Spacing.s) { rows }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+    }
 
+    /// The chips under the draft: "Change something…" and Edit, its field once open, and the card's quick edits.
+    @ViewBuilder private func controls(_ change: Check.DraftChange?) -> some View {
         // While his answer goes and once it went, the chips stay where they are, off, so nothing under the draft moves.
         let isAnswering = action.isRunning || isAnswered
         let isOpen = (ask.isAnswerable || isAnswering) && !life.isQueued(ask.ref) && !isEditingThisDraft

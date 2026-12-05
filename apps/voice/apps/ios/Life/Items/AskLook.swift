@@ -141,12 +141,17 @@ private struct AskBody: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            ForEach(Array(check.clips.enumerated()), id: \.offset) { _, clip in ReadAlong(clip: clip) }
-            groupPart
-            needsPart
-            if check.isPlan == true, !check.planSteps.isEmpty { PlanSentence(steps: check.planSteps) }
+        // Nothing to show takes no room: an empty stack would still take its gap on the page.
+        Group(subviews: parts) { parts in
+            if !parts.isEmpty { VStack(alignment: .leading, spacing: Metrics.Spacing.m) { parts } }
         }
+    }
+
+    @ViewBuilder private var parts: some View {
+        ForEach(Array(check.clips.enumerated()), id: \.offset) { _, clip in ReadAlong(clip: clip) }
+        groupPart
+        needsPart
+        if check.isPlan == true, !check.planSteps.isEmpty { PlanSentence(steps: check.planSteps) }
     }
 
     @ViewBuilder private var groupPart: some View {
