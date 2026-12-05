@@ -93,6 +93,37 @@ describe("attentionBookOf", () => {
     ]);
   });
 
+  // stale-7-replaced-reading-as-goal-copy: a matter cites an observation as a source and a step; the night read its unit
+  // again (replaced, or gone with no successor), so it is no record now. The book made it a step from its own source,
+  // with the goal as its words: one more open copy of the goal that no ending reached, his card asking it for weeks.
+  test("stale-7-replaced-reading-as-goal-copy: an observation with no record now is no step, even with a source of its own", () => {
+    const read = {
+      at: "2026-11-02T09:00:00.000Z",
+      channel: "whatsapp",
+      quote: "Can you post the forms by Friday?",
+    };
+    const m = baseAttention({
+      sources: [
+        ...baseAttention().sources,
+        { ...read, sourceRef: "obs_00000000aaaa" },
+      ],
+      steps: [
+        { due: "2026-12-04", kind: "to_do", ref: "msg:whatsapp|m1" },
+        { due: "2026-11-06", kind: "to_do", ref: "obs_00000000aaaa" },
+      ],
+    });
+    const [v] = attentionBookOf([m], baseRecords(), "2026-12-02");
+    expect(v?.steps.map((s) => s.ref)).toEqual(["msg:whatsapp|m1"]);
+
+    // Its only source an observation read away: no step at all, never the goal made a to-do.
+    const only = baseAttention({
+      sources: [{ ...read, sourceRef: "obs_00000000aaaa" }],
+      steps: [{ due: "2026-11-06", kind: "to_do", ref: "obs_00000000aaaa" }],
+    });
+    const [w] = attentionBookOf([only], baseRecords(), "2026-12-02");
+    expect(w?.openSteps).toEqual([]);
+  });
+
   test("maps done, dismissed, and probably_done states cleanly", () => {
     const done = baseAttention({
       closedAt: "2026-12-02T08:00:00.000Z",
