@@ -724,7 +724,7 @@ test("a main session's run past its limit is cancelled; one that ignores the can
 test("the draft page, every agent's rules and the main session's brief hold the recipient rule", () => {
   expect(askPageOf("ask/draft")).toContain(RECIPIENT_RULE);
   expect(MAIN_BRIEF).toContain(RECIPIENT_RULE);
-  expect(rulesOf({ brief: "", id: "agent_test" }, true)).toContain(
+  expect(rulesOf({ brief: "", id: "agent_test", role: null }, true)).toContain(
     RECIPIENT_RULE
   );
 });
