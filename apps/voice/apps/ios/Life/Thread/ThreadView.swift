@@ -3,10 +3,8 @@ import SwiftUI
 
 /// The opening screen and the conversation in one continuous chat-first scroll view: the lines `ThreadTimeline` works
 /// out, drawn in order.
-struct ThreadView: View {
+struct ThreadView: View, Equatable {
     let thread: LifeThread
-    let screen: MainSessionScreen
-    let actions: BlockActions
     var hasTrailingSideBar = false
     var onDismissKeyboard: () -> Void = {}
     @Binding var isInterviewShown: Bool
@@ -21,6 +19,18 @@ struct ThreadView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(LifeStore.self) private var life
     @Environment(OnboardingStore.self) private var onboarding
+
+    /// What changes what the thread draws. Its closure is left out: each pass of `RootView` (every page opened or
+    /// closed over the thread) makes a new one doing the same thing, and comparing it would redraw the whole thread
+    /// under every navigation.
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.thread === b.thread && a.hasTrailingSideBar == b.hasTrailingSideBar
+    }
+
+    /// What he has on screen, read when he asks: drawing never depends on which page is open over the thread.
+    private var screen: MainSessionScreen { life.queued.threadScreen(open: life.opened) }
+
+    private var actions: BlockActions { BlockActions(say: { thread.ask($0, screen: screen) }) }
 
     private static var greeting: String { "greeting" }
     nonisolated private struct TargetFrame: Equatable, Sendable {
