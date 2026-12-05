@@ -60,6 +60,8 @@ final class LifeStore {
     /// Ref of the ask currently shown in the full-screen Ask view.
     var openedAskRef: String?
     var opened: String? { openedAskRef ?? rowSlots.opened }
+    /// What he has on screen, sent with his words: read when he asks, never while drawing.
+    var threadScreen: MainSessionScreen { queued.threadScreen(open: opened) }
     /// An item armed for Tell Life; sending starts a normal visible turn.
     struct Telling: Equatable {
         let ref: String

@@ -40,7 +40,6 @@ struct RootView: View {
 
     private var thread: LifeThread { life.thread }
     /// What he sees now, as refs only: the thread and what is open on it.
-    private var screen: MainSessionScreen { life.queued.threadScreen(open: life.opened) }
     /// The edge's look, and the state the halo settings show while open.
     private let aura = AuraPreview.shared
     private var edge: EdgeState {
@@ -331,7 +330,7 @@ struct RootView: View {
     /// Sends queued card answers and offline typed asks once Life is reachable again (foreground or in-app reconnect).
     private func flushOnReconnect() async {
         await life.flushQueued()
-        await thread.sendWaiting(screen: screen)
+        await thread.sendWaiting(screen: life.threadScreen)
     }
 
     /// Opens any `life:` ref in its full-screen view (Matter, Person profile, or Ask).
@@ -387,7 +386,7 @@ struct RootView: View {
         // Sent: the keyboard goes. The field is disabled while Life writes and would take the focus back after it.
         isAsking = false
         if thread.send(
-            text, files: files, screen: screen, asking: onboarding.next,
+            text, files: files, screen: life.threadScreen, asking: onboarding.next,
             isInterviewShown: life.isPaired && isInterviewShown && door.shown.isEmpty)
         {
             onboarding.answer(.setupInterview, isLeft: false)
