@@ -18,6 +18,7 @@ import {
 } from "./attention-observer";
 import {
   type FreshRead,
+  isOpen,
   markOffered,
   shouldInterrupt,
 } from "./attention-state";
@@ -309,14 +310,11 @@ function countFalseCloses(
   const initialById = new Map(fixture.initialMatters.map((m) => [m.id, m]));
   let falseCloses = 0;
   for (const m of finalMatters) {
-    if (m.state !== "done" && m.state !== "probably_done") {
-      continue;
-    }
-    if (closureIds.has(m.id)) {
+    if (isOpen(m) || closureIds.has(m.id)) {
       continue;
     }
     const init = initialById.get(m.id);
-    if (init && (init.state === "done" || init.state === "probably_done")) {
+    if (init && !isOpen(init)) {
       continue;
     }
     falseCloses += 1;

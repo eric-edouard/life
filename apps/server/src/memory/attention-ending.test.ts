@@ -114,6 +114,15 @@ test("ending-asked-on-own-line: a close needs a newer line, a held matter is ask
   expect(his.state).toBe("done");
   expect(his.closedBy).toBeUndefined();
   expect(his.endingAskedAt).toBeUndefined();
+  // His Reopen of a held matter drops Life's marks too.
+  const reopened = applyControl(
+    asked.matter,
+    AttentionControl.parse({ kind: "reopen" }),
+    { at: "2026-12-04T09:00:00.000Z", policyHash: POLICY }
+  );
+  expect(reopened.state).toBe("open");
+  expect(reopened.closedBy).toBeUndefined();
+  expect(reopened.endingAskedAt).toBeUndefined();
   // His word stays: the observer can no longer close or hold it.
   expect(
     applyResolve(

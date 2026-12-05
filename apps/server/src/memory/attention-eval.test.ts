@@ -165,6 +165,11 @@ test("scoreAttentionRun and summarizeAttentionPopulation catch criticalMissed, f
     ...makeInitialMatter("still-open", "msg:whatsapp|open-1"),
     state: "done" as const,
   };
+  // A matter Life let lapse that was still wanted is a false close too.
+  const falselyDismissed = {
+    ...makeInitialMatter("still-wanted", "msg:whatsapp|wanted-1"),
+    state: "dismissed" as const,
+  };
   const spamOffer = makeInitialMatter("chatter", "msg:whatsapp|chatter-1");
 
   const fixture = AttentionEvalFixture.parse({
@@ -205,7 +210,7 @@ test("scoreAttentionRun and summarizeAttentionPopulation catch criticalMissed, f
 
   const m = scoreAttentionRun(fixture, {
     costUsd: 0.04,
-    finalMatters: [closedUncertain, falselyClosed, spamOffer],
+    finalMatters: [closedUncertain, falselyClosed, falselyDismissed, spamOffer],
     offerCounts: new Map([[spamOffer.id, 3]]),
     rejected: [],
     rounds: 2,
@@ -213,7 +218,7 @@ test("scoreAttentionRun and summarizeAttentionPopulation catch criticalMissed, f
   });
 
   expect(m.criticalMissed).toBe(1);
-  expect(m.falseCloses).toBe(1);
+  expect(m.falseCloses).toBe(2);
   expect(m.unnecessaryAsks).toBe(1);
   expect(m.unwanted).toBe(1);
   expect(m.duplicateNudges).toBe(2);
@@ -223,7 +228,7 @@ test("scoreAttentionRun and summarizeAttentionPopulation catch criticalMissed, f
   expect(summary.arms).toHaveLength(1);
   expect(summary.arms[0]?.arm).toBe("baseline");
   expect(summary.arms[0]?.criticalMissed).toBe(1);
-  expect(summary.arms[0]?.falseCloses).toBe(1);
+  expect(summary.arms[0]?.falseCloses).toBe(2);
   expect(summary.arms[0]?.unnecessaryAsks).toBe(1);
   expect(summary.arms[0]?.duplicates).toBe(2);
   expect(summary.arms[0]?.costUsd).toBe(0.04);
@@ -235,7 +240,7 @@ test("scoreAttentionRun and summarizeAttentionPopulation catch criticalMissed, f
     expect.arrayContaining([
       "criticalMissed 1 over 0",
       "duplicates 2 over 0",
-      "falseCloses 1 over 0",
+      "falseCloses 2 over 0",
     ])
   );
   expect(attentionEvalFailuresOf(engine).join()).not.toContain("unwanted");

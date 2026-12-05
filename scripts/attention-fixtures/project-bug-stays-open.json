@@ -7,9 +7,9 @@
       {
         "at": "2026-12-02T09:30:00Z",
         "channel": "whatsapp",
-        "people": [],
+        "people": ["person:sam-test"],
         "sourceRef": "msg:whatsapp|team-update",
-        "text": "09:30 Sam: pushed the new onboarding screens to the beta, have a look when you can"
+        "text": "09:30 Sam: pushed the new onboarding screens to the booking app beta, have a look when you can"
       }
     ]
   ],
@@ -30,7 +30,7 @@
       "notifiedAt": null,
       "notifiedDeadline": null,
       "notifiedVersions": null,
-      "people": [],
+      "people": ["person:sam-test"],
       "policyHash": "0000000000000000",
       "projects": ["booking-app"],
       "rev": 1,
@@ -45,7 +45,12 @@
         }
       ],
       "state": "open",
-      "steps": [{ "kind": "to_do", "ref": "obs_0000000000b1" }],
+      "steps": [
+        {
+          "kind": "to_do",
+          "ref": "obs_0000000000b1"
+        }
+      ],
       "title": "Fix the start-job key error",
       "unknowns": []
     }
@@ -55,7 +60,7 @@
     "appointments": [],
     "payments": [],
     "projectSituations": {
-      "booking-app": "In active development: the owner works on it daily with Sam; the beta ships next week."
+      "booking-app": "In active development: the owner works on the booking app daily with Sam; the beta ships next week."
     },
     "search": {},
     "units": {}

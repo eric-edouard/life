@@ -757,12 +757,7 @@ export function applyControl(
       if (isOpen(current)) {
         return current;
       }
-      const {
-        closedAt: _c,
-        closingRefs: _k,
-        deferredAt: _d,
-        ...openBase
-      } = base;
+      const { closedAt: _c, closingRefs: _k, ...openBase } = hisCloseOf(base);
       const rejected = [
         ...new Set([
           ...(current.rejectedClosures ?? []),
