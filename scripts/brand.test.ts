@@ -280,6 +280,8 @@ test("the L is one outline: the icons', the wordmark's and the menu bar's are th
 
 test("the ask field floats in native Liquid Glass (1 Dec 2026 pick)", async () => {
   const field = await asset("apps/voice/apps/ios/Life/Field/AskField.swift");
-  expect(field).toContain(".glassEffect(.regular.interactive(),");
+  expect(field).toContain(
+    ".glassEffect(.regular, in: .rect(cornerRadius: Metrics.Radius.pill))"
+  );
   expect(field).not.toContain(".background(Palette.tile,");
 });

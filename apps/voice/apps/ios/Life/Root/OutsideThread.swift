@@ -306,7 +306,13 @@ private struct ModalLevel: ViewModifier {
             }
             .photosPicker(
                 isPresented: isShown(photos != nil),
-                selection: Binding(get: { [] }, set: { photos?.picked($0) }),
+                // A pick dismisses the picker without clearing its entry here: close it, or the next Photos opens nothing.
+                selection: Binding(
+                    get: { [] },
+                    set: {
+                        photos?.picked($0)
+                        door.closeModal(from: level)
+                    }),
                 maxSelectionCount: photos?.limit ?? 1, selectionBehavior: .ordered, matching: .images
             )
             .quickLookPreview(Binding(get: { lookedAt }, set: { if $0 == nil { door.closeModal(from: level) } }))
