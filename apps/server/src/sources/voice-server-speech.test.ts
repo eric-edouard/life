@@ -10,7 +10,7 @@ import {
   turnFixture,
 } from "./store-fixtures";
 import { apply, openStore, Page, storeFiles } from "./voice-server";
-import { recordingsOf } from "./voice-server-speech";
+import { pickedUpCallEndOf, recordingsOf } from "./voice-server-speech";
 
 const FROM = "2026-10-14T10:00:00.000Z";
 const TO = "2026-10-14T10:10:00.000Z";
@@ -350,4 +350,38 @@ test("an unrelated queued legacy job without a source id never blocks a closed r
   expect(recordingsOf(s, FROM, TO)).toEqual([
     { turn: "j-legacy:0@2026-10-14T10:05:00.000Z", turns: 1 },
   ]);
+});
+
+test("a call with no turn in it is unrecorded once the store is past it, unless a recording before that is still to come", () => {
+  const s = store();
+  put(s, {
+    conversations: [conversation("c1"), conversation("c2")],
+    jobs: [job("j1", 1), job("j4", 6)],
+    removed: [{ firstPage: 4, kind: "job", ref: "j3", sourceId: "phone-1" }],
+    turns: [
+      turn("j1", 0, "2026-10-14T09:00:00.000Z"),
+      turn("j4", 0, "2026-10-14T10:20:00.000Z", "c2"),
+    ],
+  });
+  expect(recordingsOf(s, FROM, TO)).toBeNull();
+  // The withdrawn page comes back with nobody speaking.
+  put(s, { jobs: [job("j3b", 4)] });
+  expect(recordingsOf(s, FROM, TO)).toEqual([]);
+});
+
+test("a call picked up elsewhere ends with the conversation of its first turn, once closed", () => {
+  const s = store();
+  expect(pickedUpCallEndOf(s, FROM)).toBe("2026-10-14T10:03:00.000Z");
+  put(s, {
+    conversations: [conversation("c1", { endAt: "2026-10-14T10:09:00.000Z" })],
+    jobs: [job("j1", 1)],
+    turns: [turn("j1", 0, "2026-10-14T10:00:20.000Z")],
+  });
+  expect(pickedUpCallEndOf(s, FROM)).toBeNull();
+  put(s, {
+    conversations: [
+      conversation("c1", { closed: true, endAt: "2026-10-14T10:09:00.000Z" }),
+    ],
+  });
+  expect(pickedUpCallEndOf(s, FROM)).toBe("2026-10-14T10:09:00.000Z");
 });

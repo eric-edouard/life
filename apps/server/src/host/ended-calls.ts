@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { clock, DAY } from "../core/clock";
+import { clock, DAY, iso } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { SourceName } from "../core/names";
@@ -15,7 +15,10 @@ import {
   WATCH,
   withStore,
 } from "../sources/voice-server";
-import { recordingsOf } from "../sources/voice-server-speech";
+import {
+  pickedUpCallEndOf,
+  recordingsOf,
+} from "../sources/voice-server-speech";
 import type { Matchable } from "./event-match";
 import {
   isGroupOf,
@@ -31,8 +34,12 @@ import {
 /** How far back an ended call can be recovered: each poll asks again, so a late pendant sync still wakes. */
 export const CALLS_BACK = 7 * DAY;
 
-/** A call that ended, as `call.ended` says it: its message's payload, when it ended, whether it had video, who was on it. */
+/**
+ * A call that ended, as `call.ended` says it: its message's payload, when it ended, whether it had video, who was on it,
+ * and whether he picked it up on another device (its end then the voice store's, `pickedUpCallEndOf`).
+ */
 export interface CallPayload extends MessagePayload {
+  answeredElsewhere?: true;
   people: string[];
   until: string;
   video: boolean;
@@ -59,42 +66,51 @@ type CallSource = Pick<Messaging, "name" | "read"> & {
   readEnded?: (since: Date, through: Date) => SourceEvent[];
 };
 
-/** Calls ending in the past week, newest first. Sources with an end reader recover them regardless of when they started. */
+/**
+ * Calls ending in the past week, newest first. Sources with an end reader recover them regardless of when they started.
+ * A call he picked up on another device has no length here: it ends as the voice store says (`pickedUpCallEndOf`).
+ */
 export function readEndedCalls(
   people: People,
   sources: CallSource[] = chatSources(),
-  now = clock().getTime()
+  now = clock().getTime(),
+  watchDir = WATCH
 ): CallPayload[] {
   const contextSince = new Date(now - CALLS_BACK - DAY);
   const contextStart = contextSince.toISOString();
-  return sources
-    .flatMap((s) => {
-      let events: SourceEvent[];
-      try {
-        const { readEnded } = s;
-        events = readEnded
-          ? deletedReadOf(s.name, (since) => readEnded(since, new Date(now)))(
-              new Date(now - CALLS_BACK)
-            )
-          : deletedReadOf(s.name, s.read)(contextSince, new Date(now + 1));
-      } catch (error) {
-        log("source.read", {
-          ...errorOf(error),
-          ok: false,
-          source: s.name,
-          what: "calls",
-        });
-        return [];
-      }
+  const reads = sources.map((s) => {
+    try {
+      const { readEnded } = s;
+      return readEnded
+        ? deletedReadOf(s.name, (since) => readEnded(since, new Date(now)))(
+            new Date(now - CALLS_BACK)
+          )
+        : deletedReadOf(s.name, s.read)(contextSince, new Date(now + 1));
+    } catch (error) {
+      log("source.read", {
+        ...errorOf(error),
+        ok: false,
+        source: s.name,
+        what: "calls",
+      });
+      return [];
+    }
+  });
+  const pickedUp = pickedUpSpansOf(
+    reads.flat().flatMap((e) => (e.phoneCall?.answeredElsewhere ? [e.at] : [])),
+    watchDir
+  );
+  return reads
+    .flatMap((events) => {
       // One source's read: its events' chats are keyed by `chat` alone.
       const chats = Map.groupBy(events, (e) => e.chat);
       return events.flatMap((e) => {
-        if (!e.phoneCall?.seconds) {
-          return [];
-        }
-        const span = callSpanOf(e);
+        const call = e.phoneCall;
+        const span = call?.answeredElsewhere
+          ? pickedUp.get(e.at)
+          : call?.seconds && callSpanOf(e);
         if (
-          !span ||
+          !(call && span) ||
           Date.parse(span.until) > now ||
           Date.parse(span.until) < now - CALLS_BACK
         ) {
@@ -104,6 +120,7 @@ export function readEndedCalls(
         return [
           {
             ...messagePayloadOf(e, people),
+            ...(call.answeredElsewhere && { answeredElsewhere: true as const }),
             at,
             people: overlappingPhoneCallsOf(
               (chats.get(e.chat) ?? []).filter(
@@ -115,13 +132,45 @@ export function readEndedCalls(
               e
             ).people.map((p) => people.refOf(p)),
             until,
-            video: e.phoneCall.video,
+            video: call.video,
           },
         ];
       });
     })
     .sort((a, b) => b.until.localeCompare(a.until));
 }
+
+/** The span of each call rung at one of `rings` and picked up on another device, by the voice store, once known. */
+function pickedUpSpansOf(rings: string[], watchDir: string) {
+  const spans = new Map<string, { at: string; until: string }>();
+  if (rings.length === 0 || !canHearCalls(watchDir)) {
+    return spans;
+  }
+  let store: ReturnType<typeof readStore> | undefined;
+  try {
+    store = readStore(watchDir);
+    for (const rang of rings) {
+      const at = iso(Date.parse(rang));
+      const until = pickedUpCallEndOf(store, at);
+      if (until) {
+        spans.set(rang, { at, until });
+      }
+    }
+  } catch (error) {
+    log("source.read", {
+      ...errorOf(error),
+      ok: false,
+      what: "picked-up calls",
+    });
+  } finally {
+    store?.db.close();
+  }
+  return spans;
+}
+
+/** A heard call's event id: a call not recorded goes out under its own, so a recording landing later still goes out. */
+export const endedCallEventIdOf = (c: { id: string; recordings: Recordings }) =>
+  `${c.id}.${c.recordings.length ? "ended" : "unrecorded"}`;
 
 /** The recordings lookup's result for one call: each conversation overlapping it, its first turn's ref and how many. */
 export type Recordings = NonNullable<ReturnType<typeof recordingsOf>>;
@@ -132,8 +181,9 @@ export const canHearCalls = (watchDir = WATCH) =>
   existsSync(storeFiles(watchDir).file);
 
 /**
- * Each call of `calls` whose words the voice server holds now (`recordingsOf`), with them; a call not heard yet (no
- * turn inside, or one still to come) is left out, to be asked again. None while voice is off or has no store yet.
+ * Each call of `calls` the voice server has settled (`recordingsOf`), with its recordings: none when it was not recorded.
+ * A call not settled yet (no turn inside and the store not past it, or one still to come) is left out, to be asked
+ * again. None while voice is off or has no store yet.
  */
 export async function heardCallsOf<
   T extends Pick<CallPayload, "at" | "id" | "until">,

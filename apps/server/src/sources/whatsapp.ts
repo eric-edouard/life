@@ -72,14 +72,17 @@ const SENT_AS: Record<number, string> = {
 };
 
 const CALL = 59;
+const ANSWERED_ELSEWHERE = 4;
 const bytesOf = (f: number | Uint8Array | undefined) =>
   f instanceof Uint8Array ? f : new Uint8Array();
 
 /**
  * A call's details as WhatsApp keeps them (a protobuf, checked against its call log on 5 Nov 2026): at 87.1, its
- * length in seconds (3; 0 when not picked up) and whether it was a video call (1).
+ * length in seconds (3; 0 when not picked up here) and whether it was a video call (1). Its state (2) is 4 when he
+ * picked it up on another device (checked against the voice store on 5 Dec 2026): this Mac never learns its length.
  */
 export function phoneCallOf(details: Uint8Array): {
+  answeredElsewhere?: true;
   seconds?: number;
   video: boolean;
 } {
@@ -89,6 +92,7 @@ export function phoneCallOf(details: Uint8Array): {
     );
     const seconds = call.get(3);
     return {
+      ...(call.get(2) === ANSWERED_ELSEWHERE && { answeredElsewhere: true }),
       seconds: typeof seconds === "number" ? seconds : 0,
       video: call.get(1) === 1,
     };
@@ -369,7 +373,8 @@ function readCallHistory(
     const byId = Array.isArray(selection);
     const ids = byId
       ? "select value from json_each(?)"
-      : `select ZCALLIDSTRING from ZWACDCALLEVENT where ZDURATION > 0
+      : // A call with no length here (missed, or picked up on another device) ends, as far as this Mac knows, as it rings.
+        `select ZCALLIDSTRING from ZWACDCALLEVENT where ZDURATION >= 0
          and ZDATE + ZDURATION between ? and ?`;
     const bounds = byId
       ? [JSON.stringify(selection)]

@@ -92,6 +92,10 @@ test("a call is a message of its chat: its details copied as they change, read a
   expect(readCall()?.history).toBeNull();
   history.close();
   expect(phoneCallOf(details(0, 0))).toEqual({ seconds: 0, video: false });
+  // Picked up on his phone (state 4): no length here.
+  expect(
+    phoneCallOf(proto([87, proto([1, proto([1, 0], [2, 4], [3, 0])])]))
+  ).toEqual({ answeredElsewhere: true, seconds: 0, video: false });
   // An archive the new code has not opened yet (Life just updated) has no `phone_calls`: its calls read with no details.
   const old = new Database(join(dir, "whatsapp.sqlite"));
   old.run("drop table phone_calls");
@@ -99,6 +103,32 @@ test("a call is a message of its chat: its details copied as they change, read a
   expect(
     readWhatsapp(new Date(now - HOUR), dir, source)[0]?.phoneCall
   ).toBeUndefined();
+});
+
+test("a call with no length here (missed, or picked up on his phone) is recovered at its ring", () => {
+  const { add, dir, now, source, wa } = whatsappFixture();
+  add(1, "rang", 59, null, 90);
+  wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (1, ?)", [
+    proto([87, proto([1, proto([2, 4], [3, 0])])]),
+  ]);
+  wa.run("update ZWAMESSAGE set ZMEDIAITEM = 1 where Z_PK = 1");
+  copyWhatsapp(source, dir, now);
+  wa.close();
+  const history = new Database(join(source, "CallHistory.sqlite"));
+  history.run(
+    "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"
+  );
+  history.run("insert into ZWACDCALLEVENT values ('rang', ?, 0)", [
+    toAppleS(now) - 90,
+  ]);
+  history.close();
+  expect(
+    readEndedWhatsappCalls(new Date(now - DAY), new Date(now), dir, source).map(
+      (e) => e.phoneCall
+    )
+  ).toMatchObject([
+    { answeredElsewhere: true, history: { seconds: 0 }, seconds: 0 },
+  ]);
 });
 
 test("hangup recovery reads one archived call and bounded participant context in its chat", () => {
