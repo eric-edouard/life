@@ -15,7 +15,7 @@ import { clip } from "./units";
 // Group by ending (docs/glossary.md: fold): a matter is one outcome the owner can recognise as finished, so open
 // matters that end in the same outcome become one. The model judges which do (`groupByEnding`, one call over every
 // open matter); code folds each group (`foldOf`): the oldest matter keeps its id and takes every step and source, each
-// other one gets a last revision `foldedInto` it and reads as gone (`readAttentionMatters`). Steps keep their refs, so
+// other one gets a last version `foldedInto` it and reads as gone (`readAttentionMatters`). Steps keep their refs, so
 // cards, desk anchors, pins and deletions, all keyed by step, follow them. Run once by the fold migration on the
 // owner's OK of the exact list (`host/migrate.ts`).
 
@@ -131,11 +131,11 @@ const latest = (values: (string | null)[]) =>
     .at(-1) ?? null;
 
 /**
- * The revisions that fold `group` over `live`: the survivor's (its id, key and primary source; the group's title and
+ * The versions that fold `group` over `live`: the survivor's (its id, key and primary source; the group's title and
  * goal; every step, source, person, project and area; the earliest deadline and check, the latest snooze; the highest
  * impact, strong evidence and offer when any has them; every rejected closure; the survivor's wait, else the first
  * member's; deferred only when every member is; its policy hash anew; offered,
- * and never offered again for the fold itself, when any was) and one `foldedInto` revision per other matter. None when
+ * and never offered again for the fold itself, when any was) and one `foldedInto` version per other matter. None when
  * any of its matters is no longer live and open, or it holds fewer than two. Pure.
  */
 export function foldOf(

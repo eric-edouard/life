@@ -59,7 +59,7 @@ const created = (wait?: unknown): AttentionMatter => {
 
 const reply = (at: string) => ({ at, sourceRef: "msg:whatsapp|r1" });
 
-test("every open matter is stored with a next check: its own, else a private recheck after its revision; a closed one none", () => {
+test("every open matter is stored with a next check: its own, else a private recheck after its version; a closed one none", () => {
   const m = created();
   expect(m.nextCheck).toBe(recheckOf(m));
   expect(Date.parse(m.nextCheck ?? "")).toBeGreaterThan(Date.parse(T0));

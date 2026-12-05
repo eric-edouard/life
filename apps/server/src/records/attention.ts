@@ -4,7 +4,7 @@ import { GoalText, MatterId, NextStep } from "./matter";
 import { EventFilter } from "./registered-agent";
 
 // Unified attention matters (memory/attention-matters.jsonl, docs/SCHEMA.md):
-// append-only revisions of concrete unhandled obligations and owner-requested watches,
+// append-only versions of concrete unhandled obligations and owner-requested watches,
 // anchored to stable event keys (never mutable unit ids or hashes) and step-compatible
 // with MatterView, Desk anchors, and Apple Reminders / Google Tasks sync.
 
@@ -138,7 +138,7 @@ export type MatterWait = z.infer<typeof MatterWait>;
 export const StoredMatterWait = MatterWaitFields.extend({ since: isoDateTime });
 export type StoredMatterWait = z.infer<typeof StoredMatterWait>;
 
-/** One stored revision in `memory/attention-matters.jsonl` (latest non-deleted revision per `id` wins). */
+/** One stored version in `memory/attention-matters.jsonl` (latest non-deleted version per `id` wins). */
 export const AttentionMatter = z
   .object({
     areas: z.array(slug),

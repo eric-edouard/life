@@ -6,12 +6,12 @@ import { appendAttentionMatter, findAttentionMatter } from "./attention-store";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 import { ATTENTION_MATTERS } from "./memory-files";
 
-// His controls on a matter (handled, dismiss, snooze, defer, ends, reopen), each one revision appended to the store with the
+// His controls on a matter (handled, dismiss, snooze, defer, ends, reopen), each one version appended to the store with the
 // policy hash of his rules now. Apart from the store, which instructions read through folds (`matter-folds.ts`).
 
 /**
  * Applies an owner `AttentionControl` (`handled`, `dismiss`, `snooze`, `defer`, `take`, `hand_back`, `feedback`, `reopen`)
- * to `matterId` if it exists in `file`, persisting one validated revision. Returns the matter as it now stands and
+ * to `matterId` if it exists in `file`, persisting one validated version. Returns the matter as it now stands and
  * whether this wrote it (`isWritten`), or undefined when there is no such matter.
  */
 export function recordAttentionControl(
@@ -33,7 +33,7 @@ export function recordAttentionControl(
     at: now.toISOString(),
     policyHash,
   });
-  // A control that changes nothing (his second take, a hand-back of what Life holds) writes no revision.
+  // A control that changes nothing (his second take, a hand-back of what Life holds) writes no version.
   return next === current
     ? { isWritten: false, matter: current }
     : { isWritten: true, matter: appendAttentionMatter(next, file) };
@@ -41,7 +41,7 @@ export function recordAttentionControl(
 
 /**
  * Marks specific `stepRefs` on `matterId` as ended (`done` or `dismissed`) by owner word,
- * closing the whole matter only when no actionable steps remain open. Returns the new revision or undefined.
+ * closing the whole matter only when no actionable steps remain open. Returns the new version or undefined.
  */
 export function endAttentionSteps(
   matterId: string,
@@ -96,7 +96,7 @@ export function endAttentionSteps(
 
 /**
  * Reopens a closed or `probably_done` `AttentionMatter` by owner word (`reopen`): every ref in its `closingRefs` is
- * rejected for good, so none of them closes it again. The revision written, none when it is open.
+ * rejected for good, so none of them closes it again. The version written, none when it is open.
  */
 export function reopenAttentionMatter(
   matterId: string,

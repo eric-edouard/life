@@ -21,13 +21,13 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 - `complaints.jsonl`: `recordComplaints`, run by the desk; it may drop only a torn last line.
 - `publications.jsonl`: `publishUnits`.
 - `matter-icons.jsonl`: `pickMatterIcons`. His `matter-icon` or `matter-direction` correction wins.
-- `attention-matters.jsonl`: `appendAttentionMatter` (`memory/attention-store.ts`; it stores every open revision with a
-  next check, `withNextCheck`, numbered past every stored revision of its matter, so a deletion's hidden key, read by
+- `attention-matters.jsonl`: `appendAttentionMatter` (`memory/attention-store.ts`; it stores every open version with a
+  next check, `withNextCheck`, numbered past every stored version of its matter, so a deletion's hidden key, read by
   time, never catches a later write): his controls directly; every other writer (the observer and the catch re-check, the
   sweep, the night's seed of the lone steps he owes (`seedLoneSteps`), an offer mark, and a matter wait's match, `host/matter-waits.ts`, which only runs the observer's filter)
-  through `appendUnlessMoved` (a batch: `appendAllUnlessMoved`, which also drops the later revisions of a stale id), which
+  through `appendUnlessMoved` (a batch: `appendAllUnlessMoved`, which also drops the later versions of a stale id), which
   drops a stale write so his controls always win; single-line synchronous appends
-  outside `memory-lock.ts`; `readAttentionMatters` projects the latest revision per id
+  outside `memory-lock.ts`; `readAttentionMatters` projects the latest version per id
   not citing a deleted/cut source, a folded matter gone while its holder holds it (`foldedInto`, `readMatterNow`), each
   as stored: every writer reads that. Only the gate's read (`readAttentionMattersForGate`: the push, the inbox mark,
   checks, matter reads) adds the hidden closure's mark, never written back: a matter he closed himself or marked not

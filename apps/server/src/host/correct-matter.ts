@@ -130,7 +130,7 @@ export async function endByHisWord(
 
 /**
  * His word on who moves next on matter `id` (`matter-holder`): `owner` is his "I'm handling it" (Life starts nothing
- * on it), `life` his hand-back, the only way control returns. The revision written, none when it changed nothing (his
+ * on it), `life` his hand-back, the only way control returns. The version written, none when it changed nothing (his
  * take of what he already holds), so his app knows whether its take took it. Refused on a matter outside the
  * attention store.
  */
@@ -149,7 +149,7 @@ function holdByHisWord(id: string, holder: unknown) {
 
 /**
  * His word on whether matter `id` was worth his attention (`matter-feedback`): `feedback` `useful`, `not_useful`, or
- * null to take his mark back; what the observer reads on it, and the gate on its cards. The revision written, none
+ * null to take his mark back; what the observer reads on it, and the gate on its cards. The version written, none
  * when it changed nothing. Refused on a matter outside the attention store.
  */
 function markByHisWord(id: string, feedback: unknown) {
@@ -172,7 +172,7 @@ function markByHisWord(id: string, feedback: unknown) {
 /**
  * His Later on open matter `v` (`matter-later`): with `until` (ISO, in the future), off his list and quiet until then
  * (`snooze`); without, until something about it changes (`defer`: new evidence re-offers it). Either way its your move
- * card is hidden meanwhile (`isAttentionMoveHidden`). The revision written. Refused on a closed matter, a past `until`,
+ * card is hidden meanwhile (`isAttentionMoveHidden`). The version written. Refused on a closed matter, a past `until`,
  * or a matter outside the attention store.
  */
 function laterByHisWord(v: MatterView, until: unknown) {

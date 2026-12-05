@@ -335,7 +335,7 @@ Retired in Phase 5 (replaced by `attention-matters.jsonl` `closingRefs` and `rej
 ## attention-matters.jsonl
 
 Unified attention matters (`records/attention.ts`, `memory/attention-state.ts`, `memory/attention-store.ts`), one
-`AttentionMatter` revision per line, append-only outside `memory-lock.ts`: `id` (`matter_` and 12 hex, preserved across
+`AttentionMatter` version per line, append-only outside `memory-lock.ts`: `id` (`matter_` and 12 hex, preserved across
 migration), `rev`, `matterKey`, `title`, `goal`, `nextStep`, `people` (folded dynamically via `people.refOf` at read
 time), `projects`, `areas`, `steps` (`obs_…`, to-do ledger keys, or canonical source refs), `impact`
 (`low` | `medium` | `high`), `evidence` (`strong` | `uncertain`), `delivery` (`private` | `offer`), `benefit`,
@@ -349,12 +349,12 @@ before 3 Dec 2026, whose ids hash the key alone), `foldedInto` (the matter it wa
 by the fold, `foldOf` in `memory/matter-endings.ts`), `wait` (its matter wait: `expects`, `events` (1–5 `EventFilter`s,
 messages and payments only), `ends`, `since`; set by the observer, kept while it omits it), `deferredAt` (his undated
 Not now: `defer`), `ownerHoldsSince` (he holds it: his `take`, "I'm handling it", or his hand edit, or his own send answering one of its
-cards; cleared only by his `hand_back`, or its close), `at`, `madeBy`, `schemaVersion`. Every open revision is stored with a `nextCheck` (`withNextCheck`:
-the observer's, else 1 to 14 days after the revision, the day fixed by its id, `recheckOf`); lines before 3 Dec 2026
+cards; cleared only by his `hand_back`, or its close), `at`, `madeBy`, `schemaVersion`. Every open version is stored with a `nextCheck` (`withNextCheck`:
+the observer's, else 1 to 14 days after the version, the day fixed by its id, `recheckOf`); lines before 3 Dec 2026
 lacking one read the same way (`dueAtOf`).
-Read via `readAttentionMatters`: any revision whose `id`, `sources[].sourceRef`, or `steps[].ref` is deleted or cut
-under `deletionsNow()` is skipped, falling back to an earlier unaffected revision or hiding the matter whole. A matter
-whose last revision is a fold reads as gone while the matter it went into is deleted or holds the fold; what was keyed
+Read via `readAttentionMatters`: any version whose `id`, `sources[].sourceRef`, or `steps[].ref` is deleted or cut
+under `deletionsNow()` is skipped, falling back to an earlier unaffected version or hiding the matter whole. A matter
+whose last version is a fold reads as gone while the matter it went into is deleted or holds the fold; what was keyed
 to its id (a card's `matter`, a `matter:` instruction, a Later on `move:<id>`, an assignment's matter) holds on that
 matter (`readMatterNow`, `memory/matter-folds.ts`).
 

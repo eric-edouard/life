@@ -6,9 +6,9 @@ import type { Deletions } from "./deletions";
 import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
 
 // Where a folded matter went (`foldedInto`, `memory/matter-endings.ts`): what was keyed to its id before the fold (a
-// card's `matter`, an instruction's `matter:` scope) holds on the matter it went into. A later revision of its own, or a deletion taking the holder back before the fold, undoes it: the same rule as `readAttentionMatters`, which decides it.
+// card's `matter`, an instruction's `matter:` scope) holds on the matter it went into. A later version of its own, or a deletion taking the holder back before the fold, undoes it: the same rule as `readAttentionMatters`, which decides it.
 
-/** Each matter whose last revision folds it, and the matter it was folded into. */
+/** Each matter whose last version folds it, and the matter it was folded into. */
 const readFoldedInto = (file = ATTENTION_MATTERS) =>
   readAppended(
     file,
