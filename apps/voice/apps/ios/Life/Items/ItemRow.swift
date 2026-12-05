@@ -1,7 +1,7 @@
 import LifeConnector
 import SwiftUI
 
-/// An ask as a text-first link in the thread (`ChatLinkRow`: its state's dot, the bold title and its inline chevron);
+/// An ask as a text-first link in the thread (`ChatLinkRow`: its state's dot, the title and its inline chevron);
 /// a tap zooms into `AskFullScreenView`.
 struct ItemRow: View {
     let ask: ThreadAsk
