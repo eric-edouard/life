@@ -258,7 +258,8 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
             said: saidOfQuote(m.goal, null),
             since: saidOfQuote(quote, null),
             subject: null,
-            title: LIFE_CHECKS.ending.title,
+            // The row names what looks done; the card asks "Is this done?" (his ask of 5 Dec 2026).
+            title: m.title,
           },
           day: closingSource?.at ?? m.at,
           matter: m.id,

@@ -25,7 +25,7 @@ struct AskLook {
             return check.question.isEmpty ? fallback : check.question
         case .samePerson: return "Same person?"
         case .guessedPerson: return check.question.isEmpty ? fallback : check.question
-        case .contactsCard, .atOrganization, .ending:
+        case .contactsCard, .atOrganization:
             return check.question.isEmpty ? fallback : check.question
         case .newMatter:
             return fallback.components(separatedBy: ": ").dropFirst().joined(separator: ": ").nilIfEmpty ?? fallback
