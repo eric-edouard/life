@@ -43,6 +43,7 @@ struct ZoomPageShell<Content: View>: View {
     var sourceID: String?
     var trailingLabel: String?
     @ViewBuilder var content: () -> Content
+    @State private var position = ScrollPosition()
 
     init(
         sourceID: String? = nil,
@@ -73,10 +74,20 @@ struct ZoomPageShell<Content: View>: View {
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollDismissesKeyboard(.interactively)
+        .scrollPosition($position)
+        .scrollsToBottomWithKeyboard($position)
     }
 }
 
 extension View {
+    /// When the keyboard opens, the scroll's end (the newest lines, a page's buttons) moves up above it.
+    func scrollsToBottomWithKeyboard(_ position: Binding<ScrollPosition>, unless isSkipped: Bool = false) -> some View {
+        onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            guard !isSkipped else { return }
+            withAnimation { position.wrappedValue.scrollTo(edge: .bottom) }
+        }
+    }
+
     /// Registers this view's global frame as the zoom origin for `sourceID`.
     func zoomSource(_ id: String) -> some View {
         modifier(ZoomSourceModifier(id: id))

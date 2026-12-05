@@ -112,15 +112,17 @@ struct ThreadView: View {
         case .turn(let turn, let day, let isDayApart, let isApart):
             Group {
                 if let day { mark(day).padding(.top, isDayApart ? Metrics.Spacing.s : 0) }
-                turnView(turn, target: target)
+                turnView(turn, isLatest: turn.id == timeline.latest, target: target)
             }
             .padding(.top, isApart ? catalog.number("thread.turnGap") - catalog.number("thread.itemGap") : 0)
         }
     }
 
-    /// His ask's bubble (none on a late reply or a tapped quick edit), then what Life does and says.
-    private func turnView(_ turn: ThreadTimeline.Turn, target: ThreadScroll.Target) -> some View {
+    /// His ask's bubble (none on a late reply or a tapped quick edit), then what Life does and says. Only the latest
+    /// turn's questions can be answered: an earlier one's are stale once he has said more.
+    private func turnView(_ turn: ThreadTimeline.Turn, isLatest: Bool, target: ThreadScroll.Target) -> some View {
         let entry = turn.entry
+        let actions = isLatest ? actions : BlockActions()
         return measure(
             VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
                 if turn.hasQuestion {
@@ -190,6 +192,7 @@ struct ThreadView: View {
             !timeline.isOpeningOnly && move?.destination == .bottom ? .bottom : nil, for: .sizeChanges)
         .scrollPosition($position)
         .scrollDismissesKeyboard(.interactively)
+        .scrollsToBottomWithKeyboard($position, unless: timeline.isOpeningOnly)
         .onScrollGeometryChange(for: CGFloat.self) {
             max(0, $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom)
         } action: { _, height in

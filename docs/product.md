@@ -77,6 +77,9 @@ that safe.
    Until the answer, one line under his words says where it stands, never "Thinking…" before something thinks:
    "Sending…", "Life has it", "Waiting for your last ask", "Waiting for T3 to pick it up", then "Thinking…" and
    each step (4 Dec 2026).
+   Only the latest answer's question buttons can be tapped: once he has said more, an earlier answer's questions are
+   stale and are not drawn (his ask of 5 Dec 2026). When the keyboard opens, the chat and a page slide up so their end
+   stays above it.
 
 ## Money
 
