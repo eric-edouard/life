@@ -91,6 +91,15 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         ask.state = .settled
         return ask
     }
+    /// The newest card standing in for `ref`: each hand-edit's or redraft's `replacedBy`, followed while `ask` knows it.
+    public static func latestRef(from ref: String, ask: (String) -> ThreadAsk?) -> String {
+        var (current, seen) = (ref, Set([ref]))
+        while let next = ask(current)?.closed?.withdrawn?.replacedBy, seen.insert(next).inserted, ask(next) != nil {
+            current = next
+        }
+        return current
+    }
+
     /// What his Undo does, when it has one.
     public var undoLine: String? { closed?.undo.map { $0.line ?? "" } }
 
@@ -103,7 +112,8 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         case .underWay: return .underWay
         case .outdated, .later, .waitingOnSomeone: return .muted
         case .needsYou, .unknown:
-            let isToday = check?.deadline.map { ["today", "tonight"].contains(DeadlineWords.day($0, now: now)) } ?? false
+            let isToday =
+                check?.deadline.map { ["today", "tonight"].contains(DeadlineWords.day($0, now: now)) } ?? false
             return isToday || check?.group == .fix ? .urgent : .bullet
         }
     }

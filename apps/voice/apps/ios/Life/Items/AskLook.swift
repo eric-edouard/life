@@ -117,6 +117,14 @@ struct AskLook {
         return true
     }
 
+    /// The answers drawn as pills: no put-off (Later is a pill of its own) and no person the card picks.
+    var answers: [Check.Option] {
+        check.options.filter { $0.icon != .later && $0.id != "not-now" && $0.takes != .person && shows($0) }
+    }
+
+    /// A contacts card's guess of who it is, drawn as its "Yes".
+    var guess: Party? { check.group == .contactsCard ? check.likelyPeople.first : nil }
+
     /// The body between the title and the answers.
     func body(pick: @escaping (Party) -> Void) -> some View { AskBody(check: check, look: self, pick: pick) }
 }

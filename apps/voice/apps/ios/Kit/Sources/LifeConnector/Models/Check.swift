@@ -362,6 +362,23 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
         public let words: String
     }
 
+    /// His "Change something…" on this card's draft and where it stands.
+    public struct DraftChange: Sendable, Equatable {
+        public enum State: Sendable, Equatable { case redoing, notChanged, changed }
+        public let words: String
+        public let state: State
+    }
+
+    /// His newest change first: `sent`, his words still on their way, then Life's `revision`, then the new card's
+    /// `revised` (a card that answered one may be asked another); nil when he asked none.
+    public func change(sent: String?) -> DraftChange? {
+        if let sent { return DraftChange(words: sent, state: .redoing) }
+        if let revision {
+            return DraftChange(words: revision.words, state: revision.state == .notChanged ? .notChanged : .redoing)
+        }
+        return revised.map { DraftChange(words: $0.words, state: .changed) }
+    }
+
     /// Whether he can ask for this card's draft redone (`answer_check` `revise`): an agent's card with a draft, not
     /// while it is being redone.
     public var canRevise: Bool { draft != nil && !isLifesOwn && revision?.state != .redoing }

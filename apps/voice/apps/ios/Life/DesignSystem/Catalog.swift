@@ -393,10 +393,13 @@ import SwiftUI
                     EditChips(edits: ["Warmer", "Shorter"], busy: "Shorter")
                 },
                 Sample("AnswerPills") {
-                    AnswerPills(answers: ["Yes", "No"], recommended: "Yes")
-                    AnswerPills(answers: ["Send", "Edit"], recommended: "Send", sends: "Send", busy: "Send")
+                    AnswerPills(answers: ["Yes", "No"].map(AnswerPills.Answer.init), recommended: "Yes")
                     AnswerPills(
-                        answers: ["Yes", "No"], recommended: "Yes", hasLater: false, isOneRow: true, disabled: ["No"])
+                        answers: ["Send", "Edit"].map(AnswerPills.Answer.init), recommended: "Send", sends: "Send",
+                        busy: "Send")
+                    AnswerPills(
+                        answers: ["Yes", "No"].map(AnswerPills.Answer.init), recommended: "Yes", hasLater: false,
+                        isOneRow: true, disabled: ["No"])
                 },
                 Sample("TellLifePill") {
                     ForEach(Array([AnswerPills.Tell.Phase.idle, .armed, .telling].enumerated()), id: \.offset) {

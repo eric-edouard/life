@@ -1,9 +1,8 @@
 import LifeConnector
 import SwiftUI
 
-/// Text-first ask link row in the chat thread (`ChatLinkRow`):
-/// - Crisp white Markdown bullet + bold title with its inline chevron
-/// - Tapping zooms smoothly into `AskFullScreenView`.
+/// An ask as a text-first link in the thread (`ChatLinkRow`: its state's dot, the bold title and its inline chevron);
+/// a tap zooms into `AskFullScreenView`.
 struct ItemRow: View {
     let ask: ThreadAsk
     /// On its matter's page: the row's title is its question (the page's title is the matter's name).

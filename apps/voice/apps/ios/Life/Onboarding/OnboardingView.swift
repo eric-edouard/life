@@ -229,7 +229,7 @@ struct OnboardingView: View {
     /// The setup interview: one quiet Not now dismisses cleanly in place without posting fake chat bubbles.
     private func interview(_ step: OnboardingStep) -> some View {
         AnswerPills(
-            answers: [UICopy.later], hasLater: false, isOneRow: true, identify: AID.onboarding,
+            answers: [.init(UICopy.later)], hasLater: false, isOneRow: true, identify: AID.onboarding,
             say: { _ in dismissStep(step) })
     }
 

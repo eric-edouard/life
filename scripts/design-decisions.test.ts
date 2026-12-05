@@ -12,6 +12,11 @@ const read = (path: string) => readFileSync(join(root, path), "utf8");
 const ios = "apps/voice/apps/ios/";
 const phone = (path: string) => read(ios + path).replace(/^\s*\/\/.*$/gm, "");
 const app = (path: string) => phone(`Life/${path}.swift`);
+/** The Ask screen and its two sections. */
+const askScreen = () =>
+  ["AskFullScreenView", "AskActionsSection", "DraftChangeSection"]
+    .map((name) => app(`Items/${name}`))
+    .join("\n");
 
 // Scope each assertion to the path that actually handles the interaction. A comment about the pick is not evidence.
 const library = await import(join(root, "docs/design/system/index.js"));
@@ -61,9 +66,10 @@ const checks: Record<string, () => void> = {
       state: "settled",
     });
     expect(html).toContain(">Sent</small>");
-    const ask = app("Items/AskFullScreenView");
-    expect(ask).toContain("case .succeeded(.answered(let result), _) = action");
-    expect(ask).toContain("if let outcome = outcome(of: ask)");
+    expect(
+      phone("Kit/Sources/LifeConnector/Items/AnswerOutcome.swift")
+    ).toContain("case .succeeded(.answered(let result), _) = action");
+    expect(askScreen()).toContain("AnswerOutcome.of(");
   },
   "destination-words": () => {
     const html = library.PlaceBlock({
@@ -92,7 +98,7 @@ const checks: Record<string, () => void> = {
     expect(components).not.toContain("variants.map");
   },
   "full-screen-matter-and-ask": () => {
-    const ask = app("Items/AskFullScreenView");
+    const ask = askScreen();
     expect(ask).toContain("MatterBreadcrumbLink(");
     expect(ask).toContain("life.beginDraftEdit(");
     expect(app("Field/AskField")).toContain("AID.askHandEdit(");
@@ -141,7 +147,7 @@ const checks: Record<string, () => void> = {
   "later-asks-when": () => {
     const pills = app("DesignSystem/AskComponents");
     expect(pills).toContain("Button(UICopy.pickTime) { pickLater(nil) }");
-    const ask = app("Items/AskFullScreenView");
+    const ask = askScreen();
     expect(ask).toContain("LaterChoice.choices(");
     expect(ask).toContain('"Back \\(');
   },
@@ -205,7 +211,7 @@ const checks: Record<string, () => void> = {
     expect(field).toContain(
       ".glassEffect(.regular.interactive(), in: .rect(cornerRadius: Metrics.Radius.pill))"
     );
-    const ask = app("Items/AskFullScreenView");
+    const ask = askScreen();
     expect(ask).toContain("struct AskFullScreenView");
     expect(ask).toContain("DraftDelivery(action)");
     expect(ask).toContain("try? await Task.sleep(for: .seconds(1))");
@@ -250,7 +256,7 @@ const checks: Record<string, () => void> = {
     expect(library.SentLine({ phase: "confirming" })).toContain(
       "Delete for both"
     );
-    expect(app("Items/AskFullScreenView")).toContain(
+    expect(askScreen()).toContain(
       "if ask.undoLine?.isEmpty == false, !isConfirmingUndo"
     );
     expect(app("DesignSystem/SentLine")).toContain("if canUndo {");
@@ -259,7 +265,7 @@ const checks: Record<string, () => void> = {
     );
   },
   "step-titled-asks-and-selection": () => {
-    expect(app("Items/AskFullScreenView")).not.toContain("MatterControlBar(");
+    expect(askScreen()).not.toContain("MatterControlBar(");
     expect(app("Items/MatterFullScreenView")).toContain("closeMatter(");
     expect(app("DesignSystem/LifeWords")).toContain("SelectableText(");
     expect(app("DesignSystem/ThreadComponents")).toContain(
