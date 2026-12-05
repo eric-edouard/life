@@ -430,6 +430,8 @@ test("a server let go once idle is never handed out again, and a request to it r
   expect(await serverOf()).not.toBe(one);
 });
 
+// Regression case codex-idle-closes-starting-server (5 Dec 2026): the idle timer armed at launch closed the server under a
+// slow `thread/start` ("codex app-server exited" on a loaded Mac).
 test("a request in flight keeps the server warm: a thread slower to start than its idle wait still starts (#2203)", async () => {
   const serverOf = codexServerOf(
     () => Promise.resolve({ command: [fakeCodex, "app-server"], env: {} }),
