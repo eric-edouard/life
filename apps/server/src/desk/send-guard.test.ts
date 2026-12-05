@@ -68,6 +68,8 @@ const REFUSED: [string, GuardedCall][] = [
   ["Beeper's send", mcp("beeper__send_message", { chatID: "x" })],
   // A server id holding `__` is not the door, however it starts.
   ["a send behind a door-like id", mcp("desk__x__send_message")],
+  // Only Life work's hand-off passes: any other send-named tool, even at the door, is refused.
+  ["a send named at the door", mcp("desk__send_message", { text: "hi" })],
   ["an answer to an invitation", mcp("cal__respond_to_event")],
   [
     "an event inviting someone",
