@@ -22,7 +22,7 @@ const EP = "ep_000000000077";
 const U = "unit_000000000077";
 const AT = "2026-11-21T01:08:00.000Z";
 
-const indexed = (unitId: string | null) =>
+const indexed = (unitId: string | null, supersededBy: string | null = null) =>
   spyOn(findRefs, "findIndexedObservation").mockImplementation((id) =>
     unitId === null
       ? undefined
@@ -31,6 +31,7 @@ const indexed = (unitId: string | null) =>
           date: "2026-11-12",
           id,
           ref: "job7:1@2026-11-12T15:55:46.981Z",
+          superseded_by: supersededBy,
           text: "Promised to pay for the dress",
           unit: unitId,
         }
@@ -111,6 +112,28 @@ test("an observation is read again through its unit's lines, as text its quote m
   expect(await checked({ at: AT, quote: "…", sourceRef: OBS })).toBe(false);
   expect(
     await checked({ at: AT, quote: "Let me pay for the car", sourceRef: OBS })
+  ).toBe(false);
+});
+
+// observer-cites-a-unit: a matter carried from the old store quotes an observation's own words; read as it stands, like
+// an episode, they hold the quote; a retired one is read only through its unit's lines.
+test("an observation that stands is read with its own words, a retired one without", async () => {
+  recording();
+  indexed(U);
+  expect(
+    await checked({
+      at: AT,
+      quote: "Promised to pay for the dress",
+      sourceRef: OBS,
+    })
+  ).toBe(true);
+  indexed(U, "obs_000000000078");
+  expect(
+    await checked({
+      at: AT,
+      quote: "Promised to pay for the dress",
+      sourceRef: OBS,
+    })
   ).toBe(false);
 });
 

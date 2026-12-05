@@ -265,12 +265,13 @@ export function findIndexedObservation(id: string) {
           date: string;
           id: string;
           ref: string | null;
+          superseded_by: string | null;
           text: string;
           unit: string | null;
         },
         [string]
       >(
-        "select id, date, text, channel, ref, unit from observations where id = ?"
+        "select id, date, text, channel, ref, unit, superseded_by from observations where id = ?"
       )
       .get(id)
   );

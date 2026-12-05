@@ -141,7 +141,8 @@ const episodeRead = (ep: Episode): FreshRead => ({
 
 /**
  * The record a cited source names, read again now; none when it is gone or unreadable. A message or voice turn from its
- * source and an observation through the unit it was read from (a quote may run across its lines), as text; an episode
+ * source and an observation through the unit it was read from (a quote may run across its lines) and, while it
+ * stands, its own words, as text; an episode
  * as it stands (`episodesNow`) on the days around `at`, verified by its id. A source unreadable now (the voice server
  * down) fails only the write citing it, never the look.
  */
@@ -155,11 +156,14 @@ async function readSourceNow({
   sourceRef,
 }: Pick<AttentionSource, "at" | "sourceRef">): Promise<FreshRead | undefined> {
   if (ObservationId.safeParse(sourceRef).success) {
-    const unitId = findIndexedObservation(sourceRef)?.unit;
-    const lines = unitId ? await unitLinesNow(unitId) : undefined;
-    return lines && lines.length > 0
-      ? { text: lines.map((l) => l.text).join("\n") }
-      : undefined;
+    const o = findIndexedObservation(sourceRef);
+    const lines = o?.unit ? await unitLinesNow(o.unit) : undefined;
+    if (!(o && lines && lines.length > 0)) {
+      return;
+    }
+    // Its own words too while it stands, like an episode's; a retired one only through its unit's lines.
+    const own = o.superseded_by === null ? [o.text] : [];
+    return { text: [...own, ...lines.map((l) => l.text)].join("\n") };
   }
   if (EpisodeId.safeParse(sourceRef).success) {
     const ep = (await episodesAround(at)).find((e) => e.id === sourceRef);
