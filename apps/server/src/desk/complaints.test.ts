@@ -35,9 +35,9 @@ import { wakeDue } from "./desk-clock";
 import { doorFetch } from "./desk-door";
 import { closeAssignmentRow, type Desk, openDesk } from "./desk-store";
 import { doorOf } from "./door-keys";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as lifeWork from "./life-work";
 import { fakeRuntime } from "./runtimes/fake-runtime";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as t3Seat from "./t3-seat";
 
 // His complaint (his words through Ask Life) to the caretaker's door: one ask per key, its row in the complaint record,
 // its receipt on the caretaker's assignment, and only then `reached`. Made-up cards and words.
@@ -340,16 +340,13 @@ test("the caretaker reads a complaint through its door only on the assignment th
 
 test("on his own Life with his Life work threads set, the caretaker sends a cause in Life's code to them, once per complaint, on its words", async () => {
   const id = agentInRole(desk.db, "caretaker")?.id ?? "";
-  const [, , , fourth] = received();
   const call = doorCallOf(id);
   // Its brief is read fresh, so a caretaker registered before it gets it too. Off: a mail to the developer.
   const caretaker = agentInRole(desk.db, "caretaker");
   expect(caretaker && rulesOf(caretaker, true)).toContain("Life's developer");
   const was = settings().desk;
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
-  const sent = spyOn(lifeWork, "sendLifeWork").mockResolvedValue({
-    thread: "t-core",
-  });
+  const sent = spyOn(t3Seat, "sendT3").mockResolvedValue(undefined as never);
   setSettings({
     desk: { lifeWork: { core: "t-core", ui: "t-ui" }, runtimes: {} },
   });
@@ -357,6 +354,10 @@ test("on his own Life with his Life work threads set, the caretaker sends a caus
     const rules = (caretaker && rulesOf(caretaker, true)) ?? "";
     expect(rules).toContain("send_life_work");
     expect(rules).not.toContain("an audit of what went wrong");
+    // A second Life never gets it, the setting notwithstanding.
+    expect(caretaker && rulesOf(caretaker, false)).toContain(
+      "Life's developer"
+    );
     const brief = { brief: "The name reader drops cousins.", to: "core" };
     const notHis = await call("send_life_work", {
       ...brief,
@@ -368,8 +369,14 @@ test("on his own Life with his Life work threads set, the caretaker sends a caus
       said: "Dre is my cousin Mina",
     });
     expect(handed.content[0]?.text).toContain("t-core");
+    // Other words of the same complaint, on a later wake: the first send, never a second message.
+    const again = await call("send_life_work", {
+      ...brief,
+      said: "my cousin Mina, not a stranger",
+    });
+    expect(again.content[0]?.text).toContain("t-core");
     expect(sent).toHaveBeenCalledTimes(1);
-    expect(sent.mock.calls[0]?.[1]).toBe(`complaint ${fourth?.event_id}`);
+    expect(sent.mock.calls[0]?.[1]).toBe("t-core");
   } finally {
     sent.mockRestore();
     own.mockRestore();

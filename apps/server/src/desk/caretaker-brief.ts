@@ -17,4 +17,4 @@ const AUDIT_CAUSE = `When its cause is in Life's code or design, read Life's pub
 
 /** A cause in Life's code, on his own Life with Life work threads: sent to them, once per complaint. */
 const LIFE_WORK_CAUSE =
-  "When its cause is in Life's code or design, send it to Life's own work threads with `send_life_work`, once per complaint: `said` the words of the complaint it is about, verbatim; `to` `ui` when only a look or a screen changes, else `core`; `brief` what you found and where. Then tell him in one plain line that it went to be fixed.";
+  "When its cause is in Life's code or design, send it to Life's own work threads with `send_life_work`, once per complaint: `said` the words of the complaint it is about, verbatim; `to` `ui` when only a look or a screen changes, else `core`; `brief` his words of the complaint verbatim, the card or refs on his screen, and what you found and where (the thread cannot read complaints). Then finish it: it needs no card.";
