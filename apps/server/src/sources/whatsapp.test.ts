@@ -724,14 +724,23 @@ test("a pre-checkpoint WhatsApp archive persists its baseline before inserts so 
   }
 });
 
-test("a sender's push name is read by their handle, a phone as its JID; none without the table", () => {
+test("a sender's push name is read by their handle: a phone as its JID or a @lid mapped to it, a @lid only as itself; none without the table", () => {
   const { source, wa } = whatsappFixture();
   expect(readWhatsappPushName("+33 6 00 00 00 08", source)).toBeUndefined();
+  const contacts = new Database(join(source, "ContactsV2.sqlite"));
+  contacts.run(
+    "insert into ZWAADDRESSBOOKCONTACT values ('555@lid', '+33 6 00 00 00 09')"
+  );
+  contacts.close();
   wa.run("create table ZWAPROFILEPUSHNAME (ZJID text, ZPUSHNAME text)");
   wa.run(
-    "insert into ZWAPROFILEPUSHNAME values ('33600000008@s.whatsapp.net', 'Ari'), ('777@lid', 'Bo'), ('888@lid', '')"
+    "insert into ZWAPROFILEPUSHNAME values ('33600000008@s.whatsapp.net', 'Ari'), ('777@lid', 'Bo'), ('888@lid', ''), ('555@lid', 'Cy'), ('777@s.whatsapp.net', 'Not Bo')"
   );
   expect(readWhatsappPushName("+33 6 00 00 00 08", source)).toBe("Ari");
   expect(readWhatsappPushName("777@lid", source)).toBe("Bo");
   expect(readWhatsappPushName("888@lid", source)).toBeUndefined();
+  // Their name only under the @lid WhatsApp maps their phone to.
+  expect(readWhatsappPushName("+33600000009", source)).toBe("Cy");
+  // An unmapped @lid is never read as the phone its digits spell.
+  expect(readWhatsappPushName("999@lid", source)).toBeUndefined();
 });

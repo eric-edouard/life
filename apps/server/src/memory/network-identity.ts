@@ -86,10 +86,7 @@ export function networkIdentityOf(
   const handle =
     handles.find((h) => source.chatLinkOf?.(h)) ?? handles[0] ?? null;
   // A chat-day's title is its chat's name, else its key: a key is no name; then the name the network shows the sender by.
-  const shownName =
-    (unit.title === unit.key ? null : unit.title) ??
-    (handle && source.shownNameOf?.(handle)) ??
-    null;
+  const shownName = unit.title === unit.key ? null : unit.title;
   const last = messages.at(-1);
   return {
     chat: unit.key,
@@ -122,18 +119,17 @@ export function groupIdentityOf(
     return null;
   }
   const source = sourceOf(unit.source);
-  const shownName = source.shownNameOf?.(last.sender) ?? null;
   return {
     chat: unit.key,
     handle: last.sender,
     network: source.label,
     newest: {
       at: last.at,
-      by: shownName ?? last.sender,
+      by: last.sender,
       text: oneLineOf(redact(last.text), LINE_CHARS),
     },
     openUrl: source.chatLinkOf?.(last.sender) || null,
-    shownName,
+    shownName: null,
   };
 }
 
@@ -193,7 +189,10 @@ export async function readNetworkIdentities(
         .find((u) => u && isDirect(u.source, u.key, 1));
       const read = unit && (await unitLines(unit, people));
       const identity = read
-        ? networkIdentityOf(read.built.unit, read.built.messages, owner)
+        ? withShownName(
+            networkIdentityOf(read.built.unit, read.built.messages, owner),
+            read.built.unit.source
+          )
         : await groupIdentityIn(t.groupIds, units, t.refs, people);
       return identity
         ? ([
@@ -211,34 +210,64 @@ export async function readNetworkIdentities(
   return new Map(found.flatMap((f) => (f ? [f] : [])));
 }
 
-/** The network identity from the newest of the group chat-days `ids` where `refs` wrote (`groupIdentityOf`), read newest first; null when they wrote in none. */
+/**
+ * The network identity from the group chat-days `ids` (a day the index files with them alone may still be a group's: its
+ * key tells), by the newest message `refs` wrote across all of them (`groupIdentityOf`); null when they wrote in none.
+ */
 async function groupIdentityIn(
   ids: readonly string[],
   units: ReadonlyMap<string, Unit>,
   refs: ReadonlySet<string>,
   people: People
 ) {
-  for (const id of ids) {
-    const unit = units.get(id);
-    // biome-ignore lint/performance/noAwaitInLoops: newest first, the first found ends it
-    const read = unit && (await unitLines(unit, people));
-    if (!read) {
-      continue;
-    }
-    const { messages, unit: built } = read.built;
-    const identity = groupIdentityOf(built, messages, (sender) => {
-      const ref = people.resolve(
-        sender,
-        built.source as HandleFrom,
-        conversationKeyOf(built)
-      );
-      return refs.has(ref ?? `${UNKNOWN}${sender}`);
-    });
-    if (identity) {
-      return identity;
-    }
+  const groups = ids
+    .map((id) => units.get(id))
+    .filter((u): u is Unit => !!u && !isDirect(u.source, u.key, 1));
+  const found = await Promise.all(
+    groups.map(async (unit) => {
+      const read = await unitLines(unit, people);
+      if (!read) {
+        return null;
+      }
+      const { messages, unit: built } = read.built;
+      const identity = groupIdentityOf(built, messages, (sender) => {
+        const ref = people.resolve(
+          sender,
+          built.source as HandleFrom,
+          conversationKeyOf(built)
+        );
+        return refs.has(ref ?? `${UNKNOWN}${sender}`);
+      });
+      return identity && withShownName(identity, built.source);
+    })
+  );
+  return (
+    found
+      .filter((f): f is NetworkIdentity => !!f)
+      .toSorted((a, b) =>
+        (b.newest?.at ?? "").localeCompare(a.newest?.at ?? "")
+      )[0] ?? null
+  );
+}
+
+/** An identity read live with the name the network shows its handle by (`shownNameOf`) when its chat names none; a stored draft's never reads it. */
+function withShownName(identity: NetworkIdentity, source: SourceName) {
+  const name =
+    !identity.shownName && identity.handle
+      ? sourceOf(source).shownNameOf?.(identity.handle)
+      : undefined;
+  if (!name) {
+    return identity;
   }
-  return null;
+  const { newest } = identity;
+  return {
+    ...identity,
+    newest:
+      newest && newest.by === identity.handle
+        ? { ...newest, by: name }
+        : newest,
+    shownName: name,
+  };
 }
 
 /** Who the identities name, as `withNetworkIdentity` reads them. */

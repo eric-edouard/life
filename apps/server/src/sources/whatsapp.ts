@@ -133,10 +133,9 @@ export const isWhatsappGroup = (chat: string) => chat.endsWith("@g.us");
 export const phoneOf = (jid: string) =>
   jid.endsWith("@s.whatsapp.net") ? `+${jid.split("@")[0]}` : undefined;
 
-/** WhatsApp's own link to a 1:1 chat with a phone, `https://wa.me/<digits>`; none for anything else (a `@lid` holds no phone). */
 /**
  * The push name a sender set on WhatsApp (`ZWAPROFILEPUSHNAME`): what WhatsApp shows beside "~" for someone in no one's
- * contacts. A phone handle is looked up as its `<digits>@s.whatsapp.net`, an `@lid` as itself. Read from the Mac app's
+ * contacts. A phone handle is looked up as its JID and the `@lid`s mapped to it, an `@lid` as itself. Read from the Mac app's
  * own store, read-only, one row; none when it holds none or can't be read.
  */
 export function readWhatsappPushName(handle: string, source = WHATSAPP) {
@@ -144,15 +143,24 @@ export function readWhatsappPushName(handle: string, source = WHATSAPP) {
   if (!existsSync(file)) {
     return;
   }
-  const digits = handle.replace(/\D/g, "");
+  // A `@lid` is only itself; a phone is its JID and every `@lid` WhatsApp's address book maps to it (`phonesOfLids`).
+  const phone = `+${handle.replace(/\D/g, "")}`;
+  const ids = handle.endsWith("@lid")
+    ? [handle]
+    : [
+        `${phone.slice(1)}@s.whatsapp.net`,
+        ...[...phonesOfLids(source)].flatMap(([lid, p]) =>
+          p === phone ? [lid] : []
+        ),
+      ];
   const db = openReadOnly(file);
   try {
     return (
       db
-        .query<{ name: string | null }, [string, string]>(
-          "select ZPUSHNAME as name from ZWAPROFILEPUSHNAME where ZJID in (?1, ?2) and ZPUSHNAME <> '' limit 1"
+        .query<{ name: string | null }, [string]>(
+          "select ZPUSHNAME as name from ZWAPROFILEPUSHNAME where ZJID in (select value from json_each(?1)) and ZPUSHNAME <> '' limit 1"
         )
-        .get(handle, `${digits}@s.whatsapp.net`)?.name ?? undefined
+        .get(JSON.stringify(ids))?.name ?? undefined
     );
   } catch {
     // An older store without the push name table: no name.
@@ -161,6 +169,7 @@ export function readWhatsappPushName(handle: string, source = WHATSAPP) {
   }
 }
 
+/** WhatsApp's own link to a 1:1 chat with a phone, `https://wa.me/<digits>`; none for anything else (a `@lid` holds no phone). */
 export const whatsappLinkOf = (handle: string) => {
   const digits = handle.replace(/\D/g, "");
   return PHONE_WRITTEN.test(handle) && digits.length >= 7

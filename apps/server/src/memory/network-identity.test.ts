@@ -264,36 +264,64 @@ test("read from the index, the unit files and one span of the source: a card's h
   }
 });
 
-test("with no 1:1 chat, a card's handle finds the newest group chat-day it wrote in", async () => {
+test("with no 1:1 chat, a card's handle finds its newest message across its group days, a group only it wrote in too", async () => {
   const handle = "+33600000006";
-  const key = "120000000000000003@g.us";
-  const group = unitFixture({
-    date: "2026-11-05",
-    end: "2026-11-05T18:00:00.000Z",
-    id: "unit_00000000000f",
-    key,
-    people: [`unknown:${handle}`, "person:inf_sam", "person:me"],
-    refs: ["whatsapp:1"],
-    source: "whatsapp",
-    start: "2026-11-05T17:00:00.000Z",
-    title: "Climbing",
-  });
+  const evening = "120000000000000003@g.us";
+  const morning = "120000000000000004@g.us";
+  const groupDay = (
+    id: string,
+    key: string,
+    hours: [string, string],
+    people: string[]
+  ) =>
+    unitFixture({
+      date: "2026-11-05",
+      end: `2026-11-05T${hours[1]}:00.000Z`,
+      id,
+      key,
+      people,
+      refs: ["whatsapp:1"],
+      source: "whatsapp",
+      start: `2026-11-05T${hours[0]}:00.000Z`,
+      title: "Climbing",
+    });
+  // The evening group only Ari wrote in (the index files it as 1:1, its key says group), with the later id.
+  const days = [
+    groupDay(
+      "unit_000000000010",
+      evening,
+      ["17:00", "18:00"],
+      [`unknown:${handle}`, "person:me"]
+    ),
+    groupDay(
+      "unit_00000000000f",
+      morning,
+      ["08:00", "10:00"],
+      [`unknown:${handle}`, "person:inf_sam", "person:me"]
+    ),
+  ];
   const spy = spyOn(sources, "sourceOf").mockImplementation(
     (name) =>
       ({
         ...sources.SOURCES.find((s) => s.name === name),
         read: () => [
           message({
-            at: "2026-11-05T17:10:00.000Z",
-            chat: key,
+            at: "2026-11-05T09:00:00.000Z",
+            chat: morning,
             sender: handle,
-            text: "Rope is mine",
+            text: "Morning rope",
           }),
           message({
-            at: "2026-11-05T17:20:00.000Z",
-            chat: key,
+            at: "2026-11-05T09:10:00.000Z",
+            chat: morning,
             sender: "+33600000007",
             text: "Sam here",
+          }),
+          message({
+            at: "2026-11-05T17:10:00.000Z",
+            chat: evening,
+            sender: handle,
+            text: "Evening rope",
           }),
         ],
       }) as never
@@ -302,8 +330,8 @@ test("with no 1:1 chat, a card's handle finds the newest group chat-day it wrote
   mkdirSync(dirname(INDEX), { recursive: true });
   try {
     writeFileSync(
-      join(UNITS, `${group.date}.jsonl`),
-      `${JSON.stringify(group)}\n`
+      join(UNITS, "2026-11-05.jsonl"),
+      days.map((d) => `${JSON.stringify(d)}\n`).join("")
     );
     buildIndex(
       [],
@@ -314,7 +342,7 @@ test("with no 1:1 chat, a card's handle finds the newest group chat-day it wrote
         retired: new Map(),
         standing: new Map(),
       },
-      [{ unit: group }]
+      days.map((d) => ({ unit: d }))
     );
     const card = {
       about: [handle],
@@ -333,9 +361,9 @@ test("with no 1:1 chat, a card's handle finds the newest group chat-day it wrote
       },
     } as never);
     expect(found.get("person:con_ari")).toMatchObject({
-      chat: key,
+      chat: evening,
       handle,
-      newest: { at: "2026-11-05T17:10:00.000Z", text: "Rope is mine" },
+      newest: { at: "2026-11-05T17:10:00.000Z", text: "Evening rope" },
       openUrl: "https://wa.me/33600000006",
     });
   } finally {
