@@ -23,6 +23,8 @@ struct RootView: View {
     /// A phrase is shown to someone (`PhraseShown`): the field and the top controls fade.
     @State private var isPhraseShown = false
     @State private var text = ""
+    /// Photos and files picked for his next ask (sent with it once Life takes files).
+    @State private var attachments: [AskAttachment] = []
     @State private var isSpeaking = false
     @FocusState private var isAsking: Bool
     /// Whether the setup interview is asking for his words in the thread.
@@ -282,10 +284,15 @@ struct RootView: View {
 
     private var askField: some View {
         AskField(
-            text: $text, isWorking: thread.isWorking, isSpeaking: $isSpeaking, isFocused: $isAsking,
+            text: $text, attachments: $attachments, isWorking: thread.isWorking, isSpeaking: $isSpeaking,
+            isFocused: $isAsking,
             contextPrompt: activeOverlayContext?.prompt,
             draftEdit: life.draftEdit,
-            telling: life.telling, send: send,
+            telling: life.telling,
+            send: {
+                send()
+                attachments = []
+            },
             stop: { Task { await thread.stop() } },
             cancelTelling: { life.telling = nil },
             cancelDraftEdit: { life.cancelDraftEdit() }
@@ -492,7 +499,7 @@ struct RootView: View {
             } label: {
                 Glyph(.paintbrush)
                     .foregroundStyle(Palette.fg)
-                }
+            }
             .buttonStyle(.plain)
             .accessibilityLabel("Component gallery")
         }

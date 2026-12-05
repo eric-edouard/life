@@ -30,9 +30,9 @@ struct BackupView: View {
                 .font(.line).foregroundStyle(Palette.muted)
                 Button("Restore from a backup folder") {
                     door?.open(
-                        .filesPicker { result in
+                        .filesPicker(types: [.folder]) { result in
                             switch result {
-                            case .success(let folder): store.restore(folder)
+                            case .success(let folders): if let folder = folders.first { store.restore(folder) }
                             case .failure(let error): store.fail(error)
                             }
                         })
