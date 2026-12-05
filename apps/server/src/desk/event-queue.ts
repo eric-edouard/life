@@ -49,6 +49,26 @@ export function queue(
   }
 }
 
+/**
+ * The voice conversations agent of `assignment` was already handed as `name`: a call's recordings (`call.ended`) or a
+ * recording's words (`matter.related`). A recorded call is one conversation: it wakes an agent once, by whichever came first.
+ */
+export const handedConversationsOf = (
+  db: Desk["db"],
+  assignment: string,
+  name: "call.ended" | "matter.related"
+) =>
+  new Set(
+    db
+      .query<{ c: string | null }, [string, string]>(
+        `select coalesce(json_extract(r.value, '$.conversation'), json_extract(e.payload, '$.conversation')) as c
+        from event e join assignment s on s.id = e.assignment_id left join json_each(e.payload, '$.recordings') r
+        where e.name = ?2 and s.agent_id = (select agent_id from assignment where id = ?1)`
+      )
+      .all(assignment, name)
+      .flatMap((r) => (r.c ? [r.c] : []))
+  );
+
 /** Why an event wakes an assignment: its wait matches, else the wide net (`matter-net.ts`) by a person or by meaning. */
 export type WakeWhy =
   | { why: "wait" }

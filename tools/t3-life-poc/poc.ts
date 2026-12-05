@@ -1,7 +1,6 @@
 // Proof of concept: not part of Life, owner-only: his working system until he says otherwise. See README.md.
 // T3 sessions do the work; Life's connector supplies reads and events; this script (no model) wakes sessions.
 
-import { createHash, randomBytes } from "node:crypto";
 import {
   appendFileSync,
   chmodSync,
@@ -15,6 +14,16 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { answerArgsOf, Refused, watchAsks } from "./asks";
+import {
+  DIR,
+  isLifeUp,
+  type Polled,
+  pair,
+  poll,
+  readJson,
+  tool,
+  writeJson,
+} from "./connector";
 import { factOf, pollsOf } from "./event-routes";
 import {
   holdChangesOf,
@@ -24,21 +33,22 @@ import {
   stepInsSummaryOf,
 } from "./step-ins";
 import { sendToThread } from "./t3-send";
-import { readWakes, summaryOf, type Wake, wakesOfDay } from "./wakes";
+import {
+  readWakes,
+  summaryOf,
+  unwokenOf,
+  type Wake,
+  wakesOfDay,
+} from "./wakes";
 
 const HOME = homedir();
-const DIR =
-  process.env.T3_LIFE_POC_DIR ??
-  join(HOME, "Library/Application Support/t3-life-poc");
 const WAITS = join(DIR, "waits");
-const LIFE = process.env.LIFE_URL ?? "http://127.0.0.1:46200";
 const T3 = process.env.T3_BIN ?? join(HOME, ".local/bin/t3");
 /** T3's own store, read-only: who wrote each message (as Life's T3 seat reads it, #2073). */
 const T3_HOME = process.env.T3CODE_HOME ?? join(HOME, ".t3");
 const T3_STORE = join(T3_HOME, "userdata/statev2.sqlite");
 const LABEL = "com.t3-life-poc.watcher";
 const PLIST = join(HOME, "Library/LaunchAgents", `${LABEL}.plist`);
-const REDIRECT = "http://127.0.0.1/t3-life-poc";
 const TICK_MS = 5000;
 const MATTERS_EVERY_MS = 60_000;
 /** The matters batch goes once the stream has been quiet this long… */
@@ -103,14 +113,6 @@ const readDecisionThreads = (): Record<string, string> =>
       })
   );
 
-const readJson = <T>(path: string, fallback: T): T =>
-  existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as T) : fallback;
-
-const writeJson = (path: string, value: unknown) => {
-  mkdirSync(DIR, { recursive: true });
-  writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
-};
-
 const statePath = join(DIR, "state.json");
 const readState = (): State => ({
   cursors: {},
@@ -131,196 +133,6 @@ const readWaits = () =>
           wait: readJson<Wait>(join(WAITS, f), {}),
         }))
     : [];
-
-// ---- Life's connector ------------------------------------------------------------------------------------------------
-
-interface Auth {
-  access?: string;
-  client: string;
-  expires?: number;
-  refresh: string;
-  resource: string;
-}
-const authPath = join(DIR, "auth.json");
-
-/** The issuer's endpoints, reached on this Mac (the public origin's paths, served locally too). */
-async function issuer() {
-  const meta = (await (
-    await fetch(`${LIFE}/.well-known/oauth-protected-resource/mcp`)
-  ).json()) as { authorization_servers: string[]; resource: string };
-  const path = new URL(meta.authorization_servers[0] as string).pathname;
-  return { base: `${LIFE}${path}/oauth2`, resource: meta.resource };
-}
-
-async function saveTokens(res: Response, client: string, resource: string) {
-  const t = (await res.json()) as {
-    access_token?: string;
-    expires_in?: number;
-    refresh_token?: string;
-  };
-  if (!(t.access_token && t.refresh_token)) {
-    throw new Error(`Life refused the token: ${JSON.stringify(t)}`);
-  }
-  const auth: Auth = {
-    access: t.access_token,
-    client,
-    expires: Date.now() + (t.expires_in ?? 3600) * 1000 - 60_000,
-    refresh: t.refresh_token,
-    resource,
-  };
-  writeJson(authPath, auth);
-  return auth;
-}
-
-/** Pairs this POC once, with a code from `bun life pair <agent>`: register, approve with the code, swap for tokens. */
-async function pair(code: string) {
-  const { base, resource } = await issuer();
-  const reg = (await (
-    await fetch(`${base}/register`, {
-      body: JSON.stringify({
-        client_name: "T3 Life POC",
-        redirect_uris: [REDIRECT],
-      }),
-      headers: { "content-type": "application/json" },
-      method: "POST",
-    })
-  ).json()) as { client_id: string };
-  const verifier = randomBytes(32).toString("base64url");
-  const form = new URLSearchParams({
-    client_id: reg.client_id,
-    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-    code_challenge_method: "S256",
-    pairing: code,
-    redirect_uri: REDIRECT,
-    resource,
-    response_type: "code",
-  });
-  const approved = await fetch(`${base}/authorize`, {
-    body: form,
-    method: "POST",
-    redirect: "manual",
-  });
-  const back = approved.headers.get("location");
-  const got = back ? new URL(back).searchParams.get("code") : null;
-  if (!got) {
-    throw new Error(
-      `Pairing refused (${approved.status}): wrong or expired code`
-    );
-  }
-  await saveTokens(
-    await fetch(`${base}/token`, {
-      body: new URLSearchParams({
-        client_id: reg.client_id,
-        code: got,
-        code_verifier: verifier,
-        grant_type: "authorization_code",
-        redirect_uri: REDIRECT,
-        resource,
-      }),
-      method: "POST",
-    }),
-    reg.client_id,
-    resource
-  );
-  console.log(`Paired. Tokens in ${authPath}`);
-}
-
-async function accessToken() {
-  const auth = readJson<Auth | null>(authPath, null);
-  if (!auth) {
-    throw new Error(
-      "Not paired: run `bun tools/t3-life-poc/poc.ts pair <code>`"
-    );
-  }
-  if (auth.access && (auth.expires ?? 0) > Date.now()) {
-    return auth.access;
-  }
-  const { base } = await issuer();
-  const fresh = await saveTokens(
-    await fetch(`${base}/token`, {
-      body: new URLSearchParams({
-        client_id: auth.client,
-        grant_type: "refresh_token",
-        refresh_token: auth.refresh,
-      }),
-      method: "POST",
-    }),
-    auth.client,
-    auth.resource
-  );
-  return fresh.access as string;
-}
-
-const INVALID_PARAMS = -32_602;
-
-/** One JSON-RPC request to the connector's /mcp; an SSE answer is read for its one message. */
-async function rpc(method: string, params: unknown) {
-  const res = await fetch(`${LIFE}/mcp`, {
-    body: JSON.stringify({ id: 1, jsonrpc: "2.0", method, params }),
-    headers: {
-      accept: "application/json, text/event-stream",
-      authorization: `Bearer ${await accessToken()}`,
-      "content-type": "application/json",
-      "mcp-protocol-version": "2025-06-18",
-    },
-    method: "POST",
-  });
-  const body = await res.text();
-  const json = body.startsWith("{")
-    ? body
-    : (body
-        .split("\n")
-        .find((l) => l.startsWith("data:"))
-        ?.slice(5) ?? "{}");
-  const msg = JSON.parse(json) as {
-    error?: { code: number; message: string };
-    result?: unknown;
-  };
-  if (msg.error?.code === INVALID_PARAMS) {
-    throw new Refused(`${method}: ${msg.error.message}`);
-  }
-  if (msg.error || !res.ok) {
-    throw new Error(`${method}: ${msg.error?.message ?? res.status}`);
-  }
-  return msg.result;
-}
-
-/** A tool's answer, parsed when it is JSON. */
-async function tool(name: string, args: Record<string, unknown>) {
-  const r = (await rpc("tools/call", { arguments: args, name })) as {
-    content: { text?: string }[];
-    isError?: boolean;
-  };
-  const text = r.content.map((c) => c.text ?? "").join("\n");
-  if (r.isError) {
-    // "Not done: …" is Life's own refusal; anything else (its desk unreachable while it restarts) an outage.
-    throw new (text.startsWith("Not done") ? Refused : Error)(
-      `${name}: ${text}`
-    );
-  }
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
-
-interface Polled {
-  cursor: string;
-  events: {
-    data: Record<string, unknown>;
-    eventId: string;
-    name: string;
-    timestamp: string;
-  }[];
-  hasMore: boolean;
-}
-const poll = (name: string, args: unknown, cursor: string | undefined) =>
-  rpc("events/poll", {
-    arguments: args ?? {},
-    cursor: cursor ?? null,
-    name,
-  }) as Promise<Polled>;
 
 // ---- Waking ----------------------------------------------------------------------------------------------------------
 
@@ -425,7 +237,9 @@ async function wakeOnEvents(
       }
     }
   }
-  const unique = [...new Map(hits.map((e) => [e.eventId, e])).values()];
+  const byId = new Map(hits.map((e) => [e.eventId, e]));
+  const fresh = new Set(unwokenOf(readWakes(DIR), thread, [...byId.keys()]));
+  const unique = [...byId.values()].filter((e) => fresh.has(e.eventId));
   if (unique.length > 0) {
     await wake(
       {
@@ -451,7 +265,14 @@ async function wakeOnDecisions(state: State, main: string | undefined) {
     const key = `decision:${name}`;
     // biome-ignore lint/performance/noAwaitInLoops: few polls; one at a time keeps the connector calm
     const page = await poll(name, {}, state.cursors[key]);
-    const events = state.cursors[key] === undefined ? [] : page.events;
+    const polled = state.cursors[key] === undefined ? [] : page.events;
+    const wakes = readWakes(DIR);
+    // A crash between a wake and the state's save polls the same answers again: each goes to its thread once.
+    const events = polled.filter(
+      (e) =>
+        unwokenOf(wakes, threads[String(e.data.id)] ?? main ?? "", [e.eventId])
+          .length > 0
+    );
     logStepIns(
       DIR,
       events.map((e) => ({
@@ -559,15 +380,6 @@ async function wakeMainOnMatters(
     state.lastMainAt = now;
   }
 }
-
-/** Whether Life answers at all: its connector's public metadata, no token. */
-const isLifeUp = () =>
-  fetch(`${LIFE}/.well-known/oauth-protected-resource/mcp`, {
-    signal: AbortSignal.timeout(5000),
-  }).then(
-    (r) => r.ok,
-    () => false
-  );
 
 async function tick(state: State, readMatters: boolean) {
   const now = Date.now();

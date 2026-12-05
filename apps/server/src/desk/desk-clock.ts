@@ -76,6 +76,7 @@ import { takeBackIfLeft, takeBackMainIfLeft } from "./continue-on-mac";
 import { type Desk, saveCursor } from "./desk-store";
 import {
   agentWakesOf,
+  handedConversationsOf,
   holdersOf,
   pollChannels,
   queue,
@@ -248,7 +249,14 @@ export async function pollCalls(
         CALL_ENDED,
         wakes.flatMap(({ assignment, payload }) => {
           const call = heard.get(payload.id);
-          return call
+          // A recorded call whose recording the agent was already handed (`matter.related`) is not handed again.
+          const heardAsWords = handedConversationsOf(
+            db,
+            assignment,
+            MATTER_RELATED
+          );
+          return call &&
+            !call.recordings.some((r) => heardAsWords.has(r.conversation))
             ? [{ assignment, eventId: endedCallEventIdOf(call), payload: call }]
             : [];
         })

@@ -18,7 +18,7 @@ import {
   appendAttentionMatter,
   readAttentionMatters,
 } from "../memory/attention-store";
-import { NO_DELETIONS } from "../memory/deletions";
+import { NO_DELETIONS, sourceRefOf } from "../memory/deletions";
 import { UNITS } from "../memory/memory-files";
 import { dayStart, localDate } from "../memory/zones";
 import type { AttentionMatter } from "../records/attention";
@@ -619,4 +619,25 @@ test("attentionArrivalFactsOf resolves unit people via refOf and leaves non-chat
     (r) => r
   );
   expect(reordered?.id).toBe("whatsapp:12");
+});
+
+test("an arrival's id is the message's own SourceEvent id, the one `message.received` queues, so no agent wakes twice", () => {
+  // The item's ref is made from the message's id (`sourceRefOf`, as the arrival screening writes it); an id may hold a bar.
+  for (const id of ["whatsapp:3EB0AA", "gmail:thread-1|msg-2"]) {
+    const got = attentionArrivalFactsOf(
+      {
+        ...ARRIVAL_BASE,
+        sources: [
+          {
+            at: "2026-12-02T10:00:00.000Z",
+            channel: "whatsapp",
+            sourceRef: sourceRefOf("whatsapp", id),
+          },
+        ],
+      },
+      [],
+      (r) => r
+    );
+    expect(got?.id).toBe(id);
+  }
 });

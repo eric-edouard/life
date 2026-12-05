@@ -14,7 +14,7 @@ import {
   standingAgents,
 } from "../host/desk-read";
 import { isOnOrAfter } from "../host/event-channels";
-import type { MessagePayload } from "../host/events";
+import { CALL_ENDED, type MessagePayload } from "../host/events";
 import { pinnedAssignmentsOf } from "../host/move-read";
 import { MATTER_BOOK_READS } from "../memory/attention-book";
 import { decisionsNow } from "../memory/decisions";
@@ -39,6 +39,7 @@ import type { OpenedBy } from "../records/registered-agent";
 import { closeAssignment } from "./agent-turns/recover-agent-turns";
 import { type Desk, endWhenIdle, moveAssignment } from "./desk-store";
 import {
+  handedConversationsOf,
   holdersOf,
   queue,
   type ReadPeople,
@@ -407,6 +408,7 @@ export async function relatedRecordings(
                 eventId: `${u.id}@${at}`,
                 payload: {
                   at,
+                  conversation: u.key,
                   id: u.id,
                   source: u.source,
                   ...wakeWhyShownOf(why),
@@ -427,9 +429,15 @@ export async function pollRecordings(desk: Desk, readPeopleNow: ReadPeople) {
     return;
   }
   const people = await readPeopleNow();
+  // A recording an agent was already handed as its call (`call.ended`) is not handed again as words.
   const wakes = routeOf(
     await relatedRecordings(desk, await netsOf(desk, people), people),
     holdersOf(desk.db, assignments)
+  ).filter(
+    (w) =>
+      !handedConversationsOf(desk.db, w.assignment, CALL_ENDED).has(
+        w.payload.conversation
+      )
   );
   desk.db.transaction(() => queue(desk.db, MATTER_RELATED, wakes))();
 }

@@ -64,6 +64,9 @@ interface ReadEvent {
 const CallRecordings = z
   .array(
     z.object({
+      conversation: z
+        .string()
+        .describe("The voice server's id of the conversation, as it is now"),
       turn: z
         .string()
         .describe(

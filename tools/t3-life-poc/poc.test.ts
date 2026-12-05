@@ -14,7 +14,7 @@ import {
   type State,
 } from "./poc";
 import { holdChangesOf, readHisMessages } from "./step-ins";
-import { summaryOf, type Wake, wakesOfDay } from "./wakes";
+import { summaryOf, unwokenOf, type Wake, wakesOfDay } from "./wakes";
 
 const fresh = (): State => ({
   cursors: {},
@@ -212,4 +212,14 @@ test("a mixed filter polls each event channel that can match it, without a messa
     ["call.ended", { channels: ["whatsapp"], person: "Test Ana" }],
   ]);
   expect(names({ channels: ["voice"], chat: "x" })).toEqual([]);
+});
+
+test("an event already woken for a thread is never sent to it again (a crash before the state's save)", () => {
+  const at = "2030-01-01T00:00:00Z";
+  const wakes: Wake[] = [
+    { at, cause: "message", events: ["e1"], thread: "t1" },
+    { at, cause: "matters", events: ["m1"], thread: "t1" },
+  ];
+  expect(unwokenOf(wakes, "t1", ["e1", "e2", "m1"])).toEqual(["e2", "m1"]);
+  expect(unwokenOf(wakes, "t2", ["e1"])).toEqual(["e1"]);
 });
