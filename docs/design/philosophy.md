@@ -523,6 +523,10 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 [parity][parity], [catalog][catalog], [assembly][assembly], [final][final], [integrate 2][integrate-2],
 [layout][layout], [nav][nav].
 
+### 5 Dec 2026
+
+- **Home in three parts, as Life says them:** the greeting, then up to three parts in a fixed order (what waits on him now, Life's questions, what looks done), each Life's sentence in chat text with at most 3 rows and an "N more" pill that unfolds the rest in place; an empty part is left out. Supersedes "broken items + ≤3 blocking asks" (owner, 5 Dec 2026). <!-- picks: home-three-parts -->
+
 ### 4 Dec 2026
 
 - **Later asks when:** an ask's Later pill opens the system menu: In an hour, This evening (while there is time), Tomorrow morning (9:00), Next week (Monday 9:00), When something changes (on a matter only), then Pick a time… (a compact date picker in place, future only, set by Later). The pill spins while Life records it; the ask stays open, reads "Back <when>" and offers Undo, never vanishing under him. Settles "what Later offers" in Open questions (his request, 4 Dec 2026). <!-- picks: later-asks-when -->
