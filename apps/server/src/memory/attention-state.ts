@@ -527,14 +527,12 @@ const heldCheckOf = (at: string, id: string, requested?: string) => {
 };
 
 /** The evidence a close by Life records: a lapse (`dismissed`) keeps the matter's own. */
-const CLOSING_EVIDENCE: Partial<
-  Record<AttentionResolve["ending"], AttentionMatter["evidence"]>
-> = { done: "strong", probably_done: "uncertain" };
+const CLOSING_EVIDENCE: Partial<Record<string, AttentionMatter["evidence"]>> = {
+  done: "strong",
+  probably_done: "uncertain",
+};
 
-/**
- * The one closing version of `current` on `sources`, by Life (`closedBy`): `done` (strong), `probably_done` (uncertain,
- * held with a next check) or `dismissed` (no longer needed, its evidence as it was). Pure.
- */
+/** Life's one closing version of `current` on `sources`: `done`, `probably_done` (held, next check) or `dismissed`. Pure. */
 function closedVersionOf(
   current: AttentionMatter,
   sources: readonly AttentionSource[],
@@ -568,10 +566,7 @@ function closedVersionOf(
   };
 }
 
-/**
- * Whether `closing` holds a source newer than the line that raised `m` (its primary source): what shows a matter done
- * comes after it was asked for, never the asking itself. True when that line's instant is not known. Pure.
- */
+/** Whether `closing` holds a source newer than the line that raised `m` (true when its instant is unknown). Pure. */
 const isNewerThanRaised = (
   m: AttentionMatter,
   closing: readonly AttentionSource[]
@@ -584,11 +579,7 @@ const isNewerThanRaised = (
   );
 };
 
-/**
- * A look at a matter Life already holds `probably_done` that keeps it so: never closed again (its `closedAt`,
- * `closingRefs` and its card's basis stay), its new sources kept, its next look moved, and, on `ask`, his word asked
- * from now on (`endingAskedAt`). Pure.
- */
+/** A held matter held again: never re-closed; new sources kept, next look moved, `endingAskedAt` set on `ask`. Pure. */
 const heldAgainOf = (
   current: AttentionMatter,
   sources: readonly AttentionSource[],
