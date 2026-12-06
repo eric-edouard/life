@@ -18,6 +18,7 @@ import {
 import { basename, dirname, join, relative } from "node:path";
 import { clock } from "../core/clock";
 import { sha256Of } from "../core/hash";
+import { pathInside } from "../core/path-inside";
 import {
   DESK_STORE,
   LIFE_CODE_DIR,
@@ -25,7 +26,7 @@ import {
   OWNER_DATA_DIR,
   PROJECT_WORK_FOLDERS,
 } from "../core/paths";
-import { pathInside, slashed } from "../core/platform";
+import { slashed } from "../core/platform";
 import { execOk } from "../core/proc";
 import { SECRET_DIRS, SECRETS } from "../core/secret";
 import { openReadOnly } from "../core/sqlite";

@@ -8,8 +8,8 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { AgentRole } from "../core/names";
 import { AGENT_POST_SIGNATURE, DESK_AGENT } from "../core/names";
+import { pathInside } from "../core/path-inside";
 import { DESK_AGENT_FOLDERS } from "../core/paths";
-import { pathInside } from "../core/platform";
 import { commitPaths } from "../core/proc";
 import { settings } from "../core/settings";
 import {
