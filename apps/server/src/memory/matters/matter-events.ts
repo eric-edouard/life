@@ -1,6 +1,6 @@
-import { DAY } from "../../core/clock";
 import { newId } from "../../core/hash";
 import {
+  type MatterClosureProof,
   MatterEvent,
   type MatterLifecycle,
   type MatterNow,
@@ -23,33 +23,45 @@ import { readMatters } from "./matter-store";
 type Kind = MatterEvent["kind"];
 type EventOf<K extends Kind> = Extract<MatterEvent, { kind: K }>;
 
-/** The field an event sets, which his own event on it holds against Life's later ones. None: it sets nothing his. */
-function fieldOf(e: MatterEvent): string | undefined {
+/** The fields an event sets, which his own event on them holds against Life's later ones. */
+function fieldsOf(e: MatterEvent): string[] {
   switch (e.kind) {
+    case "opened":
+      return ["pin:goal", "pin:projects"];
     case "watch":
-      return "watch";
+      return ["watch"];
     case "closing":
     case "closed":
     case "reopened":
     case "merged_into":
-      return "lifecycle";
+      return ["lifecycle"];
     case "control":
       if (e.action === "take" || e.action === "hand_back") {
-        return "control";
+        return ["control"];
       }
-      return e.action === "mode" ? "mode" : "snooze";
+      return [e.action === "mode" ? "mode" : "snooze"];
     case "pin":
-      return `pin:${e.pin.field}`;
+      return [`pin:${e.pin.field}`];
     case "step_ended":
-      return `step:${e.step}`;
+      return [`step:${e.step}`];
     default:
-      return;
+      return [];
   }
 }
 
-/** Whether `e` may apply to `m` as it stands (no matter yet: only `opened`). */
+/** Whether an ending of `by` may replace one already proved by `proof`: only his, over Life's or his own other word. */
+const isCorrection = (
+  by: MatterEvent["by"],
+  proof: MatterClosureProof | undefined,
+  isSame: boolean
+) => by === "owner" && (proof !== "owner" || !isSame);
+
+/** Whether `e` may apply to `m` as it stands. */
 const VALID: { [K in Kind]: (m: MatterNow, e: EventOf<K>) => boolean } = {
-  closed: (m) => m.lifecycle !== "closed",
+  closed: (m, e) =>
+    !m.mergedInto &&
+    (m.lifecycle !== "closed" ||
+      isCorrection(e.by, m.closed?.proof, m.closed?.ending === e.ending)),
   closing: (m) => m.lifecycle === "open",
   control: (m, e) => {
     if (e.action === "take") {
@@ -58,13 +70,19 @@ const VALID: { [K in Kind]: (m: MatterNow, e: EventOf<K>) => boolean } = {
     return e.action !== "hand_back" || m.control === "owner";
   },
   legacy: () => true,
-  merged_into: (m, e) => m.lifecycle !== "closed" && e.into !== m.id,
+  merged_into: (m) => m.lifecycle !== "closed",
   opened: () => false,
   pin: () => true,
-  reopened: (m) => m.lifecycle !== "open",
+  // A merged matter stays where it went: its holder carries it.
+  reopened: (m) => m.lifecycle !== "open" && !m.mergedInto,
   split: () => true,
   step: (m) => m.lifecycle !== "closed",
-  step_ended: (m, e) => m.steps.some((s) => s.id === e.step && !s.ending),
+  step_ended: (m, e) =>
+    m.steps.some(
+      (s) =>
+        s.id === e.step &&
+        (!s.ending || isCorrection(e.by, s.endedBy, s.ending === e.ending))
+    ),
   watch: (m) => m.lifecycle !== "closed",
 };
 
@@ -133,8 +151,8 @@ const APPLY: {
   }),
   step_ended: (m, e) => ({
     ...m,
-    steps: m.steps.map((s) =>
-      s.id === e.step ? { ...s, ending: e.ending } : s
+    steps: m.steps.map(({ isClosing: _c, ...s }) =>
+      s.id === e.step ? { ...s, endedBy: e.by, ending: e.ending } : s
     ),
   }),
   watch: (m, e) => ({ ...m, watch: { ...e.watch, since: e.at } }),
@@ -154,53 +172,67 @@ const openedOf = (e: EventOf<"opened">): MatterNow => ({
   steps: [],
 });
 
-/** Whether Life's event `e` rests on at least one raw ref (a person's own line, his record), never Life's reading. */
-const hasRawRef = (e: MatterEvent) =>
-  !("refs" in e) || e.refs.some((r) => !isDerivedRefOf(r.ref));
+/** Whether Life's event `e` rests on raw evidence (a person's own line, his record), never on Life's reading alone. */
+const hasRawRef = (e: MatterEvent) => {
+  if (e.kind === "opened") {
+    return !isDerivedRefOf(e.primary.ref);
+  }
+  return !("refs" in e) || e.refs.some((r) => !isDerivedRefOf(r.ref));
+};
+
+/** A source record's own instant, read by the caller from the record (never the instant an event claims for it). */
+type InstantOf = (ref: string) => string | undefined;
 
 /**
  * Whether Life's event `e` passes his hold on its field (`hold`, his last event on it): never, but a close or closing
- * after his reopen that cites a raw ref newer than the reopen (the safe reopen).
+ * after his reopen citing a raw record whose own instant (`instantOf`) is newer than the reopen (the safe reopen).
  */
-const isPastHold = (e: MatterEvent, hold: MatterEvent) =>
+const isPastHold = (e: MatterEvent, hold: MatterEvent, instantOf: InstantOf) =>
   hold.kind === "reopened" &&
   (e.kind === "closed" || e.kind === "closing") &&
-  e.refs.some(
-    (r) => !isDerivedRefOf(r.ref) && Date.parse(r.at) > Date.parse(hold.at)
-  );
+  e.refs.some((r) => {
+    const at = isDerivedRefOf(r.ref) ? undefined : instantOf(r.ref);
+    return at !== undefined && Date.parse(at) > Date.parse(hold.at);
+  });
 
-/** Whether `e` applies to `m` (none yet: only an `opened` does), given his hold on its field. */
+/** Whether `e` applies to `m` (none yet: only an `opened`), given his holds on its fields. */
 function isAcceptedOf(
   m: MatterNow | undefined,
   e: MatterEvent,
-  hold: MatterEvent | undefined
+  holds: readonly MatterEvent[],
+  instantOf: InstantOf
 ) {
-  if (!m) {
-    return e.kind === "opened";
-  }
-  const isValid = VALID[e.kind] as (m: MatterNow, e: MatterEvent) => boolean;
+  const isValid = m
+    ? (VALID[e.kind] as (m: MatterNow, e: MatterEvent) => boolean)(m, e)
+    : e.kind === "opened";
   return (
-    isValid(m, e) &&
-    (e.by === "owner" || (hasRawRef(e) && (!hold || isPastHold(e, hold))))
+    isValid &&
+    (e.by === "owner" ||
+      (hasRawRef(e) && holds.every((h) => isPastHold(e, h, instantOf))))
   );
 }
 
 /**
  * The matters `events` (in log order) make, and the ids of the events refused. The combining rule: his event on a
- * field beats every later event of Life's (a model's, code's) on it until his next one on it (his hand-back gives
- * control back); Life's event citing refs needs a raw one; an event that changes nothing valid (a second close, a
- * take of what he holds) is refused. Pure.
+ * field (his opening holds its goal and projects) beats every later event of Life's (a model's, code's) on it until his
+ * next one on it (his hand-back gives control back), and his ending corrects Life's; Life's events rest on raw
+ * evidence (an opening's primary too); after his reopen, a close of Life's needs a record newer than it by
+ * `instantOf`, the record's own instant; a merged matter is never reopened; an event that changes nothing valid is
+ * refused. Pure.
  */
-export function projectMatterEvents(events: readonly MatterEvent[]) {
+export function projectMatterEvents(
+  events: readonly MatterEvent[],
+  instantOf: InstantOf
+) {
   const byId = new Map<string, MatterNow>();
-  /** His holds, by matter and field (`fieldOf`): his last event on it. */
+  /** His holds, by matter and field (`fieldsOf`): his last event on it. */
   const holds = new Map<string, MatterEvent>();
   const refused: string[] = [];
   for (const e of events) {
     const m = byId.get(e.matterId);
-    const field = fieldOf(e);
-    const key = `${e.matterId} ${field}`;
-    if (!isAcceptedOf(m, e, field ? holds.get(key) : undefined)) {
+    const keys = fieldsOf(e).map((f) => `${e.matterId} ${f}`);
+    const held = keys.flatMap((k) => holds.get(k) ?? []);
+    if (!isAcceptedOf(m, e, held, instantOf)) {
       refused.push(e.id);
       continue;
     }
@@ -215,10 +247,12 @@ export function projectMatterEvents(events: readonly MatterEvent[]) {
         : openedOf(e as EventOf<"opened">)
     );
     const isHandBack = e.kind === "control" && e.action === "hand_back";
-    if (e.by === "owner" && field && isHandBack) {
-      holds.delete(key);
-    } else if (e.by === "owner" && field) {
-      holds.set(key, e);
+    for (const k of e.by === "owner" ? keys : []) {
+      if (isHandBack) {
+        holds.delete(k);
+      } else {
+        holds.set(k, e);
+      }
     }
   }
   return { matters: [...byId.values()], refused };
@@ -234,39 +268,42 @@ export type MatterDisplayStatus =
   | "closed";
 
 /** How long an open matter with no event of its own reads `dormant`. */
-const DORMANT_AFTER = 14 * DAY;
+const DORMANT_AFTER_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** A step still owed: not ended, nor ended on an unconfirmed clue. */
+const isOwed = (s: MatterNowStep) => !(s.ending || s.isClosing);
 
 /**
- * `m`'s display status at `now`: `closing` or `closed` by its lifecycle; `stuck` once its watch's `until` or a step
- * he owes is past due; `waiting` on its watch while Life owes no step; `dormant` after `DORMANT_AFTER` with no event;
- * else `moving`. Pure.
+ * `m`'s display status at `now`, `today` his local calendar day (`dayNow`): `closing` or `closed` by its lifecycle;
+ * `stuck` once its watch's `until` passed (an instant) or a step he owes is due before today (a day); `waiting` on its
+ * watch while Life owes no step; `dormant` after `DORMANT_AFTER_MS` with no event; else `moving`. Pure.
  */
-export function displayStatusOf(m: MatterNow, now: Date): MatterDisplayStatus {
+export function displayStatusOf(
+  m: MatterNow,
+  now: Date,
+  today: string
+): MatterDisplayStatus {
   if (m.lifecycle !== "open") {
     return m.lifecycle;
   }
-  const nowMs = now.getTime();
-  const open = m.steps.filter((s) => !s.ending);
-  const isOverdue = (s: MatterNowStep) =>
-    s.owes === "owner" &&
-    s.due !== undefined &&
-    Date.parse(s.due) + DAY <= nowMs;
+  const owed = m.steps.filter(isOwed);
   if (
-    (m.watch?.until !== undefined && Date.parse(m.watch.until) <= nowMs) ||
-    open.some(isOverdue)
+    (m.watch?.until !== undefined &&
+      Date.parse(m.watch.until) <= now.getTime()) ||
+    owed.some((s) => s.owes === "owner" && s.due !== undefined && s.due < today)
   ) {
     return "stuck";
   }
-  if (m.watch && !open.some((s) => s.owes === "life")) {
+  if (m.watch && !owed.some((s) => s.owes === "life")) {
     return "waiting";
   }
-  return nowMs - Date.parse(m.lastEventAt) > DORMANT_AFTER
+  return now.getTime() - Date.parse(m.lastEventAt) > DORMANT_AFTER_MS
     ? "dormant"
     : "moving";
 }
 
 /**
- * The open matters breaking the invariant: each must carry a watch, an open step he owes, or a live worker lease
+ * The open matters breaking the invariant: each must carry a watch, a step he owes, or a live worker lease
  * (`hasLiveLease`, the desk's `matter_work`). Pure.
  */
 export const uncarriedOpenMattersOf = (
@@ -277,7 +314,7 @@ export const uncarriedOpenMattersOf = (
     (m) =>
       m.lifecycle === "open" &&
       !m.watch &&
-      !m.steps.some((s) => s.owes === "owner" && !s.ending) &&
+      !m.steps.some((s) => s.owes === "owner" && isOwed(s)) &&
       !hasLiveLease(m.id)
   );
 
@@ -291,20 +328,74 @@ const LIFECYCLE_OF: Record<StoredMatterState, MatterLifecycle> = {
   open: "open",
 };
 
-/** The step kinds of a legacy matter that are his to do (the rest are evidence or another's part: its wait). */
-const OWNER_STEP_KINDS = new Set(["to_do", "promise", "todo_item"]);
+/** The step kinds that can be open, as the old reader counts them (`isActionable`); his are all but the wait. */
+const ACTIONABLE_KINDS = new Set([
+  "promise",
+  "to_do",
+  "todo_item",
+  "waiting_on_someone",
+]);
+
+/** When his controls began dropping `closedBy`: a close after it without one is his. */
+const CLOSED_BY_SINCE = Date.parse("2026-12-05T00:00:00Z");
 
 /**
- * Legacy version `m` as `MatterNow`: a close by Life (`closedBy`) reads as a model's proof, any other as his (closes
- * before 5 Dec 2026 lack `closedBy`); a step keeps its ref as its id, with no words of its own; its wait is its watch,
- * its next look the watch's `until`. Pure.
+ * Who proved legacy close `m`: him when it lacks `closedBy` and came after `CLOSED_BY_SINCE`; else `legacy` (Life's
+ * observer or a wait match, or a close from before). Pure.
+ */
+const legacyProofOf = (m: Matter, closedAt: string): MatterClosureProof =>
+  !m.closedBy && Date.parse(closedAt) >= CLOSED_BY_SINCE ? "owner" : "legacy";
+
+/**
+ * The lifecycle the old reader (`matterPhaseOf`) gives `m`: its state's, except an open one whose actionable steps
+ * all ended, `closing` while one ended on an unconfirmed clue, else closed. Pure.
+ */
+function legacyLifecycleOf(m: Matter): MatterLifecycle {
+  const actionable = m.steps.filter((s) => ACTIONABLE_KINDS.has(s.kind));
+  if (
+    LIFECYCLE_OF[m.state] !== "open" ||
+    actionable.length === 0 ||
+    actionable.some((s) => !s.ending)
+  ) {
+    return LIFECYCLE_OF[m.state];
+  }
+  return actionable.some((s) => s.ending === "ending_unconfirmed")
+    ? "closing"
+    : "closed";
+}
+
+/** Legacy step `s` as a step he owes, its ending kept: an unconfirmed one closing, never owed again. */
+const legacyStepOf = (
+  s: Matter["steps"][number],
+  at: string
+): MatterNowStep => ({
+  id: s.ref,
+  owes: "owner",
+  refs: [{ at, ref: s.ref }],
+  ...(s.due && { due: s.due }),
+  ...(s.ending === "ending_unconfirmed" && { isClosing: true }),
+  ...(s.ending === "done" && { endedBy: "legacy", ending: "done" }),
+  ...(s.ending === "dismissed" && { endedBy: "legacy", ending: "dropped" }),
+});
+
+/**
+ * Legacy version `m` as `MatterNow`: its lifecycle as the old reader gives it, its proof `legacy` unless surely his
+ * (a close read from its steps never is),
+ * a step keeping its ref as its id with no words of its own, its wait a wake-only watch (a stored `ends` is not proof
+ * enough) with its next look as `until`. Pure.
  */
 export function matterNowOfLegacy(m: Matter): MatterNow {
   const primaryRef = m.primarySource ?? m.sources[0]?.sourceRef ?? m.id;
   const atOf = (ref: string, at: string) =>
     m.sources.find((s) => s.sourceRef === ref)?.at ?? at;
   const closedAt = m.closedAt ?? m.at;
-  const lifecycle = LIFECYCLE_OF[m.state];
+  const lifecycle = legacyLifecycleOf(m);
+  const isStored = LIFECYCLE_OF[m.state] === "closed";
+  const isDropped = isStored
+    ? m.state === "dismissed"
+    : m.steps.every(
+        (s) => !ACTIONABLE_KINDS.has(s.kind) || s.ending === "dismissed"
+      );
   return {
     control: m.ownerHoldsSince ? "owner" : "life",
     goal: m.goal,
@@ -318,20 +409,15 @@ export function matterNowOfLegacy(m: Matter): MatterNow {
     projects: m.projects,
     splitInto: [],
     steps: m.steps
-      .filter((s) => OWNER_STEP_KINDS.has(s.kind))
-      .map((s) => ({
-        id: s.ref,
-        owes: "owner",
-        refs: [{ at: atOf(s.ref, m.at), ref: s.ref }],
-        ...(s.due && { due: s.due }),
-        ...(s.ending === "done" && { ending: "done" }),
-        ...(s.ending === "dismissed" && { ending: "dropped" }),
-      })),
+      .filter(
+        (s) => ACTIONABLE_KINDS.has(s.kind) && s.kind !== "waiting_on_someone"
+      )
+      .map((s) => legacyStepOf(s, atOf(s.ref, m.at))),
     ...(lifecycle === "closed" && {
       closed: {
         at: closedAt,
-        ending: m.state === "done" ? "done" : "dropped",
-        proof: m.closedBy === "life" ? "model" : "owner",
+        ending: isDropped ? "dropped" : "done",
+        proof: isStored ? legacyProofOf(m, closedAt) : "legacy",
         refs: (m.closingRefs ?? []).map((ref) => ({
           at: atOf(ref, closedAt),
           ref,
@@ -343,7 +429,7 @@ export function matterNowOfLegacy(m: Matter): MatterNow {
     ...(m.snoozedUntil && { snoozedUntil: m.snoozedUntil }),
     ...(m.wait && {
       watch: {
-        ends: m.wait.ends,
+        ends: false,
         expects: m.wait.expects,
         since: m.wait.since,
         triggers: m.wait.events,

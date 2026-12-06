@@ -103,12 +103,8 @@ export const MatterSources = z
 /** The event channels a matter's wait is never matched on (`host/matter-waits.ts` reads messages and payments only). */
 const UNWATCHED_CHANNELS = ["places"];
 
-/** Whether `host/matter-waits.ts` reads `f`'s channels (messages and payments, never `UNWATCHED_CHANNELS`). */
-export const isReadByWaits = (f: EventFilter) =>
-  !f.channels?.some((c) => UNWATCHED_CHANNELS.includes(c));
-
 /** Whether `f` names who or what alone can supply the ending: a person or a chat, or a payment's amount within bounds. */
-export const isNarrowFilter = (f: EventFilter) =>
+const isNarrowFilter = (f: EventFilter) =>
   Boolean(f.person || f.chat) ||
   (Boolean(f.channels?.includes("payments")) &&
     Boolean(f.quantity) &&
@@ -128,7 +124,10 @@ const MatterWaitFields = z
   })
   .strict();
 export const MatterWait = MatterWaitFields.refine(
-  (w) => w.events.every(isReadByWaits),
+  (w) =>
+    w.events.every(
+      (f) => !f.channels?.some((c) => UNWATCHED_CHANNELS.includes(c))
+    ),
   "a matter's wait reads messages and payments only"
 ).refine(
   (w) => !w.ends || w.events.every(isNarrowFilter),

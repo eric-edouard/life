@@ -338,8 +338,8 @@ append-only, single-line synchronous appends by `appendMatterEvent` alone: `id` 
 `by` (`owner` | `model` | `code`), `said` (his words verbatim, on his events only) and its `kind`'s fields: `opened`
 (`goal`, `primary` raw ref, `origin` `ask` | `agent` | `inferred`, `projects`, `people`), `step` (`text`, `owes`
 `owner` | `life`, `refs`, `due`), `step_ended` (`step`, its `step` event's id; `ending`), `watch` (`watch`: `expects`,
-`who`, `triggers` (1–5 `EventFilter`s, messages and payments only), `until`, `ends`: only narrow triggers), `closing`
-(`refs`), `closed` (`ending` `done` | `dropped`, `refs`; its proof is its `by`), `reopened` (`refs`), `control`
+`who`, `triggers` (1–5 `EventFilter`s, messages and payments only), `until`, `ends`: only ending triggers, a payment's amount within `above` and `below` or a person's or chat's `text_matches`; any other match wakes a reread), `closing`
+(`refs`), `closed` (`ending` `done` | `dropped`, `refs`; its proof is its `by`; `legacy` on a migrated close whose prover is unknown), `reopened` (`refs`), `control`
 (`action` `take` | `hand_back` | `snooze` (`until`) | `defer` | `mode` (`mode`)), `pin` (`pin`: `field` `goal` |
 `important` | `projects` | `icon` and its `value`), `merged_into` (`into`), `split` (`into`), `legacy` (`file`, `rev`:
 the `matter-versions.jsonl` version it came from). A raw ref is `{ref, at}`: a source ref and its instant; Life's

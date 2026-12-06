@@ -2,7 +2,7 @@ import { z } from "zod";
 import { isoDate, isoDateTime, PersonRef, slug } from "./fields";
 import { GoalText, MatterId } from "./matter";
 import { MatterIconKey } from "./matter-icon";
-import { isNarrowFilter, isReadByWaits, LIFE_LINK } from "./matter-version";
+import { LIFE_LINK } from "./matter-version";
 import { EventFilter } from "./registered-agent";
 
 // A matter as its events (docs/SCHEMA.md, `matter-log.jsonl`; #2443): one narrow, append-only line per change, folded
@@ -31,8 +31,11 @@ export type MatterMode = z.infer<typeof MatterMode>;
 export const MatterEnding = z.enum(["done", "dropped"]);
 export type MatterEnding = z.infer<typeof MatterEnding>;
 
-/** What proved a close: the closing event's `by` (code's narrow match, a model on a person's own raw line, his word). */
-export type MatterClosureProof = MatterEventBy;
+/**
+ * What proved a close: the closing event's `by` (code's ending match, a model on a person's own raw line, his word), or
+ * `legacy` for a `matter-versions.jsonl` close whose prover the snapshot can't tell.
+ */
+export type MatterClosureProof = MatterEventBy | "legacy";
 
 /** Why a matter exists: his ask (goal verbatim), an agent on his words, or an obligation inferred from raw evidence. */
 export const MatterOrigin = z.enum(["ask", "agent", "inferred"]);
@@ -52,13 +55,27 @@ export type RawRef = z.infer<typeof RawRef>;
 
 const refs = z.array(RawRef).max(6).default([]);
 
+/** The event channels a watch is never matched on (`host/matter-waits.ts` reads messages and payments only). */
+const UNWATCHED_CHANNELS = ["places"];
+
+/**
+ * Whether a match of `f` is the ending itself: a payment's amount within bounds, or a person's or chat's message whose
+ * text matches the ending's words (`text_matches`). A sender alone (any reply of theirs) only wakes a reread.
+ */
+const isEndingFilter = (f: EventFilter) =>
+  (Boolean(f.channels?.includes("payments")) &&
+    Boolean(f.quantity) &&
+    f.above !== undefined &&
+    f.below !== undefined) ||
+  (Boolean(f.person || f.chat) && f.text_matches !== undefined);
+
 /** An event's id: minted by code (`newId("mev")`). */
 export const MatterEventId = z.string().regex(/^mev_[0-9a-f]{12}$/);
 
 /**
  * A matter's one watch (docs/glossary.md, "matter watch"): the expected fact in words, who can supply it, the
  * `EventFilter`s code tests it on (messages and payments only), when silence makes it due (`until`), and whether a
- * match is the ending itself (`ends`: only narrow filters).
+ * match is the ending itself (`ends`: only ending filters, `isEndingFilter`; any other match wakes a reread).
  */
 export const MatterWatch = z
   .object({
@@ -70,12 +87,15 @@ export const MatterWatch = z
   })
   .strict()
   .refine(
-    (w) => w.triggers.every(isReadByWaits),
+    (w) =>
+      w.triggers.every(
+        (f) => !f.channels?.some((c) => UNWATCHED_CHANNELS.includes(c))
+      ),
     "a matter's watch reads messages and payments only"
   )
   .refine(
-    (w) => !w.ends || w.triggers.every(isNarrowFilter),
-    "`ends: true` needs each trigger to name a person or chat, or a payment's amount with `above` and `below`"
+    (w) => !w.ends || w.triggers.every(isEndingFilter),
+    "`ends: true` needs each trigger to be a payment's amount with `above` and `below`, or a person's or chat's `text_matches`"
   );
 export type MatterWatch = z.infer<typeof MatterWatch>;
 
@@ -180,20 +200,31 @@ const CITING = new Set(["step", "step_ended", "closing", "closed", "reopened"]);
 export const MatterEvent = MatterEventKinds.refine(
   (e) => e.said === undefined || e.by === "owner",
   "`said` is his words: only on his events"
-).refine(
-  (e) =>
-    !CITING.has(e.kind) ||
-    e.by === "owner" ||
-    ("refs" in e && e.refs.length > 0),
-  "Life's step, ending or reopen cites at least one raw ref"
-);
+)
+  .refine(
+    (e) =>
+      (e.kind !== "merged_into" || e.into !== e.matterId) &&
+      (e.kind !== "split" || !e.into.includes(e.matterId)),
+    "a matter never merges or splits into itself"
+  )
+  .refine(
+    (e) =>
+      !CITING.has(e.kind) ||
+      e.by === "owner" ||
+      ("refs" in e && e.refs.length > 0),
+    "Life's step, ending or reopen cites at least one raw ref"
+  );
 export type MatterEvent = z.infer<typeof MatterEvent>;
 
 /** One step as folded: its `step` event's id, who owes it, and how it ended. */
 export interface MatterNowStep {
   due?: string;
+  /** Who ended it: his ending beats Life's, never the reverse. */
+  endedBy?: MatterClosureProof;
   ending?: MatterEnding;
   id: string;
+  /** A legacy step ended on an indirect clue, unconfirmed: owed by no one while it waits on his word. */
+  isClosing?: boolean;
   owes: "owner" | "life";
   refs: RawRef[];
   /** Its words; absent on a legacy step, whose words are its ref's record. */
