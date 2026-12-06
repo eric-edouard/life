@@ -110,6 +110,10 @@ struct VoicesFullScreenContent: View {
                 if life.naming == previous { life.naming = nil }
                 tapped = nil
             }
+            // A name picked or typed (the list, or Ask Life's Send) leaves the people: the pill that opened them spins.
+            .onChange(of: life.naming) { previous, current in
+                if previous == check.ref, current == nil { tapped = namingPill(check) }
+            }
             .onDisappear {
                 if life.naming == check.ref { life.naming = nil }
             }
@@ -260,11 +264,9 @@ struct VoicesFullScreenContent: View {
             PersonPickList(
                 suggested: suggested, others: others, newName: newName,
                 pick: { party in
-                    tapped = namingPill(check)
                     Task { await life.answerNaming(check, check.answer(naming: .person(party.ref)), who: party.name) }
                 },
                 create: { name in
-                    tapped = namingPill(check)
                     Task { await life.answerNaming(check, check.answer(naming: .name(name)), who: name) }
                 }
             )
