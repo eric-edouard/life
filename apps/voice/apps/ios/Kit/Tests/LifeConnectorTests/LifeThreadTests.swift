@@ -162,7 +162,7 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     let e = try #require(thread.entries.first)
     #expect(told == e.id)
     #expect(e.words == "About Dentist: I moved it")
-    #expect(e.screen == MainSessionScreen(open: "card/a", tab: "thread"))
+    #expect(e.screen == MainSessionScreen(open: "card/a", tab: "thread", title: "Dentist"))
     try await until { held.hasStarted() }
     #expect(thread.entries.first?.phase == .sending && thread.isWorking)
     #expect(thread.scroll.target == .follow(e.id))

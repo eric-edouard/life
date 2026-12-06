@@ -44,7 +44,7 @@ import {
 } from "../host/events";
 import { monthBudgetOf } from "../host/spending";
 import { MAX_PAGE } from "../memory/changes";
-import { eventIdsOf } from "../memory/decision-lines";
+import { answerRevisionOf, eventIdsOf } from "../memory/decision-lines";
 import { decisionsNow } from "../memory/decisions";
 import { onlyDraftOf } from "../memory/draft";
 import { CONTEST_WAIT, cardsHearingOf } from "../memory/draft-contest";
@@ -350,7 +350,7 @@ export function pollAnswers({ db }: Desk) {
         // Supersede any stale unconsumed earlier-revision answer rows when a card was undone and re-answered.
         for (const e of read.events) {
           const card = cards.get(e.data.id);
-          if (card && (card.voided?.length ?? 0) > 0) {
+          if (card && answerRevisionOf(card) > 0) {
             deleteStaleDecisionAnswers(
               db,
               card.id,

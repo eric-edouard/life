@@ -579,7 +579,7 @@ async function readySend(
 }
 
 /**
- * Sends a stored draft once per `txn` (its decision's id; `<id>.<i>` for a batch's later drafts), exactly as the card showed it: a file's bytes are read now and
+ * Sends a stored draft once per `txn` (its decision's id, `<id>.v<n>` once an answer of his was voided, `answerRevisionOf`; `.<i>` after it for a batch's later drafts), exactly as the card showed it: a file's bytes are read now and
  * must hash to its stamp, and a chat nobody wrote in since `since` (the card's asking, or his last attempt that went
  * nowhere; his own messages count) else nothing goes. `onStep` hears `chat_checked` (a chat only), `handed` (the
  * network took it) and `confirmed` (with its event ids). Returns the sent messages' ids, in order (Life's own where the path knows them). Throws why not:

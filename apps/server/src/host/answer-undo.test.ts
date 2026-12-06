@@ -163,3 +163,24 @@ test("Undo while the send his answer started is under way: refused with nothing 
   await sending;
   expect(read(id).sends[0]?.kind).toBe("sent");
 });
+
+// Regression case `undo-then-send-again-new-txn` (#2282): every answer sent under the card's id, and Matrix answers a
+// repeated transaction id with its first event, so after his Undo deleted it the next Send said "sent" while nothing went.
+test("Send, Undo, Send again: the second answer goes under a send id of its own, so a network that dedupes ids sends it", async () => {
+  const { id } = await card();
+  // A homeserver's rule: one event per transaction id, the first one's for a repeat.
+  const events = new Map<string, string>();
+  const deliver = (_draft: unknown, txn: string) => {
+    events.set(txn, events.get(txn) ?? `whatsapp:155/${events.size + 1}`);
+    return Promise.resolve([events.get(txn) ?? ""]);
+  };
+  await answerDecision(id, ["send"], undefined, { deliver, via: "connector" });
+  expect(read(id).sends[0]?.eventId).toBe("whatsapp:155/1");
+  withdrawAnswer(id, "whatsapp:155/1");
+  await answerDecision(id, ["send"], undefined, { deliver, via: "connector" });
+  expect(read(id).sends.at(-1)).toMatchObject({
+    eventId: "whatsapp:155/2",
+    kind: "sent",
+  });
+  expect([...events.keys()]).toEqual([id, `${id}.v1`]);
+});

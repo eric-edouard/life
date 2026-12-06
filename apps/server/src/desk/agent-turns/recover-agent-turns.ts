@@ -15,6 +15,7 @@ import {
   decisionAnswerEventIdOf,
   decisionAnswerEventMatchOf,
 } from "../../host/events";
+import { answerRevisionOf } from "../../memory/decision-lines";
 import { decisionsNow } from "../../memory/decisions";
 import { closeWithdrawing, stopOpenRun } from "../agent-actions";
 import {
@@ -279,7 +280,7 @@ export function deleteStaleDecisionAnswers(
 export async function stopWithdrawn(desk: Desk, at = clock()) {
   const candidates = decisionsNow(at).filter((d) =>
     d.answer || d.state === "seen"
-      ? (d.voided?.length ?? 0) > 0
+      ? answerRevisionOf(d) > 0
       : Boolean(d.voided?.at(-1)?.undone)
   );
   const reached: string[] = [];

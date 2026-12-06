@@ -129,7 +129,7 @@ export const CATALOG: Record<string, Entry> = {
     frame: "brief",
     input: "After it, the sender's brief.",
     subgroup: "Briefs",
-    when: "Each message Life sends one of his Life work threads in T3 (`sendLifeWork`, `desk/life-work.ts`).",
+    when: "Each message Life sends one of his Life work threads in T3 (`handLifeWork`, `desk/life-work.ts`).",
   },
   "main-session": {
     frame: "brief",

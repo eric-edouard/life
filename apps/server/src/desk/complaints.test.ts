@@ -363,25 +363,25 @@ test("on his own Life with his Life work threads set, the caretaker sends a caus
   });
   try {
     const rules = (caretaker && rulesOf(caretaker, true)) ?? "";
-    expect(rules).toContain("send_life_work");
+    expect(rules).toContain("hand_life_work");
     expect(rules).not.toContain("an audit of what went wrong");
     // A second Life never gets it, the setting notwithstanding.
     expect(caretaker && rulesOf(caretaker, false)).toContain(
       "Life's developer"
     );
     const brief = { brief: "The name reader drops cousins.", to: "core" };
-    const notHis = await call("send_life_work", {
+    const notHis = await call("hand_life_work", {
       ...brief,
       said: "Dre is a stranger to me",
     });
     expect(notHis.content[0]?.text).toContain("a complaint you are fixing");
-    const handed = await call("send_life_work", {
+    const handed = await call("hand_life_work", {
       ...brief,
       said: "Dre is my cousin Mina",
     });
     expect(handed.content[0]?.text).toContain("t-core");
     // Other words of the same complaint, on a later wake: the first send, never a second message.
-    const again = await call("send_life_work", {
+    const again = await call("hand_life_work", {
       ...brief,
       said: "my cousin Mina, not a stranger",
     });

@@ -6,10 +6,12 @@ import Foundation
 public struct MainSessionScreen: Codable, Sendable, Equatable {
     public var open: String?
     public var tab: String?
+    /// The open item's title when he tells Life about it: Life reads "About <title>: " before his words as context, never his words.
+    public var title: String?
     public var visible: [String]?
 
-    public init(open: String? = nil, tab: String? = nil, visible: [String]? = nil) {
-        (self.open, self.tab, self.visible) = (open, tab, visible)
+    public init(open: String? = nil, tab: String? = nil, title: String? = nil, visible: [String]? = nil) {
+        (self.open, self.tab, self.title, self.visible) = (open, tab, title, visible)
     }
 }
 

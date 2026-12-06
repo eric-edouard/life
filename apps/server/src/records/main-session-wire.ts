@@ -7,15 +7,36 @@ import { MatterId } from "./matter";
 // back and the answer it ends on: Markdown with Life's own blocks (`answer-blocks.ts`). Read by the desk
 // (`desk/main-session.ts`) and the connector alike.
 
-/** What is on his screen, as refs only (never text or pixels): the tab, the thing open, up to 20 refs in view. */
+/**
+ * What is on his screen, as refs (never pixels): the tab, the thing open, up to 20 refs in view, and the open thing's
+ * title when he told Life about it (`title`: his words then read "About <title>: …", the title never his words).
+ */
 export const MainSessionScreen = z
   .object({
     open: z.string().min(1).max(200).optional(),
     tab: z.string().min(1).max(40).optional(),
+    title: z.string().min(1).max(500).optional(),
     visible: z.array(z.string().min(1).max(200)).max(20).optional(),
   })
   .strict();
 export type MainSessionScreen = z.infer<typeof MainSessionScreen>;
+
+/**
+ * His own words of an ask: what he typed, without the "About <title>: " his phone puts before them when he tells Life
+ * about the open thing (`screen.title`; his pick of 30 Nov 2026), so the title never passes as his words (#2329). With
+ * no title, his words as sent: an ask of his own may start with "About" while a card is open.
+ */
+export function hisOwnWordsOf(ask: Pick<MainSessionAsk, "screen" | "words">) {
+  const words = ask.words ?? "";
+  const about = ask.screen?.title && `About ${ask.screen.title}`;
+  if (!about) {
+    return words;
+  }
+  if (words === about) {
+    return "";
+  }
+  return words.startsWith(`${about}: `) ? words.slice(about.length + 2) : words;
+}
 
 /**
  * The settings he changes from his phone's settings block, each with every value it takes: kept on the phone
@@ -23,7 +44,7 @@ export type MainSessionScreen = z.infer<typeof MainSessionScreen>;
  * sets (dictation, transcription, the reminder to open the app). One closed list: his phone reports a change to one
  * (`phoneChanges`), and the main session asks his phone to set one on his words (`change_setting`'s `phone`, carried
  * by its answer's `setting` act, which the phone applies on receipt; Face ID before Send turns off only after his
- * Face ID there).
+ * Face ID there, and covers only sends answered from his phone app, never another client with his token).
  */
 export const PHONE_SETTINGS = {
   appearance: ["auto", "dark", "light"],
