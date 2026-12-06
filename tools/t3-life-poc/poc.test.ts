@@ -8,21 +8,16 @@ import { Refused } from "./asks";
 import { type Polled, readJson, writeJson } from "./connector";
 import { pollsOf } from "./event-routes";
 import {
+  afterWaitOf,
   isReadOf,
+  liveRefusalsOf,
   missedOf,
-  nextNewsOf,
   type Reads,
   untilNews,
   untoldOf,
   watchSaved,
-} from "./holds";
-import {
-  isDue,
-  liveRefusalsOf,
-  type State,
-  streamsOf,
-  waitReadsOf,
-} from "./poc";
+} from "./held-polls";
+import { isDue, type State, streamsOf, waitReadsOf } from "./poc";
 import { holdChangesOf, readHisMessages } from "./step-ins";
 import { summaryOf, unwokenOf, type Wake, wakesOfDay } from "./wakes";
 
@@ -296,11 +291,7 @@ test("tick-reads-news: a tick reads the streams with news, a new one, and all on
   expect(isReadOf(held, "arrivals", false)).toBe(false);
   expect(isReadOf(held, "arrivals", true)).toBe(true);
   expect(
-    isReadOf(
-      { heldUntil: undefined, isFull: false, news: "all" },
-      "arrivals",
-      false
-    )
+    isReadOf({ heldUntil: undefined, isFull: true, news }, "arrivals", false)
   ).toBe(true);
   // The fallback reads every stream; a miss is only what it finds where no hold brought news, from while they listened.
   const heldUntil = Date.parse("2026-12-06T12:10:00Z");
@@ -320,9 +311,6 @@ test("tick-reads-news: a tick reads the streams with news, a new one, and all on
   expect(
     missedOf({ ...fallback, heldUntil: undefined }, "arrivals", "c2", events)
   ).toBe(0);
-  expect(missedOf({ ...fallback, news: "all" }, "arrivals", "c2", events)).toBe(
-    0
-  );
 });
 
 // long-poll-wait (6 Dec 2026): the watcher reads the waits outside its tick; a wait saved in place by another process
@@ -361,7 +349,7 @@ test("tick-reads-news: a wait's streams a tick reads: news, new ones, the slow o
     waitReadsOf(at, "t1", wait, reads, slow).map((s) => s.key);
   const streams = keys(
     fresh(),
-    { heldUntil: undefined, isFull: true, news: "all" },
+    { heldUntil: undefined, isFull: true, news: new Set() },
     true
   );
   const [chat, person] = streams.filter((k) => !k.includes("call.ended"));
@@ -384,14 +372,11 @@ test("tick-reads-news: a wait's streams a tick reads: news, new ones, the slow o
   );
   // The fallback, and the tick after Life was down, read every stream of the wait, those not held too.
   expect(keys(state, { ...quiet, isFull: true }, false)).toEqual(streams);
-  expect(keys(state, { ...quiet, news: "all" }, false)).toEqual(streams);
   // Never refused and no cursor yet: new, read now.
   expect(keys({ ...state, refused: {} }, quiet, false)).toEqual([person]);
   // A refusal of a stream no wait holds any more is forgotten.
   expect(
-    liveRefusalsOf({ ...state.refused, "t1:gone": "no such chat" }, [
-      { thread: "t1", wait },
-    ])
+    liveRefusalsOf({ ...state.refused, "t1:gone": "no such chat" }, streams)
   ).toEqual(state.refused);
 });
 
@@ -400,7 +385,7 @@ test("tick-reads-news: a wait's streams a tick reads: news, new ones, the slow o
 // reads a refused one, which gives it its cursor once Life accepts it.
 test("tick-reads-news: only a stream with a cursor is held; a refused one recovers through the fallback's read", () => {
   const wait = { events: [{ chat: "a" }, { person: "b" }] };
-  const all: Reads = { heldUntil: undefined, isFull: true, news: "all" };
+  const all: Reads = { heldUntil: undefined, isFull: true, news: new Set() };
   const [chat, person] = waitReadsOf(fresh(), "t1", wait, all, false).map(
     (s) => s.key
   );
@@ -427,7 +412,16 @@ test("tick-reads-news: only a stream with a cursor is held; a refused one recove
 // whatever the holds between brought; one that read everything takes only the holds' news.
 test("tick-reads-news: after a tick that failed, the next reads every stream", () => {
   const waited = { ended: "news", news: ["arrivals"] };
-  expect(nextNewsOf(true, waited)).toEqual(new Set(["arrivals"]));
-  expect(nextNewsOf(false, waited)).toBe("all");
-  expect(nextNewsOf(true, { ended: "down", news: [] })).toBe("all");
+  expect(afterWaitOf(true, waited, 5)).toEqual({
+    heldUntil: 5,
+    isCaughtUp: true,
+    news: new Set(["arrivals"]),
+  });
+  expect(afterWaitOf(false, waited, 5)).toMatchObject({
+    heldUntil: undefined,
+    isCaughtUp: false,
+  });
+  expect(afterWaitOf(true, { ended: "down", news: [] }, 5).isCaughtUp).toBe(
+    false
+  );
 });

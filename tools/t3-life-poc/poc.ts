@@ -26,14 +26,15 @@ import {
 } from "./connector";
 import { factOf, pollsOf } from "./event-routes";
 import {
+  afterWaitOf,
   isReadOf,
+  liveRefusalsOf,
   missedOf,
-  nextNewsOf,
   type Reads,
   untilNews,
   untoldOf,
   watchSaved,
-} from "./holds";
+} from "./held-polls";
 import {
   holdChangesOf,
   logStepIns,
@@ -343,23 +344,8 @@ export const waitReadsOf = (
           key,
           state.cursors[key] === undefined && state.refused[key] === undefined
         )
-      : slow || reads.isFull || reads.news === "all"
+      : slow || reads.isFull
   );
-
-/** The refusals still told of: a stream no wait holds any more (its filter removed) is forgotten. */
-export const liveRefusalsOf = (
-  refused: Readonly<Record<string, string>>,
-  waits: readonly { thread: string; wait: Wait }[]
-) => {
-  const live = new Set(
-    waits.flatMap(({ thread, wait }) =>
-      waitStreamsOf(thread, wait).map((s) => s.key)
-    )
-  );
-  return Object.fromEntries(
-    Object.entries(refused).filter(([key]) => live.has(key))
-  );
-};
 
 /** A wait's stream's cursor key: a message's stays as it was, so a running wait keeps its place. */
 const streamKeyOf = (thread: string, name: string, filter: unknown) =>
@@ -536,12 +522,17 @@ async function tick(
       `Life is back after ${Math.round((now - state.downSince) / 60_000)} min; every wait polled again`
     );
     state.downSince = undefined;
-    reads = { ...reads, news: "all" };
+    reads = { ...reads, heldUntil: undefined, isFull: true };
   }
   let missed = 0;
   let isRead = true;
   const waits = readWaits();
-  state.refused = liveRefusalsOf(state.refused, waits);
+  state.refused = liveRefusalsOf(
+    state.refused,
+    waits.flatMap(({ thread, wait }) =>
+      waitStreamsOf(thread, wait).map((s) => s.key)
+    )
+  );
   // The seen ledger, read once a tick: a wake is logged right after its send.
   const woken = readWakes(DIR);
   for (const { thread, wait } of waits) {
@@ -608,11 +599,13 @@ async function watch() {
   let lastMatters = 0;
   let lastFull = 0;
   /** What the last wait between ticks brought: the streams whose holds had news, or every one after Life was down. */
-  let news: Reads["news"] = "all";
+  let news: Reads["news"] = new Set();
   let heldUntil: Reads["heldUntil"];
+  /** Whether the last tick read all it meant to and the held polls listened since: else this one reads in full. */
+  let isCaughtUp = false;
   for (;;) {
     const started = Date.now();
-    const isFull = started - lastFull >= FULL_EVERY_MS;
+    const isFull = started - lastFull >= FULL_EVERY_MS || !isCaughtUp;
     // Armed before this tick reads the waits: a wait saved from here on ends the next hold.
     const saving = watchSaved(WAITS);
     const state = readState();
@@ -621,15 +614,11 @@ async function watch() {
     let isRead = false;
     try {
       // biome-ignore lint/performance/noAwaitInLoops: the watcher's loop: one tick, then the next
-      isRead = await tick(state, readMatters, {
-        heldUntil,
-        isFull,
-        news,
-      });
+      isRead = await tick(state, readMatters, { heldUntil, isFull, news });
       if (isRead && readMatters) {
         lastMatters = Date.now();
       }
-      if (isRead && (isFull || news === "all")) {
+      if (isRead && isFull) {
         lastFull = Date.now();
       }
     } catch (e) {
@@ -662,13 +651,17 @@ async function watch() {
         ) - Date.now(),
         saving.saved()
       );
-      news = nextNewsOf(isRead, waited);
-      heldUntil = waited.ended === "down" ? undefined : Date.now();
+      ({ heldUntil, isCaughtUp, news } = afterWaitOf(
+        isRead,
+        waited,
+        Date.now()
+      ));
     } catch (e) {
       // A wait unreadable now (or anything else): logged, and the next tick comes `TICK_MS` later all the same.
       console.error(new Date().toISOString(), (e as Error).message);
-      news = "all";
+      news = new Set();
       heldUntil = undefined;
+      isCaughtUp = false;
       await Bun.sleep(TICK_MS);
     } finally {
       saving.close();

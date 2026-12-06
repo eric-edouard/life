@@ -6,27 +6,34 @@ import { Refused } from "./asks";
 import type { Polled } from "./connector";
 
 /**
- * The streams a tick reads, by key (`streamsOf`): those whose held poll brought news (`all`: every one, the first tick
- * or Life back), and every one on the fallback (`isFull`, `FULL_EVERY_MS`). A new stream (`isNew`: no cursor yet, no refusal
- * told) is always read.
+ * The streams a tick reads, by key (`streamsOf`): those whose held poll brought news, and every one when `isFull` (the
+ * fallback, `FULL_EVERY_MS`; the first tick; after Life was down or a tick that read short). A new stream (`isNew`: no
+ * cursor yet, no refusal told) is always read.
  */
 export interface Reads {
-  /** When the holds last stopped listening; none after Life was down or the wait failed. */
+  /** When the held polls last stopped listening; none when they did not listen through (Life down, a short tick). */
   heldUntil: number | undefined;
   isFull: boolean;
-  news: ReadonlySet<string> | "all";
+  news: ReadonlySet<string>;
 }
 export const isReadOf = (reads: Reads, key: string, isNew: boolean) =>
-  reads.isFull || reads.news === "all" || isNew || reads.news.has(key);
+  reads.isFull || isNew || reads.news.has(key);
 /**
- * What the next tick reads after a wait between ticks: the streams whose holds brought news, or every one when the last
- * tick did not read all it meant to (a read failed, Life came back mid-tick) or Life went down while held.
+ * What the watcher carries to the next tick after a wait: the held polls' news, and when they stopped listening. Caught
+ * up only when the last tick read all it meant to and Life stayed up while held; else the next tick reads in full.
  */
-export const nextNewsOf = (
+export const afterWaitOf = (
   isRead: boolean,
-  waited: { ended: string; news: readonly string[] }
-): Reads["news"] =>
-  !isRead || waited.ended === "down" ? "all" : new Set(waited.news);
+  waited: { ended: string; news: readonly string[] },
+  now: number
+) => {
+  const isCaughtUp = isRead && waited.ended !== "down";
+  return {
+    heldUntil: isCaughtUp ? now : undefined,
+    isCaughtUp,
+    news: new Set(waited.news),
+  };
+};
 
 /** How long before the holds stopped listening an event counts as theirs to bring: Life's own lag in writing it. */
 const GRACE_MS = 60_000;
@@ -44,7 +51,6 @@ export const missedOf = (
   const { heldUntil, isFull, news } = reads;
   if (
     !isFull ||
-    news === "all" ||
     heldUntil === undefined ||
     cursor === undefined ||
     news.has(key)
@@ -151,3 +157,12 @@ export const untoldOf = (
   refused: readonly { key: string; why: string }[],
   ledger: Readonly<Record<string, string>>
 ) => refused.filter(({ key, why }) => ledger[key] !== why);
+
+/** The refusals still told of: one of a stream no wait holds any more (its filter removed) is forgotten. */
+export const liveRefusalsOf = (
+  refused: Readonly<Record<string, string>>,
+  liveKeys: readonly string[]
+) =>
+  Object.fromEntries(
+    Object.entries(refused).filter(([key]) => liveKeys.includes(key))
+  );
