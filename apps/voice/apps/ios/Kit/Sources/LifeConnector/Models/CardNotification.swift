@@ -139,11 +139,12 @@ public struct CardNotification: Sendable, Equatable {
     /// Needs nothing more than the tap, and acts on nothing outward.
     /// A tap that is his word a step is done waits for Undo in the app, a hand-over to an agent hands the goal only
     /// the card shows, a voice card needs its audio clips, a name card's Organization opens the create sheet, and a
-    /// payment-verification tap (`looks`, "I've paid") confirms live bank state in the app: never a notification's
-    /// button.
+    /// payment-verification tap (`looks` on a `payment` check, "I've paid") confirms live bank state in the app:
+    /// never a notification's button. Access checks (`doneSeenBy == .access`, "I'm at my Mac") remain eligible.
     public static func isOneTap(_ option: Check.Option, of check: Check) -> Bool {
         check.group != .voice && option.takes == nil && option.outgoing != true && option.ends == nil
-            && option.looks != true && !check.isHandOver(option) && !check.createsOrganizationBySheet(option)
+            && !(option.looks == true && check.doneSeenBy == .payment)
+            && !check.isHandOver(option) && !check.createsOrganizationBySheet(option)
     }
 
     /// Sends the card's draft, shown whole above it; never on a card that asks who its recipient is (`confirm`) or

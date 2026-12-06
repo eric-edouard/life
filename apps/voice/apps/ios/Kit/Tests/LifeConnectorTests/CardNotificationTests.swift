@@ -384,11 +384,25 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(payment.needsFoot == "Seen 240 EUR to Studio Nord on 5 Dec")
     #expect(payment.options[1].isPutOff)
     #expect(!payment.options[0].isPutOff)
-    // Payment verification (`looks`) stays in the app so a stale notification never confirms a newly matched transfer.
+    // Payment verification (`looks` on payment) stays in the app so a stale notification never confirms a newly matched transfer.
     #expect(CardNotification.actions(payment).map(\.identifier) == [CardNotification.reply, CardNotification.later])
     #expect(
         CardNotification.answer(
             "option:paid", typed: nil, to: payment, in: CardNotification.category, asksFaceID: false) == nil)
+
+    // Access checks (`looks` on access, "I'm at my Mac") remain eligible and dispatchable from notifications.
+    let accessJson = check(pushId: "0123456789abcdef", extra: #","doneSeenBy":"access""#).replacingOccurrences(
+        of: #""options":[]"#,
+        with: #""options":[{"id":"at-mac","label":"I’m at my Mac","looks":true}]"#
+    )
+    let access = try #require(CardNotification.card(in: ["card": accessJson]))
+    #expect(
+        CardNotification.actions(access).map(\.identifier)
+            == ["option:at-mac", CardNotification.reply, CardNotification.later])
+    #expect(
+        CardNotification.answer(
+            "option:at-mac", typed: nil, to: access, in: CardNotification.category, asksFaceID: false)
+            == AnswerRequest(ref: access.ref, options: ["at-mac"]))
 
     // Voice cards require audio playback in the app; never offer blind classification buttons from a notification.
     let voiceJson = check(pushId: "0123456789abcdef")

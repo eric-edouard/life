@@ -182,8 +182,9 @@ extension Check {
             })
     }
 
-    /// Mirrors server `bodyOf` (`draft-send.ts`): drops a leading subject line (including `Re: <subject>` or a quote
-    /// cut inside a long subject) while preserving legacy body-only quotes.
+    /// Drops a leading subject line (with optional `Re:` / `Fwd:` prefix, or a single-line quote cut mid-subject at
+    /// the server's 300-character boundary) while preserving legacy body-only quotes even when the body mentions the
+    /// subject word mid-sentence.
     private static func mailQuoteBody(_ text: String, subject: String?) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let subject = subject?.trimmingCharacters(in: .whitespacesAndNewlines), !subject.isEmpty else {
@@ -191,11 +192,15 @@ extension Check {
         }
         let lines = trimmed.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         guard let first = lines.first else { return "" }
-        let firstTrimmed = first.trimmingCharacters(in: .whitespaces)
-        let clippedFirst = firstTrimmed.trimmingCharacters(in: CharacterSet(charactersIn: "…"))
+        let stripped =
+            first
+            .trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(
+                of: #"^(?:(?:re|fwd|fw)\s*:\s*)+"#, with: "", options: [.regularExpression, .caseInsensitive])
+        let clipped = stripped.trimmingCharacters(in: CharacterSet(charactersIn: "…"))
         let isSubjectLine =
-            firstTrimmed.contains(subject)
-            || (lines.count == 1 && !clippedFirst.isEmpty && subject.contains(clippedFirst))
+            stripped == subject
+            || (lines.count == 1 && !clipped.isEmpty && subject.hasPrefix(clipped))
         guard isSubjectLine else { return trimmed }
         return lines.dropFirst().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }

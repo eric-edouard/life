@@ -193,12 +193,14 @@ private var utc: Calendar {
     #expect(sheet.thread?.at != nil)
     #expect(sheet.thread?.timeZone == "Europe/Paris")
 
-    // 2. Quote clipped inside a long subject falls back to the richer body preview from `recent`.
+    // 2. Quote clipped at 300 chars inside `Re: ` + a 320-char subject falls back to the richer body preview from `recent`.
+    let longSubject = String(repeating: "Quarterly contract renewal update ", count: 10)  // 340 chars
+    let clippedQuote = String(("Re: " + longSubject).prefix(300))
     let clippedSubjectRaw = #"""
         {"ref":"dec_mail_long","group":"decision","title":"Update","question":"Send reply?","asker":"desk",
          "options":[],"clips":[],"likelyPeople":[],"links":[],
          "draft":{"to":"helene@example.test","channel":"mail","from":"me@example.test","subject":"Re: Long subject","text":"Got it.",
-           "quoted":{"sender":"helene@example.test","subject":"Very long email subject line that keeps going past the preview window","text":"Very long email subject line that keeps going…"},
+           "quoted":{"sender":"helene@example.test","subject":"\#(longSubject)","text":"\#(clippedQuote)"},
            "recent":[{"at":"2026-12-06T09:15:00.000Z","timeZone":"Europe/Paris",
              "sender":{"kind":"person","name":"Helene","ref":"person:helene"},"text":"Hi, please confirm the revised delivery schedule for Tuesday."}]}}
         """#
@@ -207,15 +209,15 @@ private var utc: Calendar {
     #expect(clippedSheet.thread?.sender == "Helene")
     #expect(clippedSheet.thread?.text == "Hi, please confirm the revised delivery schedule for Tuesday.")
 
-    // 3. Legacy body-only quote (no subject line in `quoted.text`) is preserved intact.
+    // 3. Legacy body-only quote mentioning the subject word mid-sentence is preserved intact.
     let legacyRaw = #"""
         {"ref":"dec_mail_legacy","group":"decision","title":"Lease","question":"Send reply?","asker":"desk",
          "options":[],"clips":[],"likelyPeople":[],"links":[],
-         "draft":{"to":"helene@example.test","channel":"mail","from":"me@example.test","subject":"Re: Lease","text":"Signed.",
-           "quoted":{"sender":"helene@example.test","subject":"Lease","text":"Can you send it back by Friday?"}}}
+         "draft":{"to":"helene@example.test","channel":"mail","from":"me@example.test","subject":"Re: lease","text":"Signed.",
+           "quoted":{"sender":"helene@example.test","subject":"lease","text":"The lease terms are acceptable."}}}
         """#
     let legacyCard = try LibraryStore.feedDecoder.decode(Check.self, from: Data(legacyRaw.utf8))
     let legacySheet = try #require(legacyCard.mailSheet)
     #expect(legacySheet.thread?.sender == "helene@example.test")
-    #expect(legacySheet.thread?.text == "Can you send it back by Friday?")
+    #expect(legacySheet.thread?.text == "The lease terms are acceptable.")
 }
