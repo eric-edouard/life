@@ -513,7 +513,7 @@ export async function askDecision(
 }
 
 /**
- * `read_card`: a card in a contest with one of assignment `s`'s, as data: one waiting on its card (`draft.contested`),
+ * `read_decision`: a card in a contest with one of assignment `s`'s, as data: one waiting on its card (`draft.contested`),
  * or its own waiting card (`draft.kept`: the holder's why). Never one of another contest.
  */
 export function readCard({ db }: Desk, s: AssignmentRow, id: string) {

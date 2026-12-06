@@ -166,13 +166,13 @@ async function pushNew(open: Open[], whole: boolean, now = clock()) {
 
 /**
  * One at a time, in his inbox's order: the phone shows them as they come. Each one the voice server took is a
- * `card.push_accepted` line (the voice server may still skip Apple), by its push id; Apple's answer is its `apns.sent` event there.
+ * `decision.push_accepted` line (the voice server may still skip Apple), by its push id; Apple's answer is its `apns.sent` event there.
  */
 async function pushInOrder(pushes: CardPush[]) {
   for (const p of pushes) {
     // biome-ignore lint/performance/noAwaitInLoops: in his inbox's order
     if (await notifyPhone(p)) {
-      log("card.push_accepted", { loudness: p.level, pushId: p.pushId });
+      log("decision.push_accepted", { loudness: p.level, pushId: p.pushId });
     }
   }
 }
@@ -208,7 +208,7 @@ const pushNewAgentQuestions = () =>
  */
 export async function pushNewDecisionsIfChanged() {
   const failed = (e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.cards" });
+    log("run.error", { ...errorOf(e), step: "watch.decisions" });
   // Every minute, not only on a new line: a waiting card that opens after `CONTEST_WAIT` writes none.
   if (isLocked()) {
     await pushNewAgentQuestions().catch(failed);

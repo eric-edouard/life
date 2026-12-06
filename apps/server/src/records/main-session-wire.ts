@@ -257,13 +257,13 @@ export type MainSessionAct =
   | { kind: "done"; matter?: string }
   | ({ kind: "setting" } & PhoneSetting)
   | { agent: string; kind: "agent"; told: string }
-  | { card: string; kind: "card" }
+  | { decision: string; kind: "decision" }
   | { kind: "fix" };
 /** Each kind of act, once: a kind added to `MainSessionAct` without its entry here does not compile. */
 const ACTS: Record<MainSessionAct["kind"], true> = {
   agent: true,
   aura: true,
-  card: true,
+  decision: true,
   done: true,
   fix: true,
   setting: true,

@@ -162,7 +162,7 @@ export async function readInbox(
     ? shown.filter((c) => c.pushId === o.pushId)
     : shown.slice(from, from + limit);
   return {
-    checks: hisDecisionsOf(checks, o.his),
+    decisions: hisDecisionsOf(checks, o.his),
     ...counts,
     version,
   };

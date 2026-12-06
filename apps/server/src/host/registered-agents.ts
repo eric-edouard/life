@@ -100,10 +100,10 @@ interface ListenLine {
   words?: string;
 }
 
-/** His answer to the agent's open card, or the card's deadline (always set). */
+/** His answer to the agent's open decision, or its deadline (always set). */
 interface AnswerLine {
-  card: string;
-  check: string;
+  decision: string;
+  question: string;
   deadline: string;
   kind: "answer";
 }
@@ -112,7 +112,7 @@ export type WakeLine = AnswerLine | ListenLine;
 
 /** What `wakesOnOf` reads besides the filters: the event channels, who people are, the chats the agent has heard from, its open card and whether it has a wide net. */
 export interface WakesOnContext {
-  cards: { check: string; deadline: string; question: string }[];
+  cards: { decision: string; deadline: string; question: string }[];
   channels: Pick<
     EventChannel,
     "hasPeople" | "hasPoint" | "name" | "quantities"
@@ -224,8 +224,8 @@ export function wakesOnOf(
   return [
     ...lines,
     ...cards.map((card) => ({
-      card: card.question,
-      check: card.check,
+      decision: card.decision,
+      question: card.question,
       deadline: card.deadline,
       kind: "answer" as const,
     })),
@@ -264,7 +264,7 @@ function withWakesOn(
         a.status === "waiting"
           ? wakesOnOf(filters, {
               cards: cards.map((d) => ({
-                check: d.id,
+                decision: d.id,
                 deadline: d.deadline,
                 question: d.question,
               })),

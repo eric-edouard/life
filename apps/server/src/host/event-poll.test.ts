@@ -224,7 +224,7 @@ test("each ask carries the cards around it: what was asked, his answer and its d
   );
   const [e] = (await poll()).events;
   expect(e?.data).toHaveProperty("screen", { open: id, tab: "thread" });
-  expect(e?.data).toHaveProperty("cards", [
+  expect(e?.data).toHaveProperty("decisions", [
     {
       answer: { at: expect.any(String), note: null, options: ["Skip"] },
       at: cardAt.toISOString(),

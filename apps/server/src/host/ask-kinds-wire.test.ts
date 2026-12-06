@@ -272,7 +272,7 @@ test("every kind of line the main session streams, and the acts its answer repor
         acts: [
           { kind: "done", matter: "mat_000000000001" },
           { agent: "Planner", kind: "agent", told: "Ask Kit about Friday" },
-          { card: "dec_000000000001", kind: "card" },
+          { decision: "dec_000000000001", kind: "decision" },
           { kind: "fix" },
           { key: "appearance", kind: "setting", value: "dark" },
           { aura: AURA, kind: "aura" },

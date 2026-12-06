@@ -290,7 +290,7 @@ test("a new decision line pushes at once through its trigger, once", async () =>
   const stop = onFileChange({
     debounceMs: 50,
     fallbackMs: 60_000,
-    job: "watch.cards",
+    job: "watch.decisions",
     ...fileAt(DECISIONS),
     run: pushNewDecisionsIfChanged,
   });

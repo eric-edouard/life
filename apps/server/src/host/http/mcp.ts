@@ -385,7 +385,7 @@ export function buildServer(readsOnly = false) {
         ...row,
         ...(await readMatterMove(matter)),
         ...readMatterTalk(matter.id),
-        checks: matterDecisionsOf(open, matter.id, isHisRead(server, agent)),
+        decisions: matterDecisionsOf(open, matter.id, isHisRead(server, agent)),
         spending: matter.spending,
       };
     }
@@ -538,7 +538,7 @@ export function buildServer(readsOnly = false) {
     server,
     "request_decision",
     [
-      'Ask the owner a decision instead of mailing or messaging him: one card on his list (`read_inbox`, a push to his phone). The one way to send a message for him: its `draft`, sent when he picks its outgoing option (in his own app, by `answer_decision` once he approved the exact text in this chat). Before your first card, read its rules and self-check: `fetch("ask/card")`. Or `withdraw` (a decision id you asked) or `keep`, with `why`. Returns its id, `shown` and, to an agent, a `cursor` for `read_new_events`. A chat another card holds, and what comes back: `fetch("ask/request_decision")`.',
+      'Ask the owner a decision instead of mailing or messaging him: one card on his list (`read_inbox`, a push to his phone). The one way to send a message for him: its `draft`, sent when he picks its outgoing option (in his own app, by `answer_decision` once he approved the exact text in this chat). Before your first card, read its rules and self-check: `fetch("ask/decision")`. Or `withdraw` (a decision id you asked) or `keep`, with `why`. Returns its id, `shown` and, to an agent, a `cursor` for `read_new_events`. A chat another card holds, and what comes back: `fetch("ask/request_decision")`.',
       "A draft into a chat another asker's open card holds waits on it (the result's `waits`): asked once that card settles, or after 10 minutes, replacing it (his Send withdraws it). Holding a chat yourself, `keep` a card waiting on yours (its id, with `why`), or ask one card for both with `merges` (its id). Returns its id, `shown` (what his phone actually renders, including any hidden buttons or footers), and to an agent a `cursor`: poll `read_new_events` from it for `decision.answered` (his answer) and `decision.lapsed` (no answer by the deadline: take `onSilence`). His card also shows in the nightly report.",
     ],
     DecisionRequest,

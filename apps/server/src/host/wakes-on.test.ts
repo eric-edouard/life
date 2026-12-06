@@ -238,7 +238,7 @@ test("a place gives only the places line, with where; it fires within its radius
 
 test("the lines keep the filters' order, then the open card (with its deadline), then the wide net", () => {
   const card = {
-    check: "dec_000000000001",
+    decision: "dec_000000000001",
     deadline: "2026-11-21T09:00:00.000Z",
     question: "Send Ana the quote?",
   };
@@ -256,8 +256,8 @@ test("the lines keep the filters' order, then the open card (with its deadline),
   expect(lines[1]).toMatchObject({ party: ana });
   expect(wakesOnOf([], ctx({ cards: [card] }))).toEqual([
     {
-      card: card.question,
-      check: card.check,
+      decision: card.decision,
+      question: card.question,
       deadline: card.deadline,
       kind: "answer",
     },

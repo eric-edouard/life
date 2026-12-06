@@ -439,10 +439,10 @@ test("How am I doing? shows on the first card he answered in the app that day, w
     `${id}.answered`,
   ]);
   const page = (await readThread()) as {
-    items: { card: { rate?: unknown }; ref?: string; state?: string }[];
+    items: { decision: { rate?: unknown }; ref?: string; state?: string }[];
   };
   const answered = page.items.find((i) => i.ref === id);
-  expect(answered?.card.rate).toEqual({ mark: "good" });
+  expect(answered?.decision.rate).toEqual({ mark: "good" });
   expect(answered?.state).toBe("under_way");
   expectWire("read_thread_answered", { ...page, version: "fixed" }, true);
 });

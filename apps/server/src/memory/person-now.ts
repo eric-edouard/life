@@ -31,13 +31,13 @@ import { localDate } from "./zones";
 /** A matter row as the readers give it now (`matterRowsNowOf`, host): with its open checks that block him and `needsYou`. */
 export type MatterRowNow = MatterRow & {
   agent?: string;
-  nowChecks: number;
+  nowDecisions: number;
   needsYou: boolean;
 };
 
 /** What a person read is handed, read now by host: the matter rows and his open checks as `read_inbox` gives them, each read once. */
 export interface OpenNow {
-  checks: InboxDecision[];
+  decisions: InboxDecision[];
   matters: MatterRowNow[];
 }
 
@@ -191,7 +191,7 @@ export interface Member {
 /** What `personNowOf` is made from, read by `person()`. */
 export interface NowInputs {
   /** His open checks about them on no matter (`noMatterDecisionsByPartyOf`), as `read_inbox` gives them, in its order. */
-  checks: InboxDecision[];
+  decisions: InboxDecision[];
   communicationStyle: CommunicationStyleLine[];
   details: DetailLine[];
   episodes: { month: string; titles: string[] }[];
@@ -215,7 +215,7 @@ export interface NowInputs {
  */
 const KEPT_FIRST = [
   "details",
-  "checks",
+  "decisions",
   "knows",
   "situation",
   "open",
@@ -255,7 +255,7 @@ export function personNowOf(i: NowInputs, chars = PART_CHARS) {
   );
   const full = {
     ...i.row,
-    checks: i.checks,
+    decisions: i.decisions,
     communicationStyle: i.communicationStyle,
     details,
     episodes: i.episodes,

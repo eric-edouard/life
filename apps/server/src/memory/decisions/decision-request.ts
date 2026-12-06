@@ -153,7 +153,7 @@ const PAGES: Record<string, string> = {
 
 const ASK_PAGE = /^ask\/([a-z_]+)$/;
 
-/** All detail pages `fetch("ask/<name>")` opens (excluding `ask/card` itself). */
+/** All detail pages `fetch("ask/<name>")` opens (excluding `ask/decision` itself). */
 export const ASK_DETAIL_PAGES = [...Object.keys(PAGES), ...NEED_KINDS].map(
   (p) => `ask/${p}`
 );
@@ -161,10 +161,10 @@ export const ASK_DETAIL_PAGES = [...Object.keys(PAGES), ...NEED_KINDS].map(
 /** Whether `id` is an ask page's (`ask/<name>`), which `fetch` opens. */
 export const isAskPage = (id: string) => ASK_PAGE.test(id);
 
-/** The page `fetch("ask/<name>")` opens: `ask/card` (the full card rules and page index), a part's rules, or a need kind's; none for another name. */
+/** The page `fetch("ask/<name>")` opens: `ask/decision` (the full decision rules and page index), a part's rules, or a need kind's; none for another name. */
 export function askPageOf(id: string) {
   const name = ASK_PAGE.exec(id)?.[1] ?? "";
-  if (name === "card") {
+  if (name === "decision") {
     return `${DECISION_RULES}\n\nPages: ${ASK_DETAIL_PAGES.join(", ")}`;
   }
   return Object.hasOwn(PAGES, name) ? PAGES[name] : needPageOf(name);
@@ -172,7 +172,7 @@ export function askPageOf(id: string) {
 
 /** Why an ask page opens nothing: the pages there are. */
 export const noAskPageOf = (id: string) =>
-  `no page ${id}: ${["ask/card", ...ASK_DETAIL_PAGES].join(", ")}`;
+  `no page ${id}: ${["ask/decision", ...ASK_DETAIL_PAGES].join(", ")}`;
 
 /**
  * What an agent gives `request_decision` (the connector's, the door's): an `Ask` less the desk's stamp, published loose
