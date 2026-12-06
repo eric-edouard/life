@@ -43,8 +43,10 @@ type ScheduleTime = ReturnType<typeof scheduleAt>;
  * A failed try waits an hour per try used before the next (05:00, 06:00, 08:00): a cause that lasts a few minutes (a
  * temp folder gone, the network) no longer takes all three tries, a tick apart (1 Dec 2026).
  */
+const retryAt = (state: JobState) =>
+  Date.parse(state.lastAt) + state.attempts * HOUR;
 const isTooSoon = (now: Date, state: JobState) =>
-  now.getTime() - Date.parse(state.lastAt) < state.attempts * HOUR;
+  now.getTime() < retryAt(state);
 
 /** Whether a job is done for the tick's day: ok, or out of tries. A try waiting its turn (`isTooSoon`) is not. */
 export const isDoneFor = (
@@ -122,9 +124,8 @@ export function nextNight(tick: ScheduleTime, state: JobState | undefined) {
     return windowAt(now, "today's night has not run yet");
   }
   if (state.status === "failed" && !isOutOfTries(state.attempts)) {
-    const retry = Date.parse(state.lastAt) + state.attempts * HOUR;
     return windowAt(
-      new Date(Math.max(now.getTime(), retry)),
+      new Date(Math.max(now.getTime(), retryAt(state))),
       `retry ${state.attempts + 1} of ${MAX_ATTEMPTS} after a failure`
     );
   }

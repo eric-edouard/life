@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 import { held, releasePath, takeOwned } from "../core/lock";
-import { isLocked, LOCK, locked, unlockedFor } from "./memory-lock";
+import {
+  isLocked,
+  LOCK,
+  locked,
+  nightLocked,
+  unlockedFor,
+} from "./memory-lock";
 
 test("locked takes over a zero-byte lock and never releases a replacement holder's lock", async () => {
   rmSync(LOCK, { force: true });
@@ -91,4 +97,19 @@ test("two runs in one process each keep their own hold: one taken during another
   } finally {
     rmSync(LOCK, { force: true });
   }
+});
+
+test("a second night never starts while the first's sweep has memory's lock let go; the watcher's write still does", async () => {
+  rmSync(LOCK, { force: true });
+  const during = await nightLocked(() =>
+    unlockedFor(async () => ({
+      night: await nightLocked(() => Promise.resolve("second night")),
+      watcher: await locked(() => Promise.resolve("watcher")),
+    }))
+  );
+  expect(during).toEqual({ night: null, watcher: "watcher" });
+  expect(await nightLocked(() => Promise.resolve("next night"))).toBe(
+    "next night"
+  );
+  expect(isLocked()).toBe(false);
 });

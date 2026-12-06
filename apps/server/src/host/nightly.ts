@@ -49,7 +49,7 @@ import {
   OUT,
   readLedger,
 } from "../memory/memory-files";
-import { locked, unlockedFor } from "../memory/memory-lock";
+import { locked, nightLocked, unlockedFor } from "../memory/memory-lock";
 import { writeMentions } from "../memory/mentions";
 import { placed } from "../memory/page-format";
 import { pages } from "../memory/pages";
@@ -311,7 +311,8 @@ export async function nightly(days: number, force = false) {
   const isNight = force || decide(tick, readState(tick)) === "run";
   let code = 0;
   if (isNight) {
-    code = (await locked(() => runNight(days, tick, force))) ?? Number(force);
+    code =
+      (await nightLocked(() => runNight(days, tick, force))) ?? Number(force);
   }
   // The Past calendar follows the episodes each tick, those ending in the last 3 days, and the whole of it after the
   // night (past-calendar.ts); a failure only logs, the next tick tries again.

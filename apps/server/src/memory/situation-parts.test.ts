@@ -40,11 +40,12 @@ test("a reply with no part kept is a failed call: it throws, so the last situati
   expect(() => partsOf("not json", shown, input, 150)).toThrow();
 });
 
-test("a reading over its words keeps its parts in order while they fit, a first one over it cut", () => {
+test("a reading over its words keeps the parts that fit, in order, each whole: a checked quote is never cut", () => {
   const long = (n: number) =>
     part(Array.from({ length: n }, () => "word").join(" "));
   const parts = [long(100), long(40), long(20), long(5)];
-  expect(withinWords(parts, 150)).toEqual(parts.slice(0, 2));
-  const [cut] = withinWords([long(200), long(5)], 150);
-  expect(cut?.markdown.split(" ")).toHaveLength(150);
+  expect(withinWords(parts, 150)).toEqual([parts[0], parts[1], parts[3]]);
+  const quoted = part(`He said "${long(10).markdown}".`);
+  expect(withinWords([long(200), quoted], 150)).toEqual([quoted]);
+  expect(() => withinWords([long(200)], 150)).toThrow();
 });

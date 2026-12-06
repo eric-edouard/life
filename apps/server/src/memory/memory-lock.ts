@@ -35,6 +35,22 @@ export async function locked<T>(run: () => Promise<T>) {
   }
 }
 
+/** The night's own lock beside memory's, held its whole run: `unlockedFor` lets memory's go, never this one. */
+const NIGHT_LOCK = `${LOCK}.night.lock`;
+/** Runs one night under both locks: a hand `--force` never starts a second night while the first's sweep runs unlocked. */
+export async function nightLocked<T>(run: () => Promise<T>) {
+  const night = takeOwned(NIGHT_LOCK);
+  if (!night) {
+    console.error("another night is still going");
+    return null;
+  }
+  try {
+    return await locked(run);
+  } finally {
+    releasePath(NIGHT_LOCK, night);
+  }
+}
+
 /** How long `unlockedFor` waits to take the lock back (the watcher's tick holds it a few seconds at a time), trying every `everyMs`. */
 const RETAKE = { everyMs: 5000, waitMs: 10 * 60_000 };
 

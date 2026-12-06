@@ -1,5 +1,4 @@
 import { join } from "node:path";
-import { clipWords } from "../core/clip-words";
 import { readJson } from "../core/files";
 import { MAY_KEEP, promptNameOf, readOwnerName } from "../models/prompt-parts";
 import { Situation, SituationPart } from "../records/situation";
@@ -153,18 +152,24 @@ export function partsOf(
 
 const WHITESPACE = /\s+/;
 /**
- * The parts, in order, while their words fit `maxWords`, the prompt's "never more than" (4 of 10 project situations ran
- * over on 5 Dec 2026); a first part over it alone is cut to its sentences that fit, so a reading is never empty.
+ * The parts, in order, that fit `maxWords` together, the prompt's "never more than" (4 of 10 project situations ran
+ * over on 5 Dec 2026): a part that would run over is left out whole, never cut, so a checked quote or link stays as
+ * checked. None fits: a failed call, like `partsOf`'s.
  */
 export const withinWords = (parts: SituationPart[], maxWords: number) => {
   let words = 0;
-  return parts.flatMap((p, i) => {
-    words += p.markdown.split(WHITESPACE).filter(Boolean).length;
-    if (i === 0) {
-      return [{ ...p, markdown: clipWords(p.markdown, maxWords) }];
+  const kept = parts.filter((p) => {
+    const more = p.markdown.split(WHITESPACE).filter(Boolean).length;
+    if (words + more > maxWords) {
+      return false;
     }
-    return words <= maxWords ? [p] : [];
+    words += more;
+    return true;
   });
+  if (kept.length === 0) {
+    throw new Error(`no part fits ${maxWords} words`);
+  }
+  return kept;
 };
 
 /** The project a matter shows under: of its projects in his directory, the first underway (`isUnderway`), else the first; none when his directory holds none of them. */
