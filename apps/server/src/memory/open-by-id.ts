@@ -1,6 +1,6 @@
 import { redact } from "../core/redact";
 import { findRef, type Hit, readsOnce } from "./find-refs";
-import { readMatterThread } from "./matter-thread";
+import { readMatterThread } from "./matters/matter-thread";
 import { readPaymentSlip } from "./payment-slip";
 import { paymentsOf } from "./payments-read";
 import { OWNER } from "./read-truth";

@@ -53,7 +53,7 @@ appears nowhere. If research on those two exists, it is not in the repo, so noth
 - The memory's design (append-only lines, deletion at read, quotes checked against sources, one lock, cached model
   output) is coherent and matches its docs almost exactly. 4 stale names out of 497 is very good.
 - The one-way rules ("one way to do each thing") are followed in the code sampled (`desk/desk-clock.ts` `dueOf` is
-  the one due rule; `desk/gate.ts` reads `deliveryOf`; `pi-results.ts` is the one place tool results are wrapped).
+  the one due rule; `desk/wakes/gate.ts` reads `deliveryOf`; `pi-results.ts` is the one place tool results are wrapped).
 - Cost is not a problem. Agents have cost under $3 in total.
 
 **Shaky:**
@@ -99,8 +99,8 @@ purpose, with an issue), **no** (dropped on purpose).
 
 | Wanted | Status | Where |
 |---|---|---|
-| A model gives readings, code decides delivery (the gate) | built, unproven: 3 verdicts | `desk/gate.ts`, `prompts/desk-gate.v1.md` |
-| Hold at a bad moment, never past the deadline; what he is doing now | built, unproven | `host/owner-state.ts`, `desk/gate.ts` |
+| A model gives readings, code decides delivery (the gate) | built, unproven: 3 verdicts | `desk/wakes/gate.ts`, `prompts/desk-gate.v1.md` |
+| Hold at a bad moment, never past the deadline; what he is doing now | built, unproven | `host/owner-state.ts`, `desk/wakes/gate.ts` |
 | Ask again only on a real change | built | `memory/card-problems.ts` (`changed`) |
 | A failed read is never a fix ask; fix asks from a fixed list | built | `memory/fix-checks.ts` |
 | A refusal beats a grant (instruction precedence) | built, unused: no instruction recorded | `memory/instructions.ts` |
@@ -110,9 +110,9 @@ purpose, with an issue), **no** (dropped on purpose).
 | Compaction from the model's window | built | `pi-extension.ts`; `AGENTS.md` still names the old constant |
 | Background work pauses on a failing provider | built; today's retry loop says check it | `desk/runtimes/provider-pause.ts` |
 | A turn stops after five failed calls of one tool | built, test owed | `pi-connection.ts:89` |
-| The guard reads every tool call | built | `pi-extension.ts`, `desk/send-guard.ts` |
+| The guard reads every tool call | built | `pi-extension.ts`, `desk/door/send-guard.ts` |
 | Queue a second ask; Stop cancels | built | `main-session.ts:230`, `runtimes/contract.ts:86` |
-| `finish` refused while his words are unread | built | `desk/agent-questions.ts` (`main_question`) |
+| `finish` refused while his words are unread | built | `desk/door/agent-questions.ts` (`main_question`) |
 | A spend stop per piece of work | built | `turn.stopped_spending`, `desk-clock.ts` |
 | Working line rules, reactions both ways | built server-side; the app shows reactions only in its catalog | parity plan |
 | Voice and style re-sent on every request | built | `inForceOf`, `agent-turns/settle-agent-turn.ts`, `pi-extension.ts:194` |
@@ -248,7 +248,7 @@ about agents (who holds what), not about matters.
 6. **Debt is being filed faster than paid.** 187 open issues; each ultrafast PR opens a debt issue; `tests-owed.md`
    lists what was not tested. The rule "every change leaves less debt" is not what the last two days did (7 PRs
    merged as "debt added").
-7. **The send guard is partial, by its own words** (`desk/send-guard.ts` header, `SECURITY.md`): `curl`, `gh api`, a
+7. **The send guard is partial, by its own words** (`desk/door/send-guard.ts` header, `SECURITY.md`): `curl`, `gh api`, a
    browser tab get past it. Acceptable for one owner on his Mac. A blocker for any second user. No plan exists yet.
 8. **Deletion is at read only.** His deleted words stay in the voice store, the archive, backups and git history
    (#1384). Stated honestly in `SECURITY.md`; still a promise the product makes in its name.

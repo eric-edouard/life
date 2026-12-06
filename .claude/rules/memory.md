@@ -4,7 +4,7 @@ paths:
   - "apps/server/src/personal/**"
   - "apps/server/src/records/**"
   - "apps/server/src/host/**"
-  - "apps/server/src/desk/store-step*.ts"
+  - "apps/server/src/desk/store/store-step*.ts"
   - "prompts/**"
 ---
 
@@ -21,20 +21,20 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 - `complaints.jsonl`: `recordComplaints`, run by the desk; it may drop only a torn last line.
 - `publications.jsonl`: `publishUnits`.
 - `matter-icons.jsonl`: `pickMatterIcons`. His `matter-icon` or `matter-direction` correction wins.
-- `attention-matters.jsonl`: `appendAttentionMatter` (`memory/attention-store.ts`; it stores every open version with a
-  next check, `withNextCheck`, numbered past every stored version of its matter, so a deletion's hidden key, read by
+- `matter-versions.jsonl`: `appendMatter` (`memory/matters/matter-store.ts`; it stores every open version with a
+  next look, `withNextLook`, numbered past every stored version of its matter, so a deletion's hidden key, read by
   time, never catches a later write): his controls directly; every other writer (the observer and the catch re-check, the
   sweep, the night's seed of the lone steps he owes (`seedLoneSteps`), an offer mark, and a matter wait's match, `host/matter-waits.ts`, which only runs the observer's filter)
   through `appendUnlessMoved` (a batch: `appendAllUnlessMoved`, which also drops the later versions of a stale id), which
   drops a stale write so his controls always win; single-line synchronous appends
-  outside `memory-lock.ts`; `readAttentionMatters` projects the latest version per id
+  outside `memory-lock.ts`; `readMatters` projects the latest version per id
   not citing a deleted/cut source, a folded matter gone while its holder holds it (`foldedInto`, `readMatterNow`), each
-  as stored: every writer reads that. Only the gate's read (`readAttentionMattersForGate`: the push, the inbox mark,
+  as stored: every writer reads that. Only the gate's read (`readMattersForGate`: the push, the inbox mark,
   checks, matter reads) adds the hidden closure's mark, never written back: a matter he closed himself or marked not
   useful that a deletion hid whole leaves ids only (`HiddenClosure`: its channels and people, never `matterKey`), so a
   new matter on those with those people within 30 days reads `private`, unless strong, high impact and with a deadline.
   (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are retired; only the replay's past
-  step reads the first three, `scripts/replay-attention-migrate.ts`, deleted once the replay window starts after 4 Dec 2026.)
+  step reads the first three, `scripts/replay-matters-migrate.ts`, deleted once the replay window starts after 4 Dec 2026.)
 - `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, voice naming
   on arrival and appointment extraction.
 - `decisions.jsonl`: `requestDecision`, `answerDecision` (sends: `sendOnAnswer`, `memory/decision-send.ts`),
@@ -59,7 +59,7 @@ and `histories/` never remove a file.
 - Its one door is `deleteFromMemory` (his token, the main session on his words, `bun life memory delete`): a preview,
   then the write only on its digest.
 - Copies outside `memory/` are hidden at read: his instructions (`instructionsFor`) and the Life thread's entries
-  (listed in the delete preview but outside its digest; `readThread`, blanked by `desk/thread-deletions.ts`; an answer never writes back onto one), and an agent's quiet line quoting them (`quiet:<assignment>@<rev>`: that line only, found with the desk off too;
+  (listed in the delete preview but outside its digest; `readThread`, blanked by `desk/main-session/thread-deletions.ts`; an answer never writes back onto one), and an agent's quiet line quoting them (`quiet:<assignment>@<rev>`: that line only, found with the desk off too;
   hidden by `quietLineOf` and the thread, deleted by the desk's tick).
 - The words stay in their sources, backups and git history; no code purges them (`SECURITY.md`).
 
@@ -80,7 +80,7 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 - A renamed value the models return keeps its prompt's version; cached outputs are backfilled.
 - Not a rename: a new recipe for new units only. A migration may drop lines of a day's episode file.
 - No migration: an optional field old lines truly lack, on a latest-line-wins file or where lacking it is true.
-- The desk's store (`desk.sqlite`) changes shape only by a step in `desk/store-step.ts`, run by `desk/desk-helper.ts` at
+- The desk's store (`desk.sqlite`) changes shape only by a step in `desk/store/store-step.ts`, run by `desk/desk-helper.ts` at
   its start, behind a dated copy, in one transaction, never on the app's state from a checkout (`isAppState`); each is
   deleted once run. `openDesk` never migrates. A new table needs no step: `SCHEMA` makes it.
 - A store step that spreads old state over turns writes nothing on an open turn (it may still end, fail or be cut);
@@ -90,7 +90,7 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 
 Everything that writes `memory/` holds `locked` (`memory-lock.ts`), except single-line synchronous appends: his
 corrections, `told-life.jsonl`, `instructions.jsonl`,
-`complaints.jsonl`, `decisions.jsonl`, `attention-matters.jsonl`, `files.jsonl`, the by-day `read-replies/` lines, `ledger.jsonl`'s writers, the
+`complaints.jsonl`, `decisions.jsonl`, `matter-versions.jsonl`, `files.jsonl`, the by-day `read-replies/` lines, `ledger.jsonl`'s writers, the
 watcher's `matter-icons.jsonl` lines (skipped while the lock is held) and `appointment-events.jsonl` (one chain across
 processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the watcher and the desk each hold a lock in
 `MACHINE_DIR` (`docs/operations.md`); the desk never takes the memory lock.
@@ -104,11 +104,11 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
   another guessed person only while an open matter rides on it (his choice), else Life goes by its guess.
 - What needs him comes only from `openingPartOf` (`opening-part.ts`; his three parts: `now`, `questions`,
   `done`, "Done, or still on?": ending checks, then every step of his not due). His inbox holds every open ask but an
-  ending check (`isInboxCheck`) and a your move card the attention gate hides (his snooze or Later); a quiet one
-  (private, uncertain, low impact: `attentionGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
+  ending check (`isInboxCheck`) and a your move card the matter gate hides (his snooze or Later); a quiet one
+  (private, uncertain, low impact: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
   says so). `askOfStep` is the one rule for his steps: it blocks when
   due within 3 days.
-- An agent's card pushes once, when the gate delivers it (`desk/gate.ts`); Life's own checks push nothing. Time-sensitive only within 3 hours of its deadline, else per his `interrupt` or `quiet` instruction
+- An agent's card pushes once, when the gate delivers it (`desk/wakes/gate.ts`); Life's own checks push nothing. Time-sensitive only within 3 hours of its deadline, else per his `interrupt` or `quiet` instruction
   (`pushLevelOf`, by the one precedence `effectOf`: by time, a later narrower line replacing a broader one, a
   refusal beating a grant), never for a sensitive subject; low importance or weak evidence only under
   his `interrupt`. None of his words go through Apple.
@@ -120,10 +120,10 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
   (`Extracted.lines`), earlier facts a reading to correct, never evidence.
 - A matter's quote is someone's own words (a message, a voice turn, a unit's lines). Life's summaries (an episode's, an
   observation's text) may prove a source was read now, never stand as a quote: a quote found only there is dropped and
-  the source rests on its record by id (`withoutLifeQuotes`, `attention-reread.ts`). Life's readings (an episode, an
+  the source rests on its record by id (`withoutLifeQuotes`, `matter-reread.ts`). Life's readings (an episode, an
   appointment, a fact's text, a page) never stand alone: every matter write rests on at least one raw source, someone's
   quoted words or his own record (a payment, a to-do item), and states no long number (three digits or more) its
-  matter didn't already state and its sources don't hold, or it is refused (`unsupportedOf`, `attention-support.ts`).
+  matter didn't already state and its sources don't hold, or it is refused (`unsupportedOf`, `matter-support.ts`).
 - Only extraction retires an observation, besides his word (a fact-check answer or an `outdated` correction).
 - Historical collection and zones are model-free (`docs/operations.md`); stored zones change only by appended lines.
   Imports and model backfills require `backfillEngine`, no fallback, none scheduled until prompts are frozen (his OK:

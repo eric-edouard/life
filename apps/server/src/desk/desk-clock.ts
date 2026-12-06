@@ -47,13 +47,10 @@ import { MAX_PAGE } from "../memory/changes";
 import { answerRevisionOf, eventIdsOf } from "../memory/decision-lines";
 import { decisionsNow } from "../memory/decisions";
 import { CONTEST_WAIT, cardsHearingOf } from "../memory/draft-contest";
-import { readIsOwnerHolding } from "../memory/matter-folds";
+import { readIsOwnerHolding } from "../memory/matters/matter-folds";
 import { type People, readPeople } from "../memory/who";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
 import { WATCH } from "../sources/voice-server";
-import { readPacket } from "./agent-actions";
-import { applyAgentChanges } from "./agent-changes";
-import { advanceMoves, movedLinesOf, writeRuntimeBlocks } from "./agent-moves";
 import type { SelectedEvent } from "./agent-turns/active-turns";
 import {
   deleteStaleDecisionAnswers,
@@ -63,13 +60,32 @@ import {
 } from "./agent-turns/recover-agent-turns";
 import { runAgentTurn } from "./agent-turns/run-agent-turn";
 import { sessionAgentFor } from "./agent-turns/settle-agent-turn";
-import { eventLineOf, STARTS_PER_TICK } from "./agent-wait";
-import { pollArrivals } from "./arrival-route";
-import { caretakerBriefOf } from "./caretaker-brief";
-import { codingFolderOf, isSessionElsewhere } from "./coding-worktree";
-import { receiveComplaints, receivePausedImports } from "./complaint-intake";
+import { caretakerBriefOf } from "./caretaker/caretaker-brief";
+import {
+  receiveComplaints,
+  receivePausedImports,
+} from "./caretaker/complaint-intake";
 import { takeBackIfLeft, takeBackMainIfLeft } from "./continue-on-mac";
-import { type Desk, saveCursor } from "./desk-store";
+import { readPacket } from "./door/agent-actions";
+import { applyAgentChanges } from "./door/agent-changes";
+import {
+  advanceMoves,
+  movedLinesOf,
+  writeRuntimeBlocks,
+} from "./door/agent-moves";
+import { eventLineOf, STARTS_PER_TICK } from "./door/agent-wait";
+import { readMainBrief } from "./main-session/main-session-prompt";
+import { receiveSpokenAsks } from "./main-session/spoken-ask-intake";
+import { blankDeletedThreadEntries } from "./main-session/thread-deletions";
+import { openOneOffProjects } from "./one-off-projects";
+import { standUp } from "./role-agents";
+import { blockOf, runnableAgentOf } from "./runtime-fallback";
+import { PrePromptCancelled } from "./runtimes/contract";
+import { type Desk, saveCursor } from "./store/desk-store";
+import { resumedRecordOf } from "./store/packet-records";
+import { codingFolderOf, isSessionElsewhere } from "./t3/coding-worktree";
+import { pollT3Threads } from "./t3/t3-thread";
+import { pollArrivals } from "./wakes/arrival-route";
 import {
   agentWakesOf,
   handedConversationsOf,
@@ -80,15 +96,14 @@ import {
   routeOf,
   unreadLinesOf,
   type WakeWhy,
-} from "./event-queue";
-import { gateCards } from "./gate";
-import { pollHandBacks } from "./hand-back";
+} from "./wakes/event-queue";
+import { gateCards } from "./wakes/gate";
+import { pollHandBacks } from "./wakes/hand-back";
 import {
   endAgentsWithoutCard,
   handOutNext,
   openIntentions,
-} from "./hand-out-tick";
-import { readMainBrief } from "./main-session-prompt";
+} from "./wakes/hand-out-tick";
 import {
   endAgentsOnOverMatters,
   foldAssignments,
@@ -96,17 +111,12 @@ import {
   netsOf,
   pollRecordings,
   relatedMessages,
-} from "./matter-net";
-import { openOneOffProjects } from "./one-off-projects";
-import { resumedRecordOf } from "./packet-records";
-import { standUp } from "./role-agents";
-import { blockOf, runnableAgentOf } from "./runtime-fallback";
-import { PrePromptCancelled } from "./runtimes/contract";
-import { type SpendingStop, spendingStopNow } from "./spending-stop";
-import { receiveSpokenAsks } from "./spoken-ask-intake";
-import { assignmentWakeOf, steerRunningTurns } from "./steer-running-turns";
-import { pollT3Threads } from "./t3-thread";
-import { blankDeletedThreadEntries } from "./thread-deletions";
+} from "./wakes/matter-net";
+import { type SpendingStop, spendingStopNow } from "./wakes/spending-stop";
+import {
+  assignmentWakeOf,
+  steerRunningTurns,
+} from "./wakes/steer-running-turns";
 
 // The desk's clock (the desk spec, sections 6 and 7): one tick polls his answers and the messages its agents wait for
 // into their queues, then starts the turns that are due; each turn ends when its run does (`Run.ended`). Everything is

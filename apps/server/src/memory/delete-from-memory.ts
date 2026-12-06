@@ -10,12 +10,6 @@ import { LIFE_STATE_DIR } from "../core/paths";
 import type { Correction, Cut } from "../records/observation";
 import type { Unit } from "../records/unit";
 import { openTodoItemKeysOf } from "../todo-list/todo-items-from-ledger";
-import {
-  attentionDeletionLayers,
-  attentionShownLayers,
-  keptMatterVersionsOf,
-  readAttentionMatters,
-} from "./attention-store";
 import { decisionsNow, withdrawDeletedCards } from "./decisions";
 import {
   cutOf,
@@ -35,6 +29,12 @@ import { findMessage, findTurn } from "./find-refs";
 import { gather } from "./gather";
 import { reindex } from "./index-writer";
 import { instructionsHolding } from "./instructions";
+import {
+  keptMatterVersionsOf,
+  matterDeletionLayers,
+  matterShownLayers,
+  readMatters,
+} from "./matters/matter-store";
 import {
   deletionsNow,
   HISTORIES,
@@ -318,11 +318,11 @@ async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
       return named("file", file.description ?? file.text ?? ref.file);
     }
     case "matter": {
-      const attention = readAttentionMatters().find((m) => m.id === id);
-      if (!attention) {
+      const stored = readMatters().find((m) => m.id === id);
+      if (!stored) {
         throw new Error(`Not done: no matter ${id}.`);
       }
-      return named("matter", attention.title);
+      return named("matter", stored.title);
     }
     case "card": {
       const card = decisionsNow().find((d) => d.id === id);
@@ -495,7 +495,7 @@ export async function planDeletion(
   const extraUnitRefs = extraUnitRefsOf(resolved, units);
   const observations = await readObservations();
   const matterLayers = new Map(
-    attentionDeletionLayers().map((m) => [m.id, m.steps])
+    matterDeletionLayers().map((m) => [m.id, m.steps])
   );
   const layers: DeletionLayers = {
     cards: [...decisionsNow()].map((d) => ({
@@ -526,11 +526,7 @@ export async function planDeletion(
   );
   const reaches = dependentsOf([...asked], {
     ...layers,
-    shown: [
-      ...shown,
-      ...(await readShownSituations()),
-      ...attentionShownLayers(),
-    ],
+    shown: [...shown, ...(await readShownSituations()), ...matterShownLayers()],
   });
   // The copies of his words outside memory: the ones holding the words he deletes (a cut's, a message's or a turn's
   // whole), or citing what goes or what it reaches.
@@ -581,7 +577,7 @@ export async function planDeletion(
       matters: [
         ...kept.map((k) => `${k.key}>${k.dropped.toSorted().join(",")}`),
         ...reaches.shown.filter(
-          (k) => k.startsWith("attention:") && !keptKeys.has(k)
+          (k) => k.startsWith("matter:") && !keptKeys.has(k)
         ),
       ],
       named,

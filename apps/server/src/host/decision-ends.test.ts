@@ -73,7 +73,7 @@ test("an `ends` option: the plan counts the ticks, the matter closes by his word
     ],
   };
   const book = spyOn(
-    await import("../memory/matters"),
+    await import("../memory/matters/matters"),
     "readMatterBook"
   ).mockResolvedValue([matter] as never);
   const tick = spyOn(
@@ -135,7 +135,7 @@ test("an `ends` card on a matter's id closes that matter only: not one sharing i
   const todo = (ref: string) => ({ kind: "to_do", ref });
   const shared = { kind: "episode", ref: "unit_000000000001" };
   const book = spyOn(
-    await import("../memory/matters"),
+    await import("../memory/matters/matters"),
     "readMatterBook"
   ).mockResolvedValue([
     {
@@ -180,7 +180,10 @@ test("an `ends` card on a matter's id closes that matter only: not one sharing i
 });
 
 test("a step card whose step no open matter holds any more, and that never ended, says it closed nothing", async () => {
-  const book = spyOn(await import("../memory/matters"), "readMatterBook")
+  const book = spyOn(
+    await import("../memory/matters/matters"),
+    "readMatterBook"
+  )
     .mockResolvedValueOnce([
       {
         id: "matter_aaaaaaaaaaaa",
@@ -223,7 +226,7 @@ test("an `ends` card on a matter sharing its newest step with another closes the
     steps: [todo("obs_00000000000b"), shared],
   };
   const book = spyOn(
-    await import("../memory/matters"),
+    await import("../memory/matters/matters"),
     "readMatterBook"
   ).mockResolvedValue([
     {
@@ -271,7 +274,7 @@ test("an `ends` card on a matter sharing its newest step with another closes the
 // His word of 21 Nov 2026: a matter Life reads over closes as probably done; his Done on it still ends its steps for good.
 test("an `ends` card on a matter Life reads over (closed, its steps not ended) closes its steps by his word", async () => {
   const book = spyOn(
-    await import("../memory/matters"),
+    await import("../memory/matters/matters"),
     "readMatterBook"
   ).mockResolvedValue([
     {

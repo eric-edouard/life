@@ -13,26 +13,26 @@ import type { Messaging } from "../host/events";
 import { answerDecision } from "../memory/decisions";
 // biome-ignore lint/performance/noNamespaceImport: a helper spies on its functions
 import * as memoryFiles from "../memory/memory-files";
-import { ATTENTION_MATTERS, CORRECTIONS } from "../memory/memory-files";
+import { CORRECTIONS, MATTER_VERSIONS } from "../memory/memory-files";
 import { OWNER } from "../memory/read-truth";
 import { dayNow } from "../memory/zones";
-import { AttentionMatter } from "../records/attention";
 import type {
   MainSessionAsk,
   MainSessionLine,
 } from "../records/main-session-wire";
+import { Matter } from "../records/matter-version";
 import type { Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { TOP_AT } from "../records/unit";
-import { askDecision, finish, register, setWait } from "./agent-actions";
 import { settleAgentTurn } from "./agent-turns/settle-agent-turn";
 import { wakeDue } from "./desk-clock";
-import { doorFetch } from "./desk-door";
-import { type Desk, openDesk } from "./desk-store";
-import { doorOf } from "./door-keys";
-import { askMainSession } from "./main-session";
+import { askDecision, finish, register, setWait } from "./door/agent-actions";
+import { doorFetch } from "./door/desk-door";
+import { doorOf } from "./door/door-keys";
+import { refuseAtDoor } from "./door/turn-refusal";
+import { askMainSession } from "./main-session/main-session";
 import { fakeRuntime } from "./runtimes/fake-runtime";
-import { refuseAtDoor } from "./turn-refusal";
+import { type Desk, openDesk } from "./store/desk-store";
 
 export type TestDesk = ReturnType<typeof setup>;
 
@@ -297,7 +297,7 @@ export const matterView = (
 
 /** Runs `f` while the matter book holds `views` (`readMatterBook`). */
 export async function withMatters<T>(views: unknown[], f: () => Promise<T>) {
-  const matters = await import("../memory/matters");
+  const matters = await import("../memory/matters/matters");
   const book = spyOn(matters, "readMatterBook").mockResolvedValue(
     views as never
   );
@@ -347,13 +347,13 @@ export async function withBook(
   line: { id: string; projects?: string[]; steps: string[] } | null,
   f: () => Promise<void>
 ) {
-  mkdirSync(dirname(ATTENTION_MATTERS), { recursive: true });
+  mkdirSync(dirname(MATTER_VERSIONS), { recursive: true });
   const at = clock().toISOString();
   writeFileSync(
-    ATTENTION_MATTERS,
+    MATTER_VERSIONS,
     line
       ? `${JSON.stringify(
-          AttentionMatter.parse({
+          Matter.parse({
             areas: [],
             at,
             delivery: "offer",
@@ -386,7 +386,7 @@ export async function withBook(
   } finally {
     read.mockRestore();
     live.mockRestore();
-    rmSync(ATTENTION_MATTERS, { force: true });
+    rmSync(MATTER_VERSIONS, { force: true });
     rmSync(CORRECTIONS, { force: true });
   }
 }

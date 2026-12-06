@@ -4,11 +4,11 @@ import { agentsNow, agentsOnProjects } from "../host/agents-now";
 import { RegisteredAgentChange } from "../host/change-registered-agent";
 import { agentOf } from "../host/desk-read";
 import type { AgentChange } from "../records/registered-agent";
-import { register } from "./agent-actions";
 import { readPeopleOnce } from "./desk-clock";
-import { foldAssignments } from "./matter-net";
+import { register } from "./door/agent-actions";
 import { matterView, toDo, withBook, withMatters } from "./test-desk";
 import { setupOversight } from "./test-oversight";
+import { foldAssignments } from "./wakes/matter-net";
 
 const { applied, desk, folder, nextWords } = setupOversight();
 const personal = register(desk, {

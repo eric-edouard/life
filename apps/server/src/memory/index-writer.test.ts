@@ -11,7 +11,7 @@ import type { Episode } from "../records/episode";
 import { DECISIONS } from "./decision-lines";
 import { episodeTextNow, UNIT_TEXT } from "./index-rows";
 import { buildIndex, readSearchedTexts, readStaleness } from "./index-writer";
-import { MATTER_ICON_PICKS } from "./matter-icons";
+import { MATTER_ICON_PICKS } from "./matters/matter-icons";
 import {
   APPOINTMENTS,
   CORRECTIONS,

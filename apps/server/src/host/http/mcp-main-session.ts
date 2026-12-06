@@ -116,7 +116,7 @@ export function mainSessionTool(server: McpServer) {
   );
   // Ask Life answered from outside (his yes of 4 Dec 2026): the one paired agent `desk.asksAnsweredBy` names, and no
   // other token, posts an answer to his ask, once, its words streamed as it grows and the tools it calls meanwhile shown as
-  // Life's steps, then up to 5 follow-ups within a day (`desk/main-session-outside.ts`).
+  // Life's steps, then up to 5 follow-ups within a day (`desk/main-session/main-session-outside.ts`).
   tool(
     server,
     "answer_ask",

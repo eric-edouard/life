@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { failedInARowOf, waitingSinceOf } from "../host/agents-now";
-import { openDesk } from "./desk-store";
+import { openDesk } from "./store/desk-store";
 
 // What the agents' health reads from the desk's store, on made-up rows: the oldest event no turn was handed (handed,
 // consumed, dropped and closed assignments' left out), and the failed turns in a row, stopping at the first that was not.

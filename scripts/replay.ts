@@ -49,7 +49,7 @@ import {
   modeOf,
   OwnerInstruction,
 } from "@life/server/src/memory/instructions";
-import { readMatterNow } from "@life/server/src/memory/matter-folds";
+import { readMatterNow } from "@life/server/src/memory/matters/matter-folds";
 import {
   CORRECTIONS,
   INDEX,

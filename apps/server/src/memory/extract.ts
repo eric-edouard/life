@@ -3,8 +3,8 @@ import { clock, daysBefore } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { packed } from "../core/lists";
 import { isPromptVersion } from "../models/prompt-parts";
-import type { AttentionMatter } from "../records/attention";
 import type { Episode } from "../records/episode";
+import type { Matter } from "../records/matter-version";
 import {
   Extracted,
   Observation,
@@ -14,10 +14,10 @@ import {
 import { KEEP_AT, SEARCHABLE_AT } from "../records/unit";
 import { isActivity } from "../sources/contract";
 import type { VoiceConversation } from "../sources/voice-server";
-import { readAttentionMatters } from "./attention-store";
 import { contextPeopleBy, levelsWith, personallyClose } from "./closeness";
 import { sourceRefOf } from "./deletions";
 import type { Evidence } from "./gather";
+import { readMatters } from "./matters/matter-store";
 import {
   EXTRACTED,
   episodesNow,
@@ -390,7 +390,7 @@ export const ownContinued = (
   continued: ReadonlyMap<string, number>
 ) => new Set(g.units.map((b) => b.unit.id).filter((id) => continued.has(id)));
 
-function collectAttentionRefs(matters: readonly AttentionMatter[]) {
+function collectMatterRefs(matters: readonly Matter[]) {
   const refs = new Set<string>();
   const voiceInstants: string[] = [];
   for (const m of matters) {
@@ -414,7 +414,7 @@ function collectAttentionRefs(matters: readonly AttentionMatter[]) {
   return { refs, voiceInstants };
 }
 
-function unitMatchesAttention(
+function unitMatchesMatter(
   b: Built,
   refs: ReadonlySet<string>,
   voiceInstants: readonly string[]
@@ -440,20 +440,20 @@ function unitMatchesAttention(
 
 /**
  * Unit ids among `built` whose messages, voice turns, or unit id are cited by a live (non-dismissed)
- * attention matter, so real-time attention arrivals bypass `extract`'s importance gate even when
+ * matter, so real-time attention arrivals bypass `extract`'s importance gate even when
  * `episodes` scored them below `KEEP_AT`.
  */
-export function attentionConfirmedUnitIds(
+export function matterConfirmedUnitIds(
   built: readonly Built[],
-  matters: readonly AttentionMatter[]
+  matters: readonly Matter[]
 ): Set<string> {
-  const { refs, voiceInstants } = collectAttentionRefs(matters);
+  const { refs, voiceInstants } = collectMatterRefs(matters);
   if (refs.size === 0 && voiceInstants.length === 0) {
     return new Set();
   }
   return new Set(
     built
-      .filter((b) => unitMatchesAttention(b, refs, voiceInstants))
+      .filter((b) => unitMatchesMatter(b, refs, voiceInstants))
       .map((b) => b.unit.id)
   );
 }
@@ -498,7 +498,7 @@ export async function extract(evidence: Evidence) {
       ...readConfirmedArrivals(
         inWindow.map((b) => b.unit.start).sort()[0] ?? clock().toISOString()
       ).map((a) => a.unit),
-      ...attentionConfirmedUnitIds(inWindow, readAttentionMatters()),
+      ...matterConfirmedUnitIds(inWindow, readMatters()),
     ])
   );
   const unitOf = new Map(known.map((o) => [o.id, o.unit]));

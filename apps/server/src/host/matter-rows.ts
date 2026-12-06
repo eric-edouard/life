@@ -1,7 +1,7 @@
 import { checksOnMatterOf } from "../memory/checks";
 import type { Check } from "../memory/life-checks";
+import { needsYouOf, openMatters } from "../memory/matters/matter-list";
 import { HOW_ASKED, isInboxCheck, nowCountOf } from "../memory/opening-part";
-import { needsYouOf, openMatters } from "../memory/read-matters";
 import { readPerson } from "../personal/person-parts";
 import { checkWithEventZones, openChecksAndKeyNow, versionOf } from "./inbox";
 

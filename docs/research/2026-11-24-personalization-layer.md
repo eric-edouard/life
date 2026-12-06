@@ -10,7 +10,7 @@ condensed.
 **Checked against the code (true at `f35ab2e4`):**
 
 - The main session's brief fixes its answers at "two short sentences at most, with no preamble and no emoji"
-  (`desk/main-session.ts`, `MAIN_BRIEF`). A preference for longer answers would have nowhere to go.
+  (`desk/main-session/main-session.ts`, `MAIN_BRIEF`). A preference for longer answers would have nowhere to go.
 - `changeDirectoryEntry` adds or replaces a goal but does not reorder or remove goals
   (`host/change-directory-entry.ts`, its header).
 - The communication styles skip Life's own sent drafts (`sentDraftsOf`, `memory/communication-styles.ts`).
@@ -212,7 +212,7 @@ Adopt these patterns within Life; switching the agent framework would not settle
 
 **First, the shared foundation:** versioned explicit preferences, inferred tendencies and standing intentions; conversational writers following the validated directory-writer pattern; one resolver with scope, precedence, expiry and provenance; a readable summary with edit, remove and undo; defaults kept apart from a user’s choices. First demonstration: “give me more detailed answers”, respected across sessions.
 
-**Second, connect every path and record decisions:** the main session, agent packets and drafting (`readPacket` in `desk/agent-actions.ts`, `desk/main-session.ts`), relevant connector reads, recommendations, inbox ranking (`memory/check-urgency.ts`) and push (`host/card-push.ts`), deferrals and standing intentions, action checks. Handle revisions across processes: settings are cached per process (`core/settings.ts`), so the layer needs scoped invalidation, refresh on the next turn, and a current-rule check before a queued notification or action. Start recording context, exposures and feedback now.
+**Second, connect every path and record decisions:** the main session, agent packets and drafting (`readPacket` in `desk/door/agent-actions.ts`, `desk/main-session/main-session.ts`), relevant connector reads, recommendations, inbox ranking (`memory/check-urgency.ts`) and push (`host/card-push.ts`), deferrals and standing intentions, action checks. Handle revisions across processes: settings are cached per process (`core/settings.ts`), so the layer needs scoped invalidation, refresh on the next turn, and a current-rule check before a queued notification or action. Start recording context, exposures and feedback now.
 
 **Third, the bounded background learner:** mismatch classification, small candidate updates, replay, contrasting-case checks, promotion or rollback. Add decision cases; the memory eval (`scripts/eval.ts`) is not a preference benchmark. Test conflicting profiles: concise vs reasoned; proactive vs minimal; a person’s rule not leaking to others; “Later” not becoming permanent; a new instruction overriding an older tendency; a preference surviving restarts and applying across agents.
 

@@ -1,5 +1,5 @@
 // A session's exchanges as its runtime's own file holds them (Claude's transcript, Codex's rollout, pi's session file),
-// read by code for a move's delta (`moveDeltaOf`, `desk/agent-moves.ts`; after Cindy's delta handoff): what the session was told, what
+// read by code for a move's delta (`moveDeltaOf`, `desk/door/agent-moves.ts`; after Cindy's delta handoff): what the session was told, what
 // its model said and each tool it called, with when. No model reads or summarizes them here.
 
 /**

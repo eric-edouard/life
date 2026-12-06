@@ -20,12 +20,6 @@ import {
   atOrganizationPairOf,
   readAtOrganizationPairs,
 } from "./at-organization";
-import {
-  attentionBookOf,
-  attentionGatesOf,
-  MATTER_BOOK_READS,
-} from "./attention-book";
-import { readAttentionMattersForGate } from "./attention-store";
 import { planRoleOf } from "./card-problems";
 import { cardAskOf, guessQuestionOf } from "./check-asks";
 import {
@@ -73,9 +67,21 @@ import {
   type HeldRead,
   LIFE_CHECKS,
 } from "./life-checks";
-import { MATTER_ICON_PICKS } from "./matter-icons";
-import { isAwaitingHisWord, matterFinderOf } from "./matter-read";
-import { readMatterRecords } from "./matters";
+import {
+  MATTER_BOOK_READS,
+  matterBookOf,
+  matterGatesOf,
+} from "./matters/matter-book";
+import { MATTER_ICON_PICKS } from "./matters/matter-icons";
+import {
+  isOneOfHis,
+  isParkedMatterOf,
+  ownerHeldIdsOf,
+  waitingIdsOf,
+} from "./matters/matter-list";
+import { readMattersForGate } from "./matters/matter-store";
+import { isAwaitingHisWord, matterFinderOf } from "./matters/matter-view";
+import { readMatterRecords } from "./matters/matters";
 import {
   APPOINTMENTS,
   CLOSENESS,
@@ -91,12 +97,6 @@ import { needsShownOf } from "./needs";
 import { withNetworkIdentities } from "./network-identity";
 import { inboxOrderOf, type OpeningPart, openingPartOf } from "./opening-part";
 import { PERSON_PICTURES_INDEX } from "./party";
-import {
-  isOneOfHis,
-  isParkedMatterOf,
-  ownerHeldIdsOf,
-  waitingIdsOf,
-} from "./read-matters";
 import { rankContextOf, rankedMattersOf } from "./read-open-items";
 import { lifeLinksOf } from "./refs";
 import {
@@ -218,9 +218,9 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
         matter: d.matter,
       }));
   },
-  /** Every held (`probably_done`) attention matter whose observer judged his word worth asking (`endingAskedAt`). */
+  /** Every held (`probably_done`) matter whose observer judged his word worth asking (`endingAskedAt`). */
   ending: (c) => [
-    ...(c.heldAttention ?? []).flatMap((m) => {
+    ...(c.heldMatter ?? []).flatMap((m) => {
       const closingRef = m.closingRefs?.[0];
       if (!(closingRef && m.endingAskedAt) || c.deleted.has(m.id)) {
         return [];
@@ -692,15 +692,12 @@ async function readChecks(
     pagedNow(people),
   ]);
   const today = dayNow();
-  const attentionMatters = readAttentionMattersForGate(
-    deletionsNow(),
-    people.refOf
-  );
-  const matters = attentionBookOf(attentionMatters, records, today);
+  const storedMatters = readMattersForGate(deletionsNow(), people.refOf);
+  const matters = matterBookOf(storedMatters, records, today);
   const isParked = isParkedMatterOf(people.truth);
   const parked = new Set(matters.filter(isParked).map((v) => v.id));
-  const waiting = waitingIdsOf(attentionMatters, clock());
-  const owned = ownerHeldIdsOf(attentionMatters);
+  const waiting = waitingIdsOf(storedMatters, clock());
+  const owned = ownerHeldIdsOf(storedMatters);
   const forHandOut = new Set(
     settings().desk
       ? matters.filter((v) => isOneOfHis(v, people)).map((v) => v.id)
@@ -720,7 +717,7 @@ async function readChecks(
     unresolved,
   });
   const ask: MoveGate = {
-    attentionGateOf: attentionGatesOf(attentionMatters, clock()),
+    matterGateOf: matterGatesOf(storedMatters, clock()),
     today,
   };
   const steps = shownStepsOf({ matters, today });
@@ -733,18 +730,17 @@ async function readChecks(
   const key = secretIn("pushIdKey");
   const checks = checksOf({
     atOrganizations: readAtOrganizationPairs(people),
-    attentionGateOf: ask.attentionGateOf,
     decisions,
     deleted: deletionsNow().refs,
     dismissed: readDismissedMatterPins(),
     dismissedChecks: readDismissedChecks(),
     fixes,
     fixing: fixingOf(held?.complaints?.(all) ?? []),
-    heldAttention: attentionMatters.filter(
+    heldByAgents: held?.read() ?? null,
+    heldMatter: storedMatters.filter(
       (m) =>
         m.state === "ending_unconfirmed" && (m.closingRefs?.length ?? 0) > 0
     ),
-    heldByAgents: held?.read() ?? null,
     isForHandOut: (id) => forHandOut.has(id),
     isOwnerHolding: (id) => owned.has(id),
     isParked: (id) => parked.has(id),
@@ -752,6 +748,7 @@ async function readChecks(
     // Kept: shown, not retired, at or above KEEP_AT (what `observationStatusOf` calls active).
     kept,
     lines,
+    matterGateOf: ask.matterGateOf,
     matterRank: new Map(
       rankedMattersOf(matters.filter(isAwaitingHisWord), people.nameOf, today, {
         ...rankContextOf(people),

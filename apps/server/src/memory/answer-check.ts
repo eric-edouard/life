@@ -14,10 +14,6 @@ import {
   atOrganizationRefOf,
   readAtOrganizationPairs,
 } from "./at-organization";
-import {
-  recordAttentionControl,
-  reopenAttentionMatter,
-} from "./attention-controls";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
 import {
   answerDecision,
@@ -31,8 +27,12 @@ import {
   laterTimeOf,
 } from "./later-time";
 import type { Check, LIFE_CHECKS } from "./life-checks";
-import { matterOfSteps } from "./matter-read";
-import { laterUntilOf, readMatterBook } from "./matters";
+import {
+  recordMatterControl,
+  reopenMatterVersion,
+} from "./matters/matter-controls";
+import { matterOfSteps } from "./matters/matter-view";
+import { laterUntilOf, readMatterBook } from "./matters/matters";
 import { recordCorrection } from "./memory-files";
 import { OWNER } from "./read-truth";
 import { samePersonPairOf } from "./same-person";
@@ -309,7 +309,7 @@ const monthEndOf = (now = clock()) => {
 };
 
 /**
- * His Later on check `c`: one `deferred` correction by its ref, plus its `AttentionMatter` if any held the same way. A
+ * His Later on check `c`: one `deferred` correction by its ref, plus its `Matter` if any held the same way. A
  * Later with a time of its own (his time of day, home, or the check's deadline) snoozes the matter until Life's time
  * (`laterOf`); one with none defers it (plan step 3, "Not now"): no lapse brings it back, only new evidence, and the
  * check waits for the matter's private recheck instead of tomorrow 9:00.
@@ -340,12 +340,12 @@ const deferOf = (c: Check, a: CheckAnswer) => {
   const matterId = on.matter?.id;
   const deferred =
     matterId && !isDated
-      ? recordAttentionControl(matterId, { kind: "defer" })?.matter
+      ? recordMatterControl(matterId, { kind: "defer" })?.matter
       : undefined;
   const until =
-    a.until ?? deferred?.nextCheck ?? laterOf(on, clock(), instruction);
+    a.until ?? deferred?.nextLook ?? laterOf(on, clock(), instruction);
   if (matterId && !deferred) {
-    recordAttentionControl(matterId, { kind: "snooze", until });
+    recordMatterControl(matterId, { kind: "snooze", until });
   }
   return correct(
     [
@@ -377,14 +377,14 @@ export async function liftLaterOf(ref: string, matter?: string) {
     matterId = ref;
   }
   if (matterId) {
-    recordAttentionControl(matterId, { kind: "snooze", until: at });
+    recordMatterControl(matterId, { kind: "snooze", until: at });
   }
   return await correct([{ kind: "deferred", ref, until: at }], {
     options: [],
   });
 }
 
-/** His answer to an ending check: written on its attention matter (`write`), the one kind of ending check left. */
+/** His answer to an ending check: written on its matter (`write`), the one kind of ending check left. */
 function endingOf<T>(ref: string, write: (id: string) => T | null | undefined) {
   const done = ref.startsWith("matter_") ? write(ref) : null;
   if (!done) {
@@ -440,11 +440,11 @@ const WRITERS: {
       ),
   },
   ending: {
-    false: async (c) => [endingOf(c.ref, reopenAttentionMatter)],
+    false: async (c) => [endingOf(c.ref, reopenMatterVersion)],
     outdated: async (c) => [
       endingOf(
         c.ref,
-        (id) => recordAttentionControl(id, { kind: "handled" })?.matter
+        (id) => recordMatterControl(id, { kind: "handled" })?.matter
       ),
     ],
   },

@@ -501,7 +501,7 @@ test("a request is checked: deadline 1 hour to 14 days ahead, options its ids, a
 
 test("a matter's id as the subject rides on its newest step", async () => {
   const book = spyOn(
-    await import("./matters"),
+    await import("./matters/matters"),
     "readMatterBook"
   ).mockResolvedValue([
     {
@@ -574,7 +574,7 @@ const withMatter = async <T>(
   matters: object[] = [OPEN_MATTER]
 ) => {
   const book = spyOn(
-    await import("./matters"),
+    await import("./matters/matters"),
     "readMatterBook"
   ).mockResolvedValue(matters as never);
   // The made-up steps a card links open nothing here: whether its links open is `find-refs.test.ts`'s.

@@ -3,19 +3,19 @@ import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { clock, DAY, HOUR, MIN } from "../core/clock";
 import { ASK_SPOKEN } from "../host/events";
-import { shouldInterrupt } from "../memory/attention-delivery";
-import { applyControl } from "../memory/attention-state";
-import {
-  appendAttentionMatter,
-  findAttentionMatter,
-} from "../memory/attention-store";
 import { decisionsNow } from "../memory/decisions";
-import { readIsOwnerHolding } from "../memory/matter-folds";
-import { ATTENTION_MATTERS } from "../memory/memory-files";
-import type { AttentionMatter } from "../records/attention";
-import { askDecision, register } from "./agent-actions";
+import { shouldInterrupt } from "../memory/matters/matter-delivery";
+import { readIsOwnerHolding } from "../memory/matters/matter-folds";
+import { applyControl } from "../memory/matters/matter-state";
+import { appendMatter, findMatter } from "../memory/matters/matter-store";
+import { MATTER_VERSIONS } from "../memory/memory-files";
+import type { Matter } from "../records/matter-version";
 import { wakeDue } from "./desk-clock";
-import { CHANGE_ASKED, tellAgent } from "./main-session-handed-work";
+import { askDecision, register } from "./door/agent-actions";
+import {
+  CHANGE_ASKED,
+  tellAgent,
+} from "./main-session/main-session-handed-work";
 import {
   advance,
   asgOf,
@@ -34,7 +34,7 @@ import {
 // While he holds it, its agent wakes on his own words alone. A worker never proposes or finishes past his unread words.
 
 const MATTER = "matter_00000000b601";
-const matter = (over: Partial<AttentionMatter> = {}): AttentionMatter => ({
+const matter = (over: Partial<Matter> = {}): Matter => ({
   areas: [],
   at: clock().toISOString(),
   deadline: null,
@@ -46,7 +46,7 @@ const matter = (over: Partial<AttentionMatter> = {}): AttentionMatter => ({
   impact: "medium",
   materialChange: "none",
   matterKey: MATTER,
-  nextCheck: null,
+  nextLook: null,
   notifiedAt: null,
   notifiedDeadline: null,
   notifiedVersions: null,
@@ -66,7 +66,7 @@ const matter = (over: Partial<AttentionMatter> = {}): AttentionMatter => ({
 const OPTS = { at: "2026-11-18T10:00:00.000Z", policyHash: "0123456789abcdef" };
 
 afterEach(() => {
-  rmSync(ATTENTION_MATTERS, { force: true });
+  rmSync(MATTER_VERSIONS, { force: true });
   setSystemTime();
 });
 
@@ -93,7 +93,7 @@ test("on a matter he holds, its agent wakes on his words alone, handed only them
     MATTER,
     asgOf(desk, id),
   ]);
-  appendAttentionMatter(matter({ ownerHoldsSince: clock().toISOString() }));
+  appendMatter(matter({ ownerHoldsSince: clock().toISOString() }));
   queue(id, "whatsapp:m1");
   advance(2 * HOUR);
   await wakeDue(desk);
@@ -104,12 +104,12 @@ test("on a matter he holds, its agent wakes on his words alone, handed only them
   expect(turns(id).at(-1)).toEqual({ cause: "answer", outcome: null });
   expect(eventRow(id, "ask_1")?.handed).toBe(1);
   expect(eventRow(id, "whatsapp:m1")?.handed).toBe(0);
-  expect(findAttentionMatter(MATTER)?.ownerHoldsSince).toBeDefined();
+  expect(findMatter(MATTER)?.ownerHoldsSince).toBeDefined();
 });
 
 test("a matter folded into one he holds keeps his hold for the assignment still naming it", () => {
-  appendAttentionMatter(matter({ ownerHoldsSince: clock().toISOString() }));
-  appendAttentionMatter(
+  appendMatter(matter({ ownerHoldsSince: clock().toISOString() }));
+  appendMatter(
     matter({
       foldedInto: MATTER,
       id: "matter_00000000b603",

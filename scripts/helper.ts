@@ -13,7 +13,7 @@ const ROOT = join(import.meta.dir, "..");
 const PI = join("node_modules", "@earendil-works", "pi-coding-agent");
 /** Life's own bundles the helper runs as separate processes: the send guard's hook, its pi extension and its Terminal launcher. */
 const BUNDLES = [
-  "desk/send-guard-hook",
+  "desk/door/send-guard-hook",
   "desk/runtimes/pi-extension",
   "desk/runtimes/pi-terminal",
 ];

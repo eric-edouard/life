@@ -2,13 +2,10 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { recordAttentionControl } from "../memory/attention-controls";
-import {
-  appendAttentionMatter,
-  readAttentionMatters,
-} from "../memory/attention-store";
 import { NO_DELETIONS } from "../memory/deletions";
-import type { AttentionMatter } from "../records/attention";
+import { recordMatterControl } from "../memory/matters/matter-controls";
+import { appendMatter, readMatters } from "../memory/matters/matter-store";
+import type { Matter } from "../records/matter-version";
 import {
   matchesOf,
   recordWaitMatches,
@@ -22,14 +19,14 @@ const SINCE = "2026-11-28T10:00:00.000Z";
 
 const matter = (
   id: string,
-  events: NonNullable<AttentionMatter["wait"]>["events"],
+  events: NonNullable<Matter["wait"]>["events"],
   ends = false
 ) =>
   ({
     id,
     state: "open",
     wait: { ends, events, expects: "a fact", since: SINCE },
-  }) as unknown as AttentionMatter;
+  }) as unknown as Matter;
 
 const message = (chat: string, at: string, id = `${chat}-${at}`) => ({
   matchable: { channel: "whatsapp", chat, fromMe: false, text: "on my way" },
@@ -167,7 +164,7 @@ test("a wait that does not end its matter never matches the same payment twice, 
 });
 
 test("a match on a matter he moved since it was read is dropped and stays unseen; else it ends the matter and is seen", () => {
-  const waited: AttentionMatter = {
+  const waited: Matter = {
     areas: [],
     at: SINCE,
     deadline: null,
@@ -179,7 +176,7 @@ test("a match on a matter he moved since it was read is dropped and stays unseen
     impact: "medium",
     materialChange: "none",
     matterKey: "locksmith",
-    nextCheck: null,
+    nextLook: null,
     notifiedAt: null,
     notifiedDeadline: null,
     notifiedVersions: null,
@@ -211,9 +208,9 @@ test("a match on a matter he moved since it was read is dropped and stays unseen
   const now = new Date("2026-11-28T13:00:00.000Z");
   const run = (isMoved: boolean) => {
     const file = join(mkdtempSync(join(tmpdir(), "matter-waits-")), "a.jsonl");
-    appendAttentionMatter(waited, file);
+    appendMatter(waited, file);
     if (isMoved) {
-      recordAttentionControl(waited.id, { kind: "dismiss" }, { file, now });
+      recordMatterControl(waited.id, { kind: "dismiss" }, { file, now });
     }
     const waiting = waitingOf([waited]);
     const matched = matchesOf(waiting, [
@@ -221,7 +218,7 @@ test("a match on a matter he moved since it was read is dropped and stays unseen
     ]);
     const seen: Record<string, string> = {};
     const isStale = recordWaitMatches(matched, waiting, seen, now, file);
-    const [live] = readAttentionMatters(NO_DELETIONS, undefined, file);
+    const [live] = readMatters(NO_DELETIONS, undefined, file);
     return { isStale, seen: Object.keys(seen), state: live?.state };
   };
   expect(run(true)).toEqual({ isStale: true, seen: [], state: "dismissed" });

@@ -9,7 +9,7 @@
 // a miss refused and kept beside the recordings; `record` asks on a miss; `fresh` asks every time. His chats' app stores,
 // payments and the embedder are still read live: what drifted shows as a replay miss, and that case alone records again.
 // Grades are kept by what was judged, so a reply judged once is never paid again. Without `--run` it only counts the
-// cases. Prints counts, never a question or a reply; inside a clone a case is asked by `desk/ask-in-copy.ts`.
+// cases. Prints counts, never a question or a reply; inside a clone a case is asked by `desk/main-session/ask-in-copy.ts`.
 // `--across <run> <run> … [--baselines n]` counts the points found across runs already made, no model.
 
 import { createHash } from "node:crypto";
@@ -456,7 +456,7 @@ interface Asked {
   answer: MainSessionAnswer;
   calls: ToolCall[];
 }
-/** Where the clone's ask writes what it answered (`desk/ask-in-copy.ts`), inside the clone. */
+/** Where the clone's ask writes what it answered (`desk/main-session/ask-in-copy.ts`), inside the clone. */
 const ASKED = "asked.json";
 
 const isAlive = (pid: number) => {
@@ -517,7 +517,7 @@ async function askInClone(
         "bun",
         "--cwd",
         LIFE_CODE_DIR,
-        "apps/server/src/desk/ask-in-copy.ts",
+        "apps/server/src/desk/main-session/ask-in-copy.ts",
         join(at, ASKED),
       ],
       {

@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -136,6 +137,8 @@ interface MemoryStep {
   file: string;
   isOld: (line: string) => boolean;
   lineOf: (line: string) => string;
+  /** The file's new name under `memory/`, when the step renames it: every line moves, the old file goes. */
+  to?: string;
   /** What it moves, for a checkout's refusal. */
   what: string;
 }
@@ -146,8 +149,15 @@ interface MemoryStep {
  */
 async function rewriteMemoryLines(dir: string, step: MemoryStep) {
   const path = join(dir, "memory", step.file);
-  if (!(existsSync(path) && linesOf(path).some(step.isOld))) {
+  const to = join(dir, "memory", step.to ?? step.file);
+  const isDue = () =>
+    existsSync(path) &&
+    (step.to !== undefined || linesOf(path).some(step.isOld));
+  if (!isDue()) {
     return;
+  }
+  if (step.to && existsSync(to)) {
+    throw new Error(`${step.what}: memory/${step.to} is already there`);
   }
   if (existsSync(join(LIFE_CODE_DIR, ".git")) && isOwnLife(dir)) {
     throw new Error(
@@ -157,14 +167,20 @@ async function rewriteMemoryLines(dir: string, step: MemoryStep) {
   const isRepo = existsSync(join(dir, ".git"));
   const owner = waitFor(LOCK, step.file);
   try {
-    const lines = linesOf(path);
-    if (!lines.some(step.isOld)) {
+    if (!isDue()) {
       return;
     }
+    const lines = linesOf(path);
     if (isRepo) {
       await commitMemory(["memory"], step.before, dir);
     }
-    writeWhole(path, `${lines.map(step.lineOf).join("\n")}\n`);
+    writeWhole(
+      to,
+      lines.length ? `${lines.map(step.lineOf).join("\n")}\n` : ""
+    );
+    if (step.to) {
+      rmSync(path);
+    }
     if (isRepo) {
       await commitMemory(["memory"], step.after, dir);
     }
@@ -184,21 +200,93 @@ export const migrateCorrections = (dir: string) =>
     what: "his corrections hold `not-worth-naming`",
   });
 
-/** One attention matter line as it reads now: a held state or ending `ending_unconfirmed` (ran 5 Dec 2026, kept for the replay's older copies), each step of kind `fact` kind `news` (the only `"kind":"fact"` a line holds). Pure. */
-export const attentionLineOf = (line: string) =>
+/** One matter version line as it reads now: its `nextLook` (was `nextCheck`), its prompt `memory-matter-…` (was `memory-attention-…`). Pure. */
+export const matterVersionLineOf = (line: string) =>
+  line
+    .replaceAll('"nextCheck":', '"nextLook":')
+    .replaceAll('"memory-attention-', '"memory-matter-');
+
+const OLD_KEY = "attention:";
+const matterKeyOf = (key: string) =>
+  key.startsWith(OLD_KEY) ? `matter:${key.slice(OLD_KEY.length)}` : key;
+
+/**
+ * One corrections line as it reads now: a deletion's matter version keys (`shown`, `keptMatterVersions`) read
+ * `matter:<id>:<rev>` (were `attention:`). Any other line, and every other field, comes back as it was. Pure.
+ */
+export function matterKeyLineOf(line: string) {
+  if (!line.includes(`"${OLD_KEY}`)) {
+    return line;
+  }
+  const c = JSON.parse(line) as {
+    keptMatterVersions?: { key: string }[];
+    kind: string;
+    shown?: string[];
+  };
+  if (c.kind !== "deleted") {
+    return line;
+  }
+  return JSON.stringify({
+    ...c,
+    ...(c.keptMatterVersions
+      ? {
+          keptMatterVersions: c.keptMatterVersions.map((k) => ({
+            ...k,
+            key: matterKeyOf(k.key),
+          })),
+        }
+      : {}),
+    ...(c.shown ? { shown: c.shown.map(matterKeyOf) } : {}),
+  });
+}
+
+/**
+ * Attention matters are matters (his yes of 6 Dec 2026): `memory/attention-matters.jsonl` becomes
+ * `memory/matter-versions.jsonl` line for line (`matterVersionLineOf`), his corrections' matter version keys follow
+ * (`matterKeyLineOf`), and Life's state `watch/attention-seen.json` becomes `watch/matter-seen.json` (`state`, absent
+ * for a replayed copy). Each memory step is committed before (the backup) and after, under memory's lock.
+ */
+export async function migrateMatterNames(dir: string, state?: string) {
+  await rewriteMemoryLines(dir, {
+    after: "Memory: attention matters are matter versions",
+    before:
+      "Memory: before attention-matters.jsonl becomes matter-versions.jsonl",
+    file: "attention-matters.jsonl",
+    isOld: () => true,
+    lineOf: matterVersionLineOf,
+    to: "matter-versions.jsonl",
+    what: "his memory holds `attention-matters.jsonl`",
+  });
+  await rewriteMemoryLines(dir, {
+    after: "Memory: a deletion's matter version keys read matter:",
+    before: "Memory: before a deletion's attention keys read matter:",
+    file: "corrections.jsonl",
+    isOld: (l) => matterKeyLineOf(l) !== l,
+    lineOf: matterKeyLineOf,
+    what: "his corrections hold `attention:` keys",
+  });
+  const seen = state && join(state, "watch", "attention-seen.json");
+  const seenTo = state && join(state, "watch", "matter-seen.json");
+  if (seen && seenTo && existsSync(seen) && !existsSync(seenTo)) {
+    renameSync(seen, seenTo);
+  }
+}
+
+/** One matter line as it reads now: a held state or ending `ending_unconfirmed` (ran 5 Dec 2026, kept for the replay's older copies), each step of kind `fact` kind `news` (the only `"kind":"fact"` a line holds). Pure. */
+export const stepKindLineOf = (line: string) =>
   line
     .replace(/"(state|ending)":"probably_done"/g, '"$1":"ending_unconfirmed"')
     .replaceAll('"kind":"fact"', '"kind":"news"');
 
-/** A matter's step of news is kind `news`, as every reader names it (`attentionLineOf`; his yes of 6 Dec 2026). */
+/** A matter's step of news is kind `news`, as every reader names it (`stepKindLineOf`; his yes of 6 Dec 2026). */
 export const migrateStepKinds = (dir: string) =>
   rewriteMemoryLines(dir, {
     after: "Memory: a matter's step of news is kind news",
     before: "Memory: before news replaces fact as a step kind",
-    file: "attention-matters.jsonl",
-    isOld: (l) => attentionLineOf(l) !== l,
-    lineOf: attentionLineOf,
-    what: "his attention matters hold step kind `fact`",
+    file: "matter-versions.jsonl",
+    isOld: (l) => stepKindLineOf(l) !== l,
+    lineOf: stepKindLineOf,
+    what: "his matters hold step kind `fact`",
   });
 
 /** A stored draft's one file as it was stamped: `{mime, name, path, sha256, size}`. */
@@ -422,6 +510,7 @@ export async function migrateSettings(
 ) {
   migrateSettingsFile(state);
   await migrateCorrections(dir);
+  await migrateMatterNames(dir, state);
   await migrateStepKinds(dir);
   await migrateDraftFiles(dir);
   const moved = await migrateVoiceDisk({

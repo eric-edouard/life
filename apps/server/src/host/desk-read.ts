@@ -10,8 +10,8 @@ import { slashed } from "../core/platform";
 import { settings } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
 import type { Decision } from "../memory/decision-lines";
-import type { AgentHold, StandingAgent } from "../memory/held-matters";
 import type { BeingFixed } from "../memory/life-checks";
+import type { AgentHold, StandingAgent } from "../memory/matters/held-matters";
 import { deletionsNow } from "../memory/memory-files";
 import {
   type AgentChange,
@@ -30,7 +30,7 @@ import { COMPLAINT_RECEIVED } from "./events";
 
 // Every read of the desk's store (`LIFE_STATE_DIR/desk/desk.sqlite`), its rows' shapes and the rules worked out from
 // them: the desk reads through these, and host reads the store read-only (`readDesk`), so the desk off or its store
-// unreadable never breaks a read, the report or the status. Only the desk writes it (`desk/desk-store.ts`). Readers are
+// unreadable never breaks a read, the report or the status. Only the desk writes it (`desk/store/desk-store.ts`). Readers are
 // bounded: active agents (50 at most), a window of days, or one agent's rows.
 
 /** A registered agent's row: an identity and a session. `status` `active` is running while a desk turn is open, else waiting. */

@@ -56,7 +56,7 @@ export const openingPartOf = (c: Rankable): OpeningPart | null => {
 export const ASK_WITHIN_DAYS = 3;
 
 /**
- * How his open step is asked (his words of 28 Nov 2026), pure: never hidden here (the attention gate hides, `askOf` in
+ * How his open step is asked (his words of 28 Nov 2026), pure: never hidden here (the matter gate hides, `askOf` in
  * `your-move.ts`); it blocks when its due day (`due`, a whole date) is within 3 days, passed included.
  */
 export const askOfStep = (due: string | undefined, today: string) => ({
@@ -67,7 +67,7 @@ export const askOfStep = (due: string | undefined, today: string) => ({
 /** How a check is asked (`askOfStep`), quiet when its matter's gate says so (`askOf` in `your-move.ts`). */
 export type HowAsked = ReturnType<typeof askOfStep> & { isQuiet?: boolean };
 
-/** Whether a check shows in his inbox: every kind but an ending check, which his opening screen (`done`) and its matter's page ask (the cognitive-load rule of 22 Nov 2026), nor a your move card the attention gate hides (on its matter's page only). */
+/** Whether a check shows in his inbox: every kind but an ending check, which his opening screen (`done`) and its matter's page ask (the cognitive-load rule of 22 Nov 2026), nor a your move card the matter gate hides (on its matter's page only). */
 export const isInboxCheck = (c: Pick<Rankable, "group" | typeof HOW_ASKED>) =>
   c.group !== "ending" && !c[HOW_ASKED]?.isMoveHidden;
 
@@ -115,7 +115,7 @@ const matterKeyOf = (c: Orderable) => {
  * His inbox's order, the one rule: what is broken first, then the decisions his agents ask (his pick of 4 Dec 2026:
  * old steps of his own buried them), then his your move cards by his ranking of their matters (`matterRankOf`), then by
  * deadline, soonest first, then what is important (`isImportant`), then the longest waiting; a quiet your move card (a
- * private, uncertain or low impact matter's, `attentionGateOf`) after all of those; the asks the caretaker is fixing last. Then a matter's asks follow its first one; an ask with no matter keeps its place.
+ * private, uncertain or low impact matter's, `matterGateOf`) after all of those; the asks the caretaker is fixing last. Then a matter's asks follow its first one; an ask with no matter keeps its place.
  */
 export const inboxOrderOf = <C extends Orderable>(list: C[]): C[] => {
   const sorted = list.toSorted(before);

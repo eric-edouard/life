@@ -1,4 +1,4 @@
-import type { Desk } from "../desk-store";
+import type { Desk } from "../store/desk-store";
 
 // The turns this process claimed or drives, in memory only: a restart cuts them (`endLostTurns`).
 

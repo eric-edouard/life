@@ -6,7 +6,7 @@ import { readTurnClip } from "../sources/voice-speakers";
 import { isCut, isGone } from "./deletions";
 import { plain } from "./doubts";
 import type { Check, Said } from "./life-checks";
-import { offerEndOf } from "./matter-read";
+import { offerEndOf } from "./matters/matter-view";
 import { deletionsNow, readUnitsFor } from "./memory-files";
 import { locate, type SourceLine } from "./quote-check";
 import { OWNER } from "./read-truth";

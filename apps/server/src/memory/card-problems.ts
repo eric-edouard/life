@@ -4,15 +4,15 @@ import { clock, DAY, HOUR } from "../core/clock";
 import { isOn } from "../core/outputs";
 import { permissionsHelperPath } from "../core/platform";
 import { isLifeActIcon } from "../records/answer-icon";
-import type { AttentionSource } from "../records/attention";
-import { subjectOfMatter } from "./attention-filter";
-import { sourceVersionsOf } from "./attention-state";
-import { findAttentionMatter } from "./attention-store";
+import type { MatterSource } from "../records/matter-version";
 import { type Ask, isRedraftOf, type Option } from "./card-request";
 import type { Decision } from "./decision-lines";
 import type { StoredDraft } from "./draft";
 import { effectOf, instructionsFor, modeOf } from "./instructions";
-import { type MatterStepNow, openStepsOf } from "./matter-read";
+import { subjectOfMatter } from "./matters/matter-filter";
+import { sourceVersionsOf } from "./matters/matter-state";
+import { findMatter } from "./matters/matter-store";
+import { type MatterStepNow, openStepsOf } from "./matters/matter-view";
 import { accessOf, eventOf, NEED_KINDS, payeeNamesOf } from "./needs";
 import { lifeRefsOf } from "./refs";
 
@@ -351,7 +351,7 @@ function repeatProblemOf(
     "at" | "matter" | "sourceVersions" | "state" | "subject" | "withdrawn"
   >[],
   matter?: string,
-  sources?: readonly AttentionSource[]
+  sources?: readonly MatterSource[]
 ) {
   const isSame = (d: Pick<Decision, "matter" | "subject">) =>
     (ask.subject !== undefined &&
@@ -478,7 +478,7 @@ export function cardInstructionsOf(
   },
   now = clock()
 ) {
-  const m = c.matter ? findAttentionMatter(c.matter) : undefined;
+  const m = c.matter ? findMatter(c.matter) : undefined;
   const of = m ? subjectOfMatter(m) : { matter: c.matter ?? undefined };
   return instructionsFor(
     {
@@ -511,7 +511,7 @@ export function agentCardOf(
   earlier: Parameters<typeof repeatProblemOf>[1],
   on: { isAsked?: boolean; matter?: string; project?: string | null }
 ) {
-  const matter = on.matter ? findAttentionMatter(on.matter) : undefined;
+  const matter = on.matter ? findMatter(on.matter) : undefined;
   const sources = matter?.sources;
   const inForce = cardInstructionsOf({
     draft: ask.draft,

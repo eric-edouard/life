@@ -9,10 +9,10 @@ import type { InboxCheck } from "./checks";
 import { closerOf } from "./closeness";
 import { type DetailLine, nextBirthday } from "./details";
 import { exchangesOf } from "./exchanges";
+import type { MatterRow } from "./matters/matter-list";
 import type { Party, PictureIndex } from "./party";
 import { isWithThemAlone, readPersonUnitFiles } from "./person-units";
 import type { Reach } from "./reach";
-import type { MatterRow } from "./read-matters";
 import {
   NEXT_READS,
   PART_CHARS,

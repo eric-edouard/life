@@ -1,14 +1,14 @@
-import type { AgentHold } from "../memory/held-matters";
-import {
-  isRunning,
-  type MatterView,
-  matterFinderOf,
-} from "../memory/matter-read";
+import type { AgentHold } from "../memory/matters/held-matters";
 import {
   type HandOutFacts,
   type HandOutGate,
   handOutGateOf,
-} from "../memory/read-matters";
+} from "../memory/matters/matter-list";
+import {
+  isRunning,
+  type MatterView,
+  matterFinderOf,
+} from "../memory/matters/matter-view";
 import { handlesOf } from "../memory/read-truth";
 import { ME, type Organization, type Person } from "../records/truth";
 
@@ -136,7 +136,7 @@ const REASONS: readonly [HandOutGate | null, string][] = [
     "its your move card is hidden: his own work elsewhere, someone else's, or his words say not to ask",
   ],
   ["owner_holds", "he holds it: Life starts nothing until he hands it back"],
-  ["waiting", "waits on its expected fact until its next check"],
+  ["waiting", "waits on its expected fact until its next look"],
   ["not_his", "not one of his"],
   ["no_agent", "no agent takes it: no agent of its project, no Personal agent"],
   [null, "ready: the hand-out takes it once fewer are at work"],

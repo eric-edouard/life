@@ -12,12 +12,12 @@ import {
 } from "../../host/desk-read";
 import { withdrawAnswer } from "../../memory/decision-after-answer";
 import { answerDecision, requestDecision } from "../../memory/decisions";
-import { openAssignment, register, setWait } from "../agent-actions";
-import { MAIN_QUESTION } from "../agent-questions";
-import { BEGIN_WITHIN_MS, MAX_HANDED, nextWakeOf } from "../agent-wait";
 import { wakeDue } from "../desk-clock";
-import { openDesk, recordHandedWork } from "../desk-store";
+import { openAssignment, register, setWait } from "../door/agent-actions";
+import { MAIN_QUESTION } from "../door/agent-questions";
+import { BEGIN_WITHIN_MS, MAX_HANDED, nextWakeOf } from "../door/agent-wait";
 import { SessionLive } from "../runtimes/contract";
+import { openDesk, recordHandedWork } from "../store/desk-store";
 import { advance, ahead, asgOf, markHanded, on, setup } from "../test-desk";
 import {
   endLostTurns,

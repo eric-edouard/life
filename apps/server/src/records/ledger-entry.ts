@@ -109,7 +109,7 @@ export const isComplaint = (a: LedgerEntry) =>
 
 /**
  * His spoken ask: a "hey Life" span the hearing recorded (`host/hear.ts`), an ask of the desk with the `conversation` it
- * was said in, which the desk routes to one agent (`desk/spoken-ask-intake.ts`); or his words through Ask Life that the
+ * was said in, which the desk routes to one agent (`desk/main-session/spoken-ask-intake.ts`); or his words through Ask Life that the
  * main session handed to one agent (`tell_agent`), with the assignment they go `to`. Never pulled (`asksFor`): the desk
  * reads it itself, as it does his complaints.
  */

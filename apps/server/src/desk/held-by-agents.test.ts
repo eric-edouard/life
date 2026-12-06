@@ -2,8 +2,8 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY } from "../core/clock";
 import { agentsNow } from "../host/agents-now";
 import { agentOf, HOLD_DAYS, heldByAgents } from "../host/desk-read";
-import { register } from "./agent-actions";
 import { tick } from "./desk-clock";
+import { register } from "./door/agent-actions";
 import { setup, started } from "./test-desk";
 
 afterEach(() => {

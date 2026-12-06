@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { chosenIconsOf, importantIdsOf } from "../memory/matter-pins";
+import { chosenIconsOf, importantIdsOf } from "../memory/matters/matter-pins";
 import {
   directionsOf,
   matterFinderOf,
   openStepsOf,
-} from "../memory/matter-read";
+} from "../memory/matters/matter-view";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as matters from "../memory/matters";
-import { readMatterPins } from "../memory/matters";
+import * as matters from "../memory/matters/matters";
+import { readMatterPins } from "../memory/matters/matters";
 import { CORRECTIONS, readCorrections } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as todo from "./change-todo-item";
@@ -492,17 +492,17 @@ test("a closed matter reopened by its id: its ticked to-do items unticked, then 
   expect(readCorrections()).toHaveLength(1);
 });
 
-// Who moves next (plan step 6, 3 Dec 2026): his "I'm handling it" holds an open matter of the attention store, his
+// Who moves next (plan step 6, 3 Dec 2026): his "I'm handling it" holds an open matter of the matter store, his
 // hand-back frees it; the same word twice writes nothing more; a bad holder, an agent or a closed matter is refused.
 test("his matter-holder word holds and hands back a matter Life works on; nothing is written twice; a bad holder, an agent or a closed matter is refused", async () => {
-  const { appendAttentionMatter, findAttentionMatter } = await import(
-    "../memory/attention-store"
+  const { appendMatter, findMatter } = await import(
+    "../memory/matters/matter-store"
   );
-  const { ATTENTION_MATTERS } = await import("../memory/memory-files");
+  const { MATTER_VERSIONS } = await import("../memory/memory-files");
   const { readFileSync } = await import("node:fs");
-  rmSync(ATTENTION_MATTERS, { force: true });
+  rmSync(MATTER_VERSIONS, { force: true });
   const at = "2026-11-18T10:00:00.000Z";
-  appendAttentionMatter({
+  appendMatter({
     areas: [],
     at,
     deadline: null,
@@ -514,7 +514,7 @@ test("his matter-holder word holds and hands back a matter Life works on; nothin
     impact: "medium",
     materialChange: "none",
     matterKey: matter.id,
-    nextCheck: null,
+    nextLook: null,
     notifiedAt: null,
     notifiedDeadline: null,
     notifiedVersions: null,
@@ -535,15 +535,15 @@ test("his matter-holder word holds and hands back a matter Life works on; nothin
     kind: "memory" as const,
   });
   const lines = () =>
-    readFileSync(ATTENTION_MATTERS, "utf8").trimEnd().split("\n").length;
+    readFileSync(MATTER_VERSIONS, "utf8").trimEnd().split("\n").length;
   try {
     expect(await correct(word("owner"))).toMatchObject({ done: [{}] });
-    expect(findAttentionMatter(matter.id)?.ownerHoldsSince).toBeDefined();
+    expect(findMatter(matter.id)?.ownerHoldsSince).toBeDefined();
     // Already his: nothing written, and the answer says so (his app's edit field hands back only what it took).
     expect(await correct(word("owner"))).toEqual({ done: [] });
     expect(lines()).toBe(2);
     await correct(word("life"));
-    expect(findAttentionMatter(matter.id)?.ownerHoldsSince).toBeUndefined();
+    expect(findMatter(matter.id)?.ownerHoldsSince).toBeUndefined();
     expect(lines()).toBe(3);
     await expect(correct(word("someone"))).rejects.toThrow("`owner` or `life`");
     await expect(correct(word("owner"), "agt_000000000001")).rejects.toThrow(
@@ -553,18 +553,18 @@ test("his matter-holder word holds and hands back a matter Life works on; nothin
     await expect(correct(word("owner"))).rejects.toThrow("is closed");
     expect(lines()).toBe(3);
   } finally {
-    rmSync(ATTENTION_MATTERS, { force: true });
+    rmSync(MATTER_VERSIONS, { force: true });
   }
 });
 
 test("his matter-feedback word marks a matter useful or not, or takes the mark back; nothing is written twice; a bad mark is refused", async () => {
-  const { appendAttentionMatter, findAttentionMatter } = await import(
-    "../memory/attention-store"
+  const { appendMatter, findMatter } = await import(
+    "../memory/matters/matter-store"
   );
-  const { ATTENTION_MATTERS } = await import("../memory/memory-files");
-  rmSync(ATTENTION_MATTERS, { force: true });
+  const { MATTER_VERSIONS } = await import("../memory/memory-files");
+  rmSync(MATTER_VERSIONS, { force: true });
   const at = "2026-11-18T10:00:00.000Z";
-  appendAttentionMatter({
+  appendMatter({
     areas: [],
     at,
     deadline: null,
@@ -576,7 +576,7 @@ test("his matter-feedback word marks a matter useful or not, or takes the mark b
     impact: "medium",
     materialChange: "none",
     matterKey: matter.id,
-    nextCheck: null,
+    nextLook: null,
     notifiedAt: null,
     notifiedDeadline: null,
     notifiedVersions: null,
@@ -598,29 +598,29 @@ test("his matter-feedback word marks a matter useful or not, or takes the mark b
   });
   try {
     expect(await correct(word("not_useful"))).toMatchObject({ done: [{}] });
-    expect(findAttentionMatter(matter.id)?.feedback).toBe("not_useful");
+    expect(findMatter(matter.id)?.feedback).toBe("not_useful");
     expect(await correct(word("not_useful"))).toEqual({ done: [] });
     await correct(word(null));
-    expect(findAttentionMatter(matter.id)?.feedback).toBeNull();
+    expect(findMatter(matter.id)?.feedback).toBeNull();
     await expect(correct(word("great"))).rejects.toThrow("`useful`");
   } finally {
-    rmSync(ATTENTION_MATTERS, { force: true });
+    rmSync(MATTER_VERSIONS, { force: true });
   }
 });
 
 // His Later on a whole matter (4 Dec 2026): with a time, off his list until then; without, until something changes;
 // its your move card hidden meanwhile. A past time, an agent or a closed matter is refused.
 test("his matter-later word snoozes a matter to his time or defers it until something changes, hiding its move; a past or unreadable time, an agent or a closed matter is refused", async () => {
-  const { appendAttentionMatter, findAttentionMatter } = await import(
-    "../memory/attention-store"
+  const { appendMatter, findMatter } = await import(
+    "../memory/matters/matter-store"
   );
-  const { isAttentionMoveHidden } = await import(
-    "../memory/attention-delivery"
+  const { isMatterMoveHidden } = await import(
+    "../memory/matters/matter-delivery"
   );
-  const { ATTENTION_MATTERS } = await import("../memory/memory-files");
-  rmSync(ATTENTION_MATTERS, { force: true });
+  const { MATTER_VERSIONS } = await import("../memory/memory-files");
+  rmSync(MATTER_VERSIONS, { force: true });
   const at = "2026-11-18T10:00:00.000Z";
-  appendAttentionMatter({
+  appendMatter({
     areas: [],
     at,
     deadline: null,
@@ -632,7 +632,7 @@ test("his matter-later word snoozes a matter to his time or defers it until some
     impact: "medium",
     materialChange: "none",
     matterKey: matter.id,
-    nextCheck: null,
+    nextLook: null,
     notifiedAt: null,
     notifiedDeadline: null,
     notifiedVersions: null,
@@ -652,10 +652,10 @@ test("his matter-later word snoozes a matter to his time or defers it until some
     correction: { kind: "matter-later", matter: matter.id, until },
     kind: "memory" as const,
   });
-  const now = () => findAttentionMatter(matter.id);
+  const now = () => findMatter(matter.id);
   const hidden = () => {
     const m = now();
-    return m ? isAttentionMoveHidden(m, new Date()) : false;
+    return m ? isMatterMoveHidden(m, new Date()) : false;
   };
   try {
     expect(hidden()).toBe(false);
@@ -677,6 +677,6 @@ test("his matter-later word snoozes a matter to his time or defers it until some
     book.mockResolvedValue([{ ...matter, open: false }] as never);
     await expect(correct(later())).rejects.toThrow("is closed");
   } finally {
-    rmSync(ATTENTION_MATTERS, { force: true });
+    rmSync(MATTER_VERSIONS, { force: true });
   }
 });

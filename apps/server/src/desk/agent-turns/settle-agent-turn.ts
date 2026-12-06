@@ -19,17 +19,15 @@ import {
 } from "../../host/desk-read";
 import { inForceOf } from "../../memory/instructions";
 import type { TurnOutcome } from "../../records/registered-agent";
-import { commitAgentFiles, rulesOf, stopOpenRun } from "../agent-actions";
-import { MAIN_QUESTION } from "../agent-questions";
+import { commitAgentFiles, rulesOf, stopOpenRun } from "../door/agent-actions";
+import { MAIN_QUESTION } from "../door/agent-questions";
 import {
   defaultWaitOf,
   failuresOf,
   HIS_WORDS,
   MAX_HANDED,
-} from "../agent-wait";
-import { codingFolderOf } from "../coding-worktree";
-import { closeAssignmentRow, type Desk, writeWait } from "../desk-store";
-import { doorOf } from "../door-keys";
+} from "../door/agent-wait";
+import { doorOf } from "../door/door-keys";
 import {
   type Run,
   type RunEnd,
@@ -37,6 +35,8 @@ import {
   SessionLive,
   type Usage,
 } from "../runtimes/contract";
+import { closeAssignmentRow, type Desk, writeWait } from "../store/desk-store";
+import { codingFolderOf } from "../t3/coding-worktree";
 import {
   activeTurnOf,
   drivenTurnOf,

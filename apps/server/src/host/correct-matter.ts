@@ -2,28 +2,28 @@ import { clock } from "../core/clock";
 import type { CheckGroup } from "../core/names";
 import { answerCheck, LATER } from "../memory/answer-check";
 import {
-  endAttentionSteps,
-  recordAttentionControl,
-  reopenAttentionMatter,
-} from "../memory/attention-controls";
-import { findAttentionMatter } from "../memory/attention-store";
-import {
   nextStepContextProblemOf,
   readsOnce,
   type SharedReads,
 } from "../memory/find-refs";
 import {
+  endMatterSteps,
+  recordMatterControl,
+  reopenMatterVersion,
+} from "../memory/matters/matter-controls";
+import { findMatter } from "../memory/matters/matter-store";
+import {
   type MatterStepNow,
   type MatterView,
   matterOfSteps,
   openStepsOf,
-} from "../memory/matter-read";
-import { readMatterBook } from "../memory/matters";
+} from "../memory/matters/matter-view";
+import { readMatterBook } from "../memory/matters/matters";
 import { recordCorrection } from "../memory/memory-files";
 import { type People, readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
-import { AttentionFeedback } from "../records/attention";
 import { isoDateTime } from "../records/fields";
+import { MatterFeedback } from "../records/matter-version";
 import { Correction } from "../records/observation";
 import { changeMatterTodoItems, TICK_LIMIT_MS } from "./change-todo-item";
 import type { ToolCall } from "./http/mcp-tool";
@@ -191,13 +191,13 @@ export async function endByHisWord(
           onClosed
         )
       : [];
-  let attention: unknown;
+  let stored: unknown;
   if (matterId) {
-    attention = closeWhole
-      ? recordAttentionControl(matterId, {
+    stored = closeWhole
+      ? recordMatterControl(matterId, {
           kind: isDropped ? "dismiss" : "handled",
         })?.matter
-      : endAttentionSteps(
+      : endMatterSteps(
           matterId,
           open.map((s) => s.ref),
           isDropped
@@ -215,7 +215,7 @@ export async function endByHisWord(
           }),
         ]
       : []),
-    ...(attention ? [attention] : []),
+    ...(stored ? [stored] : []),
   ];
 }
 
@@ -223,13 +223,13 @@ export async function endByHisWord(
  * His word on who moves next on matter `id` (`matter-holder`): `owner` is his "I'm handling it" (Life starts nothing
  * on it), `life` his hand-back, the only way control returns. The version written, none when it changed nothing (his
  * take of what he already holds), so his app knows whether its take took it. Refused on a matter outside the
- * attention store.
+ * matter store.
  */
 function holdByHisWord(id: string, holder: unknown) {
   if (holder !== "owner" && holder !== "life") {
     throw new Error("Not done: `holder` is `owner` or `life`.");
   }
-  const held = recordAttentionControl(id, {
+  const held = recordMatterControl(id, {
     kind: holder === "owner" ? "take" : "hand_back",
   });
   if (!held) {
@@ -239,18 +239,18 @@ function holdByHisWord(id: string, holder: unknown) {
 }
 
 /**
- * His word on whether matter `id` was worth his attention (`matter-feedback`): `feedback` `useful`, `not_useful`, or
+ * His word on whether matter `id` was worth his stored (`matter-feedback`): `feedback` `useful`, `not_useful`, or
  * null to take his mark back; what the observer reads on it, and the gate on its cards. The version written, none
- * when it changed nothing. Refused on a matter outside the attention store.
+ * when it changed nothing. Refused on a matter outside the matter store.
  */
 function markByHisWord(id: string, feedback: unknown) {
-  const parsed = AttentionFeedback.nullable().safeParse(feedback);
+  const parsed = MatterFeedback.nullable().safeParse(feedback);
   if (!parsed.success) {
     throw new Error(
       "Not done: `feedback` is `useful`, `not_useful` or null (his mark taken back)."
     );
   }
-  const marked = recordAttentionControl(id, {
+  const marked = recordMatterControl(id, {
     feedback: parsed.data,
     kind: "feedback",
   });
@@ -263,8 +263,8 @@ function markByHisWord(id: string, feedback: unknown) {
 /**
  * His Later on open matter `v` (`matter-later`): with `until` (ISO, in the future), off his list and quiet until then
  * (`snooze`); without, until something about it changes (`defer`: new evidence re-offers it). Either way its your move
- * card is hidden meanwhile (`isAttentionMoveHidden`). The version written. Refused on a closed matter, a past `until`,
- * or a matter outside the attention store.
+ * card is hidden meanwhile (`isMatterMoveHidden`). The version written. Refused on a closed matter, a past `until`,
+ * or a matter outside the matter store.
  */
 function laterByHisWord(v: MatterView, until: unknown) {
   if (!v.open) {
@@ -279,7 +279,7 @@ function laterByHisWord(v: MatterView, until: unknown) {
   ) {
     throw new Error("Not done: `until` is a time to come (ISO), or left out.");
   }
-  const later = recordAttentionControl(
+  const later = recordMatterControl(
     v.id,
     until === undefined
       ? { kind: "defer" }
@@ -294,7 +294,7 @@ function laterByHisWord(v: MatterView, until: unknown) {
 /**
  * His Reopen of the closed matter `v`: its ticked to-do items unticked (`changeMatterTodoItems`), then one
  * `matter-reopened` line pinned to all its steps, which lifts the words and links that closed them. Refused while it
- * is open, and when it would still read closed (`attentionBookOf` with the line, its steps ended only by newer records or
+ * is open, and when it would still read closed (`matterBookOf` with the line, its steps ended only by newer records or
  * removed items), so Life does not say reopened for a matter that is not (but see the `ponytail:` corner below).
  */
 async function reopenMatter(
@@ -321,10 +321,10 @@ async function reopenMatter(
         !s.ending.dropped
     )
     .map((s) => s.ref);
-  const isAttention = Boolean(findAttentionMatter(v.id));
+  const isStoredMatter = Boolean(findMatter(v.id));
   // ponytail: an item ticked then cleared from his list counts here but is left unticked (`changeMatterTodoItems`);
   // a matter of only such items says reopened and stays closed. Read the item's state here if that ever shows up.
-  if (ticked.length === 0 && !isAttention) {
+  if (ticked.length === 0 && !isStoredMatter) {
     const after = await readMatterBook(
       { ...people, corrections: [...people.corrections, line] },
       dayNow()
@@ -347,7 +347,7 @@ async function reopenMatter(
     (done, of, key) => report({ done, key, of, step: "todo_items_reopened" })
   );
   const written = await recordCorrection(line);
-  const reopened = isAttention ? reopenAttentionMatter(v.id) : undefined;
+  const reopened = isStoredMatter ? reopenMatterVersion(v.id) : undefined;
   report({ step: "recorded" });
   return [...undone, written, ...(reopened ? [reopened] : [])];
 }

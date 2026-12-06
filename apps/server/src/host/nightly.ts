@@ -9,10 +9,6 @@ import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { settings } from "../core/settings";
 import { appointments } from "../memory/appointments";
-import { runAttentionArrival } from "../memory/attention-arrival";
-import { seedLoneSteps } from "../memory/attention-lone";
-import { markOfferedForInbox } from "../memory/attention-store";
-import { sweepAttentionMatters } from "../memory/attention-sweep";
 import {
   closeness,
   lastYearsOf,
@@ -38,9 +34,13 @@ import {
 import { extract } from "../memory/extract";
 import { gather } from "../memory/gather";
 import { reindex } from "../memory/index-writer";
-import { pickMatterIcons } from "../memory/matter-icons";
-import { matterSituations } from "../memory/matter-situations";
-import { readMatterBook, readMatterRecords } from "../memory/matters";
+import { runMatterArrival } from "../memory/matters/matter-arrival";
+import { pickMatterIcons } from "../memory/matters/matter-icons";
+import { seedLoneSteps } from "../memory/matters/matter-lone";
+import { matterSituations } from "../memory/matters/matter-situations";
+import { markOfferedForInbox } from "../memory/matters/matter-store";
+import { sweepMatters } from "../memory/matters/matter-sweep";
+import { readMatterBook, readMatterRecords } from "../memory/matters/matters";
 import {
   commitMemory,
   isCitedOnlyByFrozen,
@@ -252,7 +252,7 @@ async function screenHeldArrivals(now: Date) {
   let left = Number.POSITIVE_INFINITY;
   for (let pass = 0; pass < HELD_PASSES; pass += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: each pass sees what the last one screened
-    const { items } = await runAttentionArrival(evidence, people, {
+    const { items } = await runMatterArrival(evidence, people, {
       night: true,
       now,
     });
@@ -263,16 +263,16 @@ async function screenHeldArrivals(now: Date) {
   }
 }
 
-async function runNightlyAttentionSweep(now: Date) {
+async function runNightlyMatterSweep(now: Date) {
   await screenHeldArrivals(now).catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "attention.held" })
+    log("run.error", { ...errorOf(e), step: "matter.held" })
   );
   // The lone steps he owes first, so the sweep reads them like any matter (case look-2-lone-step-never-read).
   await seedLoneSteps(now).catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "attention.seed" })
+    log("run.error", { ...errorOf(e), step: "matter.seed" })
   );
-  await sweepAttentionMatters({ now }).catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "attention.sweep" })
+  await sweepMatters({ now }).catch((e: Error) =>
+    log("run.error", { ...errorOf(e), step: "matter.sweep" })
   );
   if (!settings().desk) {
     markOfferedForInbox(now);
@@ -604,8 +604,8 @@ export async function runNight(
     const extracted = await steps.step("extract", () => extract(evidence));
     // Before anything reads the matters (their icons, situations, the pages and the mail; case night-order): the day's
     // held arrivals screened and every matter swept, the lock let go meanwhile so the watcher keeps today's arrivals.
-    steps.at = "attention";
-    await unlockedFor(() => runNightlyAttentionSweep(now));
+    steps.at = "matters";
+    await unlockedFor(() => runNightlyMatterSweep(now));
     // The matter records are read once for situations; a failure of the read stops neither (each reads them itself).
     const people = await readPeople();
     const records = await readMatterRecords(people).catch(() => undefined);

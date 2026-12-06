@@ -17,16 +17,16 @@ import {
 } from "../../host/events";
 import { answerRevisionOf } from "../../memory/decision-lines";
 import { decisionsNow } from "../../memory/decisions";
-import { closeWithdrawing, stopOpenRun } from "../agent-actions";
+import { closeWithdrawing, stopOpenRun } from "../door/agent-actions";
 import {
   BEGIN_WITHIN_MS,
   failuresOf,
   isBeginLate,
   isHoldingHisWords,
   RETRIES,
-} from "../agent-wait";
-import type { Desk } from "../desk-store";
+} from "../door/agent-wait";
 import type { RunEnd, Runtime } from "../runtimes/contract";
+import type { Desk } from "../store/desk-store";
 import { activeTurnOf, isWatchedTurn } from "./active-turns";
 import { closeTurnInTx, settleAgentTurn } from "./settle-agent-turn";
 

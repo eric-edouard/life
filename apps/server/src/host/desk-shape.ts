@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-// The desk store's shape: which of the desk helper's store steps (`desk/store-step.ts`) it still needs. Only those steps
+// The desk store's shape: which of the desk helper's store steps (`desk/store/store-step.ts`) it still needs. Only those steps
 // change it; `openDesk` and the readers refuse a store of an old shape.
 
 /** Whether `table` of the store has `column`. */
@@ -9,7 +9,7 @@ export const hasColumn = (db: Database, table: string, column: string) =>
     .query(`select 1 from pragma_table_info('${table}') where name = ?`)
     .get(column) !== null;
 
-/** Whether the store predates assignments (`desk/store-step.ts`'s `stepStore` reshapes it). */
+/** Whether the store predates assignments (`desk/store/store-step.ts`'s `stepStore` reshapes it). */
 export const isBeforeAssignments = (db: Database) =>
   hasColumn(db, "agent", "wait_events");
 
@@ -76,7 +76,7 @@ export const isBeforeGithubWaits = (db: Database) =>
 export const isBeforeTurnInput = (db: Database) =>
   hasColumn(db, "event", "handed");
 
-/** Whether the store at `db` is of an old shape: only the desk helper's store steps (`desk/store-step.ts`) change it. */
+/** Whether the store at `db` is of an old shape: only the desk helper's store steps (`desk/store/store-step.ts`) change it. */
 export const isOldShape = (db: Database) =>
   isBeforeAssignments(db) ||
   isBeforeRoles(db) ||

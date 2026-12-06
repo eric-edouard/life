@@ -232,7 +232,7 @@ test("forward and recordCorrection have only their known importers", () => {
     "apps/server/src/host/http/mcp.ts",
   ]);
   expect(importers(["correctByHisWord"], "correct-matter")).toEqual([
-    "apps/server/src/desk/door-mcp.ts",
+    "apps/server/src/desk/door/door-mcp.ts",
     "apps/server/src/host/http/mcp.ts",
   ]);
 });

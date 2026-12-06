@@ -4,12 +4,10 @@ import { dirname, join } from "node:path";
 import { appendJsonl, writeJson } from "../core/files";
 import { releasePath, takeOwned } from "../core/lock";
 import { setSettings, settings } from "../core/settings";
-import { AttentionUpsert } from "../records/attention";
+import { MatterUpsert } from "../records/matter-version";
 import { Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { Unit } from "../records/unit";
-import { applyUpsert } from "./attention-state";
-import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
 import { DECISIONS } from "./decision-lines";
 import { decisionsNow, requestDecision } from "./decisions";
 import {
@@ -20,10 +18,12 @@ import {
 } from "./delete-from-memory";
 import { cutOf, deletionDigestOf, dependentsOf, shownKeyOf } from "./deletions";
 import { buildIndex } from "./index-writer";
+import { applyUpsert } from "./matters/matter-state";
+import { appendMatter, readMatters } from "./matters/matter-store";
 import {
-  ATTENTION_MATTERS,
   CORRECTIONS,
   INDEX,
+  MATTER_VERSIONS,
   OBSERVATIONS,
   PASSAGES,
   readCorrections,
@@ -77,10 +77,10 @@ test("the digest of a set holds what the second call must repeat: its refs, its 
     deletionDigestOf(plan({ named: [{ id: "unit_00000000000f" }] }))
   ).not.toBe(deletionDigestOf(plan()));
   // A matter version's fate is bound: kept with what it drops, or hidden.
-  const kept = plan({ matters: ["attention:matter_00000000000a:2>msg:x|1"] });
+  const kept = plan({ matters: ["matter:matter_00000000000a:2>msg:x|1"] });
   expect(deletionDigestOf(kept)).not.toBe(deletionDigestOf(plan()));
   expect(
-    deletionDigestOf(plan({ matters: ["attention:matter_00000000000a:2"] }))
+    deletionDigestOf(plan({ matters: ["matter:matter_00000000000a:2"] }))
   ).not.toBe(deletionDigestOf(kept));
 });
 
@@ -450,7 +450,7 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
   }
 });
 
-test("deleteFromMemory resolves attention-only matters by id and previews/hides them via cited source refs", async () => {
+test("deleteFromMemory resolves matter-only matters by id and previews/hides them via cited source refs", async () => {
   const waSource = SOURCES.find((s) => s.name === "whatsapp");
   if (!(waSource && "read" in waSource)) {
     throw new Error("whatsapp source missing");
@@ -474,7 +474,7 @@ test("deleteFromMemory resolves attention-only matters by id and previews/hides 
   setSettings({ sources: ["whatsapp"] });
   const created = applyUpsert(
     undefined,
-    AttentionUpsert.parse({
+    MatterUpsert.parse({
       delivery: "offer",
       evidence: "strong",
       goal: "Pay studio deposit",
@@ -493,11 +493,11 @@ test("deleteFromMemory resolves attention-only matters by id and previews/hides 
     { at: `${day}T10:05:00.000Z`, policyHash: "0123456789abcdef" }
   );
   if (!created.ok) {
-    throw new Error("expected attention matter");
+    throw new Error("expected matter");
   }
-  appendAttentionMatter(created.matter);
+  appendMatter(created.matter);
   try {
-    // Preview by cited message ref reaches the attention matter via merged DeletionLayers.
+    // Preview by cited message ref reaches the matter via merged DeletionLayers.
     const byMsg = await deleteFromMemory({
       refs: ["msg:whatsapp|att_m1"],
       said: "remove studio deposit message",
@@ -506,7 +506,7 @@ test("deleteFromMemory resolves attention-only matters by id and previews/hides 
       created.matter.id,
     ]);
 
-    // Preview + confirm by attention-only matter id resolves via resolvedTargetOf and hides it.
+    // Preview + confirm by matter-only matter id resolves via resolvedTargetOf and hides it.
     const askById = {
       refs: [created.matter.id],
       said: "delete studio deposit matter",
@@ -517,12 +517,12 @@ test("deleteFromMemory resolves attention-only matters by id and previews/hides 
     );
     const confirm = "confirm" in preview ? preview.confirm : "";
     await deleteFromMemory({ ...askById, confirm });
-    expect(readAttentionMatters()).toEqual([]);
+    expect(readMatters()).toEqual([]);
   } finally {
     waSource.messageAt = savedMessageAt;
     waSource.read = savedRead;
     setSettings({ sources: prevSources });
-    rmSync(ATTENTION_MATTERS, { force: true });
+    rmSync(MATTER_VERSIONS, { force: true });
     rmSync(CORRECTIONS, { force: true });
   }
 });

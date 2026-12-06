@@ -11,9 +11,9 @@ import { requested } from "../host/change-todo-item";
 import { agentChangeOf } from "../host/desk-read";
 import { CORRECTIONS } from "../memory/memory-files";
 import type { AgentChange } from "../records/registered-agent";
-import { applyAgentChanges } from "./agent-changes";
-import { type Desk, openDesk, saveCursor } from "./desk-store";
+import { applyAgentChanges } from "./door/agent-changes";
 import { fakeRuntime } from "./runtimes/fake-runtime";
+import { type Desk, openDesk, saveCursor } from "./store/desk-store";
 
 export function setupOversight() {
   const folder = mkdtempSync(join(tmpdir(), "life-oversight-"));

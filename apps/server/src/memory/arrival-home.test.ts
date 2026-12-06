@@ -8,7 +8,7 @@ import * as voiceServer from "../sources/voice-server";
 import * as voiceServerCall from "../sources/voice-server-call";
 import { isHomeLaterOf, recordArrivalHome } from "./arrival-home";
 import { HOME_ARRIVAL } from "./home-arrival";
-import { laterUntilOf } from "./matters";
+import { laterUntilOf } from "./matters/matters";
 import { CORRECTIONS, recordCorrection, ZONES } from "./memory-files";
 import { noteZones } from "./zones";
 

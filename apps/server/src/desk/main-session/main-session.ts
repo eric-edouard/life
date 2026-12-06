@@ -1,0 +1,657 @@
+import { clock } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
+import { asksAnswererOf } from "../../core/settings";
+import { askFilesOf } from "../../host/ask-files";
+import {
+  agentOf,
+  assignmentOf,
+  MAIN_ASK,
+  openTurn,
+} from "../../host/desk-read";
+import { MOVE_REASONS } from "../../host/move-read";
+import { lifeRefsOf } from "../../memory/refs";
+import {
+  type AskFile,
+  hisOwnWordsOf,
+  type MainSessionAnswer,
+  type MainSessionLine,
+} from "../../records/main-session-wire";
+import { runAgentTurn } from "../agent-turns/run-agent-turn";
+import { sessionAgentOf } from "../agent-turns/settle-agent-turn";
+import {
+  roleAssignmentOf,
+  roleStartBlockOf,
+  standingAgentOf,
+} from "../role-agents";
+import { runnableAgentOf } from "../runtime-fallback";
+import { PrePromptCancelled } from "../runtimes/contract";
+import type { Desk } from "../store/desk-store";
+import { carriedOf, freshenSession, isOutgrown } from "./main-session-fresh";
+import { hearAnswer } from "./main-session-lines";
+import { answerOutside } from "./main-session-outside";
+import {
+  type Ask,
+  messageOf,
+  readMainBrief,
+  steeredOf,
+} from "./main-session-prompt";
+import {
+  askScopeOfAsk,
+  lifeReacts,
+  screenKeyOf,
+  type TurnState,
+  turnsIn,
+} from "./main-session-turn-state";
+import { endWithinLimit } from "./main-turn-limit";
+import { blankDeletedThreadEntries } from "./thread-deletions";
+import {
+  answerEntry,
+  askEntryOf,
+  endEntryWith,
+  openEntry,
+  react,
+} from "./thread-entries";
+
+// The main session (Ask Life, his decisions of 21 Nov 2026; the study of that day): the registered agent in role
+// `main`, registered by the desk from its start (`standUp`), its session made on his first words, woken only by them
+// (never by the clock: `dueOf`). Each ask is one thread entry (`thread_entry`, the desk's store) and one desk turn (cause
+// `main_ask`, claimed with `outcome = null` via `runAgentTurn` and settled as `replied` on completion via `settleAgentTurn`,
+// with its usage, no reminder, no wait) on one session
+// the runtime keeps open across asks (`Runtime.talk`), made again once gone (deleted, archived) or outgrown
+// (`main-session-fresh.ts`, its first message then opening with his last exchanges): its brief is never a
+// message but its standing instructions, sent from code on every open (`mainAgentOf`), so a brief changed by an update
+// reaches the same session and its conversation; an ask while one opens or runs steers it (`answer`). His presence on the Ask
+// Life screen keeps the session open (`keepMainSession`). Its answer is its Markdown, with Life's blocks
+// (`records/answer-blocks.ts`) checked before he sees them. It runs as one of his own sessions in full and acts on his
+// word with full power (his yes of 21 Nov 2026): its door's acts (`door-mcp.ts`) each take `said`, his words of this
+// ask found by `hisWordsIn`; the send guard still refuses its sends and his connector's writes, so anything outward in
+// his name stays a card he taps.
+
+/** How many asks are kept by his app's key: a retry of one replays its lines and ends as it does, never asks twice. */
+const ASKS_KEPT = 20;
+
+/** What his phone says while the main session is stopped (his T3 trial stopped it, 4 Dec 2026). */
+const MAIN_STOPPED = "Life's main session is stopped.";
+
+type AskPhase = "queued" | "opening" | "running" | "settled";
+
+interface ActiveAsk {
+  abort: AbortController;
+  cancelRun?: () => Promise<void>;
+  /** Its answer, once its turn is under way. */
+  ended?: Promise<MainSessionAnswer>;
+  /** Settles once its turn is running (its `steer` set) or never will: what an ask during `opening` waits on. */
+  launched?: PromiseWithResolvers<void>;
+  phase: AskPhase;
+  /** Gives its running turn his next ask's words (`Runtime.steer`): whether the runtime took them. */
+  steer?: (next: Ask, entry: number) => Promise<boolean>;
+}
+
+interface Heard extends ActiveAsk {
+  end: Promise<MainSessionAnswer>;
+  /** Its files' ids in order (`filesKeyOf`): a retry under its key must carry the same. */
+  files: string;
+  hearers: Set<(l: MainSessionLine) => void>;
+  lines: MainSessionLine[];
+  words?: string;
+}
+const asksOf = new WeakMap<Desk["db"], Map<string, Heard>>();
+/** The ask currently opening or running on `db`'s main session: what legacy keyless Stop targets. */
+const currentAskOf = new WeakMap<Desk["db"], ActiveAsk>();
+/** The main session's agent and its own assignment: registered when none stands, else why there is none. */
+async function mainOf(desk: Desk) {
+  const { db } = desk;
+  if (standingAgentOf(db, "main")?.status === "stopped") {
+    return { why: MAIN_STOPPED };
+  }
+  const blocked = await roleStartBlockOf(desk, "main", () =>
+    clock().toISOString()
+  );
+  const place = db.transaction(() =>
+    roleAssignmentOf(desk, "main", readMainBrief(), blocked)
+  )();
+  if ("why" in place) {
+    return place;
+  }
+  const s = assignmentOf(db, place.assignment);
+  const a = s && agentOf(db, s.agent_id);
+  return a && s ? { a, s } : { why: "the main session is not registered" };
+}
+
+/**
+ * His presence on the Ask Life screen: keeps the main session's session open, when it stands and has one (none: his
+ * first words make it; presence makes nothing). Why not, when it can't.
+ */
+export async function keepMainSession(desk: Desk) {
+  // Asks answered from outside: no session of Life's to keep.
+  if (asksAnswererOf()) {
+    return;
+  }
+  const a = standingAgentOf(desk.db, "main");
+  const runtime = a && desk.runtimes[a.runtime];
+  if (!(a?.status === "active" && a.session && runtime)) {
+    if (a?.status === "stopped") {
+      return MAIN_STOPPED;
+    }
+    return a?.session && !runtime
+      ? MOVE_REASONS.blocked(a.runtime)
+      : "Life's main session opens on your first words.";
+  }
+  // An outgrown session is not warmed: the next ask replaces it.
+  if (isOutgrown(desk.db, a.id, a.session)) {
+    return;
+  }
+  try {
+    await runtime.keep(mainAgentOf(a), a.session);
+  } catch (error) {
+    log("desk.runtime", {
+      agent: a.id,
+      ...errorOf(error),
+      ok: false,
+      what: "keep",
+    });
+    return errorOf(error).error;
+  }
+}
+
+/**
+ * The main session's agent as its runtime opens it: its rules are the code's `readMainBrief`, read at each open and held as
+ * standing instructions (`Open`'s `isAsk`), never the stored brief nor a registered agent's contract (`rulesOf`: its
+ * `set_wait` and `finish` are refused at this door).
+ */
+const mainAgentOf = (a: Parameters<typeof sessionAgentOf>[0]) => ({
+  ...sessionAgentOf(a),
+  rules: readMainBrief(),
+});
+
+/** Resolves when `before` settles, or at once with `"aborted"` if `signal` aborts while it waits. */
+function waitForTurn(
+  before: Promise<unknown>,
+  signal: AbortSignal
+): Promise<"ready" | "aborted"> {
+  if (signal.aborted) {
+    return Promise.resolve("aborted");
+  }
+  return new Promise((resolve) => {
+    const onAbort = () => resolve("aborted");
+    signal.addEventListener("abort", onAbort, { once: true });
+    const done = () => {
+      signal.removeEventListener("abort", onAbort);
+      resolve(signal.aborted ? "aborted" : "ready");
+    };
+    before.then(done, done);
+  });
+}
+
+/**
+ * A wake for a busy agent steers its running turn; it never queues (his ruling of 4 Dec 2026): ask `ask` goes into the
+ * main session's turn opening or running, and ends with it. Only a turn whose runtime refuses his words is waited out,
+ * and then its successor, if one began meanwhile, is steered. Undefined when no turn is left to steer: the ask has
+ * claimed the next (`opening`) and opens it.
+ */
+async function steerIntoTurn(
+  db: Desk["db"],
+  ask: Ask,
+  entry: number,
+  say: (l: MainSessionLine) => void,
+  handle: ActiveAsk,
+  asked: () => void
+): Promise<MainSessionAnswer | undefined> {
+  let isWaiting = false;
+  for (
+    let running = currentAskOf.get(db);
+    running?.launched;
+    running = currentAskOf.get(db)
+  ) {
+    const opening = running.phase === "opening" && running.launched;
+    // biome-ignore lint/performance/noAwaitInLoops: each try is on the turn the last wait found
+    if (!opening && running.ended && (await running.steer?.(ask, entry))) {
+      asked();
+      say({ kind: "thinking" });
+      handle.phase = "running";
+      handle.cancelRun = running.cancelRun;
+      // A Stop that came while the steer was on its way stops the turn it went into.
+      if (handle.abort.signal.aborted) {
+        await handle.cancelRun?.();
+      }
+      return steeredEnd(db, entry, await running.ended);
+    }
+    if (!(opening || isWaiting)) {
+      isWaiting = true;
+      say({ kind: "status", state: "queued" });
+    }
+    const waited = await waitForTurn(
+      opening ? opening.promise : (running.ended ?? running.launched.promise),
+      handle.abort.signal
+    );
+    if (waited === "aborted") {
+      // Keyed Stop while waiting: end now, claiming no turn.
+      endEntryWith(db, entry, "cancelled", true);
+      return { entry, kind: "error", what: "cancelled" };
+    }
+  }
+  // No turn: this ask claims the next before any await, so the asks woken with it steer into it.
+  handle.launched = Promise.withResolvers<void>();
+  handle.phase = "opening";
+  currentAskOf.set(db, handle);
+  return undefined;
+}
+
+/**
+ * One ask: steered into the main session's turn when one is opening or running, whatever came before it, else its own
+ * turn. Each line `say`s as it comes; its answer.
+ */
+async function answer(
+  desk: Desk,
+  ask: Ask,
+  entry: number,
+  say: (l: MainSessionLine) => void,
+  handle: ActiveAsk,
+  asked: () => void
+): Promise<MainSessionAnswer> {
+  const { db } = desk;
+  // Answered from outside (`main-session-outside.ts`): no turn and no queue, each ask waits on its own answer.
+  const answerer = asksAnswererOf();
+  if (answerer) {
+    say({ kind: "status", state: "handed" });
+    asked();
+    handle.phase = "running";
+    // A keyless Stop stops the latest ask.
+    currentAskOf.set(db, handle);
+    try {
+      return await answerOutside(
+        desk,
+        ask,
+        entry,
+        say,
+        handle.abort.signal,
+        (e) => lifeReacts(desk, entry, e, say)
+      );
+    } finally {
+      if (currentAskOf.get(db) === handle) {
+        currentAskOf.delete(db);
+      }
+    }
+  }
+  const steered = await steerIntoTurn(db, ask, entry, say, handle, asked);
+  if (steered) {
+    return steered;
+  }
+  say({ kind: "thinking" });
+  try {
+    handle.ended = answerNow(desk, ask, entry, say, handle, asked);
+    return await handle.ended;
+  } finally {
+    if (currentAskOf.get(db) === handle) {
+      currentAskOf.delete(db);
+    }
+    // Waiters wake after it is gone, so they open the next turn rather than wait on this one again.
+    handle.launched?.resolve();
+  }
+}
+
+/**
+ * How an ask steered into a running turn ends, with that turn: its words answered there (nothing here), or the
+ * same failure.
+ */
+function steeredEnd(
+  db: Desk["db"],
+  entry: number,
+  ran: MainSessionAnswer
+): MainSessionAnswer {
+  if (ran.kind !== "reply") {
+    endEntryWith(db, entry, ran.what, true);
+    return { entry, kind: "error", what: ran.what };
+  }
+  answerEntry(db, entry, { refs: [], text: "" });
+  return { acts: [], entry, kind: "reply", refs: [], text: "" };
+}
+
+/** One ask's turn, run now through the unified agent-turn lifecycle. */
+async function answerNow(
+  desk: Desk,
+  ask: Ask,
+  entry: number,
+  say: (l: MainSessionLine) => void,
+  handle: ActiveAsk,
+  asked: () => void
+): Promise<MainSessionAnswer> {
+  const { db } = desk;
+  const failed = (what: string): MainSessionAnswer => ({
+    entry,
+    kind: "error",
+    what,
+  });
+  const failBeforeTurn = (what: string, isEnded = Boolean(ask.spoken)) => {
+    endEntryWith(db, entry, what, isEnded);
+    return failed(what);
+  };
+  if (handle.abort.signal.aborted) {
+    return failBeforeTurn("cancelled", true);
+  }
+  const main = await mainOf(desk);
+  if ("why" in main) {
+    return failBeforeTurn(main.why);
+  }
+  const { s } = main;
+  const a = await runnableAgentOf(desk, main.a);
+  const runtime = desk.runtimes[a.runtime];
+  if (!runtime) {
+    return failBeforeTurn(`no runtime ${a.runtime}`);
+  }
+  const state: TurnState = {
+    acts: [],
+    askKey: ask.key,
+    entry,
+    isTap: ask.tap === true,
+    say,
+    words: [
+      {
+        ask: askScopeOfAsk(ask.key, entry),
+        isSpoken: ask.spoken !== undefined,
+        screen: screenKeyOf(ask.screen),
+        text: hisOwnWordsOf(ask),
+      },
+    ],
+  };
+  const heard = hearAnswer(desk, entry, ask.catalog, say, (emoji) =>
+    lifeReacts(desk, entry, emoji, say)
+  );
+  let claimedTurn: number | undefined;
+  let answerResult: MainSessionAnswer | undefined;
+  try {
+    const result = await runAgentTurn(desk, {
+      agent: a,
+      assignmentId: s.id,
+      awaitEnd: (run, { ref }) =>
+        endWithinLimit(runtime, { ...run, ref: ref ?? "" }),
+      beforeDispatch: (turn) => {
+        claimedTurn = turn;
+        turnsIn(db).set(turn, state);
+      },
+      cause: MAIN_ASK,
+      dispatch: async ({ signal }) => {
+        if (signal.aborted) {
+          throw new PrePromptCancelled("cancelled");
+        }
+        // A session gone or outgrown is made again, with his last exchanges; a brief changed in code reaches the same one.
+        const isFresh = await freshenSession(db, runtime, a);
+        if (signal.aborted) {
+          throw new PrePromptCancelled("cancelled");
+        }
+        const run = await runtime.talk(
+          mainAgentOf(a),
+          isFresh ? null : a.session,
+          `${isFresh ? carriedOf(db, entry) : ""}${messageOf(db, ask, entry)}`,
+          heard.hear,
+          signal
+        );
+        const cancelRun = () => runtime.cancel(run.ref).catch(() => undefined);
+        handle.phase = "running";
+        handle.cancelRun = cancelRun;
+        handle.steer = async (next, nextEntry) => {
+          // His words of the steered ask count as this ask's (`hisWordsIn`) from before the turn can act on them, and its
+          // entry is this turn's: a restart refuses to replay it (`storedAnswerOf`), as it does this ask.
+          db.run("update thread_entry set turn_id = ? where id = ?", [
+            claimedTurn ?? null,
+            nextEntry,
+          ]);
+          const words = {
+            ask: askScopeOfAsk(next.key, nextEntry),
+            isSpoken: next.spoken !== undefined,
+            screen: screenKeyOf(next.screen),
+            text: hisOwnWordsOf(next),
+          };
+          state.words.push(words);
+          const isTaken = await runtime
+            .steer(run.ref, steeredOf(db, next, nextEntry))
+            .catch(() => false);
+          if (!isTaken) {
+            db.run("update thread_entry set turn_id = null where id = ?", [
+              nextEntry,
+            ]);
+            state.words.splice(state.words.indexOf(words), 1);
+          }
+          return isTaken;
+        };
+        handle.launched?.resolve();
+        if (signal.aborted) {
+          await cancelRun();
+        }
+        return {
+          cancel: cancelRun,
+          isFresh,
+          kind: "launched",
+          run,
+          session: { link: run.link, ref: run.ref },
+        };
+      },
+      onDispatched: () => {
+        // His words reached the session only now: a failure before keeps no retry key, so a retry asks again.
+        asked();
+        // The stored brief follows the code's, as a record (the agents view's title reads it); no session hangs on it.
+        const brief = readMainBrief();
+        if (a.brief !== brief) {
+          db.run("update agent set brief = ? where id = ?", [brief, a.id]);
+        }
+      },
+      prepareSettleInTx: async (end) => {
+        if (!end.ok) {
+          const why = end.why ?? "the session failed";
+          answerResult = failed(why);
+          return (txDb) => endEntryWith(txDb, entry, why, true);
+        }
+        const text = await heard.text();
+        // A reaction alone is an answer: an act done with nothing to add.
+        if (!(text || heard.reaction)) {
+          const why = "Life gave no answer.";
+          answerResult = failed(why);
+          return (txDb) => endEntryWith(txDb, entry, why, true);
+        }
+        const refs = [...new Set([...lifeRefsOf(text), ...heard.refs])];
+        answerResult = {
+          acts: state.acts,
+          entry,
+          kind: "reply",
+          ...(heard.reaction ? { reaction: heard.reaction } : {}),
+          refs,
+          text,
+        };
+        return (txDb) => {
+          // An entry his deletion named during the turn is blanked first, and takes no answer.
+          blankDeletedThreadEntries(txDb);
+          answerEntry(txDb, entry, { refs, text });
+        };
+      },
+      signal: handle.abort.signal,
+      threadEntryId: entry,
+    });
+    if (result.kind === "busy") {
+      return failBeforeTurn("Life is still answering your last words.");
+    }
+    if (result.kind === "refused") {
+      return result.reason === "cancelled"
+        ? failBeforeTurn("cancelled", true)
+        : failBeforeTurn(
+            "Life's main session is busy or closed: send your words again."
+          );
+    }
+    return answerResult ?? failed("the session failed");
+  } finally {
+    if (claimedTurn !== undefined) {
+      turnsIn(db).delete(claimedTurn);
+    }
+  }
+}
+
+/**
+ * An ask stored under key `key` before this process knew it (a retry after a restart): its answer as stored, or why
+ * not (other words or files); a stored ask that never ended runs again on its entry. Never rewrites what was answered.
+ */
+export function storedAnswerOf(
+  db: Desk["db"],
+  key: string,
+  ask: Pick<Ask, "files" | "words">
+): MainSessionAnswer | { entry: number } | undefined {
+  const e = askEntryOf(db, key);
+  if (!e) {
+    return;
+  }
+  if (
+    e.words !== (ask.words ?? "") ||
+    filesKeyOf(askFilesOf(db, e.id)) !== filesKeyOf(ask.files)
+  ) {
+    return { kind: "error", what: "Not done: this key asked other words." };
+  }
+  if (!e.answered_at) {
+    // A non-null `turn_id` means a turn was claimed and never proven unstarted: never auto-replay a possibly dispatched ask.
+    if (e.turn_id !== null) {
+      return {
+        entry: e.id,
+        kind: "error",
+        what: e.error ?? "Life restarted before answering.",
+      };
+    }
+    return { entry: e.id };
+  }
+  return e.answer === null
+    ? { entry: e.id, kind: "error", what: e.error ?? "Life gave no answer." }
+    : {
+        acts: [],
+        entry: e.id,
+        kind: "reply",
+        refs: JSON.parse(e.refs) as string[],
+        text: e.answer,
+      };
+}
+
+/** An ask's files as one comparable key: their ids in his order. */
+const filesKeyOf = (files: AskFile[] | undefined) =>
+  (files ?? []).map((f) => f.id).join(" ");
+
+/** Whether this process is asking the main session the ask kept under key `key` (queued, opening, or running). */
+export const isAsking = (desk: Desk, key: string) => {
+  const h = asksOf.get(desk.db)?.get(key);
+  return Boolean(h && h.phase !== "settled");
+};
+
+/** His reaction to Life's entry `entry` (null: taken off): kept on it, never his word for an act or an answer; it starts no turn of the main session (on an agent's late reply it wakes that agent: `react`). Why not, when it can't be. */
+export const reactToEntry = (desk: Desk, entry: number, r: string | null) =>
+  react(desk.db, entry, "owner", r) === "missing"
+    ? `No entry ${entry} to react to.`
+    : undefined;
+
+/**
+ * His Stop: when `key` is given, binds to that exact queued, opening, or running ask (late keyed Stop leaves the next
+ * ask alone); without `key`, preserves legacy current-turn behavior. Why not, when nothing matching runs.
+ */
+export async function stopMainSession(desk: Desk, key?: string) {
+  if (key !== undefined) {
+    const h = asksOf.get(desk.db)?.get(key);
+    if (!h || h.phase === "settled") {
+      return "Life is not answering anything now.";
+    }
+    h.abort.abort();
+    await h.cancelRun?.();
+    return;
+  }
+  const current = currentAskOf.get(desk.db);
+  if (current && current.phase !== "settled") {
+    current.abort.abort();
+    await current.cancelRun?.();
+    return;
+  }
+  const a = standingAgentOf(desk.db, "main");
+  const turn = a && openTurn(desk.db, a.id);
+  const runtime = a && desk.runtimes[a.runtime];
+  if (!(turn?.cause === MAIN_ASK && a?.session && runtime)) {
+    return "Life is not answering anything now.";
+  }
+  await runtime.cancel(a.session);
+}
+
+/**
+ * His words to the main session (`ask.words`), its lines heard by `hear` as they come; its answer. Each ask is one
+ * thread entry. A retry under the same key (one of the last `ASKS_KEPT` that reached the session) replays the lines so
+ * far and ends with the same answer: never asked twice; the key with other words is refused. An ask that never reached
+ * the session (busy, no place, a session that would not take it) is not kept, but a spoken one ends there, its error
+ * his line.
+ */
+export function askMainSession(
+  desk: Desk,
+  ask: Ask,
+  hear: (l: MainSessionLine) => void
+): Promise<MainSessionAnswer> {
+  const byKey = asksOf.get(desk.db) ?? new Map<string, Heard>();
+  asksOf.set(desk.db, byKey);
+  const known = ask.key ? byKey.get(ask.key) : undefined;
+  if (
+    known &&
+    (known.words !== ask.words || known.files !== filesKeyOf(ask.files))
+  ) {
+    return Promise.resolve({
+      kind: "error",
+      what: "Not done: this key asked other words.",
+    });
+  }
+  if (known) {
+    for (const l of known.lines) {
+      hear(l);
+    }
+    known.hearers.add(hear);
+    return known.end;
+  }
+  const lines: MainSessionLine[] = [];
+  const hearers = new Set([hear]);
+  const say = (l: MainSessionLine) => {
+    lines.push(l);
+    for (const h of hearers) {
+      h(l);
+    }
+  };
+  const { key } = ask;
+  const stored = key ? storedAnswerOf(desk.db, key, ask) : undefined;
+  if (stored && "kind" in stored) {
+    return Promise.resolve(stored);
+  }
+  let isAsked = false;
+  const entry = stored?.entry ?? openEntry(desk.db, ask);
+  // His phone says where his ask stands, never "thinking" before anything thinks (his word of 4 Dec 2026).
+  say({ kind: "status", state: "received" });
+  const handle: ActiveAsk = {
+    abort: new AbortController(),
+    phase: "queued",
+  };
+  const end = answer(desk, ask, entry, say, handle, () => {
+    isAsked = true;
+  })
+    .catch((error: unknown): MainSessionAnswer => {
+      const what = errorOf(error).error;
+      endEntryWith(desk.db, entry, what, isAsked || ask.spoken);
+      return { entry, kind: "error", what };
+    })
+    .then((answered) => {
+      handle.phase = "settled";
+      if (key && !isAsked && !handle.abort.signal.aborted) {
+        byKey.delete(key);
+      }
+      return answered;
+    });
+  if (key) {
+    const heard: Heard = Object.assign(handle, {
+      end,
+      files: filesKeyOf(ask.files),
+      hearers,
+      lines,
+      words: ask.words,
+    });
+    byKey.set(key, heard);
+    // Only an ask that ended is forgotten: a running one is never asked twice.
+    const oldest = [...byKey].find(([, h]) => h.phase === "settled")?.[0];
+    if (byKey.size > ASKS_KEPT && oldest) {
+      byKey.delete(oldest);
+    }
+  }
+  return end;
+}

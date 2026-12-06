@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // The main session's answer (Life v4): its Markdown, with Life's own components as fenced blocks, ```life:<kind>
 // around the component's JSON. One catalog, one splitter, one check of written values: the desk checks each block when
-// its fence closes (`desk/main-session.ts`) and the phone draws only those that pass. Refs are `life:<ref>`, the one ref
+// its fence closes (`desk/main-session/main-session.ts`) and the phone draws only those that pass. Refs are `life:<ref>`, the one ref
 // grammar (`parseRef`). No style, and nothing in a block acts but Life's own items.
 
 /** The catalog's version: the phone says which it draws (`MainSessionAsk.catalog`); a kind newer than that is dropped. */
@@ -21,7 +21,7 @@ const Cell = z.union([z.string().trim().min(1).max(200), z.number()]);
 /**
  * Each component's body, by kind, with the catalog version it came in, and the main session's guide to it (when to
  * write it, its fields and limits) with one `example` its checks pass: the brief is written from these
- * (`desk/main-session.ts`). A block names a kind of content (a place, a
+ * (`desk/main-session/main-session.ts`). A block names a kind of content (a place, a
  * paper, values in rows, things that wait), never a look; how it looks is the app's. A new need first extends an
  * existing block or a new ref type that `items` draws; a new block only when no existing kind fits. The question cases'
  * `block` checks the main session picks the right one (docs/operations.md, "Measuring").
@@ -117,7 +117,7 @@ export const BLOCKS = {
   /**
    * Life's settings, drawn by the phone (`keys`: only those; none: all but `aura`, the halo settings, drawn only when named); `offer`, one setting offered at the moment it
    * helps, drawn as a single switch: `key` the setting, `label` the question ("Keep Sam quiet until Monday?"), sent as
-   * his words on a tap. Each setting is offered once (`desk/main-session.ts`).
+   * his words on a tap. Each setting is offered once (`desk/main-session/main-session.ts`).
    */
   settings: {
     body: z
@@ -204,7 +204,7 @@ export const BLOCKS = {
 export type BlockKind = keyof typeof BLOCKS;
 
 /**
- * How an answer to his ask opens, for whoever answers it (the main session, `desk/main-session-prompt.ts`; his T3
+ * How an answer to his ask opens, for whoever answers it (the main session, `desk/main-session/main-session-prompt.ts`; his T3
  * trial, `tools/t3-life-poc/asks.ts`). Regression (4 Dec 2026): asked who his usual taxi was, the answer drafted the
  * card first, then retold the draft at length instead of naming her.
  */

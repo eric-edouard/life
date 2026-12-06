@@ -11,16 +11,16 @@ import {
 } from "../host/desk-read";
 import { cardHoldersOf } from "../host/inbox";
 import { decisionsNow } from "../memory/decisions";
+import { readPeopleOnce, wakeDue } from "./desk-clock";
 import {
   askDecision,
   openAssignment,
   register,
   withdrawOpenCards,
-} from "./agent-actions";
-import { start } from "./agent-changes";
-import { readPeopleOnce, wakeDue } from "./desk-clock";
-import { foldAssignments } from "./matter-net";
+} from "./door/agent-actions";
+import { start } from "./door/agent-changes";
 import { advance, pastFirstCard, setup, toDo, withBook } from "./test-desk";
+import { foldAssignments } from "./wakes/matter-net";
 
 // The debt verdict on PR 3 (#810, 21 Nov 2026): an agent and its assignments are not one thing. Each test is one of its
 // findings, made up.

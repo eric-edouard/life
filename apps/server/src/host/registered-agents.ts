@@ -8,17 +8,23 @@ import {
   lastExchangeAtOf,
   readExchangeCounts,
 } from "../memory/exchange-counts";
-import { isHeldOf } from "../memory/held-matters";
+import { isHeldOf } from "../memory/matters/held-matters";
+import {
+  agentForMatterOf,
+  readHandOutMatters,
+} from "../memory/matters/matter-list";
 import {
   isAwaitingHisWord,
   type MatterView,
   matterFinderOf,
   nextStepNow,
-} from "../memory/matter-read";
-import { readMatterBook, readMatterBookAndRecords } from "../memory/matters";
+} from "../memory/matters/matter-view";
+import {
+  readMatterBook,
+  readMatterBookAndRecords,
+} from "../memory/matters/matters";
 import { readLiveUnits } from "../memory/memory-files";
 import type { Party } from "../memory/party";
-import { agentForMatterOf, readHandOutMatters } from "../memory/read-matters";
 import { readDirectoryChangesSince } from "../memory/read-truth";
 import { latestInUseOf } from "../memory/ref-kinds";
 import { sourceOf } from "../memory/sources";

@@ -2,8 +2,8 @@ import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { clock, HOUR } from "../core/clock";
 import { agentsNow } from "../host/agents-now";
 import { assignmentOf, quietLineOf, readNotes } from "../host/desk-read";
-import { register } from "./agent-actions";
-import { askAssignment } from "./agent-questions";
+import { register } from "./door/agent-actions";
+import { askAssignment } from "./door/agent-questions";
 import { ANA, advance, ahead, callDoorOf, on, setup } from "./test-desk";
 
 // An agent's quiet line (the owner's decisions of 28 Nov 2026, ticket 31), over a fake runtime and made-up projects.
@@ -147,7 +147,7 @@ async function pauseFirstWait(waitForQueueAt = 2, advanceMs = 0) {
     }
     return people;
   });
-  const deskStore = await import("./desk-store");
+  const deskStore = await import("./store/desk-store");
   const realOrder = deskStore.inQuietLineOrder;
   const queued = Promise.withResolvers<void>();
   let orderCalls = 0;
@@ -194,7 +194,7 @@ test("concurrent quiet-line updates on one assignment keep submission order", as
   });
   const assignmentId = on(t.desk, id).id;
   const gate = await pauseFirstWait(3, 20);
-  const deskStore = await import("./desk-store");
+  const deskStore = await import("./store/desk-store");
   const realWrite = deskStore.writeQuietLine;
   const revs: string[] = [];
   const writeSpy = spyOn(deskStore, "writeQuietLine").mockImplementation(

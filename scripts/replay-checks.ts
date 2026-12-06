@@ -29,7 +29,7 @@ const waitLabelOf = (w?: { ends: boolean } | null) => {
 /**
  * A copy of his Life at the window's last nightly commit, the rows' open
  * matters looked at now by the observer (his Not now given first to the `defer` rows') through `sweep-matters`, and
- * what each became kept in his data: state, wait, next check, deferral, whether it would interrupt. The keys are his
+ * what each became kept in his data: state, wait, next look, deferral, whether it would interrupt. The keys are his
  * cases' (given on the command line, never written here). Prints counts, never his words.
  */
 export async function runChecks(
@@ -77,13 +77,13 @@ export async function runChecks(
             deferredAt: z.string().nullable(),
             id: z.string(),
             interrupts: z.boolean(),
-            nextCheck: z.string().nullable(),
+            nextLook: z.string().nullable(),
             state: z.string(),
             wait: z.looseObject({ ends: z.boolean() }).nullable(),
           })
         ),
         open: z.number(),
-        openWithoutNextCheck: z.number(),
+        openWithoutNextLook: z.number(),
       })
       .parse(readJson(out));
     console.table(
@@ -96,7 +96,7 @@ export async function runChecks(
               {
                 deferred: Boolean(m.deferredAt),
                 interrupts: m.interrupts,
-                nextCheck: Boolean(m.nextCheck),
+                nextLook: Boolean(m.nextLook),
                 state: m.state,
                 wait: waitLabelOf(m.wait),
               },
@@ -106,7 +106,7 @@ export async function runChecks(
     );
     console.table({
       open: result.open,
-      openWithoutNextCheck: result.openWithoutNextCheck,
+      openWithoutNextLook: result.openWithoutNextLook,
     });
     console.log(out);
   } finally {

@@ -66,7 +66,7 @@ Picked scenes and proposals. A pick governs its scope immediately; "In App v4" r
 
 | Design | What it is | Where it stands |
 |---|---|---|
-| [Full-screen Matter & Ask](2026-12-04-matter-and-ask/index.html) | Full-screen Ask linking directly into its full-screen Matter, with who moves next ("I'm handling it" / "Hand back"), inline draft hand-edit, wait and next check, coding progress on pi worktrees, durable conversation, steps and cited evidence. | [Picked](philosophy.md#4-dec-2026) |
+| [Full-screen Matter & Ask](2026-12-04-matter-and-ask/index.html) | Full-screen Ask linking directly into its full-screen Matter, with who moves next ("I'm handling it" / "Hand back"), inline draft hand-edit, wait and next look, coding progress on pi worktrees, durable conversation, steps and cited evidence. | [Picked](philosophy.md#4-dec-2026) |
 | [Selected phone scenes](2026-12-01-picked-scenes/README.md) | The thirteen approved layouts, with their behavior, examples and original board sources. | Picked |
 | [Thread items · Next move](2026-12-01-thread-items/index.html) | A print workshop across live rows, voices, notices and decisions. Design only. | Picked |
 | [Shared components · In line](2026-12-01-shared-components/index.html) | Controls, row feedback, checks, fields, clips and links. Design only. | Picked |

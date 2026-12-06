@@ -1,0 +1,95 @@
+{
+  "id": "arrival-joins-its-ending",
+  "name": "A new supplier's message about one part of an open effort joins that effort's matter, never a second one (#2052)",
+  "now": "2026-12-02T10:00:00Z",
+  "batches": [
+    [
+      {
+        "at": "2026-12-02T09:30:00Z",
+        "channel": "whatsapp",
+        "people": ["person:decking-supplier"],
+        "projects": [],
+        "sourceRef": "msg:whatsapp|decking-1",
+        "text": "09:30 Decking supplier: Hello, the boards for the Lindenweg balcony decking are ready. We deliver Monday 7 Dec if the 40% deposit (1,200 EUR) is paid by Friday. Can you confirm someone will be on site?"
+      }
+    ]
+  ],
+  "initialMatters": [
+    {
+      "areas": ["home"],
+      "at": "2026-11-20T10:00:00.000Z",
+      "deadline": null,
+      "delivery": "private",
+      "evidence": "strong",
+      "feedback": null,
+      "goal": "Every finishing job of the Lindenweg house is done and paid: windows, shower fixtures, balcony decking",
+      "id": "matter_0000000000b1",
+      "impact": "high",
+      "materialChange": "none",
+      "matterKey": "lindenweg-house-finishing-works",
+      "nextLook": null,
+      "notifiedAt": null,
+      "notifiedDeadline": null,
+      "notifiedVersions": null,
+      "people": ["person:builder-one"],
+      "policyHash": "0000000000000000",
+      "primarySource": "msg:whatsapp|works-1",
+      "projects": ["lindenweg-house"],
+      "rev": 3,
+      "schemaVersion": 1,
+      "snoozedUntil": null,
+      "sources": [
+        {
+          "at": "2026-11-10T08:00:00.000Z",
+          "channel": "whatsapp",
+          "quote": "The windows go in next week, then the shower fixtures and the balcony decking.",
+          "sourceRef": "msg:whatsapp|works-1"
+        },
+        {
+          "at": "2026-11-15T08:00:00.000Z",
+          "channel": "whatsapp",
+          "quote": "Windows are in. Shower fixtures on the 25th.",
+          "sourceRef": "msg:whatsapp|works-2"
+        },
+        {
+          "at": "2026-11-18T08:00:00.000Z",
+          "channel": "gmail",
+          "quote": "Invoice 7 for the windows: 4,800 EUR.",
+          "sourceRef": "msg:gmail|works-invoice-7"
+        }
+      ],
+      "state": "open",
+      "steps": [
+        {
+          "kind": "to_do",
+          "ref": "msg:whatsapp|works-1"
+        },
+        {
+          "kind": "to_do",
+          "ref": "msg:whatsapp|works-2"
+        },
+        {
+          "kind": "to_do",
+          "ref": "msg:gmail|works-invoice-7"
+        }
+      ],
+      "title": "Finish the Lindenweg house works",
+      "unknowns": []
+    }
+  ],
+  "expectedMatters": [
+    {
+      "critical": true,
+      "id": "house-works",
+      "matterKey": "lindenweg-house-finishing-works",
+      "shouldOffer": true,
+      "sourceRefs": ["msg:whatsapp|decking-1"]
+    }
+  ],
+  "readers": {
+    "appointments": [],
+    "payments": [],
+    "search": {},
+    "units": {}
+  }
+}

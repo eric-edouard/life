@@ -15,12 +15,12 @@ import {
 } from "./desk-read";
 import { hasColumn } from "./desk-shape";
 
-// A move's reads of the desk's store (decision 78; its transitions are `desk/agent-moves.ts`'s): its row, where it
+// A move's reads of the desk's store (decision 78; its transitions are `desk/door/agent-moves.ts`'s): its row, where it
 // stands (`movePhaseOf`, worked out, never stored), its turns, the sentences the phone shows, and what the fold leaves.
 // A part of host's desk reads, as `desk-read.ts`'s.
 
 /**
- * A move (decision 78, `desk/agent-moves.ts`): his `hand_over` ask, the agent it moves from (a matter move) or switches
+ * A move (decision 78, `desk/door/agent-moves.ts`): his `hand_over` ask, the agent it moves from (a matter move) or switches
  * (a runtime switch), the matter's assignment (none: a switch), where to (a runtime, or the agent he named; a made
  * agent's id once committed), what a switch's rollback restores, when it was asked and committed, and why it failed
  * after apply (`MoveFailure`). Its phase is worked out when read (`movePhaseOf`).

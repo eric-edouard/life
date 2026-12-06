@@ -25,13 +25,13 @@ One reviewer's claim that an unpriced model still counts as free is wrong: #2129
 ## Main gaps, by harm to the owner
 
 1. **A model write can undo his controls.** Attention writes append a revision with no check that the stored one is
-   still the one the model read (`memory/attention-store.ts:25`). A sweep or arrival run of 30–290 s that read a
+   still the one the model read (`memory/matters/matter-store.ts:25`). A sweep or arrival run of 30–290 s that read a
    matter before his Dismiss, Done, mark or Reopen writes it back open. Nod locks the row (`proactivity.ts:1585`).
 2. **A tick's close can drop his words to an agent.** The 2-hour no-card close and the matter-over close
-   (`desk/hand-out-tick.ts:141`, `matter-net.ts:484`) close a turn holding his unread `ask.spoken` as `finished`; his
+   (`desk/wakes/hand-out-tick.ts:141`, `matter-net.ts:484`) close a turn holding his unread `ask.spoken` as `finished`; his
    words are marked consumed and never acted on.
 3. **Live, the gate mostly times out.** 3 of 4 gate verdicts on 3–4 Dec hit the 10 s limit on the `"deep"` tier
-   (`desk/gate.ts:37,268`), so importance and evidence rarely apply; cards arrive unread, now without a push. The logs
+   (`desk/wakes/gate.ts:37,268`), so importance and evidence rarely apply; cards arrive unread, now without a push. The logs
    still name the pre-#2130 rule, so the running app may predate it.
 4. **A card the gate never read still pushes.** Past `PENDING_FOR` an ungated card becomes `delivered` with no
    `silent` (`memory/decision-delivery.ts:36-38`), against #2130's rule that a failed gate never pushes.
@@ -45,7 +45,7 @@ One reviewer's claim that an unpriced model still counts as free is wrong: #2129
    needs strong, high-impact evidence and a deadline inside the quiet span.
 8. **Feedback barely changes what Life does.** A not-useful mark stops pushes for that matter only; the observer's
    prompt never reads `feedback`, and marked closed matters leave the index (Nod keeps them in its 30).
-9. **The spending card's "keep going" option is found by English words** (`desk/spending-stop.ts:33`): French labels
+9. **The spending card's "keep going" option is found by English words** (`desk/wakes/spending-stop.ts:33`): French labels
    can loop a stop card.
 
 ## 1. When to tell the owner something (8.4)

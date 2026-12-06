@@ -15,17 +15,17 @@ import { conversationAroundOf, shownEntryOf } from "../host/life-thread";
 import { loadTruth } from "../memory/read-truth";
 import type { AgentChange } from "../records/registered-agent";
 import { isUnderway, type Project } from "../records/truth";
-import { start } from "./agent-changes";
+import { start } from "./door/agent-changes";
+import { handedProjectOf } from "./first-turns";
+import { readSpokenAsk } from "./main-session/spoken-ask-intake";
+import { ownAssignmentOf } from "./role-agents";
+import { startBlockOf } from "./runtime-fallback";
 import {
   type Desk,
   handoffOf,
   type ProjectHandoff,
   recordHandedWork,
-} from "./desk-store";
-import { handedProjectOf } from "./first-turns";
-import { ownAssignmentOf } from "./role-agents";
-import { startBlockOf } from "./runtime-fallback";
-import { readSpokenAsk } from "./spoken-ask-intake";
+} from "./store/desk-store";
 
 // One-off projects (docs/glossary.md, "one-off project"): a project with a goal gets an agent of its own, registered by
 // the desk once the project is written, never resting on an agent's or the main session's memory (the owner's decisions

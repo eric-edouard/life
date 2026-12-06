@@ -16,7 +16,7 @@ import {
   SEND_FACTS_ENV,
   type SendFacts,
   sendRefusalOf,
-} from "../send-guard";
+} from "../door/send-guard";
 import { type ClaudeHookGroup, runClaudeHooks } from "./claude-hooks";
 import { DOOR_KEY_ENV, READS_SERVER } from "./contract";
 import { registerSubagent } from "./pi-subagent";

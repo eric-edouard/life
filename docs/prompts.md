@@ -19,7 +19,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 
 | Group | Prompts |
 |---|---|
-| Memory · Arrivals | [memory-arrival-appointment](#memory-arrival-appointment), [memory-attention-filter](#memory-attention-filter), [memory-attention-observer](#memory-attention-observer) |
+| Memory · Arrivals | [memory-arrival-appointment](#memory-arrival-appointment), [memory-matter-filter](#memory-matter-filter), [memory-matter-observer](#memory-matter-observer) |
 | Memory · Night reading | [memory-conversation-summary](#memory-conversation-summary), [memory-day-record](#memory-day-record), [memory-episodes](#memory-episodes), [memory-extract](#memory-extract), [memory-pages](#memory-pages), [memory-voice-naming](#memory-voice-naming) |
 | Memory · People | [memory-closeness](#memory-closeness), [memory-communication-style](#memory-communication-style), [memory-history-month](#memory-history-month), [memory-history-story](#memory-history-story), [memory-mentions](#memory-mentions), [memory-persona](#memory-persona), [memory-situation](#memory-situation) |
 | Memory · Matters | [memory-appointments](#memory-appointments), [memory-matter-icon](#memory-matter-icon), [memory-matter-situation](#memory-matter-situation), [memory-project-situation](#memory-project-situation), [memory-rule-matches](#memory-rule-matches) |
@@ -35,16 +35,16 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [memory-arrival-appointment](#memory-arrival-appointment) | v1 | By day, on each arrival the attention pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/attention-arrival.ts`). |
-| [memory-attention-filter](#memory-attention-filter) | v1 | First stage on every arrival (mail, chat, voice) by the watcher; at night for held arrivals (`screenHeldArrivals`); on a `catch` rule (`startCatchUp`). |
-| [memory-attention-observer](#memory-attention-observer) | v9 | After the filter passes a chunk, in rounds; and in the night's attention sweep (`sweepAttentionMatters`, `seedLoneSteps`). |
+| [memory-arrival-appointment](#memory-arrival-appointment) | v1 | By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/matters/matter-arrival.ts`). |
+| [memory-matter-filter](#memory-matter-filter) | v1 | First stage on every arrival (mail, chat, voice) by the watcher; at night for held arrivals (`screenHeldArrivals`); on a `catch` rule (`startCatchUp`). |
+| [memory-matter-observer](#memory-matter-observer) | v9 | After the filter passes a chunk, in rounds; and in the night's matter sweep (`sweepMatters`, `seedLoneSteps`). |
 
 #### memory-arrival-appointment
 
 | | |
 |---|---|
 | File | [prompts/memory-arrival-appointment.v1.md](../prompts/memory-arrival-appointment.v1.md), v1 |
-| Used when | By day, on each arrival the attention pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/attention-arrival.ts`). |
+| Used when | By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/matters/matter-arrival.ts`). |
 | Called from | [apps/server/src/memory/read-replies.ts](../apps/server/src/memory/read-replies.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the unit's new lines, their first and last day, the owner's zone. |
@@ -93,13 +93,13 @@ Otherwise:
 
 </details>
 
-#### memory-attention-filter
+#### memory-matter-filter
 
 | | |
 |---|---|
-| File | [prompts/memory-attention-filter.v1.md](../prompts/memory-attention-filter.v1.md), v1 |
+| File | [prompts/memory-matter-filter.v1.md](../prompts/memory-matter-filter.v1.md), v1 |
 | Used when | First stage on every arrival (mail, chat, voice) by the watcher; at night for held arrivals (`screenHeldArrivals`); on a `catch` rule (`startCatchUp`). |
-| Called from | [apps/server/src/memory/attention-filter.ts](../apps/server/src/memory/attention-filter.ts) |
+| Called from | [apps/server/src/memory/matters/matter-filter.ts](../apps/server/src/memory/matters/matter-filter.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the new items (at, channel, people, text), now, the open matters' index, the owner's rules. |
 | Parts | none |
@@ -139,13 +139,13 @@ One JSON object:
 
 </details>
 
-#### memory-attention-observer
+#### memory-matter-observer
 
 | | |
 |---|---|
-| File | [prompts/memory-attention-observer.v9.md](../prompts/memory-attention-observer.v9.md), v9 |
-| Used when | After the filter passes a chunk, in rounds; and in the night's attention sweep (`sweepAttentionMatters`, `seedLoneSteps`). |
-| Called from | [apps/server/src/memory/attention-observer.ts](../apps/server/src/memory/attention-observer.ts) |
+| File | [prompts/memory-matter-observer.v9.md](../prompts/memory-matter-observer.v9.md), v9 |
+| Used when | After the filter passes a chunk, in rounds; and in the night's matter sweep (`sweepMatters`, `seedLoneSteps`). |
+| Called from | [apps/server/src/memory/matters/matter-observer.ts](../apps/server/src/memory/matters/matter-observer.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the items, the matters they touch, the open index, projects, earlier read results, the owner's rules, rounds left. |
 | Parts | none |
@@ -215,7 +215,7 @@ Do not repeat a read already returned in `reads`. Once you have enough evidence 
 - `sources`: only refs you read in this run or in the matter's own `sources` (a step's `ref` is not a source unless you read it): 1 to 6 canonical `sourceRef` entries, the new ones first (a matter keeps every source it already cites; repeat one only to quote it) (`msg:<source>|<id>`, voice turn `job:turn@at`, payment id, or to-do key) with exact `at` and verbatim `quote` for text sources.
 - `resolves`: end a matter ONLY with fresh sources read in this run, or with sources the matter already cites. Its `ending`:
   - `"done"`: clear proof (booked payment, explicit confirmation, ticked to-do, explicit completion in thread).
-  - `"ending_unconfirmed"`: an indirect clue. Life holds it quietly and looks again (`nextCheck`, see "Held endings"); {{owner}} is not asked.
+  - `"ending_unconfirmed"`: an indirect clue. Life holds it quietly and looks again (`nextLook`, see "Held endings"); {{owner}} is not asked.
   - `"dismissed"`: it no longer needs doing (its moment passed with nothing left to regret, it was replaced, someone else took it over, {{owner}} dropped it). It closes quietly; no proof of completion needed. A fix or task in a project {{owner}} is working on now is not dismissed for being part of that work or of a larger matter: it stays open until done or dropped. A matter you would give a `wait` or a `nextStep` is still wanted: never dismiss it.
 - What shows a matter done comes after it was asked for: a `done` or `ending_unconfirmed` cites at least one source newer than the matter's `primarySource`, the line that raised it. The line that raised a matter (a request, "we must fix this", a promise) never shows it done, however its words read.
 - Before keeping a matter open, compare its own `sources` and steps with its `goal`: when one it already cites, newer than its `primarySource`, shows the goal reached (a confirmation, a reply that does what was asked), resolve it on that source instead of keeping or offering it.
@@ -227,7 +227,7 @@ A matter in `matters` with `state: "ending_unconfirmed"` is held: you thought it
 - confirmed: resolve it `"done"` on the proof;
 - not done after all (a newer line shows it still open or failed): upsert it by its `id`, with `materialChange: "condition_changed"`; it reopens;
 - no longer needed: resolve it `"dismissed"`;
-- still unknown, proof may still come: resolve it `"ending_unconfirmed"` again on its clue, with a `nextCheck` for when proof could show (a payment: days; a project's work: weeks);
+- still unknown, proof may still come: resolve it `"ending_unconfirmed"` again on its clue, with a `nextLook` for when proof could show (a payment: days; a project's work: weeks);
 - still unknown and only {{owner}} can tell: resolve it `"ending_unconfirmed"` with `"ask": true`, ONLY when {{owner}} would regret it being dropped undone: a promise to someone, money owed or due, a deadline with a consequence, health, a document an office needs. Never ask about something that is part of work {{owner}} is doing now (see `projects`), a routine errand whose moment has passed (dismiss it), or anything a later look can still settle. `endingAskedAt` set means {{owner}} is already asked: keep it held, or settle it.
 
 ## The wait
@@ -236,7 +236,7 @@ Every open matter you upsert carries a `wait`: what {{owner}} or Life now waits 
 - `expects`: the expected fact in words ("the seller confirms the laptop is erased", "the deposit of 250 EUR is paid").
 - `events`: 1 to 5 filters that can supply it. A message: `{ "person": "person:<slug>" }` or `{ "chat": "<chat key>" }`, optionally `"text_matches"` (a JavaScript regular expression, already case-insensitive: no inline flags such as `(?i)`) and `"from_me": true` for {{owner}}'s own message. A payment: `{ "channels": ["payments"], "quantity": "eur_out", "above": 249.99, "below": 250.01 }`. Nothing else is watched.
 - `ends`: `true` ONLY when the matched event is itself the goal reached with nothing left to judge (a payment of the exact amount, the awaited person's answer when the goal is that answer). Then each filter must name a person or chat, or a payment's amount between `above` and `below`. Otherwise `false`: a match only makes the matter due so it is read again (a locksmith's reply to a booking request).
-- `nextCheck`: when to look again if nothing arrives (the due review). Without a date of its own, leave it `null`: Life keeps a private recheck. A check coming due is never itself a reason to interrupt {{owner}}.
+- `nextLook`: when to look again if nothing arrives (the due review). Without a date of its own, leave it `null`: Life keeps a private recheck. A check coming due is never itself a reason to interrupt {{owner}}.
 
 - Never reopen a `done` matter without `materialChange: "condition_changed"` and a strictly newer source. Never reopen a `dismissed` matter without `"condition_changed"` or `"new_option"` and a strictly newer source.
 
@@ -274,7 +274,7 @@ Option B — final mutations (empty arrays when nothing changes; omit `need`):
       "delivery": "offer",
       "materialChange": "none",
       "deadline": "2026-12-10T17:00:00Z",
-      "nextCheck": "2026-12-04T09:00:00Z",
+      "nextLook": "2026-12-04T09:00:00Z",
       "nextStep": { "kind": "do", "text": "Optional concrete next step" },
       "benefit": "Optional concrete benefit",
       "delayCost": "Optional cost of waiting",
@@ -300,8 +300,8 @@ Option B — final mutations (empty arrays when nothing changes; omit `need`):
   ]
 }
 ```
-Required fields on each `upserts[]` item: `matterKey`, `title`, `goal`, `impact` (`"high" | "medium" | "low"`), `evidence` (`"strong" | "uncertain"`), `sources` (1–6 entries; each needs `sourceRef` and ISO datetime `at`; `channel` and `quote` optional). All other fields on `upserts[]` are optional: `id` (`"matter_<12 hex>"`, only when updating a matter from `matters`, `openIndex` or a `matter` read), `primary` (one of its `sources[].sourceRef`; the first source when omitted), `delivery` (`"private" | "offer"`), `materialChange` (`"none" | "deadline_advanced" | "condition_changed" | "new_option"`), `deadline`/`nextCheck` (ISO datetime or `null`), `nextStep` (`{ "kind": "do" | "wait_event" | "wait_owner", "text": "…", "waitsOn": "…" }` where `waitsOn` is required for `wait_*` and left out, never `null`, for `do`), `people` (`"person:<slug>"` array), `projects`/`areas` (lowercase slug arrays, no prefixes), `steps` (`{ "kind": "to_do" | "promise" | "waiting_on_someone" | "todo_item" | "episode" | "news", "ref": "…", "due": "YYYY-MM-DD", "ending": "done" | "ending_unconfirmed" | "dismissed" }`, `ending` only on a step that has ended), `unknowns` (string array), `wait` (`{ "expects": "…", "events": [ … ], "ends": true | false }`, on every open matter). Do not add extra keys.
-Required fields on each `resolves[]` item: `id` (`"matter_<12 hex>"`), `ending` (`"done" | "ending_unconfirmed" | "dismissed"`), `sources` (1–6 entries read in this run or already cited by the matter). Optional: `nextCheck` (ISO datetime, within 30 days: when to look again at a `ending_unconfirmed` one) and `ask` (`true` only, see "Held endings"). Do not add extra keys.
+Required fields on each `upserts[]` item: `matterKey`, `title`, `goal`, `impact` (`"high" | "medium" | "low"`), `evidence` (`"strong" | "uncertain"`), `sources` (1–6 entries; each needs `sourceRef` and ISO datetime `at`; `channel` and `quote` optional). All other fields on `upserts[]` are optional: `id` (`"matter_<12 hex>"`, only when updating a matter from `matters`, `openIndex` or a `matter` read), `primary` (one of its `sources[].sourceRef`; the first source when omitted), `delivery` (`"private" | "offer"`), `materialChange` (`"none" | "deadline_advanced" | "condition_changed" | "new_option"`), `deadline`/`nextLook` (ISO datetime or `null`), `nextStep` (`{ "kind": "do" | "wait_event" | "wait_owner", "text": "…", "waitsOn": "…" }` where `waitsOn` is required for `wait_*` and left out, never `null`, for `do`), `people` (`"person:<slug>"` array), `projects`/`areas` (lowercase slug arrays, no prefixes), `steps` (`{ "kind": "to_do" | "promise" | "waiting_on_someone" | "todo_item" | "episode" | "news", "ref": "…", "due": "YYYY-MM-DD", "ending": "done" | "ending_unconfirmed" | "dismissed" }`, `ending` only on a step that has ended), `unknowns` (string array), `wait` (`{ "expects": "…", "events": [ … ], "ends": true | false }`, on every open matter). Do not add extra keys.
+Required fields on each `resolves[]` item: `id` (`"matter_<12 hex>"`), `ending` (`"done" | "ending_unconfirmed" | "dismissed"`), `sources` (1–6 entries read in this run or already cited by the matter). Optional: `nextLook` (ISO datetime, within 30 days: when to look again at a `ending_unconfirmed` one) and `ask` (`true` only, see "Held endings"). Do not add extra keys.
 ````
 
 </details>
@@ -1672,7 +1672,7 @@ given.
 | [memory-matter-icon](#memory-matter-icon) | v1 | Night step `matter icons`; by day by the watcher for new matters (`pickIconsOnArrival`). |
 | [memory-matter-situation](#memory-matter-situation) | v1 | Night step `matter situations`. |
 | [memory-project-situation](#memory-project-situation) | v2 | Night step `project situations`; also `life memory project-situations`. |
-| [memory-rule-matches](#memory-rule-matches) | v1 | When the owner records a rule (`record_instruction` → `applyRuleToOpenMatters`, `desk/door-mcp.ts`); also `life memory rule-matches` on a copy. |
+| [memory-rule-matches](#memory-rule-matches) | v1 | When the owner records a rule (`record_instruction` → `applyRuleToOpenMatters`, `desk/door/door-mcp.ts`); also `life memory rule-matches` on a copy. |
 
 #### memory-appointments
 
@@ -1749,7 +1749,7 @@ Reply with ONLY one JSON object, no prose, no code fence:
 |---|---|
 | File | [prompts/memory-matter-icon.v1.md](../prompts/memory-matter-icon.v1.md), v1 |
 | Used when | Night step `matter icons`; by day by the watcher for new matters (`pickIconsOnArrival`). |
-| Called from | [apps/server/src/memory/matter-icons.ts](../apps/server/src/memory/matter-icons.ts) |
+| Called from | [apps/server/src/memory/matters/matter-icons.ts](../apps/server/src/memory/matters/matter-icons.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: matters (id, name, goal). Context: the icons allowed. |
 | Parts | none |
@@ -1954,7 +1954,7 @@ One JSON object and nothing else. `parts` in reading order, each a piece of Mark
 | | |
 |---|---|
 | File | [prompts/memory-rule-matches.v1.md](../prompts/memory-rule-matches.v1.md), v1 |
-| Used when | When the owner records a rule (`record_instruction` → `applyRuleToOpenMatters`, `desk/door-mcp.ts`); also `life memory rule-matches` on a copy. |
+| Used when | When the owner records a rule (`record_instruction` → `applyRuleToOpenMatters`, `desk/door/door-mcp.ts`); also `life memory rule-matches` on a copy. |
 | Called from | [apps/server/src/memory/rule-matches.ts](../apps/server/src/memory/rule-matches.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the open matters and the new rule (said, scope, text). |
@@ -2210,26 +2210,26 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [caretaker-brief](#caretaker-brief) | v1 | The caretaker's brief, read fresh for each session (`caretakerBriefOf`, `desk/caretaker-brief.ts`; `rulesOf`). |
+| [caretaker-brief](#caretaker-brief) | v1 | The caretaker's brief, read fresh for each session (`caretakerBriefOf`, `desk/caretaker/caretaker-brief.ts`; `rulesOf`). |
 | [caretaker-first-turn](#caretaker-first-turn) | v1 | The caretaker's first turn on an assignment (`firstTurnOf`, `desk/first-turns.ts`). |
-| [desk-brief](#desk-brief) | v2 | Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `desk/agent-actions.ts`). |
+| [desk-brief](#desk-brief) | v2 | Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `desk/door/agent-actions.ts`). |
 | [first-turn](#first-turn) | v1 | An assignment's first turn, in its packet (`firstTurnOf`, `desk/first-turns.ts`). |
 | [life-voice](#life-voice) | unversioned | Every agent request: in the desk agent's standing brief and first in what holds on each request (`lifeVoice`, `inForceOf`). |
-| [life-work-opening](#life-work-opening) | v1 | Each message Life sends one of his Life work threads in T3 (`handLifeWork`, `desk/life-work.ts`). |
-| [main-session](#main-session) | v2 | The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/main-session-prompt.ts`). |
-| [main-session-steer](#main-session-steer) | v1 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `desk/main-session-prompt.ts`). |
+| [life-work-opening](#life-work-opening) | v1 | Each message Life sends one of his Life work threads in T3 (`handLifeWork`, `desk/t3/life-work.ts`). |
+| [main-session](#main-session) | v2 | The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/main-session/main-session-prompt.ts`). |
+| [main-session-steer](#main-session-steer) | v1 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `desk/main-session/main-session-prompt.ts`). |
 | [personal-brief](#personal-brief) | v1 | When the desk registers his Personal agent (`readPersonalBrief`, `desk/role-agents.ts`). |
-| [setup-interview](#setup-interview) | v1 | Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `desk/main-session-prompt.ts`). |
-| [spending-stop](#spending-stop) | v1 | Inside a turn that reached its assignment's spending stop (`desk/spending-stop.ts`). |
-| [t3-thread-opening](#t3-thread-opening) | v1 | Each T3 thread Life opens for a coding step (`desk/t3-thread.ts`). |
+| [setup-interview](#setup-interview) | v1 | Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `desk/main-session/main-session-prompt.ts`). |
+| [spending-stop](#spending-stop) | v1 | Inside a turn that reached its assignment's spending stop (`desk/wakes/spending-stop.ts`). |
+| [t3-thread-opening](#t3-thread-opening) | v1 | Each T3 thread Life opens for a coding step (`desk/t3/t3-thread.ts`). |
 
 #### caretaker-brief
 
 | | |
 |---|---|
 | File | [prompts/caretaker-brief.v1.md](../prompts/caretaker-brief.v1.md), v1 |
-| Used when | The caretaker's brief, read fresh for each session (`caretakerBriefOf`, `desk/caretaker-brief.ts`; `rulesOf`). |
-| Called from | [apps/server/src/desk/caretaker-brief.ts](../apps/server/src/desk/caretaker-brief.ts) |
+| Used when | The caretaker's brief, read fresh for each session (`caretakerBriefOf`, `desk/caretaker/caretaker-brief.ts`; `rulesOf`). |
+| Called from | [apps/server/src/desk/caretaker/caretaker-brief.ts](../apps/server/src/desk/caretaker/caretaker-brief.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Parts on: `lifeWork` on his own Life with Life work threads, else `audit`. Fill: Life's developer contact. |
 | Parts | `audit`, `lifeWork` |
@@ -2267,8 +2267,8 @@ Your first turn reads each complaint it was woken on (`read_complaint`) and star
 | | |
 |---|---|
 | File | [prompts/desk-brief.v2.md](../prompts/desk-brief.v2.md), v2 |
-| Used when | Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `desk/agent-actions.ts`). |
-| Called from | [apps/server/src/desk/agent-actions.ts](../apps/server/src/desk/agent-actions.ts) |
+| Used when | Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `desk/door/agent-actions.ts`). |
+| Called from | [apps/server/src/desk/door/agent-actions.ts](../apps/server/src/desk/door/agent-actions.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Parts on: own Life or a second one, its reads, repos it may post on, Apify. Before it, the agent's own brief. |
 | Parts | `agentPostRepos`, `apify`, `otherLife`, `ownLife`, `secondLifeReading` |
@@ -2328,8 +2328,8 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 | | |
 |---|---|
 | File | [prompts/life-work-opening.v1.md](../prompts/life-work-opening.v1.md), v1 |
-| Used when | Each message Life sends one of his Life work threads in T3 (`handLifeWork`, `desk/life-work.ts`). |
-| Called from | [apps/server/src/desk/life-work.ts](../apps/server/src/desk/life-work.ts) |
+| Used when | Each message Life sends one of his Life work threads in T3 (`handLifeWork`, `desk/t3/life-work.ts`). |
+| Called from | [apps/server/src/desk/t3/life-work.ts](../apps/server/src/desk/t3/life-work.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | After it, the sender's brief. |
 | Parts | none |
@@ -2348,8 +2348,8 @@ From Life: a bug in Life or a feature of it, {{owner}}'s words in Ask Life, or a
 | | |
 |---|---|
 | File | [prompts/main-session.v2.md](../prompts/main-session.v2.md), v2 |
-| Used when | The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/main-session-prompt.ts`). |
-| Called from | [apps/server/src/desk/main-session-prompt.ts](../apps/server/src/desk/main-session-prompt.ts) |
+| Used when | The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/main-session/main-session-prompt.ts`). |
+| Called from | [apps/server/src/desk/main-session/main-session-prompt.ts](../apps/server/src/desk/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
 | Params | `{{answerFirst}}`, `{{blockGuide}}`, `{{designHelper}}`, `{{owner}}`, `{{recipientRule}}` |
@@ -2367,8 +2367,8 @@ From Life: a bug in Life or a feature of it, {{owner}}'s words in Ask Life, or a
 | | |
 |---|---|
 | File | [prompts/main-session-steer.v1.md](../prompts/main-session-steer.v1.md), v1 |
-| Used when | His words that come while the main session's turn runs, steered into it (`steeredOf`, `desk/main-session-prompt.ts`). |
-| Called from | [apps/server/src/desk/main-session-prompt.ts](../apps/server/src/desk/main-session-prompt.ts) |
+| Used when | His words that come while the main session's turn runs, steered into it (`steeredOf`, `desk/main-session/main-session-prompt.ts`). |
+| Called from | [apps/server/src/desk/main-session/main-session-prompt.ts](../apps/server/src/desk/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | After it, his new message. |
 | Parts | none |
@@ -2406,8 +2406,8 @@ You are {{owner}}'s Personal agent: you take {{owner}}'s asks of Life and what i
 | | |
 |---|---|
 | File | [prompts/setup-interview.v1.md](../prompts/setup-interview.v1.md), v1 |
-| Used when | Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `desk/main-session-prompt.ts`). |
-| Called from | [apps/server/src/desk/main-session-prompt.ts](../apps/server/src/desk/main-session-prompt.ts) |
+| Used when | Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `desk/main-session/main-session-prompt.ts`). |
+| Called from | [apps/server/src/desk/main-session/main-session-prompt.ts](../apps/server/src/desk/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
 | Params | `{{owner}}` |
@@ -2425,8 +2425,8 @@ Setup interview: {{owner}}'s answer to Life's setup question. Look up each perso
 | | |
 |---|---|
 | File | [prompts/spending-stop.v1.md](../prompts/spending-stop.v1.md), v1 |
-| Used when | Inside a turn that reached its assignment's spending stop (`desk/spending-stop.ts`). |
-| Called from | [apps/server/src/desk/spending-stop.ts](../apps/server/src/desk/spending-stop.ts) |
+| Used when | Inside a turn that reached its assignment's spending stop (`desk/wakes/spending-stop.ts`). |
+| Called from | [apps/server/src/desk/wakes/spending-stop.ts](../apps/server/src/desk/wakes/spending-stop.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Fills: what the work spent, its stop, the next stop, the two option ids. |
 | Parts | none |
@@ -2445,8 +2445,8 @@ This work has used {{usd}} dollars (billed, or at list price on a plan), past it
 | | |
 |---|---|
 | File | [prompts/t3-thread-opening.v1.md](../prompts/t3-thread-opening.v1.md), v1 |
-| Used when | Each T3 thread Life opens for a coding step (`desk/t3-thread.ts`). |
-| Called from | [apps/server/src/desk/t3-thread.ts](../apps/server/src/desk/t3-thread.ts) |
+| Used when | Each T3 thread Life opens for a coding step (`desk/t3/t3-thread.ts`). |
+| Called from | [apps/server/src/desk/t3/t3-thread.ts](../apps/server/src/desk/t3/t3-thread.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | After it, the agent's brief for the coding step. |
 | Parts | none |
@@ -2472,7 +2472,7 @@ Life opened this thread for one coding step of {{owner}}'s. Work only in this wo
 |---|---|
 | File | [prompts/desk-gate.v2.md](../prompts/desk-gate.v2.md), v2 |
 | Used when | On the desk's tick, for each card an agent left pending, before it reaches the owner (`gateCards`, `desk/desk-clock.ts`). |
-| Called from | [apps/server/src/desk/gate.ts](../apps/server/src/desk/gate.ts) |
+| Called from | [apps/server/src/desk/wakes/gate.ts](../apps/server/src/desk/wakes/gate.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the card (title, question, draft, options), the owner's instructions, now, its state and wait. |
 | Parts | none |

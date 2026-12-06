@@ -5,7 +5,7 @@ import { MatterId } from "./matter";
 
 // The main session's wire (Ask Life, his decisions of 21 Nov 2026; Life v4): what his app sends it, the lines it streams
 // back and the answer it ends on: Markdown with Life's own blocks (`answer-blocks.ts`). Read by the desk
-// (`desk/main-session.ts`) and the connector alike.
+// (`desk/main-session/main-session.ts`) and the connector alike.
 
 /**
  * What is on his screen, as refs (never pixels): the tab, the thing open, up to 20 refs in view, and the open thing's
@@ -208,7 +208,7 @@ const Reaction = z.string().min(1).max(16);
  */
 export const MainSessionAskFields = z
   .object({
-    /** The outside answerer's word on his ask `entry` (`answer_ask`, `desk/main-session-outside.ts`): picked up, or with `text` its answer. */
+    /** The outside answerer's word on his ask `entry` (`answer_ask`, `desk/main-session/main-session-outside.ts`): picked up, or with `text` its answer. */
     answer: OutsideAnswer.optional(),
     catalog: z.number().int().min(1).optional(),
     files: z.array(AskFile).min(1).max(MAX_ASK_FILES).optional(),

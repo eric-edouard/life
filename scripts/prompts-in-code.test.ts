@@ -18,7 +18,7 @@ const LONG = 300;
  * itself is the one rule `promptText` puts first.
  */
 const STILL_IN_CODE: Record<string, number> = {
-  "apps/server/src/desk/door-mcp.ts": 9,
+  "apps/server/src/desk/door/door-mcp.ts": 9,
   "apps/server/src/host/events.ts": 2,
   "apps/server/src/host/http/mcp-action-log.ts": 2,
   "apps/server/src/host/http/mcp-answer-check.ts": 1,

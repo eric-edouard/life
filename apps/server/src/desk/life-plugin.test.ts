@@ -22,11 +22,11 @@ import {
 import { clock, HOUR, iso } from "../core/clock";
 import { AGENTS_GROUP } from "../host/claude-app-listing";
 import { DOOR_PORT } from "../host/http/http";
-import { openAssignment, register } from "./agent-actions";
-import { doorFetch, writeDoorFiles } from "./desk-door";
-import { type Desk, openDesk } from "./desk-store";
-import { DOORS_DIR, writeDoorFile } from "./door-keys";
+import { openAssignment, register } from "./door/agent-actions";
+import { doorFetch, writeDoorFiles } from "./door/desk-door";
+import { DOORS_DIR, writeDoorFile } from "./door/door-keys";
 import { fakeRuntime } from "./runtimes/fake-runtime";
+import { type Desk, openDesk } from "./store/desk-store";
 
 // The Life plugin (door.ts, and life.ts through a fake engine) against the desk's own door (`doorFetch`): a session he opened himself finds its agent's door, its
 // calls act outside a desk turn, and the send guard answers. Made-up agents, briefs and sessions.

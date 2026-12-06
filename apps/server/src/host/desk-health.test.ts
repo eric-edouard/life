@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import type { AgentHold } from "../memory/held-matters";
-import { type MatterView, matterFinderOf } from "../memory/matter-read";
-import type { HandOutFacts } from "../memory/read-matters";
+import type { AgentHold } from "../memory/matters/held-matters";
+import type { HandOutFacts } from "../memory/matters/matter-list";
+import { type MatterView, matterFinderOf } from "../memory/matters/matter-view";
 import type { AgentStatus } from "../records/registered-agent";
 import { Organization, Person } from "../records/truth";
 import {

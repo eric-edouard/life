@@ -10,10 +10,10 @@ import { assignmentOf } from "../host/desk-read";
 import { estimateOf } from "../host/desk-turn-reads";
 import { areaHold } from "../memory/pages";
 import { loadTruth } from "../memory/read-truth";
-import { openAssignment, register } from "./agent-actions";
-import { start } from "./agent-changes";
-import { recordHandedWork } from "./desk-store";
+import { openAssignment, register } from "./door/agent-actions";
+import { start } from "./door/agent-changes";
 import { firstTurnOf, handedProjectOf, PLAYBOOK } from "./first-turns";
+import { receiveSpokenAsks } from "./main-session/spoken-ask-intake";
 import {
   catchUpHandoffs,
   openOneOffProject,
@@ -23,7 +23,7 @@ import {
   writeOneOffProject,
 } from "./one-off-projects";
 import { ownAssignmentOf } from "./role-agents";
-import { receiveSpokenAsks } from "./spoken-ask-intake";
+import { recordHandedWork } from "./store/desk-store";
 import { advance, setup } from "./test-desk";
 
 // One-off projects (28 Nov 2026): written with a goal, the desk registers the project's agent once and hands it his

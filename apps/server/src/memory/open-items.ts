@@ -1,12 +1,12 @@
 import { chatGroups, type SourceEvent } from "../records/source";
-import { daysFrom } from "./matter-read";
+import { daysFrom } from "./matters/matter-view";
 
 // Open items (Stage 4b, his request of 21 Oct): everything someone still has to do is Life's own state, derived on
 // every read from the records that already hold each fact (the observations, memory/ledger.jsonl, his chats), never
 // stored, ranked by code. The actions backend is one interface to it: without one this still holds.
 
 // The views: what `read_day` lists as due, and what a person's page lists as open with them (read-open-items.ts
-// gathers the candidates, each with its line: an open matter, `matter-read.ts`, or a reply owed). Timing decides when an item shows, rank decides the order; no model writes either, and nothing is stored.
+// gathers the candidates, each with its line: an open matter, `matter-view.ts`, or a reply owed). Timing decides when an item shows, rank decides the order; no model writes either, and nothing is stored.
 
 /** One candidate open item, with the line `read_day` shows for it. */
 export interface Candidate {

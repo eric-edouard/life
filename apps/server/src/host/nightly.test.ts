@@ -139,7 +139,7 @@ test("the night skips publishUnits when a source failed and publishes before epi
     extract: await import("../memory/extract"),
     gather: await import("../memory/gather"),
     index: await import("../memory/index-writer"),
-    matters: await import("../memory/matters"),
+    matters: await import("../memory/matters/matters"),
     models: await import("../models/llm"),
     recorded: await import("../memory/recorded-days"),
     settings: await import("../core/settings"),
@@ -332,20 +332,20 @@ test("case night-order: held arrivals and the sweep run after extract and before
   const [lock, mods] = [
     await import("../memory/memory-lock"),
     {
-      arrival: await import("../memory/attention-arrival"),
+      arrival: await import("../memory/matters/matter-arrival"),
       contacts: await import("../memory/contact-people"),
       episodes: await import("../memory/episodes"),
       extract: await import("../memory/extract"),
       gather: await import("../memory/gather"),
-      icons: await import("../memory/matter-icons"),
-      lone: await import("../memory/attention-lone"),
-      matterSituations: await import("../memory/matter-situations"),
-      matters: await import("../memory/matters"),
+      icons: await import("../memory/matters/matter-icons"),
+      lone: await import("../memory/matters/matter-lone"),
+      matterSituations: await import("../memory/matters/matter-situations"),
+      matters: await import("../memory/matters/matters"),
       models: await import("../models/llm"),
       projects: await import("../memory/project-situations"),
       recorded: await import("../memory/recorded-days"),
       settings: await import("../core/settings"),
-      sweep: await import("../memory/attention-sweep"),
+      sweep: await import("../memory/matters/matter-sweep"),
       who: await import("../memory/who"),
       writer: await import("../memory/unit-writer"),
     },
@@ -368,13 +368,11 @@ test("case night-order: held arrivals and the sweep run after extract and before
     ),
     spyOn(mods.episodes, "episodes").mockImplementation(() => at("episodes")),
     spyOn(mods.extract, "extract").mockImplementation(() => at("extract")),
-    spyOn(mods.arrival, "runAttentionArrival").mockImplementation(() =>
+    spyOn(mods.arrival, "runMatterArrival").mockImplementation(() =>
       at("held")
     ),
     spyOn(mods.lone, "seedLoneSteps").mockImplementation(() => at("seed")),
-    spyOn(mods.sweep, "sweepAttentionMatters").mockImplementation(() =>
-      at("sweep")
-    ),
+    spyOn(mods.sweep, "sweepMatters").mockImplementation(() => at("sweep")),
     spyOn(mods.matters, "readMatterRecords").mockResolvedValue({} as never),
     spyOn(mods.icons, "pickMatterIcons").mockImplementation(() => at("icons")),
     spyOn(mods.matterSituations, "matterSituations").mockImplementation(() =>

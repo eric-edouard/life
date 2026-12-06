@@ -69,7 +69,7 @@ export const DRAFT_CONTESTED = "draft.contested";
 /** The holder kept its card against the waiting card of the agent woken: the desk's event alone, with the holder's why. */
 export const DRAFT_KEPT = "draft.kept";
 /**
- * A confirmed arrival (`desk/arrival-route.ts`): queued for one agent, or, with no active agent to take it, handed to the
+ * A confirmed arrival (`desk/wakes/arrival-route.ts`): queued for one agent, or, with no active agent to take it, handed to the
  * agent that answers his asks (`desk.asksAnsweredBy`, polled by it alone). Facts only (`ArrivalFacts`).
  */
 export const ARRIVAL_CONFIRMED = "arrival.confirmed";
@@ -83,15 +83,15 @@ export interface ArrivalFacts {
 }
 /** A call of his that ended, once the voice server holds its words (`ended-calls.ts`). */
 export const CALL_ENDED = "call.ended";
-/** His complaint (his words through Ask Life), received for the caretaker: the desk's event alone, its payload the ask's id, never his words (`desk/complaint-intake.ts`). */
+/** His complaint (his words through Ask Life), received for the caretaker: the desk's event alone, its payload the ask's id, never his words (`desk/caretaker/complaint-intake.ts`). */
 export const COMPLAINT_RECEIVED = "complaint.received";
-/** An export copy Life cannot read yet (a shape report: file-name patterns, keys and counts, never words), received for the caretaker: the desk's event alone, its payload the source and the report (`desk/complaint-intake.ts`). */
+/** An export copy Life cannot read yet (a shape report: file-name patterns, keys and counts, never words), received for the caretaker: the desk's event alone, its payload the source and the report (`desk/caretaker/complaint-intake.ts`). */
 export const IMPORT_PAUSED = "import.paused";
-/** His hand-back of a matter he held, to its open assignment: the desk's event alone, facts only (the matter, since when he held it; `desk/hand-back.ts`). */
+/** His hand-back of a matter he held, to its open assignment: the desk's event alone, facts only (the matter, since when he held it; `desk/wakes/hand-back.ts`). */
 export const MATTER_HANDED_BACK = "matter.handed_back";
-/** A T3 thread of a matter's coding step changed (its run ended, a question, a pull request's state): the desk's event alone, facts only (`desk/t3-thread.ts`). */
+/** A T3 thread of a matter's coding step changed (its run ended, a question, a pull request's state): the desk's event alone, facts only (`desk/t3/t3-thread.ts`). */
 export const T3_THREAD_CHANGED = "t3_thread.changed";
-/** His words the main session told one agent (`tell_agent`): the desk's event alone, facts only (where his words are, never them; `desk/spoken-ask-intake.ts`). */
+/** His words the main session told one agent (`tell_agent`): the desk's event alone, facts only (where his words are, never them; `desk/main-session/spoken-ask-intake.ts`). */
 export const ASK_SPOKEN = "ask.spoken";
 /** His reaction on an agent's late reply (`thread-entries.ts`, `react`), to the assignment whose turn wrote it: the desk's event alone, facts only (the entry, the ask it follows, his reaction). */
 export const REPLY_REACTED = "reply.reacted";

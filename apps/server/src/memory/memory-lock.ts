@@ -58,7 +58,7 @@ const RETAKE = { everyMs: 5000, waitMs: 10 * 60_000 };
 
 /**
  * Runs `run` with the calling `locked` run's lock let go, for a lock-free pass that must not stop the watcher's day for
- * its length (the night's attention sweep), then takes it back, waiting up to `waitMs`; throws when it cannot (the pass's
+ * its length (the night's matter sweep), then takes it back, waiting up to `waitMs`; throws when it cannot (the pass's
  * own error as its cause), so the caller fails and its next try resumes. Holding none, it just runs.
  */
 export async function unlockedFor<T>(run: () => Promise<T>, retake = RETAKE) {

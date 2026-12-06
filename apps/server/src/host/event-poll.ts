@@ -28,7 +28,7 @@ import {
 import { cardsAroundOf, conversationAroundOf } from "./life-thread";
 
 // `events/poll`'s one dispatcher (`pollEvents`), and its `ask.received` (his T3 trial, his yes of 4 Dec 2026): his asks to Life, for the one paired agent that answers them
-// (`desk.asksAnsweredBy`; `desk/main-session-outside.ts`). The event is his ask itself, so it carries his words and the
+// (`desk.asksAnsweredBy`; `desk/main-session/main-session-outside.ts`). The event is his ask itself, so it carries his words and the
 // talk just before it (`conversationAroundOf`: his words and Life's answers, deleted ones hidden), as `ask_main_session`
 // hands them to the main session, and the cards in his thread around it (`cardsAroundOf`: what he just answered or sent,
 // drafts included, his yes of 4 Dec 2026). Computed at poll from the desk's thread entries: every ask still waiting, whatever the cursor.
@@ -126,7 +126,7 @@ const FIRST_POLL_LOOK_BACK = 12 * HOUR;
 
 /**
  * `arrival.confirmed` for the answerer (`desk.asksAnsweredBy`) alone: the arrivals the desk handed it, no active agent
- * taking them (`desk/arrival-route.ts`), facts only, past `cursor` (the row it read last); a first poll reads what was handed within `FIRST_POLL_LOOK_BACK`: the desk marked
+ * taking them (`desk/wakes/arrival-route.ts`), facts only, past `cursor` (the row it read last); a first poll reads what was handed within `FIRST_POLL_LOOK_BACK`: the desk marked
  * those matters offered when it handed them, so none is lost to a watcher that started late or lost its cursor.
  */
 export function pollAnswererArrivals(

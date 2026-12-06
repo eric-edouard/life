@@ -14,15 +14,15 @@ import { off } from "../core/outputs";
 import { dayNow } from "../memory/zones";
 import { endTurnsCutByRestart } from "./agent-turns/recover-agent-turns";
 import { tick } from "./desk-clock";
-import { openDoor } from "./desk-door";
-import { type Desk, openDesk, postReportLine } from "./desk-store";
 import { tickOnWrites } from "./desk-ticks";
-import { resumeOutsideAsks } from "./main-session-resume";
+import { openDoor } from "./door/desk-door";
+import { resumeOutsideAsks } from "./main-session/main-session-resume";
 import { catchUpHandoffs } from "./one-off-projects";
 import { claudeSdkRuntime } from "./runtimes/claude-sdk-runtime";
 import { codexAppRuntime } from "./runtimes/codex-app-runtime";
 import type { Runtime } from "./runtimes/contract";
 import { piRuntime } from "./runtimes/pi-runtime";
+import { type Desk, openDesk, postReportLine } from "./store/desk-store";
 import {
   stepFallbackModel,
   stepFollowsAndStops,
@@ -35,7 +35,7 @@ import {
   stepTurnInput,
   stepTurnModel,
   stepTurnSearchCost,
-} from "./store-step";
+} from "./store/store-step";
 
 // The desk's helper, `life desk`: its own process (Life.app's supervisor keeps it while `desk` is set), its own lock in
 // `MACHINE_DIR`, its own store and its door; never the memory lock. Off, it returns before any of them.

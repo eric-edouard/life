@@ -10,7 +10,11 @@ import { cliEnv } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { settings } from "../../core/settings";
 import { AGENT_CONTEXT_TOKENS, readClaudeAuthStatus } from "../../models/llm";
-import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "../send-guard";
+import {
+  SEND_GUARD_HOOK,
+  type SendFacts,
+  sendRefusalOf,
+} from "../door/send-guard";
 import {
   agentActHook,
   CLAUDE_RESULTS,

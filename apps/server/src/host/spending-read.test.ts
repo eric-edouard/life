@@ -19,7 +19,7 @@ afterAll(() => {
 const sum = { billedUsd: 0, calls: 1, equivalentUsd: 0, tokens: 0 };
 
 test("read_spending: a past month's days as held, billed and equivalent apart by provider and kind, today live, unsettled Voice work counted, the top matters by tokens and id, a pi turn billed apart", async () => {
-  const book = await import("../memory/matters");
+  const book = await import("../memory/matters/matters");
   const who = await import("../memory/who");
   const desk = await import("./desk-read");
   const spending = await import("./spending");

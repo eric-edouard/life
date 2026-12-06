@@ -9,13 +9,13 @@ import {
   turnOf,
 } from "../../host/desk-read";
 import type { TurnOutcome } from "../../records/registered-agent";
-import { type Desk, recordSession } from "../desk-store";
 import {
   PrePromptCancelled,
   type Run,
   type RunEnd,
   SessionLive,
 } from "../runtimes/contract";
+import { type Desk, recordSession } from "../store/desk-store";
 import {
   type SelectedEvent,
   trackActiveTurn,

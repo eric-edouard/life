@@ -18,6 +18,13 @@ import {
 } from "../host/desk-read";
 import { answerDecision, decisionsNow } from "../memory/decisions";
 import type { EventFilter } from "../records/registered-agent";
+import { closeAssignment } from "./agent-turns/recover-agent-turns";
+import {
+  pollAnswers,
+  pollMessages,
+  readPeopleOnce,
+  wakeDue,
+} from "./desk-clock";
 import {
   askDecision,
   openAssignment,
@@ -27,17 +34,8 @@ import {
   withdrawOpenCards,
   writeNotes,
   writeSubject,
-} from "./agent-actions";
-import { closeAssignment } from "./agent-turns/recover-agent-turns";
-import {
-  pollAnswers,
-  pollMessages,
-  readPeopleOnce,
-  wakeDue,
-} from "./desk-clock";
-import { type Desk, openDesk, writeWait } from "./desk-store";
-import { agentWakesOf, routeOf, type WakeWhy } from "./event-queue";
-import { steerRunningTurns } from "./steer-running-turns";
+} from "./door/agent-actions";
+import { type Desk, openDesk, writeWait } from "./store/desk-store";
 import {
   ANA,
   advance,
@@ -51,6 +49,8 @@ import {
   started,
   withMatters,
 } from "./test-desk";
+import { agentWakesOf, routeOf, type WakeWhy } from "./wakes/event-queue";
+import { steerRunningTurns } from "./wakes/steer-running-turns";
 
 // Assignments of one agent keep apart (agents and matters, PR 1): a turn consumes only its own assignment's events, and
 // nothing from before an assignment was opened is new to it.
@@ -578,7 +578,7 @@ test("a card on a step another assignment of its agent is anchored on is filed u
 // Regression: a fresh turn read its matter twice, once for what it was shown and once for its packet.
 test("a fresh turn counts as shown exactly the steps its packet held, though the matter grew between reads", async () => {
   const t = setup();
-  const matters = await import("../memory/matters");
+  const matters = await import("../memory/matters/matters");
   let reads = 0;
   const book = spyOn(matters, "readMatterBook").mockImplementation(() => {
     reads += 1;

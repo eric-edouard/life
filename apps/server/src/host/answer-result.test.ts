@@ -104,7 +104,10 @@ const call = (
 /** `readPeople` and `readMatterBook` mocked, the book as `matters`; gives their restore. */
 const withBook = async (matters: unknown[]) => {
   const people = spyOn(await import("../memory/who"), "readPeople");
-  const book = spyOn(await import("../memory/matters"), "readMatterBook");
+  const book = spyOn(
+    await import("../memory/matters/matters"),
+    "readMatterBook"
+  );
   people.mockResolvedValue({} as never);
   book.mockResolvedValue(matters as never);
   return () => {
@@ -418,8 +421,8 @@ test("a registered agent's asker: not yet without a desk, queued then woken as t
 
 test("each kind says what changed: an ending, a person (two parallel calls write once), a voice with its counts", async () => {
   const record = spyOn(
-    await import("../memory/attention-controls"),
-    "recordAttentionControl"
+    await import("../memory/matters/matter-controls"),
+    "recordMatterControl"
   ).mockReturnValue({ matter: {} } as never);
   const item: NamingQueueItem = {
     clips: [],

@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { clock, daysBefore } from "../core/clock";
-import { matterFinderOf } from "../memory/matter-read";
-import { readMatterBook } from "../memory/matters";
+import { matterFinderOf } from "../memory/matters/matter-view";
+import { readMatterBook } from "../memory/matters/matters";
 import {
   type Basis,
   providerOfRuntime,
