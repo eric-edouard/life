@@ -13,7 +13,7 @@ import { BRIDGES } from "./matrix";
 import { NETWORKS, type Network } from "./networks";
 import {
   forgetForm,
-  pinOf,
+  readPin,
   rememberForm,
   signBackIn,
 } from "./remembered-sign-in";
@@ -132,27 +132,32 @@ test("the watcher signs a signed-out LINE back in; a PIN not confirmed leaves th
   };
   at(11 * MIN);
   await signBackIn(onLinked);
-  expect(pinOf("line")).toBe("482913");
+  expect(readPin("line")).toBe("482913");
   await signBackIn(onLinked);
   expect(starts).toBe(1);
 
   await endWait(false);
-  expect(pinOf("line")).toBeUndefined();
+  expect(readPin("line")).toBeUndefined();
   await signBackIn(onLinked);
   expect(starts).toBe(1);
 
   at(11 * MIN + 3 * HOUR);
   await signBackIn(onLinked);
-  expect(pinOf("line")).toBe("482913");
+  expect(readPin("line")).toBe("482913");
   await endWait(true);
   expect(linked).toBe(1);
-  expect(pinOf("line")).toBeUndefined();
+  expect(readPin("line")).toBeUndefined();
 });
 
-test("a failed call keeps the form; a refused password forgets it; a working login starts nothing", async () => {
+test("a failed call keeps the form and tries again in minutes, not hours; a refused password forgets it; a working login starts nothing", async () => {
   answer = "offline";
   await signBackIn(() => undefined);
   expect(forms().line.password).toBe("pw");
+  expect(starts).toBe(3);
+  // Regression case debt-2159: a failed call waited the full 3 hours.
+  at(11 * MIN + 3 * HOUR + 10 * MIN);
+  await signBackIn(() => undefined);
+  expect(starts).toBe(4);
 
   at(11 * MIN + 6 * HOUR);
   answer = "wrong";
@@ -169,5 +174,5 @@ test("a failed call keeps the form; a refused password forgets it; a working log
   at(11 * MIN + 10 * HOUR);
   state = "CONNECTED";
   await signBackIn(() => undefined);
-  expect(starts).toBe(4);
+  expect(starts).toBe(5);
 });

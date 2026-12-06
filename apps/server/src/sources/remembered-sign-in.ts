@@ -1,6 +1,8 @@
 import { join } from "node:path";
 import { clock, HOUR, MIN } from "../core/clock";
 import { readJson } from "../core/files";
+import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
 import { SECRETS, writePrivate, writeSecret } from "../core/secret";
 import {
   BRIDGES,
@@ -14,7 +16,7 @@ import { NETWORKS, type Network } from "./networks";
 
 // A network that remembers its sign-in form (`remembersForm`, LINE's email and password): Life keeps his answers to it
 // in a secret file and, once the bridge signs him out, the watcher alone starts the sign-in again (`signBackIn`); he
-// only confirms the PIN the network shows, which every process reads from one file (`pinOf`) for the fix ask
+// only confirms the PIN the network shows, which every process reads from one file (`readPin`) for the fix ask
 // (`memory/fix-checks.ts`). Nothing but the bridge on loopback sees the form.
 
 type Forms = Record<string, Record<string, string>>;
@@ -62,7 +64,7 @@ export function rememberForm(
 }
 
 /** The PIN he enters in the network's app to confirm the sign-in Life started itself, while it waits: read only. */
-export const pinOf = (name: string) => {
+export const readPin = (name: string) => {
   const s = readStarted()[name];
   return s?.pin && clock().getTime() < (s.pinUntil ?? 0) ? s.pin : undefined;
 };
@@ -76,12 +78,14 @@ const FAILED_CALL = /^Error when logging in: Login failed:/;
 /** Between two sign-ins Life starts while he hasn't confirmed: the network shows each on his phone. */
 // ponytail: a fixed 3 hours, a backoff if an unanswered PIN every 3 hours proves too many.
 const RETRY_EVERY = 3 * HOUR;
+/** After a failed call (offline just after a wake, a bridge not answering): no PIN was shown, so try again soon. */
+const FAILED_CALL_RETRY = 10 * MIN;
 
 let isStarting = false;
 
 /**
  * The watcher's minute, its one caller: each network with a remembered form whose bridge signed him out gets a sign-in
- * started with that form (at most every `RETRY_EVERY`), its PIN written for `pinOf`. `onLinked` runs once he confirmed.
+ * started with that form (at most every `RETRY_EVERY`), its PIN written for `readPin`. `onLinked` runs once he confirmed.
  * A form the network refuses is forgotten: his next sign-in on the Mac keeps the new one.
  */
 export async function signBackIn(onLinked: (n: Network) => void) {
@@ -123,7 +127,9 @@ async function startWith(
     const wait = await submitLoginStep(n.name, first, form);
     // The LINE bridge answers a refused password with its form again (an error step), not a 4xx; a failed call too.
     if (wait.step_id === n.remembersForm) {
-      if (!FAILED_CALL.test(wait.instructions ?? "")) {
+      if (FAILED_CALL.test(wait.instructions ?? "")) {
+        setStarted(n.name, { retryAt: now + FAILED_CALL_RETRY });
+      } else {
         forgetForm(n.name);
       }
       return;
@@ -150,8 +156,12 @@ async function startWith(
         } else if (readStarted()[n.name]?.pin === pin) {
           setStarted(n.name, { retryAt: now + RETRY_EVERY });
         }
-      });
+      })
+      .catch((e: Error) =>
+        log("run.error", { ...errorOf(e), step: "watch.sign-back-in" })
+      );
   } catch {
-    // The bridge not answering, or refusing a call (a 4xx): no word on his password, which stays for the next try.
+    // The bridge not answering, or refusing a call (a 4xx): no word on his password, which stays for a try soon.
+    setStarted(n.name, { retryAt: now + FAILED_CALL_RETRY });
   }
 }

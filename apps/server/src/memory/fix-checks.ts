@@ -11,7 +11,7 @@ import {
   signInOf,
 } from "../sources/matrix";
 import { NETWORKS } from "../sources/networks";
-import { pinOf } from "../sources/remembered-sign-in";
+import { readPin } from "../sources/remembered-sign-in";
 import type { Need } from "./needs";
 
 // The fix asks (the v4 plan, bundle E): what is broken and needs him, written by code from a fixed list, never by a
@@ -167,7 +167,7 @@ export async function recordSignIns() {
   writeSignIns(signInsOf(readStoredSignIns(), reads));
 }
 
-/** The fix asks now (`fixesOf`), read only: the sign-ins the watcher stored, the month's spending host read (`budget`) and the PIN of a sign-in it started (`pinOf`). */
+/** The fix asks now (`fixesOf`), read only: the sign-ins the watcher stored, the month's spending host read (`budget`) and the PIN of a sign-in it started (`readPin`). */
 export const fixesNow = (budget: MonthBudget | undefined, today: string) =>
   fixesOf(withPins(readStoredSignIns()), budget, today.slice(0, 7));
 
@@ -177,9 +177,9 @@ export const fixesNow = (budget: MonthBudget | undefined, today: string) =>
  */
 export function withPins(signIns: readonly SignIn[]): SignIn[] {
   const pinned = NETWORKS.filter(
-    (n) => pinOf(n.name) && !signIns.some((s) => s.name === n.name)
+    (n) => readPin(n.name) && !signIns.some((s) => s.name === n.name)
   ).map((n): SignIn => ({ label: n.label, name: n.name, state: "signed-out" }));
   return [...signIns, ...pinned].map((s) =>
-    s.state === "signed-out" ? { ...s, pin: pinOf(s.name) } : s
+    s.state === "signed-out" ? { ...s, pin: readPin(s.name) } : s
   );
 }
