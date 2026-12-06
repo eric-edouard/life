@@ -34,7 +34,7 @@ One reviewer's claim that an unpriced model still counts as free is wrong: #2129
    (`desk/wakes/gate.ts:37,268`), so importance and evidence rarely apply; cards arrive unread, now without a push. The logs
    still name the pre-#2130 rule, so the running app may predate it.
 4. **A card the gate never read still pushes.** Past `PENDING_FOR` an ungated card becomes `delivered` with no
-   `silent` (`memory/decision-delivery.ts:36-38`), against #2130's rule that a failed gate never pushes.
+   `silent` (`memory/decisions/decision-delivery.ts:36-38`), against #2130's rule that a failed gate never pushes.
 5. **The spending stop never fires live.** His settings carry no monthly amount and no budget line, and Life has no
    default (Nod falls back to $5), so `spendingStopNow` returns null on every runtime. A default amount is his call.
 6. **A spilled result read back is unwrapped.** `Read`/`read` are neither wrapped nor spilled

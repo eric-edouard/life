@@ -1,5 +1,8 @@
 import { digest } from "../../core/hash";
-import { type CHANGES, isRedraftOf } from "../../memory/card-request";
+import {
+  type CHANGES,
+  isRedraftOf,
+} from "../../memory/decisions/decision-request";
 import { folded, locate } from "../../memory/quote-check";
 import type {
   MainSessionAct,

@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { clock, DAY, HOUR } from "../core/clock";
 import { capabilitiesOf, RuntimeName } from "../core/names";
-import type { Decision } from "../memory/decision-lines";
+import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import { isAsked } from "../memory/draft-contest";
 import {
   type AgentRow,
@@ -262,12 +262,12 @@ export function countsAsAskedOf(
   s: Pick<AssignmentRow, "agent_id" | "id">
 ) {
   const since = movedInOf(db, s)?.at;
-  return (d: Decision) =>
+  return (d: AgentQuestion) =>
     isAsked(d) && (!since || d.at >= since || (endedAtOf(d) ?? since) >= since);
 }
 
 /** When card `d` stopped waiting on him: his answer, its withdrawal, its step seen done (`doneSeen`), its lapse (its deadline); none while open. */
-const endedAtOf = (d: Decision) =>
+const endedAtOf = (d: AgentQuestion) =>
   d.answer?.at ??
   d.withdrawn?.at ??
   (d.doneSeen?.state === "seen" ? d.doneSeen.at : undefined) ??

@@ -1,7 +1,10 @@
 import { MIN } from "../core/clock";
 import { LIBRARY, readSlips, type Slip } from "../sources/photos";
-import { isPaidCardOf, settledAtOf } from "./decision-state";
-import { decisionsNow } from "./decisions";
+import {
+  isPaidDecisionOf,
+  settledAtOf,
+} from "./decisions/agent-question-state";
+import { agentQuestionsNow } from "./decisions/agent-questions";
 import { amountOf } from "./needs";
 import { enabledSources } from "./sources";
 
@@ -18,11 +21,11 @@ const AFTER_PAID = 15 * MIN;
 export function readPaymentSlip(
   card: string,
   library = LIBRARY,
-  decisions = decisionsNow()
+  decisions = agentQuestionsNow()
 ): { slips: Slip[]; why?: string } | { refused: string } {
   const d = decisions.find((x) => x.id === card);
   const amount = d && amountOf(d.needs);
-  const paidAt = d && isPaidCardOf(d) && settledAtOf(d);
+  const paidAt = d && isPaidDecisionOf(d) && settledAtOf(d);
   if (!(amount && paidAt)) {
     return { refused: `${card} is not a paid payment card` };
   }

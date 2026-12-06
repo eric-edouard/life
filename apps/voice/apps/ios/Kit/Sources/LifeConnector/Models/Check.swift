@@ -22,12 +22,12 @@ public enum OpeningPart: String, UnknownTolerant, Encodable, Sendable {
     case unknown
 }
 
-/// One thing waiting on the owner's word, the same shape for every kind (`Check`, `memory/checks.ts`). Only what a
+/// One thing waiting on the owner's word, the same shape for every kind (`Check`, `memory/decisions/decisions.ts`). Only what a
 /// screen draws or answers with is read; a field Life adds is ignored, one it takes away that is listed here is a
 /// failing fixture test.
 public struct Check: Decodable, Sendable, Equatable, Identifiable {
     public struct Option: Decodable, Sendable, Equatable {
-        /// What his answer must carry besides the option (`CheckOption.takes`, `memory/life-checks.ts`).
+        /// What his answer must carry besides the option (`CheckOption.takes`, `memory/decisions/life-decisions.ts`).
         public enum Takes: String, UnknownTolerant, Sendable {
             case person, note
             case personOrName = "person or name"
@@ -170,7 +170,7 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
         public let people: Int?
     }
 
-    /// A Contacts card as Life holds it (`contactsCard`, `memory/check-asks.ts`): never a network identity, a card has no chat.
+    /// A Contacts card as Life holds it (`contactsCard`, `memory/decisions/person-asks.ts`): never a network identity, a card has no chat.
     public struct ContactsCard: Decodable, Sendable, Equatable {
         public let name: String
         public let handles: [String]
@@ -263,7 +263,7 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
     /// A plan card's one line on what its plan rests on: the source chip that opens `context`.
     public let gathered: Gathered?
 
-    /// One step of a plan (`PlanStep`, `memory/card-request.ts`): who does it, its words, when (a muted second line),
+    /// One step of a plan (`PlanStep`, `memory/decisions/decision-request.ts`): who does it, its words, when (a muted second line),
     /// and where it happens: a source as a draft's `channel`, or `payment`, `place`, `file`.
     public struct PlanStep: Decodable, Sendable, Equatable {
         public enum By: String, UnknownTolerant, Sendable {
@@ -402,7 +402,7 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
     /// What a card that replaces an earlier one on its subject says changed; a redraft says how he asked it.
     public let changed: [Change]?
 
-    /// What changed on a replacing card (`CHANGES`, `memory/card-request.ts`): `edit:tap` and `edit:words` mark a redraft,
+    /// What changed on a replacing card (`CHANGES`, `memory/decisions/decision-request.ts`): `edit:tap` and `edit:words` mark a redraft,
     /// `edit:hand` his own text in the draft.
     public enum Change: String, UnknownTolerant, Sendable {
         case deadline, condition, option, message
@@ -412,12 +412,12 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
         case unknown
     }
 
-    /// What a card of Life's rests on (`causeOf`, `memory/complaint-checks.ts`).
+    /// What a card of Life's rests on (`causeOf`, `memory/decisions/complaint-decisions.ts`).
     public struct Misread: Decodable, Sendable, Equatable {
         public let cause: String
     }
 
-    /// His complaint at work (`BeingFixed`, `memory/life-checks.ts`): the caretaker's open card on it, its question
+    /// His complaint at work (`BeingFixed`, `memory/decisions/life-decisions.ts`): the caretaker's open card on it, its question
     /// (`line`) and its Markdown (`context`, with `life:` links); both nil when it has none, or holds more than one complaint.
     public struct BeingFixed: Decodable, Sendable, Equatable {
         public let ask: String
@@ -593,7 +593,7 @@ extension Check {
     /// A name card with no one to suggest: its answer is "Create <name>", which opens the create sheet.
     public var createsByName: Bool { createsBySheet && likelyPeople.isEmpty && askedName != nil }
 
-    /// The option that says the name is an organization (`organization`, `memory/life-checks.ts`), on a name card.
+    /// The option that says the name is an organization (`organization`, `memory/decisions/life-decisions.ts`), on a name card.
     public var organizationOption: Option? { group == .name ? options.first { $0.id == "organization" } : nil }
     /// Whether his tap on `option` opens the create sheet set to an organization instead of answering: "Organization" on a
     /// card that creates by sheet, so its name and what it is are his to see first. It takes nothing more on the wire.

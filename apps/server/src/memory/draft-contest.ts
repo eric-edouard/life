@@ -1,33 +1,33 @@
 import { clock, MIN } from "../core/clock";
 import { DESK_AGENT } from "../core/names";
-import { isRedraftOf } from "./card-request";
-import { deliveryOf } from "./decision-delivery";
 import {
+  type AgentQuestion,
   DECISIONS_VERSION,
-  type Decision,
   type Delivered,
   type Withdrawn,
   withdrawnOf,
-} from "./decision-lines";
+} from "./decisions/agent-question-lines";
+import { deliveryOf } from "./decisions/decision-delivery";
+import { isRedraftOf } from "./decisions/decision-request";
 import type { StoredDraft } from "./draft";
 
 // A draft's contest (his yes of 21 Nov 2026: Life introduces the agents). A card whose draft goes into a chat another
 // asker's open card holds (the held card) waits on it (`contests`, stamped when asked): the holder yields (withdraws
 // its own), merges (`merges`: one card for both) or keeps (a `kept` line); silent `CONTEST_WAIT`, the waiting card is
-// asked, `replaces` the held card, and his Send withdraws that one (`answerDecision`). Pure: `decisions.ts` reads and
+// asked, `replaces` the held card, and his Send withdraws that one (`answerAgentQuestion`). Pure: `agent-questions.ts` reads and
 // writes the lines, and works out each card's contest here.
 
 /** How long a card waits on the card holding its draft's chat before Life asks it anyway, replacing that one. */
 export const CONTEST_WAIT = 10 * MIN;
 
-type Asker = Pick<Decision, "agent" | "asker">;
+type Asker = Pick<AgentQuestion, "agent" | "asker">;
 
 /** Whether `d` is still to be settled: open, or waiting on another card. */
-export const isPending = (d: Pick<Decision, "state">) =>
+export const isPending = (d: Pick<AgentQuestion, "state">) =>
   d.state === "open" || d.state === "waiting";
 
 /** Whether `d` counts as asked: not withdrawn, or withdrawn because another card took its place (`replacedBy`). An assignment's first such card is its plan (`hasAsked`). */
-export const isAsked = (d: Pick<Decision, "state" | "withdrawn">) =>
+export const isAsked = (d: Pick<AgentQuestion, "state" | "withdrawn">) =>
   d.state !== "withdrawn" || !!d.withdrawn?.replacedBy;
 
 /**
@@ -35,8 +35,11 @@ export const isAsked = (d: Pick<Decision, "state" | "withdrawn">) =>
  * it merged (`merges`, or the card it `revises` merged), whose asker hears it too, never its words. The one rule for the
  * polls and `wakesOn`.
  */
-export const cardsHearingOf = (d: Decision, list: readonly Decision[]) => {
-  let first: Decision | undefined = d;
+export const decisionsHearingOf = (
+  d: AgentQuestion,
+  list: readonly AgentQuestion[]
+) => {
+  let first: AgentQuestion | undefined = d;
   const seen = new Set<string>();
   while (first?.revises && !first.merges && !seen.has(first.id)) {
     seen.add(first.id);
@@ -54,13 +57,13 @@ const isSameAsker = (a: Asker, b: Asker) =>
   a.asker === b.asker && a.agent === b.agent;
 
 /** The chat `d`'s draft goes into, as a key (a mail or a new 1:1 chat has none). */
-const chatKeyOf = (d: Pick<Decision, "draft">) =>
+const chatKeyOf = (d: Pick<AgentQuestion, "draft">) =>
   d.draft?.chat && `${d.draft.channel} ${d.draft.chat}`;
 
 /** Whether the drafts of `a` and `b` go into the same chat. */
 export const isSameChat = (
-  a: Pick<Decision, "draft">,
-  b: Pick<Decision, "draft">
+  a: Pick<AgentQuestion, "draft">,
+  b: Pick<AgentQuestion, "draft">
 ) => {
   const key = chatKeyOf(a);
   return Boolean(key) && key === chatKeyOf(b);
@@ -72,12 +75,12 @@ export const isSameChat = (
  * the holder keeps, or for `CONTEST_WAIT`; then open, replacing the held card.
  */
 export function contestOf(
-  d: Decision,
-  held: Decision | undefined,
-  merger: Decision | undefined,
+  d: AgentQuestion,
+  held: AgentQuestion | undefined,
+  merger: AgentQuestion | undefined,
   isSending: boolean,
   now: Date
-): Decision {
+): AgentQuestion {
   if (merger) {
     const withdrawn: Withdrawn = {
       at: merger.at,
@@ -103,11 +106,11 @@ export function contestOf(
  * card holds it, or a card already waits on it. The cards a merge settles (`merging`) are out of the way.
  */
 export function heldChatOf(
-  list: Decision[],
+  list: AgentQuestion[],
   draft: StoredDraft | undefined,
   asker: Asker,
   merging: string[],
-  isSending: (d: Decision) => boolean
+  isSending: (d: AgentQuestion) => boolean
 ) {
   const byId = new Map(list.map((d) => [d.id, d]));
   const same = list.filter(
@@ -138,11 +141,11 @@ export function heldChatOf(
  * or it has none of its own there.
  */
 export function editReplacesOf(
-  list: Decision[],
+  list: AgentQuestion[],
   changed: readonly string[] | undefined,
   draft: StoredDraft | undefined,
   asker: Asker,
-  isSending: (d: Decision) => boolean
+  isSending: (d: AgentQuestion) => boolean
 ) {
   if (!isRedraftOf(changed)) {
     return;
@@ -164,7 +167,10 @@ export const CHANGED_DRAFT = "he changed its draft";
  * The card waiting on `id` waits on now: `id`, or the card that took its place on his change (`CHANGED_DRAFT`), so a
  * revision keeps the chat held.
  */
-export function heldNowOf(byId: ReadonlyMap<string, Decision>, id?: string) {
+export function heldNowOf(
+  byId: ReadonlyMap<string, AgentQuestion>,
+  id?: string
+) {
   let held = byId.get(id ?? "");
   const seen = new Set<string>();
   while (
@@ -183,7 +189,7 @@ export function heldNowOf(byId: ReadonlyMap<string, Decision>, id?: string) {
  * desk's door checks the assignment, `askDecision`), the new one saying it (`edit:words`). Throws otherwise.
  */
 function revisedOf(
-  list: Decision[],
+  list: AgentQuestion[],
   id: string,
   changed: readonly string[] | undefined,
   asker: Asker
@@ -216,11 +222,11 @@ function revisedOf(
  * (`contests`).
  */
 export function contestOfAskIn(
-  all: Decision[],
-  ask: Pick<Decision, "agent" | "changed" | "merges" | "revises">,
+  all: AgentQuestion[],
+  ask: Pick<AgentQuestion, "agent" | "changed" | "merges" | "revises">,
   asker: string,
   draft: StoredDraft | undefined,
-  isSending: (d: Decision) => boolean,
+  isSending: (d: AgentQuestion) => boolean,
   now: Date
 ) {
   const by = { agent: ask.agent, asker };
@@ -257,7 +263,7 @@ export function contestOfAskIn(
  * when its line is written: it keeps the old card's `at`, so only this line says when it reached his thread.
  */
 export const revisionDeliveryOf = (
-  revised: Decision | undefined,
+  revised: AgentQuestion | undefined,
   id: string,
   now: Date
 ) =>
@@ -276,7 +282,7 @@ export const revisionDeliveryOf = (
     : [];
 
 /** The card `id`, waiting on an open card of `asker`'s, with that card (a keep's or a merge's); throws when there is none. */
-export function waitingOnOf(list: Decision[], id: string, asker: Asker) {
+export function waitingOnOf(list: AgentQuestion[], id: string, asker: Asker) {
   const waiting = list.find((d) => d.id === id && d.state === "waiting");
   const held =
     waiting && heldNowOf(new Map(list.map((d) => [d.id, d])), waiting.contests);
@@ -294,10 +300,10 @@ export function waitingOnOf(list: Decision[], id: string, asker: Asker) {
 
 /** The withdrawals a new card `id` writes with it: the holder's own card `merged.held` a merge withdraws, or the cards a redraft takes the place of (`replacing`, `editReplacesOf`). */
 export const mergeWithdrawalsOf = (
-  merged: { held: Decision; waiting: Decision } | undefined,
+  merged: { held: AgentQuestion; waiting: AgentQuestion } | undefined,
   id: string,
   now: Date,
-  replacing: readonly Decision[] = []
+  replacing: readonly AgentQuestion[] = []
 ): Withdrawn[] => [
   ...(merged
     ? [

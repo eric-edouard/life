@@ -20,7 +20,6 @@ import {
 import { inForceOf } from "../../memory/instructions";
 import type { TurnOutcome } from "../../records/registered-agent";
 import { commitAgentFiles, rulesOf, stopOpenRun } from "../door/agent-actions";
-import { MAIN_QUESTION } from "../door/agent-questions";
 import {
   defaultWaitOf,
   failuresOf,
@@ -28,6 +27,7 @@ import {
   MAX_HANDED,
 } from "../door/agent-wait";
 import { doorOf } from "../door/door-keys";
+import { MAIN_QUESTION } from "../door/main-questions";
 import {
   type Run,
   type RunEnd,

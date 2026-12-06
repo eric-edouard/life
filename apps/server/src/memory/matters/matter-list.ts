@@ -3,7 +3,7 @@ import type { MatterIconKey } from "../../records/matter-icon";
 import type { Matter } from "../../records/matter-version";
 import { isUnderway, type Project } from "../../records/truth";
 import { communicationStylesOf } from "../communication-styles";
-import { decisionsNow } from "../decisions";
+import { agentQuestionsNow } from "../decisions/agent-questions";
 import { instructionsNow, instructionsOn, modeOf } from "../instructions";
 import { deletionsNow, readDismissedMatterPins } from "../memory-files";
 import type { Party } from "../party";
@@ -101,8 +101,8 @@ export interface MatterRow {
 type MatterProject = Pick<Project, "id" | "name" | "status">;
 
 /** The decisions he has not answered yet, for `nextStepNow`. */
-export const openDecisions = () =>
-  decisionsNow().filter((d) => d.state === "open");
+export const openAgentQuestions = () =>
+  agentQuestionsNow().filter((d) => d.state === "open");
 
 /** `list`, or nothing when it is empty. */
 const some = <T>(list: T[]) => (list.length > 0 ? list : undefined);
@@ -114,7 +114,7 @@ const nameIn = (list: { id: string; name: string }[], id: string) =>
 function rowOf(
   v: MatterView,
   { partyOf, truth }: Pick<People, "partyOf" | "truth">,
-  decisions: ReturnType<typeof openDecisions>,
+  decisions: ReturnType<typeof openAgentQuestions>,
   picks: ReturnType<typeof readLifeIcons>
 ): MatterRow {
   const project = projectOf(truth)(v);
@@ -257,7 +257,7 @@ export async function rankedMatters<R extends { book: MatterView[] }>(
       (!ref || ROLES.some((role) => v[role].includes(ref))) &&
       isIn(v)
   );
-  const decisions = openDecisions();
+  const decisions = openAgentQuestions();
   const base = { ...r, decisions, people, project };
   if (q.state === "closed") {
     const [at, id] = (q.before ?? "").split("|");
@@ -593,7 +593,7 @@ export async function oneMatter<A, S = undefined>(
   if (!v) {
     return;
   }
-  const row = rowOf(v, people, openDecisions(), readLifeIcons());
+  const row = rowOf(v, people, openAgentQuestions(), readLifeIcons());
   // The next step's context (his or Life's), on one matter's read only (never in the list); none on a wait for his decision.
   const context =
     row.nextStep?.kind === "wait_decision" ? undefined : v.nextStep?.context;

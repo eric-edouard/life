@@ -5,14 +5,14 @@ import { dirname } from "node:path";
 import { DAY } from "../core/clock";
 import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
-import { withdrawAnswer } from "../memory/decision-after-answer";
-import type { Decision } from "../memory/decision-lines";
-import { DECISIONS } from "../memory/decision-lines";
+import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
-  answerDecision,
-  decisionsNow,
+  agentQuestionsNow,
+  answerAgentQuestion,
   requestDecision,
-} from "../memory/decisions";
+} from "../memory/decisions/agent-questions";
+import { withdrawAnswer } from "../memory/decisions/decision-after-answer";
 import { laterPartFailed } from "../sources/contract";
 import { undoAnswer, undoOf } from "./answer-undo";
 import { decisionAnswerEventIdOf } from "./events";
@@ -46,7 +46,7 @@ const card = () =>
       })
   );
 const read = (id: string) =>
-  decisionsNow().find((d) => d.id === id) as Decision;
+  agentQuestionsNow().find((d) => d.id === id) as AgentQuestion;
 
 beforeEach(() => rmSync(DECISIONS, { force: true }));
 afterEach(() => {
@@ -57,13 +57,13 @@ afterEach(() => {
 
 test("Undo before its agent acted: the answer is withdrawn and the card open again, his next answer the first; after, refused with nothing written", async () => {
   const { id } = await card();
-  await answerDecision(id, ["wait"]);
+  await answerAgentQuestion(id, ["wait"]);
   expect(undoOf(read(id))).toEqual({ line: null });
   const r = await undoAnswer(id);
   expect(r.changed).toMatchObject({ deleted: false, state: "open" });
   expect(read(id).state).toBe("open");
   expect(read(id).voided?.at(-1)?.undone?.kind).toBe("answer-withdrawn");
-  await answerDecision(id, ["wait"]);
+  await answerAgentQuestion(id, ["wait"]);
   expect(read(id).state).toBe("answered");
   // Its agent's turn took the answer: no Undo.
   setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
@@ -98,7 +98,7 @@ test("Undo before its agent acted: the answer is withdrawn and the card open aga
 
 test("Undo of a sent draft: refused where the chat allows no delete, nothing tried", async () => {
   const { id } = await card();
-  await answerDecision(id, ["send"], undefined, {
+  await answerAgentQuestion(id, ["send"], undefined, {
     deliver: () => Promise.resolve(["whatsapp:155/1"]),
     via: "connector",
   });
@@ -114,7 +114,7 @@ test("Undo of a sent draft: refused where the chat allows no delete, nothing tri
 test("a half-sent draft keeps the ids that went when the next part was not sent, none when it may have gone", async () => {
   const sendWith = async (next: string) => {
     const { id } = await card();
-    await answerDecision(id, ["send"], undefined, {
+    await answerAgentQuestion(id, ["send"], undefined, {
       deliver: () =>
         Promise.reject(laterPartFailed(new Error(next), ["whatsapp:155/1"], 2)),
       via: "connector",
@@ -145,7 +145,7 @@ test("Undo while the send his answer started is under way: refused with nothing 
   const delivering = new Promise((r) => {
     started = r as never;
   });
-  const sending = answerDecision(id, ["send"], undefined, {
+  const sending = answerAgentQuestion(id, ["send"], undefined, {
     deliver: () => {
       started();
       return handed;
@@ -174,10 +174,16 @@ test("Send, Undo, Send again: the second answer goes under a send id of its own,
     events.set(txn, events.get(txn) ?? `whatsapp:155/${events.size + 1}`);
     return Promise.resolve([events.get(txn) ?? ""]);
   };
-  await answerDecision(id, ["send"], undefined, { deliver, via: "connector" });
+  await answerAgentQuestion(id, ["send"], undefined, {
+    deliver,
+    via: "connector",
+  });
   expect(read(id).send?.eventId).toBe("whatsapp:155/1");
   withdrawAnswer(id, "whatsapp:155/1");
-  await answerDecision(id, ["send"], undefined, { deliver, via: "connector" });
+  await answerAgentQuestion(id, ["send"], undefined, {
+    deliver,
+    via: "connector",
+  });
   expect(read(id).send).toMatchObject({
     eventId: "whatsapp:155/2",
     kind: "sent",

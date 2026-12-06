@@ -444,7 +444,7 @@ export type Shown = ReturnType<typeof aboutNow>[number];
  * one (an ambiguous card stays its own until he says), else the one person all of its handles that name someone name;
  * no one when they name several.
  */
-export const cardOwnerOf =
+export const decisionOwnerOf =
   ({
     canon,
     contacts,
@@ -572,8 +572,8 @@ export async function readPeople() {
     names,
     /** Everyone outside the directory (`peopleOutsideDirectoryOf`), folded or not: what every listing of people reads. */
     outsideDirectory,
-    /** Whose a Contacts card is (`cardOwnerOf`). */
-    ownerOfCard: cardOwnerOf({ canon, contacts, resolve }),
+    /** Whose a Contacts card is (`decisionOwnerOf`). */
+    ownerOfCard: decisionOwnerOf({ canon, contacts, resolve }),
     /** A ref as every app is shown it (`partyOf`), over the pictures read once. */
     partyOf: partyOf(
       { isOrganization, nameOf, refOf, relationOf },

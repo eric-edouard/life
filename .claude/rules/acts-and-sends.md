@@ -21,7 +21,7 @@ first, one change at a time across processes (`oneAtATimeAcross`). Its doors:
 
 - the connector's `change_directory_entry`, his app's taps included (a project's status, a picture: `said` is the
   tap's words or the line he tapped)
-- his token's `answer_check`: a new person or organization he names answering a check, when no one holds that name
+- his token's `answer_decision`: a new person or organization he names answering a decision, when no one holds that name
   (`addDirectoryEntryByHisWord`, life#721), and his Yes on an at organization card
   (`addOrganizationPersonByHisWord`, life#874)
 - the main session's `change_directory_entry`, `said` found in his words of that ask (`hisWordsIn`)
@@ -44,11 +44,11 @@ Models return JSON that zod validates; every quote is checked against its source
   accepted or booked; never guests or mail. One he deletes, or removes with `change_appointment` (his token, or the
   main session on his words), is never written again until his Undo. Its push carries an opaque id only.
 - An agent's calendar event: a card's one `event` need, written once when he picks its `adds` option
-  alone (`answer_check`, his token only: `addEventByHisWord`, `host/card-event-calendar.ts`), never retried, marked
+  alone (`answer_decision`, his token only: `addEventByHisWord`, `host/decision-event-calendar.ts`), never retried, marked
   `lifeOutput=card` so no sync rewrites it. Only Life's own reading may add unasked (its sureness); an agent's event
   always asks.
 - An agent's Apify run: a card's one `apify` need, started once when he picks its `runs` option alone
-  (his token only: `runApifyByHisWord`, `host/card-apify-run.ts`), never retried, pay-per-event actors only, under the
+  (his token only: `runApifyByHisWord`, `host/decision-apify-run.ts`), never retried, pay-per-event actors only, under the
   card's dollar cap. Agents get reads only (`find_apify_actors`, `read_apify_run`); `APIFY_TOKEN` never reaches them
   (`GATED_KEYS`).
 - An access card's "I'm at my Mac": his pick of its `looks` option (his token only: `lookAtMac`,
@@ -72,10 +72,10 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   card has no outgoing option (`outgoingProblemOf`). He copies it and sends it himself.
 - What a chat takes comes from its bridge's room features (`com.beeper.room_features`), never a table of Life's or a
   branch on a network's name; checked when asked and again before the send.
-- It sends only on his pick of that option alone through `answer_check` with his app's token (never a paired agent, a
-  session's command or the desk), by `answerDecision` alone. Never on silence, never with his words added, never
+- It sends only on his pick of that option alone through `answer_decision` with his app's token (never a paired agent, a
+  session's command or the desk), by `answerAgentQuestion` alone. Never on silence, never with his words added, never
   retried: `not sent:` opens the card again for his new answer; `may have gone:` stays answered.
-- His notification's Send (phone or Watch) is the same `answer_check`; a card that asks who its recipient is has none.
+- His notification's Send (phone or Watch) is the same `answer_decision`; a card that asks who its recipient is has none.
 - Nothing is sent when anyone wrote in the chat since the card was asked or his last failed attempt; his own message
   there withdraws the card (life#731).
 - One draft per card: a batch card is not built (`docs/glossary.md`, "batch send").
@@ -91,7 +91,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`, "The connector"):
 
 - reads; his corrections and fact-check answers; `tell_life`; `request_decision`
-- `answer_check`, his token only, through each kind's own writer: a draft's send, Start on a new matter (asks the
+- `answer_decision`, his token only, through each kind's own writer: a draft's send, Start on a new matter (asks the
   desk), `adds` (`addEventByHisWord`), `runs` (`runApifyByHisWord`), an access card's `looks` (`lookAtMac`), `ends` and his Mark as done or Drop on a your move
   card (`endByHisWord`), a new directory entry, his hand edit of a draft (`editDraftByHand`: the card's copy with his
   text, sent only on his later pick), his "Change something…" on a draft card (`askRevision`: his words to its asker,

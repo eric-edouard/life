@@ -9,8 +9,8 @@ import {
 } from "../records/communication-style";
 import type { SourceEvent } from "../records/source";
 import { directChats, pagedNow, type WithPeople } from "./closeness";
-import type { Decision } from "./decision-lines";
-import { decisionsNow } from "./decisions";
+import type { AgentQuestion } from "./decisions/agent-question-lines";
+import { agentQuestionsNow } from "./decisions/agent-questions";
 import { communicationStylePath } from "./memory-files";
 import { meContext } from "./model-context";
 import { foundQuotesAt } from "./quote-check";
@@ -94,8 +94,8 @@ interface Shown {
 const draftKeyOf = (source: string, chat: string, text: string) =>
   `${source}|${chat}|${text.trim()}`;
 
-/** The drafts Life sent for him from a card (`answerDecision`), keyed as his messages coming back from the chat are. */
-export const sentDraftsOf = (list: Decision[]) =>
+/** The drafts Life sent for him from a card (`answerAgentQuestion`), keyed as his messages coming back from the chat are. */
+export const sentDraftsOf = (list: AgentQuestion[]) =>
   new Set(
     list.flatMap(({ draft: x, send }) =>
       send && x?.chat && x.channel && x.text
@@ -216,7 +216,7 @@ export async function communicationStyles({ events, failed }: WithPeople) {
   const targets = communicationStyleTargetsOf(
     await pagedNow(people),
     direct,
-    sentDraftsOf(decisionsNow())
+    sentDraftsOf(agentQuestionsNow())
   ).map((t) => {
     const input = inputOf(people.nameOf(t.ref), t.sample);
     return { ...t, input, inputs: inputsOf(COMMUNICATION_STYLE_PROMPT, input) };

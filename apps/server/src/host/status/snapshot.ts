@@ -11,7 +11,7 @@ import { readContacts } from "../../sources/contacts";
 import type { Descriptor } from "../../sources/contract";
 import { checks } from "../../todo-list/backend";
 import { readHealth } from "../health";
-import { inboxChecksNow } from "../inbox";
+import { inboxDecisionsNow } from "../inbox";
 import {
   type IntegrationHealth,
   integrationHealthOf,
@@ -37,7 +37,7 @@ import { macState } from "./mac";
 // --- reads: each redone at most every `ms` (one nightly run reads them all) -------------------------------------------
 
 /** Fact checks still to answer. */
-const checksLeft = () => safe(async () => (await inboxChecksNow()).length);
+const checksLeft = () => safe(async () => (await inboxDecisionsNow()).length);
 
 /** truth/: whether the code accepts it. */
 async function truthState() {

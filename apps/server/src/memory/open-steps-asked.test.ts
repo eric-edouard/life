@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Observation } from "../records/observation";
-import { checksOf } from "./checks";
-import { holdOn, inputs } from "./checks-test-inputs";
+import { decisionsOf } from "./decisions/decisions";
+import { holdOn, inputs } from "./decisions/decisions-test-inputs";
 import {
   type MatterRecords,
   matterViewsOf,
@@ -92,7 +92,7 @@ test("every open step of his is asked, or has a recorded ending", () => {
     records,
     TODAY
   );
-  const checks = checksOf(
+  const checks = decisionsOf(
     inputs([], {
       heldByAgents: [holdOn(byStopped.id, { status: "stopped" })],
       matterGateOf: (id) =>

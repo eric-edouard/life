@@ -34,12 +34,12 @@ test("every fact and episode the README and the examples cite is in the demo scr
 });
 
 test("the demo's new matter is his, so the hand-out takes it (the one `bun run e2e:demo` follows): no Start offer, its your move card", () => {
-  const checks = Bun.spawnSync(
+  const decisions = Bun.spawnSync(
     [
       "bun",
       join(import.meta.dir, "../apps/server/src/desk/life-entry.ts"),
       "memory",
-      "checks",
+      "decisions",
     ],
     {
       env: {
@@ -51,8 +51,8 @@ test("the demo's new matter is his, so the hand-out takes it (the one `bun run e
       },
     }
   );
-  expect(checks.stdout.toString()).toContain("[your move] move:matter_");
-  expect(checks.stdout.toString()).not.toContain("Start an agent on this?");
+  expect(decisions.stdout.toString()).toContain("[your move] move:matter_");
+  expect(decisions.stdout.toString()).not.toContain("Start an agent on this?");
 });
 
 test("the demo refuses a folder inside his own data", () => {

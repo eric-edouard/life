@@ -25,7 +25,7 @@ export const FactCheck = z
 export type FactCheck = z.infer<typeof FactCheck>;
 
 /** Whether a fact check asks if an open step ended (it names `endedBy`); every other one is a doubt. */
-export const isEndingCheck = (s: { endedBy?: string }) =>
+export const isEndingDecision = (s: { endedBy?: string }) =>
   s.endedBy !== undefined;
 
 /** memory/fact-check-answers.jsonl: his answers to the fact checks, the latest per memory line counting; null is an undo (docs/SCHEMA.md). */

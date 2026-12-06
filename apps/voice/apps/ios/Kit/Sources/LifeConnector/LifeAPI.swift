@@ -1,7 +1,7 @@
 import Foundation
 import Library
 
-/// His mark on how Life did (`MARKS`, `memory/decision-lines.ts`).
+/// His mark on how Life did (`MARKS`, `memory/decisions/agent-question-lines.ts`).
 public enum RatingMark: String, UnknownTolerant, Encodable, Sendable {
     case bad, okay, good
     case unknown

@@ -1,5 +1,5 @@
 import { log } from "../../core/log";
-import { openChecksNow } from "../../host/inbox";
+import { openDecisionsNow } from "../../host/inbox";
 import { readPeopleAndOrganizations } from "../../host/matter-rows";
 import {
   readsOnce,
@@ -115,7 +115,7 @@ export async function checkedBlockOf(
   };
   const asks =
     b.kind === "items" && all.some(isOther)
-      ? new Set((await openChecksNow()).map((c) => c.ref))
+      ? new Set((await openDecisionsNow()).map((c) => c.ref))
       : new Set<string>();
   const isBad = async (r: string) => {
     if (asks.has(r)) {

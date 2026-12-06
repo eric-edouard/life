@@ -11,7 +11,10 @@ import {
   matterMoveReadOf,
   moveTargetOf,
 } from "../../host/move-read";
-import { decisionsNow, recordDoneSeen } from "../../memory/decisions";
+import {
+  agentQuestionsNow,
+  recordDoneSeen,
+} from "../../memory/decisions/agent-questions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on which agent takes a matter
 import * as readMatters from "../../memory/matters/matter-list";
 import type { AgentChange } from "../../records/registered-agent";
@@ -38,7 +41,7 @@ import {
   openAssignment,
   register,
   setWait,
-  withdrawOpenCards,
+  withdrawOpenDecisions,
   writeNotes,
 } from "./agent-actions";
 import {
@@ -47,7 +50,7 @@ import {
   deltaTextOf,
   MOVE_DELTA_CHARS,
 } from "./agent-moves";
-import { cardHomeOf } from "./card-home";
+import { decisionHomeOf } from "./decision-home";
 
 // Moving a matter between runtimes (decision 78): the commit, the new agent's first turn told the move delta,
 // done or rolled back; never half-moved. Made-up agents and matters.
@@ -335,7 +338,7 @@ test("a moved matter stays with its new agent: the fold leaves it, and its new h
     }
     // The inherited open card stands; once withdrawn, the new holder owes its own plan.
     expect(hasAsked(desk.db, moved)).toBe(true);
-    await withdrawOpenCards(desk.db, moved, `test over ${card.id}`);
+    await withdrawOpenDecisions(desk.db, moved, `test over ${card.id}`);
     expect(hasAsked(desk.db, moved)).toBe(false);
     register(desk, {
       brief: "Test brief: personal",
@@ -443,13 +446,13 @@ test("the old holder's cards on a matter moved away are refused, though its agen
       if (!s) {
         throw new Error("no own assignment");
       }
-      await expect(cardHomeOf(desk.db, s, STEP)).rejects.toThrow(
+      await expect(decisionHomeOf(desk.db, s, STEP)).rejects.toThrow(
         "not on a matter you hold"
       );
       // Its new holder stopped: still its alone.
       const to = assignmentOf(desk.db, assignment)?.agent_id ?? "";
       desk.db.run("update agent set status = 'stopped' where id = ?", [to]);
-      await expect(cardHomeOf(desk.db, s, STEP)).rejects.toThrow(
+      await expect(decisionHomeOf(desk.db, s, STEP)).rejects.toThrow(
         "not on a matter you hold"
       );
     } finally {
@@ -502,7 +505,9 @@ test("after a move, a card seen done before it does not count as asked, and a de
       recommended: "go",
       title: "Fix the boiler",
     });
-    expect(decisionsNow().find((d) => d.id === plan.id)?.plan).toBeDefined();
+    expect(
+      agentQuestionsNow().find((d) => d.id === plan.id)?.plan
+    ).toBeDefined();
     expect(hasAsked(desk.db, moved)).toBe(true);
   });
 });

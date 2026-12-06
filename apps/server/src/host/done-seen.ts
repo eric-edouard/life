@@ -3,15 +3,15 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { nextAccessStepOf } from "../memory/access";
 import {
-  type Decision,
+  type AgentQuestion,
   type DoneSeen,
   doneSeenByOf,
-} from "../memory/decision-lines";
+} from "../memory/decisions/agent-question-lines";
 import {
-  decisionsNow,
+  agentQuestionsNow,
   type LookForDone,
   recordDoneSeen,
-} from "../memory/decisions";
+} from "../memory/decisions/agent-questions";
 import { accessOf, amountOf, isToPayee, payeeNamesOf } from "../memory/needs";
 import { dayStart, localDate } from "../memory/zones";
 import type { EventFilter } from "../records/registered-agent";
@@ -26,7 +26,7 @@ import { readAccessNow, showAccessStepOnMac } from "./mac-access";
 
 // Life seeing a card's step done itself (`doneSeenBy`, the asks contract): the card's filter, built from its needs, is
 // tested by the one matcher (`matcherOf`) over the payments channel's events, never a second matcher (amendment 1). Two
-// callers: his pick of the card's `looks` option (`lookForDone`, given to `answerDecision`) and the watcher's look
+// callers: his pick of the card's `looks` option (`lookForDone`, given to `answerAgentQuestion`) and the watcher's look
 // while a card is open (`lookForPaymentsDone`), which writes `seen` only: a statement imported days late still ends it.
 // An access card is seen on the Mac instead (`lookAtMac`, `lookForAccessDone`): its steps all done.
 
@@ -40,7 +40,9 @@ const PAYMENTS = EVENT_CHANNELS.find(
 ) as EventChannel;
 
 /** The filter that sees `d`'s payment by its amount: money out of exactly its `amount` need, in its own currency. */
-function doneSeenFilterOf(d: Pick<Decision, "needs">): EventFilter | undefined {
+function doneSeenFilterOf(
+  d: Pick<AgentQuestion, "needs">
+): EventFilter | undefined {
   const amount = amountOf(d.needs);
   return (
     amount && {
@@ -56,7 +58,7 @@ function doneSeenFilterOf(d: Pick<Decision, "needs">): EventFilter | undefined {
  * Whether `e` may be `d`'s payment: its amount by the one matcher, paid in the card's own currency (`eur_out` also
  * holds every payment's EUR value), booked on or after the card's day. Whether it is to its payee is `isToPayee`'s.
  */
-function amountTestOf(d: Omit<Decision, "state">) {
+function amountTestOf(d: Omit<AgentQuestion, "state">) {
   const filter = doneSeenFilterOf(d);
   const isMatch = filter && matcherOf(filter);
   const currency = amountOf(d.needs)?.currency;
@@ -83,13 +85,13 @@ export type PaymentSeen = Pick<
  * card: every card's `seen` is found before any `maybe`, so no card is asked about a payment another's is.
  */
 export async function readSeenDone(
-  cards: Omit<Decision, "state">[],
+  cards: Omit<AgentQuestion, "state">[],
   now = clock().getTime(),
   channel = PAYMENTS
 ) {
   const events = await channel.read(now);
   const claimed = new Set(
-    decisionsNow().flatMap((d) =>
+    agentQuestionsNow().flatMap((d) =>
       d.doneSeen?.state === "seen" && d.doneSeen.eventId
         ? [d.doneSeen.eventId]
         : []
@@ -132,7 +134,7 @@ export async function readSeenDone(
  * on his Mac (`showAccessStepOnMac`) and nothing is seen: his answer is voided and the card stays open, ticking.
  */
 export async function lookAtMac(
-  d: Pick<Decision, "id" | "needs">,
+  d: Pick<AgentQuestion, "id" | "needs">,
   read = readAccessNow,
   show = showAccessStepOnMac
 ) {
@@ -156,7 +158,7 @@ export const lookForDone: LookForDone = async (d) => {
     return lookAtMac(d);
   }
   // Every open payment card is read with it, so another card's own payment is never put to him as a `maybe` here.
-  const open = decisionsNow().filter(
+  const open = agentQuestionsNow().filter(
     (x) => x.id !== d.id && x.state === "open" && doneSeenByOf(x) === "payment"
   );
   const found = (await readSeenDone([d, ...open])).get(d.id);
@@ -179,7 +181,7 @@ export async function lookForPaymentsDone(now = clock().getTime()) {
   if (looking || now - lookedAt < LOOK_EVERY) {
     return;
   }
-  const open = decisionsNow().filter(
+  const open = agentQuestionsNow().filter(
     (d) => d.state === "open" && doneSeenByOf(d) === "payment"
   );
   if (open.length === 0) {
@@ -211,7 +213,7 @@ let accessLooking = false;
  * writes nothing: the card stays asked, never chased.
  */
 export async function lookForAccessDone(read = readAccessNow) {
-  const open = decisionsNow().filter(
+  const open = agentQuestionsNow().filter(
     (d) => d.state === "open" && doneSeenByOf(d) === "access"
   );
   if (accessLooking || open.length === 0) {

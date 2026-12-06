@@ -34,7 +34,7 @@ import { closeAssignmentRow, type Desk, saveCursor } from "../store/desk-store";
 import {
   openAssignment,
   register,
-  withdrawOpenCards,
+  withdrawOpenDecisions,
   writeSubject,
 } from "./agent-actions";
 import { applyHandOver, type HandOverFacts } from "./agent-moves";
@@ -443,7 +443,7 @@ export async function applyAgentChanges(desk: Desk) {
         ok: false,
         why: "he stopped its agent",
       });
-      await withdrawOpenCards(
+      await withdrawOpenDecisions(
         db,
         { agent_id: r.id },
         "he stopped its agent"

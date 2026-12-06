@@ -16,7 +16,7 @@ import {
 import { isOnOrAfter } from "../../host/event-channels";
 import { CALL_ENDED, type MessagePayload } from "../../host/events";
 import { pinnedAssignmentsOf } from "../../host/move-read";
-import { decisionsNow } from "../../memory/decisions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { instructionsNow } from "../../memory/instructions";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
 import { MATTER_BOOK_READS } from "../../memory/matters/matter-book";
@@ -476,7 +476,7 @@ export async function foldAssignments(desk: Desk, readPeopleNow: ReadPeople) {
     return;
   }
   const { folds } = await readOnMatters(desk, await readPeopleNow());
-  const decisions = decisionsNow();
+  const decisions = agentQuestionsNow();
   for (const { assignment, to } of folds) {
     const s = assignmentOf(db, assignment);
     const target = agentOf(db, to);

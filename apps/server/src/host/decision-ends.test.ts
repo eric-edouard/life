@@ -1,9 +1,12 @@
 import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY } from "../core/clock";
-import type { InboxCheck } from "../memory/checks";
-import { DECISIONS } from "../memory/decision-lines";
-import { decisionsNow, requestDecision } from "../memory/decisions";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
+import {
+  agentQuestionsNow,
+  requestDecision,
+} from "../memory/decisions/agent-questions";
+import type { InboxDecision } from "../memory/decisions/decisions";
 import { CORRECTIONS, readCorrections } from "../memory/memory-files";
 import { answerWithResult } from "./answer-result";
 
@@ -15,15 +18,15 @@ let refs: ReturnType<typeof spyOn>;
 beforeEach(async () => {
   refs = spyOn(
     await import("../memory/find-refs"),
-    "cardRefsProblemOf"
+    "decisionRefsProblemOf"
   ).mockResolvedValue(undefined);
   rmSync(DECISIONS, { force: true });
   rmSync(CORRECTIONS, { force: true });
   listed = spyOn(
-    await import("../memory/checks"),
-    "checksNow"
+    await import("../memory/decisions/decisions"),
+    "decisionsNow"
   ).mockImplementation(async () =>
-    decisionsNow()
+    agentQuestionsNow()
       .filter((d) => d.state === "open")
       .map(
         (d) =>
@@ -34,7 +37,7 @@ beforeEach(async () => {
             matter: null,
             pushId: "",
             ref: d.id,
-          }) as unknown as InboxCheck
+          }) as unknown as InboxDecision
       )
   );
 });
@@ -167,7 +170,7 @@ test("an `ends` card on a matter's id closes that matter only: not one sharing i
       subject: "matter_aaaaaaaaaaaa",
       title: "Mend the boiler",
     });
-    expect(decisionsNow().find((d) => d.id === id)?.subject).toBe(
+    expect(agentQuestionsNow().find((d) => d.id === id)?.subject).toBe(
       "obs_00000000000a"
     );
     await call(id, ["done"]).result;
@@ -258,7 +261,7 @@ test("an `ends` card on a matter sharing its newest step with another closes the
     expect(readCorrections()).toEqual([]);
     Object.assign(b, { open: true, status: "moving" });
     const { id } = await ask();
-    expect(decisionsNow().find((d) => d.id === id)).toMatchObject({
+    expect(agentQuestionsNow().find((d) => d.id === id)).toMatchObject({
       matter: "matter_bbbbbbbbbbbb",
       subject: shared.ref,
     });

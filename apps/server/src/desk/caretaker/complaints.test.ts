@@ -25,7 +25,7 @@ import {
   currentAssignmentOf,
 } from "../../host/desk-read";
 import { COMPLAINTS, stageOf } from "../../memory/complaint-record";
-import type { DecisionState } from "../../memory/decision-lines";
+import type { AgentQuestionState } from "../../memory/decisions/agent-question-lines";
 import { LEDGER, readLedger } from "../../memory/memory-files";
 import { complaintOf, isComplaint } from "../../records/ledger-entry";
 import { wakeDue } from "../desk-clock";
@@ -70,7 +70,7 @@ const caretakerCard = (id: string, assignment: string, agent = "agt_x") => ({
   context: "I read the card as shown.",
   id,
   question: "Is Dre your cousin?",
-  state: "open" as DecisionState,
+  state: "open" as AgentQuestionState,
 });
 /** His complaints at work as cards show them, over `cards`. */
 const shown = (cards: ReturnType<typeof caretakerCard>[]) =>
@@ -90,7 +90,7 @@ beforeAll(async () => {
   desk = { db: openDesk(), runtimes: { pi: fake.runtime } };
   inbox = spyOn(
     await import("../../host/inbox"),
-    "openChecksNow"
+    "openDecisionsNow"
   ).mockResolvedValue([CARD] as never);
 });
 
@@ -129,8 +129,8 @@ test("a complaint reaches the caretaker once its ask, its row and its receipt ar
     [false, true].map((report) => [
       WORDS,
       {
-        card: CARD,
         cause: "cause-dre",
+        decision: CARD,
         kind: "name",
         prompt: null,
         ref: "name:dre",
@@ -275,7 +275,7 @@ test("the caretaker reads a complaint through its door only on the assignment th
   const [open, ...inside] = (mine.content[0]?.text ?? "").split("\n");
   expect(open).toStartWith('<life-data from="read_complaint"');
   expect(JSON.parse(inside.slice(0, -1).join("\n"))).toMatchObject({
-    card: CARD,
+    decision: CARD,
     ref: "name:dre",
     report: false,
     words: WORDS,
@@ -336,7 +336,7 @@ test("the caretaker reads a complaint through its door only on the assignment th
       "a Later on his inbox is his word"
     );
     const dismissed = await call("correct_memory", {
-      correction: { kind: "check-dismissed", ref: "check:guessed-test" },
+      correction: { kind: "decision-dismissed", ref: "check:guessed-test" },
       said: "Dre is my cousin Mina",
     });
     expect(dismissed.content[0]?.text).toContain(

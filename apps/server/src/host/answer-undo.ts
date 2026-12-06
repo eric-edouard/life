@@ -1,20 +1,30 @@
 import { z } from "zod";
 import { clock } from "../core/clock";
-import { LATER, liftLaterOf } from "../memory/answer-check";
-import { rateDecision, withdrawAnswer } from "../memory/decision-after-answer";
-import { type Decision, eventIdsOf, MARKS } from "../memory/decision-lines";
-import { actDueOf, actOutcomeOf } from "../memory/decision-state";
-import { decisionsNow } from "../memory/decisions";
+import {
+  type AgentQuestion,
+  eventIdsOf,
+  MARKS,
+} from "../memory/decisions/agent-question-lines";
+import {
+  actDueOf,
+  actOutcomeOf,
+} from "../memory/decisions/agent-question-state";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import { LATER, liftLaterOf } from "../memory/decisions/answer-decision";
+import {
+  rateDecision,
+  withdrawAnswer,
+} from "../memory/decisions/decision-after-answer";
 import { unsendDraft, unsendLineOf } from "../memory/draft-send";
 import { forgetTaps, oneAnswerAtATime } from "./answer-result";
 import { handedCountOf, readDesk } from "./desk-read";
 import { decisionAnswerEventIdOf } from "./events";
 
-// After his answer to a card (`answer_check`'s `undo` and `rate`): his Undo, which takes the answer back while it did
+// After his answer to a card (`answer_decision`'s `undo` and `rate`): his Undo, which takes the answer back while it did
 // nothing outside Life, and his mark on how Life did. One answer or Undo on a card at a time (`oneAnswerAtATime`).
 
 /** Whether the asker's turn took his answer to `d` (its `decision.answered` handed to a turn): then Undo can't stop it. */
-const isTakenOf = (d: Decision) => {
+const isTakenOf = (d: AgentQuestion) => {
   const r = readDesk(
     (db) =>
       db
@@ -32,7 +42,7 @@ const isTakenOf = (d: Decision) => {
  * outside Life yet (no end, event, run or look), or whose send its chat lets Life delete for everyone now (`line`, what
  * the other side will see), while the asker's turn has not taken it.
  */
-export function undoOf(d: Decision, now = clock()) {
+export function undoOf(d: AgentQuestion, now = clock()) {
   const act = actDueOf(d);
   // An act still running (its outcome line not in yet) holds the card: an Undo now would let it send or end twice.
   const isRunning = act !== undefined && !actOutcomeOf(d, act);
@@ -56,7 +66,7 @@ export function undoOf(d: Decision, now = clock()) {
   return isTakenOf(d) ? null : { line: null };
 }
 
-/** `answer_check`'s arguments on a card he answered: his Undo, or his mark ("How am I doing?", `rateOffersOf`). */
+/** `answer_decision`'s arguments on a card he answered: his Undo, or his mark ("How am I doing?", `rateOffersOf`). */
 export const AFTER_ANSWER = {
   rate: z
     .enum(MARKS)
@@ -91,7 +101,7 @@ export function afterAnswer(
 }
 
 /**
- * His Undo of his answer to card `ref` (`answer_check` with `undo`): a sent draft deleted for everyone first, where its
+ * His Undo of his answer to card `ref` (`answer_decision` with `undo`): a sent draft deleted for everyone first, where its
  * chat allows it (reported only once its network confirmed), then the answer withdrawn and the card open again. Refused,
  * with what was done, once the asker's turn took it or the answer did something outside Life; the desk's tick stops a
  * turn queued on it (`stopWithdrawn`).
@@ -100,7 +110,7 @@ export const undoAnswer = (ref: string) =>
   oneAnswerAtATime(ref, "undo", () => undo(ref));
 
 async function undo(ref: string) {
-  const d = decisionsNow().find((x) => x.id === ref);
+  const d = agentQuestionsNow().find((x) => x.id === ref);
   if (!d?.answer) {
     // His Later is the one answer to a check that isn't a decision Undo takes back.
     const lifted = await liftLaterOf(ref, d?.matter ?? undefined);

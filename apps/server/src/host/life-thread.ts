@@ -1,16 +1,16 @@
 import type { Database } from "bun:sqlite";
 import { clock, DAY } from "../core/clock";
 import { readChangeStamp } from "../core/files";
-import { rateOffersOf } from "../memory/decision-after-answer";
-import { deliveryOf } from "../memory/decision-delivery";
-import type { Decision } from "../memory/decision-lines";
-import { actOutcomeOf } from "../memory/decision-state";
-import { decisionsNow } from "../memory/decisions";
+import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
+import { actOutcomeOf } from "../memory/decisions/agent-question-state";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import { rateOffersOf } from "../memory/decisions/decision-after-answer";
+import { deliveryOf } from "../memory/decisions/decision-delivery";
+import type { Decision } from "../memory/decisions/life-decisions";
 import type {
   DeletionCopy,
   ThreadEntriesHolding,
 } from "../memory/delete-from-memory";
-import type { Check } from "../memory/life-checks";
 import { MATTER_BOOK_READS } from "../memory/matters/matter-book";
 import {
   iconNow,
@@ -21,7 +21,7 @@ import type { MatterView } from "../memory/matters/matter-view";
 import { readLaterUntil, readMatterBook } from "../memory/matters/matters";
 import { deletionsNow } from "../memory/memory-files";
 import {
-  isInboxCheck,
+  isInboxDecision,
   type OpeningPart,
   openingPartOf,
 } from "../memory/opening-part";
@@ -35,7 +35,7 @@ import { estimateOf, HANDED_END, type HandedKind } from "./desk-turn-reads";
 import { decisionAnswerEventMatchOf } from "./events";
 import {
   checkWithEventZones,
-  openChecksNow,
+  openDecisionsNow,
   unchangedOf,
   versionOf,
 } from "./inbox";
@@ -66,7 +66,7 @@ export type ItemState = (typeof ITEM_STATES)[number];
  * matter is (`matterStatus`), else settled; a withdrawn or lapsed card is outdated. Pure.
  */
 export function itemStateOf(x: {
-  decision?: Pick<Decision, "state">;
+  decision?: Pick<AgentQuestion, "state">;
   isOpen: boolean;
   later?: string;
   matterStatus?: MatterView["status"];
@@ -225,12 +225,12 @@ export const withMatterIcons = <
 };
 
 /** When his answer's send ended with the draft sent; null when it sent nothing. */
-const sentAtOf = (d: Decision) =>
+const sentAtOf = (d: AgentQuestion) =>
   actOutcomeOf(d, "send")?.kind === "sent" ? { at: d.send?.at } : null;
 
 /** A card he no longer needs to answer, as the thread shows it: what was asked, his answer and what came of it, and his Undo while there is one. */
 const closedCardOf = (
-  d: Decision,
+  d: AgentQuestion,
   offers: ReturnType<typeof rateOffersOf>
 ) => ({
   answer: d.answer
@@ -272,11 +272,11 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
   });
   const { entries, isOlder } =
     desk.state === "ok" ? desk.value : { entries: [], isOlder: false };
-  const all = decisionsNow(now);
+  const all = agentQuestionsNow(now);
   const offers = rateOffersOf(all);
-  // An ending check shows on its matter's page, never in the thread or its count (`isInboxCheck`).
-  const checks = await openChecksNow();
-  const open = new Map(checks.filter(isInboxCheck).map((c) => [c.ref, c]));
+  // An ending check shows on its matter's page, never in the thread or its count (`isInboxDecision`).
+  const checks = await openDecisionsNow();
+  const open = new Map(checks.filter(isInboxDecision).map((c) => [c.ref, c]));
   // Every card still open belongs to the first page, however old: what waits on him is never a page away.
   const cards = all.filter(
     (d) =>
@@ -367,12 +367,12 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
 }
 
 /** Life's own check that shows in his thread: every one but an agent's decision (its card is placed by its delivery) and his your move card. */
-const isLifesThreadCheck = (c: Check) =>
+const isLifesThreadCheck = (c: Decision) =>
   c.group !== "decision" && c.group !== "your move";
 
 /** Life's own open check `c` as a thread item placed at `at`. */
 const lifesCheckItemOf = (
-  c: Check,
+  c: Decision,
   at: string,
   laterUntil: ReturnType<typeof readLaterUntil>,
   looks: Awaited<ReturnType<typeof matterLooks>>
@@ -409,10 +409,10 @@ const OPENING_PARTS: readonly { part: OpeningPart; says: string }[] = [
  * with every ask held he hears that nothing waits. Pure.
  */
 const openingOf = <I>(
-  checks: readonly Check[],
+  checks: readonly Decision[],
   inThread: ReadonlySet<string>,
-  isWaiting: (c: Check) => boolean,
-  itemOf: (c: Check) => I
+  isWaiting: (c: Decision) => boolean,
+  itemOf: (c: Decision) => I
 ) => {
   const byPart = Map.groupBy(
     checks.filter(
@@ -497,12 +497,12 @@ export function conversationAroundOf(db: Database, entry: number) {
  * his thread). Each: its title, his answer (its options' labels and his note), whether its draft went, and its draft (where, and the
  * words), so "send it there too" finds what he just sent (4 Dec 2026).
  */
-export function cardsAroundOf(at: string) {
+export function decisionsAroundOf(at: string) {
   const now = clock();
   const from = new Date(Date.parse(at) - DAY).toISOString();
   const gone = deletionsNow().refs;
-  const lastOf = (d: Decision) => d.answer?.at ?? d.at;
-  return decisionsNow(now)
+  const lastOf = (d: AgentQuestion) => d.answer?.at ?? d.at;
+  return agentQuestionsNow(now)
     .filter(
       (d) =>
         d.at <= at &&

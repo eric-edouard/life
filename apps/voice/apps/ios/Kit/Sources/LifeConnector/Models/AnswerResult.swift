@@ -17,7 +17,7 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         public let reason: String?
         /// A `not sent` the same tap may be tried again after; `mayHaveGone` never is.
         public let canRetry: Bool?
-        /// A `not sent` because someone wrote in the chat since the card was asked: the message that refused it (`decisions.ts`'s `notSentOf`).
+        /// A `not sent` because someone wrote in the chat since the card was asked: the message that refused it (`agent-questions.ts`'s `notSentOf`).
         public let wrote: ActionFailure.Wrote?
         public let channel: String?
         public let to: String?
@@ -53,7 +53,7 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         }
     }
 
-    /// What an `adds` or `runs` answer did (`added`, `ran`, `memory/decision-lines.ts`): written once, never retried.
+    /// What an `adds` or `runs` answer did (`added`, `ran`, `memory/decisions/agent-question-lines.ts`): written once, never retried.
     public struct Outcome: Decodable, Sendable, Equatable {
         public let at: Date?
         public let error: String?
