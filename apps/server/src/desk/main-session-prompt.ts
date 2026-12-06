@@ -23,7 +23,7 @@ import type {
 } from "../records/main-session-wire";
 import type { Desk } from "./desk-store";
 
-// Pure prompt and brief formatting for Ask Life (`main-session.ts`): standing instructions (`MAIN_BRIEF`), setup
+// Pure prompt and brief formatting for Ask Life (`main-session.ts`): standing instructions (`readMainBrief`), setup
 // interview prompt line, and per-ask message assembly.
 
 /** The screen tab his phone sends while Life's setup question is on it: the setup interview (its line below; the phone mirrors this value). */
@@ -34,21 +34,22 @@ const BLOCK_GUIDE = Object.entries(BLOCKS)
   .map(([kind, block]) => blockGuideOf(kind, block))
   .join(", ");
 
-/** The main session's brief (`prompts/main-session.v1.md`): what it is, how it answers and acts. His words come in each message after it. */
-export const MAIN_BRIEF = briefText("main-session.v1", [], {
-  answerFirst: ANSWER_FIRST,
-  blockGuide: BLOCK_GUIDE,
-  designHelper: JSON.stringify({
-    argv: selfCommandOf(["design", "list"]),
-    env: {
-      BUN_BE_BUN: "",
-      LIFE_CODE_DIR,
-      LIFE_OWNER_DATA_DIR: OWNER_DATA_DIR,
-      LIFE_STATE_DIR,
-    },
-  }),
-  recipientRule: RECIPIENT_RULE,
-});
+/** The main session's brief (`prompts/main-session.v2.md`): what it is, how it answers and acts, read at each call so his name stays current. His words come in each message after it. */
+export const readMainBrief = () =>
+  briefText("main-session.v2", [], {
+    answerFirst: ANSWER_FIRST,
+    blockGuide: BLOCK_GUIDE,
+    designHelper: JSON.stringify({
+      argv: selfCommandOf(["design", "list"]),
+      env: {
+        BUN_BE_BUN: "",
+        LIFE_CODE_DIR,
+        LIFE_OWNER_DATA_DIR: OWNER_DATA_DIR,
+        LIFE_STATE_DIR,
+      },
+    }),
+    recipientRule: RECIPIENT_RULE,
+  });
 
 /** An ask, or one of his spoken asks (`spoken-ask-intake.ts`: its conversation and the turn it starts at; never on the strict wire). */
 export type Ask = MainSessionAsk & {

@@ -530,7 +530,7 @@ export function readCard({ db }: Desk, s: AssignmentRow, id: string) {
 }
 
 /**
- * What every session of a registered agent is told after its brief (the desk spec, 5.4; `prompts/desk-brief.v1.md`): the
+ * What every session of a registered agent is told after its brief (the desk spec, 5.4; `prompts/desk-brief.v2.md`): the
  * door's contract, his one gate (what waits on his yes), Life's voice for its cards, where it may write and how it
  * waits; on his own Life, the send guard (`send-guard.ts`) and the repos it may post to itself; while he connected Apify
  * (his word of 22 Nov 2026), how to use it.
@@ -543,7 +543,7 @@ function contractOf(id: string, isOwn: boolean) {
     ...(!isOwn && isSecondLifeReading() ? ["secondLifeReading"] : []),
     ...(apifyToken() ? ["apify"] : []),
   ];
-  return briefText("desk-brief.v1", on, {
+  return briefText("desk-brief.v2", on, {
     id,
     lifeVoice: lifeVoice(),
     recipientRule: RECIPIENT_RULE,

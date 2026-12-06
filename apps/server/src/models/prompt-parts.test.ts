@@ -12,6 +12,7 @@ import { LIFE_CODE_DIR } from "../core/paths";
 import { setSettings, settings } from "../core/settings";
 import { stamp } from "./llm";
 import {
+  briefText,
   IN_PERSON,
   isPromptVersion,
   MAY_KEEP,
@@ -56,14 +57,9 @@ test("with every part on, each prompt keeps its own name", () => {
 });
 
 // About to be deleted with their reads; left as they are.
-const UNTOUCHED = new Set([
-  "memory-conflict.v2",
-  "memory-connection.v3",
-  // The desk's briefs (`briefText`): standing instructions of his sessions, moved here word for word; they still say
-  // he and his until his ruling on their wording.
-  "desk-brief.v1",
-  "main-session.v1",
-]);
+const UNTOUCHED = new Set(["memory-conflict.v2", "memory-connection.v3"]);
+/** The desk's briefs (`briefText`): no owner rule, their own line of who {{owner}} is. */
+const BRIEFS = new Set(["desk-brief.v2", "main-session.v2"]);
 /** Double-quoted text: examples and words cited, where any pronoun may stand. */
 const QUOTED = /"[^"\n]*"|“[^”\n]*”/g;
 const MD = /\.md$/;
@@ -78,6 +74,9 @@ test("no prompt names the owner by a pronoun or as the owner: {{owner}} is his n
     const prose = file(prompt).replace(QUOTED, "");
     expect([prompt, prose.match(PRONOUN)?.[0]]).toEqual([prompt, undefined]);
     expect([prompt, THE_OWNER.test(prose)]).toEqual([prompt, false]);
+    if (BRIEFS.has(prompt)) {
+      continue;
+    }
     const text = promptText(prompt);
     expect(text).not.toContain("{{");
     expect(text).toStartWith("Test is the person whose memory this is");
@@ -259,4 +258,17 @@ test("extract-3-pledge-not-promise: the facts prompt keeps a pledge about his be
   } finally {
     setSettings({ personal: was ?? null });
   }
+});
+
+test("a desk brief starts with who {{owner}} is and names him, filled", () => {
+  const brief = briefText("main-session.v2", [], {
+    answerFirst: "",
+    blockGuide: "",
+    designHelper: "",
+    recipientRule: "",
+  });
+  expect(brief).toStartWith(
+    "Test is the person whose memory this is: `me` in lines, `person:me` in refs. You are Life's main session, Test's own assistant"
+  );
+  expect(brief).not.toContain("{{");
 });

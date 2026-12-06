@@ -36,7 +36,7 @@ import { doorFetch } from "./desk-door";
 import { openDesk } from "./desk-store";
 import { doorOf } from "./door-keys";
 import { askMainSession, keepMainSession } from "./main-session";
-import { MAIN_BRIEF, SETUP_INTERVIEW } from "./main-session-prompt";
+import { readMainBrief, SETUP_INTERVIEW } from "./main-session-prompt";
 import { endWithinLimit } from "./main-turn-limit";
 import { ownAssignmentOf } from "./role-agents";
 import { SessionLive } from "./runtimes/contract";
@@ -103,7 +103,7 @@ test("his first words register the main session and start its session holding it
   });
   const a = main();
   expect(a).toMatchObject({ role: "main", session: ref, status: "active" });
-  expect(t.fake.said[0]?.rules).toBe(MAIN_BRIEF);
+  expect(t.fake.said[0]?.rules).toBe(readMainBrief());
   expect(t.fake.said[0]?.message).toContain(
     'His words, through Ask Life: "Where is my passport?"'
   );
@@ -138,14 +138,14 @@ test("his next words go to the same session without its brief, with his screen's
     message:
       'His words, through Ask Life: "And this one?"\nOn his screen (refs; `fetch` opens one): {"open":"matter:mat_x","tab":"inbox"}\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min.',
     ref: first.ref,
-    rules: MAIN_BRIEF,
+    rules: readMainBrief(),
   });
   t.fake.hear(first.ref, { kind: "words", text: "It waits on Ana." });
   t.fake.exit(first.ref);
   expect(await next).toEqual(reply("It waits on Ana."));
   expect(agentInRole(t.desk.db, "main")?.id).toBe(main()?.id);
   expect(t.fake.stopped).toEqual([]);
-  expect(main()).toMatchObject({ brief: MAIN_BRIEF, session: first.ref });
+  expect(main()).toMatchObject({ brief: readMainBrief(), session: first.ref });
 });
 
 test("the setup interview's line comes after his screen only while his phone's tab is the setup interview", async () => {
@@ -724,7 +724,7 @@ test("a main session's run past its limit is cancelled; one that ignores the can
 // His direction of 27 Nov 2026: a name that fits several people is picked from context, asked only when unsure.
 test("the draft page, every agent's rules and the main session's brief hold the recipient rule", () => {
   expect(askPageOf("ask/draft")).toContain(RECIPIENT_RULE);
-  expect(MAIN_BRIEF).toContain(RECIPIENT_RULE);
+  expect(readMainBrief()).toContain(RECIPIENT_RULE);
   expect(rulesOf({ brief: "", id: "agent_test", role: null }, true)).toContain(
     RECIPIENT_RULE
   );

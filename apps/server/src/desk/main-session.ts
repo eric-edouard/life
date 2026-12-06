@@ -19,8 +19,8 @@ import { hearAnswer } from "./main-session-lines";
 import { answerOutside } from "./main-session-outside";
 import {
   type Ask,
-  MAIN_BRIEF,
   messageOf,
+  readMainBrief,
   steeredOf,
 } from "./main-session-prompt";
 import { lifeReacts, type TurnState, turnsIn } from "./main-session-turn-state";
@@ -97,7 +97,7 @@ async function mainOf(desk: Desk) {
     clock().toISOString()
   );
   const place = db.transaction(() =>
-    roleAssignmentOf(desk, "main", MAIN_BRIEF, blocked)
+    roleAssignmentOf(desk, "main", readMainBrief(), blocked)
   )();
   if ("why" in place) {
     return place;
@@ -144,13 +144,13 @@ export async function keepMainSession(desk: Desk) {
 }
 
 /**
- * The main session's agent as its runtime opens it: its rules are the code's `MAIN_BRIEF`, read at each open and held as
+ * The main session's agent as its runtime opens it: its rules are the code's `readMainBrief`, read at each open and held as
  * standing instructions (`Open`'s `isAsk`), never the stored brief nor a registered agent's contract (`rulesOf`: its
  * `set_wait` and `finish` are refused at this door).
  */
 const mainAgentOf = (a: Parameters<typeof sessionAgentOf>[0]) => ({
   ...sessionAgentOf(a),
-  rules: MAIN_BRIEF,
+  rules: readMainBrief(),
 });
 
 /** Resolves when `before` settles, or at once with `"aborted"` if `signal` aborts while it waits. */
@@ -402,8 +402,9 @@ async function answerNow(
         // His words reached the session only now: a failure before keeps no retry key, so a retry asks again.
         asked();
         // The stored brief follows the code's, as a record (the agents view's title reads it); no session hangs on it.
-        if (a.brief !== MAIN_BRIEF) {
-          db.run("update agent set brief = ? where id = ?", [MAIN_BRIEF, a.id]);
+        const brief = readMainBrief();
+        if (a.brief !== brief) {
+          db.run("update agent set brief = ? where id = ?", [brief, a.id]);
         }
       },
       prepareSettleInTx: async (end) => {
