@@ -10,8 +10,9 @@ public enum NotificationRoute: Sendable, Equatable {
     case card(String, card: String?, life: String?, client: String? = nil)
     /// An appointment Life added to his calendar (`kind` `calendar.added`, category `life.calendar`): its `pushId`, which
     /// `read_appointments` takes, and the appointment as the service extension kept it (JSON, under
-    /// `CalendarNotification.appointmentKey`); a tap opens Calendar on it, or the thread when none was kept.
-    case appointment(String, kept: String?)
+    /// `CalendarNotification.appointmentKey`) with its issuing pairing (`cardLife`, `cardClient`); a tap opens Calendar
+    /// on it only under that exact pairing, or the thread otherwise.
+    case appointment(String, kept: String?, life: String? = nil, client: String? = nil)
     /// A Pendant alert the phone posted itself (`IncidentNotifier`, `route` `pendant`): a tap opens the Pendant.
     case pendant
     /// Life's inbox, no card named: a spoken ask heard, answered or failed (`thread.heard`, `thread.answered`,
@@ -33,7 +34,11 @@ public enum NotificationRoute: Sendable, Equatable {
         } else if userInfo["route"] as? String == Self.pendantRoute {
             self = .pendant
         } else if kind == "calendar.added", let pushId = userInfo["pushId"] as? String {
-            self = .appointment(pushId, kept: userInfo["appointment"] as? String)
+            self = .appointment(
+                pushId,
+                kept: userInfo["appointment"] as? String,
+                life: userInfo["cardLife"] as? String,
+                client: userInfo["cardClient"] as? String)
         } else if kind?.hasPrefix("thread.") == true {
             // A spoken ask heard, answered or not done (one id, so the answer replaces "heard"): Life's thread.
             self = .inbox

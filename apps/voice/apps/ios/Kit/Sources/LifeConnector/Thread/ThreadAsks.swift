@@ -53,9 +53,10 @@ public final class ThreadAsks {
     }
 
     /// Clears the composer target for a mounted overlay `id` once it settles ("Already handled"), keeping its slot on
-    /// top of the stack so nothing underneath leaks through.
+    /// top of the stack so nothing underneath leaks through, and ends any draft edit targeting that ref.
     public func clearOpenedAsk(id: UUID) {
         guard let index = openedAskStack.firstIndex(where: { $0.id == id }) else { return }
+        if let ref = openedAskStack[index].ref, draftEdit?.ref == ref { cancelDraftEdit() }
         openedAskStack[index].ref = nil
         openedAskStack[index].isSettled = true
     }
@@ -198,6 +199,7 @@ public final class ThreadAsks {
     public func reconcile(_ read: ThreadRead, asked: Date, scroll: inout ThreadScroll) {
         let watching = openedAskStack.filter(\.isCard).compactMap(\.ref).map(latestRef(from:))
         pushedCards.reconcile(read, asked: asked, scroll: &scroll, watching: watching)
+        if let edit = draftEdit, isWithdrawn(edit.ref) { cancelDraftEdit() }
         // ponytail: one Life reopens on its own reads settled until the next pairing; drop answeredAsks with #2224.
         answeredAsks = answeredAsks.filter { read.ask($0.key).map { $0.state == .needsYou } ?? true }
     }

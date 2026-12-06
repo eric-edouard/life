@@ -38,6 +38,8 @@ final class IncidentNotifier: NSObject {
     /// His Remove of an appointment Life added, from its notification, by its id and issuing pairing `(life, client)`:
     /// whether Life removed it. Set by the app delegate.
     var removeAppointment: ((String, String?, String?) async -> Bool)?
+    /// Whether an appointment notification stamped with `(life, client)` belongs to the currently paired Life.
+    var canOpenAppointment: ((String?, String?) -> Bool)?
 
     /// Life's cards: Reply… (a decision's own words), the only action shown where the expanded notification isn't (the
     /// Watch, a collapsed one); the expanded one adds the card's one-tap answers (`NotificationContent`). Every answer
@@ -208,15 +210,17 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let request = response.notification.request
         let kept = (request.content.userInfo[CalendarNotification.appointmentKey] as? String)
             .flatMap { try? Appointment.parsed($0) }
+        let life = request.content.userInfo[CardNotification.lifeKey] as? String
+        let client = request.content.userInfo[CardNotification.pairingKey] as? String
         guard response.actionIdentifier == CalendarNotification.remove else {
-            if let url = kept?.calendarURL() { await UIApplication.shared.open(url) }
+            if canOpenAppointment?(life, client) == true, let url = kept?.calendarURL() {
+                await UIApplication.shared.open(url)
+            }
             return
         }
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "appointment remove") { awake.end() }
         defer { awake.end() }
-        let life = request.content.userInfo[CardNotification.lifeKey] as? String
-        let client = request.content.userInfo[CardNotification.pairingKey] as? String
         var isRemoved = false
         if let kept, let removeAppointment { isRemoved = await removeAppointment(kept.id, life, client) }
         let words = CalendarNotification.afterRemove(isRemoved: isRemoved, line: kept?.line() ?? request.content.body)

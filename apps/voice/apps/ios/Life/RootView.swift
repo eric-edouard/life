@@ -170,9 +170,12 @@ struct RootView: View {
         // flash of chat and zero keyboard autofocus.
         .onChange(of: capture.cardPushes) { Task { await life.refreshItems() } }
         .onChange(of: keptFileIDs, initial: true) { _, ids in life.dropFiles(except: ids) }
-        // Another pairing (even at the same URL): the tray's files and any open overlays belong to the last one.
+        // Another pairing (even at the same URL): unsent words, attachments, and open overlays belong to the last one.
         .onChange(of: life.asks.pairing) {
+            text = ""
+            isAsking = false
             attachments = []
+            dismissKeyboard()
             door.closeOverlays(animated: false)
         }
         .onChange(of: capture.routeToOpen, initial: true) {
@@ -183,7 +186,9 @@ struct RootView: View {
                 door.closeAll(animated: false)
                 door.open(
                     .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)), animated: false)
-            } else if case .appointment(_, let kept) = route,
+            } else if case .appointment(_, let kept, let origin, let client) = route,
+                CardNotification.isOf(
+                    life: origin, client: client, pairedWith: life.pairedOrigin, clientID: life.pairedClientID),
                 let url = kept.flatMap({ try? Appointment.parsed($0) })?.calendarURL()
             {
                 UIApplication.shared.open(url)

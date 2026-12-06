@@ -151,6 +151,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             }
             return true
         }
+        capture.notifier.canOpenAppointment = { [weak self] origin, client in
+            guard let self else { return false }
+            return CardNotification.isOf(
+                life: origin, client: client, pairedWith: self.life.pairedOrigin, clientID: self.life.pairedClientID)
+        }
         let sync = sync
         AppDependencyManager.shared.add(dependency: sync)
         // A dictation a crash left open is closed and queued for the server before any upload reads it.

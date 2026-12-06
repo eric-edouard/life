@@ -1187,8 +1187,15 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(!liveAsks.isWithdrawn("msg:99"))
     #expect(liveAsks.openedAsk(for: evidenceOverlayID) == "msg:99")
 
-    // Calendar notification read and removal are bound to `(origin, clientID)`: after a same-origin re-pair
-    // (`client-a` -> `client-b`), both refuse with `.notPaired` and send zero requests to `client-b`.
+    // Calendar notification read, open, and removal are bound to `(origin, clientID)`: after a same-origin re-pair
+    // (`client-a` -> `client-b`), read and remove refuse with `.notPaired` and send zero requests to `client-b`, and
+    // `isOf` rejects opening Calendar from the old pairing's stamp.
+    #expect(
+        !CardNotification.isOf(
+            life: sharedOrigin.absoluteString, client: "client-a", pairedWith: sharedOrigin, clientID: "client-b"))
+    #expect(
+        CardNotification.isOf(
+            life: sharedOrigin.absoluteString, client: "client-b", pairedWith: sharedOrigin, clientID: "client-b"))
     await #expect(throws: MCPError.notPaired) {
         _ = try await sharedAPI.readAppointment(.pushId("apt-push-1"), at: sharedOrigin, clientID: "client-a")
     }
@@ -1196,4 +1203,27 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         _ = try await sharedAPI.changeAppointment("apt_1", isOn: false, at: sharedOrigin, clientID: "client-a")
     }
     #expect(!Stub.requested(sharedHost))
+
+    // Withdrawing a card mid-edit cancels `draftEdit` and hands its matter back to Life so Send cannot submit an edit
+    // for a settled card.
+    let editAsks = ThreadAsks(cache: nil)
+    let releasedMatters = Mutex<[String]>([])
+    editAsks.holdMatter = { matter, isHis in
+        releasedMatters.withLock { $0.append("\(matter):\(isHis)") }
+        return true
+    }
+    let editOverlayID = UUID()
+    editAsks.registerOpenedAsk(id: editOverlayID)
+    editAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(5)))
+    editAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(5), scroll: &scroll)
+    editAsks.setOpenedAsk(id: editOverlayID, ref: "dec_live")
+    editAsks.beginDraftEdit(.init(ref: "dec_live", title: "Live card", matter: "m_edit", originalText: "Original"))
+    #expect(editAsks.draftEdit?.ref == "dec_live")
+    editAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(6)))
+    editAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(6), scroll: &scroll)
+    #expect(editAsks.draftEdit == nil)
+    for _ in 0..<50 where releasedMatters.withLock({ $0.count }) < 2 {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(releasedMatters.withLock { $0 } == ["m_edit:true", "m_edit:false"])
 }
