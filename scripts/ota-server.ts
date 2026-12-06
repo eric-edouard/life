@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { clock } from "../apps/server/src/core/clock";
 
 // The install page's server (`install-phone-ota.ts` copies this file beside its `config.json` and runs it under
 // launchd): the page, the manifest, the build's .ipa, and `status.json`, what the page shows. It sees what an iPhone
@@ -91,10 +92,12 @@ export function otaLandingHtml(opts: { hint: string; title: string }): string {
 /** The page's script: plain text into the page (never HTML), the poll fast while an install runs, slow otherwise. */
 const OTA_PAGE_SCRIPT = `
 const $ = (id) => document.getElementById(id);
+// The phone's own clock, in the browser: Life's clock() is the server's.
+const nowMs = () => performance.timeOrigin + performance.now();
 let tappedAt = 0;
 let timer = 0;
 const ago = (at) => {
-  const s = Math.round((Date.now() - Date.parse(at)) / 1000);
+  const s = Math.round((nowMs() - Date.parse(at)) / 1000);
   if (s < 60) return "just now";
   if (s < 3600) return Math.round(s / 60) + " min ago";
   if (s < 86400) return Math.round(s / 3600) + " h ago";
@@ -128,14 +131,14 @@ function render(status) {
   // Only what came after his tap speaks for it: an older cut or download is the last install's.
   const isAfterTap = (at) => !tappedAt || Date.parse(at) >= tappedAt - 1000;
   const p = status.progress && isAfterTap(status.progress.at) ? status.progress : null;
-  const isJustDone = installed && installed.build === latest.build && Date.now() - Date.parse(installed.at) < 120000 && isAfterTap(installed.at);
+  const isJustDone = installed && installed.build === latest.build && nowMs() - Date.parse(installed.at) < 120000 && isAfterTap(installed.at);
   if (p || isJustDone) tappedAt = 0;
   let line = "";
   if (p && p.kind === "asked") line = "Your iPhone is asking for it…";
   else if (p && p.kind === "downloading") line = "Downloading" + (p.total ? " " + Math.floor((100 * (p.sent || 0)) / p.total) + "%" : "…");
   else if (p && p.kind === "cut") line = "The download stopped. Tap Install again.";
   else if (isJustDone) line = "Downloaded. Installing: check your home screen.";
-  else if (tappedAt && Date.now() - tappedAt > 45000) { line = "Nothing reached the Mac. Tap Install again."; tappedAt = 0; }
+  else if (tappedAt && nowMs() - tappedAt > 45000) { line = "Nothing reached the Mac. Tap Install again."; tappedAt = 0; }
   else if (tappedAt) line = "Waiting for your iPhone to confirm…";
   $("progress").textContent = line;
   $("install").classList.toggle("busy", Boolean(p && p.kind !== "cut") || Boolean(tappedAt));
@@ -152,7 +155,7 @@ async function refresh() {
   }
   timer = setTimeout(refresh, isBusy ? 1500 : 30000);
 }
-$("install").addEventListener("click", () => { tappedAt = Date.now(); $("progress").textContent = "Waiting for your iPhone to confirm…"; refresh(); });
+$("install").addEventListener("click", () => { tappedAt = nowMs(); $("progress").textContent = "Waiting for your iPhone to confirm…"; refresh(); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
 addEventListener("pageshow", refresh);
 refresh();
@@ -219,7 +222,7 @@ export function otaHandlerOf(
   const note = (kind: OtaEvent["kind"]) => {
     const latest = readLatest();
     const event: OtaEvent = {
-      at: new Date().toISOString(),
+      at: clock().toISOString(),
       build: latest?.build ?? "",
       commit: latest?.commit,
       kind,
@@ -286,7 +289,7 @@ export function otaHandlerOf(
     }
     if (path === "/status.json") {
       return Response.json(
-        statusOf(readLatest(), readEvents(), Date.now(), sending),
+        statusOf(readLatest(), readEvents(), clock().getTime(), sending),
         { headers: noStore }
       );
     }
