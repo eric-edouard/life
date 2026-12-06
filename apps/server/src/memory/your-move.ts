@@ -21,6 +21,7 @@ import {
 } from "./matter-read";
 import { amountOf, type Need, needsShownOf, parseAmount } from "./needs";
 import { askOfStep, HOW_ASKED, type HowAsked } from "./opening-part";
+import { parseRef } from "./refs";
 import type { People } from "./who";
 import { dayStart, zoneNow } from "./zones";
 
@@ -93,13 +94,14 @@ export function yourMoveOf<S extends MoveStep>(
   return first && since ? { ...first, since } : undefined;
 }
 
-/** Whether matter `v`'s card shows a hidden or quiet step (`yourMoveOf`: every step he owes on it is): the hand-out's `move_hidden`. Pure. */
+/** Whether the attention gate holds matter `v` back (hidden or quiet), or its card shows a hidden step (`yourMoveOf`: every step he owes on it is), whether or not a step is his: the hand-out's `move_hidden`. Pure. */
 export const isMoveHiddenOf =
   (c: MoveGate) =>
-  (v: AskedMatter & { openSteps?: readonly (Step & MoveStep)[] }) => {
-    const move = yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v));
-    return Boolean(move?.isMoveHidden || move?.isQuiet);
-  };
+  (v: AskedMatter & { openSteps?: readonly (Step & MoveStep)[] }) =>
+    c.attentionGateOf?.(v.id) !== undefined ||
+    Boolean(
+      yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v))?.isMoveHidden
+    );
 
 /** A matter's newest step: the latest evidence it cites. Pure. */
 const newestStepOf = <S extends Pick<MatterStepNow, "at">>(
@@ -229,7 +231,7 @@ function contextOf(
 }
 
 /**
- * When the matter was last mentioned, linked to that line, when its newest step is newer than the one asked (the card
+ * When the matter was last mentioned, linked to that step (an observation, or the source a step stands on), when its newest step is newer than the one asked (the card
  * quotes the asked one already): "Last mentioned 12 Oct, in your chat with Mia." Only what the matter cites. Pure.
  */
 function lastMentionedOf(
@@ -243,7 +245,7 @@ function lastMentionedOf(
   }
   const chat = line && titles.get(line.unit);
   const words = `${plain(newest.day)}${chat ? `, in your chat with ${literalOf(chat)}` : ""}`;
-  return `Last mentioned ${line ? `[${words}](life:${newest.ref})` : words}.`;
+  return `Last mentioned ${"error" in parseRef(newest.ref) ? words : `[${words}](life:${newest.ref})`}.`;
 }
 
 type SaidLine = Parameters<typeof saidOfLine>[0];

@@ -326,12 +326,21 @@ test("private-matter-never-in-inbox: a quiet matter's card is in his inbox, afte
   expect(told?.context).toContain(
     `Last mentioned [21 Oct, in your chat with Noor](life:${WAIT.ref}).`
   );
-  // Never handed out.
-  expect(
-    isMoveHiddenOf({ attentionGateOf: () => "quiet", today: "2026-11-28" })(
-      solo.matters[0] as never
-    )
-  ).toBe(true);
+  // A step that stands on its message (no observation) is linked too, without a chat name.
+  const msg = "msg:whatsapp|m1";
+  const [bare] = moves({
+    ...solo,
+    attentionGateOf: () => "quiet",
+    matters: [{ ...solo.matters[0], steps: [OWN, { ...WAIT, ref: msg }] }],
+  } as never);
+  expect(bare?.context).toContain(`Last mentioned [21 Oct](life:${msg}).`);
+  // Never handed out, even with no step of his.
+  const hidden = isMoveHiddenOf({
+    attentionGateOf: () => "quiet",
+    today: "2026-11-28",
+  });
+  expect(hidden(solo.matters[0] as never)).toBe(true);
+  expect(hidden({ ...MATTER, openSteps: [WAIT] } as never)).toBe(true);
 });
 
 test("card sort: with no reading, a step due within 3 days blocks; one due later does not", () => {
