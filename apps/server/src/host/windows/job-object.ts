@@ -5,6 +5,13 @@ import { dlopen, FFIType, type Pointer } from "bun:ffi";
 // ends (Quit, a crash, Task Manager's End task), its children end with it and the next start never runs a second set
 // (the Mac's launchd and Supervisor.swift do this there). The handle is not inheritable (no security attributes), so no
 // child keeps the job open after the supervisor is gone.
+//
+// Each child is added by its pid right after it is spawned, never the supervisor itself: a supervisor in the job would
+// put everything it starts there, `Update.exe` (which must outlive it to install the update) and the browser
+// `explorer.exe` may start for setup's page included. Leaving the job takes `CREATE_BREAKAWAY_FROM_JOB` at the start of
+// a process (with `JOB_OBJECT_LIMIT_BREAKAWAY_OK`), which `Bun.spawn` cannot pass. The cost is a window between the
+// spawn and the add, before the child's runtime has started: a process it started in that window would be outside the
+// job, and a child the job refuses is ended (`containOrEnd`, `children.ts`).
 
 /** `JOBOBJECT_EXTENDED_LIMIT_INFORMATION`'s class for `SetInformationJobObject`. */
 const EXTENDED_LIMIT_INFORMATION = 9;
@@ -34,10 +41,16 @@ export function killOnCloseLimitsOf() {
 }
 
 /**
- * A kill-on-close job, made at its first `add`: `add(pid)` puts that process in it, false when it could not (no job,
- * the process gone, access refused), and that child then runs as before: stopped by Quit, not by a crash. A child is
- * added as soon as it is spawned, before its runtime has started anything of its own, so its own children are born
- * in the job too.
+ * What became of a process put in the job: `contained`, in it; `no job`, none could be made (no kernel32 to call, or it
+ * refused the limits), so nothing of Life's is in one and it runs as before the job; `refused`, a job exists but this
+ * process is not in it (gone already, or access refused).
+ */
+export type Containment = "contained" | "no job" | "refused";
+
+/**
+ * A kill-on-close job, made at its first `add`: `add(pid)` puts that process in it and says how it went
+ * (`Containment`). A child is added as soon as it is spawned, before its runtime has started anything of its own, so
+ * its own children are born in the job too.
  */
 export function jobOf(kernel: () => JobKernel) {
   let made: { job: Pointer | null; kernel: JobKernel | null } | undefined;
@@ -61,17 +74,17 @@ export function jobOf(kernel: () => JobKernel) {
   }
 
   return {
-    add(pid: number) {
+    add(pid: number): Containment {
       const { job, kernel: k } = opened();
       if (!(job && k)) {
-        return false;
+        return "no job";
       }
       const process = k.open(pid);
       if (!process) {
-        return false;
+        return "refused";
       }
       try {
-        return k.assign(job, process);
+        return k.assign(job, process) ? "contained" : "refused";
       } finally {
         k.close(process);
       }
@@ -121,5 +134,5 @@ function windowsKernel(): JobKernel {
   };
 }
 
-/** The supervisor's one job: its children and the tray go in it (`startChild`, `superviseCommand`). */
+/** The supervisor's one job: its children, setup's helper commands and the tray go in it (`children.ts`, `superviseCommand`). */
 export const supervisorJob = jobOf(windowsKernel);

@@ -49,8 +49,8 @@ function fakeKernel(refuse?: keyof JobKernel) {
 test("the job is made once, kill-on-close, and each child goes in it with its handle closed after", () => {
   const { calls, kernel, made } = fakeKernel();
   const job = jobOf(() => kernel);
-  expect(job.add(7)).toBe(true);
-  expect(job.add(8)).toBe(true);
+  expect(job.add(7)).toBe("contained");
+  expect(job.add(8)).toBe("contained");
   expect(made()).toBe(1);
   expect(calls).toEqual([
     "create",
@@ -77,11 +77,11 @@ test("the limits are JOBOBJECT_EXTENDED_LIMIT_INFORMATION with only kill-on-clos
   expect(ASSIGN_ACCESS).toBe(0x01_01);
 });
 
-test("a job whose limits were refused is closed and never used: children run as before", () => {
+test("a job whose limits were refused is closed and never used: no job, so children run as before", () => {
   const { calls, kernel } = fakeKernel("setLimits");
   const job = jobOf(() => kernel);
-  expect(job.add(7)).toBe(false);
-  expect(job.add(8)).toBe(false);
+  expect(job.add(7)).toBe("no job");
+  expect(job.add(8)).toBe("no job");
   expect(calls).toEqual([
     "create",
     `limits 100 ${EXTENDED_LIMIT_SIZE} ${KILL_ON_JOB_CLOSE}`,
@@ -89,27 +89,27 @@ test("a job whose limits were refused is closed and never used: children run as 
   ]);
 });
 
-test("no job, a child already gone, or a refused assignment answer false and leave no handle open", () => {
+test("no job is told apart from a child the job refused (gone, or its assignment refused), and no handle is left open", () => {
   const none = fakeKernel("create");
-  expect(jobOf(() => none.kernel).add(7)).toBe(false);
+  expect(jobOf(() => none.kernel).add(7)).toBe("no job");
   expect(none.calls).toEqual(["create"]);
 
   const gone = fakeKernel("open");
-  expect(jobOf(() => gone.kernel).add(7)).toBe(false);
+  expect(jobOf(() => gone.kernel).add(7)).toBe("refused");
   expect(gone.calls.at(-1)).toBe("open 7");
 
   const refused = fakeKernel("assign");
-  expect(jobOf(() => refused.kernel).add(7)).toBe(false);
+  expect(jobOf(() => refused.kernel).add(7)).toBe("refused");
   expect(refused.calls.slice(-2)).toEqual(["assign 100 1007", "close 1007"]);
 });
 
-test("no kernel32 to call (off Windows, or FFI refused) answers false, once, without throwing", () => {
+test("no kernel32 to call (off Windows, or FFI refused) is no job, tried once, without throwing", () => {
   let tries = 0;
   const job = jobOf(() => {
     tries += 1;
     throw new Error("kernel32.dll: not found");
   });
-  expect(job.add(7)).toBe(false);
-  expect(job.add(8)).toBe(false);
+  expect(job.add(7)).toBe("no job");
+  expect(job.add(8)).toBe("no job");
   expect(tries).toBe(1);
 });

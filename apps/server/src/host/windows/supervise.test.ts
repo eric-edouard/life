@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   isAnotherSupervisorRunning,
   QUIT_WAITS_FOR_NIGHTLY_MS,
+  quitOf,
   type SupervisorAnswer,
   type SupervisorMachine,
   supervisorOf,
@@ -306,4 +307,64 @@ test("changing voice server launch fingerprint restarts only the voice child wit
   children[2]?.ended();
   await later();
   expect(started.length).toBe(4);
+});
+
+test("Quit keeps the supervisor's page until its nightly ended: a start meanwhile finds it running, never starts a second", async () => {
+  const { children, machine } = fakeMachine(
+    answerOf({ nightlyEveryMinutes: 1 })
+  );
+  // A clock that never comes: Quit waits on the nightly's own end.
+  machine.wait = () => new Promise(() => undefined);
+  const supervisor = supervisorOf(machine);
+  await supervisor.minute();
+  const dir = mkdtempSync(join(tmpdir(), "life-supervisor-"));
+  const file = join(dir, "setup.url");
+  const page = livePage();
+  writeFileSync(file, `http://127.0.0.1:${page.port}/#key`);
+  const steps: string[] = [];
+  const exited = Promise.withResolvers<void>();
+  const quit = quitOf({
+    exit: () => {
+      steps.push("exit");
+      exited.resolve();
+    },
+    hideTray: () => steps.push("tray"),
+    release: () => {
+      steps.push("release");
+      page.stop(true);
+      rmSync(file, { force: true });
+    },
+    stopChildren: () => supervisor.stop(),
+  });
+  try {
+    quit();
+    quit();
+    await later();
+    // The tray is gone and the nightly still runs: the page is still this supervisor's.
+    expect(steps).toEqual(["tray"]);
+    expect(await isAnotherSupervisorRunning(file)).toBe(true);
+    children[2]?.ended();
+    await exited.promise;
+    expect(steps).toEqual(["tray", "release", "exit"]);
+    expect(await isAnotherSupervisorRunning(file)).toBe(false);
+  } finally {
+    page.stop(true);
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("Quit releases the page and exits even when stopping the children failed", async () => {
+  const steps: string[] = [];
+  const exited = Promise.withResolvers<void>();
+  quitOf({
+    exit: () => {
+      steps.push("exit");
+      exited.resolve();
+    },
+    hideTray: () => steps.push("tray"),
+    release: () => steps.push("release"),
+    stopChildren: () => Promise.reject(new Error("taskkill missing")),
+  })();
+  await exited.promise;
+  expect(steps).toEqual(["tray", "release", "exit"]);
 });

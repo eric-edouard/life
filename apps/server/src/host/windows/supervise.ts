@@ -229,6 +229,40 @@ export function supervisorOf(machine: SupervisorMachine) {
   };
 }
 
+/** What Quit does, in its order (`quitOf`): the computer's parts, a test's fakes. */
+export interface QuitSteps {
+  exit: () => void;
+  /** The tray gone from his screen (and the minute stopped). */
+  hideTray: () => void;
+  /** The page closed and its address removed: what tells a second start this supervisor runs (`isAnotherSupervisorRunning`). */
+  release: () => void;
+  /** Every child stopped, a running nightly let end (`supervisorOf`'s `stop`). */
+  stopChildren: () => Promise<void>;
+}
+
+/**
+ * Quit, once however often asked: the tray goes at once, then the children stop, and only once none runs is the page
+ * released: a start while a nightly ends finds this supervisor still running and only opens its page, never a second
+ * supervisor beside the nightly.
+ */
+export function quitOf(steps: QuitSteps) {
+  let isQuitting = false;
+  return () => {
+    if (isQuitting) {
+      return;
+    }
+    isQuitting = true;
+    steps.hideTray();
+    steps
+      .stopChildren()
+      .catch(() => undefined)
+      .then(() => {
+        steps.release();
+        steps.exit();
+      });
+  };
+}
+
 /** Whether another supervisor runs: its page answers (`setup.url`, read without the key). No file, a refused connection
  * or no answer in a second means none does, and this start takes over (a pid outlives its process and gets reused). */
 export async function isAnotherSupervisorRunning(
@@ -347,24 +381,25 @@ export async function superviseCommand(): Promise<number> {
     ],
     { stderr: "ignore", stdin: "pipe", stdout: "pipe", windowsHide: true }
   );
-  // In the job like the children: a supervisor that crashed leaves no tray icon behind.
+  // In the job like the children: a supervisor that crashed leaves no tray icon behind. The one process a refusal
+  // leaves running (never `containOrEnd`): ended, Life would have no Quit, and a tray outside the job only leaves a dead
+  // icon after a crash, never a second set of children.
   supervisorJob.add(tray.pid);
   const tell = (menu: TrayMenu) => tray.stdin.write(`${trayMessageOf(menu)}\n`);
 
   let timer: Timer | undefined;
-  let isQuitting = false;
-  const quit = () => {
-    if (isQuitting) {
-      return;
-    }
-    isQuitting = true;
-    clearInterval(timer);
-    // Gone from his screen at once (the tray, the page, the address a second start opens), then the children.
-    page?.close();
-    tray.kill();
-    rmSync(PAGE_FILE, { force: true });
-    supervisor.stop().finally(() => process.exit(0));
-  };
+  const quit = quitOf({
+    exit: () => process.exit(0),
+    hideTray: () => {
+      clearInterval(timer);
+      tray.kill();
+    },
+    release: () => {
+      page?.close();
+      rmSync(PAGE_FILE, { force: true });
+    },
+    stopChildren: () => supervisor.stop(),
+  });
 
   const clicking = readClicks(tray.stdout, (click) => {
     if (click === "quit") {
