@@ -15,26 +15,28 @@ public final class ThreadAsks {
     /// The key of a tap whose call may have run (its connection failed): the same tap repeats with it, so Life sends
     /// nothing twice.
     public var taps = AnswerTaps()
-    /// Full-screen Ask overlays currently open, in stack order (`id` = `AskPresentation.id`), so pushing an evidence
-    /// link over a pushed card and dismissing it restores the original card's ref.
-    private var openedAskStack: [(id: UUID, ref: String)] = []
-    private var manualOpenedAskRef: String?
+    /// Full-screen Ask overlays currently mounted, in stack order (`id` = `AskPresentation.id`), each holding its
+    /// resolved ref once known. Registering on appear and removing on disappear guarantees a late read from a
+    /// dismissed overlay can never re-open itself onto the stack.
+    private var openedAskStack: [(id: UUID, ref: String?)] = []
     /// Ref of the topmost ask shown in the full-screen Ask view.
     public var openedAskRef: String? {
-        get { openedAskStack.last?.ref ?? manualOpenedAskRef }
+        get { openedAskStack.last(where: { $0.ref != nil })?.ref }
         set {
-            manualOpenedAskRef = newValue
-            if newValue == nil { openedAskStack = [] }
+            openedAskStack = newValue.map { [(id: UUID(), ref: $0)] } ?? []
         }
     }
 
-    /// Records the resolved ref for `id` in the open-ask stack (updating in place if already open).
+    /// Registers a newly mounted Ask overlay on top of the stack.
+    public func registerOpenedAsk(id: UUID) {
+        guard !openedAskStack.contains(where: { $0.id == id }) else { return }
+        openedAskStack.append((id: id, ref: nil))
+    }
+
+    /// Updates the resolved ref for a still-mounted overlay `id`; ignored once `id` has been dismissed.
     public func setOpenedAsk(id: UUID, ref: String) {
-        if let index = openedAskStack.firstIndex(where: { $0.id == id }) {
-            openedAskStack[index].ref = ref
-        } else {
-            openedAskStack.append((id: id, ref: ref))
-        }
+        guard let index = openedAskStack.firstIndex(where: { $0.id == id }) else { return }
+        openedAskStack[index].ref = ref
     }
 
     /// Removes `id` from the open-ask stack on dismissal so any card underneath regains focus.
@@ -42,7 +44,7 @@ public final class ThreadAsks {
         openedAskStack.removeAll { $0.id == id }
     }
 
-    /// The resolved ref for a specific open Ask presentation `id`.
+    /// The resolved ref for a specific mounted Ask presentation `id`.
     public func openedAsk(for id: UUID) -> String? {
         openedAskStack.first(where: { $0.id == id })?.ref
     }

@@ -170,8 +170,8 @@ struct RootView: View {
         // flash of chat and zero keyboard autofocus.
         .onChange(of: capture.cardPushes) { Task { await life.refreshItems() } }
         .onChange(of: keptFileIDs, initial: true) { _, ids in life.dropFiles(except: ids) }
-        // Another Life: the tray's files and any open overlays belong to the last one.
-        .onChange(of: life.pairedOrigin) {
+        // Another pairing (even at the same URL): the tray's files and any open overlays belong to the last one.
+        .onChange(of: life.asks.pairing) {
             attachments = []
             door.closeOverlays(animated: false)
         }

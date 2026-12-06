@@ -115,6 +115,7 @@ struct AskFullScreenView: View {
             askShell
                 .onAppear {
                     resignKeyboard()
+                    life.asks.registerOpenedAsk(id: presentation.id)
                     seedInitialAsk()
                 }
                 .onDisappear {
@@ -274,9 +275,14 @@ struct AskFullScreenView: View {
                 isNotFound = true
                 return
             }
+            let startPairing = life.asks.pairing
             if LifeRefPage(ref) == .evidence {
                 isLoading = true
                 await life.fetch(ref) { fetchedLink.apply($0) }
+                guard !Task.isCancelled, life.asks.pairing == startPairing else {
+                    isLoading = false
+                    return
+                }
                 isNotFound = fetchedLink.value == nil && !fetchedLink.hasFailed
                 isLoading = false
                 return
@@ -285,12 +291,20 @@ struct AskFullScreenView: View {
             if life.asks.ask(ref) == nil {
                 isLoading = true
                 await life.refreshItems()
+                guard !Task.isCancelled, life.asks.pairing == startPairing else {
+                    isLoading = false
+                    return
+                }
                 if let origin, !CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
                     isNotFound = true
                 } else if life.asks.ask(ref) != nil {
                     open(ref)
                 } else {
                     await life.fetch(ref) { fetchedLink.apply($0) }
+                    guard !Task.isCancelled, life.asks.pairing == startPairing else {
+                        isLoading = false
+                        return
+                    }
                     isNotFound = fetchedLink.value == nil && !fetchedLink.hasFailed
                 }
                 isLoading = false
