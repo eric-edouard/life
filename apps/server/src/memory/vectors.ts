@@ -185,6 +185,59 @@ function pruneVectors(db: Database) {
 
 type Candidate = { id: string; hash: string } | { id: string; text: string };
 
+/** Below this many unique hashes, primary-key lookup beats scanning all vector partitions. */
+const POINT_LOOKUP_MAX = 2000;
+
+function* matchedRows(
+  rows: readonly { hash: string; vector: Uint8Array }[],
+  idsOf: ReadonlyMap<string, [number, string][]>
+) {
+  for (const row of rows) {
+    const ids = idsOf.get(row.hash);
+    if (ids) {
+      yield [ids, vectorOf(row.vector)] as const;
+    }
+  }
+}
+
+function* scanVectorRows(
+  db: Database,
+  idsOf: ReadonlyMap<string, [number, string][]>
+) {
+  if (idsOf.size <= POINT_LOOKUP_MAX) {
+    const found = db
+      .query<{ hash: string; vector: Uint8Array }, [string]>(
+        "select hash, vector from vectors where hash in (select value from json_each(?)) order by rowid"
+      )
+      .all(JSON.stringify([...idsOf.keys()]));
+    yield* matchedRows(found, idsOf);
+    return;
+  }
+  const hasPartitions = db
+    .query<{ name: string }, []>("pragma table_info(vectors)")
+    .all()
+    .some((c) => c.name === "partition");
+  // The old cache is readable before its next write reshapes it without re-embedding.
+  const partition = hasPartitions
+    ? "partition"
+    : `(rowid - 1) / ${PARTITION_ROWS}`;
+  const last =
+    db
+      .query<{ last: number }, []>(
+        `select coalesce(max(${partition}), -1) as last from vectors`
+      )
+      .get()?.last ?? -1;
+  const query = db.query<{ hash: string; vector: Uint8Array }, number[]>(
+    `select hash, vector from vectors where ${hasPartitions ? "partition = ?" : "rowid > ? and rowid <= ?"} order by rowid`
+  );
+  for (let index = 0; index <= last; index += 1) {
+    const args = hasPartitions
+      ? [index]
+      : [index * PARTITION_ROWS, (index + 1) * PARTITION_ROWS];
+    yield* matchedRows(query.all(...args), idsOf);
+  }
+}
+
 /** One hash-addressed scan for all sections; each keeps its own bounded best candidates. */
 export function readNearestGroups(
   vector: number[] | undefined,
@@ -208,44 +261,7 @@ export function readNearestGroups(
   }
   const db = openReadOnly(VECTORS);
   try {
-    function* rows() {
-      const hasPartitions = db
-        .query<{ name: string }, []>("pragma table_info(vectors)")
-        .all()
-        .some((c) => c.name === "partition");
-      // The old cache is readable before its next write reshapes it without re-embedding.
-      const partition = hasPartitions
-        ? "v.partition"
-        : `(v.rowid - 1) / ${PARTITION_ROWS}`;
-      const last =
-        db
-          .query<{ last: number }, []>(
-            `select coalesce(max(${partition}), -1) as last from vectors v`
-          )
-          .get()?.last ?? -1;
-      db.run("create temp table wanted (hash text primary key)");
-      db.query("insert into wanted select value from json_each(?)").run(
-        JSON.stringify([...idsOf.keys()])
-      );
-      const query = db.query<
-        { rowid: number; hash: string; vector: Uint8Array },
-        number[]
-      >(
-        `select v.rowid, v.hash, v.vector from vectors v cross join wanted w on w.hash = v.hash where ${hasPartitions ? "v.partition = ?" : "v.rowid > ? and v.rowid <= ?"} order by v.rowid`
-      );
-      for (let index = 0; index <= last; index += 1) {
-        const part = query.all(
-          ...(hasPartitions
-            ? [index]
-            : [index * PARTITION_ROWS, (index + 1) * PARTITION_ROWS])
-        );
-        for (const row of part) {
-          const value = vectorOf(row.vector);
-          yield [idsOf.get(row.hash) ?? [], value] as const;
-        }
-      }
-    }
-    return nearestGroups(vector, rows(), groups.length);
+    return nearestGroups(vector, scanVectorRows(db, idsOf), groups.length);
   } finally {
     db.close();
   }

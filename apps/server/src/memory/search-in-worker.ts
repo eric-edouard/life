@@ -5,58 +5,82 @@ import type { DayRange } from "./zones";
 
 type Reply = { id: number; result: string } | { id: number; error: string };
 
-let worker: Worker | undefined;
+/** Concurrent read-only search workers, so parallel searches do not queue behind one slow query. */
+const POOL_SIZE = 3;
+
+interface Slot {
+  pending: Map<
+    number,
+    { resolve: (value: string) => void; reject: (error: Error) => void }
+  >;
+  worker: Worker;
+}
+
+const pool: Slot[] = [];
 let next = 0;
-const pending = new Map<
-  number,
-  { resolve: (value: string) => void; reject: (error: Error) => void }
->();
+
+function spawnSlot(): Slot {
+  // The executable's entrypoints share the server src root, unlike a source module's URL.
+  const path = IS_COMPILED_HELPER
+    ? "./memory/search-worker.ts"
+    : "./search-worker.ts";
+  const worker = new Worker(new URL(path, import.meta.url));
+  worker.unref();
+  const slot: Slot = { pending: new Map(), worker };
+  worker.on("message", (data: Reply) => {
+    const call = slot.pending.get(data.id);
+    slot.pending.delete(data.id);
+    if ("error" in data) {
+      call?.reject(new Error(data.error));
+    } else {
+      call?.resolve(data.result);
+    }
+  });
+  const failed = () => {
+    const idx = pool.indexOf(slot);
+    if (idx !== -1) {
+      pool.splice(idx, 1);
+    }
+    worker.terminate().catch(() => undefined);
+    for (const call of slot.pending.values()) {
+      call.reject(new Error("Life's search worker stopped: read again."));
+    }
+    slot.pending.clear();
+  };
+  worker.on("error", failed);
+  worker.on("exit", failed);
+  pool.push(slot);
+  return slot;
+}
+
+function pickSlot(): Slot {
+  const idle = pool.find((s) => s.pending.size === 0);
+  if (idle) {
+    return idle;
+  }
+  if (pool.length < POOL_SIZE) {
+    return spawnSlot();
+  }
+  return pool.reduce((best, s) =>
+    s.pending.size < best.pending.size ? s : best
+  );
+}
 
 /**
- * Search's synchronous SQLite work must not occupy the gateway's event loop. One worker shares its read caches; its
- * reader crosses as data, and what it may not see (`hiddenFor`) is read there when the search ranks.
+ * Search's synchronous SQLite work must not occupy the gateway's event loop. A small pool of workers lets parallel
+ * searches run concurrently (each worker keeps its own read caches); each reader crosses as data, and what it may
+ * not see (`hiddenFor`) is read there when the search ranks.
  */
 export function searchInWorker(words: string, range: DayRange, reader: Reader) {
-  if (!worker) {
-    // The executable's entrypoints share the server src root, unlike a source module's URL.
-    const path = IS_COMPILED_HELPER
-      ? "./memory/search-worker.ts"
-      : "./search-worker.ts";
-    const made = new Worker(new URL(path, import.meta.url));
-    made.unref();
-    made.on("message", (data: Reply) => {
-      const call = pending.get(data.id);
-      pending.delete(data.id);
-      if ("error" in data) {
-        call?.reject(new Error(data.error));
-      } else {
-        call?.resolve(data.result);
-      }
-    });
-    const failed = () => {
-      if (worker !== made) {
-        return;
-      }
-      worker = undefined;
-      made.terminate().catch(() => undefined);
-      for (const call of pending.values()) {
-        call.reject(new Error("Life's search worker stopped: read again."));
-      }
-      pending.clear();
-    };
-    made.on("error", failed);
-    made.on("exit", failed);
-    worker = made;
-  }
-  const active = worker;
+  const slot = pickSlot();
   next += 1;
   const id = next;
   return new Promise<string>((resolve, reject) => {
-    pending.set(id, { reject, resolve });
+    slot.pending.set(id, { reject, resolve });
     try {
-      active.postMessage({ id, range, reader, words });
+      slot.worker.postMessage({ id, range, reader, words });
     } catch (e) {
-      pending.delete(id);
+      slot.pending.delete(id);
       reject(e);
     }
   });

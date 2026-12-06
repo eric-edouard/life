@@ -3,28 +3,19 @@ import type { Episode } from "../records/episode";
 import { voiceServerMissing } from "../sources/voice-server-call";
 import { episodesWhere } from "./memory-files";
 import { byTime, euros, paid, paymentLine, placedOn } from "./payments";
-import { staysOf } from "./places";
+import { staysOnDays } from "./places";
 import { meant, who as named, nameRefusalOf, readPeople } from "./who";
 import { asData } from "./words";
+import { inDays } from "./zones";
 
 // `read_payments`, and the payments ref `fetch` opens (`payments-days:<from>/<to>`): his payments placed in his days
 // (`payments.ts`), summed per category, per episode and per person he was with.
 
-/** His stays on each day `from` to `to` (none without the voice server, or when it cannot be read). */
-async function staysOn(from: string, to: string) {
-  if (voiceServerMissing()) {
-    return [];
-  }
-  const days: string[] = [];
-  for (let d = from; d <= to; d = daysBefore(d, -1)) {
-    days.push(d);
-  }
-  // One read of the voice server per day: its `visits` stops at 200 stays (the voice server's `location.ts`), fewer than a month holds.
-  const each = await Promise.all(
-    days.map((d) => staysOf({ at: d }).catch(() => null))
-  );
-  return each.flatMap((s) => s ?? []);
-}
+/** His stays on the given days (none without the voice server, or when it cannot be read). */
+const staysOn = (days: readonly string[]) =>
+  days.length === 0 || voiceServerMissing()
+    ? Promise.resolve([])
+    : staysOnDays(days).catch(() => []);
 
 /**
  * `read_payments`: his payments placed in his days, what was paid per category, what each episode cost him, and the
@@ -37,18 +28,17 @@ export async function paymentsOf(q: {
   who?: string;
 }) {
   const to = q.to ?? q.from;
-  const [episodes, stays, folks] = await Promise.all([
-    episodesWhere(() => true),
-    staysOn(q.from, to),
-    readPeople(),
-  ]);
-  const ofDays = await placedOn(q.from, to, episodes, stays);
-  if (ofDays.error) {
-    return `Payments unknown: ${ofDays.error}`;
-  }
+  const folks = await readPeople();
   const ref = q.who && meant(q.who, folks).known;
   if (q.who && !ref) {
     return `${nameRefusalOf(q.who, folks)}.`;
+  }
+  const episodes = await episodesWhere(
+    inDays({ from: daysBefore(q.from, 1), to: daysBefore(to, -1) })
+  );
+  const ofDays = await placedOn(q.from, to, episodes, staysOn);
+  if (ofDays.error) {
+    return `Payments unknown: ${ofDays.error}`;
   }
   const list = ofDays.list.filter(
     (p) =>

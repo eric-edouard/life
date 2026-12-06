@@ -229,7 +229,9 @@ async function paymentLinesOf(
     return [];
   }
   const ids = new Set(moments.map((m) => m.id));
-  const { list } = await placedOn(from, to, episodes, []);
+  const { list } = await placedOn(from, to, episodes, () =>
+    Promise.resolve([])
+  );
   return list
     .filter((p) => p.episode && ids.has(p.episode.id))
     .map(({ day, episode, payment: p }) => ({
