@@ -34,6 +34,7 @@ struct AskComposer<Plus: View>: View {
                 words
                     .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
                     .padding(.top, Metrics.Spacing.m)
+                    .padding(.horizontal, wordsInset)
                     .transition(Motion.appears)
             }
             // One layout keeps every piece's identity, so a press on the microphone survives the change.
@@ -69,8 +70,7 @@ struct AskComposer<Plus: View>: View {
                 // Stacked, the words sit right on the + row: no gap of their own below.
                 .padding(.top, Metrics.Spacing.s)
                 .padding(.bottom, isStacked ? 0 : Metrics.Spacing.s)
-                // Stacked words line up with the + below; with no +, the field's own leading inset holds them.
-                .padding(.leading, isStacked && plus != nil ? Metrics.Spacing.m : 0)
+                .padding(.leading, isStacked ? wordsInset : 0)
                 .padding(.trailing, isStacked ? Metrics.Spacing.m : 0)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // Stop and the keys trade places as a scale and fade in the same spot, as the Back button does.
@@ -94,6 +94,9 @@ struct AskComposer<Plus: View>: View {
             Motion.animate(Motion.keyboard) { isFocusShown = isFocused }
         }
     }
+
+    /// Words on their own row line up with the + below; with no +, the field's own leading inset holds them.
+    private var wordsInset: CGFloat { plus != nil ? Metrics.Spacing.m : 0 }
 
     private var isStacked: Bool {
         Composer.isStacked(isDictating: run.dictation.phase != .rest, isFocused: isFocusShown, text: text)
