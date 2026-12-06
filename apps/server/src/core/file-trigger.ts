@@ -10,6 +10,9 @@ import { errorOf } from "./log-line";
 // slept; it also runs once at start. A fallback that finds the file changed since the last run with no watch event for
 // it logs `trigger.missed` (the job's name only) and arms the watch again. Runs never overlap: a change during one runs
 // it once more after; none runs after its stop.
+// A watch hears a writer that opens and closes the file (appendFileSync, a rename), never one writing through a
+// descriptor it keeps open (SQLite's WAL in a long-lived process: measured, no event until it closes): such a store
+// needs a stamp file its writer touches, or only the fallback ever runs.
 
 interface FileTrigger {
   debounceMs: number;
