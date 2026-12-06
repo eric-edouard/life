@@ -69,7 +69,7 @@ export interface DecisionInputs {
   heldByAgents: readonly AgentHold[] | null;
   /** Held (`probably_done`) matters: those the observer asks him about (`endingAskedAt`) surface as `"ending"` checks until confirmed or rejected. */
   heldMatter?: readonly Matter[];
-  /** Whether the hand-out takes a matter (by its id): the desk is on and it is one of his (`isOneOfHis`); it then gets no Start. */
+  /** Whether the hand-out takes a matter (by its id): the desk is on and it is one of his (`isOneOfHis`, `readHisChats`); it then gets no Start. */
   isForHandOut: (matter: string) => boolean;
   /** Whether he holds a matter (by its id, `ownerHeldIdsOf`): not offered until his hand-back, as the hand-out. */
   isOwnerHolding?: (matter: string) => boolean;

@@ -333,19 +333,12 @@ export async function openMatters(
 
 /**
  * Whether a matter is one of his (his word of 20 Nov 2026): it involves someone he knows (`isKnownToHim`: his directory,
- * a person or an organization, his Contacts, or one Life inferred that his word named; never an `unknown:` ref) or holds an open step he said himself. One
- * made only of an unknown sender's words, or of Life's guesses alone, waits for his own Start.
+ * a person or an organization, his Contacts, or one Life inferred that his word named; never an `unknown:` ref), holds
+ * an open step he said himself, or is a reply he owes in a one-to-one chat he has written in (`readHisChats`: someone he
+ * has written to is his, known to his directory or not, his yes of 6 Dec 2026). One made only of an unknown sender's
+ * words, or of Life's guesses alone, waits for his own Start.
  */
 export const isOneOfHis = (
-  v: Pick<MatterView, "hasOwnOpenStep" | "owedTo" | "waitingOn" | "with">,
-  people: Pick<People, "isKnownToHim">
-) => v.hasOwnOpenStep || knownPeopleOf(v, people).length > 0;
-
-/**
- * `isOneOfHis` over the stored matters: also a reply he owes in a one-to-one chat he has written in (`readHisChats`):
- * someone he has written to is his, known to his directory or not (his yes of 6 Dec 2026).
- */
-export const isOneOfHisOf = (
   people: Pick<People, "isKnownToHim">,
   stored: readonly Matter[],
   hisChats = readHisChats()
@@ -357,7 +350,8 @@ export const isOneOfHisOf = (
       "hasOwnOpenStep" | "id" | "owedTo" | "waitingOn" | "with"
     >
   ) =>
-    isOneOfHis(v, people) ||
+    v.hasOwnOpenStep ||
+    knownPeopleOf(v, people).length > 0 ||
     (chats.get(v.id) ?? []).some((c) => hisChats.has(c));
 };
 
@@ -515,7 +509,7 @@ export async function readHandOutMatters(
   const parked = ids(ranked.filter(isParked));
   const stored = readMattersForGate(deletionsNow(), people.refOf);
   const hisChats = readHisChats();
-  const his = ids(ranked.filter(isOneOfHisOf(people, stored, hisChats)));
+  const his = ids(ranked.filter(isOneOfHis(people, stored, hisChats)));
   const byId = new Map(stored.map((m) => [m.id, m]));
   const live = instructionsNow();
   const isOut = isOutOf(live, byId);

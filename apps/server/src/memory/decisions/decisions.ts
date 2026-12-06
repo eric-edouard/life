@@ -31,7 +31,7 @@ import {
 } from "../matters/matter-book";
 import { MATTER_ICON_PICKS } from "../matters/matter-icons";
 import {
-  isOneOfHisOf,
+  isOneOfHis,
   isParkedMatterOf,
   ownerHeldIdsOf,
   waitingIdsOf,
@@ -704,7 +704,7 @@ async function readChecks(
   const owned = ownerHeldIdsOf(storedMatters);
   const forHandOut = new Set(
     settings().desk
-      ? matters.filter(isOneOfHisOf(people, storedMatters)).map((v) => v.id)
+      ? matters.filter(isOneOfHis(people, storedMatters)).map((v) => v.id)
       : []
   );
   const lines = records.observations;

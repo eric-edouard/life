@@ -13,7 +13,6 @@ import {
   handOutGateOf,
   isInScope,
   isOneOfHis,
-  isOneOfHisOf,
   isParkedMatterOf,
   namedIdOf,
   needsYouOf,
@@ -244,7 +243,13 @@ test("read_matters lists the open matters, of one project when asked; read_matte
 });
 
 // A matter of his (his word of 20 Nov 2026): someone he knows, or a step he said himself.
-const gone = { hasOwnOpenStep: false, owedTo: [], waitingOn: [], with: [] };
+const gone = {
+  hasOwnOpenStep: false,
+  id: "matter_dddddddddddd",
+  owedTo: [],
+  waitingOn: [],
+  with: [],
+};
 const known = {
   isKnownToHim: knownTestOf([
     {
@@ -276,7 +281,7 @@ test("a reply he owes in a one-to-one chat he wrote in is his, whoever wrote; it
       wait: wait("!b"),
     },
   ] as unknown as Matter[];
-  const his = isOneOfHisOf(known, stored, new Set(["!a"]));
+  const his = isOneOfHis(known, stored, new Set(["!a"]));
   const stranger = { ...gone, owedTo: ["unknown:stranger@example.test"] };
   expect(his({ ...stranger, id: "matter_aaaaaaaaaaaa" })).toBe(true);
   expect(his({ ...stranger, id: "matter_bbbbbbbbbbbb" })).toBe(false);
@@ -291,48 +296,38 @@ test("a reply he owes in a one-to-one chat he wrote in is his, whoever wrote; it
   ).toEqual(new Set(["matter_cccccccccccc"]));
 });
 
+const isHis = isOneOfHis(known, [], new Set());
+
 test("a matter made only of an unknown sender's words is not one of his", () => {
-  expect(
-    isOneOfHis({ ...gone, owedTo: ["unknown:stranger@example.test"] }, known)
-  ).toBe(false);
+  expect(isHis({ ...gone, owedTo: ["unknown:stranger@example.test"] })).toBe(
+    false
+  );
 });
 
 test("the same matter with a step he said himself is", () => {
   expect(
-    isOneOfHis(
-      {
-        ...gone,
-        hasOwnOpenStep: true,
-        owedTo: ["unknown:stranger@example.test"],
-      },
-      known
-    )
+    isHis({
+      ...gone,
+      hasOwnOpenStep: true,
+      owedTo: ["unknown:stranger@example.test"],
+    })
   ).toBe(true);
 });
 
 test("a matter with a person or an organization of his directory or of his Contacts is; one only Life inferred is not, unless his word named it", () => {
   // Directory people and organizations, and Contacts people, are `person:<id>` without Life's inferred prefix.
-  expect(isOneOfHis({ ...gone, with: ["person:test-bea"] }, known)).toBe(true);
-  expect(isOneOfHis({ ...gone, owedTo: ["person:test-bakery"] }, known)).toBe(
-    true
-  );
-  expect(isOneOfHis({ ...gone, waitingOn: ["person:card-cleo"] }, known)).toBe(
-    true
-  );
+  expect(isHis({ ...gone, with: ["person:test-bea"] })).toBe(true);
+  expect(isHis({ ...gone, owedTo: ["person:test-bakery"] })).toBe(true);
+  expect(isHis({ ...gone, waitingOn: ["person:card-cleo"] })).toBe(true);
   // Inferred, however sure, or an organization Life settled on its own (a promotional sender): not his.
+  expect(isHis({ ...gone, with: [`person:${INFERRED_PREFIX}ana`] })).toBe(
+    false
+  );
   expect(
-    isOneOfHis({ ...gone, with: [`person:${INFERRED_PREFIX}ana`] }, known)
-  ).toBe(false);
-  expect(
-    isOneOfHis(
-      { ...gone, owedTo: [`person:${INFERRED_PREFIX}promo-shop`] },
-      known
-    )
+    isHis({ ...gone, owedTo: [`person:${INFERRED_PREFIX}promo-shop`] })
   ).toBe(false);
   // His `this-is` to an inferred one makes it someone he knows.
-  expect(
-    isOneOfHis({ ...gone, with: [`person:${INFERRED_PREFIX}dee`] }, known)
-  ).toBe(true);
+  expect(isHis({ ...gone, with: [`person:${INFERRED_PREFIX}dee`] })).toBe(true);
 });
 
 // What needs him, moved from the phone's Kit (its tests of the rule).
