@@ -46,7 +46,6 @@ test("readMatterTalk includes wait, nextLook, deadline, sources, unknowns and ow
     title: "Watch repair",
     unknowns: ["Whether the original crystal is still sealed"],
     wait: {
-      ends: false,
       events: [{ from_me: false, person: "person:test-sam" }],
       expects: "Quote and pickup day from the shop",
       since: "2026-12-03T10:00:00Z",
@@ -58,7 +57,6 @@ test("readMatterTalk includes wait, nextLook, deadline, sources, unknowns and ow
   expect(talk.deadline).toBe("2026-12-06T18:00:00Z");
   expect(talk.nextLook).toBe("2026-12-05T09:00:00Z");
   expect(talk.wait).toEqual({
-    ends: false,
     expects: "Quote and pickup day from the shop",
     since: "2026-12-03T10:00:00Z",
   });

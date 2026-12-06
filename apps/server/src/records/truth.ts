@@ -161,6 +161,32 @@ export const Project = z
 
 export type Project = z.infer<typeof Project>;
 
+/** A project as the observer is shown it: his own `truth/` entry, never Life's reading of it (prompts audit R4). */
+export type ProjectShown = Pick<
+  Project,
+  "deadlines" | "goal" | "id" | "name" | "status"
+>;
+
+/** The `truth/` entries of `ids`, in order, those he wrote only. Pure. */
+export const projectsShownOf = (
+  projects: readonly Project[],
+  ids: readonly string[]
+): ProjectShown[] =>
+  ids.flatMap((id) => {
+    const p = projects.find((q) => q.id === id);
+    return p
+      ? [
+          {
+            deadlines: p.deadlines,
+            ...(p.goal && { goal: p.goal }),
+            id,
+            name: p.name,
+            status: p.status,
+          },
+        ]
+      : [];
+  });
+
 /** A project he is still on (active, or waiting on someone); a parked, done or dropped one is not. */
 export const isUnderway = (p: Project) =>
   p.status === "active" || p.status === "waiting";

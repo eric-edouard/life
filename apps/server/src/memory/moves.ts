@@ -14,45 +14,20 @@ import { textOf } from "./units";
 // The retired connection and conflict reads' stored lines are never read here.
 
 const cited = { line: z.int().min(0), quote: z.string() };
-/** A move of the mentions read: someone not in the conversation talked about, or what a writer says of their own mind. */
-const MentionsMove = z.discriminatedUnion("code", [
-  z.object({
-    code: z.literal("mention"),
-    kind: z.enum(["fact", "judgement"]),
-    purpose: z.enum([
-      "informs",
-      "plans",
-      "complains",
-      "praises",
-      "worries",
-      "asks_advice",
-      "jokes",
-    ]),
-    reported: z.boolean(),
-    scope: z.enum(["act", "person"]),
-    tone: z.enum(["positive", "neutral", "negative"]),
-    who: z.string().min(1).max(80),
-    ...cited,
-  }),
-  z.object({
-    code: z.literal("feels"),
-    valence: z.enum(["positive", "negative"]),
-    ...cited,
-  }),
-  z.object({ code: z.enum(["intends", "wants", "believes"]), ...cited }),
-]);
+/**
+ * A move of the mentions read: someone not in the conversation talked about. Older replies' other moves (self-reports)
+ * and fields (kind, tone…) are no longer read: nothing counted them.
+ */
+const MentionsMove = z.object({
+  code: z.literal("mention"),
+  who: z.string().min(1).max(80),
+  ...cited,
+});
 type Listed = z.infer<typeof MentionsMove>;
-/** The code of a move. */
-export type Code = Listed["code"];
 /** Whose words: the owner's (`me`) or the other person's (`them`). */
 export type Side = "me" | "them";
 /** A move as code checks it: its words found on their line, who wrote it and when from the message. */
-export type Move = Pick<Listed, "line" | "quote"> & {
-  at: string;
-  by: Side;
-  code: Code;
-  who?: string;
-};
+export type Move = Listed & { at: string; by: Side };
 /** One exchange of a checked reply: its moves. */
 export type CheckedExchange = ReturnType<
   typeof checkedMoves
@@ -97,7 +72,7 @@ function movesOf(raw: unknown[], span: Span) {
     raw,
     MentionsMove,
     // A line can hold a mention of each person talked about.
-    (m) => `${m.line}|${m.code}|${"who" in m ? m.who : ""}`,
+    (m) => `${m.line}|${m.who}`,
     (key) => {
       const line = Number.parseInt(key, 10);
       return line >= span.start && line < span.end;

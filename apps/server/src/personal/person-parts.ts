@@ -164,7 +164,7 @@ export function exchangeCountsBlock(
   const owner = readOwnerName();
   const counts = (label: string, rows: ExchangeCounts[]) => {
     const c = pairCountsOf(rows);
-    return `- ${label}: messages on ${c.days} days; ${owner} sent ${c.sent} (${c.sentDeleted} deleted), they sent ${c.got} (${c.gotDeleted} deleted); exchanges opened: ${owner} ${c.heOpened}, they ${c.theyOpened}; median answer: ${owner} ${answer(c.heAnswersIn)}, they ${answer(c.theyAnswerIn)}`;
+    return `- ${label}: messages on ${c.days} days; ${owner} sent ${c.sent} (${c.sentDeleted} deleted), they sent ${c.got} (${c.gotDeleted} deleted); exchanges opened: ${owner} ${c.meOpened}, they ${c.theyOpened}; median answer: ${owner} ${answer(c.meAnswersIn)}, they ${answer(c.theyAnswerIn)}`;
   };
   const years = [
     ...Map.groupBy(counted.rows, (r) => localDate(r.start).slice(0, 4)),

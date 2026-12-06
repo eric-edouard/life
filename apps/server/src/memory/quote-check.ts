@@ -7,7 +7,7 @@ import { MemoryType } from "../records/unit";
 import { othersIn } from "./read-truth";
 import { kindOf } from "./sources";
 import { areaOf } from "./tags";
-import { clip, normalize, UNKNOWN } from "./units";
+import { AGENT, clip, normalize, UNKNOWN } from "./units";
 import { localDate, zoneAt } from "./zones";
 
 // The pure parts of extraction (docs/architecture.md, "The pipeline"): what the extractor may return, the quote check, entity
@@ -42,6 +42,8 @@ export interface Source {
 const MARKS = /\p{M}/gu;
 const SPACE = /\s/u;
 const MIN_QUOTE = 8;
+/** What an agent's report may close: a prior fact of something owed. */
+const OWED = new Set<string>(["promise", "to_do"]);
 const SPOKEN_MAX = 0.6;
 /** Below this the model was unsure of a claim (SPOKEN_MAX caps a recorded claim about someone else under it): reads say so. */
 export const SURE_AT = 0.7;
@@ -182,7 +184,8 @@ export interface Reject {
     | "unknown-unit"
     | "quote-not-found"
     | "duplicate"
-    | "entity-not-candidate";
+    | "entity-not-candidate"
+    | "agent-not-closing";
   text?: string;
   unit?: string;
   value?: string;
@@ -380,6 +383,25 @@ export function parseObservations(
       continue;
     }
     const { found, o } = c;
+    // An agent's report is what it says it did, no one's words: it only closes prior to-dos it shows done, each one
+    // of them (his answer 2).
+    const closes = o.replaces ?? [];
+    if (
+      c.line.speaker.startsWith(AGENT) &&
+      !(
+        o.type === "news" &&
+        closes.length > 0 &&
+        closes.every((x) => OWED.has(ctx.prior?.get(x)?.type ?? "nothing"))
+      )
+    ) {
+      rejects.push({
+        quote: o.quote,
+        reason: "agent-not-closing",
+        text: o.text,
+        unit: o.unit,
+      });
+      continue;
+    }
     const id = observationId(o.unit, o.type, found.verbatim, o.text);
     if (observations.some((x) => x.id === id)) {
       rejects.push({ reason: "duplicate", unit: o.unit });

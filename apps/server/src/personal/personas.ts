@@ -58,7 +58,7 @@ import { openStore } from "../sources/voice-server";
 // persona whole when something new was said, at most once a week (a rate cap beside the rule). Every quote is checked
 // against what was shown. Nothing is sent.
 
-const PERSONA_PROMPT = "memory-persona.v2";
+const PERSONA_PROMPT = "memory-persona.v3";
 /** Characters of their page shown (Life's own text). */
 const PAGE_MAX = 20_000;
 /** How old a persona gets before new messages rebuild it: people change slowly; the situation reads it each night against the newest days (his choice, 8 Nov). */
@@ -132,7 +132,7 @@ export function personaBlock(
   ];
 }
 
-/** One message or recorded turn as the persona call is shown it: who said it ("him" or their name). */
+/** One message or recorded turn as the persona call is shown it: who said it ("me" or their name). */
 interface Shown {
   at: string;
   deleted: boolean;
@@ -439,45 +439,26 @@ export function personaShownOf(
 
 const ReplyLine = z.object({
   facet: z.string(),
-  kind: z.string().nullish(),
   quotes: z.array(z.string()).catch([]),
-  source: z.string().nullish(),
   text: z.string(),
-  writer: z.string().nullish(),
 });
 
 /**
  * The reply's lines, each quote kept only as words found in a chat message or a recorded turn the call was shown (a
- * mail's text holds quoted history), a writing line's only in that writer's own 1:1 chat messages (how he writes in a
- * group is not how he writes to them), with the message's time. A `source` not shown
- * is dropped; a line of no known shape goes.
+ * mail's text holds quoted history), with the message's time. A line with no quote found goes (persona-line-needs-a-quote:
+ * the page and older summaries only point to the days, never back a line alone), as does one of no known shape or a
+ * writing line (how each writes is the communication styles').
  */
 export function personaLines(reply: unknown, days: ShownDay[]) {
-  const said = days.filter((d) => kindOf(d.source) !== "mail");
-  const quotable = said.flatMap((d) => d.messages);
-  const direct = said
-    .filter((d) => d.kind === "direct" && kindOf(d.source) === "chat")
+  const quotable = days
+    .filter((d) => kindOf(d.source) !== "mail")
     .flatMap((d) => d.messages);
-  const sources = new Set(
-    days.flatMap((d) => (d.kind === "direct" ? [d.source] : []))
-  );
-  return replyLines(reply, ReplyLine).flatMap((r) => {
-    const pool =
-      r.facet === "writes"
-        ? direct.filter((m) => m.fromMe === (r.writer === "owner"))
-        : quotable;
-    const quotes = foundQuotesAt(r.quotes, pool);
-    const { facet, kind, source, text, writer } = r;
-    const l = PersonaLine.safeParse({
-      facet,
-      quotes,
-      text,
-      ...(facet === "writes" && { kind: kind ?? null, writer }),
-      ...(facet === "writes" &&
-        source &&
-        sources.has(source as SourceEvent["source"]) && { source }),
-    });
-    return l.success ? [l.data] : [];
+  return replyLines(reply, ReplyLine).flatMap(({ facet, quotes, text }) => {
+    const found = foundQuotesAt(quotes, quotable);
+    const l = PersonaLine.safeParse({ facet, quotes: found, text });
+    return l.success && l.data.facet !== "writes" && found.length > 0
+      ? [l.data]
+      : [];
   });
 }
 
@@ -510,7 +491,7 @@ export async function personas({ events, failed }: WithPeople) {
   const said = new Map(
     events.map((e) => [e, speakerOf(e.source, e, people.resolve)])
   );
-  const named = (ref: string) => (ref === OWNER ? "him" : people.nameOf(ref));
+  const named = (ref: string) => (ref === OWNER ? "me" : people.nameOf(ref));
   const whoOf = (e: SourceEvent) => named(said.get(e) ?? OWNER);
   const groupDays = groupDaysOf(events, said);
   const groupsWith = (refs: Set<string>) =>

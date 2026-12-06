@@ -215,6 +215,16 @@ test("a month read again replaces its last version; the story reads the months t
     through: "2025",
     with: "Ann",
   });
+  // A month of many parts is clipped to 300 words in the story's input.
+  const long = withMonth(empty, {
+    ...month("2025-11", "word ".repeat(200).trim()),
+    parts: [0, 1].map(() => ({
+      quotes: [],
+      summary: "word ".repeat(200).trim(),
+    })),
+  });
+  const [shown] = storyInputOf(long, "Ann", "2026-11-11").months;
+  expect(shown?.summary.split(" ").length).toBeLessThanOrEqual(300);
 });
 
 test("a story's digest holds the months through the newest month's year, at most the last closed year: the clock alone never changes it", () => {

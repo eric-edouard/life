@@ -59,10 +59,20 @@
   "readers": {
     "appointments": [],
     "payments": [],
-    "projectSituations": {
-      "booking-app": "In active development: the owner works on the booking app daily with Sam; the beta ships next week."
-    },
     "search": {},
-    "units": {}
+    "units": {},
+    "projects": [
+      {
+        "area": "work",
+        "chats": [],
+        "deadlines": [],
+        "id": "booking-app",
+        "name": "Booking app",
+        "people": [],
+        "repos": [],
+        "schemaVersion": 1,
+        "status": "active"
+      }
+    ]
   }
 }

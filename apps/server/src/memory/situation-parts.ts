@@ -6,7 +6,7 @@ import { isUnderway } from "../records/truth";
 import { isHiddenUntilRedone, shownKeyOf } from "./deletions";
 import type { MatterView } from "./matters/matter-view";
 import { deletionsNow, MEMORY } from "./memory-files";
-import { locate } from "./quote-check";
+import { locate, unsupportedNumbersOf } from "./quote-check";
 import { readMayKeep } from "./read-truth";
 import { lifeRefsOf } from "./refs";
 import { replyLines } from "./run";
@@ -61,7 +61,7 @@ export const situationPartsNow = (
 };
 
 export const PROJECT_SITUATION_PROMPT = "memory-project-situation.v2";
-export const MATTER_SITUATION_PROMPT = "memory-matter-situation.v1";
+export const MATTER_SITUATION_PROMPT = "memory-matter-situation.v2";
 
 /** A project's situation parts a reader may show: those resting only on `held`, the steps of the matters under it now (`projectStepRefsOf`). */
 export const readProjectSituationNow = (
@@ -126,9 +126,40 @@ const quotesOf = (markdown: string) => [
 const NOT_ALLOWED = /^\s{0,3}#|^\s*(```|~~~)|!\[|https?:\/\//m;
 
 /**
+ * The input's words by what holds them: each object whose `id` or `ref` is one of `shown` (an episode, a step, the
+ * page) holds its own words; the rest (today, the goal, the persona) are no one's and back any part.
+ */
+function wordsByRefOf(input: unknown, shown: ReadonlySet<string>) {
+  const owned = new Map<string, string[]>();
+  const free: string[] = [];
+  const walk = (x: unknown) => {
+    if (typeof x === "string") {
+      free.push(x);
+    } else if (Array.isArray(x)) {
+      x.forEach(walk);
+    } else if (x && typeof x === "object") {
+      const o = x as Record<string, unknown>;
+      const ref = [o.id, o.ref].find(
+        (r): r is string => typeof r === "string" && shown.has(r)
+      );
+      if (ref) {
+        owned.set(ref, [...(owned.get(ref) ?? []), ...stringsOf(o)]);
+      } else {
+        Object.values(o).forEach(walk);
+      }
+    }
+  };
+  walk(input);
+  return { free, owned };
+}
+
+/**
  * The reply's parts that hold only what the call was shown: every cite and `life:` link among `shown`, every quote found
- * word for word in `input`, and nothing a reading may not hold (`NOT_ALLOWED`). A reply with no such part is a failed
- * call: it throws, so the last situation stays and the next night retries.
+ * word for word in `input`, every long number (three digits or more: an amount, a year, a reference) found in the words
+ * of what the part cites or links, or in the input's words no one holds (prompts audit R2; a part with no cite: the
+ * whole input), so a figure resting on the wrong cites goes (obs_e86284b772a5), and nothing a reading may not hold
+ * (`NOT_ALLOWED`). A reply with no such part is a failed call: it throws, so the last situation stays and the next night
+ * retries.
  */
 export function partsOf(
   reply: unknown,
@@ -137,12 +168,20 @@ export function partsOf(
   maxWords: number
 ) {
   const lines = stringsOf(input);
+  const { free, owned } = wordsByRefOf(input, shown);
+  const backing = (p: SituationPart) => {
+    const refs = [...p.cites, ...lifeRefsOf(p.markdown)];
+    return refs.length === 0
+      ? lines
+      : [...free, ...refs.flatMap((r) => owned.get(r) ?? [])];
+  };
   const parts = replyLines(reply, SituationPart, "parts").filter(
     (p) =>
       p.cites.every((c) => shown.has(c)) &&
       [...lifeRefsOf(p.markdown)].every((r) => shown.has(r)) &&
       !NOT_ALLOWED.test(p.markdown) &&
-      quotesOf(p.markdown).every((q) => locate(q, lines) !== null)
+      quotesOf(p.markdown).every((q) => locate(q, lines) !== null) &&
+      unsupportedNumbersOf([p.markdown], [], backing(p)).length === 0
   );
   if (parts.length === 0) {
     throw new Error("no part rests only on what the call was shown");

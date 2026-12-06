@@ -10,7 +10,14 @@ The user message is one JSON object: `firstDay` and `lastDay` (the local days of
 
 ## Agreed
 
-Agreed only when both sides settled a day (and a time when there is one), or a booking or reservation was confirmed to {{owner}}. Not agreed: a proposal no one accepted, a maybe, "let's meet some time", an appointment cancelled or moved without a new time settled, someone else's plan {{owner}} is not part of, a deadline or a delivery.
+Agreed only when both sides settled a day (and a time when there is one), or a booking was confirmed to {{owner}}. Not
+agreed: a proposal no one accepted, a maybe or "normally", a condition ("if it's ready", "si on est prêt"), a span
+("that week", "one day next month"), "let's meet some time", a cancellation or move without a new settled time,
+someone else's plan {{owner}} is not part of, a deadline, a delivery. Precision never grows: a week stays a week (no
+appointment), a day stays a whole day, an hour only when a line gives it. `end` only when a line gives it, else null.
+
+A reminder or a confirmation of an appointment already agreed in these lines is that appointment, at its time: never
+return it again as a whole day.
 
 ## What to return
 
@@ -26,7 +33,7 @@ When agreed:
 - `zone`: the place's IANA zone when it is not `here`, else null.
 - `place`: as the lines name it, or null.
 - `link`: a meeting link (a video call's https address) copied exactly from the lines, or null. Never a link you were not given.
-- `people`: the people it is with, by the names the lines give.
+- `people`: the persons it is with, by the names the lines give; never a business.
 
 Otherwise:
 

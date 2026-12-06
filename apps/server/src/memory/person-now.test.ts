@@ -751,7 +751,7 @@ test("his own situation is checked against the episodes the index holds, by the 
   writeJson(situationPath(OWNER), {
     built: "2026-11-05T00:00:00.000Z",
     inputs: "0123456789abcdef",
-    madeBy: { ...madeBy, prompt: promptNameOf("memory-situation.v4") },
+    madeBy: { ...madeBy, prompt: promptNameOf("memory-situation.v5") },
     parts: [
       { cites: ["ep_00000000000e"], markdown: "You moved flats." },
       { cites: ["ep_00000000000f"], markdown: "An episode since gone." },

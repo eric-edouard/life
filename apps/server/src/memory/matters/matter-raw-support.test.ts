@@ -50,7 +50,7 @@ const readers = (source: ObserverReaders["source"]): ObserverReaders => ({
     request: req,
     status: "ok",
   }),
-  projectSituations: async (ids) => ids.map(() => ""),
+  projects: async () => [],
   search: async (req) => ({
     fresh: {},
     payload: "",

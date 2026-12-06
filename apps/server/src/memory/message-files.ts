@@ -9,7 +9,7 @@ import { log } from "../core/log";
 import type { Engine } from "../core/names";
 import { exec } from "../core/proc";
 import { isOnline } from "../models/llm";
-import { isPromptVersion } from "../models/prompt-parts";
+import { isPromptFamily } from "../models/prompt-parts";
 import type { SourceEvent, SourceFile } from "../records/source";
 import { FileEntry } from "../records/unit";
 import { readVoiceNoteWords, toOggOpus } from "../sources/chat-voice-notes";
@@ -27,7 +27,7 @@ import { dayNow, localDate } from "./zones";
 // message's audio) is heard by the voice server's speech pipeline, its words kept like a PDF's text. Video and a file never
 // read on this Mac stay a tag.
 
-const MESSAGE_FILE_DESCRIPTION_PROMPT = "message-file-description.v1";
+const MESSAGE_FILE_DESCRIPTION_PROMPT = "message-file-description.v2";
 const PER_CALL = 8;
 /**
  * The model-described files of one day that arrival describes (about $0.02 a day); the rest stay tags until the night.
@@ -109,14 +109,14 @@ export const readFiles = () => {
     : new Map([...all].filter(([ref]) => !isGone(fileRefOf(ref), d)));
 };
 
-/** Whether a ledger line is of the current prompt (a line of code's own reading has no prompt). */
+/** Whether a ledger line holds for its file: code's own reading (no prompt), or any version of the prompt (`isPromptFamily`: a bump describes new files only). */
 const isCurrent = (e: FileEntry | undefined): e is FileEntry =>
   !!e &&
   (!e.madeBy ||
-    isPromptVersion(e.madeBy.prompt, MESSAGE_FILE_DESCRIPTION_PROMPT));
+    isPromptFamily(e.madeBy.prompt, MESSAGE_FILE_DESCRIPTION_PROMPT));
 
 /**
- * Appends the lines whose ref has no current line yet: one line per ref and prompt version, however many passes (the
+ * Appends the lines whose ref has no current line yet: one line per ref (any version of the prompt holds it), however many passes (the
  * night, an arrival pass) meet the same file. Read and append are synchronous, so within a process none slips in between.
  */
 function appendNew(entries: FileEntry[]) {

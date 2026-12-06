@@ -37,7 +37,7 @@ test("a reader shows only parts whose episodes are still live; the page and the 
     madeBy: {
       engine: "claude",
       model: "m",
-      prompt: promptNameOf("memory-situation.v4"),
+      prompt: promptNameOf("memory-situation.v5"),
       run: "r",
     },
     parts: [
@@ -85,7 +85,7 @@ test("his own situation may cite any standing episode: his episodes leave him ou
     madeBy: {
       engine: "claude",
       model: "m",
-      prompt: promptNameOf("memory-situation.v4"),
+      prompt: promptNameOf("memory-situation.v5"),
       run: "r",
     },
     parts: [{ cites: [A], markdown: "He moves flats in March." }],
@@ -205,7 +205,7 @@ test("a situation is shown only while it was made by the variant the add-ons cho
     });
   try {
     setSettings({ personal: { aboutMe: {}, personas: {}, relationships: {} } });
-    stored("memory-situation.v4");
+    stored("memory-situation.v5");
     expect(
       readSituationNow(REF, [{ id: A, people: [{ ref: REF }] }], (r) => r)
     ).toHaveLength(1);
@@ -214,9 +214,9 @@ test("a situation is shown only while it was made by the variant the add-ons cho
     expect(
       readSituationNow(REF, [{ id: A, people: [{ ref: REF }] }], (r) => r)
     ).toEqual([]);
-    stored(promptNameOf("memory-situation.v4"));
-    expect(promptNameOf("memory-situation.v4")).toBe(
-      "memory-situation.v4-without-aboutMe-personas-relationships"
+    stored(promptNameOf("memory-situation.v5"));
+    expect(promptNameOf("memory-situation.v5")).toBe(
+      "memory-situation.v5-without-aboutMe-personas-relationships"
     );
     expect(
       readSituationNow(REF, [{ id: A, people: [{ ref: REF }] }], (r) => r)
@@ -229,12 +229,12 @@ test("a situation is shown only while it was made by the variant the add-ons cho
 test("with every part on the situation prompt is its file bar the markers; with relationships off no relationship text is shown", () => {
   const was = settings().personal;
   const file = readFileSync(
-    join(LIFE_CODE_DIR, "prompts", "memory-situation.v4.md"),
+    join(LIFE_CODE_DIR, "prompts", "memory-situation.v5.md"),
     "utf8"
   );
   try {
     setSettings({ personal: { aboutMe: {}, personas: {}, relationships: {} } });
-    const all = promptText("memory-situation.v4");
+    const all = promptText("memory-situation.v5");
     expect(all).toEndWith(
       file
         .replace(MAY_KEEP_PART, "")
@@ -243,11 +243,11 @@ test("with every part on the situation prompt is its file bar the markers; with 
         .replaceAll("{{language}}", "English")
     );
     setSettings({ personal: { aboutMe: {}, personas: {} } });
-    const without = promptText("memory-situation.v4");
+    const without = promptText("memory-situation.v5");
     expect(without).not.toMatch(RELATIONSHIP_WORDS);
     expect(without).toContain("Where things stand now");
-    expect(promptNameOf("memory-situation.v4")).toBe(
-      "memory-situation.v4-without-relationships"
+    expect(promptNameOf("memory-situation.v5")).toBe(
+      "memory-situation.v5-without-relationships"
     );
   } finally {
     setSettings({ personal: was ?? null });
@@ -264,7 +264,7 @@ test("a reader shows the situation made under the variant now: with his words on
       madeBy: {
         engine: "claude",
         model: "m",
-        prompt: promptNameOf("memory-situation.v4", mayKeep ? [MAY_KEEP] : []),
+        prompt: promptNameOf("memory-situation.v5", mayKeep ? [MAY_KEEP] : []),
         run: "r",
       },
       parts: [{ cites: [A], markdown: "Ana stays at his flat since 20 Mar." }],

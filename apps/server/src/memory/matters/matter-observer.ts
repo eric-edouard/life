@@ -12,12 +12,12 @@ import {
   type MatterStep,
   MatterUpsert,
 } from "../../records/matter-version";
+import { type ProjectShown, projectsShownOf } from "../../records/truth";
 import { readAppointments } from "../appointments";
 import { sourceRefOf } from "../deletions";
 import { matterPolicyHash, matterRulesNow } from "../instructions";
 import { begin, readsOf } from "../run";
 import { search } from "../search";
-import { readProjectSituationsNow } from "../situation-parts";
 import { readPeople } from "../who";
 import { dayNow } from "../zones";
 import {
@@ -55,7 +55,7 @@ import { readMatterBook } from "./matters";
 // `fetchOf`, `search`, `payments`, local `readAppointments`, `matter` over the whole matter store) and
 // validates every mutation through `matter-state.ts`.
 
-export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v9";
+export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v10";
 export const MAX_OBSERVER_ROUNDS = 3;
 /** Reads one run may make across its rounds (Nod's `readLimit`). */
 export const MAX_READS = 12;
@@ -78,8 +78,8 @@ export interface ObserverReaders {
   payments: (
     req: Extract<ReadRequest, { kind: "payments" }>
   ) => Promise<ObserverReadResult>;
-  /** Where each of `ids` stands (its project situation as agents read it), in order: empty for one with none. */
-  projectSituations: (ids: readonly string[]) => Promise<readonly string[]>;
+  /** Each of `ids` as he wrote it in `truth/` (never Life's reading of it), those he wrote only. */
+  projects: (ids: readonly string[]) => Promise<readonly ProjectShown[]>;
   search: (
     req: Extract<ReadRequest, { kind: "search" }>
   ) => Promise<ObserverReadResult>;
@@ -225,11 +225,9 @@ export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
         return unavailable(req);
       }
     },
-    projectSituations: async (ids) => {
+    projects: async (ids) => {
       const book = await bookNow();
-      return book
-        ? readProjectSituationsNow(book.people.truth, ids, book.book)
-        : ids.map(() => "");
+      return projectsShownOf(book?.people.truth.projects ?? [], ids);
     },
     search: async (req) => {
       try {
@@ -537,7 +535,7 @@ const roundPayloadOf = (
   input: { items: readonly MatterBatchItem[] },
   matters: Awaited<ReturnType<typeof matterViewsOf>>,
   openIndex: ReturnType<typeof openIndexOf>,
-  projects: readonly { id: string; situation: string }[],
+  projects: readonly ProjectShown[],
   reads: readonly ObserverReadResult[],
   rules: ReturnType<typeof matterRulesNow>,
   at: string,
@@ -562,22 +560,6 @@ const roundPayloadOf = (
     text: r.text,
   })),
 });
-
-/** Where each project of the shown matters stands (`projectSituations`), those with a situation only. */
-async function projectsShownOf(
-  input: { matters: readonly Matter[] },
-  readers: Pick<ObserverReaders, "projectSituations">
-) {
-  const ids = [...new Set(input.matters.flatMap((m) => m.projects))];
-  if (ids.length === 0) {
-    return [];
-  }
-  const situations = await readers.projectSituations(ids);
-  return ids.flatMap((id, i) => {
-    const situation = situations[i]?.trim() ?? "";
-    return situation ? [{ id, situation }] : [];
-  });
-}
 
 /**
  * A `matter` read: the store's matters (closed ones included) whose title, goal or key hold every word of `query`,
@@ -717,7 +699,9 @@ export async function observeMatter(
             reads: sourceReads,
           });
     const matterViews = await matterViewsOf(input.matters, readers);
-    const projects = await projectsShownOf(input, readers);
+    const projects = await readers.projects([
+      ...new Set(input.matters.flatMap((m) => m.projects)),
+    ]);
     for (let round = 1; round <= MAX_OBSERVER_ROUNDS; round += 1) {
       rounds = round;
       const payload = roundPayloadOf(

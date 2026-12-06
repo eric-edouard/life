@@ -70,7 +70,7 @@ const stubReaders: ObserverReaders = {
   }),
   openSteps: async () => new Map(),
   payments: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),
-  projectSituations: async (ids) => ids.map(() => ""),
+  projects: async () => [],
   search: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),
   source: async () => undefined,
   unit: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),

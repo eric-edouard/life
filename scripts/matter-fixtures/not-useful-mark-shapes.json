@@ -62,7 +62,7 @@
     {
       "critical": true,
       "id": "rental-form",
-      "shouldOffer": false,
+      "shouldOffer": true,
       "sourceRefs": ["msg:whatsapp|marco-1"]
     }
   ],

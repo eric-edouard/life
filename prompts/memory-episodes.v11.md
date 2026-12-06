@@ -85,6 +85,9 @@ Give one verdict per new unit of `units` (one with `text`), same ids, in `verdic
 - **3**: {{owner}} must act or must not forget: to-dos, promises, deadlines, money or health with consequences, failed
   payments, legal or official matters.
 
+Expect about half a day's units at 0 and most of the rest at 1; 3 only when {{owner}} must still act. A verdict of
+`nothing` is always 0.
+
 Adjust the usual importance to the content: a routine bank notice is news at 1; a failed payment that cuts off a
 service is a to_do at 3; a confirmation of something already done or announced (a transfer that went through, a
 scheduled debit, an order confirmed) is 1, or 2 when the amount is large, never 3: 3 is for what still needs {{owner}}. An
@@ -262,7 +265,8 @@ the other side is `with` only on a call.
   of is not an episode. An episode holding others cites their units too.
 - `importance`: 1 ordinary (a coffee, a routine call), 2 worth remembering in a month (a family visit, a trip, a
   meeting that decided something), 3 a landmark (a move, a breakup, a birth, a big purchase). Rank within the day: most
-  episodes are 1.
+  episodes are 1; most days have zero or one episode at 2 and almost never a 3 (a few a year). A notice, a receipt, a
+  delivery or a routine errand is 1 at most.
 - `copies`: ids among `units` that are a second recording or copy of the same stretch of talk as another of its units
   (same time, same words), so the copy is never read twice; usually [].
 

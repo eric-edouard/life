@@ -22,13 +22,13 @@ const T0 = "2026-11-28T10:00:00.000Z";
 const T1 = "2026-11-28T12:00:00.000Z";
 const T2 = "2026-11-29T09:00:00.000Z";
 const REPLY = {
-  ends: false,
   events: [{ from_me: false, person: "person:locksmith-one" }],
   expects: "The locksmith says when he can come",
 };
 
 const upsertOf = (wait?: unknown) =>
   MatterUpsert.parse({
+    delivery: "offer",
     evidence: "strong",
     goal: "The shop's door handle is repaired",
     impact: "medium",
@@ -55,8 +55,6 @@ const created = (wait?: unknown): Matter => {
   }
   return withNextLook(r.matter);
 };
-
-const reply = (at: string) => ({ at, sourceRef: "msg:whatsapp|r1" });
 
 test("every open matter is stored with a next look: its own, else a private recheck after its version; a closed one none", () => {
   const m = created();
@@ -88,63 +86,25 @@ test("the awaited reply makes the repair due now, no model call; silence leaves 
   // Silence: nothing matched, nothing written; it waits for its next look.
   expect(Date.parse(m.nextLook ?? "")).toBeGreaterThan(Date.parse(T1));
   // The reply: due now, still open, so the observer rereads and resumes only if work remains.
-  const due = onWaitMatched(m, reply(T1), { at: T1, policyHash: POLICY });
+  const due = onWaitMatched(m, T1);
   expect(due?.state).toBe("open");
   expect(due?.nextLook).toBe(T1);
   // Already due: nothing more to write.
-  expect(
-    due && onWaitMatched(due, reply(T1), { at: T1, policyHash: POLICY })
-  ).toBeUndefined();
+  expect(due && onWaitMatched(due, T1)).toBeUndefined();
 });
 
-test("a wait that ends the matter closes it on the match, strong, citing the event; never on one he rejected; a closed matter keeps no wait", () => {
-  const ends = { ...REPLY, ends: true };
-  const m = created(ends);
-  const closed = onWaitMatched(m, reply(T1), { at: T1, policyHash: POLICY });
-  expect(closed?.state).toBe("done");
-  expect(closed?.evidence).toBe("strong");
-  expect(closed?.closingRefs).toEqual(["msg:whatsapp|r1"]);
-  expect(closed?.wait).toBeUndefined();
+test("a wait never closes its matter: the model's `ends` is dropped, a match only makes it due; a closed matter keeps no wait (case observer-wait-only-due)", () => {
+  const parsed = MatterWait.parse({ ...REPLY, ends: true });
+  expect(parsed).not.toHaveProperty("ends");
+  const m = created(parsed);
+  expect(onWaitMatched(m, T1)?.state).toBe("open");
   const handled = withNextLook({ ...m, deferredAt: T1, state: "done" });
   expect(handled.wait).toBeUndefined();
   expect(handled.deferredAt).toBeUndefined();
-  expect(
-    onWaitMatched({ ...m, rejectedClosures: ["msg:whatsapp|r1"] }, reply(T1), {
-      at: T1,
-      policyHash: POLICY,
-    })
-  ).toBeUndefined();
-  expect(
-    closed && onWaitMatched(closed, reply(T2), { at: T2, policyHash: POLICY })
-  ).toBeUndefined();
+  expect(onWaitMatched(handled, T2)).toBeUndefined();
 });
 
-test("a wait that ends a matter must name who or what alone can supply it; pages and places are not read for a matter", () => {
-  expect(
-    MatterWait.safeParse({ ends: true, events: [{}], expects: "a reply" })
-      .success
-  ).toBe(false);
-  expect(
-    MatterWait.safeParse({
-      ends: true,
-      events: [{ channels: ["payments"], quantity: "eur_out" }],
-      expects: "the deposit is paid",
-    }).success
-  ).toBe(false);
-  expect(
-    MatterWait.safeParse({
-      ends: true,
-      events: [
-        {
-          above: 249.995,
-          below: 250.005,
-          channels: ["payments"],
-          quantity: "eur_out",
-        },
-      ],
-      expects: "the deposit is paid",
-    }).success
-  ).toBe(true);
+test("pages and places are not read for a matter", () => {
   expect(
     MatterWait.safeParse({
       events: [{ channels: ["places"] }],

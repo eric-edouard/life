@@ -46,7 +46,7 @@ test("the quiet counts from the last message, not from the exchange's start", ()
 
 test("the persona's prompt says the quiet in words: changing one without the other fails here", async () => {
   const prompt = await Bun.file(
-    `${import.meta.dir}/../../../../prompts/memory-persona.v2.md`
+    `${import.meta.dir}/../../../../prompts/memory-persona.v3.md`
   ).text();
   expect(prompt).toContain(`${EXCHANGE_ENDS_AFTER / HOUR} hours`);
 });

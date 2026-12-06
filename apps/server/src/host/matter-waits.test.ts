@@ -163,7 +163,7 @@ test("a wait that does not end its matter never matches the same payment twice, 
   ).toBe("payments:p0");
 });
 
-test("a match on a matter he moved since it was read is dropped and stays unseen; else it ends the matter and is seen", () => {
+test("a match on a matter he moved since it was read is dropped and stays unseen; else it makes the matter due and is seen", () => {
   const waited: Matter = {
     areas: [],
     at: SINCE,
@@ -199,7 +199,6 @@ test("a match on a matter he moved since it was read is dropped and stays unseen
     title: "Locksmith",
     unknowns: [],
     wait: {
-      ends: true,
       events: [{ chat: "chat-locksmith", from_me: false }],
       expects: "a fact",
       since: SINCE,
@@ -225,5 +224,5 @@ test("a match on a matter he moved since it was read is dropped and stays unseen
   const fresh = run(false);
   expect(fresh.isStale).toBe(false);
   expect(fresh.seen).toEqual([seenKeyOf(waited.id, "msg:whatsapp|r1")]);
-  expect(fresh.state).not.toBe("open");
+  expect(fresh.state).toBe("open");
 });

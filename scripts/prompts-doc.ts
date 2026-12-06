@@ -221,7 +221,7 @@ export const CATALOG: Record<string, Entry> = {
   },
   "memory-matter-situation": {
     input:
-      "Input: the matter's steps, open cards, later observations. Context: the owner and their areas.",
+      "Input: the matter's steps and open cards, each with its own words, later observations. Context: the owner and their areas.",
     subgroup: "Matters",
     when: "Night step `matter situations`.",
   },

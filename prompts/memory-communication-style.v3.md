@@ -15,7 +15,7 @@ The user message is one JSON object:
 
 - `person`: the name of the one person these messages are with (1:1 chats and mail threads with them only).
 - `chat`: the newest chat messages (WhatsApp, iMessage, LINE, Telegram, Instagram, LinkedIn), both ways, oldest first:
-  `at`, `source`, `who` ("him" for {{owner}}, or "them"), `text`.
+  `at`, `source`, `who` ("me" for {{owner}}, or "them"), `text`.
 - `mail`: the newest mails, both ways, oldest first, each `at`, `source`, `who`, its subject and the start of its body.
   A mail's text may run on into the message it answered: only the part before it is the writer's.
 
@@ -29,7 +29,9 @@ What to cover, when the messages show it:
 - greetings and sign-offs, how they open and close, or that they skip them;
 - punctuation, capitals, abbreviations, slang, typos left, emoji and which ones, laughs ("haha", "mdr");
 - how direct they are, how they ask for something, say no, apologize;
-- what the writer never does (no emoji in mail, never "Bonjour" with them).
+- what the writer does not do in these messages (no emoji in mail, no "Bonjour" with them).
+
+Say what these messages show, never a rule: "in these messages, in English", not "never French" or "only English".
 
 Lines:
 

@@ -6,8 +6,6 @@ import { errorOf } from "../core/log-line";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { MAX_PAGE } from "../memory/changes";
 import { sourceRefOf } from "../memory/deletions";
-import { matterPolicyHash, matterRulesNow } from "../memory/instructions";
-import { subjectOfMatter } from "../memory/matters/matter-filter";
 import { onWaitMatched } from "../memory/matters/matter-state";
 import { appendUnlessMoved, readMatters } from "../memory/matters/matter-store";
 import { MATTER_VERSIONS } from "../memory/memory-files";
@@ -160,26 +158,17 @@ export function recordWaitMatches(
   file = MATTER_VERSIONS
 ) {
   const at = now.toISOString();
-  const rules = matterRulesNow(now);
   let isStale = false;
   for (const [id, source] of matched) {
     const m = waiting.find((w) => w.matter.id === id)?.matter;
-    const next =
-      m &&
-      onWaitMatched(m, source, {
-        at,
-        policyHash: matterPolicyHash(subjectOfMatter(m), rules),
-      });
+    const next = m && onWaitMatched(m, at);
     if (next && !appendUnlessMoved(next, file)) {
       isStale = true;
       continue;
     }
     seen[seenKeyOf(id, source.sourceRef)] = at;
     if (next) {
-      log("matter.wait_matched", {
-        ended: next.state !== "open" && next.state !== "offered",
-        matter: id,
-      });
+      log("matter.wait_matched", { matter: id });
     }
   }
   return isStale;

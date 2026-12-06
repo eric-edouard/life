@@ -141,7 +141,8 @@ test("an exchange that gained a message is asked once, and the newer line wins",
   expect(lines()).toHaveLength(2);
 });
 
-test("a new prompt version asks again and rewrites nothing; the same version with another digest asks nothing", () => {
+// bump-keeps-stored-replies: a bump reads new exchanges only; one an older version read is not asked again.
+test("case bump-keeps-stored-replies: an older prompt version's reply holds its exchange, asking nothing; a newer line is the one held", () => {
   fresh();
   const [first] = exchangesOf(talk);
   const line = (prompt: string, wording: string) => ({
@@ -159,8 +160,8 @@ test("a new prompt version asks again and rewrites nothing; the same version wit
     talk[0]?.at ?? "",
     where
   );
-  expect(heldBy(first)).toBeUndefined();
-  expect(workOf(talk)).toHaveLength(1);
+  expect(heldBy(first)?.line.promptDigest).toBe("a".repeat(16));
+  expect(workOf(talk)).toEqual([]);
   storeReply(
     line(READS.mentions.prompt, "b".repeat(16)),
     talk[0]?.at ?? "",

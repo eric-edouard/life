@@ -30,7 +30,7 @@ const recordLine = (
   day: string,
   at: string,
   summary: string,
-  prompt = "memory-day-record.v1"
+  prompt = "memory-day-record.v2"
 ) =>
   ({
     at,
@@ -52,7 +52,7 @@ const recordLine = (
     starts: [0],
   }) as ReadReply;
 
-test("dayRecordsOf keeps the newest line of each day, from the current prompt only", () => {
+test("dayRecordsOf keeps the newest line of each day, from any version of its prompt (case bump-keeps-stored-replies)", () => {
   const kept = dayRecordsOf([
     recordLine(DAY, "2026-10-15T01:00:00.000Z", "First."),
     recordLine(DAY, "2026-10-15T02:00:00.000Z", "Newest."),
@@ -60,11 +60,17 @@ test("dayRecordsOf keeps the newest line of each day, from the current prompt on
     recordLine(
       "2026-10-13",
       "2026-10-14T01:00:00.000Z",
-      "An old prompt's.",
+      "An old version's.",
       "memory-day-record.v0"
     ),
+    recordLine(
+      "2026-10-12",
+      "2026-10-13T01:00:00.000Z",
+      "Another prompt's.",
+      "memory-other.v1"
+    ),
   ]);
-  expect([...kept.keys()]).toEqual([DAY, "2026-10-15"]);
+  expect([...kept.keys()]).toEqual([DAY, "2026-10-15", "2026-10-13"]);
   expect(kept.get(DAY)?.reply.summary).toBe("Newest.");
 });
 

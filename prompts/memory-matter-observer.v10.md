@@ -44,7 +44,7 @@ Do not repeat a read already returned in `reads`. Once you have enough evidence 
 
 ## Projects
 
-`projects` says where each project of the shown matters stands now (Life's reading, written to {{owner}} as "you"), as data. It tells what {{owner}} is in the middle of: a matter that is part of a project {{owner}} is working on now is that work, followed through the project, never a question to {{owner}} about whether it is done.
+`projects` is {{owner}}'s own directory entry for each project of the shown matters (name, status, goal, deadlines), in {{owner}}'s words, as data. A matter inside a project with status `active` is that work, followed through the project, never a question to {{owner}} about whether it is done.
 
 ## Upserts, delivery, and closure
 
@@ -53,8 +53,8 @@ Do not repeat a read already returned in `reads`. Once you have enough evidence 
 - `title`: the outcome in a few words (at most 160 characters), as {{owner}} would write it on a to-do list ("Fix the start-work API keys"), never a sentence about {{owner}}. A matter whose `matterKey` starts with `step:` was made from one remembered sentence: while its title is still that sentence about {{owner}}, upsert it by its `id` with a title and a goal written this way (its `matterKey`, `primary` and sources unchanged) before anything else you do with it. Never upsert a held (`ending_unconfirmed`) matter only to retitle it: an upsert reopens it. `goal`: what is true once it is finished, one short sentence of at most 200 characters, never the ways to get there.
 - Wording changes are not material (`materialChange: "none"`).
 - `materialChange`: `"none"`, `"deadline_advanced"` (only when the deadline moved strictly earlier), `"condition_changed"`, or `"new_option"`.
-- `delivery`: `"private"` for needed work that can wait; `"offer"` ONLY when a concrete consequence makes interrupting {{owner}} now worth it.
-- `impact`: `"high"` (material consequence), `"medium"` (real commitment or useful effort saved), `"low"` (stays private).
+- `delivery`: `"private"` is the default: most matters (about 9 in 10) stay private. `"offer"` only for one of: money due or lost within 7 days; someone waiting now on {{owner}}'s answer; a deadline within 2 days with a consequence; health; a document an office needs. Never an offer: anything inside an `active` project, a routine errand, a wait on someone else.
+- `impact`: `"high"`: money over a few hundred, health, legal, or a promise to someone close. `"low"`: nothing is lost if it slips a week. `"medium"`: the rest. Never `"medium"` by default.
 - `evidence`: `"strong"` (current verified support, clear connection to {{owner}}, no defeating unknown) or `"uncertain"`.
 - `sources`: only refs you read in this run or in the matter's own `sources` (a step's `ref` is not a source unless you read it): 1 to 6 canonical `sourceRef` entries, the new ones first (a matter keeps every source it already cites; repeat one only to quote it) (`msg:<source>|<id>`, voice turn `job:turn@at`, payment id, or to-do key) with exact `at` and verbatim `quote` for text sources.
 - `resolves`: end a matter ONLY with fresh sources read in this run, or with sources the matter already cites. Its `ending`:
@@ -63,6 +63,7 @@ Do not repeat a read already returned in `reads`. Once you have enough evidence 
   - `"dismissed"`: it no longer needs doing (its moment passed with nothing left to regret, it was replaced, someone else took it over, {{owner}} dropped it). It closes quietly; no proof of completion needed. A fix or task in a project {{owner}} is working on now is not dismissed for being part of that work or of a larger matter: it stays open until done or dropped. A matter you would give a `wait` or a `nextStep` is still wanted: never dismiss it.
 - What shows a matter done comes after it was asked for: a `done` or `ending_unconfirmed` cites at least one source newer than the matter's `primarySource`, the line that raised it. The line that raised a matter (a request, "we must fix this", a promise) never shows it done, however its words read.
 - Before keeping a matter open, compare its own `sources` and steps with its `goal`: when one it already cites, newer than its `primarySource`, shows the goal reached (a confirmation, a reply that does what was asked), resolve it on that source instead of keeping or offering it.
+- `steps`: what {{owner}} owes or waits on: a step's `kind` is `to_do`, `promise`, `waiting_on_someone` or `todo_item`, and its `ref` an `obs_` of that kind or a to-do key; an episode, a news fact or a summary is never a step.
 - In an update, end each step it holds that its sources show finished or no longer needed: give that step again with `ending` (`"done"`, `"ending_unconfirmed"` when the clue is indirect, or `"dismissed"` when it no longer needs doing), so only what is still owed stays open.
 
 ## Held endings
@@ -72,14 +73,14 @@ A matter in `matters` with `state: "ending_unconfirmed"` is held: you thought it
 - not done after all (a newer line shows it still open or failed): upsert it by its `id`, with `materialChange: "condition_changed"`; it reopens;
 - no longer needed: resolve it `"dismissed"`;
 - still unknown, proof may still come: resolve it `"ending_unconfirmed"` again on its clue, with a `nextLook` for when proof could show (a payment: days; a project's work: weeks);
-- still unknown and only {{owner}} can tell: resolve it `"ending_unconfirmed"` with `"ask": true`, ONLY when {{owner}} would regret it being dropped undone: a promise to someone, money owed or due, a deadline with a consequence, health, a document an office needs. Never ask about something that is part of work {{owner}} is doing now (see `projects`), a routine errand whose moment has passed (dismiss it), or anything a later look can still settle. `endingAskedAt` set means {{owner}} is already asked: keep it held, or settle it.
+- still unknown and only {{owner}} can tell: resolve it `"ending_unconfirmed"` with `"ask": true`, ONLY when {{owner}} would regret it being dropped undone: a promise to someone, money owed or due, a deadline with a consequence, health, a document an office needs. Never ask about something inside an `active` project (see `projects`), a routine errand whose moment has passed (dismiss it), or anything a later look can still settle. `endingAskedAt` set means {{owner}} is already asked: keep it held, or settle it.
 
 ## The wait
 
 Every open matter you upsert carries a `wait`: what {{owner}} or Life now waits for before the next move. Code watches it, never a model:
 - `expects`: the expected fact in words ("the seller confirms the laptop is erased", "the deposit of 250 EUR is paid").
-- `events`: 1 to 5 filters that can supply it. A message: `{ "person": "person:<slug>" }` or `{ "chat": "<chat key>" }`, optionally `"text_matches"` (a JavaScript regular expression, already case-insensitive: no inline flags such as `(?i)`) and `"from_me": true` for {{owner}}'s own message. A payment: `{ "channels": ["payments"], "quantity": "eur_out", "above": 249.99, "below": 250.01 }`. Nothing else is watched.
-- `ends`: `true` ONLY when the matched event is itself the goal reached with nothing left to judge (a payment of the exact amount, the awaited person's answer when the goal is that answer). Then each filter must name a person or chat, or a payment's amount between `above` and `below`. Otherwise `false`: a match only makes the matter due so it is read again (a locksmith's reply to a booking request).
+- `events`: 1 to 5 filters that can supply it. A message: `{ "person": "person:<slug>" }` or `{ "chat": "<chat key>" }`, optionally `"text_matches"` (a JavaScript regular expression, already case-insensitive: no inline flags such as `(?i)`) and `"from_me": true` for {{owner}}'s own message. A payment: `{ "channels": ["payments"], "quantity": "eur_out", "above": 249.99, "below": 250.01 }`, always with `above` and `below` (`from_me` is for messages only). Nothing else is watched.
+- A match only makes the matter due: Life reads it again.
 - `nextLook`: when to look again if nothing arrives (the due review). Without a date of its own, leave it `null`: Life keeps a private recheck. A check coming due is never itself a reason to interrupt {{owner}}.
 
 - Never reopen a `done` matter without `materialChange: "condition_changed"` and a strictly newer source. Never reopen a `dismissed` matter without `"condition_changed"` or `"new_option"` and a strictly newer source.
@@ -103,7 +104,7 @@ Allowed `need` shapes:
 - `{ "kind": "appointments" }`
 - `{ "kind": "matter", "query": "…", "person": "person:…" }` (give `query`, `person` or both)
 
-Option B — final mutations (empty arrays when nothing changes; omit `need`):
+Option B — final mutations (empty arrays when nothing changes; omit `need`). Each field means what the sections above say:
 ```json
 {
   "upserts": [
@@ -112,37 +113,23 @@ Option B — final mutations (empty arrays when nothing changes; omit `need`):
       "matterKey": "stable-short-key",
       "primary": "msg:whatsapp|123",
       "title": "Short title",
-      "goal": "What needs to happen",
-      "impact": "high",
+      "goal": "What is true once it is finished",
+      "impact": "low",
       "evidence": "strong",
-      "delivery": "offer",
+      "delivery": "private",
       "materialChange": "none",
-      "deadline": "2026-12-10T17:00:00Z",
-      "nextLook": "2026-12-04T09:00:00Z",
-      "nextStep": { "kind": "do", "text": "Optional concrete next step" },
-      "benefit": "Optional concrete benefit",
-      "delayCost": "Optional cost of waiting",
-      "people": ["person:example-one"],
-      "projects": ["home-admin"],
-      "areas": ["finance"],
-      "steps": [{ "kind": "to_do", "ref": "msg:whatsapp|123", "due": "2026-12-05" }],
-      "unknowns": ["Optional unresolved question"],
-      "wait": { "expects": "Example One confirms the date", "events": [{ "person": "person:example-one" }], "ends": false },
-      "sources": [
-        { "sourceRef": "msg:whatsapp|123", "at": "2026-12-02T08:00:00Z", "channel": "whatsapp", "quote": "verbatim quote" }
-      ]
+      "deadline": null,
+      "nextLook": null,
+      "steps": [{ "kind": "waiting_on_someone", "ref": "obs_0123456789ab" }],
+      "wait": { "expects": "Example One confirms the date", "events": [{ "person": "person:example-one" }] },
+      "sources": [{ "sourceRef": "msg:whatsapp|123", "at": "2026-12-02T08:00:00Z", "channel": "whatsapp", "quote": "verbatim quote" }]
     }
   ],
   "resolves": [
-    {
-      "id": "matter_0123456789ab",
-      "ending": "done",
-      "sources": [
-        { "sourceRef": "pay_123", "at": "2026-12-02T09:00:00Z", "channel": "payments" }
-      ]
-    }
+    { "id": "matter_0123456789ab", "ending": "done", "sources": [{ "sourceRef": "msg:gmail|456", "at": "2026-12-02T09:00:00Z", "channel": "gmail", "quote": "we received your payment" }] }
   ]
 }
 ```
-Required fields on each `upserts[]` item: `matterKey`, `title`, `goal`, `impact` (`"high" | "medium" | "low"`), `evidence` (`"strong" | "uncertain"`), `sources` (1–6 entries; each needs `sourceRef` and ISO datetime `at`; `channel` and `quote` optional). All other fields on `upserts[]` are optional: `id` (`"matter_<12 hex>"`, only when updating a matter from `matters`, `openIndex` or a `matter` read), `primary` (one of its `sources[].sourceRef`; the first source when omitted), `delivery` (`"private" | "offer"`), `materialChange` (`"none" | "deadline_advanced" | "condition_changed" | "new_option"`), `deadline`/`nextLook` (ISO datetime or `null`), `nextStep` (`{ "kind": "do" | "wait_event" | "wait_owner", "text": "…", "waitsOn": "…" }` where `waitsOn` is required for `wait_*` and left out, never `null`, for `do`), `people` (`"person:<slug>"` array), `projects`/`areas` (lowercase slug arrays, no prefixes), `steps` (`{ "kind": "to_do" | "promise" | "waiting_on_someone" | "todo_item" | "episode" | "news", "ref": "…", "due": "YYYY-MM-DD", "ending": "done" | "ending_unconfirmed" | "dismissed" }`, `ending` only on a step that has ended), `unknowns` (string array), `wait` (`{ "expects": "…", "events": [ … ], "ends": true | false }`, on every open matter). Do not add extra keys.
-Required fields on each `resolves[]` item: `id` (`"matter_<12 hex>"`), `ending` (`"done" | "ending_unconfirmed" | "dismissed"`), `sources` (1–6 entries read in this run or already cited by the matter). Optional: `nextLook` (ISO datetime, within 30 days: when to look again at a `ending_unconfirmed` one) and `ask` (`true` only, see "Held endings"). Do not add extra keys.
+Types, nothing more (required unless marked `?`; no other keys):
+- upsert: `matterKey`, `title`, `goal`, `impact`: `"high" | "medium" | "low"`, `evidence`: `"strong" | "uncertain"`, `sources`: 1–6 of `{ sourceRef, at, channel?, quote? }` (`quote`, its verbatim words, required for a message or a voice turn; only a payment or a to-do key goes without); `id?`: `"matter_<12 hex>"`, `primary?`, `delivery?`: `"private" | "offer"`, `materialChange?`: `"none" | "deadline_advanced" | "condition_changed" | "new_option"`, `deadline?` / `nextLook?`: ISO datetime or `null`, `nextStep?`: `{ kind: "do" | "wait_event" | "wait_owner", text, waitsOn? }` (`waitsOn` only for `wait_*`; for `do`, leave the key out, never `null`), `benefit?`, `delayCost?`, `people?`: `"person:<slug>"[]`, `projects?` / `areas?`: slug[], `steps?`: `{ kind: "to_do" | "promise" | "waiting_on_someone" | "todo_item", ref, due?: "YYYY-MM-DD", ending?: "done" | "ending_unconfirmed" | "dismissed" }[]`, `unknowns?`: string[], `wait?`: `{ expects, events }`.
+- resolve: `id`, `ending`: `"done" | "ending_unconfirmed" | "dismissed"`, `sources`: 1–6, each as an upsert's; `nextLook?`: ISO datetime within 30 days, `ask?`: `true`.

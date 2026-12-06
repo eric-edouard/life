@@ -73,7 +73,7 @@ import { localTime } from "./zones";
 // and names are (memory/people-inferred.jsonl).
 // Extraction then reads an episode's units together (extract.ts). Units are written here too (units.ts builds them).
 
-export const EPISODES_PROMPT = "memory-episodes.v10";
+export const EPISODES_PROMPT = "memory-episodes.v11";
 const TOPICS_SHOWN = 40;
 /** An episode of an earlier day is shown to the next days until the day after it ends. */
 const CARRY_DAYS = 1;
@@ -180,18 +180,25 @@ const Reply = z.object({
   verdicts: z.array(z.unknown()).default([]),
   who: z.array(z.unknown()).default([]),
 });
-const Judged = z.object({
-  area: z.string().nullable().default(null),
-  id: z.string(),
-  importance: z.int().min(0).max(3),
-  // Chats and mail have no kind; the model sometimes says so with null.
-  kind: RecordingKind.nullish().transform((k) => k ?? undefined),
-  reason: z.string().min(1).max(300),
-  topics: z.array(z.string()).nullish(),
-  // A label only (importance decides what is read): a type the model made up, like a recording kind, reads as nothing.
-  type: MemoryType.catch("nothing"),
-  when: z.iso.date().nullable().default(null),
-});
+// nothing-is-zero: a verdict the model said is nothing weighs 0, whatever weight it gave (a made-up type keeps its weight).
+const Judged = z.preprocess(
+  (v) =>
+    v && typeof v === "object" && "type" in v && v.type === "nothing"
+      ? { ...v, importance: 0 }
+      : v,
+  z.object({
+    area: z.string().nullable().default(null),
+    id: z.string(),
+    importance: z.int().min(0).max(3),
+    // Chats and mail have no kind; the model sometimes says so with null.
+    kind: RecordingKind.nullish().transform((k) => k ?? undefined),
+    reason: z.string().min(1).max(300),
+    topics: z.array(z.string()).nullish(),
+    // A label only (importance decides what is read): a type the model made up, like a recording kind, reads as nothing.
+    type: MemoryType.catch("nothing"),
+    when: z.iso.date().nullable().default(null),
+  })
+);
 const Said = Episode.pick({
   importance: true,
   people: true,

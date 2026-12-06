@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { MatterUpsert } from "../../records/matter-version";
+import { projectsShownOf } from "../../records/truth";
 import {
   MAX_READS,
   type ObserverReaders,
@@ -50,7 +51,7 @@ const fakeReaders = (): ObserverReaders => {
     appointments: () => ok({ kind: "appointments" as const }, []),
     openSteps: async () => new Map(),
     payments: (req) => ok(req, []),
-    projectSituations: async (ids) => ids.map(() => ""),
+    projects: async () => [],
     search: (req) => ok(req),
     source: () => Promise.resolve(undefined),
     unit: (req) => ok(req),
@@ -333,8 +334,8 @@ test("a unit the run opened, cited and named primary, is stored as its line", as
 });
 
 // ending-asked-on-own-line: a held matter is judged on all it was asked to do, what closed it, and whether he was asked;
-// its project's standing comes with it.
-test("the observer sees a held matter's steps, closing refs and ask, and its project's situation", async () => {
+// its project comes with it, as he wrote it in truth/, never Life's reading of it (prompts audit R4).
+test("case observer-reads-project-entry: the observer sees a held matter's steps, closing refs and ask, and its project's own entry", async () => {
   const matter = {
     ...makeMatter("held"),
     closedAt: "2026-12-01T11:00:00.000Z",
@@ -361,8 +362,24 @@ test("the observer sees a held matter's steps, closing refs and ask, and its pro
       now: NOW,
       readers: {
         ...fakeReaders(),
-        projectSituations: async (ids) =>
-          ids.map((id) => (id === "test-app" ? "Shipping the beta" : "")),
+        projects: async (ids) =>
+          projectsShownOf(
+            [
+              {
+                area: "work",
+                chats: [],
+                deadlines: [],
+                goal: "Ship the beta",
+                id: "test-app",
+                name: "Test app",
+                people: [],
+                repos: [],
+                schemaVersion: 1,
+                status: "active",
+              },
+            ],
+            ids
+          ),
       },
     }
   );
@@ -374,6 +391,12 @@ test("the observer sees a held matter's steps, closing refs and ask, and its pro
   expect(shown.matters[0]?.closingRefs).toEqual(["msg:whatsapp|later"]);
   expect(shown.matters[0]?.endingAskedAt).toBeNull();
   expect(shown.projects).toEqual([
-    { id: "test-app", situation: "Shipping the beta" },
+    {
+      deadlines: [],
+      goal: "Ship the beta",
+      id: "test-app",
+      name: "Test app",
+      status: "active",
+    },
   ]);
 });

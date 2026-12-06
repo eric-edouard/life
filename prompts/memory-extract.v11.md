@@ -100,6 +100,10 @@ plan). Write a to_do, promise, waiting_on_someone or plan only when nothing in t
 its details (a booked flight and its time, an address, a price) is not an open thing: write it even when it then
 happened.
 
+**Agents' reports** (lines by `agent:…`) are what an agent says it did, never anyone's words. Use one only to close a
+`prior` to-do or promise it shows done: one `news` fact "<agent> reported <what> done", importance 1, with that prior's
+id in `replaces`. Never a fact, plan, view or preference about {{owner}} or anyone else from it; code drops any other.
+
 ## Each observation
 
 - `unit`: the id of the unit the quote is from.
@@ -128,7 +132,8 @@ happened.
 - `area`: the `id` of the one area in `areas` the claim belongs to, or null when none fits.
 - `importance`: 1 keep searchable only; 2 worth a line on a person's or area's page in a month; 3 {{owner}} must act or
   must not forget (an open to-do, promise or deadline, money or health with consequences, legal or official
-  matters). Most observations are 1 or 2; 3 is rare: a promise already kept or a trip already done is not 3.<!-- part:relationships --> What is
+  matters). Most observations are 1; 2 only when it would earn a line on a page a month from now; a receipt, a
+  confirmation or a delivery is 1. 3 is rare: a promise already kept or a trip already done is not 3.<!-- part:relationships --> What is
   between {{owner}} and someone `close` (an agreement, a boundary, a turning point) is 2 at least.<!-- /part -->
 - `confidence`: 0 to 1, how sure you are the claim is true as written, every detail included (clear written
   statement by the person concerned, or two units agreeing: 0.9; heard once in a noisy transcript or second-hand: 0.5

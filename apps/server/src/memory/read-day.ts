@@ -1,5 +1,5 @@
 import { daysBefore } from "../core/clock";
-import { isPromptVersion, readOwnerName } from "../models/prompt-parts";
+import { isPromptFamily, readOwnerName } from "../models/prompt-parts";
 import type { Episode } from "../records/episode";
 import { entryLine, isListed, type LedgerEntry } from "../records/ledger-entry";
 import {
@@ -396,13 +396,13 @@ export async function day(date: string) {
 type DayRecordLine = Extract<ReadReply, { read: typeof DAY_RECORD_READ }>;
 const { prompt: DAY_RECORD_PROMPT } = READS.day_record;
 
-/** The newest day record of each day, from the lines made by the read's current prompt (`isPromptVersion`). */
+/** The newest day record of each day, from the lines made by the read's prompt, any version (`isPromptFamily`). */
 export function dayRecordsOf(lines: ReadReply[]) {
   const kept = new Map<string, DayRecordLine>();
   for (const reply of lines) {
     if (
       reply.read === DAY_RECORD_READ &&
-      isPromptVersion(reply.madeBy.prompt, DAY_RECORD_PROMPT)
+      isPromptFamily(reply.madeBy.prompt, DAY_RECORD_PROMPT)
     ) {
       const held = kept.get(reply.day);
       if (!held || held.at < reply.at) {

@@ -61,7 +61,7 @@ export const readOwnerName = (data = OWNER_DATA_DIR) => {
  * Said first in every prompt: who `{{owner}}` is, never a pronoun for him in what is written, and anyone else named by
  * their name or who they are to him, never by a family word copied from his notes (his functional pass of 21 Nov 2026).
  */
-const OWNER_RULE = `{{owner}} is the person whose memory this is: \`me\` in lines, \`person:me\` in refs. In everything you write, name {{owner}}; never write he, him, his, she, her, they or "the owner" for {{owner}}, not even later in a sentence that already named {{owner}}: "{{owner}} told Ana that {{owner}} would call {{owner}}'s father". In your own words, name anyone else by their name or by who they are to {{owner}} ("{{owner}}'s father"), never by a family word copied from notes, to-dos, chats or a ref's id ("Mum", "Dad", "Grandpa", \`person:dad\`); quotes, nicknames asked for and names as written stay as they are.\n\n`;
+const OWNER_RULE = `{{owner}} is the person whose memory this is: \`me\` in lines, \`person:me\` in refs. In everything you write, name {{owner}} (unless these instructions say to write to {{owner}} as "you": then always "you", never the name); never write he, him, his, she, her, they or "the owner" for {{owner}}, not even later in a sentence that already named {{owner}}: "{{owner}} told Ana that {{owner}} would call {{owner}}'s father". In your own words, name anyone else by their name or by who they are to {{owner}} ("{{owner}}'s father"), never by a family word copied from notes, to-dos, chats or a ref's id ("Mum", "Dad", "Grandpa", \`person:dad\`); quotes, nicknames asked for and names as written stay as they are.\n\n`;
 
 /**
  * What a call is shown of `prompt` (its name): the owner rule then its file, parts of the add-ons that are off cut
@@ -119,6 +119,19 @@ export const isPromptVersion = (stamped: string, base: string) =>
   stamped === base ||
   stamped.startsWith(`${base}-without-`) ||
   stamped.startsWith(`${base}-with-`);
+
+/** A prompt's stamped name: its family (the name without its version), its version, then any variant. */
+const STAMPED = /^(.+)\.v\d+(?:-with(?:out)?-.*)?$/u;
+
+/**
+ * Whether `stamped` was made by any version of `base`'s prompt, or a variant of one (`isPromptVersion`): a read whose
+ * replies are kept by what they read, not re-read on a bump, so a new version applies to new input only and its older
+ * replies still show. Re-reading the past is an explicit backfill.
+ */
+export const isPromptFamily = (stamped: string, base: string) => {
+  const family = STAMPED.exec(stamped)?.[1];
+  return family !== undefined && family === STAMPED.exec(base)?.[1];
+};
 
 /** Whether `prompt` holds the `mayKeep` sentence: the only prompts a call gives his text to. */
 export const hasMayKeep = (prompt: string) =>
