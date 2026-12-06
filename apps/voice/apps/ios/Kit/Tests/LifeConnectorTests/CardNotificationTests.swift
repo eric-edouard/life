@@ -412,4 +412,17 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(
         CardNotification.answer(
             "option:organization", typed: nil, to: nameCard, in: CardNotification.category, asksFaceID: false) == nil)
+
+    // Mixed card with both a draft and plan steps preserves both for expanded rendering while offering Send.
+    let mixedJson = drafted.replacingOccurrences(
+        of: #""draft":"#,
+        with:
+            #""isPlan":true,"plan":[{"text":"Follow up with the landlord","by":"agent","when":"Friday"}],"draft":"#
+    )
+    let mixed = try #require(CardNotification.card(in: ["card": mixedJson]))
+    #expect(mixed.draft != nil)
+    #expect(mixed.planSteps.count == 1)
+    #expect(
+        CardNotification.actions(mixed).map(\.identifier)
+            == [CardNotification.send, CardNotification.reply, CardNotification.later])
 }

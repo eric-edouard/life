@@ -47,6 +47,7 @@ struct NotificationCardView: View {
             if let draftView = DraftBlock(check: check, isBoxed: false) {
                 draftView
             }
+            cardExtras(check)
         } else {
             nonDraftBody(check)
         }
@@ -104,6 +105,24 @@ struct NotificationCardView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
 
+        cardExtras(check)
+
+        let hasRichBody =
+            (check.isPlan == true && !check.planSteps.isEmpty)
+            || check.said != nil
+            || check.since != nil
+            || check.payCode != nil
+            || !(check.needs ?? []).isEmpty
+        if !hasRichBody, let extra = shortContext(for: check, limit: 3) {
+            Text(extra)
+                .font(.line)
+                .foregroundStyle(Palette.muted)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder private func cardExtras(_ check: Check) -> some View {
         if check.isPlan == true, !check.planSteps.isEmpty {
             PlanSentence(steps: check.planSteps)
         }
@@ -121,20 +140,6 @@ struct NotificationCardView: View {
         }
         if let foot = check.needsFoot {
             AskFoot(text: foot)
-        }
-
-        let hasRichBody =
-            (check.isPlan == true && !check.planSteps.isEmpty)
-            || check.said != nil
-            || check.since != nil
-            || check.payCode != nil
-            || !(check.needs ?? []).isEmpty
-        if !hasRichBody, let extra = shortContext(for: check, limit: 3) {
-            Text(extra)
-                .font(.line)
-                .foregroundStyle(Palette.muted)
-                .lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

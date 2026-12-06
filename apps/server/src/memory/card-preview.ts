@@ -41,9 +41,9 @@ export const cardDigestOf = (
     .digest("hex")
     .slice(0, 12);
 
-/** Put-off option labels hidden on the phone in favor of its built-in Later button (`AskLook.swift`). */
-const HIDDEN_PUTOFF_LABELS = new Set(["Not now", "Not yet"]);
-/** Put-off option ids hidden on the phone in favor of its built-in Later button (`AskLook.swift`, `AskFullScreenView.swift`). */
+/** Put-off option labels hidden on the phone in favor of its built-in Later button (`Check.swift:isPutOff`). */
+const HIDDEN_PUTOFF_LABELS = new Set(["Later", "Not now", "Not yet"]);
+/** Put-off option ids hidden on the phone in favor of its built-in Later button (`Check.swift:isPutOff`). */
 const HIDDEN_PUTOFF_IDS = new Set(["wait", "not-now"]);
 
 /** Why the phone hides `option` when the card opens, or undefined if it is drawn (`AskLook.shows`, `AskFullScreenView.answers`). */
