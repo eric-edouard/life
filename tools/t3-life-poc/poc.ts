@@ -9,8 +9,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
-  watch as watchFolder,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
@@ -27,6 +25,16 @@ import {
   writeJson,
 } from "./connector";
 import { factOf, pollsOf } from "./event-routes";
+import {
+  afterWaitOf,
+  isReadOf,
+  liveRefusalsOf,
+  missedOf,
+  type Reads,
+  untilNews,
+  untoldOf,
+  watchSaved,
+} from "./held-polls";
 import {
   holdChangesOf,
   logStepIns,
@@ -57,6 +65,11 @@ const PLIST = join(HOME, "Library/LaunchAgents", `${LABEL}.plist`);
  */
 const TICK_MS = 15_000;
 const MATTERS_EVERY_MS = 60_000;
+/**
+ * The fallback: how often a tick reads every stream, not only those whose held poll brought news. What it finds there
+ * a hold missed, logged as a count (`trigger.missed`).
+ */
+const FULL_EVERY_MS = 10 * 60_000;
 /** How often the matters its waits watch are read for his hold: no event names a hold change, and it only feeds the step-ins log. */
 const HOLDS_EVERY_MS = 300_000;
 /** When the holds were last read (`logHisSteps`). */
@@ -89,7 +102,7 @@ export interface State {
   fired: Record<string, string>;
   /** Matter → since when he holds it ("I'm handling it"), for the matters sessions own. */
   held: Record<string, string>;
-  /** Thread → the refusal it was already told of (its filters and Life's reason). */
+  /** A wait's stream (`streamKeyOf`) → the refusal its session was already told of (Life's reason). */
   refused: Record<string, string>;
   /** The newest of his own messages already logged (T3's `created_at`). */
   typedUntil?: string;
@@ -212,32 +225,67 @@ async function pollPast(
 }
 
 /**
- * Each wait's filters, past their own cursors; a match wakes its thread, with every match in one message. Messages poll
- * every tick; calls, payments and arrivals (minutes after the fact, each read looking back days) only on `slow` ones.
+ * A wait's streams past their own cursors: its messages when `reads` names them, calls, payments and arrivals (minutes
+ * after the fact, each read looking back days) only on `slow` ticks. What they hold and where each stream now stands.
  */
+async function readWaitStreams(
+  state: State,
+  thread: string,
+  wait: Wait,
+  slow: boolean,
+  reads: Reads
+) {
+  const hits: Polled["events"] = [];
+  const next: Record<string, string> = {};
+  /** Streams Life refused, each with why: the others still read. */
+  const refused: { key: string; why: string }[] = [];
+  let missed = 0;
+  for (const { args, isHeld, key, name } of waitReadsOf(
+    state,
+    thread,
+    wait,
+    reads,
+    slow
+  )) {
+    // biome-ignore lint/performance/noAwaitInLoops: one poll at a time keeps the connector calm
+    const read = await pollPast(name, args, state.cursors[key]).catch((e) => {
+      if (!(e instanceof Refused)) {
+        throw e;
+      }
+      refused.push({ key, why: e.message });
+    });
+    if (!read) {
+      continue;
+    }
+    delete state.refused[key];
+    hits.push(...read.events);
+    if (isHeld) {
+      missed += missedOf(reads, key, state.cursors[key], read.events);
+    }
+    // A first poll that could not read returns no cursor: the next one starts again.
+    if (read.cursor) {
+      next[key] = read.cursor;
+    }
+  }
+  return { hits, missed, next, refused };
+}
+
+/** A wait's matches (`readWaitStreams`) wake its thread, with every match in one message. */
 async function wakeOnEvents(
   state: State,
   thread: string,
   wait: Wait,
   slow: boolean,
-  woken: Wake[]
+  woken: Wake[],
+  reads: Reads
 ) {
-  const hits: Polled["events"] = [];
-  const next: Record<string, string> = {};
-  for (const filter of wait.events ?? []) {
-    for (const { args, name } of pollsOf(filter)) {
-      if (name === "message.received" || slow) {
-        const key = streamKeyOf(thread, name, filter);
-        // biome-ignore lint/performance/noAwaitInLoops: one poll at a time keeps the connector calm
-        const read = await pollPast(name, args, state.cursors[key]);
-        hits.push(...read.events);
-        // A first poll that could not read returns no cursor: the next one starts again.
-        if (read.cursor) {
-          next[key] = read.cursor;
-        }
-      }
-    }
-  }
+  const { hits, missed, next, refused } = await readWaitStreams(
+    state,
+    thread,
+    wait,
+    slow,
+    reads
+  );
   const byId = new Map(hits.map((e) => [e.eventId, e]));
   const fresh = new Set(unwokenOf(woken, thread, [...byId.keys()]));
   const unique = [...byId.values()].filter((e) => fresh.has(e.eventId));
@@ -253,111 +301,99 @@ async function wakeOnEvents(
     );
   }
   Object.assign(state.cursors, next);
+  // A filter Life refuses (a person nobody is) stalls only its own stream; its session hears each refusal once.
+  const told = untoldOf(refused, state.refused);
+  if (told.length > 0) {
+    await wake(
+      { cause: "refused", events: [], thread },
+      `Life refused your wait (${told.map((r) => r.why).join("; ")}). Nothing wakes you on those messages until you save a wait Life accepts: check the names with read_people_and_organizations, then run the wait command again.`
+    );
+    for (const { key, why } of told) {
+      state.refused[key] = why;
+    }
+  }
+  return missed;
 }
+
+/** A wait's streams, each by its key: its messages are held between ticks, its calls, payments and arrivals not. */
+const waitStreamsOf = (thread: string, wait: Wait) =>
+  (wait.events ?? []).flatMap((filter) =>
+    pollsOf(filter).map(({ args, name }) => ({
+      args,
+      isHeld: name === "message.received",
+      key: streamKeyOf(thread, name, filter),
+      name,
+    }))
+  );
+
+/**
+ * The streams of a wait this tick reads: a held one when `reads` names it or it is new (no cursor, no refusal told: a
+ * refused stream never gets a cursor), the others on `slow` ticks; every one on the fallback or after Life was down.
+ */
+export const waitReadsOf = (
+  state: State,
+  thread: string,
+  wait: Wait,
+  reads: Reads,
+  slow: boolean
+) =>
+  waitStreamsOf(thread, wait).filter(({ isHeld, key }) =>
+    isHeld
+      ? isReadOf(
+          reads,
+          key,
+          state.cursors[key] === undefined && state.refused[key] === undefined
+        )
+      : slow || reads.isFull
+  );
 
 /** A wait's stream's cursor key: a message's stays as it was, so a running wait keeps its place. */
 const streamKeyOf = (thread: string, name: string, filter: unknown) =>
   `${thread}:${name === "message.received" ? "" : `${name}:`}${JSON.stringify(filter)}`;
 
 /**
- * The streams a tick reads on every tick, each from its cursor: his answers to this POC's decisions, the arrivals
- * handed it (with a main session) and each wait's messages. Calls, payments and arrivals of a wait are read each minute.
+ * The streams held between ticks, each from its cursor and by its key: his answers to this POC's decisions, the
+ * arrivals handed it (with a main session) and each wait's messages. A tick reads those that brought news (`Reads`).
+ * Calls, payments and arrivals of a wait are not held: read each minute. Nor is a stream with no cursor yet: a hold
+ * with none starts at its own now, and the first read after it would start past what it brought. The tick reads a new
+ * one at once, a refused one on the fallback, which gives it its cursor once Life accepts it.
  */
-const streamsOf = (
+export const streamsOf = (
   state: State,
   waits: ReturnType<typeof readWaits>,
   main: string | undefined
-) => [
-  ...DECISION_EVENTS.map((name) => ({
-    args: {},
-    cursor: state.cursors[`decision:${name}`],
-    name,
-  })),
-  ...(main
-    ? [{ args: {}, cursor: state.cursors.arrivals, name: "arrival.confirmed" }]
-    : []),
-  ...waits.flatMap(({ thread, wait }) =>
-    (wait.events ?? []).flatMap((filter) =>
-      pollsOf(filter)
-        .filter((p) => p.name === "message.received")
-        .map(({ args, name }) => ({
+) =>
+  [
+    ...DECISION_EVENTS.map((name) => ({
+      args: {},
+      cursor: state.cursors[`decision:${name}`],
+      isNewRefusal: () => false,
+      key: `decision:${name}`,
+      name,
+    })),
+    ...(main
+      ? [
+          {
+            args: {},
+            cursor: state.cursors.arrivals,
+            isNewRefusal: () => false,
+            key: "arrivals",
+            name: "arrival.confirmed",
+          },
+        ]
+      : []),
+    ...waits.flatMap(({ thread, wait }) =>
+      waitStreamsOf(thread, wait)
+        .filter((s) => s.isHeld)
+        .map(({ args, key, name }) => ({
           args,
-          cursor: state.cursors[streamKeyOf(thread, name, filter)],
+          cursor: state.cursors[key],
+          isNewRefusal: (why: string) => state.refused[key] !== why,
+          key,
           name,
         }))
-    )
-  ),
-];
-
-/** Each wait file's name and when it last changed: what a saved wait moves. */
-const waitsStampOf = (folder: string) => {
-  try {
-    return readdirSync(folder)
-      .map((f) => `${f}:${statSync(join(folder, f)).mtimeMs}`)
-      .join("|");
-  } catch {
-    return "";
-  }
-};
-
-/**
- * A wait saved in `folder` from now on (armed before the tick reads the waits); `close` ends it. A watch starts hearing
- * a moment after it is armed, so `saved()` also compares the folder with how it was when armed. No folder or no watch:
- * it never resolves, and the deadline and the minute still come.
- */
-export function watchSaved(folder: string) {
-  const armed = waitsStampOf(folder);
-  let close: () => void = () => undefined;
-  const heard = new Promise<"saved">((done) => {
-    try {
-      const watcher = watchFolder(folder, () => done("saved"));
-      watcher.on("error", () => watcher.close());
-      close = () => watcher.close();
-    } catch {
-      // No folder yet, or no watch.
-    }
-  });
-  return {
-    close: () => close(),
-    saved: () =>
-      waitsStampOf(folder) === armed
-        ? heard
-        : Promise.resolve("saved" as const),
-  };
-}
-
-/**
- * Until the next tick: one of `holds` answers (a held poll: news, its deadline, or Life down), `saved` (a wait saved,
- * `watchSaved`), or `untilMs` passes (a deadline, the minute's reads); what ended it. The holds are signals only: the
- * tick reads past its cursors. One Life refuses never ends it (its wait's session heard it). The watcher keeps ticks
- * `TICK_MS` apart, so a Life down or one that holds nothing never spins it.
- */
-export async function untilNews(
-  holds: ((signal: AbortSignal) => Promise<unknown>)[],
-  untilMs: number,
-  saved: Promise<"saved">
-) {
-  const stop = new AbortController();
-  let due: ReturnType<typeof setTimeout> | undefined;
-  const ended = await Promise.race([
-    ...holds.map((hold) =>
-      hold(stop.signal).then(
-        () => "news" as const,
-        (e) =>
-          e instanceof Refused
-            ? new Promise<never>(() => undefined)
-            : ("down" as const)
-      )
     ),
-    saved,
-    new Promise<"due">((done) => {
-      due = setTimeout(() => done("due"), Math.max(0, untilMs));
-    }),
-  ]);
-  clearTimeout(due);
-  stop.abort();
-  return ended;
-}
+  ].filter((s) => s.cursor !== undefined);
 
 /** A wait past its deadline wakes its thread once per deadline. */
 export const isDue = (wait: Wait, fired: string | undefined, now: number) =>
@@ -367,14 +403,20 @@ export const isDue = (wait: Wait, fired: string | undefined, now: number) =>
 async function wakeOnDecisions(
   state: State,
   main: string | undefined,
-  woken: Wake[]
+  woken: Wake[],
+  reads: Reads
 ) {
   const threads = readDecisionThreads();
+  let missed = 0;
   for (const name of DECISION_EVENTS) {
     const key = `decision:${name}`;
+    if (!isReadOf(reads, key, state.cursors[key] === undefined)) {
+      continue;
+    }
     // biome-ignore lint/performance/noAwaitInLoops: few polls; one at a time keeps the connector calm
     const page = await poll(name, {}, state.cursors[key]);
     const polled = state.cursors[key] === undefined ? [] : page.events;
+    missed += missedOf(reads, key, state.cursors[key], polled);
     // A crash between a wake and the state's save polls the same answers again: each goes to its thread once.
     const events = polled.filter(
       (e) =>
@@ -410,6 +452,7 @@ async function wakeOnDecisions(
     }
     state.cursors[key] = page.cursor;
   }
+  return missed;
 }
 
 /**
@@ -419,12 +462,24 @@ async function wakeOnDecisions(
 async function wakeOnArrivals(
   state: State,
   main: string | undefined,
-  woken: Wake[]
+  woken: Wake[],
+  reads: Reads
 ) {
-  if (!main) {
-    return;
+  if (
+    !(
+      main &&
+      isReadOf(reads, "arrivals", !Object.hasOwn(state.cursors, "arrivals"))
+    )
+  ) {
+    return 0;
   }
   const page = await poll("arrival.confirmed", {}, state.cursors.arrivals);
+  const missed = missedOf(
+    reads,
+    "arrivals",
+    state.cursors.arrivals,
+    page.events
+  );
   const events = page.events.filter(
     (e) => unwokenOf(woken, main, [e.eventId]).length > 0
   );
@@ -440,9 +495,16 @@ async function wakeOnArrivals(
     );
   }
   state.cursors.arrivals = page.cursor;
+  return missed;
 }
 
-async function tick(state: State, readMatters: boolean) {
+/** One tick: whether it read all it meant to (false while Life is down or a read failed: the clocks wait, it retries). */
+async function tick(
+  state: State,
+  readMatters: boolean,
+  asked: Reads
+): Promise<boolean> {
+  let reads = asked;
   const now = Date.now();
   // Life down (an update, a restart): nothing wakes, deadlines included, since a session could read nothing. Waits live
   // here and Life keeps nothing of them, so none is lost: once it is back, this tick polls each one again past its
@@ -452,7 +514,7 @@ async function tick(state: State, readMatters: boolean) {
       state.downSince = now;
       console.error(new Date(now).toISOString(), "Life is down; wakes held");
     }
-    return;
+    return false;
   }
   if (state.downSince !== undefined) {
     console.error(
@@ -460,28 +522,34 @@ async function tick(state: State, readMatters: boolean) {
       `Life is back after ${Math.round((now - state.downSince) / 60_000)} min; every wait polled again`
     );
     state.downSince = undefined;
+    reads = { ...reads, heldUntil: undefined, isFull: true };
   }
+  let missed = 0;
+  let isRead = true;
   const waits = readWaits();
+  state.refused = liveRefusalsOf(
+    state.refused,
+    waits.flatMap(({ thread, wait }) =>
+      waitStreamsOf(thread, wait).map((s) => s.key)
+    )
+  );
   // The seen ledger, read once a tick: a wake is logged right after its send.
   const woken = readWakes(DIR);
   for (const { thread, wait } of waits) {
     try {
       // biome-ignore lint/performance/noAwaitInLoops: one session at a time keeps the connector calm
-      await wakeOnEvents(state, thread, wait, readMatters, woken);
+      missed += await wakeOnEvents(
+        state,
+        thread,
+        wait,
+        readMatters,
+        woken,
+        reads
+      );
     } catch (e) {
-      const why = (e as Error).message;
-      const key = `${JSON.stringify(wait.events)} ${why}`;
       // An outage (Life restarting) is retried on the next tick, never told as a refusal.
-      if (!(e instanceof Refused)) {
-        console.error(new Date().toISOString(), why);
-      } else if (state.refused[thread] !== key) {
-        // A filter Life refuses (a person nobody is) stalls only its own wait; its session hears it once.
-        await wake(
-          { cause: "refused", events: [], thread },
-          `Life refused your wait (${why}). Nothing wakes you on messages until you save a wait Life accepts: check the names with read_people_and_organizations, then run the wait command again.`
-        );
-        state.refused[thread] = key;
-      }
+      console.error(new Date().toISOString(), (e as Error).message);
+      isRead = false;
     }
     if (isDue(wait, state.fired[thread], now)) {
       await wake(
@@ -492,17 +560,30 @@ async function tick(state: State, readMatters: boolean) {
     }
   }
   const main = readMain()?.thread;
-  await wakeOnDecisions(state, main, woken);
+  missed += await wakeOnDecisions(state, main, woken, reads);
   // Refused while this agent doesn't answer his asks or the desk is off: noted, the matters still read.
-  await wakeOnArrivals(state, main, woken).catch((e: Error) =>
-    console.error(new Date().toISOString(), "arrivals:", e.message)
+  missed += await wakeOnArrivals(state, main, woken, reads).catch(
+    (e: Error) => {
+      console.error(new Date().toISOString(), "arrivals:", e.message);
+      isRead &&= e instanceof Refused;
+      return 0;
+    }
   );
+  if (missed > 0) {
+    // Counts only: what a hold should have brought, found by the fallback's read.
+    console.error(
+      new Date().toISOString(),
+      "trigger.missed",
+      JSON.stringify({ events: missed, job: "t3-life-poc.tick" })
+    );
+  }
   try {
     await logHisSteps(state, waits, readMatters);
   } catch (e) {
     // The log never stalls a wake: a T3 store of another shape, or a read refused, is only noted.
     console.error(new Date().toISOString(), "step-ins:", (e as Error).message);
   }
+  return isRead;
 }
 
 async function watch() {
@@ -516,17 +597,29 @@ async function watch() {
     store: T3_STORE,
   });
   let lastMatters = 0;
+  let lastFull = 0;
+  /** What the last wait between ticks brought: the streams whose holds had news, or every one after Life was down. */
+  let news: Reads["news"] = new Set();
+  let heldUntil: Reads["heldUntil"];
+  /** Whether the last tick read all it meant to and the held polls listened since: else this one reads in full. */
+  let isCaughtUp = false;
   for (;;) {
     const started = Date.now();
+    const isFull = started - lastFull >= FULL_EVERY_MS || !isCaughtUp;
     // Armed before this tick reads the waits: a wait saved from here on ends the next hold.
     const saving = watchSaved(WAITS);
     const state = readState();
     const readMatters = started - lastMatters >= MATTERS_EVERY_MS;
+    /** Whether this tick read all it meant to: else the next reads every stream. */
+    let isRead = false;
     try {
       // biome-ignore lint/performance/noAwaitInLoops: the watcher's loop: one tick, then the next
-      await tick(state, readMatters);
-      if (readMatters) {
+      isRead = await tick(state, readMatters, { heldUntil, isFull, news });
+      if (isRead && readMatters) {
         lastMatters = Date.now();
+      }
+      if (isRead && isFull) {
+        lastFull = Date.now();
       }
     } catch (e) {
       console.error(new Date().toISOString(), (e as Error).message);
@@ -536,24 +629,39 @@ async function watch() {
       writeJson(statePath, state);
       const waits = readWaits();
       const deadlines = waits.flatMap(({ thread, wait }) =>
-        wait.until && state.fired[thread] !== wait.until
-          ? [Date.parse(wait.until)]
+        isDue(wait, state.fired[thread], Number.POSITIVE_INFINITY)
+          ? [Date.parse(wait.until ?? "")]
           : []
       );
       // At least `TICK_MS` apart, whatever woke it.
       await Bun.sleep(Math.max(0, TICK_MS - (Date.now() - started)));
-      await untilNews(
+      const waited = await untilNews(
         streamsOf(state, waits, readMain()?.thread).map(
-          ({ args, cursor, name }) =>
-            (signal) =>
-              poll(name, args, cursor, { signal, wait: HOLD_MS })
+          ({ args, cursor, isNewRefusal, key, name }) => ({
+            hold: (signal: AbortSignal) =>
+              poll(name, args, cursor, { signal, wait: HOLD_MS }),
+            isNewRefusal,
+            key,
+          })
         ),
-        Math.min(lastMatters + MATTERS_EVERY_MS, ...deadlines) - Date.now(),
+        Math.min(
+          lastMatters + MATTERS_EVERY_MS,
+          lastFull + FULL_EVERY_MS,
+          ...deadlines
+        ) - Date.now(),
         saving.saved()
       );
+      ({ heldUntil, isCaughtUp, news } = afterWaitOf(
+        isRead,
+        waited,
+        Date.now()
+      ));
     } catch (e) {
       // A wait unreadable now (or anything else): logged, and the next tick comes `TICK_MS` later all the same.
       console.error(new Date().toISOString(), (e as Error).message);
+      news = new Set();
+      heldUntil = undefined;
+      isCaughtUp = false;
       await Bun.sleep(TICK_MS);
     } finally {
       saving.close();
@@ -662,8 +770,8 @@ const COMMANDS: Record<string, (rest: string[]) => unknown> = {
   },
   async call(rest) {
     const thread = rest[0] === "--thread" ? rest[1] : undefined;
-    const [name, args] = thread ? rest.slice(2) : rest;
-    const r = await tool(name ?? "", JSON.parse(args ?? "{}"));
+    const [name = "", args = "{}"] = thread ? rest.slice(2) : rest;
+    const r = await tool(name, JSON.parse(args));
     const id = (r as { id?: string } | null)?.id;
     if (thread && name === "request_decision" && id) {
       appendFileSync(decisionsPath, `${JSON.stringify({ id, thread })}\n`);
