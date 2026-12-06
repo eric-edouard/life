@@ -56,6 +56,26 @@ export function deliveryOf(
   return { state: "delivered", ...(l.silent ? { silent: true } : {}) };
 }
 
+/**
+ * When card `d` came into his thread and lists (`deliveryOf` became `delivered`): the gate's verdict, past `PENDING_FOR`
+ * after a hold ended or an agent's card went ungated, else when it was asked; null while it is not delivered.
+ */
+export function deliveredAtOf(
+  d: Pick<Decision, "agent" | "ask" | "at" | "delivered">,
+  now = clock()
+) {
+  if (deliveryOf(d, now).state !== "delivered") {
+    return null;
+  }
+  const after = (at: string) =>
+    new Date(Date.parse(at) + PENDING_FOR).toISOString();
+  const l = d.delivered;
+  if (!l) {
+    return d.agent && d.ask ? after(d.at) : d.at;
+  }
+  return l.verdict === "hold" && l.until ? after(l.until) : l.at;
+}
+
 /** Appends the gate's verdict on card `id` (bundle E's writer): a hold names until when. */
 export function recordDelivered(
   id: string,

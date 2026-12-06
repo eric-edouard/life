@@ -7,8 +7,9 @@ import {
 } from "../core/paths";
 import { askFilesLineOf } from "../host/ask-files";
 import { estimateOf, HANDED_KINDS } from "../host/desk-turn-reads";
+import { isGoneOf } from "../host/life-thread";
 import { RECIPIENT_RULE } from "../memory/card-request";
-import { deliveryOf } from "../memory/decision-delivery";
+import { deliveredAtOf } from "../memory/decision-delivery";
 import { decisionsNow } from "../memory/decisions";
 import { deletionsNow } from "../memory/memory-files";
 import { localTime } from "../memory/zones";
@@ -85,13 +86,13 @@ const lateOf = (wroteAt?: string) => {
 const matterLineOf = (id: string) =>
   `He wrote this on the page of matter \`${id}\` (\`read_matter\`), which no agent works on: his words are about it and must change it, never only an answer. ${MATTER_WORDS}`;
 
-/** When his ask before thread entry `entry` came ("" when none). */
-const lastAskAtOf = (db: Desk["db"], entry: number) =>
+/** His ask before thread entry `entry` (none: the first). */
+const lastAskOf = (db: Desk["db"], entry: number) =>
   db
-    .query<{ asked_at: string }, [number]>(
-      "select asked_at from thread_entry where id < ? and words is not null and deleted_at is null order by id desc limit 1"
+    .query<{ asked_at: string; id: number }, [number]>(
+      "select id, asked_at from thread_entry where id < ? and words is not null and deleted_at is null order by id desc limit 1"
     )
-    .get(entry)?.asked_at ?? "";
+    .get(entry);
 
 /** How many of the newest things Life posted in his thread between two asks the next one is told. */
 const POSTED = 10;
@@ -102,7 +103,8 @@ const POSTED = 10;
  * His session never saw them, so "this" or "remind me" may be about the last (6 Dec 2026).
  */
 const postedSinceOf = (db: Desk["db"], entry: number) => {
-  const since = Date.parse(lastAskAtOf(db, entry) || "1970-01-01T00:00:00Z");
+  const last = lastAskOf(db, entry);
+  const since = last ? Date.parse(last.asked_at) : 0;
   const now = clock();
   const until = Date.parse(
     db
@@ -111,26 +113,23 @@ const postedSinceOf = (db: Desk["db"], entry: number) => {
       )
       .get(entry)?.asked_at ?? now.toISOString()
   );
-  const isBetween = (at: string) =>
-    Date.parse(at) > since && Date.parse(at) <= until;
   const gone = deletionsNow().refs;
-  const cards = decisionsNow(now)
-    .filter(
-      (d) =>
-        isBetween(d.at) &&
-        deliveryOf(d, now).state === "delivered" &&
-        !gone.has(d.id)
-    )
-    .map((d) => ({
-      at: d.at,
-      card: { question: d.question, ref: d.id, title: d.title },
-    }));
+  const cards = decisionsNow(now).flatMap((d) => {
+    const at = gone.has(d.id) ? null : deliveredAtOf(d, now);
+    return at && Date.parse(at) > since && Date.parse(at) <= until
+      ? [{ at, card: { question: d.question, ref: d.id, title: d.title } }]
+      : [];
+  });
+  // Late replies are written as they come: the ones since his last ask lie between its entry and this one.
   const replies = db
-    .query<{ answer: string | null; asked_at: string; id: number }, [number]>(
-      "select id, asked_at, answer from thread_entry where id < ? and words is null and answer is not null and deleted_at is null"
+    .query<
+      { answer: string | null; asked_at: string; id: number; refs: string },
+      [number, number]
+    >(
+      "select id, asked_at, answer, refs from thread_entry where id > ? and id < ? and words is null and answer is not null and deleted_at is null"
     )
-    .all(entry)
-    .filter((e) => isBetween(e.asked_at) && !gone.has(`thread:${e.id}`))
+    .all(last?.id ?? 0, entry)
+    .filter((e) => !isGoneOf(gone, e))
     .map((e) => ({
       at: e.asked_at,
       reply: { entry: e.id, start: (e.answer ?? "").slice(0, 200) },
@@ -147,7 +146,7 @@ const postedSinceOf = (db: Desk["db"], entry: number) => {
  * took off since is not there: the store keeps no removal.
  */
 const reactionsSinceOf = (db: Desk["db"], entry: number) => {
-  const since = lastAskAtOf(db, entry);
+  const since = lastAskOf(db, entry)?.asked_at ?? "";
   const deleted = deletionsNow().refs;
   return db
     .query<{ answer: string | null; id: number; reactions: string }, []>(

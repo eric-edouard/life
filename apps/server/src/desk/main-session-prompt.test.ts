@@ -2,8 +2,11 @@ import { expect, setSystemTime, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { appendJsonl } from "../core/files";
 import { recordDelivered } from "../memory/decision-delivery";
 import { requestDecision } from "../memory/decisions";
+import { CORRECTIONS } from "../memory/memory-files";
+import { Correction } from "../records/observation";
 import { openDesk } from "./desk-store";
 import { messageOf } from "./main-session-prompt";
 import { react } from "./thread-entries";
@@ -77,11 +80,11 @@ test("a reaction is one per person: a new one replaces it, null takes it off, Li
   expect(react(db, 99, "owner", null)).toBe("missing");
 });
 
-test("thread-card-above-ask: the card Life posted just above his words reaches his next ask, with its ref; one from before his last ask doesn't", async () => {
+test("thread-card-above-ask: what Life posted since his last ask reaches his next one, the card just above his words last; none from before, none hidden from his thread", async () => {
   const db = openDesk(
     join(mkdtempSync(join(tmpdir(), "life-prompt-")), "d.sqlite")
   );
-  const card = async (at: string, title: string) => {
+  const card = async (at: string, title: string, deliveredAt = at) => {
     setSystemTime(new Date(at));
     const { id } = await requestDecision("planner", {
       context: "A made-up nudge.",
@@ -94,18 +97,33 @@ test("thread-card-above-ask: the card Life posted just above his words reaches h
       question: `${title}?`,
       title,
     });
-    recordDelivered(id, { rules: ["test"], verdict: "deliver" });
+    recordDelivered(
+      id,
+      { rules: ["test"], verdict: "deliver" },
+      new Date(deliveredAt)
+    );
     return id;
   };
-  const entry = (words: string | null, at: string, answer: string) =>
+  const entry = (
+    words: string | null,
+    at: string,
+    answer: string,
+    refs: string[] = []
+  ) =>
     db.run(
-      "insert into thread_entry (asked_at, words, answer, reactions) values (?, ?, ?, '[]')",
-      [at, words, answer]
+      "insert into thread_entry (asked_at, words, answer, reactions, refs) values (?, ?, ?, '[]', ?)",
+      [at, words, answer, JSON.stringify(refs)]
     );
   try {
     const old = await card(
       "2026-12-02T07:00:00.000Z",
       "Pay the made-up florist"
+    );
+    // Asked before his last ask, held by the gate, delivered after it: new to him.
+    const held = await card(
+      "2026-12-02T07:55:00.000Z",
+      "Renew the test library card",
+      "2026-12-02T08:20:00.000Z"
     );
     entry(
       "What else is on my list?",
@@ -113,18 +131,37 @@ test("thread-card-above-ask: the card Life posted just above his words reaches h
       "Two things."
     );
     entry(null, "2026-12-02T08:30:00.000Z", "A late reply from an agent.");
+    // A reply citing what he deleted is hidden from his thread, so from his next ask too.
+    entry(null, "2026-12-02T08:40:00.000Z", "Quoting the gone note.", [
+      "unit_test_gone",
+    ]);
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: "2026-12-02T08:45:00.000Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: ["unit_test_gone"],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
     const nudge = await card(
       "2026-12-02T09:00:00.000Z",
       "Get the test bakery to confirm"
     );
     entry("Remind me tomorrow", "2026-12-02T09:05:00.000Z", "");
     setSystemTime(new Date("2026-12-02T09:05:00.000Z"));
-    const lines = messageOf(db, { words: "Remind me tomorrow" }, 3).split("\n");
+    const lines = messageOf(db, { words: "Remind me tomorrow" }, 4).split("\n");
     const posted = lines.find((l) => l.startsWith("Life posted")) ?? "";
     expect(posted).toContain(nudge);
     expect(posted).toContain("Get the test bakery to confirm");
     expect(posted).toContain("A late reply from an agent.");
+    expect(posted).toContain(held);
     expect(posted).not.toContain(old);
+    expect(posted).not.toContain("gone note");
     // The card is the last thing above his words.
     expect(posted.indexOf("late reply")).toBeLessThan(posted.indexOf(nudge));
     expect(lines.indexOf(posted)).toBeLessThan(
