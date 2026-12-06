@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Refused } from "./asks";
 import { pollsOf } from "./event-routes";
-import { isDue, type State, untilNews } from "./poc";
+import { isDue, type State, untilNews, watchSaved } from "./poc";
 import { holdChangesOf, readHisMessages } from "./step-ins";
 import { summaryOf, unwokenOf, type Wake, wakesOfDay } from "./wakes";
 
@@ -194,6 +194,7 @@ test("an event already woken for a thread is never sent to it again (a crash bef
 // polls: the first answer ends the wait and ends the others; one Life refuses never does.
 test("long-poll-wait: the wait ends on the first held poll's answer, aborting the rest; a refused one never ends it", async () => {
   const folder = mkdtempSync(join(tmpdir(), "waits-"));
+  const never = new Promise<"saved">(() => undefined);
   const aborted: boolean[] = [];
   const held = (signal: AbortSignal) =>
     new Promise((_, fail) =>
@@ -208,25 +209,30 @@ test("long-poll-wait: the wait ends on the first held poll's answer, aborting th
     await untilNews(
       [held, refused, () => Bun.sleep(50).then(() => ({ events: [] }))],
       5000,
-      folder
+      never
     )
   ).toBe("news");
   expect(aborted).toEqual([true]);
   // Only refused: the deadline ends it.
   const started = Date.now();
-  expect(await untilNews([refused], 200, folder)).toBe("due");
+  expect(await untilNews([refused], 200, never)).toBe("due");
   expect(Date.now() - started).toBeGreaterThanOrEqual(190);
   // Life down: at once (the watcher's own pace keeps ticks apart).
   expect(
     await untilNews(
       [() => Promise.reject(new Error("fetch failed"))],
       5000,
-      folder
+      never
     )
   ).toBe("down");
-  // A wait saved meanwhile.
-  const saving = untilNews([held], 5000, folder);
-  await Bun.sleep(100);
+  // A wait saved after the watch was armed but before the hold began (while the tick read the waits) still ends it.
+  const saving = watchSaved(folder);
   writeFileSync(join(folder, "thread.json"), "{}");
-  expect(await saving).toBe("saved");
+  await Bun.sleep(100);
+  expect(await untilNews([held], 5000, saving.saved)).toBe("saved");
+  saving.close();
+  // No folder: no throw, the deadline still comes.
+  const missing = watchSaved(join(folder, "none"));
+  expect(await untilNews([], 50, missing.saved)).toBe("due");
+  missing.close();
 });

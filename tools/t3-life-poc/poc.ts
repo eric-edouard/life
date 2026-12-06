@@ -292,25 +292,35 @@ const streamsOf = (
 ];
 
 /**
- * Until the next tick: one of `holds` answers (a held poll: news, its deadline, or Life down), `folder` changes (a wait
- * saved), or `untilMs` passes (a deadline, the minute's reads); what ended it. The holds are signals only: the tick
- * reads past its cursors. One Life refuses never ends it (its wait's session heard it). The watcher keeps ticks
+ * A wait saved in `folder` from now on (armed before the waits are read, so none saved between is missed); `close` ends
+ * it. No folder or no watch: it never resolves, and the deadline and the minute still come.
+ */
+export function watchSaved(folder: string) {
+  let close: () => void = () => undefined;
+  const saved = new Promise<"saved">((done) => {
+    try {
+      const watcher = watchFolder(folder, () => done("saved"));
+      watcher.on("error", () => watcher.close());
+      close = () => watcher.close();
+    } catch {
+      // No folder yet, or no watch.
+    }
+  });
+  return { close: () => close(), saved };
+}
+
+/**
+ * Until the next tick: one of `holds` answers (a held poll: news, its deadline, or Life down), `saved` (a wait saved,
+ * `watchSaved`), or `untilMs` passes (a deadline, the minute's reads); what ended it. The holds are signals only: the
+ * tick reads past its cursors. One Life refuses never ends it (its wait's session heard it). The watcher keeps ticks
  * `TICK_MS` apart, so a Life down or one that holds nothing never spins it.
  */
 export async function untilNews(
   holds: ((signal: AbortSignal) => Promise<unknown>)[],
   untilMs: number,
-  folder: string
+  saved: Promise<"saved">
 ) {
   const stop = new AbortController();
-  const saved = new Promise<"saved">((done) => {
-    try {
-      const watcher = watchFolder(folder, () => done("saved"));
-      stop.signal.addEventListener("abort", () => watcher.close());
-    } catch {
-      // No folder yet, or no watch: the deadline and the minute still come.
-    }
-  });
   let due: ReturnType<typeof setTimeout> | undefined;
   const ended = await Promise.race([
     ...holds.map((hold) =>
@@ -491,6 +501,8 @@ async function watch() {
   let lastMatters = 0;
   for (;;) {
     const started = Date.now();
+    // Armed before this tick reads the waits: a wait saved from here on ends the next hold.
+    const saving = watchSaved(WAITS);
     const state = readState();
     const readMatters = started - lastMatters >= MATTERS_EVERY_MS;
     try {
@@ -519,8 +531,9 @@ async function watch() {
             poll(name, args, cursor, { signal, wait: HOLD_MS })
       ),
       Math.min(lastMatters + MATTERS_EVERY_MS, ...deadlines) - Date.now(),
-      WAITS
+      saving.saved
     );
+    saving.close();
   }
 }
 

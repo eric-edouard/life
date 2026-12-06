@@ -1,0 +1,54 @@
+import { expect, test } from "bun:test";
+import {
+  mcpConnector as connector,
+  RESOURCE,
+  rpc,
+  token,
+} from "./mcp-test-harness";
+
+// long-poll-wait (6 Dec 2026): a client holds `events/poll` on Life instead of polling it every second.
+test("Events: a held `events/poll` answers at its deadline over the connector; `wait` past the cap is refused", async () => {
+  const bearer = await token();
+  const started = performance.now();
+  const held = (
+    await rpc(bearer, "events/poll", { name: "message.received", wait: 300 })
+  ).json.result;
+  expect(performance.now() - started).toBeGreaterThan(290);
+  expect(held).toMatchObject({ events: [], hasMore: false });
+  expect(
+    (
+      await rpc(bearer, "events/poll", {
+        name: "message.received",
+        wait: 60_000,
+      })
+    ).json.error
+  ).toBeDefined();
+});
+
+test("Events: a held `events/poll` ends when its client goes", async () => {
+  const gone = new AbortController();
+  const started = performance.now();
+  const answer = connector.request(
+    new Request(RESOURCE, {
+      body: JSON.stringify({
+        id: 1,
+        jsonrpc: "2.0",
+        method: "events/poll",
+        params: { name: "message.received", wait: 5000 },
+      }),
+      headers: {
+        accept: "application/json, text/event-stream",
+        authorization: `Bearer ${await token()}`,
+        "content-type": "application/json",
+      },
+      method: "POST",
+      signal: gone.signal,
+    })
+  );
+  await Bun.sleep(200);
+  gone.abort();
+  await Promise.resolve(answer)
+    .then((r) => r.text())
+    .catch(() => "");
+  expect(performance.now() - started).toBeLessThan(1500);
+});
