@@ -61,10 +61,6 @@ public enum LifeLinkRead: Sendable, Equatable {
         let why: String?
     }
 
-    private struct Refused: Decodable {
-        let refused: String
-    }
-
     /// The page of `ref` as one read's event: nil when another pairing began while it ran, which applies nothing to
     /// the new Life, not even its failure (`PairingGeneration`). Passing `origin` binds the transport to that Life.
     @MainActor public static func read(
@@ -166,15 +162,15 @@ public enum LifeLinkRead: Sendable, Equatable {
             self = .entries(entries, empty: why.isEmpty ? "No payment slips found." : why, next: nil)
             return
         }
-        if let refused = try? JSONDecoder().decode(Refused.self, from: Data(text.utf8)) {
-            self = .entries([], empty: refused.refused, next: nil)
-            return
-        }
         if let appointment = try? Appointment.parsed(text) {
-            let detail = [appointment.when(in: timeZone), appointment.where]
-                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }
-                .joined(separator: "\n")
+            let detail = [
+                appointment.isRemoved ? "Removed from your calendar" : nil,
+                appointment.when(in: timeZone),
+                appointment.where,
+            ]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
             self = .entries(
                 [Entry(heading: appointment.title, body: detail.isEmpty ? appointment.startsAt : detail)],
                 empty: "Nothing here.",

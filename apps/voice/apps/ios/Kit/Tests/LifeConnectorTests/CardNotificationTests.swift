@@ -470,6 +470,8 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(!CardNotification.isOf(life: decodedLife, pairedWith: URL(string: "https://b.invalid")))
     #expect(LifeRefPage(decodedRef) == .evidence)
     #expect(LifeRefPage("person:maya") == .profile)
+    #expect(LifeRefPage("person:maya/now") == .profile)
+    #expect(LifeRefPage.profileRef(of: "person:maya/now") == "person:maya")
     #expect(LifeRefPage("person:maya", hasHeldAsk: true) == .ask)
     #expect(LifeRefPage("matter_lease") == .matter)
     // Slash-containing server ask refs stay `.ask`, while paginated evidence paths route directly to `.evidence`.
@@ -579,18 +581,31 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
                 next: nil
             ))
 
-    // Appointment evidence decodes with `Appointment.parsed` (title, formatted time, location), never raw JSON.
+    // Appointment evidence decodes with `Appointment.parsed` (title, formatted time, location, and removed status),
+    // never raw JSON.
     let appointmentRead = try LifeLinkRead(
         wireText("life/read_appointments.json"), ref: "appt_1", timeZone: .gmt)
     if case .entries(let entries, _, _) = appointmentRead {
         let entry = try #require(entries.first)
         #expect(entry.heading?.isEmpty == false)
         #expect(!entry.body.contains("\"startsAt\""))
+        #expect(!entry.body.contains("Removed from your calendar"))
     } else {
         Issue.record("Expected structured appointment entry, got \(appointmentRead)")
     }
+    let removedAppointment = try LifeLinkRead(
+        wireText("life/read_appointments_removed.json"), ref: "appt_2", timeZone: .gmt)
+    if case .entries(let entries, _, _) = removedAppointment {
+        let entry = try #require(entries.first)
+        #expect(entry.body.contains("Removed from your calendar"))
+    } else {
+        Issue.record("Expected removed appointment entry, got \(removedAppointment)")
+    }
 
-    // Payment-slip responses decode empty `why` and populated slips without leaking raw JSON.
+    // Payment-slip responses decode empty `why`, populated slips, and plain-text refusals from `openById`.
+    let refusedSlip = LifeLinkRead(
+        "\(LifeLinkRead.heading)\n\ndec_1 is not a paid payment card", ref: "payment-slip:dec_1")
+    #expect(refusedSlip == .text("dec_1 is not a paid payment card"))
     let emptySlip = LifeLinkRead(#"{"slips":[],"why":"the Photos source is off"}"#, ref: "payment-slip:dec_1")
     #expect(emptySlip == .entries([], empty: "the Photos source is off", next: nil))
     let foundSlip = LifeLinkRead(

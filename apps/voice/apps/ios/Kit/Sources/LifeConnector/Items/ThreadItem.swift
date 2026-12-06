@@ -309,11 +309,24 @@ public enum LifeRefPage: Sendable, Equatable {
             self = .evidence
         } else if !ref.contains("/"), kind == "matter" || ref.hasPrefix("matter_") {
             self = .matter
-        } else if !ref.contains("/"), kind == "person" || ref.hasPrefix("person:") {
+        } else if Self.isProfileRef(ref, kind: kind) {
             self = .profile
         } else {
             self = .ask
         }
+    }
+
+    /// Normalizes a profile ref for `ProfilePresentation` (`person:maya/now` -> `person:maya`).
+    public static func profileRef(of ref: String) -> String {
+        guard (ref.hasPrefix("person:") || ref.hasPrefix("org:")), ref.hasSuffix("/now") else { return ref }
+        return String(ref.dropLast("/now".count))
+    }
+
+    private static func isProfileRef(_ ref: String, kind: String?) -> Bool {
+        if ref.hasPrefix("person:") || ref.hasPrefix("org:") {
+            return !ref.contains("/") || ref.hasSuffix("/now")
+        }
+        return !ref.contains("/") && kind == "person"
     }
 
     private static func isEvidenceKind(_ kind: String?) -> Bool {
@@ -338,7 +351,10 @@ public enum LifeRefPage: Sendable, Equatable {
         if tail == "thread" || tail.hasPrefix("thread/") || tail.hasPrefix("thread?") {
             return true
         }
-        return head.hasPrefix("person:") || head.hasPrefix("org:")
+        if head.hasPrefix("person:") || head.hasPrefix("org:") {
+            return tail != "now"
+        }
+        return false
     }
 
     /// Whether tapping `ref` inside an answer opens a full-screen overlay instead of unfolding inline:
