@@ -91,7 +91,7 @@ test("a mail draft's preview lists his own mail to its recipients first, and cha
   }
 });
 
-test("his own mail to a draft: mail drafts only, from every mail source, one mail read by two sources once, newest first, three at most; a source that fails says nothing", () => {
+test("his own mail to a draft: mail drafts only, from every mail source whichever inbox the draft goes from, one mail read by two sources once, newest first, three at most; a source that fails says nothing", () => {
   const sent = (at: string, id: string) => ({ at, id, subject: id });
   const sources = [
     {
@@ -125,11 +125,19 @@ test("his own mail to a draft: mail drafts only, from every mail source, one mai
   ] as never;
   const ids = (d: object) =>
     readHisMailTo(d as never, NOW, sources).map((m) => m.id);
-  expect(
-    ids({ cc: "bo@example.test", channel: "mail", to: "ana@example.test" })
-  ).toEqual(["gmail:t2/d@x.test", "gmail:t3/b@x.test", "gmail:t1/c@x.test"]);
-  expect(ids({ channel: "whatsapp", to: "Ana" })).toEqual([]);
-  expect(ids({ channel: "mail", to: "Ana" })).toEqual([]);
+  const newest = [
+    "gmail:t2/d@x.test",
+    "gmail:t3/b@x.test",
+    "gmail:t1/c@x.test",
+  ];
+  const mail = { subject: "Report", to: "ana@example.test" };
+  expect(ids({ ...mail, cc: "bo@example.test", channel: "mail" })).toEqual(
+    newest
+  );
+  // A draft from an inbox Life doesn't read still sees his mail from every other one (the shop report, 3 Dec 2026).
+  expect(ids({ ...mail, channel: "work-mail" })).toEqual(newest);
+  expect(ids({ channel: "whatsapp", to: "ana@example.test" })).toEqual([]);
+  expect(ids({ channel: "mail", subject: "Report", to: "Ana" })).toEqual([]);
 });
 
 const baseAsk = (
