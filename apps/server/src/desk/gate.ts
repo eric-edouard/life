@@ -402,7 +402,7 @@ async function gateCard(
   now: Date
 ) {
   if (isFollowUpOf(desk.db, d)) {
-    recordDelivered(d.id, { rules: ["follow-up"], verdict: "deliver" }, now);
+    recordDelivered(d.id, { rules: ["follow-up"], verdict: "deliver" });
     return;
   }
   const instructions = cardInstructionsOf({
