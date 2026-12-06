@@ -25,7 +25,14 @@ import {
   writeJson,
 } from "./connector";
 import { factOf, pollsOf } from "./event-routes";
-import { isReadOf, missedOf, type Reads, untilNews, watchSaved } from "./holds";
+import {
+  isReadOf,
+  missedOf,
+  nextNewsOf,
+  type Reads,
+  untilNews,
+  watchSaved,
+} from "./holds";
 import {
   holdChangesOf,
   logStepIns,
@@ -615,9 +622,11 @@ async function watch() {
     const saving = watchSaved(WAITS);
     const state = readState();
     const readMatters = started - lastMatters >= MATTERS_EVERY_MS;
+    /** Whether this tick read all it meant to: else the next reads every stream. */
+    let isRead = false;
     try {
       // biome-ignore lint/performance/noAwaitInLoops: the watcher's loop: one tick, then the next
-      const isRead = await tick(state, readMatters, {
+      isRead = await tick(state, readMatters, {
         heldUntil,
         isFull,
         news,
@@ -658,7 +667,7 @@ async function watch() {
         ) - Date.now(),
         saving.saved()
       );
-      news = waited.ended === "down" ? "all" : new Set(waited.news);
+      news = nextNewsOf(isRead, waited);
       heldUntil = waited.ended === "down" ? undefined : Date.now();
     } catch (e) {
       // A wait unreadable now (or anything else): logged, and the next tick comes `TICK_MS` later all the same.

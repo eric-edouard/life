@@ -7,7 +7,14 @@ import { join } from "node:path";
 import { Refused } from "./asks";
 import { type Polled, readJson, writeJson } from "./connector";
 import { pollsOf } from "./event-routes";
-import { isReadOf, missedOf, type Reads, untilNews, watchSaved } from "./holds";
+import {
+  isReadOf,
+  missedOf,
+  nextNewsOf,
+  type Reads,
+  untilNews,
+  watchSaved,
+} from "./holds";
 import {
   isDue,
   liveRefusalsOf,
@@ -414,4 +421,13 @@ test("tick-reads-news: only a stream with a cursor is held; a refused one recove
       (s) => s.key
     )
   ).toContain(person);
+});
+
+// tick-reads-news: a tick that failed (or caught up after Life came back and failed) is read again in full by the next,
+// whatever the holds between brought; one that read everything takes only the holds' news.
+test("tick-reads-news: after a tick that failed, the next reads every stream", () => {
+  const waited = { ended: "news", news: ["arrivals"] };
+  expect(nextNewsOf(true, waited)).toEqual(new Set(["arrivals"]));
+  expect(nextNewsOf(false, waited)).toBe("all");
+  expect(nextNewsOf(true, { ended: "down", news: [] })).toBe("all");
 });

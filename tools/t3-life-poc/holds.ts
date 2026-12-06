@@ -18,6 +18,16 @@ export interface Reads {
 }
 export const isReadOf = (reads: Reads, key: string, isNew: boolean) =>
   reads.isFull || reads.news === "all" || isNew || reads.news.has(key);
+/**
+ * What the next tick reads after a wait between ticks: the streams whose holds brought news, or every one when the last
+ * tick did not read all it meant to (a read failed, Life came back mid-tick) or Life went down while held.
+ */
+export const nextNewsOf = (
+  isRead: boolean,
+  waited: { ended: string; news: readonly string[] }
+): Reads["news"] =>
+  !isRead || waited.ended === "down" ? "all" : new Set(waited.news);
+
 /** How long before the holds stopped listening an event counts as theirs to bring: Life's own lag in writing it. */
 const GRACE_MS = 60_000;
 /**
