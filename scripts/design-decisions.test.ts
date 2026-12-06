@@ -115,6 +115,14 @@ const checks: Record<string, () => void> = {
     expect(view).toContain("ForEach(opening.parts");
     expect(view).toContain("showsMore.insert(part.part)");
   },
+  "indigo-chat-links": () => {
+    expect(app("DesignSystem/ChatLinkRow")).toContain(
+      ".foregroundStyle(isSettled || marker == .later ? Palette.muted : Palette.ai)"
+    );
+    expect(app("DesignSystem/LifeWords")).toContain(
+      "piece.foregroundColor = Palette.ai"
+    );
+  },
   "inline-chevron-rows": () => {
     const linkRow = app("DesignSystem/ChatLinkRow");
     expect(linkRow).toContain(
