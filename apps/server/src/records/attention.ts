@@ -286,3 +286,6 @@ export const writtenLinesOf = (
     m.delayCost,
     ...m.unknowns,
   ].filter((l): l is string => l !== undefined);
+
+/** The `matterKey` of a lone step's one-step matter: the step's ref (`seedLoneSteps`). */
+export const loneStepKeyOf = (ref: string) => `step:${ref}`;

@@ -17,6 +17,8 @@ export interface Deletions {
   deletedAt?: ReadonlyMap<string, string>;
   /** Each derived read shown the deleted words (`shownKeyOf`), with the instant of that deletion. */
   hidden: ReadonlyMap<string, string>;
+  /** The matter versions a deletion kept (`shownKeyOf.attention`), with the ref keys each reads on without. */
+  keptMatterVersions?: ReadonlyMap<string, ReadonlySet<string>>;
   /** A unit's hash as it stood before a deletion of its words: what was read under it is gone, never history. */
   oldHashes: ReadonlySet<string>;
   /** The refs whose line is gone whole (a unit, a fact, an episode, a message, a turn, a file, a matter, a card). */
@@ -81,6 +83,7 @@ export function deletionsOf(corrections: readonly Correction[]): Deletions {
   const cuts = new Map<string, Cut[]>();
   const deletedAt = new Map<string, string>();
   const hidden = new Map<string, string>();
+  const keptMatterVersions = new Map<string, Set<string>>();
   const markAt = (key: string, at: string) => {
     const prev = deletedAt.get(key) ?? "";
     if (at > prev) {
@@ -107,8 +110,15 @@ export function deletionsOf(corrections: readonly Correction[]): Deletions {
     for (const key of c.shown) {
       hidden.set(key, [hidden.get(key) ?? "", c.at].sort().at(-1) as string);
     }
+    for (const kept of c.keptMatterVersions ?? []) {
+      const dropped = keptMatterVersions.get(kept.key) ?? new Set<string>();
+      for (const ref of kept.dropped) {
+        dropped.add(refKeyOf(ref));
+      }
+      keptMatterVersions.set(kept.key, dropped);
+    }
   }
-  return { cuts, deletedAt, hidden, oldHashes, refs };
+  return { cuts, deletedAt, hidden, keptMatterVersions, oldHashes, refs };
 }
 
 /**

@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { readJson } from "../core/files";
+import { filesIn, readJson } from "../core/files";
 import { MAY_KEEP, promptNameOf, readOwnerName } from "../models/prompt-parts";
 import { Situation, SituationPart } from "../records/situation";
 import { isUnderway } from "../records/truth";
@@ -210,3 +210,26 @@ export function readProjectSituationsNow(
       .trim();
   });
 }
+/**
+ * The project and matter situations, each with every ref its call was shown, cited or not (`Situation.shown`: ids only,
+ * never its words): one is reached when a deletion reaches any of them, their fact or their unit; a matter's also when its
+ * matter is named.
+ */
+export const readShownSituations = async () => {
+  const of = async (
+    dir: string,
+    key: (id: string) => string,
+    also: (id: string) => string[]
+  ) =>
+    (await filesIn(dir, ".json")).flatMap((f) => {
+      const id = f.slice(0, -".json".length);
+      const stored = Situation.safeParse(readJson(join(dir, f)));
+      return stored.success
+        ? [{ id: key(id), units: [...also(id), ...stored.data.shown] }]
+        : [];
+    });
+  return [
+    ...(await of(PROJECT_SITUATIONS, shownKeyOf.projectSituation, () => [])),
+    ...(await of(MATTER_SITUATIONS, shownKeyOf.matterSituation, (id) => [id])),
+  ];
+};

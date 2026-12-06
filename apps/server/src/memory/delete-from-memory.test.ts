@@ -18,7 +18,6 @@ import {
   deleteFromMemory,
   deletionDigestOf,
   deletionProblemOf,
-  readShownSituations,
 } from "./delete-from-memory";
 import { cutOf, dependentsOf, shownKeyOf } from "./deletions";
 import { buildIndex } from "./index-writer";
@@ -34,7 +33,7 @@ import {
 import { LOCK } from "./memory-lock";
 import { writePassages } from "./passages";
 import { search } from "./search";
-import { matterSituationPath } from "./situation-parts";
+import { matterSituationPath, readShownSituations } from "./situation-parts";
 import { SOURCES } from "./sources";
 import { dayUnitId } from "./unit-ids";
 

@@ -1,14 +1,25 @@
 import { clock, DAY } from "../core/clock";
 import { appendJsonl, readAppended } from "../core/files";
 import { log } from "../core/log";
-import { AttentionMatter } from "../records/attention";
+import {
+  AttentionMatter,
+  loneStepKeyOf,
+  writtenLinesOf,
+} from "../records/attention";
 import { markOffered, shouldInterrupt } from "./attention-delivery";
-import { resolveAttentionPeople, withNextCheck } from "./attention-state";
+import {
+  primaryOfMatter,
+  resolveAttentionPeople,
+  sourceVersionsOf,
+  withNextCheck,
+} from "./attention-state";
 import {
   type Deletions,
+  type HoldsDeleted,
   isCut,
   isGone,
   isHiddenUntilRedone,
+  refKeyOf,
   shownKeyOf,
   sourceRefOf,
 } from "./deletions";
@@ -93,10 +104,20 @@ const readAllAttentionVersions = (file = ATTENTION_MATTERS) =>
     }
   );
 
+/** The ref keys a deletion kept version `m` reading on without (`keptMatterVersions`). */
+const droppedOf = (m: AttentionMatter, d: Deletions): ReadonlySet<string> =>
+  d.keptMatterVersions?.get(shownKeyOf.attention(m.id, m.rev)) ?? new Set();
+
+/** A source's refs as a deletion may name them: as written, and channel-qualified. */
+const sourceRefsOf = (s: AttentionMatter["sources"][number]) => {
+  const qualified = sourceRefOf(s.channel, s.sourceRef);
+  return qualified ? [s.sourceRef, qualified] : [s.sourceRef];
+};
+
 /**
- * Whether version `m` cites any deleted or cut ref under `d`:
- * checks the matter's own id, every `sources[].sourceRef` (raw and channel-qualified),
- * and every `steps[].ref`; and whether a deletion hid it by key before it was written (`isHiddenUntilRedone`).
+ * Whether version `m` is hidden under `d`: its id deleted; a deletion hid it by key before it was written
+ * (`isHiddenUntilRedone`: its own words held the deleted words, or it came before 6 Dec 2026); or it cites a deleted or
+ * cut ref (a source, raw or channel-qualified, or a step) no deletion kept it reading on without.
  */
 export function isAttentionVersionDeleted(
   m: AttentionMatter,
@@ -108,16 +129,50 @@ export function isAttentionVersionDeleted(
   ) {
     return true;
   }
-  for (const s of m.sources) {
-    if (isGone(s.sourceRef, d) || isCut(s.sourceRef, d)) {
-      return true;
-    }
-    const qualified = sourceRefOf(s.channel, s.sourceRef);
-    if (qualified && (isGone(qualified, d) || isCut(qualified, d))) {
-      return true;
-    }
+  const dropped = droppedOf(m, d);
+  const isHidden = (ref: string) =>
+    (isGone(ref, d) || isCut(ref, d)) && !dropped.has(refKeyOf(ref));
+  return (
+    m.sources.some((s) => sourceRefsOf(s).some(isHidden)) ||
+    m.steps.some((step) => isHidden(step.ref))
+  );
+}
+
+/**
+ * Version `m` as it reads after the deletions that kept it: without the sources, steps, closing refs and rejected
+ * closures they drop, raised by its first source left, still notified only if it was of every source it held; none
+ * when no source is left. Pure.
+ */
+export function withoutDroppedOf(
+  m: AttentionMatter,
+  d: Deletions
+): AttentionMatter | undefined {
+  const dropped = droppedOf(m, d);
+  if (dropped.size === 0) {
+    return m;
   }
-  return m.steps.some((step) => isGone(step.ref, d) || isCut(step.ref, d));
+  const isKept = (ref: string) => !dropped.has(refKeyOf(ref));
+  const sources = m.sources.filter((s) => sourceRefsOf(s).every(isKept));
+  const [first] = sources;
+  if (!first) {
+    return;
+  }
+  const { closingRefs, primarySource, rejectedClosures } = m;
+  return {
+    ...m,
+    ...(closingRefs && { closingRefs: closingRefs.filter(isKept) }),
+    notifiedVersions:
+      m.notifiedVersions === sourceVersionsOf(m.sources)
+        ? sourceVersionsOf(sources)
+        : m.notifiedVersions,
+    primarySource:
+      primarySource && isKept(primarySource) ? primarySource : first.sourceRef,
+    ...(rejectedClosures && {
+      rejectedClosures: rejectedClosures.filter(isKept),
+    }),
+    sources,
+    steps: m.steps.filter((step) => isKept(step.ref)),
+  };
 }
 
 /**
@@ -165,8 +220,16 @@ function projectAttentionMatters(
     list.push(m);
     byId.set(m.id, list);
   }
-  const latestOf = (revs: readonly AttentionMatter[] = []) =>
-    revs.findLast((r) => !isAttentionVersionDeleted(r, d));
+  const latestOf = (revs: readonly AttentionMatter[] = []) => {
+    for (const r of revs.toReversed()) {
+      const shown = isAttentionVersionDeleted(r, d)
+        ? undefined
+        : withoutDroppedOf(r, d);
+      if (shown) {
+        return shown;
+      }
+    }
+  };
   const fold = (m: AttentionMatter) =>
     refOf ? resolveAttentionPeople(m, refOf) : m;
   const live: AttentionMatter[] = [];
@@ -295,6 +358,50 @@ const versionRefsOf = (m: AttentionMatter) => [
     }),
   ]),
 ];
+
+/**
+ * The matter versions a deletion reaching `reached` (their `shownKeyOf.attention` keys) keeps, each with the refs it
+ * reads on without: every one still shown, unless what it is about goes (its id, its primary source, a lone step's
+ * step) or its own words (written lines, `matterKey`) hold the deleted words (`holdsWords`). Those stay hidden whole.
+ */
+export function keptMatterVersionsOf(
+  reached: readonly string[],
+  holdsWords: HoldsDeleted,
+  isReached: (ref: string) => boolean,
+  d: Deletions = deletionsNow(),
+  file = ATTENTION_MATTERS
+) {
+  const keys = new Set(reached);
+  return readAllAttentionVersions(file).flatMap((m) => {
+    const key = shownKeyOf.attention(m.id, m.rev);
+    if (!keys.has(key) || isAttentionVersionDeleted(m, d)) {
+      return [];
+    }
+    const about = [
+      m.id,
+      primaryOfMatter(m),
+      ...m.steps
+        .filter((s) => m.matterKey === loneStepKeyOf(s.ref))
+        .map((s) => s.ref),
+    ];
+    if (
+      about.some((r) => r !== undefined && isReached(r)) ||
+      holdsWords([...writtenLinesOf(m), m.matterKey], [])
+    ) {
+      return [];
+    }
+    const dropped = [
+      ...new Set(
+        [
+          ...versionRefsOf(m),
+          ...(m.closingRefs ?? []),
+          ...(m.rejectedClosures ?? []),
+        ].filter(isReached)
+      ),
+    ];
+    return dropped.length > 0 ? [{ dropped, key }] : [];
+  });
+}
 
 /**
  * Attention matters as `DeletionLayers["matters"]` for `planDeletion`:
