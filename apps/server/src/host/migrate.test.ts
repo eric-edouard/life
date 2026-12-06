@@ -18,6 +18,7 @@ import {
   migrateMatterNames,
   migrateSettings,
   migrateVoiceDisk,
+  moveSeenDecisions,
   settingsOf,
   stepKindLineOf,
 } from "./migrate";
@@ -211,6 +212,27 @@ test("the decision names step: a dismissed check reads decision-dismissed and a 
   expect(readFileSync(ledger, "utf8") + readFileSync(corrections, "utf8")).toBe(
     before
   );
+});
+
+test("the seen marks move to seen-decisions.json only in the app on his own Life, and never over a newer one", () => {
+  const state = mkdtempSync(join(tmpdir(), "life-migrate-"));
+  const seen = join(state, "watch", "seen-cards.json");
+  const seenTo = join(state, "watch", "seen-decisions.json");
+  mkdirSync(join(state, "watch"));
+  writeFileSync(seen, '{"old":1}');
+  moveSeenDecisions(state, false);
+  expect([existsSync(seen), existsSync(seenTo)]).toEqual([true, false]);
+  moveSeenDecisions(state, true);
+  expect([existsSync(seen), readFileSync(seenTo, "utf8")]).toEqual([
+    false,
+    '{"old":1}',
+  ]);
+  writeFileSync(seen, '{"left":1}');
+  moveSeenDecisions(state, true);
+  expect([readFileSync(seen, "utf8"), readFileSync(seenTo, "utf8")]).toEqual([
+    '{"left":1}',
+    '{"old":1}',
+  ]);
 });
 
 test("the draft files step: a card's one stamped file becomes its files, a batch's too; a recent message's file and every other line stay byte for byte", async () => {

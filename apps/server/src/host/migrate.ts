@@ -369,16 +369,16 @@ export async function migrateDecisionNames(dir: string, state?: string) {
     lineOf: complaintLineOf,
     what: "his complaints hold `card` or kind `decision`",
   });
-  // Life's own marks of what it pushed: the app's alone, and a newer `seen-decisions.json` wins over an old one left.
-  const seen = state && join(state, "watch", "seen-cards.json");
-  const seenTo = state && join(state, "watch", "seen-decisions.json");
-  if (
-    seen &&
-    seenTo &&
-    isAppOnOwnLife(dir) &&
-    existsSync(seen) &&
-    !existsSync(seenTo)
-  ) {
+  if (state) {
+    moveSeenDecisions(state, isAppOnOwnLife(dir));
+  }
+}
+
+/** Life's own marks of what it pushed move to `seen-decisions.json`: the app's alone (`isApp`), and a newer one there wins over the old one left. */
+export function moveSeenDecisions(state: string, isApp: boolean) {
+  const seen = join(state, "watch", "seen-cards.json");
+  const seenTo = join(state, "watch", "seen-decisions.json");
+  if (isApp && existsSync(seen) && !existsSync(seenTo)) {
     renameSync(seen, seenTo);
   }
 }
