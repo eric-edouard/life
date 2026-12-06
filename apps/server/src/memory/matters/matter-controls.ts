@@ -5,7 +5,7 @@ import { MATTER_VERSIONS } from "../memory-files";
 import { subjectOfMatter } from "./matter-filter";
 import { applyControl, hisCloseOf } from "./matter-state";
 import { isActionable } from "./matter-steps";
-import { appendMatter, findMatter } from "./matter-store";
+import { appendMatter, findMatter, matterVersionBefore } from "./matter-store";
 
 // His controls on a matter (handled, dismiss, snooze, defer, ends, reopen), each one version appended to the store with the
 // policy hash of his rules now. Apart from the store, which instructions read through folds (`matter-folds.ts`).
@@ -99,4 +99,25 @@ export function reopenMatterVersion(
 ): Matter | undefined {
   const done = recordMatterControl(matterId, { kind: "reopen" }, opts);
   return done?.isWritten ? done.matter : undefined;
+}
+
+/**
+ * His Undo of his Mark as done or Drop on a step of `matterId`: the version stored before the one his tap wrote (`rev`)
+ * written again as the newest, so what that tap changed (its steps' endings, a close, its holder and wait cleared) is
+ * back as it was. Only while his tap's version is still the live one (`moveEndToUndoOf`); undefined otherwise.
+ */
+export function restoreMatterBefore(
+  matterId: string,
+  rev: number,
+  opts: { file?: string; now?: Date } = {}
+): Matter | undefined {
+  const file = opts.file ?? MATTER_VERSIONS;
+  const before = matterVersionBefore(matterId, rev, file);
+  if (findMatter(matterId, file)?.rev !== rev || !before) {
+    return undefined;
+  }
+  return appendMatter(
+    { ...before, at: (opts.now ?? clock()).toISOString(), rev: rev + 1 },
+    file
+  );
 }

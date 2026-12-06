@@ -5,7 +5,11 @@ import { isUnderway, type Project } from "../../records/truth";
 import { communicationStylesOf } from "../communication-styles";
 import { agentQuestionsNow } from "../decisions/agent-questions";
 import { instructionsNow, instructionsOn, modeOf } from "../instructions";
-import { deletionsNow, readDismissedMatterPins } from "../memory-files";
+import {
+  deletionsNow,
+  readCorrections,
+  readDismissedMatterPins,
+} from "../memory-files";
 import type { Party } from "../party";
 import { rankContextOf, rankedMattersOf } from "../read-open-items";
 import { goalsOf } from "../read-truth";
@@ -36,7 +40,7 @@ import {
   matterOfSteps,
   matterPeopleOf,
 } from "./matter-steps";
-import { readMattersForGate } from "./matter-store";
+import { findMatter, readMattersForGate } from "./matter-store";
 import { dueAtOf } from "./matter-sweep";
 import {
   dismissedIdsOf,
@@ -47,6 +51,7 @@ import {
   readMatterBook,
   readMatterBookAndRecords,
 } from "./matters";
+import { moveEndToUndoOf } from "./move-ended";
 
 // The connector's reads of matters (`read_matters`, `read_matter`): the matters as `matterOf` reads them now, as data
 // (his phone app and the models read the same). Reads only.
@@ -615,10 +620,21 @@ export async function oneMatter<A, S = undefined>(
     ),
     situation: readMatterSituationNow(v.id),
     spending: spendingOf?.(find, v.id, [v.id, ...refsOf(v)]),
-    steps: v.steps.map((s) =>
-      s.with ? { ...s, with: people.partyOf(s.with) } : s
-    ),
+    steps: stepsWithUndoOf(v, people),
   };
+}
+
+/** A matter's steps as one matter's read gives them: who each is with as a party, and `undo` on one his Undo may still reopen (his Mark as done or Drop on its your move card, `moveEndToUndoOf`). */
+function stepsWithUndoOf(v: MatterView, people: People) {
+  const liveRev = findMatter(v.id)?.rev;
+  const corrections = readCorrections();
+  return v.steps.map((s) => ({
+    ...s,
+    ...(s.with ? { with: people.partyOf(s.with) } : {}),
+    ...(moveEndToUndoOf(corrections, `move:${v.id}/${s.ref}`, liveRev)
+      ? { undo: { line: null } }
+      : {}),
+  }));
 }
 
 /**

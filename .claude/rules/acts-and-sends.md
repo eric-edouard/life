@@ -95,7 +95,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - reads; his corrections and fact-check answers; `tell_life`; `request_decision`
 - `answer_decision`, his token only, through each kind's own writer: a draft's send, Start on a new matter (asks the
   desk), `adds` (`addEventByHisWord`), `runs` (`runApifyByHisWord`), an access card's `looks` (`lookAtMac`), `ends` and his Mark as done or Drop on a your move
-  card (`endByHisWord`), a new directory entry, his hand edit of a draft (`editDraftByHand`: the card's copy with his
+  card (`endByHisWord`) and his Undo of it (`undoMoveEnd`: exactly what its `move-ended` line closed, while nothing moved since), a new directory entry, his hand edit of a draft (`editDraftByHand`: the card's copy with his
   text, sent only on his later pick), his "Change something…" on a draft card (`askRevision`: his words to its asker,
   which may then ask a card that `revises` it, in its place)
 - `change_registered_agent`: his word, as an ask of the desk
