@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { basename, dirname } from "node:path";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as fileTrigger from "../core/file-trigger";
 import { appendJsonl } from "../core/files";
@@ -27,20 +27,26 @@ import * as events from "./events";
 
 const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
 const realOnFileChange = fileTrigger.onFileChange;
-/** Every held poll's file-trigger run, `byFallback` each. Its fallback is 10 min off: a hold answered before its deadline was answered by its watch. */
+/**
+ * Every held poll's file trigger as it asked for it, and each of its runs (`byFallback`). Its fallback is then put 10 min
+ * off: a hold answered before its deadline was answered by its watch.
+ */
+let triggers: Parameters<typeof fileTrigger.onFileChange>[0][] = [];
 let triggerRuns: boolean[] = [];
-const watchOnly = spyOn(fileTrigger, "onFileChange").mockImplementation((t) =>
-  realOnFileChange({
+const watchOnly = spyOn(fileTrigger, "onFileChange").mockImplementation((t) => {
+  triggers.push(t);
+  return realOnFileChange({
     ...t,
     fallbackMs: 10 * 60_000,
     run: (byFallback) => {
       triggerRuns.push(byFallback);
       return t.run(byFallback);
     },
-  })
-);
+  });
+});
 let db: Database;
 beforeEach(() => {
+  triggers = [];
   triggerRuns = [];
   setSettings({ desk: { asksAnsweredBy: "t3-test", runtimes: {} } });
   rmSync(DECISIONS, { force: true });
@@ -267,6 +273,17 @@ test("arrival.confirmed: the answerer alone, from its cursor; a first poll reads
 const entryOf = (e: { data: unknown }) => (e.data as { entry: number }).entry;
 /** A hold long past any answer its watch brings, even under load: answered before it, the watch answered (the fallback is off). */
 const LONG_HOLD_MS = 60_000;
+/** The last hold watched `file` with its real 10 s fallback, and its watch ran after its first read (the fallback is off). */
+const expectWatchAnswered = (file: string) => {
+  const t = triggers.at(-1);
+  expect([t?.dir, t?.named(basename(file)), t?.fallbackMs]).toEqual([
+    dirname(file),
+    true,
+    10_000,
+  ]);
+  expect(triggerRuns).not.toContain(true);
+  expect(triggerRuns.length).toBeGreaterThanOrEqual(2);
+};
 /** Touches `file` every 200 ms until `answer` settles: a fresh watch misses a change made before it is live. */
 const signalUntil = async (file: string, answer: Promise<unknown>) => {
   const touch = () => {
@@ -303,7 +320,7 @@ test(
     expect(r.events.map(entryOf)).toEqual([id]);
     expect(took).toBeGreaterThan(190);
     expect(took).toBeLessThan(LONG_HOLD_MS);
-    expect(triggerRuns).not.toContain(true);
+    expectWatchAnswered(DESK_WRITTEN);
   },
   2 * LONG_HOLD_MS
 );
@@ -324,7 +341,7 @@ test(
     await signalUntil(DESK_WRITTEN, answer);
     expect((await answer).events.map(entryOf)).toEqual([old, fresh]);
     expect(performance.now() - started).toBeLessThan(LONG_HOLD_MS + 300);
-    expect(triggerRuns).not.toContain(true);
+    expectWatchAnswered(DESK_WRITTEN);
   },
   2 * LONG_HOLD_MS
 );
@@ -398,7 +415,7 @@ test(
     const r = await answer;
     expect(r.events.map((e) => e.name)).toEqual(["decision.answered"]);
     expect(performance.now() - started).toBeLessThan(LONG_HOLD_MS);
-    expect(triggerRuns).not.toContain(true);
+    expectWatchAnswered(DECISIONS);
   },
   2 * LONG_HOLD_MS
 );
@@ -520,7 +537,7 @@ test(
       await signalUntil(MESSAGES_ARRIVED, answer);
       expect((await answer).cursor).toBe("c2");
       expect(performance.now() - started).toBeLessThan(LONG_HOLD_MS);
-      expect(triggerRuns).not.toContain(true);
+      expectWatchAnswered(MESSAGES_ARRIVED);
     } finally {
       read.mockRestore();
     }

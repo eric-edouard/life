@@ -399,6 +399,29 @@ export async function publishToday() {
  * then the files that arrived described un-awaited (`startFileDescriptions`): the next tick shows them. When a run holds
  * the lock this turn is skipped; the other way round, a night that finds the lock held waits for the next tick.
  */
+/**
+ * What a message the archive copied (`MESSAGES_ARRIVED`) starts, each on its own trigger (runs never overlap) with its
+ * old timer the fallback: draft cards he answered in the chat itself withdrawn, today's units built. Their stops.
+ */
+export const watchMessagesArrived = () => [
+  onFileChange({
+    debounceMs: WITHDRAW_SETTLE_MS,
+    fallbackMs: WITHDRAW_EVERY,
+    job: "watch.withdraw",
+    ...fileAt(MESSAGES_ARRIVED),
+    run: () => {
+      withdrawDraftsAnsweredInChat();
+    },
+  }),
+  onFileChange({
+    debounceMs: TODAY_SETTLE_MS,
+    fallbackMs: TODAY_EVERY,
+    job: "watch.today",
+    ...fileAt(MESSAGES_ARRIVED),
+    run: syncToday,
+  }),
+];
+
 async function syncToday() {
   // While a run holds the lock its reads would be thrown away.
   if (isLocked()) {
@@ -549,23 +572,7 @@ export async function watch(): Promise<number> {
       run: pushNewCardsIfChanged,
     }),
     stopTodoListRead,
-    // Runs never overlap (`onFileChange`), each its own.
-    onFileChange({
-      debounceMs: WITHDRAW_SETTLE_MS,
-      fallbackMs: WITHDRAW_EVERY,
-      job: "watch.withdraw",
-      ...fileAt(MESSAGES_ARRIVED),
-      run: () => {
-        withdrawDraftsAnsweredInChat();
-      },
-    }),
-    onFileChange({
-      debounceMs: TODAY_SETTLE_MS,
-      fallbackMs: TODAY_EVERY,
-      job: "watch.today",
-      ...fileAt(MESSAGES_ARRIVED),
-      run: syncToday,
-    }),
+    ...watchMessagesArrived(),
   ];
   try {
     return await (listening() ? listen(running, started) : quiet(running));
