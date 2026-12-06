@@ -142,10 +142,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             if self.life.pairedLife?.generation == life.generation {
                 self.life.forget(.answer(ref: request.ref))
             }
-            // Life's own words say how it went; if the pairing changed mid-send before a result landed, never tell him
-            // to retry a send that may already have gone out.
-            if let said = ended.heldAnswerWords(as: "Done") { return (said.isDone ? "Done" : "Not done", said.words) }
-            return ("Not sure.", "Open Life to check \(check.title) before trying again.")
+            return ended.notificationOutcome(for: check, request: request)
         }
         capture.notifier.removeAppointment = { [weak self] id, life, client in
             guard case .succeeded? = await self?.life.removeNotifiedAppointment(id, life: life, client: client) else {

@@ -291,6 +291,35 @@ private func cache() -> ReadCache {
     #expect(holds.calls == ["m_1:true", "m_1:false"])
 }
 
+/// Pausing the first hold, cancelling, reopening the hand edit (which reuses the hold), committing changed text, and
+/// then resuming the hold keeps the single hold and performs zero hand-backs.
+@MainActor @Test func committingReopenedHandEditCancelsPendingHandBack() async throws {
+    let asks = ThreadAsks(cache: nil)
+    let holds = Holds()
+    var holdPaused: CheckedContinuation<Bool, Never>?
+    var holdStarted = false
+    asks.holdMatter = { matter, isHis in
+        holds.calls.append("\(matter):\(isHis)")
+        if isHis, !holdStarted {
+            holdStarted = true
+            return await withCheckedContinuation { holdPaused = $0 }
+        }
+        return true
+    }
+    let edit = ThreadAsks.DraftEdit(
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+
+    asks.beginDraftEdit(edit)
+    for _ in 0..<50 where !holdStarted { try await Task.sleep(for: .milliseconds(10)) }
+    asks.cancelDraftEdit()
+    asks.beginDraftEdit(edit)
+    #expect(asks.commitDraftEdit("See you at 9") == .editing("dec_1", to: "See you at 9"))
+
+    holdPaused?.resume(returning: true)
+    try await Task.sleep(for: .milliseconds(40))
+    #expect(holds.calls == ["m_1:true"])
+}
+
 /// "Change something…" goes through the Ask Life field: no matter held, his words go as `revise` and stay shown as on
 /// their way until Life answers.
 @MainActor @Test func aChangeByWordsGoesThroughTheFieldAsARevise() {

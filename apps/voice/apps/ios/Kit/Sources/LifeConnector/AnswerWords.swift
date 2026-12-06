@@ -12,4 +12,41 @@ extension ActionState where Proof == ActionProof {
         default: return nil
         }
     }
+
+    /// Headline and detail for a notification banner after answering `check` with `request`: outgoing sends use
+    /// `DraftDelivery` so uncertain sends (`may_have_gone` / `pending`) say "May have gone." and a lost final response
+    /// after the `confirmed` step says "Sent.", never "Not done".
+    public func notificationOutcome(for check: Decision, request: AnswerRequest) -> (word: String, line: String) {
+        let isSend = check.options.contains { $0.outgoing == true && request.options.contains($0.id) }
+        if isSend {
+            if case .idle = self {
+                return ("Not sure.", "Open Life to check \(check.title) before trying again.")
+            }
+            let delivery = DraftDelivery(self)
+            switch delivery {
+            case .sent:
+                let line =
+                    if let to = check.draft?.to, !to.isEmpty { "Sent to \(to)." } else { "Sent." }
+                return (delivery.word, line)
+            case .mayHaveGone:
+                let detail =
+                    if case .failed(let failure, _) = self {
+                        failure.line(checking: check.draft?.channel)
+                    } else {
+                        "Open Life to check \(check.title) before trying again."
+                    }
+                return (delivery.word, detail)
+            case .notSent, .handed:
+                let detail =
+                    if case .failed(let failure, _) = self {
+                        failure.line(checking: check.draft?.channel)
+                    } else {
+                        "Open Life to check \(check.title)."
+                    }
+                return (delivery.word, detail)
+            }
+        }
+        if let said = heldAnswerWords(as: "Done") { return (said.isDone ? "Done" : "Not done", said.words) }
+        return ("Not sure.", "Open Life to check \(check.title) before trying again.")
+    }
 }

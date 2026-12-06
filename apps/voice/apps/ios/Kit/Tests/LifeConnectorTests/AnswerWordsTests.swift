@@ -31,3 +31,37 @@ import Testing
     let failure = ActionFailure(reason: "Life is out of reach.", retry: .no)
     #expect(ActionState<ActionProof>.failed(failure, steps: []).heldAnswerWords(as: "Done")?.isDone == false)
 }
+
+/// Outgoing sends answered from a notification follow `DraftDelivery`: an uncertain send (`may_have_gone` / `pending`)
+/// says "May have gone." and a lost final response after the `confirmed` step says "Sent.", never "Not done".
+@Test func notificationOutcomeMatchesDraftDeliveryForUncertainAndConfirmedSends() throws {
+    let raw = """
+        {"ref":"dec_send","pushId":"0123456789abcdef","group":"agent question","title":"Reply to Maya",\
+        "question":"Send this?","asker":"life","clips":[],"likelyPeople":[],"links":[],\
+        "draft":{"to":"Maya","channel":"WhatsApp","text":"Thursday works"},\
+        "options":[{"id":"send","label":"Send","outgoing":true}]}
+        """
+    let check = try #require(DecisionNotification.check(raw))
+    let request = AnswerRequest(ref: check.ref, options: ["send"])
+
+    // Uncertain send (`may_have_gone` / `pending`): `.failed` with `mayHaveHappened: true`.
+    let uncertain = ActionState<ActionProof>.failed(
+        ActionFailure(reason: "Life isn't sure if this sent.", retry: .no, mayHaveHappened: true), steps: [])
+    let uncertainResult = uncertain.notificationOutcome(for: check, request: request)
+    #expect(uncertainResult.word == "May have gone.")
+    #expect(uncertainResult.line.contains("WhatsApp"))
+
+    // Lost final response AFTER `confirmed` step passed: `DraftDelivery` is `.sent`.
+    var confirmedStep = ActionStep(id: "confirmed")
+    confirmedStep.passedAt = .now
+    let lostAfterConfirm = ActionState<ActionProof>.failed(
+        ActionFailure(reason: "Connection lost.", retry: .allowed, isSameTap: true), steps: [confirmedStep])
+    let confirmedResult = lostAfterConfirm.notificationOutcome(for: check, request: request)
+    #expect(confirmedResult.word == "Sent.")
+    #expect(confirmedResult.line == "Sent to Maya.")
+
+    // Re-paired before any outcome landed (`.idle`): never tells him to retry blindly.
+    let unknownResult = ActionState<ActionProof>.idle.notificationOutcome(for: check, request: request)
+    #expect(unknownResult.word == "Not sure.")
+    #expect(unknownResult.line.contains("before trying again"))
+}

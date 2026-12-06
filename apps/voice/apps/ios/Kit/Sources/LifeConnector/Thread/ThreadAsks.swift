@@ -475,6 +475,8 @@ public final class ThreadAsks {
             return
         }
         if let existing = pendingMatterTake, existing.pairing == startPairing, existing.matter == matter {
+            matterHandBack[matter]?.task.cancel()
+            matterHandBack[matter] = nil
             draftEditTake = (existing.token, startPairing, existing.task)
             return
         }
@@ -513,7 +515,9 @@ public final class ThreadAsks {
                     self.matterHandBack[matter] = nil
                 }
             }
-            guard await take.task.value, take.pairing == self.pairing, self.draftEditTake?.token != take.token else {
+            guard await take.task.value, !Task.isCancelled, take.pairing == self.pairing,
+                self.draftEditTake?.token != take.token
+            else {
                 return
             }
             if self.pendingMatterTake?.token == take.token { self.pendingMatterTake = nil }
