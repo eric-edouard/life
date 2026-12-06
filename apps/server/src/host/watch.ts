@@ -1,4 +1,5 @@
 import { clock, DAY, HOUR, MIN } from "../core/clock";
+import { onFileChange } from "../core/file-trigger";
 import { appendJsonl } from "../core/files";
 import { hold } from "../core/lock";
 import { log } from "../core/log";
@@ -13,6 +14,7 @@ import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { type RecentVoice, readRecentVoice } from "../memory/arrival-intake";
 import { runAttentionArrival } from "../memory/attention-arrival";
 import { markOfferedForInbox } from "../memory/attention-store";
+import { DECISIONS } from "../memory/decision-lines";
 import { recordSignIns } from "../memory/fix-checks";
 import { gather } from "../memory/gather";
 import {
@@ -48,7 +50,7 @@ import { voiceServerMissing } from "../sources/voice-server-call";
 import { pull } from "../todo-list/backend";
 import { syncAppointments } from "./appointments-calendar";
 import { afterLinked } from "./bridges";
-import { pushNewCardsIfChanged, pushNewDecisionsAtOnce } from "./card-push";
+import { pushNewCardsIfChanged } from "./card-push";
 import { describePhotos } from "./describe-photos";
 import { lookForAccessDone, lookForPaymentsDone } from "./done-seen";
 import { HEALTH, type Health, polling, readHealth } from "./health";
@@ -362,13 +364,13 @@ async function reindexFor(
 let syncing = false;
 /** How often today's units from every source but the voice server are built (`gather`), the first a tick after start: search finds a message by its words within this. */
 const TODAY_EVERY = 5 * MIN;
-/** How soon a new decision reaches his phone: a stat of its file, cheap. */
-const DECISIONS_EVERY = 3000;
+/** How soon a new decision line runs the card push: its appends come in bursts. */
+const DECISIONS_SETTLE_MS = 200;
 /** How soon a draft card he answered in its chat himself is withdrawn: as fast as the desk sees messages. */
 const WITHDRAW_EVERY = 30_000;
 
 /**
- * Withdraws the draft cards he answered in their chat himself (`withdrawDraftsAnsweredInChat`); the seconds' look then
+ * Withdraws the draft cards he answered in their chat himself (`withdrawDraftsAnsweredInChat`); the card push's trigger then
  * takes them off his phone. ponytail: reads each channel holding an open draft card from its earliest card's asking,
  * every 30 s, 14 days at most (a card's deadline); a cursor per channel if a busy one ever costs.
  */
@@ -544,7 +546,6 @@ export async function watch(): Promise<number> {
   appointmentsEvery();
   const timers = [
     setInterval(minute, MIN),
-    setInterval(pushNewDecisionsAtOnce, DECISIONS_EVERY),
     setInterval(withdrawAnsweredEvery, WITHDRAW_EVERY),
     setInterval(embedEvery, EMBED_EVERY),
     setInterval(describeEvery, DESCRIBE_EVERY),
@@ -552,11 +553,24 @@ export async function watch(): Promise<number> {
     setInterval(picturesEvery, HOUR),
     setInterval(appointmentsEvery, APPOINTMENTS_EVERY),
   ];
+  // A new decision pushes at once; the minute look also opens a card waiting past `CONTEST_WAIT`, which writes no line.
+  const stops = [
+    onFileChange({
+      debounceMs: DECISIONS_SETTLE_MS,
+      fallbackMs: MIN,
+      job: "watch.cards",
+      path: DECISIONS,
+      run: pushNewCardsIfChanged,
+    }),
+  ];
   try {
     return await (listening() ? listen(running, started) : quiet(running));
   } finally {
     for (const t of timers) {
       clearInterval(t);
+    }
+    for (const stop of stops) {
+      stop();
     }
   }
 }
@@ -674,7 +688,6 @@ function minute() {
   recordSignIns().catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "watch.sign-ins" })
   );
-  pushNewCardsIfChanged();
   if (isOwnLife()) {
     rotateProcessLogs();
     sampleResources().catch((e: Error) =>

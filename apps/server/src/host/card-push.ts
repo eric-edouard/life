@@ -1,14 +1,13 @@
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { clock, daysBefore, HOUR } from "../core/clock";
-import { readJson, readLineCount, writeJson } from "../core/files";
+import { readJson, writeJson } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { Push, PushLevel } from "../core/push";
 import { cardInstructionsOf } from "../memory/card-problems";
 import type { InboxCheck } from "../memory/checks";
 import { deliveryOf } from "../memory/decision-delivery";
-import { DECISIONS } from "../memory/decision-lines";
 import { decisionsNow } from "../memory/decisions";
 import { draftsOf, type StoredDraft } from "../memory/draft";
 import { effectOf } from "../memory/instructions";
@@ -203,22 +202,12 @@ const pushNewDecisions = () =>
     false
   );
 
-let decisionsLooked = -1;
-
-/** Every few seconds: a new decision line pushes at once, whoever asked it (his approval to send is waited on), never a minute later. */
-export function pushNewDecisionsAtOnce() {
-  if (readLineCount(DECISIONS) !== decisionsLooked) {
-    pushNewCardsIfChanged();
-  }
-}
-
 /**
- * The watcher's minute: `pushNewCards`, whose inbox is read again only when what it is read from changed (`checksNow`),
+ * On a new decision line (the watcher's trigger on `DECISIONS`, `onFileChange`) and every minute: `pushNewCards`, whose inbox is read again only when what it is read from changed (`checksNow`),
  * a run's end, a desk start and a new day included. A run holding the memory lock (a night's writes are half done) is not
  * read: only a new open decision still pushes, from the decisions' lines; the run's end shows as the next full look.
  */
 export async function pushNewCardsIfChanged() {
-  decisionsLooked = readLineCount(DECISIONS);
   const failed = (e: Error) =>
     log("run.error", { ...errorOf(e), step: "watch.cards" });
   // Every minute, not only on a new line: a waiting card that opens after `CONTEST_WAIT` writes none.

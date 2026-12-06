@@ -64,6 +64,7 @@ type LogKind =
   | "run.entered"
   | "source.read"
   | "sync.pull"
+  | "trigger.missed"
   | "voice.write";
 
 /** A run event's line (`run.start`, `run.entered`, `run.end`, `run.error`): every one names its step. */
