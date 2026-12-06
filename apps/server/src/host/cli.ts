@@ -46,7 +46,7 @@ import {
 } from "./change-todo-item";
 import { memoryCommand, step } from "./command";
 import { computerCommand } from "./computer";
-import { connectGoogle } from "./connect-google";
+import { applyGoogleConnectDefaults, connectGoogle } from "./connect-google";
 import { designCommand } from "./design-catalog-store";
 import { stage } from "./export";
 import { gateway } from "./gateway";
@@ -320,6 +320,7 @@ const commands: Record<string, () => number | Promise<number>> = {
     }
     try {
       await connectGoogle(address);
+      applyGoogleConnectDefaults(address);
       console.log(`Google: ${address} is signed in.`);
       return 0;
     } catch (e) {

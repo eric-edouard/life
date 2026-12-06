@@ -8,8 +8,10 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { clock, iso } from "../core/clock";
-import { writeJson } from "../core/files";
+import { readJson, writeJson } from "../core/files";
 import { digest } from "../core/hash";
+import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
 import type { SourceName } from "../core/names";
 import { readContactPictures, readContactRecords } from "../sources/contacts";
 import type { Picture } from "../sources/contract";
@@ -85,27 +87,86 @@ export function personPicturesOf(
 }
 
 /**
+ * Preserves previously saved pictures for any source whose reader threw this run: carries over each entry whose source
+ * is in `failed` and whose JPEG file still exists on disk, so one failing reader never wipes earlier avatars.
+ */
+export function mergeFailedPictureSources(
+  shown: PictureIndex,
+  previous: PictureIndex,
+  failed: ReadonlySet<string>,
+  hasFile: (file: string) => boolean
+): { kept: Set<string>; people: PictureIndex } {
+  const kept = new Set<string>();
+  const people: PictureIndex = {};
+  for (const [ref, list] of Object.entries(shown)) {
+    if (list.length > 0) {
+      people[ref] = [...list];
+      for (const p of list) {
+        kept.add(pictureFileOf(p.id));
+      }
+    }
+  }
+  if (failed.size === 0) {
+    return { kept, people };
+  }
+  for (const [ref, prevList] of Object.entries(previous)) {
+    for (const entry of prevList) {
+      if (!failed.has(entry.source)) {
+        continue;
+      }
+      const file = pictureFileOf(entry.id);
+      if (!hasFile(file)) {
+        continue;
+      }
+      const list = people[ref] ?? [];
+      if (!list.some((p) => p.id === entry.id)) {
+        list.push(entry);
+        people[ref] = list;
+      }
+      kept.add(file);
+    }
+  }
+  return { kept, people };
+}
+
+/**
  * Finds every person's pictures and keeps them: each new one made a `PICTURE_PX` JPEG (`toJpeg`; one it can't make is
- * left out of the index), the index (`{ built, people }`) replaced whole, then the files no one shows any more removed. A card is placed as Life places it (`readPeople`'s folds: an ambiguous card
- * stays its own). A reader returns nothing for what isn't there and throws when it can't read: then nothing changes,
- * the last pictures stand (the watcher logs why). ponytail: one reader failing for good freezes them all; per-source
- * keeping if that ever happens.
+ * left out of the index), the index (`{ built, people }`) replaced whole, then the files no one shows any more removed.
+ * A card is placed as Life places it (`readPeople`'s folds: an ambiguous card stays its own). One failing reader logs
+ * its error and carries over its previous index entries instead of aborting or wiping other sources.
  */
 export async function writePersonPictures() {
+  const previous: PictureIndex =
+    readJson<{ people?: PictureIndex }>(PERSON_PICTURES_INDEX)?.people ?? {};
+  const failed = new Set<string>();
   const people = await readPeople();
-  const records = new Map(readContactRecords().map((c) => [c.id, c]));
-  const found = personPicturesOf(
-    readContactPictures().map((p) => ({
+  let cards: { bytes: Uint8Array; card: { handles: string[]; id: string } }[] =
+    [];
+  try {
+    const records = new Map(readContactRecords().map((c) => [c.id, c]));
+    cards = readContactPictures().map((p) => ({
       bytes: p.bytes,
       card: records.get(p.card) ?? { handles: [], id: p.card },
-    })),
-    enabledSources().flatMap((s) =>
-      s.pictures ? [{ pictures: s.pictures(), source: s.name }] : []
-    ),
-    people
-  );
+    }));
+  } catch (e) {
+    log("run.error", { ...errorOf(e), step: "person-pictures.contacts" });
+    failed.add(CONTACTS);
+  }
+  const sources: { pictures: Picture[]; source: SourceName }[] = [];
+  for (const s of enabledSources()) {
+    if (!s.pictures) {
+      continue;
+    }
+    try {
+      sources.push({ pictures: s.pictures(), source: s.name });
+    } catch (e) {
+      log("run.error", { ...errorOf(e), step: `person-pictures.${s.name}` });
+      failed.add(s.name);
+    }
+  }
+  const found = personPicturesOf(cards, sources, people);
   mkdirSync(PERSON_PICTURES, { recursive: true });
-  const kept = new Set<string>();
+  const freshKept = new Set<string>();
   for (const [id, bytes] of found.files) {
     const path = join(PERSON_PICTURES, pictureFileOf(id));
     // A stop midway leaves a `.src` or a `.tmp.jpg`, removed below, never a broken picture under its id.
@@ -118,14 +179,20 @@ export async function writePersonPictures() {
       }
     }
     if (existsSync(path)) {
-      kept.add(pictureFileOf(id));
+      freshKept.add(pictureFileOf(id));
     }
   }
-  const shown = Object.fromEntries(
+  const freshShown = Object.fromEntries(
     Object.entries(found.index).map(([ref, list]) => [
       ref,
-      list.filter((p) => kept.has(pictureFileOf(p.id))),
+      list.filter((p) => freshKept.has(pictureFileOf(p.id))),
     ])
+  );
+  const { kept, people: shown } = mergeFailedPictureSources(
+    freshShown,
+    previous,
+    failed,
+    (file) => existsSync(join(PERSON_PICTURES, file))
   );
   writeJson(`${PERSON_PICTURES_INDEX}.tmp`, {
     built: iso(clock().getTime()),
@@ -137,5 +204,5 @@ export async function writePersonPictures() {
       rmSync(join(PERSON_PICTURES, file));
     }
   }
-  return Object.keys(found.index).length;
+  return Object.keys(shown).length;
 }

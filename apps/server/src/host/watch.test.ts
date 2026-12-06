@@ -293,3 +293,25 @@ test("syncMeasurements auto-enables apple-health once on first upload, survives 
     setSettings({ sources: before });
   }
 });
+
+test("voice-off-staleness-reindex: publishToday reindexes whole when voice is off and memory/truth is stale", async () => {
+  const { publishToday } = await import("./watch");
+  const indexMod = await import("../memory/index-writer");
+  const sourcesMod = await import("../memory/sources");
+  const listenSpy = spyOn(sourcesMod, "listening").mockReturnValue(false);
+  const staleSpy = spyOn(indexMod, "readStaleness").mockReturnValue("index");
+  const reindexSpy = spyOn(indexMod, "reindex").mockResolvedValue(undefined);
+  try {
+    // First publish clears the startup `isIndexOwed = true`; the second proves `!listening()` checks `readStaleness()`.
+    await publishToday();
+    reindexSpy.mockClear();
+    staleSpy.mockClear();
+    await publishToday();
+    expect(staleSpy).toHaveBeenCalled();
+    expect(reindexSpy).toHaveBeenCalled();
+  } finally {
+    listenSpy.mockRestore();
+    staleSpy.mockRestore();
+    reindexSpy.mockRestore();
+  }
+});

@@ -197,13 +197,13 @@ export function historicalZonesOf(
 
 /** The evidence of the sources that can be read now: one off or unreadable gives none. */
 export function readEvidence(): ZoneEvidence {
-  const ready = new Set(readySources().map((s) => s.kind));
+  const ready = readySources();
   const [since, before] = [new Date(0), clock()];
   return {
-    mail: ready.has("mail")
+    mail: ready.some((s) => s.name === "mail")
       ? mailEvidenceOf(readSentMailDates(since, before))
       : [],
-    photos: ready.has("photos")
+    photos: ready.some((s) => s.kind === "photos")
       ? photoEvidenceOf(readPhotoOffsets(since, before))
       : [],
   };

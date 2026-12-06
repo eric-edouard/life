@@ -137,7 +137,9 @@ function isEngineDoneOf(
     case "sign_in":
       return e.claudeSignedIn;
     case "credits":
-      return e.credits === null || e.credits > 0;
+      return e.credits === null
+        ? !e.online && e.keys.every((k) => k.set)
+        : e.credits > 0;
     default:
       return true;
   }
@@ -332,7 +334,7 @@ const VOICE_TERMS: IntegrationTerms = {
 /** Google's terms: his sign-in alone, under Life's OAuth client or one of his own (`connectGoogle`). */
 const GOOGLE_TERMS: IntegrationTerms = {
   privacy:
-    "Gmail, Google Calendar and Google Contacts are read by this computer with your own sign-in; the tokens stay on this computer; what Life reads goes to the AI you chose.",
+    "Gmail, Google Calendar, Google Tasks and Google Contacts are read by this computer with your own sign-in; the tokens stay on this computer; what Life reads goes to the AI you chose.",
   requirements: [{ kind: "sign_in", with: "google" }],
   value: {
     answer: "Ana sent the quote on Friday and asked for an answer by Tuesday.",
@@ -353,13 +355,19 @@ function isGoogleSet(on: ReadonlySet<string>) {
 
 /** A source's holding, read once an hour: its "holds" line and "How far back" both use it. */
 const holdingOf = (d: Descriptor) =>
-  cached(`holding:${d.name}`, 60 * MIN, () => {
-    try {
-      return d.holding?.() ?? null;
-    } catch {
-      return null;
-    }
-  });
+  cached(
+    `holding:${d.name}`,
+    60 * MIN,
+    () => {
+      try {
+        return d.holding?.() ?? null;
+      } catch {
+        return null;
+      }
+    },
+    undefined,
+    10_000
+  );
 
 const COUNT = new Intl.NumberFormat("en-US");
 
@@ -423,8 +431,9 @@ export function backfillLineOf(o: {
 }
 
 /**
- * "How far back" for the AI's integration: three ranges, each priced by `backfillEstimateOf` over every ready source's
- * holding on the engine now; "Everything" starts at the earliest. Pure: the holding, the engine and the pick come in.
+ * "How far back" for the AI's integration: up to three ranges, each priced by `backfillEstimateOf` over every ready
+ * source's holding on the engine now; "Everything" starts at the earliest and is omitted while no source has one yet.
+ * Pure: the holding, the engine and the pick come in.
  */
 export function howFarBackOf(o: {
   engine: Engine;
@@ -446,7 +455,7 @@ export function howFarBackOf(o: {
       label: "The last year",
       pick: true as const,
     },
-    { from: (earliest ?? o.today).slice(0, 10), label: "Everything" },
+    ...(earliest ? [{ from: earliest.slice(0, 10), label: "Everything" }] : []),
   ].map((c) => {
     const { hours, tokens, usd } = backfillEstimateOf(
       o.sources,
@@ -545,15 +554,43 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
   const { integration: aiTerms, label } = providerOf(engine);
   const today = localDate(now.toISOString());
   const from = settings().backfillFrom;
-  const [reads, engineCheck, state, holdingSources, paused, paymentsRead] =
-    await Promise.all([
-      readIntegrationReads(now),
-      cached(`engine check:${engine}`, MIN, () => readEngineCheck(engine)),
-      readBackfillState(),
-      holdingSourcesOf(),
-      pausedImportsNow(),
-      readPayments(now),
-    ]);
+  const needsDeskClaude =
+    engine !== "claude" && settings().desk?.defaultRuntime === "claude";
+  const [
+    reads,
+    engineCheck,
+    claudeCheck,
+    state,
+    holdingSources,
+    paused,
+    paymentsRead,
+  ] = await Promise.all([
+    readIntegrationReads(now),
+    cached(`engine check:${engine}`, MIN, () => readEngineCheck(engine)),
+    needsDeskClaude
+      ? cached("engine check:claude", MIN, () => readEngineCheck("claude"))
+      : Promise.resolve(undefined),
+    readBackfillState(),
+    holdingSourcesOf(),
+    pausedImportsNow(),
+    readPayments(now),
+  ]);
+  const combinedTerms = claudeCheck
+    ? {
+        ...aiTerms,
+        requirements: [
+          ...aiTerms.requirements,
+          ...providerOf("claude").integration.requirements,
+        ],
+      }
+    : aiTerms;
+  const combinedCheck = claudeCheck
+    ? {
+        ...engineCheck,
+        claudeFound: claudeCheck.claudeFound,
+        claudeSignedIn: claudeCheck.claudeSignedIn,
+      }
+    : engineCheck;
   const holding = new Map(holdingSources.map((s) => [s.name, s.holding]));
   const pausedNames = new Set(paused.map((p) => p.source));
   const linesFor = (d: Descriptor) =>
@@ -568,7 +605,7 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
       today,
     });
   const ai: Integration = integrationOf({
-    facts: aiFactsOf(engineCheck, aiTerms),
+    facts: aiFactsOf(combinedCheck, combinedTerms),
     group: "ai",
     howFarBack: howFarBackOf({
       engine,
@@ -579,7 +616,7 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
     icon: engine,
     id: "ai",
     name: label,
-    terms: aiTerms,
+    terms: combinedTerms,
   });
   const v = await cached("voice", 15_000, () => voiceStatus());
   const voiceSource = SOURCES.find((d) => d.kind === "voice");

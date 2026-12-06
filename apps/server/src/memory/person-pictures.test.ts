@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 import { PICTURE_PX, pictureFileOf } from "./party";
-import { personPicturesOf, pictureIdOf } from "./person-pictures";
+import {
+  mergeFailedPictureSources,
+  personPicturesOf,
+  pictureIdOf,
+} from "./person-pictures";
 
 const DIGEST = /^[0-9a-f]{32}$/;
 const jpg = (n: number) => new Uint8Array([0xff, 0xd8, n]);
@@ -49,4 +53,29 @@ test("a kept picture's file names its size, so an older full-size file of the sa
   const id = pictureIdOf(jpg(1));
   expect(pictureFileOf(id)).toBe(`${id}-${PICTURE_PX}.jpg`);
   expect(pictureFileOf(id)).not.toBe(`${id}.jpg`);
+});
+
+test("person-pictures-carry-over-on-error: a failing source preserves its earlier avatars without wiping them", () => {
+  const waId = pictureIdOf(jpg(1));
+  const contactId = pictureIdOf(jpg(2));
+  const goneId = pictureIdOf(jpg(3));
+  const { kept, people } = mergeFailedPictureSources(
+    { "person:anna": [{ id: waId, source: "whatsapp" }] },
+    {
+      "person:anna": [
+        { id: contactId, source: "contacts" },
+        { id: goneId, source: "contacts" },
+        { id: waId, source: "whatsapp" },
+      ],
+    },
+    new Set(["contacts"]),
+    (file) => file === pictureFileOf(contactId)
+  );
+  expect(people["person:anna"]).toEqual([
+    { id: waId, source: "whatsapp" },
+    { id: contactId, source: "contacts" },
+  ]);
+  expect(kept.has(pictureFileOf(waId))).toBe(true);
+  expect(kept.has(pictureFileOf(contactId))).toBe(true);
+  expect(kept.has(pictureFileOf(goneId))).toBe(false);
 });
