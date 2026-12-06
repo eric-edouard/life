@@ -53,14 +53,6 @@ struct NetworkIdentityRow: View {
     }
 }
 
-/// What a tap on a pill leads to, one muted line ("Yes: I list her under Fernway.").
-struct AskFoot: View {
-    let text: String
-    var body: some View {
-        Text(text).font(.line).foregroundStyle(Palette.muted).frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 /// The people a voice or a card may be, as chips with their faces; a tap names one.
 struct PersonChips: View {
     let people: [Party]

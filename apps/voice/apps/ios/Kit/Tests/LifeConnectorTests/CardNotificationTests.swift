@@ -367,3 +367,21 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(tonight.isDeadlineToday(now: now, calendar: cal))
     #expect(!tomorrow.isDeadlineToday(now: now, calendar: cal))
 }
+
+@Test func sharedPutOffAndNeedsFootCoverPaymentMaybeMatchAndLaterAliases() throws {
+    let paymentJson = check(
+        pushId: "0123456789abcdef",
+        extra:
+            #","doneSeen":{"state":"maybe","line":"Seen 240 EUR to Studio Nord on 5 Dec"},"doneSeenBy":"payment","needs":[{"kind":"amount","line":"240 EUR","value":240,"currency":"EUR"}]"#
+    ).replacingOccurrences(
+        of: #""options":[]"#,
+        with: #""options":[{"id":"paid","label":"I’ve paid","looks":true},{"id":"snooze","label":"Later"}]"#
+    )
+    let payment = try #require(CardNotification.card(in: ["card": paymentJson]))
+    #expect(payment.needsFoot == "Seen 240 EUR to Studio Nord on 5 Dec")
+    #expect(payment.options[1].isPutOff)
+    #expect(!payment.options[0].isPutOff)
+    #expect(
+        CardNotification.actions(payment).map(\.identifier)
+            == ["option:paid", CardNotification.reply, CardNotification.later])
+}

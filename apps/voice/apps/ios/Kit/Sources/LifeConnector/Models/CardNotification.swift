@@ -189,17 +189,11 @@ public struct CardNotification: Sendable, Equatable {
             textInputButtonTitle: "Tell", textInputPlaceholder: "Your words")
     }
 
-    /// Put-off options already covered by `laterAction` so we never show two "Later" buttons.
-    private static func isPutOff(_ option: Check.Option) -> Bool {
-        option.icon == .later || option.id == "not-now" || option.id == "wait"
-            || [laterAction.title, "Not now", "Not yet"].contains(option.label)
-    }
-
     /// Use the same main option as the open card. If it needs input, never promote a different action to its place.
     private static func mainButton(_ check: Check) -> (id: String, option: Check.Option)? {
         let targetId = check.recommended ?? check.filled?.id
         guard let targetId else { return nil }
-        return eligibleActions(check).first { $0.option.id == targetId && !isPutOff($0.option) }
+        return eligibleActions(check).first { $0.option.id == targetId && !$0.option.isPutOff }
     }
 
     /// Up to 4 smart actions for the expanded notification: the recommended/main option first, then other eligible
@@ -210,7 +204,7 @@ public struct CardNotification: Sendable, Equatable {
             check.takesOwnWords ? [replyAction, laterAction] : [laterAction]
         let optionSlots = max(0, maxActions - trailing.count)
 
-        let eligible = eligibleActions(check).filter { !isPutOff($0.option) }
+        let eligible = eligibleActions(check).filter { !$0.option.isPutOff }
         let main = mainButton(check)
         let ordered =
             (main.map { [$0] } ?? [])

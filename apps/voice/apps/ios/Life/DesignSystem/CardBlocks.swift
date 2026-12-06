@@ -303,6 +303,14 @@ struct PlanSentence: View {
     }
 }
 
+/// What a tap on a pill leads to, one muted line ("Yes: I list her under Fernway.").
+struct AskFoot: View {
+    let text: String
+    var body: some View {
+        Text(text).font(.line).foregroundStyle(Palette.muted).frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// Shared need-selection view for both the main app (`AskLook`) and the expanded notification (`NotificationCardView`):
 /// renders QR pay codes, events, paid runs, amounts, and ordinary need rows in one place, delegating link presentation
 /// to the caller (`LinkCard` in the app, `NeedRows` in the extension).

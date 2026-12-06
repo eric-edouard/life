@@ -215,7 +215,8 @@ struct DraftBlock: View {
                             Date.FormatStyle(timeZone: calendar.atZone(thread.timeZone).timeZone).day().month(
                                 .abbreviated))
                 } ?? ""
-            Text("\(who)\(when) · \(thread.text)").font(.line).foregroundStyle(Palette.muted).lineLimit(1)
+            Text("\(who)\(when) · \(thread.text)").font(.line).foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
         VStack(alignment: .leading, spacing: 6) {
             ForEach(sheet?.fields ?? [], id: \.label) { field in

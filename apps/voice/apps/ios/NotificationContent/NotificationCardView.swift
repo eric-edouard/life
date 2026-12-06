@@ -119,6 +119,9 @@ struct NotificationCardView: View {
         CardNeedsView(check: check) { need in
             NeedRows(rows: need.rows)
         }
+        if let foot = check.needsFoot {
+            AskFoot(text: foot)
+        }
 
         let hasRichBody =
             (check.isPlan == true && !check.planSteps.isEmpty)
@@ -162,17 +165,19 @@ struct NotificationCardView: View {
     // MARK: Helpers
 
     private func shortContext(for check: Check, limit: Int = 2) -> String? {
-        guard let raw = check.context?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+        guard let raw = check.contextBeyond([check.title, check.question]) else { return nil }
+        let parsed =
+            (try? AttributedString(
+                markdown: raw, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+            ))
+            .map { String($0.characters) } ?? raw
         let plain =
-            raw
-            .replacingOccurrences(of: #"\[([^\]]+)\]\([^)]+\)"#, with: "$1", options: .regularExpression)
-            .replacingOccurrences(of: #"[*_`#]"#, with: "", options: .regularExpression)
+            parsed
             .split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
             .prefix(limit)
             .joined(separator: " ")
-        guard !plain.isEmpty, plain != check.title, plain != check.question else { return nil }
-        return plain
+        return plain.nilIfEmpty
     }
 }

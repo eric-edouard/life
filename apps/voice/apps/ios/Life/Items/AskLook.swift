@@ -111,8 +111,8 @@ struct AskLook {
     /// but his tap makes it look at once.
     func shows(_ option: Check.Option) -> Bool {
         if check.group == .newMatter, option.id == "edit-goal" { return false }
-        // One quiet answer to a card: Later. A second put-off ("Not now", "Not yet") is never drawn.
-        if ["Not now", "Not yet"].contains(option.label) || option.id == "wait" { return false }
+        // One quiet answer to a card: Later. A second put-off ("Not now", "Not yet", "Later") is never drawn.
+        if option.isPutOff { return false }
         // Its Yes is Life's guess, drawn by the card; only "Someone else" stays beside it.
         if check.group == .contactsCard, option.takes != .person { return false }
         return true
@@ -120,7 +120,7 @@ struct AskLook {
 
     /// The answers drawn as pills: no put-off (Later is a pill of its own) and no person the card picks.
     var answers: [Check.Option] {
-        check.options.filter { $0.icon != .later && $0.id != "not-now" && $0.takes != .person && shows($0) }
+        check.options.filter { $0.takes != .person && shows($0) }
     }
 
     /// A contacts card's guess of who it is, drawn as its "Yes".
@@ -189,20 +189,7 @@ private struct AskBody: View {
             }
         }
         if let app = check.bankApp { BankAppCard(app: app) }
-        if let foot { AskFoot(text: foot) }
-    }
-
-    /// One muted line on what a tap leads to.
-    private var foot: String? {
-        if check.options.contains(where: { $0.adds == true }) {
-            return "Add: it goes in your calendar with these reminders."
-        }
-        if check.options.contains(where: { $0.runs == true }) { return "I search once and stop at the limit." }
-        if check.isPaymentLookedFor {
-            if check.doneSeen?.state == .maybe, let line = check.doneSeen?.line { return line }
-            return "I watch your bank and close this when the transfer shows."
-        }
-        return nil
+        if let foot = check.needsFoot { AskFoot(text: foot) }
     }
 }
 
