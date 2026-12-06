@@ -58,6 +58,16 @@ struct AskAttachment: Identifiable, Equatable {
     }
 
     /// Picks from the photo library, in the order he chose them.
+    /// The screen as he sees it now (the app's window; the keyboard is its own window and stays out), as a photo.
+    @MainActor static func currentScreen() -> AskAttachment? {
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        guard let window else { return nil }
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+        }
+        return photo(image, named: "Screen.jpg")
+    }
+
     static func photos(_ items: [PhotosPickerItem]) async -> [AskAttachment] {
         var picked: [AskAttachment] = []
         for item in items {

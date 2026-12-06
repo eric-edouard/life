@@ -333,6 +333,7 @@ import SwiftUI
                 Sample("QuestionBlock", route: ("asks", 2), model: .question) {
                     QuestionBlock(answers: ["Sunday", "Saturday"])
                     QuestionBlock(answers: ["Sunday", "Saturday", "Neither"], recommended: "Sunday")
+                    QuestionBlock(answers: ["Thanks", "Does the background setting work now?"])
                 },
                 Sample("DocumentBlock", route: ("asks", 5), model: .document) {
                     DocumentBlock(title: "Reservation", lines: ["Sunday at 10:00"])

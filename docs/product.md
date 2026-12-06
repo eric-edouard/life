@@ -92,13 +92,17 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - One field sits at the bottom everywhere but the Pendant and Settings. It is one line (+, words, keys); once he is in
   it or it holds words, the words take their own full-width row above +, microphone and Send. While Life answers, an
   empty field shows Stop; with words, Send steers the answer under way.
-- Photos and files go with an ask from the field's + (Camera, Photos, Files). Send waits until all are up, and his sent
+- Photos and files go with an ask from the field's + (Camera, Current screen, Photos, Files); Current screen attaches
+  a picture of the screen he is on, for feedback without a screenshot (his ask of 6 Dec 2026). Send waits until all are up, and his sent
   ask shows them. A matter's conversation takes words only.
 - A draft's Edit opens it in that same field, holding the matter while open and handing it back if cancelled unchanged.
 - An ask's answers sit right under its draft or card. Only the tapped button shows progress ("Sending…",
   "Confirming…", then a calm "✓ Sent" or "✓ Done"), the others fade, and the screen goes back on its own after a
   second; the row then stays settled in place. A failure shows Life's reason, never goes away on its own, and a send
   that may have gone can't be sent again.
+  Every button that waits on Life shows it at once: its own spinner, the others faded and off, then its result or
+  its failure in words, never a silent tap (his ask of 6 Dec 2026). Naming a voice moves to the next one as soon as
+  Life took it, or as soon as it is kept for when Life is back.
 - A matter shows who moves next ("I'm handling it" / "Hand back") and closes or drops whole by his word; an ask's
   Mark as done ends its step alone.
 - A card's buttons are its options. One that needs a person, a name or a note asks for it on tap; one this build

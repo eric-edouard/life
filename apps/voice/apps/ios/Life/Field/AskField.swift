@@ -82,7 +82,8 @@ struct AskField: View {
         .motion(Motion.standard, value: isSpeaking)
     }
 
-    /// The plus before the words: the system's menu of where a photo or file comes from, each with its mark.
+    /// The plus before the words: the system's menu of where a photo or file comes from (the camera, the screen he is on,
+    /// his photos, his files), each with its mark.
     private var attachMenu: some View {
         Menu {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
@@ -94,6 +95,19 @@ struct AskField: View {
                     } icon: {
                         Glyph.menuIcon(.camera)
                     }
+                }
+            }
+            Button {
+                // The menu closes first, so the picture is the screen he was on, not the menu.
+                Task {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    add([AskAttachment.currentScreen()].compactMap { $0 })
+                }
+            } label: {
+                Label {
+                    Text("Current screen")
+                } icon: {
+                    Glyph.menuIcon(.full)
                 }
             }
             Button {
