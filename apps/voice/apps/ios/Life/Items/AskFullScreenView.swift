@@ -276,11 +276,17 @@ struct AskFullScreenView: View {
                 // A step he ended: what it was and what raised it, as the card showed it, its answers gone.
                 nonDraftLead(check: check, title: title)
                 AskLook(check: check).body { _ in }.disabled(true)
-            } else if !ask.question.isEmpty, ask.question != title {
-                Text(ask.question)
-                    .font(.threadBody)
-                    .foregroundStyle(Palette.fg)
-                    .textSelection(.enabled)
+            } else {
+                if !ask.question.isEmpty, ask.question != title {
+                    Text(ask.question)
+                        .font(.threadBody)
+                        .foregroundStyle(Palette.fg)
+                        .textSelection(.enabled)
+                }
+                // A closed card read fresh: what raised it, as he saw it when he tapped.
+                if let context = Decision.context(ask.closed?.context, beyond: [title, ask.question]) {
+                    MarkdownView(text: context, paragraph: .threadBody, tone: Palette.fg)
+                }
             }
 
             // Option A: primary Ask actions sit inline right beneath the draft / card, above the persistent AskField;
