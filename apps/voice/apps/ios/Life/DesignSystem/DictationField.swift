@@ -112,10 +112,13 @@ struct DictationField: View {
     }
 
     /// The words at the caret he left, then, for a run stopped by Send, the Send, which reads the text with them.
+    /// Dropped if `cancel()` already cleared `caret` (e.g. re-pair or draft closure mid-transcription).
     func land(_ landed: Dictation.Landed, in text: Binding<String>, send: (() -> Void)?) {
         live.clear()
+        guard let kept = keptCaret else { return }
+        caret = nil
         // A run that heard nothing still sends what the field holds, when it was stopped by Send.
-        if let landing = DictatedText.inserting(landed.words, into: text.wrappedValue, at: keptCaret) {
+        if let landing = DictatedText.inserting(landed.words, into: text.wrappedValue, at: kept) {
             text.wrappedValue = landing.text
             selection = TextSelection(insertionPoint: landing.caret)
             AccessibilityNotification.Announcement(landed.words).post()
@@ -143,11 +146,11 @@ extension View {
     /// (and started at once when it `listens`), ended as it goes, and its words landed.
     func dictating(
         _ run: FieldDictation, text: Binding<String>, listens: Bool, focused: FocusState<Bool>.Binding?,
-        listening: Binding<Bool>? = nil, resetID: Int = 0, send: (() -> Void)?
+        listening: Binding<Bool>? = nil, resetKey: String = "", send: (() -> Void)?
     ) -> some View {
         modifier(
             Dictating(
-                run: run, text: text, listens: listens, focused: focused, listening: listening, resetID: resetID,
+                run: run, text: text, listens: listens, focused: focused, listening: listening, resetKey: resetKey,
                 send: send))
     }
 }
@@ -158,7 +161,7 @@ private struct Dictating: ViewModifier {
     let listens: Bool
     let focused: FocusState<Bool>.Binding?
     let listening: Binding<Bool>?
-    let resetID: Int
+    let resetKey: String
     let send: (() -> Void)?
 
     @Environment(\.library) private var library
@@ -183,7 +186,7 @@ private struct Dictating: ViewModifier {
                 if listens { run.start(text: text, focused: focused) }
             }
             .onDisappear { dictation.cancel() }
-            .onChange(of: resetID) { run.cancel() }
+            .onChange(of: resetKey) { run.cancel() }
             .onChange(of: dictation.phase) { _, phase in listening?.wrappedValue = phase != .rest }
             .onChange(of: dictation.landed) { _, landed in
                 if let landed { run.land(landed, in: $text, send: send) }

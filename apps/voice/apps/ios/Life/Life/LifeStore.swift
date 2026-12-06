@@ -480,9 +480,15 @@ final class LifeStore {
             .appending(path: name.isEmpty ? "file" : name)
     }
 
-    /// Keeps a photo's or file's bytes on Life's Mac, and a copy here: the file his next ask carries.
-    func upload(_ data: Data, name: String, type: String) async throws -> ThreadFile {
-        let file = ThreadFile(id: try await api.uploadFile(data, type: type), name: name, type: type, size: data.count)
+    /// Keeps a photo's or file's bytes on Life's Mac, and a copy here: the file his next ask carries. Bound to the
+    /// pairing active when picked (`target`) so a re-pair never uploads bytes to the new Mac or caches an old response.
+    func upload(_ data: Data, name: String, type: String, for target: PairedLife? = nil) async throws -> ThreadFile {
+        guard let life = target ?? pairedLife, life.generation == parties.generation.current else {
+            throw MCPError.notPaired
+        }
+        let id = try await api.uploadFile(data, type: type, at: life.origin, clientID: life.clientID)
+        guard life.generation == parties.generation.current else { throw MCPError.notPaired }
+        let file = ThreadFile(id: id, name: name, type: type, size: data.count)
         keep(data, as: file)
         return file
     }

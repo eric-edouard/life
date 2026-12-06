@@ -80,9 +80,11 @@ public struct MCPClient: Sendable {
 
     private struct Unauthorized: Error {}
 
-    /// Keeps a photo's or file's bytes on Life's Mac (`POST /files`, the raw bytes): Life's id for them.
-    func uploadFile(_ data: Data, type: String) async throws -> String {
-        let data = try await files(method: "POST", path: "files", body: data, type: type)
+    /// Keeps a photo's or file's bytes on Life's Mac (`POST /files`, the raw bytes), bound to `(origin, clientID)` when
+    /// provided: Life's id for them.
+    func uploadFile(_ data: Data, type: String, at origin: URL? = nil, clientID: String? = nil) async throws -> String {
+        let data = try await files(
+            method: "POST", path: "files", body: data, type: type, at: origin, clientID: clientID)
         struct Kept: Decodable { let id: String }
         guard let kept = try? JSONDecoder().decode(Kept.self, from: data) else {
             throw MCPError.failed("Life's answer holds no file.")
@@ -96,8 +98,10 @@ public struct MCPClient: Sendable {
     }
 
     /// One exchange with Life's file door, with the pairing's bearer, again once with a fresh one after a 401.
-    private func files(method: String, path: String, body: Data?, type: String?) async throws -> Data {
-        let pairing = try await session.pairing(at: nil)
+    private func files(
+        method: String, path: String, body: Data?, type: String?, at origin: URL? = nil, clientID: String? = nil
+    ) async throws -> Data {
+        let pairing = try await session.pairing(at: origin, clientID: clientID)
         var bearer = try await session.bearer(of: pairing)
         for attempt in 0...1 {
             var request = URLRequest(url: pairing.origin.appending(path: path))

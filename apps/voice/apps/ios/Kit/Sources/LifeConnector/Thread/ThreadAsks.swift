@@ -373,12 +373,21 @@ public final class ThreadAsks {
 
     // MARK: Draft edit
 
-    /// Opens his edit of a draft: its matter, if any, is held for him (`holdMatter`) while he edits.
+    /// Opens his edit of a draft: its matter, if any, is held for him (`holdMatter`) while he edits, only if the
+    /// pairing active when he opened the edit is still current when the task runs.
     public func beginDraftEdit(_ edit: DraftEdit) {
         draftEdit = edit
         draftEditTake?.task.cancel()
         let startPairing = pairing
-        draftEditTake = edit.matter.map { matter in (startPairing, Task { await holdMatter(matter, true) }) }
+        draftEditTake = edit.matter.map { matter in
+            (
+                startPairing,
+                Task {
+                    guard startPairing == self.pairing else { return false }
+                    return await holdMatter(matter, true)
+                }
+            )
+        }
     }
 
     /// Leaves his edit: a matter its opening held goes back to Life, only if the pairing that acquired it is still active.

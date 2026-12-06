@@ -1271,5 +1271,21 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     await #expect(throws: MCPError.notPaired) {
         _ = try await sharedAPI.holdMatter("m_repair", isHis: false, at: sharedOrigin, clientID: "client-a")
     }
+    await #expect(throws: MCPError.notPaired) {
+        _ = try await sharedAPI.uploadFile(
+            Data("img".utf8), type: "image/jpeg", at: sharedOrigin, clientID: "client-a")
+    }
     #expect(!Stub.requested(sharedHost))
+
+    // Re-pairing BEFORE the scheduled `beginDraftEdit` task even starts executes zero `holdMatter` calls.
+    let preStartAsks = ThreadAsks(cache: nil)
+    let preStartCalls = Mutex<[String]>([])
+    preStartAsks.holdMatter = { matter, isHis in
+        preStartCalls.withLock { $0.append("\(matter):\(isHis)") }
+        return true
+    }
+    preStartAsks.beginDraftEdit(.init(ref: "dec_live", title: "Live card", matter: "m_pre", originalText: "Orig"))
+    preStartAsks.startOver()
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(preStartCalls.withLock { $0 }.isEmpty)
 }

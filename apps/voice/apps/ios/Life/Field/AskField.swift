@@ -57,7 +57,7 @@ struct AskField: View {
                     isWorking: isWorking, isEditingDraft: draftEdit != nil, text: text,
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching),
                 send: send, stop: stop, listening: $isSpeaking, plus: isAttaching ? attachMenu : nil,
-                resetID: life.asks.pairing
+                resetKey: "\(life.asks.pairing):\(draftEdit?.ref ?? "")"
             )
             .identified(draftEdit.map { AID.askHandEdit($0.ref) })
             .font(.ownerMessage).foregroundStyle(Palette.fg)
@@ -80,10 +80,10 @@ struct AskField: View {
         Menu {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button {
-                    let startPairing = life.asks.pairing
+                    let (startPairing, target) = (life.asks.pairing, life.pairedLife)
                     door.open(
                         .camera { image in
-                            add([AskAttachment.photo(image)].compactMap { $0 }, pairing: startPairing)
+                            add([AskAttachment.photo(image)].compactMap { $0 }, pairing: startPairing, target: target)
                         })
                 } label: {
                     Label {
@@ -94,11 +94,11 @@ struct AskField: View {
                 }
             }
             Button {
-                let startPairing = life.asks.pairing
+                let (startPairing, target) = (life.asks.pairing, life.pairedLife)
                 // The menu closes first, so the picture is the screen he was on, not the menu.
                 Task {
                     try? await Task.sleep(for: .milliseconds(400))
-                    add([AskAttachment.currentScreen()].compactMap { $0 }, pairing: startPairing)
+                    add([AskAttachment.currentScreen()].compactMap { $0 }, pairing: startPairing, target: target)
                 }
             } label: {
                 Label {
@@ -108,10 +108,10 @@ struct AskField: View {
                 }
             }
             Button {
-                let startPairing = life.asks.pairing
+                let (startPairing, target) = (life.asks.pairing, life.pairedLife)
                 door.open(
                     .photos(limit: AskAttachment.most - attachments.count) { items in
-                        Task { add(await AskAttachment.photos(items), pairing: startPairing) }
+                        Task { add(await AskAttachment.photos(items), pairing: startPairing, target: target) }
                     })
             } label: {
                 Label {
@@ -121,10 +121,12 @@ struct AskField: View {
                 }
             }
             Button {
-                let startPairing = life.asks.pairing
+                let (startPairing, target) = (life.asks.pairing, life.pairedLife)
                 door.open(
                     .filesPicker(types: [.item]) { result in
-                        add(((try? result.get()) ?? []).compactMap(AskAttachment.file(at:)), pairing: startPairing)
+                        add(
+                            ((try? result.get()) ?? []).compactMap(AskAttachment.file(at:)), pairing: startPairing,
+                            target: target)
                     })
             } label: {
                 Label {
@@ -145,15 +147,17 @@ struct AskField: View {
 
     /// Takes what he picked, up to the most an ask carries, and starts each upload at once — dropping completions whose
     /// captured pairing has already expired so an earlier pairing's photo or file never uploads to a new Mac.
-    private func add(_ picked: [AskAttachment], pairing: Int) {
+    private func add(_ picked: [AskAttachment], pairing: Int, target: PairedLife?) {
         guard pairing == life.asks.pairing else { return }
         let taken = picked.prefix(AskAttachment.most - attachments.count)
         attachments.append(contentsOf: taken)
-        taken.forEach { upload($0.id) }
+        taken.forEach { upload($0.id, target: target) }
     }
 
     /// Sends one to Life's Mac; its tile shows how that went.
-    private func upload(_ id: AskAttachment.ID) {
+    private func upload(_ id: AskAttachment.ID) { upload(id, target: life.pairedLife) }
+
+    private func upload(_ id: AskAttachment.ID, target: PairedLife?) {
         guard let at = attachments.firstIndex(where: { $0.id == id }) else { return }
         let startPairing = life.asks.pairing
         let attachment = attachments[at]
@@ -166,7 +170,7 @@ struct AskField: View {
             let outcome: Result<ThreadFile, MCPError>
             do {
                 outcome = .success(
-                    try await life.upload(attachment.data, name: attachment.name, type: attachment.mime))
+                    try await life.upload(attachment.data, name: attachment.name, type: attachment.mime, for: target))
             } catch {
                 outcome = .failure(MCPError.of(error))
             }

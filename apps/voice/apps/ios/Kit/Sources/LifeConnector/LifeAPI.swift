@@ -99,8 +99,9 @@ public protocol LifeAPI: Sendable {
     func askMainSession(
         _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String
-    /// A photo's or file's bytes kept on Life's Mac for his next ask (`POST /files`): Life's id for them.
-    func uploadFile(_ data: Data, type: String) async throws -> String
+    /// A photo's or file's bytes kept on Life's Mac for his next ask (`POST /files`), bound to `(origin, clientID)`:
+    /// Life's id for them.
+    func uploadFile(_ data: Data, type: String, at origin: URL?, clientID: String?) async throws -> String
     /// The bytes of a file an entry of his thread shows (`GET /files/<id>`).
     func readFile(_ id: String) async throws -> Data
 }
@@ -205,8 +206,10 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.call("ask_main_session", request, answerKey: answerKey, onProgress: onProgress)
     }
 
-    public func uploadFile(_ data: Data, type: String) async throws -> String {
-        try await client.uploadFile(data, type: type)
+    public func uploadFile(
+        _ data: Data, type: String, at origin: URL? = nil, clientID: String? = nil
+    ) async throws -> String {
+        try await client.uploadFile(data, type: type, at: origin, clientID: clientID)
     }
 
     public func readFile(_ id: String) async throws -> Data { try await client.readFile(id) }
