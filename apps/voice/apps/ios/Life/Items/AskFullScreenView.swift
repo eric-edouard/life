@@ -47,6 +47,9 @@ struct AskFullScreenView: View {
     @State private var resolvedRef: String?
     @State private var isLoading = false
     @State private var isNotFound = false
+    /// Evidence read (`life.fetch(ref)`) when a `life:` link (e.g. a message or episode from a notification) is not an
+    /// inbox ask.
+    @State private var fetchedLink = ReadState<LifeLinkRead>()
 
     @State private var words = ""
     @State private var isConfirmingUndo = false
@@ -156,6 +159,18 @@ struct AskFullScreenView: View {
         ) {
             if let ask {
                 askBody(ask)
+            } else if let fetched = fetchedLink.value {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    switch fetched {
+                    case .person(let name, let line):
+                        Text([name, line].compactMap { $0 }.joined(separator: "\n"))
+                            .font(.threadBody)
+                            .foregroundStyle(Palette.fg)
+                    case .text(let text):
+                        MarkdownView(text: text, paragraph: .threadBody, tone: Palette.fg)
+                    }
+                }
+                .padding(.top, Metrics.Spacing.s)
             } else if isNotFound {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     NoticeBlock(
@@ -214,8 +229,13 @@ struct AskFullScreenView: View {
             if life.asks.ask(ref) == nil {
                 isLoading = true
                 await life.refreshItems()
+                if life.asks.ask(ref) != nil {
+                    open(ref)
+                } else {
+                    await life.fetch(ref) { fetchedLink.apply($0) }
+                    isNotFound = fetchedLink.value == nil
+                }
                 isLoading = false
-                if life.asks.ask(ref) == nil { isNotFound = true } else { open(ref) }
             }
         case .notification(let pushId, let kept, let origin):
             isLoading = resolvedRef == nil

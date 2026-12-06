@@ -453,12 +453,17 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         CardNotification.actions(mixed).map(\.identifier)
             == [CardNotification.send, CardNotification.reply, CardNotification.later])
 
-    // `deepLink(ref:)` encodes refs (including `#` in message IDs) into `life://open?ref=…` cleanly.
+    // `deepLink(ref:)` encodes refs (including `#` in message IDs) into `life://open?ref=…`, routing evidence refs
+    // to `AskFullScreenView`'s `fetch(ref)` reader and people/matters to their dedicated pages.
     let translated = try #require(CardNotification.deepLink(ref: "msg:chat#42"))
     #expect(translated.scheme == "life" && translated.host == "open")
-    let decodedRef = URLComponents(url: translated, resolvingAgainstBaseURL: false)?.queryItems?
-        .first(where: { $0.name == "ref" })?.value
+    let decodedRef = try #require(
+        URLComponents(url: translated, resolvingAgainstBaseURL: false)?.queryItems?
+            .first(where: { $0.name == "ref" })?.value)
     #expect(decodedRef == "msg:chat#42")
+    #expect(LifeRefPage(decodedRef) == .ask)
+    #expect(LifeRefPage("person:maya") == .profile)
+    #expect(LifeRefPage("matter_lease") == .matter)
     #expect(CardNotification.deepLink(ref: "") == nil)
 
     // New-matter card preserves both its goal and its distinct next-step context.
