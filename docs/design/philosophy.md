@@ -529,6 +529,7 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 - **Pages push natively:** an Ask, Matter or Person page opens with the system's push and closes with its back button or a swipe from the left (the edge or anywhere on the page), the composer staying put; no custom zoom, blur or drag. The thread keeps its own round glass buttons; a page has the system bar's round back button ("go back to fully native with side swipe to dismiss", owner, 6 Dec 2026). Supersedes the zoom, backdrop blur and custom swipe of 4 Dec. <!-- picks: native-push-pages -->
 - **Tappable chat things in indigo:** every row that opens something (an ask, "Name N voices", "Confirm N people") draws its title and chevron in the indigo accent (`ai`), and a person's name inside Life's words too, so they read as links; done and later rows stay muted, the dots keep their colours ("keep indigo for now", owner, 6 Dec 2026). <!-- picks: indigo-chat-links -->
 - **The third part is "Done, or still on?":** what Life has evidence is done first, then every other step of his, quiet and private matters included, each with Done, Not now and Drop; still 3 rows, outside the badge, no push. The app is his inbox and cleaning it is his (owner, 6 Dec 2026). Supersedes "a step not due never shows on home" (28 Nov 2026). <!-- picks: home-done-or-still-on -->
+- **Faces stay on older turns:** a `which_person` block keeps drawing its faces once he has answered or moved on, since they say who the people are; only the latest turn takes a tap, the others' tiles fade and the picked one stays lit. A past `question` block still draws nothing: its buttons carry nothing his next message doesn't ("still didn't show, fix plz", owner, 6 Dec 2026). <!-- picks: faces-stay -->
 
 ### 5 Dec 2026
 
@@ -629,6 +630,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | `semantic-answers` | approved | The brief's answer kinds match the actual block registry. | [Answer components](2026-11-23-chat-first/2026-11-25-answer-components.html) |
 | `latest-suggestions` | approved | Follow-ups belong under the latest answer. Rotating suggestions in the empty field are superseded. The brief carries both parts. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
 | `rotating-field` | approved, pending | App v4 still rotates empty-field suggestions on a timer. Remove that rotation when the prototype adopts the 30 Nov decision. | [App v4][v4] |
+| `faces-stay` | approved | A `which_person` block draws its faces on every turn; only the latest takes a tap; earlier tiles fade but the picked one. | [WhichPersonBlock](../../apps/voice/apps/ios/Life/DesignSystem/WhichPersonBlock.swift) |
 | `brief-authority` | approved | The current brief governs new work; dated history records supersessions. | [Current brief](../../.claude/skills/life-design/SKILL.md) |
 
 ### 29 Nov 2026
