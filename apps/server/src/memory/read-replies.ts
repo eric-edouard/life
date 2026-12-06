@@ -7,6 +7,7 @@ import type { CallReads } from "../models/model-call";
 import { isPromptVersion, MAY_KEEP, promptText } from "../models/prompt-parts";
 import {
   ARRIVAL_CONFIRM_READ,
+  type AskedRead,
   LeftReply,
   type ReadName,
   ReadReply,
@@ -21,15 +22,14 @@ import { inBatches, type Step } from "./run";
 /** The prompt of each read; the moves reads' shape is `MOVES`, `memory/moves.ts`, the summary's is `memory/conversation-summaries.ts`, the voice naming's `memory/voice-naming.ts`. */
 export const READS = {
   arrival_appointment: { prompt: "memory-arrival-appointment.v1" },
-  arrival_confirm: { prompt: "memory-arrival-confirm.v3" },
-  arrival_trigger: { prompt: "memory-arrival-trigger.v4" },
   conflict: { prompt: "memory-conflict.v2" },
   connection: { prompt: "memory-connection.v3" },
   conversation_summary: { prompt: "memory-conversation-summary.v1" },
   day_record: { prompt: "memory-day-record.v1" },
   mentions: { prompt: "memory-mentions.v1" },
   voice_naming: { prompt: "memory-voice-naming.v4" },
-} satisfies Record<ReadName, { prompt: string }>;
+} satisfies Record<AskedRead, { prompt: string }>;
+const isAsked = (read: ReadName): read is AskedRead => read in READS;
 /** The digest of a prompt's text, stored beside its name and never matched on. */
 export const promptDigestOf = (text: string) => digest("sha256", text, 16);
 
@@ -57,7 +57,7 @@ interface Call {
 export interface Asked {
   at: string;
   call: Call;
-  read: ReadName;
+  read: AskedRead;
 }
 
 /** The month files of a folder of replies (memory's, or a trial's), oldest month first. */
@@ -159,7 +159,7 @@ interface Held {
   keys: string[];
   line: ReadReply;
 }
-type ReplyIndex = Record<ReadName, Map<string, Held[]>>;
+type ReplyIndex = Record<AskedRead, Map<string, Held[]>>;
 const indexes = new Map<string, { index: ReplyIndex; parts: ReadReply[][] }>();
 
 /**
@@ -177,18 +177,22 @@ export function readReplyIndex(where = READ_REPLIES) {
     return kept.index;
   }
   const index = Object.fromEntries(
-    (Object.keys(READS) as ReadName[]).map((r) => [
+    (Object.keys(READS) as AskedRead[]).map((r) => [
       r,
       new Map<string, Held[]>(),
     ])
   ) as ReplyIndex;
   for (const line of parts.flat()) {
-    if (isPromptVersion(line.madeBy.prompt, READS[line.read].prompt)) {
+    const { read } = line;
+    if (
+      isAsked(read) &&
+      isPromptVersion(line.madeBy.prompt, READS[read].prompt)
+    ) {
       for (const [i, start] of line.starts.entries()) {
         const keys = line.messages.slice(start, line.starts[i + 1]);
         const first = keys[0] ?? "";
-        index[line.read].set(first, [
-          ...(index[line.read].get(first) ?? []),
+        index[read].set(first, [
+          ...(index[read].get(first) ?? []),
           { index: i, keys, line },
         ]);
       }
@@ -205,7 +209,7 @@ export function readReplyIndex(where = READ_REPLIES) {
  */
 export function replyOf(
   keys: string[],
-  read: ReadName,
+  read: AskedRead,
   index = readReplyIndex()
 ) {
   return index[read]

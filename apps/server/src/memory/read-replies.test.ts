@@ -3,7 +3,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ReadReply } from "../records/read-reply";
-import { READS, readConfirmedArrivals, storeReply } from "./read-replies";
+import {
+  READS,
+  readConfirmedArrivals,
+  readReplyIndex,
+  replyOf,
+  storeReply,
+} from "./read-replies";
 
 let dir = "";
 beforeAll(async () => {
@@ -19,7 +25,7 @@ test("a confirm filed in last month's file (its first message's month) is still 
       madeBy: {
         engine: "codex",
         model: "test",
-        prompt: READS.arrival_confirm.prompt,
+        prompt: "memory-arrival-confirm.v3",
         run: "r1",
       },
       messages: ["whatsapp|whatsapp:edge"],
@@ -66,7 +72,7 @@ test("an older prompt's confirm still keeps its unit for the night (a bump befor
     );
   const older = "2026-11-01T01:00:00.000Z";
   const newer = "2026-11-01T02:00:00.000Z";
-  const current = READS.arrival_confirm.prompt;
+  const current = "memory-arrival-confirm.v3";
   confirm("memory-arrival-confirm.v1", older, true, ["aaaa"]);
   // A later no never takes back a yes: the unit stays read.
   confirm("memory-arrival-confirm.v1", older, true, ["cccc", "bbbb"]);
@@ -95,7 +101,7 @@ test("a confirm counts when something is left for him; one left only low is kept
         madeBy: {
           engine: "codex",
           model: "test",
-          prompt: READS.arrival_confirm.prompt,
+          prompt: "memory-arrival-confirm.v3",
           run: "r1",
         },
         messages: [`whatsapp|whatsapp:${chat}`],
@@ -129,5 +135,56 @@ test("a confirm counts when something is left for him; one left only low is kept
   ).toEqual([
     ["unit_00000000aaaa", false],
     ["unit_00000000bbbb", true],
+  ]);
+});
+
+test("a store holding a retired read's lines beside an asked read's still indexes the asked one and keeps the retired confirm", () => {
+  const where = join(dir, "retired-beside-asked");
+  const at = "2026-11-02T08:00:00.000Z";
+  const line = {
+    at,
+    promptDigest: "0123456789abcdef",
+    schemaVersion: 1 as const,
+    starts: [0],
+  };
+  storeReply(
+    {
+      ...line,
+      madeBy: {
+        engine: "codex",
+        model: "test",
+        prompt: "memory-arrival-confirm.v3",
+        run: "r1",
+      },
+      messages: ["whatsapp|whatsapp:old"],
+      people: [],
+      read: "arrival_confirm",
+      reply: { isActionable: true },
+      unit: "unit_000000000a1d",
+    } as ReadReply,
+    at,
+    where
+  );
+  storeReply(
+    {
+      ...line,
+      madeBy: {
+        engine: "codex",
+        model: "test",
+        prompt: READS.mentions.prompt,
+        run: "r1",
+      },
+      messages: ["whatsapp|whatsapp:new"],
+      read: "mentions",
+      reply: { exchanges: [] },
+    } as ReadReply,
+    at,
+    where
+  );
+  expect(
+    replyOf(["whatsapp|whatsapp:new"], "mentions", readReplyIndex(where))
+  ).toBeDefined();
+  expect(readConfirmedArrivals(at, where).map((a) => a.unit)).toEqual([
+    "unit_000000000a1d",
   ]);
 });
