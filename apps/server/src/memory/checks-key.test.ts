@@ -13,7 +13,8 @@ import { projectSituationPath } from "./situation-parts";
 // read again every 5 s (a unit may change a card under the same files' stamp), readers sharing it meanwhile, so its key
 // is never given to two reads.
 
-test("the checks' key holds while nothing changed, and while a run holds the lock, a new key every 5 s", async () => {
+test("the checks' key holds while nothing changed, and while a run holds the lock, a new key every 5 s or on a change", async () => {
+  const path = projectSituationPath("test-locked-project");
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
   const locked = spyOn(lock, "isLocked").mockReturnValue(false);
   try {
@@ -24,11 +25,16 @@ test("the checks' key holds while nothing changed, and while a run holds the loc
     expect(first).not.toBe(key);
     expect((await checksAndKeyNow(null)).key).toBe(first);
     setSystemTime(new Date(realTime() + 5000));
-    expect((await checksAndKeyNow(null)).key).not.toBe(first);
+    const second = (await checksAndKeyNow(null)).key;
+    expect(second).not.toBe(first);
+    // A file read changed within the 5 s: read again at once, never the shared list (a new card answers).
+    writeJson(path, { lines: [] });
+    expect((await checksAndKeyNow(null)).key).not.toBe(second);
   } finally {
     queue.mockRestore();
     locked.mockRestore();
     setSystemTime();
+    rmSync(path, { force: true });
   }
 });
 

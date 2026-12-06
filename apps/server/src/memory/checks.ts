@@ -571,9 +571,14 @@ export type InboxCheck = Check & {
   pushId: string;
 };
 
-/** The last list `checksNow` read, and what it was read from (`checksKeyOf`). */
+/** The last list `checksNow` read, what it was read from (`checksKeyOf`) and the key it gave; `lockedAt`, a read while locked. */
 let last:
-  | { key: string; list: Promise<InboxCheck[]>; lockedAt?: number }
+  | {
+      from: string;
+      key: string;
+      list: Promise<InboxCheck[]>;
+      lockedAt?: number;
+    }
   | undefined;
 /** How long readers share one read while a run holds the lock: a read costs seconds then, and his phone and Ask Life read at once. */
 const LOCKED_READ_MS = 5000;
@@ -612,7 +617,7 @@ const checksKeyOf = (
     voices,
   ]);
 
-/** What waits on his word now, over what is stored today and `held` (`CheckInputs`; host's `openChecksNow` reads it from the desk), and its `key` (`checksKeyOf`): read-only, no model call. Read again only when the key changed, and while a run holds the lock at most every `LOCKED_READ_MS`, under a key never given twice (its list may change under the same files' stamp): every reader of the inbox shares one read per change, and never mutates the list. */
+/** What waits on his word now, over what is stored today and `held` (`CheckInputs`; host's `openChecksNow` reads it from the desk), and its `key` (`checksKeyOf`): read-only, no model call. Read again when the key changed, and while a run holds the lock also every `LOCKED_READ_MS`, under a key never given twice (its list may change under the same files' stamp): every reader of the inbox shares one read per change, and never mutates the list. */
 export async function checksAndKeyNow(
   held: HeldRead | null,
   budget?: MonthBudget
@@ -641,9 +646,10 @@ export async function checksAndKeyNow(
   const isLockedNow = isLocked();
   if (
     !last ||
+    last.from !== key ||
     (isLockedNow
       ? realTime() - (last.lockedAt ?? 0) >= LOCKED_READ_MS
-      : last.key !== key)
+      : last.lockedAt !== undefined)
   ) {
     const list = readChecks(
       held,
@@ -653,8 +659,13 @@ export async function checksAndKeyNow(
       fixes
     );
     last = isLockedNow
-      ? { key: `${key} ${crypto.randomUUID()}`, list, lockedAt: realTime() }
-      : { key, list };
+      ? {
+          from: key,
+          key: `${key} ${crypto.randomUUID()}`,
+          list,
+          lockedAt: realTime(),
+        }
+      : { from: key, key, list };
     list.catch(() => {
       if (last?.list === list) {
         last = undefined;
