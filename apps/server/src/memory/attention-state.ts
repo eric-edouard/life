@@ -649,14 +649,9 @@ export function applyResolve(
   if (resolve.ending !== "dismissed" && !isNewerThanRaised(current, closing)) {
     return { ok: false, reason: "no_newer_evidence" };
   }
-  if (
-    current.state === "ending_unconfirmed" &&
-    resolve.ending === "ending_unconfirmed"
-  ) {
-    return {
-      matter: heldAgainOf(current, closing, resolve, opts),
-      ok: true,
-    };
+  const held = "ending_unconfirmed";
+  if (current.state === held && resolve.ending === held) {
+    return { matter: heldAgainOf(current, closing, resolve, opts), ok: true };
   }
   return {
     matter: closedVersionOf(current, closing, {
