@@ -139,4 +139,10 @@ import Testing
         .notificationOutcome(for: accessCheck, request: AnswerRequest(ref: "dec_access", options: ["at-mac"]))
     #expect(accessOutcome.word == "Still open")
     #expect(accessOutcome.line == "Asked on your Mac")
+
+    // Running "I'm at my Mac" access check shows access progress, never "Looking in your bank…".
+    let runningAccess = ActionState<ActionProof>.running(steps: [], limit: nil)
+        .notificationOutcome(for: accessCheck, request: AnswerRequest(ref: "dec_access", options: ["at-mac"]))
+    #expect(runningAccess.word == "Under way")
+    #expect(runningAccess.line == "Checking your Mac…")
 }

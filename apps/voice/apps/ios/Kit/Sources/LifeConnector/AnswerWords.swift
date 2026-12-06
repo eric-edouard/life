@@ -68,7 +68,7 @@ extension ActionState where Proof == ActionProof {
             }
         }
         let option = check.options.first { request.options.contains($0.id) }
-        if let outcome = AnswerOutcome.of(self, option: option, needs: check.needs) {
+        if let outcome = AnswerOutcome.of(self, option: option, needs: check.needs, doneSeenBy: check.doneSeenBy) {
             let word =
                 switch outcome.state {
                 case .settled: "Done"

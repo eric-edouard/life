@@ -621,7 +621,7 @@ struct AskFullScreenView: View {
     private func outcome(of ask: ThreadAsk) -> AnswerOutcome? {
         AnswerOutcome.of(
             life.state(of: .answer(ref: ask.ref)), option: keptCheck?.options.first { $0.id == tapped },
-            needs: keptCheck?.needs)
+            needs: keptCheck?.needs, doneSeenBy: keptCheck?.doneSeenBy)
     }
 
     private func itemState(of ask: ThreadAsk, outcome: AnswerOutcome?) -> ItemState {
