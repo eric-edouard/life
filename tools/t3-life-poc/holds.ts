@@ -7,7 +7,8 @@ import type { Polled } from "./connector";
 
 /**
  * The streams a tick reads, by key (`streamsOf`): those whose held poll brought news (`all`: every one, the first tick
- * or Life back), and every one on the fallback (`isFull`, `FULL_EVERY_MS`). A stream with no cursor yet is always read.
+ * or Life back), and every one on the fallback (`isFull`, `FULL_EVERY_MS`). A new stream (`isNew`: no cursor yet, no refusal
+ * told) is always read.
  */
 export interface Reads {
   /** When the holds last stopped listening; none after Life was down or the wait failed. */
@@ -15,15 +16,8 @@ export interface Reads {
   isFull: boolean;
   news: ReadonlySet<string> | "all";
 }
-export const isReadOf = (
-  reads: Reads,
-  key: string,
-  cursor: string | undefined
-) =>
-  reads.isFull ||
-  reads.news === "all" ||
-  cursor === undefined ||
-  reads.news.has(key);
+export const isReadOf = (reads: Reads, key: string, isNew: boolean) =>
+  reads.isFull || reads.news === "all" || isNew || reads.news.has(key);
 /** How long before the holds stopped listening an event counts as theirs to bring: Life's own lag in writing it. */
 const GRACE_MS = 60_000;
 /**

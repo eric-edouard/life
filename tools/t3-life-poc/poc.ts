@@ -231,18 +231,13 @@ async function readWaitStreams(
   /** Streams Life refused, each with why: the others still read. */
   const refused: { key: string; why: string }[] = [];
   let missed = 0;
-  const streams = (wait.events ?? []).flatMap((filter) =>
-    pollsOf(filter).map(({ args, name }) => ({
-      args,
-      isHeld: name === "message.received",
-      key: streamKeyOf(thread, name, filter),
-      name,
-    }))
-  );
-  for (const { args, isHeld, key, name } of streams) {
-    if (!(isHeld ? isReadOf(reads, key, state.cursors[key]) : slow)) {
-      continue;
-    }
+  for (const { args, isHeld, key, name } of waitReadsOf(
+    state,
+    thread,
+    wait,
+    reads,
+    slow
+  )) {
     // biome-ignore lint/performance/noAwaitInLoops: one poll at a time keeps the connector calm
     const read = await pollPast(name, args, state.cursors[key]).catch((e) => {
       if (!(e instanceof Refused)) {
@@ -317,6 +312,38 @@ export const untoldOf = (
   ledger: Readonly<Record<string, string>>
 ) => refused.filter(({ key, why }) => ledger[key] !== why);
 
+/** A wait's streams, each by its key: its messages are held between ticks, its calls, payments and arrivals not. */
+const waitStreamsOf = (thread: string, wait: Wait) =>
+  (wait.events ?? []).flatMap((filter) =>
+    pollsOf(filter).map(({ args, name }) => ({
+      args,
+      isHeld: name === "message.received",
+      key: streamKeyOf(thread, name, filter),
+      name,
+    }))
+  );
+
+/**
+ * The streams of a wait this tick reads: a held one when `reads` names it or it is new (no cursor, no refusal told: a
+ * refused stream never gets a cursor), the others on `slow` ticks only.
+ */
+export const waitReadsOf = (
+  state: State,
+  thread: string,
+  wait: Wait,
+  reads: Reads,
+  slow: boolean
+) =>
+  waitStreamsOf(thread, wait).filter(({ isHeld, key }) =>
+    isHeld
+      ? isReadOf(
+          reads,
+          key,
+          state.cursors[key] === undefined && state.refused[key] === undefined
+        )
+      : slow
+  );
+
 /** A wait's stream's cursor key: a message's stays as it was, so a running wait keeps its place. */
 const streamKeyOf = (thread: string, name: string, filter: unknown) =>
   `${thread}:${name === "message.received" ? "" : `${name}:`}${JSON.stringify(filter)}`;
@@ -350,18 +377,15 @@ const streamsOf = (
       ]
     : []),
   ...waits.flatMap(({ thread, wait }) =>
-    (wait.events ?? []).flatMap((filter) =>
-      pollsOf(filter)
-        .filter((p) => p.name === "message.received")
-        .map(({ args, name }) => ({
-          args,
-          cursor: state.cursors[streamKeyOf(thread, name, filter)],
-          isNewRefusal: (why: string) =>
-            state.refused[streamKeyOf(thread, name, filter)] !== why,
-          key: streamKeyOf(thread, name, filter),
-          name,
-        }))
-    )
+    waitStreamsOf(thread, wait)
+      .filter((s) => s.isHeld)
+      .map(({ args, key, name }) => ({
+        args,
+        cursor: state.cursors[key],
+        isNewRefusal: (why: string) => state.refused[key] !== why,
+        key,
+        name,
+      }))
   ),
 ];
 
@@ -380,7 +404,7 @@ async function wakeOnDecisions(
   let missed = 0;
   for (const name of DECISION_EVENTS) {
     const key = `decision:${name}`;
-    if (!isReadOf(reads, key, state.cursors[key])) {
+    if (!isReadOf(reads, key, state.cursors[key] === undefined)) {
       continue;
     }
     // biome-ignore lint/performance/noAwaitInLoops: few polls; one at a time keeps the connector calm
@@ -435,7 +459,12 @@ async function wakeOnArrivals(
   woken: Wake[],
   reads: Reads
 ) {
-  if (!(main && isReadOf(reads, "arrivals", state.cursors.arrivals))) {
+  if (
+    !(
+      main &&
+      isReadOf(reads, "arrivals", !Object.hasOwn(state.cursors, "arrivals"))
+    )
+  ) {
     return 0;
   }
   const page = await poll("arrival.confirmed", {}, state.cursors.arrivals);

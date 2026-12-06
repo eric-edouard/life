@@ -8,7 +8,7 @@ import { Refused } from "./asks";
 import { type Polled, readJson, writeJson } from "./connector";
 import { pollsOf } from "./event-routes";
 import { isReadOf, missedOf, type Reads, untilNews, watchSaved } from "./holds";
-import { isDue, type State, untoldOf } from "./poc";
+import { isDue, type State, untoldOf, waitReadsOf } from "./poc";
 import { holdChangesOf, readHisMessages } from "./step-ins";
 import { summaryOf, unwokenOf, type Wake, wakesOfDay } from "./wakes";
 
@@ -278,14 +278,14 @@ test("long-poll-wait: the wait ends on the first held poll's news, aborting the 
 test("tick-reads-news: a tick reads the streams with news, a new one, and all on the fallback", () => {
   const news = new Set(["decision:decision.answered"]);
   const held: Reads = { heldUntil: undefined, isFull: false, news };
-  expect(isReadOf(held, "decision:decision.answered", "c1")).toBe(true);
-  expect(isReadOf(held, "arrivals", "c2")).toBe(false);
-  expect(isReadOf(held, "arrivals", undefined)).toBe(true);
+  expect(isReadOf(held, "decision:decision.answered", false)).toBe(true);
+  expect(isReadOf(held, "arrivals", false)).toBe(false);
+  expect(isReadOf(held, "arrivals", true)).toBe(true);
   expect(
     isReadOf(
       { heldUntil: undefined, isFull: false, news: "all" },
       "arrivals",
-      "c2"
+      false
     )
   ).toBe(true);
   // The fallback reads every stream; a miss is only what it finds where no hold brought news, from while they listened.
@@ -296,7 +296,7 @@ test("tick-reads-news: a tick reads the streams with news, a new one, and all on
     // In the tick's own gap, after the holds stopped: the next hold's, not a miss.
     { timestamp: "2026-12-06T12:09:30Z" },
   ];
-  expect(isReadOf(fallback, "arrivals", "c2")).toBe(true);
+  expect(isReadOf(fallback, "arrivals", false)).toBe(true);
   expect(missedOf(fallback, "arrivals", "c2", events)).toBe(1);
   expect(missedOf(fallback, "decision:decision.answered", "c1", events)).toBe(
     0
@@ -337,4 +337,41 @@ test("tick-reads-news: each refused stream is told once, two in one wait never u
   // A new reason on one stream is told again; the other stays heard.
   const closed = { ...chat, why: "chat closed" };
   expect(untoldOf([closed, person], ledger)).toEqual([closed]);
+});
+
+// tick-reads-news: what a tick reads of a wait, across ticks. A refused stream never gets a cursor; once its refusal is
+// told it waits for the fallback like any held stream, never read every tick.
+test("tick-reads-news: a wait's streams a tick reads: news, new ones, the slow ones on the minute, a told refusal only on the fallback", () => {
+  const wait = { events: [{ chat: "a" }, { person: "b" }] };
+  const keys = (at: State, reads: Reads, slow: boolean) =>
+    waitReadsOf(at, "t1", wait, reads, slow).map((s) => s.key);
+  const streams = keys(
+    fresh(),
+    { heldUntil: undefined, isFull: true, news: "all" },
+    true
+  );
+  const [chat, person] = streams.filter((k) => !k.includes("call.ended"));
+  if (!(chat && person)) {
+    throw new Error("a wait on a chat and a person holds two message streams");
+  }
+  const state: State = {
+    ...fresh(),
+    cursors: { [chat]: "c1" },
+    refused: { [person]: "no such person" },
+  };
+  const quiet: Reads = { heldUntil: undefined, isFull: false, news: new Set() };
+  expect(keys(state, quiet, false)).toEqual([]);
+  expect(keys(state, { ...quiet, news: new Set([chat]) }, false)).toEqual([
+    chat,
+  ]);
+  // The minute also reads the streams not held (calls of a chat or person).
+  expect(keys(state, quiet, true).every((k) => k.includes("call.ended"))).toBe(
+    true
+  );
+  expect(keys(state, { ...quiet, isFull: true }, false)).toEqual([
+    chat,
+    person,
+  ]);
+  // Never refused and no cursor yet: new, read now.
+  expect(keys({ ...state, refused: {} }, quiet, false)).toEqual([person]);
 });
