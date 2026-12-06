@@ -391,7 +391,9 @@ public struct PushedCards {
         held.append((ask, at))
     }
 
-    public mutating func reconcile(_ read: ThreadRead, asked: Date, scroll: inout ThreadScroll) {
+    public mutating func reconcile(
+        _ read: ThreadRead, asked: Date, scroll: inout ThreadScroll, watching: [String] = []
+    ) {
         withdrawn = withdrawn.filter { read.ask($0) == nil }
         for item in held where !(asked < item.at) && read.ask(item.ask.ref) == nil {
             withdrawn.insert(item.ask.ref)
@@ -402,5 +404,8 @@ public struct PushedCards {
             scroll.go(.resumeFollowing)
         }
         held.removeAll { !(asked < $0.at) }
+        for ref in watching where read.ask(ref) == nil && !held.contains(where: { $0.ask.ref == ref }) {
+            withdrawn.insert(ref)
+        }
     }
 }

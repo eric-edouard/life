@@ -102,7 +102,7 @@ struct AskFullScreenView: View {
     }
 
     private var activeRef: String? {
-        guard isOriginAllowed else { return nil }
+        guard isOriginAllowed, !isNotFound else { return nil }
         if let resolvedRef { return resolvedRef }
         if case .ref(let ref, _, _) = presentation.kind { return ref }
         return nil
@@ -372,6 +372,7 @@ struct AskFullScreenView: View {
             resolveError = message
             isNotFound = false
         case .notFound:
+            resolvedRef = nil
             isUnreachable = false
             resolveError = nil
             isNotFound = true

@@ -550,13 +550,10 @@ final class LifeStore {
         }
         let outcome = await whole.value
         guard asks.pairing == startPairing else { return .stalePairing }
-        if let ref = asks.items.value?.asks.first(where: { $0.check?.pushId == pushId })?.ref {
-            return .ask(ref)
-        }
-        if let cached = cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client)?.ref {
-            return .ask(cached)
-        }
-        return LifeLinkRead.combineNotificationMiss(targeted: targeted, thread: outcome)
+        let threadRef = asks.items.value?.asks.first(where: { $0.check?.pushId == pushId })?.ref
+        let cachedRef = cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client)?.ref
+        return LifeLinkRead.finalizeNotificationMiss(
+            targeted: targeted, thread: outcome, threadRef: threadRef, cachedRef: cachedRef)
     }
 
     // MARK: Actions

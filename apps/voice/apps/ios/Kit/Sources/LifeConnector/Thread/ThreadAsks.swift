@@ -163,7 +163,8 @@ public final class ThreadAsks {
     /// A whole read of Life's, asked at `asked`: the pushed cards it now holds leave, and an answered ask it lists
     /// closed is Life's again; one Life no longer lists stays as he left it.
     public func reconcile(_ read: ThreadRead, asked: Date, scroll: inout ThreadScroll) {
-        pushedCards.reconcile(read, asked: asked, scroll: &scroll)
+        let watching = openedAskStack.compactMap(\.ref).map(latestRef(from:))
+        pushedCards.reconcile(read, asked: asked, scroll: &scroll, watching: watching)
         // ponytail: one Life reopens on its own reads settled until the next pairing; drop answeredAsks with #2224.
         answeredAsks = answeredAsks.filter { read.ask($0.key).map { $0.state == .needsYou } ?? true }
     }

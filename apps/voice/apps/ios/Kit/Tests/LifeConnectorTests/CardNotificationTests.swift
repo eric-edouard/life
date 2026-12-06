@@ -1114,4 +1114,44 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     withdrawnAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(1), scroll: &scroll)
     #expect(withdrawnAsks.ask("dec_withdrawn") == nil)
     #expect(withdrawnAsks.isWithdrawn("dec_withdrawn"))
+
+    // Present, then absent: a live notification card present in the first thread read leaves `held`; when a second
+    // authoritative read omits it while the overlay is still mounted, reconciliation marks it withdrawn so the overlay
+    // settles instead of sticking on "Opening".
+    let liveAsks = ThreadAsks(cache: nil)
+    let overlayID = UUID()
+    liveAsks.registerOpenedAsk(id: overlayID)
+    let liveCard = check(pushId: "live", title: "Live card", question: "Still open?")
+    let liveOpened = liveAsks.notifiedAsk(
+        pushId: "live", kept: liveCard, origin: sharedOrigin.absoluteString, client: "client-b",
+        pairedWith: sharedOrigin, clientID: "client-b", at: epoch)
+    #expect(liveOpened?.ref == "dec_live")
+    liveAsks.setOpenedAsk(id: overlayID, ref: "dec_live")
+    let presentRead = try ThreadRead.parsed(
+        #"{"items":[{"kind":"ask","ref":"dec_live","title":"Live card","state":"needs_you","check":\#(liveCard)}]}"#)
+    liveAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(1)))
+    liveAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(1), scroll: &scroll)
+    #expect(liveAsks.ask("dec_live") != nil && !liveAsks.isWithdrawn("dec_live"))
+    liveAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
+    liveAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2), scroll: &scroll)
+    #expect(liveAsks.ask("dec_live") == nil)
+    #expect(liveAsks.isWithdrawn("dec_live"))
+
+    // Confirmed targeted absence overrides stale cached thread state even when the parallel thread refresh fails.
+    #expect(
+        LifeLinkRead.finalizeNotificationMiss(
+            targeted: .notFound, thread: .failed("Thread failed"), threadRef: "dec_stale", cachedRef: "dec_stale")
+            == .notFound)
+    #expect(
+        LifeLinkRead.finalizeNotificationMiss(
+            targeted: .notFound, thread: .unreachable, threadRef: "dec_stale", cachedRef: "dec_stale")
+            == .notFound)
+    #expect(
+        LifeLinkRead.finalizeNotificationMiss(
+            targeted: .unreachable, thread: .succeeded, threadRef: "dec_live", cachedRef: nil)
+            == .ask("dec_live"))
+    #expect(
+        LifeLinkRead.finalizeNotificationMiss(
+            targeted: .unreachable, thread: .succeeded, threadRef: nil, cachedRef: "dec_stale")
+            == .notFound)
 }
