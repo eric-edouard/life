@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { partsOf } from "./situation-parts";
+import { partsOf, withinWords } from "./situation-parts";
 
 const A = "ep_aaaaaaaaaaaa";
 const B = "ep_bbbbbbbbbbbb";
@@ -28,12 +28,22 @@ test("a reply keeps only parts resting on what the call was shown, and nothing a
     part("![a photo](life:ep_aaaaaaaaaaaa)"),
     { markdown: "No cites at all." },
   ];
-  expect(partsOf({ parts: [...kept, ...dropped] }, shown, input)).toEqual(kept);
+  expect(partsOf({ parts: [...kept, ...dropped] }, shown, input, 150)).toEqual(
+    kept
+  );
 });
 
 test("a reply with no part kept is a failed call: it throws, so the last situation stays", () => {
   expect(() =>
-    partsOf({ parts: [part("Cites nothing shown.", [B])] }, shown, input)
+    partsOf({ parts: [part("Cites nothing shown.", [B])] }, shown, input, 150)
   ).toThrow();
-  expect(() => partsOf("not json", shown, input)).toThrow();
+  expect(() => partsOf("not json", shown, input, 150)).toThrow();
+});
+
+test("a reading over its words keeps its parts in order while they fit, the first always", () => {
+  const long = (n: number) =>
+    part(Array.from({ length: n }, () => "word").join(" "));
+  const parts = [long(100), long(40), long(20), long(5)];
+  expect(withinWords(parts, 150)).toEqual(parts.slice(0, 2));
+  expect(withinWords([long(200), long(5)], 150)).toEqual([long(200)]);
 });

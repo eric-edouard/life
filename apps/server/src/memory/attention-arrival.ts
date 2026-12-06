@@ -271,9 +271,9 @@ async function collectVoiceItems(
 async function runAppointmentReads(
   candidates: readonly AppointmentCandidate[],
   where: string
-): Promise<number> {
+): Promise<AppointmentReads> {
   if (candidates.length === 0 || !isOn("appointmentsCalendar")) {
-    return 0;
+    return { failed: [], stored: 0 };
   }
   const asked: Asked[] = candidates.map((c) => {
     const firstDay = localDate(c.firstAt);
@@ -303,11 +303,21 @@ async function runAppointmentReads(
   try {
     const written = await makeReplies(asked, step, where);
     step.end({ reads: written.stored });
-    return written.stored;
+    const failed = new Set(written.failed);
+    return {
+      failed: candidates.filter((_, i) => failed.has(asked[i] as Asked)),
+      stored: written.stored,
+    };
   } catch (e) {
     step.end({ error: (e as Error).message });
     throw e;
   }
+}
+
+/** What an arrival's appointment reads did: how many replies were stored, and the candidates whose read failed. */
+export interface AppointmentReads {
+  failed: readonly AppointmentCandidate[];
+  stored: number;
 }
 
 /** The least a chunk's words get, however big the index and rules beside them grow. */
@@ -488,8 +498,10 @@ export async function runAttentionArrival(
     truth?: Truth;
   },
   opts: {
-    /** `false`: no appointment reads; else what reads them (`runAppointmentReads` by default). */
-    appointments?: false | ((ready: AppointmentCandidate[]) => Promise<number>);
+    /** `false`: no appointment reads, and their keys stay unseen for a pass that reads them; else what reads them (`runAppointmentReads` by default). */
+    appointments?:
+      | false
+      | ((ready: AppointmentCandidate[]) => Promise<AppointmentReads>);
     file?: string;
     filterAsk?: FilterAsk;
     /** The night's pass (`screenHeldArrivals`): the gate's hold rules off, no file waited for. */
@@ -531,7 +543,8 @@ export async function runAttentionArrival(
     opts.spoken ?? ((t, convs) => turnLines(t, convs, people.resolve))
   );
   const items = [...chatItems, ...voiceItems];
-  if (items.length === 0) {
+  // A unit whose lines were all screened may still owe its appointment read (one that failed): it runs alone.
+  if (items.length === 0 && candidates.length === 0) {
     return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
   }
 
@@ -564,9 +577,15 @@ export async function runAttentionArrival(
     opts.appointments ??
     ((c: AppointmentCandidate[]) =>
       runAppointmentReads(c, opts.where ?? READ_REPLIES));
-  const appointmentReads =
-    readAppointments && ready.length > 0 ? await readAppointments(ready) : 0;
+  // A read that failed is not done: its keys stay unseen, so the next pass reads it again (case appointment-failed-not-stamped).
+  const { failed, stored: appointmentReads } =
+    readAppointments && ready.length > 0
+      ? await readAppointments(ready)
+      : { failed: [], stored: 0 };
   for (const c of settled) {
+    if (failed.includes(c) || (!readAppointments && ready.includes(c))) {
+      continue;
+    }
     for (const k of c.keys) {
       nextSeen[k] = stamp;
     }

@@ -327,3 +327,83 @@ test("a night with no source runs clean", () => {
     rmSync(folder, { force: true, recursive: true });
   }
 }, 60_000);
+
+test("case night-order: held arrivals and the sweep run after extract and before the matters are read, the lock let go meanwhile", async () => {
+  const [lock, mods] = [
+    await import("../memory/memory-lock"),
+    {
+      arrival: await import("../memory/attention-arrival"),
+      contacts: await import("../memory/contact-people"),
+      episodes: await import("../memory/episodes"),
+      extract: await import("../memory/extract"),
+      gather: await import("../memory/gather"),
+      icons: await import("../memory/matter-icons"),
+      lone: await import("../memory/attention-lone"),
+      matterSituations: await import("../memory/matter-situations"),
+      matters: await import("../memory/matters"),
+      models: await import("../models/llm"),
+      projects: await import("../memory/project-situations"),
+      recorded: await import("../memory/recorded-days"),
+      settings: await import("../core/settings"),
+      sweep: await import("../memory/attention-sweep"),
+      who: await import("../memory/who"),
+      writer: await import("../memory/unit-writer"),
+    },
+  ];
+  const order: string[] = [];
+  const at = (name: string) => {
+    order.push(`${name}:${lock.isLocked() ? "locked" : "free"}`);
+    return Promise.resolve({ failed: 0, items: 0 } as never);
+  };
+  const spies = [
+    spyOn(mods.settings, "settings").mockReturnValue({
+      desk: {},
+      engine: "claude",
+    } as never),
+    spyOn(mods.who, "readPeople").mockResolvedValue({} as never),
+    spyOn(mods.gather, "gather").mockResolvedValue({ failed: [] } as never),
+    spyOn(mods.writer, "publishUnits").mockResolvedValue(undefined as never),
+    spyOn(mods.contacts, "writeContactPeople").mockReturnValue(
+      undefined as never
+    ),
+    spyOn(mods.episodes, "episodes").mockImplementation(() => at("episodes")),
+    spyOn(mods.extract, "extract").mockImplementation(() => at("extract")),
+    spyOn(mods.arrival, "runAttentionArrival").mockImplementation(() =>
+      at("held")
+    ),
+    spyOn(mods.lone, "seedLoneSteps").mockImplementation(() => at("seed")),
+    spyOn(mods.sweep, "sweepAttentionMatters").mockImplementation(() =>
+      at("sweep")
+    ),
+    spyOn(mods.matters, "readMatterRecords").mockResolvedValue({} as never),
+    spyOn(mods.icons, "pickMatterIcons").mockImplementation(() => at("icons")),
+    spyOn(mods.matterSituations, "matterSituations").mockImplementation(() =>
+      at("situations")
+    ),
+    spyOn(mods.projects, "projectSituations").mockRejectedValue(
+      new Error("logged")
+    ),
+    spyOn(mods.recorded, "writeRecordedDays").mockRejectedValue(
+      new Error("stopped after the matters")
+    ),
+    spyOn(mods.models, "isOnline").mockResolvedValue(false),
+  ];
+  try {
+    const tick = scheduleAt(new Date("2026-11-05T03:00:00Z"), "UTC");
+    await lock.locked(() => runNight(7, tick, true));
+    expect(order).toEqual([
+      "episodes:locked",
+      "extract:locked",
+      "held:free",
+      "seed:free",
+      "sweep:free",
+      "icons:locked",
+      "situations:locked",
+    ]);
+    expect(lock.isLocked()).toBe(false);
+  } finally {
+    for (const spy of spies) {
+      spy.mockRestore();
+    }
+  }
+});

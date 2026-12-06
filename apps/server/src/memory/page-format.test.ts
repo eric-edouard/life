@@ -250,7 +250,7 @@ test("kept lines stay word for word; one that lost an observation keeps the live
   ]);
 });
 
-test("the reply may add for new observations, finish a line, rewrite a changed line; nothing else gets in", () => {
+test("the reply may add for new observations, finish a line, rewrite a changed line; nothing else gets in, a line over 45 words or a kept line's words included", () => {
   const s = sections();
   const first = lineHash(renderLine("now", s.now[0] as PageLine));
   const second = lineHash(renderLine("now", s.now[1] as PageLine));
@@ -267,6 +267,11 @@ test("the reply may add for new observations, finish a line, rewrite a changed l
         { cites: [D, "obs_999999999999"], text: "Unknown." },
         { cites: [], text: "No cite." },
         { cites: [D], text: "Mine." },
+        { cites: [D], text: (s.now[1] as PageLine).text },
+        {
+          cites: [D],
+          text: Array.from({ length: 46 }, () => "word").join(" "),
+        },
       ],
       rewrite: [
         { cites: [C], line: second, text: "Changed." },
@@ -279,11 +284,13 @@ test("the reply may add for new observations, finish a line, rewrite a changed l
   expect(r.done).toEqual([first]);
   expect([...r.rewrite.keys()]).toEqual([second]);
   expect(r.rejects.map((x) => x.reason).sort()).toEqual([
+    "duplicate",
     "no-cite",
     "not-new",
     "owner-line",
     "repeat",
     "repeat",
+    "too-long",
     "unchanged-line",
     "unknown-cite",
   ]);

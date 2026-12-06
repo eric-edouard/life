@@ -49,7 +49,7 @@ import {
   OUT,
   readLedger,
 } from "../memory/memory-files";
-import { locked } from "../memory/memory-lock";
+import { locked, unlockedFor } from "../memory/memory-lock";
 import { writeMentions } from "../memory/mentions";
 import { placed } from "../memory/page-format";
 import { pages } from "../memory/pages";
@@ -252,7 +252,6 @@ async function screenHeldArrivals(now: Date) {
   for (let pass = 0; pass < HELD_PASSES; pass += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: each pass sees what the last one screened
     const { items } = await runAttentionArrival(evidence, people, {
-      appointments: false,
       night: true,
       now,
     });
@@ -312,8 +311,6 @@ export async function nightly(days: number, force = false) {
   let code = 0;
   if (isNight) {
     code = (await locked(() => runNight(days, tick, force))) ?? Number(force);
-    // Unified attention sweep runs outside `memory-lock.ts` (lock-free append-only writes; never holds the lock across LLM calls).
-    await runNightlyAttentionSweep(now);
   }
   // The Past calendar follows the episodes each tick, those ending in the last 3 days, and the whole of it after the
   // night (past-calendar.ts); a failure only logs, the next tick tries again.
@@ -603,6 +600,10 @@ export async function runNight(
     }
     const found = await steps.step("episodes", () => episodes(evidence));
     const extracted = await steps.step("extract", () => extract(evidence));
+    // Before anything reads the matters (their icons, situations, the pages and the mail; case night-order): the day's
+    // held arrivals screened and every matter swept, the lock let go meanwhile so the watcher keeps today's arrivals.
+    steps.at = "attention";
+    await unlockedFor(() => runNightlyAttentionSweep(now));
     // The matter records are read once for situations; a failure of the read stops neither (each reads them itself).
     const people = await readPeople();
     const records = await readMatterRecords(people).catch(() => undefined);

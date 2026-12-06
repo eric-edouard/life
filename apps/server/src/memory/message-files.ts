@@ -37,6 +37,8 @@ const PER_CALL = 8;
 export const FILES_ON_ARRIVAL_A_DAY = 100;
 /** The words kept of a file. */
 const TEXT_MAX = 1000;
+/** The words kept of what the model read on a photo or scan: its prompt asks about 800 characters. */
+const READ_TEXT_MAX = 800;
 /** The words kept of a voice note: ten minutes of speech, the voice server's longest. */
 const VOICE_TEXT_MAX = 10_000;
 /** The long side, in pixels, of the image a model is shown. */
@@ -378,7 +380,10 @@ export async function describeFiles(
       }
       const entries = (reply?.files ?? []).flatMap((r) => {
         const b = batch[Number(r.id) - 1];
-        const [description, text] = [words(r.description), words(r.text ?? "")];
+        const [description, text] = [
+          words(r.description),
+          words(r.text ?? "", READ_TEXT_MAX),
+        ];
         return b
           ? lines(b, {
               madeBy,

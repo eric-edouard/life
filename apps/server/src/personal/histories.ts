@@ -46,6 +46,20 @@ import type { SourceEvent } from "../records/source";
 
 const MONTH_PROMPT = "memory-history-month.v1";
 const STORY_PROMPT = "memory-history-story.v1";
+const WHITESPACE = /\s+/;
+/** `s` cut to its sentences that fit `max` words; a first sentence over it, cut at a word with an ellipsis. */
+export const clipWords = (s: string, max: number) => {
+  const words = s.split(WHITESPACE).filter(Boolean);
+  if (words.length <= max) {
+    return s;
+  }
+  const head = words.slice(0, max).join(" ");
+  const end = Math.max(head.lastIndexOf(". "), head.lastIndexOf(".\n"));
+  return end > 0 ? head.slice(0, end + 1) : `${head}…`;
+};
+
+/** The story's words, as its prompt caps them (12 of 47 ran over on 5 Dec 2026). */
+const STORY_WORDS_MAX = 600;
 /** The most month calls one night makes: a first build of many years takes several nights, newest months first. */
 const NIGHT_CALLS = 200;
 /** What a call's reply is allowed, in tokens, for the count shown before a run. */
@@ -426,7 +440,7 @@ async function tellStory(
       built: step.now.toISOString(),
       inputs,
       madeBy: step.madeBy(STORY_PROMPT),
-      text: clip(text, 6000),
+      text: clipWords(text, STORY_WORDS_MAX),
       through: input.through,
     },
   });

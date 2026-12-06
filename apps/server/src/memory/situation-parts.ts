@@ -133,7 +133,8 @@ const NOT_ALLOWED = /^\s{0,3}#|^\s*(```|~~~)|!\[|https?:\/\//m;
 export function partsOf(
   reply: unknown,
   shown: ReadonlySet<string>,
-  input: unknown
+  input: unknown,
+  maxWords: number
 ) {
   const lines = stringsOf(input);
   const parts = replyLines(reply, SituationPart, "parts").filter(
@@ -146,8 +147,25 @@ export function partsOf(
   if (parts.length === 0) {
     throw new Error("no part rests only on what the call was shown");
   }
-  return parts;
+  return withinWords(parts, maxWords);
 }
+
+const WHITESPACE = /\s+/;
+/** A part's words, as a reader counts them. */
+const partWordsOf = (p: SituationPart) =>
+  p.markdown.split(WHITESPACE).filter(Boolean).length;
+
+/**
+ * The parts, in order, while their words fit `maxWords`, the prompt's "never more than" (4 of 10 project situations ran
+ * over on 5 Dec 2026); the first always stays, so a reading is never empty.
+ */
+export const withinWords = (parts: SituationPart[], maxWords: number) => {
+  let words = 0;
+  return parts.filter((p, i) => {
+    words += partWordsOf(p);
+    return i === 0 || words <= maxWords;
+  });
+};
 
 /** The project a matter shows under: of its projects in his directory, the first underway (`isUnderway`), else the first; none when his directory holds none of them. */
 export const projectOf =

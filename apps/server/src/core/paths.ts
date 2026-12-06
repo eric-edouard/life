@@ -1,4 +1,10 @@
-import { cpSync, existsSync, mkdtempSync, realpathSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -124,6 +130,12 @@ export const LIFE_STATE_DIR = real(
     ? join(OWNER_DATA_DIR, "state")
     : (process.env.LIFE_STATE_DIR ?? join(LIFE_CODE_DIR, "derived"))
 );
+// A temp folder that exists: a TMPDIR inherited from the process that started the app may be gone (1 Dec 2026: the
+// night lost to `ENOENT mkdtemp`), so Life then uses its own, under its state.
+if (!existsSync(tmpdir())) {
+  process.env.TMPDIR = join(LIFE_STATE_DIR, "tmp");
+  mkdirSync(process.env.TMPDIR, { recursive: true });
+}
 /** The desk's store (`apps/server/src/desk/`): his registered agents, their waits, turns and queued events. Host reads it read-only. */
 export const DESK_STORE = join(LIFE_STATE_DIR, "desk", "desk.sqlite");
 /** Agents' acts beyond reading, one line each (`core/agent-acts.ts`). */

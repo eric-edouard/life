@@ -29,7 +29,7 @@ const tick = (h: number, m = 0, d = 15) =>
 const st = (status: "ok" | "failed", attempts = 1, date = day): JobState => ({
   attempts,
   date,
-  lastAt: `${date}T08:00:00.000Z`,
+  lastAt: `${date}T05:00:00.000Z`,
   status,
 });
 
@@ -37,7 +37,8 @@ test("the guard runs only after 05:00, once a day, three tries at most", () => {
   expect(decide(tick(4), undefined)).toBe("skip");
   expect(decide(tick(5), undefined)).toBe("run");
   expect(decide(tick(5), st("ok"))).toBe("skip");
-  expect(decide(tick(8), st("failed", 2))).toBe("run");
+  expect(decide(tick(6), st("failed", 2))).toBe("skip"); // a failed try waits an hour per try used
+  expect(decide(tick(7), st("failed", 2))).toBe("run");
   expect(decide(tick(8), st("failed", 3))).toBe("skip");
   expect(decide(tick(8), st("ok", 0, "2026-10-14"))).toBe("run");
 });
@@ -66,6 +67,9 @@ test("the next windows: earliest and expected by the next tick, with why", () =>
   });
   expect(nextNight(tick(8), st("failed", 2)).why).toBe(
     "retry 3 of 3 after a failure"
+  );
+  expect(nextNight(tick(6), st("failed", 2)).earliest).toBe(
+    "2026-10-15T07:00:00.000Z"
   );
   expect(nextNight(tick(8), st("failed", 3))).toMatchObject({
     earliest: "2026-10-16T05:00:00.000Z",

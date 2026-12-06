@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { clock, daysBefore, MIN } from "../core/clock";
+import { clock, daysBefore, HOUR, MIN } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import type { Engine } from "../core/names";
 import { systemZone } from "../core/platform";
@@ -12,7 +12,7 @@ import { dayStart, localTime, type Window, wall } from "./zones";
 
 /** The night's first hour, by the Mac's clock: late enough that a night out is over and read whole (his decision, 11 Nov 2026; 02:00 before). */
 export const FIRST_HOUR = 5;
-/** From this hour a daily job no longer waits for the night: past the night's three tries, a tick apart. */
+/** From this hour a daily job no longer waits for the night: past the night's three tries, spread by `isTooSoon`. */
 export const AFTER_NIGHT_HOUR = FIRST_HOUR + 4;
 export const MAX_ATTEMPTS = 3;
 /** Whether `used` failed tries leave none: every scheduled job's one rule. */
@@ -39,9 +39,16 @@ export function scheduleAt(
 
 type ScheduleTime = ReturnType<typeof scheduleAt>;
 
-/** Run, or skip silently: too early, today already ok, or three failures already (the failure email went). */
+/**
+ * A failed try waits an hour per try used before the next (05:00, 06:00, 08:00): a cause that lasts a few minutes (a
+ * temp folder gone, the network) no longer takes all three tries, a tick apart (1 Dec 2026).
+ */
+const isTooSoon = (now: Date, state: JobState) =>
+  now.getTime() - Date.parse(state.lastAt) < state.attempts * HOUR;
+
+/** Run, or skip silently: too early, today already ok, three failures already (the failure email went), or too soon after one. */
 export function decide(
-  { date, hour }: ScheduleTime,
+  { date, hour, now }: ScheduleTime,
   state: JobState | undefined
 ): "run" | "skip" {
   if (hour < FIRST_HOUR) {
@@ -50,7 +57,11 @@ export function decide(
   if (state?.date !== date) {
     return "run";
   }
-  return state.status === "ok" || isOutOfTries(state.attempts) ? "skip" : "run";
+  return state.status === "ok" ||
+    isOutOfTries(state.attempts) ||
+    isTooSoon(now, state)
+    ? "skip"
+    : "run";
 }
 
 /** A daily job's turn (the backup, the bridges' restart): once the night is done for the day (ok or out of tries) or
@@ -103,12 +114,14 @@ export function nextNight(tick: ScheduleTime, state: JobState | undefined) {
   if (hour < FIRST_HOUR) {
     return windowAt(dayStart(date, zone, firstHour), `waits for ${firstHour}`);
   }
-  if (decide(tick, state) === "run") {
+  if (state?.date !== date) {
+    return windowAt(now, "today's night has not run yet");
+  }
+  if (state.status === "failed" && !isOutOfTries(state.attempts)) {
+    const retry = Date.parse(state.lastAt) + state.attempts * HOUR;
     return windowAt(
-      now,
-      state?.date === date
-        ? `retry ${state.attempts + 1} of ${MAX_ATTEMPTS} after a failure`
-        : "today's night has not run yet"
+      new Date(Math.max(now.getTime(), retry)),
+      `retry ${state.attempts + 1} of ${MAX_ATTEMPTS} after a failure`
     );
   }
   return windowAt(
