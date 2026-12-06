@@ -11,7 +11,7 @@ import { asData, fetchOf } from "./words";
 /**
  * `fetch`'s one entry, over the one ref grammar (`parseRef`): a malformed ref says why; a person's read part opens by
  * its reader (someone only heard has evidence and no part); any other ref is looked for first (`findRef`), a miss says
- * why, and a hit is shown: an ask page (how to ask a card's part), a matter, an observation, a message or a file's
+ * why, and a hit is shown: an ask page (how to ask a card's part, or the calling server's tool page, `toolPage`), a matter, an observation, a message or a file's
  * reading; his payments of some days are `paymentsOf`'s, a paid card's slip `readPaymentSlip`'s, a matter's thread `readMatterThread`'s, a conversation, unit or
  * turn `fetchOf`'s. `fromTurn` and `limit` page a conversation only, and `within` (`at`, `until`) cuts a recording only.
  */
@@ -24,7 +24,8 @@ export async function openById(
     o: { before?: string; byId: true; part: string; span?: string }
   ) => Promise<string | Record<string, unknown>>,
   reads = readsOnce(),
-  within: Within = {}
+  within: Within = {},
+  toolPage: (id: string) => string | undefined = () => undefined
 ): Promise<string | Record<string, unknown>> {
   const ref = parseRef(id);
   if ("error" in ref) {
@@ -51,6 +52,10 @@ export async function openById(
   // A conversation, unit or turn is looked up and shown by its own reader (`fetchOf`, over `findUnit` and `findTurn`).
   if (isRecording) {
     return fetchOf(id, from, limit, undefined, within);
+  }
+  const page = ref.kind === "ask" ? toolPage(id) : undefined;
+  if (page) {
+    return asData([page]);
   }
   const found = await findRef(ref, reads);
   if (!found.found) {

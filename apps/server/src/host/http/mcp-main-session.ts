@@ -14,7 +14,7 @@ import {
 import { hasAskFiles } from "../ask-files";
 import { DOOR_PORT, MAIN_SESSION_PATH } from "./http";
 import { localKey } from "./local-key";
-import { REVERSIBLE, tool } from "./mcp-tool";
+import { hisOnly, REVERSIBLE, tool } from "./mcp-tool";
 
 // The connector's Ask Life (his decisions of 21 Nov 2026): `ask_main_session`, his app's token only. It hands his words
 // and his screen's refs to the desk's main session over the door's loopback path, by the local key, and relays what the
@@ -85,27 +85,27 @@ export async function askDesk(
   return error("Life's desk ended with no answer.");
 }
 
-export function mainSessionTool(server: McpServer, notHis: string) {
+export function mainSessionTool(server: McpServer) {
   tool(
     server,
     "ask_main_session",
-    `His app's token only: Ask Life. His \`words\` (as he sent them, verbatim) to Life's main session, and \`files\`, the files he attached (up to 10, in his order: each \`id\` as \`POST /files\` answered it, its \`name\` and \`type\`; with his words or alone), with \`screen\`, the refs on his screen (\`tab\`, \`open\`: the ref open, \`visible\`: up to 20 refs in view; never text), and \`catalog\`, the version of Life's blocks his phone draws. With \`words\` only: \`phoneChanges\`, what changed on his phone since his last ask (\`at\`, \`key\`, \`value\`, from closed lists; data for the prompt, never his words), and \`wroteAt\`, when he wrote them (words sent late). With \`words\` only, \`matter\` (a matter's id): his words in that matter's conversation, told to its worker as he sent them, no main session turn (a change of its draft when one waits for him); the reply says whom it told, or an error when no agent works on it yet. An ask while one runs waits its turn. Its progress notifications stream what it does as it goes, each a JSON line: \`thinking\`; \`step\` (\`verb\`, \`what\`: what it does now); \`words\` (\`text\`, a chunk of its Markdown); \`block\` (\`type\`, \`block\`: one of Life's components, once checked: ${Object.keys(
-      BLOCKS
-    )
-      .map((kind) => `\`${kind}\``)
-      .join(
-        ", "
-      )}); \`reaction\` (\`with\`: Life's reaction to his words). A \`step\` after words starts the words and blocks again. Returns its answer (JSON): \`reply\` (\`entry\`, its thread entry; \`text\`, its Markdown with its checked blocks fenced as \`\`\`life:<type>; \`refs\`, the \`life:\` refs it cites; \`acts\`, what it did, in order: \`done\`, \`agent\`, \`card\`, \`fix\`, \`setting\` (\`key\`, \`value\`: a phone setting to set now), \`aura\` (the edge's look to draw now); \`reaction\`) or \`error\` (\`what\`; his words stay his to send again). Without \`words\`: \`stop\` true stops the running ask; \`react\` (\`entry\`, \`with\`) puts his reaction on one of Life's entries (never his word for an act, and it starts no turn); neither is his presence on the screen, which keeps the session open (\`{done, why}\`). The tap's \`life/answerKey\` makes a retry ask once. It acts on his words when he asks (his agents, his cards, a matter done, a correction, a complaint to the caretaker); it never sends: anything outward is a card he taps.`,
+    [
+      "His app's token only: Ask Life. His `words` (with any `files`, `screen`, `catalog`) to Life's main session, or with `matter` to that matter's worker; an ask while one runs waits its turn. Progress streams as JSON lines; returns `reply` or `error`. Without `words`: `stop` the running ask, or `react` on one of Life's entries. It acts on his words when he asks (his agents, cards, a matter done, a correction, a complaint) and never sends: anything outward is a card he taps. Arguments, stream and reply: `fetch(\"ask/ask_main_session\")`.",
+      `His app's token only: Ask Life. His \`words\` (as he sent them, verbatim) to Life's main session, and \`files\`, the files he attached (up to 10, in his order: each \`id\` as \`POST /files\` answered it, its \`name\` and \`type\`; with his words or alone), with \`screen\`, the refs on his screen (\`tab\`, \`open\`: the ref open, \`visible\`: up to 20 refs in view; never text), and \`catalog\`, the version of Life's blocks his phone draws. With \`words\` only: \`phoneChanges\`, what changed on his phone since his last ask (\`at\`, \`key\`, \`value\`, from closed lists; data for the prompt, never his words), and \`wroteAt\`, when he wrote them (words sent late). With \`words\` only, \`matter\` (a matter's id): his words in that matter's conversation, told to its worker as he sent them, no main session turn (a change of its draft when one waits for him); the reply says whom it told, or an error when no agent works on it yet. An ask while one runs waits its turn. Its progress notifications stream what it does as it goes, each a JSON line: \`thinking\`; \`step\` (\`verb\`, \`what\`: what it does now); \`words\` (\`text\`, a chunk of its Markdown); \`block\` (\`type\`, \`block\`: one of Life's components, once checked: ${Object.keys(
+        BLOCKS
+      )
+        .map((kind) => `\`${kind}\``)
+        .join(
+          ", "
+        )}); \`reaction\` (\`with\`: Life's reaction to his words). A \`step\` after words starts the words and blocks again. Returns its answer (JSON): \`reply\` (\`entry\`, its thread entry; \`text\`, its Markdown with its checked blocks fenced as \`\`\`life:<type>; \`refs\`, the \`life:\` refs it cites; \`acts\`, what it did, in order: \`done\`, \`agent\`, \`card\`, \`fix\`, \`setting\` (\`key\`, \`value\`: a phone setting to set now), \`aura\` (the edge's look to draw now); \`reaction\`) or \`error\` (\`what\`; his words stay his to send again). Without \`words\`: \`stop\` true stops the running ask; \`react\` (\`entry\`, \`with\`) puts his reaction on one of Life's entries (never his word for an act, and it starts no turn); neither is his presence on the screen, which keeps the session open (\`{done, why}\`). The tap's \`life/answerKey\` makes a retry ask once. It acts on his words when he asks (his agents, his cards, a matter done, a correction, a complaint to the caretaker); it never sends: anything outward is a card he taps.`,
+    ],
     MainSessionAskFields.omit({ answer: true, key: true }),
-    async (ask, agent, call) => {
-      if (agent) {
-        throw new Error(notHis);
-      }
+    hisOnly(async (ask, _agent, call) => {
       // Each line is a step of the call's log, named by its kind, never its words.
       return await askDesk({ ...ask, key: call.answerKey }, (line) =>
         call.report({ ...line, step: line.kind })
       );
-    },
+    }),
     REVERSIBLE
   );
   // Ask Life answered from outside (his yes of 4 Dec 2026): the one paired agent `desk.asksAnsweredBy` names, and no
@@ -114,7 +114,10 @@ export function mainSessionTool(server: McpServer, notHis: string) {
   tool(
     server,
     "answer_ask",
-    "Only the paired agent Life's `desk.asksAnsweredBy` setting names: answer his ask `entry` (from `ask.received`). Without `text`, you picked it up (his phone shows Life is on it; within 20 s of his ask, or 5 minutes for one Life resumed after a restart, else it ends unanswered); with `text`, your answer, once, within 5 minutes of the pick-up: Markdown in his language, Life's blocks fenced as ```life:<type>, checked before he sees them. With `partial` true, `text` is your answer so far, sent again whole as it grows: his phone shows what it adds (one that doesn't extend it starts the words again); then `text` alone, the whole answer, ends it. With `follows` true (his yes of 4 Dec 2026), `text` follows an ask you answered: work you started from it brought back to him, a question for him included, shown under it; within a day of his ask, 5 at most. With `step` alone (his yes of 4 Dec 2026), the bare name of a tool you call while his ask waits for your answer: his phone shows Life's own line for it (\"Reading your chats\"), at most one a second. It sends nothing to anyone: anything for someone else is a card's draft (`request_decision`).",
+    [
+      'Only the paired agent `desk.asksAnsweredBy` names: answer his ask `entry` (from `ask.received`). No `text`: you picked it up (within 20 s); `text`: your answer, once, within 5 minutes, Markdown with Life\'s blocks; `partial` streams it as it grows; `follows` brings back work you started from it (within a day, 5 at most); `step` alone names a tool you call meanwhile. It sends nothing to anyone. Timing and each mode: `fetch("ask/answer_ask")`.',
+      "Only the paired agent Life's `desk.asksAnsweredBy` setting names: answer his ask `entry` (from `ask.received`). Without `text`, you picked it up (his phone shows Life is on it; within 20 s of his ask, or 5 minutes for one Life resumed after a restart, else it ends unanswered); with `text`, your answer, once, within 5 minutes of the pick-up: Markdown in his language, Life's blocks fenced as ```life:<type>, checked before he sees them. With `partial` true, `text` is your answer so far, sent again whole as it grows: his phone shows what it adds (one that doesn't extend it starts the words again); then `text` alone, the whole answer, ends it. With `follows` true (his yes of 4 Dec 2026), `text` follows an ask you answered: work you started from it brought back to him, a question for him included, shown under it; within a day of his ask, 5 at most. With `step` alone (his yes of 4 Dec 2026), the bare name of a tool you call while his ask waits for your answer: his phone shows Life's own line for it (\"Reading your chats\"), at most one a second. It sends nothing to anyone: anything for someone else is a card's draft (`request_decision`).",
+    ],
     OutsideAnswer,
     async (answer, agent) => {
       if (!agent || agent !== asksAnswererOf()) {
