@@ -330,4 +330,11 @@ public enum LifeRefPage: Sendable, Equatable {
         }
         return head.hasPrefix("person:") || head.hasPrefix("org:")
     }
+
+    /// Whether tapping `ref` inside an answer opens a full-screen overlay instead of unfolding inline:
+    /// whole matters, profiles, held asks, and card refs (`dec_…`, even before the thread refresh lands).
+    public static func opensFullScreenFromAnswer(_ ref: String, hasHeldAsk: Bool) -> Bool {
+        let page = LifeRefPage(ref, hasHeldAsk: hasHeldAsk)
+        return page == .matter || page == .profile || (page == .ask && (hasHeldAsk || ref.hasPrefix("dec_")))
+    }
 }

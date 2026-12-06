@@ -52,6 +52,7 @@ struct AskFullScreenView: View {
     @State private var resolvedRef: String?
     @State private var isLoading = false
     @State private var isNotFound = false
+    @State private var isUnreachable = false
     /// Evidence read (`life.fetch(ref)`) when a `life:` link (e.g. a message or episode from a notification) is not an
     /// inbox ask.
     @State private var fetchedLink = ReadState<LifeLinkRead>()
@@ -160,7 +161,7 @@ struct AskFullScreenView: View {
                     await resolveIfNeeded()
                 }
                 .onChange(of: life.isOutOfReach) { wasOut, isOut in
-                    if wasOut && !isOut && fetchedLink.hasFailed {
+                    if wasOut && !isOut && (fetchedLink.hasFailed || isUnreachable) {
                         Task { await resolveIfNeeded() }
                     }
                 }
@@ -198,7 +199,7 @@ struct AskFullScreenView: View {
             } else if let fetched = fetchedLink.value {
                 FetchedLinkBody(read: fetched, paragraph: .threadBody)
                     .padding(.top, Metrics.Spacing.s)
-            } else if fetchedLink.phase == .unreachable {
+            } else if fetchedLink.phase == .unreachable || isUnreachable {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     NoticeBlock(
                         title: "Can’t reach your Mac",
@@ -284,6 +285,7 @@ struct AskFullScreenView: View {
         case .ref(let ref, let origin), .evidence(let ref, let origin):
             let isEvidence: Bool
             if case .evidence = presentation.kind { isEvidence = true } else { isEvidence = false }
+            let targetOrigin = origin.flatMap(URL.init(string:))
             isLoading = true
             let result = await LifeLinkRead.resolve(
                 ref: ref,
@@ -292,19 +294,25 @@ struct AskFullScreenView: View {
                 pairedOrigin: { life.pairedOrigin },
                 pairing: { life.asks.pairing },
                 hasAsk: { life.asks.ask($0) != nil },
-                refresh: { await life.refreshItems() },
+                refresh: { await life.refreshItemsChecked() },
                 fetch: { target in
-                    await life.fetch(target) { fetchedLink.apply($0) }
+                    await life.fetch(target, at: targetOrigin) { fetchedLink.apply($0) }
                     return fetchedLink.value != nil || fetchedLink.hasFailed
                 }
             )
             switch result {
             case .ask(let found):
                 open(found)
+                isUnreachable = false
                 isNotFound = false
             case .fetched:
+                isUnreachable = false
+                isNotFound = false
+            case .unreachable:
+                isUnreachable = true
                 isNotFound = false
             case .notFound:
+                isUnreachable = false
                 isNotFound = true
             case .stalePairing:
                 break

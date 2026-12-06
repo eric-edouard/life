@@ -65,6 +65,8 @@ public protocol LifeAPI: Sendable {
     /// A page of his thread, newest 3 days first (`before`: the page `earlier` named); `ifNot` the version held.
     func readDesignCatalog(ifNot: String?) async throws -> String
     func readThread(before: String?, ifNot: String?) async throws -> String
+    /// What a `life:` link names, opened by its ref from the Life at `origin` (nil: the one paired now).
+    func fetch(_ ref: String, at origin: URL?) async throws -> String
     /// What a `life:` link names, opened by its ref: Life's text, or a person's read as JSON (`LifeLinkRead`).
     func fetch(_ ref: String) async throws -> String
     /// The pictures these ids name (a party's `picture.id`), at most 64 (`PictureCache`).
@@ -107,6 +109,10 @@ public protocol LifeAPI: Sendable {
     func readFile(_ id: String) async throws -> Data
 }
 
+public extension LifeAPI {
+    func fetch(_ ref: String, at origin: URL?) async throws -> String { try await fetch(ref) }
+}
+
 /// How `read_appointments` names one: by its push's id, or its own.
 public enum AppointmentKey: Sendable, Hashable, Identifiable {
     case pushId(String)
@@ -140,7 +146,10 @@ public struct MCPLifeAPI: LifeAPI {
         if let ifNot { arguments["ifNot"] = ifNot }
         return try await client.call("read_thread", arguments)
     }
-    public func fetch(_ ref: String) async throws -> String { try await client.call("fetch", ["id": ref]) }
+    public func fetch(_ ref: String, at origin: URL?) async throws -> String {
+        try await client.call("fetch", ["id": ref], at: origin)
+    }
+    public func fetch(_ ref: String) async throws -> String { try await fetch(ref, at: nil) }
     public func readPersonPictures(_ ids: [String]) async throws -> String {
         try await client.call("read_person_pictures", ["ids": ids])
     }

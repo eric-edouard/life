@@ -40,11 +40,9 @@ struct AnswerView: View {
             openURL(url)
             return .handled
         }
-        // Resolve destination once with held asks taking precedence (e.g. guessed-person `person:` asks and
-        // slash-containing `fix:`/`move:` asks); whole matters and profiles open full-screen; evidence unfolds inline.
-        let isHeldAsk = life?.asks.ask(ref) != nil
-        let page = LifeRefPage(ref, hasHeldAsk: isHeldAsk)
-        if page == .matter || page == .profile || (page == .ask && isHeldAsk) {
+        // Resolve destination once: whole matters, profiles, held asks, and card refs (`dec_…`, even before
+        // the thread refresh lands) open full-screen; evidence unfolds inline.
+        if LifeRefPage.opensFullScreenFromAnswer(ref, hasHeldAsk: life?.asks.ask(ref) != nil) {
             openURL(url)
             return .handled
         }

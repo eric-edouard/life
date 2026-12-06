@@ -198,6 +198,11 @@ final class LifeStore {
 
     /// `sparingResults`: a read on Life's push naming the cards that left keeps his answers' results, as that push does.
     func refreshItems(sparingResults: Bool = false) async {
+        _ = await refreshItemsChecked(sparingResults: sparingResults)
+    }
+
+    /// Runs `refreshItems` and returns `true` only when the thread read succeeded authoritatively (never when offline).
+    func refreshItemsChecked(sparingResults: Bool = false) async -> Bool {
         hasReadSinceLaunch = true
         let before = asks.items.loadedAt
         await load(
@@ -215,7 +220,9 @@ final class LifeStore {
             await Self.removeNotifications(deliveredBefore: asked, sparingResults: sparingResults) {
                 !open.contains($0)
             }
+            return true
         }
+        return false
     }
 
     /// A card answered anywhere (here, in another app, withdrawn) leaves his notifications too: on a read, only one
@@ -267,12 +274,18 @@ final class LifeStore {
     }
 
     /// A `life:` link's page (`fetch`): serialized and coalesced per ref and pairing via `linkFetches` so every waiting
-    /// view receives the result, while updating shared connection bookkeeping (`recordConnection`).
-    func fetch(_ ref: String, _ update: @escaping (ReadState<LifeLinkRead>.Event) -> Void) async {
+    /// view receives the result, bound to `origin ?? pairedOrigin` at transport selection, and updating shared
+    /// connection bookkeeping (`recordConnection`).
+    func fetch(
+        _ ref: String, at origin: URL? = nil, _ update: @escaping (ReadState<LifeLinkRead>.Event) -> Void
+    ) async {
+        let targetOrigin = origin ?? pairedOrigin
         await linkFetches.run("fetch-\(ref)", deliver: update) { [self] in
             let (asked, pairing) = (now(), parties.generation.current)
             recordConnection(.started as ReadState<LifeLinkRead>.Event, asked: asked)
-            guard let event = await LifeLinkRead.read(ref, api: api, generation: parties.generation, now: now),
+            guard
+                let event = await LifeLinkRead.read(
+                    ref, at: targetOrigin, api: api, generation: parties.generation, now: now),
                 pairing == parties.generation.current
             else {
                 return nil

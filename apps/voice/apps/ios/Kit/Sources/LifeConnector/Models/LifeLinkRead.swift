@@ -66,11 +66,11 @@ public enum LifeLinkRead: Sendable, Equatable {
     }
 
     /// The page of `ref` as one read's event: nil when another pairing began while it ran, which applies nothing to
-    /// the new Life, not even its failure (`PairingGeneration`).
+    /// the new Life, not even its failure (`PairingGeneration`). Passing `origin` binds the transport to that Life.
     @MainActor public static func read(
-        _ ref: String, api: any LifeAPI, generation: PairingGeneration, now: () -> Date
+        _ ref: String, at origin: URL? = nil, api: any LifeAPI, generation: PairingGeneration, now: () -> Date
     ) async -> ReadState<LifeLinkRead>.Event? {
-        guard let answer = await generation.answer({ try await api.fetch(ref) }) else { return nil }
+        guard let answer = await generation.answer({ try await api.fetch(ref, at: origin) }) else { return nil }
         do {
             return .succeeded(LifeLinkRead(try answer.get(), ref: ref), now())
         } catch {
@@ -183,12 +183,14 @@ public enum LifeLinkRead: Sendable, Equatable {
     public enum Resolution: Sendable, Equatable {
         case ask(String)
         case fetched
+        case unreachable
         case notFound
         case stalePairing
     }
 
     /// Resolves `ref` for a full-screen overlay: checks issuing `origin` and `pairing` before and after every `await`,
-    /// skips inbox refresh for known evidence, never fetches a missing card (`dec_…`), and never sends a fetch to a
+    /// skips inbox refresh for known evidence, never fetches a missing card (`dec_…`), returns `.unreachable` when a
+    /// card lookup's thread read failed (instead of falsely claiming "Already handled"), and never sends a fetch to a
     /// newer pairing.
     @MainActor public static func resolve(
         ref: String,
@@ -197,7 +199,7 @@ public enum LifeLinkRead: Sendable, Equatable {
         pairedOrigin: () -> URL?,
         pairing: () -> Int,
         hasAsk: (String) -> Bool,
-        refresh: () async -> Void,
+        refresh: () async -> Bool,
         fetch: (String) async -> Bool
     ) async -> Resolution {
         if let origin, !CardNotification.isOf(life: origin, pairedWith: pairedOrigin()) {
@@ -210,13 +212,13 @@ public enum LifeLinkRead: Sendable, Equatable {
             return kept ? .fetched : .notFound
         }
         if hasAsk(ref) { return .ask(ref) }
-        await refresh()
+        let refreshed = await refresh()
         guard !Task.isCancelled, pairing() == startPairing else { return .stalePairing }
         if let origin, !CardNotification.isOf(life: origin, pairedWith: pairedOrigin()) {
             return .notFound
         }
         if hasAsk(ref) { return .ask(ref) }
-        if ref.hasPrefix("dec_") { return .notFound }
+        if ref.hasPrefix("dec_") { return refreshed ? .notFound : .unreachable }
         let kept = await fetch(ref)
         guard !Task.isCancelled, pairing() == startPairing else { return .stalePairing }
         return kept ? .fetched : .notFound

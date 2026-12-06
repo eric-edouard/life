@@ -776,6 +776,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
             refresh: {
                 refreshEntered.withLock { $0 = true }
                 await waitRefresh()
+                return true
             },
             fetch: { target in
                 _ = await LifeLinkRead.read(target, api: life, generation: generation, now: { Date() })
@@ -791,7 +792,28 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(await twoStage.value == .stalePairing)
     #expect(fetchCount.withLock { $0 } == 0)
 
-    // A missing `dec_` card resolves to `.notFound` ("Already handled") without calling `fetch`.
+    // Uncached `dec_` links in chat route to the full-screen card resolver (not inline `LinkUnfold`).
+    #expect(LifeRefPage.opensFullScreenFromAnswer("dec_0123456789abcdef", hasHeldAsk: false))
+    #expect(!LifeRefPage.opensFullScreenFromAnswer("msg:1", hasHeldAsk: false))
+
+    // An offline thread read returns `.unreachable` (retryable on reconnect) instead of falsely claiming "Already handled";
+    // an authoritative thread read where the card is absent returns `.notFound` without calling `fetch`.
+    let offlineCard = await LifeLinkRead.resolve(
+        ref: "dec_0123456789abcdef",
+        isEvidence: false,
+        origin: nil,
+        pairedOrigin: { sameOrigin },
+        pairing: { asks.pairing },
+        hasAsk: { _ in false },
+        refresh: { false },
+        fetch: { target in
+            _ = await LifeLinkRead.read(target, api: life, generation: generation, now: { Date() })
+            return true
+        }
+    )
+    #expect(offlineCard == .unreachable)
+    #expect(fetchCount.withLock { $0 } == 0)
+
     let missingCard = await LifeLinkRead.resolve(
         ref: "dec_0123456789abcdef",
         isEvidence: false,
@@ -799,7 +821,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         pairedOrigin: { sameOrigin },
         pairing: { asks.pairing },
         hasAsk: { _ in false },
-        refresh: {},
+        refresh: { true },
         fetch: { target in
             _ = await LifeLinkRead.read(target, api: life, generation: generation, now: { Date() })
             return true
@@ -817,7 +839,10 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         pairedOrigin: { sameOrigin },
         pairing: { asks.pairing },
         hasAsk: { _ in false },
-        refresh: { refreshCalls += 1 },
+        refresh: {
+            refreshCalls += 1
+            return true
+        },
         fetch: { target in
             _ = await LifeLinkRead.read(target, api: life, generation: generation, now: { Date() })
             return true
@@ -826,4 +851,21 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(evidenceResult == .fetched)
     #expect(refreshCalls == 0)
     #expect(fetchCount.withLock { $0 } == 1)
+
+    // Transport-level origin binding: if pairing switches to host B before `fetch(ref, at: originA)` selects a
+    // transport, `MCPClient.call(at:)` fails with `.notPaired` and host B receives zero HTTP requests.
+    let (hostA, hostB) = ("fetch-origin-a.test", "fetch-origin-b.test")
+    let store = MemoryStore(credentials(host: hostA))
+    _ = Stub.session(host: hostB) { _ in .json(resultMessage("wrong life")) }
+    let session = Stub.session(host: hostA) { _ in .json(resultMessage("right life")) }
+    let lifeSession = LifeSession(store: store, oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
+    let mcpAPI = MCPLifeAPI(client: MCPClient(session: lifeSession, urlSession: session))
+    let originA = testURL("https://\(hostA)")
+    store.save(credentials(host: hostB, access: "access-b"))
+    let event = await LifeLinkRead.read("msg:1", at: originA, api: mcpAPI, generation: generation, now: { epoch })
+    guard case .failed(.notPaired)? = event else {
+        Issue.record("Expected .failed(.notPaired), got \(String(describing: event))")
+        return
+    }
+    #expect(!Stub.requested(hostB))
 }
