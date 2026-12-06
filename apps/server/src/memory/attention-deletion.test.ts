@@ -2,9 +2,9 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AttentionUpsert } from "../records/attention";
+import { AttentionResolve, AttentionUpsert } from "../records/attention";
 import type { Correction } from "../records/observation";
-import { applyUpsert } from "./attention-state";
+import { applyResolve, applyUpsert } from "./attention-state";
 import {
   appendAttentionMatter,
   attentionShownLayers,
@@ -28,9 +28,10 @@ const AT = "2026-12-01T10:00:00Z";
 const KEPT = "msg:gmail|m-quote";
 const GONE = "msg:whatsapp|w-plan";
 const GONE_STEP = "obs_0000000000b2";
+const CLOSE = "msg:whatsapp|w-done";
 
 /** One matter on two messages, a step on each, in a file of its own. */
-function storedMatter(title: string) {
+function storedMatter(title: string, extra: Record<string, unknown> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "life-attention-deletion-"));
   dirs.push(dir);
   const file = join(dir, "attention-matters.jsonl");
@@ -53,6 +54,7 @@ function storedMatter(title: string) {
         { kind: "to_do", ref: GONE_STEP },
       ],
       title,
+      ...extra,
     }),
     { at: AT, policyHash: "abcdef0123456789" }
   );
@@ -63,9 +65,43 @@ function storedMatter(title: string) {
   return { file, matter: made.matter };
 }
 
+/** `storedMatter`, then Life's close of it on `GONE` alone. */
+function closedOnGone(title: string) {
+  const stored = storedMatter(title);
+  const closed = applyResolve(
+    stored.matter,
+    AttentionResolve.parse({
+      ending: "done",
+      id: stored.matter.id,
+      sources: [
+        {
+          at: "2026-12-01T11:00:00Z",
+          quote: "All done, roof fixed",
+          sourceRef: CLOSE,
+        },
+      ],
+    }),
+    {
+      at: "2026-12-01T12:00:00Z",
+      policyHash: "abcdef0123456789",
+      readInRun: new Map([[CLOSE, { text: "All done, roof fixed." }]]),
+    }
+  );
+  if (!closed.ok) {
+    throw new Error(`expected a close: ${closed.reason}`);
+  }
+  appendAttentionMatter(closed.matter, stored.file);
+  return stored;
+}
+
 /** The deletion line of `GONE` and its fact, as the door writes it: the versions it keeps decided on `words`. */
-function deletionOf(file: string, words: string[], decided: boolean) {
-  const gone = new Set([GONE, GONE_STEP].map(refKeyOf));
+function deletionOf(
+  file: string,
+  words: string[],
+  decided: boolean,
+  refs = [GONE, GONE_STEP]
+) {
+  const gone = new Set(refs.map(refKeyOf));
   const isReached = (ref: string) => gone.has(refKeyOf(ref));
   const reached = attentionShownLayers(file)
     .filter((l) => l.units.some(isReached))
@@ -86,7 +122,7 @@ function deletionOf(file: string, words: string[], decided: boolean) {
     ...(kept.length > 0 && { keptMatterVersions: kept }),
     kind: "deleted",
     oldHashes: [],
-    refs: [GONE, GONE_STEP],
+    refs,
     said: "0123456789abcdef",
     schemaVersion: 1,
     shown: reached.filter((k) => !keptKeys.has(k)),
@@ -121,4 +157,55 @@ test("case title-holds-deleted-words-hidden: a matter whose own words hold the d
   const { file } = storedMatter("Start the roof on Monday");
   const d = deletionOf(file, ["the roof on Monday"], true);
   expect(readAttentionMatters(d, undefined, file)).toEqual([]);
+});
+
+test("case deleted-closing-source-reopens: a close resting on a source that goes is hidden; the version before reads", () => {
+  const { file, matter } = closedOnGone("Fix the roof");
+  const [read] = readAttentionMatters(
+    deletionOf(file, ["All done, roof fixed"], true, [CLOSE]),
+    undefined,
+    file
+  );
+  expect(read?.id).toBe(matter.id);
+  expect(read?.state).toBe(matter.state);
+  expect(read?.closingRefs).toBeUndefined();
+  expect(read?.rev).toBe(matter.rev);
+});
+
+test("case deleted-primary-by-channel-hidden: a primary source named by its channel and id goes with its matter", () => {
+  const { file } = storedMatter("Fix the roof", {
+    primary: "w-plan",
+    sources: [
+      {
+        at: AT,
+        channel: "whatsapp",
+        quote: "we could start",
+        sourceRef: "w-plan",
+      },
+      { at: AT, quote: "Quote attached: roof repair", sourceRef: KEPT },
+    ],
+  });
+  expect(
+    readAttentionMatters(
+      deletionOf(file, ["we could start on Monday"], true),
+      undefined,
+      file
+    )
+  ).toEqual([]);
+});
+
+test("case wait-holds-deleted-words-hidden: a matter whose wait expects the deleted words stays hidden whole", () => {
+  const { file } = storedMatter("Fix the roof", {
+    wait: {
+      events: [{ person: "person:p-roofer" }],
+      expects: "the roofer to confirm Monday's start",
+    },
+  });
+  expect(
+    readAttentionMatters(
+      deletionOf(file, ["confirm Monday's start"], true),
+      undefined,
+      file
+    )
+  ).toEqual([]);
 });

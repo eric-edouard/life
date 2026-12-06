@@ -16,10 +16,9 @@ import {
   cutInLine,
   DeletionRequest,
   deleteFromMemory,
-  deletionDigestOf,
   deletionProblemOf,
 } from "./delete-from-memory";
-import { cutOf, dependentsOf, shownKeyOf } from "./deletions";
+import { cutOf, deletionDigestOf, dependentsOf, shownKeyOf } from "./deletions";
 import { buildIndex } from "./index-writer";
 import {
   ATTENTION_MATTERS,
@@ -77,6 +76,12 @@ test("the digest of a set holds what the second call must repeat: its refs, its 
   expect(
     deletionDigestOf(plan({ named: [{ id: "unit_00000000000f" }] }))
   ).not.toBe(deletionDigestOf(plan()));
+  // A matter version's fate is bound: kept with what it drops, or hidden.
+  const kept = plan({ matters: ["attention:matter_00000000000a:2>msg:x|1"] });
+  expect(deletionDigestOf(kept)).not.toBe(deletionDigestOf(plan()));
+  expect(
+    deletionDigestOf(plan({ matters: ["attention:matter_00000000000a:2"] }))
+  ).not.toBe(deletionDigestOf(kept));
 });
 
 test("a deletion asks for refs, cuts or about; asking for nothing is refused before anything is read", () => {

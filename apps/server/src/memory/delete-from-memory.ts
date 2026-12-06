@@ -21,6 +21,7 @@ import {
   cutOf,
   type DeletionLayers,
   type Dependents,
+  deletionDigestOf,
   dependentsOf,
   type HoldsDeleted,
   isDeleted,
@@ -162,32 +163,6 @@ export const deletionProblemOf = (ask: DeletionRequest) =>
   ask.about === undefined && ask.refs.length + ask.cuts.length === 0
     ? "a deletion names refs, cuts or about"
     : null;
-
-/** The digest of a plan's exact set: its refs, its cuts' places and digests, bound targets, and `withSources`. */
-export const deletionDigestOf = (p: {
-  copies?: readonly { id: string }[];
-  cuts: readonly Cut[];
-  named: readonly { id: string }[];
-  reaches?: {
-    cards?: readonly string[];
-    todoItems?: readonly string[];
-    units?: readonly string[];
-  };
-  withSources: boolean;
-}) =>
-  digest(
-    "sha256",
-    JSON.stringify({
-      cards: (p.reaches?.cards ?? []).toSorted(),
-      copies: (p.copies ?? []).map((c) => c.id).sort(),
-      cuts: p.cuts.map((c) => [c.ref, c.from, c.to, c.digest]).sort(),
-      refs: p.named.map((n) => n.id).sort(),
-      todoItems: (p.reaches?.todoItems ?? []).toSorted(),
-      units: (p.reaches?.units ?? []).toSorted(),
-      withSources: p.withSources,
-    }),
-    16
-  );
 
 /**
  * `quote`'s words in a line's `text` as a cut: where they sit and the digest of what was there, or null when they are not
@@ -603,6 +578,12 @@ export async function planDeletion(
     confirm: deletionDigestOf({
       copies: copies.filter((c) => c.kind === "instruction"),
       cuts,
+      matters: [
+        ...kept.map((k) => `${k.key}>${k.dropped.toSorted().join(",")}`),
+        ...reaches.shown.filter(
+          (k) => k.startsWith("attention:") && !keptKeys.has(k)
+        ),
+      ],
       named,
       reaches: {
         cards: reaches.cards,

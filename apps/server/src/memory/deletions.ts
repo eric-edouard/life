@@ -360,3 +360,35 @@ export type HoldsDeleted = (
   texts: readonly (string | null)[],
   refs: readonly string[]
 ) => boolean;
+
+/**
+ * The digest of a plan's exact set: its refs, its cuts' places and digests, bound targets, each reached matter
+ * version's fate (`matters`: kept with what it drops, or hidden), and `withSources`.
+ */
+export const deletionDigestOf = (p: {
+  copies?: readonly { id: string }[];
+  cuts: readonly Cut[];
+  matters?: readonly string[];
+  named: readonly { id: string }[];
+  reaches?: {
+    cards?: readonly string[];
+    todoItems?: readonly string[];
+    units?: readonly string[];
+  };
+  withSources: boolean;
+}) =>
+  digest(
+    "sha256",
+    JSON.stringify({
+      cards: (p.reaches?.cards ?? []).toSorted(),
+      copies: (p.copies ?? []).map((c) => c.id).sort(),
+      cuts: p.cuts.map((c) => [c.ref, c.from, c.to, c.digest]).sort(),
+      // Absent while no matter version is reached: a plan's digest without one stays as it was.
+      ...(p.matters?.length && { matters: p.matters.toSorted() }),
+      refs: p.named.map((n) => n.id).sort(),
+      todoItems: (p.reaches?.todoItems ?? []).toSorted(),
+      units: (p.reaches?.units ?? []).toSorted(),
+      withSources: p.withSources,
+    }),
+    16
+  );

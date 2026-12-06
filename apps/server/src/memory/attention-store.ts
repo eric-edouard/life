@@ -139,8 +139,8 @@ export function isAttentionVersionDeleted(
 }
 
 /**
- * Version `m` as it reads after the deletions that kept it: without the sources, steps, closing refs and rejected
- * closures they drop, raised by its first source left, still notified only if it was of every source it held; none
+ * Version `m` as it reads after the deletions that kept it (never one whose closure goes): without the sources, steps
+ * and rejected closures they drop, raised by its first source left, still notified only if it was of every source it held; none
  * when no source is left. Pure.
  */
 export function withoutDroppedOf(
@@ -157,10 +157,9 @@ export function withoutDroppedOf(
   if (!first) {
     return;
   }
-  const { closingRefs, primarySource, rejectedClosures } = m;
+  const { primarySource, rejectedClosures } = m;
   return {
     ...m,
-    ...(closingRefs && { closingRefs: closingRefs.filter(isKept) }),
     notifiedVersions:
       m.notifiedVersions === sourceVersionsOf(m.sources)
         ? sourceVersionsOf(sources)
@@ -350,12 +349,7 @@ export function markOfferedForInbox(
 const versionRefsOf = (m: AttentionMatter) => [
   ...new Set([
     ...m.steps.map((s) => s.ref),
-    ...m.sources.flatMap((s) => {
-      const qualified = sourceRefOf(s.channel, s.sourceRef);
-      return qualified && qualified !== s.sourceRef
-        ? [s.sourceRef, qualified]
-        : [s.sourceRef];
-    }),
+    ...m.sources.flatMap(sourceRefsOf),
   ]),
 ];
 
@@ -377,26 +371,26 @@ export function keptMatterVersionsOf(
     if (!keys.has(key) || isAttentionVersionDeleted(m, d)) {
       return [];
     }
+    const primary = primaryOfMatter(m);
     const about = [
       m.id,
-      primaryOfMatter(m),
+      ...m.sources.filter((s) => s.sourceRef === primary).flatMap(sourceRefsOf),
+      ...(primary ? [primary] : []),
+      // A closure on a source that goes: the version before it reads instead.
+      ...(m.closingRefs ?? []),
       ...m.steps
         .filter((s) => m.matterKey === loneStepKeyOf(s.ref))
         .map((s) => s.ref),
     ];
     if (
-      about.some((r) => r !== undefined && isReached(r)) ||
+      about.some(isReached) ||
       holdsWords([...writtenLinesOf(m), m.matterKey], [])
     ) {
       return [];
     }
     const dropped = [
       ...new Set(
-        [
-          ...versionRefsOf(m),
-          ...(m.closingRefs ?? []),
-          ...(m.rejectedClosures ?? []),
-        ].filter(isReached)
+        [...versionRefsOf(m), ...(m.rejectedClosures ?? [])].filter(isReached)
       ),
     ];
     return dropped.length > 0 ? [{ dropped, key }] : [];

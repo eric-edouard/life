@@ -54,7 +54,7 @@ and `histories/` never remove a file.
   from deleted words is gone, never replaced (`isDeleted`).
 - A send path reads the source raw, as he approved it (`draft-send.ts`).
 - A matter it reaches is decided at the door: it reads on without the sources and steps that go (`keptMatterVersions`,
-  `keptMatterVersionsOf`), unless what it is about goes (its id, primary source, a lone step's step) or its own words
+  `keptMatterVersionsOf`), unless what it is about or its close rests on goes (its id, primary source, a lone step's step, `closingRefs`) or its own words
   hold the deleted words or a fact's quote of them; then it is hidden whole. Deletions before 6 Dec 2026 keep hiding.
 - Its one door is `deleteFromMemory` (his token, the main session on his words, `bun life memory delete`): a preview,
   then the write only on its digest.

@@ -356,8 +356,9 @@ the observer's, else 1 to 14 days after the version, the day fixed by its id, `r
 lacking one read the same way (`dueAtOf`).
 Read via `readAttentionMatters`: any version whose `id`, `sources[].sourceRef`, or `steps[].ref` is deleted or cut
 under `deletionsNow()` is skipped, falling back to an earlier unaffected version or hiding the matter whole, unless the
-deletion kept it (`keptMatterVersions`): it then reads without the sources, steps, `closingRefs` and `rejectedClosures`
-it drops, raised by its first source left (`withoutDroppedOf`). A matter
+deletion kept it (`keptMatterVersions`): it then reads without the sources, steps and `rejectedClosures` it drops,
+raised by its first source left (`withoutDroppedOf`). A close whose `closingRefs` go is never kept: the version before
+it reads. A matter
 whose last version is a fold reads as gone while the matter it went into is deleted or holds the fold; what was keyed
 to its id (a card's `matter`, a `matter:` instruction, a Later on `move:<id>`, an assignment's matter) holds on that
 matter (`readMatterNow`, `memory/matter-folds.ts`).
