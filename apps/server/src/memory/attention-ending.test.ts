@@ -50,13 +50,13 @@ test("ending-asked-on-own-line: a close needs a newer line, a held matter is ask
     ["pay_001", { verifiedRecord: true }],
   ]);
   const opts = { at: T1, policyHash: POLICY, readInRun: reread };
-  const onOwnLine = (ending: "dismissed" | "probably_done") =>
+  const onOwnLine = (ending: "dismissed" | "ending_unconfirmed") =>
     applyResolve(
       m,
       AttentionResolve.parse({ ending, id: m.id, sources: [raising] }),
       opts
     );
-  expect(onOwnLine("probably_done")).toEqual({
+  expect(onOwnLine("ending_unconfirmed")).toEqual({
     ok: false,
     reason: "no_newer_evidence",
   });
@@ -71,7 +71,7 @@ test("ending-asked-on-own-line: a close needs a newer line, a held matter is ask
     m,
     AttentionResolve.parse({
       ask: true,
-      ending: "probably_done",
+      ending: "ending_unconfirmed",
       id: m.id,
       nextCheck: nextLook,
       sources: [{ at: T1, sourceRef: "pay_001" }],
@@ -81,7 +81,7 @@ test("ending-asked-on-own-line: a close needs a newer line, a held matter is ask
   if (!held.ok) {
     throw new Error("expected ok");
   }
-  expect(held.matter.state).toBe("probably_done");
+  expect(held.matter.state).toBe("ending_unconfirmed");
   expect(held.matter.closedBy).toBe("life");
   expect(held.matter.endingAskedAt).toBeUndefined();
   expect(held.matter.nextCheck).toBe(nextLook);
@@ -91,7 +91,7 @@ test("ending-asked-on-own-line: a close needs a newer line, a held matter is ask
     held.matter,
     AttentionResolve.parse({
       ask: true,
-      ending: "probably_done",
+      ending: "ending_unconfirmed",
       id: m.id,
       sources: [{ at: T1, sourceRef: "pay_001" }],
     }),
@@ -128,7 +128,7 @@ test("ending-asked-on-own-line: a close needs a newer line, a held matter is ask
     applyResolve(
       his,
       AttentionResolve.parse({
-        ending: "probably_done",
+        ending: "ending_unconfirmed",
         id: m.id,
         sources: [{ at: T1, sourceRef: "pay_001" }],
       }),

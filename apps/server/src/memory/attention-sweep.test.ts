@@ -93,7 +93,7 @@ test("a held matter is due like an open one, after the open ones; a closed one i
     closedBy: "life" as const,
     id: "matter_000000000002",
     nextCheck: "2026-11-20T08:00:00.000Z",
-    state: "probably_done" as const,
+    state: "ending_unconfirmed" as const,
   };
   const lapsed = {
     ...held,

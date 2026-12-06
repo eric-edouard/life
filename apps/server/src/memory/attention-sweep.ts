@@ -70,7 +70,7 @@ export const dueAtOf = (m: AttentionMatter) =>
 
 /** Whether the sweep looks at `m`: open, offered, or held `probably_done` (the observer confirms, reopens, lets it lapse or asks him). */
 const isWatched = (m: AttentionMatter) =>
-  m.state === "open" || m.state === "offered" || m.state === "probably_done";
+  m.state === "open" || m.state === "offered" || m.state === "ending_unconfirmed";
 
 /**
  * Pure selector of due watched matters (`isWatched`):
@@ -120,8 +120,8 @@ export function dueAttentionMatters(
     .toSorted(
       (a, b) =>
         Number(b.isAskLook) - Number(a.isAskLook) ||
-        Number(a.m.state === "probably_done") -
-          Number(b.m.state === "probably_done") ||
+        Number(a.m.state === "ending_unconfirmed") -
+          Number(b.m.state === "ending_unconfirmed") ||
         Number(b.isNextCheck) - Number(a.isNextCheck) ||
         a.atMs - b.atMs ||
         a.m.id.localeCompare(b.m.id)

@@ -284,7 +284,7 @@ test("endAttentionSteps closes only named steps on multi-step matters and reopen
     closedAt: "2026-12-02T11:00:00.000Z",
     closingRefs: ["msg:whatsapp|c1", "msg:whatsapp|c2"],
     id: "matter_444444444444",
-    state: "probably_done" as const,
+    state: "ending_unconfirmed" as const,
   };
   appendAttentionMatter(prob, file);
   const reopened = reopenAttentionMatter(prob.id, {
@@ -733,7 +733,7 @@ test("a held (probably_done) matter emits an ending check only once the observer
     ...created.matter,
     closedAt: "2026-12-02T09:05:00.000Z",
     closingRefs: ["msg:whatsapp|wb2"],
-    state: "probably_done" as const,
+    state: "ending_unconfirmed" as const,
   };
   const quiet = checksOf(
     inputs([], { matters: [], probablyDoneAttention: [held] })

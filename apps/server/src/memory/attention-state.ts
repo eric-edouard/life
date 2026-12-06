@@ -63,7 +63,7 @@ export function withNextCheck(m: AttentionMatter): AttentionMatter {
     ...openPartsDropped(rest),
     ...(closedBy ? { closedBy } : {}),
   };
-  return m.state === "probably_done"
+  return m.state === "ending_unconfirmed"
     ? {
         ...closed,
         ...(endingAskedAt ? { endingAskedAt } : {}),
@@ -359,7 +359,7 @@ function carriedMatterOf(
     attentionMatterIdOf(upsert.matterKey, primarySource);
   const rev = (current?.rev ?? 0) + 1;
   const feedback = current?.feedback ?? null;
-  const isReopening = isClosed || current?.state === "probably_done";
+  const isReopening = isClosed || current?.state === "ending_unconfirmed";
   const baseSteps = isReopening
     ? (current?.steps ?? []).map(({ ending: _e, ...s }) => s)
     : (current?.steps ?? []);
@@ -535,7 +535,7 @@ const heldCheckOf = (at: string, id: string, requested?: string) => {
 /** The evidence a close by Life records: a lapse (`dismissed`) keeps the matter's own. */
 const CLOSING_EVIDENCE: Partial<Record<string, AttentionMatter["evidence"]>> = {
   done: "strong",
-  probably_done: "uncertain",
+  ending_unconfirmed: "uncertain",
 };
 
 /** Life's one closing version of `current` on `sources`: `done`, `probably_done` (held, next check) or `dismissed`. Pure. */
@@ -560,7 +560,7 @@ function closedVersionOf(
     evidence: CLOSING_EVIDENCE[ending] ?? current.evidence,
     ...(opts.madeBy ? { madeBy: opts.madeBy } : {}),
     nextCheck:
-      ending === "probably_done"
+      ending === "ending_unconfirmed"
         ? heldCheckOf(opts.at, current.id, opts.nextCheck)
         : null,
     policyHash: opts.policyHash,
@@ -621,7 +621,7 @@ export function applyResolve(
     readInRun: ReadonlyMap<string, FreshRead>;
   }
 ): ResolveResult {
-  if (!isOpen(current) && current.state !== "probably_done") {
+  if (!isOpen(current) && current.state !== "ending_unconfirmed") {
     return { ok: false, reason: "already_closed" };
   }
   const rejected = new Set(current.rejectedClosures ?? []);
@@ -649,7 +649,7 @@ export function applyResolve(
   if (resolve.ending !== "dismissed" && !isNewerThanRaised(current, closing)) {
     return { ok: false, reason: "no_newer_evidence" };
   }
-  if (current.state === "probably_done" && resolve.ending === "probably_done") {
+  if (current.state === "ending_unconfirmed" && resolve.ending === "ending_unconfirmed") {
     return {
       matter: heldAgainOf(current, closing, resolve, opts),
       ok: true,

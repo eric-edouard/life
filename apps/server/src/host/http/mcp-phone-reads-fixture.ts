@@ -470,7 +470,7 @@ export const madeUpBase: Omit<CheckInputs, "nameGroups"> = {
           sourceRef: "msg:whatsapp|m5",
         },
       ],
-      state: "probably_done",
+      state: "ending_unconfirmed",
       steps: [{ kind: "to_do", ref: "obs_000000000005" }],
       title: "Mend the strap",
       unknowns: [],

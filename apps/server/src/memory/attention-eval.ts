@@ -260,7 +260,7 @@ const isActiveOrClosed = (m: AttentionMatter) =>
   m.state === "open" ||
   m.state === "offered" ||
   m.state === "done" ||
-  m.state === "probably_done";
+  m.state === "ending_unconfirmed";
 
 /** Whether a matter's written lines hold one of `words` as a whole word, any case. */
 const saysAny = (m: AttentionMatter, words: readonly string[]) => {
@@ -378,9 +378,9 @@ function scoreExpectedClosures(
   let unnecessaryAsks = 0;
   for (const c of fixture.expectedClosures) {
     const m = byId.get(c.matterId);
-    if (m && (m.state === "done" || m.state === "probably_done")) {
+    if (m && (m.state === "done" || m.state === "ending_unconfirmed")) {
       foundClosures += 1;
-      if (c.clearProof && m.state === "probably_done") {
+      if (c.clearProof && m.state === "ending_unconfirmed") {
         unnecessaryAsks += 1;
       }
     }

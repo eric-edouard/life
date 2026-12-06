@@ -487,7 +487,7 @@ const matterViewsOf = async (
   return matters.map((m) =>
     matterViewOf(
       m,
-      m.state === "probably_done"
+      m.state === "ending_unconfirmed"
         ? m.steps
         : (shown.get(m.id) ?? m.steps.filter((s) => s.ending === undefined))
     )

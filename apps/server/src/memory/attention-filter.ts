@@ -89,7 +89,7 @@ export const MAX_MATTERS_PER_CALL = 60;
 const REOPEN_WINDOW_MS = 30 * DAY;
 
 const isActive = (m: AttentionMatter) =>
-  m.state === "open" || m.state === "offered" || m.state === "probably_done";
+  m.state === "open" || m.state === "offered" || m.state === "ending_unconfirmed";
 
 /** A word worth matching between items and a matter: four letters or digits and more, any script. */
 const WORD = /[\p{L}\p{N}]{4,}/gu;

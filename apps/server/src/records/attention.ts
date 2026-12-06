@@ -22,7 +22,7 @@ export type AttentionDelivery = z.infer<typeof AttentionDelivery>;
 export const AttentionState = z.enum([
   "open",
   "offered",
-  "probably_done",
+  "ending_unconfirmed",
   "done",
   "dismissed",
 ]);
@@ -53,7 +53,7 @@ export type AttentionStepKind = z.infer<typeof AttentionStepKind>;
 export const AttentionStep = z
   .object({
     due: isoDate.optional(),
-    ending: z.enum(["done", "probably_done", "dismissed"]).optional(),
+    ending: z.enum(["done", "ending_unconfirmed", "dismissed"]).optional(),
     kind: AttentionStepKind,
     /** An observation id (`obs_…`), a to-do item ledger key, or a stable event key. */
     ref: z.string().min(1),
@@ -234,7 +234,7 @@ export type AttentionUpsert = z.infer<typeof AttentionUpsert>;
 export const AttentionResolve = z
   .object({
     ask: z.literal(true).optional(),
-    ending: z.enum(["done", "probably_done", "dismissed"]),
+    ending: z.enum(["done", "ending_unconfirmed", "dismissed"]),
     id: MatterId,
     nextCheck: isoDateTime.optional(),
     sources: AttentionSources,

@@ -755,7 +755,7 @@ async function readChecks(
     people,
     places: readPlaces(),
     probablyDoneAttention: attentionMatters.filter(
-      (m) => m.state === "probably_done" && (m.closingRefs?.length ?? 0) > 0
+      (m) => m.state === "ending_unconfirmed" && (m.closingRefs?.length ?? 0) > 0
     ),
     samePersons: samePersonPairsOf(people),
     titles,

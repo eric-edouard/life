@@ -24,13 +24,14 @@ import { stopRunning } from "../core/service";
 import { Settings, writeSettings } from "../core/settings";
 import { commitMemory } from "../memory/memory-files";
 import { LOCK } from "../memory/memory-lock";
-import { dayStart } from "../memory/zones";
+import { nameKey } from "../memory/units";
 
 // This release's steps (.claude/rules/memory.md, "A rename or a new field backfills"), run on every start before any command reads
 // the settings or the corrections (`cli.ts`): the settings lose `agents` (spoken asks PR 3, Direction's OK of 21 Nov
 // 2026) and `notifications` (Life's own checks stop pushing, his yes of 25 Nov 2026, question 18), and fold `lifelog`
-// into `voice` (life#709); his Not now on a your move card (`your-move-not-now`) becomes his Later on any check
-// (`deferred`, question 12); voice's disk folders and watch store move from `lifelog*` to `Life/voice*` and
+// into `voice` (life#709); his "I don't care" on a name (`not-worth-naming`, by name) becomes his dismissal of that
+// name's question (`check-dismissed`, by its ref, 6 Dec 2026); a held matter's stored `probably_done` (its state, a step's
+// ending) becomes `ending_unconfirmed`, apart from the read status "probably done" (his yes of 6 Dec 2026); voice's disk folders and watch store move from `lifelog*` to `Life/voice*` and
 // `watch/voice.sqlite` (life#709 B4). Delete each once it has run on his install.
 
 /** The settings' keys this release drops. */
@@ -105,32 +106,23 @@ function migrateSettingsFile(state: string) {
   }
 }
 
-const OLD_KIND = '"your-move-not-now"';
+const OLD_KIND = '"not-worth-naming"';
 
 /**
- * One corrections line as it reads now: his Not now on a your move card (`matter`, `steps`, `until` a local day) becomes
- * his Later on that matter (`move:<matter>`, held whole as Not now was: `laterUntilOf`) until the start of that day where he is. Any
- * other line comes back byte for byte. Pure but for his zone.
+ * One corrections line as it reads now: his "I don't care" on a name (`nameOrHandle`) becomes his dismissal of that
+ * name's question, `name:<nameKey>` (`checks.ts`), its time and note kept. Any other line comes back byte for byte. Pure.
  */
 export function correctionLineOf(line: string) {
   if (!line.includes(OLD_KIND)) {
     return line;
   }
-  const {
-    matter,
-    steps: _steps,
-    until,
-    ...rest
-  } = JSON.parse(line) as {
-    matter?: string;
-    steps: string[];
-    until: string;
+  const { nameOrHandle, ...rest } = JSON.parse(line) as {
+    nameOrHandle: string;
   };
   return JSON.stringify({
     ...rest,
-    kind: "deferred",
-    ref: `move:${matter ?? ""}`,
-    until: dayStart(until).toISOString(),
+    kind: "check-dismissed",
+    ref: `name:${nameKey(nameOrHandle) || nameOrHandle}`,
   });
 }
 
@@ -180,15 +172,32 @@ async function rewriteMemoryLines(dir: string, step: MemoryStep) {
   }
 }
 
-/** His Not now on a your move card becomes his Later (`correctionLineOf`). */
+/** His "I don't care" on a name becomes his dismissal of its question (`correctionLineOf`). */
 export const migrateCorrections = (dir: string) =>
   rewriteMemoryLines(dir, {
-    after: "Memory: Not now became Later (deferred)",
-    before: "Memory: before Later replaces Not now",
+    after: "Memory: I don't care on a name became a dismissed question",
+    before: "Memory: before dismissed questions replace names not worth naming",
     file: "corrections.jsonl",
     isOld: (l) => l.includes(OLD_KIND),
     lineOf: correctionLineOf,
-    what: "his corrections hold `your-move-not-now`",
+    what: "his corrections hold `not-worth-naming`",
+  });
+
+const HELD = /"(state|ending)":"probably_done"/g;
+
+/** One attention matter line as it reads now: its held state and each step's held ending `ending_unconfirmed`. Pure. */
+export const attentionLineOf = (line: string) =>
+  line.replace(HELD, '"$1":"ending_unconfirmed"');
+
+/** A held matter's `probably_done` becomes `ending_unconfirmed` (`attentionLineOf`). */
+export const migrateAttentionStates = (dir: string) =>
+  rewriteMemoryLines(dir, {
+    after: "Memory: a held ending is ending_unconfirmed",
+    before: "Memory: before ending_unconfirmed replaces probably_done",
+    file: "attention-matters.jsonl",
+    isOld: (l) => attentionLineOf(l) !== l,
+    lineOf: attentionLineOf,
+    what: "his attention matters hold `probably_done`",
   });
 
 /** A stored draft's one file as it was stamped: `{mime, name, path, sha256, size}`. */
@@ -414,6 +423,7 @@ export async function migrateSettings(
 ) {
   migrateSettingsFile(state);
   await migrateCorrections(dir);
+  await migrateAttentionStates(dir);
   await migrateDraftFiles(dir);
   const moved = await migrateVoiceDisk({
     canMoveFolders: canMoveVoiceFolders(dir),
