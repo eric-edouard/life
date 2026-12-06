@@ -83,6 +83,16 @@ const checks: Record<string, () => void> = {
     expect(place).toContain('maps(place, at: "https://maps.apple.com/"');
     expect(place).toContain("openURL(url)");
   },
+  "faces-stay": () => {
+    const which = app("Thread/BlockViews")
+      .split("case .whichPerson(let people):")[1]
+      ?.split("case .settings")[0];
+    expect(which).not.toContain("if let say");
+    expect(which).toContain(".disabled(actions.say == nil)");
+    expect(app("DesignSystem/AskParts")).toContain(
+      "picked == party.ref || (picked == nil && isEnabled)"
+    );
+  },
   "first-design-variants": () => {
     const items = read("docs/design/2026-12-01-thread-items/index.html");
     expect(items).toContain("<h2>Next move</h2>");
