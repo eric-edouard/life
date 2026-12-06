@@ -320,6 +320,47 @@ private func cache() -> ReadCache {
     #expect(holds.calls == ["m_1:true"])
 }
 
+/// Pausing an already-sent hand-back, reopening Edit, and committing changed text before the hand-back completes
+/// orders the commit after the hand-back finishes and does not reacquire the hold after commit.
+@MainActor @Test func committingReopenedDraftWaitsForInFlightHandBack() async throws {
+    let asks = ThreadAsks(cache: nil)
+    let events = Holds()
+    var releasePaused: CheckedContinuation<Bool, Never>?
+    var handBackStarted = false
+    asks.holdMatter = { matter, isHis in
+        events.calls.append("\(matter):\(isHis)")
+        if !isHis, !handBackStarted {
+            handBackStarted = true
+            return await withCheckedContinuation { releasePaused = $0 }
+        }
+        return true
+    }
+    let edit = ThreadAsks.DraftEdit(
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+
+    asks.beginDraftEdit(edit)
+    for _ in 0..<50 where events.calls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+    asks.cancelDraftEdit()
+    for _ in 0..<50 where !handBackStarted { try await Task.sleep(for: .milliseconds(10)) }
+
+    // Reopen Edit while hand-back is paused, then commit changed text immediately.
+    asks.beginDraftEdit(edit)
+    let matter = asks.draftEdit?.matter
+    let request = try #require(asks.commitDraftEdit("See you at 9"))
+    let submit = Task {
+        await asks.waitForMatterHandBack(matter)
+        events.calls.append("commit:\(request.edit ?? "")")
+    }
+    try await Task.sleep(for: .milliseconds(30))
+    #expect(events.calls == ["m_1:true", "m_1:false"])
+
+    // Resume hand-back: commit runs after release, with no stray hold reacquisition.
+    releasePaused?.resume(returning: true)
+    await submit.value
+    try await Task.sleep(for: .milliseconds(30))
+    #expect(events.calls == ["m_1:true", "m_1:false", "commit:See you at 9"])
+}
+
 /// "Change something…" goes through the Ask Life field: no matter held, his words go as `revise` and stay shown as on
 /// their way until Life answers.
 @MainActor @Test func aChangeByWordsGoesThroughTheFieldAsARevise() {

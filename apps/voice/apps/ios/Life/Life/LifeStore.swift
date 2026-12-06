@@ -747,9 +747,14 @@ final class LifeStore {
         await answerNaming(check, request, who: who, for: target)
     }
 
-    /// His change of a draft sent: by hand, Life replaces the card with his exact text; by words, its agent redoes it.
+    /// His change of a draft sent: by hand, Life replaces the card with his exact text (ordered after any in-flight
+    /// matter hand-back); by words, its agent redoes it.
     func commitDraftEdit(_ text: String, for target: PairedLife? = nil) async {
+        let matter = asks.draftEdit?.matter
         guard let request = asks.commitDraftEdit(text) else { return }
+        if request.edit != nil {
+            await asks.waitForMatterHandBack(matter)
+        }
         await answer(request, for: target, queueIfOutOfReach: true)
         asks.changeSettled(request.ref)
     }

@@ -549,6 +549,13 @@ public final class ThreadAsks {
         }
     }
 
+    /// Waits for any in-flight matter hand-back (`holdMatter(matter, false)`) to finish before submitting a committed
+    /// draft edit so the Mac never applies the hand-back after the edit.
+    public func waitForMatterHandBack(_ matter: String?) async {
+        guard let matter else { return }
+        await matterHandBack[matter]?.task.value
+    }
+
     /// His words on what to change in the card `ref`, while on their way.
     public func sentChange(_ ref: String) -> String? { sentChange?.ref == ref ? sentChange?.words : nil }
 

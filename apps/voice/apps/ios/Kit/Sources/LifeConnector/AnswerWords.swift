@@ -19,8 +19,18 @@ extension ActionState where Proof == ActionProof {
     public func notificationOutcome(for check: Decision, request: AnswerRequest) -> (word: String, line: String) {
         let isSend = check.options.contains { $0.outgoing == true && request.options.contains($0.id) }
         if isSend {
-            if case .idle = self {
+            switch self {
+            case .idle:
                 return ("Not sure.", "Open Life to check \(check.title) before trying again.")
+            case .running:
+                if DraftDelivery(self) == .sent {
+                    let line =
+                        if let to = check.draft?.to, !to.isEmpty { "Sent to \(to)." } else { "Sent." }
+                    return (DraftDelivery.sent.word, line)
+                }
+                return ("Sending…", "Already sending. Open Life to check \(check.title).")
+            case .succeeded, .failed:
+                break
             }
             let delivery = DraftDelivery(self)
             switch delivery {

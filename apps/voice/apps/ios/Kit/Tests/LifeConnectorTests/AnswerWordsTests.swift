@@ -64,4 +64,16 @@ import Testing
     let unknownResult = ActionState<ActionProof>.idle.notificationOutcome(for: check, request: request)
     #expect(unknownResult.word == "Not sure.")
     #expect(unknownResult.line.contains("before trying again"))
+
+    // Second Send tap while the first send is still running (awaiting handoff, or handed and awaiting confirmation):
+    // never reports "Not sent.".
+    let awaitingHandoff = ActionState<ActionProof>.running(steps: [], limit: nil)
+        .notificationOutcome(for: check, request: request)
+    #expect(awaitingHandoff.word == "Sending…")
+
+    var handedStep = ActionStep(id: "handed")
+    handedStep.passedAt = .now
+    let awaitingConfirm = ActionState<ActionProof>.running(steps: [handedStep], limit: nil)
+        .notificationOutcome(for: check, request: request)
+    #expect(awaitingConfirm.word == "Sending…")
 }

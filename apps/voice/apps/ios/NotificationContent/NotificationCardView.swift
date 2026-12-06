@@ -64,9 +64,8 @@ struct NotificationCardView: View {
     }
 
     @ViewBuilder private func header(for check: Decision) -> some View {
-        let who = check.agentName(runtime: nil) ?? "Life"
         let matter = check.shownMatter
-        let lead = [who, matter?.name].compactMap { $0 }.joined(separator: " · ")
+        let lead = matter?.name ?? "Life"
         let deadline = check.deadline.map { DeadlineWords.when($0) }
         let isUrgent = check.isDeadlineToday()
 
