@@ -11,6 +11,7 @@ import {
   assignmentOf,
   assignmentOfCard,
   currentAssignmentOf,
+  handedCountOf,
   handedSteps,
   openTurn,
   queuedEvents,
@@ -42,6 +43,7 @@ import {
   advance,
   ahead,
   asgOf,
+  markHanded,
   matterView,
   on,
   pastFirstCard,
@@ -92,7 +94,7 @@ test("a turn on one assignment never consumes another's events", async () => {
   const row = (eventId: string) =>
     desk.db
       .query<{ consumed_at: string | null; handed: number }, [string]>(
-        "select handed, consumed_at from event where event_id = ?"
+        `select ${handedCountOf("event")} as handed, consumed_at from event where event_id = ?`
       )
       .get(eventId);
   expect(row(mine)?.consumed_at).not.toBeNull();
@@ -420,9 +422,10 @@ test("closing one assignment during a turn on another leaves that turn and its e
   desk.db.run("delete from turn where assignment_id = ?", [onA().id]);
   const ownEvent = "test-own-event";
   desk.db.run(
-    "insert into event (assignment_id, event_id, name, payload, received_at, handed) values (?, ?, 'message.received', '{}', ?, 1)",
+    "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, 'message.received', '{}', ?)",
     [own().id, ownEvent, clock().toISOString()]
   );
+  markHanded(desk, own().id, ownEvent);
   desk.db.run(
     "insert into turn (agent_id, assignment_id, session, cause, started_at, begun_at) values (?, ?, ?, 'event', ?, ?)",
     [

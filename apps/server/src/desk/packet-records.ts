@@ -1,3 +1,4 @@
+import { clock } from "../core/clock";
 import {
   type AgentRow,
   type AssignmentRow,
@@ -22,7 +23,7 @@ import { firstTurnOf } from "./first-turns";
 
 // What a packet holds beside its own matter (the v4.1 plan): the standing intention an assignment is anchored on
 // (`openIntentions`), the records of the other work under the same project (read-only, never their sessions), and the
-// resumed wake record (`resumedRecordOf`, with its shown-step tracking `keepHanded`).
+// resumed wake record (`resumedRecordOf`, with the steps it shows handed to its turn, `handStepsTo`).
 
 /** How much of another assignment's last note line a packet shows. */
 const OTHER_NOTE_CHARS = 200;
@@ -90,39 +91,15 @@ export function othersOnProjectsOf(
   });
 }
 
-/**
- * The matter steps the turn on each assignment was shown (`matterRecordOf` or `readPacket`), by assignment, in this
- * process: kept as shown (`keepHanded`) once that turn ends unfailed, forgotten on a re-point (`writeSubject`). Lost on
- * a restart: those steps are then shown again.
- */
-const pending = new WeakMap<
-  Desk["db"],
-  Map<string, { steps: string[]; turn: number }>
->();
-export function pendingHandedOf(db: Desk["db"]) {
-  const turns =
-    pending.get(db) ?? new Map<string, { steps: string[]; turn: number }>();
-  pending.set(db, turns);
-  return turns;
-}
-
-/** Keeps as shown the steps turn `t` was shown when `isKept` (it ended unfailed), and forgets them: a failed turn shows them again. */
-export function keepHanded(
-  db: Desk["db"],
-  t: { assignment_id: string; id: number },
-  isKept: boolean
-) {
-  const p = pendingHandedOf(db).get(t.assignment_id);
-  if (p?.turn !== t.id) {
-    return;
-  }
-  for (const step of isKept ? p.steps : []) {
+/** Hands matter steps `steps` to turn `turn` (`turn_input`): kept as shown once it ends unfailed (`closeTurnInTx`). */
+export function handStepsTo(db: Desk["db"], turn: number, steps: string[]) {
+  const at = clock().toISOString();
+  for (const step of steps) {
     db.run(
-      "insert or ignore into handed_step (assignment_id, step) values (?, ?)",
-      [t.assignment_id, step]
+      "insert or ignore into turn_input (turn_id, source, ref, handed_at) values (?, 'step', ?, ?)",
+      [turn, step, at]
     );
   }
-  pendingHandedOf(db).delete(t.assignment_id);
 }
 
 /**
@@ -130,7 +107,8 @@ export function keepHanded(
  * agent's memory): the matter as Life reads it now (its id and name, where it stands, its goal and next step), its steps
  * the assignment was never shown (`handedSteps`: a step Life learned late about an earlier hour included; the newest
  * `RECORD_STEPS`, and how many more), its notes, and where to read more; a few thousand characters at most. Life's own
- * reading of the matter, never an event's words. Turn `turn` is shown the steps listed (`keepHanded`); a fresh session's
+ * reading of the matter, never an event's words. Turn `turn` is handed the steps listed (`turn_input`, kept as shown once
+ * it ends unfailed); a fresh session's
  * packet holds the whole matter instead (`readPacket`).
  */
 async function matterRecordOf({ db }: Desk, s: AssignmentRow, turn: number) {
@@ -143,7 +121,11 @@ async function matterRecordOf({ db }: Desk, s: AssignmentRow, turn: number) {
   const handed = handedSteps(db, s.id);
   const fresh = (m?.steps ?? []).filter((x) => !handed.has(x.ref));
   const shown = fresh.slice(-RECORD_STEPS);
-  pendingHandedOf(db).set(s.id, { steps: shown.map((x) => x.ref), turn });
+  handStepsTo(
+    db,
+    turn,
+    shown.map((x) => x.ref)
+  );
   return [
     `Your matter, as Life reads it now (\`read_matter\` with ${m?.id ?? anchors[0] ?? "its step"} reads it whole; your notes file: ${resolveNotesPath(s.notes_path)}):`,
     m

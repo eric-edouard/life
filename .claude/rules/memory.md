@@ -80,6 +80,8 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 - The desk's store (`desk.sqlite`) changes shape only by a step in `desk/store-step.ts`, run by `desk/desk-helper.ts` at
   its start, behind a dated copy, in one transaction, never on the app's state from a checkout (`isAppState`); each is
   deleted once run. `openDesk` never migrates. A new table needs no step: `SCHEMA` makes it.
+- A store step that spreads old state over turns writes nothing on an open turn (it may still end, fail or be cut);
+  its test's fixture has an open turn and asserts it got only its own rows.
 
 ## One lock
 

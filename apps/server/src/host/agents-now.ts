@@ -14,6 +14,7 @@ import {
   assignmentOf,
   currentAssignmentOf,
   filtersOf,
+  handedCountOf,
   MAX_ACTIVE,
   modelOf,
   quietLineOf,
@@ -285,7 +286,7 @@ export const failedInARowOf = (db: Database, id: string) => {
 export const waitingSinceOf = (db: Database, id: string) =>
   db
     .query<{ at: string | null }, [string]>(
-      "select min(e.received_at) as at from event e join assignment s on s.id = e.assignment_id where s.agent_id = ? and s.closed_at is null and e.handed = 0 and e.consumed_at is null and e.dropped_at is null"
+      `select min(e.received_at) as at from event e join assignment s on s.id = e.assignment_id where s.agent_id = ? and s.closed_at is null and ${handedCountOf("e")} = 0 and e.consumed_at is null and e.dropped_at is null`
     )
     .get(id)?.at ?? null;
 

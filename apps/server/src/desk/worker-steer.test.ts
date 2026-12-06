@@ -1,11 +1,11 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { agentOf, openTurn } from "../host/desk-read";
-import { finish, openAssignment, register, setWait } from "./agent-actions";
+import { openAssignment, register, setWait } from "./agent-actions";
 import { trackActiveTurn } from "./agent-turns/active-turns";
 import { watchTurnRun } from "./agent-turns/settle-agent-turn";
 import { wakeDue } from "./desk-clock";
 import { steerRunningTurns } from "./steer-running-turns";
-import { ANA, ahead, on, setup } from "./test-desk";
+import { ANA, ahead, finishAtDoor, on, setup } from "./test-desk";
 
 // A wake for a busy worker steers its running turn; it never queues (his ruling of 4 Dec 2026): what came for its own
 // assignment, and what is due on its other ones.
@@ -103,9 +103,7 @@ test("reaction-finished-away: his reaction mid-turn refuses finish; the turn it 
   fake.isSteerless = true;
   queue(id, "react_1", "reply.reacted");
   await steerRunningTurns(desk);
-  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow(
-    "he said more"
-  );
+  await expect(finishAtDoor(desk, id)).rejects.toThrow("he said more");
   await setWait(desk, on(desk, id), {
     events: [ANA],
     reason: "Ana's reply",
@@ -115,7 +113,7 @@ test("reaction-finished-away: his reaction mid-turn refuses finish; the turn it 
   await wakeDue(desk);
   await Bun.sleep(0);
   expect(eventRow(id, "react_1")?.handed).toBe(1);
-  await finish(desk, on(desk, id), "done");
+  await finishAtDoor(desk, id);
   expect(on(desk, id).closed_at).not.toBeNull();
 });
 
@@ -126,12 +124,12 @@ test("steered-finish-refused: his words steered in refuse the next finish once; 
   queue(id, "react_1", "reply.reacted");
   await steerRunningTurns(desk);
   expect(fake.steered).toHaveLength(1);
-  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow(
+  await expect(finishAtDoor(desk, id)).rejects.toThrow(
     "he spoke while you worked"
   );
   // The model's next step.
   setSystemTime(Date.now() + 60_000);
-  await finish(desk, on(desk, id), "done");
+  await finishAtDoor(desk, id);
   expect(on(desk, id).closed_at).not.toBeNull();
 });
 
@@ -162,13 +160,13 @@ test("steered-parallel-finish: both finish calls of one step are refused; the ne
   const step = Date.now();
   setSystemTime(step);
   const both = await Promise.allSettled([
-    finish(desk, on(desk, id), "done"),
-    finish(desk, on(desk, id), "done"),
+    finishAtDoor(desk, id),
+    finishAtDoor(desk, id),
   ]);
   expect(both.map((r) => r.status)).toEqual(["rejected", "rejected"]);
   expect(on(desk, id).closed_at).toBeNull();
   setSystemTime(step + 60_000);
-  await finish(desk, on(desk, id), "done");
+  await finishAtDoor(desk, id);
   expect(on(desk, id).closed_at).not.toBeNull();
 });
 
@@ -180,11 +178,11 @@ test("steered-step-by-id: with no step named, an act 1.9 s after the refusal is 
   await steerRunningTurns(desk);
   const at = Date.now();
   setSystemTime(at);
-  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow("he spoke");
+  await expect(finishAtDoor(desk, id)).rejects.toThrow("he spoke");
   setSystemTime(at + 1900);
-  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow("he spoke");
+  await expect(finishAtDoor(desk, id)).rejects.toThrow("he spoke");
   setSystemTime(at + 2100);
-  await finish(desk, on(desk, id), "done");
+  await finishAtDoor(desk, id);
   expect(on(desk, id).closed_at).not.toBeNull();
 });
 
@@ -195,12 +193,12 @@ test("steered-step-by-id: the same step 2.1 s on is refused; the next step 1.9 s
   await steerRunningTurns(desk);
   const at = Date.now();
   setSystemTime(at);
-  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow("he spoke");
+  await expect(finishAtDoor(desk, id)).rejects.toThrow("he spoke");
   setSystemTime(at + 2100);
-  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow("he spoke");
+  await expect(finishAtDoor(desk, id)).rejects.toThrow("he spoke");
   fake.step = "msg_2";
   setSystemTime(at + 1900);
-  await finish(desk, on(desk, id), "done");
+  await finishAtDoor(desk, id);
   expect(on(desk, id).closed_at).not.toBeNull();
 });
 
@@ -209,14 +207,14 @@ test("steered-step-by-id: a reminder's run starts with no refusal, though its st
   fake.step = "1";
   queue(id, "react_1", "reply.reacted");
   await steerRunningTurns(desk);
-  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow("he spoke");
+  await expect(finishAtDoor(desk, id)).rejects.toThrow("he spoke");
   const turn = openTurn(desk.db, id);
   watchTurnRun(desk, turn?.id ?? 0, {
     begun: Promise.resolve(),
     ended: new Promise(() => undefined),
     step: () => "1",
   });
-  await finish(desk, on(desk, id), "done");
+  await finishAtDoor(desk, id);
   expect(on(desk, id).closed_at).not.toBeNull();
 });
 
@@ -225,11 +223,11 @@ test("steered-step-by-id: a parked turn keeps no refusal from its last run's ste
   fake.step = "msg_1";
   queue(id, "react_1", "reply.reacted");
   await steerRunningTurns(desk);
-  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow("he spoke");
+  await expect(finishAtDoor(desk, id)).rejects.toThrow("he spoke");
   trackActiveTurn(desk.db, openTurn(desk.db, id)?.id ?? 0, {
     isWatched: false,
   });
-  await finish(desk, on(desk, id), "done");
+  await finishAtDoor(desk, id);
   expect(on(desk, id).closed_at).not.toBeNull();
 });
 
@@ -240,8 +238,8 @@ test("steered-parallel-finish: his spoken ask steered in refuses both finish cal
   const step = Date.now();
   setSystemTime(step);
   const both = await Promise.allSettled([
-    finish(desk, on(desk, id), "done"),
-    finish(desk, on(desk, id), "done"),
+    finishAtDoor(desk, id),
+    finishAtDoor(desk, id),
   ]);
   expect(both.map((r) => r.status)).toEqual(["rejected", "rejected"]);
   expect(on(desk, id).closed_at).toBeNull();
@@ -269,10 +267,10 @@ test("what is due on the busy agent's other assignment goes into its running tur
   expect(eventRow(id, "whatsapp:m1")?.handed).toBe(1);
   expect(
     desk.db
-      .query<{ handed: number }, [string]>(
-        "select handed from event where assignment_id = ?"
+      .query<{ n: number }, [string]>(
+        "select count(*) as n from turn_input i join turn t on t.id = i.turn_id where t.assignment_id = ?"
       )
-      .get(other)?.handed
+      .get(other)?.n
   ).toBe(0);
   await setWait(desk, on(desk, id), {
     events: [ANA],
@@ -282,4 +280,30 @@ test("what is due on the busy agent's other assignment goes into its running tur
   await end(id);
   await wakeDue(desk);
   expect(fake.said).toHaveLength(2);
+});
+
+// steered-words-same-step-end (6 Dec 2026): his words steered in, then one model step calls `finish` and `set_wait`:
+// the refused `finish` applied his words and `set_wait` ended the turn in that same step, so its end consumed words the
+// model never read. His steered words are consumed only once a later step of the turn read them; else they stay queued.
+test("steered-words-same-step-end: finish refused and set_wait in one step leave his words queued", async () => {
+  for (const isFinishFirst of [true, false]) {
+    // biome-ignore lint/performance/noAwaitInLoops: each order on its own desk, one at a time
+    const { desk, end, eventRow, fake, id, queue } = await running();
+    fake.step = "msg_1";
+    queue(id, "react_1", "reply.reacted");
+    await steerRunningTurns(desk);
+    const wait = () =>
+      setWait(desk, on(desk, id), {
+        events: [ANA],
+        reason: "Ana's reply",
+        until: ahead(60_000 * 60),
+      });
+    const refused = () => finishAtDoor(desk, id);
+    const both = isFinishFirst
+      ? [await refused().catch(() => "refused"), await wait()]
+      : [await wait(), await refused().catch(() => "refused")];
+    expect(both).toContain("refused");
+    await end(id);
+    expect(eventRow(id, "react_1")?.consumed_at).toBeNull();
+  }
 });

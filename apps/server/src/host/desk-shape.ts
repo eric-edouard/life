@@ -72,6 +72,10 @@ export const GITHUB_WAIT_ROWS = `select id, wait_events from assignment
 export const isBeforeGithubWaits = (db: Database) =>
   hasColumn(db, "assignment", "wait_events") &&
   db.query(GITHUB_WAIT_ROWS).get() !== null;
+/** Whether the store predates the turn-input ledger (`stepTurnInput` moves what turns were handed into it): `event.handed`. */
+export const isBeforeTurnInput = (db: Database) =>
+  hasColumn(db, "event", "handed");
+
 /** Whether the store at `db` is of an old shape: only the desk helper's store steps (`desk/store-step.ts`) change it. */
 export const isOldShape = (db: Database) =>
   isBeforeAssignments(db) ||
@@ -83,7 +87,8 @@ export const isOldShape = (db: Database) =>
   isBeforeTurnSearchCost(db) ||
   isBeforeFollowsAndStops(db) ||
   isBeforeGithubWaits(db) ||
-  isBeforeFallbackModel(db);
+  isBeforeFallbackModel(db) ||
+  isBeforeTurnInput(db);
 
 /** Why a store of the old shape is not read: the desk helper's store step has not run on it (its log says why). */
 export const NOT_MIGRATED =

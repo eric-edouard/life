@@ -4,6 +4,7 @@ import { clock, DAY, HOUR, iso, MIN } from "../core/clock";
 import {
   agentOf,
   assignmentOf,
+  handedSteps,
   openTurn,
   resolveNotesPath,
 } from "../host/desk-read";
@@ -377,7 +378,7 @@ test("a switch back within a day reopens the parked session on the model and eff
   });
 });
 
-test("switching a matter holder back to its prior idle session resets handed_step and includes fresh NOTES.md without repeating firstTurnOf", async () => {
+test("switching a matter holder back to its prior idle session forgets the steps it was shown and includes fresh NOTES.md without repeating firstTurnOf", async () => {
   const matter = { id: "matter_00000000a078", steps: [STEP] };
   await withBook([toDo(STEP, "I'll fix the boiler")], matter, async () => {
     const { desk, fake, old, other } = await holding();
@@ -392,13 +393,7 @@ test("switching a matter holder back to its prior idle session resets handed_ste
       until: ahead(DAY),
     });
     await endOn(desk, other, old);
-    expect(
-      desk.db
-        .query<{ step: string }, [string]>(
-          "select step from handed_step where assignment_id = ?"
-        )
-        .all(asg.id)
-    ).toEqual([{ step: STEP }]);
+    expect([...handedSteps(desk.db, asg.id)]).toEqual([STEP]);
 
     await commitRuntimeSwitch(
       desk,
@@ -408,13 +403,7 @@ test("switching a matter holder back to its prior idle session resets handed_ste
       "Test notes: plumber confirmed Friday"
     );
     expect(agentOf(desk.db, old)?.session).toBe(firstSession);
-    expect(
-      desk.db
-        .query<{ step: string }, [string]>(
-          "select step from handed_step where assignment_id = ?"
-        )
-        .all(asg.id)
-    ).toEqual([]);
+    expect([...handedSteps(desk.db, asg.id)]).toEqual([]);
 
     await wakeDue(desk);
     const resumed = fake.said.at(-1);

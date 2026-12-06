@@ -31,6 +31,7 @@ import {
   stepRoleCheck,
   stepRoles,
   stepStore,
+  stepTurnInput,
   stepTurnModel,
   stepTurnSearchCost,
 } from "./store-step";
@@ -132,6 +133,7 @@ export async function openDeskHelper(): Promise<Desk> {
       done: stepFallbackModel(),
       step: "fallback model",
     });
+    log("desk.store_step", { done: stepTurnInput(), step: "turn input" });
   } catch (error) {
     log("desk.store_step", { ...errorOf(error), ok: false });
     console.error(`${clock().toISOString()} desk: ${String(error)}`);

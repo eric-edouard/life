@@ -11,7 +11,7 @@ import { followEntry } from "./thread-entries";
 // The main session's question to an agent about its matter (agents together, his yes of 25 Nov 2026): the agent's
 // side. One turn at once (`main_question`, woken like his answer), his words read at the door as data
 // (`readQuestion`), the reply handed back (`answerQuestion`); research stays in the agent's context. Its `finish` and
-// `set_wait` are refused while his words are unread (`turnRefusalOf`). A reply past `QUESTION_WAIT`, once the main
+// `set_wait` are refused while his words are unread (`refusalOf`). A reply past `QUESTION_WAIT`, once the main
 // session answered from the record, lands in his thread as an entry that follows his ask (`follows`, v4.1); a question
 // stays answerable until a turn of its assignment that began after it ends, in the store across a restart of the helper.
 

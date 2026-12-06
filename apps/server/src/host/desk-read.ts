@@ -113,7 +113,6 @@ export interface TurnRow {
 /** A queued event's row: not yet consumed or dropped. */
 export interface EventRow {
   event_id: string;
-  handed: number;
   name: string;
   payload: string;
   received_at: string;
@@ -223,7 +222,7 @@ export const openTurn = (db: Database, id: string) =>
 export const queuedEvents = (db: Database, id: string) =>
   db
     .query<EventRow, [string]>(
-      "select event_id, handed, name, payload, received_at from event where assignment_id = ? and consumed_at is null and dropped_at is null order by rowid"
+      "select event_id, name, payload, received_at from event where assignment_id = ? and consumed_at is null and dropped_at is null order by rowid"
     )
     .all(id);
 
@@ -388,16 +387,20 @@ export const siblingOn = (
     )
     .get(s.agent_id, step, s.id)?.id ?? null;
 
-/** The matter steps assignment `id` was shown, by records and packets of turns that ended unfailed (`keepHanded`). */
+/** The matter steps assignment `id` was shown, by records and packets of its turns that ended unfailed (`turn_input`). */
 export const handedSteps = (db: Database, id: string) =>
   new Set(
     db
-      .query<{ step: string }, [string]>(
-        "select step from handed_step where assignment_id = ?"
+      .query<{ ref: string }, [string]>(
+        "select i.ref from turn_input i join turn t on t.id = i.turn_id where t.assignment_id = ? and i.source = 'step' and i.applied_at is not null"
       )
       .all(id)
-      .map((r) => r.step)
+      .map((r) => r.ref)
   );
+
+/** An event's ref in the turn-input ledger, of event row alias `e`: its id and when it came (a given-back one comes again anew). */
+export const eventRefOf = (e: string) =>
+  `${e}.event_id || '@' || ${e}.received_at`;
 
 export const readCursor = (db: Database, name: string) =>
   db
@@ -405,6 +408,10 @@ export const readCursor = (db: Database, name: string) =>
       "select value from cursor where name = ?"
     )
     .get(name)?.value ?? null;
+
+/** How many turns event row alias `e` was handed (`turn_input`), as SQL. */
+export const handedCountOf = (e: string) =>
+  `(select count(*) from turn_input i join turn t on t.id = i.turn_id where i.source = 'event' and i.ref = ${eventRefOf(e)} and t.assignment_id = ${e}.assignment_id)`;
 
 /** An assignment's anchors: the matter steps it was handed, in order; none for an agent's own. */
 export const anchorsOf = (db: Database, id: string) =>

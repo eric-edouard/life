@@ -7,7 +7,7 @@ import {
   runtimeBlocksOf,
   unfinishedMoves,
 } from "../host/move-read";
-import type { Desk } from "./desk-store";
+import { type Desk, forgetShownSteps } from "./desk-store";
 
 // The runtime fallback (the owner's word of 22 Nov 2026: a new user may have no Claude or Codex, and everything must
 // still work through pi). A start is refused only when pi can't run either; an agent with no session yet whose runtime
@@ -78,10 +78,13 @@ export function switchRuntime(
       [id, reusable.ref, runtime]
     );
   }
-  db.run(
-    "delete from handed_step where assignment_id in (select id from assignment where agent_id = ?)",
-    [id]
-  );
+  for (const s of db
+    .query<{ id: string }, [string]>(
+      "select id from assignment where agent_id = ?"
+    )
+    .all(id)) {
+    forgetShownSteps(db, s.id);
+  }
   db.run("delete from runtime_fallback where agent_id = ?", [id]);
 }
 
@@ -109,7 +112,11 @@ export async function runnableAgentOf(
   a: AgentRow,
   block = (runtime: string) => blockOf(desk, runtime)
 ): Promise<AgentRow> {
-  if (a.session || a.runtime === BUILT_IN_RUNTIME) {
+  // A move under way (his switch committed, its first turn not begun) is his choice of runtime: the fallback waits for it.
+  const isMoving = unfinishedMoves(desk.db).some(
+    (m) => m.agent_id === a.id || m.to_agent === a.id
+  );
+  if (a.session || a.runtime === BUILT_IN_RUNTIME || isMoving) {
     return a;
   }
   const why = await block(a.runtime);

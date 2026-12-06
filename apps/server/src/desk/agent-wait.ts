@@ -1,11 +1,10 @@
 import { z } from "zod";
-import { clock, DAY, iso, MIN } from "../core/clock";
+import { DAY, iso, MIN } from "../core/clock";
 import {
   type AssignmentRow,
-  assignmentOfCard,
   type EventRow,
   filtersOf,
-  openTurn,
+  handedCountOf,
   type TurnRow,
 } from "../host/desk-read";
 import {
@@ -19,10 +18,8 @@ import {
   REPLY_REACTED,
   T3_THREAD_CHANGED,
 } from "../host/events";
-import { decisionsNow } from "../memory/decisions";
 import { AgentWait } from "../records/registered-agent";
 import { MAIN_QUESTION } from "./agent-questions";
-import { activeTurnOf } from "./agent-turns/active-turns";
 import type { Desk } from "./desk-store";
 
 // The wait contract's rules (docs: the desk spec, section 6), pure: rows and the time in, a decision out. The clock
@@ -118,7 +115,7 @@ const HIS_OWN = [DECISION_ANSWERED, DECISION_REVISION_ASKED, ...HIS_WORDS];
  * Whether assignment `s` holds his words (`HIS_WORDS`) its worker has not ended a turn on: an event neither consumed
  * nor dropped (handed to its open turn or not), or work the main session handed it since its last ended turn began. A tick's
  * close waits for them (`closeAssignment`): his words are never closed away unread. His answer to a card is not
- * waited for: a close is what it may ask. With `turn`, the open turn's own refusal (`refuseWhileHisWordsUnread`): only
+ * waited for: a close is what it may ask. With `turn`, the open turn's own refusal (`refusalOf`): only
  * words never handed to a turn, or handed on since `turn` began, count, so a turn woken by his words may still finish.
  */
 export const isHoldingHisWords = (
@@ -128,7 +125,7 @@ export const isHoldingHisWords = (
 ) =>
   !!db
     .query(
-      `select 1 from event where assignment_id = ?1 and name in (${HIS_WORDS.map((_, i) => `?${i + 3}`).join(", ")}) and consumed_at is null and dropped_at is null and (?2 is null or handed = 0)
+      `select 1 from event where assignment_id = ?1 and name in (${HIS_WORDS.map((_, i) => `?${i + 3}`).join(", ")}) and consumed_at is null and dropped_at is null and (?2 is null or ${handedCountOf("event")} = 0)
        union all select 1 from handed_work where assignment_id = ?1 and handed_at > coalesce(?2, (select max(started_at) from turn where assignment_id = ?1 and ended_at is not null), '')`
     )
     .get(s.id, turn?.started_at ?? null, ...HIS_WORDS);
@@ -191,63 +188,3 @@ export function nextWakeOf(
   };
   return event.at < deadline.at ? event : deadline;
 }
-
-/**
- * Refuses an act of a desk turn on assignment `s` while his words wait unread (`isHoldingHisWords` since the turn
- * began: told, asked or reacted to), or his hand edit of one of its cards came since the turn began (`edit:hand`): the
- * worker reads his latest words and text before it proposes or finishes. His words steered into the turn
- * (`steered_word`) refuse the acts of its next step. His own session on the Mac (no desk turn) is
- * never refused. Its next turn reads them.
- */
-export function refuseWhileHisWordsUnread({ db }: Desk, s: AssignmentRow) {
-  const turn = openTurn(db, s.agent_id);
-  if (turn?.assignment_id !== s.id) {
-    return;
-  }
-  const unread =
-    isHoldingHisWords(db, s, turn) ||
-    decisionsNow().some(
-      (d) =>
-        d.changed?.includes("edit:hand") &&
-        (d.delivered?.at ?? d.at) > turn.started_at &&
-        assignmentOfCard(db, d) === s.id
-    );
-  if (unread) {
-    throw new Error(
-      "Not done: he said more since this turn began. End this turn with `set_wait`: his words wake your next one at once."
-    );
-  }
-  // His words steered into this turn: refused once, which applies them, and so is every act of that same model step (its
-  // parallel calls); the next step's passes. Words steered in meanwhile wait for the step after.
-  // Only a run this process drives names its step: a parked turn's record holds its last run's.
-  const tracked = activeTurnOf(db, turn.id);
-  const active =
-    tracked?.isWatched || tracked?.isReminding ? tracked : undefined;
-  const nowMs = clock().getTime();
-  const step = active?.step?.();
-  const refusal = active?.stepRefusal;
-  const isSameStep =
-    refusal !== undefined &&
-    (refusal.step !== undefined && step !== undefined
-      ? refusal.step === step
-      : nowMs - refusal.at < ONE_STEP_MS);
-  if (
-    isSameStep ||
-    db.run("delete from steered_word where turn_id = ?", [turn.id]).changes > 0
-  ) {
-    // A turn no run of this process drives (parked, or begun before a restart) keeps no refusal: its next act passes.
-    if (!isSameStep && active) {
-      active.stepRefusal = { at: nowMs, step };
-    }
-    throw new Error(
-      "Not done: he spoke while you worked. Read what came in and take it up before you finish or ask."
-    );
-  }
-}
-
-/**
- * How long the acts after a steered-word refusal count as the same step when its runtime names no step (`Run.step`:
- * Codex): a model's next step comes only after the refusal's tool result has gone back to it,
- * a model call away.
- */
-const ONE_STEP_MS = 2000;

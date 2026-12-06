@@ -53,18 +53,23 @@ import { clip } from "../memory/units";
 import { readPeople } from "../memory/who";
 import { briefText } from "../models/prompt-parts";
 import type { OpenedBy } from "../records/registered-agent";
-import { eventLineOf, refuseWhileHisWordsUnread, waitOf } from "./agent-wait";
+import { eventLineOf, waitOf } from "./agent-wait";
 import { cardHomeOf } from "./card-home";
 import { caretakerBriefOf } from "./caretaker-brief";
-import { closeAssignmentRow, type Desk, writeWait } from "./desk-store";
+import {
+  closeAssignmentRow,
+  type Desk,
+  forgetShownSteps,
+  writeWait,
+} from "./desk-store";
 import { firstTurnOf } from "./first-turns";
 import { FIRST_TURN_WAIT } from "./hand-out";
 import { readLifeWork } from "./life-work";
 import {
+  handStepsTo,
   intentionLineOf,
   marksLinesOf,
   othersOnProjectsOf,
-  pendingHandedOf,
 } from "./packet-records";
 import { isSecondLifeReading } from "./runtimes/connector-reads";
 import { recordSpendingStopCard } from "./spending-stop";
@@ -112,8 +117,7 @@ const notesPathOf = (id: string) =>
 
 /**
  * Writes assignment `assignment`'s subject, replacing the old one (his re-point): its anchors (a matter's steps, in
- * order), and its agent's project, or that it is the Personal agent. Nothing of the old subject counts as shown on the new (`handed_step`, a turn's
- * pending).
+ * order), and its agent's project, or that it is the Personal agent. Nothing of the old subject counts as shown on the new (`forgetShownSteps`).
  */
 export function writeSubject(
   { db }: Desk,
@@ -127,8 +131,7 @@ export function writeSubject(
     assignment,
   ]);
   db.run("delete from anchor where assignment_id = ?", [assignment]);
-  db.run("delete from handed_step where assignment_id = ?", [assignment]);
-  pendingHandedOf(db).delete(assignment);
+  forgetShownSteps(db, assignment);
   for (const step of s.steps ?? []) {
     db.run(
       "insert or ignore into anchor (assignment_id, step, added_at) values (?, ?, ?)",
@@ -323,11 +326,9 @@ export async function closeWithdrawing(
   await withdrawOpenCards(desk.db, s, "its agent finished");
 }
 
-/** `finish`: assignment `s` is closed with its outcome; its turn ends by itself. Refused while his words wait unread. */
-export async function finish(desk: Desk, s: AssignmentRow, outcome: string) {
-  refuseWhileHisWordsUnread(desk, s);
-  await closeWithdrawing(desk, s, outcome);
-}
+/** `finish`: assignment `s` is closed with its outcome; its turn ends by itself. The door refuses it while his words wait unread (`refusalOf`). */
+export const finish = (desk: Desk, s: AssignmentRow, outcome: string) =>
+  closeWithdrawing(desk, s, outcome);
 
 /** Stops the desk's own run of agent `id`'s open turn (`turn`, read before whatever closes it), if it has one (`Runtime.stop`): every end, and his stop. A failure is logged. */
 export async function stopOpenRun(
@@ -424,7 +425,6 @@ export async function askDecision(
     }
     return requestDecision(DESK_AGENT, { agent: id, keep, why });
   }
-  refuseWhileHisWordsUnread(desk, s);
   const { home, matter, subject } = await cardHomeOf(db, s, ask.subject);
   const steps = anchorsOf(db, home.id);
   const { link, project } = agentOf(db, id) ?? {};
@@ -638,7 +638,7 @@ async function subjectLineOf(
  * `read_packet`: what a fresh session starts from: its one matter as read now (`oneMatter`: where it stands, its goal and
  * next step, its steps so far), or its project; then each project's context (`projectContextOf`), the brief, the
  * contract, its notes, its agent wait, its queued events (facts only) and its open decision. When it starts turn `turn`'s
- * fresh session, that turn is shown every step of the matter this one read holds (`keepHanded`). The brief and the contract (`rulesOf`) are left out when its runtime pins them.
+ * fresh session, that turn is handed every step of the matter this one read holds (`handStepsTo`). The brief and the contract (`rulesOf`) are left out when its runtime pins them.
  */
 export async function readPacket(
   desk: Desk,
@@ -666,10 +666,11 @@ export async function readPacket(
     s.matter_id ?? undefined
   );
   if (turn !== undefined && steps.length > 0) {
-    pendingHandedOf(db).set(s.id, {
-      steps: (matter?.steps ?? []).map((x) => x.ref),
+    handStepsTo(
+      db,
       turn,
-    });
+      (matter?.steps ?? []).map((x) => x.ref)
+    );
   }
   const projects = ids.map((p, i) =>
     projectContextOf(truth, p, situations[i] ?? "")

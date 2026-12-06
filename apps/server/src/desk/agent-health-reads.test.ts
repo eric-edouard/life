@@ -22,14 +22,25 @@ test("waiting since its oldest unheard event; failures in a row up to the first 
       [id, at(1), at(1), closed]
     );
   }
-  const event = (s: string, id: string, h: number, extra = "") =>
+  const event = (s: string, id: string, h: number, isHanded = false) => {
     db.run(
-      `insert into event (assignment_id, event_id, name, payload, received_at${extra ? `, ${extra}` : ""}) values (?, ?, 'message.received', '{}', ?${extra ? ", 1" : ""})`,
+      "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, 'message.received', '{}', ?)",
       [s, id, at(h)]
     );
+    if (isHanded) {
+      db.run(
+        "insert into turn (id, agent_id, assignment_id, cause, started_at) values (-1, 'agt_a', ?1, 'event', ?2)",
+        [s, at(h)]
+      );
+      db.run("insert into turn_input values (-1, 'event', ?1, ?2, ?2)", [
+        `${id}@${at(h)}`,
+        at(h),
+      ]);
+    }
+  };
   expect(waitingSinceOf(db, "agt_a")).toBeNull();
   event("asg_closed", "e1", 1);
-  event("asg_open", "e2", 2, "handed");
+  event("asg_open", "e2", 2, true);
   event("asg_open", "e3", 3);
   event("asg_open", "e4", 4);
   expect(waitingSinceOf(db, "agt_a")).toBe(at(3));

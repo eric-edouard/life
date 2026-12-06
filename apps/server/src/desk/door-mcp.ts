@@ -104,7 +104,7 @@ import { wakeTick } from "./tick-pause";
 import {
   admitAssignmentCall,
   isCaretakerFix,
-  turnRefusalOf,
+  refuseAtDoor,
 } from "./turn-refusal";
 
 // The door's MCP tool surface (`desk-door.ts` serves it on `/mcp/<agt_…>`): each tool of `agent-actions.ts`, the
@@ -227,10 +227,7 @@ export function doorServer(desk: Desk, id: string) {
           throw new Error(`Not done: ${id} is not active.`);
         }
         const at = assignmentOfCall(desk, id, assignment as string | undefined);
-        const refused = turnRefusalOf(desk, name, at.turn?.cause, a, at.s);
-        if (refused) {
-          throw new Error(refused);
-        }
+        refuseAtDoor(desk, name, args, at.turn, a, at.s);
         const r = await run(args as z.infer<S>, at.s, at.turn, call);
         if (typeof r === "object" && r !== null && "error" in r) {
           throw new Error(String(r.error));

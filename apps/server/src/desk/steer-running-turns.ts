@@ -15,7 +15,7 @@ import { readIsOwnerHolding } from "../memory/matter-folds";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
 import { activeTurnOf, type SelectedEvent } from "./agent-turns/active-turns";
 import { selectQueuedEvents } from "./agent-turns/run-agent-turn";
-import { handSteeredEventsTo } from "./agent-turns/settle-agent-turn";
+import { handEventsTo } from "./agent-turns/settle-agent-turn";
 import { eventLineOf, nextWakeOf, wakingEventsOf } from "./agent-wait";
 import type { Desk } from "./desk-store";
 
@@ -47,7 +47,6 @@ export function assignmentWakeOf(
   const selectedEvents = wakingEventsOf(selectQueuedEvents(db, s.id), isHeld);
   const events: EventRow[] = selectedEvents.map((e) => ({
     event_id: e.eventId,
-    handed: e.handed,
     name: e.name,
     payload: e.payload,
     received_at: e.receivedAt,
@@ -167,8 +166,8 @@ const isSteerableTurn = (db: Desk["db"], id: number) => {
  * A wake for a busy agent steers its running turn; it never queues (his ruling of 4 Dec 2026). Each running worker
  * turn this process drives (the main session steers its own) gets, in one steer:
  * - the events queued for its own assignment that would wake it and it was not handed (`wakingEventsOf`,
- *   `turn_event`), his spoken asks included; taken, they are handed to that turn (`handSteeredEventsTo`), so its settlement
- *   consumes them, and his words among them refuse its next `finish` or card once (`steered_word`);
+ *   `turn_input`), his spoken asks included; taken, they are handed to that turn (`handEventsTo`), so its settlement
+ *   consumes them, and his words among them refuse its next `finish` or card once (`refusalOf`);
  * - what is due now on its agent's other assignments (`assignmentWakeOf`, never a retry), as facts naming each: not
  *   handed, so that assignment's own turn still acts on them, and kept on the turn (`steeredFacts`) so each goes once.
  * Refused, all of it waits for the next wake.
@@ -186,13 +185,13 @@ export async function steerRunningTurns(desk: Desk) {
   }
   const isOwnerHolding = readIsOwnerHolding();
   const assignments = openAssignments(db);
-  const handed = db.prepare<{ n: number }, [number, number]>(
-    "select 1 as n from turn_event where turn_id = ? and event_rowid = ?"
+  const handed = db.prepare<{ n: number }, [number, string]>(
+    "select 1 as n from turn_input where turn_id = ? and source = 'event' and ref = ?"
   );
   for (const t of running) {
     // biome-ignore lint/performance/noAwaitInLoops: one turn's steer at a time, each handed in its own transaction
     await steerTurn(desk, t, assignments, isOwnerHolding, (e) =>
-      Boolean(handed.get(t.id, e.rowid))
+      Boolean(handed.get(t.id, `${e.eventId}@${e.receivedAt}`))
     );
   }
 }
@@ -248,7 +247,7 @@ async function steerTurn(
     if (turnOf(db, t.id)?.ended_at) {
       return false;
     }
-    handSteeredEventsTo(db, t.id, events);
+    handEventsTo(db, t.id, events, true);
     return true;
   })();
   if (isHanded) {

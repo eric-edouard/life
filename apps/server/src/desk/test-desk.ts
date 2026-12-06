@@ -3,7 +3,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { clock, DAY, HOUR, iso } from "../core/clock";
-import { agentOf, currentAssignmentOf, openTurn } from "../host/desk-read";
+import {
+  agentOf,
+  currentAssignmentOf,
+  handedCountOf,
+  openTurn,
+} from "../host/desk-read";
 import type { Messaging } from "../host/events";
 import { answerDecision } from "../memory/decisions";
 // biome-ignore lint/performance/noNamespaceImport: a helper spies on its functions
@@ -16,7 +21,7 @@ import type { MainSessionLine } from "../records/main-session-wire";
 import type { Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { TOP_AT } from "../records/unit";
-import { askDecision, register, setWait } from "./agent-actions";
+import { askDecision, finish, register, setWait } from "./agent-actions";
 import { settleAgentTurn } from "./agent-turns/settle-agent-turn";
 import { wakeDue } from "./desk-clock";
 import { doorFetch } from "./desk-door";
@@ -24,6 +29,7 @@ import { type Desk, openDesk } from "./desk-store";
 import { doorOf } from "./door-keys";
 import { askMainSession } from "./main-session";
 import { fakeRuntime } from "./runtimes/fake-runtime";
+import { refuseAtDoor } from "./turn-refusal";
 
 export type TestDesk = ReturnType<typeof setup>;
 
@@ -143,10 +149,64 @@ export function setup() {
         },
         [string, string]
       >(
-        "select handed, consumed_at, dropped_at from event where assignment_id = ? and event_id = ?"
+        `select ${handedCountOf("event")} as handed, consumed_at, dropped_at from event where assignment_id = ? and event_id = ?`
       )
       .get(asgOf(desk, id), eventId);
   return { desk, dir, end, eventRow, fake, path, queue, turns, waiting, write };
+}
+
+/** Tool `name` (`args`) of agent `id`, as its door calls it: refused first as the door refuses (`refuseAtDoor`), then `act`. */
+export async function atDoor<T>(
+  desk: Desk,
+  id: string,
+  name: string,
+  args: { keep?: unknown; withdraw?: unknown },
+  act: () => T | Promise<T>
+) {
+  refuseAtDoor(
+    desk,
+    name,
+    args,
+    openTurn(desk.db, id),
+    agentOf(desk.db, id),
+    on(desk, id)
+  );
+  return await act();
+}
+
+/** `finish` with "done", as agent `id`'s door calls it (`atDoor`). */
+export const finishAtDoor = (desk: Desk, id: string) =>
+  atDoor(desk, id, "finish", {}, () => finish(desk, on(desk, id), "done"));
+
+/** Marks event `eventId` of assignment `assignment` handed to `times` made-up ended turns (`turn_input`), older than any real one. */
+export function markHanded(
+  desk: Desk,
+  assignment: string,
+  eventId: string,
+  times = 1
+) {
+  const at = clock().toISOString();
+  for (let i = 0; i < times; i += 1) {
+    const turn = desk.db.run(
+      "insert into turn (id, agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome) values ((select min(0, coalesce(min(id), 0)) - 1 from turn), 'agt_test', ?1, 'event', ?2, ?2, ?2, 'waited')",
+      [assignment, at]
+    ).lastInsertRowid;
+    desk.db.run(
+      "insert into turn_input (turn_id, source, ref, handed_at, applied_at) select ?1, 'event', event_id || '@' || received_at, ?2, ?2 from event where assignment_id = ?3 and event_id = ?4",
+      [turn, at, assignment, eventId]
+    );
+  }
+}
+
+/** Marks every queued event handed once (`markHanded`), or only assignment `assignment`'s. */
+export function markAllHanded(desk: Desk, assignment?: string) {
+  for (const e of desk.db
+    .query<{ assignment_id: string; event_id: string }, [string | null]>(
+      "select assignment_id, event_id from event where ?1 is null or assignment_id = ?1"
+    )
+    .all(assignment ?? null)) {
+    markHanded(desk, e.assignment_id, e.event_id);
+  }
 }
 
 /** The assignment row agent `id` works on (each test agent has one): what the door's tools take. */
