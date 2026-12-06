@@ -48,6 +48,8 @@ export function fakeRuntime() {
     },
     /** Why the runtime can't run, as `Runtime.block`; none: it can. */
     blocked: undefined as string | undefined,
+    /** The sessions compacted (`compact`), in order: each runs until the test ends it (`exit`). */
+    compacted: [] as string[],
     /** The sessions opened on his Mac (`continueOnMac`), in order: each then runs until the test closes it. */
     continued: [] as string[],
     /** Runs inside `send` before it answers: a turn that calls the door before its runtime's CLI returns. */
@@ -101,6 +103,17 @@ export function fakeRuntime() {
           fake.exit(ref, false, { why: "cancelled" });
         }
         return Promise.resolve();
+      },
+      async compact(_agent, ref) {
+        if (sessions.get(ref)?.running) {
+          throw new SessionLive(`session ${ref} is running`);
+        }
+        sessions.set(ref, { running: true });
+        fake.compacted.push(ref);
+        const end = await run(ref).ended;
+        if (!end.ok) {
+          throw new Error(end.why ?? "it did not compact");
+        }
       },
       continueOnMac(_agent, ref) {
         const s = sessions.get(ref);

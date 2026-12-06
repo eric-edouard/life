@@ -118,6 +118,12 @@ export interface Runtime {
    */
   cancel: (ref: string) => Promise<void>;
   /**
+   * Compacts idle session `ref` of `agent` through the runtime's own compaction, its standing instructions pinned as on
+   * every open: resolves once compacted, rejects when it did not. Held as the session's kept process, so `state` reads
+   * `running` and `stop` aborts it; refused with `SessionLive` while anything else runs it. None: this runtime can't yet.
+   */
+  compact?: (agent: Agent, ref: string) => Promise<void>;
+  /**
    * Opens session `ref` on his Mac for him to continue there (his word, `continue_on_mac`), answering once the Mac says it
    * opened; while open there, `state` says `running` and the desk holds its wakes. None: this runtime can't yet.
    */
@@ -153,7 +159,10 @@ export interface Runtime {
    * True once the runtime took it; false when none runs.
    */
   steer: (ref: string, text: string) => Promise<boolean>;
-  /** Stops the desk's own run of the session, if one runs (never his app's process), and closes it if kept. */
+  /**
+   * Stops the desk's own run of the session, if one runs (never his app's process), and closes it if kept. A kept one is
+   * let go at the call, before its process ends: a new session may open at once.
+   */
   stop: (ref: string) => Promise<void>;
   /**
    * Launches `message` on session `ref` (null: the one kept, else a new one) kept open across prompts, never handed to his app: the main

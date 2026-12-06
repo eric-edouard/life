@@ -1,42 +1,131 @@
-import { clock, HOUR } from "../../core/clock";
+import { clock, HOUR, MIN } from "../../core/clock";
 import { isAskSqlOf } from "../../host/ask-files";
 import { AGENT_CONTEXT_TOKENS } from "../../models/llm";
 import type { Runtime } from "../runtimes/contract";
 import type { Desk } from "../store/desk-store";
 
-// When the main session starts a fresh session, and what it carries over: a session past half an agent's window or quiet
-// past its time starts fresh on the next ask (never compacted), his last exchanges its first message's head (the brief is its
-// system prompt, `mainAgentOf`).
+// The main session's size rules: a big session quiet for a while is compacted in the background (his yes, 6 Dec 2026), so
+// his next ask lands in the same small session; one past half an agent's window, or big and quiet past its time with no
+// compaction since, starts fresh on the next ask, his last exchanges its first message's head (the brief is its system
+// prompt, `mainAgentOf`).
 
 /**
  * How big a main session grows (its last turn's context, in tokens) before the next ask starts a fresh one: half an
- * agent's window (his one window, 6 Dec 2026), so a turn never reaches its runtime's compaction near the window (it is
- * never compacted) and a 200k model's session still starts fresh. A fresh one starts near 50k.
+ * agent's window (his one window, 6 Dec 2026), so a turn never reaches its runtime's own compaction near the window and a
+ * 200k model's session still starts fresh. A fresh one starts near 50k.
  */
 const MAIN_CONTEXT_MAX = AGENT_CONTEXT_TOKENS / 2;
-/** How long a main session stays quiet before the next ask starts a fresh one: by then the provider's cache is gone, so its whole history would be read again at full price. */
+/** How big a quiet main session is before it is compacted: below it, a fresh one's brief is most of it, little talk to shrink. */
+const MAIN_COMPACT_FROM = AGENT_CONTEXT_TOKENS / 4;
+/** How long a main session is quiet before it is compacted: 47% of his asks come over 10 minutes after the last answer, only 4% between 5 and 10 (80 asks, Dec 2026). */
+const MAIN_COMPACT_QUIET = 10 * MIN;
+/** How long a big main session stays quiet before the next ask starts a fresh one, when no compaction shrank it: by then the provider's cache is gone, so its whole history would be read again at full price. */
 const MAIN_QUIET_MAX = HOUR;
 /** How many of his last exchanges a fresh main session is given, each answer cut to `CARRIED_CHARS`. */
 const CARRIED = 3;
 const CARRIED_CHARS = 600;
 
-/** Whether main session `session` outgrew itself: its last turn left it past `MAIN_CONTEXT_MAX`, or ended over `MAIN_QUIET_MAX` ago. */
-export function isOutgrown(db: Desk["db"], agent: string, session: string) {
+/**
+ * Each desk's compactions of its main session in this process: the session being compacted, and the last one tried (when
+ * it began, whether it compacted). ponytail: in memory, owned by the desk helper's process (the one that runs Ask Life's
+ * turns); a restart forgets them, and a big session quiet past `MAIN_QUIET_MAX` starts fresh as before. A store column
+ * when that bites.
+ */
+const compactions = new WeakMap<
+  Desk["db"],
+  {
+    compacting?: string;
+    last?: { at: number; isCompacted: boolean; session: string };
+  }
+>();
+const compactionsOf = (db: Desk["db"]) => {
+  const c = compactions.get(db) ?? {};
+  compactions.set(db, c);
+  return c;
+};
+
+/** Main session `session`'s last turn: its size (from the last turn that reported one: a failed turn may not), when the last turn ended, and whether a turn of the agent's is open. */
+function lastTurnOf(db: Desk["db"], agent: string, session: string) {
   const last = db
     .query<
-      { context_used: number | null; ended_at: string | null },
+      { context_used: number | null; ended_at: string | null; open: number },
       [string, string]
     >(
-      // Its size from the last turn that reported one (a failed turn may not), its quiet from the last turn that ended.
-      "select (select context_used from turn where agent_id = ?1 and session = ?2 and context_used is not null order by id desc limit 1) as context_used, max(ended_at) as ended_at from turn where agent_id = ?1 and session = ?2"
+      "select (select context_used from turn where agent_id = ?1 and session = ?2 and context_used is not null order by id desc limit 1) as context_used, (select max(ended_at) from turn where agent_id = ?1 and session = ?2) as ended_at, exists (select 1 from turn where agent_id = ?1 and ended_at is null) as open"
     )
     .get(agent, session);
+  return {
+    contextUsed: last?.context_used ?? 0,
+    endedAt: last?.ended_at ? Date.parse(last.ended_at) : undefined,
+    isOpen: !!last?.open,
+  };
+}
+
+/** The compaction of `session` tried since its last turn ended (`endedAt`), if any. */
+const compactionSince = (db: Desk["db"], session: string, endedAt: number) => {
+  const { last } = compactionsOf(db);
+  return last?.session === session && last.at > endedAt ? last : undefined;
+};
+
+/**
+ * Whether main session `session` outgrew itself: unless compacted since its last turn, that turn left it past
+ * `MAIN_CONTEXT_MAX`, or past `MAIN_COMPACT_FROM` and over `MAIN_QUIET_MAX` ago. A small session is kept past the hour:
+ * read again, it costs no more than a fresh start, and keeps his talk.
+ */
+export function isOutgrown(db: Desk["db"], agent: string, session: string) {
+  const { contextUsed, endedAt } = lastTurnOf(db, agent, session);
+  if (
+    endedAt === undefined ||
+    compactionSince(db, session, endedAt)?.isCompacted
+  ) {
+    return false;
+  }
   return (
-    !!last?.ended_at &&
-    ((last.context_used ?? 0) > MAIN_CONTEXT_MAX ||
-      clock().getTime() - Date.parse(last.ended_at) > MAIN_QUIET_MAX)
+    contextUsed > MAIN_CONTEXT_MAX ||
+    (contextUsed > MAIN_COMPACT_FROM &&
+      clock().getTime() - endedAt > MAIN_QUIET_MAX)
   );
 }
+
+/** Whether main session `session` is compacted now: no turn of the agent's open, its last past `MAIN_COMPACT_FROM` and quiet `MAIN_COMPACT_QUIET`, none tried since. */
+export function isCompactable(db: Desk["db"], agent: string, session: string) {
+  const { contextUsed, endedAt, isOpen } = lastTurnOf(db, agent, session);
+  return (
+    !isOpen &&
+    endedAt !== undefined &&
+    contextUsed > MAIN_COMPACT_FROM &&
+    clock().getTime() - endedAt >= MAIN_COMPACT_QUIET &&
+    compactionsOf(db).compacting === undefined &&
+    !compactionSince(db, session, endedAt)
+  );
+}
+
+/**
+ * Compacts main session `session` (`Runtime.compact`), recording how it went; the caller checked `isCompactable` in the
+ * same step, so an ask that comes now finds it `compacting` (`freshenSession`).
+ */
+export async function compactSession(
+  db: Desk["db"],
+  compact: () => Promise<void>,
+  session: string
+) {
+  const c = compactionsOf(db);
+  c.compacting = session;
+  const at = clock().getTime();
+  try {
+    await compact();
+    c.last = { at, isCompacted: true, session };
+  } catch (error) {
+    c.last = { at, isCompacted: false, session };
+    throw error;
+  } finally {
+    c.compacting = undefined;
+  }
+}
+
+/** Whether main session `session` is being compacted now: his presence leaves it be (`keepMainSession`). */
+export const isCompacting = (db: Desk["db"], session: string) =>
+  compactionsOf(db).compacting === session;
 
 /** His last exchanges before thread entry `entry`, for a fresh main session's first message to open with (none: empty). */
 export function carriedOf(db: Desk["db"], entry: number) {
@@ -56,7 +145,8 @@ export function carriedOf(db: Desk["db"], entry: number) {
 
 /**
  * Whether the main session's ask starts a fresh session, ending an outgrown one first (`Runtime.stop`): its session
- * gone (none yet included) or outgrown.
+ * gone (none yet included), outgrown, or being compacted (his ask never waits on it: the compaction is stopped, and a
+ * fresh session answers sooner than the whole session read again).
  */
 export async function freshenSession(
   db: Desk["db"],
@@ -67,6 +157,11 @@ export async function freshenSession(
     return true;
   }
   if ((await runtime.state(a.session).catch(() => null)) === "gone") {
+    return true;
+  }
+  if (isCompacting(db, a.session)) {
+    // His ask never waits on it: the stop lets the session go at the call (`Runtime.stop`), its process ends behind.
+    runtime.stop(a.session).catch(() => undefined);
     return true;
   }
   if (!isOutgrown(db, a.id, a.session)) {
