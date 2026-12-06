@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { linesOf, writeWhole } from "../core/files";
+import { linesAndTailOf, writeWhole } from "../core/files";
 import { releasePath, takeOwned } from "../core/lock";
 import { log } from "../core/log";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
@@ -158,19 +158,6 @@ interface MemoryStep {
  * Rewrites `memory/<file>` in `dir` line for line (same count, same order, `writeWhole`) when a line is old, under
  * memory's lock, committed in his data repo before and after. Only the app does it on his own data: a checkout stops.
  */
-/** A file's whole lines and its unterminated tail (a crash's), its whole JSON tail among the lines, so a rewrite keeps every byte it doesn't own. */
-function linesAndTailOf(path: string) {
-  const lines = linesOf(path);
-  const text = readFileSync(path, "utf8");
-  const tail = text.slice(text.lastIndexOf("\n") + 1);
-  try {
-    JSON.parse(tail);
-    return { lines: [...lines, tail], tail: "", wholeTail: tail !== "" };
-  } catch {
-    return { lines, tail, wholeTail: false };
-  }
-}
-
 async function rewriteMemoryLines(dir: string, step: MemoryStep) {
   const path = join(dir, "memory", step.file);
   const to = join(dir, "memory", step.to ?? step.file);

@@ -26,6 +26,19 @@ export function linesOf(path: string) {
   all.pop();
   return all;
 }
+/** A file's whole lines and its unterminated tail (a crash's), its whole JSON tail among the lines, so a rewrite keeps every byte it doesn't own. */
+export function linesAndTailOf(path: string) {
+  const lines = linesOf(path);
+  const text = readFileSync(path, "utf8");
+  const tail = text.slice(text.lastIndexOf("\n") + 1);
+  try {
+    JSON.parse(tail);
+    return { lines: [...lines, tail], tail: "", wholeTail: tail !== "" };
+  } catch {
+    return { lines, tail, wholeTail: false };
+  }
+}
+
 /** A file's rows, every line parsed: for files code rewrites (units/, episodes/); an append-only one is `readAppended`. */
 export const rowsOf = <T>(path: string, schema: z.ZodType<T>) =>
   linesOf(path)
