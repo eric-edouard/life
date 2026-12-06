@@ -10,7 +10,11 @@ import { setSettings } from "../core/settings";
 import { recordDelivered } from "../memory/decision-delivery";
 import { DECISIONS, DECISIONS_VERSION, Line } from "../memory/decision-lines";
 import { answerDecision, withdrawDeletedCards } from "../memory/decisions";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as visibility from "../memory/visibility";
 import { askFilePathOf } from "./ask-files";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as channels from "./channel-events-poll";
 import { pollEvents, pollEventsHeld } from "./event-poll";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as events from "./events";
@@ -380,5 +384,50 @@ test("long-poll-wait: a hold's reads never overlap; its deadline during a read a
     expect(most).toBe(1);
   } finally {
     slow.mockRestore();
+  }
+});
+
+// long-poll-wait: a hold reads again and again over up to 50 s; what its reader must not be handed is read fresh at each,
+// never kept from the hold's start.
+test("long-poll-wait: a deletion made while a poll is held hides its words from the hold's next read", async () => {
+  const before = { names: [] } as never;
+  const after = { names: ["the made-up secret"] } as never;
+  let deletions = before;
+  const hidden = spyOn(visibility, "hiddenFor").mockImplementation(
+    () => deletions
+  );
+  let isArrived = false;
+  const read = spyOn(channels, "pollChannelEvents").mockImplementation(
+    // A call about the hidden words, once it arrives, handed only while nothing hides them.
+    async (_p, hiddenOf) =>
+      ({
+        cursor: "c",
+        events:
+          isArrived && hiddenOf() !== after
+            ? [{ eventId: "call_made_up", name: "call.ended" }]
+            : [],
+        hasMore: false,
+        nextPollMs: 1000,
+        resultType: "complete",
+        truncated: false,
+      }) as never
+  );
+  try {
+    const polling = pollEventsHeld(
+      { arguments: {}, cursor: null, name: "call.ended", wait: 300 },
+      "t3-test",
+      T3_TEST,
+      new AbortController().signal
+    );
+    await Bun.sleep(100);
+    // Deleted, then the call arrives: the read at the deadline must not hand it.
+    deletions = after;
+    isArrived = true;
+    expect((await polling).events).toEqual([]);
+    expect(read.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(hidden).toHaveBeenLastCalledWith(T3_TEST);
+  } finally {
+    hidden.mockRestore();
+    read.mockRestore();
   }
 });
