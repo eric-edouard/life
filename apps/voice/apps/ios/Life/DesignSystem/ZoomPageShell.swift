@@ -326,7 +326,7 @@ private struct ScrollsToBottomWithKeyboard: ViewModifier {
     func body(content: Content) -> some View {
         content.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             guard isTopLayer, !isSkipped else { return }
-            withAnimation(Motion.keyboard) { position.scrollTo(edge: .bottom) }
+            Motion.animate(Motion.keyboard) { position.scrollTo(edge: .bottom) }
         }
     }
 }

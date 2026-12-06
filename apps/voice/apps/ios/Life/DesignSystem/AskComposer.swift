@@ -55,7 +55,7 @@ struct AskComposer<Plus: View>: View {
                         TextField(prompt, text: $text, selection: $run.selection, axis: .vertical).tint(Palette.fg)
                             .accessibilityLabel(prompt)
                             .focused(focused)
-                            .lineLimit(8)
+                            .lineLimit(isStacked ? 8 : 1)
                             .padding(.vertical, Metrics.Spacing.xs)
                             .frame(minHeight: 36, alignment: .center)
                     } else {
