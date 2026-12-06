@@ -18,7 +18,6 @@ import {
   agentWaitOf,
   anchorsOf,
   currentAssignmentOf,
-  handedCountOf,
   handedSteps,
   heldByAgents,
 } from "../host/desk-read";
@@ -775,26 +774,19 @@ test("a store from before the turn-input ledger is refused by openDesk; the step
   expect(
     after
       .query(
-        `select event_id, ${handedCountOf("event")} as n from event order by rowid`
+        "select turn_id, source, ref, applied_at is not null as applied from turn_input order by turn_id desc, source, ref"
       )
       .all()
   ).toEqual([
-    { event_id: "e_open", n: 3 },
-    { event_id: "e_word", n: 1 },
-    { event_id: "e_old", n: 2 },
-    { event_id: "e_done", n: 0 },
-  ]);
-  expect(
-    after
-      .query(
-        "select source, ref, applied_at is not null as applied from turn_input where turn_id = 3 order by source, ref"
-      )
-      .all()
-  ).toEqual([
-    { applied: 1, ref: `e_old@${T}`, source: "event" },
-    { applied: 1, ref: `e_open@${T}`, source: "event" },
-    { applied: 0, ref: `e_word@${T}`, source: "event" },
-    { applied: 1, ref: "obs_s1", source: "step" },
+    // The open turn holds only what it was handed: nothing of the counts, no shown step.
+    { applied: 1, ref: `e_open@${T}`, source: "event", turn_id: 3 },
+    { applied: 0, ref: `e_word@${T}`, source: "event", turn_id: 3 },
+    { applied: 1, ref: `e_done@${T}`, source: "event", turn_id: 2 },
+    { applied: 1, ref: `e_old@${T}`, source: "event", turn_id: 2 },
+    { applied: 1, ref: `e_open@${T}`, source: "event", turn_id: 2 },
+    { applied: 1, ref: "obs_s1", source: "step", turn_id: 2 },
+    { applied: 1, ref: `e_old@${T}`, source: "event", turn_id: 1 },
+    { applied: 1, ref: `e_open@${T}`, source: "event", turn_id: 1 },
   ]);
   expect([...handedSteps(after, "asg_1")]).toEqual(["obs_s1"]);
   expect(

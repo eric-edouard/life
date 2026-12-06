@@ -360,9 +360,10 @@ export const stepRoleCheck = (path = DESK_STORE, state = LIFE_STATE_DIR) =>
 
 /**
  * Moves what each turn was handed into the turn-input ledger (`stepTurnInput`, `TURN_INPUT_TABLE`), losing nothing: an
- * open turn's events (`turn_event`), his words steered in that no refusal applied (`steered_word`) left unapplied; a
- * queued event's hand count (`event.handed`) as rows on its assignment's latest turns; each matter step an assignment
- * was shown (`handed_step`) on its latest turn. Then the three tables and the column go.
+ * open turn's events (`turn_event`), his words steered in that no refusal applied (`steered_word`) left unapplied; the
+ * rest of each event's hand count (`event.handed`) as applied rows on its assignment's latest ended turns; each matter
+ * step an assignment was shown (`handed_step`) on its latest ended turn. Never on an open turn: a turn that then ends
+ * would consume an event it never saw, or one that fails would forget the steps. Then the three tables and the column go.
  */
 export const stepTurnInput = (path = DESK_STORE, state = LIFE_STATE_DIR) =>
   stepOnce(path, state, isBeforeTurnInput, "desk-before-turn-input-", (db) => {
@@ -373,12 +374,12 @@ export const stepTurnInput = (path = DESK_STORE, state = LIFE_STATE_DIR) =>
       left join steered_word w on w.turn_id = e.turn_id and w.event_rowid = e.event_rowid`);
     db.run(`insert or ignore into turn_input (turn_id, source, ref, handed_at, applied_at)
       select t.id, 'event', e.event_id || '@' || e.received_at, t.started_at, t.started_at
-      from event e join (select id, assignment_id, started_at, row_number() over (partition by assignment_id order by id desc) as n from turn) t
-        on t.assignment_id = e.assignment_id and t.n <= e.handed
-      where e.consumed_at is null and e.dropped_at is null`);
+      from event e join (select id, assignment_id, started_at, row_number() over (partition by assignment_id order by id desc) as n from turn where ended_at is not null) t
+        on t.assignment_id = e.assignment_id
+        and t.n <= e.handed - (select count(*) from turn_event te where te.event_id = e.event_id and te.received_at = e.received_at)`);
     db.run(`insert or ignore into turn_input (turn_id, source, ref, handed_at, applied_at)
       select max(t.id), 'step', h.step, max(t.started_at), max(t.started_at)
-      from handed_step h join turn t on t.assignment_id = h.assignment_id group by h.assignment_id, h.step`);
+      from handed_step h join turn t on t.assignment_id = h.assignment_id and t.ended_at is not null group by h.assignment_id, h.step`);
     for (const table of ["turn_event", "steered_word", "handed_step"]) {
       db.run(`drop table ${table}`);
     }

@@ -7,7 +7,7 @@ import {
   runtimeBlocksOf,
   unfinishedMoves,
 } from "../host/move-read";
-import type { Desk } from "./desk-store";
+import { type Desk, forgetShownSteps } from "./desk-store";
 
 // The runtime fallback (the owner's word of 22 Nov 2026: a new user may have no Claude or Codex, and everything must
 // still work through pi). A start is refused only when pi can't run either; an agent with no session yet whose runtime
@@ -78,10 +78,13 @@ export function switchRuntime(
       [id, reusable.ref, runtime]
     );
   }
-  db.run(
-    "delete from turn_input where source = 'step' and turn_id in (select id from turn where agent_id = ?)",
-    [id]
-  );
+  for (const s of db
+    .query<{ id: string }, [string]>(
+      "select id from assignment where agent_id = ?"
+    )
+    .all(id)) {
+    forgetShownSteps(db, s.id);
+  }
   db.run("delete from runtime_fallback where agent_id = ?", [id]);
 }
 
