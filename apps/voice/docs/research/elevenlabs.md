@@ -9,7 +9,8 @@ Sources: the official docs, read from their raw `.md` versions on 2026-10-07, th
 | `scribe_v3` | current batch model, launched 2026-11-10; $0.20/h, same API | **use this** (since 11 Nov 2026) |
 | `scribe_v2` | batch model, launched 2026-01-09; still available | used until 11 Nov 2026 |
 | `scribe_v2_medical` | batch fine-tune for clinical audio; same price and API | not relevant |
-| `scribe_v2_realtime` | WebSocket, ~150 ms latency, $0.39/h | not needed |
+| `scribe_v3_live` | WebSocket, $0.22/h; first word ~0.9 s after speech starts, words one by one (measured 6 Dec 2026) | instant dictation (`LiveWords`, since 6 Dec 2026) |
+| `scribe_v2_realtime` | WebSocket, $0.22/h; first words ~1.2 to 2.2 s after speech starts, in bursts | instant dictation until 6 Dec 2026 |
 | `scribe_v1` | **deprecated** ("outclassed"; replacement is `scribe_v2`) | do not use |
 
 Scribe v3 (10 Nov 2026) claims 27% fewer word errors than v2 over 102 languages (Thai 28%, English 23%) and 12% fewer speaker errors; on the owner's test set it lost to Nemotron 3 at splitting Scribe v2's merged voices and won a blind Thai listening test against v2, 3 to 1 with 6 ties (11 Nov). ([models](https://elevenlabs.io/docs/overview/models), [STT overview](https://elevenlabs.io/docs/overview/capabilities/speech-to-text))
@@ -92,7 +93,7 @@ Scribe v3 (10 Nov 2026) claims 27% fewer word errors than v2 over 102 languages 
 | item | price |
 |---|---|
 | Scribe v3, v2 / v2 Medical batch | **$0.20 / audio-hour** (confirmed 2026-11-11; v2 was $0.22 on 2026-10-07) |
-| Scribe v2 Realtime | **$0.39 / hour** (confirmed) |
+| Scribe v3 Live, v2 Realtime | **$0.22 / hour** (confirmed 2026-12-06) |
 | Keyterm prompting | +$0.05 / h |
 | Entity detection | +$0.07 / h |
 | Transcript edit | +30% |

@@ -41,7 +41,7 @@ public struct LiveWord: Equatable, Sendable {
 }
 
 /// Instant dictation: while his `dictationHeard` switch is `instant`, the 16 kHz microphone stream goes to ElevenLabs'
-/// realtime Scribe over one socket per run (a fresh single-use token each time), its words show in the field as they
+/// realtime Scribe (v3 Live: first word ~0.9 s after speech, against ~1.2-2.2 s on v2 Realtime) over one socket per run (a fresh single-use token each time), its words show in the field as they
 /// come, and at the pause they are the ones that land (`finish`). Any failure stops it; the Mac then hears the run's
 /// recording, today's path. One microphone at a time, so one stream.
 @MainActor @Observable
@@ -92,6 +92,9 @@ public final class LiveWords {
 
     /// What he has said so far in this run, word by word: the committed words, then the ones still changing.
     public private(set) var words: [LiveWord] = []
+    /// When the first word of a run showed, by run: what the phone's events time from his tap, untouched by the field
+    /// clearing its words.
+    public private(set) var firstWordShown: (run: Int, at: Date)?
     /// The stream stopped (no token, the socket or ElevenLabs failed): the Mac hears this run.
     public private(set) var hasFailed = false
 
@@ -335,7 +338,7 @@ public final class LiveWords {
     private func connect(token: String, generation mine: Int) -> LiveWordsSocket? {
         var parts = URLComponents(string: "wss://api.elevenlabs.io/v1/speech-to-text/realtime")
         parts?.queryItems = [
-            .init(name: "token", value: token), .init(name: "model_id", value: "scribe_v2_realtime"),
+            .init(name: "token", value: token), .init(name: "model_id", value: "scribe_v3_live"),
             .init(name: "audio_format", value: "pcm_16000"), .init(name: "commit_strategy", value: "vad"),
         ]
         guard let url = parts?.url, mine == generation else { return nil }
@@ -363,12 +366,14 @@ public final class LiveWords {
             committed = [committed, said].filter { !$0.isEmpty }.joined(separator: " ")
             pending = ""
             words = Self.merged(words, with: committed, at: now)
+            if firstWordShown?.run != generation, !words.isEmpty { firstWordShown = (generation, now) }
             if ending != nil { settleWhenQuiet() }
         case .partial(let said):
             pending = said
             words = Self.merged(words, with: [committed, said].joined(separator: " "), at: now)
             // More words after the pause: the commit that takes them is still to come.
             quiet?.cancel()
+            if firstWordShown?.run != generation, !words.isEmpty { firstWordShown = (generation, now) }
         // Nothing left to commit, while words were still changing: those would be lost, so the Mac hears the run.
         case .nothingToCommit: pending.trimmingCharacters(in: .whitespaces).isEmpty ? settle(committed) : fail()
         case .failed: fail()
