@@ -256,11 +256,12 @@ export const keptOf = (
  */
 // ponytail: a person he added to truth/ later is known from the first morning; only memory/ is as of the clock.
 export async function unpackAt(
-  data: string,
+  dir: string,
   sha: string,
   truthSha = sha,
   own: (readonly [string, Buffer])[] = []
 ) {
+  const data = join(dir, "data");
   for (const p of ["memory", "truth"]) {
     rmSync(join(data, p), { force: true, recursive: true });
   }
@@ -277,6 +278,10 @@ export async function unpackAt(
     mkdirSync(dirname(copied), { recursive: true });
     writeFileSync(copied, `${deletions.join("\n")}\n`, { flag: "a" });
   }
+  // Upgrade before restoring replay events: their matters must already be open when the log folds them.
+  await Bun.$`bun scripts/replay-upgrade.ts`
+    .env({ ...process.env, ...envOf(dir) })
+    .quiet();
   for (const [p, bytes] of own) {
     const to = join(data, "memory", p);
     mkdirSync(dirname(to), { recursive: true });
@@ -440,11 +445,11 @@ async function runReplay(
         connector?.child.kill();
         await connector?.child.exited;
         own = unpacked ? keptOf(own, ownTailsOf(memory, sizes)) : own;
-        await unpackAt(join(dir, "data"), sha, last, [...own]);
-        unpacked = sha;
         writeFileSync(join(dir, "clock"), e.at);
+        await unpackAt(dir, sha, last, [...own]);
+        unpacked = sha;
         connector = await startConnector(dir, tokens);
-        // After the connector brought the morning to today's shape: what grows from here is the copy's own.
+        // After the morning was brought to today's shape: what grows from here is the copy's own.
         sizes = sizesOf(memory);
       }
       writeFileSync(join(dir, "clock"), e.at);
@@ -598,7 +603,7 @@ async function runRules(c: ReplayCases, keep: boolean) {
     try {
       makeCopy(dir, rule.at);
       // biome-ignore lint/performance/noAwaitInLoops: one copy at a time
-      await unpackAt(join(dir, "data"), await nightlyAt(rule.at), last);
+      await unpackAt(dir, await nightlyAt(rule.at), last);
       const out =
         await Bun.$`bun life memory rule-matches ${JSON.stringify(rule)}`
           .env({ ...process.env, ...envOf(dir) })

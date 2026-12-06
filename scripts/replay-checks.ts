@@ -43,7 +43,7 @@ export async function runChecks(
   }));
   try {
     makeCopy(dir, c.to);
-    await unpackAt(join(dir, "data"), await nightlyAt(c.to));
+    await unpackAt(dir, await nightlyAt(c.to));
     const child = Bun.spawn(
       [
         "bun",

@@ -1,16 +1,19 @@
 // A replayed copy brought to today's shape (docs/operations.md, "The replay"): a nightly commit older than a migration
 // holds lines today's code refuses, and `host/migrate.ts` deletes each step once it ran on his install. So the replay
 // keeps the past steps its window needs, as pure line functions, and runs them with today's on the copy, never his
-// data (`.claude/rules/memory.md`: a checkout migrates only a copy). Run by `replay-connector.ts`, in the copy's
+// data (`.claude/rules/memory.md`: a checkout migrates only a copy). Run by `replay.ts`, in the copy's
 // environment, under the copy's own lock.
 
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { clock, isReplayedCopy } from "@life/server/src/core/clock";
 import { linesOf, writeWhole } from "@life/server/src/core/files";
+import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import {
+  enrichMatterLog,
   migrateCorrections,
   migrateDecisionNames,
+  migrateMatterLog,
   migrateMatterNames,
   stepKindLineOf,
 } from "@life/server/src/host/migrate";
@@ -101,4 +104,14 @@ export async function upgradeCopy(dir: string) {
   if (hasPendingMatterMigration(dir, clock())) {
     runMatterMigrationInDir(dir, clock());
   }
+  await migrateMatterLog(dir);
+  await enrichMatterLog(dir);
+  const log = join(dir, "memory", "matter-log.jsonl");
+  if (!existsSync(log)) {
+    writeWhole(log, "");
+  }
+}
+
+if (import.meta.main) {
+  await upgradeCopy(OWNER_DATA_DIR);
 }
