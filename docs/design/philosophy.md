@@ -524,6 +524,10 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 [parity][parity], [catalog][catalog], [assembly][assembly], [final][final], [integrate 2][integrate-2],
 [layout][layout], [nav][nav].
 
+### 6 Dec 2026
+
+- **Tappable chat things in indigo:** every row that opens something (an ask, "Name N voices", "Confirm N people") draws its title and chevron in the indigo accent (`ai`), and a person's name inside Life's words too, so they read as links; done and later rows stay muted, the dots keep their colours ("keep indigo for now", owner, 6 Dec 2026). <!-- picks: indigo-chat-links -->
+
 ### 5 Dec 2026
 
 - **Answer blocks drawn natively:** every answer block kind, place and question included, is its own SwiftUI view drawn with Life's tokens, looking as before; the app keeps no A2UI renderer. (owner, 5 Dec 2026, "yes option A") <!-- picks: native-answer-blocks -->
@@ -592,6 +596,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | `step-titled-asks-and-selection` | approved | A your move ask titled by its step (Mark as done ends that step; the whole matter closes on the Matter page), no who-moves-next bar on the Ask screen, Life's words selectable in place with native menus, Life's reaction on his bubble's corner. | [SelectableText](../../apps/voice/apps/ios/Life/DesignSystem/SelectableText.swift) |
 | `native-answer-blocks` | approved | Every answer block, place and question included, is its own SwiftUI view with Life's tokens; the app has no A2UI renderer. | [PlaceBlock](../../apps/voice/apps/ios/Life/DesignSystem/PlaceBlock.swift) |
 | `home-three-parts` | approved | Home greets him, then Life's parts in order (now, questions, done), each its sentence, at most 3 rows and an "N more" pill unfolding in place | [ThreadView](../../apps/voice/apps/ios/Life/Thread/ThreadView.swift) |
+| `indigo-chat-links` | approved | Rows that open something (asks, Name N voices, Confirm N people) and names in Life's words drawn in the indigo accent `ai`; done and later rows stay muted | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
 | `inline-chevron-rows` | approved | Greeting "Hi"; ask rows regular weight, no underline, chevron inline after the title, no preview; a muted "Show N more" pill, left, under each part | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
 | `full-screen-matter-and-ask` | approved | Full-screen Ask links directly into its full-screen Matter (`MatterFullScreenView`), folds in inline draft hand-edit/dictation, and Matter shows ending, who moves next (`"I'm handling it"` / `"Hand back"`), draft, wait & next check, coding progress, conversation, steps and cited evidence. | [Full-screen Matter & Ask](2026-12-04-matter-and-ask/index.html) |
 | `chat-first-links` | approved | Right-aligned owner bubble, left-aligned plain Life Markdown, text-first bold underlined `ChatLinkRow` links with chevron preview (no inline ask cards), and always-draggable keyboard dismiss. | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |

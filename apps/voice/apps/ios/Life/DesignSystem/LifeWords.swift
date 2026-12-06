@@ -281,6 +281,7 @@ extension [Inline] {
                 attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
             case .life(let ref, _):
                 attributes[.link] = URL.lifeOpen(ref, name: run.text)
+                attributes[.foregroundColor] = UIColor(Palette.ai)
                 attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
             case nil: break
             }
@@ -316,6 +317,7 @@ extension [Inline] {
                 piece.inlinePresentationIntent = .stronglyEmphasized
                 if let bold = fonts.bold { piece.font = bold }
                 piece.underlineStyle = .single
+                piece.foregroundColor = Palette.ai
                 piece.link = .lifeOpen(ref, name: run.text)
             case nil: break
             }
