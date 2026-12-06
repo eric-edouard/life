@@ -82,7 +82,7 @@ struct AskComposer<Plus: View>: View {
                 .padding(.vertical, Metrics.Spacing.xs)
             }
             .frame(minHeight: 52)
-            .motion(Motion.standard, value: isStacked)
+            .motion(Motion.keyboard, value: isStacked)
         }
         .dictating(run, text: $text, listens: false, focused: focused, listening: $listening, send: send)
     }
