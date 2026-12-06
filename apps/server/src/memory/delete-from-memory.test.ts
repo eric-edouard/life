@@ -531,7 +531,7 @@ test("deleteFromMemory resolves matter-only matters by id and previews/hides the
       created.matter.id,
     ]);
     expect("matterEvents" in byMsg && byMsg.matterEvents).toEqual([
-      "event" in step ? step.event.id : "",
+      step.event?.id ?? "",
     ]);
 
     // Preview + confirm by matter-only matter id resolves via resolvedTargetOf and hides it.
