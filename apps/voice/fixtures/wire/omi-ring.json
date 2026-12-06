@@ -1,5 +1,5 @@
 {
-  "_comment": "The Omi's ring protocol (firmware 3.0.21, BasedHardware/omi storage.c): bytes as hex with what they mean. Read by OmiTests.swift and OmiTest.kt.",
+  "_comment": "The Omi's ring protocol (firmware 3.0.21, and 3.0.24's ring custody: a 41-byte INFO and ADVANCE_ID; BasedHardware/omi storage.c): bytes as hex with what they mean. Read by OmiTests.swift and OmiTest.kt.",
   "commands": [
     {
       "name": "info",
@@ -14,6 +14,12 @@
       "name": "advance",
       "seq": 7,
       "hex": "120000000000000007"
+    },
+    {
+      "name": "advanceId",
+      "ringId": 81985529216486895,
+      "seq": 7,
+      "hex": "150123456789abcdef0000000000000007"
     },
     {
       "name": "clock",
@@ -34,6 +40,17 @@
       "capacity": 1134000,
       "dropped": 3,
       "hex": "02000000000000002800000000000003e800114db0000000000000000301bc"
+    },
+    {
+      "name": "info",
+      "read": 40,
+      "write": 1000,
+      "capacity": 1134000,
+      "dropped": 3,
+      "caps": 15,
+      "version": 1,
+      "ringId": 81985529216486895,
+      "hex": "02000000000000002800000000000003e800114db0000000000000000301bc0f010123456789abcdef"
     },
     {
       "name": "data",

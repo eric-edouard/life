@@ -3,7 +3,7 @@ import Testing
 
 @testable import PendantProtocol
 
-// Byte layouts from BasedHardware/omi `storage.c` and `ring_protocol.dart` (firmware 3.0.21).
+// Byte layouts from BasedHardware/omi `storage.c` and `ring_protocol.dart` (firmware 3.0.21 and 3.0.24).
 
 @Suite struct Omi {
     /// The ring's bytes both phones read alike (`fixtures/wire/omi-ring.json`, shared with the Android app).
@@ -14,7 +14,7 @@ import Testing
                 let hex: String
                 var seq: UInt64?, unixMillis: UInt64?, status: UInt8?, read: UInt64?, write: UInt64?
                 var capacity: UInt32?, dropped: UInt64?, bytes: String?, next: UInt64?, start: UInt64?
-                var count: UInt32?, error: String?
+                var count: UInt32?, error: String?, caps: UInt8?, version: UInt8?, ringId: UInt64?
             }
             let commands: [Entry]
             let notifications: [Entry]
@@ -31,6 +31,7 @@ import Testing
                 case "info": .info
                 case "read": .read(from: try #require(c.seq))
                 case "advance": .advance(to: try #require(c.seq))
+                case "advanceId": .advanceID(ringID: try #require(c.ringId), to: try #require(c.seq))
                 default: throw ProtocolError.unknownCommand
                 }
             #expect(command.bytes == expected, "\(c.name)")
@@ -49,7 +50,10 @@ import Testing
                         .info(
                             OmiRingInfo(
                                 read: try #require(n.read), write: try #require(n.write),
-                                capacity: try #require(n.capacity), dropped: try #require(n.dropped)))
+                                capacity: try #require(n.capacity), dropped: try #require(n.dropped),
+                                custody: try n.ringId.map {
+                                    OmiCustody(caps: try #require(n.caps), version: try #require(n.version), ringID: $0)
+                                }))
                     case "data": .data(Data(hex: try #require(n.bytes)))
                     case "done": .done(status: try #require(n.status), next: try #require(n.next))
                     case "readBegin": .readBegin(start: try #require(n.start), count: try #require(n.count))
@@ -126,14 +130,23 @@ import Testing
         #expect(out.map(\.record) == records)
     }
 
-    @Test func firmwareFreesOnDeliveryUntilTheFixShips() {
+    @Test func firmwareFreesOnDeliveryBefore3_0_24() {
         #expect(OmiFirmware.freesOnDelivery("3.0.21"))
+        #expect(OmiFirmware.freesOnDelivery("3.0.23"))
+        #expect(!OmiFirmware.freesOnDelivery("3.0.24"))
         #expect(OmiFirmware.freesOnDelivery(nil))
         #expect(OmiFirmware.version("v3.0.21-beta") == [3, 0, 21])
         #expect(OmiFirmware.version("Unknown") == nil)
         #expect(!OmiFirmware.freesOnDelivery("3.1", fixedIn: [3, 1, 0]), "3.1 is 3.1.0")
         #expect(!OmiFirmware.freesOnDelivery("3.0.22", fixedIn: [3, 0, 22]))
         #expect(OmiFirmware.freesOnDelivery("3.0.21.9", fixedIn: [3, 0, 22]))
+    }
+
+    @Test func aRingIDCountsOnlyWithItsCap() {
+        let info = OmiRingInfo(read: 0, write: 1, capacity: 9, custody: OmiCustody(caps: 0x07, version: 1, ringID: 5))
+        #expect(info.ringID == nil)
+        #expect(OmiRingInfo(read: 0, write: 1, capacity: 9).ringID == nil, "3.0.21's INFO has none")
+        #expect(DeviceInfo(omiRingID: 5).flashLifeEvidence == "ring_id 5")
     }
 
     @Test func aSourceIdNamesItsKind() {

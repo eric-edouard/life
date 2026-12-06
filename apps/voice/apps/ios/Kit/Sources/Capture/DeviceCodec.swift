@@ -28,10 +28,10 @@ extension DeviceKind {
     /// record carries a UTC second only: a set anchors nothing, so it isn't recorded.
     var anchorsClock: Bool { self == .limitless }
 
-    /// An Omi on released firmware has freed what it sent: when a record clashes at a re-used ring number (a cleared
-    /// ring), the drain may carry on into a new flash life instead of dropping its queue and reading again, if its
-    /// firmware frees on delivery (`DrainCoordinator.carriesDrainIntoNewLife`). The Limitless Pendant keeps every page
-    /// until ACKed, so it starts over.
+    /// An Omi on firmware older than 3.0.24 has freed what it sent: when a record clashes at a re-used ring number (a
+    /// cleared ring), the drain may carry on into a new flash life instead of dropping its queue and reading again, if
+    /// its firmware frees on delivery (`DrainCoordinator.carriesDrainIntoNewLife`). Custody firmware and the Limitless
+    /// Pendant keep every page until ACKed, so they start over.
     var carriesDrainIntoNewLife: Bool { self == .omi }
 
     /// An Omi's ring restarts its numbers at 0 when cleared and never lowers them otherwise, so a write number at or
@@ -56,7 +56,7 @@ struct LimitlessCodec: DeviceCodec {
 }
 
 /// The Omi's ring as the drain's vocabulary: INFO answers both the identity and the status query, READ is download
-/// mode, ADVANCE is the ACK, and each record rebuilt from the data notifications is a page at its ring number.
+/// mode, ADVANCE (ADVANCE_ID on custody firmware) is the ACK, and each record rebuilt from the data notifications is a page at its ring number.
 struct OmiCodec: DeviceCodec {
     private var nextRequestID: Int64 = 1
     /// The newest INFO request not answered yet. The firmware answers requests that come close together once, so an
@@ -76,7 +76,10 @@ struct OmiCodec: DeviceCodec {
         // From the ring's oldest record, by the last INFO: the drain asked for it just before.
         case .setDownloadMode(.download): write = (.control, OmiCommand.read(from: ring?.read ?? 0).bytes)
         case .setDownloadMode: write = (.control, OmiCommand.stop.bytes)
-        case .acknowledge(let index): write = (.control, OmiCommand.advance(to: index + 1).bytes)
+        // Custody firmware frees only if the ring is still the one INFO named; a cleared ring refuses (status 11).
+        case .acknowledge(let index):
+            let advance = ring?.ringID.map { OmiCommand.advanceID(ringID: $0, to: index + 1) } ?? .advance(to: index + 1)
+            write = (.control, advance.bytes)
         case .startRecording, .stopRecording, .setLEDBrightness: return nil
         }
         nextRequestID += 1
@@ -90,9 +93,12 @@ struct OmiCodec: DeviceCodec {
             let ask = asked
             asked = nil
             let response = ask.map { CommandResponse(requestID: $0.requestID) }
-            // 3.0.21 says nothing stable about which ring this is: the current flash life stands, and the drain
-            // starts a new one when the numbers don't match what the phone holds.
-            if ask?.identity == true { return [PendantMessage(response: response, content: .deviceInfo(DeviceInfo()))] }
+            // Custody firmware names its ring: a new id is a new flash life. 3.0.21 says nothing stable about which
+            // ring this is: the current flash life stands, and the drain starts a new one when the numbers don't match
+            // what the phone holds.
+            if ask?.identity == true {
+                return [PendantMessage(response: response, content: .deviceInfo(DeviceInfo(omiRingID: info.ringID)))]
+            }
             let storage = StorageState(
                 oldestPage: info.read, newestPage: Int64(info.write) - 1, session: 0,
                 freePages: UInt64(info.capacity) - min(info.write - info.read, UInt64(info.capacity)),

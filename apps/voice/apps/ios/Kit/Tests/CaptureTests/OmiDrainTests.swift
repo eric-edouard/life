@@ -14,8 +14,8 @@ private struct OmiHarness {
 
     /// A download ends at the record its read began with as the newest, so no timeout needs to fire: like `Harness`,
     /// they are out of a loaded Mac's reach.
-    init(capacity: UInt64 = 10_000, freesOnDelivery: Bool = true, ackBatchSize: Int = 25) {
-        fake = FakeOmiTransport(capacity: capacity, freesOnDelivery: freesOnDelivery)
+    init(capacity: UInt64 = 10_000, freesOnDelivery: Bool = true, custody: Bool = false, ackBatchSize: Int = 25) {
+        fake = FakeOmiTransport(capacity: capacity, freesOnDelivery: freesOnDelivery, custody: custody)
         let clock = clock
         coordinator = DrainCoordinator(
             transport: fake, sink: sink, deviceID: { _ in Harness.deviceID },
@@ -42,8 +42,16 @@ private struct OmiHarness {
         }
     }
 
+    /// Where each ADVANCE or ADVANCE_ID freed below.
     var advances: [UInt64] {
-        get async { await fake.commands.compactMap { if case .advance(let to) = $0 { to } else { nil } } }
+        get async {
+            await fake.commands.compactMap {
+                switch $0 {
+                case .advance(let to), .advanceID(_, let to): to
+                default: nil
+                }
+            }
+        }
     }
 
     var reads: [UInt64] {
@@ -132,6 +140,44 @@ private struct OmiHarness {
         #expect(await harness.stored == Array(0..<100))
         let reads = await harness.reads
         #expect(reads.first == 0 && reads.last.map { $0 >= 35 } == true, "\(reads)")
+    }
+
+    @Test func onCustodyFirmwareTheAckNamesTheRing() async throws {
+        // 3.0.24: INFO carries the ring's id, so every ACK is ADVANCE_ID with it, never a bare ADVANCE.
+        let harness = OmiHarness(custody: true, ackBatchSize: 10)
+        await harness.fake.record(30)
+        await harness.run {
+            #expect(await harness.rested())
+        }
+        #expect(await harness.stored == Array(0..<30))
+        let ring = await harness.fake.ringID
+        let commands = await harness.fake.commands
+        #expect(!commands.contains { if case .advance = $0 { true } else { false } })
+        #expect(commands.contains(.advanceID(ringID: ring, to: 30)))
+        #expect(await harness.fake.ring.isEmpty)
+        #expect(await harness.coordinator.status.firmwareRevision == "3.0.24")
+    }
+
+    @Test func onCustodyFirmwareANewRingIDIsANewFlashLife() async throws {
+        // A cleared ring writes past what the phone holds, so the numbers don't tell; its new id does, before anything
+        // is read: no clash, no incident, and the ACK names the new ring.
+        let harness = OmiHarness(custody: true)
+        await harness.fake.record(10)
+        await harness.run {
+            #expect(await harness.rested())
+            await harness.fake.clear()
+            await harness.fake.record(15)
+            await harness.coordinator.syncNow()
+            #expect(await eventually { await harness.stored == Array(0..<15) })
+            #expect(await harness.rested())
+        }
+        #expect(await harness.sink.lives.count == 2)
+        #expect(await harness.sink.pages.count == 25)
+        #expect(try await harness.sink.store.incidents().isEmpty, "found from the ring id, not from a clash")
+        let ring = await harness.fake.ringID
+        let last = await harness.fake.commands.last { if case .advanceID = $0 { true } else { false } }
+        #expect(last == .advanceID(ringID: ring, to: 15))
+        #expect(await harness.fake.ring.isEmpty)
     }
 
     @Test func neverAdvancesPastWhatIsNotStored() async throws {

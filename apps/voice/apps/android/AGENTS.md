@@ -42,18 +42,21 @@ The SDK is found through `ANDROID_HOME`, else `~/Library/Android/sdk`; the gate 
 - `Omi.kt` ports the ring commands and notifications of the iPhone's `Omi.swift`; both test suites read
   `fixtures/wire/omi-ring.json`, so a drift fails the gate. The phone never reads inside a record; the server does.
 - The source id is `android-omi`, never the iPhone's `omi-pendant`. Page indices are the flash life times 2^40 plus the
-  ring number; a write number at or below the newest stored record starts a new life (`Store.newLife`).
+  ring number; a new ring id (custody firmware, 3.0.24) or a write number at or below the newest stored record starts
+  a new life (`Store.newLife`).
 - A drain reads from the ring's oldest record, never past it, and ADVANCE (the ACK) goes only to
-  `DrainedRun.advanceTo`: one past the run of records the outbox fsync'd from the read's start, never across a hole.
-  CLEAR is not representable. Firmware 3.0.21 frees records on delivery anyway; the owner accepted that risk.
+  `DrainedRun.advanceTo`: one past the run of records the outbox fsync'd from the read's start, never across a hole,
+  as ADVANCE_ID with the ring's id when INFO names one. CLEAR is not representable. Firmware before 3.0.24 frees
+  records on delivery anyway; the owner accepted that risk.
 - The outbox is one file per drain; a file goes once the server answered 200 for its last batch. Cycles never overlap,
   even across a service stopped and started again (`SyncService.cycleLock`).
 - A record leaves the outbox only on a 200. A 409 `page_conflict` means a cleared ring the drain missed (or a reinstall
   that forgot its band). It names the first index holding other bytes: that page and every later page of its band move
   to a new band (`Uploader.rebanded`), as the iPhone re-bands a clash; the pages before it go again as they are, which
   the server accepts once, so nothing is stored or paid for twice. The owner chose this on 22 Oct 2026.
-  That holds while the firmware frees on delivery (3.0.21): once custody firmware ships, the iPhone re-bands only on
-  such firmware (`DeviceKind.carriesDrainIntoNewLife`), and Android must check the firmware the same way.
+  It holds on custody firmware too: unlike the iPhone, which clashes mid-drain while the ring still holds the record
+  and so reads again on custody firmware (`DeviceKind.carriesDrainIntoNewLife`), Android clashes at upload, after the
+  ADVANCE, when the outbox is the only copy. Custody firmware's ring id makes the clash rare: only a reinstall.
 - Sync starts again after a reboot only if the owner left it on (`Store.isSyncOn`, `BootReceiver`) and Nearby devices
   is still granted.
 - The service connects only to drain, every 5 minutes: an Omi drops its audio while a phone holds the link without

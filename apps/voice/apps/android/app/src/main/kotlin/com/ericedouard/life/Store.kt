@@ -74,10 +74,15 @@ class Store(context: Context) : TokenStore, AnswerKeys {
 
     val lifeBase: Long get() = Band.base(prefs.getLong("life", 0))
 
-    /** A cleared ring restarts its numbers at 0: its records go into the next band, so no index is reused. */
-    fun newLife() = prefs.edit(commit = true) {
+    /** The ring id the flash life holds records of, on custody firmware (3.0.24); null before. */
+    val ringId: Long? get() = if (prefs.contains("ringId")) prefs.getLong("ringId", 0) else null
+
+    /** A cleared ring restarts its numbers at 0 (and, on custody firmware, takes a new `ringId`): its records go into
+     * the next band, so no index is reused. */
+    fun newLife(ringId: Long?) = prefs.edit(commit = true) {
         putLong("life", prefs.getLong("life", 0) + 1)
         putLong("lastSeq", -1)
+        if (ringId != null) putLong("ringId", ringId) else remove("ringId")
     }
 
     /** Moves to the next band and returns its base. The ring's numbering goes on: a cleared ring found only by a page

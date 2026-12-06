@@ -3,9 +3,10 @@
     import Foundation
     import PendantProtocol
 
-    /// A simulated Omi that speaks the ring protocol of firmware 3.0.21 (`storage.c`): records split across
-    /// notifications, a ring that overwrites its oldest records when full, links that drop mid-read, a clear that
-    /// restarts the numbers, and either custody rule: free on delivery (3.0.21) or only on ADVANCE (the fix).
+    /// A simulated Omi that speaks the ring protocol of firmware 3.0.21 or, with `custody`, 3.0.24 (`storage.c`):
+    /// records split across notifications, a ring that overwrites its oldest records when full, links that drop
+    /// mid-read, a clear that restarts the numbers, and either custody rule: free on delivery (3.0.21) or only on
+    /// ADVANCE. Custody firmware also names its ring in INFO, a clear gives it a new id, and ADVANCE_ID checks it.
     public actor FakeOmiTransport: PendantTransport {
         public nonisolated let events: AsyncStream<TransportEvent>
         public nonisolated let id = UUID()
@@ -19,6 +20,9 @@
         private let capacity: UInt64
         /// 3.0.21: a record the phone received is freed at once, stored or not.
         private let freesOnDelivery: Bool
+        /// Firmware 3.0.24: only ADVANCE frees, INFO carries the ring's id.
+        private let custody: Bool
+        public private(set) var ringID = UInt64.random(in: 1...UInt64.max)
         /// Notification payload size, below a record's: records arrive split across notifications anywhere.
         private let chunk = 180
 
@@ -33,9 +37,10 @@
         public private(set) var clockSets = 0
         public private(set) var connectionCount = 0
 
-        public init(capacity: UInt64 = 10_000, freesOnDelivery: Bool = true) {
+        public init(capacity: UInt64 = 10_000, freesOnDelivery: Bool = true, custody: Bool = false) {
             self.capacity = capacity
-            self.freesOnDelivery = freesOnDelivery
+            self.freesOnDelivery = freesOnDelivery && !custody
+            self.custody = custody
             (events, continuation) = AsyncStream.makeStream()
         }
 
@@ -69,6 +74,7 @@
         public func clear() {
             ring = [:]
             (read, write, dropped) = (0, 0, 0)
+            ringID = UInt64.random(in: 1...UInt64.max)
         }
 
         public func dropLink(afterSendingRecords count: Int?) { dropLinkAfterRecords = count }
@@ -112,12 +118,22 @@
             commands.append(command)
             switch command {
             case .info:
-                notify(.info(OmiRingInfo(read: read, write: write, capacity: UInt32(capacity), dropped: dropped)))
+                notify(
+                    .info(
+                        OmiRingInfo(
+                            read: read, write: write, capacity: UInt32(capacity), dropped: dropped,
+                            custody: custody ? OmiCustody(caps: 0x0F, version: 1, ringID: ringID) : nil)))
             case .read(let start):
                 guard start >= read, start <= write else { return notify(.ack(status: 10)) }
                 streaming?.cancel()
                 streaming = Task { await stream(from: start) }
             case .advance(let to):
+                guard to >= read, to <= write else { return notify(.ack(status: 10)) }
+                free(below: to)
+                notify(.ack(status: 0))
+            case .advanceID(let id, let to):
+                guard custody else { return notify(.ack(status: 6)) }
+                guard id == ringID else { return notify(.ack(status: 11)) }
                 guard to >= read, to <= write else { return notify(.ack(status: 10)) }
                 free(below: to)
                 notify(.ack(status: 0))
@@ -169,7 +185,7 @@
             connected = true
             connectionCount += 1
             continuation.yield(.linkUp(id))
-            continuation.yield(.firmwareRevision("3.0.21"))
+            continuation.yield(.firmwareRevision(custody ? "3.0.24" : "3.0.21"))
             continuation.yield(.ready(id, .omi))
         }
 

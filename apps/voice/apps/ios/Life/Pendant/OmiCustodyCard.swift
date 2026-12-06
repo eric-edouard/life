@@ -2,7 +2,7 @@ import PendantProtocol
 import SwiftUI
 
 /// An Omi whose firmware frees audio from the pendant as soon as the phone receives it (`OmiFirmware`): the owner
-/// accepted the risk on Oct 22 and the user is told it plainly, with the update once one exists (`docs/pendant.md`).
+/// accepted the risk on Oct 22 and the user is told it plainly, with the update that fixes it (`docs/pendant.md`).
 struct OmiCustodyCard: View {
     let revision: String?
 
@@ -19,8 +19,7 @@ struct OmiCustodyCard: View {
     private var detail: String {
         let risk =
             "Its firmware deletes audio from the Omi as soon as the phone receives it, before Life has saved it. If the phone dies or quits mid-transfer, that audio is lost."
-        guard let fixed = OmiFirmware.custodyFixedIn else { return risk + " An Omi firmware update will fix this." }
-        let version = fixed.map(String.init).joined(separator: ".")
+        let version = OmiFirmware.custodyFixedIn.map(String.init).joined(separator: ".")
         return risk + " Firmware \(version) fixes it: update it in the Omi app, under Device Settings."
     }
 }

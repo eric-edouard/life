@@ -41,9 +41,11 @@ class Uploader(
                 return
             } catch (e: PageConflict) {
                 if (attempt == MAX_REBANDS) throw e
-                // The ring was cleared and the drain didn't see it, or a reinstall forgot its band (the iPhone re-bands a
-                // clash the same way, `docs/research/omi.md`, "Flash lives"). Nothing of the batch was kept; the pages
-                // before the conflict go again as they are, accepted once, so nothing is stored or paid for twice.
+                // The ring was cleared and the drain didn't see it (only before 3.0.24: custody firmware names its ring),
+                // or a reinstall forgot its band. The drain ADVANCEd these records once fsync'd, so on any firmware the
+                // outbox is their only copy: re-band them, never read again (`docs/research/omi.md`, "Flash lives").
+                // Nothing of the batch was kept; the pages before the conflict go again as they are, accepted once, so
+                // nothing is stored or paid for twice.
                 val band = nextBand()
                 outbox.renumber { rebanded(it, e.page, band) }
             }
