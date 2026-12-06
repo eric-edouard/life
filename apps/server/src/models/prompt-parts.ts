@@ -83,14 +83,19 @@ export const briefText = (
   prompt: string,
   on: readonly string[] = [],
   fills: Record<string, string> = {}
-) =>
-  renderedOf(sourceOf(prompt).trimEnd(), (p) => on.includes(p)).replace(/\{\{(\w+)\}\}/g, (_, slot: string) => {
-    const fill = slot === "owner" ? readOwnerName() : fills[slot];
-    if (fill === undefined) {
-      throw new Error(`${prompt}: no fill for {{${slot}}}`);
+) => {
+  const all: Record<string, string> = { ...fills, owner: readOwnerName() };
+  return renderedOf(sourceOf(prompt).trimEnd(), (p) => on.includes(p)).replace(
+    /\{\{(\w+)\}\}/g,
+    (_, slot: string) => {
+      const fill = all[slot];
+      if (fill === undefined) {
+        throw new Error(`${prompt}: no fill for {{${slot}}}`);
+      }
+      return fill;
     }
-    return fill;
-  });
+  );
+};
 
 /**
  * The name a call's output is stamped with: `prompt` while every add-on part it holds is on, else

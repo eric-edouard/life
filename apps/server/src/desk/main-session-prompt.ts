@@ -61,13 +61,11 @@ const durationOf = (ms: number) =>
   ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`;
 
 /**
- * How the setup interview runs: added to his ask's message after his screen, only while his phone says Life's setup
+ * How the setup interview runs (`prompts/setup-interview.v1.md`): added to his ask's message after his screen, only while his phone says Life's setup
  * question is showing (`SETUP_INTERVIEW`), and his words answer it. Nothing is stored.
  */
 const setupInterviewLineOf = (screen?: MainSessionScreen) =>
-  screen?.tab === SETUP_INTERVIEW
-    ? 'Setup interview: his answer to Life\'s setup question. Look up each person he names with `read_people_and_organizations` (`query`; his Contacts are its `others`). Propose the goals he named in one `question` ("Keep both as my goals" / "Not now"); write each only on his tapped yes with `change_directory_entry` (kind `goal`), his tap as `said`. When several people fit a name, ask which in a `which_person` block, then add or edit them with `change_directory_entry`. How Life should behave: `record_instruction`. End with one small real thing Life can do now from what he said (a reply drafted, a reminder, quotes asked), offered as a `question` with "Not now" and the act in a few words (8 characters at least), done on his tap through your door as usual. One question at a time. If his words do not answer the setup question, answer them as usual.'
-    : undefined;
+  screen?.tab === SETUP_INTERVIEW ? briefText("setup-interview.v1") : undefined;
 
 /** When words he wrote offline went over a minute later: both times, for the prompt only (the order stays `asked_at`). */
 const lateOf = (wroteAt?: string) => {

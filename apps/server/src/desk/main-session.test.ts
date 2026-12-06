@@ -166,7 +166,7 @@ test("the setup interview's line comes after his screen only while his phone's t
     'On his screen (refs; `fetch` opens one): {"tab":"setup interview"}'
   );
   expect(interview).toContain(
-    "\nSetup interview: his answer to Life's setup question."
+    "\nSetup interview: Test's answer to Life's setup question."
   );
   t.fake.hear(first.ref, { kind: "words", text: "Lisbon, then." });
   t.fake.exit(first.ref);

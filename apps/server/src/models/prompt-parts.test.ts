@@ -68,6 +68,7 @@ const BRIEFS = new Set([
   "main-session-steer.v1",
   "main-session.v2",
   "personal-brief.v1",
+  "setup-interview.v1",
   "spending-stop.v1",
   "t3-thread-opening.v1",
 ]);
@@ -76,6 +77,8 @@ const QUOTED = /"[^"\n]*"|“[^”\n]*”/g;
 const MD = /\.md$/;
 const PRONOUN = /\b(he|him|his|himself)\b/i;
 const THE_OWNER = /the owner\b/i;
+/** A reflexive rewritten word for word ("he opened himself" into "{{owner}} opened {{owner}},"). */
+const REFLEXIVE = /\{\{owner\}\} \w+ \{\{owner\}\}[,.;:]/;
 
 test("no prompt names the owner by a pronoun or as the owner: {{owner}} is his name", () => {
   const prompts = readdirSync(join(LIFE_CODE_DIR, "prompts"))
@@ -85,6 +88,7 @@ test("no prompt names the owner by a pronoun or as the owner: {{owner}} is his n
     const prose = file(prompt).replace(QUOTED, "");
     expect([prompt, prose.match(PRONOUN)?.[0]]).toEqual([prompt, undefined]);
     expect([prompt, THE_OWNER.test(prose)]).toEqual([prompt, false]);
+    expect([prompt, prose.match(REFLEXIVE)?.[0]]).toEqual([prompt, undefined]);
     if (BRIEFS.has(prompt)) {
       continue;
     }

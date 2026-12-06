@@ -300,6 +300,12 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Files and photos",
     when: "Every 10 minutes by the watcher, while `describePhotos.from` is set (`describeNew`).",
   },
+  "setup-interview": {
+    frame: "brief",
+    input: "",
+    subgroup: "Briefs",
+    when: "Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `desk/main-session-prompt.ts`).",
+  },
   "spending-stop": {
     frame: "brief",
     input:

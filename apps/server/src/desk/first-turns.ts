@@ -62,12 +62,12 @@ export const firstTurnOf = (
   const isOwn = !db
     .query("select 1 from anchor where assignment_id = ?")
     .get(s.id);
-  const handed =
-    isOwn &&
-    handedProjectOf(
-      db,
-      projects.find((p) => p.id === a.project)
-    );
+  const h = isOwn
+    ? handedProjectOf(
+        db,
+        projects.find((p) => p.id === a.project)
+      )
+    : undefined;
   const m = s.matter_id ? findAttentionMatter(s.matter_id) : undefined;
   const of = m ? subjectOfMatter(m) : { matter: s.matter_id ?? undefined };
   const mode = modeOf(
@@ -79,7 +79,6 @@ export const firstTurnOf = (
   // A one-off project's agent on its own assignment: his ask, its goal and the first look by the playbook (the owner's
   // decisions of 27 and 28 Nov 2026, tickets 01, 05, 07, 12 and 18); `handle` adds no mode line, `out` reaches no first
   // turn unasked. No plan card (his yes of 25 Nov 2026, question 19).
-  const h = handed || undefined;
   const on = [
     s.opened_by,
     mode,
@@ -88,7 +87,7 @@ export const firstTurnOf = (
     ...(h?.notes ? ["notes"] : []),
   ];
   return briefText("first-turn.v1", on, {
-    entry: String(h?.entry),
+    ...(h?.entry === undefined ? {} : { entry: String(h.entry) }),
     goal: JSON.stringify(h?.goal ?? ""),
     notes: h?.notes ?? "",
     playbook: PLAYBOOK,
