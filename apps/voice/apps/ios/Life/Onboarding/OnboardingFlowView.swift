@@ -924,9 +924,8 @@ struct OnboardingFlowView: View {
             if access == .pendant {
                 if onboarding.permissions.bluetooth != .off {
                     hasGivenUp = false
-                    await capture.discoverPendant(kind: selectedPendantName == "Omi" ? .omi : .limitless) {
-                        pairingSince = .now
-                    }
+                    let kind: DeviceKind = PhoneAccess.pendantPick(pick(.pendant)) == .omi ? .omi : .limitless
+                    await capture.discoverPendant(kind: kind) { pairingSince = .now }
                 } else {
                     inFlightAccesses.remove(access)
                     Motion.animate(Motion.standard) { stepStates[access] = .idle }

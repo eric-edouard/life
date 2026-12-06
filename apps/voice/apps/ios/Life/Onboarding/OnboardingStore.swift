@@ -53,6 +53,11 @@ final class OnboardingStore {
         record.showsFlow
     }
 
+    /// He has no pendant paired and picked "I don't have one": pendant UI and voice-server nags stay hidden.
+    func hasOnlyPhone(hasKnownPendant: Bool) -> Bool {
+        !hasKnownPendant && record.hasNoPendant
+    }
+
     /// Marks the dedicated screen-by-screen onboarding flow complete so the user lands cleanly in the thread.
     func completeFlow() {
         record.hasCompletedFlow = true

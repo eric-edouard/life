@@ -465,7 +465,7 @@ struct RootView: View {
     #endif
 
     /// He has no pendant: the top button opens Settings, never a Pendant screen with nothing on it.
-    private var hasOnlyPhone: Bool { !capture.hasKnownPendant && onboarding.record.hasNoPendant }
+    private var hasOnlyPhone: Bool { onboarding.hasOnlyPhone(hasKnownPendant: capture.hasKnownPendant) }
 
     private var pendantMark: some View {
         Group {

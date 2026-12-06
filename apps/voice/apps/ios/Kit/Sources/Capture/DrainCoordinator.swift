@@ -275,9 +275,9 @@ public actor DrainCoordinator {
         await apply(connection.handle(device.map { .start(knownDevice: $0) } ?? .discover))
     }
 
-    /// The owner replaces the Pendant: ends its session and link, drops what this phone knew of it (battery, storage,
-    /// report), and scans for another. Only the phone's memory goes: its pairing and audio stay, and so does what was saved.
+    /// Replaces the Pendant: drops saved state and scans for any model again.
     public func forget() async {
+        scanKind = nil
         await apply(connection.handle(.forget))
         var fresh = CaptureStatus()
         fresh.connection = connection.state

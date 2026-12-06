@@ -310,7 +310,8 @@ public actor MacLinkDialer {
     }
 
     /// `work`, or `URLError.timedOut` once `limit` passes, or `CancellationError` on a cancel: iroh's calls never end on
-    /// one, so the race leaves the stalled call behind and returns at once.
+    /// one, so the race leaves the stalled call behind and returns at once. ponytail: repeated stalls leave uncancelled
+    /// iroh tasks alive until iroh returns; cancel them if iroh-ffi exposes cancellation (#2463).
     nonisolated static func within<T: Sendable>(
         _ limit: Duration, _ work: @escaping @Sendable () async throws -> T
     ) async throws -> T {

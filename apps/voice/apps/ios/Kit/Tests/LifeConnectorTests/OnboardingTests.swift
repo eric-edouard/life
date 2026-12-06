@@ -156,3 +156,16 @@ private func freshDefaults() -> UserDefaults {
 @Test func oneThingIsSingular() {
     #expect(Onboarding.leaveAny(1) == "One thing so I can help; leave any of them.")
 }
+
+@Test func pendantPickMapsIndexWithoutStrings() {
+    #expect(PhoneAccess.pendantPick(0) == .omi)
+    #expect(PhoneAccess.pendantPick(1) == .limitless)
+    #expect(PhoneAccess.pendantPick(PhoneAccess.noPendantIndex) == nil)
+}
+
+@Test func locationHalfStaysOffPostFlowCard() {
+    #expect(PhoneAccess.isPending(.half))
+    #expect(!PhoneAccess.location.isShownInCard(.half))
+    #expect(PhoneAccess.location.isShownInCard(.notAsked))
+    #expect(PhoneAccess.notifications.isShownInCard(.half))
+}

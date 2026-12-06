@@ -108,6 +108,20 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// The pendant model a choice index names, without matching display text.
+    public enum PendantPick: Equatable, Sendable {
+        case omi
+        case limitless
+    }
+
+    public static func pendantPick(_ pick: Int) -> PendantPick? {
+        switch pick {
+        case 0: .omi
+        case 1: .limitless
+        default: nil
+        }
+    }
+
     /// The pendant picked among `choices`, by the first word of its title ("Limitless Pendant" pairs as "Limitless");
     /// the first one while none is.
     public static func pendantName(pick: Int) -> String {
@@ -131,6 +145,11 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
     /// Whether this access still needs setup: not asked, half done, limited, or off.
     public static func isPending(_ status: Status) -> Bool {
         isWaiting(status) || needsSettings(status)
+    }
+
+    /// Whether this access still shows on the post-flow setup card: pending, except Location's provisional Always (`half`).
+    public func isShownInCard(_ status: Status) -> Bool {
+        Self.isPending(status) && !(self == .location && status == .half)
     }
 
     /// The line under the title. `paired`: what the pendant says once paired ("battery 92%").
