@@ -87,7 +87,8 @@ function readIndexOf(
   log: { birthtimeMs: number; ino: number; size: number },
   deletions: string
 ) {
-  const ix = readJson<MatterIndex>(path);
+  // Any shape: a corrupt index reads as none.
+  const ix = readJson<Partial<MatterIndex>>(path);
   const isOf =
     ix?.version === INDEX_VERSION &&
     Array.isArray(ix.matters) &&
@@ -96,8 +97,9 @@ function readIndexOf(
     ix.deletions === deletions &&
     ix.log?.ino === log.ino &&
     ix.log.birthtimeMs === log.birthtimeMs &&
+    typeof ix.end === "number" &&
     ix.end <= log.size;
-  return isOf ? ix : undefined;
+  return isOf ? (ix as MatterIndex) : undefined;
 }
 
 /** `fold` written as the index: its closed matters (with `closedIds`, the ones folded before) as ids only, holds left out. */
