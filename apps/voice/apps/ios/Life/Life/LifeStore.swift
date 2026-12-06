@@ -759,16 +759,10 @@ final class LifeStore {
     /// Send tap time so typing more words, cancelling/reopening the same card, or a competing answer during hand-back
     /// never submits stale or newly-typed words or clears the field.
     func commitDraftEdit(_ submission: ThreadAsks.DraftEditSubmission, for target: PairedLife? = nil) async {
-        let startPairing = asks.pairing
         guard !state(of: .answer(ref: submission.edit.ref)).isRunning else { return }
-        if case .byHand = submission.edit.kind {
-            await asks.waitForMatterHandBack(submission.edit.matter)
-        }
-        guard startPairing == asks.pairing else { return }
-        let isBusy = state(of: .answer(ref: submission.edit.ref)).isRunning
         guard
-            let request = asks.commitDraftEdit(
-                isCardBusy: isBusy, expectedSession: submission.session, expectedWords: submission.words)
+            let request = await asks.waitForHandBackAndCommit(
+                submission, isCardBusy: { self.state(of: .answer(ref: submission.edit.ref)).isRunning })
         else { return }
         await answer(request, for: target, queueIfOutOfReach: true)
         asks.changeSettled(request.ref)

@@ -163,6 +163,12 @@ public final class ThreadAsks {
     @ObservationIgnored private var inFlightHandBacks:
         [String: (token: UUID, waiters: [CheckedContinuation<Void, Never>])] =
             [:]
+    /// Matters whose draft-edit hand-back failed (e.g., offline) under a pairing, retried on reconnect until confirmed
+    /// or superseded by a newer edit/commit on the same matter.
+    @ObservationIgnored private var pendingHandBacks: [String: Int] = [:]
+    /// Edit sessions currently awaiting an in-flight hand-back in order to commit, so a waking reopen-hold never
+    /// reacquires the matter right before commit runs.
+    @ObservationIgnored private var committingDraftSessions: Set<UUID> = []
     private var pushedCards = PushedCards()
     /// The asks he answered, as he left them: Life's own decisions leave its read once answered, and a row keeps its place
     /// settled, like an agent's card Life still lists.
@@ -227,6 +233,8 @@ public final class ThreadAsks {
         pendingRelease.removeAll()
         let pendingWaiters = inFlightHandBacks.values.flatMap(\.waiters)
         inFlightHandBacks.removeAll()
+        pendingHandBacks.removeAll()
+        committingDraftSessions.removeAll()
         for waiter in pendingWaiters { waiter.resume() }
         (items, queued, caughtUp, taps, pushedCards, answeredAsks) = (
             ReadState(), QueuedAnswers(), nil, AnswerTaps(), PushedCards(), [:]
@@ -508,6 +516,7 @@ public final class ThreadAsks {
             draftEditTake = nil
             return
         }
+        pendingHandBacks[matter] = nil
         if let existing = pendingMatterTakes[matter], existing.pairing == startPairing {
             pendingRelease[matter]?.task.cancel()
             pendingRelease[matter] = nil
@@ -519,7 +528,9 @@ public final class ThreadAsks {
         let task = Task { [weak self] in
             if hasInFlightHandBack {
                 await self?.waitForMatterHandBack(matter)
-                guard let self, startPairing == self.pairing, self.draftEditTake?.token == token else {
+                guard let self, startPairing == self.pairing, self.draftEditTake?.token == token,
+                    !self.committingDraftSessions.contains(self.draftEditSession)
+                else {
                     if let self, self.pendingMatterTakes[matter]?.token == token {
                         self.pendingMatterTakes[matter] = nil
                     }
@@ -565,9 +576,37 @@ public final class ThreadAsks {
                     for waiter in entry.waiters { waiter.resume() }
                 }
             }
-            _ = await self.holdMatter(matter, false)
+            let released = await self.holdMatter(matter, false)
+            if !released, take.pairing == self.pairing, self.draftEdit?.matter != matter {
+                self.pendingHandBacks[matter] = take.pairing
+            } else if released {
+                self.pendingHandBacks[matter] = nil
+            }
         }
         pendingRelease[matter] = (releaseToken, release)
+    }
+
+    /// Retries any draft-edit hand-backs that failed while offline, bound to their original pairing.
+    public func flushPendingHandBacks() async {
+        for (matter, originalPairing) in Array(pendingHandBacks) {
+            guard originalPairing == pairing else {
+                pendingHandBacks[matter] = nil
+                continue
+            }
+            guard draftEdit?.matter != matter, inFlightHandBacks[matter] == nil else { continue }
+            let handBackToken = UUID()
+            inFlightHandBacks[matter] = (handBackToken, [])
+            defer {
+                if let entry = inFlightHandBacks[matter], entry.token == handBackToken {
+                    inFlightHandBacks[matter] = nil
+                    for waiter in entry.waiters { waiter.resume() }
+                }
+            }
+            let released = await holdMatter(matter, false)
+            if released, originalPairing == pairing {
+                pendingHandBacks[matter] = nil
+            }
+        }
     }
 
     /// His text sent: by hand, the answer replacing the card with it; by words, what to change, kept as `sentChange`
@@ -588,10 +627,11 @@ public final class ThreadAsks {
                 cancelDraftEdit()
                 return nil
             }
-            if let matter = edit.matter, let token = draftEditTake?.token,
-                pendingMatterTakes[matter]?.token == token
-            {
-                pendingMatterTakes[matter] = nil
+            if let matter = edit.matter {
+                pendingHandBacks[matter] = nil
+                if let token = draftEditTake?.token, pendingMatterTakes[matter]?.token == token {
+                    pendingMatterTakes[matter] = nil
+                }
             }
             (draftEdit, draftEditTake, draftEditWords) = (nil, nil, "")
             return .editing(edit.ref, to: trimmed)
@@ -599,6 +639,23 @@ public final class ThreadAsks {
             (draftEdit, draftEditWords, sentChange) = (nil, "", SentChange(ref: edit.ref, words: trimmed))
             return .revising(edit.ref, trimmed)
         }
+    }
+
+    /// Waits for any in-flight matter hand-back and then commits `submission` if its pairing, session, and visible
+    /// words still match and the card is not busy. Marks the session as committing during the wait so a waking
+    /// reopen-hold does not reacquire the matter right before commit runs.
+    public func waitForHandBackAndCommit(
+        _ submission: DraftEditSubmission, isCardBusy: @MainActor () -> Bool = { false }
+    ) async -> AnswerRequest? {
+        let startPairing = pairing
+        committingDraftSessions.insert(submission.session)
+        defer { committingDraftSessions.remove(submission.session) }
+        if case .byHand = submission.edit.kind {
+            await waitForMatterHandBack(submission.edit.matter)
+        }
+        guard startPairing == pairing else { return nil }
+        return commitDraftEdit(
+            isCardBusy: isCardBusy(), expectedSession: submission.session, expectedWords: submission.words)
     }
 
     /// Waits for any in-flight matter hand-back (`holdMatter(matter, false)`) to finish before submitting a committed

@@ -343,15 +343,17 @@ private func cache() -> ReadCache {
     asks.cancelDraftEdit()
     for _ in 0..<50 where !handBackStarted { try await Task.sleep(for: .milliseconds(10)) }
 
-    // Reopen Edit while hand-back is paused, cancel, reopen a second time, then commit changed text immediately.
+    // Reopen Edit while hand-back is paused, cancel, reopen a second time, then commit via the production
+    // `waitForHandBackAndCommit` path (which waits BEFORE committing, so the edit stays active across the wait).
     asks.beginDraftEdit(edit)
     asks.cancelDraftEdit()
     asks.beginDraftEdit(edit)
-    let matter = asks.draftEdit?.matter
-    let request = try #require(asks.commitDraftEdit("See you at 9"))
-    let submit = Task {
-        await asks.waitForMatterHandBack(matter)
-        events.calls.append("commit:\(request.edit ?? "")")
+    asks.draftEditWords = "See you at 9"
+    let submission = try #require(asks.captureDraftEditSubmission())
+    let submit = Task { @MainActor in
+        if let request = await asks.waitForHandBackAndCommit(submission) {
+            events.calls.append("commit:\(request.edit ?? "")")
+        }
     }
     try await Task.sleep(for: .milliseconds(30))
     #expect(events.calls == ["m_1:true", "m_1:false"])
@@ -361,6 +363,36 @@ private func cache() -> ReadCache {
     await submit.value
     try await Task.sleep(for: .milliseconds(30))
     #expect(events.calls == ["m_1:true", "m_1:false", "commit:See you at 9"])
+}
+
+/// Cancelling a held draft edit while offline keeps the hand-back pending under its original pairing and retries it
+/// on reconnect (`flushPendingHandBacks`) until the Mac confirms release.
+@MainActor @Test func offlineCancelRetriesMatterHandBackOnReconnect() async throws {
+    let asks = ThreadAsks(cache: nil)
+    let events = Holds()
+    var reachable = true
+    asks.holdMatter = { matter, isHis in
+        events.calls.append("\(matter):\(isHis):\(reachable)")
+        return reachable
+    }
+    let edit = ThreadAsks.DraftEdit(
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+
+    // Acquire hold online, then disconnect and cancel.
+    asks.beginDraftEdit(edit)
+    for _ in 0..<50 where events.calls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+    reachable = false
+    asks.cancelDraftEdit()
+    for _ in 0..<50 where events.calls.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(events.calls == ["m_1:true:true", "m_1:false:false"])
+
+    // Reconnect and flush pending hand-backs -> Mac receives release cleanly.
+    reachable = true
+    await asks.flushPendingHandBacks()
+    #expect(events.calls == ["m_1:true:true", "m_1:false:false", "m_1:false:true"])
+    // Subsequent flush is a no-op once confirmed.
+    await asks.flushPendingHandBacks()
+    #expect(events.calls == ["m_1:true:true", "m_1:false:false", "m_1:false:true"])
 }
 
 /// A pairing change (`startOver`) while an earlier hand-back is paused cancels any queued hand-back behind it so the
