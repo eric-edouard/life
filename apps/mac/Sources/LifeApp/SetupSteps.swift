@@ -221,21 +221,13 @@ struct SourcesStep: View {
         Part(at: 6) {
           Tile {
             Field(label: "Add another Google account", text: $setup.extraGoogle)
-            HStack(spacing: 10) {
-              Chip(words: "Connect account") { Task { await setup.connectAnotherGoogle() } }
-              if let why = setup.rowWhy["google"] {
-                Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
-              }
-            }
+            Chip(words: "Connect account") { Task { await setup.connectAnotherGoogle() } }
           }
         }
       } else if setup.ticked.contains("google") {
         Part(at: 6) {
           Tile {
             Field(label: "Google email address", text: $setup.googleEmail)
-            if let why = setup.rowWhy["google"] {
-              Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
-            }
           }
         }
       }

@@ -601,7 +601,7 @@ final class Setup {
   // MARK: - Step 5: what Life reads
 
   /// The sources setup offers, Google first, without Gmail duplicate, Apple Health (enabled automatically from iPhone),
-  /// unimported export sources (`claude`/`chatgpt`, handled by O3), or Payments (its `payments` setting).
+  /// unimported export sources (`claude`/`chatgpt`, `#1953`), or Payments (its `payments` setting).
   var sourceIntegrations: [Integration] {
     let all = supervisor.integrations.filter {
       $0.group == "sources" && $0.id != "source:gmail" && $0.id != "source:apple-health"
@@ -726,7 +726,7 @@ final class Setup {
     var googleConnected = false
     for integration in tickedSources where integration.state == .off {
       if integration.id == "google" {
-        let address = googleEmail.trimmed.isEmpty ? email.trimmed : googleEmail.trimmed
+        let address = googleEmail.trimmed
         guard address.contains("@") else {
           rowWhy["google"] = "Enter your Google email address to sign in."
           continue
