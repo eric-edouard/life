@@ -26,14 +26,17 @@ export function linesOf(path: string) {
   all.pop();
   return all;
 }
-/** A file's whole lines and its unterminated tail (a crash's), its whole JSON tail among the lines, so a rewrite keeps every byte it doesn't own. */
+/** A file's whole lines and its unterminated tail (a crash's): a whole JSON tail among the lines, a torn one as its raw bytes, so a rewrite keeps every byte it doesn't own. */
 export function linesAndTailOf(path: string) {
-  const lines = linesOf(path);
-  const text = readFileSync(path, "utf8");
-  const tail = text.slice(text.lastIndexOf("\n") + 1);
+  const bytes = readFileSync(path);
+  const cut = bytes.lastIndexOf(10) + 1;
+  const lines = bytes.subarray(0, cut).toString("utf8").split("\n");
+  lines.pop();
+  const tail = bytes.subarray(cut);
   try {
-    JSON.parse(tail);
-    return { lines: [...lines, tail], tail: "", wholeTail: tail !== "" };
+    const text = tail.toString("utf8");
+    JSON.parse(text);
+    return { lines: [...lines, text], tail: Buffer.alloc(0), wholeTail: true };
   } catch {
     return { lines, tail, wholeTail: false };
   }

@@ -190,7 +190,9 @@ async function rewriteMemoryLines(dir: string, step: MemoryStep) {
     const out = lines.map(step.lineOf).join("\n");
     writeWhole(
       path,
-      wholeTail ? out : `${lines.length ? `${out}\n` : ""}${tail}`
+      wholeTail
+        ? out
+        : Buffer.concat([Buffer.from(lines.length ? `${out}\n` : ""), tail])
     );
     if (step.to) {
       renameSync(path, to);
