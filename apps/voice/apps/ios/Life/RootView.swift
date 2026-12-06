@@ -138,7 +138,7 @@ struct RootView: View {
             if case .ask(let presentation) = door.topOverlay {
                 let topRef: String? =
                     switch presentation.kind {
-                    case .ref(let id): id
+                    case .ref(let id, _): id
                     default: life.asks.openedAskRef
                     }
                 if topRef == edit.ref { return }
