@@ -35,6 +35,8 @@ public final class ThreadAsks {
     /// settled, like an agent's card Life still lists.
     private var answeredAsks: [String: ThreadAsk] = [:]
     private var isFlushing = false
+    /// Bumped by `startOver`: a flush begun under an earlier pairing stops at its next step.
+    private var pairing = 0
     private let cache: ReadCache?
     private static let queuedKey = "queued_answers"
 
@@ -71,6 +73,7 @@ public final class ThreadAsks {
 
     /// Another Life, or none: nothing of the last one's asks or answers stays.
     public func startOver() {
+        pairing += 1
         draftEditTake?.cancel()
         draftEditTake = nil
         (items, queued, caughtUp, taps, pushedCards, answeredAsks) = (
@@ -90,11 +93,12 @@ public final class ThreadAsks {
     /// The newest card standing in for `ref` (a hand-edit or a redraft replaced it), or `ref` itself.
     public func latestRef(from ref: String) -> String { ThreadAsk.latestRef(from: ref, ask: ask) }
 
+    /// Voices still to name; one answered leaves at once (`answeredAsks`, or queued while Life is out of reach).
     public var voiceAsks: [ThreadAsk] {
-        (items.value?.voices ?? [])
-            + pushedCards.asks.filter { ask in
-                ask.isAnswerable && ask.check?.group == .voice && items.value?.ask(ask.ref) == nil
-            }
+        let pushed = pushedCards.asks.filter { $0.check?.group == .voice && items.value?.ask($0.ref) == nil }
+        return ((items.value?.voices ?? []) + pushed).filter {
+            $0.isAnswerable && answeredAsks[$0.ref] == nil && !isQueued($0.ref)
+        }
     }
 
     /// Whether his answer to `ref` waits for Life to be back.
@@ -166,11 +170,14 @@ public final class ThreadAsks {
         isFlushing = true
         defer { isFlushing = false }
         var (sent, dropped) = (0, 0)
+        let pairing = pairing
         for entry in queued.entries {
             let ref = entry.request.ref
             guard entry.origin == origin else { queued.remove(ref); dropped += 1; continue }
             let shown = ask(ref)
             let state = await send(entry)
+            // Another Life, or none, since this one went: nothing of the old queue touches the new one.
+            guard pairing == self.pairing else { return }
             if let shown, Self.settles(shown, by: entry.request, as: state) { keepAnswered(shown) }
             switch state {
             case .succeeded: sent += 1

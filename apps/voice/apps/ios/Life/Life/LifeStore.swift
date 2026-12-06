@@ -113,6 +113,8 @@ final class LifeStore {
         {
             designRead.apply(.succeeded(value, kept.at))
         }
+        // ponytail: the read kept before LifeThread held it (`read_thread`, Dec 2026); drop once every phone has read since.
+        if thread.keptRead == nil, let old = cache.load("read_thread") { thread.keep(read: old.text, at: old.at) }
         if let kept = thread.keptRead, let value = try? ThreadRead.parsed(kept.text) {
             parties.remember(value.parties, at: kept.at, pairing: parties.generation.current)
             asks.items.apply(.succeeded(value, kept.at))

@@ -69,3 +69,28 @@ private func cache() -> ReadCache {
 @MainActor private final class Holds {
     var calls: [String] = []
 }
+
+/// A voice he named while Life was out of reach leaves the voices to name at once: the row moves on to the next.
+@MainActor @Test func aQueuedVoiceLeavesTheVoicesToName() throws {
+    let asks = ThreadAsks(cache: nil)
+    asks.items.apply(.succeeded(try ThreadRead.parsed(wireText("../e2e/lab_asks.json")), at))
+    let first = try #require(asks.voiceAsks.first)
+    asks.queue(AnswerRequest(ref: first.ref, options: ["done"]), origin: lifeA, at: at)
+    #expect(!asks.voiceAsks.contains { $0.ref == first.ref })
+}
+
+/// Another pairing while a queued answer was on its way: the old flush stops there and touches nothing of the new.
+@MainActor @Test func aFlushStopsWhenThePairingChangesUnderIt() async {
+    let asks = ThreadAsks(cache: nil)
+    asks.queue(AnswerRequest(ref: "a", options: ["done"]), origin: lifeA, at: at)
+    asks.queue(AnswerRequest(ref: "b", options: ["done"]), origin: lifeA, at: at)
+    var sent: [String] = []
+    await asks.flush(origin: lifeA) { entry in
+        sent.append(entry.request.ref)
+        asks.startOver()
+        asks.queue(AnswerRequest(ref: "new", options: ["done"]), origin: lifeB, at: at)
+        return .succeeded(.recorded, steps: [])
+    }
+    #expect(sent == ["a"])
+    #expect(asks.queued.entries.map(\.request.ref) == ["new"] && asks.caughtUp == nil)
+}
