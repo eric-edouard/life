@@ -27,11 +27,11 @@ public final class ThreadAsks {
     /// dismissed overlay can never re-open itself onto the stack.
     private var openedAskStack: [OpenedAsk] = []
     /// Ref of the topmost ask shown in the full-screen Ask view (`nil` while a newly registered overlay on top is
-    /// still loading or after it settled so the covered card underneath or a withdrawn card is never reported as open).
+    /// still loading or after it settled/closed so the covered card underneath or a closed card is never targeted).
     public var openedAskRef: String? {
         get {
             guard let top = openedAskStack.last, !top.isSettled, let ref = top.ref else { return nil }
-            if top.isCard && isWithdrawn(ref) { return nil }
+            if top.isCard && isClosedCard(ref) { return nil }
             return ref
         }
         set {
@@ -83,13 +83,19 @@ public final class ThreadAsks {
         pushedCards.pruneWithdrawn(keeping: activeRefs)
     }
 
-    /// The resolved ref for a specific mounted Ask presentation `id`, or `nil` once settled or withdrawn.
+    /// The resolved ref for a specific mounted Ask presentation `id`, or `nil` once settled, withdrawn, or closed.
     public func openedAsk(for id: UUID) -> String? {
         guard let entry = openedAskStack.first(where: { $0.id == id }), !entry.isSettled, let ref = entry.ref else {
             return nil
         }
-        if entry.isCard && isWithdrawn(ref) { return nil }
+        if entry.isCard && isClosedCard(ref) { return nil }
         return ref
+    }
+
+    private func isClosedCard(_ ref: String) -> Bool {
+        if isWithdrawn(ref) { return true }
+        if let current = ask(latestRef(from: ref)), !current.isAnswerable { return true }
+        return false
     }
 
     /// Whether the mounted overlay `id` has settled ("Already handled") or its card was withdrawn.

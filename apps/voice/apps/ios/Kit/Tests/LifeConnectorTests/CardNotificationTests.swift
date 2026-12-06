@@ -1145,7 +1145,8 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(liveOpened?.ref == "dec_live")
     liveAsks.setOpenedAsk(id: overlayID, ref: "dec_live")
     let presentRead = try ThreadRead.parsed(
-        #"{"items":[{"kind":"ask","ref":"dec_live","title":"Live card","state":"needs_you","check":\#(liveCard)}]}"#)
+        #"{"items":[{"kind":"ask","ref":"dec_live","title":"Live card","state":"needs_you","isOpen":true,"card":\#(liveCard)}]}"#
+    )
     liveAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(1)))
     liveAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(1), scroll: &scroll)
     #expect(liveAsks.ask("dec_live") != nil && !liveAsks.isWithdrawn("dec_live"))
@@ -1253,9 +1254,12 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     }
     #expect(releasedMatters.withLock { $0 } == ["m_edit:true", "m_edit:false"])
 
-    // A card retained in `read_thread` as closed (`isOpen: false`) also cancels an active draft edit and hands its
-    // matter back to Life.
+    // A card retained in `read_thread` as closed (`isOpen: false`) also cancels an active draft edit, hands its
+    // matter back to Life, and clears the composer target (`openedAsk(for:) == nil`) while preserving the closed row
+    // in `ask(ref)` for Undo.
     let closedAsks = ThreadAsks(cache: nil)
+    let closedOverlayID = UUID()
+    closedAsks.registerOpenedAsk(id: closedOverlayID)
     let closedHoldCalls = Mutex<[String]>([])
     closedAsks.holdMatter = { matter, isHis in
         closedHoldCalls.withLock { $0.append("\(matter):\(isHis)") }
@@ -1263,6 +1267,8 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     }
     closedAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(7)))
     closedAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(7), scroll: &scroll)
+    closedAsks.setOpenedAsk(id: closedOverlayID, ref: "dec_live")
+    #expect(closedAsks.openedAsk(for: closedOverlayID) == "dec_live")
     closedAsks.beginDraftEdit(.init(ref: "dec_live", title: "Live card", matter: "m_closed", originalText: "Original"))
     let closedRead = try ThreadRead.parsed(
         #"{"items":[{"kind":"ask","ref":"dec_live","title":"Live card","state":"done","isOpen":false,"card":\#(liveCard)}]}"#
@@ -1270,6 +1276,8 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     closedAsks.items.apply(.succeeded(closedRead, epoch.addingTimeInterval(8)))
     closedAsks.reconcile(closedRead, asked: epoch.addingTimeInterval(8), scroll: &scroll)
     #expect(closedAsks.draftEdit == nil)
+    #expect(closedAsks.openedAsk(for: closedOverlayID) == nil && closedAsks.openedAskRef == nil)
+    #expect(closedAsks.ask("dec_live") != nil)
     for _ in 0..<50 where closedHoldCalls.withLock({ $0.count }) < 2 {
         try await Task.sleep(for: .milliseconds(10))
     }

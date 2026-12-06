@@ -138,7 +138,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         capture.notifier.answer = { [weak self] check, request, life in
             guard let self else { return ("Not answered.", "Open Life and try again.") }
-            await self.life.answer(request, for: life)
+            await self.life.answer(request, for: life, queueIfOutOfReach: false)
+            guard self.life.pairedLife?.generation == life.generation else {
+                return ("Not answered.", "Open Life and try again.")
+            }
             // Life's own words say how it went; a tap that is still running or never ran says so too.
             let ended = self.life.state(of: .answer(ref: request.ref))
             self.life.forget(.answer(ref: request.ref))

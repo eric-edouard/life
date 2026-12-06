@@ -75,8 +75,10 @@ struct AskField: View {
         .motion(Motion.standard, value: attachments)
         .motion(Motion.standard, value: isSpeaking)
         .onChange(of: contextTarget) { old, new in
-            if old != nil, new != old { text = "" }
-            attachments = []
+            if old != new {
+                if draftEdit == nil { text = "" }
+                attachments = []
+            }
         }
     }
 
