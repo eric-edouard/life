@@ -217,7 +217,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the items, the matters they touch, the open index, projects, earlier read results, the owner's rules, rounds left.",
     subgroup: "Arrivals",
-    when: "After the filter passes a chunk, in rounds; and in the night's matter sweep (`sweepMatters`, `seedLoneSteps`).",
+    when: "After the filter passes a chunk, in rounds; and in the night's matter sweep (`sweepMatters`).",
   },
   "memory-matter-situation": {
     input:

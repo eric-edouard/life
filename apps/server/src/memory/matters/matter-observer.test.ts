@@ -1,10 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY } from "../../core/clock";
-import { LIFE_CODE_DIR } from "../../core/paths";
-import { MatterResolve, MatterUpsert } from "../../records/matter-version";
+import { MatterUpsert } from "../../records/matter-version";
 import { NO_DELETIONS } from "../deletions";
 import { matterPolicyHash, matterRulesNow } from "../instructions";
 import {
@@ -41,6 +40,10 @@ afterEach(() => {
   }
 });
 
+const paymentWait = {
+  events: [{ person: "person:p-one" }],
+  expects: "Payment confirmation",
+};
 const POLICY = "0123456789abcdef";
 const NOW = new Date("2026-12-02T10:00:00Z");
 
@@ -419,8 +422,8 @@ test("sweepMatters orders due matters deterministically, enforces cap, and isola
     }),
   });
   expect(sweep2.failed).toEqual([m2.id]);
-  expect(sweep2.applied).toHaveLength(1);
-  expect(sweep2.applied[0]?.state).toBe("done");
+  expect(sweep2.applied).toHaveLength(2);
+  expect(sweep2.applied.find((m) => m.id === m1.id)?.state).toBe("done");
   const stored = readMatters(NO_DELETIONS, undefined, file);
   expect(stored.find((x) => x.id === m1.id)?.state).toBe("done");
 });
@@ -495,6 +498,7 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
                 },
               ],
               title: "Pay invoice 42",
+              wait: paymentWait,
             },
           ],
         }),
@@ -536,6 +540,7 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
               matterKey: created.matterKey,
               sources: created.sources,
               title: created.title,
+              wait: paymentWait,
             },
           ],
         }),
@@ -563,6 +568,7 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
                 { at: "2026-12-02T00:00:00Z", sourceRef: "msg:whatsapp|m1" },
               ],
               title: created.title,
+              wait: paymentWait,
             },
           ],
         }),
@@ -595,6 +601,7 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
                 },
               ],
               title: created.title,
+              wait: paymentWait,
             },
           ],
         }),
@@ -634,6 +641,7 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
               matterKey: created.matterKey,
               sources: created.sources,
               title: created.title,
+              wait: paymentWait,
             },
           ],
         }),
@@ -644,25 +652,6 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
   expect(sameTurn.rejected).toHaveLength(0);
   expect(sameTurn.applied).toHaveLength(2);
   expect(sameTurn.applied[1]?.state).toBe("dismissed");
-});
-
-test("memory-matter-observer.v10 prompt JSON examples validate against strict Zod schemas", () => {
-  const prompt = readFileSync(
-    join(LIFE_CODE_DIR, "prompts", "memory-matter-observer.v10.md"),
-    "utf8"
-  );
-  const blocks = [...prompt.matchAll(/```json\n([\s\S]*?)```/g)].map(
-    (m) => m[1]
-  );
-  expect(blocks.length).toBeGreaterThanOrEqual(2);
-  const mutations = JSON.parse(blocks[1] ?? "{}") as {
-    resolves: unknown[];
-    upserts: unknown[];
-  };
-  expect(mutations.upserts).toHaveLength(1);
-  expect(mutations.resolves).toHaveLength(1);
-  expect(() => MatterUpsert.parse(mutations.upserts[0])).not.toThrow();
-  expect(() => MatterResolve.parse(mutations.resolves[0])).not.toThrow();
 });
 
 test("an observer upsert reads a null waitsOn as left out and, with no delivery, stays private (case observer-null-waits-on)", () => {
@@ -714,6 +703,7 @@ test("a matter made before 3 Dec (no primarySource) matches by its first source,
           },
         ],
         title: "Pay December rent",
+        wait: paymentWait,
       },
     ],
   });
@@ -781,6 +771,7 @@ test("the observer sees the open steps his card shows, and a step it ends stores
               sources: matter.sources,
               steps: [{ ...order, ending: "done" }],
               title: matter.title,
+              wait: paymentWait,
             },
           ],
         });

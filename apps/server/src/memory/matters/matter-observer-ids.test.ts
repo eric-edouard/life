@@ -125,6 +125,10 @@ test("an open matter the call was not shown is listed in openIndex and updatable
       },
     ],
     title: "Invoice",
+    wait: {
+      events: [{ person: "person:p-one" }],
+      expects: "Confirmation from the other party",
+    },
   });
   const res = await observeMatter(
     {
@@ -248,6 +252,10 @@ test("a matter read finds any matter by words or person and lets the run update 
                 },
               ],
               title: "Pay the dentist bill",
+              wait: {
+                events: [{ person: "person:p-one" }],
+                expects: "Confirmation from the other party",
+              },
             },
           ],
         });
@@ -315,6 +323,10 @@ test("a unit the run opened, cited and named primary, is stored as its line", as
                       },
                     ],
                     title: "Signed forms",
+                    wait: {
+                      events: [{ person: "person:p-one" }],
+                      expects: "Confirmation from the other party",
+                    },
                   },
                 ],
               }

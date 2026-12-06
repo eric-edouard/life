@@ -21,8 +21,12 @@ import { search } from "../search";
 import { readPeople } from "../who";
 import { dayNow } from "../zones";
 import {
+  candidatesForLook,
+  inReachOf,
+  type openIndexOf,
+} from "./matter-candidates";
+import {
   type MatterBatchItem,
-  openIndexOf,
   sourceOfChannel,
   subjectOfMatter,
 } from "./matter-filter";
@@ -45,6 +49,7 @@ import {
   sourcesCheckedOf,
   upsertKeepingOf,
 } from "./matter-state";
+import { isOwedByHim } from "./matter-steps";
 import { type FreshRead, unsupportedOf } from "./matter-support";
 import { type MatterView, readMatterBook } from "./matters";
 
@@ -54,7 +59,7 @@ import { type MatterView, readMatterBook } from "./matters";
 // `fetchOf`, `search`, `payments`, local `readAppointments`, `matter` over the whole matter store) and
 // validates every mutation through `matter-state.ts`.
 
-export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v10";
+export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v11";
 export const MAX_OBSERVER_ROUNDS = 3;
 /** Reads one run may make across its rounds (Nod's `readLimit`). */
 export const MAX_READS = 12;
@@ -302,6 +307,7 @@ function seedFreshReads(
 
 interface MutationContext {
   at: string;
+  items: readonly MatterBatchItem[];
   /** Every live matter in the store, closed ones included: where an upsert without an id finds its matter. */
   lookup: readonly Matter[];
   madeBy?: MadeBy;
@@ -362,6 +368,26 @@ function applyOneUpsert(
     ...given,
     sources: checked.sources,
   });
+  const citedChats = new Set(
+    opts.items
+      .filter((i) => given.sources.some((s) => s.sourceRef === i.sourceRef))
+      .map((i) => i.chat)
+  );
+  const priorChats = existing?.wait?.events.map((e) => e.chat) ?? [];
+  if (
+    given.wait?.events.some(
+      (e) =>
+        e.from_me &&
+        e.chat &&
+        !citedChats.has(e.chat) &&
+        !priorChats.includes(e.chat)
+    )
+  ) {
+    return {
+      ok: false,
+      rejection: { kind: "upsert", reason: "reply_chat_not_in_source" },
+    };
+  }
   const refused = unsupportedOf(upsert.sources, opts.readInRun, {
     at: opts.at,
     existing,
@@ -390,6 +416,17 @@ function applyOneUpsert(
         kind: "upsert",
         reason: res.reason,
       },
+    };
+  }
+  if (
+    !(
+      res.matter.wait ||
+      res.matter.steps.some((s) => !s.ending && isOwedByHim(s.kind))
+    )
+  ) {
+    return {
+      ok: false,
+      rejection: { id: resolvedId, kind: "upsert", reason: "missing_carrier" },
     };
   }
   return { matter: res.matter, ok: true };
@@ -597,20 +634,6 @@ async function lookUpMatters(
   };
 }
 
-/**
- * What one run may act on by id: the matters shown in full, then every other open matter, listed in `openIndex`
- * (the shown ones lead, never listed twice).
- */
-function inReachOf(matters: readonly Matter[], lookup: readonly Matter[]) {
-  const byId = new Map(matters.map((m) => [m.id, m]));
-  const openIndex = openIndexOf(lookup).filter((x) => !byId.has(x.id));
-  const indexed = new Set(openIndex.map((x) => x.id));
-  for (const m of lookup.filter((x) => indexed.has(x.id))) {
-    byId.set(m.id, m);
-  }
-  return { byId, openIndex };
-}
-
 /** The sources a run reads, for its ledger line: the items', else the swept matters', else the sweep itself. */
 function readItemsOf(input: {
   items: readonly MatterBatchItem[];
@@ -643,6 +666,7 @@ export async function observeMatter(
   opts: {
     ask?: ObserverAsk;
     engine?: Engine;
+    timeoutMs?: number;
     madeBy?: MadeBy;
     now?: Date;
     readers?: ObserverReaders;
@@ -655,22 +679,15 @@ export async function observeMatter(
   const policyHashFor = (m: Matter) =>
     matterPolicyHash(subjectOfMatter(m), rules);
   const policyHashOfUpsert = (u: MatterUpsert, resolvedId: string) =>
-    matterPolicyHash(
-      {
-        channels: [
-          ...new Set(u.sources.flatMap((s) => (s.channel ? [s.channel] : []))),
-        ],
-        matter: resolvedId,
-        people: u.people,
-        projects: u.projects,
-      },
-      rules
-    );
+    matterPolicyHash(subjectOfMatter({ ...u, id: resolvedId }), rules);
   const readers = opts.readers ?? defaultObserverReaders(now);
   const readInRun = new Map<string, FreshRead>();
   seedFreshReads(input.items, readInRun);
 
-  const { byId, openIndex } = inReachOf(input.matters, lookup);
+  const { byId, openIndex } = inReachOf(
+    input.matters,
+    await candidatesForLook(input.items, input.matters, lookup)
+  );
   const reads: ObserverReadResult[] = [];
   let finalTurn: z.infer<typeof ObserverTurn> | undefined;
   let parseFailed = false;
@@ -696,6 +713,7 @@ export async function observeMatter(
             input: payload,
             prompt: MATTER_OBSERVER_PROMPT,
             reads: sourceReads,
+            timeoutMs: opts.timeoutMs,
           });
     const matterViews = await matterViewsOf(input.matters, readers);
     const projects = await readers.projects([
@@ -756,6 +774,7 @@ export async function observeMatter(
   const writes = withoutLifeQuotes(cited, readInRun);
   const { applied, rejected } = applyTurnMutations(writes, byId, {
     at,
+    items: input.items,
     lookup,
     madeBy: opts.madeBy ?? step?.madeBy(MATTER_OBSERVER_PROMPT),
     policyHashFor,
