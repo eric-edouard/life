@@ -25,9 +25,9 @@ step goes backwards. As rules code can check:
 3. Units, made by code.
 4. Daytime records: filter, observer, arrival appointment, matter icon. The observer is shown open matters chosen by
    person, source and meaning. It never sees a project situation.
-5. Night, first: held arrivals and the matter sweep. Each sweep look carries the raw lines since the matter's last
-   version.
-6. Episodes, then extract, appointments and mentions, each over numbered raw lines.
+5. Night, first: episodes, then extract, appointments and mentions, each over numbered raw lines.
+6. Then held arrivals and the matter sweep, before anything reads the matters. Each sweep look carries the raw lines
+   since the matter's last version.
 7. First summaries: pages, conversation summary, communication style, history month, persona, closeness.
 8. Situations (matter, project, person), each shown every step's own words.
 9. Top: history story, day record.
