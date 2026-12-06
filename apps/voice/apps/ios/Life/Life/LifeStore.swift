@@ -79,6 +79,7 @@ final class LifeStore {
     /// One read of each kind at a time, plus one more pass.
     @ObservationIgnored private let flights: ReadFlights
     @ObservationIgnored private let linkFetches: ReadFanout<LifeLinkRead>
+    @ObservationIgnored private let matterFetches: ReadFanout<Matter>
     @ObservationIgnored private var hasReadSinceLaunch = false
 
     init(
@@ -99,6 +100,7 @@ final class LifeStore {
         parties = PartyBook(pictures: PictureCache(directory: pictures, api: api), generation: PairingGeneration())
         flights = ReadFlights(generation: parties.generation)
         linkFetches = ReadFanout(flights: flights, generation: parties.generation)
+        matterFetches = ReadFanout(flights: flights, generation: parties.generation)
         runner = LifeActions(api: api, now: now)
         thread = LifeThread(
             api: api,
@@ -219,7 +221,7 @@ final class LifeStore {
         if outcome == .succeeded, let asked = asks.items.loadedAt, let read = asks.items.value {
             asks.reconcile(read, asked: asked, scroll: &thread.scroll)
             thread.adopt(read.entries, asked: asked)
-            let open = Set(read.asks.compactMap { $0.isAnswerable ? $0.check?.pushId : nil })
+            let open = Set(read.asks.compactMap(\.openPushId))
             await Self.removeNotifications(deliveredBefore: asked, sparingResults: sparingResults) {
                 !open.contains($0)
             }
@@ -263,15 +265,35 @@ final class LifeStore {
         }
     }
 
-    /// A matter's page (`read_matter`): read when its link opens, bound to `(origin, clientID)`.
+    /// A matter's page (`read_matter`): serialized and coalesced per matter and pairing via `matterFetches` so every
+    /// mounted matter view receives the result, bound to `(origin, clientID)`.
     func readMatter(
         _ id: String, at origin: URL? = nil, clientID: String? = nil,
         _ update: @escaping (ReadState<Matter>.Event) -> Void
     ) async {
         let targetOrigin = origin ?? pairedOrigin
         let targetClient = clientID ?? pairedClientID
-        await load(update, key: "read_matter-\(id)", origin: targetOrigin, clientID: targetClient) {
-            try await $0.readMatter(id, at: targetOrigin, clientID: targetClient)
+        await matterFetches.run("read_matter-\(id)", deliver: update) { [self] in
+            let (asked, pairing) = (now(), parties.generation.current)
+            recordConnection(.started as ReadState<Matter>.Event, asked: asked)
+            let event: ReadState<Matter>.Event
+            do {
+                let text = try await api.readMatter(id, at: targetOrigin, clientID: targetClient)
+                guard pairing == parties.generation.current else { return nil }
+                event = .succeeded(try Matter.parsed(text), asked)
+            } catch {
+                guard pairing == parties.generation.current else { return nil }
+                event = .failed(MCPError.of(error))
+            }
+            if case .failed(.notPaired) = event,
+                (targetOrigin == nil || targetOrigin == pairedOrigin),
+                (targetClient == nil || targetClient == pairedClientID)
+            {
+                forgetPairing()
+                return nil
+            }
+            recordConnection(event, asked: asked)
+            return event
         }
     }
 

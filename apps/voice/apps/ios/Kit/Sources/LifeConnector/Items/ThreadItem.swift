@@ -57,15 +57,21 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     public let later: Date?
     /// The open card, while it can be answered.
     public let check: Check?
+    /// Raw `pushId` preserved when an open card's `Check` failed to decode on this build, so notification cleanup never
+    /// removes a delivered notification for an open card it couldn't decode.
+    public let rawPushId: String?
     public let closed: Closed?
 
     public var id: String { ref }
 
     private enum CodingKeys: String, CodingKey { case ref, at, state, later, card, isOpen }
+    private struct PushIDOnly: Decodable { let pushId: String? }
 
     /// A notification's open card, until the next whole thread read.
     public init(check: Check) {
-        (ref, at, state, later, self.check, closed) = (check.ref, check.at, .needsYou, nil, check, nil)
+        (ref, at, state, later, self.check, rawPushId, closed) = (
+            check.ref, check.at, .needsYou, nil, check, check.pushId, nil
+        )
     }
 
     public init(from decoder: any Decoder) throws {
@@ -76,8 +82,16 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         later = try? c.decodeIfPresent(Date.self, forKey: .later)
         // A read from before 5 Dec 2026 (a kept copy, or a Mac not yet rebuilt) has no `isOpen`: a whole `Check` is open.
         let isOpen = try c.decodeIfPresent(Bool.self, forKey: .isOpen)
-        check = isOpen != false ? try? c.decodeIfPresent(Check.self, forKey: .card) : nil
-        closed = isOpen == true || check != nil ? nil : try? c.decodeIfPresent(Closed.self, forKey: .card)
+        let decodedCheck = isOpen != false ? try? c.decodeIfPresent(Check.self, forKey: .card) : nil
+        check = decodedCheck
+        if let id = decodedCheck?.pushId {
+            rawPushId = id
+        } else if isOpen != false {
+            rawPushId = (try? c.decodeIfPresent(PushIDOnly.self, forKey: .card))?.pushId
+        } else {
+            rawPushId = nil
+        }
+        closed = isOpen == true || decodedCheck != nil ? nil : try? c.decodeIfPresent(Closed.self, forKey: .card)
     }
 
     /// The words of the ask: the card's title, open or closed.
@@ -85,6 +99,8 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     public var question: String { check?.question ?? closed?.question ?? "" }
     /// Whether he can answer it now.
     public var isAnswerable: Bool { state == .needsYou && check != nil }
+    /// The card's push ID while still open (`needs_you`), preserved even if this build could not decode its full `Check`.
+    public var openPushId: String? { state == .needsYou ? (check?.pushId ?? rawPushId) : nil }
     /// This ask as he left it once his answer went through: settled, in place.
     public var answered: Self {
         var ask = self

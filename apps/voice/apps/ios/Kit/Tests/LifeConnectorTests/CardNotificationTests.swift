@@ -1088,6 +1088,13 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     } else {
         Issue.record("Expected .unreadableCard for undecodable matching card, got \(undecodableCard)")
     }
+    // An unreadable open card in `read_thread` still preserves `openPushId` so notification cleanup does not remove
+    // its delivered notification from Notification Center.
+    let unreadableThread = try ThreadRead.parsed(
+        #"{"items":[{"kind":"ask","ref":"dec_future","state":"needs_you","isOpen":true,"card":{"pushId":"push-future","unexpected":true}}]}"#
+    )
+    #expect(unreadableThread.asks.first?.check == nil)
+    #expect(unreadableThread.asks.first?.openPushId == "push-future")
     let malformedInbox = await CardNotification.lookup(
         pushId: "push-future", kept: nil, life: nil, client: nil,
         pairedWith: sharedOrigin, clientID: "client-b",

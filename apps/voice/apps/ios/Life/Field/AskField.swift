@@ -74,7 +74,10 @@ struct AskField: View {
         .motion(Motion.standard, value: draftEdit)
         .motion(Motion.standard, value: attachments)
         .motion(Motion.standard, value: isSpeaking)
-        .onChange(of: contextTarget) { attachments = [] }
+        .onChange(of: contextTarget) { old, new in
+            if old != nil, new != old { text = "" }
+            attachments = []
+        }
     }
 
     /// Live composer target read from reference-type `life` and `door` state (never a stale view struct snapshot).
