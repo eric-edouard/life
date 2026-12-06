@@ -1,9 +1,15 @@
 // Proof of concept: not part of Life (README.md). Life's connector as this POC reaches it: pairing, tokens, tools, polls.
 
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Refused } from "./asks";
 
 export const DIR =
@@ -15,9 +21,12 @@ const REDIRECT = "http://127.0.0.1/t3-life-poc";
 export const readJson = <T>(path: string, fallback: T): T =>
   existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as T) : fallback;
 
+/** Written aside, then renamed over: another process reading it (the watcher, a wait being saved) never sees half of it. */
 export const writeJson = (path: string, value: unknown) => {
-  mkdirSync(DIR, { recursive: true });
-  writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
+  mkdirSync(dirname(path), { recursive: true });
+  const aside = `${path}.${process.pid}.tmp`;
+  writeFileSync(aside, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
+  renameSync(aside, path);
 };
 
 interface Auth {

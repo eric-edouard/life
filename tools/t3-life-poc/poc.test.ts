@@ -1,10 +1,11 @@
 // Proof of concept: not part of Life (README.md). The watcher's decisions without the connector or T3.
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Refused } from "./asks";
+import { readJson, writeJson } from "./connector";
 import { pollsOf } from "./event-routes";
 import { isDue, type State, untilNews, watchSaved } from "./poc";
 import { holdChangesOf, readHisMessages } from "./step-ins";
@@ -234,4 +235,17 @@ test("long-poll-wait: the wait ends on the first held poll's answer, aborting th
   const missing = watchSaved(join(folder, "none"));
   expect(await untilNews([], 50, missing.saved())).toBe("due");
   missing.close();
+});
+
+// long-poll-wait (6 Dec 2026): the watcher reads the waits outside its tick; a wait saved in place by another process
+// could be read half-written and end the watcher. A JSON file is replaced whole (a rename), never written in place.
+test("long-poll-wait: a saved JSON file replaces the old one whole, never written in place, nothing left aside", () => {
+  const folder = mkdtempSync(join(tmpdir(), "waits-"));
+  const path = join(folder, "thread.json");
+  writeJson(path, { until: "2026-12-06T10:00:00Z" });
+  const before = statSync(path).ino;
+  writeJson(path, { until: "2026-12-06T11:00:00Z" });
+  expect(statSync(path).ino).not.toBe(before);
+  expect(readJson(path, {})).toEqual({ until: "2026-12-06T11:00:00Z" });
+  expect(readdirSync(folder)).toEqual(["thread.json"]);
 });

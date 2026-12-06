@@ -534,26 +534,33 @@ async function watch() {
     } catch (e) {
       console.error(new Date().toISOString(), (e as Error).message);
     }
-    // Saved after each tick, even a failed one: what was woken keeps its cursor.
-    writeJson(statePath, state);
-    const waits = readWaits();
-    const deadlines = waits.flatMap(({ thread, wait }) =>
-      wait.until && state.fired[thread] !== wait.until
-        ? [Date.parse(wait.until)]
-        : []
-    );
-    // At least `TICK_MS` apart, whatever woke it.
-    await Bun.sleep(Math.max(0, TICK_MS - (Date.now() - started)));
-    await untilNews(
-      streamsOf(state, waits, readMain()?.thread).map(
-        ({ args, cursor, name }) =>
-          (signal) =>
-            poll(name, args, cursor, { signal, wait: HOLD_MS })
-      ),
-      Math.min(lastMatters + MATTERS_EVERY_MS, ...deadlines) - Date.now(),
-      saving.saved()
-    );
-    saving.close();
+    try {
+      // Saved after each tick, even a failed one: what was woken keeps its cursor.
+      writeJson(statePath, state);
+      const waits = readWaits();
+      const deadlines = waits.flatMap(({ thread, wait }) =>
+        wait.until && state.fired[thread] !== wait.until
+          ? [Date.parse(wait.until)]
+          : []
+      );
+      // At least `TICK_MS` apart, whatever woke it.
+      await Bun.sleep(Math.max(0, TICK_MS - (Date.now() - started)));
+      await untilNews(
+        streamsOf(state, waits, readMain()?.thread).map(
+          ({ args, cursor, name }) =>
+            (signal) =>
+              poll(name, args, cursor, { signal, wait: HOLD_MS })
+        ),
+        Math.min(lastMatters + MATTERS_EVERY_MS, ...deadlines) - Date.now(),
+        saving.saved()
+      );
+    } catch (e) {
+      // A wait unreadable now (or anything else): logged, and the next tick comes `TICK_MS` later all the same.
+      console.error(new Date().toISOString(), (e as Error).message);
+      await Bun.sleep(TICK_MS);
+    } finally {
+      saving.close();
+    }
   }
 }
 
