@@ -142,9 +142,10 @@ export type StoredMatterWait = z.infer<typeof StoredMatterWait>;
  * The chats of a reply he owes (docs/glossary.md, "reply owed"): a wait that ends on his own message in a chat, every
  * filter `{ chat, from_me: true }`; none for any other matter. Pure.
  */
-export const replyChatsOf = (m: { wait?: Pick<MatterWait, "ends" | "events"> }) =>
-  m.wait?.ends &&
-  m.wait.events.every((f) => f.chat && f.from_me === true)
+export const replyChatsOf = (m: {
+  wait?: Pick<MatterWait, "ends" | "events">;
+}) =>
+  m.wait?.ends && m.wait.events.every((f) => f.chat && f.from_me === true)
     ? m.wait.events.flatMap((f) => (f.chat ? [f.chat] : []))
     : [];
 

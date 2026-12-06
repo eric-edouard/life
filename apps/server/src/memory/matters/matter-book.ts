@@ -1,10 +1,11 @@
 import {
-  isReplyOwedOf,
   type Matter,
   type MatterSource,
   type MatterStep,
+  replyChatsOf,
 } from "../../records/matter-version";
-import { effectOf, type instructionsNow, instructionsOn } from "../instructions";
+import { readHisChats } from "../his-chats";
+import { effectOf, instructionsNow, instructionsOn } from "../instructions";
 import {
   CONTACT_PEOPLE,
   CORRECTIONS,
@@ -65,13 +66,14 @@ export const liveMatterBook = (records: MatterRecords, today: string) =>
 
 /**
  * Each matter's move gate by id (`matterGateOf`), for `decisions.ts` and `matter-list.ts` (one gate, no split-brain). A
- * reply he owes is never `quiet`: it is handed out for a draft and shown like any, by default (his yes of 6 Dec 2026),
- * unless his `no-drafts` is in force on it (`live`); his snooze or Later still hides it.
+ * reply he owes in a chat he has written in (`readHisChats`) is never `quiet`: it is handed out for a draft and shown like
+ * any, by default (his yes of 6 Dec 2026), unless his `no-drafts` is in force on it (`instructionsNow`); his snooze or Later still
+ * hides it. A stranger's stays quiet.
  */
 export function matterGatesOf(
   matters: readonly Matter[],
   now: Date,
-  live: ReturnType<typeof instructionsNow>
+  { hisChats, live } = { hisChats: readHisChats(), live: instructionsNow() }
 ): (matterId: string) => ReturnType<typeof matterGateOf> {
   const byId = new Map(matters.map((m) => [m.id, m]));
   return (matterId: string) => {
@@ -79,9 +81,12 @@ export function matterGatesOf(
     const gate = m && matterGateOf(m, now);
     return gate === "quiet" &&
       m &&
-      isReplyOwedOf(m) &&
-      effectOf(instructionsOn(live, subjectOfMatter(m)), "drafts", "no-drafts") !==
-        false
+      replyChatsOf(m).some((c) => hisChats.has(c)) &&
+      effectOf(
+        instructionsOn(live, subjectOfMatter(m)),
+        "drafts",
+        "no-drafts"
+      ) !== false
       ? undefined
       : gate;
   };

@@ -228,3 +228,32 @@ test("case number-not-in-source: a long number its sources don't hold is refused
     unsupportedOf(sources, readInRun, write("Boiler service 2026"))
   ).toBeUndefined();
 });
+
+test("case reply-owed-1-question-unanswered: a reply owed names only a chat one of its sources came from, never a model's guess", () => {
+  const readInRun = new Map<string, FreshRead>([
+    [
+      MSG,
+      { chat: "!room-a:beeper.local", text: "What do you think of my idea?" },
+    ],
+  ]);
+  const sources = [
+    { at: AT, quote: "What do you think of my idea?", sourceRef: MSG },
+  ];
+  const owed = (chat: string) => ({
+    at: AT,
+    upsert: {
+      ...upsertOf(sources),
+      wait: {
+        ends: true,
+        events: [{ chat, from_me: true }],
+        expects: "Ozren answers",
+      },
+    },
+  });
+  expect(
+    unsupportedOf(sources, readInRun, owed("!room-a:beeper.local"))
+  ).toBeUndefined();
+  expect(
+    unsupportedOf(sources, readInRun, owed("!room-b:beeper.local"))
+  ).toEqual({ reason: "reply_chat_not_in_source" });
+});

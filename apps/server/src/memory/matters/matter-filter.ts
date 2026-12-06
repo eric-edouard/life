@@ -11,7 +11,7 @@ import { isWatched } from "./matter-state";
 // and single-sitting arrival-confirm): deterministic open-matter/policy bypass first,
 // then a fail-open JSON classifier over `begin`/`run.ask`/`readsOf` on the cheap tier.
 
-export const MATTER_FILTER_PROMPT = "memory-matter-filter.v1";
+export const MATTER_FILTER_PROMPT = "memory-matter-filter.v2";
 
 /** Maximum lookback window (in days) for re-evaluating matters on a policyHash change. */
 export const POLICY_LOOKBACK_DAYS = 14;

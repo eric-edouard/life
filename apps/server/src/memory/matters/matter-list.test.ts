@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
+import type { Matter } from "../../records/matter-version";
 import { INFERRED_PREFIX } from "../../records/observation";
 import { knownTestOf } from "../ref-kinds";
 import { projectOf } from "../situation-parts";
@@ -12,12 +13,14 @@ import {
   handOutGateOf,
   isInScope,
   isOneOfHis,
+  isOneOfHisOf,
   isParkedMatterOf,
   namedIdOf,
   needsYouOf,
   oneMatter,
   openMatters,
   readMatterProjectIds,
+  waitingIdsOf,
 } from "./matter-list";
 import { dismissedIdsOf } from "./matter-pins";
 import { matterFinderOf } from "./matter-view";
@@ -253,6 +256,40 @@ const known = {
     },
   ]),
 };
+
+test("a reply he owes in a one-to-one chat he wrote in is his, whoever wrote; it never counts as waiting", () => {
+  const wait = (chat: string) => ({
+    ends: true,
+    events: [{ chat, from_me: true }],
+    expects: "Ozren answers",
+    since: "2026-12-01T10:00:00.000Z",
+  });
+  const stored = [
+    {
+      id: "matter_aaaaaaaaaaaa",
+      nextLook: "2099-01-01T00:00:00.000Z",
+      wait: wait("!a"),
+    },
+    {
+      id: "matter_bbbbbbbbbbbb",
+      nextLook: "2099-01-01T00:00:00.000Z",
+      wait: wait("!b"),
+    },
+  ] as unknown as Matter[];
+  const his = isOneOfHisOf(known, stored, new Set(["!a"]));
+  const stranger = { ...gone, owedTo: ["unknown:stranger@example.test"] };
+  expect(his({ ...stranger, id: "matter_aaaaaaaaaaaa" })).toBe(true);
+  expect(his({ ...stranger, id: "matter_bbbbbbbbbbbb" })).toBe(false);
+  const theirs = {
+    id: "matter_cccccccccccc",
+    nextLook: "2099-01-01T00:00:00.000Z",
+    steps: [],
+    wait: { ...wait("!a"), ends: false, events: [{ chat: "!a" }] },
+  } as unknown as Matter;
+  expect(
+    waitingIdsOf([...stored, theirs], new Date("2026-12-02T00:00:00.000Z"))
+  ).toEqual(new Set(["matter_cccccccccccc"]));
+});
 
 test("a matter made only of an unknown sender's words is not one of his", () => {
   expect(

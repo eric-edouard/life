@@ -23,7 +23,7 @@ import {
 import { pagedNow } from "../closeness";
 import { guessedOf, plain } from "../doubts";
 import { withDraftConfirms } from "../draft-send";
-import { INSTRUCTIONS, instructionsNow } from "../instructions";
+import { INSTRUCTIONS } from "../instructions";
 import {
   MATTER_BOOK_READS,
   matterBookOf,
@@ -721,7 +721,7 @@ async function readChecks(
     unresolved,
   });
   const ask: MoveGate = {
-    matterGateOf: matterGatesOf(storedMatters, clock(), instructionsNow()),
+    matterGateOf: matterGatesOf(storedMatters, clock()),
     today,
   };
   const steps = shownStepsOf({ matters, today });

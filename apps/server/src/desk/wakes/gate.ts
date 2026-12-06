@@ -28,11 +28,11 @@ import {
   type instructionsFor,
 } from "../../memory/instructions";
 import { findMatter } from "../../memory/matters/matter-store";
-import { isReplyOwedOf } from "../../records/matter-version";
 import { OWNER } from "../../memory/read-truth";
 import { begin, readsOf } from "../../memory/run";
 import { clip } from "../../memory/units";
 import { dayNow, dayStart, zoneNow } from "../../memory/zones";
+import { isReplyOwedOf } from "../../records/matter-version";
 import { MAIN_QUESTION } from "../door/main-questions";
 import type { Desk } from "../store/desk-store";
 import { queue } from "./event-queue";
@@ -457,7 +457,8 @@ async function gateCard(
     deadline: d.deadline,
     isAppOpen: moment.appOpenSince !== undefined,
     isNotUseful: matter?.feedback === "not_useful",
-    isReplyOwed: d.draft !== undefined && matter !== undefined && isReplyOwedOf(matter),
+    isReplyOwed:
+      d.draft !== undefined && matter !== undefined && isReplyOwedOf(matter),
     now: clock(),
     ...(replyAt === undefined ? {} : { replyAt }),
     readings,

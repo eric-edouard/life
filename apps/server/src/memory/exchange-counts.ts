@@ -7,7 +7,8 @@ import { isoDateTime } from "../records/fields";
 import { chatGroups, type SourceEvent } from "../records/source";
 import { directChats, type WithPeople } from "./closeness";
 import { exchangesOf } from "./exchanges";
-import { EXCHANGE_COUNTS, HIS_CHATS } from "./memory-files";
+import { HIS_CHATS } from "./his-chats";
+import { EXCHANGE_COUNTS } from "./memory-files";
 import { isDirect, kindOf, tables } from "./sources";
 import { localDate, time } from "./zones";
 
@@ -199,10 +200,6 @@ export function hisChatsOf(events: SourceEvent[]) {
   }
   return [...chats].toSorted();
 }
-
-/** The chats `hisChatsOf` wrote last night; none before the first night (then a reply owed is his by its people only). */
-export const readHisChats = () =>
-  new Set(z.array(z.string()).safeParse(readJson(HIS_CHATS)).data ?? []);
 
 /**
  * The counted exchanges of everyone, or null when the file is missing or in another shape (then there is none).

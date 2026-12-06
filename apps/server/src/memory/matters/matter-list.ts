@@ -8,7 +8,7 @@ import {
 import { isUnderway, type Project } from "../../records/truth";
 import { communicationStylesOf } from "../communication-styles";
 import { agentQuestionsNow } from "../decisions/agent-questions";
-import { readHisChats } from "../exchange-counts";
+import { readHisChats } from "../his-chats";
 import { instructionsNow, instructionsOn, modeOf } from "../instructions";
 import { deletionsNow, readDismissedMatterPins } from "../memory-files";
 import type { Party } from "../party";
@@ -352,7 +352,10 @@ export const isOneOfHisOf = (
 ) => {
   const chats = new Map(stored.map((m) => [m.id, replyChatsOf(m)]));
   return (
-    v: Pick<MatterView, "hasOwnOpenStep" | "id" | "owedTo" | "waitingOn" | "with">
+    v: Pick<
+      MatterView,
+      "hasOwnOpenStep" | "id" | "owedTo" | "waitingOn" | "with"
+    >
   ) =>
     isOneOfHis(v, people) ||
     (chats.get(v.id) ?? []).some((c) => hisChats.has(c));
@@ -511,7 +514,8 @@ export async function readHandOutMatters(
   const isParked = isParkedMatterOf(people.truth);
   const parked = ids(ranked.filter(isParked));
   const stored = readMattersForGate(deletionsNow(), people.refOf);
-  const his = ids(ranked.filter(isOneOfHisOf(people, stored)));
+  const hisChats = readHisChats();
+  const his = ids(ranked.filter(isOneOfHisOf(people, stored, hisChats)));
   const byId = new Map(stored.map((m) => [m.id, m]));
   const live = instructionsNow();
   const isOut = isOutOf(live, byId);
@@ -519,7 +523,7 @@ export async function readHandOutMatters(
   const waiting = waitingIdsOf(stored, clock());
   const owned = ownerHeldIdsOf(stored);
   const today = dayNow();
-  const gateOf = matterGatesOf(stored, clock(), live);
+  const gateOf = matterGatesOf(stored, clock(), { hisChats, live });
   const hidden = ids(
     ranked.filter(
       isMoveHiddenOf({

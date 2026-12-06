@@ -4,6 +4,7 @@ import type { SourceEvent } from "../records/source";
 import { lastYearsOf } from "./closeness";
 import {
   exchangeCountsOf,
+  hisChatsOf,
   pairCountsOf,
   readExchangeCounts,
   writeExchangeCounts,
@@ -119,4 +120,19 @@ test("the file is rewritten whole; a failed source or an unreadable message leav
   } finally {
     rmSync(EXCHANGE_COUNTS, { force: true });
   }
+});
+
+test("his chats: a one-to-one chat he wrote in, resolved or not; never a group, a chat he only received, or bulk", () => {
+  const stranger = { chat: "+2", sender: "+2" };
+  expect(
+    hisChatsOf([
+      ...october,
+      msg("2026-10-03", 0, false, stranger),
+      msg("2026-10-03", 5, true, stranger),
+      msg("2026-10-04", 0, false, { chat: "+3", sender: "+3" }),
+      msg("2026-10-04", 0, true, { chat: "120363@g.us" }),
+      msg("2026-10-04", 1, false, { chat: "120363@g.us", sender: "+4" }),
+      msg("2026-10-05", 0, true, { bulk: true, chat: "+5" }),
+    ])
+  ).toEqual(["+1", "+2"]);
 });

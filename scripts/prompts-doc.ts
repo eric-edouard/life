@@ -204,7 +204,7 @@ export const CATALOG: Record<string, Entry> = {
   },
   "memory-matter-filter": {
     input:
-      "Input: the new items (at, channel, people, text), now, the open matters' index, the owner's rules.",
+      "Input: the new items (at, channel, chat, people, text), now, the open matters' index, the owner's rules.",
     subgroup: "Arrivals",
     when: "First stage on every arrival (mail, chat, voice) by the watcher; at night for held arrivals (`screenHeldArrivals`); on a `catch` rule (`startCatchUp`).",
   },

@@ -646,9 +646,9 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
   expect(sameTurn.applied[1]?.state).toBe("dismissed");
 });
 
-test("memory-matter-observer.v9 prompt JSON examples validate against strict Zod schemas", () => {
+test("memory-matter-observer.v10 prompt JSON examples validate against strict Zod schemas", () => {
   const prompt = readFileSync(
-    join(LIFE_CODE_DIR, "prompts", "memory-matter-observer.v9.md"),
+    join(LIFE_CODE_DIR, "prompts", "memory-matter-observer.v10.md"),
     "utf8"
   );
   const blocks = [...prompt.matchAll(/```json\n([\s\S]*?)```/g)].map(

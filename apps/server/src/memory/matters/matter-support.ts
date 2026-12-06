@@ -8,14 +8,14 @@ import { isDerivedRefOf } from "../refs";
 
 /** One source verified as read fresh in the current Observer run. */
 export interface FreshRead {
+  /** A chat line's chat key (`MatterBatchItem.chat`): the chat a reply owed on it may name. */
+  chat?: string;
   /**
    * A record verified by its id, with no quote needed: `raw` for his own records (a payment, a to-do item), `derived`
    * for Life's reading (an episode, an appointment, a source whose quote was found only in Life's summary). Unknown is
    * never raw.
    */
   record?: "derived" | "raw";
-  /** A chat line's chat key (`MatterBatchItem.chat`): the chat a reply owed on it may name. */
-  chat?: string;
   /** Life's own words for the source (an episode's summary, an observation's text): a quote found only here still proves the source was read, but is no one's words, so it is dropped before storing (`withoutLifeQuotes`). */
   summary?: string;
   /** Someone's own words in the source (a message, a voice turn, a unit's lines), never Life's summary of them: what a quote is checked against. */
