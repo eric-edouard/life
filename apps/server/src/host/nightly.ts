@@ -68,6 +68,7 @@ import {
   afterNightDue,
   decide,
   FIRST_HOUR,
+  isDoneFor,
   isOutOfTries,
   quotaLine,
   readState,
@@ -356,14 +357,14 @@ export async function nightly(days: number, force = false) {
     }
     code = Math.max(code, backedUp);
   }
-  // The backfill drains over nights, one twenty-minute turn per tick: only once the day's night is done (`decide` skips
-  // it, from the night's first hour) and before the daily jobs stop waiting for it (`AFTER_NIGHT_HOUR`), so it never holds
+  // The backfill drains over nights, one twenty-minute turn per tick: only once the day's night is done (`isDoneFor`,
+  // never while a failed try waits its turn) and before the daily jobs stop waiting for it (`AFTER_NIGHT_HOUR`), so it never holds
   // memory's lock when the night's first try comes. A failure only logs; the next turn retries it.
   if (
     !force &&
     tick.hour >= FIRST_HOUR &&
     tick.hour < AFTER_NIGHT_HOUR &&
-    decide(tick, night) === "skip"
+    isDoneFor(tick, night)
   ) {
     await backfill(now).catch((e: Error) =>
       log("run.error", { ...errorOf(e), step: "backfill" })

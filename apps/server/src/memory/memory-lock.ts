@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { held, releasePath, takeOwned } from "../core/lock";
@@ -14,8 +15,8 @@ export const LOCK = join(OWNER_DATA_DIR, LOCK_NAME);
 export const lockedSince = () => held(LOCK)?.since ?? null;
 /** True while a run holds the lock: the watcher then leaves memory/ and the index alone. */
 export const isLocked = () => lockedSince() !== null;
-/** This process's hold on the lock, while `locked` runs (`unlockedFor` lets it go and takes it back). */
-let owned: string | null = null;
+/** Each `locked` run's own hold on the lock (`unlockedFor` lets it go and takes it back), never shared between runs. */
+const hold = new AsyncLocalStorage<{ owner: string | null }>();
 /** Runs `run` holding the lock, so nothing else writes memory/ meanwhile; `null`, without running, when a run holds it. */
 export async function locked<T>(run: () => Promise<T>) {
   mkdirSync(OUT, { recursive: true });
@@ -24,46 +25,50 @@ export async function locked<T>(run: () => Promise<T>) {
     console.error("another run is still going");
     return null;
   }
-  owned = owner;
+  const mine = { owner: owner as string | null };
   try {
-    return await run();
+    return await hold.run(mine, run);
   } finally {
-    if (owned) {
-      releasePath(LOCK, owned);
+    if (mine.owner) {
+      releasePath(LOCK, mine.owner);
     }
-    owned = null;
   }
 }
 
-/** How long `unlockedFor` waits to take the lock back (the watcher's tick holds it a few seconds at a time). */
-const RETAKE_MS = 10 * 60_000;
-const RETRY_MS = 5000;
+/** How long `unlockedFor` waits to take the lock back (the watcher's tick holds it a few seconds at a time), trying every `everyMs`. */
+const RETAKE = { everyMs: 5000, waitMs: 10 * 60_000 };
 
 /**
- * Runs `run` with this process's held lock let go, for a lock-free pass that must not stop the watcher's day for its
- * length (the night's attention sweep), then takes it back, waiting up to `RETAKE_MS`; throws when it cannot, so the
- * caller fails and its next try resumes. Holding none, it just runs.
+ * Runs `run` with the calling `locked` run's lock let go, for a lock-free pass that must not stop the watcher's day for
+ * its length (the night's attention sweep), then takes it back, waiting up to `waitMs`; throws when it cannot (the pass's
+ * own error as its cause), so the caller fails and its next try resumes. Holding none, it just runs.
  */
-export async function unlockedFor<T>(run: () => Promise<T>) {
-  if (!owned) {
+export async function unlockedFor<T>(run: () => Promise<T>, retake = RETAKE) {
+  const mine = hold.getStore();
+  if (!mine?.owner) {
     return run();
   }
-  releasePath(LOCK, owned);
-  owned = null;
-  try {
-    return await run();
-  } finally {
-    for (let waited = 0; ; waited += RETRY_MS) {
-      owned = takeOwned(LOCK);
-      if (owned) {
-        break;
-      }
-      if (waited >= RETAKE_MS) {
-        // biome-ignore lint/correctness/noUnsafeFinally: a night that lost its lock must stop, whatever the pass did
-        throw new Error("memory lock not taken back");
-      }
-      // biome-ignore lint/performance/noAwaitInLoops: one try every few seconds until it is free
-      await Bun.sleep(RETRY_MS);
+  releasePath(LOCK, mine.owner);
+  mine.owner = null;
+  const outcome = await run().then(
+    (value) => ({ value }),
+    (error: unknown) => ({ error })
+  );
+  for (let waited = 0; !mine.owner; waited += retake.everyMs) {
+    mine.owner = takeOwned(LOCK);
+    if (mine.owner) {
+      break;
     }
+    if (waited >= retake.waitMs) {
+      throw new Error("memory lock not taken back", {
+        cause: "error" in outcome ? outcome.error : undefined,
+      });
+    }
+    // biome-ignore lint/performance/noAwaitInLoops: one try every few seconds until it is free
+    await Bun.sleep(retake.everyMs);
   }
+  if ("error" in outcome) {
+    throw outcome.error;
+  }
+  return outcome.value;
 }

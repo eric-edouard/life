@@ -47,6 +47,7 @@ test("the backup is due once the night is done for the day or from 09:00, once a
   expect(afterNightDue(tick(4), undefined, undefined)).toBe(false);
   expect(afterNightDue(tick(6), undefined, undefined)).toBe(false); // the night has not run
   expect(afterNightDue(tick(6), st("failed", 1), undefined)).toBe(false); // the night retries first
+  expect(afterNightDue(tick(5, 30), st("failed", 1), undefined)).toBe(false); // a try waiting its turn is not a night done
   expect(afterNightDue(tick(8), undefined, undefined)).toBe(false);
   expect(afterNightDue(tick(9), undefined, undefined)).toBe(true); // the night never finished: back up anyway
   expect(afterNightDue(tick(6), st("ok"), undefined)).toBe(true);

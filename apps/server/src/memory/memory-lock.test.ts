@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 import { held, releasePath, takeOwned } from "../core/lock";
-import { LOCK, locked } from "./memory-lock";
+import { isLocked, LOCK, locked, unlockedFor } from "./memory-lock";
 
 test("locked takes over a zero-byte lock and never releases a replacement holder's lock", async () => {
   rmSync(LOCK, { force: true });
@@ -20,6 +20,74 @@ test("locked takes over a zero-byte lock and never releases a replacement holder
       pid: String(process.pid),
     });
     expect(releasePath(LOCK, replacement ?? undefined)).toBe(true);
+  } finally {
+    rmSync(LOCK, { force: true });
+  }
+});
+
+test("unlockedFor lets the run's lock go for the pass, waits out another holder, then holds it again", async () => {
+  rmSync(LOCK, { force: true });
+  try {
+    const seen: boolean[] = [];
+    const ran = await locked(async () => {
+      const pass = await unlockedFor(
+        () => {
+          seen.push(isLocked());
+          const other = takeOwned(LOCK, "watcher");
+          setTimeout(() => releasePath(LOCK, other ?? undefined), 30);
+          return Promise.resolve("swept");
+        },
+        { everyMs: 10, waitMs: 1000 }
+      );
+      seen.push(isLocked());
+      return pass;
+    });
+    expect(ran).toBe("swept");
+    expect(seen).toEqual([false, true]);
+    expect(isLocked()).toBe(false);
+  } finally {
+    rmSync(LOCK, { force: true });
+  }
+});
+
+test("unlockedFor throws when the lock is never free again, the pass's error as its cause, and leaves another's lock alone", async () => {
+  rmSync(LOCK, { force: true });
+  let other: string | null = null;
+  try {
+    const failed = await locked(() =>
+      unlockedFor(
+        () => {
+          other = takeOwned(LOCK, "watcher");
+          return Promise.reject(new Error("sweep broke"));
+        },
+        { everyMs: 5, waitMs: 20 }
+      )
+    ).catch((e: Error) => e);
+    expect((failed as Error).message).toBe("memory lock not taken back");
+    expect(((failed as Error).cause as Error).message).toBe("sweep broke");
+    expect(held(LOCK)?.note).toBe("watcher");
+  } finally {
+    releasePath(LOCK, other ?? undefined);
+    rmSync(LOCK, { force: true });
+  }
+});
+
+test("two runs in one process each keep their own hold: one taken during another's pass is released by its own run", async () => {
+  rmSync(LOCK, { force: true });
+  try {
+    let during = false;
+    const inner = () => {
+      during = isLocked();
+      return Promise.resolve(true);
+    };
+    const first = await locked(() =>
+      unlockedFor(() => locked(inner), {
+        everyMs: 5,
+        waitMs: 200,
+      })
+    );
+    expect([during, first]).toEqual([true, true]);
+    expect(isLocked()).toBe(false);
   } finally {
     rmSync(LOCK, { force: true });
   }

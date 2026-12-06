@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { clipWords } from "../core/clip-words";
 import { readJson } from "../core/files";
 import { MAY_KEEP, promptNameOf, readOwnerName } from "../models/prompt-parts";
 import { Situation, SituationPart } from "../records/situation";
@@ -151,19 +152,18 @@ export function partsOf(
 }
 
 const WHITESPACE = /\s+/;
-/** A part's words, as a reader counts them. */
-const partWordsOf = (p: SituationPart) =>
-  p.markdown.split(WHITESPACE).filter(Boolean).length;
-
 /**
  * The parts, in order, while their words fit `maxWords`, the prompt's "never more than" (4 of 10 project situations ran
- * over on 5 Dec 2026); the first always stays, so a reading is never empty.
+ * over on 5 Dec 2026); a first part over it alone is cut to its sentences that fit, so a reading is never empty.
  */
 export const withinWords = (parts: SituationPart[], maxWords: number) => {
   let words = 0;
-  return parts.filter((p, i) => {
-    words += partWordsOf(p);
-    return i === 0 || words <= maxWords;
+  return parts.flatMap((p, i) => {
+    words += p.markdown.split(WHITESPACE).filter(Boolean).length;
+    if (i === 0) {
+      return [{ ...p, markdown: clipWords(p.markdown, maxWords) }];
+    }
+    return words <= maxWords ? [p] : [];
   });
 };
 

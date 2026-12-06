@@ -34,3 +34,15 @@ test("this same program runs with its arguments: the compiled exe, or a checkout
   );
   expect(command.slice(-2)).toEqual(["voice", "status"]);
 });
+
+test("an inherited TMPDIR that is gone falls back to the system's before anything makes a temp folder (1 Dec 2026)", () => {
+  const run = Bun.spawnSync(
+    [
+      process.execPath,
+      "-e",
+      `await import(${JSON.stringify(join(LIFE_CODE_DIR, "apps/server/src/core/paths.ts"))}); const os = await import("node:os"); const fs = await import("node:fs"); console.log(fs.existsSync(os.tmpdir()))`,
+    ],
+    { env: { ...process.env, NODE_ENV: "test", TMPDIR: "/nonexistent/gone" } }
+  );
+  expect(run.stdout.toString().trim()).toBe("true");
+});

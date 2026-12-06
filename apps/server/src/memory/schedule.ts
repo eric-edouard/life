@@ -46,32 +46,36 @@ type ScheduleTime = ReturnType<typeof scheduleAt>;
 const isTooSoon = (now: Date, state: JobState) =>
   now.getTime() - Date.parse(state.lastAt) < state.attempts * HOUR;
 
-/** Run, or skip silently: too early, today already ok, three failures already (the failure email went), or too soon after one. */
+/** Whether a job is done for the tick's day: ok, or out of tries. A try waiting its turn (`isTooSoon`) is not. */
+export const isDoneFor = (
+  { date }: Pick<ScheduleTime, "date">,
+  state: JobState | undefined
+) =>
+  state?.date === date &&
+  (state.status === "ok" || isOutOfTries(state.attempts));
+
+/** Run, or skip silently: too early, done for the day (the failure email went at the last try), or too soon after a failure. */
 export function decide(
-  { date, hour, now }: ScheduleTime,
+  tick: ScheduleTime,
   state: JobState | undefined
 ): "run" | "skip" {
-  if (hour < FIRST_HOUR) {
+  if (tick.hour < FIRST_HOUR) {
     return "skip";
   }
-  if (state?.date !== date) {
+  if (state?.date !== tick.date) {
     return "run";
   }
-  return state.status === "ok" ||
-    isOutOfTries(state.attempts) ||
-    isTooSoon(now, state)
-    ? "skip"
-    : "run";
+  return isDoneFor(tick, state) || isTooSoon(tick.now, state) ? "skip" : "run";
 }
 
-/** A daily job's turn (the backup, the bridges' restart): once the night is done for the day (ok or out of tries) or
+/** A daily job's turn (the backup, the bridges' restart): once the night is done for the day (`isDoneFor`) or
  * from 09:00 (`AFTER_NIGHT_HOUR`: a night stuck or never recorded must not cost the day's job), then `decide`'s rule on the job's own state. */
 export const afterNightDue = (
   tick: ScheduleTime,
   night: JobState | undefined,
   job: JobState | undefined
 ) =>
-  (decide(tick, night) === "skip" || tick.hour >= AFTER_NIGHT_HOUR) &&
+  (isDoneFor(tick, night) || tick.hour >= AFTER_NIGHT_HOUR) &&
   decide(tick, job) === "run";
 
 /**

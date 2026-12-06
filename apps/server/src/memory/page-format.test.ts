@@ -274,6 +274,7 @@ test("the reply may add for new observations, finish a line, rewrite a changed l
         },
       ],
       rewrite: [
+        { cites: [C], line: second, text: (s.now[0] as PageLine).text },
         { cites: [C], line: second, text: "Changed." },
         { cites: [C], line: first, text: "Not changed." },
       ],
@@ -284,6 +285,7 @@ test("the reply may add for new observations, finish a line, rewrite a changed l
   expect(r.done).toEqual([first]);
   expect([...r.rewrite.keys()]).toEqual([second]);
   expect(r.rejects.map((x) => x.reason).sort()).toEqual([
+    "duplicate",
     "duplicate",
     "no-cite",
     "not-new",
