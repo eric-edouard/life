@@ -187,9 +187,11 @@ export const migrateCorrections = (dir: string) =>
     what: "his corrections hold `not-worth-naming`",
   });
 
-/** One attention matter line as it reads now: each step stored as kind `fact` is kind `news` (the only `"kind":"fact"` a line holds). Pure. */
+/** One attention matter line as it reads now: a held state or ending `ending_unconfirmed` (ran 5 Dec 2026, kept for the replay's older copies), each step of kind `fact` kind `news` (the only `"kind":"fact"` a line holds). Pure. */
 export const attentionLineOf = (line: string) =>
-  line.replaceAll('"kind":"fact"', '"kind":"news"');
+  line
+    .replace(/"(state|ending)":"probably_done"/g, '"$1":"ending_unconfirmed"')
+    .replaceAll('"kind":"fact"', '"kind":"news"');
 
 /** A matter's step of news is kind `news`, as every reader names it (`attentionLineOf`; his yes of 6 Dec 2026). */
 export const migrateStepKinds = (dir: string) =>

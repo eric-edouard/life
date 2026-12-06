@@ -8,7 +8,10 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { clock, isReplayedCopy } from "@life/server/src/core/clock";
 import { linesOf, writeWhole } from "@life/server/src/core/files";
-import { migrateCorrections } from "@life/server/src/host/migrate";
+import {
+  attentionLineOf,
+  migrateCorrections,
+} from "@life/server/src/host/migrate";
 import {
   hasPendingAttentionMigration,
   runAttentionMigrationInDir,
@@ -57,6 +60,15 @@ export function voiceLineOf(name: string, line: string) {
     : line;
 }
 
+/** `file` with each line through `lineOf`, rewritten whole only where one changed. */
+function rewriteLines(file: string, lineOf: (line: string) => string) {
+  const lines = existsSync(file) ? linesOf(file) : [];
+  const next = lines.map(lineOf);
+  if (next.some((l, i) => l !== lines[i])) {
+    writeWhole(file, `${next.join("\n")}\n`);
+  }
+}
+
 /** The copy's memory files `voice-source-2026-12` covers, rewritten whole where a line changed. */
 function renameVoiceSource(memory: string) {
   for (const name of Object.keys(VOICE_RULES)) {
@@ -68,11 +80,7 @@ function renameVoiceSource(memory: string) {
       ? readdirSync(path).map((f) => join(path, f))
       : [path];
     for (const file of files) {
-      const lines = linesOf(file);
-      const next = lines.map((l) => voiceLineOf(name, l));
-      if (next.some((l, i) => l !== lines[i])) {
-        writeWhole(file, `${next.join("\n")}\n`);
-      }
+      rewriteLines(file, (l) => voiceLineOf(name, l));
     }
   }
 }
@@ -84,6 +92,7 @@ export async function upgradeCopy(dir: string) {
   }
   renameVoiceSource(join(dir, "memory"));
   await migrateCorrections(dir);
+  rewriteLines(join(dir, "memory", "attention-matters.jsonl"), attentionLineOf);
   // The attention migration (ran on his data 4 Dec 2026): a morning before it still holds only the legacy matters.
   if (hasPendingAttentionMigration(dir, clock())) {
     runAttentionMigrationInDir(dir, clock());

@@ -529,7 +529,6 @@ function legacyStepKindOf(
   const obs = ctx.obsById.get(ref);
   if (obs) {
     const parsed = AttentionStepKind.safeParse(obs.type);
-    // As the step ran on his data: an observation of news was a to-do then.
     return parsed.success && parsed.data !== "news" ? parsed.data : "to_do";
   }
   return ref.startsWith("obs_") ? "to_do" : "news";
