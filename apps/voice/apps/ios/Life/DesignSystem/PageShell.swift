@@ -54,6 +54,27 @@ extension EnvironmentValues {
     @Entry var isTopLayer = true
     /// Whether this view is drawn in the thread itself, not in a page pushed over it.
     @Entry var isInThread = false
+    /// The thread's namespace for the system zoom: a page grows from the row tapped to open it.
+    @Entry var pageZoom: Namespace.ID?
+}
+
+extension View {
+    /// What a page grows from when it opens and shrinks back into (`OutsideThreadDoor.open`'s `zoomFrom`, the same
+    /// id); the system draws both. The id is the view's own (`zoomID`), so a ref shown on two layers never clashes.
+    func pageZoomSource(_ id: String) -> some View { modifier(PageZoomSource(id: id)) }
+}
+
+/// A zoom source's id: the view's own scope (a `@State` UUID) and what it opens.
+func zoomID(_ scope: UUID, _ what: String = "") -> String { "\(scope)/\(what)"
+}
+
+private struct PageZoomSource: ViewModifier {
+    let id: String
+    @Environment(\.pageZoom) private var namespace
+
+    func body(content: Content) -> some View {
+        if let namespace { content.matchedTransitionSource(id: id, in: namespace) } else { content }
+    }
 }
 
 extension View {

@@ -18,6 +18,7 @@ struct RootView: View {
     @State private var door = OutsideThreadDoor()
     /// Shared namespace for the top bar's Liquid Glass buttons.
     @Namespace private var navGlass
+    @Namespace private var pageZoom
     /// A phrase is shown to someone (`PhraseShown`): the field and the top controls fade.
     @State private var isPhraseShown = false
     @State private var text = ""
@@ -105,6 +106,7 @@ struct RootView: View {
                 // On the stack, so the thread and every pushed page take them.
                 .environment(\.hasTrailingSideBar, sideBar == .trailing)
                 .environment(\.fillAsk, FillAsk(fill: fillAsk))
+                .environment(\.pageZoom, pageZoom)
                 .selectionMenu { words in
                     [
                         UIAction(title: "Ask Life about this") { _ in

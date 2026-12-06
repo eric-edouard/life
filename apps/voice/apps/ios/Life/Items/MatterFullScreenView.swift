@@ -15,6 +15,7 @@ struct MatterFullScreenView: View {
     let presentation: MatterPresentation
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @State private var zoomScope = UUID()
     @Environment(\.openURL) private var openURL
     @State private var read = ReadState<Matter>()
 
@@ -125,13 +126,14 @@ struct MatterFullScreenView: View {
                     MatterSectionHeading("Current draft")
                     Spacer(minLength: 0)
                     QuietChip("Review & edit") {
-                        door?.open(.ask(.ref(draftDecision.ref))) {
+                        door?.open(.ask(.ref(draftDecision.ref)), zoomFrom: zoomID(zoomScope)) {
                             Task { await reread() }
                         }
                     }
                 }
                 draft
             }
+            .pageZoomSource(zoomID(zoomScope))
         }
 
         // 4. Other open asks on this matter

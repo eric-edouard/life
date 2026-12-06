@@ -43,6 +43,7 @@ struct PicturesBlock: View {
     let refs: [String]
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @State private var zoomScope = UUID()
 
     #if DEBUG
         var sampleParties: [String: Party]?
@@ -67,7 +68,9 @@ struct PicturesBlock: View {
                 ForEach(Array(refs.enumerated()), id: \.element) { index, ref in
                     if let party = party(for: ref) {
                         Button {
-                            door?.open(.profile(ProfilePresentation(ref: ref, name: party.name)))
+                            door?.open(
+                                .profile(ProfilePresentation(ref: ref, name: party.name)),
+                                zoomFrom: zoomID(zoomScope, ref))
                         } label: {
                             VStack(spacing: Metrics.Spacing.xs) {
                                 Face(party: party, size: index == 0 ? 72 : 56)
@@ -76,6 +79,7 @@ struct PicturesBlock: View {
                             .frame(minWidth: Metrics.tapTarget)
                         }
                         .buttonStyle(.plain)
+                        .pageZoomSource(zoomID(zoomScope, ref))
                     }
                 }
             }

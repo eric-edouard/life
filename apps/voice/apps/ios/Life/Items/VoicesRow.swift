@@ -6,6 +6,7 @@ import SwiftUI
 struct VoicesRow: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @State private var zoomScope = UUID()
 
     private var asks: [ThreadAsk] { life.asks.voiceAsks }
 
@@ -17,8 +18,9 @@ struct VoicesRow: View {
                 marker: .bullet,
                 accessibilityID: AID.voicesRow
             ) {
-                door?.open(.ask(.voices(selectedRef: asks.first?.ref)))
+                door?.open(.ask(.voices(selectedRef: asks.first?.ref)), zoomFrom: zoomID(zoomScope))
             }
+            .pageZoomSource(zoomID(zoomScope))
         }
     }
 }
@@ -28,6 +30,7 @@ struct PeopleRow: View {
     let refs: [String]
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @State private var zoomScope = UUID()
 
     var body: some View {
         let open = refs.filter { life.asks.ask($0)?.isAnswerable == true }
@@ -36,8 +39,9 @@ struct PeopleRow: View {
                 title: open.count == 1 ? "Confirm one person" : "Confirm \(open.count) people",
                 marker: .bullet, accessibilityID: AID.peopleRow
             ) {
-                door?.open(.ask(.people(open)))
+                door?.open(.ask(.people(open)), zoomFrom: zoomID(zoomScope))
             }
+            .pageZoomSource(zoomID(zoomScope))
         }
     }
 }

@@ -18,9 +18,9 @@ public enum Composer {
         return .send(isLit: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
-    /// Whether the words take their own full-width row over the + and the keys: once he is in the field, or it holds
-    /// words, and never while he dictates.
+    /// Whether the words take their own full-width row over the + and the keys: once he is in the field, holds words, or
+    /// dictates (the sound meter then takes the foot row's middle).
     public static func isStacked(isDictating: Bool, isFocused: Bool, text: String) -> Bool {
-        !isDictating && (isFocused || !text.isEmpty)
+        isDictating || isFocused || !text.isEmpty
     }
 }

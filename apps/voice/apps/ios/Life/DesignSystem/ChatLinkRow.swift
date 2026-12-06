@@ -2,7 +2,7 @@ import LifeConnector
 import SwiftUI
 
 /// Text-first bulleted link row inside chat for an ask, matter, or voice item:
-/// - A round dot, bigger than a font bullet (coral when urgent/today); settled, a muted tick and the title muted and
+/// - A round dot, bigger than a font bullet, never coloured (his word of 6 Dec 2026); settled, a muted tick and the title muted and
 ///   struck through; later, a muted clock and the title muted, not struck (his pick of 5 Dec 2026). Every marker takes the same width, so titles line up whatever stands before them.
 /// - Regular-weight title in the link accent (`Palette.ai`), no underline, its chevron inline after the last word in the same font (his picks of 5 Dec 2026)
 /// - Tight natural Markdown spacing and maximum horizontal width; a tap pushes its page.
@@ -62,7 +62,6 @@ struct ChatLinkRow: View {
                 .foregroundStyle(Palette.muted)
         case .underWay:
             StillRing(progress: 0.2, size: Metrics.pieSmall)
-        case .urgent: dot(Palette.flag)
         case .muted: dot(Palette.muted)
         case .bullet: dot(Palette.fg)
         }

@@ -68,6 +68,9 @@ enum OutsideThread {
     struct Shown: Identifiable, Hashable {
         let id = UUID()
         let what: OutsideThread
+        /// The view it grows from and shrinks back into (`pageZoomSource`); nil pushes as usual (a notification, a link
+        /// inside Life's words).
+        var zoomFrom: String?
         /// Called once it has gone, however it went.
         let closed: (() -> Void)?
 
@@ -100,10 +103,10 @@ enum OutsideThread {
     }
 
     /// Opens `what` over whatever is open. Pass `animated: false` for instant notification launches.
-    func open(_ what: OutsideThread, animated: Bool = true, closed: (() -> Void)? = nil) {
+    func open(_ what: OutsideThread, animated: Bool = true, zoomFrom: String? = nil, closed: (() -> Void)? = nil) {
         var transaction = Transaction()
         transaction.disablesAnimations = !animated
-        withTransaction(transaction) { shown.append(Shown(what: what, closed: closed)) }
+        withTransaction(transaction) { shown.append(Shown(what: what, zoomFrom: zoomFrom, closed: closed)) }
     }
 
     /// Pops every page, back to the thread.
@@ -154,8 +157,17 @@ extension View {
 struct OverlayPage: View {
     let door: OutsideThreadDoor
     let page: OutsideThreadDoor.Shown
+    @Environment(\.pageZoom) private var zoom
 
     var body: some View {
+        if let id = page.zoomFrom, let zoom {
+            content.navigationTransition(.zoom(sourceID: id, in: zoom))
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
         Group {
             switch page.what {
             case .ask(let presentation): AskFullScreenView(presentation: presentation)

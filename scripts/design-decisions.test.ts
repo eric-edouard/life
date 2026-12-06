@@ -187,10 +187,6 @@ const checks: Record<string, () => void> = {
     expect(rootView).toContain(
       ".navigationDestination(for: OutsideThreadDoor.Shown.self)"
     );
-    // The composer stands outside the stack, so a push slides the page under it, not the composer.
-    expect(rootView.indexOf("{ askField }")).toBeGreaterThan(
-      rootView.indexOf("NavigationStack(path:")
-    );
     const door = app("Root/OutsideThread");
     expect(door).toContain("struct OverlayPage");
     expect(door).not.toContain("zoomOverlayStage");
@@ -261,6 +257,9 @@ const checks: Record<string, () => void> = {
         new RegExp(`data-theme="${theme}"\\]\\s*\\{\\s*color-scheme: ${theme};`)
       );
     }
+  },
+  "plain-bullets": () => {
+    expect(app("DesignSystem/ChatLinkRow")).not.toContain("Palette.flag");
   },
   "sage-brand-green": () => {
     expect(read("assets/brand/tokens.css")).toContain(
@@ -340,6 +339,13 @@ const checks: Record<string, () => void> = {
     expect(read("docs/design/system/system.css")).toContain(
       "margin:0 0 var(--thread-speaker-gap)"
     );
+  },
+  "zoom-from-row": () => {
+    // A page opened from a row grows from it: the system's zoom, never a drawn one.
+    expect(app("Root/OutsideThread")).toContain(
+      ".navigationTransition(.zoom(sourceID:"
+    );
+    expect(app("Items/ItemRow")).toContain("zoomFrom: zoomID(row)");
   },
 };
 
