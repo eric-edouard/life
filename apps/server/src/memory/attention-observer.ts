@@ -33,13 +33,12 @@ import {
   applyResolve,
   applyUpsert,
   attentionMatterIdOf,
-  type FreshRead,
-  hasRawSupportOf,
   primaryOfMatter,
   primarySourceOf,
   sourcesCheckedOf,
   upsertKeepingOf,
 } from "./attention-state";
+import { type FreshRead, unsupportedOf } from "./attention-support";
 import { sourceRefOf } from "./deletions";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 import type { MatterView } from "./matter-read";
@@ -279,6 +278,7 @@ export interface ObserveRejection {
   id?: string;
   kind: "parse" | "resolve" | "upsert";
   missing?: string[];
+  numbers?: string[];
   reason: string;
 }
 
@@ -368,14 +368,15 @@ function applyOneUpsert(
     ...given,
     sources: checked.sources,
   });
-  if (!hasRawSupportOf(upsert.sources, opts.readInRun)) {
+  const refused = unsupportedOf(upsert.sources, opts.readInRun, {
+    at: opts.at,
+    existing,
+    upsert,
+  });
+  if (refused) {
     return {
       ok: false,
-      rejection: {
-        id: existing?.id ?? given.id,
-        kind: "upsert",
-        reason: "derived_only",
-      },
+      rejection: { id: existing?.id ?? given.id, kind: "upsert", ...refused },
     };
   }
   const resolvedId =

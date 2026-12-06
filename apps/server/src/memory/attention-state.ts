@@ -10,8 +10,12 @@ import type {
   StoredMatterWait,
 } from "../records/attention";
 import type { MadeBy } from "../records/fields";
-import { locate } from "./quote-check";
-import { isDerivedRefOf } from "./refs";
+import {
+  type FreshRead,
+  isQuoteFound,
+  type Unsupported,
+  unsupportedOf,
+} from "./attention-support";
 
 // Pure state machine and server-enforced guards for attention matters (no disk, network or model): delivery, freshness,
 // closure, safe reopen, snooze, deadline/nextCheck clamping, and dynamic person folding.
@@ -107,31 +111,6 @@ export const primaryOfMatter = (m: AttentionMatter) =>
 export const attentionMatterIdOf = (matterKey: string, primary: string) =>
   `matter_${digest("sha256", `${primary}\0${matterKey.trim().toLowerCase()}`, 12)}`;
 
-/** One source verified as read fresh in the current Observer run. */
-export interface FreshRead {
-  /** Life's own words for the source (an episode's summary, an observation's text): a quote found only here still proves the source was read, but is no one's words, so it is dropped before storing (`withoutLifeQuotes`). */
-  summary?: string;
-  /** Someone's own words in the source (a message, a voice turn, a unit's lines), never Life's summary of them: what a quote is checked against. */
-  text?: string;
-  /**
-   * A record verified by its id, with no quote needed: `raw` for his own records (a payment, a to-do item), `derived`
-   * for Life's reading (an episode, an appointment, a source whose quote was found only in Life's summary). Unknown is
-   * never raw.
-   */
-  record?: "derived" | "raw";
-}
-
-/** The mark a summary leaves where it cut a quote, which a model may copy: the words before it must still be the source's. */
-const CUT_MARK = /\s*(?:…|\.\.\.)$/u;
-
-/** Whether `quote` (a summary's cut "…" dropped) is found in `text` (`locate`). */
-export const isQuoteIn = (quote: string, text: string) =>
-  Boolean(locate(quote.replace(CUT_MARK, ""), [text]));
-
-/** A quote found in a read's words or in Life's summary of them. */
-export const isQuoteFound = (quote: string, read: FreshRead) =>
-  [read.text, read.summary].some((t) => t !== undefined && isQuoteIn(quote, t));
-
 /**
  * Verifies every cited source was read fresh in the current run: a quote found by `locate` (`quote-check.ts`) in its
  * words or Life's summary of them; without a quote, a record verified by its id.
@@ -157,28 +136,6 @@ export function verifySources(
   }
   return { missing, ok: missing.length === 0 };
 }
-
-/**
- * Whether a write rests on at least one raw source: a quote found in someone's own words read now, a raw record read
- * now, or a source not read now (kept as stored) whose ref names no reading of Life's (`isDerivedRefOf`). Life's
- * readings may add context, never be a write's only proof. Pure.
- */
-export const hasRawSupportOf = (
-  sources: readonly AttentionSource[],
-  readInRun: ReadonlyMap<string, FreshRead>
-) =>
-  sources.some((s) => {
-    const read = readInRun.get(s.sourceRef);
-    if (!read) {
-      return !isDerivedRefOf(s.sourceRef);
-    }
-    return (
-      read.record === "raw" ||
-      (s.quote !== undefined &&
-        read.text !== undefined &&
-        isQuoteIn(s.quote, read.text))
-    );
-  });
 
 /** Whether a closed (`done` or `dismissed`) matter may reopen on `upsert`. */
 function canReopen(current: AttentionMatter, upsert: AttentionUpsert): boolean {
@@ -445,11 +402,12 @@ export type ResolveResult =
   | { matter: AttentionMatter; ok: true }
   | {
       missing?: string[];
+      numbers?: string[];
       ok: false;
       reason:
         | "already_closed"
         | "closure_rejected"
-        | "derived_only"
+        | Unsupported["reason"]
         | "no_newer_evidence"
         | "unverified_sources";
     };
@@ -601,8 +559,9 @@ export function applyResolve(
   if (missing.length > 0) {
     return { missing, ok: false, reason: "unverified_sources" };
   }
-  if (!hasRawSupportOf(resolve.sources, opts.readInRun)) {
-    return { ok: false, reason: "derived_only" };
+  const refused = unsupportedOf(resolve.sources, opts.readInRun);
+  if (refused) {
+    return { ok: false, ...refused };
   }
   const closing = [
     ...new Set(

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { z } from "zod";
 import type { Engine } from "../core/names";
 import { readOwnerName } from "../models/prompt-parts";
-import { AttentionMatter } from "../records/attention";
+import { AttentionMatter, writtenLinesOf } from "../records/attention";
 import { firstNameOf } from "../records/truth";
 import { markOffered, shouldInterrupt } from "./attention-delivery";
 import {
@@ -17,7 +17,8 @@ import {
   type ObserverReaders,
   observeAttention,
 } from "./attention-observer";
-import { type FreshRead, isOpen } from "./attention-state";
+import { isOpen } from "./attention-state";
+import type { FreshRead } from "./attention-support";
 
 // Population Precision/Recall evaluation harness for the Unified Attention vertical,
 // modeled on Nod's `evals/src/proactivity.ts` (`summarizePopulation`) with Life's closure
@@ -220,9 +221,7 @@ export function readersFromFixture(data: EvalReaderData): ObserverReaders {
       const entry = Object.values(data.units).find((u) =>
         u.sourceRefs.includes(ref)
       );
-      return Promise.resolve(
-        entry && { record: "raw", text: entry.text }
-      );
+      return Promise.resolve(entry && { record: "raw", text: entry.text });
     },
     unit: (req) => {
       const entry = data.units[req.unitId];
@@ -260,15 +259,7 @@ const isActiveOrClosed = (m: AttentionMatter) =>
 
 /** Whether a matter's written lines hold one of `words` as a whole word, any case. */
 const saysAny = (m: AttentionMatter, words: readonly string[]) => {
-  const lines = [
-    m.title,
-    m.goal,
-    m.nextStep?.text,
-    m.nextStep?.waitsOn,
-    m.benefit,
-    m.delayCost,
-    ...m.unknowns,
-  ].join("\n");
+  const lines = writtenLinesOf(m).join("\n");
   return words.some((w) =>
     new RegExp(
       `(?<![\\p{L}\\p{N}])${RegExp.escape(w)}(?![\\p{L}\\p{N}])`,

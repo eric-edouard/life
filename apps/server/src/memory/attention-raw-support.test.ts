@@ -3,13 +3,12 @@ import { paymentLineOf } from "../payments/contract";
 import { AttentionResolve, AttentionUpsert } from "../records/attention";
 import { type ObserverReaders, observeAttention } from "./attention-observer";
 import { withoutLifeQuotes } from "./attention-reread";
+import { applyResolve, applyUpsert, upsertKeepingOf } from "./attention-state";
 import {
-  applyResolve,
-  applyUpsert,
   type FreshRead,
   hasRawSupportOf,
-  upsertKeepingOf,
-} from "./attention-state";
+  unsupportedOf,
+} from "./attention-support";
 
 // Life's readings (an episode, an appointment, a fact's text) may add context, never be a write's only proof: every
 // write rests on at least one raw source (owner's ruling, prompts audit R1).
@@ -191,4 +190,41 @@ test("case sweep-update-on-stored-raw: an update citing an episode keeps its mat
       readInRun
     )
   ).toBe(false);
+});
+
+test("case number-not-in-source: a long number its sources don't hold is refused; a stated one, a short count or a separated one passes", () => {
+  const readInRun = new Map<string, FreshRead>([
+    [MSG, { text: "The boiler service is 1 250 EUR, can you come in 3 days?" }],
+  ]);
+  const sources = [
+    { at: AT, quote: "can you come in 3 days?", sourceRef: MSG },
+  ];
+  const write = (title: string, existing?: { title: string }) => ({
+    at: AT,
+    ...(existing && {
+      existing: { ...upsertOf(sources), ...existing },
+    }),
+    upsert: { ...upsertOf(sources), title },
+  });
+  expect(
+    unsupportedOf(
+      sources,
+      readInRun,
+      write("Pay the boiler service, ref 48213")
+    )
+  ).toEqual({ numbers: ["48213"], reason: "number_not_in_source" });
+  expect(
+    unsupportedOf(sources, readInRun, write("Pay 1250 EUR within 3 days"))
+  ).toBeUndefined();
+  expect(
+    unsupportedOf(
+      sources,
+      readInRun,
+      write("Pay ref 48213", { title: "Boiler ref 48213" })
+    )
+  ).toBeUndefined();
+  // The write's own year is no claim.
+  expect(
+    unsupportedOf(sources, readInRun, write("Boiler service 2026"))
+  ).toBeUndefined();
 });

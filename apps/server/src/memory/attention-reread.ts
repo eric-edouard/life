@@ -9,7 +9,7 @@ import {
 import type { Episode } from "../records/episode";
 import { EpisodeId, UnitId } from "../records/fields";
 import { ObservationId } from "../records/observation";
-import { type FreshRead, isQuoteFound, isQuoteIn } from "./attention-state";
+import { type FreshRead, isQuoteFound, isQuoteIn } from "./attention-support";
 import { sourceRefOf } from "./deletions";
 import { findIndexedObservation, findMessage, findUnit } from "./find-refs";
 import {

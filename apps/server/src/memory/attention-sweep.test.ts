@@ -382,8 +382,8 @@ describe("sweepAttentionMatters (#1951)", () => {
         ...stubReaders,
         source: () =>
           Promise.resolve({
-            text: "Parcel arriving tomorrow",
             record: "raw" as const,
+            text: "Parcel arriving tomorrow",
           }),
       },
       refOf: (r) => r,
@@ -422,8 +422,8 @@ describe("sweepAttentionMatters (#1951)", () => {
     const closed = await closeOn(({ sourceRef: ref }) => {
       reread.push(ref);
       return Promise.resolve({
-        text: "Parcel delivered",
         record: "raw" as const,
+        text: "Parcel delivered",
       });
     });
     expect(reread).toEqual(["msg:whatsapp|m2"]);
@@ -457,7 +457,7 @@ describe("sweepAttentionMatters (#1951)", () => {
           source: ({ sourceRef }) => {
             reread.push(sourceRef);
             return Promise.resolve(
-              text === undefined ? undefined : { text, record: "raw" as const }
+              text === undefined ? undefined : { record: "raw" as const, text }
             );
           },
         },

@@ -119,7 +119,8 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
   observation's text) may prove a source was read now, never stand as a quote: a quote found only there is dropped and
   the source rests on its record by id (`withoutLifeQuotes`, `attention-reread.ts`). Life's readings (an episode, an
   appointment, a fact's text, a page) never stand alone: every matter write rests on at least one raw source, someone's
-  quoted words or his own record (a payment, a to-do item), or it is refused (`hasRawSupportOf`).
+  quoted words or his own record (a payment, a to-do item), and states no long number (three digits or more) its
+  matter didn't already state and its sources don't hold, or it is refused (`unsupportedOf`, `attention-support.ts`).
 - Only extraction retires an observation, besides his word (a fact-check answer or an `outdated` correction).
 - Historical collection and zones are model-free (`docs/operations.md`); stored zones change only by appended lines.
   Imports and model backfills require `backfillEngine`, no fallback, none scheduled until prompts are frozen (his OK:

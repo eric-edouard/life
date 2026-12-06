@@ -7,7 +7,8 @@ import {
   readSourceAgain,
   withoutLifeQuotes,
 } from "./attention-reread";
-import { type FreshRead, verifySources } from "./attention-state";
+import { verifySources } from "./attention-state";
+import type { FreshRead } from "./attention-support";
 import { EPISODES_PROMPT } from "./episodes";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as findRefs from "./find-refs";
@@ -166,8 +167,8 @@ test("an episode is read as it stands now, its latest line, gone with his deleti
   const later = episode({ day: "2026-11-22", what: "Met Ana, agreed a plan." });
   onDays([episode(), later]);
   expect(await readSourceAgain({ at: AT, sourceRef: EP })).toEqual({
-    summary: "Night out with Ana. Met Ana, agreed a plan.",
     record: "derived" as const,
+    summary: "Night out with Ana. Met Ana, agreed a plan.",
   });
   expect(await checked({ at: AT, sourceRef: EP })).toBe(true);
 
@@ -303,8 +304,8 @@ test("a quote found only in Life's summary is dropped, its source resting on the
     [
       EP,
       {
-        summary: "Night out with Ana. Met Ana, agreed a plan.",
         record: "derived" as const,
+        summary: "Night out with Ana. Met Ana, agreed a plan.",
       },
     ],
     [

@@ -269,3 +269,20 @@ export const AttentionControl = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("reopen") }).strict(),
 ]);
 export type AttentionControl = z.infer<typeof AttentionControl>;
+
+/** A matter's written lines, Life's or his words about it (title, goal, next step, what it waits on, benefit, delay cost, unknowns), never its sources'. */
+export const writtenLinesOf = (
+  m: Pick<
+    AttentionUpsert,
+    "benefit" | "delayCost" | "goal" | "nextStep" | "title" | "unknowns"
+  >
+) =>
+  [
+    m.title,
+    m.goal,
+    m.nextStep?.text,
+    m.nextStep?.waitsOn,
+    m.benefit,
+    m.delayCost,
+    ...m.unknowns,
+  ].filter((l): l is string => l !== undefined);

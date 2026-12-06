@@ -163,7 +163,7 @@ test("the observer may close on a source the matter already cites once it is rea
   };
   const m = { ...base, sources: [...base.sources, cited] };
   const reread = new Map([
-    [cited.sourceRef, { text: cited.quote, record: "raw" as const }],
+    [cited.sourceRef, { record: "raw" as const, text: cited.quote }],
   ]);
   const stored = applyResolve(
     m,
