@@ -3,8 +3,16 @@ import { setSettings } from "../core/settings";
 import { agentInRole, openTurn } from "../host/desk-read";
 import type { MainSessionLine } from "../records/main-session-wire";
 import { openDesk } from "./desk-store";
-import { askMainSession, stopMainSession } from "./main-session";
-import { hisWordsIn, isSpokenWords } from "./main-session-turn-state";
+import {
+  askMainSession,
+  stopMainSession,
+  storedAnswerOf,
+} from "./main-session";
+import {
+  hisAskRefOf,
+  hisWordsIn,
+  isSpokenWords,
+} from "./main-session-turn-state";
 import { reply, setup, type TestDesk } from "./test-desk";
 
 // Steering (Nod's, 3 Dec 2026; every ask, his ruling of 4 Dec 2026): his ask while the main session's turn opens or runs
@@ -199,4 +207,117 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
     { answer: "Yes. Done.", reactions: [], words: "One" },
     { answer: "Two it is.", reactions: [], words: "Two" },
   ]);
+});
+
+// Regression case `same-words-two-asks-two-acts`: an act's ref was found by its quote, so a repeated act could step
+// from one ask onto another. Each act binds to one ask: asks worded the same are one request (the oldest), never two.
+test("an act binds to one ask of the turn: the same words twice are one request, a part of two asks is refused", async () => {
+  const first = askMainSession(
+    t.desk,
+    { key: "k-1", words: "Fix the export button" },
+    () => undefined
+  );
+  await Bun.sleep(5);
+  const turn = openTurn(
+    t.desk.db,
+    agentInRole(t.desk.db, "main")?.id ?? ""
+  )?.id;
+  const ref = t.fake.said[0]?.ref ?? "";
+  const second = askMainSession(
+    t.desk,
+    { key: "k-2", words: "Fix the export button" },
+    () => undefined
+  );
+  await Bun.sleep(5);
+  const third = askMainSession(
+    t.desk,
+    { key: "k-3", words: "Don't fix the export button yet" },
+    () => undefined
+  );
+  await Bun.sleep(5);
+  const refOf = (said: string) => hisAskRefOf(t.desk, turn, said, "x");
+  // His whole words of the two alike asks: the oldest, every time; never the third, which holds them too.
+  expect(refOf("Fix the export button")).toBe("tell-life:ask:k-1:x");
+  expect(refOf("Fix the export button")).toBe("tell-life:ask:k-1:x");
+  expect(refOf("fix the export button yet")).toBe("tell-life:ask:k-3:x");
+  // A part of asks worded differently: refused, never guessed.
+  expect(() => refOf("the export button")).toThrow("quote more");
+  t.fake.hear(ref, { kind: "words", text: "Handed." });
+  t.fake.exit(ref);
+  await Promise.all([first, second, third]);
+});
+
+// Regression case `steered-ask-not-replayed-after-restart`: an ask steered into a running turn kept no link to it, so
+// after a restart his phone's retry ran it again as a new ask, and its act (a Life work handoff) went out twice.
+test("an ask steered into a running turn is that turn's: a retry after a restart is refused, never run again", async () => {
+  const first = askMainSession(
+    t.desk,
+    { key: "k-1", words: "Fix the export button" },
+    () => undefined
+  );
+  await Bun.sleep(5);
+  const turn = openTurn(
+    t.desk.db,
+    agentInRole(t.desk.db, "main")?.id ?? ""
+  )?.id;
+  const ref = t.fake.said[0]?.ref ?? "";
+  const second = askMainSession(
+    t.desk,
+    { key: "k-2", words: "Fix the export button" },
+    () => undefined
+  );
+  await Bun.sleep(5);
+  // Cut here by a restart: the retry of the steered ask, on a reopened store, is refused like the first's.
+  const restarted = openDesk(t.path);
+  for (const key of ["k-1", "k-2"]) {
+    expect(
+      storedAnswerOf(restarted, key, { words: "Fix the export button" })
+    ).toMatchObject({ kind: "error" });
+  }
+  expect(
+    restarted
+      .query("select turn_id from thread_entry where ask_key = 'k-2'")
+      .get()
+  ).toEqual({ turn_id: turn });
+  t.fake.hear(ref, { kind: "words", text: "Handed." });
+  t.fake.exit(ref);
+  await Promise.all([first, second]);
+});
+
+// Regression case `same-words-other-screen-two-asks`: asks worded the same were one request whatever his screen showed,
+// so "Fix this" about two cards handed the first and the second never went. The same words about different screens are
+// refused, never guessed; about the same screen, one request.
+test("the same words about two different things on his screen are refused, never taken for one ask", async () => {
+  const first = askMainSession(
+    t.desk,
+    { key: "k-1", screen: { open: "card:a" }, words: "Fix this" },
+    () => undefined
+  );
+  await Bun.sleep(5);
+  const turn = openTurn(
+    t.desk.db,
+    agentInRole(t.desk.db, "main")?.id ?? ""
+  )?.id;
+  const ref = t.fake.said[0]?.ref ?? "";
+  const again = askMainSession(
+    t.desk,
+    { key: "k-2", screen: { open: "card:a" }, words: "Fix this" },
+    () => undefined
+  );
+  await Bun.sleep(5);
+  expect(hisAskRefOf(t.desk, turn, "Fix this", "x")).toBe(
+    "tell-life:ask:k-1:x"
+  );
+  const other = askMainSession(
+    t.desk,
+    { key: "k-3", screen: { open: "card:b" }, words: "Fix this" },
+    () => undefined
+  );
+  await Bun.sleep(5);
+  expect(() => hisAskRefOf(t.desk, turn, "Fix this", "x")).toThrow(
+    "different things on his screen"
+  );
+  t.fake.hear(ref, { kind: "words", text: "Done." });
+  t.fake.exit(ref);
+  await Promise.all([first, again, other]);
 });

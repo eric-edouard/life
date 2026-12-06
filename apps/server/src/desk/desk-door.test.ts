@@ -1,10 +1,13 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, DAY, HOUR, iso } from "../core/clock";
 import { recentEvents } from "../core/log";
 import { DESK_AGENT } from "../core/names";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as platform from "../core/platform";
+import { setSettings, settings } from "../core/settings";
 import { ask as recordAsk } from "../host/asks";
 import { currentAssignmentOf, eventHeard } from "../host/desk-read";
 import { ASK_SPOKEN } from "../host/events";
@@ -15,6 +18,7 @@ import { doorFetch } from "./desk-door";
 import { type Desk, openDesk } from "./desk-store";
 import { doorOf } from "./door-keys";
 import { fakeRuntime } from "./runtimes/fake-runtime";
+import { sendRefusalOf } from "./send-guard";
 import { on } from "./test-desk";
 
 // The door: an agent is known by its key alone; its tools reach the desk's actions. Made-up agents and briefs.
@@ -307,7 +311,6 @@ test("the contract: his own Life's agent is told the Mac is its own; a second Li
 });
 
 test("the spending stop inside a turn: under it nothing; at it the line, the turn keeping its cause (his answer's stays woken) and counted as asked at its stop; a wrong key is refused", async () => {
-  const { setSettings } = await import("../core/settings");
   setSettings({ budget: { monthlyUsd: 100 } });
   try {
     const id = register(desk, {
@@ -352,7 +355,6 @@ test("the spending stop inside a turn: under it nothing; at it the line, the tur
 });
 
 test("a project's cap is its latest budget: at it the line offers one more step; his answer gives it; a budget recorded after a stop is its own number", async () => {
-  const { setSettings } = await import("../core/settings");
   const { recordInstruction } = await import("../memory/instructions");
   const { answerDecision } = await import("../memory/decisions");
   const { recordDelivered } = await import("../memory/decision-delivery");
@@ -482,5 +484,51 @@ test("the door serves the connector's reads beside an agent's tools, by its key,
     ).toBeUndefined();
   } finally {
     delete process.env.LIFE_NOW;
+  }
+});
+
+// Regression case `every-door-tool-passes-the-send-guard` (#2325): `send_life_work` shipped refused by the guard as a
+// send (#2322), so his code asks reached no thread. Every tool the door offers, the optional ones on, goes through.
+test("the send guard lets every tool of the door through", async () => {
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  const was = settings().desk;
+  setSettings({
+    desk: {
+      ...was,
+      lifeWork: { core: "t-core", ui: "t-ui" },
+      runtimes: was?.runtimes ?? {},
+      t3Seat: { model: "test-model", provider: "testProvider" },
+    },
+  });
+  try {
+    const id = agent();
+    const res = await fetchDoor(
+      new Request(`http://127.0.0.1/mcp/${id}`, {
+        body: JSON.stringify({ id: 1, jsonrpc: "2.0", method: "tools/list" }),
+        headers: {
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${doorOf(id).key}`,
+          "content-type": "application/json",
+        },
+        method: "POST",
+      })
+    );
+    const names = [...(await res.text()).matchAll(/"name":"(\w+)"/g)].map(
+      (m) => m[1] ?? ""
+    );
+    expect(names).toContain("hand_life_work");
+    expect(names).toContain("code_in_t3");
+    expect(
+      names.flatMap((name) => {
+        const why = sendRefusalOf(
+          { tool_input: {}, tool_name: `mcp__desk__${name}` },
+          { ownAddresses: [], postRepos: [] }
+        );
+        return why ? [`${name}: ${why}`] : [];
+      })
+    ).toEqual([]);
+  } finally {
+    setSettings({ desk: was ?? null });
+    own.mockRestore();
   }
 });

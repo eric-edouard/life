@@ -6,10 +6,11 @@ import { askFilesOf } from "../host/ask-files";
 import { agentOf, assignmentOf, MAIN_ASK, openTurn } from "../host/desk-read";
 import { MOVE_REASONS } from "../host/move-read";
 import { lifeRefsOf } from "../memory/refs";
-import type {
-  AskFile,
-  MainSessionAnswer,
-  MainSessionLine,
+import {
+  type AskFile,
+  hisOwnWordsOf,
+  type MainSessionAnswer,
+  type MainSessionLine,
 } from "../records/main-session-wire";
 import { runAgentTurn } from "./agent-turns/run-agent-turn";
 import { sessionAgentOf } from "./agent-turns/settle-agent-turn";
@@ -23,7 +24,13 @@ import {
   readMainBrief,
   steeredOf,
 } from "./main-session-prompt";
-import { lifeReacts, type TurnState, turnsIn } from "./main-session-turn-state";
+import {
+  askScopeOfAsk,
+  lifeReacts,
+  screenKeyOf,
+  type TurnState,
+  turnsIn,
+} from "./main-session-turn-state";
 import { endWithinLimit } from "./main-turn-limit";
 import {
   roleAssignmentOf,
@@ -73,7 +80,7 @@ interface ActiveAsk {
   launched?: PromiseWithResolvers<void>;
   phase: AskPhase;
   /** Gives its running turn his next ask's words (`Runtime.steer`): whether the runtime took them. */
-  steer?: (next: Ask) => Promise<boolean>;
+  steer?: (next: Ask, entry: number) => Promise<boolean>;
 }
 
 interface Heard extends ActiveAsk {
@@ -194,7 +201,7 @@ async function steerIntoTurn(
   ) {
     const opening = running.phase === "opening" && running.launched;
     // biome-ignore lint/performance/noAwaitInLoops: each try is on the turn the last wait found
-    if (!opening && running.ended && (await running.steer?.(ask))) {
+    if (!opening && running.ended && (await running.steer?.(ask, entry))) {
       asked();
       say({ kind: "thinking" });
       handle.phase = "running";
@@ -334,7 +341,14 @@ async function answerNow(
     entry,
     isTap: ask.tap === true,
     say,
-    words: [{ isSpoken: ask.spoken !== undefined, text: ask.words ?? "" }],
+    words: [
+      {
+        ask: askScopeOfAsk(ask.key, entry),
+        isSpoken: ask.spoken !== undefined,
+        screen: screenKeyOf(ask.screen),
+        text: hisOwnWordsOf(ask),
+      },
+    ],
   };
   const heard = hearAnswer(desk, entry, ask.catalog, say, (emoji) =>
     lifeReacts(desk, entry, emoji, say)
@@ -371,17 +385,27 @@ async function answerNow(
         const cancelRun = () => runtime.cancel(run.ref).catch(() => undefined);
         handle.phase = "running";
         handle.cancelRun = cancelRun;
-        handle.steer = async (next) => {
-          // His words of the steered ask count as this ask's (`hisWordsIn`) from before the turn can act on them.
+        handle.steer = async (next, nextEntry) => {
+          // His words of the steered ask count as this ask's (`hisWordsIn`) from before the turn can act on them, and its
+          // entry is this turn's: a restart refuses to replay it (`storedAnswerOf`), as it does this ask.
+          db.run("update thread_entry set turn_id = ? where id = ?", [
+            claimedTurn ?? null,
+            nextEntry,
+          ]);
           const words = {
+            ask: askScopeOfAsk(next.key, nextEntry),
             isSpoken: next.spoken !== undefined,
-            text: next.words ?? "",
+            screen: screenKeyOf(next.screen),
+            text: hisOwnWordsOf(next),
           };
           state.words.push(words);
           const isTaken = await runtime
             .steer(run.ref, steeredOf(db, next))
             .catch(() => false);
           if (!isTaken) {
+            db.run("update thread_entry set turn_id = null where id = ?", [
+              nextEntry,
+            ]);
             state.words.splice(state.words.indexOf(words), 1);
           }
           return isTaken;

@@ -257,7 +257,8 @@ public final class LifeThread {
 
     /// "Tell Life about this": his words about the item `ref` called `title`, one of his normal turns, with that item as
     /// the screen's open one. On a matter (`matter`), his words as he wrote them, told by code to its worker; else, and
-    /// whenever he attached files (a matter's conversation takes words only), "About <title>: <his words>". The sent
+    /// whenever he attached files (a matter's conversation takes words only), "About <title>: <his words>", the title also in
+    /// the screen so Life tells it from his words. The sent
     /// entry's id; nil when his words and files are empty.
     @discardableResult public func tell(
         about ref: String, titled title: String, matter: String? = nil, _ words: String, files: [ThreadFile] = []
@@ -266,7 +267,8 @@ public final class LifeThread {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
         let said = matter != nil ? words : words.isEmpty ? "About \(title)" : "About \(title): \(words)"
         guard !words.isEmpty || !files.isEmpty else { return nil }
-        return ask(said, files: files, screen: MainSessionScreen(open: ref, tab: "thread"), matter: matter)
+        return ask(
+            said, files: files, screen: MainSessionScreen(open: ref, tab: "thread", title: title), matter: matter)
     }
 
     /// A change he made on his phone (a setting, a screen opened), kept for his next words: one per key, the latest.

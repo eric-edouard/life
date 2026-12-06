@@ -4,6 +4,7 @@ import { appendJsonl } from "../core/files";
 import { refuseOutwardInCopy } from "../core/replay";
 import { sendOf } from "./decision-fold";
 import {
+  answerRevisionOf,
   DECISIONS,
   DECISIONS_VERSION,
   type Decision,
@@ -68,8 +69,9 @@ export async function sendOnAnswer(
 }
 
 /**
- * Sends draft `i` of `d` once and appends its outcome line. Its send id is the card's id, and `<id>.<i>` past the first
- * draft: a send path takes one message per id.
+ * Sends draft `i` of `d` once and appends its outcome line. Its send id is the card's id, `<id>.v<n>` for his n-th answer
+ * after one was voided (a network dedupes a repeated id: Matrix gives back the event his Undo deleted, #2282), and `.<i>`
+ * past the first draft: a send path takes one message per id.
  */
 async function sendOne(
   draft: StoredDraft,
@@ -78,7 +80,9 @@ async function sendOne(
   { deliver, onStep }: { deliver: typeof sendDraft; onStep?: OnStep }
 ) {
   const more = draftIndexOf(i);
-  const outcome = await deliver(draft, i > 0 ? `${d.id}.${i}` : d.id, {
+  const rev = answerRevisionOf(d);
+  const answer = rev > 0 ? `${d.id}.v${rev}` : d.id;
+  const outcome = await deliver(draft, i > 0 ? `${answer}.${i}` : answer, {
     onStep:
       i > 0 ? (step, detail) => onStep?.(step, { ...detail, ...more }) : onStep,
     since: sinceOf(d),

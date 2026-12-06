@@ -111,8 +111,8 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   the text) is his take, and his hand-back in Life resumes the same thread.
 - Life work (`desk.lifeWork`, `desk/life-work.ts`): only while set, and never a second Life's, the main
   session, on his words reporting a bug in Life or asking a feature of it, sends them to one of his two T3 threads
-  working on Life's code (`send_life_work`: `ui` for look and screens only, else `core`), once per ask; so does the
-  caretaker, for a complaint whose cause is in Life's code. Life sends and is done: no row, no wake; he follows it in T3.
+  working on Life's code (`hand_life_work`: `ui` for look and screens only, else `core`), once per ask; so does the
+  caretaker, for a complaint whose cause is in Life's code. Life sends and is done: one row per ask (`life_work_handoff`, so a turn re-run after a restart never sends it again), no wake; he follows it in T3.
 - An agent changes a project's repo only on a card he approved, never writes its notes there, and never starts a
   session of its own. The Personal agent may draft to a project's work contacts until it has an agent.
 - The night, the watcher, the connector and recorded content never start an agent.
@@ -131,7 +131,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
 - The caretaker says nothing technical, fixes memory itself with `correct_memory` (`said` from the
   complaint, `complaintWordsIn`), and sends a fault in Life's code only as an anonymized card mailed to
   `DEVELOPER_CONTACT` on his Send; on his own Life with Life work set, that fault goes to his Life work threads
-  instead (`send_life_work` on the complaint's words, `caretakerBriefOf`). It also wakes on a paused import (`import.paused`, `receivePausedImports`): an
+  instead (`hand_life_work` on the complaint's words, `caretakerBriefOf`). It also wakes on a paused import (`import.paused`, `receivePausedImports`): an
   export Life cannot read yet, its shape report (no words) offered as a mail to the developer; the import resumes by
   itself after an update.
 - The main session (`desk/main-session.ts`, one at most) wakes only on his words, never the clock, an
@@ -139,7 +139,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   session's opens with his last exchanges, as data). It stays small and quick (glossary, "main session"): on Claude and pi,
   never give it his connectors, global instruction files, skills, or (on Claude) his own Claude settings, plugins and hooks back (`settingSources: []`; only shell/read tools: `MAIN_SESSION_TOOLS` on Claude, `bash`/`read` + `LIFE_PI_MAIN` on pi); a session past half an agent's window or quiet over an hour starts fresh, never compacted.
   Its door's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`, `record_instruction`) are no other
-  agent's, but the caretaker's `correct_memory` and `send_life_work`.
+  agent's, but the caretaker's `correct_memory` and `hand_life_work`.
 - **A wake for a busy agent steers its running turn; it never queues** (his ruling), on every runtime, main
   session and workers alike. The main session: every ask while its turn opens or runs, written or spoken, however many,
   goes into it (`steeredOf`), its words then the turn's `said`; spoken words never set his phone (`isSpokenWords`). A

@@ -15,7 +15,12 @@ import {
 } from "../memory/changes";
 import { directChats } from "../memory/closeness";
 import { isPaidCardOf, sendOf } from "../memory/decision-fold";
-import { type Decision, eventIdsOf, sentIdsOf } from "../memory/decision-lines";
+import {
+  answerRevisionOf,
+  type Decision,
+  eventIdsOf,
+  sentIdsOf,
+} from "../memory/decision-lines";
 import { settledAtOf, settledBetween } from "../memory/decision-state";
 import { decisionsNow } from "../memory/decisions";
 import { isBatchOf } from "../memory/draft";
@@ -336,7 +341,7 @@ export const decisionCursorOf = (at: Date) => encode({ at: at.getTime() });
  * row). Revision 0 keeps `${d.id}.answered` for compatibility with existing rows.
  */
 export const decisionAnswerEventIdOf = (d: Pick<Decision, "id" | "voided">) => {
-  const rev = d.voided?.length ?? 0;
+  const rev = answerRevisionOf(d);
   return rev === 0 ? `${d.id}.answered` : `${d.id}.answered#v${rev}`;
 };
 

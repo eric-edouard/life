@@ -23,8 +23,11 @@ export interface TurnState {
   /** His words are what he tapped (`MainSessionAsk.tap`). */
   isTap: boolean;
   say: (l: MainSessionLine) => void;
-  /** His words of the ask, then of each ask steered into its turn; spoken ones (`Ask.spoken`) never reach his phone's ask. */
-  words: { isSpoken: boolean; text: string }[];
+  /**
+   * His words of the ask, then of each ask steered into its turn, each with that ask's durable scope (`askScopeOf`) and
+   * what his screen showed (`screenKeyOf`); spoken ones (`Ask.spoken`) never reach his phone's ask.
+   */
+  words: { ask: string; isSpoken: boolean; screen: string; text: string }[];
 }
 const turnsOf = new WeakMap<Desk["db"], Map<number, TurnState>>();
 export const turnsIn = (db: Desk["db"]) => {
@@ -60,7 +63,7 @@ function hisWordOf(desk: Desk, turn: number | undefined, said: string) {
     ? words.find((w) => folded(w.text).out.trim() === wanted)
     : undefined;
   if (whole !== undefined) {
-    return { isSpoken: whole.isSpoken, verbatim: whole.text };
+    return { ask: whole.ask, isSpoken: whole.isSpoken, verbatim: whole.text };
   }
   const found = locate(
     said,
@@ -70,6 +73,7 @@ function hisWordOf(desk: Desk, turn: number | undefined, said: string) {
     throw new Error(NOT_HIS);
   }
   return {
+    ask: words[found.line]?.ask ?? "",
     isSpoken: words
       .slice(found.line, found.lastLine + 1)
       .some((w) => w.isSpoken),
@@ -126,22 +130,63 @@ export function lifeReacts(
   }
 }
 
+/** What his screen showed with an ask, as one comparable key: the same words about two things are two requests. */
+export const screenKeyOf = (screen: unknown) => JSON.stringify(screen ?? null);
+
+/** The durable scope of one ask: its client key, else its thread entry. */
+export const askScopeOfAsk = (key: string | undefined, entry: number) =>
+  key ? `ask:${key}` : `entry:${entry}`;
+
+/**
+ * The ref of act `act` on the ask of turn `turn` that `said` (his words, `hisWordsIn`) is from: by the ask's durable
+ * scope, never by the words quoted, across restarts. Asks of one turn worded the same about the same screen are one
+ * request (a resend): the oldest, so a repeated act never steps onto another ask; his whole words of one ask win over a
+ * part of another's; a part of asks worded differently, or the same words about different screens, is refused, never
+ * guessed.
+ */
+export function hisAskRefOf(
+  desk: Desk,
+  turn: number | undefined,
+  said: string,
+  act: string
+) {
+  const first = hisWordOf(desk, turn, said).ask;
+  const words =
+    turn === undefined ? [] : (turnsIn(desk.db).get(turn)?.words ?? []);
+  const textOf = (w: { text: string }) => folded(w.text).out.trim();
+  const wanted = folded(said).out.trim();
+  const texts = words.map((w) => w.text);
+  const holding = words.filter(
+    (w, n) => textOf(w) === wanted || locate(said, texts, n)?.line === n
+  );
+  const whole = holding.filter((w) => textOf(w) === wanted);
+  const from = whole.length > 0 ? whole : holding;
+  if (new Set(from.map(textOf)).size > 1) {
+    throw new Error(
+      "Not done: `said` is in more than one of his asks of this turn: quote more of the one this act is for."
+    );
+  }
+  if (new Set(from.map((w) => w.screen)).size > 1) {
+    throw new Error(
+      "Not done: he asked this in the same words about different things on his screen: tell him, and ask him to send each again on its own."
+    );
+  }
+  return `tell-life:${from[0]?.ask ?? first}:${act}`;
+}
+
 /**
  * The durable scope of an Ask Life turn's outgoing receipt: its client `ask_key` when present, else its `thread_entry`
  * id, else the numeric turn id (never a `-1` sentinel).
  */
 function askScopeOf(desk: Desk, turn: number | undefined) {
   const state = turn === undefined ? undefined : turnsIn(desk.db).get(turn);
-  if (state?.askKey) {
-    return `ask:${state.askKey}`;
-  }
   if (state) {
-    return `entry:${state.entry}`;
+    return askScopeOfAsk(state.askKey, state.entry);
   }
   if (turn !== undefined) {
     const row = desk.db
       .query<{ ask_key: string | null; id: number }, [number]>(
-        "select id, ask_key from thread_entry where turn_id = ? limit 1"
+        "select id, ask_key from thread_entry where turn_id = ? order by id limit 1"
       )
       .get(turn);
     if (row) {

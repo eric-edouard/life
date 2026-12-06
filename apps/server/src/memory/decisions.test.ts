@@ -372,10 +372,10 @@ test("a not-sent outcome voids its answer: the card is open again, only his next
     sends: [{ eventId: "$ev9" }],
     state: "answered",
   });
-  // The send's own words: since his last attempt that went nowhere.
+  // The send's own words: since his last attempt that went nowhere, under its own answer's send id.
   expect(sent[0]).toMatchObject([
     expect.anything(),
-    id,
+    `${id}.v1`,
     { since: new Date(open?.notSent?.at ?? "") },
   ]);
   const gone = await draftCard();

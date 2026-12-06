@@ -13,7 +13,8 @@ import * as platform from "../core/platform";
 import { setSettings, settings } from "../core/settings";
 import { agentInRole } from "../host/desk-read";
 import { register } from "./agent-actions";
-import { readLifeWork, sendLifeWork } from "./life-work";
+import { openDesk } from "./desk-store";
+import { handLifeWork, readLifeWork } from "./life-work";
 import type { T3 } from "./t3-seat";
 import { askedOf, callDoorOf, setup } from "./test-desk";
 
@@ -45,7 +46,7 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
   const { sends, t3 } = fakeT3();
   const { desk } = setup();
   expect(
-    await sendLifeWork(
+    await handLifeWork(
       desk,
       "1 the font is too small",
       "ui",
@@ -59,7 +60,7 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
   expect(sends()).toContain("The answer's font is too small");
   // A repeat of the same ask gets the first send, never a second message.
   expect(
-    await sendLifeWork(
+    await handLifeWork(
       desk,
       "1 the font is too small",
       "core",
@@ -69,7 +70,7 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
     )
   ).toEqual({ thread: "t-ui" });
   // Another ask steered into the same turn is its own send.
-  await sendLifeWork(
+  await handLifeWork(
     desk,
     "1 add a weekly summary",
     "core",
@@ -79,7 +80,7 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
   );
   expect(countOf(sends())).toBe(2);
   expect(sends()).toContain("to t-core\n");
-  await sendLifeWork(
+  await handLifeWork(
     desk,
     "2 the font is too small",
     "ui",
@@ -95,21 +96,42 @@ test("off, on a second Life, or with T3 not answering: nothing sent; a failed se
   const { desk } = setup();
   expect(readLifeWork(false)).toBeUndefined();
   await expect(
-    sendLifeWork(desk, "1 fix it", "core", "brief", undefined, t3)
+    handLifeWork(desk, "1 fix it", "core", "brief", undefined, t3)
   ).rejects.toThrow("no Life work threads");
   await expect(
-    sendLifeWork(desk, "2 fix it", "core", "brief", WORK, {
+    handLifeWork(desk, "2 fix it", "core", "brief", WORK, {
       ...t3,
       bin: "/nonexistent/t3",
     })
   ).rejects.toThrow("did not confirm");
   // T3 may have taken it before its reply was lost: the same ask never sends again, his next one does.
   await expect(
-    sendLifeWork(desk, "2 fix it", "core", "brief", WORK, t3)
+    handLifeWork(desk, "2 fix it", "core", "brief", WORK, t3)
   ).rejects.toThrow("did not confirm");
   expect(sends()).toBe("");
-  await sendLifeWork(desk, "3 fix it", "core", "brief", WORK, t3);
+  await handLifeWork(desk, "3 fix it", "core", "brief", WORK, t3);
   expect(countOf(sends())).toBe(1);
+});
+
+// Regression case `life-work-once-across-restart`: once per ask lived in the process, so a turn re-run after a
+// restart (`endTurnsCutByRestart`) handed the same ask to his thread a second time.
+test("an ask handed before a restart is never handed again after it", async () => {
+  const { sends, t3 } = fakeT3();
+  const { desk, path } = setup();
+  await handLifeWork(desk, "ask:k1 fix it", "core", "brief", WORK, t3);
+  const restarted = { ...desk, db: openDesk(path) };
+  expect(
+    await handLifeWork(restarted, "ask:k1 fix it", "core", "brief", WORK, t3)
+  ).toEqual({ thread: "t-core" });
+  expect(countOf(sends())).toBe(1);
+  // Two calls of one ask at once: one message; the second, like one cut by a crash before T3 confirmed, is told it may
+  // not have reached the thread.
+  const both = await Promise.allSettled([
+    handLifeWork(desk, "ask:k2 fix it", "core", "brief", WORK, t3),
+    handLifeWork(desk, "ask:k2 fix it", "core", "brief", WORK, t3),
+  ]);
+  expect(both.map((r) => r.status)).toEqual(["fulfilled", "rejected"]);
+  expect(countOf(sends())).toBe(2);
 });
 
 test("through the door: the main session alone, on his own words, sends it once per ask", async () => {
@@ -127,7 +149,7 @@ test("through the door: the main session alone, on his own words, sends it once 
     await askedOf(t, words, async (ref) => {
       const main = agentInRole(t.desk.db, "main")?.id ?? "";
       const call = (id: string, said: string) =>
-        callDoorOf(t, id, "send_life_work", { brief: words, said, to: "core" });
+        callDoorOf(t, id, "hand_life_work", { brief: words, said, to: "core" });
       expect(await call(main, "Not the owner's words.")).toContain(
         "must be his own words"
       );
@@ -135,8 +157,64 @@ test("through the door: the main session alone, on his own words, sends it once 
       expect(sends()).toBe("");
       expect(await call(main, words)).toContain("t-core");
       expect(await call(main, words)).toContain("t-core");
+      // Another quote of the same ask is the same ask (keyed by the ask, never the words quoted).
+      expect(await call(main, "repeats its first line")).toContain("t-core");
       expect(countOf(sends())).toBe(1);
       t.fake.hear(ref, { kind: "words", text: "Sent." });
+    });
+  } finally {
+    own.mockRestore();
+    process.env.PATH = was.path;
+    setSettings({ desk: was.desk ?? null });
+  }
+});
+
+// Regression case `card-title-not-his-words` (#2329): told about a card, his phone sends "About <title>: <his words>";
+// any piece of that string passed as his words, so a card's title could stand as his word for an act.
+test("told about a card, its title never passes as his words; his own words do", async () => {
+  const { dir, sends } = fakeT3();
+  const was = { desk: settings().desk, path: process.env.PATH };
+  process.env.PATH = `${dir}:${process.env.PATH}`;
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  setSettings({ desk: { lifeWork: WORK, runtimes: {} } });
+  try {
+    const t = setup();
+    t.desk.runtimes = { pi: t.fake.runtime };
+    const title = "Rebuild the export screen from scratch";
+    const ask = {
+      screen: { open: "dec_000000000001", tab: "thread", title },
+      words: `About ${title}: not now`,
+    };
+    await askedOf(t, ask, async (ref) => {
+      expect(t.fake.said[0]?.message).toContain(
+        `about ${JSON.stringify(title)} (open on his screen; its title, never his words): "not now"`
+      );
+      const main = agentInRole(t.desk.db, "main")?.id ?? "";
+      const call = (said: string) =>
+        callDoorOf(t, main, "hand_life_work", { brief: "b", said, to: "ui" });
+      expect(await call("Rebuild the export screen")).toContain(
+        "must be his own words"
+      );
+      expect(sends()).toBe("");
+      expect(await call("not now")).toContain("t-ui");
+      t.fake.hear(ref, { kind: "words", text: "Sent." });
+    });
+    // A phone too old to send the title: nothing of its "About" ask passes as his words.
+    const legacy = {
+      screen: { open: "dec_000000000002", tab: "thread" },
+      words: `About ${title}: go ahead`,
+    };
+    await askedOf(t, legacy, async (ref) => {
+      const main = agentInRole(t.desk.db, "main")?.id ?? "";
+      const refused = await Promise.all(
+        ["Rebuild the export screen", "go ahead"].map((said) =>
+          callDoorOf(t, main, "hand_life_work", { brief: "b", said, to: "ui" })
+        )
+      );
+      for (const r of refused) {
+        expect(r).toContain("must be his own words");
+      }
+      t.fake.hear(ref, { kind: "words", text: "Not sent." });
     });
   } finally {
     own.mockRestore();

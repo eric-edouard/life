@@ -93,6 +93,10 @@ export const Sent = z
   })
   .strict();
 /** A send's ids as a `Sent` line keeps them: the first, then the rest when there are more. */
+/** Which of his answers to card `d` is the current one: 0 for his first, one more for each a `not sent:`, `not_found` or Undo voided. */
+export const answerRevisionOf = (d: Pick<Decision, "voided">) =>
+  d.voided?.length ?? 0;
+
 export const sentIdsOf = (ids: readonly string[]) => ({
   eventId: ids[0] as string,
   ...(ids.length > 1 ? { moreEventIds: ids.slice(1) } : {}),
