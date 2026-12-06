@@ -18,7 +18,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as clock from "./clock";
 import { fileAt, onFileChange } from "./file-trigger";
@@ -129,25 +129,40 @@ async function started(
 const watchRanAfter = (runs: boolean[], from: number) =>
   runs.slice(from).includes(false);
 
-/** Until a real watch hears a write (`touch`, again each second): FSEvents drops what a stream not yet live missed. */
-async function watchLive(touch: () => void, runs: boolean[]) {
+/** The real watches a trigger arms, kept to read their events (spied before the trigger starts). */
+const realWatches = () => spyOn(fs, "watch");
+
+/**
+ * Until the trigger's real watch reports a write to `probe.txt` (again each second): FSEvents drops what a stream not
+ * yet live missed. A file the trigger never runs for, so no probe event can stand in for the event a test checks.
+ */
+async function watchLive(watches: ReturnType<typeof realWatches>, dir: string) {
+  const watcher = watches.mock.results.at(-1)?.value as fs.FSWatcher;
+  let heard = false;
+  const onChange = (_: string, file: unknown) => {
+    heard ||= String(file) === "probe.txt";
+  };
+  watcher.on("change", onChange);
   const end = Date.now() + REAL_WATCH_MS;
-  while (Date.now() < end) {
-    const from = runs.length;
-    touch();
+  while (!heard && Date.now() < end) {
+    writeFileSync(join(dir, "probe.txt"), String(Date.now()));
     // biome-ignore lint/performance/noAwaitInLoops: one write at a time, until one is heard
-    if (await until(() => watchRanAfter(runs, from), 1000)) {
-      return;
-    }
+    await until(() => heard, 1000);
   }
-  throw new Error("the watch never heard a write");
+  watcher.off("change", onChange);
+  expect(heard).toBe(true);
 }
+
+/** A real watch's test: its live wait, each delivery's, and room for a loaded Mac's setup. */
+const realWatchTimeout = (deliveries: number) =>
+  (deliveries + 2) * REAL_WATCH_MS;
 
 test(
   "a burst of appends reaches the job through a real watch",
   async () => {
+    const watches = realWatches();
     const { path, runs } = await started();
-    await watchLive(() => appendFileSync(path, "\n"), runs);
+    await watchLive(watches, dirname(path));
     const before = runs.length;
     for (let i = 0; i < 20; i += 1) {
       appendFileSync(path, `{"n":${i}}\n`);
@@ -156,7 +171,7 @@ test(
       true
     );
   },
-  2 * REAL_WATCH_MS
+  realWatchTimeout(1)
 );
 
 test("a burst of 20 events runs the job once, by its watch, never per event", async () => {
@@ -176,8 +191,9 @@ test("a burst of 20 events runs the job once, by its watch, never per event", as
 test(
   "a file replaced by an atomic rename still triggers, then and after",
   async () => {
+    const watches = realWatches();
     const { path, runs } = await started();
-    await watchLive(() => appendFileSync(path, "\n"), runs);
+    await watchLive(watches, dirname(path));
     const before = runs.length;
     writeFileSync(`${path}.tmp`, "{}\n");
     renameSync(`${path}.tmp`, path);
@@ -191,7 +207,7 @@ test(
       true
     );
   },
-  3 * REAL_WATCH_MS
+  realWatchTimeout(2)
 );
 
 const missesIn = (log: { mock: { calls: unknown[][] } }) =>
@@ -521,15 +537,16 @@ async function startedOnFolder() {
 test(
   "a new matching file in the folder reaches the job through a real watch",
   async () => {
+    const watches = realWatches();
     const { dir, runs } = await startedOnFolder();
-    await watchLive(() => appendFileSync(join(dir, "probe.jsonl"), "\n"), runs);
+    await watchLive(watches, dir);
     const before = runs.length;
     writeFileSync(join(dir, "more.jsonl"), "{}\n");
     expect(await until(() => watchRanAfter(runs, before), REAL_WATCH_MS)).toBe(
       true
     );
   },
-  2 * REAL_WATCH_MS
+  realWatchTimeout(1)
 );
 
 test("a file not named never runs the job; a new one named does", async () => {
@@ -549,8 +566,9 @@ test("a file not named never runs the job; a new one named does", async () => {
 test(
   "a file deleted and made again still triggers",
   async () => {
+    const watches = realWatches();
     const { path, runs } = await started();
-    await watchLive(() => appendFileSync(path, "\n"), runs);
+    await watchLive(watches, dirname(path));
     const before = runs.length;
     unlinkSync(path);
     expect(await until(() => watchRanAfter(runs, before), REAL_WATCH_MS)).toBe(
@@ -563,7 +581,7 @@ test(
       true
     );
   },
-  3 * REAL_WATCH_MS
+  realWatchTimeout(2)
 );
 
 test("a run that leaves work for later runs once more after the time it asks, and no more", async () => {
