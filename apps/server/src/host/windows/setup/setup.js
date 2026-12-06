@@ -567,7 +567,7 @@ async function connectAll() {
         continue;
       }
       S.rowWhy.google = undefined;
-      added.push("gmail");
+      // `connect-google` already enabled gmail, appointmentsCalendar and todoList.
     } else if (x.id.startsWith("source:")) {
       added.push(x.id.slice("source:".length));
     }

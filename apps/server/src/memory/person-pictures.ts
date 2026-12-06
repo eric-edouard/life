@@ -136,9 +136,8 @@ export function mergeFailedPictureSources(
  * its error and carries over its previous index entries instead of aborting or wiping other sources.
  */
 export async function writePersonPictures() {
-  const previous: PictureIndex = existsSync(PERSON_PICTURES_INDEX)
-    ? (readJson<{ people?: PictureIndex }>(PERSON_PICTURES_INDEX)?.people ?? {})
-    : {};
+  const previous: PictureIndex =
+    readJson<{ people?: PictureIndex }>(PERSON_PICTURES_INDEX)?.people ?? {};
   const failed = new Set<string>();
   const people = await readPeople();
   let cards: { bytes: Uint8Array; card: { handles: string[]; id: string } }[] =

@@ -302,6 +302,10 @@ test("voice-off-staleness-reindex: publishToday reindexes whole when voice is of
   const staleSpy = spyOn(indexMod, "readStaleness").mockReturnValue("index");
   const reindexSpy = spyOn(indexMod, "reindex").mockResolvedValue(undefined);
   try {
+    // First publish clears the startup `isIndexOwed = true`; the second proves `!listening()` checks `readStaleness()`.
+    await publishToday();
+    reindexSpy.mockClear();
+    staleSpy.mockClear();
     await publishToday();
     expect(staleSpy).toHaveBeenCalled();
     expect(reindexSpy).toHaveBeenCalled();

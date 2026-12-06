@@ -394,9 +394,7 @@ export async function publishToday() {
     voice: false,
   });
   // Without the voice loop (`listen` → `settle`), corrections, deletions and `truth/` edits still reindex here.
-  if (!listening() && readStaleness() !== null) {
-    isIndexOwed = true;
-  }
+  isIndexOwed ||= !listening() && readStaleness() !== null;
   await locked(async () => reindexFor(await publishTodayUnits(evidence)));
   return { evidence, people };
 }

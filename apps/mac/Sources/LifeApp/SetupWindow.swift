@@ -171,7 +171,6 @@ final class Setup {
   var flows: [String: Flow] = [:]
   // The helper's settings: what step 7 skips on, and the sources/defaults step 5 adds to.
   private(set) var sources: [String] = []
-  private var hasAppointmentsCalendar = false
   private var hasDescribePhotos = false
   private var current: SetupStep
   private var polling: Task<Void, Never>?
@@ -239,7 +238,6 @@ final class Setup {
     let becameReady = ready && !hasBackup
     hasBackup = ready
     sources = (json["sources"] as? [String]) ?? []
-    hasAppointmentsCalendar = json["appointmentsCalendar"] != nil
     hasDescribePhotos = json["describePhotos"] != nil
     if refreshVoice && becameReady {
       _ = await Helper.run(["voice", "start", "--refresh"])
@@ -700,7 +698,7 @@ final class Setup {
   /// the helper reads, and Life starts again on the settings that say so.
   func connect() async {
     var added: [String] = []
-    var googleAccount: String?
+    var googleConnected = false
     for integration in tickedSources where integration.state == .off {
       if integration.id == "google" {
         let address = email.trimmed
@@ -714,8 +712,8 @@ final class Setup {
           continue
         }
         rowWhy["google"] = nil
-        googleAccount = address
-        added.append("gmail")
+        // `connect-google` already enabled gmail, appointmentsCalendar and todoList; restart picks them up.
+        googleConnected = true
       } else if integration.id.hasPrefix("source:") {
         added.append(String(integration.id.dropFirst("source:".count)))
       }
@@ -723,13 +721,12 @@ final class Setup {
     if !added.isEmpty {
       await readSettings(refreshVoice: false)
       var patch: [String: Any] = ["sources": sources + added.filter { !sources.contains($0) }]
-      if let googleAccount, !hasAppointmentsCalendar {
-        patch["appointmentsCalendar"] = ["account": googleAccount, "calendar": "primary"]
-      }
       if added.contains("photos"), !hasDescribePhotos {
         patch["describePhotos"] = ["from": Self.localToday()]
       }
       await writeSettings(patch)
+    }
+    if !added.isEmpty || googleConnected {
       await supervisor.restart()
     }
     await refresh()

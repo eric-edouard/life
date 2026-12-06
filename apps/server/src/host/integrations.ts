@@ -5,7 +5,7 @@
 // `integrationHealthOf`'s. Nothing is stored here: every read is cached in process, and each holds what the snapshot
 // reads hold under the same keys.
 
-import { cached, forgetCached, safe } from "../core/cached";
+import { cached, safe } from "../core/cached";
 import { clock, daysBefore, MIN } from "../core/clock";
 import {
   readAccountsShortOfGrant,
@@ -431,8 +431,9 @@ export function backfillLineOf(o: {
 }
 
 /**
- * "How far back" for the AI's integration: three ranges, each priced by `backfillEstimateOf` over every ready source's
- * holding on the engine now; "Everything" starts at the earliest. Pure: the holding, the engine and the pick come in.
+ * "How far back" for the AI's integration: up to three ranges, each priced by `backfillEstimateOf` over every ready
+ * source's holding on the engine now; "Everything" starts at the earliest and is omitted while no source has one yet.
+ * Pure: the holding, the engine and the pick come in.
  */
 export function howFarBackOf(o: {
   engine: Engine;
@@ -574,14 +575,6 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
     pausedImportsNow(),
     readPayments(now),
   ]);
-  const wantsCredits = aiTerms.requirements.some((r) => r.kind === "credits");
-  if (
-    wantsCredits &&
-    (engineCheck.credits === 0 ||
-      (engineCheck.credits === null && engineCheck.online))
-  ) {
-    forgetCached(`engine check:${engine}`);
-  }
   const combinedTerms = claudeCheck
     ? {
         ...aiTerms,
