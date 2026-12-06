@@ -26,8 +26,6 @@ import {
 // The prompts with add-on parts: with every part on, each keeps its own name, so its cached outputs stay.
 const WITH_PARTS = [
   "memory-communication-style.v2",
-  "memory-conflict.v2",
-  "memory-connection.v3",
   "memory-conversation-summary.v1",
   "memory-episodes.v10",
   "memory-extract.v10",
@@ -56,8 +54,6 @@ test("with every part on, each prompt keeps its own name", () => {
   }
 });
 
-// About to be deleted with their reads; left as they are.
-const UNTOUCHED = new Set(["memory-conflict.v2", "memory-connection.v3"]);
 /** Agents' standing texts (`briefText`): no owner rule; the two whole briefs open with their own line of who {{owner}} is. */
 const BRIEFS = new Set([
   "caretaker-brief.v1",
@@ -81,9 +77,9 @@ const THE_OWNER = /the owner\b/i;
 const REFLEXIVE = /\{\{owner\}\} \w+ \{\{owner\}\}[,.;:]/;
 
 test("no prompt names the owner by a pronoun or as the owner: {{owner}} is his name", () => {
-  const prompts = readdirSync(join(LIFE_CODE_DIR, "prompts"))
-    .map((f) => f.replace(MD, ""))
-    .filter((p) => !UNTOUCHED.has(p));
+  const prompts = readdirSync(join(LIFE_CODE_DIR, "prompts")).map((f) =>
+    f.replace(MD, "")
+  );
   for (const prompt of prompts) {
     const prose = file(prompt).replace(QUOTED, "");
     expect([prompt, prose.match(PRONOUN)?.[0]]).toEqual([prompt, undefined]);

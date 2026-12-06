@@ -8,7 +8,7 @@ import { applyUpsert } from "./attention-state";
 import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
 import { NO_DELETIONS } from "./deletions";
 import type { OwnerInstruction } from "./instructions";
-import { applyRuleToOpenMatters } from "./rule-matches";
+import { applyRuleToOpenMatters, oneCallOf } from "./rule-matches";
 
 // A standing rule closes the open work it covers at once; the rest stays. Made-up suppliers and shops.
 
@@ -122,4 +122,21 @@ test("a failed call closes nothing, and a rule scoped elsewhere never reaches th
   expect(readAttentionMatters(NO_DELETIONS, undefined, file)[0]?.state).toBe(
     "open"
   );
+});
+
+// Regression (the legacy matters step, 19 Nov handover "Seen, not fixed"): a size cap split the open matters a call sees.
+test("no size cap splits the open matters: a long store goes in one call, short, or throws", () => {
+  const many = Array.from({ length: 60 }, (_, i) => ({
+    ...matterOf((i % 9) + 1, "Renew the card"),
+    sources: [
+      {
+        at: "2026-12-01T08:00:00Z",
+        quote: "The renewal failed again, the card was declined.",
+        sourceRef: "msg:mail|m1",
+      },
+    ],
+  }));
+  const full = JSON.stringify(oneCallOf(many, 1e9)).length;
+  expect(oneCallOf(many, full - 1)).toHaveLength(60);
+  expect(() => oneCallOf(many, 10)).toThrow();
 });

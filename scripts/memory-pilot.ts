@@ -24,7 +24,10 @@ import { begin } from "@life/server/src/memory/run";
 import { spareQuota } from "@life/server/src/memory/schedule";
 import { askOnce, llmFor, llmSpec } from "@life/server/src/models/llm";
 import { promptText } from "@life/server/src/models/prompt-parts";
-import type { MoveRead } from "@life/server/src/records/read-reply";
+import {
+  type AskedRead,
+  MENTIONS_READ,
+} from "@life/server/src/records/read-reply";
 import { eventKey, type SourceEvent } from "@life/server/src/records/source";
 
 /** Where the pilot keeps its files: his data, outside `memory/`, so no lock and no nightly step reads it. */
@@ -45,17 +48,19 @@ export const readSet = (name: string) => {
 };
 
 /** The trial folder of a read tried by `label` with this wording: a reworded prompt of the same name is a new folder, so it is asked again. */
-export const trialDir = (read: MoveRead, label: string, wording: string) =>
+export const trialDir = (read: AskedRead, label: string, wording: string) =>
   join(KEPT, read, `${label}-${promptDigestOf(wording)}`);
 
-/** What a trial read stored under `label` with this wording, checked: `checkedOf` over its folder. */
+/** What a trial of the mentions read stored under `label` with this wording, checked: `checkedOf` over its folder. */
 export const readKept = (
-  read: MoveRead,
   label: string,
   events: Map<string, SourceEvent>,
   wording: string
 ) =>
-  checkedOf(readReplies(trialDir(read, label, wording)).flat(), read, events);
+  checkedOf(
+    readReplies(trialDir(MENTIONS_READ, label, wording)).flat(),
+    events
+  );
 
 if (import.meta.main) {
   const { positionals, values } = parseArgs({
@@ -69,7 +74,7 @@ if (import.meta.main) {
       set: { type: "string" },
     },
   });
-  const name = positionals[0] as MoveRead;
+  const name = positionals[0] as AskedRead;
   const read: { prompt: string } | undefined = READS[name];
   if (!(read && values.set)) {
     throw new Error(

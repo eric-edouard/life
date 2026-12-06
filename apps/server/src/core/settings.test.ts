@@ -84,13 +84,18 @@ test("the historical GitHub allowlist remains readable in settings", () => {
   ]);
 });
 
-test("a settings file that still holds the retired hand-out pace parses, without it", () => {
+test("a settings file that still holds a retired key (the hand-out pace, the relationship reads) parses, without it", () => {
   const path = join(mkdtempSync(join(tmpdir(), "life-settings-")), "s.json");
   writeFileSync(
     path,
-    JSON.stringify({ desk: { handOut: { aDay: 3, cardsWaiting: 5 } } })
+    JSON.stringify({
+      desk: { handOut: { aDay: 3, cardsWaiting: 5 } },
+      personal: { personas: {}, relationshipReads: {} },
+    })
   );
-  expect(readSettings(path).desk).toEqual({ runtimes: {} });
+  const read = readSettings(path);
+  expect(read.desk).toEqual({ runtimes: {} });
+  expect(read.personal).toEqual({ personas: {} });
 });
 
 test("his change_setting writes the monthly amount and keeps every other part; nothing else, and no amount of zero, is taken", () => {

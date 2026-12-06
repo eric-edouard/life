@@ -1,5 +1,4 @@
-import { hasAddOn } from "../core/add-ons";
-import { MOVE_READS, type MoveRead } from "../records/read-reply";
+import { MENTIONS_READ } from "../records/read-reply";
 import { chatGroups, eventKey, type SourceEvent } from "../records/source";
 import { directChats, type WithPeople } from "./closeness";
 import {
@@ -23,14 +22,9 @@ import { dayUnitId } from "./unit-ids";
 import type { People } from "./who";
 import { dayStart } from "./zones";
 
-// The exchange reads (docs/glossary.md): three reads of every finished exchange of a person's two-way one-to-one chats,
-// each reply stored by `memory/read-replies.ts`; the moves are worked out from it when read (`checkedMoves`), never
-// stored. The mentions read is core; connection and conflict are the `relationshipReads` add-on, which gates their
-// calls and never the reading of what is stored.
-
-/** The reads the night asks: the mentions read, and connection and conflict on the `relationshipReads` add-on. */
-export const readsOn = (): readonly MoveRead[] =>
-  hasAddOn("relationshipReads") ? MOVE_READS : ["mentions"];
+// The exchange reads (docs/glossary.md): the mentions read of every finished exchange of a person's two-way one-to-one
+// chats, each reply stored by `memory/read-replies.ts`; the moves are worked out from it when read (`checkedMoves`),
+// never stored.
 
 /** Who a person is, as a read is told: their name and what they are to him in his directory. */
 export interface With {
@@ -63,9 +57,9 @@ export function callOf(batch: SourceEvent[][], withWhom: With) {
 export type ExchangeReadWork = ReturnType<typeof readExchangeReadWork>;
 
 /**
- * What the exchange reads have to ask, from a read of every year (`readWithPeople(new Date(0))`): for each person's
+ * What the mentions read has to ask, from a read of every year (`readWithPeople(new Date(0))`): for each person's
  * two-way one-to-one chats, the exchanges finished since the local day `from` (the night's window: a night reads only
- * what is new) that a read has no stored reply for, batched per chat (`batchesOf`). Null when a source failed (an
+ * what is new) that it has no stored reply for, batched per chat (`batchesOf`). Null when a source failed (an
  * exchange must never be read without one). An exchange copied in late with old times is never asked.
  */
 export function readExchangeReadWork(
@@ -73,8 +67,7 @@ export function readExchangeReadWork(
   people: People,
   now: Date,
   from: string,
-  where = READ_REPLIES,
-  reads = readsOn()
+  where = READ_REPLIES
 ) {
   if (failed.length > 0) {
     return null;
@@ -93,17 +86,15 @@ export function readExchangeReadWork(
             (x) => isFinished(x, now) && (x.at(-1)?.at ?? "") >= since
           )
         : [];
-      for (const read of reads) {
-        const unread = finished.filter(
-          (x) => !replyOf(x.map(eventKey), read, index)
-        );
-        for (const batch of batchesOf(unread)) {
-          pending.push({
-            at: batch.at(-1)?.[0]?.at ?? "",
-            call: callOf(batch, withWhom),
-            read,
-          });
-        }
+      const unread = finished.filter(
+        (x) => !replyOf(x.map(eventKey), MENTIONS_READ, index)
+      );
+      for (const batch of batchesOf(unread)) {
+        pending.push({
+          at: batch.at(-1)?.[0]?.at ?? "",
+          call: callOf(batch, withWhom),
+          read: MENTIONS_READ,
+        });
       }
     }
   }
@@ -113,7 +104,7 @@ export function readExchangeReadWork(
 /** The night's exchange reads: what is due (`readExchangeReadWork`), asked and stored. A failure costs that call only. */
 export async function exchangeReads(pending: NonNullable<ExchangeReadWork>) {
   const step = await begin("exchange-reads", "main", {
-    prompts: readsOn().map((r) => READS[r].prompt),
+    prompts: [READS.mentions.prompt],
   });
   return step.end({
     calls: pending.length,

@@ -5,9 +5,10 @@ import { isoDate, isoDateTime, MadeBy, UnitId } from "./fields";
 // A stored read reply (memory/read-replies/<YYYY-MM>.jsonl, the month of its first message, docs/SCHEMA.md): what a model answered when it read
 // exchanges of a one-to-one chat, as given.
 
-/** The three reads of exchanges (the moves reads); the shape of each one's moves is `MOVES` (`memory/moves.ts`). */
-export const MOVE_READS = ["conflict", "connection", "mentions"] as const;
-export type MoveRead = (typeof MOVE_READS)[number];
+/** The read of exchanges that lists their moves (`memory/exchange-reads.ts`); the shape of its moves is `MentionsMove` (`memory/moves.ts`). */
+export const MENTIONS_READ = "mentions" as const;
+/** The retired reads of exchanges (deleted 6 Dec 2026): their stored lines still parse; no call asks them and no reader reads them. */
+const RETIRED_MOVE_READS = ["conflict", "connection"] as const;
 
 /** The read that summarises a conversation recorded in person (`memory/conversation-summaries.ts`). */
 export const SUMMARY_READ = "conversation_summary" as const;
@@ -22,7 +23,8 @@ export const ARRIVAL_APPOINTMENT_READ = "arrival_appointment" as const;
 export const DAY_RECORD_READ = "day_record" as const;
 /** Every read whose replies are stored. */
 export type ReadName =
-  | MoveRead
+  | typeof MENTIONS_READ
+  | (typeof RETIRED_MOVE_READS)[number]
   | typeof SUMMARY_READ
   | typeof VOICE_NAMING_READ
   | typeof ARRIVAL_TRIGGER_READ
@@ -32,11 +34,13 @@ export type ReadName =
 /** Every read a call still asks (`READS`, `memory/read-replies.ts`). */
 export type AskedRead = Exclude<
   ReadName,
-  typeof ARRIVAL_TRIGGER_READ | typeof ARRIVAL_CONFIRM_READ
+  | typeof ARRIVAL_TRIGGER_READ
+  | typeof ARRIVAL_CONFIRM_READ
+  | (typeof RETIRED_MOVE_READS)[number]
 >;
 
 /**
- * One call's reply, a line of the file: the reply as given, except a voice naming's, stored after `checkedVoices` (a moves read only needs its `exchanges` list,
+ * One call's reply, a line of the file: the reply as given, except a voice naming's, stored after `checkedVoices` (the mentions read, or a retired move read, only needs its `exchanges` list,
  * the summary its `summary`, the voice naming its `voices`, the rest is checked when read), the key of every message the call showed in order
  * (`messages`: `eventKey`, or `turnKey` for speech, `unnamedTurnKey` for a voice no one named, a day's episode ids for a day record), where each item starts in them (`starts`: each exchange, or `[0]`
  * for a summary, a voice naming or a day record), the prompt's name in `madeBy.prompt` and the digest of its text (`promptDigest`). The person and the
@@ -53,7 +57,7 @@ const stored = {
 export const MoveReply = z
   .object({
     ...stored,
-    read: z.enum(MOVE_READS),
+    read: z.enum([MENTIONS_READ, ...RETIRED_MOVE_READS]),
     reply: z.looseObject({ exchanges: z.array(z.unknown()) }),
   })
   .strict();

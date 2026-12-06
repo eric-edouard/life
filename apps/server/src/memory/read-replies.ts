@@ -19,11 +19,9 @@ import { inBatches, type Step } from "./run";
 // memory/read-replies/ (model output is expensive), what is pending derived from the stored lines (`replyOf`). The
 // one writer and reader of that folder (or of a trial's).
 
-/** The prompt of each read; the moves reads' shape is `MOVES`, `memory/moves.ts`, the summary's is `memory/conversation-summaries.ts`, the voice naming's `memory/voice-naming.ts`. */
+/** The prompt of each read; the mentions read's moves are `MentionsMove`, `memory/moves.ts`, the summary's is `memory/conversation-summaries.ts`, the voice naming's `memory/voice-naming.ts`. */
 export const READS = {
   arrival_appointment: { prompt: "memory-arrival-appointment.v1" },
-  conflict: { prompt: "memory-conflict.v2" },
-  connection: { prompt: "memory-connection.v3" },
   conversation_summary: { prompt: "memory-conversation-summary.v1" },
   day_record: { prompt: "memory-day-record.v1" },
   mentions: { prompt: "memory-mentions.v1" },

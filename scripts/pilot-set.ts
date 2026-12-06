@@ -1,7 +1,7 @@
 // `bun scripts/pilot-set.ts <name> [--rich <n>] [--plain <n>]`: saves a test set for the pilot, picked from the
-// replies memory stores (`memory/read-replies/`, `exchange-reads.ts`): the `--rich` batches holding the most of what is rare (a
-// conflict, friction, a disclosure, the codes with few cases) and `--plain` ordinary ones, in an order that never
-// changes; or, with `--read <read> --codes <a,b> [--each <n>]`, the `n` batches holding the most of each code named.
+// mentions read's replies memory stores (`memory/read-replies/`, `exchange-reads.ts`): the `--rich` batches holding the
+// most of the codes with few cases and `--plain` ordinary ones, in an order that never changes; or, with
+// `--codes <a,b> [--each <n>]`, the `n` batches holding the most of each code named.
 // A set's batch is small (exchanges in a row up to `PER_CALL` messages), so a call takes a minute, not ten. They are saved
 // whole in his data, so every later try reads the file, never his sources. Prints counts, never a word or a name.
 
@@ -20,7 +20,6 @@ import { type CheckedExchange, checkedOf } from "@life/server/src/memory/moves";
 import { READS, readReplies } from "@life/server/src/memory/read-replies";
 import { readPeople } from "@life/server/src/memory/who";
 import { isPromptVersion } from "@life/server/src/models/prompt-parts";
-import { MOVE_READS, type MoveRead } from "@life/server/src/records/read-reply";
 import {
   chatGroups,
   eventKey,
@@ -30,44 +29,30 @@ import { setFile, type TestSet } from "./memory-pilot";
 
 /** Messages a call of the test set holds at most (one longer exchange goes alone): small, so a try takes minutes. */
 const PER_CALL = 120;
-/** The codes a general sample holds too few of (round 3, 12 Nov 2026) or that failed there. */
-const RARE = new Set(
-  "apologises blames contempt counters denies distress engages excuses moves_on presses yields defers fault directs discloses explores good_news refuses reassurance_asked returns support_asked believes wants".split(
-    " "
-  )
-);
+/** The codes a general sample holds too few of (round 3, 12 Nov 2026). */
+const RARE = new Set(["believes", "wants"]);
 
 type Events = Map<string, SourceEvent>;
 const rareIn = (x: CheckedExchange) =>
-  (x.conflict ? 3 : 0) +
-  (x.tension ? 1 : 0) +
   x.moves.filter((m) => RARE.has(m.code)).length;
 
-/** What memory stores for `read`, checked, by the first message of each exchange: the lines of the read's current prompt. */
-const storedOf = (read: MoveRead, events: Events) =>
+/** What memory stores of the mentions read, checked, by the first message of each exchange: the lines of its current prompt. */
+const storedOf = (events: Events) =>
   checkedOf(
     readReplies()
       .flat()
-      .filter((l) => isPromptVersion(l.madeBy.prompt, READS[read].prompt)),
-    read,
+      .filter((l) => isPromptVersion(l.madeBy.prompt, READS.mentions.prompt)),
     events
   );
 
-/** How much of what is rare each exchange holds, by its first message, over the three reads. */
-function richness(events: Events) {
-  const score = new Map<string, number>();
-  for (const read of MOVE_READS) {
-    for (const [first, x] of storedOf(read, events)) {
-      score.set(first, (score.get(first) ?? 0) + rareIn(x));
-    }
-  }
-  return score;
-}
+/** How much of what is rare each exchange holds, by its first message. */
+const richness = (events: Events) =>
+  new Map([...storedOf(events)].map(([first, x]) => [first, rareIn(x)]));
 
-/** The exchanges holding each of `codes`, by their first message, in the stored `read`. */
-function holdersOf(read: MoveRead, codes: string[], events: Events) {
+/** The exchanges holding each of `codes`, by their first message. */
+function holdersOf(codes: string[], events: Events) {
   const holders = new Map(codes.map((c) => [c, new Set<string>()]));
-  for (const [first, x] of storedOf(read, events)) {
+  for (const [first, x] of storedOf(events)) {
     for (const m of x.moves) {
       holders.get(m.code)?.add(first);
     }
@@ -85,14 +70,13 @@ if (import.meta.main) {
       codes: { type: "string" },
       each: { type: "string" },
       plain: { type: "string" },
-      read: { type: "string" },
       rich: { type: "string" },
     },
   });
   const [name] = positionals;
   if (!name) {
     throw new Error(
-      "usage: bun scripts/pilot-set.ts <name> [--rich <n>] [--plain <n>] | <name> --read <read> --codes <a,b> [--each <n>]"
+      "usage: bun scripts/pilot-set.ts <name> [--rich <n>] [--plain <n>] | <name> --codes <a,b> [--each <n>]"
     );
   }
   const { events } = await readWithPeople(new Date(0));
@@ -118,14 +102,10 @@ if (import.meta.main) {
           }))
         );
     });
-  // With `--codes a,b --read <read> [--each <n>]`: for each code in turn, the `n` batches not taken yet holding it in
+  // With `--codes a,b [--each <n>]`: for each code in turn, the `n` batches not taken yet holding it in
   // the most exchanges, so every code named gets its cases; else the richest overall.
   const codes = values.codes?.split(",") ?? [];
-  const holders = holdersOf(
-    (values.read ?? "connection") as MoveRead,
-    codes,
-    byKey
-  );
+  const holders = holdersOf(codes, byKey);
   const picked = new Set<string>();
   const byCode = codes.flatMap((code) => {
     const held = holders.get(code) ?? new Set();

@@ -55,7 +55,7 @@ export function mentionsOf(
   const current = lines.filter((l) =>
     isPromptVersion(l.madeBy.prompt, READS.mentions.prompt)
   );
-  return [...checkedOf(current, "mentions", events).values()]
+  return [...checkedOf(current, events).values()]
     .flatMap((x) =>
       x.moves.flatMap((m) => {
         const message = x.messages[m.line];

@@ -179,18 +179,6 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "People",
     when: "Night step `communication styles`.",
   },
-  "memory-conflict": {
-    input:
-      "Input: a one-to-one chat's exchange lines, with the person's name and relation.",
-    subgroup: "People",
-    when: "Night step `exchange reads`, with the `relationshipReads` add-on (`memory/exchange-reads.ts`).",
-  },
-  "memory-connection": {
-    input:
-      "Input: a one-to-one chat's exchange lines, with the person's name and relation.",
-    subgroup: "People",
-    when: "Night step `exchange reads`, with the `relationshipReads` add-on (`memory/exchange-reads.ts`).",
-  },
   "memory-conversation-summary": {
     input:
       "Input: the day, the conversation part's lines and people, the previous part's summary, a word budget.",
@@ -225,11 +213,6 @@ export const CATALOG: Record<string, Entry> = {
       "Input: the person's name, their closed months' readings, the year it runs to.",
     subgroup: "People",
     when: "Night step `histories`, after a person's months.",
-  },
-  "memory-matter-endings": {
-    input: "Input: every open matter, as shown.",
-    subgroup: "Matters",
-    when: "Only on `life memory group-endings <out>` (`writeFoldList`).",
   },
   "memory-matter-icon": {
     input: "Input: matters (id, name, goal). Context: the icons allowed.",
