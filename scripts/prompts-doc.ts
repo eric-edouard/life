@@ -38,6 +38,14 @@ const FRAMES = {
     title:
       "A model call (`askOnce`, `models/llm.ts`; `promptText`, `models/prompt-parts.ts`)",
   },
+  brief: {
+    after:
+      "The caller's fills: each `{{slot}}` (the recipient rule, Life's voice, the block guide and the like) written by code; his words come in each message after it.",
+    before:
+      "No owner rule: one line of who `{{owner}}` is (`me` in lines, `person:me` in refs), then the brief with only the parts its caller names on; `{{owner}}` filled.",
+    hasOwnerRule: false,
+    title: "An agent's standing brief (`briefText`, `models/prompt-parts.ts`)",
+  },
   local: {
     after: "One photo; no context and no JSON input.",
     before:
@@ -67,6 +75,13 @@ interface Entry {
 
 /** Every prompt, by its name without version. */
 export const CATALOG: Record<string, Entry> = {
+  "desk-brief": {
+    frame: "brief",
+    input:
+      "Parts on: own Life or a second one, its reads, repos it may post on, Apify. Before it, the agent's own brief.",
+    subgroup: "Briefs",
+    when: "Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `desk/agent-actions.ts`).",
+  },
   "desk-gate": {
     input:
       "Input: the card (title, question, draft, options), the owner's instructions, now, its state and wait.",
@@ -89,6 +104,12 @@ export const CATALOG: Record<string, Entry> = {
     input: "",
     subgroup: "Briefs",
     when: "Every agent request: in the desk agent's standing brief and first in what holds on each request (`lifeVoice`, `inForceOf`).",
+  },
+  "main-session": {
+    frame: "brief",
+    input: "",
+    subgroup: "Briefs",
+    when: "The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/main-session-prompt.ts`).",
   },
   "memory-appointments": {
     input:
