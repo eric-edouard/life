@@ -23,6 +23,9 @@ final class LifeStore {
     private(set) var people = ReadState<PeopleList>()
     /// What Life reads and what it can connect (`read_integrations`): the onboarding asks its steps from it.
     private(set) var integrations = ReadState<IntegrationList>()
+    /// Matter IDs that have resolved under the current pairing, so `RootView` only targets resolved matters in the
+    /// composer.
+    private(set) var resolvedMatters: Set<String> = []
     /// Everyone the reads name, and their pictures.
     let parties: PartyBook
 
@@ -282,6 +285,7 @@ final class LifeStore {
                 let matter = try Matter.parsed(text)
                 guard pairing == parties.generation.current else { return nil }
                 parties.remember(matter.parties, at: asked, pairing: pairing)
+                resolvedMatters.insert(id)
                 event = .succeeded(matter, asked)
             } catch {
                 guard pairing == parties.generation.current else { return nil }
@@ -508,18 +512,24 @@ final class LifeStore {
             .appending(path: name.isEmpty ? "file" : name)
     }
 
-    /// Keeps a photo's or file's bytes on Life's Mac, and a copy here: the file his next ask carries. Bound to the
-    /// pairing active when picked (`target`) so a re-pair never uploads bytes to the new Mac or caches an old response.
-    func upload(_ data: Data, name: String, type: String, for target: PairedLife? = nil) async throws -> ThreadFile {
+    /// Keeps a photo's or file's bytes on Life's Mac, and optionally a copy here (`keepLocal`): the file his next ask
+    /// carries. Bound to the pairing active when picked (`target`) so a re-pair never uploads bytes to the new Mac or
+    /// caches an old response.
+    func upload(
+        _ data: Data, name: String, type: String, for target: PairedLife? = nil, keepLocal: Bool = true
+    ) async throws -> ThreadFile {
         guard let life = target ?? pairedLife, life.generation == parties.generation.current else {
             throw MCPError.notPaired
         }
         let id = try await api.uploadFile(data, type: type, at: life.origin, clientID: life.clientID)
         guard life.generation == parties.generation.current else { throw MCPError.notPaired }
         let file = ThreadFile(id: id, name: name, type: type, size: data.count)
-        keep(data, as: file)
+        if keepLocal { keep(data, as: file) }
         return file
     }
+
+    /// Writes the phone-local cache copy of an uploaded attachment once the composer tray accepts it.
+    func keepLocalCopy(_ data: Data, as file: ThreadFile) { keep(data, as: file) }
 
     /// A file of his thread on the phone: the copy kept, else Life's bytes bound to the current pairing, then kept only
     /// if that pairing is still active. Nil when Life no longer has it or pairing changed mid-download.
@@ -826,7 +836,7 @@ final class LifeStore {
         thread.startOver()
         asks.startOver()
         dropFiles(except: [])
-        (designRead, person, people, integrations) = (ReadState(), [:], ReadState(), ReadState())
+        (designRead, person, resolvedMatters, people, integrations) = (ReadState(), [:], [], ReadState(), ReadState())
         (connection, lost, lostSince) = (LifeConnection(), nil, nil)
         parties.startOver()
         actions.startOver(pairing: parties.generation.current)

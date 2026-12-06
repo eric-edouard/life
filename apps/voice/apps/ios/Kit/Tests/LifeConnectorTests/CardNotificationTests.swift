@@ -1339,6 +1339,32 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     holdGate.open()
     try await Task.sleep(for: .milliseconds(50))
     #expect(repairHoldCalls.withLock { $0 } == ["m_repair:true"])
+
+    // `Edit -> Cancel -> Edit` while the first hold is paused does NOT hand the matter back while the second edit is
+    // active, and releases it once the second edit is cancelled.
+    let reopenAsks = ThreadAsks(cache: nil)
+    let reopenGate = gate()
+    let reopenCalls = Mutex<[String]>([])
+    reopenAsks.holdMatter = { matter, isHis in
+        reopenCalls.withLock { $0.append("\(matter):\(isHis)") }
+        if isHis { await reopenGate.wait() }
+        return true
+    }
+    let reopenEdit = ThreadAsks.DraftEdit(ref: "dec_live", title: "Live card", matter: "m_reopen", originalText: "Orig")
+    reopenAsks.beginDraftEdit(reopenEdit)
+    for _ in 0..<50 where reopenCalls.withLock({ $0.isEmpty }) {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    reopenAsks.cancelDraftEdit()
+    reopenAsks.beginDraftEdit(reopenEdit)
+    reopenGate.open()
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(reopenCalls.withLock { $0 } == ["m_reopen:true"])
+    reopenAsks.cancelDraftEdit()
+    for _ in 0..<50 where reopenCalls.withLock({ $0.count }) < 2 {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(reopenCalls.withLock { $0 } == ["m_reopen:true", "m_reopen:false"])
     await #expect(throws: MCPError.notPaired) {
         _ = try await sharedAPI.holdMatter("m_repair", isHis: false, at: sharedOrigin, clientID: "client-a")
     }

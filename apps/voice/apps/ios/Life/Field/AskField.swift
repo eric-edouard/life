@@ -19,8 +19,8 @@ enum ComposerOwner: Equatable {
     case thread
     case ask(UUID, ref: String?)
     case settled(UUID)
-    case matter(UUID)
-    case profile(UUID)
+    case matter(UUID, resolved: Bool)
+    case profile(UUID, resolved: Bool)
     case naming(String)
 
     @MainActor static func current(door: OutsideThreadDoor, life: LifeStore) -> Self {
@@ -30,18 +30,22 @@ enum ComposerOwner: Equatable {
         case .ask(let presentation):
             if life.asks.isOpenedAskSettled(id: presentation.id) { return .settled(presentation.id) }
             return .ask(presentation.id, ref: life.asks.openedAsk(for: presentation.id))
-        case .matter(let presentation): return .matter(presentation.id)
-        case .profile(let presentation): return .profile(presentation.id)
+        case .matter(let presentation):
+            return .matter(presentation.id, resolved: life.resolvedMatters.contains(presentation.matterId))
+        case .profile(let presentation):
+            return .profile(presentation.id, resolved: life.person[presentation.ref]?.value != nil)
         default: return .thread
         }
     }
 
-    /// True when `self` was a loading Ask overlay that just resolved to a concrete ref on the same presentation.
+    /// True when `self` was a loading overlay that just resolved on the same presentation.
     func resolvedInto(_ next: Self) -> Bool {
-        if case .ask(let id, ref: nil) = self, case .ask(let nextID, ref: .some) = next {
-            return id == nextID
+        switch (self, next) {
+        case (.ask(let a, ref: nil), .ask(let b, ref: .some)): a == b
+        case (.matter(let a, resolved: false), .matter(let b, resolved: true)): a == b
+        case (.profile(let a, resolved: false), .profile(let b, resolved: true)): a == b
+        default: false
         }
-        return false
     }
 }
 
@@ -233,7 +237,8 @@ struct AskField: View {
             let outcome: Result<ThreadFile, MCPError>
             do {
                 outcome = .success(
-                    try await life.upload(attachment.data, name: attachment.name, type: attachment.mime, for: target))
+                    try await life.upload(
+                        attachment.data, name: attachment.name, type: attachment.mime, for: target, keepLocal: false))
             } catch {
                 outcome = .failure(MCPError.of(error))
             }
@@ -241,7 +246,9 @@ struct AskField: View {
                 return
             }
             switch outcome {
-            case .success(let file): attachments[at].sent = file
+            case .success(let file):
+                life.keepLocalCopy(attachment.data, as: file)
+                attachments[at].sent = file
             case .failure(let failure): attachments[at].failure = failure.reason
             }
         }

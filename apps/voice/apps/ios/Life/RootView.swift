@@ -280,6 +280,7 @@ struct RootView: View {
                 prompt: prompt
             )
         case .matter(let presentation):
+            guard life.resolvedMatters.contains(presentation.matterId) else { return nil }
             let title = presentation.title ?? "this matter"
             return OverlayContext(
                 ref: presentation.matterId,
@@ -288,6 +289,7 @@ struct RootView: View {
                 prompt: "Ask about \(title)…"
             )
         case .profile(let presentation):
+            guard life.person[presentation.ref]?.value != nil else { return nil }
             let title = presentation.name ?? life.parties.byRef[presentation.ref]?.name ?? "this person"
             return OverlayContext(
                 ref: presentation.ref,
@@ -300,9 +302,11 @@ struct RootView: View {
         }
     }
 
-    private var isResolvingAskOverlay: Bool {
-        if case .ask(_, ref: nil) = ComposerOwner.current(door: door, life: life) { return true }
-        return false
+    private var isResolvingOverlay: Bool {
+        switch ComposerOwner.current(door: door, life: life) {
+        case .ask(_, ref: nil), .matter(_, resolved: false), .profile(_, resolved: false): true
+        default: false
+        }
     }
 
     private var askField: some View {
@@ -391,8 +395,9 @@ struct RootView: View {
             Task { await life.commitDraftEdit(trimmed, for: target) }
             return
         }
-        // Wait until an opening Ask overlay resolves before routing Send so words never leak into the main chat.
-        guard !isResolvingAskOverlay else { return }
+        // Wait until an opening Ask, Matter, or Profile overlay resolves before routing Send so words never leak into
+        // the main chat or target a failed link.
+        guard !isResolvingOverlay else { return }
         // His photos and files go once Life's Mac holds every one (Send is off until then); with files, words about a
         // matter go to Life, not its conversation (`LifeThread.tell`).
         let files = attachments.compactMap(\.sent)

@@ -136,6 +136,7 @@ public final class ThreadAsks {
     @ObservationIgnored public var holdMatter: (String, Bool) async -> Bool = { _, _ in false }
 
     @ObservationIgnored private var draftEditTake: (pairing: Int, task: Task<Bool, Never>)?
+    @ObservationIgnored private var pendingMatterTake: (pairing: Int, matter: String, task: Task<Bool, Never>)?
     private var pushedCards = PushedCards()
     /// The asks he answered, as he left them: Life's own checks leave its read once answered, and a row keeps its place
     /// settled, like an agent's card Life still lists.
@@ -182,6 +183,8 @@ public final class ThreadAsks {
         pairing += 1
         draftEditTake?.task.cancel()
         draftEditTake = nil
+        pendingMatterTake?.task.cancel()
+        pendingMatterTake = nil
         (items, queued, caughtUp, taps, pushedCards, answeredAsks) = (
             ReadState(), QueuedAnswers(), nil, AnswerTaps(), PushedCards(), [:]
         )
@@ -438,29 +441,36 @@ public final class ThreadAsks {
     // MARK: Draft edit
 
     /// Opens his edit of a draft: its matter, if any, is held for him (`holdMatter`) while he edits, only if the
-    /// pairing active when he opened the edit is still current when the task runs.
+    /// pairing active when he opened the edit is still current when the task runs. Reuses an in-flight hold for the
+    /// same matter so `Edit -> Cancel -> Edit` never drops the active hold.
     public func beginDraftEdit(_ edit: DraftEdit) {
         draftEdit = edit
-        draftEditTake?.task.cancel()
         let startPairing = pairing
-        draftEditTake = edit.matter.map { matter in
-            (
-                startPairing,
-                Task {
-                    guard startPairing == self.pairing else { return false }
-                    return await holdMatter(matter, true)
-                }
-            )
+        guard let matter = edit.matter else {
+            draftEditTake = nil
+            return
         }
+        if let existing = pendingMatterTake, existing.pairing == startPairing, existing.matter == matter {
+            draftEditTake = (startPairing, existing.task)
+            return
+        }
+        let task = Task {
+            guard startPairing == self.pairing else { return false }
+            return await holdMatter(matter, true)
+        }
+        draftEditTake = (startPairing, task)
+        pendingMatterTake = (startPairing, matter, task)
     }
 
-    /// Leaves his edit: a matter its opening held goes back to Life, only if the pairing that acquired it is still active.
+    /// Leaves his edit: a matter its opening held goes back to Life, only if the pairing that acquired it is still
+    /// active and no newer edit on the same matter has taken over.
     public func cancelDraftEdit() {
         let (matter, take) = (draftEdit?.matter, draftEditTake)
         (draftEdit, draftEditTake) = (nil, nil)
         guard let matter, let take else { return }
         Task {
-            guard await take.task.value, take.pairing == self.pairing else { return }
+            guard await take.task.value, take.pairing == self.pairing, self.draftEdit?.matter != matter else { return }
+            if pendingMatterTake?.matter == matter { pendingMatterTake = nil }
             _ = await holdMatter(matter, false)
         }
     }
