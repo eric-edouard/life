@@ -137,7 +137,8 @@ test("a watch that errors is armed again by the fallback", async () => {
   const ran = runs.length;
   const at = Date.now();
   appendFileSync(path, "{}\n");
-  expect(await until(() => runs.length === ran + 1)).toBe(true);
+  // `>`: a fallback (every 200 ms, it always runs the job) may add one of its own.
+  expect(await until(() => runs.length > ran)).toBe(true);
   expect((runs[ran] ?? Number.POSITIVE_INFINITY) - at).toBeLessThan(150);
 });
 
@@ -200,7 +201,10 @@ test("a change a deaf watch missed during a long run is still counted missed onc
   await Bun.sleep(1100);
   expect(runs).toBe(1);
   release();
-  expect(await until(() => runs === 2, 100)).toBe(true);
+  expect(await until(() => runs === 2)).toBe(true);
+  // Counted by a fallback past its 1 s grace: waited for, not sampled (a loaded Mac's timers run late).
+  expect(await until(() => missesIn(log).length > 0)).toBe(true);
+  await Bun.sleep(300);
   expect(missesIn(log)).toHaveLength(1);
   deaf.mockRestore();
   log.mockRestore();
@@ -231,7 +235,7 @@ test("a change a live watch heard during a long run is no miss, though a fallbac
   appendFileSync(path, "{}\n");
   await Bun.sleep(1100);
   release();
-  expect(await until(() => runs === 2, 100)).toBe(true);
+  expect(await until(() => runs === 2)).toBe(true);
   await Bun.sleep(300);
   expect(missesIn(log)).toHaveLength(0);
   // Stopped during a run with a fallback due: nothing judged or run after.
