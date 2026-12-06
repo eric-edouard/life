@@ -151,7 +151,7 @@ test("a fallback during a run is kept: it runs once that run ends, still the fal
   stops.push(
     onFileChange({
       debounceMs: 20,
-      fallbackMs: 100,
+      fallbackMs: 400,
       job: "test.job",
       ...fileAt(path),
       run: async (byFallback) => {
@@ -167,12 +167,14 @@ test("a fallback during a run is kept: it runs once that run ends, still the fal
       statEveryMs: 60_000,
     })
   );
-  // The run at start holds past a fallback.
-  await Bun.sleep(150);
+  // The run at start holds past one fallback (at 0.4 s); the next is at 0.8 s.
+  await Bun.sleep(550);
   expect(runs).toBe(1);
   release();
-  expect(await until(() => runs >= 2)).toBe(true);
-  expect(byFallbacks.slice(0, 2)).toEqual([false, true]);
+  // The kept fallback runs as the run ends, not at the next fallback's tick.
+  await Bun.sleep(1);
+  expect(runs).toBe(2);
+  expect(byFallbacks).toEqual([false, true]);
 });
 
 test("a change a deaf watch missed during a long run is still counted missed once the run ends", async () => {
