@@ -1,4 +1,4 @@
-import { clock } from "../core/clock";
+import { clock, realTime } from "../core/clock";
 import { readChangeStamp } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -642,7 +642,7 @@ export async function checksAndKeyNow(
   if (
     !last ||
     (isLockedNow
-      ? Date.now() - (last.lockedAt ?? 0) >= LOCKED_READ_MS
+      ? realTime() - (last.lockedAt ?? 0) >= LOCKED_READ_MS
       : last.key !== key)
   ) {
     const list = readChecks(
@@ -653,7 +653,7 @@ export async function checksAndKeyNow(
       fixes
     );
     last = isLockedNow
-      ? { key: `${key} ${crypto.randomUUID()}`, list, lockedAt: Date.now() }
+      ? { key: `${key} ${crypto.randomUUID()}`, list, lockedAt: realTime() }
       : { key, list };
     list.catch(() => {
       if (last?.list === list) {

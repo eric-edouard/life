@@ -1,5 +1,6 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, setSystemTime, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { realTime } from "../core/clock";
 import { writeJson } from "../core/files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voices from "../sources/voice-speakers";
@@ -15,7 +16,6 @@ import { projectSituationPath } from "./situation-parts";
 test("the checks' key holds while nothing changed, and while a run holds the lock, a new key every 5 s", async () => {
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
   const locked = spyOn(lock, "isLocked").mockReturnValue(false);
-  let later: ReturnType<typeof spyOn> | undefined;
   try {
     const { key } = await checksAndKeyNow(null);
     expect((await checksAndKeyNow(null)).key).toBe(key);
@@ -23,13 +23,12 @@ test("the checks' key holds while nothing changed, and while a run holds the loc
     const first = (await checksAndKeyNow(null)).key;
     expect(first).not.toBe(key);
     expect((await checksAndKeyNow(null)).key).toBe(first);
-    const at = Date.now();
-    later = spyOn(Date, "now").mockReturnValue(at + 5000);
+    setSystemTime(new Date(realTime() + 5000));
     expect((await checksAndKeyNow(null)).key).not.toBe(first);
   } finally {
     queue.mockRestore();
     locked.mockRestore();
-    later?.mockRestore();
+    setSystemTime();
   }
 });
 
