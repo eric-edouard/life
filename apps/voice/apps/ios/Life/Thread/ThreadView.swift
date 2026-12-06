@@ -160,12 +160,14 @@ struct ThreadView: View {
                 thread.left()
             }
             guard phase == .active else { return }
-            if thread.came() {
-                if let read = life.asks.items.value { thread.takeOpening(read, at: life.now()) }
+            let isClean = thread.came()
+            if let read = life.asks.items.value {
+                let at = isClean ? life.now() : max(life.now(), thread.entries.last?.at ?? .distantPast)
+                thread.takeOpening(read, at: at)
+            }
+            if isClean {
                 thread.scroll.go(.follow(nil))
                 position.scrollTo(edge: .top)
-            } else if !thread.opening.hasRows, let read = life.asks.items.value {
-                thread.takeOpening(read, at: life.now())
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in

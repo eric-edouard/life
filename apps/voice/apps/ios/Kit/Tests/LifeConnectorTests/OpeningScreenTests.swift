@@ -292,13 +292,18 @@ private extension OpeningScreen {
     #expect(first.opening.leftAt == leftAt)
 
     // Relaunch 4m 59s after the first leave (within 5 minutes): resumes the sitting and expanded section, scrolled
-    // to the latest turn.
+    // to the latest turn, and brings an ask from a newer cached read (e.g. silent push) exactly once.
     let soon = leftAt + OpeningScreen.cleanAfter - 1
     clock.withLock { $0 = soon }
     let resumed = LifeThread(api: life, cache: cache, now: now)
     #expect(!resumed.came())
+    let newerRead = try read([("d1", "decision"), ("d2", "decision")], opening: ["d1", "d2"])
+    let bringAt = max(soon, resumed.entries.last?.at ?? .distantPast)
+    resumed.takeOpening(newerRead, at: bringAt)
+    resumed.takeOpening(newerRead, at: bringAt)
     #expect(resumed.opening.at == t0 && resumed.opening.greeting == "Hi Kit!")
     #expect(resumed.opening.rows(.now).top == ["d1"] && resumed.opening.showsMore == [.now])
+    #expect(resumed.opening.brought.map(\.ref) == ["d2"])
     let resumedTimeline = ThreadTimeline(
         entries: resumed.entries, lateReplies: resumed.lateReplies(to:), opening: resumed.opening, calendar: calendar)
     #expect(!resumedTimeline.isOpeningOnly)

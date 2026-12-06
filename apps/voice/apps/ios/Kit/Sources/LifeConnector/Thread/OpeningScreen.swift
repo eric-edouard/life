@@ -52,7 +52,7 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
         public let ref: String
         public let at: Date
     }
-    public private(set) var hasRows = false
+    private var hasRows = false
     public private(set) var leftAt: Date?
 
     public init() {}

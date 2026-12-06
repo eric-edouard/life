@@ -68,7 +68,7 @@ that safe.
    Dec 2026), each Life's sentence, at most 3 rows and a muted "Show N more" pill on the left that unfolds the rest in
    place; the greeting is "Hi"; an empty part is left out; the count stays the open "now" total. Show earlier brings
    back a day at a time. Back sooner (even after a force close), the sitting continues, scrolled to the latest. Unsent
-   words stay in the field.
+   words stay in the field while the app stays running.
 8. Life's insides never show; what it did always can. No agents, roles, models or prompts on screen (agent health
    lives only in Settings' diagnostics); while Life works, one quiet step line that changes with each read ("Reading
    your chats") (his decision of 28 Nov 2026). What was done is always findable, and undoable where it can be.
