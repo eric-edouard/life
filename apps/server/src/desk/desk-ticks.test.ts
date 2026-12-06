@@ -59,9 +59,11 @@ test("a file that is none of its inputs ticks nothing", async () => {
 
 test("the messages' poll is due by time since the last poll, whatever woke the tick", async () => {
   const { answers, ticks } = await started(2000);
+  // Its first poll may run late on a loaded Mac: the wait counts from it, with room to spare.
+  await until(() => ticks.length === 1);
   appendFileSync(answers, "{}\n");
   await until(() => ticks.length === 2);
-  await Bun.sleep(2000);
+  await Bun.sleep(2500);
   appendFileSync(answers, "{}\n");
   await until(() => ticks.length === 3);
   expect(ticks).toEqual([true, false, true]);
