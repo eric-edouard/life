@@ -16,6 +16,7 @@ import {
   type Unsupported,
   unsupportedOf,
 } from "./matter-support";
+import { isActionable } from "./matter-view";
 
 // Pure state machine and server-enforced guards for matters (no disk, network or model): delivery, freshness,
 // closure, safe reopen, snooze, deadline/nextLook clamping, and dynamic person folding.
@@ -33,6 +34,12 @@ export const isOpen = (m: Pick<Matter, "state">) =>
   m.state === "open" || m.state === "offered";
 
 /** Open, or held `ending_unconfirmed`: what the sweep looks at, an arrival touching it skips the filter for, and the open index lists. */
+/** Whether every step of `m` that can be open has ended (none open): the old reader (`matterPhaseOf`) reads it closed. */
+export const isEveryStepEnded = (m: Pick<Matter, "steps">) => {
+  const actionable = m.steps.filter((s) => isActionable(s.kind));
+  return actionable.length > 0 && actionable.every((s) => s.ending);
+};
+
 export const isWatched = (m: Pick<Matter, "state">) =>
   isOpen(m) || m.state === "ending_unconfirmed";
 
@@ -682,7 +689,8 @@ export function applyControl(
         ? current
         : { ...base, feedback: control.feedback };
     case "reopen": {
-      if (isOpen(current)) {
+      // Open with every step ended reads closed: his reopen opens its steps again.
+      if (isOpen(current) && !isEveryStepEnded(current)) {
         return current;
       }
       const { closedAt: _c, closingRefs: _k, ...openBase } = hisCloseOf(base);

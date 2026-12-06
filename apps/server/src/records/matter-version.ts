@@ -3,8 +3,9 @@ import { isoDate, isoDateTime, MadeBy, PersonRef, slug } from "./fields";
 import { GoalText, MatterId, NextStep } from "./matter";
 import { EventFilter } from "./registered-agent";
 
-// Unified matters (memory/matter-versions.jsonl, docs/SCHEMA.md):
-// append-only versions of concrete unhandled obligations and owner-requested watches,
+// Legacy (#2443): matters as snapshots (memory/matter-versions.jsonl, docs/SCHEMA.md), replaced by their events
+// (`records/matter-event.ts`); read as `MatterNow` through `matterNowOfLegacy` until the matter log lands.
+// Append-only versions of concrete unhandled obligations and owner-requested watches,
 // anchored to stable event keys (never mutable unit ids or hashes) and step-compatible
 // with MatterView, Desk anchors, and Apple Reminders / Google Tasks sync.
 
@@ -138,7 +139,7 @@ export type MatterWait = z.infer<typeof MatterWait>;
 export const StoredMatterWait = MatterWaitFields.extend({ since: isoDateTime });
 export type StoredMatterWait = z.infer<typeof StoredMatterWait>;
 
-/** One stored version in `memory/matter-versions.jsonl` (latest non-deleted version per `id` wins). */
+/** One stored version in `memory/matter-versions.jsonl` (latest non-deleted version per `id` wins). Legacy: `MatterEvent`. */
 export const Matter = z
   .object({
     areas: z.array(slug),

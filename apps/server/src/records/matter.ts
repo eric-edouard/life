@@ -2,7 +2,8 @@ import { z } from "zod";
 import { ContextMarkdown } from "./fields";
 import type { MatterIconKey } from "./matter-icon";
 
-// A matter's id, its direction's parts and his pins on it (the matters themselves: `records/matter-version.ts`).
+// A matter's id, its direction's parts and his pins on it (the matters themselves: `records/matter-event.ts`; legacy
+// snapshots: `records/matter-version.ts`).
 
 /** A matter's id: minted by code, never by a model. */
 export const MatterId = z.string().regex(/^matter_[0-9a-f]{12}$/);

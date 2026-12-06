@@ -7,6 +7,7 @@ import { digest, newId } from "../core/hash";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { readOwnerName } from "../models/prompt-parts";
 import { isoDateTime } from "../records/fields";
+import { MatterMode } from "../records/matter-event";
 import { type HoldsDeleted, isGone } from "./deletions";
 import { readMatterNow } from "./matters/matter-folds";
 import { deletionsNow, MEMORY } from "./memory-files";
@@ -244,7 +245,7 @@ export function effectOf(
  * delivers what he asked once, `prepare` stops at a draft or the facts he needs, `handle` does the next step its powers
  * allow. Sends stay his tap and payments his in every mode.
  */
-export const MODES = ["out", "tell", "prepare", "handle"] as const;
+export const MODES = MatterMode.options;
 export type Mode = (typeof MODES)[number];
 
 /**

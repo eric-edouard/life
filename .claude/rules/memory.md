@@ -35,6 +35,13 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   new matter on those with those people within 30 days reads `private`, unless strong, high impact and with a deadline.
   (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are retired; only the replay's past
   step reads the first three, `scripts/replay-matters-migrate.ts`, deleted once the replay window starts after 4 Dec 2026.)
+- `matter-log.jsonl` (planned, #2443): `appendMatterEvent` (`memory/matters/matter-events.ts`) alone, single-line
+  synchronous appends of narrow `MatterEvent`s, folded at read by `projectMatterEvents` (his event on a field beats
+  Life's later ones on it; after his reopen, a close of Life's needs a raw ref newer than it), never a snapshot race.
+  Until it lands, `appendMatterEvent` writes his controls into `matter-versions.jsonl` and `readMattersNow` reads it;
+  after the migration that file is read-only history. A matter is admitted only when Life owes a result (his ask, an
+  agent on his words, or an obligation inferred from raw evidence with an identifiable ending); an owed observation
+  alone stays his step. Every open matter carries a watch, a step he owes, or a live lease (`uncarriedOpenMattersOf`).
 - `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, voice naming
   on arrival and appointment extraction.
 - `decisions.jsonl`: `requestDecision`, `answerAgentQuestion` (sends: `sendOnAnswer`, `memory/decisions/decision-send.ts`),
