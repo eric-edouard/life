@@ -272,10 +272,10 @@ struct AskFullScreenView: View {
                 nonDraftLead(check: check, title: title)
                 askExtras(ask: ask, check: check, look: look)
                     .disabled(isAnswered || action.isRunning)
-            } else if let check, ask.state == .settled {
+            } else if let check = check ?? keptCheck, ask.state == .settled {
                 // A step he ended: what it was and what raised it, as the card showed it, its answers gone.
                 nonDraftLead(check: check, title: title)
-                look?.body { _ in }.disabled(true)
+                AskLook(check: check).body { _ in }.disabled(true)
             } else if !ask.question.isEmpty, ask.question != title {
                 Text(ask.question)
                     .font(.threadBody)
@@ -472,7 +472,7 @@ struct AskFullScreenView: View {
     /// A step he ended, as its own block once his tap's pill is gone: what he picked, then what came of it, else when.
     private func endedBlock(of ask: ThreadAsk, outcome: AnswerOutcome?) -> (label: String, when: String?, isDropped: Bool)? {
         guard tapped == nil, outcome.map({ $0.state == .settled }) ?? true, !life.asks.isQueued(ask.ref),
-            let ended = ask.ended(now: life.now())
+            let ended = ask.ended(now: life.now(), card: keptCheck)
         else { return nil }
         return (ended.label, outcome?.line ?? ended.when, ended.isDropped)
     }

@@ -20,9 +20,10 @@ extension ThreadAsk {
     }
 
     /// A settled ask that sent nothing: what his answer did ("Done", "Dropped") and when, when the phone knows it.
-    public func ended(now: Date) -> (label: String, when: String?, isDropped: Bool)? {
+    /// `card`: the card as he answered it, once Life's read gives only its closed copy.
+    public func ended(now: Date, card: Decision? = nil) -> (label: String, when: String?, isDropped: Bool)? {
         guard state == .settled, closed?.sent == nil else { return nil }
-        let picked = check?.options.first { closed?.answer?.options.contains($0.id) == true }
+        let picked = ((check ?? card)?.options ?? closed?.options)?.first { closed?.answer?.options.contains($0.id) == true }
         return (
             picked?.doneLabel ?? "Done", closed?.answer?.at.map { $0.relativeDay(now: now, withTime: true) },
             picked?.icon == .drop)

@@ -91,6 +91,11 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
     #expect(line("done").hasPrefix("Done · "))
     #expect(step.answered(AnswerRequest(ref: step.ref, options: ["drop"]), at: now).ended(now: now)?.isDropped == true)
     #expect(step.answered(AnswerRequest(ref: step.ref, options: ["drop"]), at: now).check == step.check)
+    // Life's closed copy alone, once the card is gone: its options and his answer still say Dropped.
+    let closed = try ask(
+        "settled",
+        card: #"{"options":[{"id":"done","label":"Mark as done"},{"id":"drop","label":"Drop","icon":"drop"}],"answer":{"options":["drop"]},"undo":{"line":null}}"#)
+    #expect(closed.ended(now: now)?.label == "Dropped" && closed.undoLine == "")
 }
 
 @Test func aCardsContextLeavesOutWhatTheScreenAlreadySays() throws {

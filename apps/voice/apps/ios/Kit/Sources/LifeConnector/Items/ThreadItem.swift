@@ -43,6 +43,8 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         public let title: String?
         public let ask: String?
         public let question: String?
+        /// The card's options as offered (with their icon, so a Drop reads Dropped once the card itself is gone).
+        public let options: [Decision.Option]?
         public let answer: Answer?
         public let rate: Rate?
         public let sent: Sent?
@@ -93,7 +95,7 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         ask.closed =
             closed
             ?? Closed(
-                title: title, ask: nil, question: question,
+                title: title, ask: nil, question: question, options: check?.options,
                 answer: .init(at: at, note: request.note, options: request.options),
                 rate: nil, sent: nil, undo: nil, withdrawn: nil)
         return ask
