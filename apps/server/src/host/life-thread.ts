@@ -387,11 +387,13 @@ function endedMoveItemsOf(
   now: Date,
   gone: ReadonlySet<string>
 ) {
-  // ponytail: any deletion since his tap hides its stored words (`said`, `context`); match its refs if that hides too much.
-  const lastDeleted = corrections.findLast((c) => c.kind === "deleted")?.at;
+  // ponytail: any deletion from when its words were read hides its stored words (`said`, `context`); match its refs if that hides too much.
+  const lastDeleted = Date.parse(
+    corrections.findLast((c) => c.kind === "deleted")?.at ?? ""
+  );
   return shownMoveEndsOf(corrections, now, isStoreBack, gone).map((e) =>
     endedMoveItemOf(
-      lastDeleted && Date.parse(lastDeleted) > Date.parse(e.at)
+      lastDeleted >= Date.parse(e.wordsReadAt ?? e.at)
         ? { ...e, context: null, said: null }
         : e
     )

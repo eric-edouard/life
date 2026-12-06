@@ -382,6 +382,8 @@ export const Correction = z
         steps: z.array(z.string().min(1)).min(1),
         /** The card's title as he saw it (its step's words), for its settled row while his Undo shows. */
         title: z.string(),
+        /** When its `context` and `said` were read for his tap: a deletion at or after it hides them. */
+        wordsReadAt: isoDateTime.optional(),
       })
       .strict(),
     z

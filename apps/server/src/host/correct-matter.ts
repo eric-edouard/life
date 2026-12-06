@@ -221,7 +221,7 @@ export async function endByHisWord(
   closeWhole = true,
   card?: Pick<
     Extract<Correction, { kind: "move-ended" }>,
-    "context" | "ref" | "said" | "title"
+    "context" | "ref" | "said" | "title" | "wordsReadAt"
   >
 ) {
   const items = open.filter((s) => s.kind === "todo_item").map((s) => s.ref);

@@ -510,6 +510,8 @@ async function answer(ref: string, a: DecisionAnswer, call: ToolCall) {
   if (remembered) {
     return remembered;
   }
+  // Before its words are read: a deletion from here on hides them on his settled card.
+  const wordsReadAt = at();
   const open = await openDecisionOf(ref);
   const { act, closing, end, limitMs } = await decisionActOf(known, a, report);
   const starts =
@@ -594,6 +596,7 @@ async function answer(ref: string, a: DecisionAnswer, call: ToolCall) {
           ref: open.ref,
           said: open.said,
           title: open.title,
+          wordsReadAt,
         }
       );
     },
