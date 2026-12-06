@@ -38,7 +38,6 @@ import { agentCardOf } from "../memory/card-problems";
 import { type DecisionRequest, RECIPIENT_RULE } from "../memory/card-request";
 import { communicationStylesOf } from "../memory/communication-styles";
 import { decisionsNow, requestDecision } from "../memory/decisions";
-import { onlyDraftOf } from "../memory/draft";
 import { isPending } from "../memory/draft-contest";
 import { lifeVoice } from "../memory/instructions";
 import { readPacketMatter } from "../memory/read-matters";
@@ -518,7 +517,7 @@ export function readCard({ db }: Desk, s: AssignmentRow, id: string) {
     asker: d.agent ?? d.asker,
     contests: d.contests ?? null,
     context: d.context,
-    draft: onlyDraftOf(d) ?? null,
+    draft: d.draft ?? null,
     id,
     kept: d.kept?.why ?? null,
     options: d.options.map((o) => o.label),

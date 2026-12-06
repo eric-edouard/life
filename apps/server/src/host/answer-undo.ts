@@ -5,7 +5,6 @@ import { rateDecision, withdrawAnswer } from "../memory/decision-after-answer";
 import { type Decision, eventIdsOf, MARKS } from "../memory/decision-lines";
 import { actDueOf, actOutcomeOf } from "../memory/decision-state";
 import { decisionsNow } from "../memory/decisions";
-import { isBatchOf } from "../memory/draft";
 import { unsendDraft, unsendLineOf } from "../memory/draft-send";
 import { forgetTaps, oneAnswerAtATime } from "./answer-result";
 import { handedCountOf, readDesk } from "./desk-read";
@@ -47,14 +46,11 @@ export function undoOf(d: Decision, now = clock()) {
   ) {
     return null;
   }
-  const [send] = d.sends;
+  const { draft, send } = d;
   if (send) {
-    // A batch's sends are never undone: only a one-draft card's message (or the parts of it that went), deleted.
-    const [draft] = d.drafts;
+    // Only its message (or the parts of it that went), deleted.
     const line =
-      send.eventId && draft && !isBatchOf(d)
-        ? unsendLineOf(draft, send.at, now)
-        : undefined;
+      send.eventId && draft ? unsendLineOf(draft, send.at, now) : undefined;
     return line && !isTakenOf(d) ? { line } : null;
   }
   return isTakenOf(d) ? null : { line: null };
@@ -121,15 +117,14 @@ async function undo(ref: string) {
   }
   if (!undoOf(d)) {
     throw new Error(
-      d.sends.length > 0
+      d.send
         ? "Not done: the message went, and its chat doesn't let Life delete it now."
         : "Not done: what your answer started is under way, or its agent already acted on it."
     );
   }
   let unsent: string | undefined;
-  const [send] = d.sends;
-  const [draft] = d.drafts;
-  if (send?.eventId && draft && !isBatchOf(d)) {
+  const { draft, send } = d;
+  if (send?.eventId && draft) {
     await unsendDraft(draft, eventIdsOf(send), send.at);
     unsent = send.eventId;
   }

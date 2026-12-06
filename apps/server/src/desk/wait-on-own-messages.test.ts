@@ -102,23 +102,28 @@ test("a draft sent by Life never double-wakes the assignment that owns its card 
   }
   await pollMessages(desk, readPeopleOnce());
 
-  // Sender asks a card; owner approves and Life records two Sent lines (one WhatsApp id, one Gmail sendId).
-  const card = await requestDecision(DESK_AGENT, {
-    agent: sender,
-    context: "Test context for Ana.",
-    deadline: ahead(DAY),
-    options: [
-      { id: "send", label: "Send" },
-      { id: "skip", label: "Skip" },
-    ],
-    question: "Send both to Ana?",
-    title: "Send to Ana",
-  });
-  desk.db.run("insert into card (decision_id, assignment_id) values (?, ?)", [
-    card.id,
-    senderAsg,
-  ]);
-  await answerDecision(card.id, ["send"]);
+  // Sender asks two cards; owner approves both and Life records their send lines (a WhatsApp id, a Gmail sendId).
+  const askAndAnswer = async (title: string) => {
+    const asked = await requestDecision(DESK_AGENT, {
+      agent: sender,
+      context: "Test context for Ana.",
+      deadline: ahead(DAY),
+      options: [
+        { id: "send", label: "Send" },
+        { id: "skip", label: "Skip" },
+      ],
+      question: `${title}?`,
+      title,
+    });
+    desk.db.run("insert into card (decision_id, assignment_id) values (?, ?)", [
+      asked.id,
+      senderAsg,
+    ]);
+    await answerDecision(asked.id, ["send"]);
+    return asked;
+  };
+  const card = await askAndAnswer("Send the file to Ana");
+  const mailCard = await askAndAnswer("Mail the contract to Ana");
   appendJsonl(DECISIONS, Sent, [
     {
       at: clock().toISOString(),
@@ -133,11 +138,10 @@ test("a draft sent by Life never double-wakes the assignment that owns its card 
   appendJsonl(DECISIONS, SendFailed, [
     {
       at: clock().toISOString(),
-      draftIndex: 1,
       error:
         "may have gone: 1 of its 2 parts were sent, the next was not sent (no room)",
       eventId: "gmail:g-msg-42",
-      id: card.id,
+      id: mailCard.id,
       kind: "send-failed",
       schemaVersion: DECISIONS_VERSION,
     },

@@ -685,7 +685,7 @@ test("a decision whose draft goes to a guessed person carries that guess; a matt
   };
   const sent = {
     ...decision("dec_00000000000c", "2026-11-20T09:00:00.000Z"),
-    drafts: [draft],
+    draft,
   };
   const base = inputs([about(REF)], {
     decisions: [sent],
@@ -706,7 +706,7 @@ test("a decision whose draft goes to a guessed person carries that guess; a matt
   expect(
     checksOf({
       ...base,
-      decisions: [{ ...sent, drafts: [{ ...draft, chat: "room-1" }] }],
+      decisions: [{ ...sent, draft: { ...draft, chat: "room-1" } }],
     })[0]?.confirm
   ).toEqual([]);
   // A check on a matter by its subject, or by what rides on it.

@@ -13,7 +13,6 @@ import {
   Rated,
 } from "./decision-lines";
 import { actDueOf, actOutcomeOf } from "./decision-state";
-import { isBatchOf } from "./draft";
 import { readMatterNow } from "./matter-folds";
 import { localDate } from "./zones";
 
@@ -117,9 +116,9 @@ export function withdrawAnswer(id: string, unsent?: string, now = clock()) {
       `Not done: his answer already ${done.kind === "done-seen" ? "had Life look for the step" : `${done.kind} (${done.at})`}.`
     );
   }
-  // Only a one-draft card's sent message, deleted, is undone: a batch's sends are never.
-  const [send] = d.sends;
-  if (send && (isBatchOf(d) || !(unsent && send.eventId === unsent))) {
+  // Only its sent message, deleted, is undone.
+  const { send } = d;
+  if (send && !(unsent && send.eventId === unsent)) {
     throw new Error(
       "Not done: his answer sent the draft; only deleting that message undoes it."
     );

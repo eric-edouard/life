@@ -8,14 +8,9 @@ import type { AttentionSource } from "../records/attention";
 import { subjectOfMatter } from "./attention-filter";
 import { sourceVersionsOf } from "./attention-state";
 import { findAttentionMatter } from "./attention-store";
-import {
-  type Ask,
-  DONE_SEEN_BY,
-  isRedraftOf,
-  type Option,
-} from "./card-request";
+import { type Ask, isRedraftOf, type Option } from "./card-request";
 import type { Decision } from "./decision-lines";
-import { draftsOf, type StoredDraft } from "./draft";
+import type { StoredDraft } from "./draft";
 import { effectOf, instructionsFor, modeOf } from "./instructions";
 import { type MatterStepNow, openStepsOf } from "./matter-read";
 import { accessOf, eventOf, NEED_KINDS, payeeNamesOf } from "./needs";
@@ -25,33 +20,6 @@ import { lifeRefsOf } from "./refs";
 // ask page that explains it (`fetch("ask/<name>")`, `card-request.ts`).
 
 const WHITESPACE = /\s+/;
-/** What the contract has for `doneSeenBy` that Life cannot see yet. */
-const DONE_SEEN_NOT_BUILT = ["call", "mail", "message", "visit"];
-
-/** What a request uses that the asks contract has and Life does not build yet, named; false when nothing. */
-export function notBuiltOf(r: {
-  doneSeenBy?: unknown;
-  drafts?: unknown;
-  options?: unknown;
-}) {
-  const options = (Array.isArray(r.options) ? r.options : []).filter(
-    (o): o is Record<string, unknown> => typeof o === "object" && o !== null
-  );
-  const takes = options.find(
-    (o) => o.takes !== undefined && o.takes !== "note"
-  );
-  return (
-    (options.some((o) => "cost" in o || "effect" in o || "pick" in o) &&
-      "an option's `cost`, `effect` and `pick`") ||
-    (takes && `\`takes: ${JSON.stringify(takes.takes)}\` (only \`note\`)`) ||
-    (DONE_SEEN_NOT_BUILT.includes(String(r.doneSeenBy)) &&
-      `\`doneSeenBy: "${r.doneSeenBy}"\` (only ${DONE_SEEN_BY.map((b) => `\`${b}\``).join(", ")})`) ||
-    // ponytail: until his app shows every draft of a batch; the phone's batch screens lift it.
-    (r.drafts !== undefined &&
-      "`drafts`, a batch (his app shows one `draft` so far)")
-  );
-}
-
 /** Parts whose rules are a page of their own, by the field that holds them. */
 const PAGE_OF_FIELD: Record<string, string> = {
   doneSeenBy: "payment",
@@ -72,37 +40,32 @@ export function pageHintOf(request: { needs?: unknown }, error: z.ZodError) {
   return page ? ` Read fetch("ask/${page}").` : "";
 }
 
-/** What breaks a card's draft rules: `edits` only with one `draft`, `draft` or `drafts`. */
+/** What breaks a card's draft rules: `edits` only with a `draft`. */
 const draftRulesProblemOf = (ask: z.infer<typeof Ask>) =>
-  (ask.edits &&
-    !ask.draft &&
-    "`edits` go only with a `draft`: quick changes to its message") ||
-  (ask.draft && ask.drafts && "a card has `draft` or `drafts`, not both");
+  ask.edits &&
+  !ask.draft &&
+  "`edits` go only with a `draft`: quick changes to its message";
 
 /**
- * What breaks the one option that sends a card's drafts, once Life resolved them (`resolveDraft`): drafts it can send
- * need exactly one `outgoing` option; a draft it can't send now (`sendBlocked`) is his to copy, alone on its card, with
- * none. False when nothing does.
+ * What breaks the one option that sends a card's draft, once Life resolved it (`resolveDraft`): a draft it can send
+ * needs exactly one `outgoing` option; a draft it can't send now (`sendBlocked`) is his to copy, with none. False when
+ * nothing does.
  */
 export function outgoingProblemOf(
   options: readonly { outgoing?: true }[],
-  drafts: readonly StoredDraft[]
+  draft: StoredDraft | undefined
 ) {
   const outgoing = options.filter((o) => o.outgoing).length;
-  const blocked = drafts.find((d) => d.sendBlocked);
-  if (!blocked) {
+  if (!draft?.sendBlocked) {
     return (
-      drafts.length > 0 &&
+      draft !== undefined &&
       outgoing !== 1 &&
       "a `draft` needs the one option that sends it marked `outgoing`"
     );
   }
-  const why = `Life can't send into ${blocked.to} now (${blocked.sendBlocked})`;
   return (
-    (drafts.length > 1 &&
-      `${why}: ask that draft alone on its own card, his to copy`) ||
-    (outgoing > 0 &&
-      `${why}: the draft is his to copy and send himself, so no option is \`outgoing\`; mark the one for when he sent it \`ends\``)
+    outgoing > 0 &&
+    `Life can't send into ${draft.to} now (${draft.sendBlocked}): the draft is his to copy and send himself, so no option is \`outgoing\`; mark the one for when he sent it \`ends\``
   );
 }
 
@@ -263,7 +226,7 @@ function optionNeedProblemOf(
       `\`onSilence\` never takes ${a} \`${mark}\` option: on silence nothing ${onSilenceNothing}`) ||
     (marked.some((o) => markCountOf(o) > 1) &&
       `${a} \`${mark}\` option has no other mark (fetch("ask/${need}"))`) ||
-    (draftsOf(ask).length > 0 &&
+    (ask.draft !== undefined &&
       marked.length > 0 &&
       `${a} \`${mark}\` card has no \`draft\``)
   );
@@ -475,10 +438,10 @@ function unshownStepsProblemOf(
 
 /** What refuses a card's draft where his instructions in force (`inForce`, `instructionsFor`) say Life drafts no replies (`no-drafts` over `drafts`, `effectOf`); false when nothing does. */
 const draftsProblemOf = (
-  ask: Pick<z.infer<typeof Ask>, "draft" | "drafts">,
+  ask: Pick<z.infer<typeof Ask>, "draft">,
   inForce: Parameters<typeof effectOf>[0]
 ) =>
-  draftsOf(ask).length > 0 &&
+  ask.draft !== undefined &&
   effectOf(inForce, "drafts", "no-drafts") === false &&
   "he asked Life to draft no replies here: ask what you need without a `draft`, or leave the reply to him";
 
@@ -487,7 +450,7 @@ const draftsProblemOf = (
  * (`isAsked`: his Start, his words), under `tell` a draft; false otherwise.
  */
 const modeProblemOf = (
-  ask: Pick<z.infer<typeof Ask>, "draft" | "drafts">,
+  ask: Pick<z.infer<typeof Ask>, "draft">,
   inForce: Parameters<typeof modeOf>[0],
   isAsked: boolean
 ) => {
@@ -497,19 +460,19 @@ const modeProblemOf = (
       !isAsked &&
       "his mode here is out: Life does nothing unasked, so `finish` without a card") ||
     (mode === "tell" &&
-      draftsOf(ask).length > 0 &&
+      ask.draft !== undefined &&
       "his mode here is tell: tell him what he asked, without a `draft`")
   );
 };
 
 /**
  * His instructions in force on a card, the one reader the card door, the gate and the push share: its matter as every
- * reader sees it (`subjectOfMatter`: its people, projects and channels), its drafts' chats, channels and people, its
+ * reader sees it (`subjectOfMatter`: its people, projects and channels), its draft's chat, channel and person, its
  * agent's project when known, and everything's.
  */
 export function cardInstructionsOf(
   c: {
-    drafts: readonly Partial<Pick<StoredDraft, "channel" | "chat" | "to">>[];
+    draft?: Partial<Pick<StoredDraft, "channel" | "chat" | "to">> | null;
     matter?: string | null;
     project?: string | null;
   },
@@ -522,13 +485,13 @@ export function cardInstructionsOf(
       ...of,
       channels: [
         ...(of.channels ?? []),
-        ...c.drafts.flatMap((d) =>
-          [d.channel, d.chat, d.to].filter((x): x is string => Boolean(x))
+        ...[c.draft?.channel, c.draft?.chat, c.draft?.to].filter(
+          (x): x is string => Boolean(x)
         ),
       ],
       people: [
         ...(of.people ?? []),
-        ...c.drafts.flatMap((d) => (d.to?.startsWith("person:") ? [d.to] : [])),
+        ...(c.draft?.to?.startsWith("person:") ? [c.draft.to] : []),
       ],
       projects: [...(of.projects ?? []), ...(c.project ? [c.project] : [])],
     },
@@ -544,14 +507,14 @@ export function cardInstructionsOf(
  */
 export function agentCardOf(
   ask: Parameters<typeof askFieldsProblemOf>[0] &
-    Pick<z.infer<typeof Ask>, "changed" | "draft" | "drafts" | "subject">,
+    Pick<z.infer<typeof Ask>, "changed" | "draft" | "subject">,
   earlier: Parameters<typeof repeatProblemOf>[1],
   on: { isAsked?: boolean; matter?: string; project?: string | null }
 ) {
   const matter = on.matter ? findAttentionMatter(on.matter) : undefined;
   const sources = matter?.sources;
   const inForce = cardInstructionsOf({
-    drafts: draftsOf(ask),
+    draft: ask.draft,
     matter: on.matter,
     project: on.project,
   });

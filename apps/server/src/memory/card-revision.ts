@@ -10,12 +10,12 @@ import { openCardOf } from "./hand-edit";
 
 /**
  * His words `words` asking card `id`'s asker to change its draft: one `revision-asked` line; its asker hears
- * `decision.revision_asked` (a paired agent's poll, the desk's wake). Refused on a card not open, with no draft or a
- * batch, or asked by no agent (his own app's, Life's).
+ * `decision.revision_asked` (a paired agent's poll, the desk's wake). Refused on a card not open, with no draft,
+ * or asked by no agent (his own app's, Life's).
  */
 export function askRevision(id: string, words: string, now = clock()) {
   const d = openCardOf(id, now);
-  if (d.drafts.length !== 1) {
+  if (!d.draft) {
     throw new Error(
       "Not done: only a card with one draft is changed this way."
     );

@@ -48,13 +48,8 @@ export function openCardOf(id: string, now: Date) {
 
 export function editDraftByHand(id: string, text: string, now = clock()) {
   const d = openCardOf(id, now);
-  const [draft, ...more] = d.drafts;
-  if (
-    !(draft?.text && text.trim()) ||
-    more.length > 0 ||
-    draft.files ||
-    draft.reaction
-  ) {
+  const { draft } = d;
+  if (!(draft?.text && text.trim()) || draft.files || draft.reaction) {
     throw new Error(
       "Not done: only a card with one text draft is edited by hand, into words."
     );

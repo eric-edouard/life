@@ -102,7 +102,7 @@ test("Undo of a sent draft: refused where the chat allows no delete, nothing tri
     deliver: () => Promise.resolve(["whatsapp:155/1"]),
     via: "connector",
   });
-  expect(read(id).sends[0]?.kind).toBe("sent");
+  expect(read(id).send?.kind).toBe("sent");
   // No source in this test deletes: none is offered, and none is tried.
   expect(undoOf(read(id))).toBeNull();
   await expect(undoAnswer(id)).rejects.toThrow("doesn't let Life delete");
@@ -122,13 +122,13 @@ test("a half-sent draft keeps the ids that went when the next part was not sent,
     return id;
   };
   const known = await sendWith("not sent: no room");
-  expect(read(known).sends[0]).toMatchObject({
+  expect(read(known).send).toMatchObject({
     error: expect.stringContaining("the next was not sent"),
     eventId: "whatsapp:155/1",
     kind: "send-failed",
   });
   const unknown = await sendWith("may have gone: no answer");
-  expect(read(unknown).sends[0]?.eventId).toBeUndefined();
+  expect(read(unknown).send?.eventId).toBeUndefined();
   // Undo: deleting what went withdraws the half-sent answer; with nothing known to delete, it is refused.
   withdrawAnswer(known, "whatsapp:155/1");
   expect(read(known).state).toBe("open");
@@ -154,14 +154,14 @@ test("Undo while the send his answer started is under way: refused with nothing 
   });
   await delivering;
   expect(read(id).state).toBe("answered");
-  expect(read(id).sends).toEqual([]);
+  expect(read(id).send).toBeUndefined();
   const before = readFileSync(DECISIONS, "utf8");
   expect(undoOf(read(id))).toBeNull();
   await expect(undoAnswer(id)).rejects.toThrow("under way");
   expect(readFileSync(DECISIONS, "utf8")).toBe(before);
   deliver(["whatsapp:155/1"]);
   await sending;
-  expect(read(id).sends[0]?.kind).toBe("sent");
+  expect(read(id).send?.kind).toBe("sent");
 });
 
 // Regression case `undo-then-send-again-new-txn` (#2282): every answer sent under the card's id, and Matrix answers a
@@ -175,10 +175,10 @@ test("Send, Undo, Send again: the second answer goes under a send id of its own,
     return Promise.resolve([events.get(txn) ?? ""]);
   };
   await answerDecision(id, ["send"], undefined, { deliver, via: "connector" });
-  expect(read(id).sends[0]?.eventId).toBe("whatsapp:155/1");
+  expect(read(id).send?.eventId).toBe("whatsapp:155/1");
   withdrawAnswer(id, "whatsapp:155/1");
   await answerDecision(id, ["send"], undefined, { deliver, via: "connector" });
-  expect(read(id).sends.at(-1)).toMatchObject({
+  expect(read(id).send).toMatchObject({
     eventId: "whatsapp:155/2",
     kind: "sent",
   });

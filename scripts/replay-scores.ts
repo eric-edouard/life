@@ -36,11 +36,10 @@ export function isUsefulIntent(i: Intent) {
   const a = (i.args ?? {}) as {
     correction?: { kind?: string; matter?: unknown };
     draft?: unknown;
-    drafts?: unknown;
     kind?: string;
   };
   return (
-    (i.tool === "request_decision" && Boolean(a.draft || a.drafts)) ||
+    (i.tool === "request_decision" && Boolean(a.draft)) ||
     (i.tool === "change_todo_item" && a.kind === "done") ||
     (i.tool === "correct_memory" &&
       a.correction?.kind === "outdated" &&
@@ -102,7 +101,7 @@ const idsOf = (r: Row) => [
 /** What one intent did for a row it cites, best first: finished, a draft ready for his tap, a wait set, a question only he can answer. */
 const HANDLE_MARKS = ["finished", "ready", "waiting", "missing"] as const;
 const handleMarkOf = (i: Intent) => {
-  const a = (i.args ?? {}) as { draft?: unknown; drafts?: unknown };
+  const a = (i.args ?? {}) as { draft?: unknown };
   if (
     i.tool === "finish" ||
     (isUsefulIntent(i) && i.tool !== "request_decision")
@@ -113,7 +112,7 @@ const handleMarkOf = (i: Intent) => {
     return "waiting";
   }
   if (i.tool === "request_decision" && !isSettling(i)) {
-    return a.draft || a.drafts ? "ready" : "missing";
+    return a.draft ? "ready" : "missing";
   }
 };
 

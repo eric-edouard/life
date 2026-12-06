@@ -52,30 +52,18 @@ export const cardsHearingOf = (d: Decision, list: readonly Decision[]) => {
 const isSameAsker = (a: Asker, b: Asker) =>
   a.asker === b.asker && a.agent === b.agent;
 
-/** The chats `d`'s drafts go into, as keys (a mail or a new 1:1 chat has none). */
-const chatKeysOf = (drafts: readonly Pick<StoredDraft, "channel" | "chat">[]) =>
-  drafts.flatMap((x) => (x.chat ? [`${x.channel} ${x.chat}`] : []));
+/** The chat `d`'s draft goes into, as a key (a mail or a new 1:1 chat has none). */
+const chatKeyOf = (d: Pick<Decision, "draft">) =>
+  d.draft?.chat && `${d.draft.channel} ${d.draft.chat}`;
 
-/** Whether a draft of `a` and one of `b` go into the same chat: a batch is held and contested per chat. */
+/** Whether the drafts of `a` and `b` go into the same chat. */
 export const isSameChat = (
-  a: Pick<Decision, "drafts">,
-  b: Pick<Decision, "drafts">
+  a: Pick<Decision, "draft">,
+  b: Pick<Decision, "draft">
 ) => {
-  const chats = new Set(chatKeysOf(b.drafts));
-  return chatKeysOf(a.drafts).some((k) => chats.has(k));
+  const key = chatKeyOf(a);
+  return Boolean(key) && key === chatKeyOf(b);
 };
-
-/** Whether two of `drafts` go into the same chat: the first sent would refuse the next ("someone wrote since"). */
-export const isChatTwiceOf = (
-  drafts: readonly Pick<StoredDraft, "channel" | "chat">[]
-) => {
-  const keys = chatKeysOf(drafts);
-  return new Set(keys).size < keys.length;
-};
-
-/** The chats `drafts` go into, by name, for an asker's words. */
-const chatNamesOf = (drafts: readonly StoredDraft[]) =>
-  drafts.map((x) => x.to).join(", ");
 
 /**
  * Card `d`, open by its own lines, as its contest leaves it: withdrawn when the holder's card `merger` merges it; else
@@ -109,14 +97,13 @@ export function contestOf(
 }
 
 /**
- * One open draft per chat, among `list`: the newest card of another asker holding a chat of `drafts` (pending, or its
+ * One open draft per chat, among `list`: the newest card of another asker holding the chat of `draft` (pending, or its
  * send running: `isSending`), which a new card of `asker`'s contests (it waits on it), if any. Throws when `asker`'s own
- * card holds one of them, a card already waits on one, or the new card is a batch (it waits on no card: `contests`
- * names one). The cards a merge settles (`merging`) are out of the way.
+ * card holds it, or a card already waits on it. The cards a merge settles (`merging`) are out of the way.
  */
 export function heldChatOf(
   list: Decision[],
-  drafts: StoredDraft[],
+  draft: StoredDraft | undefined,
   asker: Asker,
   merging: string[],
   isSending: (d: Decision) => boolean
@@ -130,22 +117,21 @@ export function heldChatOf(
       !(
         d.contests && merging.includes(heldNowOf(byId, d.contests)?.id ?? "")
       ) &&
-      isSameChat(d, { drafts })
+      isSameChat(d, { draft })
   );
   const blocking =
     same.find((d) => d.state === "waiting") ??
-    same.find((d) => isSameAsker(d, asker)) ??
-    (drafts.length > 1 ? same[0] : undefined);
+    same.find((d) => isSameAsker(d, asker));
   if (blocking) {
     throw new Error(
-      `Not done: ${blocking.id} already ${blocking.state === "waiting" ? "waits to ask" : "asks"} a draft into ${chatNamesOf(drafts)}; wait until it is answered or withdrawn, then read the chat again.`
+      `Not done: ${blocking.id} already ${blocking.state === "waiting" ? "waits to ask" : "asks"} a draft into ${draft?.to}; wait until it is answered or withdrawn, then read the chat again.`
     );
   }
   return same.at(-1)?.id;
 }
 
 /**
- * The cards a redraft (`changed` says `edit:tap` or `edit:words`, `isRedraftOf`) by `asker` into its drafts' chats
+ * The cards a redraft (`changed` says `edit:tap` or `edit:words`, `isRedraftOf`) by `asker` into its draft's chat
  * takes the place of at once: its asker's own pending cards there (no agent withdraws another's card). None, so it is
  * asked as any card, for a card that is no redraft, or while a send runs there, another asker's card is pending there,
  * or it has none of its own there.
@@ -153,14 +139,14 @@ export function heldChatOf(
 export function editReplacesOf(
   list: Decision[],
   changed: readonly string[] | undefined,
-  drafts: StoredDraft[],
+  draft: StoredDraft | undefined,
   asker: Asker,
   isSending: (d: Decision) => boolean
 ) {
   if (!isRedraftOf(changed)) {
     return;
   }
-  const same = list.filter((d) => isSameChat(d, { drafts }));
+  const same = list.filter((d) => isSameChat(d, { draft }));
   const pending = same.filter(isPending);
   const own = pending.filter((d) => isSameAsker(d, asker));
   return own.length > 0 &&
@@ -232,7 +218,7 @@ export function contestOfAskIn(
   all: Decision[],
   ask: Pick<Decision, "agent" | "changed" | "merges" | "revises">,
   asker: string,
-  drafts: StoredDraft[],
+  draft: StoredDraft | undefined,
   isSending: (d: Decision) => boolean,
   now: Date
 ) {
@@ -244,7 +230,7 @@ export function contestOfAskIn(
     ? revisedOf(all, ask.revises, ask.changed, by)
     : undefined;
   // A redraft takes the place of the cards into its chat at once (his yes of 25 Nov 2026, question 10).
-  const replacing = editReplacesOf(all, ask.changed, drafts, by, isSending);
+  const replacing = editReplacesOf(all, ask.changed, draft, by, isSending);
   if (replacing && !revised) {
     return { at: now.toISOString(), replacing };
   }
@@ -257,7 +243,7 @@ export function contestOfAskIn(
     // A revision keeps its card's place: "someone wrote since" still counts from the card he asked to change.
     at: revised?.at ?? now.toISOString(),
     claims: merged?.held.id ?? revised?.id,
-    contests: heldChatOf(all, drafts, by, merging, isSending),
+    contests: heldChatOf(all, draft, by, merging, isSending),
     merged,
     replacing: revised && [revised],
     revised,
@@ -328,7 +314,7 @@ export const mergeWithdrawalsOf = (
 /** What `request_decision` tells the asker of a card that waits on the held card `on`: until when, and why. */
 export const waitsOf = (
   on: string | undefined,
-  drafts: StoredDraft[],
+  draft: StoredDraft | undefined,
   now: Date
 ) =>
   on
@@ -336,7 +322,7 @@ export const waitsOf = (
         waits: {
           on,
           until: new Date(now.getTime() + CONTEST_WAIT).toISOString(),
-          why: `${on}, another asker's card, holds a draft into ${chatNamesOf(drafts)}: yours waits until its agent yields, merges or keeps, at most until \`until\`; then it is asked, replacing that card, and his Send withdraws it.`,
+          why: `${on}, another asker's card, holds a draft into ${draft?.to}: yours waits until its agent yields, merges or keeps, at most until \`until\`; then it is asked, replacing that card, and his Send withdraws it.`,
         },
       }
     : {};

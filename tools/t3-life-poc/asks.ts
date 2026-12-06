@@ -11,11 +11,11 @@ import type { Delivery } from "./t3-send";
 // `ask.received`, polled every second, goes to the main thread as one turn; its reply text goes back by `answer_ask` as
 // T3 writes it (read from T3's store: its CLI streams nothing), then whole when the turn ends.
 
-/** A card in his thread around his ask, as `ask.received` carries it: its title, his answer, and its drafts. */
+/** A card in his thread around his ask, as `ask.received` carries it: its title, his answer, and its draft. */
 interface CardAround {
   answer: { at: string; note: string | null; options: string[] } | null;
   at: string;
-  drafts: { channel: string | null; text: string | null; to: string }[];
+  draft: { channel: string | null; text: string | null; to: string } | null;
   ref: string;
   sent: boolean;
   title: string;
@@ -35,7 +35,7 @@ export interface Asked {
 }
 
 const cardLineOf = (c: CardAround) =>
-  `- ${c.answer?.at ?? c.at} card ${c.ref} ${JSON.stringify(c.title)}: ${c.answer ? `he answered ${JSON.stringify([...c.answer.options, ...(c.answer.note ? [c.answer.note] : [])].join(", "))}${c.sent ? ", sent" : ""}` : "not answered yet"}${c.drafts.map((d) => `\n  draft to ${JSON.stringify(d.to)}${d.channel ? ` on ${d.channel}` : ""}: ${JSON.stringify(d.text ?? "")}`).join("")}`;
+  `- ${c.answer?.at ?? c.at} card ${c.ref} ${JSON.stringify(c.title)}: ${c.answer ? `he answered ${JSON.stringify([...c.answer.options, ...(c.answer.note ? [c.answer.note] : [])].join(", "))}${c.sent ? ", sent" : ""}` : "not answered yet"}${c.draft ? `\n  draft to ${JSON.stringify(c.draft.to)}${c.draft.channel ? ` on ${c.draft.channel}` : ""}: ${JSON.stringify(c.draft.text ?? "")}` : ""}`;
 
 /** The command any T3 thread runs to bring work started from his ask back under it (`poc.ts follow-up`). */
 const FOLLOW_UP_COMMAND = `${join(import.meta.dir, "poc.ts")} follow-up`;

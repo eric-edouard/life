@@ -229,8 +229,7 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
   });
   const editedTranslated = editDraftByHand(translated.id, "Hi Ana, thanks!");
   expect(
-    decisionsNow().find((d) => d.id === editedTranslated)?.drafts[0]
-      ?.translation
+    decisionsNow().find((d) => d.id === editedTranslated)?.draft?.translation
   ).toBeUndefined();
   expect(decisionsNow().find((d) => d.id === translated.id)?.state).toBe(
     "withdrawn"
@@ -252,10 +251,10 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
     matter: MATTER,
     state: "open",
   });
-  expect(mine?.drafts[0]?.text).toBe(
+  expect(mine?.draft?.text).toBe(
     "Hi Ana, the photos show it clean. When does the deposit come back?"
   );
-  expect(mine?.drafts[0]?.chat).toBe(CHATS.Ana);
+  expect(mine?.draft?.chat).toBe(CHATS.Ana);
   expect(findAttentionMatter(MATTER)?.ownerHoldsSince).toBeDefined();
   // His own card is never gated or pushed; the worker's next wake lists every change and points at his text.
   expect(deliveryOf(mine as never)).toEqual({
@@ -303,7 +302,7 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
   // No draft after his own send: the agency's card is withdrawn and nothing new is open to Ben.
   expect(
     decisionsNow().filter(
-      (d) => d.state === "open" && d.drafts.some((x) => x.chat === CHATS.Ben)
+      (d) => d.state === "open" && d.draft?.chat === CHATS.Ben
     )
   ).toEqual([]);
 

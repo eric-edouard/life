@@ -78,8 +78,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 - His notification's Send (phone or Watch) is the same `answer_check`; a card that asks who its recipient is has none.
 - Nothing is sent when anyone wrote in the chat since the card was asked or his last failed attempt; his own message
   there withdraws the card (life#731).
-- A batch (`docs/tasks.md`): nothing goes twice, never undone, refused (`notBuiltOf`) until his app shows
-  every draft.
+- One draft per card: a batch card is not built (`docs/glossary.md`, "batch send").
 - One open draft per chat (`memory/draft-contest.ts`, `docs/tasks.md`). No agent withdraws another's
   card; a send his answer started holds its chat until it ends.
 - Agents hold no send tool, and the send guard refuses their own sends (`desk/send-guard.ts`). A session in his own app
