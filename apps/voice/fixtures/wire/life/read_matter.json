@@ -234,6 +234,40 @@
   "needsYou": true,
   "nowDecisions": 1,
   "holder": null,
+  "control": "life",
+  "history": [
+    {
+      "at": "2026-10-02T10:00:00.000Z",
+      "kind": "opened",
+      "ref": "obs_000000000005",
+      "text": "Gran has her watch back"
+    },
+    {
+      "at": "2026-10-12T10:00:00.000Z",
+      "kind": "watch",
+      "text": "The shop's quote"
+    }
+  ],
+  "lifecycle": "open",
+  "mode": "handle",
+  "work": {
+    "lease": "idle"
+  },
+  "watch": {
+    "expects": "The shop's quote",
+    "until": "2026-10-17T09:00:00.000Z"
+  },
+  "wait": {
+    "expects": "The shop's quote",
+    "since": "2026-10-12T10:00:00.000Z"
+  },
+  "nextLook": "2026-10-17T09:00:00.000Z",
+  "sources": [
+    {
+      "at": "2026-10-02T10:00:00.000Z",
+      "sourceRef": "obs_000000000005"
+    }
+  ],
   "told": [],
   "decisions": [
     {
