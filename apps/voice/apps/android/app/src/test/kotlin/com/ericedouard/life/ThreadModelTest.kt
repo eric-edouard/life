@@ -23,8 +23,8 @@ class ThreadModelTest {
 
     @After fun stop() = life.close()
 
-    /** The answer keys `answer_check` was sent with, in order. */
-    private fun answerKeys() = life.bodies.indices.filter { "\"answer_check\"" in life.bodies[it] }
+    /** The answer keys `answer_decision` was sent with, in order. */
+    private fun answerKeys() = life.bodies.indices.filter { "\"answer_decision\"" in life.bodies[it] }
         .map { life.meta(it)["life/answerKey"]!!.jsonPrimitive.content }
 
     @Test fun aRetryAfterTheScreenWasMadeAgainIsTheSameTap() {
@@ -32,7 +32,7 @@ class ThreadModelTest {
         runBlocking { ThreadModel(api, store, this).answer("dec_000000000001", "send") }
         // The activity is made again (a rotation, a restart): a new model, the keys kept where they were.
         life.mcp = null
-        life.answer = { tool -> fixture(if (tool == "answer_check") "answer_check_sent.json" else "read_thread.json") }
+        life.answer = { tool -> fixture(if (tool == "answer_decision") "answer_decision_sent.json" else "read_thread.json") }
         runBlocking { ThreadModel(api, store, this).answer("dec_000000000001", "send") }
         val (first, retry) = answerKeys()
         assertEquals(first, retry)
@@ -50,8 +50,8 @@ class ThreadModelTest {
             // He pairs again while the old pairing's answer is on its way, and Life says it was not sent.
             val new = life.pair()
             life.answer = { tool ->
-                if (tool == "answer_check") store.save(new)
-                fixture(if (tool == "answer_check") "answer_check_not_sent.json" else "read_thread_draft.json")
+                if (tool == "answer_decision") store.save(new)
+                fixture(if (tool == "answer_decision") "answer_decision_not_sent.json" else "read_thread_draft.json")
             }
             model.answer("dec_000000000001", "send")
         }

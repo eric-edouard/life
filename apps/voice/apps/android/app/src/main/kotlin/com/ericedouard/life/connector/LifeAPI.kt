@@ -44,7 +44,7 @@ class LifeAPI(private val client: MCPClient, val pairingId: String) {
             put("ref", ref)
             put("options", buildJsonArray { add(JsonPrimitive(option)) })
         }
-        val text = client.call(pairingId, "answer_check", arguments, answerKey) {}
+        val text = client.call(pairingId, "answer_decision", arguments, answerKey) {}
         return failingAsLifeError { json.decodeFromString(text) }
     }
 
@@ -91,7 +91,7 @@ sealed interface ThreadItem {
         override val at: String,
         val state: String,
         val isOpen: Boolean? = null,
-        val card: Card? = null,
+        @SerialName("decision") val card: Card? = null,
     ) : ThreadItem {
         val isAnswerable: Boolean get() = state == "needs_you" && isOpen != false && card != null
     }
@@ -169,7 +169,7 @@ data class Draft(
     val isOneTap: Boolean get() = takes == null || takes is JsonNull
 }
 
-/** `answer_check`'s answer, as far as the phone says it: whether a send failed, and why. */
+/** `answer_decision`'s answer, as far as the phone says it: whether a send failed, and why. */
 @Serializable data class AnswerResult(val ref: String, val send: Send? = null) {
     @Serializable data class Send(val state: String, val reason: String? = null)
 

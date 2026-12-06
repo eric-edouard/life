@@ -53,12 +53,13 @@ class LifeWireTest {
     }
 
     @Test fun readsEveryAnswer() {
-        val names = File("../../../fixtures/wire/life").list()!!.filter { it.startsWith("answer_check") }
+        val names = File("../../../fixtures/wire/life").list()!!.filter { it.startsWith("answer_decision") }
+        assertTrue(names.isNotEmpty())
         for (name in names) assertTrue(name, LifeAPI.json.decodeFromString<AnswerResult>(fixture(name)).ref.isNotEmpty())
-        assertNull(LifeAPI.json.decodeFromString<AnswerResult>(fixture("answer_check_sent.json")).failure)
+        assertNull(LifeAPI.json.decodeFromString<AnswerResult>(fixture("answer_decision_sent.json")).failure)
         assertEquals(
             "not sent: someone wrote in Kit Moreau since this card was asked",
-            LifeAPI.json.decodeFromString<AnswerResult>(fixture("answer_check_not_sent.json")).failure,
+            LifeAPI.json.decodeFromString<AnswerResult>(fixture("answer_decision_not_sent.json")).failure,
         )
     }
 
