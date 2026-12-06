@@ -238,7 +238,7 @@ test("resolve requires fresh-read verification, enforces two-tier closure, and s
     {
       at: T1,
       policyHash: POLICY,
-      readInRun: new Map([["pay_001", { verifiedRecord: true }]]),
+      readInRun: new Map([["pay_001", { record: "raw" as const }]]),
     }
   );
   expect(uncertain.ok).toBe(true);
@@ -298,7 +298,7 @@ test("resolve requires fresh-read verification, enforces two-tier closure, and s
     {
       at: T2,
       policyHash: POLICY,
-      readInRun: new Map([["pay_confirmed_2", { verifiedRecord: true }]]),
+      readInRun: new Map([["pay_confirmed_2", { record: "raw" as const }]]),
     }
   );
   expect(newClose.ok && newClose.matter.state).toBe("done");
@@ -414,7 +414,7 @@ test("resolveAttentionPeople folds people dynamically via refOf and verifySource
   expect(
     verifySources(
       [{ at: T0, sourceRef: "pay_1" }],
-      new Map([["pay_1", { verifiedRecord: false }]])
+      new Map([["pay_1", { record: undefined }]])
     ).ok
   ).toBe(false);
 });
@@ -763,7 +763,7 @@ test("a quiet matter's recheck backs off: 14 days, 30 once quiet a month, 90 for
     throw new Error("expected ok");
   }
   const sources = [{ at: T1, sourceRef: "pay_001" }];
-  const readInRun = new Map([["pay_001", { verifiedRecord: true }]]);
+  const readInRun = new Map([["pay_001", { record: "raw" as const }]]);
   const latest = (quiet: number, isHeld = false) =>
     Math.max(
       ...Array.from({ length: 30 }, (_, i) => {

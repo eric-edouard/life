@@ -44,3 +44,7 @@ export interface PaymentsBackend {
   /** Its last bank read (`PaymentsSync`): the Payments row's health; a read past `timeoutMs` fails. */
   readSync: (o?: { timeoutMs?: number }) => Promise<PaymentsSync>;
 }
+
+/** A payment as one line of its own record's words: its day, merchant and signed amount. Pure. */
+export const paymentLineOf = (p: Payment) =>
+  `${p.date} ${p.merchant} ${p.amount} ${p.currency}`;

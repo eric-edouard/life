@@ -47,7 +47,7 @@ test("ending-asked-on-own-line: a close needs a newer line, a held matter is ask
   }
   const reread = new Map([
     ["msg:gmail|m1", { text: "Your electricity bill is due by Dec 5" }],
-    ["pay_001", { verifiedRecord: true }],
+    ["pay_001", { record: "raw" as const }],
   ]);
   const opts = { at: T1, policyHash: POLICY, readInRun: reread };
   const onOwnLine = (ending: "dismissed" | "ending_unconfirmed") =>

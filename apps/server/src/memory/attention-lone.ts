@@ -1,5 +1,5 @@
 import { clock } from "../core/clock";
-import type { AttentionMatter } from "../records/attention";
+import { type AttentionMatter, loneStepKeyOf } from "../records/attention";
 import { PersonRef, slug } from "../records/fields";
 import type { Observation } from "../records/observation";
 import { liveMatterBook } from "./attention-book";
@@ -36,7 +36,7 @@ export function loneStepMatterOf(
   o: Observation,
   policyHashOf: (m: AttentionMatter) => string
 ): AttentionMatter {
-  const matterKey = `step:${o.id}`;
+  const matterKey = loneStepKeyOf(o.id);
   const sourceRef =
     o.source.channel === "voice"
       ? o.source.ref

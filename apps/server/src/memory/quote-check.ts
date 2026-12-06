@@ -427,3 +427,22 @@ export const foundQuotesAt = <M extends { at: string; text: string }>(
   foundQuotes(quotes, pool)
     .slice(0, 4)
     .map((q) => ({ at: q.message.at, text: clip(q.text, QUOTE_CHARS) }));
+
+/** A number of three digits or more, thousands separators dropped: an amount, a reference, a phone number, a year. */
+const LONG_NUMBER = /\d{3,}/g;
+const THOUSANDS = /(?<=\d)[,.\u00a0\u202f ](?=\d{3}(?!\d))/g;
+const longNumbersOf = (s: string) =>
+  s.replace(THOUSANDS, "").match(LONG_NUMBER) ?? [];
+
+/**
+ * The long numbers `claim` states that neither `known` (what was already stated) nor any `support` (the cited raw
+ * text) holds: a number a model made up or copied wrong. Short counts ("3 days") are left to the model. Pure.
+ */
+export function unsupportedNumbersOf(
+  claim: readonly string[],
+  known: readonly string[],
+  support: readonly string[]
+) {
+  const held = new Set([...known, ...support].flatMap(longNumbersOf));
+  return [...new Set(claim.flatMap(longNumbersOf))].filter((n) => !held.has(n));
+}

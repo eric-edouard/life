@@ -374,6 +374,21 @@ export const Correction = z
       .object({
         ...Correcting,
         cuts: z.array(Cut).default([]),
+        /**
+         * The matter versions it reached (`attention:<id>:<rev>`) whose own words don't hold the deleted words: each
+         * reads on without the refs it drops. Absent on deletions before 6 Dec 2026: every version they reached is hidden.
+         */
+        keptMatterVersions: z
+          .array(
+            z
+              .object({
+                dropped: z.array(z.string().min(1)).min(1),
+                key: z.string().min(1),
+              })
+              .strict()
+          )
+          .min(1)
+          .optional(),
         kind: z.literal("deleted"),
         /** The hashes of the units it changed, as they stood before it. */
         oldHashes: z.array(ContentHash).default([]),

@@ -10,7 +10,12 @@ import type {
   StoredMatterWait,
 } from "../records/attention";
 import type { MadeBy } from "../records/fields";
-import { locate } from "./quote-check";
+import {
+  type FreshRead,
+  isQuoteFound,
+  type Unsupported,
+  unsupportedOf,
+} from "./attention-support";
 
 // Pure state machine and server-enforced guards for attention matters (no disk, network or model): delivery, freshness,
 // closure, safe reopen, snooze, deadline/nextCheck clamping, and dynamic person folding.
@@ -106,27 +111,6 @@ export const primaryOfMatter = (m: AttentionMatter) =>
 export const attentionMatterIdOf = (matterKey: string, primary: string) =>
   `matter_${digest("sha256", `${primary}\0${matterKey.trim().toLowerCase()}`, 12)}`;
 
-/** One source verified as read fresh in the current Observer run. */
-export interface FreshRead {
-  /** Life's own words for the source (an episode's summary, an observation's text): a quote found only here still proves the source was read, but is no one's words, so it is dropped before storing (`withoutLifeQuotes`). */
-  summary?: string;
-  /** Someone's own words in the source (a message, a voice turn, a unit's lines), never Life's summary of them: what a quote is checked against. */
-  text?: string;
-  /** True for structured records (payments, appointments, to-do items, episodes) verified by their id. */
-  verifiedRecord?: boolean;
-}
-
-/** The mark a summary leaves where it cut a quote, which a model may copy: the words before it must still be the source's. */
-const CUT_MARK = /\s*(?:…|\.\.\.)$/u;
-
-/** Whether `quote` (a summary's cut "…" dropped) is found in `text` (`locate`). */
-export const isQuoteIn = (quote: string, text: string) =>
-  Boolean(locate(quote.replace(CUT_MARK, ""), [text]));
-
-/** A quote found in a read's words or in Life's summary of them. */
-export const isQuoteFound = (quote: string, read: FreshRead) =>
-  [read.text, read.summary].some((t) => t !== undefined && isQuoteIn(quote, t));
-
 /**
  * Verifies every cited source was read fresh in the current run: a quote found by `locate` (`quote-check.ts`) in its
  * words or Life's summary of them; without a quote, a record verified by its id.
@@ -146,7 +130,7 @@ export function verifySources(
       if (!isQuoteFound(s.quote, entry)) {
         missing.push(s.sourceRef);
       }
-    } else if (!entry.verifiedRecord) {
+    } else if (!entry.record) {
       missing.push(s.sourceRef);
     }
   }
@@ -418,10 +402,12 @@ export type ResolveResult =
   | { matter: AttentionMatter; ok: true }
   | {
       missing?: string[];
+      numbers?: string[];
       ok: false;
       reason:
         | "already_closed"
         | "closure_rejected"
+        | Unsupported["reason"]
         | "no_newer_evidence"
         | "unverified_sources";
     };
@@ -572,6 +558,10 @@ export function applyResolve(
   const { missing } = verifySources(resolve.sources, opts.readInRun);
   if (missing.length > 0) {
     return { missing, ok: false, reason: "unverified_sources" };
+  }
+  const refused = unsupportedOf(resolve.sources, opts.readInRun);
+  if (refused) {
+    return { ok: false, ...refused };
   }
   const closing = [
     ...new Set(

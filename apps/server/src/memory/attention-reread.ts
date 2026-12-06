@@ -9,7 +9,7 @@ import {
 import type { Episode } from "../records/episode";
 import { EpisodeId, UnitId } from "../records/fields";
 import { ObservationId } from "../records/observation";
-import { type FreshRead, isQuoteFound, isQuoteIn } from "./attention-state";
+import { type FreshRead, isQuoteFound, isQuoteIn } from "./attention-support";
 import { sourceRefOf } from "./deletions";
 import { findIndexedObservation, findMessage, findUnit } from "./find-refs";
 import {
@@ -147,8 +147,8 @@ async function episodesAround(at: string) {
 
 /** An episode read as it stands: a record verified by its id, with Life's summary of it. */
 const episodeRead = (ep: Episode): FreshRead => ({
+  record: "derived",
   summary: `${ep.title}. ${ep.what}`,
-  verifiedRecord: true,
 });
 
 /**
@@ -346,7 +346,7 @@ export function withoutLifeQuotes(
     ) {
       return s;
     }
-    readInRun.set(s.sourceRef, { ...read, verifiedRecord: true });
+    readInRun.set(s.sourceRef, { ...read, record: "derived" });
     const { quote: _, ...source } = s;
     return source;
   };

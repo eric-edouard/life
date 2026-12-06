@@ -187,3 +187,28 @@ export const deletionRefusalOf = (id: string) =>
   SUBJECT_PREFIX.test(id)
     ? `${id} is his directory's, not memory's: change it with change_directory_entry`
     : null;
+
+/** Kinds that are Life's own reading of someone's words (a fact, an episode, an appointment, a page, a card, a matter), never the words. */
+const DERIVED_KINDS = new Set<RefKind>([
+  "appointment",
+  "ask",
+  "card",
+  "episode",
+  "observation",
+  "person",
+]);
+
+/**
+ * Whether a source ref names Life's own reading rather than someone's words or a record: a matter (a to-do item's key
+ * is his own record), a thread, or a derived kind. A malformed ref is never raw. Pure.
+ */
+export function isDerivedRefOf(id: string): boolean {
+  const ref = parseRef(id);
+  if ("error" in ref) {
+    return true;
+  }
+  if (ref.kind === "matter") {
+    return ref.thread !== undefined || MatterId.safeParse(id).success;
+  }
+  return DERIVED_KINDS.has(ref.kind);
+}

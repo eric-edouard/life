@@ -53,6 +53,9 @@ and `histories/` never remove a file.
 - Every read of words goes through `deletedWordsOf`, of a source's messages through `deletedReadOf`. What was read
   from deleted words is gone, never replaced (`isDeleted`).
 - A send path reads the source raw, as he approved it (`draft-send.ts`).
+- A matter it reaches is decided at the door: it reads on without the sources and steps that go (`keptMatterVersions`,
+  `keptMatterVersionsOf`), unless what it is about or its close rests on goes (its id, primary source, a lone step's step, `closingRefs`, as written or by channel) or its own
+  words (its wait's text matches too) hold the deleted words or a fact's quote of them; then it is hidden whole. Deletions before 6 Dec 2026 keep hiding.
 - Its one door is `deleteFromMemory` (his token, the main session on his words, `bun life memory delete`): a preview,
   then the write only on its digest.
 - Copies outside `memory/` are hidden at read: his instructions (`instructionsFor`) and the Life thread's entries
@@ -117,7 +120,10 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
   (`Extracted.lines`), earlier facts a reading to correct, never evidence.
 - A matter's quote is someone's own words (a message, a voice turn, a unit's lines). Life's summaries (an episode's, an
   observation's text) may prove a source was read now, never stand as a quote: a quote found only there is dropped and
-  the source rests on its record by id (`withoutLifeQuotes`, `attention-reread.ts`).
+  the source rests on its record by id (`withoutLifeQuotes`, `attention-reread.ts`). Life's readings (an episode, an
+  appointment, a fact's text, a page) never stand alone: every matter write rests on at least one raw source, someone's
+  quoted words or his own record (a payment, a to-do item), and states no long number (three digits or more) its
+  matter didn't already state and its sources don't hold, or it is refused (`unsupportedOf`, `attention-support.ts`).
 - Only extraction retires an observation, besides his word (a fact-check answer or an `outdated` correction).
 - Historical collection and zones are model-free (`docs/operations.md`); stored zones change only by appended lines.
   Imports and model backfills require `backfillEngine`, no fallback, none scheduled until prompts are frozen (his OK:

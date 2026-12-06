@@ -3,6 +3,7 @@ import { z } from "zod";
 import { clock, daysBefore } from "../core/clock";
 import type { Engine, SourceName } from "../core/names";
 import { payments } from "../payments/backend";
+import { paymentLineOf } from "../payments/contract";
 import {
   type AttentionMatter,
   AttentionResolve,
@@ -32,12 +33,12 @@ import {
   applyResolve,
   applyUpsert,
   attentionMatterIdOf,
-  type FreshRead,
   primaryOfMatter,
   primarySourceOf,
   sourcesCheckedOf,
   upsertKeepingOf,
 } from "./attention-state";
+import { type FreshRead, unsupportedOf } from "./attention-support";
 import { sourceRefOf } from "./deletions";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
 import type { MatterView } from "./matter-read";
@@ -175,7 +176,7 @@ export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
         }
         const fresh: Record<string, FreshRead> = {};
         for (const a of stored.appointments) {
-          fresh[a.id] = { verifiedRecord: true };
+          fresh[a.id] = { record: "derived" };
         }
         return Promise.resolve({
           fresh,
@@ -212,7 +213,7 @@ export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
         const sliced = filtered.slice(0, 30);
         const fresh: Record<string, FreshRead> = {};
         for (const p of sliced) {
-          fresh[p.id] = { verifiedRecord: true };
+          fresh[p.id] = { record: "raw", text: paymentLineOf(p) };
         }
         return {
           fresh,
@@ -277,6 +278,7 @@ export interface ObserveRejection {
   id?: string;
   kind: "parse" | "resolve" | "upsert";
   missing?: string[];
+  numbers?: string[];
   reason: string;
 }
 
@@ -366,6 +368,17 @@ function applyOneUpsert(
     ...given,
     sources: checked.sources,
   });
+  const refused = unsupportedOf(upsert.sources, opts.readInRun, {
+    at: opts.at,
+    existing,
+    upsert,
+  });
+  if (refused) {
+    return {
+      ok: false,
+      rejection: { id: existing?.id ?? given.id, kind: "upsert", ...refused },
+    };
+  }
   const resolvedId =
     existing?.id ??
     upsert.id ??

@@ -17,6 +17,8 @@ export interface Deletions {
   deletedAt?: ReadonlyMap<string, string>;
   /** Each derived read shown the deleted words (`shownKeyOf`), with the instant of that deletion. */
   hidden: ReadonlyMap<string, string>;
+  /** The matter versions a deletion kept (`shownKeyOf.attention`), with the ref keys each reads on without. */
+  keptMatterVersions?: ReadonlyMap<string, ReadonlySet<string>>;
   /** A unit's hash as it stood before a deletion of its words: what was read under it is gone, never history. */
   oldHashes: ReadonlySet<string>;
   /** The refs whose line is gone whole (a unit, a fact, an episode, a message, a turn, a file, a matter, a card). */
@@ -81,6 +83,7 @@ export function deletionsOf(corrections: readonly Correction[]): Deletions {
   const cuts = new Map<string, Cut[]>();
   const deletedAt = new Map<string, string>();
   const hidden = new Map<string, string>();
+  const keptMatterVersions = new Map<string, Set<string>>();
   const markAt = (key: string, at: string) => {
     const prev = deletedAt.get(key) ?? "";
     if (at > prev) {
@@ -107,8 +110,15 @@ export function deletionsOf(corrections: readonly Correction[]): Deletions {
     for (const key of c.shown) {
       hidden.set(key, [hidden.get(key) ?? "", c.at].sort().at(-1) as string);
     }
+    for (const kept of c.keptMatterVersions ?? []) {
+      const dropped = keptMatterVersions.get(kept.key) ?? new Set<string>();
+      for (const ref of kept.dropped) {
+        dropped.add(refKeyOf(ref));
+      }
+      keptMatterVersions.set(kept.key, dropped);
+    }
   }
-  return { cuts, deletedAt, hidden, oldHashes, refs };
+  return { cuts, deletedAt, hidden, keptMatterVersions, oldHashes, refs };
 }
 
 /**
@@ -350,3 +360,35 @@ export type HoldsDeleted = (
   texts: readonly (string | null)[],
   refs: readonly string[]
 ) => boolean;
+
+/**
+ * The digest of a plan's exact set: its refs, its cuts' places and digests, bound targets, each reached matter
+ * version's fate (`matters`: kept with what it drops, or hidden), and `withSources`.
+ */
+export const deletionDigestOf = (p: {
+  copies?: readonly { id: string }[];
+  cuts: readonly Cut[];
+  matters?: readonly string[];
+  named: readonly { id: string }[];
+  reaches?: {
+    cards?: readonly string[];
+    todoItems?: readonly string[];
+    units?: readonly string[];
+  };
+  withSources: boolean;
+}) =>
+  digest(
+    "sha256",
+    JSON.stringify({
+      cards: (p.reaches?.cards ?? []).toSorted(),
+      copies: (p.copies ?? []).map((c) => c.id).sort(),
+      cuts: p.cuts.map((c) => [c.ref, c.from, c.to, c.digest]).sort(),
+      // Absent while no matter version is reached: a plan's digest without one stays as it was.
+      ...(p.matters?.length && { matters: p.matters.toSorted() }),
+      refs: p.named.map((n) => n.id).sort(),
+      todoItems: (p.reaches?.todoItems ?? []).toSorted(),
+      units: (p.reaches?.units ?? []).toSorted(),
+      withSources: p.withSources,
+    }),
+    16
+  );

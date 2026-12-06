@@ -1,19 +1,19 @@
 import { join } from "node:path";
 import { z } from "zod";
 import { clock } from "../core/clock";
-import { filesIn, readJson } from "../core/files";
+import { filesIn } from "../core/files";
 import { digest } from "../core/hash";
 import { oneAtATimeAcross } from "../core/lock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { LIFE_STATE_DIR } from "../core/paths";
 import type { Correction, Cut } from "../records/observation";
-import { Situation } from "../records/situation";
 import type { Unit } from "../records/unit";
 import { openTodoItemKeysOf } from "../todo-list/todo-items-from-ledger";
 import {
   attentionDeletionLayers,
   attentionShownLayers,
+  keptMatterVersionsOf,
   readAttentionMatters,
 } from "./attention-store";
 import { decisionsNow, withdrawDeletedCards } from "./decisions";
@@ -21,6 +21,7 @@ import {
   cutOf,
   type DeletionLayers,
   type Dependents,
+  deletionDigestOf,
   dependentsOf,
   type HoldsDeleted,
   isDeleted,
@@ -53,7 +54,7 @@ import { readFiles } from "./message-files";
 import { locate } from "./quote-check";
 import { deletionRefusalOf, lifeRefsOf, parseRef } from "./refs";
 import { search } from "./search";
-import { MATTER_SITUATIONS, PROJECT_SITUATIONS } from "./situation-parts";
+import { readShownSituations } from "./situation-parts";
 import { dayUnitId, voiceUnitId } from "./unit-ids";
 import { publishUnits } from "./unit-writer";
 import { clip, isFrozen } from "./units";
@@ -103,6 +104,8 @@ export interface DeletionPlan {
   copies: DeletionCopy[];
   cuts: Cut[];
   days: string[];
+  /** The matter versions it reaches that read on without what it drops (`keptMatterVersionsOf`); the rest are hidden. */
+  keptMatterVersions: { dropped: string[]; key: string }[];
   named: DeletionNamed[];
   /** The hashes of the units holding the deleted words, as they stand before it: what was read under them is gone, not replaced. */
   oldHashes: string[];
@@ -160,32 +163,6 @@ export const deletionProblemOf = (ask: DeletionRequest) =>
   ask.about === undefined && ask.refs.length + ask.cuts.length === 0
     ? "a deletion names refs, cuts or about"
     : null;
-
-/** The digest of a plan's exact set: its refs, its cuts' places and digests, bound targets, and `withSources`. */
-export const deletionDigestOf = (p: {
-  copies?: readonly { id: string }[];
-  cuts: readonly Cut[];
-  named: readonly { id: string }[];
-  reaches?: {
-    cards?: readonly string[];
-    todoItems?: readonly string[];
-    units?: readonly string[];
-  };
-  withSources: boolean;
-}) =>
-  digest(
-    "sha256",
-    JSON.stringify({
-      cards: (p.reaches?.cards ?? []).toSorted(),
-      copies: (p.copies ?? []).map((c) => c.id).sort(),
-      cuts: p.cuts.map((c) => [c.ref, c.from, c.to, c.digest]).sort(),
-      refs: p.named.map((n) => n.id).sort(),
-      todoItems: (p.reaches?.todoItems ?? []).toSorted(),
-      units: (p.reaches?.units ?? []).toSorted(),
-      withSources: p.withSources,
-    }),
-    16
-  );
 
 /**
  * `quote`'s words in a line's `text` as a cut: where they sit and the digest of what was there, or null when they are not
@@ -452,31 +429,6 @@ async function readShownDerivedOf(units: readonly Unit[]) {
     .map(([id, held]) => ({ id, units: held }));
 }
 
-/**
- * The project and matter situations, each with every ref its call was shown, cited or not (`Situation.shown`: ids only,
- * never its words): one is reached when a deletion reaches any of them, their fact or their unit; a matter's also when its
- * matter is named.
- */
-export const readShownSituations = async () => {
-  const of = async (
-    dir: string,
-    key: (id: string) => string,
-    also: (id: string) => string[]
-  ) =>
-    (await filesIn(dir, ".json")).flatMap((f) => {
-      const id = f.slice(0, -".json".length);
-      const stored = Situation.safeParse(readJson(join(dir, f)));
-      return stored.success
-        ? [{ id: key(id), units: [...also(id), ...stored.data.shown] }]
-        : [];
-    });
-  return [
-    ...(await of(PROJECT_SITUATIONS, shownKeyOf.projectSituation, () => [])),
-    ...(await of(MATTER_SITUATIONS, shownKeyOf.matterSituation, (id) => [id])),
-    ...attentionShownLayers(),
-  ];
-};
-
 /** Maps resolved interior messages and turns to their unit id (and matching frozen voice chapters). */
 function extraUnitRefsOf(
   resolved: readonly ResolvedTarget[],
@@ -541,6 +493,7 @@ export async function planDeletion(
   // their unit by deterministic unit id (or frozen chapter span) even though stored `Unit.refs` keeps only endpoints.
   const units = readUnitsOf(days);
   const extraUnitRefs = extraUnitRefsOf(resolved, units);
+  const observations = await readObservations();
   const matterLayers = new Map(
     attentionDeletionLayers().map((m) => [m.id, m.steps])
   );
@@ -551,7 +504,7 @@ export async function planDeletion(
       ...(d.subject === undefined ? {} : { subject: d.subject }),
     })),
     matters: [...matterLayers].map(([id, steps]) => ({ id, steps })),
-    observations: (await readObservations()).map((o) => ({
+    observations: observations.map((o) => ({
       id: o.id,
       source: sourceRefOf(o.source?.channel, o.source?.ref ?? ""),
       unit: o.unit,
@@ -573,7 +526,11 @@ export async function planDeletion(
   );
   const reaches = dependentsOf([...asked], {
     ...layers,
-    shown: [...shown, ...(await readShownSituations())],
+    shown: [
+      ...shown,
+      ...(await readShownSituations()),
+      ...attentionShownLayers(),
+    ],
   });
   // The copies of his words outside memory: the ones holding the words he deletes (a cut's, a message's or a turn's
   // whole), or citing what goes or what it reaches.
@@ -592,6 +549,23 @@ export async function planDeletion(
       ...reaches.units,
     ]
   );
+  // A matter version reads on without what goes, unless its own words hold the deleted words or a fact's quote of them.
+  const gone = new Set(
+    [...asked, ...reaches.facts, ...reaches.units].map(refKeyOf)
+  );
+  const kept = keptMatterVersionsOf(
+    reaches.shown,
+    copyMatchOf(
+      [
+        ...ask.cuts.map((c) => c.quote),
+        ...whole.filter((w) => w !== ""),
+        ...observations.flatMap((o) => (gone.has(o.id) ? [o.quote] : [])),
+      ],
+      []
+    ),
+    (ref) => gone.has(refKeyOf(ref))
+  );
+  const keptKeys = new Set(kept.map((k) => k.key));
   const copies: DeletionCopy[] = [
     ...threadEntriesHolding(holds),
     ...instructionsHolding(holds).map((id) => ({
@@ -604,6 +578,12 @@ export async function planDeletion(
     confirm: deletionDigestOf({
       copies: copies.filter((c) => c.kind === "instruction"),
       cuts,
+      matters: [
+        ...kept.map((k) => `${k.key}>${k.dropped.toSorted().join(",")}`),
+        ...reaches.shown.filter(
+          (k) => k.startsWith("attention:") && !keptKeys.has(k)
+        ),
+      ],
       named,
       reaches: {
         cards: reaches.cards,
@@ -615,12 +595,16 @@ export async function planDeletion(
     copies,
     cuts,
     days,
+    keptMatterVersions: kept,
     named,
     // A chapter unit is never read again (.claude/rules/memory.md): its hash in `oldHashes` would hide every fact of it for good.
     oldHashes: units
       .filter((u) => !isFrozen(u) && reaches.units.includes(u.id))
       .map((u) => u.hash),
-    reaches,
+    reaches: {
+      ...reaches,
+      shown: reaches.shown.filter((k) => !keptKeys.has(k)),
+    },
     withSources: ask.withSources,
   };
 }
@@ -633,6 +617,7 @@ const previewOf = (plan: DeletionPlan) => ({
   copies: plan.copies,
   cuts: plan.cuts.map((c) => ({ from: c.from, ref: c.ref, to: c.to })),
   days: plan.days,
+  keptMatters: plan.keptMatterVersions.map((k) => k.key),
   reaches: plan.reaches,
   refs: plan.named,
   withSources: plan.withSources,
@@ -748,6 +733,10 @@ export async function deleteFromMemory(
       (await recordCorrection({
         at: clock().toISOString(),
         cuts: plan.cuts,
+        keptMatterVersions:
+          plan.keptMatterVersions.length > 0
+            ? plan.keptMatterVersions
+            : undefined,
         kind: "deleted",
         oldHashes: plan.oldHashes,
         // An instruction line or a thread entry holding the words goes whole, applied at read (`instructionsFor`,
