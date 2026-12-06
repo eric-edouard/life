@@ -75,7 +75,7 @@ public struct LifeActions: Sendable {
     }
 
     private static let unreadable = ActionFailure(
-        reason: "Life answered, but not in a way this app reads. Check the card before answering again.",
+        reason: "Life answered, but not in a way this app reads. Look at it again before you answer.",
         retry: .no, mayHaveHappened: true)
 
     static func ending(of result: AnswerResult) -> ActionState<ActionProof>.Event {

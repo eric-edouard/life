@@ -46,7 +46,7 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
 
 /// A card's parts (flags, edits, changed) all decode from what the server wrote.
 @Test func aCardWithEveryPartDecodes() throws {
-    let cards = try decoded([Check].self, "ask_decision_parts")
+    let cards = try decoded([Decision].self, "ask_decision_parts")
     let options = cards.flatMap(\.options)
     #expect(options.contains { $0.adds == true } && options.contains { $0.runs == true })
     #expect(options.contains { $0.looks == true })

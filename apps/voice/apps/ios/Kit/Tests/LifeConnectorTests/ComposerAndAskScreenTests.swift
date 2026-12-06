@@ -77,12 +77,13 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
 }
 
 @Test func aCardsContextLeavesOutWhatTheScreenAlreadySays() throws {
-    func check(context: String) throws -> Check {
+    func check(context: String) throws -> Decision {
         let fields: [String: Any] = [
-            "ref": "dec_1", "group": "decision", "title": "Book the movers", "question": "Book them?", "asker": "a",
+            "ref": "dec_1", "group": "agent question", "title": "Book the movers", "question": "Book them?",
+            "asker": "a",
             "options": [], "clips": [], "likelyPeople": [], "links": [], "context": context,
         ]
-        return try JSONDecoder().decode(Check.self, from: JSONSerialization.data(withJSONObject: fields))
+        return try JSONDecoder().decode(Decision.self, from: JSONSerialization.data(withJSONObject: fields))
     }
     let shown = ["Book the movers", "Book them?"]
     let context = try check(context: "\n Book the movers \n\nThey quoted 300.\n\nbook them?")

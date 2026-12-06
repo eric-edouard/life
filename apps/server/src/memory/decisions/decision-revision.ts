@@ -16,9 +16,7 @@ import { DECISIONS, DECISIONS_VERSION, Line } from "./agent-question-lines";
 export function askRevision(id: string, words: string, now = clock()) {
   const d = openAgentQuestionOf(id, now);
   if (!d.draft) {
-    throw new Error(
-      "Not done: only one draft can be changed this way."
-    );
+    throw new Error("Not done: only one draft can be changed this way.");
   }
   if (d.asker === OWNER_ASKER || d.asker === LIFE_ASKER) {
     throw new Error("Not done: no agent asked it: edit its draft by hand.");

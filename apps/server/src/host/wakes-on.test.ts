@@ -25,8 +25,8 @@ const filter = (f: Partial<EventFilter>): EventFilter => ({
   ...f,
 });
 const ctx = (over: Partial<WakesOnContext> = {}): WakesOnContext => ({
-  cards: [],
   channels: EVENT_CHANNELS,
+  decisions: [],
   hasNet: false,
   people,
   seen: {},
@@ -244,7 +244,7 @@ test("the lines keep the filters' order, then the open card (with its deadline),
   };
   const lines = wakesOnOf(
     [filter({ text_matches: "a" }), filter({ person: "Test Ana" })],
-    ctx({ cards: [card], hasNet: true })
+    ctx({ decisions: [card], hasNet: true })
   );
   expect(lines.map((l) => l.kind)).toEqual([
     "message",
@@ -254,7 +254,7 @@ test("the lines keep the filters' order, then the open card (with its deadline),
   ]);
   expect(lines[0]).toMatchObject({ words: "a" });
   expect(lines[1]).toMatchObject({ party: ana });
-  expect(wakesOnOf([], ctx({ cards: [card] }))).toEqual([
+  expect(wakesOnOf([], ctx({ decisions: [card] }))).toEqual([
     {
       deadline: card.deadline,
       decision: card.decision,

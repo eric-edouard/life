@@ -112,11 +112,11 @@ export type WakeLine = AnswerLine | ListenLine;
 
 /** What `wakesOnOf` reads besides the filters: the event channels, who people are, the chats the agent has heard from, its open card and whether it has a wide net. */
 export interface WakesOnContext {
-  cards: { decision: string; deadline: string; question: string }[];
   channels: Pick<
     EventChannel,
     "hasPeople" | "hasPoint" | "name" | "quantities"
   >[];
+  decisions: { decision: string; deadline: string; question: string }[];
   hasNet: boolean;
   people: People;
   seen: AgentRead["chatsSeen"];
@@ -216,14 +216,14 @@ export function wakesOnOf(
   filters: EventFilter[],
   c: WakesOnContext
 ): WakeLine[] {
-  const { cards, hasNet } = c;
+  const { decisions, hasNet } = c;
   const lines = filters.flatMap((f): ListenLine[] => [
     ...messageLineOf(f, c),
     ...eventLinesOf(f, c),
   ]);
   return [
     ...lines,
-    ...cards.map((card) => ({
+    ...decisions.map((card) => ({
       deadline: card.deadline,
       decision: card.decision,
       kind: "answer" as const,
@@ -251,7 +251,7 @@ function withWakesOn(
 ) {
   return agents.map(({ assignment, chatsSeen, filters, ...a }) => {
     // Its open cards: the one its assignment owns now (`decisionOwnersOf`), whoever asked it, and any that merged one of its.
-    const cards = decisions.filter(
+    const open = decisions.filter(
       (x) =>
         x.state === "open" &&
         decisionsHearingOf(x, decisions).some(
@@ -263,12 +263,12 @@ function withWakesOn(
       wakesOn:
         a.status === "waiting"
           ? wakesOnOf(filters, {
-              cards: cards.map((d) => ({
+              channels: EVENT_CHANNELS,
+              decisions: open.map((d) => ({
                 deadline: d.deadline,
                 decision: d.id,
                 question: d.question,
               })),
-              channels: EVENT_CHANNELS,
               hasNet: hasMatter(a.steps),
               people,
               seen: chatsSeen,
@@ -665,7 +665,7 @@ export function handOutRowsOf(
   return [
     {
       name: "Hand-outs",
-      relation: `${handOuts.length} started · ${handOuts.filter((s) => cards.answered.has(s.id)).length} with an answered card`,
+      relation: `${handOuts.length} started · ${handOuts.filter((s) => cards.answered.has(s.id)).length} answered`,
     },
     ...handOuts.flatMap((s) => {
       const why =

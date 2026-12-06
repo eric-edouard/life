@@ -7,7 +7,7 @@ import SwiftUI
 struct AskActionsSection: View {
     let ask: ThreadAsk
     /// The card as Life has it, else as it was when he answered.
-    let check: Check?
+    let check: Decision?
     let action: ActionState<ActionProof>
     let tapped: String?
     /// His words for an answer that takes them: until he writes some, that answer waits.
@@ -61,12 +61,12 @@ struct AskActionsSection: View {
     }
 
     /// An option's words on its pill: once his tap on it failed, what became of it.
-    private func label(_ option: Check.Option, look: AskLook) -> String {
+    private func label(_ option: Decision.Option, look: AskLook) -> String {
         guard !isConfirmed, let failure, option.id == tapped else { return look.label(option) }
         return failure.mayHaveHappened ? "May have gone" : "Not sent"
     }
 
-    @ViewBuilder private func pills(_ check: Check) -> some View {
+    @ViewBuilder private func pills(_ check: Decision) -> some View {
         let look = AskLook(check: check)
         let options = look.answers
         let hasGuess = look.guess != nil

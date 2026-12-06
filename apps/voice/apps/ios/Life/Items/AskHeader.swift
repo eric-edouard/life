@@ -3,9 +3,9 @@ import SwiftUI
 
 /// The Ask screen's head: its matter's link, whom it is about, its title, and where it stands.
 struct AskHeader: View {
-    let check: Check?
+    let check: Decision?
     /// The card as last open, once Life's read no longer holds it.
-    let keptCheck: Check?
+    let keptCheck: Decision?
     let look: AskLook?
     let title: String
     let state: ItemState

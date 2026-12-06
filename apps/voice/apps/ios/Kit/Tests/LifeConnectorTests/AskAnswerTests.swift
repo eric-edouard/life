@@ -50,7 +50,7 @@ private func failed(_ send: String) throws -> ActionFailure? {
             .answered(try decoded(AnswerResult.self, #"{"ref":"dec_a","kind":"answered",\#(json)}"#)), steps: [])
     }
     let needs = try decoded(
-        [Check.Need].self, #"[{"kind":"event","line":"Fri 10:00"},{"kind":"apify","line":"Prices"}]"#)
+        [Decision.Need].self, #"[{"kind":"event","line":"Fri 10:00"},{"kind":"apify","line":"Prices"}]"#)
     #expect(
         AnswerOutcome.of(try result(#""changed":{"added":{"eventId":"e1"}}"#), option: nil, needs: needs)
             == AnswerOutcome(state: .settled, line: "In your calendar · Fri 10:00"))
@@ -88,7 +88,7 @@ private func failed(_ send: String) throws -> ActionFailure? {
 }
 
 @Test func hisNewestChangeToADraftComesFirst() throws {
-    let cards = try decoded([Check].self, wireText("life/ask_decision_parts.json"))
+    let cards = try decoded([Decision].self, wireText("life/ask_decision_parts.json"))
     let redoing = try #require(cards.first { $0.isRedoing })
     let revised = try #require(cards.first { $0.revised != nil })
     #expect(redoing.change(sent: nil) == .init(words: "Shorter, please", state: .redoing))

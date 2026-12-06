@@ -4,7 +4,7 @@ import UserNotifications
 
 /// A card's notification, written on the phone from the card Life sent (`read_inbox`): Life's own words, clipped (a
 /// draft never: what he sends is what he read), never words of the phone's. The push carried none (`host/decision-push.ts`): only the card's `pushId`.
-public struct CardNotification: Sendable, Equatable {
+public struct DecisionNotification: Sendable, Equatable {
     /// The card's `title`.
     public let title: String
     /// Who asks, and the matter it belongs to.
@@ -24,26 +24,26 @@ public struct CardNotification: Sendable, Equatable {
 
     /// The card `pushId` names in a `read_inbox` reply, as its notification; nil when it is not open (or unreadable).
     /// `asksFaceID`: his setting that Send waits for Face ID, which only the phone can ask, so the Watch gets no Send.
-    public static func of(pushId: String, inbox: String, asksFaceID: Bool) -> CardNotification? {
+    public static func of(pushId: String, inbox: String, asksFaceID: Bool) -> DecisionNotification? {
         found(pushId: pushId, in: inbox).map { of($0.check, card: $0.card, asksFaceID: asksFaceID) }
     }
 
     /// The card `pushId` names in a `read_inbox` reply, with its JSON as Life sent it.
-    private static func found(pushId: String, in inbox: String) -> (check: Check, card: String)? {
+    private static func found(pushId: String, in inbox: String) -> (check: Decision, card: String)? {
         guard
             let read = try? JSONSerialization.jsonObject(with: Data(inbox.utf8)) as? [String: Any],
-            let found = (read["checks"] as? [[String: Any]])?.first(where: { $0["pushId"] as? String == pushId }),
+            let found = (read["decisions"] as? [[String: Any]])?.first(where: { $0["pushId"] as? String == pushId }),
             let data = try? JSONSerialization.data(withJSONObject: found),
-            let check = try? LibraryStore.feedDecoder.decode(Check.self, from: data)
+            let check = try? LibraryStore.feedDecoder.decode(Decision.self, from: data)
         else { return nil }
         return (check, String(decoding: data, as: UTF8.self))
     }
 
-    static func of(_ check: Check, card: String, asksFaceID: Bool) -> CardNotification {
+    static func of(_ check: Decision, card: String, asksFaceID: Bool) -> DecisionNotification {
         let who = check.agentName(runtime: nil) ?? "Life"
         let subtitle = [who, check.matter?.name, check.deadline.map { DeadlineWords.when($0) }].compactMap { $0 }
             .joined(separator: " · ")
-        return CardNotification(
+        return DecisionNotification(
             title: clipped(check.title, to: titleLimit),
             subtitle: clipped(subtitle, to: subtitleLimit),
             body: check.draft.map(drafted) ?? clipped(check.question, to: bodyLimit),
@@ -60,24 +60,37 @@ public struct CardNotification: Sendable, Equatable {
     public static let sendCategory = "life.decision.send"
     /// The action that sends the card's draft.
     public static let send = "send"
-    /// The action that answers in his own words, typed or dictated (a decision's, `Check.takesOwnWords`).
+    /// The action that answers in his own words, typed or dictated (a decision's, `Decision.takesOwnWords`).
     public static let reply = "reply"
     /// The action that holds the card for later: Life picks until when.
     public static let later = "later"
     private static let optionPrefix = "option:"
-    /// Where the service extension keeps the card in its notification's `userInfo`.
-    public static let userInfoKey = "card"
-    /// Where it keeps the origin of the Life the card was read from.
-    public static let lifeKey = "cardLife"
+    /// Where the service extension keeps the decision in its notification's `userInfo`.
+    public static let userInfoKey = "decision"
+    /// Where it keeps the origin of the Life the decision was read from.
+    public static let lifeKey = "decisionLife"
+    /// The keys and categories of a notification delivered before 7 Dec 2026 (`card`, `cardLife`, `life.card…`): read
+    /// and registered for one release, then removed.
+    public static let oldUserInfoKey = "card"
+    public static let oldLifeKey = "cardLife"
+    public static let oldCategories = ["life.card", "life.card.send"]
 
-    /// The card kept with its notification (`userInfo[userInfoKey]`, written by the service extension).
-    public static func card(in userInfo: [AnyHashable: Any]) -> Check? {
-        (userInfo[userInfoKey] as? String).flatMap(check)
+    /// The decision's JSON and its Life's origin a notification kept, under its keys or, delivered before, the old ones.
+    public static func kept(in userInfo: [AnyHashable: Any]) -> (decision: String?, life: String?) {
+        (
+            (userInfo[userInfoKey] ?? userInfo[oldUserInfoKey]) as? String,
+            (userInfo[lifeKey] ?? userInfo[oldLifeKey]) as? String
+        )
+    }
+
+    /// The decision kept with its notification (`kept(in:)`, written by the service extension).
+    public static func card(in userInfo: [AnyHashable: Any]) -> Decision? {
+        kept(in: userInfo).decision.flatMap(check)
     }
 
     /// The card a notification kept, if it is this push's and was read from the Life the phone is paired with now
     /// (`life`, its `lifeKey`; `isOf`); nil otherwise, an older notification that names no Life included.
-    public static func check(_ card: String?, pushId: String, life: String?, pairedWith paired: URL?) -> Check? {
+    public static func check(_ card: String?, pushId: String, life: String?, pairedWith paired: URL?) -> Decision? {
         guard let card, isOf(life: life, pairedWith: paired), let check = check(card),
             check.pushId == pushId
         else { return nil }
@@ -98,7 +111,7 @@ public struct CardNotification: Sendable, Equatable {
     public static func card(
         pushId: String, kept: String?, life: String?, pairedWith paired: URL?,
         readPush: @Sendable (URL) async throws -> String
-    ) async -> Check? {
+    ) async -> Decision? {
         if let check = check(kept, pushId: pushId, life: life, pairedWith: paired) { return check }
         guard let paired, let read = try? await readPush(paired) else { return nil }
         return found(pushId: pushId, in: read)?.check
@@ -110,7 +123,7 @@ public struct CardNotification: Sendable, Equatable {
     /// one Life's inbox gives.
     public static func read(
         pushId: String, pairedWith paired: URL?, asksFaceID: Bool, readPush: @Sendable (URL) async throws -> String
-    ) async -> (card: CardNotification, life: URL, badge: Int?)? {
+    ) async -> (card: DecisionNotification, life: URL, badge: Int?)? {
         guard let paired, let inbox = try? await readPush(paired),
             let card = of(pushId: pushId, inbox: inbox, asksFaceID: asksFaceID)
         else { return nil }
@@ -118,13 +131,13 @@ public struct CardNotification: Sendable, Equatable {
     }
 
     /// The card as kept (its JSON), if this build reads it.
-    public static func check(_ card: String) -> Check? {
-        try? LibraryStore.feedDecoder.decode(Check.self, from: Data(card.utf8))
+    public static func check(_ card: String) -> Decision? {
+        try? LibraryStore.feedDecoder.decode(Decision.self, from: Data(card.utf8))
     }
 
     /// The card's answers that take one tap, as its notification's buttons (action id, his button's words): its one-tap
     /// options and its Send. One that needs a person, a name or his words opens the card instead.
-    public static func buttons(_ check: Check) -> [(id: String, label: String)] {
+    public static func buttons(_ check: Decision) -> [(id: String, label: String)] {
         check.options.compactMap {
             isOneTap($0, of: check)
                 ? ("\(optionPrefix)\($0.id)", $0.label) : isSend($0, of: check) ? (send, $0.label) : nil
@@ -134,17 +147,19 @@ public struct CardNotification: Sendable, Equatable {
     /// Needs nothing more than the tap, and acts on nothing outward.
     /// A tap that is his word a step is done waits for Undo in the app, and a hand-over to an agent hands the goal only
     /// the card shows: never a notification's button.
-    public static func isOneTap(_ option: Check.Option, of check: Check) -> Bool {
+    public static func isOneTap(_ option: Decision.Option, of check: Decision) -> Bool {
         option.takes == nil && option.outgoing != true && option.ends == nil
             && !check.isHandOver(option)
     }
 
     /// Sends the card's draft, shown whole above it; never on a card that asks who its recipient is (`confirm`).
-    private static func isSend(_ option: Check.Option, of check: Check) -> Bool {
+    private static func isSend(_ option: Decision.Option, of check: Decision) -> Bool {
         option.outgoing == true && option.takes == nil && check.draft != nil && !check.isRecipientGuessed
     }
 
-    private static func sendOption(_ check: Check) -> Check.Option? { check.options.first { isSend($0, of: check) } }
+    private static func sendOption(_ check: Decision) -> Decision.Option? {
+        check.options.first { isSend($0, of: check) }
+    }
 
     /// Whether a tapped action may go on to be answered: Send only once `prove` says so (Face ID or his passcode at
     /// that tap, when his setting asks for it); any other at once.
@@ -172,7 +187,7 @@ public struct CardNotification: Sendable, Equatable {
     }
 
     /// Use the same main option as the open card. If it needs input, never promote a different action to its place.
-    private static func mainButton(_ check: Check) -> (id: String, label: String)? {
+    private static func mainButton(_ check: Decision) -> (id: String, label: String)? {
         let option = check.recommended.map { id in check.options.first { $0.id == id } } ?? check.filled
         guard let option, option.label != laterAction.title else { return nil }
         let id = isSend(option, of: check) ? send : optionPrefix + option.id
@@ -180,7 +195,7 @@ public struct CardNotification: Sendable, Equatable {
     }
 
     /// The main answer when eligible, then Later. Only a card that takes his words offers Reply instead.
-    public static func actions(_ check: Check) -> [UNNotificationAction] {
+    public static func actions(_ check: Decision) -> [UNNotificationAction] {
         if let pick = mainButton(check) {
             return [
                 UNNotificationAction(identifier: pick.id, title: pick.label, options: [.authenticationRequired]),
@@ -194,7 +209,7 @@ public struct CardNotification: Sendable, Equatable {
     /// answered that way from its notification. A Send from the send category while he asks Face ID is refused: that
     /// notification came before the setting, and its Send (the Watch's) never asked.
     public static func answer(
-        _ action: String, typed: String?, to check: Check, in category: String, asksFaceID: Bool
+        _ action: String, typed: String?, to check: Decision, in category: String, asksFaceID: Bool
     ) -> AnswerRequest? {
         if action == reply {
             guard check.takesOwnWords, let typed, !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -214,7 +229,7 @@ public struct CardNotification: Sendable, Equatable {
 
     /// Every part of the draft, one per line, as Life's nightly report writes it (`draftWords`): on the Watch it is all
     /// he sees before Send.
-    private static func drafted(_ draft: Check.Draft) -> String {
+    private static func drafted(_ draft: Decision.Draft) -> String {
         let to = "To \(draft.to)" + (draft.channel.map { " on \(Channel.name($0))" } ?? "")
         let reacts = draft.reaction.map { "Reaction \($0)" }
         return

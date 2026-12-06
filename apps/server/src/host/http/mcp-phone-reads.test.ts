@@ -114,10 +114,10 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
         near: { latitude: 10.5, longitude: 20.5, radius_m: 100 },
       },
       {
-        card: "Book the shop?",
-        check: "dec_000000000001",
         deadline: "2026-10-15T09:00:00.000Z",
+        decision: "dec_000000000001",
         kind: "answer",
+        question: "Book the shop?",
       },
       { kind: "wide_net" },
     ] as WakeLine[],

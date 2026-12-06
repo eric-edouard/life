@@ -425,7 +425,7 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
         #"{"kind":"ask","ref":"\#(ref)","state":"\#(state)","isOpen":\#(state != "settled"),"card":{"ref":"\#(ref)","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
     }
     let page = try ThreadRead.parsed(
-        #"{"items":[\#(card("fix:signed-out/chat", "fix")),\#(card("dec_1", "decision", state: "settled"))],"#
+        #"{"items":[\#(card("fix:signed-out/chat", "fix")),\#(card("dec_1", "agent question", state: "settled"))],"#
             + #""opening":{"greeting":"Hi Kit!","asks":[\#(card("move:m1", "your move"))],"#
             + #""parts":[{"part":"now","says":"S","refs":["fix:signed-out/chat","dec_1","move:m1"]}]}}"#)
     #expect(page.asks.map(\.ref) == ["fix:signed-out/chat", "dec_1", "move:m1"])

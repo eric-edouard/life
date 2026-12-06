@@ -521,7 +521,9 @@ export function readCard({ db }: Desk, s: AssignmentRow, id: string) {
   const mine = new Set(assignmentDecisionsOf(db, s, all).map((x) => x.id));
   const d = all.find((x) => x.id === id);
   if (!(d && (mine.has(d.id) || mine.has(d.contests ?? "")))) {
-    throw new Error(`Not done: ${id} is in no contest with a decision of ${s.id}.`);
+    throw new Error(
+      `Not done: ${id} is in no contest with a decision of ${s.id}.`
+    );
   }
   return {
     asker: d.agent ?? d.asker,

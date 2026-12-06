@@ -28,6 +28,8 @@
 			<array>
 				<string>life.decision</string>
 				<string>life.decision.send</string>
+				<string>life.card</string>
+				<string>life.card.send</string>
 			</array>
 			<key>UNNotificationExtensionInitialContentSizeRatio</key>
 			<real>0.01</real>

@@ -148,7 +148,7 @@
         }
       ]
     },
-    "check group: fix": {
+    "decision group: fix": {
       "component": "AskCard",
       "states": [
         {
@@ -167,7 +167,7 @@
         }
       ]
     },
-    "check group: decision": {
+    "decision group: agent question": {
       "component": "AskCard",
       "states": [
         {
@@ -186,7 +186,7 @@
         }
       ]
     },
-    "check group: ending": {
+    "decision group: ending": {
       "component": "AskCard",
       "states": [
         {
@@ -198,7 +198,7 @@
         }
       ]
     },
-    "check group: new matter": {
+    "decision group: new matter": {
       "component": "AskCard",
       "states": [
         {
@@ -210,7 +210,7 @@
         }
       ]
     },
-    "check group: guessed person": {
+    "decision group: guessed person": {
       "component": "AskCard",
       "states": [
         {
@@ -222,7 +222,7 @@
         }
       ]
     },
-    "check group: contacts card": {
+    "decision group: contacts card": {
       "component": "AskCard",
       "states": [
         {
@@ -234,10 +234,10 @@
         }
       ]
     },
-    "check group: name": {
+    "decision group: name": {
       "component": "AskCard"
     },
-    "check group: voice": {
+    "decision group: voice": {
       "component": "AskCard",
       "states": [
         {
@@ -273,7 +273,7 @@
         }
       ]
     },
-    "check group: same person": {
+    "decision group: same person": {
       "component": "AskCard",
       "states": [
         {
@@ -285,10 +285,10 @@
         }
       ]
     },
-    "check group: your move": {
+    "decision group: your move": {
       "component": "AskCard"
     },
-    "check group: at organization": {
+    "decision group: at organization": {
       "component": "AskCard",
       "states": [
         {

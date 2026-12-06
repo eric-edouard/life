@@ -7,7 +7,7 @@ import Timeline
 
 /// The app's player waits on `Observations` of `AVPlayerItem.status` and `AVPlayer.timeControlStatus`. Those only
 /// update once `AVPlayer.isObservationEnabled` is on (before any player exists); without it playback stayed
-/// "Loading audio" forever. This checks the whole path on a real derived file: ready, playing, ticking.
+/// "Loading audio" forever. This decisions the whole path on a real derived file: ready, playing, ticking.
 @MainActor
 @Test(.timeLimit(.minutes(1))) func observedPlayerBecomesReadyPlaysAndTicks() async throws {
     if !AVPlayer.isObservationEnabled { AVPlayer.isObservationEnabled = true }

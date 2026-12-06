@@ -22,12 +22,17 @@ import Testing
         ],
         "kind": "decision.new", "pushId": "9f2c41d07ab35e68",
     ]
-    #expect(NotificationRoute(userInfo: one) == .card("9f2c41d07ab35e68", card: nil, life: nil))
+    #expect(NotificationRoute(userInfo: one) == .decision("9f2c41d07ab35e68", decision: nil, life: nil))
     // The card the service extension kept with it comes along, with its Life, so the tap shows it before any read.
-    let kept = one.merging(["card": "{\"ref\":\"c1\"}", "cardLife": "https://life.example.test"]) { $1 }
+    let kept = one.merging(["decision": "{\"ref\":\"c1\"}", "decisionLife": "https://life.example.test"]) { $1 }
     #expect(
         NotificationRoute(userInfo: kept)
-            == .card("9f2c41d07ab35e68", card: "{\"ref\":\"c1\"}", life: "https://life.example.test"))
+            == .decision("9f2c41d07ab35e68", decision: "{\"ref\":\"c1\"}", life: "https://life.example.test"))
+    // One delivered before 7 Dec 2026 kept it under its old keys.
+    let old = one.merging(["card": "{\"ref\":\"c1\"}", "cardLife": "https://life.example.test"]) { $1 }
+    #expect(
+        NotificationRoute(userInfo: old)
+            == .decision("9f2c41d07ab35e68", decision: "{\"ref\":\"c1\"}", life: "https://life.example.test"))
     // A thread id alone names nothing to open.
     #expect(NotificationRoute(userInfo: ["aps": ["thread-id": "life-decisions"]]) == nil)
 }

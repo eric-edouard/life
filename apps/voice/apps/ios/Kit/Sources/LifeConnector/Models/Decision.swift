@@ -1,9 +1,10 @@
 import Foundation
 import Library
 
-/// What a check is, for counting and for the card's look (`CheckGroup`, `core/names.ts`).
-public enum CheckGroup: String, UnknownTolerant, Sendable {
-    case decision, ending, name, voice, fix
+/// What a decision is, for counting and for the card's look (`DecisionGroup`, `core/names.ts`).
+public enum DecisionGroup: String, UnknownTolerant, Sendable {
+    case ending, name, voice, fix
+    case agentQuestion = "agent question"
     case contactsCard = "contacts card"
     case guessedPerson = "guessed person"
     case newMatter = "new matter"
@@ -22,10 +23,10 @@ public enum OpeningPart: String, UnknownTolerant, Encodable, Sendable {
     case unknown
 }
 
-/// One thing waiting on the owner's word, the same shape for every kind (`Check`, `memory/decisions/decisions.ts`). Only what a
+/// One thing waiting on the owner's word, the same shape for every kind (`Decision`, `memory/decisions/decisions.ts`). Only what a
 /// screen draws or answers with is read; a field Life adds is ignored, one it takes away that is listed here is a
 /// failing fixture test.
-public struct Check: Decodable, Sendable, Equatable, Identifiable {
+public struct Decision: Decodable, Sendable, Equatable, Identifiable {
     public struct Option: Decodable, Sendable, Equatable {
         /// What his answer must carry besides the option (`CheckOption.takes`, `memory/decisions/life-decisions.ts`).
         public enum Takes: String, UnknownTolerant, Sendable {
@@ -128,7 +129,8 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
     public struct LifeLink: Decodable, Sendable, Equatable {
         /// What a ref names (`RefKind`, `memory/refs.ts`).
         public enum Kind: String, UnknownTolerant, Sendable {
-            case appointment, ask, card, conversation, episode, file, matter, message, observation, payments, person,
+            case appointment, ask, conversation, decision, episode, file, matter, message, observation, payments,
+                person,
                 slip, turn, unit
             case unknown
         }
@@ -233,14 +235,14 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
     public let ref: String
     /// An opaque id of this card that a push carries (never its `ref`).
     public let pushId: String?
-    public let group: CheckGroup
+    public let group: DecisionGroup
     /// Nil when it is on no part of his opening screen (a step not due yet, a card being fixed), in a fixture, or a read
     /// kept before Life sent it.
     public let openingPart: OpeningPart?
     public let title: String
     public let question: String
     public let asker: String
-    /// The registered agent that asked a decision (its `RegisteredAgent.id`); nil for Life's own checks, an agent
+    /// The registered agent that asked a decision (its `RegisteredAgent.id`); nil for Life's own decisions, an agent
     /// asking through its own pairing, or from a Life that predates it.
     public let agent: String?
     public let at: Date?
@@ -329,14 +331,14 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
     public let networkIdentity: NetworkIdentity?
     /// A Contacts card's own name and handles; nil for every other kind, or from a Life that predates it.
     public let contactsCard: ContactsCard?
-    /// A decision whose draft goes to someone Life only guesses: that guess, asked beside it. A check holding one is a Check itself, so it is an array.
-    public let confirm: [Check]?
+    /// A decision whose draft goes to someone Life only guesses: that guess, asked beside it. A decision holding one is a Decision itself, so it is an array.
+    public let confirm: [Decision]?
     /// What he needs in hand to do the step, each drawn as rows (`Need`); nil from a Life that predates it.
     public let needs: [Need]?
     /// Life's outcome when it sees the step done itself (a payment it looks for); nil when it does not.
     public let doneSeen: DoneSeen?
     /// How Life sees a decision's step done now: `payment`, it looks in his accounts while the card is open; `access`, it
-    /// checks his Mac for each step; `tap`, only his word; nil on every other kind.
+    /// decisions his Mac for each step; `tap`, only his word; nil on every other kind.
     public let doneSeenBy: DoneSeenBy?
 
     public enum DoneSeenBy: String, UnknownTolerant, Sendable {
@@ -440,7 +442,7 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
     }
 }
 
-extension Check {
+extension Decision {
     /// The agent that asks, in his words: its runtime, else the asker's own name; nil when Life asks itself.
     public func agentName(runtime: RuntimeName?) -> String? {
         if let runtime { return runtime.name }
@@ -518,7 +520,7 @@ extension Check {
         case .guessedPerson, .name, .voice, .contactsCard, .samePerson, .atOrganization:
             let name = networkIdentity?.shownName ?? askedName ?? contactsCard?.name ?? suggestedParty?.name
             return name.map { "Why \($0)?" } ?? "Why this person?"
-        case .decision, .fix, .unknown: return "Why it asks"
+        case .agentQuestion, .fix, .unknown: return "Why it asks"
         }
     }
 
@@ -624,16 +626,16 @@ extension Check {
     /// His own words: with the option he picked that takes them (`option`), else a decision's note (no option); a new
     /// matter's goal goes with its own option that takes them.
     public func answer(words: String, option: String? = nil) -> AnswerRequest? {
-        let picked = options.first { $0.takes == .note && (group == .decision ? $0.id == option : true) }
+        let picked = options.first { $0.takes == .note && (group == .agentQuestion ? $0.id == option : true) }
         if let picked {
             return AnswerRequest(ref: ref, options: [picked.id], note: words)
         }
-        return group == .decision ? AnswerRequest(ref: ref, options: [], note: words) : nil
+        return group == .agentQuestion ? AnswerRequest(ref: ref, options: [], note: words) : nil
     }
 
-    /// Whether "Something else" is offered: an agent reads a decision's own words; Life's own checks take only their
+    /// Whether "Something else" is offered: an agent reads a decision's own words; Life's own decisions take only their
     /// options (a new matter's goal comes through its option that takes a note).
-    public var takesOwnWords: Bool { group == .decision }
+    public var takesOwnWords: Bool { group == .agentQuestion }
     /// Whether `request` leaves this card open: a new matter's goal, edited (Life saves it; Start or Dismiss still wait).
     /// Another kind's option of the same id closes it like any answer.
     public func keepsOpen(after request: AnswerRequest) -> Bool {
@@ -690,7 +692,7 @@ extension String {
 }
 
 /// An answer icon: each key Life sends (`ANSWER_ICONS`, `apps/server/src/records/answer-icon.ts`: `ContractTests`
-/// checks), with its SF Symbol; `agent` is the asking agent's mark, drawn by the app. A key this build doesn't know
+/// decisions), with its SF Symbol; `agent` is the asking agent's mark, drawn by the app. A key this build doesn't know
 /// draws nothing.
 public enum AnswerIcon: String, UnknownTolerant, Sendable {
     case send, done, agent, start, no, later, drop, open, person, people, organization, link, hide, date, place

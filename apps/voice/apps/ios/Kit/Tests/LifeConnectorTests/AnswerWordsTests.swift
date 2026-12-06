@@ -9,7 +9,7 @@ import Testing
     let life = FakeLife()
     life.answers = [
         { _ in
-            #"{"ref":"dec_000000000002","kind":"decision","send":null,"start":null,"changed":"#
+            #"{"ref":"dec_000000000002","kind":"agent question","send":null,"start":null,"changed":"#
                 + #"{"decision":"dec_000000000002","options":["done"],"state":"answered","ended":"#
                 + #"{"at":"2026-11-18T10:00:01.000Z","error":"Reminders did not take the change."}}}"#
         }

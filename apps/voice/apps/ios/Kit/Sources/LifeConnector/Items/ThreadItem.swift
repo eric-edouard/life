@@ -56,15 +56,15 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     /// Until when his Later holds it.
     public let later: Date?
     /// The open card, while it can be answered.
-    public let check: Check?
+    public let check: Decision?
     public let closed: Closed?
 
     public var id: String { ref }
 
-    private enum CodingKeys: String, CodingKey { case ref, at, state, later, card, isOpen }
+    private enum CodingKeys: String, CodingKey { case ref, at, state, later, decision, card, isOpen }
 
     /// A notification's open card, until the next whole thread read.
-    public init(check: Check) {
+    public init(check: Decision) {
         (ref, at, state, later, self.check, closed) = (check.ref, check.at, .needsYou, nil, check, nil)
     }
 
@@ -74,10 +74,12 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         at = try? c.decodeIfPresent(Date.self, forKey: .at)
         state = (try? c.decode(State.self, forKey: .state)) ?? .unknown
         later = try? c.decodeIfPresent(Date.self, forKey: .later)
-        // A read from before 5 Dec 2026 (a kept copy, or a Mac not yet rebuilt) has no `isOpen`: a whole `Check` is open.
+        // A read from before 5 Dec 2026 (a kept copy, or a Mac not yet rebuilt) has no `isOpen`: a whole `Decision` is open.
         let isOpen = try c.decodeIfPresent(Bool.self, forKey: .isOpen)
-        check = isOpen != false ? try? c.decodeIfPresent(Check.self, forKey: .card) : nil
-        closed = isOpen == true || check != nil ? nil : try? c.decodeIfPresent(Closed.self, forKey: .card)
+        // A read cached before 7 Dec 2026 names it `card`: read for one release, then only `decision`.
+        let key: CodingKeys = c.contains(.decision) ? .decision : .card
+        check = isOpen != false ? try? c.decodeIfPresent(Decision.self, forKey: key) : nil
+        closed = isOpen == true || check != nil ? nil : try? c.decodeIfPresent(Closed.self, forKey: key)
     }
 
     /// The words of the ask: the card's title, open or closed.
