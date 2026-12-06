@@ -58,8 +58,19 @@ test("with every part on, each prompt keeps its own name", () => {
 
 // About to be deleted with their reads; left as they are.
 const UNTOUCHED = new Set(["memory-conflict.v2", "memory-connection.v3"]);
-/** The desk's briefs (`briefText`): no owner rule, their own line of who {{owner}} is. */
-const BRIEFS = new Set(["desk-brief.v2", "main-session.v2"]);
+/** Agents' standing texts (`briefText`): no owner rule; the two whole briefs open with their own line of who {{owner}} is. */
+const BRIEFS = new Set([
+  "caretaker-brief.v1",
+  "caretaker-first-turn.v1",
+  "desk-brief.v2",
+  "first-turn.v1",
+  "life-work-opening.v1",
+  "main-session-steer.v1",
+  "main-session.v2",
+  "personal-brief.v1",
+  "spending-stop.v1",
+  "t3-thread-opening.v1",
+]);
 /** Double-quoted text: examples and words cited, where any pronoun may stand. */
 const QUOTED = /"[^"\n]*"|“[^”\n]*”/g;
 const MD = /\.md$/;

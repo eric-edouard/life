@@ -261,7 +261,7 @@ test("a handed-out agent's packet says Life handed it the matter, a plain agent'
   expect(one).toContain(
     'Such a card also offers Drop it, marked `ends: "matter"`'
   );
-  expect(two).toContain("He gave you this.");
+  expect(two).toContain("Test gave you this.");
   expect(two).not.toContain("Life handed you this matter");
   for (const packet of [one, two]) {
     expect(packet).not.toContain("Start the plan");

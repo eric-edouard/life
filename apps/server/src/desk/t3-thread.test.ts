@@ -202,9 +202,7 @@ test("one T3 thread across his takeover in T3 and his hand-back in Life; each se
   expect(started).toContain("--provider testProvider --model test-model");
   const brief = readFileSync(join(t.dir, "brief"), "utf8");
   expect(brief).toContain("Fix the export button");
-  expect(brief).toContain(
-    "Never send a message, mail or post in the owner's name"
-  );
+  expect(brief).toContain("Never send a message, mail or post in Test's name");
   // T3 never dedupes: a second call in the same turn is refused, and one while it works.
   await expect(call(1, "again")).rejects.toThrow("this turn");
   t.show("running", "run-1");

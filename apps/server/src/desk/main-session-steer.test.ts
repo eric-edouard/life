@@ -20,7 +20,7 @@ afterAll(() => setSettings({ desk: null }));
 
 /** The steered message: Nod's wrapper sentence, then his words. */
 const STEERED =
-  /^He sent this while you were working\..*"Tuesday, not Monday"/s;
+  /^Test sent this while you were working\..*"Tuesday, not Monday"/s;
 
 test("an ask while one runs goes into its turn (steered, his words of it now the turn's), no mark on it; it ends with that turn, answered there", async () => {
   const first = askMainSession(

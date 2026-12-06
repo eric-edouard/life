@@ -42,9 +42,9 @@ const FRAMES = {
     after:
       "The caller's fills: each `{{slot}}` (the recipient rule, Life's voice, the block guide and the like) written by code; his words come in each message after it.",
     before:
-      "No owner rule: one line of who `{{owner}}` is (`me` in lines, `person:me` in refs), then the brief with only the parts its caller names on; `{{owner}}` filled.",
+      "No owner rule: the text with only the parts its caller names on; `{{owner}}` filled (the two whole briefs open with their own line of who `{{owner}}` is).",
     hasOwnerRule: false,
-    title: "An agent's standing brief (`briefText`, `models/prompt-parts.ts`)",
+    title: "An agent's standing text (`briefText`, `models/prompt-parts.ts`)",
   },
   local: {
     after: "One photo; no context and no JSON input.",
@@ -75,6 +75,19 @@ interface Entry {
 
 /** Every prompt, by its name without version. */
 export const CATALOG: Record<string, Entry> = {
+  "caretaker-brief": {
+    frame: "brief",
+    input:
+      "Parts on: `lifeWork` on his own Life with Life work threads, else `audit`. Fill: Life's developer contact.",
+    subgroup: "Briefs",
+    when: "The caretaker's brief, read fresh for each session (`caretakerBriefOf`, `desk/caretaker-brief.ts`; `rulesOf`).",
+  },
+  "caretaker-first-turn": {
+    frame: "brief",
+    input: "",
+    subgroup: "Briefs",
+    when: "The caretaker's first turn on an assignment (`firstTurnOf`, `desk/first-turns.ts`).",
+  },
   "desk-brief": {
     frame: "brief",
     input:
@@ -93,6 +106,13 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Evals",
     when: "Only in evals and benches (`judge`, `memory/tally.ts`; `scripts/eval.ts`, `scripts/question-cases.ts`).",
   },
+  "first-turn": {
+    frame: "brief",
+    input:
+      "Parts on: who gave it (`desk` or `owner`), his mode on the matter (`out`, `prepare`, `tell`), and for a one-off project `oneOff`, `readTalk`, `notes`. Fills: the goal, his thread entry, the notes, the playbook's path.",
+    subgroup: "Briefs",
+    when: "An assignment's first turn, in its packet (`firstTurnOf`, `desk/first-turns.ts`).",
+  },
   "import-keep": {
     input:
       "Input: the assistant's name and its conversations (id, title, gist). Context: the owner and their areas.",
@@ -105,11 +125,23 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "Every agent request: in the desk agent's standing brief and first in what holds on each request (`lifeVoice`, `inForceOf`).",
   },
+  "life-work-opening": {
+    frame: "brief",
+    input: "After it, the sender's brief.",
+    subgroup: "Briefs",
+    when: "Each message Life sends one of his Life work threads in T3 (`sendLifeWork`, `desk/life-work.ts`).",
+  },
   "main-session": {
     frame: "brief",
     input: "",
     subgroup: "Briefs",
     when: "The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/main-session-prompt.ts`).",
+  },
+  "main-session-steer": {
+    frame: "brief",
+    input: "After it, his new message.",
+    subgroup: "Briefs",
+    when: "His words that come while the main session's turn runs, steered into it (`steeredOf`, `desk/main-session-prompt.ts`).",
   },
   "memory-appointments": {
     input:
@@ -256,18 +288,37 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Files and photos",
     when: "By day on arrival (`describeFilesOnArrival`), at night for recent files (`gather`), and in an Instagram import.",
   },
+  "personal-brief": {
+    frame: "brief",
+    input: "",
+    subgroup: "Briefs",
+    when: "When the desk registers his Personal agent (`readPersonalBrief`, `desk/role-agents.ts`).",
+  },
   "photo-description": {
     frame: "local",
     input: "",
     subgroup: "Files and photos",
     when: "Every 10 minutes by the watcher, while `describePhotos.from` is set (`describeNew`).",
   },
+  "spending-stop": {
+    frame: "brief",
+    input:
+      "Fills: what the work spent, its stop, the next stop, the two option ids.",
+    subgroup: "Briefs",
+    when: "Inside a turn that reached its assignment's spending stop (`desk/spending-stop.ts`).",
+  },
+  "t3-thread-opening": {
+    frame: "brief",
+    input: "After it, the agent's brief for the coding step.",
+    subgroup: "Briefs",
+    when: "Each T3 thread Life opens for a coding step (`desk/t3-thread.ts`).",
+  },
 };
 
 /** A prompt file's name and version (none for an unversioned file like `life-voice.md`). */
 const FILE = /^(.+?)(?:\.v(\d+))?\.md$/;
 /** A prompt's name as code writes it: a versioned name in quotes, or an unversioned file. */
-const CALL = /["'`]([a-z]+(?:-[a-z]+)+)(?:\.v(\d+)|\.md)["'`]/g;
+const CALL = /["'`]([a-z][a-z0-9]*(?:-[a-z0-9]+)+)(?:\.v(\d+)|\.md)["'`]/g;
 const PARAM = /\{\{(\w+)\}\}/g;
 const BACKTICKS = /`+/g;
 /** A comment line, whose prompt names may be history (a retired prompt's), never a call. */

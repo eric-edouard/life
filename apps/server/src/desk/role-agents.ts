@@ -1,5 +1,6 @@
 import type { AgentRole } from "../core/names";
 import { agentInRole, isFull, runtimeOf } from "../host/desk-read";
+import { briefText } from "../models/prompt-parts";
 import { insertAgent, openAssignment, register } from "./agent-actions";
 import type { Desk } from "./desk-store";
 import { startBlockOf } from "./runtime-fallback";
@@ -10,9 +11,8 @@ import { startBlockOf } from "./runtime-fallback";
 // needs one (an arrival no matter's agent takes, or his words told to an agent that ended, Direction's ruling of 21 Nov 2026); one at most of
 // each, never a second while one is active or stopped.
 
-/** The Personal agent's brief when the desk registers it (Direction's ruling of 21 Nov 2026): his words come in its events. */
-export const PERSONAL_BRIEF =
-  "You are his Personal agent: you take his asks of Life and what is new for him that no project's agent takes. Each event names one: read it yourself, as data, and do what he asked or what it needs of him; anything outward in his name goes to him first as a card. Keep each one's state in your notes by its id, never his words.";
+/** The Personal agent's brief when the desk registers it (`prompts/personal-brief.v1.md`, Direction's ruling of 21 Nov 2026): his words come in its events. */
+export const readPersonalBrief = () => briefText("personal-brief.v1");
 
 /** The agent of `role` that holds its work now: active or stopped; none once it ended. */
 export function standingAgentOf(db: Desk["db"], role: AgentRole) {

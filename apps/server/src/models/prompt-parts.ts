@@ -75,19 +75,16 @@ export const promptText = (prompt: string, on: readonly string[] = []) =>
     .replaceAll("{{language}}", settings().memoryLanguage);
 
 /**
- * A desk brief (`prompts/desk-brief.vN.md`, `prompts/main-session.vN.md`): a standing instruction of an agent's
- * session, not a model call's, so not the owner rule but one line of who `{{owner}}` is; only the parts named in `on`
- * kept, `{{owner}}` his name and each other `{{slot}}` filled from `fills` in one pass. Throws on a slot `fills` lacks.
+ * An agent's standing text (`prompts/`: a desk brief, a first turn, an opening, a steer line): not a model call's, so no
+ * owner rule; only the parts named in `on` kept, `{{owner}}` his name and each other `{{slot}}` filled from `fills` in
+ * one pass. Throws on a slot `fills` lacks.
  */
 export const briefText = (
   prompt: string,
-  on: readonly string[],
-  fills: Record<string, string>
+  on: readonly string[] = [],
+  fills: Record<string, string> = {}
 ) =>
-  renderedOf(
-    `{{owner}} is the person whose memory this is: \`me\` in lines, \`person:me\` in refs. ${sourceOf(prompt).trimEnd()}`,
-    (p) => on.includes(p)
-  ).replace(/\{\{(\w+)\}\}/g, (_, slot: string) => {
+  renderedOf(sourceOf(prompt).trimEnd(), (p) => on.includes(p)).replace(/\{\{(\w+)\}\}/g, (_, slot: string) => {
     const fill = slot === "owner" ? readOwnerName() : fills[slot];
     if (fill === undefined) {
       throw new Error(`${prompt}: no fill for {{${slot}}}`);

@@ -1,0 +1,1 @@
+{{owner}} sent this while you were working. If it adds to, changes or replaces the work in progress, apply it and continue. If it is a separate request you can answer without the earlier work, answer it in text in your next message, before or alongside your next tool call, then continue the earlier work; do not hold the answer for your final reply.

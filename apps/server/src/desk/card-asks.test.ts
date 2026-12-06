@@ -248,21 +248,21 @@ test("the first turn names his mode on its matter: prepare and tell, nothing for
     throw new Error("no assignment");
   }
   const first = () => firstTurnOf(desk.db, { project: null, role: null }, s);
-  expect(first()).not.toContain("His mode here");
+  expect(first()).not.toContain("Test's mode here");
   recordInstruction({
     effect: "prepare",
     said: "made-up words of his",
     scope: "matter:mat_test_kit",
     text: "Prepare it",
   });
-  expect(first()).toContain("His mode here is prepare");
+  expect(first()).toContain("Test's mode here is prepare");
   recordInstruction({
     effect: "tell",
     said: "made-up words of his",
     scope: "matter:mat_test_kit",
     text: "Just tell me",
   });
-  expect(first()).toContain("His mode here is tell");
+  expect(first()).toContain("Test's mode here is tell");
 });
 
 test("his `no-drafts` refuses a draft to that person; the same subject unanswered is asked again only with `changed`", async () => {

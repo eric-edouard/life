@@ -14,19 +14,10 @@ const LONG = 300;
 /**
  * The files that still hold such prose, and how many: each count may only fall. Tool descriptions (door-mcp, the
  * connector's mcp*, events, card-request, needs, answer-blocks) are being cut down (item 7 of the debt review of 6 Dec
- * 2026); the briefs and steers (caretaker-brief, first-turns, life-work, main-session-prompt, role-agents,
- * spending-stop, t3-thread) each move to prompts/ naming {{owner}}, on his OK of its wording; oauth's page and the
- * owner rule itself stay.
+ * 2026); oauth's page is a page, not an instruction, and the owner rule itself is the one rule `promptText` puts first.
  */
 const STILL_IN_CODE: Record<string, number> = {
-  "apps/server/src/desk/caretaker-brief.ts": 3,
   "apps/server/src/desk/door-mcp.ts": 8,
-  "apps/server/src/desk/first-turns.ts": 1,
-  "apps/server/src/desk/life-work.ts": 1,
-  "apps/server/src/desk/main-session-prompt.ts": 1,
-  "apps/server/src/desk/role-agents.ts": 1,
-  "apps/server/src/desk/spending-stop.ts": 1,
-  "apps/server/src/desk/t3-thread.ts": 1,
   "apps/server/src/host/events.ts": 1,
   "apps/server/src/host/http/mcp-answer-check.ts": 1,
   "apps/server/src/host/http/mcp-main-session.ts": 1,
