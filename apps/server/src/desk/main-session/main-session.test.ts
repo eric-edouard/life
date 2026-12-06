@@ -471,7 +471,7 @@ test("on his words the main session acts through its door: each act's `said` mus
       acts: [
         { agent: "Test brief", kind: "agent", told: "book the dentist" },
         { agent: "Test brief", kind: "agent", told: "then stop it" },
-        { card: expect.any(String), kind: "card" },
+        { decision: expect.any(String), kind: "decision" },
         { kind: "fix" },
       ],
     })
@@ -524,10 +524,10 @@ test("an answer carries its turn's acts: an agent told (handed work, Life's eyes
     reply("**On it**.", {
       acts: [
         {
-          card:
+          decision:
             agentQuestionsNow().find((d) => d.question === "The dentist bill?")
               ?.id ?? "",
-          kind: "card",
+          kind: "decision",
         },
       ],
     })

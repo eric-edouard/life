@@ -30,7 +30,7 @@
     "line": "Not in your accounts yet",
     "state": "not_found"
   },
-  "kind": "decision",
+  "kind": "agent question",
   "ref": "dec_000000000001",
   "send": null,
   "start": null

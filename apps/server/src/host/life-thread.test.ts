@@ -165,7 +165,7 @@ test("the opening screen: a plain greeting, and each part's asks in the inbox's 
     spyOn(await import("./inbox"), "openDecisionsNow").mockResolvedValue([
       check("fix:signed-out/line", "fix"),
       // Not delivered yet (the gate holds it): on no part.
-      check("dec_b", "decision"),
+      check("dec_b", "agent question"),
       check("move:due", "your move", true),
       check("move:later", "your move", false),
       check("voice:v1", "voice"),

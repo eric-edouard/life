@@ -113,7 +113,7 @@ test("every ask still waiting, on every poll, with his words and the talk before
           expect.objectContaining({ answer: "Hello.", words: "Hi" }),
         ],
         at: expect.any(String),
-        cards: [],
+        decisions: [],
         entry: waiting,
         files: [],
         screen: null,

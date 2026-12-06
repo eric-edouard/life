@@ -149,10 +149,10 @@
   },
   "steps": [],
   "needsYou": false,
-  "nowChecks": 0,
+  "nowDecisions": 0,
   "holder": null,
   "told": [],
-  "checks": [
+  "decisions": [
     {
       "said": {
         "at": "2026-10-12",

@@ -177,7 +177,7 @@ test("a merged card's answer wakes both agents", async () => {
   expect(
     agents
       .find((a) => a.id === asker)
-      ?.wakesOn.flatMap((l) => ("check" in l ? [l.check] : []))
+      ?.wakesOn.flatMap((l) => ("decision" in l ? [l.decision] : []))
   ).toEqual([merged.id, later.id]);
   await answerAgentQuestion(merged.id, ["skip"]);
   advance(MIN);

@@ -13,9 +13,9 @@
       "to": "Kit Moreau",
       "chat": "155@s.whatsapp.net"
     },
-    "group": "decision",
+    "group": "agent question",
     "isPlan": false,
-    "kind": "decision",
+    "kind": "agent question",
     "likelyPeople": [],
     "links": [],
     "onMatters": [],
@@ -46,11 +46,11 @@
     "replaces": null,
     "revised": null,
     "revision": null,
+    "openingPart": "now",
     "pushId": "push-dec_000000000001",
     "question": "Do it?",
     "ref": "dec_000000000001",
-    "title": "Edit by tap",
-    "openingPart": "now"
+    "title": "Edit by tap"
   },
   {
     "about": [],
@@ -66,9 +66,9 @@
       "to": "Kit Moreau",
       "chat": "155@s.whatsapp.net"
     },
-    "group": "decision",
+    "group": "agent question",
     "isPlan": false,
-    "kind": "decision",
+    "kind": "agent question",
     "likelyPeople": [],
     "links": [],
     "onMatters": [],
@@ -99,11 +99,11 @@
     "replaces": null,
     "revised": null,
     "revision": null,
+    "openingPart": "now",
     "pushId": "push-dec_000000000002",
     "question": "Do it?",
     "ref": "dec_000000000002",
-    "title": "Edit by words",
-    "openingPart": "now"
+    "title": "Edit by words"
   },
   {
     "about": [],
@@ -114,9 +114,9 @@
     "context": "A made-up reason to ask.",
     "deadline": "2026-11-18T10:00:00.000Z",
     "draft": null,
-    "group": "decision",
+    "group": "agent question",
     "isPlan": false,
-    "kind": "decision",
+    "kind": "agent question",
     "likelyPeople": [],
     "links": [],
     "onMatters": [],
@@ -162,11 +162,11 @@
     "replaces": null,
     "revised": null,
     "revision": null,
+    "openingPart": "now",
     "pushId": "push-dec_000000000003",
     "question": "Do it?",
     "ref": "dec_000000000003",
-    "title": "I've paid",
-    "openingPart": "now"
+    "title": "I've paid"
   },
   {
     "about": [],
@@ -177,9 +177,9 @@
     "context": "A made-up reason to ask.",
     "deadline": "2026-11-18T10:00:00.000Z",
     "draft": null,
-    "group": "decision",
+    "group": "agent question",
     "isPlan": false,
-    "kind": "decision",
+    "kind": "agent question",
     "likelyPeople": [],
     "links": [],
     "onMatters": [],
@@ -219,11 +219,11 @@
     "replaces": null,
     "revised": null,
     "revision": null,
+    "openingPart": "now",
     "pushId": "push-dec_000000000004",
     "question": "Do it?",
     "ref": "dec_000000000004",
-    "title": "Dive",
-    "openingPart": "now"
+    "title": "Dive"
   },
   {
     "about": [],
@@ -234,9 +234,9 @@
     "context": "A made-up reason to ask.",
     "deadline": "2026-11-18T10:00:00.000Z",
     "draft": null,
-    "group": "decision",
+    "group": "agent question",
     "isPlan": false,
-    "kind": "decision",
+    "kind": "agent question",
     "likelyPeople": [],
     "links": [],
     "onMatters": [],
@@ -279,11 +279,11 @@
     "replaces": null,
     "revised": null,
     "revision": null,
+    "openingPart": "now",
     "pushId": "push-dec_000000000005",
     "question": "Do it?",
     "ref": "dec_000000000005",
-    "title": "Run",
-    "openingPart": "now"
+    "title": "Run"
   },
   {
     "about": [],
@@ -299,9 +299,9 @@
       "to": "Ana Lopez",
       "chat": "156@s.whatsapp.net"
     },
-    "group": "decision",
+    "group": "agent question",
     "isPlan": false,
-    "kind": "decision",
+    "kind": "agent question",
     "likelyPeople": [],
     "links": [],
     "onMatters": [],
@@ -332,11 +332,11 @@
     "replaces": null,
     "revised": null,
     "revision": null,
+    "openingPart": "now",
     "pushId": "push-dec_000000000006",
     "question": "Do it?",
     "ref": "dec_000000000006",
-    "title": "Edit by hand",
-    "openingPart": "now"
+    "title": "Edit by hand"
   },
   {
     "about": [],
@@ -352,9 +352,9 @@
       "to": "Kit Moreau",
       "chat": "157@s.whatsapp.net"
     },
-    "group": "decision",
+    "group": "agent question",
     "isPlan": false,
-    "kind": "decision",
+    "kind": "agent question",
     "likelyPeople": [],
     "links": [],
     "onMatters": [],
@@ -389,11 +389,11 @@
       "state": "redoing",
       "words": "Shorter, please"
     },
+    "openingPart": "now",
     "pushId": "push-dec_000000000007",
     "question": "Do it?",
     "ref": "dec_000000000007",
-    "title": "Being redone",
-    "openingPart": "now"
+    "title": "Being redone"
   },
   {
     "about": [],
@@ -409,9 +409,9 @@
       "to": "Kit Moreau",
       "chat": "158@s.whatsapp.net"
     },
-    "group": "decision",
+    "group": "agent question",
     "isPlan": false,
-    "kind": "decision",
+    "kind": "agent question",
     "likelyPeople": [],
     "links": [],
     "onMatters": [],
@@ -445,10 +445,10 @@
       "words": "In Thai, please"
     },
     "revision": null,
+    "openingPart": "now",
     "pushId": "push-dec_000000000008",
     "question": "Do it?",
     "ref": "dec_000000000008",
-    "title": "Changed",
-    "openingPart": "now"
+    "title": "Changed"
   }
 ]

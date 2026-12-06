@@ -27,7 +27,7 @@
     }
   ],
   "doneSeen": null,
-  "kind": "decision",
+  "kind": "agent question",
   "ref": "dec_000000000001",
   "send": {
     "at": "2026-11-18T10:00:00.000Z",

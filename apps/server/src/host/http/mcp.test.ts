@@ -743,15 +743,15 @@ test("only his own app's read gets his payment cards' payee IBAN: never an agent
 
 test("an agent's read over its budget keeps the head of its longest list, in its order, and says what it cut; within it, or with no list, it is whole", () => {
   const read = {
-    checks: Array.from({ length: 40 }, (_, i) => ({
-      ref: `dec/${i}`,
+    decisions: Array.from({ length: 40 }, (_, i) => ({
+      ref: `dec_/${i}`,
       text: "x".repeat(90),
     })),
     total: 40,
   };
   const cut = JSON.parse(withinBudgetOf(read, 1500));
   expect(cut.decisions.map((c: { ref: string }) => c.ref)).toEqual(
-    Array.from({ length: 10 }, (_, i) => `dec/${i}`)
+    Array.from({ length: 10 }, (_, i) => `dec_/${i}`)
   );
   expect(cut.cut).toMatchObject({ field: "decisions", kept: 10, of: 40 });
   expect(cut.total).toBe(40);

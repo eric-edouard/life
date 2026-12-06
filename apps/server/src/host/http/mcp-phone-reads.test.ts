@@ -385,13 +385,13 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       );
       expect(refreshed.version).not.toBe(JSON.parse(inbox).version);
       expect(
-        refreshed.checks.find((c: { group: string }) => c.group === "voice")
+        refreshed.decisions.find((c: { group: string }) => c.group === "voice")
           .clips[0].timeZone
       ).toBe("Asia/Bangkok");
     } finally {
       zone.mockRestore();
     }
-    const shown = JSON.parse(inbox).checks as Record<string, unknown>[];
+    const shown = JSON.parse(inbox).decisions as Record<string, unknown>[];
     expect(
       shown.find((c) => c.group === "contacts card")?.contactsCard
     ).toEqual({ handles: ["+33600000009"], name: "Lou" });
