@@ -173,11 +173,17 @@ export function uncut(words: Word[], spans: CutSpan[]): Word[] {
 // nearest one. Its language is Scribe's when Scribe heard most of it, else English or French,
 // whichever was spoken longer.
 export function transcriptOf(
-  { turns, words }: Heard,
+  { durationSeconds, turns, words }: Heard,
   routed: HeardTurn[],
   scribe: { languageCode: string; words: Word[] } | null
 ) {
-  const isRouted = (at: number) => routed.some((t) => inside(t, at));
+  // A word starting at or past the recording's last instant (Scribe's clock may run past it, and a
+  // turn holds only what starts before its end) is the routed turn's that ends there.
+  const isRouted = (at: number) =>
+    routed.some(
+      (t) =>
+        inside(t, at) || (at >= durationSeconds && t.end >= durationSeconds)
+    );
   const speakers = [...new Set(turns.map((t) => t.speaker))];
   const placed = [
     ...words

@@ -2,6 +2,7 @@ import { closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { selfCommandOf } from "../../core/paths";
 import { LOGS } from "../../core/platform";
+import { supervisorJob } from "./job-object";
 
 // The Windows host's processes: its children started, stopped and read, and a page opened in his browser. Nothing of
 // setup's page here (`setup-server.ts` serves it, `supervise.ts` runs the supervisor).
@@ -74,7 +75,8 @@ export const runHelper: SetupRunner = async (args, input, onLine) => {
   return { code: await child.exited, ...(error ? { error } : {}) };
 };
 
-/** Starts a child of this supervisor with `args`, its output appended to its own log. */
+/** Starts a child of this supervisor with `args`, its output appended to its own log, in the supervisor's job: it ends
+ * with the supervisor, however that ends (`job-object.ts`). */
 export function startChild(name: string, args: string[]): Child {
   mkdirSync(LOGS, { recursive: true });
   const log = openSync(
@@ -88,6 +90,8 @@ export function startChild(name: string, args: string[]): Child {
     stdout: log,
     windowsHide: true,
   });
+  // At once, before the child's runtime has started anything: what it starts is born in the job too.
+  supervisorJob.add(child.pid);
   // `Bun.spawn` keeps its own copy of the descriptor: this one would stay open, one per restart.
   closeSync(log);
   return { exited: child.exited, pid: child.pid };

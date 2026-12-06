@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   isAnotherSupervisorRunning,
+  QUIT_WAITS_FOR_NIGHTLY_MS,
   type SupervisorAnswer,
   type SupervisorMachine,
   supervisorOf,
@@ -133,17 +134,75 @@ test("the nightly runs on its interval, a second one never beside one still runn
 });
 
 test("quitting stops every child, and nothing starts again", async () => {
+  const { children, machine, started, stopped } = fakeMachine(answerOf());
+  const supervisor = supervisorOf(machine);
+  await supervisor.minute();
+  expect(started.length).toBe(2);
+  await supervisor.stop();
+  expect(stopped.sort()).toEqual([1, 2]);
+  children[0]?.ended();
+  await later();
+  await supervisor.minute();
+  supervisor.nightly();
+  expect(started.length).toBe(2);
+});
+
+test("quitting during a nightly stops the rest at once and lets the nightly end on its own", async () => {
   const { children, machine, started, stopped } = fakeMachine(
+    answerOf({ nightlyEveryMinutes: 1 })
+  );
+  const waited: number[] = [];
+  // A clock that never comes: only the nightly's own end lets Quit finish.
+  machine.wait = (ms) => {
+    waited.push(ms);
+    return new Promise(() => undefined);
+  };
+  const supervisor = supervisorOf(machine);
+  await supervisor.minute();
+  expect(nightlies(started).length).toBe(1);
+  let hasQuit = false;
+  const quitting = supervisor.stop().then(() => {
+    hasQuit = true;
+  });
+  // The archive and the watcher at once; the nightly (pid 3) never.
+  expect(stopped.sort()).toEqual([1, 2]);
+  expect(waited).toEqual([QUIT_WAITS_FOR_NIGHTLY_MS]);
+  await later();
+  expect(hasQuit).toBe(false);
+  children[2]?.ended();
+  await quitting;
+  expect(stopped.sort()).toEqual([1, 2]);
+});
+
+test("a nightly still running past Quit's wait is stopped, and Quit ends", async () => {
+  const { machine, started, stopped } = fakeMachine(
     answerOf({ nightlyEveryMinutes: 1 })
   );
   const supervisor = supervisorOf(machine);
   await supervisor.minute();
-  expect(started.length).toBe(3);
-  supervisor.stop();
+  expect(nightlies(started).length).toBe(1);
+  // The fake clock's wait passes at once: the nightly never ended, so it is stopped.
+  await supervisor.stop();
   expect(stopped.sort()).toEqual([1, 2, 3]);
-  children[0]?.ended();
+  expect(supervisor.isNightlyRunning()).toBe(false);
+});
+
+test("a read of the answer under way when Quit began starts nothing", async () => {
+  const answer = answerOf();
+  const { machine, started } = fakeMachine(answer);
+  let answerNow: (a: SupervisorAnswer) => void = () => undefined;
+  machine.app = () =>
+    new Promise((done) => {
+      answerNow = done;
+    });
+  const supervisor = supervisorOf(machine);
+  const reading = supervisor.reconcile();
   await later();
-  expect(started.length).toBe(3);
+  await supervisor.stop();
+  answerNow(answer);
+  await reading;
+  expect(started).toEqual([]);
+  expect(supervisor.latestAnswer().started).toBe(false);
 });
 
 test("the latest answer is the one the last minute read: what the tray and an update go by", async () => {

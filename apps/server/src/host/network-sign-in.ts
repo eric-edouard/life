@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { clock, MIN } from "../core/clock";
+import { WINDOWS } from "../core/platform";
 import {
   isBridgeAdded,
   type LoginStep,
@@ -12,7 +13,12 @@ import {
 import { NETWORKS, type Network } from "../sources/networks";
 import { rememberForm } from "../sources/remembered-sign-in";
 import { pendingAppKeys } from "./app-keys";
-import { afterLinked, ensureBridgeAdded, saveAppKeys } from "./bridges";
+import {
+  afterLinked,
+  ensureBridgeAdded,
+  refuseBridgesOn,
+  saveAppKeys,
+} from "./bridges";
 
 // The Mac app's local sign-in to a messaging network (`POST /network/sign-in` on `LOCAL_PORT`, never `/mcp`):
 // one bridge login step per call, by the network's `loginFlow` (or `fallbackLoginFlow`), on loopback. Life keeps no
@@ -283,6 +289,8 @@ export async function signInToNetwork(
   report: (step: Record<string, unknown>) => void = noop,
   deps: SignInDeps = {}
 ) {
+  // Before any bridge is asked: on Windows none can be, so every call is refused in one clear line.
+  refuseBridgesOn(WINDOWS);
   const n = NETWORKS.find((x) => x.name === a.network) as Network;
   const ensure = deps.ensureBridgeAdded ?? ensureBridgeAdded;
   const pendingOf = deps.pendingAppKeys ?? pendingAppKeys;
