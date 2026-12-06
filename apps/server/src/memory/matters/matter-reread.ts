@@ -9,6 +9,7 @@ import {
   type MatterUpsert,
 } from "../../records/matter-version";
 import { ObservationId } from "../../records/observation";
+import { parseTurnRef } from "../../sources/voice-server";
 import { sourceRefOf } from "../deletions";
 import { findIndexedObservation, findMessage, findUnit } from "../find-refs";
 import {
@@ -77,8 +78,6 @@ export const unavailable = (request: ReadRequest): ObserverReadResult => ({
 const FETCH_MISSING =
   /^\((?:not found|nothing found|no words:|no conversation|no unit)/m;
 
-const isTurnRef = (id: string) => id.includes(":") && id.includes("@");
-
 /** A unit's lines by their refs, as extraction reads them: a recording's turns (`spokenLines`), a chat's or mail's messages; none when it is gone. */
 async function unitLinesNow(unitId: string) {
   const found = await findUnit(unitId);
@@ -117,7 +116,7 @@ export async function readUnitForObserver(
       for (const l of lines) {
         fresh[l.ref] = { text: l.text };
       }
-    } else if (isTurnRef(req.unitId)) {
+    } else if (parseTurnRef(req.unitId)) {
       fresh[req.unitId] = { text };
     }
     return {
@@ -195,7 +194,7 @@ async function readSourceNow({
     const ep = (await episodesAround(at)).find((e) => e.id === sourceRef);
     return ep ? episodeRead(ep) : undefined;
   }
-  if (isTurnRef(sourceRef)) {
+  if (parseTurnRef(sourceRef)) {
     const read = await readUnitForObserver({ kind: "unit", unitId: sourceRef });
     const text = read.fresh[sourceRef]?.text;
     return text === undefined ? undefined : { text };
