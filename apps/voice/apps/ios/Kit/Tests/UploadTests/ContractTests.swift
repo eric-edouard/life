@@ -168,7 +168,8 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
         try quoted("records/matter.ts", /NextStepKind = z\.enum\(\[([^\]]*)\]/).union(["wait_decision"])
             == client(MatterRow.StepKind.self))
     #expect(
-        try quoted("memory/matters/matter-steps.ts", /(?s)type StepEnding = (.*?)\n\);/) == client(MatterStep.Ended.self)
+        try quoted("memory/matters/matter-steps.ts", /(?s)type StepEnding = (.*?)\n\);/)
+            == client(MatterStep.Ended.self)
     )
     #expect(
         try quoted("memory/matters/matters.ts", /export type ByWhom<T> = T & \{([^}]*)\}/) == client(Author.self))
@@ -180,9 +181,21 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
     // `open` is an undone answer's `changed.state`, not a send's.
     #expect(try states("host/answer-result.ts").subtracting(["open"]) == client(AnswerResult.SendState.self))
     #expect(try states("host/change-registered-agent.ts") == client(AgentChangeResult.State.self))
-    // A move's phase, worked out when read (`movePhaseOf`).
-    let phases = try source("host/move-read.ts").matches(of: /phase: "([a-z]+)" as const/).map { String($0.output.1) }
-    #expect(Set(phases) == client(MovePhase.self))
+    // A matter as its events read (#2443).
+    #expect(
+        try quoted("records/matter-event.ts", /MatterLifecycle = z\.enum\(\[([^\]]*)\]/)
+            == client(Matter.Lifecycle.self))
+    #expect(
+        try quoted("records/matter-event.ts", /MatterControlAxis = z\.enum\(\[([^\]]*)\]/)
+            == client(Matter.Control.self))
+    #expect(try quoted("records/matter-event.ts", /MatterMode = z\.enum\(\[([^\]]*)\]/) == client(Matter.Mode.self))
+    #expect(
+        try quoted("records/matter-event.ts", /MatterEnding = z\.enum\(\[([^\]]*)\]/)
+            == client(Matter.Closed.Ending.self))
+    #expect(
+        try quoted("records/matter-event.ts", /MatterEventBy = z\.enum\(\[([^\]]*)\]/).union(["legacy"])
+            == client(Matter.Closed.Proof.self))
+    #expect(try quoted("host/move-read.ts", /MatterWorkLease = ([^;]*);/) == client(Matter.Work.Lease.self))
     #expect(
         try quoted("host/desk-read.ts", /(?s)export type DeskRead<T> =(.*?value: T \});/)
             == client(RegisteredAgents.Desk.self))

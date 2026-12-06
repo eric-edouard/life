@@ -9,8 +9,8 @@ struct MatterPresentation: Identifiable {
 }
 
 /// Full-screen Matter view in the same editorial grammar as `AskFullScreenView` (`PageShell`):
-/// shows the ending, who moves next ("I'm handling it" / "Hand back"), active draft & open asks,
-/// wait and next look, coding/worker progress, durable conversation, steps, and cited evidence.
+/// shows the ending, who moves next ("I'm handling it" / "Hand back") and how it closed, active draft & open asks,
+/// what it waits for, its worker, durable conversation, steps, and cited evidence.
 struct MatterFullScreenView: View {
     let presentation: MatterPresentation
     @Environment(LifeStore.self) private var life
@@ -22,13 +22,14 @@ struct MatterFullScreenView: View {
     private var topMeta: String {
         guard let matter = read.value else { return "Matter" }
         let status: String =
-            switch matter.row.status {
-            case .moving: "Moving"
-            case .waitingOnSomeone: "Waiting"
-            case .stuck: "Stuck"
-            case .dormant: "Quiet"
-            case .done, .probablyDone: "Done"
-            case .unknown: "Matter"
+            switch (matter.lifecycle, matter.row.status) {
+            case (.closed, _): matter.closed?.ending == .dropped ? "Dropped" : "Done"
+            case (.closing, _): "Looks done"
+            case (_, .moving): "Moving"
+            case (_, .waitingOnSomeone): "Waiting"
+            case (_, .stuck): "Stuck"
+            case (_, .dormant): "Quiet"
+            default: "Matter"
             }
         let deadline = matter.deadline.map { "Due \($0.relativeDay(now: life.now()))" }
         let project = matter.row.project?.name
@@ -72,11 +73,11 @@ struct MatterFullScreenView: View {
         let state = life.state(of: .matter(id))
         let failure: String? = if case .failed(let err, _) = state { err.reason } else { nil }
         return MatterControlBar(
-            matterId: id, mover: matter.whoMovesNext, isOpen: matter.isOpen, isBusy: state.isRunning,
-            isDisabled: life.isOutOfReach, failureReason: failure
+            matterId: id, mover: matter.whoMovesNext, detail: detail(of: matter),
+            isOpen: matter.isOpen, isBusy: state.isRunning, isDisabled: life.isOutOfReach, failureReason: failure
         ) {
             Task {
-                await life.holdMatter(id, isHis: matter.ownerHoldsSince == nil)
+                await life.holdMatter(id, isHis: matter.control != .owner)
                 await reread()
             }
         }
@@ -97,6 +98,8 @@ struct MatterFullScreenView: View {
                 .textSelection(.enabled)
 
             controlBar(matter)
+
+            if let closed = matter.closed { MatterProof(closed: closed) }
 
             // His word on the whole matter: an ask's Mark as done ends its step alone (4 Dec 2026).
             if matter.isOpen {
@@ -144,25 +147,27 @@ struct MatterFullScreenView: View {
             }
         }
 
-        // 5. Wait & Next Decision
-        if let waitDetails = waitSummary(of: matter) {
+        // 5. What it waits for
+        if let watch = matter.watch {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                MatterSectionHeading("Wait & next look")
+                MatterSectionHeading("Waiting for")
                 MatterWaitStrip(
-                    expects: waitDetails.expects,
-                    closesOnMatch: waitDetails.closesOnMatch,
-                    nextCheckLine: waitDetails.nextCheckLine
+                    expects: watch.expects,
+                    detail: [
+                        watch.who.map { "From \($0)" }, watch.until.map { "Life looks again \(formatted($0))" },
+                    ].compactMap(\.self).joined(separator: " · ")
                 )
             }
         }
 
-        // 6. Coding / Worker Progress
-        if let agent = matter.primaryAgent {
+        // 6. Its worker
+        if let agent = matter.worker {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 MatterSectionHeading(agent.runtimeName == .pi ? "Coding progress" : "Agent progress")
                 MatterCodingStrip(
                     agent: agent,
-                    isOwnerHolding: matter.ownerHoldsSince != nil,
+                    work: matter.work,
+                    isOwnerHolding: matter.control == .owner,
                     openLink: { openURL($0) }
                 )
             }
@@ -180,7 +185,7 @@ struct MatterFullScreenView: View {
         if !matter.told.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 MatterSectionHeading("Conversation")
-                MatterConversationList(entries: matter.told) { $0.relativeDay(now: life.now(), withTime: true) }
+                MatterConversationList(entries: matter.told, formatTime: formatted)
             }
         }
 
@@ -202,9 +207,7 @@ struct MatterFullScreenView: View {
                 MatterSectionHeading("Evidence")
                 VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                     ForEach(matter.sources.indices, id: \.self) { i in
-                        MatterEvidenceRow(source: matter.sources[i]) {
-                            $0.relativeDay(now: life.now(), withTime: true)
-                        }
+                        MatterEvidenceRow(source: matter.sources[i], formatTime: formatted)
                     }
                 }
             }
@@ -250,34 +253,15 @@ struct MatterFullScreenView: View {
         .disabled(life.isOutOfReach)
     }
 
-    private func waitSummary(of matter: Matter) -> (expects: String, closesOnMatch: Bool, nextCheckLine: String?)? {
-        let expects: String?
-        let closesOnMatch: Bool
-        if let wait = matter.wait {
-            expects = wait.expects
-            closesOnMatch = wait.ends
-        } else if let nextStep = matter.row.nextStep {
-            expects = nextStep.text
-            closesOnMatch = false
-        } else if let agentWait = matter.primaryAgent?.wait {
-            expects = agentWait.reason
-            closesOnMatch = false
-        } else {
-            expects = nil
-            closesOnMatch = false
+    private func detail(of matter: Matter) -> String? {
+        if let closed = matter.closed {
+            let ended = closed.ending == .dropped ? "Dropped" : "Done"
+            return "\(ended)\(closed.proof == .owner ? " on your word" : "") · \(formatted(closed.at))"
         }
-
-        let checkDate = matter.nextLook ?? matter.primaryAgent?.wait?.until
-        let nextCheckLine = checkDate.map { "Next check \($0.relativeDay(now: life.now(), withTime: true))" }
-
-        if let expects, !expects.isEmpty {
-            return (expects, closesOnMatch, nextCheckLine)
-        }
-        if let nextCheckLine {
-            return (nextCheckLine, false, nil)
-        }
-        return nil
+        return matter.isOpen && matter.control == .life ? matter.mode.line : nil
     }
+
+    private func formatted(_ date: Date) -> String { date.relativeDay(now: life.now(), withTime: true) }
 
     private func reread() async {
         await life.readMatter(presentation.matterId) { read.apply($0) }

@@ -94,7 +94,7 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
         {"matters":[{"id":"m","name":"New kind","status":"on_ice","needsYou":false,"something":{"new":true},
         "nextStep":{"kind":"wait_robot","text":"t"},"goal":{"by":"a_new_one","text":"g"}}]}
         """#
-    let row = try #require(try decoded(MatterList.self, text).matters.first)
+    let row = try #require(try decoded(MatterRows.self, text).matters.first)
     #expect(row.status == .unknown)
     #expect(row.nextStep?.kind == .unknown)
     #expect(row.goal?.by == .unknown)
@@ -108,14 +108,14 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
         {"id":"c","name":"C","status":"moving","project":{"id":"r","name":"R","status":"done"}},
         {"id":"d","name":"D","status":"moving","project":{"id":"s","name":"S","status":"on_ice"}}]}
         """#
-    let list = try decoded(MatterList.self, text)
+    let list = try decoded(MatterRows.self, text)
     #expect(list.matters.map(\.isParked) == [false, true, true, false])
     #expect(list.matters[0].project?.status.isUnderway == true)
     #expect(list.matters[3].project?.status == .unknown)
 }
 
 @Test func aRowCarriesLifesWordThatItNeedsHim() throws {
-    let list = try decoded(MatterList.self, wireText("life/read_matters.json"))
+    let list = try decoded(MatterRows.self, wireText("life/read_matters.json"))
     #expect(list.matters.map(\.needsYou) == [true, false, true])
 }
 
@@ -583,39 +583,54 @@ private func asks(
     #expect(back == asked)
 }
 
-/// A matter's wait, nextLook, cited evidence, unknowns, and who moves next decode cleanly.
-@Test func matterDecodesMatterFieldsAndWhoMovesNext() throws {
+/// A matter's v2 fields decode, and who moves next reads them: closed, his hold, its watch, else Life.
+@Test func matterDecodesItsV2FieldsAndWhoMovesNext() throws {
     let json = #"""
         {
           "id": "matter_1",
           "name": "Watch repair",
           "status": "waiting_on_someone",
-          "goal": {"by": "life", "text": "Watch repaired and picked up"},
-          "nextStep": {"kind": "wait_event", "text": "Wait for quote", "waitsOn": "the shop"},
           "steps": [],
-          "agents": [],
+          "agents": [{"id":"agt_1","title":"Watch","status":"waiting","runtime":"claude","notes":"","wakesOn":[],"amber":[]}],
           "decisions": [],
-          "wait": {"expects": "Reply with quote", "ends": false, "since": "2026-12-03T10:00:00Z"},
-          "nextLook": "2026-12-05T09:00:00Z",
+          "lifecycle": "open",
+          "control": "life",
+          "mode": "prepare",
+          "watch": {"expects": "Reply with quote", "who": "the shop", "until": "2026-12-05T09:00:00Z"},
+          "work": {"agent": "agt_1", "lease": "parked", "lastResult": "Asked for a quote"},
           "sources": [{"at": "2026-12-03T09:30:00Z", "channel": "whatsapp", "quote": "We will send a quote Friday", "sourceRef": "msg:wa|1"}],
           "unknowns": ["Whether glass needs replacing"],
           "told": [{"at": "2026-12-03T11:00:00Z", "kind": "redraft", "words": "Keep it short"}]
         }
         """#
     let waiting = try decoded(Matter.self, json)
-    #expect(waiting.wait?.expects == "Reply with quote")
-    #expect(waiting.wait?.ends == false)
-    #expect(waiting.nextLook != nil)
-    #expect(waiting.sources.count == 1)
-    #expect(waiting.unknowns == ["Whether glass needs replacing"])
+    #expect(waiting.watch?.expects == "Reply with quote")
+    #expect(waiting.watch?.until != nil)
+    #expect(waiting.mode.line == "Life prepares, you decide")
+    #expect(waiting.worker?.id == "agt_1" && waiting.work.lease == .parked)
     #expect(waiting.whoMovesNext == .waitingOnSomeone("the shop"))
+    #expect(waiting.isOpen)
 
-    let heldJson = json.replacingOccurrences(
-        of: #""told""#,
-        with: #""ownerHoldsSince": "2026-12-03T12:00:00Z", "told""#)
-    let held = try decoded(Matter.self, heldJson)
+    let held = try decoded(
+        Matter.self, json.replacingOccurrences(of: #""control": "life""#, with: #""control": "owner""#))
     #expect(held.whoMovesNext == .owner)
     #expect(held.whoMovesNext.label == "You're handling it")
+
+    let closedJson = json.replacingOccurrences(
+        of: #""lifecycle": "open""#,
+        with: #""lifecycle": "closed", "closed": {"at": "2026-12-04T10:00:00Z", "ending": "done", "proof": "model", "#
+            + #""refs": [{"at": "2026-12-04T09:58:00Z", "ref": "msg:wa|2"}]}"#)
+    let closed = try decoded(Matter.self, closedJson)
+    #expect(closed.whoMovesNext == .closed && !closed.isOpen)
+    #expect(closed.closed?.proof == .model && closed.closed?.refs.map(\.ref) == ["msg:wa|2"])
+}
+
+/// Life's wire read of one matter carries the v2 fields.
+@Test func theWireMatterReadsItsWatchAndWork() throws {
+    let matter = try decoded(Matter.self, wireText("life/read_matter.json"))
+    #expect(matter.lifecycle == .open && matter.control == .life && matter.mode == .handle)
+    #expect(matter.watch?.expects == "The shop's quote")
+    #expect(matter.work.agent == nil && matter.work.lease == .idle)
 }
 
 /// A draft's optional plain translation decodes cleanly alongside the exact sent text.
@@ -633,4 +648,11 @@ private func asks(
         #"[{"id":"a","label":"Drop","icon":"drop"},{"id":"b","label":"Mark as done","icon":"done"},"#
             + #"{"id":"c","label":"Send","outgoing":true,"icon":"send"}]"#)
     #expect(options.map(\.doneLabel) == ["Dropped", "Done", "Sent"])
+}
+
+/// His take of a matter already his writes nothing, and Life's answer says so: his edit field hands back only what it took.
+@Test func matterHolderAnswerSaysWhetherLifeWroteIt() {
+    #expect(MatterHolderAnswer.isWritten(#"{"done":[{"id":"mat_1","rev":2}]}"#))
+    #expect(!MatterHolderAnswer.isWritten(#"{"done":[]}"#))
+    #expect(!MatterHolderAnswer.isWritten("Not done: no matter mat_1."))
 }

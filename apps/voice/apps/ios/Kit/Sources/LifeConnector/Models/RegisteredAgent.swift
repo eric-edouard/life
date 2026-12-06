@@ -108,10 +108,6 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     /// Its name ("Halden house agent") and short name (`read_registered_agents` only; an older Life sends neither).
     public let name: String?
     public let short: String?
-    /// The runtime it can switch to, or why not now; its newest runtime switch (`read_registered_agents` only).
-    public let moveTo: String?
-    public let moveBlocked: MoveBlocked?
-    public let `switch`: AgentMove?
 
     public var runtimeName: RuntimeName { RuntimeName(rawValue: runtime) ?? .unknown }
     /// Ended or handed over: it holds nothing, and its matter can start another.
