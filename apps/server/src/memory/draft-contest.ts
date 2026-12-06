@@ -1,6 +1,7 @@
-import { MIN } from "../core/clock";
+import { clock, MIN } from "../core/clock";
 import { DESK_AGENT } from "../core/names";
 import { isRedraftOf } from "./card-request";
+import { deliveryOf } from "./decision-delivery";
 import {
   DECISIONS_VERSION,
   type Decision,
@@ -251,18 +252,19 @@ export function contestOfAskIn(
 }
 
 /**
- * His card shown at once in the place of the card it revises (`revised`), as that one was: its gate passed, so the new
- * card is delivered with no push (he is looking at it).
+ * His card shown at once in the place of the card it revises (`revised`), as that one was: delivered at `now` (its gate
+ * passed, or it went ungated past its wait), so the new card is delivered with no push (he is looking at it), stamped
+ * when its line is written: it keeps the old card's `at`, so only this line says when it reached his thread.
  */
 export const revisionDeliveryOf = (
   revised: Decision | undefined,
   id: string,
   now: Date
 ) =>
-  revised?.delivered?.verdict === "deliver"
+  revised && deliveryOf(revised, now).state === "delivered"
     ? [
         {
-          at: now.toISOString(),
+          at: clock().toISOString(),
           id,
           kind: "delivered" as const,
           rules: ["revision"],
