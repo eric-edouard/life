@@ -533,8 +533,10 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
       ],
     }).filter((c) => c.group === "new matter"),
     // Card sort (28 Nov 2026): its your move card hidden by attention gate, it is never offered either.
-    none({ isAttentionHidden: () => true, matters: [asked] }).filter(
-      (c) => c.kind !== "your move"
+    ...(["hidden", "quiet"] as const).map((gate) =>
+      none({ attentionGateOf: () => gate, matters: [asked] }).filter(
+        (c) => c.kind !== "your move"
+      )
     ),
   ]) {
     expect(list).toEqual([]);

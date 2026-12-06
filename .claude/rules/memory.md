@@ -100,8 +100,9 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
   don't care", tapped or said, is one `check-dismissed` on that question's ref, never on a name. A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked;
   another guessed person only while an open matter rides on it (his choice), else Life goes by its guess.
 - What needs him comes only from `openingPartOf` (`opening-part.ts`; his three parts: `now`, `questions`,
-  `done`). His inbox holds every open ask but an ending check (`isInboxCheck`) and a your move card the
-  attention gate hides, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
+  `done`, "Done, or still on?": ending checks, then every step of his not due). His inbox holds every open ask but an
+  ending check (`isInboxCheck`) and a your move card the attention gate hides (his snooze or Later); a quiet one
+  (private, uncertain, low impact: `attentionGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
   says so). `askOfStep` is the one rule for his steps: it blocks when
   due within 3 days.
 - An agent's card pushes once, when the gate delivers it (`desk/gate.ts`); Life's own checks push nothing. Time-sensitive only within 3 hours of its deadline, else per his `interrupt` or `quiet` instruction

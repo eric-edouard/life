@@ -21,7 +21,7 @@ interface Rankable {
   deadline: string | null;
   group: CheckGroup;
   /** A your move card's: whether it is due (`now`) and whether it is on its matter's page only (`askOfStep`). */
-  [HOW_ASKED]?: ReturnType<typeof askOfStep>;
+  [HOW_ASKED]?: HowAsked;
 }
 
 /** What waits on him right now: something broken (`fix`), an agent's decision, what Life cannot answer at all (a name with no person, an ambiguous Contacts card). */
@@ -31,8 +31,9 @@ const isMove = (c: Pick<Rankable, "group">) => c.group === "your move";
 
 /**
  * A check's part of his opening screen (`OpeningPart`), null when it is not on it: `now` for what `NOW` names and his
- * step `askOfStep` says is due; `done` for an ending check (its step reads probably done until his word); `questions`
- * for the rest (a voice to name, a guess in use, a new matter's offer). Never there: a step not due yet or hidden (on its
+ * step `askOfStep` says is due; `done` ("Done, or still on?", his pick of 6 Dec 2026: his app is his inbox) for an
+ * ending check (its step reads probably done until his word) and every other step of his, quiet ones included;
+ * `questions` for the rest (a voice to name, a guess in use, a new matter's offer). Never there: a hidden step (on its
  * matter's page only), or a card the caretaker is at work on (`beingFixed`).
  */
 export const openingPartOf = (c: Rankable): OpeningPart | null => {
@@ -40,7 +41,10 @@ export const openingPartOf = (c: Rankable): OpeningPart | null => {
     return null;
   }
   if (isMove(c)) {
-    return c[HOW_ASKED]?.isBlocking ? "now" : null;
+    if (c[HOW_ASKED]?.isMoveHidden) {
+      return null;
+    }
+    return c[HOW_ASKED]?.isBlocking ? "now" : "done";
   }
   if (c.group === "ending") {
     return "done";
@@ -59,6 +63,9 @@ export const askOfStep = (due: string | undefined, today: string) => ({
   isBlocking: due !== undefined && due <= daysBefore(today, -ASK_WITHIN_DAYS),
   isMoveHidden: false,
 });
+
+/** How a check is asked (`askOfStep`), quiet when its matter's gate says so (`askOf` in `your-move.ts`). */
+export type HowAsked = ReturnType<typeof askOfStep> & { isQuiet?: boolean };
 
 /** Whether a check shows in his inbox: every kind but an ending check, which his opening screen (`done`) and its matter's page ask (the cognitive-load rule of 22 Nov 2026), nor a your move card the attention gate hides (on its matter's page only). */
 export const isInboxCheck = (c: Pick<Rankable, "group" | typeof HOW_ASKED>) =>
@@ -84,8 +91,11 @@ interface Orderable extends Rankable {
 const matterRankOf = (c: Orderable) =>
   (isMove(c) ? c.matterRank : undefined) ?? Number.MAX_SAFE_INTEGER;
 
+const isQuiet = (c: Orderable) => Boolean(c[HOW_ASKED]?.isQuiet);
+
 const before = (a: Orderable, b: Orderable) =>
   Number(Boolean(a.beingFixed)) - Number(Boolean(b.beingFixed)) ||
+  Number(isQuiet(a)) - Number(isQuiet(b)) ||
   Number(b.group === "fix") - Number(a.group === "fix") ||
   Number(b.group === "decision") - Number(a.group === "decision") ||
   matterRankOf(a) - matterRankOf(b) ||
@@ -104,8 +114,8 @@ const matterKeyOf = (c: Orderable) => {
 /**
  * His inbox's order, the one rule: what is broken first, then the decisions his agents ask (his pick of 4 Dec 2026:
  * old steps of his own buried them), then his your move cards by his ranking of their matters (`matterRankOf`), then by
- * deadline, soonest first, then what is important (`isImportant`), then the longest waiting; the asks the caretaker is
- * fixing last. Then a matter's asks follow its first one; an ask with no matter keeps its place.
+ * deadline, soonest first, then what is important (`isImportant`), then the longest waiting; a quiet your move card (a
+ * private, uncertain or low impact matter's, `attentionGateOf`) after all of those; the asks the caretaker is fixing last. Then a matter's asks follow its first one; an ask with no matter keeps its place.
  */
 export const inboxOrderOf = <C extends Orderable>(list: C[]): C[] => {
   const sorted = list.toSorted(before);

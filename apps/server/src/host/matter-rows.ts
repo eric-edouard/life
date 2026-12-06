@@ -1,10 +1,6 @@
 import { checksOnMatterOf } from "../memory/checks";
 import type { Check } from "../memory/life-checks";
-import {
-  type HOW_ASKED,
-  isInboxCheck,
-  nowCountOf,
-} from "../memory/opening-part";
+import { HOW_ASKED, isInboxCheck, nowCountOf } from "../memory/opening-part";
 import { needsYouOf, openMatters } from "../memory/read-matters";
 import { readPerson } from "../personal/person-parts";
 import { checkWithEventZones, openChecksAndKeyNow, versionOf } from "./inbox";
@@ -25,7 +21,9 @@ export const matterRowsNowOf = <
   rows.map((m) => {
     const on = checksOnMatterOf(open.filter(isInboxCheck), m.id);
     const nowChecks = nowCountOf(on);
-    const isYourMove = on.some((c) => c.group === "your move");
+    const isYourMove = on.some(
+      (c) => c.group === "your move" && !c[HOW_ASKED]?.isQuiet
+    );
     return {
       ...m,
       needsYou: needsYouOf(m, nowChecks, isYourMove),

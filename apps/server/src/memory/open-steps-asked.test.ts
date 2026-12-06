@@ -90,8 +90,9 @@ test("every open step of his is asked, or has a recorded ending", () => {
   );
   const checks = checksOf(
     inputs([], {
+      attentionGateOf: (id) =>
+        id === matter(4, [quiet.id]).id ? "hidden" : undefined,
       heldByAgents: [holdOn(byStopped.id, { status: "stopped" })],
-      isAttentionHidden: (id) => id === matter(4, [quiet.id]).id,
       matters: book,
       today: TODAY,
     })

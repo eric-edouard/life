@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { writeWhole } from "../core/files";
 import type { CheckInputs } from "./check-context";
 import { checksOf, checksOnMatterOf } from "./checks";
-import { holdOn, inputs } from "./checks-test-inputs";
+import { holdOn, inputs, line } from "./checks-test-inputs";
 import type { Check } from "./life-checks";
 import { ZONES } from "./memory-files";
 import { Need, needsShownOf, parseAmount } from "./needs";
@@ -280,8 +280,8 @@ const REFACTOR = {
   text: "Refactor the invoice exporter",
 };
 const hiddenByAttention = {
-  isAttentionHidden: (id: string) => id === MATTER.id,
-};
+  attentionGateOf: (id: string) => (id === MATTER.id ? "hidden" : undefined),
+} as const;
 
 test("card sort: an attention-hidden matter is on its matter's page only, with no Start", () => {
   const solo = { matters: [{ ...MATTER, openSteps: [REFACTOR, WAIT] }] };
@@ -297,6 +297,52 @@ test("card sort: an attention-hidden matter is on its matter's page only, with n
   expect(moves(solo)[0]?.[HOW_ASKED]?.isMoveHidden).toBe(false);
 });
 
+// Regression case private-matter-never-in-inbox: a private matter's move was on its page only, so he could never clean it up.
+test("private-matter-never-in-inbox: a quiet matter's card is in his inbox, after the rest, never blocking, with no Start", () => {
+  const solo = {
+    matters: [{ ...MATTER, openSteps: [{ ...OWN, when: "2026-11-29" }] }],
+    today: "2026-11-28",
+  };
+  const [quiet] = moves({ ...solo, attentionGateOf: () => "quiet" });
+  const [loud] = moves(solo);
+  expect(isInboxCheck(quiet as Check)).toBe(true);
+  // Due tomorrow, yet never in his `now` part nor the badge: done or still on.
+  expect(openingPartOf(quiet as Check)).toBe("done");
+  expect(openingPartOf(loud as Check)).toBe("now");
+  expect(idsOf(quiet)).toEqual(["done", "not-now", "drop"]);
+  // After every other card, however long it waited.
+  const order = inboxOrderOf([
+    { ...(quiet as Check), day: "2026-01-01", ref: "quiet" },
+    { ...(loud as Check), day: "2026-11-01", ref: "loud" },
+  ]);
+  expect(order.map((c) => c.ref)).toEqual(["loud", "quiet"]);
+  // Under "Still yours to do?", the matter's latest evidence, linked: newer than the step it asks.
+  const [told] = moves({
+    ...solo,
+    attentionGateOf: () => "quiet",
+    lines: [line({ id: WAIT.ref, unit: "unit_000000000009" })],
+    titles: new Map([["unit_000000000009", "Noor"]]),
+  });
+  expect(told?.context).toContain(
+    `Last mentioned [21 Oct, in your chat with Noor](life:${WAIT.ref}).`
+  );
+  // A step that stands on its message (no observation) is linked too, without a chat name.
+  const msg = "msg:whatsapp|m1";
+  const [bare] = moves({
+    ...solo,
+    attentionGateOf: () => "quiet",
+    matters: [{ ...solo.matters[0], steps: [OWN, { ...WAIT, ref: msg }] }],
+  } as never);
+  expect(bare?.context).toContain(`Last mentioned [21 Oct](life:${msg}).`);
+  // Never handed out, even with no step of his.
+  const hidden = isMoveHiddenOf({
+    attentionGateOf: () => "quiet",
+    today: "2026-11-28",
+  });
+  expect(hidden(solo.matters[0] as never)).toBe(true);
+  expect(hidden({ ...MATTER, openSteps: [WAIT] } as never)).toBe(true);
+});
+
 test("card sort: with no reading, a step due within 3 days blocks; one due later does not", () => {
   const due = (when: string) =>
     moves({
@@ -304,7 +350,7 @@ test("card sort: with no reading, a step due within 3 days blocks; one due later
       today: "2026-11-28",
     }).map((c) => openingPartOf(c));
   expect(due("2026-12-01")).toEqual(["now"]);
-  expect(due("2026-12-02")).toEqual([null]);
+  expect(due("2026-12-02")).toEqual(["done"]);
 });
 
 test("a card due today counts in deadlinesToday on its day", () => {
@@ -416,9 +462,9 @@ test("your move takes its place among every ask by deadline, then importance, th
     "guess",
   ]);
   expect(list.map((c) => openingPartOf(c))).toEqual([
-    null,
-    null,
-    null,
+    "done",
+    "done",
+    "done",
     "now",
     "questions",
     "now",

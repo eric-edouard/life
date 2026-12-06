@@ -390,14 +390,14 @@ const lifesCheckItemOf = (
   };
 };
 
-/** His opening screen's parts, in the order Life says them, each with its line (his words of 4 Dec 2026). */
+/** His opening screen's parts, in the order Life says them, each with its line (his words of 4 Dec 2026; the last, 6 Dec 2026). */
 const OPENING_PARTS: readonly { part: OpeningPart; says: string }[] = [
   { part: "now", says: "Here's what's waiting on you right now:" },
   {
     part: "questions",
     says: "When you have a moment, I have a few questions:",
   },
-  { part: "done", says: "These look done. Can you confirm?" },
+  { part: "done", says: "Done, or still on?" },
 ];
 
 /**
@@ -420,12 +420,17 @@ const openingOf = <I>(
     ),
     (c) => openingPartOf(c)
   );
+  // What Life has evidence is done (an ending check) before the steps only he can say are.
+  const inPart = (part: OpeningPart) =>
+    (byPart.get(part) ?? []).toSorted(
+      (a, b) => Number(a.group !== "ending") - Number(b.group !== "ending")
+    );
   const parts = OPENING_PARTS.flatMap(({ part, says }) => {
-    const refs = (byPart.get(part) ?? []).map((c) => c.ref);
+    const refs = inPart(part).map((c) => c.ref);
     return refs.length ? [{ part, refs, says }] : [];
   });
   return {
-    asks: OPENING_PARTS.flatMap(({ part }) => byPart.get(part) ?? [])
+    asks: OPENING_PARTS.flatMap(({ part }) => inPart(part))
       .filter((c) => !inThread.has(c.ref))
       .map(itemOf),
     greeting: parts.length ? "Hi" : "Hi. Nothing's waiting on you.",

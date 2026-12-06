@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AttentionMatter } from "../records/attention";
-import { attentionBookOf, attentionMoveHiddenOf } from "./attention-book";
+import { attentionBookOf, attentionGatesOf } from "./attention-book";
 import { isAttentionMoveHidden } from "./attention-delivery";
 import { sourceVersionsOf } from "./attention-state";
 import { matterEndOf } from "./matter-end";
@@ -366,10 +366,10 @@ describe("attentionBookOf", () => {
   });
 });
 
-describe("attentionMoveHiddenOf", () => {
+describe("attentionGatesOf", () => {
   const now = new Date("2026-12-02T12:00:00.000Z");
 
-  test("hides private, uncertain, low impact, and active snooze; shows offered strong medium", () => {
+  test("quiet: private, uncertain, low impact; hidden: an active snooze; none: offered strong medium", () => {
     const visible = baseAttention({
       id: "matter_111111111111",
       notifiedAt: "2026-12-02T10:00:00.000Z",
@@ -390,16 +390,13 @@ describe("attentionMoveHiddenOf", () => {
     });
 
     expect(isAttentionMoveHidden(visible, now)).toBe(false);
-    const isHidden = attentionMoveHiddenOf(
+    const gateOf = attentionGatesOf(
       [visible, priv, uncertain, low, snoozed],
       now
     );
-    expect(isHidden("matter_111111111111")).toBe(false);
-    expect(isHidden("matter_222222222222")).toBe(true);
-    expect(isHidden("matter_333333333333")).toBe(true);
-    expect(isHidden("matter_444444444444")).toBe(true);
-    expect(isHidden("matter_555555555555")).toBe(true);
-    expect(isHidden("matter_999999999999")).toBe(false);
+    expect(
+      [1, 2, 3, 4, 5, 9].map((n) => gateOf(`matter_${String(n).repeat(12)}`))
+    ).toEqual([undefined, "quiet", "quiet", "quiet", "hidden", undefined]);
   });
 
   test("his Later with no time hides the move until something material changes", () => {

@@ -2,7 +2,7 @@ import { clock } from "../core/clock";
 import type { AttentionMatter } from "../records/attention";
 import type { MatterIconKey } from "../records/matter-icon";
 import { isUnderway, type Project } from "../records/truth";
-import { attentionMoveHiddenOf } from "./attention-book";
+import { attentionGatesOf } from "./attention-book";
 import { subjectOfMatter } from "./attention-filter";
 import { readAttentionMattersForGate } from "./attention-store";
 import { dueAtOf } from "./attention-sweep";
@@ -496,11 +496,11 @@ export async function readHandOutMatters(
   const waiting = waitingIdsOf(attention, clock());
   const owned = ownerHeldIdsOf(attention);
   const today = dayNow();
-  const hiddenByAttention = attentionMoveHiddenOf(attention, clock());
+  const gateOf = attentionGatesOf(attention, clock());
   const hidden = ids(
     ranked.filter(
       isMoveHiddenOf({
-        isAttentionHidden: hiddenByAttention,
+        attentionGateOf: gateOf,
         today,
       })
     )

@@ -20,7 +20,8 @@ import {
   OWED_BY_HIM,
 } from "./matter-read";
 import { amountOf, type Need, needsShownOf, parseAmount } from "./needs";
-import { askOfStep, HOW_ASKED } from "./opening-part";
+import { askOfStep, HOW_ASKED, type HowAsked } from "./opening-part";
+import { parseRef } from "./refs";
 import type { People } from "./who";
 import { dayStart, zoneNow } from "./zones";
 
@@ -38,8 +39,8 @@ type MoveStep = Pick<MatterStepNow, "at" | "day" | "kind" | "when" | "with">;
 
 /** How your-move cards and the hand-out gate open steps, with his day. */
 export interface MoveGate {
-  /** Unified attention-store move-hiding gate (`attentionMoveHiddenOf`). */
-  isAttentionHidden?: (matter: string) => boolean;
+  /** Each matter's attention gate (`attentionGatesOf`): `hidden` or `quiet`. */
+  attentionGateOf?: (matter: string) => "hidden" | "quiet" | undefined;
   today: string;
 }
 
@@ -50,15 +51,20 @@ type AskedMatter = Pick<MatterView, "id"> & {
 
 /**
  * How each of matter `v`'s steps is asked (`askOfStep`): on its page only (hidden, never blocking) when `c`'s attention
- * gate hides it or it waits on an event (someone else's move, a date: never his move; case wait-shown-as-his-move).
- * Every path asks through it: the cards, the hand-out's `move_hidden`, the sentences the checks read. Pure.
+ * gate hides it or it waits on an event (someone else's move, a date: never his move; case wait-shown-as-his-move);
+ * quiet (his inbox's bottom, never blocking) when its gate is `quiet`. Every path asks through it: the cards, the
+ * hand-out's `move_hidden`, the sentences the checks read. Pure.
  */
 const askOf =
   (c: MoveGate, v: AskedMatter) =>
   (_s: Step & MoveStep, due: string | undefined) => {
     const base = askOfStep(due, c.today);
-    return v.nextStep?.kind === "wait_event" || c.isAttentionHidden?.(v.id)
-      ? { ...base, isBlocking: false, isMoveHidden: true }
+    const gate = c.attentionGateOf?.(v.id);
+    if (v.nextStep?.kind === "wait_event" || gate === "hidden") {
+      return { ...base, isBlocking: false, isMoveHidden: true };
+    }
+    return gate === "quiet"
+      ? { ...base, isBlocking: false, isQuiet: true }
       : base;
   };
 
@@ -69,7 +75,7 @@ const askOf =
  */
 export function yourMoveOf<S extends MoveStep>(
   v: { openSteps: readonly S[] },
-  ask: (s: S, due: string | undefined) => ReturnType<typeof askOfStep>
+  ask: (s: S, due: string | undefined) => HowAsked
 ) {
   const his = v.openSteps
     .filter((s) => OWED_BY_HIM.includes(s.kind))
@@ -88,25 +94,37 @@ export function yourMoveOf<S extends MoveStep>(
   return first && since ? { ...first, since } : undefined;
 }
 
-/** Whether matter `v`'s card shows a hidden step (`yourMoveOf`: every step he owes on it is hidden): the hand-out's `move_hidden`. Pure. */
+/** Whether the attention gate holds matter `v` back (hidden or quiet), or its card shows a hidden step (`yourMoveOf`: every step he owes on it is), whether or not a step is his: the hand-out's `move_hidden`. Pure. */
 export const isMoveHiddenOf =
   (c: MoveGate) =>
   (v: AskedMatter & { openSteps?: readonly (Step & MoveStep)[] }) =>
+    c.attentionGateOf?.(v.id) !== undefined ||
     Boolean(
       yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v))?.isMoveHidden
     );
 
-/** The steps the open matters' cards show (`yourMoveOf`): whose sentences the checks read. Pure. */
+/** A matter's newest step: the latest evidence it cites. Pure. */
+const newestStepOf = <S extends Pick<MatterStepNow, "at">>(
+  steps: readonly S[]
+) =>
+  steps.reduce<S | undefined>(
+    (a, s) => (a && Date.parse(a.at) >= Date.parse(s.at) ? a : s),
+    undefined
+  );
+
+/** The steps the open matters' cards show (`yourMoveOf`) and each one's newest step (`lastMentionedOf`): whose sentences the checks read. Pure. */
 export const yourMoveStepsOf = (
   matters: readonly (AskedMatter & {
     open: boolean;
     openSteps: Step[];
+    steps: readonly Pick<MatterStepNow, "at" | "ref">[];
   })[],
   c: MoveGate
 ) =>
-  matters.flatMap((v) =>
-    v.open ? (yourMoveOf(v, askOf(c, v))?.step.ref ?? []) : []
-  );
+  matters.flatMap((v) => {
+    const move = v.open ? yourMoveOf(v, askOf(c, v)) : undefined;
+    return move ? [move.step.ref, newestStepOf(v.steps)?.ref ?? []].flat() : [];
+  });
 
 /** The place each observation an appointment was read from is at, by the observation's id; one at two places has none. Pure. */
 export function placesOf(
@@ -198,12 +216,36 @@ const deadlineOf = (due?: string) =>
       ).toISOString()
     : null;
 
-/** What the card says beside its step: what the matter also waits on. Never the matter's next step: its title is his step, and memory's next step names him in the third person (his word, 4 Dec 2026). */
-function contextOf(next: { waitsOn?: string } | undefined) {
-  const base = LIFE_CHECKS["your move"].context;
-  return next?.waitsOn
-    ? `${base} Also waiting on: ${literalOf(next.waitsOn)}.`
-    : base;
+/** What the card says beside its step: what the matter also waits on, and when it was last mentioned. Never the matter's next step: its title is his step, and memory's next step names him in the third person (his word, 4 Dec 2026). */
+function contextOf(
+  next: { waitsOn?: string } | undefined,
+  last: string | null
+) {
+  return [
+    LIFE_CHECKS["your move"].context,
+    next?.waitsOn && `Also waiting on: ${literalOf(next.waitsOn)}.`,
+    last,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
+ * When the matter was last mentioned, linked to that step (an observation, or the source a step stands on), when its newest step is newer than the one asked (the card
+ * quotes the asked one already): "Last mentioned 12 Oct, in your chat with Mia." Only what the matter cites. Pure.
+ */
+function lastMentionedOf(
+  asked: Pick<MatterStepNow, "at">,
+  newest: Pick<MatterStepNow, "at" | "day" | "ref"> | undefined,
+  line: SaidLine | undefined,
+  titles: ReadonlyMap<string, string>
+) {
+  if (!(newest && Date.parse(newest.at) > Date.parse(asked.at))) {
+    return null;
+  }
+  const chat = line && titles.get(line.unit);
+  const words = `${plain(newest.day)}${chat ? `, in your chat with ${literalOf(chat)}` : ""}`;
+  return `Last mentioned ${"error" in parseRef(newest.ref) ? words : `[${words}](life:${newest.ref})`}.`;
 }
 
 type SaidLine = Parameters<typeof saidOfLine>[0];
@@ -220,7 +262,7 @@ const amountNeedOf = (
 /**
  * The your move cards: one per matter whose step is his (`yourMovesOf`), unless it is offered as a new matter
  * (`offered`: that card asks first, until its offer ends) or his Not now hides it; a hidden one (`isMoveHidden`) shows on
- * its matter's page only, with no Start; its step
+ * its matter's page only, a quiet one (`isQuiet`) at his inbox's bottom, neither with a Start; its step
  * as the question and `subject`, the matter's next step and what it waits on in its context, a `place` need from an
  * appointment read from its step, its `when` as the deadline; Mark as done ends its matter, Hand over starts one
  * on the matter (only while the desk is readable, no agent holds it, he did not dismiss its offer and the hand-out does
@@ -241,14 +283,15 @@ export function yourMoveChecksOf(
     if (!move || offered.has(v.id)) {
       return [];
     }
-    const { due, held, isBlocking, isMoveHidden, since, step } = move;
+    const { due, held, isBlocking, isMoveHidden, isQuiet, since, step } = move;
     const line = c.byId.get(step.ref);
+    const newest = newestStepOf(v.steps);
     // A place name `redact` would hide part of is not shown at all.
     const place = locationOf({ name: c.places?.get(step.ref) ?? null });
     const urls = place ? mapUrlsOf({ name: place }) : undefined;
     // The hand-out takes only a running matter of his: a dormant one keeps its Start.
     const canStart =
-      !isMoveHidden &&
+      !(isMoveHidden || isQuiet) &&
       c.heldByAgents !== null &&
       !held &&
       !dismissed.has(v.id) &&
@@ -258,12 +301,20 @@ export function yourMoveChecksOf(
       asker: LIFE_ASKER,
       at: null,
       clips: [],
-      context: contextOf(v.nextStep),
+      context: contextOf(
+        v.nextStep,
+        lastMentionedOf(
+          step,
+          newest,
+          newest && c.byId.get(newest.ref),
+          c.titles
+        )
+      ),
       deadline: deadlineOf(due),
       draft: null,
       goal: v.goal?.text ?? v.name,
       group: "your move",
-      [HOW_ASKED]: { isBlocking, isMoveHidden },
+      [HOW_ASKED]: { isBlocking, isMoveHidden, isQuiet },
       kind: "your move",
       likelyPeople: [],
       links: [],
