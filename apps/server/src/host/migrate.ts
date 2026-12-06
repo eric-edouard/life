@@ -21,7 +21,7 @@ import {
 } from "../core/platform";
 import { exec } from "../core/proc";
 import { stopRunning } from "../core/service";
-import { Settings, writeSettings } from "../core/settings";
+import { isObject, Settings, writeSettings } from "../core/settings";
 import { commitMemory } from "../memory/memory-files";
 import { LOCK } from "../memory/memory-lock";
 import { nameKey } from "../memory/units";
@@ -36,9 +36,6 @@ import { nameKey } from "../memory/units";
 
 /** The settings' keys this release drops. */
 const GONE = ["agents", "lifelog", "notifications"];
-
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * The settings without the keys that went and with `lifelog.url` folded into `voice.url`; a file with none of them

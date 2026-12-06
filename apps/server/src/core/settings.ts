@@ -303,11 +303,6 @@ export const Settings = z
           .optional(),
         /** What each person is like and what repeats between them and him (`personal/personas.ts`). */
         personas: z.object({}).strict().optional(),
-        /**
-         * The connection and conflict reads (`memory/exchange-reads.ts`): each night asks them of the finished exchanges
-         * of his two-way one-to-one chats it has no stored reply for; what is stored is read all the same.
-         */
-        relationshipReads: z.object({}).strict().optional(),
         /** The Between us section of the pages of people close to him (`memory/page-format.ts`). */
         relationships: z.object({}).strict().optional(),
       })
@@ -363,14 +358,32 @@ export const Settings = z
   .strict();
 export type Settings = z.infer<typeof Settings>;
 
-/** A key Life no longer reads, dropped at the read so an older file still parses and its next write loses it: the hand-out's pace, `desk.handOut` (4 Dec 2026: the desk on is the hand-out on). */
-const withoutRetiredOf = (raw: { desk?: { handOut?: unknown } }) => {
-  if (!(raw.desk && "handOut" in raw.desk)) {
-    return raw;
+/**
+ * The keys Life no longer reads, dropped at the read so an older file still parses and its next write loses them: the
+ * hand-out's pace, `desk.handOut` (4 Dec 2026: the desk on is the hand-out on), and the connection and conflict reads'
+ * add-on, `personal.relationshipReads` (6 Dec 2026: both reads deleted).
+ */
+/** A JSON object: not null, not an array. */
+export const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+/** `v` without `key` when it is an object; anything else as it was, for the schema to refuse. */
+const withoutKeyOf = (v: unknown, key: string) => {
+  if (!isObject(v)) {
+    return v;
   }
-  const { handOut: _retired, ...desk } = raw.desk;
-  return { ...raw, desk };
+  const { [key]: _retired, ...rest } = v;
+  return rest;
 };
+const withoutRetiredOf = (raw: unknown) =>
+  isObject(raw)
+    ? {
+        ...raw,
+        ...("desk" in raw && { desk: withoutKeyOf(raw.desk, "handOut") }),
+        ...("personal" in raw && {
+          personal: withoutKeyOf(raw.personal, "relationshipReads"),
+        }),
+      }
+    : raw;
 
 /** The settings in `path`; a missing file is every default, a corrupt one throws (never a silent switch of engine). */
 export function readSettings(path = SETTINGS): Settings {

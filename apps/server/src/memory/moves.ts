@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  type MoveRead,
+  MENTIONS_READ,
   MoveReply,
   type ReadReply,
 } from "../records/read-reply";
@@ -9,67 +9,11 @@ import { folded, locate } from "./quote-check";
 import { checkedEntries } from "./run";
 import { textOf } from "./units";
 
-// The moves a model lists when it reads an exchange: their shapes by read, and the code that checks a reply's moves
+// The moves the mentions read lists when it reads an exchange: their shape, and the code that checks a reply's moves
 // against the messages. Never stored: the replies are (`memory/read-replies.ts`), the moves are worked out when read.
+// The retired connection and conflict reads' stored lines are never read here.
 
-const RESOURCES = [
-  "affection",
-  "standing",
-  "information",
-  "money",
-  "goods",
-  "service",
-] as const;
 const cited = { line: z.int().min(0), quote: z.string() };
-const PLAIN_BIDS = [
-  "shares",
-  "good_news",
-  "support_asked",
-  "invites",
-  "reassurance_asked",
-] as const;
-const RESOURCE_BIDS = ["asks_for", "offers"] as const;
-const bid = {
-  ...cited,
-  answer: z
-    .object({
-      kind: z.enum(["toward", "away", "against"]),
-      line: z.int().min(0),
-    })
-    .nullish(),
-};
-/** A move of the connection read, by its code: what each carries beside its line and its quote. */
-const ConnectionMove = z.discriminatedUnion("code", [
-  z.object({
-    code: z.enum(PLAIN_BIDS),
-    ...bid,
-  }),
-  z.object({
-    code: z.literal("discloses"),
-    depth: z.int().min(1).max(3),
-    ...bid,
-  }),
-  z.object({
-    code: z.enum(RESOURCE_BIDS),
-    resource: z.enum(RESOURCES),
-    ...bid,
-  }),
-  z.object({
-    code: z.enum(["gives", "refuses", "returns"]),
-    resource: z.enum(RESOURCES),
-    ...cited,
-  }),
-  z.object({
-    code: z.enum([
-      "asks_about",
-      "thanks",
-      "affection",
-      "support_given",
-      "explores",
-    ]),
-    ...cited,
-  }),
-]);
 /** A move of the mentions read: someone not in the conversation talked about, or what a writer says of their own mind. */
 const MentionsMove = z.discriminatedUnion("code", [
   z.object({
@@ -97,75 +41,26 @@ const MentionsMove = z.discriminatedUnion("code", [
   }),
   z.object({ code: z.enum(["intends", "wants", "believes"]), ...cited }),
 ]);
-const Strength = z.int().min(1).max(3);
-/** A move of the conflict read: friction, the answer to a fault (`to`: the line it answers), and who steers. */
-const ConflictMove = z.discriminatedUnion("code", [
-  z.object({
-    code: z.enum(["fault", "contempt", "presses"]),
-    strength: Strength,
-    ...cited,
-  }),
-  z.object({
-    code: z.literal("blames"),
-    on: z.enum(["other", "self", "third", "circumstances"]),
-    ...cited,
-  }),
-  z.object({
-    code: z.literal("apologises"),
-    parts: z.array(z.enum(["admits", "regret", "repair"])).default([]),
-    to: z.int().min(0).nullish(),
-    ...cited,
-  }),
-  z.object({
-    code: z.enum([
-      "engages",
-      "excuses",
-      "denies",
-      "counters",
-      "yields",
-      "moves_on",
-    ]),
-    to: z.int().min(0).nullish(),
-    ...cited,
-  }),
-  z.object({
-    code: z.enum(["distress", "directs", "proposes", "defers", "decides"]),
-    ...cited,
-  }),
-]);
-/** The shape of each read's moves, by its name. */
-export const MOVES = {
-  conflict: ConflictMove,
-  connection: ConnectionMove,
-  mentions: MentionsMove,
-} satisfies Record<MoveRead, z.ZodType>;
-type Listed = z.infer<(typeof MOVES)[MoveRead]>;
-/** The code of a move, of any read. */
+type Listed = z.infer<typeof MentionsMove>;
+/** The code of a move. */
 export type Code = Listed["code"];
 /** Whose words: the owner's (`me`) or the other person's (`them`). */
 export type Side = "me" | "them";
-/** A move as code checks it: its words found on their line, who wrote it and when from the message, its answer or the line it answers kept only when valid. */
+/** A move as code checks it: its words found on their line, who wrote it and when from the message. */
 export type Move = Pick<Listed, "line" | "quote"> & {
-  answer?: { kind: "toward" | "away" | "against"; line: number };
   at: string;
   by: Side;
   code: Code;
-  to?: number;
   who?: string;
 };
-/** One exchange of a checked reply: its moves, and the flags and the tone of each side the read gave. */
+/** One exchange of a checked reply: its moves. */
 export type CheckedExchange = ReturnType<
   typeof checkedMoves
 >["exchanges"][number];
-const Tone = z.enum(["warm", "neutral", "cold"]).nullish().catch(undefined);
-/** One exchange of a reply; its moves are checked one by one (`movesOf`). Each read fills the flags it is asked for. */
+/** One exchange of a reply; its moves are checked one by one (`movesOf`). */
 const ExchangeEntry = z.object({
-  conflict: z.boolean().optional(),
   exchange: z.int().min(0),
   moves: z.array(z.unknown()),
-  tension: z.boolean().optional(),
-  // A tone that is none of the three is no tone: it never costs the exchange its moves.
-  tone: z.object({ me: Tone, them: Tone }).catch({}),
 });
 
 /** An exchange of a batch: its messages, from line `start` of the batch. */
@@ -193,35 +88,14 @@ function quoted(m: Listed, span: Span) {
     : null;
 }
 
-/** A move's answer, kept only when it is a later line of the same exchange, written by the other side. */
-function answerOf(m: Listed, line: number, by: SourceEvent, span: Span) {
-  const answer =
-    "answer" in m
-      ? (m.answer as { kind: string; line: number } | null | undefined)
-      : undefined;
-  const reply = answer ? span.messages[answer.line - span.start] : undefined;
-  const isTheirs = reply && !reply.phoneCall && reply.fromMe !== by.fromMe;
-  return answer && isTheirs && answer.line > line ? answer : undefined;
-}
-
-/** The line a move answers (`to`), kept only when it is an earlier line of the same exchange, written by the other side. */
-function answeredOf(m: Listed, line: number, by: SourceEvent, span: Span) {
-  const to = "to" in m && typeof m.to === "number" ? m.to : undefined;
-  const said = to === undefined ? undefined : span.messages[to - span.start];
-  return said && said.fromMe !== by.fromMe && (to as number) < line
-    ? to
-    : undefined;
-}
-
 /**
  * The moves of one exchange code accepts: a known code, on a line of the exchange that is not a call, its words found
  * there. Every one is kept.
  */
-function movesOf(raw: unknown[], span: Span, read: MoveRead) {
-  const schema: z.ZodType<Listed> = MOVES[read];
+function movesOf(raw: unknown[], span: Span) {
   const { entries } = checkedEntries(
     raw,
-    schema,
+    MentionsMove,
     // A line can hold a mention of each person talked about.
     (m) => `${m.line}|${m.code}|${"who" in m ? m.who : ""}`,
     (key) => {
@@ -240,12 +114,10 @@ function movesOf(raw: unknown[], span: Span, read: MoveRead) {
     return [
       {
         ...m,
-        answer: answerOf(m, found.line, message, span),
         at: message.at,
         by: message.fromMe ? "me" : "them",
         line: found.line,
         quote: found.verbatim,
-        to: answeredOf(m, found.line, message, span),
       } as Move,
     ];
   });
@@ -261,8 +133,7 @@ function movesOf(raw: unknown[], span: Span, read: MoveRead) {
 export function checkedMoves(
   reply: unknown,
   messages: SourceEvent[],
-  starts: number[],
-  read: MoveRead = "connection"
+  starts: number[]
 ) {
   const spans = new Map(
     starts.map((start, i): [number, Span] => {
@@ -284,40 +155,32 @@ export function checkedMoves(
   const exchanges = entries.map((x) => {
     const { dropped, moves, offLine } = movesOf(
       x.moves,
-      spans.get(x.exchange) as Span,
-      read
+      spans.get(x.exchange) as Span
     );
     counts.dropped += dropped;
     counts.offLine += offLine;
-    return {
-      conflict: x.conflict,
-      exchange: x.exchange,
-      moves,
-      tension: x.tension,
-      tone: x.tone,
-    };
+    return { exchange: x.exchange, moves };
   });
   return { ...counts, exchanges };
 }
 
 /**
- * Every exchange the stored lines hold for `read`, checked, by its first message's key; only lines whose messages are
+ * Every exchange the stored lines hold for the mentions read, checked, by its first message's key; only lines whose messages are
  * all in `events`. An exchange read again after it grew counts once, from its newest line (lines oldest first).
  * `messages`: the messages of the line that read it, which a move's `line` indexes.
  */
 export function checkedOf(
   lines: ReadReply[],
-  read: MoveRead,
   events: Map<string, SourceEvent>
 ) {
   const out = new Map<string, CheckedExchange & { messages: SourceEvent[] }>();
   for (const line of lines) {
-    if (line.read !== read) {
+    if (line.read !== MENTIONS_READ) {
       continue;
     }
     const messages = line.messages.flatMap((id) => events.get(id) ?? []);
     if (messages.length === line.messages.length) {
-      const checked = checkedMoves(line.reply, messages, line.starts, read);
+      const checked = checkedMoves(line.reply, messages, line.starts);
       for (const x of checked.exchanges) {
         out.set(line.messages[x.exchange] as string, { ...x, messages });
       }

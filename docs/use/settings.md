@@ -65,7 +65,6 @@ the whole of `personal`, so name every add-on you want on). Each takes `{}`, exc
 - `aboutMe`: the Views and Health sections of pages.
 - `relationships`: the Between us section of the pages of people close to you.
 - `personas`: what each person is like and what repeats between them and you, read weekly.
-- `relationshipReads`: each night, how each finished exchange with someone went (connection and conflict).
 - `histories`: `{"from":"2026-09"}`. Each night Life summarises, once, every finished month from `from` on between you
   and each person with a page, from your one-to-one chats and mail; a month is read again only when its messages
   change. Your assistant sees it on each person's page. Before turning it on or moving `from` back,

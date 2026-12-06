@@ -145,7 +145,7 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
   recorded-days`; a few seconds); closeness takes its last three years, the
   communication styles (`bun life memory communication-styles`; at most 200 calls a night, a person at most weekly) and the personas the rest. With the `histories` add-on on, the same read gives the histories their
   months not read yet (closed months from its `from`, newest first, 200 calls a night at most; a failure
-  costs its month only). It also gives the exchange reads (mentions, and connection and conflict with the `relationshipReads` add-on) the
+  costs its month only). It also gives the exchange reads (the mentions read) the
   exchanges finished in the night's days without a stored reply (after the histories; a failure costs its call only). Before turning it on or moving `from` back: `bun life memory histories --from YYYY-MM`
   prints the people, months, calls and a token ceiling, with no model; `bun life memory exchange-reads [--days n]` prints the
   calls and exchanges pending in those days, and `--force` asks them. After the exchange reads the night summarises the spoken conversations of the last 7 days that qualify (40 calls a night across all passes, newest first, a part after the first waiting for the one before; a failure costs its call only and is not retried that night). `bun life memory conversation-summaries [--from YYYY-MM-DD]` prints the conversations and parts pending with no model; `--force` asks them, with no cap when `--from` is given. The first run (`--from 2026-09-07 --force`, once, no cap) runs on the ordinary `engine`: about $1.10 to $1.50 (his OK of 15 Nov 2026). With his `voiceNaming` setting on, right after the summaries, the night guesses who each unnamed voice group is for the parts of those conversations, of any conversation holding a queued naming card, and of a short one near a call or a message in the 2 hours before it (reading, with `appointmentsCalendar` set, his calendar's events of each part's day through `gog`, Life's own left out: an event overlapping a part offers its guests and their organizations' people; `voice_naming`, stored in `memory/read-replies/`, shown only as a voice guess; 40 calls a night, queued cards first then newest first; long parts > 200 lines are excerpted around unnamed voices (`excerptPartOf`), and parts whose unnamed voices all belong to recurring queue groups already at `sure` consensus are skipped; at 10 years of data, a night's voice naming reads only the pending parts' days for calendar/photos/visits (chunked per 7 days), the pending parts' `[at, until]` span for `readScreen`, the 90-day chat/heard window for context, and only the UTC months (plus prior-month boundary) of pending queued jobs via `readVoiceGuessesOfMonths` — never scanning all of `read-replies/`; a failure costs its call only; an older voice server without `/speakers/voices` fails the step with "needs a newer voice server" and the night goes on). `bun life memory voice-naming [--from YYYY-MM-DD]` prints the parts and calls pending with no model; `--force` asks them, with no cap when `--from` is given; `--again` asks parts again even when a reply is stored (the newest is the current one).
@@ -410,12 +410,12 @@ first.
   a batch at a time; then the quiet between messages by band. With people named, one table for each one's
   one-to-one chats and mail, in the order given. Counts only, by code, no model; it reads the sources as the night
   does and writes nothing of his. Run it before sizing a read of his history.
-- **The memory rework's pilot:** `bun scripts/memory-pilot.ts <read> --set <name> [--run] [--engine <engine>] [--model <m>] [--effort <e>] [--label <l>]`
-  tries one of the rework's reads (`connection`, `mentions`, `conflict`; `READS` names each one's prompt) on a saved
+- **The memory rework's pilot:** `bun scripts/memory-pilot.ts --set <name> [--run] [--engine <engine>] [--model <m>] [--effort <e>] [--label <l>]`
+  tries the mentions read, the one exchange read, on a saved
   test set (`pilot-set.ts`, which picks batches from the replies memory stores, or `pilot-voice-set.ts` for recorded
   conversations), so a wording is tried in minutes; `--model`, `--effort` and `--label` name another model of the
-  engine and the trial folder its replies are kept in. `pilot-agree.ts <read> <label> <label> [--set <name>]` prints how
-  far two readers agree, by code and side. Without `--run` it asks nothing: how many batches it would make and at
+  engine and the trial folder its replies are kept in. `pilot-agree.ts <label> <label> [--set <name>]` prints how
+  far two readers of the mentions read agree, by code and side. Without `--run` it asks nothing: how many batches it would make and at
   most how many tokens. With `--run` it asks his engine at the main tier (or `--engine`'s, for the checking pass by
   another family), as one `memory.pilot` run, and appends each reply that is one, as the exchange reads do, to a trial
   folder in his data, `docs/memory-rework/pilot/<read>/<label>-<wording>/`: a reworded prompt is a new folder, so it

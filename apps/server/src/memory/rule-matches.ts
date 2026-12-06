@@ -7,9 +7,9 @@ import { recordAttentionControl } from "./attention-controls";
 import { subjectOfMatter } from "./attention-filter";
 import { readAttentionMatters } from "./attention-store";
 import { instructionsOn, type OwnerInstruction } from "./instructions";
-import { oneCallOf } from "./matter-endings";
 import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
 import { begin, readsOf } from "./run";
+import { clip } from "./units";
 import { readPeople } from "./who";
 
 // A standing rule applies at once to the work already open (plan step 4, 3 Dec 2026): his `suppress` ("close and don't
@@ -23,6 +23,45 @@ const CALL_ID = /^m(\d+)$/;
 
 const isOpen = (m: AttentionMatter) =>
   m.state === "open" || m.state === "offered";
+
+/** The characters of a matter's primary quote a call is shown. */
+const QUOTE_CHARS = 160;
+
+/** What a call is shown of one matter: words, people and places it belongs, never its sources' ids. Pure. */
+const shownOf = (m: AttentionMatter, i: number) => {
+  const quote =
+    m.sources.find((s) => s.sourceRef === m.primarySource)?.quote ??
+    m.sources[0]?.quote;
+  return {
+    goal: m.goal,
+    id: `m${i + 1}`,
+    title: m.title,
+    ...(m.nextStep ? { next: m.nextStep.text } : {}),
+    ...(quote ? { quote: clip(quote, QUOTE_CHARS) } : {}),
+    ...(m.people.length ? { people: m.people } : {}),
+    ...(m.projects.length ? { projects: m.projects } : {}),
+    ...(m.areas.length ? { areas: m.areas } : {}),
+    steps: m.steps.length,
+  };
+};
+
+/**
+ * Every open matter in one call, never cut by a size: a matter a rule covers is never left out of its call. Past
+ * `limit` the quotes and next steps go; past it still, it throws. Pure.
+ */
+export function oneCallOf(open: readonly AttentionMatter[], limit: number) {
+  const full = open.map(shownOf);
+  if (JSON.stringify(full).length <= limit) {
+    return full;
+  }
+  const short = full.map(({ next: _n, quote: _q, ...rest }) => rest);
+  if (JSON.stringify(short).length <= limit) {
+    return short;
+  }
+  throw new Error(
+    `${open.length} open matters exceed one call (${limit} characters): a rule's match needs them all in one`
+  );
+}
 
 /** The open matters among `live` (oldest first) the model says rule `rule` covers, in one call (`oneCallOf`). Writes nothing. */
 export async function matchesOfRule(

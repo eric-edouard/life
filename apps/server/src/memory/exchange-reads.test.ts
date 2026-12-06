@@ -4,13 +4,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOUR } from "../core/clock";
-import { setSettings, settings } from "../core/settings";
 import { stamp } from "../models/llm";
 import { MAY_KEEP, promptText } from "../models/prompt-parts";
-import { MOVE_READS } from "../records/read-reply";
+import { ReadReply } from "../records/read-reply";
 import { eventKey, type SourceEvent } from "../records/source";
-import { callOf, readExchangeReadWork, readsOn } from "./exchange-reads";
+import { callOf, readExchangeReadWork } from "./exchange-reads";
 import { exchangesOf } from "./exchanges";
+import { checkedOf } from "./moves";
 import {
   makeReplies,
   promptDigestOf,
@@ -82,14 +82,7 @@ const keepsStep = (keeps: boolean) => ({
 /** Before every message: the window holds them all. */
 const FROM = "2026-09-01";
 const workOf = (events: SourceEvent[], now = LATER) =>
-  readExchangeReadWork(
-    { events, failed: [] },
-    people,
-    now,
-    FROM,
-    where,
-    MOVE_READS
-  );
+  readExchangeReadWork({ events, failed: [] }, people, now, FROM, where);
 /** Calls and the exchanges they read. */
 const countsOf = (work: ReturnType<typeof workOf>) => ({
   calls: work?.length,
@@ -102,21 +95,15 @@ const readAll = async (events: SourceEvent[], reply: unknown = GIVEN) => {
 };
 const lines = () => readReplies(where).flat();
 const heldBy = (exchange: SourceEvent[] | undefined) =>
-  replyOf((exchange ?? []).map(eventKey), "connection", readReplyIndex(where));
+  replyOf((exchange ?? []).map(eventKey), "mentions", readReplyIndex(where));
 
-test("every finished exchange is asked once per read, stored as given; a growing chat asks nothing again", async () => {
+test("every finished exchange is asked once, stored as given; a growing chat asks nothing again", async () => {
   fresh();
   const before = asked;
   const work = await readAll(talk);
-  expect(countsOf(work)).toEqual({ calls: 3, exchanges: 6 });
-  expect(asked - before).toBe(3);
-  expect(
-    lines()
-      .map((l) => [l.read, l.starts, l.messages.length])
-      .sort()
-  ).toEqual([
-    ["conflict", [0, 2], 4],
-    ["connection", [0, 2], 4],
+  expect(countsOf(work)).toEqual({ calls: 1, exchanges: 2 });
+  expect(asked - before).toBe(1);
+  expect(lines().map((l) => [l.read, l.starts, l.messages.length])).toEqual([
     ["mentions", [0, 2], 4],
   ]);
   expect(lines()[0]?.reply).toEqual(GIVEN);
@@ -129,7 +116,7 @@ test("every finished exchange is asked once per read, stored as given; a growing
   ).toEqual([]);
   expect(
     workOf([...talk, msg(59 * HOUR, false)], new Date(last + 6 * HOUR))
-  ).toHaveLength(3);
+  ).toHaveLength(1);
 });
 
 test("an exchange that gained a message is asked once, and the newer line wins", async () => {
@@ -137,13 +124,13 @@ test("an exchange that gained a message is asked once, and the newer line wins",
   await readAll(talk);
   const filled = [...talk, msg(30 * HOUR + 2000, false, "late")];
   const [first, second] = exchangesOf(filled);
-  expect(countsOf(workOf(filled))).toEqual({ calls: 3, exchanges: 3 });
+  expect(countsOf(workOf(filled))).toEqual({ calls: 1, exchanges: 1 });
   await readAll(filled, { exchanges: [], newer: true });
   expect(heldBy(first)?.line.reply).toEqual(GIVEN);
   expect(heldBy(second)?.line.reply).toEqual({ exchanges: [], newer: true });
   expect(workOf(filled)).toEqual([]);
   // The old line was not rewritten: the file only grew.
-  expect(lines()).toHaveLength(6);
+  expect(lines()).toHaveLength(2);
 });
 
 test("a new prompt version asks again and rewrites nothing; the same version with another digest asks nothing", () => {
@@ -154,29 +141,25 @@ test("a new prompt version asks again and rewrites nothing; the same version wit
     madeBy: { engine: "codex" as const, model: "m", prompt, run: "r" },
     messages: talk.map(eventKey),
     promptDigest: wording,
-    read: "connection" as const,
+    read: "mentions" as const,
     reply: GIVEN,
     schemaVersion: 1 as const,
     starts: [0, 2],
   });
   storeReply(
-    line("memory-connection.v2", "a".repeat(16)),
+    line("memory-mentions.v0", "a".repeat(16)),
     talk[0]?.at ?? "",
     where
   );
   expect(heldBy(first)).toBeUndefined();
-  expect(workOf(talk)?.filter((w) => w.read === "connection")).toHaveLength(1);
+  expect(workOf(talk)).toHaveLength(1);
   storeReply(
-    line(READS.connection.prompt, "b".repeat(16)),
+    line(READS.mentions.prompt, "b".repeat(16)),
     talk[0]?.at ?? "",
     where
   );
   expect(heldBy(first)?.line.promptDigest).toBe("b".repeat(16));
-  expect(
-    workOf(talk)
-      ?.map((w) => w.read)
-      .sort()
-  ).toEqual(["conflict", "mentions"]);
+  expect(workOf(talk)).toEqual([]);
   expect(lines()).toHaveLength(2);
 });
 
@@ -211,7 +194,7 @@ test("an exchange the model skipped stays read; a failed call or a non-reply sto
   const made = await makeReplies(refused, stepOf(GIVEN) as never, where);
   expect(made.failed).toHaveLength(refused.length);
   expect(lines()).toHaveLength(0);
-  expect(workOf(talk)).toHaveLength(3);
+  expect(workOf(talk)).toHaveLength(1);
 });
 
 test("a night asks only the exchanges finished in its window; a failed source gives nothing", () => {
@@ -223,8 +206,7 @@ test("a night asks only the exchanges finished in its window; a failed source gi
     people,
     LATER,
     from,
-    where,
-    ["mentions"]
+    where
   );
   expect(work?.map((w) => w.call.keys)).toEqual([talk.slice(2).map(eventKey)]);
   expect(
@@ -233,8 +215,7 @@ test("a night asks only the exchanges finished in its window; a failed source gi
       people,
       LATER,
       from,
-      where,
-      MOVE_READS
+      where
     )
   ).toBeNull();
 });
@@ -246,7 +227,7 @@ test("a reply is filed under the month of its first message, not of when it was 
     madeBy: { engine: "codex" as const, model: "m", prompt: "p", run: "r" },
     messages: first.map(eventKey),
     promptDigest: "a".repeat(16),
-    read: "connection" as const,
+    read: "mentions" as const,
     reply: GIVEN,
     schemaVersion: 1 as const,
     starts: [0],
@@ -277,12 +258,12 @@ test("keys as stored before the reshape: a call's keys and a stored line's messa
       madeBy: {
         engine: "codex",
         model: "m",
-        prompt: READS.connection.prompt,
+        prompt: READS.mentions.prompt,
         run: "r",
       },
       messages: ["whatsapp|0", "whatsapp|1000"],
       promptDigest: "c".repeat(16),
-      read: "connection",
+      read: "mentions",
       reply: GIVEN,
       schemaVersion: 1,
       starts: [0],
@@ -290,32 +271,59 @@ test("keys as stored before the reshape: a call's keys and a stored line's messa
     call.firstAt,
     where
   );
-  expect(replyOf(call.keys, "connection", readReplyIndex(where))).toBeDefined();
+  expect(replyOf(call.keys, "mentions", readReplyIndex(where))).toBeDefined();
   expect(
-    replyOf(["whatsapp|0"], "connection", readReplyIndex(where))
+    replyOf(["whatsapp|0"], "mentions", readReplyIndex(where))
   ).toBeUndefined();
 });
 
-test("the night asks mentions always, connection and conflict on the relationshipReads add-on", () => {
-  const { personal } = settings();
-  try {
-    setSettings({ personal: null });
-    expect(readsOn()).toEqual(["mentions"]);
-    setSettings({ personal: { relationshipReads: {} } });
-    expect(readsOn()).toEqual(MOVE_READS);
-  } finally {
-    setSettings({ personal: personal ?? null });
+// The connection and conflict reads were deleted (6 Dec 2026); their stored lines stay in memory/read-replies/.
+test("a stored line of a retired read (connection, conflict) still parses, and nothing asks or reads it", () => {
+  fresh();
+  for (const [read, prompt] of [
+    ["connection", "memory-connection.v3"],
+    ["conflict", "memory-conflict.v2"],
+  ]) {
+    storeReply(
+      ReadReply.parse({
+        at: "2026-11-12T00:00:00.000Z",
+        madeBy: { engine: "codex", model: "m", prompt, run: "r" },
+        messages: talk.map(eventKey),
+        promptDigest: "d".repeat(16),
+        read,
+        reply: {
+          exchanges: [
+            {
+              exchange: 0,
+              moves: [{ code: "affection", line: 1, quote: "hello" }],
+              tension: false,
+              tone: { me: "warm", them: "warm" },
+            },
+          ],
+        },
+        schemaVersion: 1,
+        starts: [0, 2],
+      }),
+      talk[0]?.at ?? "",
+      where
+    );
   }
+  expect(lines().map((l) => l.read)).toEqual(["connection", "conflict"]);
+  const [first] = exchangesOf(talk);
+  expect(heldBy(first)).toBeUndefined();
+  expect(workOf(talk)?.map((w) => w.read)).toEqual(["mentions"]);
+  const events = new Map(talk.map((e) => [eventKey(e), e]));
+  expect(checkedOf(lines(), events).size).toBe(0);
 });
 
 test("a reply's stored digest is the digest of the wording shown: with his words on what Life may keep, the sentence is in it", async () => {
   const digestOf = async (keeps: boolean) => {
     fresh();
     await makeReplies(workOf(talk) ?? [], keepsStep(keeps) as never, where);
-    return lines().find((l) => l.read === "connection")?.promptDigest;
+    return lines().find((l) => l.read === "mentions")?.promptDigest;
   };
-  const without = promptDigestOf(promptText("memory-connection.v3"));
-  const withIt = promptDigestOf(promptText("memory-connection.v3", [MAY_KEEP]));
+  const without = promptDigestOf(promptText(READS.mentions.prompt));
+  const withIt = promptDigestOf(promptText(READS.mentions.prompt, [MAY_KEEP]));
   expect(withIt).not.toBe(without);
   expect(await digestOf(false)).toBe(without);
   expect(await digestOf(true)).toBe(withIt);

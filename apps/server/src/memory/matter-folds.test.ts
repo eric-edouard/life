@@ -6,7 +6,6 @@ import { type AttentionMatter, AttentionUpsert } from "../records/attention";
 import { applyUpsert } from "./attention-state";
 import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
 import { deletionsOf, NO_DELETIONS } from "./deletions";
-import { foldOf, oneCallOf } from "./matter-endings";
 import { readMatterNow } from "./matter-folds";
 import { laterUntilOf } from "./matters";
 import {
@@ -17,7 +16,7 @@ import {
 
 const dirs: string[] = [];
 const tempFile = () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-matter-endings-"));
+  const dir = mkdtempSync(join(tmpdir(), "life-matter-folds-"));
   dirs.push(dir);
   return join(dir, "attention-matters.jsonl");
 };
@@ -27,13 +26,9 @@ afterEach(() => {
   }
 });
 
+// Matters folded by the retired group by ending (deleted 6 Dec 2026) stay stored: their reading is tested here.
+
 const POLICY = "abcdef0123456789";
-const MADE_BY = {
-  engine: "claude" as const,
-  model: "m",
-  prompt: "p",
-  run: "r",
-};
 const FOLD_AT = "2026-12-04T09:00:00.000Z";
 
 /** A made-up open matter: one source, one step, its own person. */
@@ -77,30 +72,33 @@ const deleted = (refs: string[]) =>
     },
   ]);
 
+/** A fold as stored: the survivor's next version holding the other's step, source and person; the other `foldedInto` it. */
+const foldRevs = (
+  a: AttentionMatter,
+  b: AttentionMatter
+): AttentionMatter[] => [
+  {
+    ...a,
+    at: FOLD_AT,
+    people: [...a.people, ...b.people],
+    rev: a.rev + 1,
+    sources: [...a.sources, ...b.sources],
+    steps: [...a.steps, ...b.steps],
+    title: "Fix the card",
+  },
+  { ...b, at: FOLD_AT, foldedInto: a.id, rev: b.rev + 1 },
+];
+
 /** Three matters, the first two folded into the oldest, in `file`. */
 function folded(file: string) {
   const [a, b, c] = [matterOf(1), matterOf(2), matterOf(3)];
-  for (const m of [a, b, c]) {
+  for (const m of [a, b, c, ...foldRevs(a, b)]) {
     appendAttentionMatter(m, file);
   }
-  const revs = foldOf(
-    {
-      goal: "The card works again",
-      matters: [a.id, b.id],
-      title: "Fix the card",
-    },
-    [a, b, c],
-    FOLD_AT,
-    MADE_BY,
-    () => "0123456789abcdef"
-  );
-  for (const r of revs) {
-    appendAttentionMatter(r, file);
-  }
-  return { a, b, c, revs };
+  return { a, b, c };
 }
 
-test("a fold keeps the oldest id and every step, source and person; the other reads as gone", () => {
+test("a stored fold reads as the oldest id with every step; the other reads as gone", () => {
   const file = tempFile();
   const { a, b, c } = folded(file);
   const live = readAttentionMatters(NO_DELETIONS, undefined, file);
@@ -111,27 +109,8 @@ test("a fold keeps the oldest id and every step, source and person; the other re
     "obs_000000000001",
     "obs_000000000002",
   ]);
-  expect(survivor.sources).toHaveLength(2);
-  expect(survivor.people).toEqual(["person:p1", "person:p2"]);
-  expect(survivor.impact).toBe("high");
-  expect(survivor.policyHash).toBe("0123456789abcdef");
   expect(readMatterNow(NO_DELETIONS, file)(b.id)).toBe(a.id);
   expect(readMatterNow(NO_DELETIONS, file)(c.id)).toBe(c.id);
-});
-
-test("a fold of a matter no longer open, or of one matter, writes nothing", () => {
-  const [a, b] = [matterOf(1), { ...matterOf(2), state: "done" as const }];
-  const group = { goal: "g", matters: [a.id, b.id], title: "t" };
-  expect(foldOf(group, [a, b], FOLD_AT, MADE_BY, () => POLICY)).toEqual([]);
-  expect(
-    foldOf(
-      { ...group, matters: [a.id, "matter_000000000000"] },
-      [a],
-      FOLD_AT,
-      MADE_BY,
-      () => POLICY
-    )
-  ).toEqual([]);
 });
 
 test("a deletion taking the survivor back before its fold brings the folded matter back as it was", () => {
@@ -181,68 +160,6 @@ test("the absorbed matter's own later version brings it back", () => {
   expect(readMatterNow(NO_DELETIONS, file)(b.id)).toBe(b.id);
 });
 
-// Regression (the legacy matters step, 19 Nov handover "Seen, not fixed"): a size cap opened new matters for one ending.
-test("no size cap splits one ending: a long store goes in one call, a long matter folds whole", () => {
-  const many = Array.from({ length: 60 }, (_, i) => {
-    const n = (i % 9) + 1;
-    return matterOf(n, {
-      sources: [
-        {
-          at: `2026-12-0${n}T08:00:00Z`,
-          quote: "The renewal failed again, the card was declined.",
-          sourceRef: `msg:mail|m${n}`,
-        },
-      ],
-    });
-  });
-  const full = JSON.stringify(oneCallOf(many, 1e9)).length;
-  expect(oneCallOf(many, full - 1)).toHaveLength(60);
-  expect(() => oneCallOf(many, 10)).toThrow();
-  const steps = Array.from({ length: 45 }, (_, i) => ({
-    kind: "to_do" as const,
-    ref: `obs_9${String(i).padStart(11, "0")}`,
-  }));
-  const areas = ["home", "money", "work", "health", "travel"];
-  const [a, b] = [matterOf(1, { areas, steps }), matterOf(2, { areas })];
-  const [survivor, absorbed] = foldOf(
-    { goal: "g", matters: [a.id, b.id], title: "t" },
-    [a, b],
-    FOLD_AT,
-    MADE_BY,
-    () => POLICY
-  );
-  expect(survivor?.steps).toHaveLength(46);
-  expect(survivor?.areas).toEqual(areas);
-  expect(absorbed?.foldedInto).toBe(a.id);
-});
-
-// Regression (same handover): a step brought its unit's whole episode, so one matter collected unrelated ones.
-test("a step joins a matter only on its own ending, never because it shares a source with one", () => {
-  const file = tempFile();
-  const shared = { at: "2026-12-01T08:00:00Z", sourceRef: "msg:mail|m1" };
-  const a = matterOf(1);
-  const b = matterOf(2);
-  const rider = matterOf(3, { sources: [shared] });
-  for (const m of [a, b, rider]) {
-    appendAttentionMatter(m, file);
-  }
-  for (const r of foldOf(
-    { goal: "g", matters: [a.id, b.id], title: "t" },
-    [a, b, rider],
-    FOLD_AT,
-    MADE_BY,
-    () => POLICY
-  )) {
-    appendAttentionMatter(r, file);
-  }
-  const live = readAttentionMatters(NO_DELETIONS, undefined, file);
-  expect(live.find((m) => m.id === a.id)?.steps.map((s) => s.ref)).toEqual([
-    "obs_000000000001",
-    "obs_000000000002",
-  ]);
-  expect(live.find((m) => m.id === rider.id)?.steps).toEqual(rider.steps);
-});
-
 test("his Later on a matter folded since holds on the matter it went into, even read before the fold in one process", async () => {
   try {
     const [a, b] = [matterOf(1), matterOf(2)];
@@ -252,17 +169,7 @@ test("his Later on a matter folded since holds on the matter it went into, even 
       until: "2099-01-01T00:00:00.000Z",
     });
     expect(laterUntilOf(`move:${b.id}/obs_000000000002`)).toBeDefined();
-    for (const m of [
-      a,
-      b,
-      ...foldOf(
-        { goal: "g", matters: [a.id, b.id], title: "t" },
-        [a, b],
-        FOLD_AT,
-        MADE_BY,
-        () => POLICY
-      ),
-    ]) {
+    for (const m of [a, b, ...foldRevs(a, b)]) {
       appendAttentionMatter(m, ATTENTION_MATTERS);
     }
     expect(laterUntilOf(`move:${a.id}/obs_000000000001`)).toBeDefined();

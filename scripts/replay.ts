@@ -1,4 +1,4 @@
-// `bun scripts/replay.ts --baseline` | `--group [--answered] [--keep]` | `--rules [--keep]` |
+// `bun scripts/replay.ts --baseline` | `--rules [--keep]` |
 // `--run --agent <name>=<command> … [--until <instant>] [--keep]`: his matters replay
 // (docs/operations.md, "The replay"), the question cases' sibling (`question-cases.ts`: its settings strip and lock).
 // A replayed copy of his Life, in Life's folder on this Mac, reads as of a clock the driver moves: memory/ from his data
@@ -9,8 +9,7 @@
 // kept as an intent (`core/replay.ts`), nothing outward ever goes. The cases (`docs/evals/matters-replay.json` in his
 // data) are scored per agent: its first useful result on each row against his first step by hand. `--baseline`
 // counts the cases as labelled (rows, Life's coverage, his action labels); `--rules` reads his answers back through the
-// modes and applies each of his rules on a copy at its instant (`runRules`); `--group` scores the fold list made on a copy
-// against his grouping answers (`groupScoreOf`). `replay-checks.ts` runs step 3's evidence checks and waits on a copy. Prints counts, never his words.
+// modes and applies each of his rules on a copy at its instant (`runRules`). `replay-checks.ts` runs step 3's evidence checks and waits on a copy. Prints counts, never his words.
 
 import { randomBytes } from "node:crypto";
 import {
@@ -504,112 +503,6 @@ async function runReplay(
   }
 }
 
-/** The fold list as `group-endings` writes it: the open matters, the groups (each matter's id first). */
-const FoldList = z.looseObject({
-  groups: z.array(
-    z.looseObject({ matters: z.array(z.looseObject({ id: z.string() })) })
-  ),
-  open: z.array(z.string()),
-});
-type FoldList = z.infer<typeof FoldList>;
-
-/**
- * His grouping answers against a fold list: a `one` row passes when its open matters end in one group (inapplicable
- * with fewer than two open), a `fine` row when no two of its open matters share one; unanswered rows unscored. A group
- * joining matters of two rows (any of them, answered or not) is crossed. Pure.
- */
-export function groupScoreOf(rows: readonly Row[], list: FoldList) {
-  const open = new Set(list.open);
-  const groupOf = new Map(
-    list.groups.flatMap((g, i) => g.matters.map((m) => [m.id, i] as const))
-  );
-  const rowKeysOf = (id: string) =>
-    rows
-      .filter((r) => r.life.matters.some((m) => m.id === id))
-      .map((r) => r.key);
-  const answered = rows.flatMap((r) => {
-    const { group } = r.answer;
-    if (!group) {
-      return [];
-    }
-    const ids = r.life.matters.map((m) => m.id).filter((id) => open.has(id));
-    const groups = ids.map((id) => groupOf.get(id) ?? `alone:${id}`);
-    const kept = group === "one" ? 1 : groups.length;
-    const isKept = new Set(groups).size === kept;
-    let outcome = isKept ? "pass" : "fail";
-    if (ids.length < 2) {
-      outcome = "inapplicable";
-    }
-    return [{ group, key: r.key, outcome }];
-  });
-  const crossed = list.groups.flatMap((g, i) => {
-    const keys = new Set(g.matters.flatMap((m) => rowKeysOf(m.id)));
-    return keys.size > 1 ? [{ group: i, rows: [...keys] }] : [];
-  });
-  return { answered, crossed };
-}
-
-/**
- * `--group`: a copy of his Life at the window's last nightly commit (the app's pending migrations run there first, as
- * at its next start), the fold list made on it (`group-endings`; `answeredOnly`: the answered rows' matters alone),
- * scored against his grouping answers and kept with the list in his data. The copy is removed unless `keep`.
- */
-async function runGroup(c: ReplayCases, answeredOnly: boolean, keep: boolean) {
-  const run = clock().toISOString().replaceAll(":", "-");
-  const dir = join(COPIES, run);
-  const out = join(RESULTS, `fold-${run}.json`);
-  const only = answeredOnly
-    ? c.rows
-        .filter((r) => r.answer.group)
-        .flatMap((r) => r.life.matters.map((m) => m.id))
-    : [];
-  try {
-    makeCopy(dir, c.to);
-    await unpackAt(join(dir, "data"), await nightlyAt(c.to));
-    const child = Bun.spawn(
-      [
-        "bun",
-        "life",
-        "memory",
-        "group-endings",
-        out,
-        ...(only.length ? ["--only", only.join(",")] : []),
-      ],
-      {
-        env: { ...process.env, ...envOf(dir) },
-        stderr: "inherit",
-        stdout: "ignore",
-      }
-    );
-    if ((await child.exited) !== 0) {
-      throw new Error("group-endings failed");
-    }
-    const list = FoldList.parse(readJson(out));
-    const score = groupScoreOf(c.rows, list);
-    writeJson(out, { ...list, score });
-    console.table(
-      Object.fromEntries(
-        ["one", "fine"].map((g) => [
-          g,
-          countOf(
-            score.answered.filter((a) => a.group === g).map((a) => a.outcome)
-          ),
-        ])
-      )
-    );
-    console.table({
-      crossed: score.crossed.length,
-      groups: list.groups.length,
-      open: list.open.length,
-    });
-    console.log(out);
-  } finally {
-    if (!keep) {
-      rmSync(dir, { force: true, recursive: true });
-    }
-  }
-}
-
 /** What his timing word asks of a card's push (`when`): now interrupts; later that day waits for a set moment. */
 const TIMING: Record<string, "batch" | "interrupt"> = {
   day: "batch",
@@ -737,9 +630,7 @@ if (import.meta.main) {
   const { values } = parseArgs({
     options: {
       agent: { multiple: true, type: "string" },
-      answered: { type: "boolean" },
       baseline: { type: "boolean" },
-      group: { type: "boolean" },
       keep: { type: "boolean" },
       rules: { type: "boolean" },
       run: { type: "boolean" },
@@ -767,15 +658,11 @@ if (import.meta.main) {
         until: values.until,
       })
     );
-  } else if (values.group) {
-    await alone(() =>
-      runGroup(cases, Boolean(values.answered), Boolean(values.keep))
-    );
   } else if (values.rules) {
     await alone(() => runRules(cases, Boolean(values.keep)));
   } else {
     console.log(
-      "--baseline, --group [--answered] [--keep], --rules [--keep], or --run --agent <name>=<command> … [--until <instant>] [--keep]"
+      "--baseline, --rules [--keep], or --run --agent <name>=<command> … [--until <instant>] [--keep]"
     );
   }
 }

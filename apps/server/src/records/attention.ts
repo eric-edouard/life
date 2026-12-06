@@ -157,7 +157,7 @@ export const AttentionMatter = z
     endingAskedAt: isoDateTime.optional(),
     evidence: AttentionEvidence,
     feedback: AttentionFeedback.nullable().default(null),
-    /** The matter this one was folded into (same ending, `memory/matter-endings.ts`): read as gone, its steps held there. */
+    /** The matter this one was folded into (same ending, by the retired group by ending): read as gone, its steps held there. */
     foldedInto: MatterId.optional(),
     goal: GoalText,
     id: MatterId,
