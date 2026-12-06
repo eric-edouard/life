@@ -132,7 +132,7 @@ class ThreadModel(private val api: () -> LifeAPI?, private val keys: AnswerKeys,
         answering[ref] = Answering.Sending
         scope.launch {
             val outcome = try {
-                val failure = api.answerCheck(ref, option, key).failure
+                val failure = api.answerDecision(ref, option, key).failure
                 keys.forget(api.pairingId, ref, option)
                 failure
             } catch (e: LifeError) {

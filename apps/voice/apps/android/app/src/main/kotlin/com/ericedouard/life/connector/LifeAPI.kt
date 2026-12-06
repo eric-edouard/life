@@ -39,7 +39,7 @@ class LifeAPI(private val client: MCPClient, val pairingId: String) {
     }
 
     /** His answer to one card: the option he tapped, under the key of that one tap. */
-    suspend fun answerCheck(ref: String, option: String, answerKey: String): AnswerResult {
+    suspend fun answerDecision(ref: String, option: String, answerKey: String): AnswerResult {
         val arguments = buildJsonObject {
             put("ref", ref)
             put("options", buildJsonArray { add(JsonPrimitive(option)) })
