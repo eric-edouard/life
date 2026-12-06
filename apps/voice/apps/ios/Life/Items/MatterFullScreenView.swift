@@ -9,34 +9,6 @@ struct MatterPresentation: Identifiable {
     let sourceID: String?
 }
 
-/// Store-wired `MatterControlBar` of `MatterFullScreenView`.
-struct LiveMatterControlBar: View {
-    let matter: Matter
-    let onChanged: () async -> Void
-    @Environment(LifeStore.self) private var life
-
-    var body: some View {
-        let id = matter.row.id
-        let isHis = matter.ownerHoldsSince != nil
-        let state = life.state(of: .matter(id))
-        let failure: String? =
-            if case .failed(let err, _) = state { err.reason } else { nil }
-        MatterControlBar(
-            matterId: id,
-            mover: matter.whoMovesNext,
-            isOpen: matter.isOpen,
-            isBusy: state.isRunning,
-            isDisabled: life.isOutOfReach,
-            failureReason: failure
-        ) {
-            Task {
-                await life.holdMatter(id, isHis: !isHis)
-                await onChanged()
-            }
-        }
-    }
-}
-
 /// Full-screen Matter view in the same editorial grammar as `AskFullScreenView` (`ZoomPageShell`):
 /// shows the ending, who moves next ("I'm handling it" / "Hand back"), active draft & open asks,
 /// wait and next check, coding/worker progress, durable conversation, steps, and cited evidence.
@@ -90,8 +62,24 @@ struct MatterFullScreenView: View {
         .task(id: presentation.matterId) {
             await reread()
         }
-        .onChange(of: life.items.value?.version) {
+        .onChange(of: life.asks.items.value?.version) {
             Task { await reread() }
+        }
+    }
+
+    /// Who moves next on it, and his "I'm handling it" or hand-back.
+    private func controlBar(_ matter: Matter) -> some View {
+        let id = matter.row.id
+        let state = life.state(of: .matter(id))
+        let failure: String? = if case .failed(let err, _) = state { err.reason } else { nil }
+        return MatterControlBar(
+            matterId: id, mover: matter.whoMovesNext, isOpen: matter.isOpen, isBusy: state.isRunning,
+            isDisabled: life.isOutOfReach, failureReason: failure
+        ) {
+            Task {
+                await life.holdMatter(id, isHis: matter.ownerHoldsSince == nil)
+                await reread()
+            }
         }
     }
 
@@ -109,9 +97,7 @@ struct MatterFullScreenView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
 
-            LiveMatterControlBar(matter: matter) {
-                await reread()
-            }
+            controlBar(matter)
 
             // His word on the whole matter: an ask's Mark as done ends its step alone (4 Dec 2026).
             if matter.isOpen {
@@ -154,7 +140,7 @@ struct MatterFullScreenView: View {
         if !remainingChecks.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 MatterSectionHeading("Waiting on you")
-                AskList(rows: AskRow.rows(of: remainingChecks.map(\.ref), ask: life.ask), isOnTheirMatter: true)
+                AskList(rows: AskRow.rows(of: remainingChecks.map(\.ref), ask: life.asks.ask), isOnTheirMatter: true)
             }
         }
 

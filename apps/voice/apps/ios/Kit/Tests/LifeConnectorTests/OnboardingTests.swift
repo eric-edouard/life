@@ -128,3 +128,10 @@ private func freshDefaults() -> UserDefaults {
     onboarding.answer(.setupInterview, isLeft: false)
     #expect(onboarding.pendingSteps().isEmpty)
 }
+
+@Test func theSetupPageNamesThePendantPickedFromItsChoices() {
+    #expect(PhoneAccess.pendantName(pick: 0) == "Omi")
+    #expect(PhoneAccess.pendantName(pick: 1) == "Limitless")
+    #expect(PhoneAccess.pendantName(pick: PhoneAccess.noPendantIndex) == "Omi")
+    #expect(PhoneAccess.pendant.setupButton(pendant: "Limitless") == "Pair Limitless")
+}

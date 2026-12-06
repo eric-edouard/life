@@ -558,12 +558,12 @@ struct OnboardingFlowView: View {
                 .stageElement(isPresented: stageVisible, order: 0, direction: transitionDirection)
 
                 VStack(alignment: .center, spacing: Metrics.Spacing.s) {
-                    Text(headline(for: access))
+                    Text(access.setupTitle)
                         .font(.onboardingTitle)
                         .foregroundStyle(Palette.fg)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(leadCopy(for: access))
+                    Text(access.setupLead)
                         .font(.onboardingLead)
                         .foregroundStyle(Palette.muted)
                         .multilineTextAlignment(.center)
@@ -671,9 +671,10 @@ struct OnboardingFlowView: View {
                 OnboardingActionButton(title: "Open Settings", action: openIOSSettings)
             } else {
                 OnboardingActionButton(
-                    title: isNoPendantSelected ? "Continue without pendant" : primaryTitle(for: access),
-                    loadingTitle: loadingTitle(for: access),
-                    approvedTitle: approvedTitle(for: access),
+                    title: isNoPendantSelected
+                        ? "Continue without pendant" : access.setupButton(pendant: selectedPendantName),
+                    loadingTitle: access.setupBusy(pendant: selectedPendantName),
+                    approvedTitle: access.setupDone(pendant: selectedPendantName),
                     state: state
                 ) {
                     if isNoPendantSelected {
@@ -724,58 +725,7 @@ struct OnboardingFlowView: View {
         .frame(maxWidth: .infinity)
     }
 
-    // MARK: - Straight-to-the-Point Copy (Zero Fluff, Clean Line Breaks)
-
-    private func headline(for access: PhoneAccess) -> String {
-        switch access {
-        case .notifications: "Notifications"
-        case .pendant: "Your pendant"
-        case .location: "Location"
-        case .microphone: "Microphone"
-        case .health: "Apple Health"
-        }
-    }
-
-    private func leadCopy(for access: PhoneAccess) -> String {
-        switch access {
-        case .notifications: "Only for things that need you:\na reply, a payment, or when to leave."
-        case .pendant: "Pick yours to pair over Bluetooth."
-        case .location: "Tags conversations with where\nthey happened."
-        case .microphone: "Hold the mic in the bar to talk.\nOnly your words are kept."
-        case .health: "Sleep and workouts, read only.\nLife never writes to Health."
-        }
-    }
-
-    private func primaryTitle(for access: PhoneAccess) -> String {
-        switch access {
-        case .notifications: "Allow notifications"
-        case .pendant: "Pair \(selectedPendantName)"
-        case .location: "Allow location"
-        case .microphone: "Allow microphone"
-        case .health: "Connect Apple Health"
-        }
-    }
-
-    private func loadingTitle(for access: PhoneAccess) -> String {
-        switch access {
-        case .pendant: "Looking for \(selectedPendantName)…"
-        case .health: "Connecting…"
-        default: "Allowing…"
-        }
-    }
-
-    private func approvedTitle(for access: PhoneAccess) -> String {
-        switch access {
-        case .pendant: "\(selectedPendantName) paired"
-        case .health: "Connected"
-        case .location: "Location allowed"
-        default: "Allowed"
-        }
-    }
-
-    private var selectedPendantName: String {
-        pick(.pendant) == 1 ? "Limitless" : "Omi"
-    }
+    private var selectedPendantName: String { PhoneAccess.pendantName(pick: pick(.pendant)) }
 
     private func pick(_ access: PhoneAccess) -> Int {
         if access == .pendant, !(isDevReplay || isSimulatingPair), onboarding.record.hasNoPendant {

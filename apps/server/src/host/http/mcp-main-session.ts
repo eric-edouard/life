@@ -24,7 +24,10 @@ import { hisOnly, REVERSIBLE, tool } from "./mcp-tool";
 /** Where the desk takes his words: the door's one other path, on loopback. */
 const MAIN_SESSION_URL = `http://127.0.0.1:${DOOR_PORT}${MAIN_SESSION_PATH}`;
 
-const error = (what: string): MainSessionAnswer => ({ kind: "error", what });
+const error = (
+  what: string,
+  code?: "desk_off" | "desk_unreachable"
+): MainSessionAnswer => ({ kind: "error", what, ...(code && { code }) });
 
 /** Each NDJSON line of `body` as it arrives. */
 async function* linesOf(body: ReadableStream<Uint8Array>) {
@@ -52,7 +55,7 @@ export async function askDesk(
 ) {
   const why = off("desk");
   if (why) {
-    return error(why);
+    return error(why, "desk_off");
   }
   if (ask.files && !hasAskFiles(ask.files)) {
     return error("A file of this ask is not on the Mac: attach it again.");
@@ -67,10 +70,13 @@ export async function askDesk(
       timeout: false,
     });
   } catch (e) {
-    return error(`Life's desk can't be reached: ${errorOf(e).error}`);
+    return error(
+      `Life's desk can't be reached: ${errorOf(e).error}`,
+      "desk_unreachable"
+    );
   }
   if (!(res.ok && res.body)) {
-    return error(`Life's desk refused: ${res.status}`);
+    return error(`Life's desk refused: ${res.status}`, "desk_unreachable");
   }
   if (!isAskOf(ask)) {
     return (await res.json()) as { done: boolean; why?: string };
@@ -82,7 +88,7 @@ export async function askDesk(
     }
     report(line);
   }
-  return error("Life's desk ended with no answer.");
+  return error("Life's desk ended with no answer.", "desk_unreachable");
 }
 
 export function mainSessionTool(server: McpServer) {

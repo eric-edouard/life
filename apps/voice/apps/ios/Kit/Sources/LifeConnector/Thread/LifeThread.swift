@@ -39,19 +39,19 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     /// The matter whose conversation his words are in: told to its worker, never the main session.
     public var matter: String?
     public var why: String?
+    /// What `why` is, when the phone says it in its own words.
+    public var code: MainSessionErrorCode?
     /// His screen when he wrote it: a late send or a retry carries it, and the setup interview's words keep its tab; nil in
     /// an entry saved before this was kept.
     public var screen: MainSessionScreen?
-    /// A phone turn (docs/glossary.md): the phone answered it itself from what it holds, never sent to Life, never in
-    /// `read_thread`. A read never removes it (`adopt` removes only answers with Life's number).
-    public var isPhoneTurn: Bool?
-    /// Why it failed, in plain words: the server's own line names settings and ports, so the ones it is known to send
-    /// are said as he would.
+    /// Why it failed, in plain words: the server's own line names settings and ports, so the ones it marks with a
+    /// `code` are said as he would.
     public var failure: String {
-        guard let why, !why.isEmpty else { return "I couldn't answer that." }
-        if why.hasPrefix("Desk is off") { return "Life's agents are off, so nothing can answer yet." }
-        if why.hasPrefix("Life's desk") { return "Life's agents did not answer. Try again in a moment." }
-        return why
+        switch code {
+        case .deskOff: return "Life's agents are off, so nothing can answer yet."
+        case .deskUnreachable: return "Life's agents did not answer. Try again in a moment."
+        case .unknown, nil: return why.flatMap { $0.isEmpty ? nil : $0 } ?? "I couldn't answer that."
+        }
     }
     /// The entry of his ask this one is a late reply to (an agent's), from Life's record.
     public var follows: Int?
@@ -127,6 +127,9 @@ public final class LifeThread {
     private var changes: [PhoneChange]
     /// The last state seen of each permission: a change is noted only when it differs; never shown.
     private var known: [PhoneChange.Key: PhoneChange.Value]
+    /// The newest `read_thread` as Life sent it, and when it was asked: a cold start with no Mac in reach shows its asks
+    /// (`ThreadAsks`), and its text is kept as it came, so it reads across wire changes.
+    public private(set) var keptRead: (text: String, at: Date)?
     private static let key = "thread"
     private static let kept = 300
 
@@ -136,6 +139,8 @@ public final class LifeThread {
         var wire: [ThreadWireEntry]
         var changes: [PhoneChange]?
         var known: [PhoneChange.Key: PhoneChange.Value]?
+        var read: String?
+        var readAt: Date?
     }
 
     public init(
@@ -153,6 +158,7 @@ public final class LifeThread {
         wire = saved?.wire ?? []
         changes = saved?.changes ?? []
         known = saved?.known ?? [:]
+        if let read = saved?.read, let at = saved?.readAt { keptRead = (read, at) }
     }
 
     /// Another Life: nothing of the last one's conversation stays.
@@ -161,6 +167,7 @@ public final class LifeThread {
         (pending, wire, reacted, live, stopped, retried, changes, known) = ([], [], [:], [:], [], [], [], [:])
         scroll = ThreadScroll()
         latestLandedAnswer = nil
+        keptRead = nil
         cache?.clear()
     }
 
@@ -198,6 +205,12 @@ public final class LifeThread {
         {
             reacted[number] = nil
         }
+        save()
+    }
+
+    /// Keeps `read_thread`'s text as Life sent it, asked at `at`.
+    public func keep(read text: String, at: Date) {
+        keptRead = (text, at)
         save()
     }
 
@@ -284,41 +297,6 @@ public final class LifeThread {
         guard known[key] != value else { return }
         if known.updateValue(value, forKey: key) == nil { return save() }
         note(key, value)
-    }
-
-    /// The round button's tap: his question and its answer at once, from the asks the phone holds (`refs`, in Life's
-    /// order), with no call to Life. Typing the same words still goes to Life (`ask`).
-    public func showWaiting(_ refs: [String]) {
-        let list = (try? JSONEncoder().encode(refs)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
-        answerOnPhone("What's waiting on me?", refs.isEmpty ? "Nothing waits on you." : "```life:items\n\(list)\n```")
-    }
-
-    /// A face's or a person link's tap: their name as his words, their profile as the phone's answer, at once.
-    public func showProfile(_ ref: String, name: String) {
-        let json = (try? JSONEncoder().encode(ref)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
-        answerOnPhone(name, "```life:profile\n\(json)\n```", opened: .profile)
-    }
-
-    /// His typed words when they are one the phone answers itself (`ThreadTurns.phoneAnswer`): their phone turn, at once;
-    /// whether they were. Only typed words: a tap's words always go to Life.
-    public func answerOnPhone(_ words: String) -> Bool {
-        guard let phone = ThreadTurns.phoneAnswer(to: words) else { return false }
-        answerOnPhone(words, phone.answer, opened: phone.opened)
-        return true
-    }
-
-    /// A phone turn: his words and the phone's own answer at once, never sent to Life; `opened`, the screen it stands
-    /// for, goes with his next words.
-    private func answerOnPhone(_ words: String, _ answer: String, opened: PhoneChange.Value? = nil) {
-        var entry = ThreadEntry(
-            id: UUID(), at: now(), timeZone: TimeZone.current.identifier, words: words, key: UUID().uuidString,
-            phase: .answered)
-        entry.isPhoneTurn = true
-        entry.answer = answer
-        scroll.go(.follow(entry.id))
-        pending.append(entry)
-        latestLandedAnswer = entry.id
-        if let opened { note(.opened, opened) } else { save() }
     }
 
     /// His words that never reached Life, again, in order (the way back online).
@@ -431,15 +409,15 @@ public final class LifeThread {
                 e.lifeReaction = reaction ?? e.lifeReaction
             }
         case .success(.working): update(id) { $0.phase = .sending }
-        case .success(.error(let what, let number)):
+        case .success(.error(let what, let number, let code)):
             update(id) { e in
-                (e.phase, e.why, e.entry) = (wasStopped ? .stopped : .failed, what, number)
+                (e.phase, e.why, e.code, e.entry) = (wasStopped ? .stopped : .failed, what, code, number)
             }
         case .failure(let error):
             switch MCPError.of(error) {
             // It may have gone: the same key goes with the same words, so Life asks once.
             case .cancelled, .offline, .unreachable, .timedOut, .streamDropped: update(id) { $0.phase = .waiting }
-            case let failure: update(id) { ($0.phase, $0.why) = (.failed, failure.reason) }
+            case let failure: update(id) { ($0.phase, $0.why, $0.code) = (.failed, failure.reason, nil) }
             }
         }
         save()
@@ -472,7 +450,11 @@ public final class LifeThread {
     private func save() {
         pending = Array(pending.suffix(Self.kept))
         wire = Array(wire.suffix(Self.kept))
-        if let data = try? JSONEncoder().encode(Kept(pending: pending, wire: wire, changes: changes, known: known)) {
+        if let data = try? JSONEncoder().encode(
+            Kept(
+                pending: pending, wire: wire, changes: changes, known: known, read: keptRead?.text, readAt: keptRead?.at
+            ))
+        {
             cache?.store(String(decoding: data, as: UTF8.self), key: Self.key)
         }
     }

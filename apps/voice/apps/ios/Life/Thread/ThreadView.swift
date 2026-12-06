@@ -21,7 +21,7 @@ struct ThreadView: View {
     @Environment(LifeStore.self) private var life
     @Environment(OnboardingStore.self) private var onboarding
 
-    private var actions: BlockActions { BlockActions(say: { thread.ask($0, screen: life.threadScreen) != nil }) }
+    private var actions: BlockActions { BlockActions(say: { thread.ask($0, screen: life.asks.threadScreen) != nil }) }
 
     private static var greeting: String { "greeting" }
     nonisolated private struct TargetFrame: Equatable, Sendable {
@@ -131,7 +131,7 @@ struct ThreadView: View {
                         words: entry.words, files: entry.files ?? [],
                         state: entry.phase == .waiting ? .waiting : entry.phase == .failed ? .failed : .sent,
                         reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:))
-                    ) { thread.askAgain(entry.id, screen: life.threadScreen) }
+                    ) { thread.askAgain(entry.id, screen: life.asks.threadScreen) }
                     .id(entry.id)
                     .sendFlightLanding(id: entry.id)
                 }
@@ -159,13 +159,13 @@ struct ThreadView: View {
             if phase == .background { opening.left(at: life.now()) }
             guard phase == .active, opening.came(at: life.now()) else { return }
             showsMore = []
-            if let read = life.items.value { opening.take(read, at: life.now()) }
+            if let read = life.asks.items.value { opening.take(read, at: life.now()) }
             thread.scroll.go(.follow(nil))
             position.scrollTo(edge: .top)
         }
         // A new ask lands at the bottom: after every row already there.
-        .onChange(of: life.items.value) {
-            guard let read = life.items.value else { return }
+        .onChange(of: life.asks.items.value) {
+            guard let read = life.asks.items.value else { return }
             opening.take(read, at: max(life.now(), thread.entries.last?.at ?? .distantPast))
         }
     }

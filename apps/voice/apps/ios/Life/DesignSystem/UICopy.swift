@@ -8,7 +8,6 @@ enum UICopy {
     static let queued = "Goes when you’re back"
     static let say = "Say it"
     static let show = "Show it"
-    static let tell = "Tell Life"
     static let thinking = "Thinking…"
     // Where his ask stands before anything thinks (`StepsLine`).
     static let sending = "Sending…"

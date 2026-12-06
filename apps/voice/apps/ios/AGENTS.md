@@ -15,14 +15,14 @@ Everything over the thread (in-chat Asks/Matters/Profiles, native `SettingsScree
 
 Sending in `AskField` while an Ask, Matter or Profile is open goes through `LifeThread.tell` (that matter's worker when
 it has one, else Ask Life with the item), then `door.closeOverlays()`. A draft's Edit chip uses the same field
-(`LifeStore.draftEdit`, `answer_check` `edit`). Its words and keys are `AskComposer` (`DesignSystem/AskComposer.swift`); which
+(`ThreadAsks.draftEdit`, `answer_check` `edit`). Its words and keys are `AskComposer` (`DesignSystem/AskComposer.swift`); which
 key shows and when the words take their own row are Kit's (`Composer`). Each attachment uploads to Life's `POST /files`
 the moment he picks it (`AskAttachment`: photos as JPEG 0.8, long edge at most 3072 px); the phone's copy
 (`LifeStore.keptFile`) goes once no entry of `read_thread` shows it.
 
 A pill answers by its option's id, never its words (`AnswerPills.Answer`). A failure shows Kit's line as is
 (`ActionFailure.line(checking:)`); what an answer did reads from Kit's `AnswerOutcome`. Life's own checks answered stay
-settled in place (`LifeStore.answeredAsks`). A matter's holder goes through `correct_memory` `matter-holder`.
+settled in place (`ThreadAsks.keepAnswered`). A matter's holder goes through `correct_memory` `matter-holder`.
 
 `LifeThread.scroll` owns all scroll intents; the thread applies them with `ScrollPosition`.
 
@@ -81,7 +81,7 @@ The design data (`apps/voice/fixtures/design/`, one JSON file per connector read
   server holds is never shown as known: asking, then the value (`serverValue`, `serverVocabulary`); a change shows at
   once, then Saved, or goes back with the reason. The settings turn draws only the design system's rows, pills and option cards.
 - Pairing goes one way: a `life://pair` link (Camera or pasted) is opened by `RootView` as `LifeStore.pairOffer`,
-  asked in the pairing turn (`PairingCard`: in place of the thread before a first pairing, else the "pair" phone turn): it
+  asked in the pairing turn (`PairingCard`: in place of the thread before a first pairing, else Settings' Pair page): it
   confirms naming each server, and only then `SyncStore.pair` or `LifeStore.pair` stores it. A server's token is checked
   against the server before it is kept (`Pairing.pair`), so a failed pairing leaves the old one working. A link never
   repoints the app alone, and a token is never drawn.

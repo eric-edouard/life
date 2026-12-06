@@ -212,20 +212,14 @@ extension DraftDelivery {
 }
 
 extension ActionState where Proof == ActionProof {
-    /// Whether his tap is over: Life answered, or the draft he sent (`isSend`) was seen in its chat
-    /// (`DraftDelivery.sent`) and only Life's answer was lost. The card then moves on, offering nothing again.
-    public func isDone(isSend: Bool) -> Bool {
-        switch self {
-        case .succeeded: true
-        case .failed: isSend && DraftDelivery(self) == .sent
-        case .idle, .running: false
-        }
-    }
-
-    /// Whether the result offers his tap again (Try again): Life allows it, nothing may have happened, and it is not done.
-    public func offersRetry(isSend: Bool) -> Bool {
-        guard case .failed(let failure, _) = self else { return false }
-        return failure.canTryAgain && !isDone(isSend: isSend)
+    /// Whether his tap went through: a send (`isSend`) only once its chat shows it `sent` (Life's answer may be lost),
+    /// so an edit or undo sharing the card's action never flashes `✓ Sent`; an answer once Life took it, unless it
+    /// leaves the card open (a look that saw nothing sure, read and tapped again).
+    public func isConfirmed(isSend: Bool) -> Bool {
+        if isSend { return DraftDelivery(self) == .sent }
+        guard case .succeeded(let proof, _) = self else { return false }
+        if case .answered(let result) = proof { return !result.leavesOpen }
+        return true
     }
 }
 

@@ -41,7 +41,7 @@ struct AnswerView: View {
             return .handled
         }
         // An ask opens only when Life holds it; any other ref unfolds.
-        if LifeRefPage(ref) != .ask || life?.ask(ref) != nil {
+        if LifeRefPage(ref) != .ask || life?.asks.ask(ref) != nil {
             openURL(url)
             return .handled
         }

@@ -17,7 +17,7 @@ import UniformTypeIdentifiers
 /// modal sheets (Settings, Pendant, Pairing options — over `AskField`), confirmations, and iOS system pickers.
 enum OutsideThread {
     /// Native Settings sheet, opened on Connection / Diagnostics / Backup / Pair (its root is inside the Pendant).
-    case settings(SettingsDestination)
+    case settings(SettingsKey)
     /// Full-screen Ask view (zoomed from a chat link, or opened immediately from a push notification).
     case ask(AskPresentation)
     /// Full-screen Matter view (zoomed from a chat link, ask breadcrumb, or profile).

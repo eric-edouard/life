@@ -85,6 +85,7 @@ test("keyed Stop relays { key, stop: true } to the desk and returns { done: true
 test("no words is his presence; a desk that is off, ends with no answer, or is gone, answers an error", async () => {
   expect(await askDesk({}, () => undefined, url)).toEqual({ done: true });
   expect(await askDesk({ words: "silent" }, () => undefined, url)).toEqual({
+    code: "desk_unreachable",
     kind: "error",
     what: "Life's desk ended with no answer.",
   });
@@ -93,12 +94,13 @@ test("no words is his presence; a desk that is off, ends with no answer, or is g
     () => undefined,
     "http://127.0.0.1:9/main-session"
   );
-  expect(gone).toMatchObject({ kind: "error" });
+  expect(gone).toMatchObject({ code: "desk_unreachable", kind: "error" });
   expect((gone as { what: string }).what).toStartWith(
     "Life's desk can't be reached"
   );
   setSettings({ desk: null });
   expect(await askDesk({ words: "Hello" }, () => undefined, url)).toEqual({
+    code: "desk_off",
     kind: "error",
     what: "Desk is off (settings: desk)",
   });

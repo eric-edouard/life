@@ -334,7 +334,7 @@ import XCTest
         launch("P1")
         app.buttons["Component gallery"].tap()
         appears(app.navigationBars["Component gallery"], "the component gallery")
-        app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "ItemsBlock")).firstMatch.tap()
+        app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "AskList")).firstMatch.tap()
         appears(app.buttons["Next"], "a component page")
         app.buttons["Next"].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()

@@ -8,14 +8,13 @@ import os
 import SwiftUI
 import UserNotifications
 
-/// The phone's side of Life: the thread's asks as Life reads them (`items`, one read), his answers, each an
-/// `ActionState`, the ones taken while Life was out of reach (`queued`), the count on the round button, and the pairing
-/// that makes them possible. The app holds no second API: everything goes through Life's connector (`LifeConnector`,
+/// The phone's side of Life: its reads, his answers to the thread's asks (`asks`), each an `ActionState`, and the
+/// pairing that makes them possible. The app holds no second API: everything goes through Life's connector (`LifeConnector`,
 /// in Kit). A cold start fills the read from the last good answer, so with no Mac in reach a screen shows it, never blank.
 @MainActor @Observable
 final class LifeStore {
-    /// The newest page of his thread, of which only the asks are read here (the entries are `thread`'s).
-    private(set) var items = ReadState<ThreadRead>()
+    /// The thread's asks and his part in them.
+    let asks: ThreadAsks
     private var designRead = ReadState<DesignCatalog>()
     var designCatalog: DesignCatalog { designRead.value ?? .builtIn }
     /// A person's or organization's page, by ref: what their profile shows.
@@ -39,10 +38,6 @@ final class LifeStore {
 
     /// Every action by what it acts on: its steps as they stream, then its proof or why not.
     private(set) var actions = ActionBook<ActionKey>()
-    /// His answers taken while Life was out of reach, in order, each sent once with its own tap's key when it is back.
-    private(set) var queued = QueuedAnswers()
-    /// What the last flush of `queued` did, said once in the notice that settles: how many went, how many were dropped.
-    private(set) var caughtUp: Catchup?
     struct FocusRequest: Equatable {
         let id: UUID
         let ref: String
@@ -52,89 +47,9 @@ final class LifeStore {
         guard case .focus(let ref) = thread.scroll.target else { return nil }
         return FocusRequest(id: thread.scroll.request, ref: ref)
     }
-    private var pushedCards = PushedCards()
-    /// The asks he answered, as he left them: Life's own checks leave its read once answered, and a row keeps its place
-    /// settled, like an agent's card Life still lists.
-    private var answeredAsks: [String: ThreadAsk] = [:]
-    private(set) var rowSlots = ThreadRowSlots()
-    /// Ref of the ask currently shown in the full-screen Ask view.
-    var openedAskRef: String?
-    var opened: String? { openedAskRef ?? rowSlots.opened }
-    /// What he has on screen, sent with his words: read when he asks, never while drawing.
-    var threadScreen: MainSessionScreen { queued.threadScreen(open: opened) }
-    /// An item armed for Tell Life; sending starts a normal visible turn.
-    struct Telling: Equatable {
-        let ref: String
-        let title: String
-        /// The matter whose conversation his words go to (its worker), else nil: Ask Life.
-        var matter: String?
-    }
-    var telling: Telling?
-    /// A draft currently being hand-edited in the persistent bottom `AskField`.
-    /// Opening holds the matter so Life stops redrafting; leaving unchanged hands back;
-    /// sending replaces the card with his exact text (`answer_check` `edit`).
-    struct DraftEdit: Equatable {
-        let ref: String
-        let title: String
-        let matter: String?
-        let originalText: String
-    }
-    var draftEdit: DraftEdit?
-    @ObservationIgnored private var draftEditTake: Task<Bool, Never>?
-
-    func beginDraftEdit(ref: String, title: String, matter: String?, text: String) {
-        draftEdit = DraftEdit(ref: ref, title: title, matter: matter, originalText: text)
-        draftEditTake?.cancel()
-        draftEditTake = nil
-        guard let matter else { return }
-        draftEditTake = Task { await holdMatter(matter, isHis: true) }
-    }
-
-    func cancelDraftEdit() {
-        let matter = draftEdit?.matter
-        let take = draftEditTake
-        draftEdit = nil
-        draftEditTake = nil
-        guard let matter, let take else { return }
-        Task {
-            if await take.value {
-                await holdMatter(matter, isHis: false)
-            }
-        }
-    }
-
-    func commitDraftEdit(_ newText: String) async {
-        guard let edit = draftEdit else { return }
-        let trimmed = newText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        if trimmed == edit.originalText {
-            cancelDraftEdit()
-            return
-        }
-        draftEdit = nil
-        draftEditTake = nil
-        await answer(.editing(edit.ref, to: trimmed))
-    }
-    /// The ask being named, a voice or his "Someone else…" (the Ask Life field is where he types or says the name), and
-    /// the words typed so far.
-    var naming: String?
-    var namingWords = ""
-    /// The voice he named last: the line above the next one ("Clara Hart: named · Undo").
-    private(set) var namedVoice: NamedVoice?
-
-    struct NamedVoice: Equatable {
-        let ref: String
-        let who: String
-    }
-
     /// A pairing link he opened (the Camera, a paste): the pairing turn asks it, then checks it (`PairingCard`). A link
     /// could come from anywhere, so nothing is kept until he says so there.
     var pairOffer: PairOffer?
-
-    struct Catchup: Equatable {
-        let sent: Int
-        let dropped: Int
-    }
 
     /// The Life this phone is paired with: set by a pairing, gone once Life no longer knows it (a read says so).
     private(set) var pairedOrigin: URL?
@@ -161,14 +76,7 @@ final class LifeStore {
     private var lost: MCPError?
     /// One read of each kind at a time, plus one more pass.
     @ObservationIgnored private let flights: ReadFlights
-    /// The key of a tap whose call may have run (its connection failed): the same tap repeats with it, so Life sends nothing twice.
-    private var taps = AnswerTaps()
-    private var isFlushing = false
     @ObservationIgnored private var hasReadSinceLaunch = false
-
-    /// The same key across wire changes: a cold start with no Mac in reach shows the copy kept (`ThreadAsk` reads both).
-    private static let itemsKey = "read_thread"
-    private static let queuedKey = "queued_answers"
 
     init(
         tokens: any TokenStore = LifeToken(), api: (any LifeAPI)? = nil,
@@ -194,6 +102,7 @@ final class LifeStore {
             generation: parties.generation,
             now: now)
         self.cache = cache
+        asks = ThreadAsks(cache: cache)
         self.now = now
         self.setBadge = setBadge
         self.path = path
@@ -204,15 +113,13 @@ final class LifeStore {
         {
             designRead.apply(.succeeded(value, kept.at))
         }
-        if let kept = cache.load(Self.itemsKey), let value = try? ThreadRead.parsed(kept.text) {
+        // ponytail: the read kept before LifeThread held it (`read_thread`, Dec 2026); drop once every phone has read since.
+        if thread.keptRead == nil, let old = cache.load("read_thread") { thread.keep(read: old.text, at: old.at) }
+        if let kept = thread.keptRead, let value = try? ThreadRead.parsed(kept.text) {
             parties.remember(value.parties, at: kept.at, pairing: parties.generation.current)
-            items.apply(.succeeded(value, kept.at))
+            asks.items.apply(.succeeded(value, kept.at))
         }
-        if let kept = cache.load(Self.queuedKey),
-            let value = try? JSONDecoder().decode(QueuedAnswers.self, from: Data(kept.text.utf8))
-        {
-            queued = value
-        }
+        asks.holdMatter = { [weak self] in await self?.holdMatter($0, isHis: $1) ?? false }
     }
 
     var isPaired: Bool { pairedOrigin != nil }
@@ -227,7 +134,7 @@ final class LifeStore {
     /// Out of reach because the phone has no way out (not because the Mac does not answer).
     var isOffline: Bool { !hasPath || lost == .offline }
     /// Whether Life answers: its thread read, the one every screen starts from.
-    var link: LinkState { outcome.link(hasRead: items.value != nil) }
+    var link: LinkState { outcome.link(hasRead: asks.items.value != nil) }
 
     func state(of key: ActionKey) -> ActionState<ActionProof> { actions[key] ?? .idle }
 
@@ -240,7 +147,8 @@ final class LifeStore {
     func refreshOnForeground() async {
         await refreshDesignCatalog()
         // A read kept from the last launch is not one of this launch: Life may be gone since, and only a read says so.
-        if hasReadSinceLaunch, let read = items.loadedAt, now().timeIntervalSince(read) < Self.foregroundReadsAfter {
+        if hasReadSinceLaunch, let read = asks.items.loadedAt, now().timeIntervalSince(read) < Self.foregroundReadsAfter
+        {
             return
         }
         await refresh()
@@ -258,20 +166,21 @@ final class LifeStore {
     /// keeps as it came: the phone draws what Life sent, never a copy it re-encoded.
     func refreshDesignCatalog() async {
         guard let endpoint = tokens.load()?.endpoint else { return }
+        let key = DesignCatalog.cacheKey(clientID: endpoint.clientID)
         await load(
             { event in
                 guard self.pairedOrigin != nil else { return }
                 self.designRead.apply(event)
-            }, key: DesignCatalog.cacheKey(clientID: endpoint.clientID), held: { self.designRead.value }
+            }, key: key, keep: { self.cache.store($0, key: key, asked: $1) }, held: { self.designRead.value }
         ) {
             try await $0.readDesignCatalog(ifNot: $1)
         }
     }
 
     /// Whether the first read is still missing and worth trying again.
-    var needsRetry: Bool { items.needsRetry }
+    var needsRetry: Bool { asks.items.needsRetry }
 
-    func retryFirstReads() async { if items.needsRetry { await refreshItems() } }
+    func retryFirstReads() async { if asks.items.needsRetry { await refreshItems() } }
 
     /// Whether a tapped notification's read is under way: the thread says so until it lands.
     var isReadingForTap: Bool { tapReads > 0 }
@@ -288,17 +197,17 @@ final class LifeStore {
     /// `sparingResults`: a read on Life's push naming the cards that left keeps his answers' results, as that push does.
     func refreshItems(sparingResults: Bool = false) async {
         hasReadSinceLaunch = true
-        let before = items.loadedAt
-        await load({ self.items.apply($0) }, key: Self.itemsKey, held: { self.items.value }) {
+        let before = asks.items.loadedAt
+        await load(
+            { self.asks.items.apply($0) }, key: "read_thread", keep: { self.thread.keep(read: $0, at: $1) },
+            held: { self.asks.items.value }
+        ) {
             try await $0.readThread(before: nil, ifNot: $1)
         }
-        if items.value != nil { setBadge(waitingCount ?? 0) }
+        updateBadge()
         // Only a whole read says what is no longer open: a cached or failed one does not.
-        if items.loadedAt != before, let asked = items.loadedAt, let read = items.value {
-            pushedCards.reconcile(read, asked: asked, scroll: &thread.scroll)
-            // Once Life's read has it closed, its state is Life's again; one Life no longer lists stays as he left it.
-            // ponytail: one Life reopens on its own reads settled until the next pairing; drop answeredAsks with #2224.
-            answeredAsks = answeredAsks.filter { read.ask($0.key).map { $0.state == .needsYou } ?? true }
+        if asks.items.loadedAt != before, let asked = asks.items.loadedAt, let read = asks.items.value {
+            asks.reconcile(read, asked: asked, scroll: &thread.scroll)
             thread.adopt(read.entries, asked: asked)
             let open = Set(read.asks.compactMap { $0.isAnswerable ? $0.check?.pushId : nil })
             await Self.removeNotifications(deliveredBefore: asked, sparingResults: sparingResults) {
@@ -333,24 +242,24 @@ final class LifeStore {
 
     /// A person's or organization's page (`<ref>/now`), read when their profile opens.
     func refreshPerson(_ ref: String) async {
-        await load({ self.person[ref, default: ReadState()].apply($0) }, key: "person-\(ref)", isKept: false) {
+        await load({ self.person[ref, default: ReadState()].apply($0) }, key: "person-\(ref)") {
             try await $0.readPart("\(ref)/now")
         }
     }
 
     /// A matter's page (`read_matter`): read when its link opens, kept by the sheet.
     func readMatter(_ id: String, _ update: @escaping (ReadState<Matter>.Event) -> Void) async {
-        await load(update, key: "read_matter-\(id)", isKept: false) { try await $0.readMatter(id) }
+        await load(update, key: "read_matter-\(id)") { try await $0.readMatter(id) }
     }
 
     /// His directory, read when the person picker opens.
     func refreshPeople() async {
-        await load({ self.people.apply($0) }, key: "people", isKept: false) { try await $0.readPeople() }
+        await load({ self.people.apply($0) }, key: "people") { try await $0.readPeople() }
     }
 
     /// What Life reads on his Mac and what it can connect, read by the onboarding.
     func refreshIntegrations() async {
-        await load({ self.integrations.apply($0) }, key: "integrations", isKept: false) {
+        await load({ self.integrations.apply($0) }, key: "integrations") {
             try await $0.readIntegrations()
         }
     }
@@ -361,13 +270,13 @@ final class LifeStore {
         guard let event = await LifeLinkRead.read(ref, api: api, generation: parties.generation, now: now) else {
             return
         }
-        if case .failed(.notPaired) = event { clearPairingContext() }
+        if case .failed(.notPaired) = event { forgetPairing() }
         update(event)
     }
 
     /// An appointment Life added to his calendar (`read_appointments`): read when its sheet opens, kept by the sheet.
     func readAppointment(_ key: AppointmentKey, _ update: @escaping (ReadState<Appointment>.Event) -> Void) async {
-        await load(update, key: "read_appointments-\(key.id)", isKept: false) {
+        await load(update, key: "read_appointments-\(key.id)") {
             try await $0.readAppointment(key, at: nil)
         }
     }
@@ -420,20 +329,21 @@ final class LifeStore {
         return kept
     }
 
-    /// The read `key`, one pass at a time (`ReadFlights`): its value applies as of when its pass began, and is kept for a
-    /// cold start unless `isKept` is false. A read of the Life paired before this one applies nothing, not even its
+    /// The read `key`, one pass at a time (`ReadFlights`): its value applies as of when its pass began, and its text is
+    /// kept for a cold start by `keep`, if any. A read of the Life paired before this one applies nothing, not even its
     /// failure (`PairingGeneration`).
     private func load<V: ParsedRead & NamesParties>(
-        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, isKept: Bool = true,
+        _ update: @escaping (ReadState<V>.Event) -> Void, key: String,
         fetch: @escaping @Sendable (any LifeAPI) async throws -> String
     ) async {
-        await load(update, key: key, isKept: isKept, held: { nil }) { api, _ in try await fetch(api) }
+        await load(update, key: key, held: { nil }) { api, _ in try await fetch(api) }
     }
 
     /// A versioned read (`VersionedRead`) is asked `ifNot` the version of the value `held` as its pass begins: while
     /// Life says nothing changed, that value holds, read as of now, and its kept copy stays as it is.
     private func load<V: ParsedRead & NamesParties>(
-        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, isKept: Bool = true, held: @escaping () -> V?,
+        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, keep: ((String, Date) -> Void)? = nil,
+        held: @escaping () -> V?,
         fetch: @escaping @Sendable (any LifeAPI, _ ifNot: String?) async throws -> String
     ) async {
         await flights.run(key) { [self] in
@@ -454,21 +364,15 @@ final class LifeStore {
             do {
                 let read = try text.get()
                 if let held, versioned?.isUnchanged(by: read) == true { return apply(.succeeded(held, asked)) }
-                let value: V? =
-                    if isKept {
-                        try await cache.decodeAndStore(
-                            read, as: V.self, key: key, asked: asked,
-                            generation: parties.generation, pairing: pairing)
-                    } else {
-                        try await Self.parsed(read, as: V.self)
-                    }
-                // Another Life paired while it was decoded: nothing of this one applies (and nothing was cached).
-                guard let value, pairing == parties.generation.current else { return }
+                let value = try await Self.parsed(read, as: V.self)
+                // Another Life paired while it was decoded: nothing of this one applies (and nothing is kept).
+                guard pairing == parties.generation.current else { return }
+                keep?(read, asked)
                 parties.remember(value.parties, at: asked, pairing: pairing)
                 apply(.succeeded(value, asked))
             } catch let error as MCPError {
                 guard pairing == parties.generation.current else { return }
-                if error == .notPaired { clearPairingContext() }
+                if error == .notPaired { forgetPairing() }
                 apply(.failed(error))
             } catch {
                 guard pairing == parties.generation.current else { return }
@@ -527,15 +431,6 @@ final class LifeStore {
 
     // MARK: Asks
 
-    /// The ask `ref`: as he left it once Life took his answer, else as the newest read has it.
-    func ask(_ ref: String) -> ThreadAsk? {
-        // His answer Life took shows at once, before Life's next read says so.
-        answeredAsks[ref] ?? items.value?.ask(ref) ?? pushedCards.asks.first { $0.ref == ref }
-    }
-
-    /// The newest card standing in for `ref` (a hand-edit or a redraft replaced it), or `ref` itself.
-    func latestRef(from ref: String) -> String { ThreadAsk.latestRef(from: ref, ask: ask) }
-
     /// "How am I doing?" once a day: the first closed ask that offers it today keeps it, across launches.
     func isRatingOffered(on ref: String) -> Bool {
         let defaults = UserDefaults.standard
@@ -551,41 +446,9 @@ final class LifeStore {
     private var ratingDay: String { now().formatted(.iso8601.year().month().day()) }
     private static let ratingDayKey = "ratingDay", ratingRefKey = "ratingRef"
 
-    /// Voices still to name; one answered leaves at once (`answeredAsks`, or queued while Life is out of reach).
-    var voiceAsks: [ThreadAsk] {
-        let pushed = pushedCards.asks.filter { $0.check?.group == .voice && items.value?.ask($0.ref) == nil }
-        return ((items.value?.voices ?? []) + pushed).filter {
-            $0.isAnswerable && answeredAsks[$0.ref] == nil && !isQueued($0.ref)
-        }
-    }
-
-    /// Whether his answer to `ref` waits for Life to be back.
-    func isQueued(_ ref: String) -> Bool { queued.holds(ref) }
-
-    /// How many asks block him, less those he answered meanwhile: the app's badge and the Duo's Important count.
-    var waitingCount: Int? { waitingRefs.map(\.count) }
-
-    /// The `now` asks' refs, in Life's order.
-    var waitingRefs: [String]? {
-        items.value.map { read in read.nowAsks.filter { !queued.holds($0.ref) }.map(\.ref) }
-    }
-
     /// Instant synchronous lookup for a notification card (cached inbox, held push, or notification payload).
     func cachedNotifiedAsk(pushId: String, kept: String?, origin: String?) -> ThreadAsk? {
-        if let naming, ask(naming)?.check?.pushId != pushId { self.naming = nil }
-        if let cached = items.value?.asks.first(where: { $0.check?.pushId == pushId }) {
-            pushedCards.hold(cached, at: now())
-            return cached
-        }
-        if let held = pushedCards.asks.first(where: { $0.check?.pushId == pushId }) {
-            return held
-        }
-        if let check = CardNotification.check(kept, pushId: pushId, life: origin, pairedWith: pairedOrigin) {
-            let ask = ThreadAsk(check: check)
-            pushedCards.hold(ask, at: now())
-            return ask
-        }
-        return nil
+        asks.notifiedAsk(pushId: pushId, kept: kept, origin: origin, pairedWith: pairedOrigin, at: now())
     }
 
     /// Resolves a notification card from Life when not yet cached, refreshing the inbox and falling back to direct fetch.
@@ -596,51 +459,14 @@ final class LifeStore {
         if let result = await notifiedCard(pushId: pushId, kept: kept, life: origin),
             result.life.generation == parties.generation.current
         {
-            pushedCards.hold(ThreadAsk(check: result.check), at: at)
+            asks.hold(ThreadAsk(check: result.check), at: at)
             return result.check.ref
         }
         await whole.value
-        if let ref = items.value?.asks.first(where: { $0.check?.pushId == pushId })?.ref {
+        if let ref = asks.items.value?.asks.first(where: { $0.check?.pushId == pushId })?.ref {
             return ref
         }
         return cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin)?.ref
-    }
-
-    /// Reserve the focus at the tap, before an asynchronous notification read.
-    func focus(pushId: String, kept: String?, origin: String?) {
-        if let naming, ask(naming)?.check?.pushId != pushId { self.naming = nil }
-        thread.scroll.go(.pendingFocus)
-        let request = thread.scroll.request
-        let at = now()
-        let cached = items.value?.asks.first { $0.check?.pushId == pushId }
-        if let cached {
-            pushedCards.hold(cached, at: at)
-            thread.scroll.resolve(cached.ref, request: request)
-        } else if let check = CardNotification.check(kept, pushId: pushId, life: origin, pairedWith: pairedOrigin) {
-            pushedCards.hold(ThreadAsk(check: check), at: at)
-            thread.scroll.resolve(check.ref, request: request)
-        }
-        Task {
-            await refreshItems()
-            guard thread.scroll.request == request, thread.scroll.target == .pendingFocus else { return }
-            let ref = items.value?.asks.first { $0.check?.pushId == pushId }?.ref
-            if let ref {
-                thread.scroll.resolve(ref, request: request)
-            } else if items.phase != .loaded,
-                let result = await notifiedCard(pushId: pushId, kept: kept, life: origin),
-                result.life.generation == parties.generation.current, thread.scroll.request == request
-            {
-                pushedCards.hold(ThreadAsk(check: result.check), at: at)
-                thread.scroll.resolve(result.check.ref, request: request)
-            } else {
-                thread.scroll.resolve(nil, request: request)
-            }
-        }
-    }
-
-    func focus(ref: String) {
-        if naming != ref { naming = nil }
-        thread.scroll.go(.focus(ref))
     }
 
     // MARK: Actions
@@ -694,69 +520,46 @@ final class LifeStore {
         // A send in flight is never replaced or queued over: the old and the new would both go out.
         guard !state(of: .answer(ref: request.ref)).isRunning else { return }
         if life == nil, isOutOfReach, let origin = pairedOrigin, !request.isUndo {
-            queued.add(request, key: taps.key(for: request), origin: origin, at: now())
-            return saveQueued()
+            asks.queue(request, origin: origin, at: now())
+            return updateBadge()
         }
         // Leaving the app mid-request does not stop the send.
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "answer") { awake.end() }
-        if request.isUndo { answeredAsks[request.ref] = nil }
-        let shown = ask(request.ref)
+        if request.isUndo { asks.unsettle(request.ref) }
+        let (shown, pairing) = (asks.ask(request.ref), asks.pairing)
         await send(request, for: life ?? pairedLife)
         awake.end()
         // The button shows its done for a moment; then, as the card closes, its row is settled at once, before Life's read.
-        if let shown, isSettled(shown, by: request) {
+        if let shown, ThreadAsks.settles(shown, by: request, as: state(of: .answer(ref: request.ref))) {
             if life == nil { try? await Task.sleep(for: .seconds(1)) }
-            answeredAsks[request.ref] = shown.answered
+            asks.keepAnswered(shown, pairing: pairing)
         }
         await refreshItems()
     }
 
-    /// His answer naming who an ask is about: who it is (`who`; on a voice, for the line above the next one) or no one
-    /// (`who` nil).
+    /// His answer naming who an ask is about: who it is (`who`) or no one (`who` nil).
     func answerNaming(_ check: Check, _ request: AnswerRequest?, who: String?) async {
         guard let request else { return }
-        naming = nil
-        namingWords = ""
-        if let who, check.group == .voice { namedVoice = NamedVoice(ref: check.ref, who: who) }
+        asks.named(check, who: who)
         await answer(request)
     }
 
-    /// Starts naming who `check` is about: the Ask Life field becomes the search, his directory is read.
+    /// Starts naming who `check` is about: his directory is read for the Ask Life field's search.
     func startNaming(_ check: Check) {
-        namingWords = ""
-        naming = check.ref
+        asks.startNaming(check)
         Task { await refreshPeople() }
     }
 
-    /// Who naming `check` may pick, narrowed by the words typed: Life's suggestions (its likely people), then everyone
-    /// else he knows (`peopleToPick`), never him; and the words as a new person when no one listed has that name.
-    func namingPeople(for check: Check) -> (suggested: [Party], others: [Party], newName: String?) {
-        let words = namingWords.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Close people head the list and come again under their letter: each once.
-        var seen = Set<String>()
-        let everyone = (people.value?.sections(kind: .people, query: words).flatMap(\.rows).map(\.party) ?? [])
-            .filter { seen.insert($0.ref).inserted }
-        let suggested = check.namingSuggestions.filter {
-            !$0.isOwner && (words.isEmpty || $0.name.localizedStandardContains(words))
-        }
-        let others = Array(check.peopleToPick(among: everyone).dropFirst(check.namingSuggestions.count))
-        let isNamed = (suggested + others).contains { $0.name.localizedCaseInsensitiveCompare(words) == .orderedSame }
-        return (suggested, others, words.isEmpty || isNamed ? nil : words)
+    /// The field's Send while naming.
+    func nameTyped() async {
+        guard let (check, request, who) = asks.typedName(among: people.value) else { return }
+        await answerNaming(check, request, who: who)
     }
 
-    /// The field's Send while naming: the one person whose name is the words, else a new person by that name.
-    func nameTyped() async {
-        guard let ref = naming, let check = ask(ref)?.check else { return }
-        let (suggested, others, newName) = namingPeople(for: check)
-        if let newName {
-            await answerNaming(check, check.answer(naming: .name(newName)), who: newName)
-        } else if let party = (suggested + others).first(where: {
-            $0.name.localizedCaseInsensitiveCompare(namingWords.trimmingCharacters(in: .whitespacesAndNewlines))
-                == .orderedSame
-        }) {
-            await answerNaming(check, check.answer(naming: .person(party.ref)), who: party.name)
-        }
+    /// His edited draft sent: Life replaces the card with his exact text.
+    func commitDraftEdit(_ text: String) async {
+        if let request = asks.commitDraftEdit(text) { await answer(request) }
     }
 
     /// His Later on an ask: until his own time, or (none) Life picks until when.
@@ -776,13 +579,15 @@ final class LifeStore {
         let key = ActionKey.answer(ref: request.ref)
         guard actions[key]?.isRunning != true else { return }
         guard let life, life.generation == parties.generation.current else { return await refuseUnpaired(key) }
-        let (tap, generation) = (taps.key(for: request), parties.generation)
+        let (tap, generation) = (asks.taps.key(for: request), parties.generation)
         let isSilenced = await perform(key, tap: tap) { [runner] in
             await runner.answer(
                 request, key: tap, at: life.origin, whilePaired: { generation.current == life.generation }, emit: $0)
         }
         // Silenced, its tap's key stays: the same tap may already run again with it.
-        if !isSilenced, life.generation == actions.pairing, let ended = actions[key] { taps.ended(request, as: ended) }
+        if !isSilenced, life.generation == actions.pairing, let ended = actions[key] {
+            asks.taps.ended(request, as: ended)
+        }
     }
 
     /// An action with no Life to go to: refused before anything leaves the phone, as not paired.
@@ -795,55 +600,26 @@ final class LifeStore {
 
     // MARK: Offline
 
-    /// Back in reach, each answer taken meanwhile goes in order with its own tap's key and to the Life it was decided
-    /// for; Life itself drops one whose ask went out of date. What went and what was dropped is said once (`caughtUp`).
-    /// Whether Life took his answer and it settled the ask: not one that `leavesOpen` (his side or Life's), nor a goal
-    /// edit; kept as he left it in `answeredAsks`.
-    private func isSettled(_ shown: ThreadAsk, by request: AnswerRequest) -> Bool {
-        guard case .succeeded(let proof, _) = state(of: .answer(ref: request.ref)), !request.leavesOpen,
-            shown.check?.keepsOpen(after: request) != true
-        else { return false }
-        if case .answered(let result) = proof { return !result.leavesOpen }
-        return true
-    }
-
+    /// Back in reach, his answers taken meanwhile go (`ThreadAsks.flush`), then the asks are read again.
     func flushQueued() async {
-        guard !isFlushing, !isOutOfReach, pairedOrigin != nil, !queued.entries.isEmpty else { return }
-        isFlushing = true
-        defer { isFlushing = false }
-        var (sent, dropped) = (0, 0)
-        for entry in queued.entries {
-            guard entry.origin == pairedOrigin else { queued.remove(entry.request.ref); dropped += 1; continue }
+        guard !isOutOfReach, let origin = pairedOrigin, !asks.queued.entries.isEmpty else { return }
+        let generation = parties.generation
+        await asks.flush(origin: origin) { entry in
             let key = ActionKey.answer(ref: entry.request.ref)
-            let shown = ask(entry.request.ref)
-            let generation = parties.generation
             let life = PairedLife(origin: entry.origin, generation: generation.current)
             await perform(key, tap: entry.key) { [runner] in
                 await runner.answer(
                     entry.request, key: entry.key, at: life.origin,
                     whilePaired: { generation.current == life.generation }, emit: $0)
             }
-            if let shown, isSettled(shown, by: entry.request) { answeredAsks[entry.request.ref] = shown.answered }
-            switch state(of: key) {
-            case .succeeded: sent += 1
-            case .failed(let failure, _) where failure.retry == .allowed && failure.mayHaveHappened == false: continue
-            default: dropped += 1
-            }
-            queued.remove(entry.request.ref)
+            return state(of: key)
         }
-        saveQueued()
-        if sent + dropped > 0 { caughtUp = Catchup(sent: sent, dropped: dropped) }
+        updateBadge()
         await refreshItems()
     }
 
-    func clearCaughtUp() { caughtUp = nil }
-
-    private func saveQueued() {
-        if let data = try? JSONEncoder().encode(queued) {
-            cache.store(String(decoding: data, as: UTF8.self), key: Self.queuedKey)
-        }
-        if items.value != nil { setBadge(waitingCount ?? 0) }
-    }
+    /// The count of asks waiting on him, once a read says it.
+    private func updateBadge() { if let count = asks.waitingCount { setBadge(count) } }
 
     // MARK: Notifications
 
@@ -860,16 +636,24 @@ final class LifeStore {
 
     // MARK: Pairing
 
-    private func clearPairingContext() {
-        if pairedOrigin != nil { parties.generation.next() }
+    /// Life no longer knows this phone (a read says so): nothing of it stays.
+    private func forgetPairing() {
+        guard pairedOrigin != nil else { return }
         pairedOrigin = nil
-        designRead = ReadState()
-        draftEditTake?.cancel()
-        draftEditTake = nil
-        (pushedCards, answeredAsks, rowSlots, telling, naming, draftEdit, openedAskRef) = (
-            PushedCards(), [:], ThreadRowSlots(), nil, nil, nil, nil
-        )
-        thread.scroll.go(.resumeFollowing)
+        startOver()
+    }
+
+    /// Another Life, or none: nothing of the last one stays (its reads and their copies, files, asks, answers and their
+    /// keys), and every read or action of it still under way applies nothing (`PairingGeneration`).
+    private func startOver() {
+        cache.clear()
+        thread.startOver()
+        asks.startOver()
+        dropFiles(except: [])
+        (designRead, person, people, integrations) = (ReadState(), [:], ReadState(), ReadState())
+        (connection, lost, lostSince) = (LifeConnection(), nil, nil)
+        parties.startOver()
+        actions.startOver(pairing: parties.generation.current)
     }
 
     /// Registers this app with Life, has the pairing code approve it, then reads everything as the first proof. The
@@ -880,23 +664,7 @@ final class LifeStore {
         tokens.save(credentials)
         pairedOrigin = credentials.endpoint.origin
         // Another Life may be this one: nothing of the last one stays.
-        cache.clear()
-        designRead = ReadState()
-        thread.startOver()
-        dropFiles(except: [])
-        draftEditTake?.cancel()
-        draftEditTake = nil
-        (pushedCards, answeredAsks, rowSlots, telling, naming, draftEdit, openedAskRef) = (
-            PushedCards(), [:], ThreadRowSlots(), nil, nil, nil, nil
-        )
-        (items, person, queued, caughtUp, integrations) = (
-            ReadState(), [:], QueuedAnswers(), nil, ReadState()
-        )
-        (connection, lost, lostSince) = (LifeConnection(), nil, nil)
-        parties.startOver()
-        // His actions and their keys were the last Life's: none goes on to this one.
-        actions.startOver(pairing: parties.generation.current)
-        taps = AnswerTaps()
+        startOver()
         onStep(.reading)
         await refresh()
         await refreshDesignCatalog()

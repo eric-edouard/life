@@ -775,23 +775,20 @@ private struct CloseButton: View {
     }
 }
 
-/// Native iOS Liquid Glass close button (`Button(role: .close)`), placed automatically on iPhone Duo's right-side
-/// vertical rail (`axisBehavior(.verticalPreferred)`) and top-trailing on regular iPhones.
+/// Native iOS Liquid Glass close button (`Button(role: .close)`), on iPhone Duo's right-side vertical rail and
+/// top-trailing on regular iPhones.
 struct CloseItem: ToolbarContent {
     let close: () -> Void
 
     var body: some ToolbarContent {
-        if #available(iOS 27.1, *) {
-            item.axisBehavior(.verticalPreferred)
-        } else {
-            item
-        }
+        ToolbarItem(placement: .topBarTrailing) { Button(role: .close, action: close) }.prefersVerticalRail()
     }
+}
 
-    @ToolbarContentBuilder private var item: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Button(role: .close, action: close)
-        }
+extension ToolbarContent {
+    /// On iPhone Duo's right-side vertical rail (`axisBehavior(.verticalPreferred)`, iOS 27.1); elsewhere as it is.
+    @ToolbarContentBuilder func prefersVerticalRail() -> some ToolbarContent {
+        if #available(iOS 27.1, *) { axisBehavior(.verticalPreferred) } else { self }
     }
 }
 

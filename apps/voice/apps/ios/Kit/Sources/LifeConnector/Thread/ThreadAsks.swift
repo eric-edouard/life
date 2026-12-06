@@ -1,0 +1,282 @@
+import Foundation
+import Observation
+
+/// The thread's asks as the phone holds them (Life's read, a tapped push's card, the ones he answered as he left them)
+/// and his part in them: his answers kept while Life is out of reach, the ask he is naming, the draft he is editing.
+/// The phone's state alone: `LifeStore` reads Life and sends his answers; another pairing starts it over.
+@MainActor @Observable
+public final class ThreadAsks {
+    /// The newest page of his thread, of which only the asks are read here (the entries are `LifeThread`'s).
+    public var items = ReadState<ThreadRead>()
+    /// His answers taken while Life was out of reach, in order, each sent once with its own tap's key when it is back.
+    public private(set) var queued = QueuedAnswers()
+    /// What the last flush of `queued` did, said once in the notice that settles: how many went, how many were dropped.
+    public var caughtUp: Catchup?
+    /// The key of a tap whose call may have run (its connection failed): the same tap repeats with it, so Life sends
+    /// nothing twice.
+    public var taps = AnswerTaps()
+    /// Ref of the ask shown in the full-screen Ask view.
+    public var openedAskRef: String?
+    /// The ask being named, a voice or his "Someone else…" (the Ask Life field is where he types or says the name), and
+    /// the words typed so far.
+    public var naming: String?
+    public var namingWords = ""
+    /// The voice he named last: the line above the next one ("Clara Hart: named · Undo").
+    public private(set) var namedVoice: NamedVoice?
+    /// The draft he is editing in the Ask Life field: opening holds its matter so Life stops redrafting; leaving it
+    /// unchanged hands it back; sending replaces the card with his exact text (`answer_check` `edit`).
+    public private(set) var draftEdit: DraftEdit?
+    /// Who moves next on a matter, he (`true`) or Life: whether Life wrote it (`LifeStore.holdMatter`).
+    @ObservationIgnored public var holdMatter: (String, Bool) async -> Bool = { _, _ in false }
+
+    @ObservationIgnored private var draftEditTake: Task<Bool, Never>?
+    private var pushedCards = PushedCards()
+    /// The asks he answered, as he left them: Life's own checks leave its read once answered, and a row keeps its place
+    /// settled, like an agent's card Life still lists.
+    private var answeredAsks: [String: ThreadAsk] = [:]
+    private var isFlushing = false
+    /// Bumped by `startOver`: work begun under an earlier pairing (a flush, an answer's settling) touches nothing after.
+    public private(set) var pairing = 0
+    private let cache: ReadCache?
+    private static let queuedKey = "queued_answers"
+
+    public struct Catchup: Equatable, Sendable {
+        public let sent: Int
+        public let dropped: Int
+    }
+
+    public struct NamedVoice: Equatable, Sendable {
+        public let ref: String
+        public let who: String
+    }
+
+    public struct DraftEdit: Equatable, Sendable {
+        public let ref: String
+        public let title: String
+        public let matter: String?
+        public let originalText: String
+
+        public init(ref: String, title: String, matter: String?, originalText: String) {
+            (self.ref, self.title, self.matter, self.originalText) = (ref, title, matter, originalText)
+        }
+    }
+
+    /// `cache` keeps `queued` across launches.
+    public init(cache: ReadCache?) {
+        self.cache = cache
+        if let kept = cache?.load(Self.queuedKey),
+            let value = try? JSONDecoder().decode(QueuedAnswers.self, from: Data(kept.text.utf8))
+        {
+            queued = value
+        }
+    }
+
+    /// Another Life, or none: nothing of the last one's asks or answers stays.
+    public func startOver() {
+        pairing += 1
+        draftEditTake?.cancel()
+        draftEditTake = nil
+        (items, queued, caughtUp, taps, pushedCards, answeredAsks) = (
+            ReadState(), QueuedAnswers(), nil, AnswerTaps(), PushedCards(), [:]
+        )
+        (openedAskRef, naming, namingWords, namedVoice, draftEdit) = (nil, nil, "", nil, nil)
+    }
+
+    // MARK: Asks
+
+    /// The ask `ref`: as he left it once Life took his answer (shown at once, before Life's next read says so), else as
+    /// the newest read has it, else a tapped push's.
+    public func ask(_ ref: String) -> ThreadAsk? {
+        answeredAsks[ref] ?? items.value?.ask(ref) ?? pushedCards.asks.first { $0.ref == ref }
+    }
+
+    /// The newest card standing in for `ref` (a hand-edit or a redraft replaced it), or `ref` itself.
+    public func latestRef(from ref: String) -> String { ThreadAsk.latestRef(from: ref, ask: ask) }
+
+    /// Voices still to name; one answered leaves at once (`answeredAsks`, or queued while Life is out of reach).
+    public var voiceAsks: [ThreadAsk] {
+        let pushed = pushedCards.asks.filter { $0.check?.group == .voice && items.value?.ask($0.ref) == nil }
+        return ((items.value?.voices ?? []) + pushed).filter {
+            $0.isAnswerable && answeredAsks[$0.ref] == nil && !isQueued($0.ref)
+        }
+    }
+
+    /// Whether his answer to `ref` waits for Life to be back.
+    public func isQueued(_ ref: String) -> Bool { queued.holds(ref) }
+
+    /// How many asks block him, less those he answered meanwhile: the app's badge and the Duo's Important count.
+    public var waitingCount: Int? {
+        items.value.map { read in read.nowAsks.filter { !queued.holds($0.ref) }.count }
+    }
+
+    /// What he has on screen, sent with his words: read when he asks, never while drawing.
+    public var threadScreen: MainSessionScreen { queued.threadScreen(open: openedAskRef) }
+
+    /// A whole read of Life's, asked at `asked`: the pushed cards it now holds leave, and an answered ask it lists
+    /// closed is Life's again; one Life no longer lists stays as he left it.
+    public func reconcile(_ read: ThreadRead, asked: Date, scroll: inout ThreadScroll) {
+        pushedCards.reconcile(read, asked: asked, scroll: &scroll)
+        // ponytail: one Life reopens on its own reads settled until the next pairing; drop answeredAsks with #2224.
+        answeredAsks = answeredAsks.filter { read.ask($0.key).map { $0.state == .needsYou } ?? true }
+    }
+
+    /// A tapped push's card, held until a read has it.
+    public func hold(_ ask: ThreadAsk, at: Date) { pushedCards.hold(ask, at: at) }
+
+    /// A tapped notification's card at once, with no read: the newest read's, a held push's, or the one its
+    /// notification kept (`kept`) when read from the Life paired now. Naming another card ends.
+    public func notifiedAsk(pushId: String, kept: String?, origin: String?, pairedWith: URL?, at: Date) -> ThreadAsk? {
+        if let naming, ask(naming)?.check?.pushId != pushId { self.naming = nil }
+        if let cached = items.value?.asks.first(where: { $0.check?.pushId == pushId }) {
+            pushedCards.hold(cached, at: at)
+            return cached
+        }
+        if let held = pushedCards.asks.first(where: { $0.check?.pushId == pushId }) { return held }
+        guard let check = CardNotification.check(kept, pushId: pushId, life: origin, pairedWith: pairedWith) else {
+            return nil
+        }
+        let ask = ThreadAsk(check: check)
+        pushedCards.hold(ask, at: at)
+        return ask
+    }
+
+    // MARK: Answers
+
+    /// Whether his answer `request` to `shown`, ended as `state`, settled it: Life took it and nothing leaves it open
+    /// (his side, the card's, or Life's look), nor a goal edit.
+    public static func settles(_ shown: ThreadAsk, by request: AnswerRequest, as state: ActionState<ActionProof>)
+        -> Bool
+    {
+        state.isConfirmed(isSend: false) && !request.leavesOpen && shown.check?.keepsOpen(after: request) != true
+    }
+
+    /// `shown` as he left it, settled, until Life's read says otherwise.
+    public func keepAnswered(_ shown: ThreadAsk, pairing: Int) {
+        guard pairing == self.pairing else { return }
+        answeredAsks[shown.ref] = shown.answered
+    }
+
+    /// His Undo: the ask is Life's again.
+    public func unsettle(_ ref: String) { answeredAsks[ref] = nil }
+
+    /// His answer kept for when Life (`origin`) is back, under its tap's key.
+    public func queue(_ request: AnswerRequest, origin: URL, at: Date) {
+        queued.add(request, key: taps.key(for: request), origin: origin, at: at)
+        saveQueued()
+    }
+
+    /// Back in reach, each answer taken meanwhile goes in order with its own tap's key (`send`), to the Life it was
+    /// decided for: one for another Life than `origin` is dropped, Life itself drops one whose ask went out of date,
+    /// and one that failed with nothing done stays for next time. What went and what was dropped is said once.
+    public func flush(origin: URL, send: (QueuedAnswers.Entry) async -> ActionState<ActionProof>) async {
+        guard !isFlushing, !queued.entries.isEmpty else { return }
+        isFlushing = true
+        defer { isFlushing = false }
+        var (sent, dropped) = (0, 0)
+        let pairing = pairing
+        for entry in queued.entries {
+            let ref = entry.request.ref
+            guard entry.origin == origin else { queued.remove(ref); dropped += 1; continue }
+            let shown = ask(ref)
+            let state = await send(entry)
+            // Another Life, or none, since this one went: nothing of the old queue touches the new one.
+            guard pairing == self.pairing else { return }
+            if let shown, Self.settles(shown, by: entry.request, as: state) { keepAnswered(shown, pairing: pairing) }
+            switch state {
+            case .succeeded: sent += 1
+            case .failed(let failure, _) where failure.retry == .allowed && failure.mayHaveHappened == false: continue
+            default: dropped += 1
+            }
+            queued.remove(ref)
+        }
+        saveQueued()
+        if sent + dropped > 0 { caughtUp = Catchup(sent: sent, dropped: dropped) }
+    }
+
+    private func saveQueued() {
+        if let data = try? JSONEncoder().encode(queued) {
+            cache?.store(String(decoding: data, as: UTF8.self), key: Self.queuedKey)
+        }
+    }
+
+    // MARK: Naming
+
+    /// Starts naming who `check` is about: the Ask Life field becomes the search.
+    public func startNaming(_ check: Check) {
+        namingWords = ""
+        naming = check.ref
+    }
+
+    /// His answer naming who `check` is about went: who it is (`who`; on a voice, for the line above the next one) or
+    /// no one.
+    public func named(_ check: Check, who: String?) {
+        naming = nil
+        namingWords = ""
+        if let who, check.group == .voice { namedVoice = NamedVoice(ref: check.ref, who: who) }
+    }
+
+    /// Who naming `check` may pick among `people`, narrowed by the words typed: Life's suggestions (its likely people),
+    /// then everyone else he knows (`peopleToPick`), never him; and the words as a new person when no one listed has
+    /// that name.
+    public func namingPeople(for check: Check, among people: PeopleList?) -> (
+        suggested: [Party], others: [Party], newName: String?
+    ) {
+        let words = namingWords.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Close people head the list and come again under their letter: each once.
+        var seen = Set<String>()
+        let everyone = (people?.sections(kind: .people, query: words).flatMap(\.rows).map(\.party) ?? [])
+            .filter { seen.insert($0.ref).inserted }
+        let suggested = check.namingSuggestions.filter {
+            !$0.isOwner && (words.isEmpty || $0.name.localizedStandardContains(words))
+        }
+        let others = Array(check.peopleToPick(among: everyone).dropFirst(check.namingSuggestions.count))
+        let isNamed = (suggested + others).contains { $0.name.localizedCaseInsensitiveCompare(words) == .orderedSame }
+        return (suggested, others, words.isEmpty || isNamed ? nil : words)
+    }
+
+    /// The field's Send while naming: the one person whose name is the words, else a new person by that name; nil when
+    /// nothing is being named.
+    public func typedName(among people: PeopleList?) -> (check: Check, answer: AnswerRequest?, who: String)? {
+        guard let ref = naming, let check = ask(ref)?.check else { return nil }
+        let (suggested, others, newName) = namingPeople(for: check, among: people)
+        if let newName { return (check, check.answer(naming: .name(newName)), newName) }
+        let words = namingWords.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard
+            let party = (suggested + others).first(where: {
+                $0.name.localizedCaseInsensitiveCompare(words) == .orderedSame
+            })
+        else { return nil }
+        return (check, check.answer(naming: .person(party.ref)), party.name)
+    }
+
+    // MARK: Draft edit
+
+    /// Opens his edit of a draft: its matter, if any, is held for him (`holdMatter`) while he edits.
+    public func beginDraftEdit(_ edit: DraftEdit) {
+        draftEdit = edit
+        draftEditTake?.cancel()
+        draftEditTake = edit.matter.map { matter in Task { await holdMatter(matter, true) } }
+    }
+
+    /// Leaves his edit: a matter its opening held goes back to Life.
+    public func cancelDraftEdit() {
+        let (matter, take) = (draftEdit?.matter, draftEditTake)
+        (draftEdit, draftEditTake) = (nil, nil)
+        guard let matter, let take else { return }
+        Task { if await take.value { _ = await holdMatter(matter, false) } }
+    }
+
+    /// His edited text sent: the answer replacing the card with it; nil when empty (the edit stays open) or unchanged
+    /// (handed back, as Cancel).
+    public func commitDraftEdit(_ text: String) -> AnswerRequest? {
+        guard let edit = draftEdit else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        guard trimmed != edit.originalText else {
+            cancelDraftEdit()
+            return nil
+        }
+        (draftEdit, draftEditTake) = (nil, nil)
+        return .editing(edit.ref, to: trimmed)
+    }
+}

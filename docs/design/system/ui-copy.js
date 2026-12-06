@@ -8,7 +8,6 @@ export const uiCopy = {
   queued: "Goes when you’re back",
   say: "Say it",
   show: "Show it",
-  tell: "Tell Life",
   thinking: "Thinking…",
   handed: "Waiting for T3 to pick it up",
   queuedAsk: "Waiting for your last ask",

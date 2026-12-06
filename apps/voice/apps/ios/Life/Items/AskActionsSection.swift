@@ -28,16 +28,8 @@ struct AskActionsSection: View {
     /// The id of a contacts card's "Yes": its guess of who it is.
     static let guess = "guess"
 
-    /// Whether his tap went through: a send only once Life proved it `sent`, so an edit or undo sharing the card's
-    /// action never flashes `✓ Sent`; a look that saw nothing sure keeps the card open, its line read and tapped again.
-    static func isConfirmed(_ action: ActionState<ActionProof>, isSend: Bool) -> Bool {
-        if isSend { return DraftDelivery(action) == .sent }
-        if case .succeeded(.answered(let result), _) = action, result.leavesOpen { return false }
-        return action.isDone(isSend: false)
-    }
-
     private var isSend: Bool { check?.options.first { $0.id == tapped }?.outgoing == true }
-    private var isConfirmed: Bool { tapped != nil && Self.isConfirmed(action, isSend: isSend) }
+    private var isConfirmed: Bool { tapped != nil && action.isConfirmed(isSend: isSend) }
     private var failure: ActionFailure? { if case .failed(let failure, _) = action { failure } else { nil } }
 
     var body: some View {
@@ -49,7 +41,7 @@ struct AskActionsSection: View {
                 .accessibilityIdentifier(AID.askFailure(ask.ref))
         }
 
-        if let check, ask.isAnswerable || isConfirmed, !life.isQueued(ask.ref), !isEditingThisDraft {
+        if let check, ask.isAnswerable || isConfirmed, !life.asks.isQueued(ask.ref), !isEditingThisDraft {
             pills(check)
         }
 

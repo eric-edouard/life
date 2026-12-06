@@ -71,9 +71,9 @@ import Testing
 @Test func aFailedAskSaysItsReasonInPlainWords() {
     var entry = ThreadEntry(id: UUID(), at: Date(), words: "Hi", key: "", phase: .failed)
     #expect(entry.failure == "I couldn't answer that.")
-    entry.why = "Desk is off (settings: desk)"
+    (entry.why, entry.code) = ("Desk is off (settings: desk)", .deskOff)
     #expect(entry.failure == "Life's agents are off, so nothing can answer yet.")
-    entry.why = "The Mac is asleep."
+    (entry.why, entry.code) = ("The Mac is asleep.", nil)
     #expect(entry.failure == "The Mac is asleep.")
 }
 
@@ -224,11 +224,11 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     try await until { thread.entries.first?.phase == .answered }
 }
 
-@MainActor @Test func aResumedInterviewAcceptsAnAnswerWithACachedSettingsTurn() async throws {
+@MainActor @Test func aResumedInterviewAcceptsAnAnswerWithACachedTurn() async throws {
     let life = FakeLife()
     life.asked = { _ in replyText }
     let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "thread-\(UUID())"))
-    #expect(LifeThread(api: life, cache: cache).answerOnPhone("settings"))
+    LifeThread(api: life, cache: cache).adopt([try wireEntry(4, words: "Hello", answer: "Done.")])
     let resumed = LifeThread(api: life, cache: cache)
     #expect(resumed.entries.count == 1)
     var setup = Onboarding()
@@ -373,6 +373,31 @@ extension JSONDecoder {
     #expect(thread.entries[0].ownerReaction == "👍")
 }
 
+/// Regression case `desk-error-by-code`: a failed ask is said in the phone's words by the server's `code`, never by
+/// matching its text; a line with no code (or one this phone doesn't know) is shown as Life wrote it.
+@MainActor @Test func aFailedAsksWordsComeFromItsCodeNotItsText() async throws {
+    let answers = [
+        (
+            #"{"kind":"error","what":"Desk is off (settings: desk)","code":"desk_off"}"#,
+            "Life's agents are off, so nothing can answer yet."
+        ),
+        (
+            #"{"kind":"error","what":"Life's desk refused: 502","code":"desk_unreachable"}"#,
+            "Life's agents did not answer. Try again in a moment."
+        ),
+        (#"{"kind":"error","what":"Desk is off, as it said.","code":"desk_asleep"}"#, "Desk is off, as it said."),
+        (#"{"kind":"error","what":"Life's desk is a phrase, not a code."}"#, "Life's desk is a phrase, not a code."),
+    ]
+    for (answer, said) in answers {
+        let life = FakeLife()
+        life.asked = { _ in answer }
+        let thread = LifeThread(api: life)
+        thread.ask("Hello", screen: MainSessionScreen())
+        try await until { thread.entries.first?.phase == .failed }
+        #expect(thread.entries.first?.failure == said)
+    }
+}
+
 /// A retry and a late send carry the screen he wrote on: the setup interview's words stay the interview's, and words
 /// written offline name what was open then, whatever the screen says now; with when he wrote them.
 @MainActor @Test func aRetriedOrLateAskKeepsTheScreenItWasWrittenOn() async throws {
@@ -437,16 +462,6 @@ extension JSONDecoder {
     #expect(life.askedRequests.withLock { $0.last?.phoneChanges } == nil)
 }
 
-/// A phone turn (the round button's list) is the phone's own: never sent, and no read of Life's record removes it.
-@MainActor @Test func aPhoneTurnSurvivesARead() throws {
-    let life = FakeLife()
-    let thread = LifeThread(api: life)
-    thread.showWaiting(["life:card/a"])
-    thread.adopt([try wireEntry(4, words: "Hello", answer: "Done.")])
-    #expect(thread.entries.filter { $0.isPhoneTurn == true }.map(\.words) == ["What's waiting on me?"])
-    #expect(life.askedKeys.withLock { $0.isEmpty })
-}
-
 /// A failed entry of Life's record asked again is a new ask with a new key, and the old one is no longer shown.
 @MainActor @Test func aFailedEntryOfLifesRecordCanBeAskedAgain() async throws {
     let life = FakeLife()
@@ -505,19 +520,6 @@ extension JSONDecoder {
     }
 }
 
-@MainActor @Test func theCountsTapListsTheAsksAtOnceWithoutAskingLife() {
-    let life = FakeLife()
-    let thread = LifeThread(api: life, cache: nil)
-    thread.showWaiting(["life:card/a", "life:card/b"])
-    let first = thread.entries.last
-    #expect(first?.words == "What's waiting on me?" && first?.phase == .answered)
-    #expect(
-        AnswerPart.parts(of: first?.answer ?? "")
-            == [.block(.items(["card/a", "card/b"]))])
-    thread.showWaiting([])
-    #expect(thread.entries.last?.answer == "Nothing waits on you.")
-}
-
 @Test func theHaloSettingsAreTheSettingsBlocksAuraKeyAndTheirSaveReadsBack() throws {
     #expect(
         LifeBlock(kind: "settings", json: Data(#"{"keys":["aura"]}"#.utf8)) == .settings(keys: ["aura"], offer: nil))
@@ -525,17 +527,6 @@ extension JSONDecoder {
     let sent = try JSONEncoder().encode(["aura": AuraSetting.standard])
     #expect(AuraSetting.saved(in: String(decoding: sent, as: UTF8.self)) == .standard)
     #expect(AuraSetting.saved(in: #"{"budget":{"monthlyUsd":5}}"#) == nil)
-}
-
-/// The few words the phone answers itself are a phone turn, never sent; any other words are not.
-@MainActor @Test func typedSettingsIsAPhoneTurn() {
-    let life = FakeLife()
-    let thread = LifeThread(api: life)
-    #expect(thread.answerOnPhone(" Settings. "))
-    #expect(!thread.answerOnPhone("Backup my notes"))
-    #expect(thread.entries.map(\.words) == [" Settings. "])
-    #expect(thread.entries.first?.isPhoneTurn == true)
-    #expect(life.askedKeys.withLock { $0.isEmpty })
 }
 
 @MainActor @Test func aSettingLifeChangedIsAppliedOnceFromItsLiveAnswerAndNeverFromAnError() async throws {
@@ -576,7 +567,7 @@ extension JSONDecoder {
 /// Regression case `ask-life-items-life-prefix` (30 Nov 2026): the main session's `items` block names asks
 /// `life:move:…` while the app looks an ask up by its bare ref (`ThreadRead.ask`), so no row was drawn. Both spellings
 /// read bare.
-@Test func anItemsBlockNamesItsAsksByTheRefTheAppHolds() {
+@Test func anAskListNamesItsAsksByTheRefTheAppHolds() {
     let text = "```life:items\n[\"life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f\", \"dec_0a1b2c3d4e5f\"]\n```"
     let refs = ["move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f", "dec_0a1b2c3d4e5f"]
     #expect(AnswerPart.parts(of: text) == [.block(.items(refs))])
@@ -659,7 +650,6 @@ extension JSONDecoder {
     try await until { life.askedRequests.withLock { $0.count } == 2 }
     #expect(life.askedRequests.withLock { $0.first?.words } == "settings")
     #expect(life.askedRequests.withLock { $0.last?.screen?.tab } == "thread")
-    #expect(thread.entries.allSatisfy { $0.isPhoneTurn != true })
     #expect(!setup.answered.contains(.setupInterview))
 }
 

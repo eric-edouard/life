@@ -1,4 +1,5 @@
 import Foundation
+import Library
 
 // The main session's wire (`records/main-session-wire.ts`): what the phone sends it and the lines and answer it gets back.
 
@@ -189,10 +190,16 @@ enum MainSessionLine: Equatable {
     }
 }
 
+/// Why an ask failed, when the phone says it in its own words (`MainSessionAnswer`'s `code`): Life's desk is off, or
+/// did not answer.
+public enum MainSessionErrorCode: String, Codable, Sendable, UnknownTolerant {
+    case deskOff = "desk_off", deskUnreachable = "desk_unreachable", unknown
+}
+
 /// The call's end: Life's thread entry and Markdown, or why it failed.
 enum MainSessionResult: Equatable {
     case reply(entry: Int, text: String, refs: [String], reaction: String?, acts: [MainSessionAct])
-    case error(what: String, entry: Int?)
+    case error(what: String, entry: Int?, code: MainSessionErrorCode?)
     /// The server's replay of a key it has not answered yet: Life is still on it.
     case working
 
@@ -205,7 +212,9 @@ enum MainSessionResult: Equatable {
                 reaction: o["reaction"] as? String,
                 acts: (o["acts"] as? [[String: Any]] ?? []).compactMap(MainSessionAct.init))
         } else {
-            self = .error(what: o["what"] as? String ?? "Life did not say why.", entry: o["entry"] as? Int)
+            self = .error(
+                what: o["what"] as? String ?? "Life did not say why.", entry: o["entry"] as? Int,
+                code: (o["code"] as? String).map { MainSessionErrorCode(rawValue: $0) ?? .unknown })
         }
     }
 }

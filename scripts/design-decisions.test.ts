@@ -100,7 +100,7 @@ const checks: Record<string, () => void> = {
   "full-screen-matter-and-ask": () => {
     const ask = askScreen();
     expect(ask).toContain("MatterBreadcrumbLink(");
-    expect(ask).toContain("life.beginDraftEdit(");
+    expect(ask).toContain("life.asks.beginDraftEdit(");
     expect(app("Field/AskField")).toContain("AID.askHandEdit(");
     const matter = app("Items/MatterFullScreenView");
     expect(matter).toContain("MatterControlBar(");
@@ -122,7 +122,7 @@ const checks: Record<string, () => void> = {
     );
     expect(linkRow).toContain(".font(.threadBody)");
     expect(linkRow).not.toContain("isExpanded");
-    expect(app("Items/ItemsBlock")).toContain(
+    expect(app("Items/AskList")).toContain(
       'TintPill(title: "Show \\(more) more")'
     );
     expect(read("apps/server/src/host/life-thread.ts")).toContain(
@@ -179,7 +179,7 @@ const checks: Record<string, () => void> = {
     expect(rootView).toContain("door.open(.pendant)");
     expect(rootView).toContain("door.open(.settings(.connection))");
     const door = app("Root/OutsideThread");
-    expect(door).toContain("case settings(SettingsDestination)");
+    expect(door).toContain("case settings(SettingsKey)");
   },
   "onboarding-single-stage": () => {
     const flow = app("Onboarding/OnboardingFlowView");

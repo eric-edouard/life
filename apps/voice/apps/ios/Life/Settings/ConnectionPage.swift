@@ -20,7 +20,7 @@ struct ConnectionPage: View {
     private var address: URL? { connection == .life ? life.pairedOrigin : sync.server }
     private var link: LinkState { connection == .life ? life.link : sync.link }
     private var outcome: CheckOutcome { connection == .life ? life.outcome : sync.outcome }
-    private var checkedAt: Date? { connection == .life ? life.items.loadedAt : sync.feed.pulledAt }
+    private var checkedAt: Date? { connection == .life ? life.asks.items.loadedAt : sync.feed.pulledAt }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {

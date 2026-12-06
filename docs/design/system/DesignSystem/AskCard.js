@@ -61,7 +61,7 @@ const answersOf = (card) => {
     return `<button type="button" class="${cls}"${disabled ? " disabled" : ""}${busy ? ' aria-busy="true"' : ""}>${busy ? '<span class="spin sm"></span> ' : ""}${esc(card.failed === o.id ? "Not sent" : o.label)}${o.outgoing && card.draft ? ` ${MARK.up}` : ""}</button>`;
   };
   const rest = options.filter((o) => o !== best && o.label !== uiCopy.later && o.icon !== "later" && o.id !== "not-now");
-  return `<div class="answers inl">${best ? button(best, "prim") : ""}<div class="two">${best?.label === uiCopy.later ? "" : `<button type="button" class="sec lt">${uiCopy.later}</button>`}${rest.map((o) => button(o, "sec")).join("")}${card.embedded ? `<button type="button" class="sec">${uiCopy.tell}</button>` : ""}</div></div>`;
+  return `<div class="answers inl">${best ? button(best, "prim") : ""}<div class="two">${best?.label === uiCopy.later ? "" : `<button type="button" class="sec lt">${uiCopy.later}</button>`}${rest.map((o) => button(o, "sec")).join("")}</div></div>`;
 };
 
 const lineOf = (card, state) => {

@@ -149,6 +149,7 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
             "reply", "thinking", "words", "reaction", "block", "answer", "error", "step", "done", "card", "fix",
             "agent", "aura", "setting", "status",
         ])
+    #expect(try quoted("records/main-session-wire.ts", /code\?: ([^;]*);/) == client(MainSessionErrorCode.self))
     #expect(try quoted("memory/matter-read.ts", /const STATUSES = \[([^\]]*)\]/) == client(MatterStatus.self))
     #expect(
         try quoted("host/appointments-calendar.ts", /(?s)type Changed =(.*?)\};/)

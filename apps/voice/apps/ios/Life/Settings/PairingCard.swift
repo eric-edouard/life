@@ -151,7 +151,7 @@ import SwiftUI
 
     /// Paired, but the inbox is the first proof: if it did not read, its line fails with why.
     @MainActor private func checkInbox(life: LifeStore) {
-        if life.items.value == nil || life.outcome != .works {
+        if life.asks.items.value == nil || life.outcome != .works {
             runs[.life]?.failedAt = 2
             runs[.life]?.reason = ConnectionCheck.reason(.life, life.outcome)
         }
