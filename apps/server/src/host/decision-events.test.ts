@@ -194,5 +194,3 @@ test("a draft card withdrawn because he answered in its chat wakes its asker onc
     rmSync(DECISIONS, { force: true });
   }
 });
-
-/** An hour after `e`: the call has ended and is looked at. */

@@ -259,6 +259,7 @@ test("a source on but unreadable for a while is still a channel and keeps its pl
   ).toEqual([lists.whatsapp[1]?.id ?? ""]);
 });
 
+/** An hour after `e`: the call has ended and is looked at. */
 const soon = (e: SourceEvent) => Date.parse(e.at) + HOUR;
 const GROUP = { chat: "!room:team", chatName: "Team" };
 

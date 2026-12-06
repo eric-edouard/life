@@ -124,7 +124,7 @@ function unitCandidates(
   range: DayRange,
   hasVector: boolean,
   op: "AND" | "OR",
-  d: Deletions = deletionsNow()
+  d: Deletions
 ) {
   const u = between("u.date", range);
   const found = candidatesOf(
@@ -162,7 +162,7 @@ function observationCandidates(
   q: string,
   range: DayRange,
   hasVector: boolean,
-  d: Deletions = deletionsNow()
+  d: Deletions
 ) {
   const o = between("o.date", range);
   const query = ftsQuery(q, "AND");

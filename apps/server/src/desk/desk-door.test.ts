@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, DAY, HOUR, iso } from "../core/clock";
+import { recentEvents } from "../core/log";
 import { DESK_AGENT } from "../core/names";
 import { ask as recordAsk } from "../host/asks";
 import { currentAssignmentOf, eventHeard } from "../host/desk-read";
@@ -445,10 +446,10 @@ test("a project's cap is its latest budget: at it the line offers one more step;
 
 test("the door serves the connector's reads beside an agent's tools, by its key, on a frozen copy (or his own Life) only, none of the connector's writes", async () => {
   const id = agent();
-  const list = (key = doorOf(id).key) =>
+  const list = (key = doorOf(id).key, rpc: object = { method: "tools/list" }) =>
     fetchDoor(
       new Request(`http://127.0.0.1/reads/${id}`, {
-        body: JSON.stringify({ id: 1, jsonrpc: "2.0", method: "tools/list" }),
+        body: JSON.stringify({ id: 1, jsonrpc: "2.0", ...rpc }),
         headers: {
           accept: "application/json, text/event-stream",
           authorization: `Bearer ${key}`,
@@ -467,6 +468,18 @@ test("the door serves the connector's reads beside an agent's tools, by its key,
     const body = await r.text();
     expect(body).toContain('"read_life_status"');
     expect(body).not.toContain('"change_todo_item"');
+    // A read through it is handed to the agent its key proved, with no grant claim of its own.
+    await list(undefined, {
+      method: "tools/call",
+      params: { arguments: {}, name: "read_life_status" },
+    }).then((x) => x.text());
+    const calls = await recentEvents<Record<string, unknown>>(400, "mcp.call");
+    expect(calls.findLast((e) => e.tool === "read_life_status")).toMatchObject({
+      reader: { id, kind: "agent" },
+    });
+    expect(
+      calls.findLast((e) => e.tool === "read_life_status")?.agent
+    ).toBeUndefined();
   } finally {
     delete process.env.LIFE_NOW;
   }
