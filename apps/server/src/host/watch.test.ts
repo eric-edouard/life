@@ -198,7 +198,7 @@ test("lifelog down, the to-do minute still runs (1 Nov: 20 h of failed polls ran
 });
 
 test("a run holding the lock over 3 h is mailed by the watcher, never while offline (a hung night blocks every tick)", async () => {
-  const held = spyOn(memoryLock, "lockedSince").mockReturnValue(
+  const held = spyOn(memoryLock, "processingSince").mockReturnValue(
     new Date(Date.now() - 4 * HOUR)
   );
   const sent = spyOn(report, "sendReport").mockResolvedValue(null);
