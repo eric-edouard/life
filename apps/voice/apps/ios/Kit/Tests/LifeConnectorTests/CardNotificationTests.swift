@@ -453,15 +453,13 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         CardNotification.actions(mixed).map(\.identifier)
             == [CardNotification.send, CardNotification.reply, CardNotification.later])
 
-    // Internal `life-open:` links translate to `life://open?ref=…` so tapping a person or matter opens it in Life.
-    let internalLink = try #require(URL(string: "life-open:person%3Amaya#Maya"))
-    let translated = CardNotification.openURL(for: internalLink)
+    // `deepLink(ref:)` encodes refs (including `#` in message IDs) into `life://open?ref=…` cleanly.
+    let translated = try #require(CardNotification.deepLink(ref: "msg:chat#42"))
     #expect(translated.scheme == "life" && translated.host == "open")
     let decodedRef = URLComponents(url: translated, resolvingAgainstBaseURL: false)?.queryItems?
         .first(where: { $0.name == "ref" })?.value
-    #expect(decodedRef == "person:maya")
-    let webLink = try #require(URL(string: "https://example.test/doc"))
-    #expect(CardNotification.openURL(for: webLink) == webLink)
+    #expect(decodedRef == "msg:chat#42")
+    #expect(CardNotification.deepLink(ref: "") == nil)
 
     // New-matter card preserves both its goal and its distinct next-step context.
     let newMatterJson = check(

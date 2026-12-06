@@ -102,7 +102,7 @@ struct NotificationCardView: View {
         if check.group == .newMatter, let goal = check.goal?.trimmingCharacters(in: .whitespacesAndNewlines),
             !goal.isEmpty
         {
-            AskSentence(markdown: goal)
+            MarkdownView(text: goal, paragraph: .body15, tone: Palette.fg)
         }
 
         if check.isPlan == true, !check.planSteps.isEmpty {
