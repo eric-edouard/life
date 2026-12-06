@@ -1,9 +1,14 @@
 import { clock } from "../../core/clock";
 import type { MatterIconKey } from "../../records/matter-icon";
-import type { Matter } from "../../records/matter-version";
+import {
+  isReplyOwedOf,
+  type Matter,
+  replyChatsOf,
+} from "../../records/matter-version";
 import { isUnderway, type Project } from "../../records/truth";
 import { communicationStylesOf } from "../communication-styles";
 import { agentQuestionsNow } from "../decisions/agent-questions";
+import { readHisChats } from "../exchange-counts";
 import { instructionsNow, instructionsOn, modeOf } from "../instructions";
 import { deletionsNow, readDismissedMatterPins } from "../memory-files";
 import type { Party } from "../party";
@@ -336,6 +341,23 @@ export const isOneOfHis = (
   people: Pick<People, "isKnownToHim">
 ) => v.hasOwnOpenStep || knownPeopleOf(v, people).length > 0;
 
+/**
+ * `isOneOfHis` over the stored matters: also a reply he owes in a one-to-one chat he has written in (`readHisChats`):
+ * someone he has written to is his, known to his directory or not (his yes of 6 Dec 2026).
+ */
+export const isOneOfHisOf = (
+  people: Pick<People, "isKnownToHim">,
+  stored: readonly Matter[],
+  hisChats = readHisChats()
+) => {
+  const chats = new Map(stored.map((m) => [m.id, replyChatsOf(m)]));
+  return (
+    v: Pick<MatterView, "hasOwnOpenStep" | "id" | "owedTo" | "waitingOn" | "with">
+  ) =>
+    isOneOfHis(v, people) ||
+    (chats.get(v.id) ?? []).some((c) => hisChats.has(c));
+};
+
 /** A matter's people he knows (`isKnownToHim`). */
 const knownPeopleOf = (
   v: Pick<MatterView, "owedTo" | "waitingOn" | "with">,
@@ -487,16 +509,17 @@ export async function readHandOutMatters(
     given
   );
   const isParked = isParkedMatterOf(people.truth);
-  const his = ids(ranked.filter((v) => isOneOfHis(v, people)));
   const parked = ids(ranked.filter(isParked));
   const stored = readMattersForGate(deletionsNow(), people.refOf);
+  const his = ids(ranked.filter(isOneOfHisOf(people, stored)));
   const byId = new Map(stored.map((m) => [m.id, m]));
-  const isOut = isOutOf(instructionsNow(), byId);
+  const live = instructionsNow();
+  const isOut = isOutOf(live, byId);
   const outIds = ids(ranked.filter(isOut));
   const waiting = waitingIdsOf(stored, clock());
   const owned = ownerHeldIdsOf(stored);
   const today = dayNow();
-  const gateOf = matterGatesOf(stored, clock());
+  const gateOf = matterGatesOf(stored, clock(), live);
   const hidden = ids(
     ranked.filter(
       isMoveHiddenOf({
@@ -628,7 +651,10 @@ export const waitingIdsOf = (
   now: Date
 ) =>
   new Set(
-    stored.flatMap((m) => (m.wait && dueAtOf(m) > now.getTime() ? [m.id] : []))
+    stored.flatMap((m) =>
+      // A reply he owes waits on his own move, never on someone else's: it is never "waiting".
+      m.wait && !isReplyOwedOf(m) && dueAtOf(m) > now.getTime() ? [m.id] : []
+    )
   );
 
 /** The ids of the matters he holds (`ownerHoldsSince`): his "I'm handling it" or his own send, until his hand-back. */

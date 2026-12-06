@@ -148,6 +148,8 @@ export const PASSAGES = join(OUT, "passages.sqlite");
 export const VECTORS = join(OUT, "vectors.sqlite");
 /** What code counts between him and each person, exchange by exchange, rebuilt whole each night (`exchange-counts.ts`). */
 export const EXCHANGE_COUNTS = join(OUT, "exchange-counts.json");
+/** The one-to-one chats he has written in, by chat key, rebuilt whole each night with the counts (`hisChatsOf`). */
+export const HIS_CHATS = join(OUT, "his-chats.json");
 /** The mentions the replies of the mentions read hold, one file a month (`mentions.ts`, rebuilt whole each night). */
 export const MENTIONS = join(OUT, "mentions");
 export const mentionsPath = (month: string) => join(MENTIONS, `${month}.json`);

@@ -1,8 +1,10 @@
-import type {
-  Matter,
-  MatterSource,
-  MatterStep,
+import {
+  isReplyOwedOf,
+  type Matter,
+  type MatterSource,
+  type MatterStep,
 } from "../../records/matter-version";
+import { effectOf, type instructionsNow, instructionsOn } from "../instructions";
 import {
   CONTACT_PEOPLE,
   CORRECTIONS,
@@ -21,6 +23,7 @@ import {
 import { OWNER, TRUTH } from "../read-truth";
 import { localDate } from "../zones";
 import { matterGateOf } from "./matter-delivery";
+import { subjectOfMatter } from "./matter-filter";
 import { chosenIconsOf, chosenProjectsOf, importantIdsOf } from "./matter-pins";
 import { readMatters } from "./matter-store";
 import type { MatterRecords, MatterStepNow, MatterView } from "./matter-view";
@@ -60,15 +63,27 @@ export const MATTER_BOOK_READS = [
 export const liveMatterBook = (records: MatterRecords, today: string) =>
   matterBookOf(readMatters(deletionsNow(), records.refOf), records, today);
 
-/** Each matter's move gate by id (`matterGateOf`), for `decisions.ts` and `matter-list.ts` (one gate, no split-brain). */
+/**
+ * Each matter's move gate by id (`matterGateOf`), for `decisions.ts` and `matter-list.ts` (one gate, no split-brain). A
+ * reply he owes is never `quiet`: it is handed out for a draft and shown like any, by default (his yes of 6 Dec 2026),
+ * unless his `no-drafts` is in force on it (`live`); his snooze or Later still hides it.
+ */
 export function matterGatesOf(
   matters: readonly Matter[],
-  now: Date
+  now: Date,
+  live: ReturnType<typeof instructionsNow>
 ): (matterId: string) => ReturnType<typeof matterGateOf> {
   const byId = new Map(matters.map((m) => [m.id, m]));
   return (matterId: string) => {
     const m = byId.get(matterId);
-    return m && matterGateOf(m, now);
+    const gate = m && matterGateOf(m, now);
+    return gate === "quiet" &&
+      m &&
+      isReplyOwedOf(m) &&
+      effectOf(instructionsOn(live, subjectOfMatter(m)), "drafts", "no-drafts") !==
+        false
+      ? undefined
+      : gate;
   };
 }
 

@@ -4,11 +4,11 @@ import { readJson, writeJson } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isoDateTime } from "../records/fields";
-import type { SourceEvent } from "../records/source";
+import { chatGroups, type SourceEvent } from "../records/source";
 import { directChats, type WithPeople } from "./closeness";
 import { exchangesOf } from "./exchanges";
-import { EXCHANGE_COUNTS } from "./memory-files";
-import { tables } from "./sources";
+import { EXCHANGE_COUNTS, HIS_CHATS } from "./memory-files";
+import { isDirect, kindOf, tables } from "./sources";
 import { localDate, time } from "./zones";
 
 // What code counts between him and a person over their one-to-one chats and mail threads (`directChats`), one row per
@@ -157,6 +157,7 @@ export function writeExchangeCounts(
         exchangeCountsOf(list),
       ])
     );
+    writeJson(HIS_CHATS, hisChatsOf(events));
     writeJson(
       EXCHANGE_COUNTS,
       Stored.parse({
@@ -174,6 +175,34 @@ export function writeExchangeCounts(
     return { exchanges: 0, failed: 1 };
   }
 }
+
+/**
+ * The one-to-one chats (`isDirect`) he has written in, by chat key (`SourceEvent.chat`), whoever the other is, resolved
+ * or not: someone he has written to one-to-one is his (his yes of 6 Dec 2026). Pure.
+ */
+export function hisChatsOf(events: SourceEvent[]) {
+  const chats = new Set<string>();
+  for (const list of chatGroups(events.filter((e) => !e.bulk)).values()) {
+    const [first] = list;
+    if (
+      first &&
+      kindOf(first.source) === "chat" &&
+      list.some((e) => e.fromMe) &&
+      isDirect(
+        first.source,
+        first.chat,
+        new Set(list.filter((e) => !e.fromMe).map((e) => e.sender)).size
+      )
+    ) {
+      chats.add(first.chat);
+    }
+  }
+  return [...chats].toSorted();
+}
+
+/** The chats `hisChatsOf` wrote last night; none before the first night (then a reply owed is his by its people only). */
+export const readHisChats = () =>
+  new Set(z.array(z.string()).safeParse(readJson(HIS_CHATS)).data ?? []);
 
 /**
  * The counted exchanges of everyone, or null when the file is missing or in another shape (then there is none).

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { clock, DAY } from "../../core/clock";
 import { type Engine, SourceName } from "../../core/names";
-import type { Matter } from "../../records/matter-version";
+import { type Matter, replyChatsOf } from "../../records/matter-version";
 import { sourceRefOf } from "../deletions";
 import { type InstructionSubject, matterRulesNow } from "../instructions";
 import { begin, readsOf } from "../run";
@@ -20,6 +20,8 @@ export const POLICY_LOOKBACK_DAYS = 14;
 export interface MatterBatchItem {
   at: string;
   channel: string;
+  /** A chat line's chat key (`SourceEvent.chat`), as a wait's `chat` filter takes it; none for mail or voice. */
+  chat?: string;
   people: string[];
   /** Canonical ref (`msg:<source>|<id>`, voice turn `job:turn@at`, payment id, or to-do key). */
   sourceRef: string;
@@ -29,8 +31,12 @@ export interface MatterBatchItem {
 
 /** Shared subject builder for per-matter scoped policy hashing (`instructionsOn`). */
 export const subjectOfMatter = (m: Matter): InstructionSubject => ({
+  // A reply he owes is also about its chat: a `channel:<chat key>` line applies to it, as to a card's draft.
   channels: [
-    ...new Set(m.sources.flatMap((s) => (s.channel ? [s.channel] : []))),
+    ...new Set([
+      ...m.sources.flatMap((s) => (s.channel ? [s.channel] : [])),
+      ...replyChatsOf(m),
+    ]),
   ],
   matter: m.id,
   people: m.people,
@@ -209,6 +215,7 @@ export async function filterMatterBatch(
     items: items.map((i) => ({
       at: i.at,
       channel: i.channel,
+      ...(i.chat && { chat: i.chat }),
       people: i.people,
       sourceRef: i.sourceRef,
       text: i.text,

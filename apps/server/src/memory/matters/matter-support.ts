@@ -2,7 +2,7 @@
 // passes (owner's ruling, prompts audit R1 and R2): it rests on at least one raw source, and states no long number its
 // sources don't hold.
 import type { MatterSource, MatterUpsert } from "../../records/matter-version";
-import { writtenLinesOf } from "../../records/matter-version";
+import { replyChatsOf, writtenLinesOf } from "../../records/matter-version";
 import { locate, unsupportedNumbersOf } from "../quote-check";
 import { isDerivedRefOf } from "../refs";
 
@@ -14,6 +14,8 @@ export interface FreshRead {
    * never raw.
    */
   record?: "derived" | "raw";
+  /** A chat line's chat key (`MatterBatchItem.chat`): the chat a reply owed on it may name. */
+  chat?: string;
   /** Life's own words for the source (an episode's summary, an observation's text): a quote found only here still proves the source was read, but is no one's words, so it is dropped before storing (`withoutLifeQuotes`). */
   summary?: string;
   /** Someone's own words in the source (a message, a voice turn, a unit's lines), never Life's summary of them: what a quote is checked against. */
@@ -55,14 +57,17 @@ export const hasRawSupportOf = (
 
 export type Unsupported =
   | { reason: "derived_only" }
-  | { numbers: string[]; reason: "number_not_in_source" };
+  | { numbers: string[]; reason: "number_not_in_source" }
+  | { reason: "reply_chat_not_in_source" };
 
-type Written = Parameters<typeof writtenLinesOf>[0];
+type Written = Parameters<typeof writtenLinesOf>[0] &
+  Parameters<typeof replyChatsOf>[0];
 
 /**
  * Why a write's evidence doesn't hold it, or undefined: no raw source (`hasRawSupportOf`), or, for an upsert, a long
  * number in its written lines that neither its matter already stated (nor the write's own year) nor its sources'
- * words (their quotes, their text read now) hold. Pure.
+ * words (their quotes, their text read now) hold, or a reply owed (`replyChatsOf`) naming a chat neither its matter
+ * already waited on nor one of its sources read now came from: a model's chat key never makes a stranger's words his. Pure.
  */
 export function unsupportedOf(
   sources: readonly MatterSource[],
@@ -74,6 +79,13 @@ export function unsupportedOf(
   }
   if (!write) {
     return;
+  }
+  const chats = new Set([
+    ...(write.existing ? replyChatsOf(write.existing) : []),
+    ...sources.flatMap((s) => readInRun.get(s.sourceRef)?.chat ?? []),
+  ]);
+  if (replyChatsOf(write.upsert).some((c) => !chats.has(c))) {
+    return { reason: "reply_chat_not_in_source" };
   }
   const numbers = unsupportedNumbersOf(
     writtenLinesOf(write.upsert),

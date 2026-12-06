@@ -294,7 +294,10 @@ function seedFreshReads(
   readInRun: Map<string, FreshRead>
 ) {
   for (const item of items) {
-    const entry: FreshRead = { text: item.text };
+    const entry: FreshRead = {
+      ...(item.chat && { chat: item.chat }),
+      text: item.text,
+    };
     readInRun.set(item.sourceRef, entry);
     const canonical = sourceRefOf(item.channel, item.sourceRef);
     if (canonical.length > 0) {

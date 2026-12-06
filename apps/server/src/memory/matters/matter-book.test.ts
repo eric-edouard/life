@@ -388,7 +388,11 @@ describe("matterGatesOf", () => {
     });
 
     expect(isMatterMoveHidden(visible, now)).toBe(false);
-    const gateOf = matterGatesOf([visible, priv, uncertain, low, snoozed], now);
+    const gateOf = matterGatesOf(
+      [visible, priv, uncertain, low, snoozed],
+      now,
+      []
+    );
     expect(
       [1, 2, 3, 4, 5, 9].map((n) => gateOf(`matter_${String(n).repeat(12)}`))
     ).toEqual([undefined, "quiet", "quiet", "quiet", "hidden", undefined]);

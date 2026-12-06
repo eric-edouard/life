@@ -23,7 +23,7 @@ import {
 import { pagedNow } from "../closeness";
 import { guessedOf, plain } from "../doubts";
 import { withDraftConfirms } from "../draft-send";
-import { INSTRUCTIONS } from "../instructions";
+import { INSTRUCTIONS, instructionsNow } from "../instructions";
 import {
   MATTER_BOOK_READS,
   matterBookOf,
@@ -31,7 +31,7 @@ import {
 } from "../matters/matter-book";
 import { MATTER_ICON_PICKS } from "../matters/matter-icons";
 import {
-  isOneOfHis,
+  isOneOfHisOf,
   isParkedMatterOf,
   ownerHeldIdsOf,
   waitingIdsOf,
@@ -704,7 +704,7 @@ async function readChecks(
   const owned = ownerHeldIdsOf(storedMatters);
   const forHandOut = new Set(
     settings().desk
-      ? matters.filter((v) => isOneOfHis(v, people)).map((v) => v.id)
+      ? matters.filter(isOneOfHisOf(people, storedMatters)).map((v) => v.id)
       : []
   );
   const lines = records.observations;
@@ -721,7 +721,7 @@ async function readChecks(
     unresolved,
   });
   const ask: MoveGate = {
-    matterGateOf: matterGatesOf(storedMatters, clock()),
+    matterGateOf: matterGatesOf(storedMatters, clock(), instructionsNow()),
     today,
   };
   const steps = shownStepsOf({ matters, today });
