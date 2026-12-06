@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import LifeConnector
@@ -207,4 +208,137 @@ private extension OpeningScreen {
     // His earlier turn waits behind Show earlier; Life brought d2 between his two turns of this sitting.
     #expect(kinds == ["earlier", "opening", "First", "brought [LifeConnector.AskRow.ask(\"d2\")]", "Second apart"])
     #expect(timeline.latest == second.id && !timeline.isOpeningOnly)
+}
+
+// Regression case relaunch-five-minute-rule (6 Dec 2026): across a launch, only a sitting left within 5 minutes
+// survives; at or past 5 minutes, or with no recorded leave, the screen opens clean with the same greeting history.
+@Test func acrossLaunchRespectsTheFiveMinuteBoundary() throws {
+    var o = OpeningScreen()
+    o.came(at: t0)
+    o.take(try read([("d1", "decision")], opening: ["d1"]), at: t0)
+    // No recorded leave (first launch or crash): opens clean while keeping earlier greeting history.
+    let unrecorded = o.acrossLaunch(at: t0 + minute)
+    #expect(unrecorded.at == nil && unrecorded.parts.isEmpty && unrecorded.earlierGreetings == [t0])
+
+    let left = t0 + 2 * minute
+    o.left(at: left)
+    let encoded = try JSONEncoder().encode(o)
+    let decoded = try JSONDecoder().decode(OpeningScreen.self, from: encoded)
+
+    // Within 5 minutes (4m 59s): sitting survives, and came(at:) resumes it without resetting.
+    var within = decoded.acrossLaunch(at: left + OpeningScreen.cleanAfter - 1)
+    let withinClean = within.came(at: left + OpeningScreen.cleanAfter - 1)
+    #expect(!withinClean && within.at == t0 && within.leftAt == nil && within.rows(.now).top == ["d1"])
+
+    // At the exact 5-minute boundary (300s): relaunch and in-process resume produce the exact same clean state.
+    let atFive = left + OpeningScreen.cleanAfter
+    var inProcess = o
+    let inProcessClean = inProcess.came(at: atFive)
+    var relaunched = decoded.acrossLaunch(at: atFive)
+    #expect(relaunched.at == nil && relaunched.earlierGreetings == [t0])
+    let relaunchedClean = relaunched.came(at: atFive)
+    #expect(inProcessClean && relaunchedClean && relaunched == inProcess)
+
+    // Woken in the background within 5 minutes, then opened in the foreground past 5 minutes: same clean state.
+    var wokeEarlyOpenedLate = decoded.acrossLaunch(at: left + minute)
+    let lateClean = wokeEarlyOpenedLate.came(at: atFive)
+    #expect(lateClean && wokeEarlyOpenedLate == inProcess)
+
+    // Revealed history after tapping Show earlier is identical whether the process stayed alive or relaunched.
+    let calendar = Calendar(identifier: .gregorian)
+    let entries = [
+        ThreadEntry(id: UUID(), at: t0 - 10 * minute, words: "Earlier", key: "", phase: .answered),
+        ThreadEntry(id: UUID(), at: t0 + minute, words: "In sitting", key: "", phase: .answered),
+    ]
+    let dates = entries.map { ($0.at, $0.timeZone) }
+    inProcess.showEarlier(of: dates, calendar: calendar)
+    relaunched.showEarlier(of: dates, calendar: calendar)
+    let liveTimeline = ThreadTimeline(
+        entries: entries, lateReplies: { _ in [] }, opening: inProcess, calendar: calendar)
+    let relaunchedTimeline = ThreadTimeline(
+        entries: entries, lateReplies: { _ in [] }, opening: relaunched, calendar: calendar)
+    #expect(relaunchedTimeline.lines == liveTimeline.lines)
+    #expect(relaunchedTimeline.lines.contains(.mark(.clock(t0))))
+}
+
+@MainActor @Test func relaunchFollowsTheFiveMinuteBoundaryAcrossPersistedCache() throws {
+    let clock = Mutex(t0)
+    let now: @Sendable () -> Date = { clock.withLock { $0 } }
+    let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "thread-\(UUID())"))
+    defer { cache.clear() }
+    let life = FakeLife()
+    let calendar = Calendar(identifier: .gregorian)
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    let wire = try decoder.decode(
+        ThreadWireEntry.self,
+        from: Data(
+            #"{"id":1,"at":"\#(ISO8601DateFormatter().string(from: t0 + minute))","words":"What's next?","answer":"Your 3pm call.","handed":[],"reactions":[],"refs":[]}"#
+                .utf8))
+
+    // First launch: opens clean, takes opening rows, expands a section, and records a turn in this sitting.
+    let first = LifeThread(api: life, cache: cache, now: now)
+    #expect(first.came())
+    first.takeOpening(try read([("d1", "decision")], opening: ["d1"]), at: t0)
+    first.showMore(.now)
+    clock.withLock { $0 = t0 + minute }
+    first.adopt([wire])
+    let leftAt = t0 + 2 * minute
+    clock.withLock { $0 = leftAt }
+    first.left()
+    // A second leave transition (inactive -> background) keeps the first leave timestamp.
+    clock.withLock { $0 = leftAt + minute }
+    first.left()
+    #expect(first.opening.leftAt == leftAt)
+
+    // Relaunch 4m 59s after the first leave (within 5 minutes): resumes the sitting and expanded section, scrolled
+    // to the latest turn, and brings an ask from a newer cached read (e.g. silent push) exactly once.
+    let soon = leftAt + OpeningScreen.cleanAfter - 1
+    clock.withLock { $0 = soon }
+    let resumed = LifeThread(api: life, cache: cache, now: now)
+    #expect(!resumed.came())
+    let newerRead = try read([("d1", "decision"), ("d2", "decision")], opening: ["d1", "d2"])
+    let bringAt = max(soon, resumed.entries.last?.at ?? .distantPast)
+    resumed.takeOpening(newerRead, at: bringAt)
+    resumed.takeOpening(newerRead, at: bringAt)
+    #expect(resumed.opening.at == t0 && resumed.opening.greeting == "Hi Kit!")
+    #expect(resumed.opening.rows(.now).top == ["d1"] && resumed.opening.showsMore == [.now])
+    #expect(resumed.opening.brought.map(\.ref) == ["d2"])
+    let resumedTimeline = ThreadTimeline(
+        entries: resumed.entries, lateReplies: resumed.lateReplies(to:), opening: resumed.opening, calendar: calendar)
+    #expect(!resumedTimeline.isOpeningOnly)
+    #expect(resumedTimeline.latest == resumed.entries.last?.id)
+    #expect(resumed.scroll.move(latest: resumedTimeline.latest, frame: nil, viewport: 600)?.destination == .bottom)
+
+    // Leave via switcher (inactive), then background 4 minutes later, then relaunch 2 minutes after that (6 minutes
+    // after the first leave): consecutive leave transitions never extend the sitting, so it opens clean and collapses
+    // expanded sections.
+    let leftSwitcher = soon + minute
+    clock.withLock { $0 = leftSwitcher }
+    resumed.left()
+    clock.withLock { $0 = leftSwitcher + 4 * minute }
+    resumed.left()
+    let afterSix = leftSwitcher + 6 * minute
+    clock.withLock { $0 = afterSix }
+    let clean = LifeThread(api: life, cache: cache, now: now)
+    #expect(clean.came())
+    #expect(clean.opening.at == afterSix && clean.opening.showsMore.isEmpty)
+    let cleanTimeline = ThreadTimeline(
+        entries: clean.entries, lateReplies: clean.lateReplies(to:), opening: clean.opening, calendar: calendar)
+    #expect(cleanTimeline.isOpeningOnly && cleanTimeline.latest == nil && cleanTimeline.lines.first == .showEarlier)
+
+    // Exact 5-minute boundary (300s) also opens clean.
+    let leftExact = afterSix + minute
+    clock.withLock { $0 = leftExact }
+    clean.left()
+    let atFive = leftExact + OpeningScreen.cleanAfter
+    clock.withLock { $0 = atFive }
+    let exactClean = LifeThread(api: life, cache: cache, now: now)
+    #expect(exactClean.came() && exactClean.opening.at == atFive)
+
+    // Unpair / new Life pairing clears the saved sitting so the next launch opens clean.
+    exactClean.left()
+    exactClean.startOver()
+    let afterReset = LifeThread(api: life, cache: cache, now: now)
+    #expect(afterReset.opening == OpeningScreen() && afterReset.came())
 }

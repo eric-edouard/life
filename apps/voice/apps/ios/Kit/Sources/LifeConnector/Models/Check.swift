@@ -17,7 +17,7 @@ public enum CheckGroup: String, UnknownTolerant, Sendable {
 
 /// Where a check stands on his opening screen (`openingPartOf`, `memory/opening-part.ts`): waiting on him right now,
 /// one of Life's questions for when he has a moment, or what Life reads as probably done.
-public enum OpeningPart: String, UnknownTolerant, Sendable {
+public enum OpeningPart: String, UnknownTolerant, Encodable, Sendable {
     case now, questions, done
     case unknown
 }
