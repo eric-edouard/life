@@ -430,7 +430,7 @@ export async function askDecision(
   if (keep) {
     const held = agentQuestionsNow().find((d) => d.id === keep)?.contests;
     if (!isMine(held)) {
-      throw new Error(`Not done: ${keep} waits on no card of ${s.id}.`);
+      throw new Error(`Not done: ${keep} waits on no decision of ${s.id}.`);
     }
     return requestDecision(DESK_AGENT, { agent: id, keep, why });
   }
@@ -456,7 +456,7 @@ export async function askDecision(
     write: (stamps: { assignment: string; sourceVersions?: string }) => void
   ) => {
     if (merging && !isMine(merging, home)) {
-      throw new Error(`Not done: ${merging} is no card of ${home.id}.`);
+      throw new Error(`Not done: ${merging} is no decision of ${home.id}.`);
     }
     // One card at a time per matter, checked after every await; a merge's own card goes with it. Independent work
     // never waits on another's card (the tax card withdrawn for a bill's, 28 Nov 2026). Its assignment may have closed
@@ -521,7 +521,7 @@ export function readCard({ db }: Desk, s: AssignmentRow, id: string) {
   const mine = new Set(assignmentDecisionsOf(db, s, all).map((x) => x.id));
   const d = all.find((x) => x.id === id);
   if (!(d && (mine.has(d.id) || mine.has(d.contests ?? "")))) {
-    throw new Error(`Not done: ${id} is in no contest with a card of ${s.id}.`);
+    throw new Error(`Not done: ${id} is in no contest with a decision of ${s.id}.`);
   }
   return {
     asker: d.agent ?? d.asker,

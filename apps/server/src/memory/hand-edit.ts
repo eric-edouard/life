@@ -51,12 +51,12 @@ export function editDraftByHand(id: string, text: string, now = clock()) {
   const { draft } = d;
   if (!(draft?.text && text.trim()) || draft.files || draft.reaction) {
     throw new Error(
-      "Not done: only a card with one text draft is edited by hand, into words."
+      "Not done: only one text draft can be edited by hand, into words."
     );
   }
   const stored = readAll().get(id);
   if (!stored) {
-    throw new Error(`Not done: no card ${id}.`);
+    throw new Error(`Not done: no decision ${id}.`);
   }
   // Only the `asked` line's own fields: never its contest, merge or old drafts.
   const asked = Object.fromEntries(

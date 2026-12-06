@@ -148,7 +148,7 @@ export async function readInbox(
   const from = o.after ? shown.findIndex((c) => c.ref === o.after) + 1 : 0;
   if (from === 0 && o.after) {
     throw new Error(
-      `No open check ${o.after}: the inbox changed, read it from the start.`
+      `No open decision ${o.after}: the inbox changed, read it from the start.`
     );
   }
   // The answer's own version, never the key's: under the lock a card can change under the same files' stamp (life#779),

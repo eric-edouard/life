@@ -395,7 +395,7 @@ export async function liftLaterOf(ref: string, matter?: string) {
 function endingOf<T>(ref: string, write: (id: string) => T | null | undefined) {
   const done = ref.startsWith("matter_") ? write(ref) : null;
   if (!done) {
-    throw new Error(`Not done: no open ending check ${ref}.`);
+    throw new Error(`Not done: no open ending question ${ref}.`);
   }
   return done;
 }
@@ -599,7 +599,7 @@ const WRITERS: {
     start: async (c, a, x) => {
       if (!(x.startAgent && c.options.some((o) => o.id === "start"))) {
         throw new Error(
-          "Not done: Hand over comes only through his own answer_decision, while the card offers it."
+          "Not done: Hand over comes only through his own answer_decision, while the decision offers it."
         );
       }
       return [await x.startAgent(c, a.note ?? c.goal ?? c.title)];

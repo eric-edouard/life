@@ -131,7 +131,7 @@ test("a waiting card wakes its holder once, at once, with facts only; the holder
   // A keep is the holder's alone, through its own door.
   await expect(
     askDecision(desk, on(desk, asker), { keep: w.id, why: "mine" })
-  ).rejects.toThrow("waits on no card of");
+  ).rejects.toThrow("waits on no decision of");
   advance(MIN);
   await askDecision(desk, on(desk, holder), {
     keep: w.id,
