@@ -79,7 +79,7 @@ export interface TodoListBackend {
   shared: (list: string) => Promise<boolean>;
   undone: (id: string) => Promise<unknown>;
   /** The files whose change shows his list may have changed (a store on this computer, stat'ed every few seconds):
-   * read on their change, hourly besides; a backend without them is read each minute. */
+   * read on their change, hourly besides; a backend without them is read each minute. Taken at the watcher's start. */
   watched?: { dir: string; named: (file: string) => boolean };
 }
 

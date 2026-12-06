@@ -47,7 +47,7 @@ import {
 import { signBackIn } from "../sources/remembered-sign-in";
 import { lastSeen, openStore, poll, type Store } from "../sources/voice-server";
 import { voiceServerMissing } from "../sources/voice-server-call";
-import { isTodoListWatched, pull, todoListFiles } from "../todo-list/backend";
+import { backend, pull } from "../todo-list/backend";
 import { syncAppointments } from "./appointments-calendar";
 import { afterLinked } from "./bridges";
 import { pushNewCardsIfChanged } from "./card-push";
@@ -73,6 +73,8 @@ import { sampleResources } from "./resource-sample";
 // minute for a backend with no files here): the voice server down never stops it (1 Nov: 20 h without one). Every 30 minutes his calendar follows the appointments. Every 10 minutes, on another, what search ranks by meaning is embedded, and on a third the photos with no description are described.
 
 let ticking = false;
+/** Whether his to-do list is read each minute: a backend with no files on this computer to stat (settings are read once a process). */
+let isTodoReadEachMinute = true;
 let syncingMeasurements = false;
 /** One copy sync at a time; a failed page waits for the next minute. Auto-enables `apple-health` once when the phone uploads its first measurements and no local copy exists yet (so turning it off later is respected). */
 export async function syncMeasurements(
@@ -144,8 +146,8 @@ async function tick(byFallback = false) {
     const ledger = readLedger();
     const lines = inbound(s, ledger, at);
     log("sync.pull", { lines: lines.length, ms });
-    if (byFallback && lines.length > 0) {
-      // His change, read by the hourly run: the store's stat never showed it.
+    if (byFallback && lines.some((l) => l.kind !== "import")) {
+      // His change, read by the hourly run: the store's stat never showed it (an import is Life catching up, not his).
       log("trigger.missed", { job: "todo.pull" });
     }
     if (lines.length > 0) {
@@ -568,6 +570,8 @@ export async function watch(): Promise<number> {
     setInterval(picturesEvery, HOUR),
     setInterval(appointmentsEvery, APPOINTMENTS_EVERY),
   ];
+  const todoFiles = isOn("todoList") ? backend().watched : undefined;
+  isTodoReadEachMinute = !todoFiles;
   const stops = [
     // A new decision pushes at once; the minute look also opens a card waiting past `CONTEST_WAIT`, which writes no line.
     onFileChange({
@@ -577,15 +581,24 @@ export async function watch(): Promise<number> {
       job: "watch.cards",
       run: pushNewCardsIfChanged,
     }),
-    // His to-do list when its store changes (a burst settles past the 2 s read-after-write lag), hourly besides.
-    onFileChange({
-      ...todoListFiles,
-      debounceMs: TODO_SETTLE_MS,
-      fallbackMs: HOUR,
-      job: "todo.pull",
-      run: (byFallback) => (isTodoListWatched() ? tick(byFallback) : undefined),
-      statEveryMs: TODO_STAT_MS,
-    }),
+    // His to-do list when its store changes (a burst settles past the 2 s read-after-write lag), hourly besides; a
+    // failed read is tried again in a minute, as the minute's was.
+    ...(todoFiles
+      ? [
+          onFileChange({
+            ...todoFiles,
+            debounceMs: TODO_SETTLE_MS,
+            fallbackMs: HOUR,
+            job: "todo.pull",
+            run: (byFallback) =>
+              tick(byFallback).catch((e: Error) => {
+                log("run.error", { ...errorOf(e), step: "todo.tick" });
+                return { againInMs: MIN };
+              }),
+            statEveryMs: TODO_STAT_MS,
+          }),
+        ]
+      : []),
   ];
   try {
     return await (listening() ? listen(running, started) : quiet(running));
@@ -691,7 +704,7 @@ function minute() {
   syncMeasurements().catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "watch.apple-health" })
   );
-  if (!isTodoListWatched()) {
+  if (isTodoReadEachMinute) {
     tick().catch((e: Error) =>
       log("run.error", { ...errorOf(e), step: "todo.tick" })
     );

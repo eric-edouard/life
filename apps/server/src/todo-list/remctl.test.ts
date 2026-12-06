@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { alarmArgs, REMINDERS_STORE, reminderArgs } from "./remctl";
+import { alarmArgs, reminderArgs, reminders } from "./remctl";
 
 test("public fields go through EventKit, a timed reminder alerts at its time; section, urgent, subtasks and the link through the private helper", () => {
   expect(
@@ -47,7 +47,7 @@ test("a timed due alerts at its time, unless the reminder already has alarms (re
 });
 
 test("his list is watched on Reminders' store and its write-ahead log, never its shared memory file", () => {
-  const { named } = REMINDERS_STORE;
+  const named = reminders.watched?.named ?? (() => false);
   expect(named("Data-EED09E20-5169-48B0-924B-253EC8D0CA85.sqlite")).toBe(true);
   expect(named("Data-EED09E20-5169-48B0-924B-253EC8D0CA85.sqlite-wal")).toBe(
     true
