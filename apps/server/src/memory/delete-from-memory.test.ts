@@ -21,11 +21,13 @@ import {
 } from "./delete-from-memory";
 import { cutOf, deletionDigestOf, dependentsOf, shownKeyOf } from "./deletions";
 import { buildIndex } from "./index-writer";
+import { appendMatterEvent, projectMatterLog } from "./matters/matter-events";
 import { applyUpsert } from "./matters/matter-state";
 import { appendMatter, readMatters } from "./matters/matter-store";
 import {
   CORRECTIONS,
   INDEX,
+  MATTER_LOG,
   MATTER_VERSIONS,
   OBSERVATIONS,
   PASSAGES,
@@ -499,6 +501,26 @@ test("deleteFromMemory resolves matter-only matters by id and previews/hides the
     throw new Error("expected matter");
   }
   appendMatter(created.matter);
+  // In the matter log, his step cites the message: only that event goes with it.
+  const owner = { at: `${day}T10:06:00.000Z`, by: "owner" as const };
+  appendMatterEvent({
+    ...owner,
+    goal: "Pay studio deposit",
+    kind: "opened",
+    matterId: created.matter.id,
+    origin: "ask",
+    people: [],
+    primary: { at: ev.at, ref: "msg:whatsapp|att_m0" },
+    projects: [],
+  });
+  const step = appendMatterEvent({
+    ...owner,
+    kind: "step",
+    matterId: created.matter.id,
+    owes: "owner",
+    refs: [{ at: ev.at, ref: "msg:whatsapp|att_m1" }],
+    text: "Pay the deposit",
+  });
   try {
     // Preview by cited message ref reaches the matter via merged DeletionLayers.
     const byMsg = await deleteFromMemory({
@@ -507,6 +529,9 @@ test("deleteFromMemory resolves matter-only matters by id and previews/hides the
     });
     expect("reaches" in byMsg && byMsg.reaches.matters).toEqual([
       created.matter.id,
+    ]);
+    expect("matterEvents" in byMsg && byMsg.matterEvents).toEqual([
+      "event" in step ? step.event.id : "",
     ]);
 
     // Preview + confirm by matter-only matter id resolves via resolvedTargetOf and hides it.
@@ -521,11 +546,13 @@ test("deleteFromMemory resolves matter-only matters by id and previews/hides the
     const confirm = "confirm" in preview ? preview.confirm : "";
     await deleteFromMemory({ ...askById, confirm });
     expect(readMatters()).toEqual([]);
+    expect(projectMatterLog().matters).toEqual([]);
   } finally {
     waSource.messageAt = savedMessageAt;
     waSource.read = savedRead;
     setSettings({ sources: prevSources });
     rmSync(MATTER_VERSIONS, { force: true });
+    rmSync(MATTER_LOG, { force: true });
     rmSync(CORRECTIONS, { force: true });
   }
 });

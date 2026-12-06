@@ -35,11 +35,14 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   new matter on those with those people within 30 days reads `private`, unless strong, high impact and with a deadline.
   (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are retired; only the replay's past
   step reads the first three, `scripts/replay-matters-migrate.ts`, deleted once the replay window starts after 4 Dec 2026.)
-- `matter-log.jsonl` (planned, #2443): `appendMatterEvent` (`memory/matters/matter-events.ts`) alone, single-line
-  synchronous appends of narrow `MatterEvent`s, folded at read by `projectMatterEvents` (his event on a field beats
-  Life's later ones on it; after his reopen, a close of Life's needs a raw ref newer than it), never a snapshot race.
-  Until it lands, `appendMatterEvent` writes his controls into `matter-versions.jsonl` and `readMattersNow` reads it;
-  after the migration that file is read-only history. A matter is admitted only when Life owes a result (his ask, an
+- `matter-log.jsonl` (#2443): `appendMatterEvent` (`memory/matters/matter-events.ts`) alone, single-line
+  synchronous appends of narrow `MatterEvent`s, read by `projectMatterLog` (folded by `projectMatterEvents`: his event
+  on a field beats Life's later ones on it; Life never closes on the raising line alone; after his reopen, a close of
+  Life's needs a raw ref newer than it), which the writer checks against too, so a race settles at read. A model's
+  event rests on its run's reads (`evidence`: a raw read, no made-up long number). Shadow mode until the migration
+  (E1): `readMattersNow` reads `matter-versions.jsonl` and logs where the log differs (`matter.shadow_mismatch`); his
+  control goes to both, and to that file alone for a matter the log doesn't hold. After the migration that file is
+  read-only history. A matter is admitted only when Life owes a result (his ask, an
   agent on his words, or an obligation inferred from raw evidence with an identifiable ending); an owed observation
   alone stays his step. Every open matter carries a watch, a step he owes, or a live lease (`uncarriedOpenMattersOf`).
 - `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, voice naming
@@ -63,6 +66,8 @@ and `histories/` never remove a file.
 - A matter it reaches is decided at the door: it reads on without the sources and steps that go (`keptMatterVersions`,
   `keptMatterVersionsOf`), unless what it is about or its close rests on goes (its id, primary source, a lone step's step, `closingRefs`, as written or by channel) or its own
   words (its wait's text matches too) hold the deleted words or a fact's quote of them; then it is hidden whole. Deletions before 6 Dec 2026 keep hiding.
+  In the matter log a deletion takes single events, never a matter's snapshot: one citing what goes or holding the
+  deleted words, named by id among its refs (`matterEventsReachedOf`); an opening taken takes its matter.
 - Its one door is `deleteFromMemory` (his token, the main session on his words, `bun life memory delete`): a preview,
   then the write only on its digest.
 - Copies outside `memory/` are hidden at read: his instructions (`instructionsFor`) and the Life thread's entries
@@ -97,7 +102,7 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 
 Everything that writes `memory/` holds `locked` (`memory-lock.ts`), except single-line synchronous appends: his
 corrections, `told-life.jsonl`, `instructions.jsonl`,
-`complaints.jsonl`, `decisions.jsonl`, `matter-versions.jsonl`, `files.jsonl`, the by-day `read-replies/` lines, `ledger.jsonl`'s writers, the
+`complaints.jsonl`, `decisions.jsonl`, `matter-versions.jsonl`, `matter-log.jsonl`, `files.jsonl`, the by-day `read-replies/` lines, `ledger.jsonl`'s writers, the
 watcher's `matter-icons.jsonl` lines (skipped while the lock is held) and `appointment-events.jsonl` (one chain across
 processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the watcher and the desk each hold a lock in
 `MACHINE_DIR` (`docs/operations.md`); the desk never takes the memory lock.

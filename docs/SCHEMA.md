@@ -331,9 +331,9 @@ titles (schemaVersion 2, with `recommended` and `why`; none in his data on 18 No
 
 Retired in Phase 5 (replaced by `matter-versions.jsonl` `closingRefs` and `rejectedClosures`). Only the replay's past step reads its lines (`scripts/replay-matters-migrate.ts`, until the replay window starts after 4 Dec 2026).
 
-## matter-log.jsonl (planned, #2443)
+## matter-log.jsonl (#2443)
 
-Not written yet: lands with the log's writer, then a migration. One `MatterEvent` per line (`records/matter-event.ts`),
+In shadow mode until the migration opens every matter there (#2443, E1). One `MatterEvent` per line (`records/matter-event.ts`),
 append-only, single-line synchronous appends by `appendMatterEvent` alone: `id` (`mev_` and 12 hex), `matterId`, `at`,
 `by` (`owner` | `model` | `code`), `said` (his words verbatim, on his events only) and its `kind`'s fields: `opened`
 (`goal`, `primary` raw ref, `origin` `ask` | `agent` | `inferred`, `projects`, `people`), `step` (`text`, `owes`
@@ -343,13 +343,16 @@ append-only, single-line synchronous appends by `appendMatterEvent` alone: `id` 
 (`action` `take` | `hand_back` | `snooze` (`until`) | `defer` | `mode` (`mode`)), `pin` (`pin`: `field` `goal` |
 `important` | `projects` | `icon` and its `value`), `merged_into` (`into`), `split` (`into`), `legacy` (`file`, `rev`:
 the `matter-versions.jsonl` version it came from). A raw ref is `{ref, at}`: a source ref and its instant; Life's
-`step`, `step_ended`, `closing`, `closed` and `reopened` cite at least one. Read by `projectMatterEvents`
-(`memory/matters/matter-events.ts`): his event on a field beats Life's later ones on it until his next; after his
-`reopened`, a close of Life's needs a raw ref newer than it. Delivery marks (offered, notified) are not here.
+`step`, `step_ended`, `closing`, `closed` and `reopened` cite at least one. Read by `projectMatterLog`
+(`memory/matters/matter-events.ts`; folded by `projectMatterEvents`), which the writer checks against too: his event
+on a field beats Life's later ones on it until his next; Life never closes on the raising line alone; after his
+`reopened`, a close of Life's needs a raw ref newer than it. A deletion takes one event (one citing what goes, or
+named by id in the deletion's refs), never its matter, unless that event is its opening. Delivery marks (offered,
+notified) are not here.
 
 ## matter-versions.jsonl
 
-Legacy once the matter log lands (#2443): then read-only history, read as `MatterNow` (`matterNowOfLegacy`).
+Legacy once the migration opens every matter in the matter log (#2443, E1): then read-only history, read as `MatterNow` (`matterNowOfLegacy`).
 Unified matters (`records/matter-version.ts`, `memory/matters/matter-state.ts`, `memory/matters/matter-store.ts`), one
 `Matter` version per line, append-only outside `memory-lock.ts`: `id` (`matter_` and 12 hex, preserved across
 migration), `rev`, `matterKey`, `title`, `goal`, `nextStep`, `people` (folded dynamically via `people.refOf` at read

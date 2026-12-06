@@ -1,4 +1,6 @@
+import { appendJsonl, readAppended } from "../../core/files";
 import { newId } from "../../core/hash";
+import { log } from "../../core/log";
 import {
   type MatterClosureProof,
   MatterEvent,
@@ -11,16 +13,20 @@ import type {
   MatterControl,
   StoredMatterState,
 } from "../../records/matter-version";
-import { deletionsNow, MATTER_VERSIONS } from "../memory-files";
+import { type Deletions, type HoldsDeleted, isCut, isGone } from "../deletions";
+import { deletionsNow, MATTER_LOG, MATTER_VERSIONS } from "../memory-files";
+import { unsupportedNumbersOf } from "../quote-check";
 import { isDerivedRefOf } from "../refs";
 import { recordMatterControl } from "./matter-controls";
 import { isEveryStepEnded } from "./matter-state";
-import { readMatters } from "./matter-store";
+import { findMatter, readMatters } from "./matter-store";
+import { type FreshRead, isRawReadOf } from "./matter-support";
 import { isActionable } from "./matter-view";
 
 // A matter's events folded into `MatterNow` (#2443): the combining rule, the safe reopen, the display status and the
-// open-matter invariant, all pure. Until the matter log lands (`memory/matter-log.jsonl`), the adapter below reads
-// and writes today's `matter-versions.jsonl` through its own writers.
+// open-matter invariant, all pure; the matter log (`memory/matter-log.jsonl`), its one writer and its read. Until the
+// migration (#2443, E1) opens every matter there, the adapter below reads today's `matter-versions.jsonl`, his controls
+// go to both, and every read of it is compared with the log's (shadow mode).
 
 type Kind = MatterEvent["kind"];
 type EventOf<K extends Kind> = Extract<MatterEvent, { kind: K }>;
@@ -197,6 +203,14 @@ const isPastHold = (e: MatterEvent, hold: MatterEvent, instantOf: InstantOf) =>
     return at !== undefined && Date.parse(at) > Date.parse(hold.at);
   });
 
+/**
+ * Whether Life's close or closing of `m` rests only on the line that raised it (3A, root cause 1): any other line may
+ * prove it, its instant shared too (a recording's turns can share one); a drop needs no new line.
+ */
+const isOnRaisingLineOnly = (m: MatterNow, e: MatterEvent) =>
+  (e.kind === "closing" || (e.kind === "closed" && e.ending === "done")) &&
+  e.refs.every((r) => r.ref === m.primary.ref);
+
 /** Whether `e` applies to `m` (none yet: only an `opened`), given his holds on its fields. */
 function isAcceptedOf(
   m: MatterNow | undefined,
@@ -210,7 +224,9 @@ function isAcceptedOf(
   return (
     isValid &&
     (e.by === "owner" ||
-      (hasRawRef(e) && holds.every((h) => isPastHold(e, h, instantOf))))
+      (hasRawRef(e) &&
+        !(m && isOnRaisingLineOnly(m, e)) &&
+        holds.every((h) => isPastHold(e, h, instantOf))))
   );
 }
 
@@ -218,9 +234,9 @@ function isAcceptedOf(
  * The matters `events` (in log order) make, and the ids of the events refused. The combining rule: his event on a
  * field (his opening holds its goal and projects) beats every later event of Life's (a model's, code's) on it until his
  * next one on it (his hand-back gives control back), and his ending corrects Life's; Life's events rest on raw
- * evidence (an opening's primary too); after his reopen, a close of Life's needs a record newer than it by
- * `instantOf`, the record's own instant; a merged matter is never reopened; an event that changes nothing valid is
- * refused. Pure.
+ * evidence (an opening's primary too), a close or closing on another line than the one that raised it; after his
+ * reopen, a close of Life's needs a record newer than it by `instantOf`, the record's own instant; a merged matter is
+ * never reopened; an event that changes nothing valid is refused. Pure.
  */
 export function projectMatterEvents(
   events: readonly MatterEvent[],
@@ -320,7 +336,7 @@ export const uncarriedOpenMattersOf = (
       !hasLiveLease(m.id)
   );
 
-// The adapter over `matter-versions.jsonl`, until the matter log lands (#2443, A1): deleted with that store's writers.
+// The adapter over `matter-versions.jsonl`, until the migration (#2443, E1): deleted with that store's writers.
 
 const LIFECYCLE_OF: Record<StoredMatterState, MatterLifecycle> = {
   dismissed: "closed",
@@ -413,9 +429,139 @@ export function matterNowOfLegacy(m: Matter): MatterNow {
   };
 }
 
-/** Every live matter as `MatterNow`, read from `matter-versions.jsonl` (`readMatters`) until the matter log lands. */
-export const readMattersNow = (d = deletionsNow(), file = MATTER_VERSIONS) =>
-  readMatters(d, undefined, file).map(matterNowOfLegacy);
+/** The fields shadow mode compares: what his controls and the lifecycle set. */
+const SHADOW_FIELDS = [
+  "control",
+  "deferredAt",
+  "lifecycle",
+  "mergedInto",
+  "snoozedUntil",
+] as const;
+
+/** Two values the same, an instant compared as one (`+07:00` and `Z` spellings alike). */
+const isSameValue = (a: string | undefined, b: string | undefined) =>
+  a === b ||
+  (a !== undefined && b !== undefined && Date.parse(a) === Date.parse(b));
+
+/**
+ * Where the log's matters read otherwise than the legacy store's (shadow mode): each field of `SHADOW_FIELDS` that
+ * differs (an instant by its value), for the matters both hold. Pure.
+ */
+export function shadowMismatchesOf(
+  legacy: readonly MatterNow[],
+  logged: readonly MatterNow[]
+) {
+  const byId = new Map(legacy.map((m) => [m.id, m]));
+  return logged.flatMap((m) => {
+    const old = byId.get(m.id);
+    return SHADOW_FIELDS.flatMap((field) =>
+      old && !isSameValue(old[field], m[field])
+        ? [{ field, id: m.id, legacy: old[field], log: m[field] }]
+        : []
+    );
+  });
+}
+
+/**
+ * Every live matter as `MatterNow`, read from `matter-versions.jsonl` (`readMatters`) until the migration, compared
+ * with the log's (`matter.shadow_mismatch`, `shadowMismatchesOf`).
+ */
+export function readMattersNow(
+  d = deletionsNow(),
+  file = MATTER_VERSIONS,
+  logFile = MATTER_LOG
+) {
+  const legacy = readMatters(d, undefined, file).map(matterNowOfLegacy);
+  const mismatches = shadowMismatchesOf(
+    legacy,
+    projectMatterLog(d, undefined, logFile).matters
+  );
+  if (mismatches.length > 0) {
+    log("matter.shadow_mismatch", {
+      count: mismatches.length,
+      matters: [...new Set(mismatches.map((x) => x.id))],
+    });
+  }
+  return legacy;
+}
+
+/** The log's events in order, each line parsed once per process (`readAppended`). */
+export const readMatterLog = (file = MATTER_LOG) =>
+  readAppended(
+    file,
+    MatterEvent,
+    (last?: MatterEvent[]) => [...(last ?? [])],
+    (all, e) => {
+      all.push(e);
+    }
+  );
+
+/** The raw records event `e` cites: its refs, an opening's primary. */
+const citedOf = (e: MatterEvent) => {
+  if (e.kind === "opened") {
+    return [e.primary.ref];
+  }
+  return "refs" in e ? e.refs.map((r) => r.ref) : [];
+};
+
+/** The words event `e` writes (a goal, a step, a watch), never his `said`. */
+function wordsOf(e: MatterEvent): string[] {
+  if (e.kind === "opened" || (e.kind === "pin" && e.pin.field === "goal")) {
+    return [e.kind === "opened" ? e.goal : String(e.pin.value)];
+  }
+  if (e.kind === "step") {
+    return [e.text];
+  }
+  if (e.kind !== "watch") {
+    return [];
+  }
+  const { expects, triggers, who } = e.watch;
+  return [expects, who ?? "", ...triggers.flatMap((t) => t.text_matches ?? [])];
+}
+
+/**
+ * Whether a deletion takes event `e`: its id (`matterEventsReachedOf`) or its matter deleted, or a record it cites
+ * deleted or cut. Only that event goes: a matter whose opening goes goes whole, as nothing after it applies.
+ */
+const isEventDeleted = (e: MatterEvent, d: Deletions) =>
+  isGone(e.id, d) ||
+  isGone(e.matterId, d) ||
+  citedOf(e).some((r) => isGone(r, d) || isCut(r, d));
+
+const NO_INSTANTS: InstantOf = () => undefined;
+
+/**
+ * The log's matters as they read now: its events less the ones a deletion takes (`isEventDeleted`), folded
+ * (`projectMatterEvents`), with each record's own instant from `instantOf` (none known: Life never closes past his
+ * reopen). The writer checks against this same read.
+ */
+// ponytail: folds the whole log per read (parsed once); the open-matter index (#2443, A2) bounds it.
+export const projectMatterLog = (
+  d: Deletions = deletionsNow(),
+  instantOf: InstantOf = NO_INSTANTS,
+  file = MATTER_LOG
+) =>
+  projectMatterEvents(
+    readMatterLog(file).filter((e) => !isEventDeleted(e, d)),
+    instantOf
+  );
+
+/**
+ * The log's events a deletion takes by id (its door writes them among its refs): each citing a reached record (a fact
+ * or a unit read from the deleted words too: `isReached`) or holding the deleted words in its own or his `said`.
+ */
+export const matterEventsReachedOf = (
+  isReached: (ref: string) => boolean,
+  holdsWords: HoldsDeleted,
+  file = MATTER_LOG
+) =>
+  readMatterLog(file)
+    .filter(
+      (e) =>
+        citedOf(e).some(isReached) ||
+        holdsWords([...wordsOf(e), e.said ?? null], [])
+    )
+    .map((e) => e.id);
 
 /** His event as today's control it maps to: his close, reopen, take, hand-back, snooze or deferral. */
 function legacyControlOf(e: MatterEvent): MatterControl | undefined {
@@ -442,17 +588,106 @@ type Draft = MatterEvent extends infer E
     : never
   : never;
 
+/** Why the writer refused an event. */
+export type MatterEventRefusal =
+  | "derived_only"
+  | "no_such_matter"
+  | "not_accepted"
+  | "number_not_in_source"
+  | "unverified";
+
 /**
- * Appends one event, its id minted here: today only his controls the snapshots hold (close, reopen, take, hand-back,
- * snooze, defer), through `recordMatterControl`; every other event is refused (`not_in_legacy_store`) until the matter
- * log lands (#2443, A1), which keeps this signature. Returns the matter as it now stands and whether this wrote it.
+ * Why a model's event `e` on `m` doesn't rest on what its run read (`evidence`, prompts audit R1 and R2), or undefined:
+ * no evidence given; a cited record, none read now as someone's own words or his record (`isRawReadOf`); a long number
+ * in its words that neither `m`'s words, its year nor anything read now holds. His word is its own proof; code's is
+ * its own match.
  */
-export function appendMatterEvent(draft: Draft, file = MATTER_VERSIONS) {
-  const event = MatterEvent.parse({ ...draft, id: newId("mev") });
-  const control = legacyControlOf(event);
-  if (!control) {
-    return { refused: "not_in_legacy_store" as const };
+function unsupportedEventOf(
+  e: MatterEvent,
+  m: MatterNow | undefined,
+  evidence: ReadonlyMap<string, FreshRead> | undefined
+): MatterEventRefusal | undefined {
+  if (e.by !== "model") {
+    return;
   }
+  if (!evidence) {
+    return "unverified";
+  }
+  const cited = citedOf(e);
+  if (
+    cited.length > 0 &&
+    !cited.some((ref) => isRawReadOf(ref, evidence.get(ref)))
+  ) {
+    return "derived_only";
+  }
+  const known = m
+    ? [m.goal, m.watch?.expects ?? "", ...m.steps.map((s) => s.text ?? "")]
+    : [];
+  const numbers = unsupportedNumbersOf(
+    wordsOf(e),
+    [...known, e.at.slice(0, 4)],
+    [...evidence.values()].flatMap((r) => r.text ?? [])
+  );
+  return numbers.length > 0 ? "number_not_in_source" : undefined;
+}
+
+/**
+ * Appends one event to the matter log, its id minted here, a single-line synchronous append, when it rests on its
+ * evidence (`unsupportedEventOf`) and the log's own read accepts it (`projectMatterLog`: the combining rule, the safe
+ * reopen, the raising line), so the writer and every read agree; a racing write is settled the same way at read. His
+ * control on a matter the legacy store holds is written there too (shadow mode), and one the log doesn't hold yet
+ * goes there alone, as before the migration. Returns the matter as it now stands, or why it was refused.
+ */
+export function appendMatterEvent(
+  draft: Draft,
+  opts: {
+    d?: Deletions;
+    /** What the run read: a model's event is refused without it. */
+    evidence?: ReadonlyMap<string, FreshRead>;
+    file?: string;
+    instantOf?: InstantOf;
+    legacyFile?: string;
+  } = {}
+) {
+  const { file = MATTER_LOG, legacyFile = MATTER_VERSIONS } = opts;
+  const d = opts.d ?? deletionsNow();
+  const event = MatterEvent.parse({ ...draft, id: newId("mev") });
+  const instantOf = opts.instantOf ?? NO_INSTANTS;
+  const kept = readMatterLog(file).filter((e) => !isEventDeleted(e, d));
+  const before = projectMatterEvents(kept, instantOf).matters.find(
+    (m) => m.id === event.matterId
+  );
+  const control = legacyControlOf(event);
+  if (!before && event.kind !== "opened") {
+    return control ? legacyAppendOf(event, control, legacyFile) : NO_MATTER;
+  }
+  const unsupported = unsupportedEventOf(event, before, opts.evidence);
+  if (unsupported) {
+    return { refused: unsupported };
+  }
+  const after = projectMatterEvents([...kept, event], instantOf);
+  if (after.refused.includes(event.id)) {
+    return { refused: "not_accepted" as const };
+  }
+  appendJsonl(file, MatterEvent, [event]);
+  if (control && findMatter(event.matterId, legacyFile)) {
+    legacyAppendOf(event, control, legacyFile);
+  }
+  return {
+    event,
+    isWritten: true,
+    matter: after.matters.find((m) => m.id === event.matterId) as MatterNow,
+  };
+}
+
+const NO_MATTER = { refused: "no_such_matter" as const };
+
+/** His control written into `matter-versions.jsonl` (`recordMatterControl`), read back as `MatterNow`. */
+function legacyAppendOf(
+  event: MatterEvent,
+  control: MatterControl,
+  file: string
+) {
   const done = recordMatterControl(event.matterId, control, {
     file,
     now: new Date(event.at),
@@ -463,5 +698,5 @@ export function appendMatterEvent(draft: Draft, file = MATTER_VERSIONS) {
         isWritten: done.isWritten,
         matter: matterNowOfLegacy(done.matter),
       }
-    : { refused: "no_such_matter" as const };
+    : NO_MATTER;
 }

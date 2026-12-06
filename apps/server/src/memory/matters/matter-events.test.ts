@@ -19,6 +19,7 @@ import type { MatterStepNow } from "./matter-view";
 
 const ID = "matter_00000000000a";
 const RAW = "msg:whatsapp|w1";
+const RAW_MID = "msg:whatsapp|w3";
 const RAW_LATER = "msg:whatsapp|w2";
 const READING = "obs_000000000010";
 
@@ -61,6 +62,7 @@ const watch = (at: string, until?: string) =>
 /** Each record's own instant, as the caller reads it from the record. */
 const INSTANTS: Record<string, string> = {
   [RAW]: "2026-12-01T08:00:00Z",
+  [RAW_MID]: "2026-12-02T08:00:00Z",
   [RAW_LATER]: "2026-12-05T08:00:00Z",
 };
 
@@ -75,14 +77,14 @@ const fold = (events: MatterEvent[]) => {
 test("matter-event-reopen-beats-stale-model-close: a model close after his reopen needs a raw record newer than it, by the record's own instant", () => {
   const close = (at: string, ref: string, refAt: string) =>
     ev({ at, ending: "done", kind: "closed", refs: [{ at: refAt, ref }] });
-  const first = close("2026-12-02T09:00:00Z", RAW, "2026-12-02T08:00:00Z");
+  const first = close("2026-12-02T09:00:00Z", RAW_MID, "2026-12-02T08:00:00Z");
   const reopen = ev({
     at: "2026-12-03T09:00:00Z",
     by: "owner",
     kind: "reopened",
   });
   // Re-dated: the event claims the old record is newer than the reopen; its own instant says otherwise.
-  const stale = close("2026-12-04T09:00:00Z", RAW, "2026-12-04T08:00:00Z");
+  const stale = close("2026-12-04T09:00:00Z", RAW_MID, "2026-12-04T08:00:00Z");
   const reading = close(
     "2026-12-04T10:00:00Z",
     READING,
@@ -575,7 +577,7 @@ test("matter-event-legacy-reopen-opens-what-reads-closed: his reopen opens a sto
         matterId: ID,
         refs: [],
       },
-      file
+      { file: join(dir, "matter-log.jsonl"), legacyFile: file }
     );
     expect(reopen).toMatchObject({
       isWritten: true,
@@ -613,6 +615,7 @@ test("the adapter reads a legacy version as MatterNow and writes his controls th
   dirs.push(dir);
   const file = join(dir, "matter-versions.jsonl");
   appendMatter(legacy, file);
+  const opts = { file: join(dir, "matter-log.jsonl"), legacyFile: file };
 
   const take = appendMatterEvent(
     {
@@ -622,7 +625,7 @@ test("the adapter reads a legacy version as MatterNow and writes his controls th
       kind: "control",
       matterId: ID,
     },
-    file
+    opts
   );
   expect(take).toMatchObject({ isWritten: true, matter: { control: "owner" } });
   const done = appendMatterEvent(
@@ -634,7 +637,7 @@ test("the adapter reads a legacy version as MatterNow and writes his controls th
       matterId: ID,
       refs: [],
     },
-    file
+    opts
   );
   expect(done).toMatchObject({
     matter: {
@@ -653,9 +656,9 @@ test("the adapter reads a legacy version as MatterNow and writes his controls th
         matterId: ID,
         refs: [{ at: "2026-12-03T08:00:00Z", ref: RAW_LATER }],
       },
-      file
+      opts
     )
-  ).toEqual({ refused: "not_in_legacy_store" });
+  ).toEqual({ refused: "no_such_matter" });
   expect(
     appendMatterEvent(
       {
@@ -665,7 +668,7 @@ test("the adapter reads a legacy version as MatterNow and writes his controls th
         matterId: "matter_00000000000b",
         refs: [],
       },
-      file
+      opts
     )
   ).toEqual({ refused: "no_such_matter" });
 });
