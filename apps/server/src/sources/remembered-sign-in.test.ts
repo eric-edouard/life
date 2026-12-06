@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { HOUR, MIN } from "../core/clock";
+import { untilAnswers } from "../core/proc";
 import { SECRETS } from "../core/secret";
 import { BRIDGES } from "./matrix";
 import { NETWORKS, type Network } from "./networks";
@@ -105,14 +106,15 @@ afterAll(() => {
 
 const forms = () => JSON.parse(readFileSync(SECRETS.networkForms, "utf8"));
 const at = (ms: number) => setSystemTime(T0 + ms);
-/** Ends the bridge's wait for his PIN, once it holds one. */
-async function endWait(linked: boolean) {
-  while (!wait) {
-    // biome-ignore lint/performance/noAwaitInLoops: until the bridge holds the PIN's wait
-    await Bun.sleep(5);
-  }
-  wait(linked);
-  await Bun.sleep(20);
+/** Waits for `done`, by the real clock (the test's is set): a loaded Mac only makes it slower. */
+const until = (done: () => boolean, what: string) =>
+  untilAnswers(async () => done() || undefined, what, 10_000, 5);
+
+/** Ends the bridge's wait for his PIN once it holds one, then waits until its end has `landed`. */
+async function endWait(linked: boolean, landed: () => boolean) {
+  await until(() => wait !== undefined, "the bridge's PIN wait");
+  wait?.(linked);
+  await until(landed, "the PIN wait's end");
 }
 
 test("only a form the bridge took is kept, and his own sign-in on the Mac isn't raced", async () => {
@@ -136,15 +138,14 @@ test("the watcher signs a signed-out LINE back in; a PIN not confirmed leaves th
   await signBackIn(onLinked);
   expect(starts).toBe(1);
 
-  await endWait(false);
-  expect(readPin("line")).toBeUndefined();
+  await endWait(false, () => readPin("line") === undefined);
   await signBackIn(onLinked);
   expect(starts).toBe(1);
 
   at(11 * MIN + 3 * HOUR);
   await signBackIn(onLinked);
   expect(readPin("line")).toBe("482913");
-  await endWait(true);
+  await endWait(true, () => linked > 0);
   expect(linked).toBe(1);
   expect(readPin("line")).toBeUndefined();
 });
