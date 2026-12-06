@@ -376,6 +376,13 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
     spyOn(mods.matters, "readMatterRecords").mockImplementation(() =>
       at("read records")
     ),
+    spyOn(mods.matters, "readMatterBookAndRecords").mockImplementation(() => {
+      at("read book");
+      return Promise.resolve({
+        book: [],
+        records: { observations: [] },
+      } as never);
+    }),
     spyOn(mods.icons, "pickMatterIcons").mockImplementation(() => at("icons")),
     spyOn(mods.matterSituations, "matterSituations").mockImplementation(() =>
       at("situations")
@@ -395,9 +402,11 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
       "episodes:locked",
       "extract:locked",
       "held:free",
+      // The book read to close the matters whose steps all ended (case matter-log-closes-when-steps-retire).
+      "read book:free",
       "sweep:free",
       "read records:locked",
-      "read records:locked",
+      "read book:locked",
       "icons:locked",
       "situations:locked",
     ]);

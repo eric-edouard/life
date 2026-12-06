@@ -34,12 +34,17 @@ import {
 import { extract } from "../memory/extract";
 import { gather } from "../memory/gather";
 import { reindex } from "../memory/index-writer";
+import { closeRetiredMatters } from "../memory/matters/close-retired-matters";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
 import { pickMatterIcons } from "../memory/matters/matter-icons";
 import { matterSituations } from "../memory/matters/matter-situations";
 import { markOfferedForInbox } from "../memory/matters/matter-store";
 import { sweepMatters } from "../memory/matters/matter-sweep";
-import { readMatterBook, readMatterRecords } from "../memory/matters/matters";
+import {
+  readMatterBook,
+  readMatterBookAndRecords,
+  readMatterRecords,
+} from "../memory/matters/matters";
 import {
   commitMemory,
   isCitedOnlyByFrozen,
@@ -266,6 +271,14 @@ async function runNightlyMatterSweep(now: Date) {
   await screenHeldArrivals(now).catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "matter.held" })
   );
+  // A matter whose steps all ended closes in the log before the sweep looks at it (case matter-log-closes-when-steps-retire).
+  await readMatterBookAndRecords(await readPeople(), dayNow(now))
+    .then(({ book, records }) =>
+      closeRetiredMatters(book, records, { at: now.toISOString() })
+    )
+    .catch((e: Error) =>
+      log("run.error", { ...errorOf(e), step: "matter.retired" })
+    );
   await sweepMatters({ now }).catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "matter.sweep" })
   );
