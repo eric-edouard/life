@@ -10,6 +10,7 @@ import { agentHomeOf, filtersOf } from "../../host/desk-read";
 import {
   GITHUB_WAIT_ROWS,
   hasColumn,
+  hasTable,
   isBeforeAssignments,
   isBeforeDecisionTables,
   isBeforeFallbackModel,
@@ -404,9 +405,12 @@ export const stepDecisionTables = (path = DESK_STORE, state = LIFE_STATE_DIR) =>
       db.run(
         "insert or ignore into decision_owner (decision_id, assignment_id) select decision_id, assignment_id from card"
       );
-      db.run(`insert or ignore into spending_stop_decision (decision_id, assignment_id, turn_id, approve_option, asked_at)
-      select decision_id, assignment_id, turn_id, approve_option, asked_at from spending_stop_card`);
       db.run("drop table card");
-      db.run("drop table if exists spending_stop_card");
+      // An older store has no spending stops yet (they came in #1994).
+      if (hasTable(db, "spending_stop_card")) {
+        db.run(`insert or ignore into spending_stop_decision (decision_id, assignment_id, turn_id, approve_option, asked_at)
+        select decision_id, assignment_id, turn_id, approve_option, asked_at from spending_stop_card`);
+        db.run("drop table spending_stop_card");
+      }
     }
   );

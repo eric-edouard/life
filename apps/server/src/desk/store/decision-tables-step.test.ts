@@ -60,3 +60,23 @@ test("a store whose decisions are still cards is refused by openDesk; the step c
   ).toEqual([]);
   after.close();
 });
+
+test("a store from before spending stops (only `card`) still takes the step: its owners copied, no spending stop made up", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-step-"));
+  const path = join(dir, "desk.sqlite");
+  const db = new Database(path);
+  db.run(SCHEMA);
+  db.run("drop table spending_stop_decision");
+  db.run(
+    "create table card (decision_id text primary key, assignment_id text not null)"
+  );
+  db.run("insert into card values ('dec_a', 'asg_1')");
+  db.close();
+  expect(stepDecisionTables(path, dir)).toBe("migrated");
+  const after = openDesk(path);
+  expect(after.query("select * from decision_owner").all()).toEqual([
+    { assignment_id: "asg_1", decision_id: "dec_a" },
+  ]);
+  expect(after.query("select * from spending_stop_decision").all()).toEqual([]);
+  after.close();
+});
