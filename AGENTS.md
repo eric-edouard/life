@@ -16,6 +16,7 @@ of Life's connector, paired like any app; it holds no second API. One gate, `bun
 | For | Read |
 |---|---|
 | Every concept's name | `docs/glossary.md` |
+| Every prompt: when it runs, what a call shows, its latest text | `docs/prompts.md` (generated: `bun scripts/prompts-doc.ts`) |
 | The shape and its reasons, the code's layers, pages | `docs/architecture.md` |
 | Every stored record | `docs/SCHEMA.md` |
 | Sources; the agent, the connector, actions and sends | `docs/sources.md`, `docs/tasks.md` |

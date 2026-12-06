@@ -8,6 +8,10 @@ paths:
 
 Moved from the root `AGENTS.md`. `apps/server/src/models/prompt-parts.test.ts` checks the pronoun rule; `scripts/imports.test.ts` lists every model-calling file.
 
+- **A new or bumped prompt updates the catalog** (`CATALOG` in `scripts/prompts-doc.ts`, then `bun scripts/prompts-doc.ts`
+  rewrites `docs/prompts.md`); `scripts/prompts-doc.test.ts` fails on a prompt with no entry, a name the code calls with
+  no file, a latest version no code calls, or a stale page.
+
 - **Prompts and what they write name the owner, never a pronoun** (his words of 16 Nov 2026): a prompt says `{{owner}}`, which
   `promptText` fills with `readOwnerName` (`models/prompt-parts.ts`, from `truth/`), and states the rule first; never he, him, his,
   she, her or "the owner" for him (`prompt-parts.test.ts` checks). A reading written for his own screen (the situations: a person's, a

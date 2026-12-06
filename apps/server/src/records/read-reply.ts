@@ -13,7 +13,7 @@ export type MoveRead = (typeof MOVE_READS)[number];
 export const SUMMARY_READ = "conversation_summary" as const;
 /** The read that names the voices of a conversation part recorded in person (`memory/voice-naming.ts`). */
 export const VOICE_NAMING_READ = "voice_naming" as const;
-/** The arrival reader's two reads (`memory/arrival-reader.ts`): Apple's on-device trigger, then his engine's confirm. */
+/** The retired arrival reader's two reads: Apple's on-device trigger, then his engine's confirm. Their lines stay stored and read; no call asks them. */
 export const ARRIVAL_TRIGGER_READ = "arrival_trigger" as const;
 export const ARRIVAL_CONFIRM_READ = "arrival_confirm" as const;
 /** The arrival reader's read of an appointment agreed in new lines (`memory/arrival-appointments.ts`). */
@@ -29,6 +29,11 @@ export type ReadName =
   | typeof ARRIVAL_CONFIRM_READ
   | typeof ARRIVAL_APPOINTMENT_READ
   | typeof DAY_RECORD_READ;
+/** Every read a call still asks (`READS`, `memory/read-replies.ts`). */
+export type AskedRead = Exclude<
+  ReadName,
+  typeof ARRIVAL_TRIGGER_READ | typeof ARRIVAL_CONFIRM_READ
+>;
 
 /**
  * One call's reply, a line of the file: the reply as given, except a voice naming's, stored after `checkedVoices` (a moves read only needs its `exchanges` list,

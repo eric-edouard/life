@@ -1,0 +1,470 @@
+// The prompt catalog (docs/glossary.md): every prompt Life sends a model or an agent, grouped, with when it runs and
+// what a call puts around it, written to docs/prompts.md. Only what code can't derive is written here; versions,
+// paths, params, parts, callers and the text are read from prompts/ and apps/. `prompts-doc.test.ts` keeps both true.
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { repoFiles } from "@life/server/src/core/proc";
+import { partsIn } from "@life/server/src/models/prompt-parts";
+
+export const PROMPTS_DOC = "docs/prompts.md";
+
+/** The groups in the order the page shows them: memory first, then agents, each with its subgroups. */
+const GROUPS = [
+  {
+    group: "Memory",
+    subgroups: [
+      "Arrivals",
+      "Night reading",
+      "People",
+      "Matters",
+      "Files and photos",
+      "Imports",
+      "Evals",
+    ],
+  },
+  { group: "Agents", subgroups: ["Briefs", "Cards"] },
+] as const;
+type Subgroup = (typeof GROUPS)[number]["subgroups"][number];
+
+/** How a prompt reaches the model: what its loader puts before and after its text. Shown once, linked from each prompt. */
+const FRAMES = {
+  ask: {
+    after:
+      "A `<context>` JSON block when the call has one (it holds the owner's `mayKeep` text, and the `mayKeep` part is on, when the owner set it and the prompt has the part: `memory/run.ts`). The user message is the call's input as JSON, then any images.",
+    before:
+      "The owner rule (`OWNER_RULE`), then the prompt with the parts of add-ons that are off, and the call parts not on, cut out; `{{owner}}` and `{{language}}` filled.",
+    hasOwnerRule: true,
+    title:
+      "A model call (`askOnce`, `models/llm.ts`; `promptText`, `models/prompt-parts.ts`)",
+  },
+  brief: {
+    after: "The agent's turn: the ask or the wake it runs on.",
+    before:
+      "No owner rule: only the parts the caller names are kept, and each `{{slot}}` is filled from the caller.",
+    hasOwnerRule: false,
+    title: "An agent's standing brief (`briefText`, `models/prompt-parts.ts`)",
+  },
+  local: {
+    after: "One photo; no context and no JSON input.",
+    before:
+      "As a model call: the owner rule and the same fills. It runs on the Mac's own describer, never the owner's provider (`models/describer.ts`).",
+    hasOwnerRule: true,
+    title: "A photo on the Mac (`describeNew`, `host/describe-photos.ts`)",
+  },
+  voice: {
+    after:
+      "Each `style` and `sensitive` instruction of the owner's in force, read fresh on every request (`inForceOf`).",
+    before: "No owner rule: `{{owner}}` filled.",
+    hasOwnerRule: false,
+    title: "Life's voice (`lifeVoice`, `memory/instructions.ts`)",
+  },
+} as const;
+
+interface Entry {
+  /** How it reaches the model; a model call when left out. */
+  frame?: keyof typeof FRAMES;
+  /** What a call shows the model besides the frame: its input and context; empty when the frame says it all. */
+  input: string;
+  subgroup: Subgroup;
+  /** When it runs: the trigger, schedule or condition. */
+  when: string;
+}
+
+/** Every prompt, by its name without version. */
+export const CATALOG: Record<string, Entry> = {
+  "desk-gate": {
+    input:
+      "Input: the card (title, question, draft, options), the owner's instructions, now, its state and wait.",
+    subgroup: "Cards",
+    when: "On the desk's tick, for each card an agent left pending, before it reaches the owner (`gateCards`, `desk/desk-clock.ts`).",
+  },
+  "eval-judge": {
+    input: "Input: the facts to judge and the memory's lines.",
+    subgroup: "Evals",
+    when: "Only in evals and benches (`judge`, `memory/tally.ts`; `scripts/eval.ts`, `scripts/question-cases.ts`).",
+  },
+  "import-keep": {
+    input:
+      "Input: the assistant's name and its conversations (id, title, gist). Context: the owner and their areas.",
+    subgroup: "Imports",
+    when: "On `life import <folder>` of an assistant chat export (`importExport`, `host/cli.ts`).",
+  },
+  "life-voice": {
+    frame: "voice",
+    input: "",
+    subgroup: "Briefs",
+    when: "Every agent request: in the desk agent's standing brief and first in what holds on each request (`lifeVoice`, `inForceOf`).",
+  },
+  "memory-appointments": {
+    input:
+      "Input: held appointments, upcoming observations, the owner's zone, today.",
+    subgroup: "Matters",
+    when: "Night step `appointments`, while `appointmentsCalendar` is on; also `life memory appointments`.",
+  },
+  "memory-arrival-appointment": {
+    input:
+      "Input: the unit's new lines, their first and last day, the owner's zone.",
+    subgroup: "Arrivals",
+    when: "By day, on each arrival the attention pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/attention-arrival.ts`).",
+  },
+  "memory-attention-filter": {
+    input:
+      "Input: the new items (at, channel, people, text), now, the open matters' index, the owner's rules.",
+    subgroup: "Arrivals",
+    when: "First stage on every arrival (mail, chat, voice) by the watcher; at night for held arrivals (`screenHeldArrivals`); on a `catch` rule (`startCatchUp`).",
+  },
+  "memory-attention-observer": {
+    input:
+      "Input: the items, the matters they touch, the open index, projects, earlier read results, the owner's rules, rounds left.",
+    subgroup: "Arrivals",
+    when: "After the filter passes a chunk, in rounds; and in the night's attention sweep (`sweepAttentionMatters`, `seedLoneSteps`).",
+  },
+  "memory-closeness": {
+    input:
+      "Input: people with their relation and contact tallies, today. Context: the owner and their areas.",
+    subgroup: "People",
+    when: "Night step `closeness`.",
+  },
+  "memory-communication-style": {
+    input:
+      "Input: the person's name and sampled messages (at, source, who, text). Context: the owner and their areas.",
+    subgroup: "People",
+    when: "Night step `communication styles`.",
+  },
+  "memory-conflict": {
+    input:
+      "Input: a one-to-one chat's exchange lines, with the person's name and relation.",
+    subgroup: "People",
+    when: "Night step `exchange reads`, with the `relationshipReads` add-on (`memory/exchange-reads.ts`).",
+  },
+  "memory-connection": {
+    input:
+      "Input: a one-to-one chat's exchange lines, with the person's name and relation.",
+    subgroup: "People",
+    when: "Night step `exchange reads`, with the `relationshipReads` add-on (`memory/exchange-reads.ts`).",
+  },
+  "memory-conversation-summary": {
+    input:
+      "Input: the day, the conversation part's lines and people, the previous part's summary, a word budget.",
+    subgroup: "Night reading",
+    when: "Night step `conversation summaries`, for each conversation recorded in person.",
+  },
+  "memory-day-record": {
+    input: "Input: the day, its lines, the owner's projects, earlier records.",
+    subgroup: "Night reading",
+    when: "Night step `day records`, for each closed day.",
+  },
+  "memory-episodes": {
+    input:
+      "Input: the day, earlier episodes, people involved, stays, units with their text. Context: the directory (owner, areas, close people, projects), people's emails and topics.",
+    subgroup: "Night reading",
+    when: "Night step `episodes`, over the units new since its cursor.",
+  },
+  "memory-extract": {
+    input:
+      "Input: episodes with their units' numbered lines, refs involved, earlier facts. Context: the directory.",
+    subgroup: "Night reading",
+    when: "Night step `extract`, after episodes.",
+  },
+  "memory-history-month": {
+    input:
+      "Input: one month's exchanges, or in-person summaries, with one person.",
+    subgroup: "People",
+    when: "Night step `histories`, with the `histories` add-on; also `life memory histories --force`. `inPerson` is on when the month holds in-person summaries.",
+  },
+  "memory-history-story": {
+    input:
+      "Input: the person's name, their closed months' readings, the year it runs to.",
+    subgroup: "People",
+    when: "Night step `histories`, after a person's months.",
+  },
+  "memory-matter-endings": {
+    input: "Input: every open matter, as shown.",
+    subgroup: "Matters",
+    when: "Only on `life memory group-endings <out>` (`writeFoldList`).",
+  },
+  "memory-matter-icon": {
+    input: "Input: matters (id, name, goal). Context: the icons allowed.",
+    subgroup: "Matters",
+    when: "Night step `matter icons`; by day by the watcher for new matters (`pickIconsOnArrival`).",
+  },
+  "memory-matter-situation": {
+    input:
+      "Input: the matter's steps, open cards, later observations. Context: the owner and their areas.",
+    subgroup: "Matters",
+    when: "Night step `matter situations`.",
+  },
+  "memory-mentions": {
+    input:
+      "Input: a one-to-one chat's exchange lines, with the person's name and relation.",
+    subgroup: "People",
+    when: "Night step `exchange reads` (`memory/exchange-reads.ts`).",
+  },
+  "memory-pages": {
+    input:
+      "Input: the page, its sections, observations and what they cite, people involved, the owner's lines, today. Context: the directory.",
+    subgroup: "Night reading",
+    when: "Night step `pages`, for each page with new observations.",
+  },
+  "memory-persona": {
+    input:
+      "Input: the person, counts, message days, recorded speech, their page. Context: the owner and their areas.",
+    subgroup: "People",
+    when: "Night step `personas`, with the `personas` add-on; also `life memory personas`.",
+  },
+  "memory-project-situation": {
+    input:
+      "Input: the project's entry, its matters (status, steps), today. Context: the owner and their areas.",
+    subgroup: "Matters",
+    when: "Night step `project situations`; also `life memory project-situations`.",
+  },
+  "memory-rule-matches": {
+    input: "Input: the open matters and the new rule (said, scope, text).",
+    subgroup: "Matters",
+    when: "When the owner records a rule (`record_instruction` → `applyRuleToOpenMatters`, `desk/door-mcp.ts`); also `life memory rule-matches` on a copy.",
+  },
+  "memory-situation": {
+    input:
+      "Input: the person's episodes, page, persona, story, today. Context: the directory.",
+    subgroup: "People",
+    when: "Night step `situations`.",
+  },
+  "memory-voice-naming": {
+    input:
+      "Input: the day, lines of unnamed voices, calls, messages, candidate people, the place, the voices.",
+    subgroup: "Night reading",
+    when: "While `voiceNaming` is on: by day by the watcher (`nameVoicesOnArrival`), and at night inside `conversation summaries`.",
+  },
+  "message-file-description": {
+    input: "Input: the files (id, name, type), each image attached.",
+    subgroup: "Files and photos",
+    when: "By day on arrival (`describeFilesOnArrival`), at night for recent files (`gather`), and in an Instagram import.",
+  },
+  "photo-description": {
+    frame: "local",
+    input: "",
+    subgroup: "Files and photos",
+    when: "Every 10 minutes by the watcher, while `describePhotos.from` is set (`describeNew`).",
+  },
+};
+
+/** A prompt file's name and version (none for an unversioned file like `life-voice.md`). */
+const FILE = /^(.+?)(?:\.v(\d+))?\.md$/;
+/** A prompt's name as code writes it: a versioned name in quotes, or an unversioned file. */
+const CALL = /["'`]([a-z]+(?:-[a-z]+)+)(?:\.v(\d+)|\.md)["'`]/g;
+const PARAM = /\{\{(\w+)\}\}/g;
+const BACKTICKS = /`+/g;
+/** A comment line, whose prompt names may be history (a retired prompt's), never a call. */
+const COMMENT = /^\s*(\/\/|\/\*|\*)/;
+const MD = /\.md$/;
+const TRAILING_LINES = /\n+$/;
+
+interface PromptFile {
+  file: string;
+  name: string;
+  version: number;
+}
+
+export const readPromptFiles = (): PromptFile[] =>
+  readdirSync(join(LIFE_CODE_DIR, "prompts")).flatMap((file) => {
+    const m = file.match(FILE);
+    return m
+      ? [{ file, name: m[1] as string, version: Number(m[2] ?? 0) }]
+      : [];
+  });
+
+interface Call {
+  file: string;
+  line: number;
+  name: string;
+  version: number;
+}
+
+/** Every prompt name Life's code writes (`apps/`, tests and comments left out), where it writes it. */
+export const readPromptCalls = (): Call[] =>
+  repoFiles(LIFE_CODE_DIR, ["apps"], [".ts"])
+    .filter((f) => !(f.endsWith(".test.ts") || f.includes("/node_modules/")))
+    .flatMap((file) =>
+      readFileSync(join(LIFE_CODE_DIR, file), "utf8")
+        .split("\n")
+        .flatMap((text, i) =>
+          [...(COMMENT.test(text) ? [] : text.matchAll(CALL))].map((m) => ({
+            file,
+            line: i + 1,
+            name: m[1] as string,
+            version: Number(m[2] ?? 0),
+          }))
+        )
+    );
+
+const versionText = (v: number) => (v === 0 ? "unversioned" : `v${v}`);
+
+/** What is wrong between the catalog, prompts/ and the code, one line each; empty when they agree. */
+export const catalogProblemsOf = (files: PromptFile[], calls: Call[]) => {
+  const names = new Set(files.map((f) => f.name));
+  const fileNames = new Set(files.map((f) => f.file.replace(MD, "")));
+  const latest = (name: string) =>
+    Math.max(...files.filter((f) => f.name === name).map((f) => f.version));
+  // Code writes other hyphenated names; a call is a prompt's when it is versioned or names a prompt file.
+  const promptCalls = calls.filter((c) => c.version > 0 || names.has(c.name));
+  return [
+    ...[...names]
+      .filter((n) => !CATALOG[n])
+      .map((n) => `prompts/${n}: no catalog entry in scripts/prompts-doc.ts`),
+    ...Object.keys(CATALOG)
+      .filter((n) => !names.has(n))
+      .map((n) => `${n}: in the catalog, no file in prompts/`),
+    ...promptCalls
+      .filter(
+        (c) => !fileNames.has(c.version ? `${c.name}.v${c.version}` : c.name)
+      )
+      .map(
+        (c) =>
+          `${c.file}:${c.line} calls ${c.name} ${versionText(c.version)}: no such file in prompts/`
+      ),
+    ...[...names]
+      .filter(
+        (n) => !promptCalls.some((c) => c.name === n && c.version === latest(n))
+      )
+      .map(
+        (n) =>
+          `${n} ${versionText(latest(n))}: no code calls the latest version`
+      ),
+  ];
+};
+
+const cell = (s: string) => s.replaceAll("|", "\\|").replaceAll("\n", " ");
+
+/** docs/prompts.md as the catalog, prompts/ and the code make it. */
+export const promptsDoc = (
+  files = readPromptFiles(),
+  calls = readPromptCalls()
+) => {
+  const prompts = Object.entries(CATALOG)
+    .map(([name, entry]) => {
+      const own = files
+        .filter((f) => f.name === name)
+        .toSorted((a, b) => b.version - a.version);
+      const latest = own[0] as PromptFile;
+      const text = readFileSync(
+        join(LIFE_CODE_DIR, "prompts", latest.file),
+        "utf8"
+      ).trim();
+      const frame = entry.frame ?? "ask";
+      const params = [
+        ...new Set([
+          ...(FRAMES[frame].hasOwnerRule ? ["owner"] : []),
+          ...[...text.matchAll(PARAM)].map((m) => m[1] as string),
+        ]),
+      ].toSorted();
+      return {
+        ...entry,
+        calledFrom: [
+          ...new Set(
+            calls
+              .filter((c) => c.name === name && c.version === latest.version)
+              .map((c) => c.file)
+          ),
+        ].toSorted(),
+        frame,
+        latest,
+        name,
+        older: own.slice(1),
+        params,
+        parts: partsIn(text),
+        text,
+      };
+    })
+    .toSorted((a, b) => a.name.localeCompare(b.name));
+  const inSubgroup = (s: Subgroup) => prompts.filter((p) => p.subgroup === s);
+  const link = (file: string) => `[${file}](../${file})`;
+  const fence = "`".repeat(
+    Math.max(
+      3,
+      ...prompts.map(
+        (p) =>
+          Math.max(
+            0,
+            ...[...p.text.matchAll(BACKTICKS)].map((m) => m[0].length)
+          ) + 1
+      )
+    )
+  );
+  const detail = (p: (typeof prompts)[number]) => [
+    `#### ${p.name}`,
+    "",
+    "| | |",
+    "|---|---|",
+    `| File | ${link(`prompts/${p.latest.file}`)}, ${versionText(p.latest.version)}${p.older.length ? ` (older on disk: ${p.older.map((o) => versionText(o.version)).join(", ")})` : ""} |`,
+    `| Used when | ${cell(p.when)} |`,
+    `| Called from | ${p.calledFrom.map((f) => link(f)).join(", ")} |`,
+    `| Frame | [${FRAMES[p.frame].title.split(" (")[0]}](#${p.frame}-frame) |`,
+    ...(p.input ? [`| Shown | ${cell(p.input)} |`] : []),
+    `| Parts | ${p.parts.length ? p.parts.map((x) => `\`${x}\``).join(", ") : "none"} |`,
+    `| Params | ${p.params.length ? p.params.map((x) => `\`{{${x}}}\``).join(", ") : "none"} |`,
+    "",
+    "<details><summary>Full text</summary>",
+    "",
+    `${fence}md`,
+    p.text,
+    fence,
+    "",
+    "</details>",
+    "",
+  ];
+  return [
+    "# Prompts",
+    "",
+    "Reference: every prompt Life sends a model or an agent, by group, with when it runs and what a call puts around it.",
+    "Generated by `bun scripts/prompts-doc.ts` from its catalog, `prompts/` and the code; `bun run check` fails when",
+    "this page is stale, a prompt has no catalog entry, or the code calls a prompt name that has no file.",
+    "",
+    "## How a prompt reaches the model",
+    "",
+    "Each prompt is sent inside one of these frames; its entry below names which, and what its call shows.",
+    "",
+    "| Frame | Before the text | After the text |",
+    "|---|---|---|",
+    ...Object.entries(FRAMES).map(
+      ([key, f]) =>
+        `| <a id="${key}-frame"></a>${cell(f.title)} | ${cell(f.before)} | ${cell(f.after)} |`
+    ),
+    "",
+    "## Contents",
+    "",
+    "| Group | Prompts |",
+    "|---|---|",
+    ...GROUPS.flatMap(({ group, subgroups }) =>
+      subgroups.map(
+        (s) =>
+          `| ${group} · ${s} | ${inSubgroup(s)
+            .map((p) => `[${p.name}](#${p.name})`)
+            .join(", ")} |`
+      )
+    ),
+    "",
+    ...GROUPS.flatMap(({ group, subgroups }) => [
+      `## ${group}`,
+      "",
+      ...subgroups.flatMap((s) => [
+        `### ${s}`,
+        "",
+        "| Prompt | Version | Used when |",
+        "|---|---|---|",
+        ...inSubgroup(s).map(
+          (p) =>
+            `| [${p.name}](#${p.name}) | ${versionText(p.latest.version)} | ${cell(p.when)} |`
+        ),
+        "",
+        ...inSubgroup(s).flatMap(detail),
+      ]),
+    ]),
+  ]
+    .join("\n")
+    .replace(TRAILING_LINES, "\n");
+};
+
+if (import.meta.main) {
+  await Bun.write(join(LIFE_CODE_DIR, PROMPTS_DOC), promptsDoc());
+}
