@@ -169,7 +169,8 @@ final class IncidentNotifier: NSObject {
 }
 
 extension IncidentNotifier: UNUserNotificationCenterDelegate {
-    /// On the main actor, as `didReceive`: a card's push also has the inbox read again.
+    /// On the main actor, as `didReceive`: a card's push also has the inbox read again, and still presents as a native
+    /// banner with sound and badge while Life is open.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
@@ -177,7 +178,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         case nil, .appointment?, .pendant?: break
         default: cardArrived?()
         }
-        return [.banner, .list, .sound]
+        return [.banner, .list, .sound, .badge]
     }
 
     /// On the main actor: iOS calls this method's completion when it returns, and UIKit throws (a crash) when that

@@ -139,9 +139,11 @@ public struct CardNotification: Sendable, Equatable {
             && !check.isHandOver(option)
     }
 
-    /// Sends the card's draft, shown whole above it; never on a card that asks who its recipient is (`confirm`).
+    /// Sends the card's draft, shown whole above it; never on a card that asks who its recipient is (`confirm`) or
+    /// while its draft is being redone.
     private static func isSend(_ option: Check.Option, of check: Check) -> Bool {
         option.outgoing == true && option.takes == nil && check.draft != nil && !check.isRecipientGuessed
+            && !check.isRedoing
     }
 
     private static func sendOption(_ check: Check) -> Check.Option? { check.options.first { isSend($0, of: check) } }
@@ -156,38 +158,74 @@ public struct CardNotification: Sendable, Equatable {
     /// The send category's Send (the Watch shows it), for the phone or Watch unlocked; the expanded view builds its own
     /// from `buttons`.
     public static var sendAction: UNNotificationAction {
-        UNNotificationAction(identifier: send, title: "Send", options: [.authenticationRequired])
+        UNNotificationAction(
+            identifier: send, title: "Send", options: [.authenticationRequired],
+            icon: UNNotificationActionIcon(systemImageName: "paperplane"))
     }
 
     /// Later: the one word a button carries.
     public static var laterAction: UNNotificationAction {
-        UNNotificationAction(identifier: later, title: "Later", options: [])
+        UNNotificationAction(
+            identifier: later, title: "Later", options: [],
+            icon: UNNotificationActionIcon(systemImageName: "clock"))
     }
 
     /// Reply…: his own words, typed or dictated. A category's button, so the Watch shows it.
     public static var replyAction: UNTextInputNotificationAction {
         UNTextInputNotificationAction(
-            identifier: reply, title: "Reply…", options: [.authenticationRequired], textInputButtonTitle: "Tell",
-            textInputPlaceholder: "Your words")
+            identifier: reply, title: "Reply…", options: [.authenticationRequired],
+            icon: UNNotificationActionIcon(systemImageName: "text.bubble"),
+            textInputButtonTitle: "Tell", textInputPlaceholder: "Your words")
+    }
+
+    /// Put-off options already covered by `laterAction` so we never show two "Later" buttons.
+    private static func isPutOff(_ option: Check.Option) -> Bool {
+        option.icon == .later || option.id == "not-now" || option.id == "wait"
+            || [laterAction.title, "Not now", "Not yet"].contains(option.label)
     }
 
     /// Use the same main option as the open card. If it needs input, never promote a different action to its place.
     private static func mainButton(_ check: Check) -> (id: String, label: String)? {
         let option = check.recommended.map { id in check.options.first { $0.id == id } } ?? check.filled
-        guard let option, option.label != laterAction.title else { return nil }
+        guard let option, !isPutOff(option) else { return nil }
         let id = isSend(option, of: check) ? send : optionPrefix + option.id
         return buttons(check).first { $0.id == id }
     }
 
-    /// The main answer when eligible, then Later. Only a card that takes his words offers Reply instead.
+    /// Up to 4 smart actions for the expanded notification: the recommended/main option first, then other eligible
+    /// one-tap options (in card order), then Reply… (when the card takes his own words, drafts included), then Later.
     public static func actions(_ check: Check) -> [UNNotificationAction] {
-        if let pick = mainButton(check) {
-            return [
-                UNNotificationAction(identifier: pick.id, title: pick.label, options: [.authenticationRequired]),
-                laterAction,
-            ]
+        let maxActions = 4
+        let trailing: [UNNotificationAction] =
+            check.takesOwnWords ? [replyAction, laterAction] : [laterAction]
+        let optionSlots = max(0, maxActions - trailing.count)
+
+        var ordered: [(id: String, option: Check.Option)] = []
+        if let main = mainButton(check), let opt = option(forActionId: main.id, in: check) {
+            ordered.append((main.id, opt))
         }
-        return check.takesOwnWords ? [replyAction, laterAction] : [laterAction]
+        for opt in check.optionsInOrder where !isPutOff(opt) {
+            let id: String? =
+                isOneTap(opt, of: check) ? "\(optionPrefix)\(opt.id)" : isSend(opt, of: check) ? send : nil
+            guard let id, !ordered.contains(where: { $0.id == id }) else { continue }
+            ordered.append((id, opt))
+        }
+
+        let picked = ordered.prefix(optionSlots).map { id, opt in
+            var opts: UNNotificationActionOptions = [.authenticationRequired]
+            if opt.icon == .drop { opts.insert(.destructive) }
+            let symbol = id == send ? "paperplane" : opt.icon?.symbol
+            let icon = symbol.map { UNNotificationActionIcon(systemImageName: $0) }
+            return UNNotificationAction(identifier: id, title: opt.label, options: opts, icon: icon)
+        }
+        return picked + trailing
+    }
+
+    private static func option(forActionId id: String, in check: Check) -> Check.Option? {
+        if id == send { return sendOption(check) }
+        guard id.hasPrefix(optionPrefix) else { return nil }
+        let optionId = String(id.dropFirst(optionPrefix.count))
+        return check.options.first { $0.id == optionId }
     }
 
     /// The answer a tapped action gives: one of `buttons`, or his words through `reply`; nil when the card can't be

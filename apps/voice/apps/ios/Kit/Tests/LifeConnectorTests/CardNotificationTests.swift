@@ -293,3 +293,49 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     held.reconcile(empty, asked: tap, scroll: &scroll)
     #expect(scroll.target == .resumeFollowing)
 }
+
+@Test func smartNotificationActionsShowRecommendedSecondaryReplyAndLaterUpToFour() throws {
+    let binary = check(
+        pushId: "0123456789abcdef",
+        extra:
+            #","recommended":"approve""#
+    ).replacingOccurrences(
+        of: #""options":[]"#,
+        with:
+            #""options":[{"id":"decline","label":"Decline","icon":"no"},{"id":"approve","label":"Approve","icon":"done"},{"id":"drop","label":"Drop","icon":"drop"},{"id":"wait","label":"Not now"}]"#
+    )
+    let decision = try #require(CardNotification.card(in: ["card": binary]))
+    let actions = CardNotification.actions(decision)
+    #expect(
+        actions.map(\.identifier) == [
+            "option:approve", "option:decline", CardNotification.reply, CardNotification.later,
+        ])
+    #expect(actions.map(\.title) == ["Approve", "Decline", "Reply…", "Later"])
+    #expect(actions.count == 4)
+
+    // Draft cards keep Send, skip put-offs ("Not yet"), and still include Reply… and Later.
+    let draftCard = try #require(CardNotification.card(in: ["card": drafted]))
+    let draftActions = CardNotification.actions(draftCard)
+    #expect(draftActions.map(\.identifier) == [CardNotification.send, CardNotification.reply, CardNotification.later])
+
+    // A draft currently being redone cannot be sent from its notification.
+    let redoingJson = drafted.replacingOccurrences(
+        of: #""draft":"#,
+        with: #""revision":{"at":"2026-12-06T10:00:00Z","words":"Shorter","state":"redoing"},"draft":"#
+    )
+    let redoing = try #require(CardNotification.card(in: ["card": redoingJson]))
+    #expect(!CardNotification.actions(redoing).map(\.identifier).contains(CardNotification.send))
+    #expect(
+        CardNotification.answer(
+            CardNotification.send, typed: nil, to: redoing, in: CardNotification.category, asksFaceID: false) == nil)
+
+    // Drop option carries destructive flag.
+    let droppable = check(pushId: "0123456789abcdef").replacingOccurrences(
+        of: #""options":[]"#,
+        with: #""options":[{"id":"drop","label":"Drop","icon":"drop"}]"#
+    )
+    let dropCard = try #require(CardNotification.card(in: ["card": droppable]))
+    let dropAction = try #require(CardNotification.actions(dropCard).first)
+    #expect(dropAction.identifier == "option:drop")
+    #expect(dropAction.options.contains(.destructive))
+}

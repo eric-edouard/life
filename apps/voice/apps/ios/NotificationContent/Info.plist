@@ -29,8 +29,10 @@
 				<string>life.card</string>
 				<string>life.card.send</string>
 			</array>
+			<key>UNNotificationExtensionDefaultContentHidden</key>
+			<true/>
 			<key>UNNotificationExtensionInitialContentSizeRatio</key>
-			<real>0.01</real>
+			<real>0.34999999999999998</real>
 			<key>UNNotificationExtensionUserInteractionEnabled</key>
 			<true/>
 		</dict>

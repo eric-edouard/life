@@ -5,46 +5,66 @@ import UIKit
 import UserNotifications
 import UserNotificationsUI
 
-/// A card's expanded notification: iOS shows the card's words (written by `NotificationService`); this shows a draft
-/// whole, as the card's screen does, and gives the card's own answers as buttons (`CardNotification.actions`). It reads
-/// nothing from Life: the card came with the notification. Its chat's head opens the chat in its app (the extension
-/// takes taps: `UNNotificationExtensionUserInteractionEnabled`). Send waits for Face ID or his passcode at that tap when his
-/// setting asks for it; every answer is then given by the app (`IncidentNotifier`).
+/// A card's expanded notification: renders any card richly (`NotificationCardView` — drafts as their full platform
+/// chat strip, plans, payments/QR codes, events, paid runs, links, and questions) with zero duplicated default text
+/// (`UNNotificationExtensionDefaultContentHidden = true`), and sets up to 4 smart per-card action buttons
+/// (`CardNotification.actions`). It reads nothing from Life: the card came with the notification. Links and a draft's
+/// chat header open in their app (`UNNotificationExtensionUserInteractionEnabled`). Send waits for Face ID or passcode
+/// at that tap when enabled; every answer is then given by the app (`IncidentNotifier`).
 final class NotificationViewController: UIViewController, UNNotificationContentExtension {
-    /// The one draft view: iOS calls `didReceive` again when another card of the same thread arrives while it is open.
-    private let draft = UIHostingController<AnyView?>(rootView: nil)
+    /// The hosted card view: iOS calls `didReceive` again when another card of the same thread arrives while it is open.
+    private let card = UIHostingController<AnyView?>(rootView: nil)
+    private var lastMeasuredWidth: CGFloat = 0
+    private static let maxExpandedHeight: CGFloat = 520
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        addChild(draft)
-        draft.view.backgroundColor = .clear
-        draft.view.frame = view.bounds
-        draft.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.addSubview(draft.view)
-        draft.didMove(toParent: self)
+        addChild(card)
+        card.view.backgroundColor = .clear
+        card.view.frame = view.bounds
+        card.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(card.view)
+        card.didMove(toParent: self)
         preferredContentSize = .zero
     }
 
-    func didReceive(_ notification: UNNotification) {
-        let check = CardNotification.card(in: notification.request.content.userInfo)
-        extensionContext?.notificationActions = check.map(CardNotification.actions) ?? []
-        draft.rootView = check.flatMap { DraftBlock(check: $0, maxChatHeight: 228) }.map {
-            AnyView(
-                $0.padding(Metrics.Spacing.l).environment(
-                    \.openURL,
-                    OpenURLAction { [weak self] url in
-                        self?.openChat(url)
-                        return .handled
-                    }))
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        if view.bounds.width > 0, abs(view.bounds.width - lastMeasuredWidth) > 1 {
+            updatePreferredHeight()
         }
-        preferredContentSize =
-            check?.draft == nil
-            ? .zero : draft.sizeThatFits(in: CGSize(width: view.bounds.width, height: .greatestFiniteMagnitude))
     }
 
-    /// The chat in its app; when the system refuses the open from here, the card's own app instead, where the card
-    /// holds the same link.
-    private func openChat(_ url: URL) {
+    func didReceive(_ notification: UNNotification) {
+        let content = notification.request.content
+        let check = CardNotification.card(in: content.userInfo)
+        extensionContext?.notificationActions = check.map(CardNotification.actions) ?? []
+        let view = NotificationCardView(
+            check: check,
+            fallbackTitle: content.title,
+            fallbackSubtitle: content.subtitle,
+            fallbackBody: content.body
+        )
+        .environment(
+            \.openURL,
+            OpenURLAction { [weak self] url in
+                self?.openLink(url)
+                return .handled
+            })
+        card.rootView = AnyView(view)
+        lastMeasuredWidth = 0
+        updatePreferredHeight()
+    }
+
+    private func updatePreferredHeight() {
+        let width = view.bounds.width > 0 ? view.bounds.width : 340
+        lastMeasuredWidth = width
+        let measured = card.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
+        preferredContentSize = CGSize(width: width, height: min(measured.height, Self.maxExpandedHeight))
+    }
+
+    /// Opens a chat or need link in its app; when the system refuses from the extension, opens the card in Life instead.
+    private func openLink(_ url: URL) {
         extensionContext?.open(url) { [weak self] opened in
             if !opened { Task { @MainActor in self?.extensionContext?.performNotificationDefaultAction() } }
         }
