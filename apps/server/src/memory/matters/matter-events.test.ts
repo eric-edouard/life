@@ -169,9 +169,15 @@ test("matter-event-owner-goal-and-ending-win: his opening's goal holds against a
     kind: "pin",
     pin: { field: "goal", value: "Model's goal" },
   });
-  const goalHeld = fold([opened(), modelGoal]);
-  expect(goalHeld.refused).toEqual([modelGoal.id]);
+  const modelProjects = ev({
+    at: "2026-12-02T10:00:00Z",
+    kind: "pin",
+    pin: { field: "projects", value: ["moving-house"] },
+  });
+  const goalHeld = fold([opened(), modelGoal, modelProjects]);
+  expect(goalHeld.refused).toEqual([modelGoal.id, modelProjects.id]);
   expect(goalHeld.m?.goal).toBe("Get the deposit back from the landlord");
+  expect(goalHeld.m?.projects).toEqual([]);
 
   const cites = [{ at: "2026-12-05T08:00:00Z", ref: RAW_LATER }];
   const close = (by: string, ending: string, at: string) =>
@@ -386,6 +392,10 @@ test("matter-event-ending-watch-needs-ending-filter: Life cites a ref, only his 
   expect(
     deposit(true, { ...landlord, text_matches: "deposit (sent|transferred)" })
   ).toBe(true);
+  // Blank or match-all words match any reply ("Hello" too): no ending.
+  for (const text_matches of ["", "  ", ".*", "deposit|", "x?"]) {
+    expect(deposit(true, { ...landlord, text_matches })).toBe(false);
+  }
 });
 
 test("display status and the open-matter invariant come from the matter's own events", () => {
@@ -529,6 +539,52 @@ test("matter-event-legacy-adapter-reads-as-old-reader: an unconfirmed ending is 
     ending: "done",
     proof: "legacy",
   });
+  // An unmarked close, even on the day Life's marker landed, can't say who made it.
+  const unmarked = Matter.parse({
+    ...legacy,
+    closedAt: "2026-12-05T01:00:00Z",
+    closingRefs: [RAW],
+    state: "done",
+  });
+  expect(matterNowOfLegacy(unmarked).closed).toMatchObject({
+    proof: "legacy",
+  });
+});
+
+test("matter-event-legacy-reopen-opens-what-reads-closed: his reopen opens a stored-open matter the adapter reads closed or closing", () => {
+  for (const [ending, before] of [
+    ["done", "closed"],
+    ["ending_unconfirmed", "closing"],
+  ] as const) {
+    const dir = mkdtempSync(join(tmpdir(), "life-matter-events-"));
+    dirs.push(dir);
+    const file = join(dir, "matter-versions.jsonl");
+    appendMatter(
+      Matter.parse({
+        ...legacy,
+        steps: [{ ending, kind: "promise", ref: READING }],
+      }),
+      file
+    );
+    expect(readMattersNow(NO_DELETIONS, file)[0]?.lifecycle).toBe(before);
+    const reopen = appendMatterEvent(
+      {
+        at: "2026-12-06T09:00:00Z",
+        by: "owner",
+        kind: "reopened",
+        matterId: ID,
+        refs: [],
+      },
+      file
+    );
+    expect(reopen).toMatchObject({
+      isWritten: true,
+      matter: { lifecycle: "open" },
+    });
+    const [now] = readMattersNow(NO_DELETIONS, file);
+    expect(now?.lifecycle).toBe("open");
+    expect(now?.steps[0]?.ending).toBeUndefined();
+  }
 });
 
 test("the adapter reads a legacy version as MatterNow and writes his controls through today's store", () => {
@@ -581,7 +637,10 @@ test("the adapter reads a legacy version as MatterNow and writes his controls th
     file
   );
   expect(done).toMatchObject({
-    matter: { closed: { ending: "done", proof: "owner" }, lifecycle: "closed" },
+    matter: {
+      closed: { ending: "done", proof: "legacy" },
+      lifecycle: "closed",
+    },
   });
   expect(readMattersNow(NO_DELETIONS, file)[0]?.lifecycle).toBe("closed");
 

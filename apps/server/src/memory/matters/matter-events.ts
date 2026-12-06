@@ -14,7 +14,9 @@ import type {
 import { deletionsNow, MATTER_VERSIONS } from "../memory-files";
 import { isDerivedRefOf } from "../refs";
 import { recordMatterControl } from "./matter-controls";
+import { isEveryStepEnded } from "./matter-state";
 import { readMatters } from "./matter-store";
+import { isActionable } from "./matter-view";
 
 // A matter's events folded into `MatterNow` (#2443): the combining rule, the safe reopen, the display status and the
 // open-matter invariant, all pure. Until the matter log lands (`memory/matter-log.jsonl`), the adapter below reads
@@ -328,38 +330,15 @@ const LIFECYCLE_OF: Record<StoredMatterState, MatterLifecycle> = {
   open: "open",
 };
 
-/** The step kinds that can be open, as the old reader counts them (`isActionable`); his are all but the wait. */
-const ACTIONABLE_KINDS = new Set([
-  "promise",
-  "to_do",
-  "todo_item",
-  "waiting_on_someone",
-]);
-
-/** When his controls began dropping `closedBy`: a close after it without one is his. */
-const CLOSED_BY_SINCE = Date.parse("2026-12-05T00:00:00Z");
-
-/**
- * Who proved legacy close `m`: him when it lacks `closedBy` and came after `CLOSED_BY_SINCE`; else `legacy` (Life's
- * observer or a wait match, or a close from before). Pure.
- */
-const legacyProofOf = (m: Matter, closedAt: string): MatterClosureProof =>
-  !m.closedBy && Date.parse(closedAt) >= CLOSED_BY_SINCE ? "owner" : "legacy";
-
 /**
  * The lifecycle the old reader (`matterPhaseOf`) gives `m`: its state's, except an open one whose actionable steps
  * all ended, `closing` while one ended on an unconfirmed clue, else closed. Pure.
  */
 function legacyLifecycleOf(m: Matter): MatterLifecycle {
-  const actionable = m.steps.filter((s) => ACTIONABLE_KINDS.has(s.kind));
-  if (
-    LIFECYCLE_OF[m.state] !== "open" ||
-    actionable.length === 0 ||
-    actionable.some((s) => !s.ending)
-  ) {
+  if (LIFECYCLE_OF[m.state] !== "open" || !isEveryStepEnded(m)) {
     return LIFECYCLE_OF[m.state];
   }
-  return actionable.some((s) => s.ending === "ending_unconfirmed")
+  return m.steps.some((s) => s.ending === "ending_unconfirmed")
     ? "closing"
     : "closed";
 }
@@ -379,9 +358,8 @@ const legacyStepOf = (
 });
 
 /**
- * Legacy version `m` as `MatterNow`: its lifecycle as the old reader gives it, its proof `legacy` unless surely his
- * (a close read from its steps never is),
- * a step keeping its ref as its id with no words of its own, its wait a wake-only watch (a stored `ends` is not proof
+ * Legacy version `m` as `MatterNow`: its lifecycle as the old reader gives it, its close's proof `legacy` (a version
+ * can't establish who closed it: `closedBy` marks only some of Life's closes), a step keeping its ref as its id with no words of its own, its wait a wake-only watch (a stored `ends` is not proof
  * enough) with its next look as `until`. Pure.
  */
 export function matterNowOfLegacy(m: Matter): MatterNow {
@@ -393,9 +371,7 @@ export function matterNowOfLegacy(m: Matter): MatterNow {
   const isStored = LIFECYCLE_OF[m.state] === "closed";
   const isDropped = isStored
     ? m.state === "dismissed"
-    : m.steps.every(
-        (s) => !ACTIONABLE_KINDS.has(s.kind) || s.ending === "dismissed"
-      );
+    : m.steps.every((s) => !isActionable(s.kind) || s.ending === "dismissed");
   return {
     control: m.ownerHoldsSince ? "owner" : "life",
     goal: m.goal,
@@ -409,15 +385,13 @@ export function matterNowOfLegacy(m: Matter): MatterNow {
     projects: m.projects,
     splitInto: [],
     steps: m.steps
-      .filter(
-        (s) => ACTIONABLE_KINDS.has(s.kind) && s.kind !== "waiting_on_someone"
-      )
+      .filter((s) => isActionable(s.kind) && s.kind !== "waiting_on_someone")
       .map((s) => legacyStepOf(s, atOf(s.ref, m.at))),
     ...(lifecycle === "closed" && {
       closed: {
         at: closedAt,
         ending: isDropped ? "dropped" : "done",
-        proof: isStored ? legacyProofOf(m, closedAt) : "legacy",
+        proof: "legacy",
         refs: (m.closingRefs ?? []).map((ref) => ({
           at: atOf(ref, closedAt),
           ref,

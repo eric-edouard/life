@@ -67,7 +67,19 @@ const isEndingFilter = (f: EventFilter) =>
     Boolean(f.quantity) &&
     f.above !== undefined &&
     f.below !== undefined) ||
-  (Boolean(f.person || f.chat) && f.text_matches !== undefined);
+  (Boolean(f.person || f.chat) && isEndingText(f.text_matches));
+
+/** Whether `pattern` names ending words: not blank, and not matching any text (a pattern that matches "" does). */
+function isEndingText(pattern: string | undefined) {
+  if (pattern === undefined || pattern.trim() === "") {
+    return false;
+  }
+  try {
+    return !new RegExp(pattern, "i").test("");
+  } catch {
+    return false;
+  }
+}
 
 /** An event's id: minted by code (`newId("mev")`). */
 export const MatterEventId = z.string().regex(/^mev_[0-9a-f]{12}$/);
