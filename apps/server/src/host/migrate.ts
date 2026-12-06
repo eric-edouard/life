@@ -5,7 +5,6 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -156,9 +155,6 @@ async function rewriteMemoryLines(dir: string, step: MemoryStep) {
   if (!isDue()) {
     return;
   }
-  if (step.to && existsSync(to)) {
-    throw new Error(`${step.what}: memory/${step.to} is already there`);
-  }
   if (existsSync(join(LIFE_CODE_DIR, ".git")) && isOwnLife(dir)) {
     throw new Error(
       `${step.what}: only the new Life.app moves them (.claude/rules/memory.md, "A rename or a new field backfills")`
@@ -170,16 +166,20 @@ async function rewriteMemoryLines(dir: string, step: MemoryStep) {
     if (!isDue()) {
       return;
     }
+    if (step.to && existsSync(to)) {
+      throw new Error(`${step.what}: memory/${step.to} is already there`);
+    }
     const lines = linesOf(path);
     if (isRepo) {
       await commitMemory(["memory"], step.before, dir);
     }
+    // Rewritten in place, then renamed at once: a stop between leaves one file, its lines read again the same.
     writeWhole(
-      to,
+      path,
       lines.length ? `${lines.map(step.lineOf).join("\n")}\n` : ""
     );
     if (step.to) {
-      rmSync(path);
+      renameSync(path, to);
     }
     if (isRepo) {
       await commitMemory(["memory"], step.after, dir);
@@ -200,11 +200,34 @@ export const migrateCorrections = (dir: string) =>
     what: "his corrections hold `not-worth-naming`",
   });
 
-/** One matter version line as it reads now: its `nextLook` (was `nextCheck`), its prompt `memory-matter-…` (was `memory-attention-…`). Pure. */
-export const matterVersionLineOf = (line: string) =>
-  line
-    .replaceAll('"nextCheck":', '"nextLook":')
-    .replaceAll('"memory-attention-', '"memory-matter-');
+/**
+ * One matter version line as it reads now: its `nextLook` (was `nextCheck`), its `madeBy.prompt` `memory-matter-…`
+ * (was `memory-attention-…`), by those fields alone, keys in their order; words anywhere else stay. Pure.
+ */
+export function matterVersionLineOf(line: string) {
+  const m = JSON.parse(line) as Record<string, unknown> & {
+    madeBy?: { prompt?: string };
+  };
+  const prompt = m.madeBy?.prompt;
+  return JSON.stringify(
+    Object.fromEntries(
+      Object.entries(m).map(([k, v]) => {
+        if (k === "nextCheck") {
+          return ["nextLook", v];
+        }
+        return k === "madeBy" && prompt?.startsWith("memory-attention-")
+          ? [
+              k,
+              {
+                ...m.madeBy,
+                prompt: prompt.replace("memory-attention-", "memory-matter-"),
+              },
+            ]
+          : [k, v];
+      })
+    )
+  );
+}
 
 const OLD_KEY = "attention:";
 const matterKeyOf = (key: string) =>
@@ -265,9 +288,16 @@ export async function migrateMatterNames(dir: string, state?: string) {
     lineOf: matterKeyLineOf,
     what: "his corrections hold `attention:` keys",
   });
+  // Life's own marks of what it showed: the app's alone, and a newer `matter-seen.json` wins over an old one left.
   const seen = state && join(state, "watch", "attention-seen.json");
   const seenTo = state && join(state, "watch", "matter-seen.json");
-  if (seen && seenTo && existsSync(seen) && !existsSync(seenTo)) {
+  if (
+    seen &&
+    seenTo &&
+    isAppOnOwnLife(dir) &&
+    existsSync(seen) &&
+    !existsSync(seenTo)
+  ) {
     renameSync(seen, seenTo);
   }
 }
@@ -354,11 +384,9 @@ export interface VoiceDiskMove {
   stopJob?: (name: string, o?: { keepPlist?: boolean }) => Promise<void>;
 }
 
-/** Only the installed app (never a git checkout) running on his own Life (never a copy or demo) may move live voice folders. */
-export const canMoveVoiceFolders = (
-  dir = OWNER_DATA_DIR,
-  codeDir = LIFE_CODE_DIR
-) => !existsSync(join(codeDir, ".git")) && isOwnLife(dir);
+/** Only the installed app (never a git checkout) running on his own Life (never a copy or demo) may move his live machine state. */
+export const isAppOnOwnLife = (dir = OWNER_DATA_DIR, codeDir = LIFE_CODE_DIR) =>
+  !existsSync(join(codeDir, ".git")) && isOwnLife(dir);
 
 const isLifelogHostRunning = async () =>
   WINDOWS ? false : (await exec(["pgrep", "-x", "LifelogHost"])).code === 0;
@@ -446,7 +474,7 @@ export async function migrateVoiceDisk(o: VoiceDiskMove = {}) {
   const appData = o.appData ?? APP_DATA;
   const machineDir = o.machineDir ?? APP_MACHINE_DIR;
   const state = o.state ?? LIFE_STATE_DIR;
-  const canMoveFolders = o.canMoveFolders ?? canMoveVoiceFolders();
+  const canMoveFolders = o.canMoveFolders ?? isAppOnOwnLife();
   const canMoveWatch = !isAppState(state);
 
   const oldVoice = join(appData, "lifelog");
@@ -514,7 +542,7 @@ export async function migrateSettings(
   await migrateStepKinds(dir);
   await migrateDraftFiles(dir);
   const moved = await migrateVoiceDisk({
-    canMoveFolders: canMoveVoiceFolders(dir),
+    canMoveFolders: isAppOnOwnLife(dir),
     state,
   });
   if (moved) {

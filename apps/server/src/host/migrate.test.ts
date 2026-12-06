@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { APP_FOLDERS } from "../core/platform";
 import { Correction } from "../records/observation";
 import {
-  canMoveVoiceFolders,
+  isAppOnOwnLife,
   migrateMatterNames,
   migrateSettings,
   migrateVoiceDisk,
@@ -135,7 +135,7 @@ test("the matter step: a step of kind fact becomes news, a held probably_done en
   expect(stepKindLineOf(stepKindLineOf(news))).toBe(stepKindLineOf(news));
 });
 
-test("the matter names step: attention-matters.jsonl moves to matter-versions.jsonl line for line (nextLook, the matter prompt), a deletion's attention keys read matter:, the seen state moves; run again, nothing changes", async () => {
+test("the matter names step: attention-matters.jsonl moves to matter-versions.jsonl line for line (nextLook, the matter prompt), a deletion's attention keys read matter:, his words stay, the seen state stays on a copy; run again, nothing changes", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
   const state = mkdtempSync(join(tmpdir(), "life-migrate-"));
   mkdirSync(join(dir, "memory"));
@@ -144,7 +144,7 @@ test("the matter names step: attention-matters.jsonl moves to matter-versions.js
   const versions = join(dir, "memory", "matter-versions.jsonl");
   const corrections = join(dir, "memory", "corrections.jsonl");
   const plain =
-    '{"id":"matter_000000000001","nextLook":null,"state":"open","steps":[{"kind":"to_do"}],"title":"nextCheck attention"}';
+    '{"id":"matter_000000000001","nextLook":null,"state":"open","steps":[{"kind":"to_do"}],"title":"memory-attention-observer, nextCheck attention"}';
   const checked =
     '{"id":"matter_000000000002","madeBy":{"prompt":"memory-attention-observer.v5"},"nextCheck":"2026-12-03T09:00:00.000Z","state":"open","steps":[{"kind":"to_do"}]}';
   writeFileSync(old, `${checked}\n${plain}\n${checked}\n`);
@@ -162,8 +162,8 @@ test("the matter names step: attention-matters.jsonl moves to matter-versions.js
   expect(readFileSync(corrections, "utf8")).toBe(
     `${other}\n{"keptMatterVersions":[{"dropped":["a"],"key":"matter:matter_000000000002:3"}],"kind":"deleted","note":"attention:x","shown":["matter:matter_000000000002:3","persona:p1"]}\n`
   );
-  expect(existsSync(join(state, "watch", "matter-seen.json"))).toBe(true);
-  expect(existsSync(join(state, "watch", "attention-seen.json"))).toBe(false);
+  // Life's state moves only in the app on his own Life (`isAppOnOwnLife`), never on a copy.
+  expect(existsSync(join(state, "watch", "attention-seen.json"))).toBe(true);
   const before = readFileSync(versions, "utf8");
   await migrateSettings(state, dir);
   expect(readFileSync(versions, "utf8")).toBe(before);
@@ -300,7 +300,7 @@ test("the voice disk step stops voice jobs, atomically moves lifelog folders and
   rmSync(root, { force: true, recursive: true });
 });
 
-test("canMoveVoiceFolders is true only for an installed app (no .git) on his own Life, never a checkout or a copy/demo", () => {
+test("isAppOnOwnLife is true only for an installed app (no .git) on his own Life, never a checkout or a copy/demo", () => {
   const root = mkdtempSync(join(tmpdir(), "life-migrate-guard-"));
   const appCode = join(root, "app-resources");
   const checkoutCode = join(root, "checkout");
@@ -309,10 +309,10 @@ test("canMoveVoiceFolders is true only for an installed app (no .git) on his own
   mkdirSync(join(checkoutCode, ".git"), { recursive: true });
   mkdirSync(copyData, { recursive: true });
 
-  expect(canMoveVoiceFolders(APP_FOLDERS.data, appCode)).toBe(true);
-  expect(canMoveVoiceFolders(copyData, appCode)).toBe(false);
-  expect(canMoveVoiceFolders(APP_FOLDERS.data, checkoutCode)).toBe(false);
-  expect(canMoveVoiceFolders(copyData, checkoutCode)).toBe(false);
+  expect(isAppOnOwnLife(APP_FOLDERS.data, appCode)).toBe(true);
+  expect(isAppOnOwnLife(copyData, appCode)).toBe(false);
+  expect(isAppOnOwnLife(APP_FOLDERS.data, checkoutCode)).toBe(false);
+  expect(isAppOnOwnLife(copyData, checkoutCode)).toBe(false);
   rmSync(root, { force: true, recursive: true });
 });
 
