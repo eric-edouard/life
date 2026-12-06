@@ -166,6 +166,8 @@ export const DoneSeen = z
     state: z.enum(["seen", "not_found", "maybe"]),
   })
   .strict();
+/** The longest note a `delivered` line keeps (the gate's send-back note to the agent). */
+export const DELIVERED_NOTE_MAX = 500;
 /**
  * The gate's verdict on an agent's card (bundle E writes it): `deliver`, `hold` until `until`, or `send_back` to its
  * agent; `silent`, a delivered card never pushed (a sensitive subject). Only those are read back (`deliveryOf`); the
@@ -176,7 +178,7 @@ export const Delivered = z
     at: isoDateTime,
     id: DecisionId,
     kind: z.literal("delivered"),
-    note: z.string().min(1).max(500).optional(),
+    note: z.string().min(1).max(DELIVERED_NOTE_MAX).optional(),
     readings: z.looseObject({}).optional(),
     rules: z.array(z.string().min(1)).optional(),
     schemaVersion: z.literal(DECISIONS_VERSION),

@@ -9,7 +9,7 @@ import { recordArrivalHome } from "../memory/arrival-home";
 import { findAttentionMatter } from "../memory/attention-store";
 import { cardInstructionsOf } from "../memory/card-problems";
 import { deliveryOf, recordDelivered } from "../memory/decision-delivery";
-import type { Decision } from "../memory/decision-lines";
+import { DELIVERED_NOTE_MAX, type Decision } from "../memory/decision-lines";
 import { decisionsNow } from "../memory/decisions";
 import { draftWords, type StoredDraft } from "../memory/draft";
 import { readExchangeCounts, replyHourOf } from "../memory/exchange-counts";
@@ -20,6 +20,7 @@ import {
 } from "../memory/instructions";
 import { OWNER } from "../memory/read-truth";
 import { begin, readsOf } from "../memory/run";
+import { clip } from "../memory/units";
 import { dayNow, dayStart, zoneNow } from "../memory/zones";
 import { MAIN_QUESTION } from "./agent-questions";
 import type { Desk } from "./desk-store";
@@ -47,7 +48,14 @@ export const GateReadings = z.object({
   evidence: z.enum(["strong", "weak"]),
   goodMoment: z.boolean(),
   importance: Level,
-  sendBack: z.string().min(1).max(500).nullable().default(null),
+  /** To the agent; a longer note is clipped to what its `delivered` line keeps, an empty one is none: never a reason to lose the readings. */
+  sendBack: z
+    .string()
+    .nullable()
+    .default(null)
+    .transform((note) =>
+      note?.trim() ? clip(note, DELIVERED_NOTE_MAX) : null
+    ),
   sensitive: z.boolean().default(false),
   urgency: Level,
 });
