@@ -551,12 +551,12 @@ final class LifeStore {
     private var ratingDay: String { now().formatted(.iso8601.year().month().day()) }
     private static let ratingDayKey = "ratingDay", ratingRefKey = "ratingRef"
 
+    /// Voices still to name; one answered leaves at once (`answeredAsks`, or queued while Life is out of reach).
     var voiceAsks: [ThreadAsk] {
-        let voices = items.value?.voices ?? []
-        return voices
-            + pushedCards.asks.filter { ask in
-                ask.isAnswerable && ask.check?.group == .voice && items.value?.ask(ask.ref) == nil
-            }
+        let pushed = pushedCards.asks.filter { $0.check?.group == .voice && items.value?.ask($0.ref) == nil }
+        return ((items.value?.voices ?? []) + pushed).filter {
+            $0.isAnswerable && answeredAsks[$0.ref] == nil && !isQueued($0.ref)
+        }
     }
 
     /// Whether his answer to `ref` waits for Life to be back.
