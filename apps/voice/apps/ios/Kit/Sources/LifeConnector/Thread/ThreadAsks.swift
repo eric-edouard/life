@@ -141,7 +141,8 @@ public final class ThreadAsks {
     @ObservationIgnored private var draftEditTake: (token: UUID, pairing: Int, task: Task<Bool, Never>)?
     @ObservationIgnored private var pendingMatterTake:
         (token: UUID, pairing: Int, matter: String, task: Task<Bool, Never>)?
-    @ObservationIgnored private var matterHandBack: [String: (token: UUID, task: Task<Void, Never>)] = [:]
+    @ObservationIgnored private var pendingRelease: [String: (token: UUID, task: Task<Void, Never>)] = [:]
+    @ObservationIgnored private var inFlightHandBack: [String: (token: UUID, task: Task<Void, Never>)] = [:]
     private var pushedCards = PushedCards()
     /// The asks he answered, as he left them: Life's own decisions leave its read once answered, and a row keeps its place
     /// settled, like an agent's card Life still lists.
@@ -202,8 +203,10 @@ public final class ThreadAsks {
         draftEditTake = nil
         pendingMatterTake?.task.cancel()
         pendingMatterTake = nil
-        matterHandBack.values.forEach { $0.task.cancel() }
-        matterHandBack.removeAll()
+        pendingRelease.values.forEach { $0.task.cancel() }
+        pendingRelease.removeAll()
+        inFlightHandBack.values.forEach { $0.task.cancel() }
+        inFlightHandBack.removeAll()
         (items, queued, caughtUp, taps, pushedCards, answeredAsks) = (
             ReadState(), QueuedAnswers(), nil, AnswerTaps(), PushedCards(), [:]
         )
@@ -475,12 +478,12 @@ public final class ThreadAsks {
             return
         }
         if let existing = pendingMatterTake, existing.pairing == startPairing, existing.matter == matter {
-            matterHandBack[matter]?.task.cancel()
-            matterHandBack[matter] = nil
+            pendingRelease[matter]?.task.cancel()
+            pendingRelease[matter] = nil
             draftEditTake = (existing.token, startPairing, existing.task)
             return
         }
-        let priorHandBack = matterHandBack[matter]?.task
+        let priorHandBack = inFlightHandBack[matter]?.task
         let token = UUID()
         let task = Task { [weak self] in
             if let priorHandBack {
@@ -511,8 +514,8 @@ public final class ThreadAsks {
         let release = Task { [weak self] in
             guard let self else { return }
             defer {
-                if self.matterHandBack[matter]?.token == releaseToken {
-                    self.matterHandBack[matter] = nil
+                if self.pendingRelease[matter]?.token == releaseToken {
+                    self.pendingRelease[matter] = nil
                 }
             }
             guard await take.task.value, !Task.isCancelled, take.pairing == self.pairing,
@@ -521,9 +524,22 @@ public final class ThreadAsks {
                 return
             }
             if self.pendingMatterTake?.token == take.token { self.pendingMatterTake = nil }
-            _ = await self.holdMatter(matter, false)
+            let prior = self.inFlightHandBack[matter]?.task
+            let handBackToken = UUID()
+            let handBack = Task { [weak self] in
+                await prior?.value
+                guard let self else { return }
+                defer {
+                    if self.inFlightHandBack[matter]?.token == handBackToken {
+                        self.inFlightHandBack[matter] = nil
+                    }
+                }
+                _ = await self.holdMatter(matter, false)
+            }
+            self.inFlightHandBack[matter] = (handBackToken, handBack)
+            await handBack.value
         }
-        matterHandBack[matter] = (releaseToken, release)
+        pendingRelease[matter] = (releaseToken, release)
     }
 
     /// His text sent: by hand, the answer replacing the card with it; by words, what to change, kept as `sentChange`
@@ -553,7 +569,7 @@ public final class ThreadAsks {
     /// draft edit so the Mac never applies the hand-back after the edit.
     public func waitForMatterHandBack(_ matter: String?) async {
         guard let matter else { return }
-        await matterHandBack[matter]?.task.value
+        await inFlightHandBack[matter]?.task.value
     }
 
     /// His words on what to change in the card `ref`, while on their way.

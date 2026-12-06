@@ -343,7 +343,9 @@ private func cache() -> ReadCache {
     asks.cancelDraftEdit()
     for _ in 0..<50 where !handBackStarted { try await Task.sleep(for: .milliseconds(10)) }
 
-    // Reopen Edit while hand-back is paused, then commit changed text immediately.
+    // Reopen Edit while hand-back is paused, cancel, reopen a second time, then commit changed text immediately.
+    asks.beginDraftEdit(edit)
+    asks.cancelDraftEdit()
     asks.beginDraftEdit(edit)
     let matter = asks.draftEdit?.matter
     let request = try #require(asks.commitDraftEdit("See you at 9"))

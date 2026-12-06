@@ -76,4 +76,9 @@ import Testing
     let awaitingConfirm = ActionState<ActionProof>.running(steps: [handedStep], limit: nil)
         .notificationOutcome(for: check, request: request)
     #expect(awaitingConfirm.word == "Sending…")
+
+    // Later already in flight when the owner taps Send: returns `anotherAnswerRunning` -> "Not sent.", never "Sending…".
+    let conflict = ActionState<ActionProof>.anotherAnswerRunning.notificationOutcome(for: check, request: request)
+    #expect(conflict.word == "Not sent.")
+    #expect(conflict.line.contains("Another answer is still running"))
 }
