@@ -4,11 +4,23 @@ import { HOUR, MIN } from "../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as proc from "../core/proc";
 import { setSettings, settings } from "../core/settings";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as gatherModule from "../memory/gather";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as searchIndex from "../memory/index-writer";
 import { LEDGER, tasksOf } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryLock from "../memory/memory-lock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as messageFiles from "../memory/message-files";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as sources from "../memory/sources";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as unitWriter from "../memory/unit-writer";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as vectors from "../memory/vectors";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as who from "../memory/who";
 import {
   turnFixture as fed,
   pageFixture,
@@ -26,6 +38,7 @@ import {
   holdFor,
   mailStuckLock,
   type Pending,
+  publishToday,
   resumed,
   startFileDescriptions,
   syncMeasurements,
@@ -295,12 +308,9 @@ test("syncMeasurements auto-enables apple-health once on first upload, survives 
 });
 
 test("voice-off-staleness-reindex: publishToday reindexes whole when voice is off and memory/truth is stale", async () => {
-  const { publishToday } = await import("./watch");
-  const indexMod = await import("../memory/index-writer");
-  const sourcesMod = await import("../memory/sources");
-  const listenSpy = spyOn(sourcesMod, "listening").mockReturnValue(false);
-  const staleSpy = spyOn(indexMod, "readStaleness").mockReturnValue("index");
-  const reindexSpy = spyOn(indexMod, "reindex").mockResolvedValue(undefined);
+  const listenSpy = spyOn(sources, "listening").mockReturnValue(false);
+  const staleSpy = spyOn(searchIndex, "readStaleness").mockReturnValue("index");
+  const reindexSpy = spyOn(searchIndex, "reindex").mockResolvedValue(undefined);
   try {
     // First publish clears the startup `isIndexOwed = true`; the second proves `!listening()` checks `readStaleness()`.
     await publishToday();
@@ -313,5 +323,104 @@ test("voice-off-staleness-reindex: publishToday reindexes whole when voice is of
     listenSpy.mockRestore();
     staleSpy.mockRestore();
     reindexSpy.mockRestore();
+  }
+});
+
+// Regression (embed-after-reindex, 6 Dec 2026): a message found by its words in minutes waited up to 10 more for search
+// by meaning (the embed ran on its own timer only). A reindex that wrote units embeds them at once.
+test("embed-after-reindex: a reindex that wrote units embeds them once the lock is let go; one that wrote none doesn't", async () => {
+  /** Every promise step already queued has run (a macrotask comes after them all): what follows "nothing more" is proven. */
+  const drained = () => new Promise<void>((done) => setImmediate(done));
+  const gathered = spyOn(gatherModule, "gather").mockResolvedValue({} as never);
+  const people = spyOn(who, "readPeople").mockResolvedValue({} as never);
+  const silent = spyOn(sources, "listening").mockReturnValue(false);
+  const published = spyOn(unitWriter, "publishTodayUnits").mockResolvedValue({
+    hasGoneOrBack: false,
+    written: [],
+  } as never);
+  // Each reindex behind its own gate: an embed before its index is written fails the test.
+  const wholeIndexing = Promise.withResolvers<void>();
+  const unitsIndexing = Promise.withResolvers<void>();
+  const indexed = spyOn(searchIndex, "reindexUnits").mockImplementation(
+    () => unitsIndexing.promise as never
+  );
+  const whole = spyOn(searchIndex, "reindex").mockImplementation(
+    () => wholeIndexing.promise as never
+  );
+  // Stale once: the next publish reindexes whole; then only what a sync wrote (`readStaleness`).
+  const stale = spyOn(searchIndex, "readStaleness")
+    .mockReturnValueOnce("index")
+    .mockReturnValue(null);
+  const embedder = spyOn(vectors, "embedderNow").mockReturnValue({} as never);
+  const lockedAtEmbed: boolean[] = [];
+  /** Each embed run's end, released by the test (`release`): one rejects, as an embedder that fails. */
+  const holds: { done: () => void; fail: () => void }[] = [];
+  const embedded = spyOn(vectors, "embedNew").mockImplementation(() => {
+    lockedAtEmbed.push(memoryLock.isLocked());
+    const run = Promise.withResolvers<void>();
+    holds.push({
+      done: () => run.resolve(),
+      fail: () => run.reject(new Error("embedder down")),
+    });
+    return run.promise as never;
+  });
+  const release = async (i: number, how: "done" | "fail" = "done") => {
+    holds[i]?.[how]();
+    await drained();
+  };
+  try {
+    // Whole: embeds only once the index is written, never under the lock.
+    const wholePublish = publishToday();
+    await drained();
+    expect(whole).toHaveBeenCalledTimes(1);
+    expect(embedded).not.toHaveBeenCalled();
+    wholeIndexing.resolve();
+    await wholePublish;
+    expect(embedded).toHaveBeenCalledTimes(1);
+    await release(0);
+    // Nothing written: no embed.
+    await publishToday();
+    await drained();
+    expect(embedded).toHaveBeenCalledTimes(1);
+    // Units written: embedded.
+    published.mockResolvedValue({
+      hasGoneOrBack: false,
+      written: [{ id: "unit_made_up" }],
+    } as never);
+    const unitsPublish = publishToday();
+    await drained();
+    expect(indexed).toHaveBeenCalledTimes(1);
+    expect(embedded).toHaveBeenCalledTimes(1);
+    unitsIndexing.resolve();
+    await unitsPublish;
+    expect(embedded).toHaveBeenCalledTimes(2);
+    // Reindexes during that running embed: no second at once, one more after it (after a failed one too), not one each.
+    await publishToday();
+    await publishToday();
+    expect(embedded).toHaveBeenCalledTimes(2);
+    await release(1, "fail");
+    expect(embedded).toHaveBeenCalledTimes(3);
+    await release(2);
+    expect(embedded).toHaveBeenCalledTimes(3);
+    expect(lockedAtEmbed).toEqual([false, false, false]);
+  } finally {
+    wholeIndexing.resolve();
+    unitsIndexing.resolve();
+    for (const h of holds) {
+      h.done();
+    }
+    for (const s of [
+      gathered,
+      people,
+      silent,
+      published,
+      indexed,
+      whole,
+      stale,
+      embedder,
+      embedded,
+    ]) {
+      s.mockRestore();
+    }
   }
 });

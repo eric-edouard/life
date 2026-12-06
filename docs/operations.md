@@ -585,8 +585,8 @@ Everything is in the CLI (`bun life memory …`), and the connector's tools are 
   (the best 20, each with a conversation id and a turn), chat passages (the best 10), note versions and messages to AI assistants, then mail (no newsletters nor Life's own,
   the best 5 thread-days). These sections read collected passages of any age, never raw source scans. `--from`/`--to` bound every section. Each
   section ranks by meaning and by words (holding them all), fused (`fuse`); by words alone, said in its first line,
-  when Life reads no voice source (the embedder is voice's, `EMBEDDER_URL`) or the embedder is down. The watcher embeds what is new every 10 minutes
-  (`embedNew`, into `derived/memory/vectors.sqlite`, safe to delete). Each pass takes at most 256 missing texts, newest
+  when Life reads no voice source (the embedder is voice's, `EMBEDDER_URL`) or the embedder is down. The watcher embeds what is new right after a reindex that
+  wrote units, and every 10 minutes as the fallback (`embedNew`, one at a time: one asked during a run runs once after it, into `derived/memory/vectors.sqlite`, safe to delete). Each pass takes at most 256 missing texts, newest
   first; hash progress survives restarts. Normalized float32 partitions hold at most 4,096 rows, and exact search
   merges bounded best candidates for every section in one scan without loading or sorting every vector. The connector runs search on its own worker so these reads do not stop the gateway.
 - `fetch <id> [--from-turn n] [--at instant] [--until instant]`: a conversation's or a unit's lines, 200 at a time. A
