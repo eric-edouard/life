@@ -61,7 +61,8 @@ private func cache() -> ReadCache {
         holds.calls.append("\(matter):\(isHis)")
         return true
     }
-    let edit = ThreadAsks.DraftEdit(ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+    let edit = ThreadAsks.DraftEdit(
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
     asks.beginDraftEdit(edit)
     #expect(asks.commitDraftEdit("  ") == nil && asks.draftEdit == edit)
     #expect(asks.commitDraftEdit("See you at 8 ") == nil && asks.draftEdit == nil)

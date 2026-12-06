@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { z } from "zod";
+import { z } from "zod";
 import { releasePath, takeOwned } from "./lock";
 /**
  * A file's complete lines (none when it is missing): a line still being appended, with no newline yet, waits for the
@@ -299,6 +299,12 @@ export function* readLines(
 
 const reads = new Map<string, Kept<unknown>>();
 
+/** The 1-based line starting at byte `at` of `path`: read whole, only to name a bad line in its error. */
+const lineNumberAt = (path: string, at: number) =>
+  readFileSync(path)
+    .subarray(0, at)
+    .filter((b) => b === 10).length + 1;
+
 /**
  * An append-only file as `add` folds its rows, kept per process (`readFolded`): a read parses only the complete lines
  * appended since the last one; a file replaced or rewritten (`writeWhole`: a migration, a restore, a test) is read whole
@@ -328,20 +334,35 @@ export function readAppended<T, F>(
   }
   try {
     return readFolded(kept, key, fd, (before) => {
-      const lines: string[] = [];
+      const lines: { at: number; text: string }[] = [];
       return {
-        // Parsed before any is added: a bad line throws and leaves the last read as it was.
+        // Parsed before any is added: a bad line throws, named by its file and line, and leaves the last read as it was.
         done: () => {
-          const rows = lines.map((l) => schema.parse(JSON.parse(l)));
+          const rows = lines.map(({ at, text }) => {
+            try {
+              return schema.parse(JSON.parse(text));
+            } catch (error) {
+              throw new Error(
+                `${path} line ${lineNumberAt(path, at)}: ${
+                  error instanceof z.ZodError
+                    ? error.issues
+                        .map((i) => `${i.path.join(".")}: ${i.message}`)
+                        .join("; ")
+                    : String(error)
+                }`,
+                { cause: error }
+              );
+            }
+          });
           const acc = start(before);
           for (const r of rows) {
             add(acc, r);
           }
           return acc;
         },
-        line: (_, bytes) => {
+        line: (at, bytes) => {
           if (bytes.length > 0) {
-            lines.push(bytes.toString("utf8"));
+            lines.push({ at, text: bytes.toString("utf8") });
           }
         },
       };

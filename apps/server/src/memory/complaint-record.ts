@@ -144,6 +144,10 @@ function mendTail() {
  * read and its append; a bad row throws before anything is appended. The rows appended.
  */
 export function recordComplaints(asks: readonly LedgerEntry[]) {
+  // Read only for a complaint to record: a bad row then holds the complaints, never fails every tick.
+  if (asks.length === 0) {
+    return [];
+  }
   // Every whole row is read first (a bad one throws), so the tail is mended only behind rows that hold.
   readRecorded();
   mendTail();

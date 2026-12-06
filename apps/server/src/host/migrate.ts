@@ -356,10 +356,16 @@ export function complaintLineOf(line: string) {
   });
 }
 
+/** One complaint record row as it reads now: a complaint about an agent's question is kind `agent question` (was `decision`). Pure. */
+export const complaintRowLineOf = (line: string) =>
+  line.includes('"kind":"decision"')
+    ? JSON.stringify({ ...JSON.parse(line), kind: "agent question" })
+    : line;
+
 /**
  * A check and a card are a decision (his yes of 6 Dec 2026): his dismissals of Life's questions read
  * `decision-dismissed` (`dismissedLineOf`), his complaints' `card` reads `decision` and a complaint about an agent's
- * question is kind `agent question` (`complaintLineOf`). Line for line, under memory's lock, committed before (the
+ * question is kind `agent question` (`complaintLineOf`), in the complaint record too (`complaintRowLineOf`). Line for line, under memory's lock, committed before (the
  * backup) and after. Life's state `watch/seen-cards.json` becomes `watch/seen-decisions.json` (`state`, absent for a
  * replayed copy).
  */
@@ -380,6 +386,14 @@ export async function migrateDecisionNames(dir: string, state?: string) {
     isOld: (l) => complaintLineOf(l) !== l,
     lineOf: complaintLineOf,
     what: "his complaints hold `card` or kind `decision`",
+  });
+  await rewriteMemoryLines(dir, {
+    after: "Memory: a complaint row about an agent question says so",
+    before: "Memory: before a complaint row about an agent question says so",
+    file: "complaints.jsonl",
+    isOld: (l) => complaintRowLineOf(l) !== l,
+    lineOf: complaintRowLineOf,
+    what: "the complaint record holds kind `decision`",
   });
   if (state) {
     moveSeenDecisions(state, isAppOnOwnLife(dir));

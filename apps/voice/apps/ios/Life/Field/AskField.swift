@@ -62,7 +62,9 @@ struct AskField: View {
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching),
                 send: send, stop: stop, listening: $isSpeaking, plus: isAttaching ? attachMenu : nil
             )
-            .identified(draftEdit.map { edit in edit.kind == .byWords ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) })
+            .identified(
+                draftEdit.map { edit in edit.kind == .byWords ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }
+            )
             .font(.ownerMessage).foregroundStyle(Palette.fg)
             .padding(.leading, isAttaching ? Metrics.Spacing.xs : Metrics.Spacing.l)
             .padding(.trailing, Metrics.Spacing.xs)

@@ -26,7 +26,6 @@ struct DraftChangeSection: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) { content }
     }
 
-
     @ViewBuilder private var content: some View {
         let delivery: DraftDelivery = ask.closed?.sent != nil ? .sent : DraftDelivery(action)
         let change = check.change(sent: life.asks.sentChange(ask.ref))
