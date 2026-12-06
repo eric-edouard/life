@@ -329,7 +329,7 @@ import SwiftUI
 
         var answerBlockSamples: [Sample] {
             [
-                Sample("ItemsBlock", model: .items) { items },
+                Sample("AskList", model: .items) { items },
                 Sample("QuestionBlock", route: ("asks", 2), model: .question) {
                     QuestionBlock(answers: ["Sunday", "Saturday"])
                     QuestionBlock(answers: ["Sunday", "Saturday", "Neither"], recommended: "Sunday")
@@ -357,41 +357,6 @@ import SwiftUI
 
         var askSamples: [Sample] {
             [
-                Sample("AskCard", route: ("asks", 0)) {
-                    section("Ask card: plain, a spending stop, busy (on a wash, full bleed)") {
-                        VStack(spacing: Metrics.Spacing.m) {
-                            AskCard(
-                                question: "Move lunch to Sunday?", why: "Julien can't do Saturday.",
-                                answers: ["Yes", "No"], recommended: "Yes")
-                            AskCard(
-                                question: "Keep looking for a physio?", why: "Two places are still booked up.",
-                                amounts: "About 1 € more · 1 € so far", answers: ["Keep looking", "Stop here"],
-                                recommended: "Keep looking")
-                            AskCard(
-                                question: "Reply to Lena?", answers: ["Send", "Edit"], recommended: "Send", busy: "Send"
-                            )
-                        }
-                        .padding(.horizontal, -Metrics.Spacing.l)
-                    }
-                    section("Ask card with its draft, in each app: WhatsApp, Messages, mail, sent") {
-                        VStack(spacing: Metrics.Spacing.m) {
-                            AskCard(
-                                question: "Reply to Lena?", check: Self.draft("whatsapp"),
-                                edits: ["Warmer", "Shorter", "In French"], answers: ["Send"], recommended: "Send"
-                            )
-                            AskCard(
-                                question: "Reply to Lena?", check: Self.draft("imessage"), answers: ["Send"],
-                                recommended: "Send")
-                            AskCard(
-                                question: "Send this to Helene?", check: Self.draft("mail", isMail: true),
-                                answers: ["Send"], recommended: "Send")
-                            if let sent = DraftBlock(check: Self.draft("whatsapp"), delivery: .sent, isBoxed: false) {
-                                sent.padding(.horizontal, Metrics.Spacing.l)
-                            }
-                        }
-                        .padding(.horizontal, -Metrics.Spacing.l)
-                    }
-                },
                 Sample("DraftBlock", route: ("asks", 1)) {
                     ForEach(["whatsapp", "imessage", "mail"], id: \.self) { channel in
                         let check = Self.draft(channel, isMail: channel == "mail")
@@ -420,12 +385,6 @@ import SwiftUI
                     AnswerPills(
                         answers: ["Yes", "No"].map(AnswerPills.Answer.init), recommended: "Yes", hasLater: false,
                         isOneRow: true, disabled: ["No"])
-                },
-                Sample("TellLifePill") {
-                    ForEach(Array([AnswerPills.Tell.Phase.idle, .armed, .telling].enumerated()), id: \.offset) {
-                        _, phase in
-                        TellLifePill(tell: .init(phase: phase, tap: {}))
-                    }
                 },
             ]
         }
@@ -546,9 +505,7 @@ import SwiftUI
                             title: item.0, state: item.2, icon: item.1, line: item.3, isOpen: opened.contains(i),
                             toggle: { if !opened.insert(i).inserted { opened.remove(i) } }
                         ) {
-                            AskCard(
-                                question: "Reply to Sara?", why: "She asked on Friday.", answers: ["Yes", "No"],
-                                recommended: "Yes", isInItem: true)
+                            AnswerPills(answers: ["Yes", "No"].map(AnswerPills.Answer.init), recommended: "Yes")
                         }
                     }
                 }

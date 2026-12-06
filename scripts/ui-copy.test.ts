@@ -24,7 +24,7 @@ test("static words and the chat’s named slot match on both platforms", () => {
     )
   ).toEqual(Object.fromEntries(shared));
   for (const [file, keys] of Object.entries({
-    "DesignSystem/AskComponents": ["later", "tell"],
+    "DesignSystem/AskComponents": ["later"],
     "DesignSystem/SentLine": ["keep", "deleteForBoth", "undoing", "deleted"],
     "DesignSystem/StepsLine": [
       "thinking",
@@ -90,7 +90,6 @@ test("queued, thinking, open-chat and Later render from the real state", () => {
   expect(TableBlock({ columns: ["Count"], rows: [], total: "4" })).toContain(
     uiCopy.total
   );
-  expect(AskCard({ embedded: true })).toContain(uiCopy.tell);
   const later = new Date(2031, 3, 10, 17, 41);
   expect(AskCard({ later: later.toISOString(), state: "later" })).toContain(
     "17:41"

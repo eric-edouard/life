@@ -4,19 +4,19 @@ import OwnerSettings
 import ServerAPI
 import SwiftUI
 
-/// Life's settings block (`LifeBlock.settings`), and the phone's own turns ("settings", "connection", "diagnostics",
-/// "backup", "pair": `ThreadTurns.phoneAnswer`): every setting acts in place, a switch with its tick for a second, a value
+/// Life's settings block (`LifeBlock.settings`), the phone turns' (`ThreadTurns.phoneAnswer`), and each page of the
+/// Settings screen (`SettingsContent`): every setting acts in place, a switch with its tick for a second, a value
 /// as pills, a choice as option cards. No keys: every setting, in groups, in the order of what breaks the app (what needs
 /// him, sending, dictation, the Pendant, what this phone allows, help). Only real keys are drawn (one this phone doesn't
 /// have is left out); `aura`, the halo settings, only when named. An `offer` is one more switch, off, whose tap says the
-/// question's words to Life, and which shows on once said. Help's pills open their phone turns.
+/// question's words to Life, and which shows on once said. Help's pills open their Settings pages.
 struct LiveSettingsBlock: View {
-    var keys: [String]?
+    var keys: [SettingsKey]?
     var offer: LifeBlock.Offer?
     /// Says the offer's words to Life; whether they went.
     var say: (String) -> Bool = { _ in false }
     /// Opens a Settings sub-screen (push inside `SettingsScreen`, else opens the Settings sheet at that destination).
-    var open: ((SettingsDestination) -> Void)?
+    var open: ((SettingsKey) -> Void)?
     @State private var isOffered = false
     @State private var reminderSaved = false
     @State private var permissions = PermissionsStore()
@@ -31,19 +31,24 @@ struct LiveSettingsBlock: View {
     @Environment(\.scenePhase) private var scenePhase
     @Bindable private var settings = Settings.shared
 
-    private static let all = ["needs", "faceid", "appear", "dictation", "pendant", "allows", "help"]
-    private static let known = all + ["aura", "pair", "connection", "diagnostics", "backup"]
+    private static let all: [SettingsKey] = [.needs, .faceid, .appear, .dictation, .pendant, .allows, .help]
     /// The switches and values that share one box ("Sending", and the halo's).
-    private static let boxed = ["faceid", "appear", "aura"]
+    private static let boxed: [SettingsKey] = [.faceid, .appear, .aura]
 
-    private var shown: [String] { keys?.filter(Self.known.contains) ?? Self.all }
+    private var shown: [SettingsKey] { keys ?? Self.all }
 
-    /// The groups in order: the boxed keys as one, `box`, where the first of them stands.
-    private var groups: [String] {
-        var groups: [String] = []
-        for key in shown + (offer == nil ? [] : ["offer"]) {
-            let group = Self.boxed.contains(key) || key == "offer" ? "box" : key
-            if !groups.contains(group) { groups.append(group) }
+    /// One group of the block: a key's, or the box its boxed keys and the offer share.
+    private enum Part: Hashable {
+        case box
+        case key(SettingsKey)
+    }
+
+    /// The groups in order: the box where the first boxed key (or the offer) stands.
+    private var groups: [Part] {
+        var groups: [Part] = []
+        for group in shown.map({ Self.boxed.contains($0) ? Part.box : .key($0) }) + (offer == nil ? [] : [.box])
+        where !groups.contains(group) {
+            groups.append(group)
         }
         return groups
     }
@@ -54,14 +59,14 @@ struct LiveSettingsBlock: View {
         }
         .motion(Motion.standard, value: needsYouRows)
         .task(id: scenePhase) {
-            guard scenePhase == .active, shown.contains("allows") || shown.contains("needs") else { return }
+            guard scenePhase == .active, shown.contains(.allows) || shown.contains(.needs) else { return }
             await permissions.refresh(noting: life.thread)
         }
     }
 
-    @ViewBuilder private func group(_ group: String) -> some View {
+    @ViewBuilder private func group(_ group: Part) -> some View {
         switch group {
-        case "box":
+        case .box:
             section("Sending") {
                 SettingsBlock {
                     ForEach(shown.filter(Self.boxed.contains), id: \.self) { key in boxRow(key) }
@@ -72,12 +77,12 @@ struct LiveSettingsBlock: View {
                     }
                 }
             }
-        case "needs": needsYou
-        case "dictation": section("Dictation") { dictation }
-        case "pendant": section("Pendant") { pendant }
-        case "allows": section("This phone allows") { rows { allows } }
-        case "help": section("Help") { help }
-        case "connection":
+        case .key(.needs): needsYou
+        case .key(.dictation): section("Dictation") { dictation }
+        case .key(.pendant): section("Pendant") { pendant }
+        case .key(.allows): section("This phone allows") { rows { allows } }
+        case .key(.help): section("Help") { help }
+        case .key(.connection):
             let serverFirst = life.link.mark.glyph != .flag && sync.link.mark.glyph == .flag
             let connections: [Connection] = serverFirst ? [.server, .life] : [.life, .server]
             ForEach(connections, id: \.self) { connection in
@@ -85,9 +90,10 @@ struct LiveSettingsBlock: View {
                     ConnectionPage(connection: connection, onPair: { openDestination(.pair) })
                 }
             }
-        case "diagnostics": DiagnosticsView()
-        case "backup": BackupView()
-        default: PairingCard()
+        case .key(.diagnostics): DiagnosticsView()
+        case .key(.backup): BackupView()
+        case .key(.pair): PairingCard()
+        case .key(.faceid), .key(.appear), .key(.aura): EmptyView()  // boxed: drawn in `.box`
         }
     }
 
@@ -109,15 +115,15 @@ struct LiveSettingsBlock: View {
         VStack(spacing: 0) { content() }.card()
     }
 
-    @ViewBuilder private func boxRow(_ key: String) -> some View {
+    @ViewBuilder private func boxRow(_ key: SettingsKey) -> some View {
         switch key {
-        case "faceid": FaceIDRow()
-        case "appear": AppearanceRow()
+        case .faceid: FaceIDRow()
+        case .appear: AppearanceRow()
         default: AuraBlock()
         }
     }
 
-    private func openDestination(_ destination: SettingsDestination) {
+    private func openDestination(_ destination: SettingsKey) {
         if let open {
             open(destination)
         } else {
@@ -213,7 +219,7 @@ struct LiveSettingsBlock: View {
         let status = permissions.status(
             access, hasPendant: capture.hasKnownPendant, hasNoPendant: onboarding.record.hasNoPendant)
         let kind = PermissionsStore.kind(access)
-        let listed = access == .notifications && notificationsListed && shown.contains("needs")
+        let listed = access == .notifications && notificationsListed && shown.contains(.needs)
         return Row(
             title: access.title, icon: access.symbol, detail: access.line(status),
             state: kind.flatMap { permissions.asks[$0] } ?? .known

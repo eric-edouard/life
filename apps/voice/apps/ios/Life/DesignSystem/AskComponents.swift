@@ -6,17 +6,9 @@ import SwiftUI
 // control is a mark, or "Later".
 
 /// An ask's answers: the recommended one filled and full width, the rest two to a row, "Later" first and once.
-/// On an open item, the small pills flow together when space permits. Long labels wrap. While one is busy,
+/// Long labels wrap. While one is busy,
 /// it keeps its fill and its spinner and the others dim.
 struct AnswerPills: View {
-    /// "Tell Life about this" (v2, 30 Nov): the last of an open item's pills, worded, never on a list row.
-    struct Tell {
-        enum Phase { case idle, armed, telling }
-        let phase: Phase
-        var id: String?
-        let tap: () -> Void
-    }
-
     /// One answer: the id a tap answers with (an option's), and the words on its pill. Every other property names
     /// answers by id, so two pills with the same words stay two answers.
     struct Answer: Hashable {
@@ -36,7 +28,7 @@ struct AnswerPills: View {
     /// The answer that sends a draft: its words, then the send arrow.
     var sends: String?
     var hasLater = true
-    /// A yes/no question: answers share a row, the likelier one filled and last before Tell Life.
+    /// A yes/no question: answers share a row, the likelier one filled and last.
     var isOneRow = false
     var busy: String?
     /// Live progress text shown in place of the busy pill's label (e.g. "Sending…", "Confirming…").
@@ -51,7 +43,6 @@ struct AnswerPills: View {
     /// Later asks when: its choices in the system's menu, then "Pick a time…" (`pickLater(nil)`). None: a plain Later.
     var laterChoices: [LaterChoice] = []
     var pickLater: (LaterChoice?) -> Void = { _ in }
-    var tell: Tell?
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
@@ -66,15 +57,7 @@ struct AnswerPills: View {
             if !oneRow, let recommended {
                 pill(recommended, .filled)
             }
-            if let tell, !size.isAccessibilitySize {
-                FlowLayout(spacing: Metrics.Spacing.s) {
-                    ForEach(rest, id: \.id) { pill($0, .quiet, size: .compact) }
-                    if oneRow, let recommended {
-                        pill(recommended, .filled, size: .compact)
-                    }
-                    TellLifePill(tell: tell, size: .compact)
-                }
-            } else if oneRow {
+            if oneRow {
                 HStack(spacing: Metrics.Spacing.s) {
                     ForEach(rest, id: \.id) { pill($0, .quiet) }
                     if let recommended { pill(recommended, .filled) }
@@ -85,7 +68,6 @@ struct AnswerPills: View {
                         ForEach(rest[i..<min(i + per, rest.count)], id: \.id) { pill($0, .quiet) }
                     }
                 }
-                if let tell { TellLifePill(tell: tell) }
             }
         }
         .allowsHitTesting(busy == nil && confirmed == nil)
@@ -130,19 +112,6 @@ struct AnswerPills: View {
                 }
             }
         }
-    }
-}
-
-/// "Tell Life" on an open item: cream once armed, then a spinner and "Telling Life…" while Life answers.
-struct TellLifePill: View {
-    let tell: AnswerPills.Tell
-    var size: PillStyle.Size = .row
-
-    var body: some View {
-        Button(tell.phase == .telling ? "Telling Life…" : UICopy.tell, action: tell.tap)
-            .lineLimit(1)
-            .buttonStyle(.pill(tell.phase == .armed ? .filled : .quiet, size: size, isBusy: tell.phase == .telling))
-            .identified(tell.id)
     }
 }
 

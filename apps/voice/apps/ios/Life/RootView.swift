@@ -292,10 +292,8 @@ struct RootView: View {
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
             draftEdit: life.draftEdit,
-            telling: life.telling,
             send: isNaming ? { Task { await life.nameTyped() } } : send,
             stop: { Task { await thread.stop() } },
-            cancelTelling: { life.telling = nil },
             cancelDraftEdit: { life.cancelDraftEdit() }
         )
         .sendFlightSource(sendFlight)
@@ -354,9 +352,8 @@ struct RootView: View {
         // matter go to Life, not its conversation (`LifeThread.tell`).
         let files = attachments.compactMap(\.sent)
         guard files.count == attachments.count else { return }
-        // "Tell Life about this" (or an open Ask, Matter, or Profile) sends a normal turn about that item and returns to
-        // the main chat.
-        let about = life.telling ?? activeOverlayContext.map { .init(ref: $0.ref, title: $0.title, matter: $0.matter) }
+        // An open Ask, Matter, or Profile sends a normal turn about that item and returns to the main chat.
+        let about = activeOverlayContext
         let screen = Onboarding.screen(
             life.threadScreen, asking: onboarding.next,
             isOpeningShown: life.isPaired && isInterviewShown && door.shown.isEmpty)
@@ -372,7 +369,6 @@ struct RootView: View {
         attachments = []
         sendFlight.launch(entryID: sent)
         if about != nil {
-            life.telling = nil
             door.closeOverlays()
         } else if screen.tab == Onboarding.setupInterviewTab {
             onboarding.answer(.setupInterview, isLeft: false)

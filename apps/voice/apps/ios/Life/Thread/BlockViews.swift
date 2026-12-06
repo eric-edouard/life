@@ -54,7 +54,9 @@ struct BlockView: View {
         case .whichPerson(let people):
             if let say = actions.say { WhichPersonBlock(people: people, say: { _ = say($0) }) }
         case .profile(let ref): ProfileView(ref: ref)
-        case .settings(let keys, let offer):
+        case .settings(let names, let offer):
+            // A key this phone doesn't have is left out.
+            let keys = names.map { $0.compactMap(SettingsKey.init(rawValue:)) }
             if let say = actions.say {
                 LiveSettingsBlock(keys: keys, offer: offer, say: say)
             } else {

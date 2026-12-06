@@ -1,18 +1,17 @@
 import LifeConnector
 import SwiftUI
 
-/// Sub-screens reachable inside the native Settings screen (`SettingsScreen` and pushed from `PendantScreen`).
-enum SettingsDestination: Hashable {
-    case connection
-    case diagnostics
-    case backup
-    case pair
+/// One part of the phone's settings, by the key Life's settings block names it with (`LiveSettingsBlock`); the last
+/// four are also pages of the Settings screen (`SettingsContent.destinationView`).
+enum SettingsKey: String, Hashable {
+    case needs, faceid, appear, aura, dictation, pendant, allows, help
+    case connection, diagnostics, backup, pair
 }
 
 /// Reusable native Settings root content (can be pushed inside `PendantView`'s `NavigationStack` or presented directly
 /// by `SettingsScreen` for deep-links like `life://pair` or offline Connection shortcuts).
 struct SettingsContent: View {
-    let openDestination: (SettingsDestination) -> Void
+    let openDestination: (SettingsKey) -> Void
 
     var body: some View {
         ScrollView {
@@ -31,37 +30,16 @@ struct SettingsContent: View {
         .accessibilityIdentifier("settings.sheet")
     }
 
+    /// A Settings page: its part of the settings block, under its title.
     @ViewBuilder static func destinationView(
-        _ destination: SettingsDestination,
-        openDestination: @escaping (SettingsDestination) -> Void
+        _ destination: SettingsKey, openDestination: @escaping (SettingsKey) -> Void
     ) -> some View {
+        let page = scrollPage { LiveSettingsBlock(keys: [destination], open: openDestination) }
+            .navigationTitle(destination.pageTitle).navigationBarTitleDisplayMode(.inline)
         switch destination {
-        case .connection:
-            scrollPage {
-                LiveSettingsBlock(keys: ["connection"], open: openDestination)
-            }
-            .navigationTitle("Connection")
-            .navigationBarTitleDisplayMode(.inline)
-            .notesOpening(.connection)
-        case .diagnostics:
-            scrollPage {
-                DiagnosticsView()
-            }
-            .navigationTitle("Diagnostics")
-            .navigationBarTitleDisplayMode(.inline)
-            .notesOpening(.diagnostics)
-        case .backup:
-            scrollPage {
-                BackupView()
-            }
-            .navigationTitle("Backup")
-            .navigationBarTitleDisplayMode(.inline)
-        case .pair:
-            scrollPage {
-                PairingCard()
-            }
-            .navigationTitle("Pair with Mac")
-            .navigationBarTitleDisplayMode(.inline)
+        case .connection: page.notesOpening(.connection)
+        case .diagnostics: page.notesOpening(.diagnostics)
+        default: page
         }
     }
 
@@ -82,15 +60,15 @@ struct SettingsContent: View {
 /// Standalone native Settings screen presented over the thread (`OutsideThread.settings`) for deep-links and
 /// offline connection recovery.
 struct SettingsScreen: View {
-    var initial: SettingsDestination
+    var initial: SettingsKey
     @Environment(\.dismiss) private var dismiss
-    @State private var path: [SettingsDestination] = []
+    @State private var path: [SettingsKey] = []
 
     var body: some View {
         NavigationStack(path: $path) {
             SettingsContent { path.append($0) }
                 .toolbar { CloseItem { dismiss() } }
-                .navigationDestination(for: SettingsDestination.self) { destination in
+                .navigationDestination(for: SettingsKey.self) { destination in
                     SettingsContent.destinationView(destination) { path.append($0) }
                 }
         }
@@ -98,6 +76,19 @@ struct SettingsScreen: View {
         .presentationBackground(Palette.sheet)
         .onAppear {
             if path.isEmpty { path = [initial] }
+        }
+    }
+}
+
+extension SettingsKey {
+    /// The title of its Settings page.
+    var pageTitle: String {
+        switch self {
+        case .connection: "Connection"
+        case .diagnostics: "Diagnostics"
+        case .backup: "Backup"
+        case .pair: "Pair with Mac"
+        default: "Settings"
         }
     }
 }

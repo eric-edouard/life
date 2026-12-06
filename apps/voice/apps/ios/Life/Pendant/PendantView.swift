@@ -84,7 +84,7 @@ struct PendantScreen: View {
                         .toolbar { CloseItem { dismiss() } }
                 }
             }
-            .navigationDestination(for: SettingsDestination.self) { destination in
+            .navigationDestination(for: SettingsKey.self) { destination in
                 SettingsContent.destinationView(destination) { path.append($0) }
                     .toolbar { CloseItem { dismiss() } }
             }

@@ -14,7 +14,7 @@ struct FillAsk {
 
 /// The one persistent field at the bottom of the app (chat, Ask, Matter, Profile): type, or hold the microphone to
 /// talk, then send. Adapts its placeholder to the open overlay, or joins a bar above the field when hand-editing a
-/// draft or armed with Tell Life. While Life answers it stays open: empty, its keys are one Stop; with words, Send, which
+/// draft. While Life answers it stays open: empty, its keys are one Stop; with words, Send, which
 /// steers the answer under way (Life takes words sent mid-answer into that turn; the phone never holds them back).
 struct AskField: View {
     @Binding var text: String
@@ -29,32 +29,24 @@ struct AskField: View {
     var contextPrompt: String?
     /// Active hand-edit of a draft in the same persistent field.
     var draftEdit: LifeStore.DraftEdit?
-    /// The item he is telling Life about: the bar names it and the field's placeholder says so.
-    var telling: LifeStore.Telling?
     let send: () -> Void
     let stop: () -> Void
-    let cancelTelling: () -> Void
     var cancelDraftEdit: () -> Void = {}
 
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
     private var isAttaching: Bool { canAttach && draftEdit == nil }
 
-    private var hasBar: Bool { draftEdit != nil || telling != nil }
+    private var hasBar: Bool { draftEdit != nil }
 
     private var prompt: String {
         if draftEdit != nil { return "Your message" }
-        if let telling { return "Tell Life about \(telling.title)…" }
         return contextPrompt ?? "Ask Life or hold to talk"
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            if let draftEdit {
-                editBar(draftEdit)
-            } else if let telling {
-                bar(telling)
-            }
+            if let draftEdit { editBar(draftEdit) }
             if !attachments.isEmpty, isAttaching {
                 AttachmentTray(attachments: $attachments, retry: upload)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -76,7 +68,6 @@ struct AskField: View {
         }
         // Not `.interactive()`: it takes the taps meant for the +'s menu once the field grows.
         .floatingGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
-        .motion(Motion.standard, value: telling)
         .motion(Motion.standard, value: draftEdit)
         .motion(Motion.standard, value: attachments)
         .motion(Motion.standard, value: isSpeaking)
@@ -194,27 +185,5 @@ struct AskField: View {
         .padding(.leading, Metrics.Spacing.l).padding(.trailing, Metrics.Spacing.s).padding(
             .vertical, Metrics.Spacing.s
         )
-    }
-
-    private func bar(_ telling: LifeStore.Telling) -> some View {
-        HStack(spacing: Metrics.Spacing.m) {
-            ItemDisc(face: .initial(String(telling.title.prefix(1))))
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Telling Life about").font(.metaStrong).foregroundStyle(Palette.muted)
-                Text(telling.title).font(.bodyStrong).lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            Button(action: cancelTelling) {
-                Glyph(.close, size: 16).foregroundStyle(Palette.fg).frame(
-                    width: Metrics.cancelDisc, height: Metrics.cancelDisc
-                )
-                .background(Palette.tint, in: .circle)
-            }
-            .buttonStyle(.plain).accessibilityLabel("Cancel").accessibilityIdentifier(AID.tellCancel)
-        }
-        .padding(.leading, Metrics.Spacing.m).padding(.trailing, Metrics.Spacing.s).padding(
-            .vertical, Metrics.Spacing.s
-        )
-        .accessibilityElement(children: .contain).accessibilityIdentifier(AID.tellBar)
     }
 }

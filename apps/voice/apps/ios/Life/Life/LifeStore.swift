@@ -62,14 +62,6 @@ final class LifeStore {
     var opened: String? { openedAskRef ?? rowSlots.opened }
     /// What he has on screen, sent with his words: read when he asks, never while drawing.
     var threadScreen: MainSessionScreen { queued.threadScreen(open: opened) }
-    /// An item armed for Tell Life; sending starts a normal visible turn.
-    struct Telling: Equatable {
-        let ref: String
-        let title: String
-        /// The matter whose conversation his words go to (its worker), else nil: Ask Life.
-        var matter: String?
-    }
-    var telling: Telling?
     /// A draft currently being hand-edited in the persistent bottom `AskField`.
     /// Opening holds the matter so Life stops redrafting; leaving unchanged hands back;
     /// sending replaces the card with his exact text (`answer_check` `edit`).
@@ -866,8 +858,8 @@ final class LifeStore {
         designRead = ReadState()
         draftEditTake?.cancel()
         draftEditTake = nil
-        (pushedCards, answeredAsks, rowSlots, telling, naming, draftEdit, openedAskRef) = (
-            PushedCards(), [:], ThreadRowSlots(), nil, nil, nil, nil
+        (pushedCards, answeredAsks, rowSlots, naming, draftEdit, openedAskRef) = (
+            PushedCards(), [:], ThreadRowSlots(), nil, nil, nil
         )
         thread.scroll.go(.resumeFollowing)
     }
@@ -886,8 +878,8 @@ final class LifeStore {
         dropFiles(except: [])
         draftEditTake?.cancel()
         draftEditTake = nil
-        (pushedCards, answeredAsks, rowSlots, telling, naming, draftEdit, openedAskRef) = (
-            PushedCards(), [:], ThreadRowSlots(), nil, nil, nil, nil
+        (pushedCards, answeredAsks, rowSlots, naming, draftEdit, openedAskRef) = (
+            PushedCards(), [:], ThreadRowSlots(), nil, nil, nil
         )
         (items, person, queued, caughtUp, integrations) = (
             ReadState(), [:], QueuedAnswers(), nil, ReadState()
