@@ -119,9 +119,11 @@ const checks: Record<string, () => void> = {
     expect(app("DesignSystem/ChatLinkRow")).toContain(
       ".foregroundStyle(isSettled || marker == .later ? Palette.muted : Palette.ai)"
     );
-    expect(app("DesignSystem/LifeWords")).toContain(
-      "piece.foregroundColor = Palette.ai"
+    const words = app("DesignSystem/LifeWords");
+    expect(words).toContain(
+      "attributes[.foregroundColor] = UIColor(Palette.ai)"
     );
+    expect(words).toContain("piece.foregroundColor = Palette.ai");
   },
   "inline-chevron-rows": () => {
     const linkRow = app("DesignSystem/ChatLinkRow");
