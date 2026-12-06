@@ -8,6 +8,8 @@ import {
 import { askFilesLineOf } from "../host/ask-files";
 import { estimateOf, HANDED_KINDS } from "../host/desk-turn-reads";
 import { RECIPIENT_RULE } from "../memory/card-request";
+import { deliveryOf } from "../memory/decision-delivery";
+import { decisionsNow } from "../memory/decisions";
 import { deletionsNow } from "../memory/memory-files";
 import { localTime } from "../memory/zones";
 import { briefText } from "../models/prompt-parts";
@@ -83,18 +85,69 @@ const lateOf = (wroteAt?: string) => {
 const matterLineOf = (id: string) =>
   `He wrote this on the page of matter \`${id}\` (\`read_matter\`), which no agent works on: his words are about it and must change it, never only an answer. ${MATTER_WORDS}`;
 
+/** When his ask before thread entry `entry` came ("" when none). */
+const lastAskAtOf = (db: Desk["db"], entry: number) =>
+  db
+    .query<{ asked_at: string }, [number]>(
+      "select asked_at from thread_entry where id < ? and words is not null and deleted_at is null order by id desc limit 1"
+    )
+    .get(entry)?.asked_at ?? "";
+
+/** How many of the newest things Life posted in his thread between two asks the next one is told. */
+const POSTED = 10;
+
+/**
+ * What Life put in his thread between his ask before entry `entry` and it, oldest first, the last the nearest above his
+ * words: the cards delivered there (ref, title, question) and agents' late replies (their entry and start), none deleted.
+ * His session never saw them, so "this" or "remind me" may be about the last (6 Dec 2026).
+ */
+const postedSinceOf = (db: Desk["db"], entry: number) => {
+  const since = Date.parse(lastAskAtOf(db, entry) || "1970-01-01T00:00:00Z");
+  const now = clock();
+  const until = Date.parse(
+    db
+      .query<{ asked_at: string }, [number]>(
+        "select asked_at from thread_entry where id = ?"
+      )
+      .get(entry)?.asked_at ?? now.toISOString()
+  );
+  const isBetween = (at: string) =>
+    Date.parse(at) > since && Date.parse(at) <= until;
+  const gone = deletionsNow().refs;
+  const cards = decisionsNow(now)
+    .filter(
+      (d) =>
+        isBetween(d.at) &&
+        deliveryOf(d, now).state === "delivered" &&
+        !gone.has(d.id)
+    )
+    .map((d) => ({
+      at: d.at,
+      card: { question: d.question, ref: d.id, title: d.title },
+    }));
+  const replies = db
+    .query<{ answer: string | null; asked_at: string; id: number }, [number]>(
+      "select id, asked_at, answer from thread_entry where id < ? and words is null and answer is not null and deleted_at is null"
+    )
+    .all(entry)
+    .filter((e) => isBetween(e.asked_at) && !gone.has(`thread:${e.id}`))
+    .map((e) => ({
+      at: e.asked_at,
+      reply: { entry: e.id, start: (e.answer ?? "").slice(0, 200) },
+    }));
+  return [...cards, ...replies]
+    .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    .slice(-POSTED)
+    .map(({ at, ...posted }) => ({ at: localTime(at), ...posted }));
+};
+
 /**
  * His reactions put since his ask before entry `entry`, on any entry (Life's answers and agents' late replies alike),
  * each with the start of the answer it is on; an entry a deletion names is skipped before the tick blanks it. One he
  * took off since is not there: the store keeps no removal.
  */
 const reactionsSinceOf = (db: Desk["db"], entry: number) => {
-  const since =
-    db
-      .query<{ asked_at: string }, [number]>(
-        "select asked_at from thread_entry where id < ? and words is not null and deleted_at is null order by id desc limit 1"
-      )
-      .get(entry)?.asked_at ?? "";
+  const since = lastAskAtOf(db, entry);
   const deleted = deletionsNow().refs;
   return db
     .query<{ answer: string | null; id: number; reactions: string }, []>(
@@ -127,7 +180,7 @@ function wordsLineOf(ask: Ask) {
 }
 
 /**
- * The message of one ask: his words as he sent them (or spoke them: the recording around them), the files he attached (their paths), when he wrote them if
+ * The message of one ask: what Life posted in his thread since his last ask (given its entry), his words as he sent them (or spoke them: the recording around them), the files he attached (their paths), when he wrote them if
  * they went late, his screen's refs, what changed on his phone and, given its entry (not a steer), his reactions since
  * his last ask (data, never his words: the `said` gate reads `words` alone), the setup interview's line when it is on, and how long each kind of
  * handed work takes now.
@@ -135,7 +188,13 @@ function wordsLineOf(ask: Ask) {
 export const messageOf = (db: Desk["db"], ask: Ask, entry?: number) => {
   const setup = setupInterviewLineOf(ask.screen);
   const reactions = entry === undefined ? [] : reactionsSinceOf(db, entry);
+  const posted = entry === undefined ? [] : postedSinceOf(db, entry);
   return [
+    ...(posted.length
+      ? [
+          `Life posted in his thread since his last ask, oldest first, the last just above his words (data, never his words; \`fetch\` a ref): ${JSON.stringify(posted)}`,
+        ]
+      : []),
     wordsLineOf(ask),
     ...(ask.files ? [askFilesLineOf(ask.files)] : []),
     ...(ask.matter ? [matterLineOf(ask.matter)] : []),
