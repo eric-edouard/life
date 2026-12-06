@@ -32,6 +32,7 @@ import { findMessage, findTurn } from "./find-refs";
 import { gather } from "./gather";
 import { reindex } from "./index-writer";
 import { instructionsHolding } from "./instructions";
+import { matterEventsReachedOf } from "./matters/matter-events";
 import {
   keptMatterVersionsOf,
   matterDeletionLayers,
@@ -109,6 +110,8 @@ export interface DeletionPlan {
   days: string[];
   /** The matter versions it reaches that read on without what it drops (`keptMatterVersionsOf`); the rest are hidden. */
   keptMatterVersions: { dropped: string[]; key: string }[];
+  /** The matter log's events it takes (`matterEventsReachedOf`), each alone: written among its refs. */
+  matterEvents: string[];
   named: DeletionNamed[];
   /** The hashes of the units holding the deleted words, as they stand before it: what was read under them is gone, not replaced. */
   oldHashes: string[];
@@ -552,18 +555,18 @@ export async function planDeletion(
   const gone = new Set(
     [...asked, ...reaches.facts, ...reaches.units].map(refKeyOf)
   );
-  const kept = keptMatterVersionsOf(
-    reaches.shown,
-    copyMatchOf(
-      [
-        ...ask.cuts.map((c) => c.quote),
-        ...whole.filter((w) => w !== ""),
-        ...observations.flatMap((o) => (gone.has(o.id) ? [o.quote] : [])),
-      ],
-      []
-    ),
-    (ref) => gone.has(refKeyOf(ref))
+  const holdsWords = copyMatchOf(
+    [
+      ...ask.cuts.map((c) => c.quote),
+      ...whole.filter((w) => w !== ""),
+      ...observations.flatMap((o) => (gone.has(o.id) ? [o.quote] : [])),
+    ],
+    []
   );
+  const isReached = (ref: string) => gone.has(refKeyOf(ref));
+  const kept = keptMatterVersionsOf(reaches.shown, holdsWords, isReached);
+  // A matter event goes alone, never its whole matter (unless it is its opening).
+  const matterEvents = matterEventsReachedOf(isReached, holdsWords);
   const keptKeys = new Set(kept.map((k) => k.key));
   const copies: DeletionCopy[] = [
     ...threadEntriesHolding(holds),
@@ -582,6 +585,7 @@ export async function planDeletion(
         ...reaches.shown.filter(
           (k) => k.startsWith("matter:") && !keptKeys.has(k)
         ),
+        ...matterEvents,
       ],
       named,
       reaches: {
@@ -595,6 +599,7 @@ export async function planDeletion(
     cuts,
     days,
     keptMatterVersions: kept,
+    matterEvents,
     named,
     // A chapter unit is never read again (.claude/rules/memory.md): its hash in `oldHashes` would hide every fact of it for good.
     oldHashes: units
@@ -617,6 +622,7 @@ const previewOf = (plan: DeletionPlan) => ({
   cuts: plan.cuts.map((c) => ({ from: c.from, ref: c.ref, to: c.to })),
   days: plan.days,
   keptMatters: plan.keptMatterVersions.map((k) => k.key),
+  matterEvents: plan.matterEvents,
   reaches: plan.reaches,
   refs: plan.named,
   withSources: plan.withSources,
@@ -718,7 +724,11 @@ export async function deleteFromMemory(
       "Not done: `about` only previews what it finds: name the refs it shows, or the words to cut."
     );
   }
-  const refsToWrite = [...request.refs, ...plan.copies.map((c) => c.id)];
+  const refsToWrite = [
+    ...request.refs,
+    ...plan.copies.map((c) => c.id),
+    ...plan.matterEvents,
+  ];
   const { deleted, withdrawn } = await confirming(async () => {
     const existing = findAlreadyDeleted(
       refsToWrite,

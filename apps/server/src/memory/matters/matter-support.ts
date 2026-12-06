@@ -53,6 +53,16 @@ export const hasRawSupportOf = (
     );
   });
 
+/**
+ * Whether record `ref` was read in this run as raw (`read`): someone's own words or his own record, never Life's
+ * reading of it. A matter event's refs carry no quote: the record read now is its proof. Pure.
+ */
+export const isRawReadOf = (ref: string, read: FreshRead | undefined) =>
+  read !== undefined &&
+  !isDerivedRefOf(ref) &&
+  (read.record === "raw" ||
+    (read.record === undefined && read.text !== undefined));
+
 export type Unsupported =
   | { reason: "derived_only" }
   | { numbers: string[]; reason: "number_not_in_source" };
