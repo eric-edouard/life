@@ -7,14 +7,8 @@ import { join } from "node:path";
 import { Refused } from "./asks";
 import { type Polled, readJson, writeJson } from "./connector";
 import { pollsOf } from "./event-routes";
-import {
-  isMissedOf,
-  isReadOf,
-  type Reads,
-  untilNews,
-  watchSaved,
-} from "./holds";
-import { isDue, type State } from "./poc";
+import { isReadOf, missedOf, type Reads, untilNews, watchSaved } from "./holds";
+import { isDue, type State, untoldOf } from "./poc";
 import { holdChangesOf, readHisMessages } from "./step-ins";
 import { summaryOf, unwokenOf, type Wake, wakesOfDay } from "./wakes";
 
@@ -283,20 +277,37 @@ test("long-poll-wait: the wait ends on the first held poll's news, aborting the 
 // fallback (or after Life was down).
 test("tick-reads-news: a tick reads the streams with news, a new one, and all on the fallback", () => {
   const news = new Set(["decision:decision.answered"]);
-  const held: Reads = { isFull: false, news };
+  const held: Reads = { heldUntil: undefined, isFull: false, news };
   expect(isReadOf(held, "decision:decision.answered", "c1")).toBe(true);
   expect(isReadOf(held, "arrivals", "c2")).toBe(false);
   expect(isReadOf(held, "arrivals", undefined)).toBe(true);
-  expect(isReadOf({ isFull: false, news: "all" }, "arrivals", "c2")).toBe(true);
-  // The fallback reads every stream; only what it finds where no hold brought news is a miss.
-  const fallback: Reads = { isFull: true, news };
+  expect(
+    isReadOf(
+      { heldUntil: undefined, isFull: false, news: "all" },
+      "arrivals",
+      "c2"
+    )
+  ).toBe(true);
+  // The fallback reads every stream; a miss is only what it finds where no hold brought news, from while they listened.
+  const heldUntil = Date.parse("2026-12-06T12:10:00Z");
+  const fallback: Reads = { heldUntil, isFull: true, news };
+  const events = [
+    { timestamp: "2026-12-06T12:05:00Z" },
+    // In the tick's own gap, after the holds stopped: the next hold's, not a miss.
+    { timestamp: "2026-12-06T12:09:30Z" },
+  ];
   expect(isReadOf(fallback, "arrivals", "c2")).toBe(true);
-  expect(isMissedOf(fallback, "arrivals", "c2")).toBe(true);
-  expect(isMissedOf(fallback, "decision:decision.answered", "c1")).toBe(false);
-  expect(isMissedOf(fallback, "arrivals", undefined)).toBe(false);
-  expect(isMissedOf(held, "arrivals", "c2")).toBe(false);
-  expect(isMissedOf({ isFull: true, news: "all" }, "arrivals", "c2")).toBe(
-    false
+  expect(missedOf(fallback, "arrivals", "c2", events)).toBe(1);
+  expect(missedOf(fallback, "decision:decision.answered", "c1", events)).toBe(
+    0
+  );
+  expect(missedOf(fallback, "arrivals", undefined, events)).toBe(0);
+  expect(missedOf({ ...held, heldUntil }, "arrivals", "c2", events)).toBe(0);
+  expect(
+    missedOf({ ...fallback, heldUntil: undefined }, "arrivals", "c2", events)
+  ).toBe(0);
+  expect(missedOf({ ...fallback, news: "all" }, "arrivals", "c2", events)).toBe(
+    0
   );
 });
 
@@ -311,4 +322,19 @@ test("long-poll-wait: a saved JSON file replaces the old one whole, never writte
   expect(statSync(path).ino).not.toBe(before);
   expect(readJson(path, {})).toEqual({ until: "2026-12-06T11:00:00Z" });
   expect(readdirSync(folder)).toEqual(["thread.json"]);
+});
+
+// Regression (tick-reads-news, 6 Dec 2026): refusals were kept per thread, so a wait with two refused streams told one,
+// then the other's hold came back as news, its read refused the first again: a tick every 15 s. Each stream keeps its own.
+test("tick-reads-news: each refused stream is told once, two in one wait never undo each other", () => {
+  const chat = { key: 't1:{"chat":"a"}', why: "no such chat" };
+  const person = { key: 't1:{"person":"b"}', why: "no such person" };
+  const ledger: Record<string, string> = {};
+  expect(untoldOf([chat, person], ledger)).toEqual([chat, person]);
+  ledger[chat.key] = chat.why;
+  ledger[person.key] = person.why;
+  expect(untoldOf([chat, person], ledger)).toEqual([]);
+  // A new reason on one stream is told again; the other stays heard.
+  const closed = { ...chat, why: "chat closed" };
+  expect(untoldOf([closed, person], ledger)).toEqual([closed]);
 });

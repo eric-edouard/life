@@ -10,6 +10,8 @@ import type { Polled } from "./connector";
  * or Life back), and every one on the fallback (`isFull`, `FULL_EVERY_MS`). A stream with no cursor yet is always read.
  */
 export interface Reads {
+  /** When the holds last stopped listening; none after Life was down or the wait failed. */
+  heldUntil: number | undefined;
   isFull: boolean;
   news: ReadonlySet<string> | "all";
 }
@@ -22,16 +24,32 @@ export const isReadOf = (
   reads.news === "all" ||
   cursor === undefined ||
   reads.news.has(key);
-/** A held stream read only by the fallback: what it finds there, a hold missed (`trigger.missed`, counts only). */
-export const isMissedOf = (
+/** How long before the holds stopped listening an event counts as theirs to bring: Life's own lag in writing it. */
+const GRACE_MS = 60_000;
+/**
+ * What the fallback found in a held stream no hold named, from while the holds still listened: what they missed
+ * (`trigger.missed`, counts only). One that came after they stopped (the tick's own gap) is the next hold's, not a miss.
+ * ponytail: an event's time is when it happened, so one Life wrote over a minute late counts as missed.
+ */
+export const missedOf = (
   reads: Reads,
   key: string,
-  cursor: string | undefined
-) =>
-  reads.isFull &&
-  reads.news !== "all" &&
-  cursor !== undefined &&
-  !reads.news.has(key);
+  cursor: string | undefined,
+  events: readonly { timestamp: string }[]
+) => {
+  const { heldUntil, isFull, news } = reads;
+  if (
+    !isFull ||
+    news === "all" ||
+    heldUntil === undefined ||
+    cursor === undefined ||
+    news.has(key)
+  ) {
+    return 0;
+  }
+  return events.filter((e) => Date.parse(e.timestamp) < heldUntil - GRACE_MS)
+    .length;
+};
 /** Each wait file's name and when it last changed: what a saved wait moves. */
 const waitsStampOf = (folder: string) => {
   try {
