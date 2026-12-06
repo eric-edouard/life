@@ -69,13 +69,14 @@ export function onFileChange(t: FileTrigger): () => void {
       log("run.error", { ...errorOf(e), step: t.job });
     } finally {
       running = false;
-      if (fallbackDue) {
+      // A change the watch heard meanwhile runs again (nothing missed); else a fallback that came judges the file.
+      if (again) {
+        again = false;
         fallbackDue = false;
-        again = false;
-        fallback();
-      } else if (again) {
-        again = false;
         runNow();
+      } else if (fallbackDue) {
+        fallbackDue = false;
+        fallback();
       }
     }
   };
@@ -112,6 +113,9 @@ export function onFileChange(t: FileTrigger): () => void {
     arm();
   };
   const fallback = () => {
+    if (stopped) {
+      return;
+    }
     if (unheard) {
       unheard = false;
       missed();

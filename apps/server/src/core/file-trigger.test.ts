@@ -196,6 +196,46 @@ test("a change a deaf watch missed during a long run is still counted missed onc
   log.mockRestore();
 });
 
+test("a change a live watch heard during a long run is no miss, though a fallback came too", async () => {
+  const log = spyOn(logs, "log");
+  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
+  writeFileSync(path, "");
+  let runs = 0;
+  let release: () => void = () => undefined;
+  const stop = onFileChange({
+    debounceMs: 20,
+    fallbackMs: 100,
+    job: "test.job",
+    path,
+    run: async () => {
+      runs += 1;
+      if (runs === 1) {
+        await new Promise<void>((done) => {
+          release = done;
+        });
+      }
+    },
+  });
+  await Bun.sleep(150);
+  appendFileSync(path, "{}\n");
+  await Bun.sleep(1100);
+  release();
+  expect(await until(() => runs === 2, 100)).toBe(true);
+  await Bun.sleep(300);
+  expect(missesIn(log)).toHaveLength(0);
+  // Stopped during a run with a fallback due: nothing judged or run after.
+  runs = 0;
+  appendFileSync(path, "{}\n");
+  await Bun.sleep(1200);
+  expect(runs).toBe(1);
+  stop();
+  release();
+  await Bun.sleep(300);
+  expect(runs).toBe(1);
+  expect(missesIn(log)).toHaveLength(0);
+  log.mockRestore();
+});
+
 test("runs never overlap, a change during one runs it once more, and none runs after its stop", async () => {
   const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
   writeFileSync(path, "");
