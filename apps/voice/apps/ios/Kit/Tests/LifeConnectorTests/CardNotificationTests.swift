@@ -1089,12 +1089,17 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         Issue.record("Expected .unreadableCard for undecodable matching card, got \(undecodableCard)")
     }
     // An unreadable open card in `read_thread` still preserves `openPushId` so notification cleanup does not remove
-    // its delivered notification from Notification Center.
+    // its delivered notification from Notification Center, and notification resolution reports unreadable rather than
+    // "Already handled" even when the targeted lookup failed.
     let unreadableThread = try ThreadRead.parsed(
         #"{"items":[{"kind":"ask","ref":"dec_future","state":"needs_you","isOpen":true,"card":{"pushId":"push-future","unexpected":true}}]}"#
     )
     #expect(unreadableThread.asks.first?.check == nil)
     #expect(unreadableThread.asks.first?.openPushId == "push-future")
+    #expect(
+        LifeLinkRead.finalizeNotificationMiss(
+            targeted: .unreachable, thread: .succeeded, threadRef: nil, threadUnreadable: true, cachedRef: nil)
+            == .failed("Couldn’t read this card."))
     let malformedInbox = await CardNotification.lookup(
         pushId: "push-future", kept: nil, life: nil, client: nil,
         pairedWith: sharedOrigin, clientID: "client-b",

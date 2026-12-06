@@ -279,8 +279,10 @@ final class LifeStore {
             let event: ReadState<Matter>.Event
             do {
                 let text = try await api.readMatter(id, at: targetOrigin, clientID: targetClient)
+                let matter = try Matter.parsed(text)
                 guard pairing == parties.generation.current else { return nil }
-                event = .succeeded(try Matter.parsed(text), asked)
+                parties.remember(matter.parties, at: asked, pairing: pairing)
+                event = .succeeded(matter, asked)
             } catch {
                 guard pairing == parties.generation.current else { return nil }
                 event = .failed(MCPError.of(error))
@@ -605,7 +607,9 @@ final class LifeStore {
         }
         let outcome = await whole.value
         guard asks.pairing == startPairing else { return .stalePairing }
-        let threadRef = asks.items.value?.asks.first(where: { $0.check?.pushId == pushId })?.ref
+        let matchedAsk = asks.items.value?.asks.first { $0.openPushId == pushId || $0.check?.pushId == pushId }
+        let threadRef = matchedAsk?.check != nil ? matchedAsk?.ref : nil
+        let threadUnreadable = matchedAsk != nil && matchedAsk?.check == nil
         let cachedRef: String? =
             if case .notFound = targeted {
                 nil
@@ -617,7 +621,8 @@ final class LifeStore {
                     pairedWith: pairedOrigin, clientID: pairedClientID)
             }
         return LifeLinkRead.finalizeNotificationMiss(
-            targeted: targeted, thread: outcome, threadRef: threadRef, cachedRef: cachedRef)
+            targeted: targeted, thread: outcome, threadRef: threadRef,
+            threadUnreadable: threadUnreadable, cachedRef: cachedRef)
     }
 
     // MARK: Actions

@@ -210,12 +210,14 @@ public enum LifeLinkRead: Sendable, Equatable {
         targeted: CardNotification.Lookup,
         thread: ReadOutcome,
         threadRef: String?,
+        threadUnreadable: Bool = false,
         cachedRef: String?
     ) -> Resolution {
         if case .stalePairing = thread { return .stalePairing }
         if case .notFound = targeted { return .notFound }
         if case .succeeded = thread, let threadRef { return .ask(threadRef) }
         if case .unreadableCard(let message) = targeted { return .failed(message) }
+        if case .succeeded = thread, threadUnreadable { return .failed("Couldn’t read this card.") }
         if case .succeeded = thread { return .notFound }
         if let cachedRef { return .ask(cachedRef) }
         return combineNotificationMiss(targeted: targeted, thread: thread)
