@@ -122,7 +122,7 @@ function stepEndingFromAttention(
     return undefined;
   }
   const at = m.closedAt ?? m.at;
-  if (state === "probably_done") {
+  if (state === "ending_unconfirmed") {
     return { at, by: "link", quote: m.sources.at(-1)?.quote ?? m.title };
   }
   return {
@@ -212,7 +212,7 @@ function statusFromAttention(
   if (m.state === "done" || m.state === "dismissed") {
     return { open: false, status: "done" };
   }
-  if (m.state === "probably_done") {
+  if (m.state === "ending_unconfirmed") {
     return { open: false, status: "probably_done" };
   }
   const deadline = m.deadline ? localDate(m.deadline) : undefined;
@@ -249,7 +249,7 @@ function projectAttentionMatter(
   return {
     areas: uniq([...m.areas, ...(resolved?.areas ?? [])]),
     ...(open ? {} : { closedAt: m.closedAt ?? m.at }),
-    ...(m.state === "probably_done" && m.closingRefs?.length
+    ...(m.state === "ending_unconfirmed" && m.closingRefs?.length
       ? { endingRecords: m.closingRefs }
       : {}),
     goal: { at: contentAt, by: "life", text: m.goal },

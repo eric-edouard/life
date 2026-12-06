@@ -284,7 +284,7 @@ test("endAttentionSteps closes only named steps on multi-step matters and reopen
     closedAt: "2026-12-02T11:00:00.000Z",
     closingRefs: ["msg:whatsapp|c1", "msg:whatsapp|c2"],
     id: "matter_444444444444",
-    state: "probably_done" as const,
+    state: "ending_unconfirmed" as const,
   };
   appendAttentionMatter(prob, file);
   const reopened = reopenAttentionMatter(prob.id, {
@@ -698,7 +698,7 @@ test("a matter Life let lapse, hidden whole by a deletion, quiets nothing", () =
 });
 
 // Regression case ending-asked-on-own-line: a held matter asked him the morning after it was held, on its own raising line.
-test("a held (probably_done) matter emits an ending check only once the observer asks (#1988)", () => {
+test("a held (ending_unconfirmed) matter emits an ending check only once the observer asks (#1988)", () => {
   const created = applyUpsert(
     undefined,
     AttentionUpsert.parse({
@@ -733,11 +733,9 @@ test("a held (probably_done) matter emits an ending check only once the observer
     ...created.matter,
     closedAt: "2026-12-02T09:05:00.000Z",
     closingRefs: ["msg:whatsapp|wb2"],
-    state: "probably_done" as const,
+    state: "ending_unconfirmed" as const,
   };
-  const quiet = checksOf(
-    inputs([], { matters: [], probablyDoneAttention: [held] })
-  );
+  const quiet = checksOf(inputs([], { heldAttention: [held], matters: [] }));
   expect(quiet.some((c) => c.group === "ending")).toBe(false);
   const prob = { ...held, endingAskedAt: "2026-12-09T03:00:00.000Z" };
   const book = attentionBookOf(
@@ -757,9 +755,7 @@ test("a held (probably_done) matter emits an ending check only once the observer
     },
     "2026-12-02"
   );
-  const checks = checksOf(
-    inputs([], { matters: book, probablyDoneAttention: [prob] })
-  );
+  const checks = checksOf(inputs([], { heldAttention: [prob], matters: book }));
   const ending = checks.find((c) => c.group === "ending" && c.ref === prob.id);
   expect(ending).toBeDefined();
   expect(ending?.question).toBe("Is this done?");

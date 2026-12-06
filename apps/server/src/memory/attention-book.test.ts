@@ -229,7 +229,7 @@ describe("attentionBookOf", () => {
       closedAt: "2026-12-02T09:00:00.000Z",
       closingRefs: ["msg:whatsapp|m2"],
       id: "matter_333333333333",
-      state: "probably_done",
+      state: "ending_unconfirmed",
     });
     const book = attentionBookOf([done, prob], baseRecords(), "2026-12-02");
     const byId = new Map(book.map((v) => [v.id, v]));

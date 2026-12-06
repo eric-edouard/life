@@ -342,18 +342,18 @@ time), `projects`, `areas`, `steps` (`obs_…`, to-do ledger keys, or canonical 
 (`low` | `medium` | `high`), `evidence` (`strong` | `uncertain`), `delivery` (`private` | `offer`), `benefit`,
 `delayCost`, `unknowns`, `sources` (canonical `sourceRef`s with `at`, optional `channel` and `quote`: 1–6 from a model,
 every folded matter's after a fold), `state`
-(`open` | `offered` | `probably_done` | `done` | `dismissed`), `materialChange`, `deadline`, `nextCheck`,
+(`open` | `offered` | `ending_unconfirmed` | `done` | `dismissed`), `materialChange`, `deadline`, `nextCheck`,
 `snoozedUntil`, `notifiedAt`, `notifiedDeadline`, `notifiedVersions`, `closedAt`, `closingRefs`, `rejectedClosures`,
-`closedBy` (`"life"` on a close Life made: the observer's `done`, `probably_done` or `dismissed` (no longer needed), or
+`closedBy` (`"life"` on a close Life made: the observer's `done`, `ending_unconfirmed` or `dismissed` (no longer needed), or
 a matched wait; absent on his own, whose controls drop it; closes before 5 Dec 2026 lack it), `endingAskedAt` (when the
-observer, on a later look at a `probably_done` matter, judged his word worth asking: its ending check shows from then),
+observer, on a later look at an `ending_unconfirmed` matter, judged his word worth asking: its ending check shows from then),
 `policyHash` (per-subject 16-hex SHA-256 of live `suppress`/`catch` rules), `feedback`, `primarySource` (the source
 record the matter is about; with `matterKey` its identity, and a new matter's id hashes both; absent on matters made
 before 3 Dec 2026, whose ids hash the key alone), `foldedInto` (the matter it was folded into, same ending: written only
 by the fold, `foldOf` in `memory/matter-endings.ts`), `wait` (its matter wait: `expects`, `events` (1–5 `EventFilter`s,
 messages and payments only), `ends`, `since`; set by the observer, kept while it omits it), `deferredAt` (his undated
 Not now: `defer`), `ownerHoldsSince` (he holds it: his `take`, "I'm handling it", or his hand edit, or his own send answering one of its
-cards; cleared only by his `hand_back`, or its close), `at`, `madeBy`, `schemaVersion`. Every open or `probably_done` version is stored with a `nextCheck` (`withNextCheck`:
+cards; cleared only by his `hand_back`, or its close), `at`, `madeBy`, `schemaVersion`. Every open or `ending_unconfirmed` version is stored with a `nextCheck` (`withNextCheck`:
 the observer's, else 1 to 14 days after the version, the day fixed by its id, `recheckOf`); lines before 3 Dec 2026
 lacking one read the same way (`dueAtOf`).
 Read via `readAttentionMatters`: any version whose `id`, `sources[].sourceRef`, or `steps[].ref` is deleted or cut
@@ -434,7 +434,6 @@ something in conversation (`bun life memory correct '<json>'`, which checks and 
 | `keep-mine` | `page`, `section` (`now`, `earlier`; on the owner's own page also `views`, `health`; on a close person's `between_us`), `text` | The line stays on the page as written |
 | `this-is` | `nameOrHandle`, `person: person:<id>`, optional `inConversation: <source>\|<unit key>` | A handle or name is that person (beats `truth/`); with `inConversation`, only in that conversation, chat or thread (a first name he said of one call is not every person of that name). A line without it holds everywhere |
 | `not-this-person` | `nameOrHandle`, `person` | Never resolve that handle or name to that person |
-| `not-worth-naming` | `nameOrHandle` | His older "I don't care" on a name, no longer written: read as `check-dismissed` on `name:<nameKey>` until a migration rewrites it |
 | `same-person` | `from`, `to` (`person:<id>`) | Two person refs are one: `from` folds into `to` (an inferred person into a truth one) |
 | `not-at-organization` | `person`, `organization` (`person:<id>`) | His No on an at organization card: that person is not at that organization, and the pair is never asked again (`atOrganizationPairsOf`) |
 | `reread` | `units: [unit_…]` | Those units were read wrong (the model misjudged them; a wrong author needs none, see `speakerFrom`): its day's episodes are read again and it is extracted again, its observations replaced, when its day is next read (the night: the last 7 days; older: `backfill`). An episode filed under the wrong person needs `wrong` on its `ep_` too |

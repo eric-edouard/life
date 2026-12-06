@@ -341,10 +341,10 @@ test("the observer sees a held matter's steps, closing refs and ask, and its pro
     closedBy: "life" as const,
     closingRefs: ["msg:whatsapp|later"],
     projects: ["test-app", "quiet"],
-    state: "probably_done" as const,
+    state: "ending_unconfirmed" as const,
     steps: [
       {
-        ending: "probably_done" as const,
+        ending: "ending_unconfirmed" as const,
         kind: "to_do" as const,
         ref: "obs_000000000001",
       },

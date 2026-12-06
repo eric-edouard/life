@@ -31,7 +31,7 @@ import { ATTENTION_MATTERS, deletionsNow } from "./memory-files";
 import { ASK_WITHIN_DAYS } from "./opening-part";
 import { readPeople } from "./who";
 
-// Nightly / periodic attention sweep: selects open/offered matters, then held (`probably_done`) ones, due (`dueAtOf`)
+// Nightly / periodic attention sweep: selects open/offered matters, then held (`ending_unconfirmed`) ones, due (`dueAtOf`)
 // or whose scoped `policyHash` is stale within the 14-day lookback window, oldest due first, with a per-night cap
 // set from the due count and per-matter error isolation, so every due matter is looked at within `SWEEP_NIGHTS`.
 
@@ -68,9 +68,11 @@ export const dueAtOf = (m: AttentionMatter) =>
     askLookOf(m) ?? Number.POSITIVE_INFINITY
   );
 
-/** Whether the sweep looks at `m`: open, offered, or held `probably_done` (the observer confirms, reopens, lets it lapse or asks him). */
+/** Whether the sweep looks at `m`: open, offered, or held `ending_unconfirmed` (the observer confirms, reopens, lets it lapse or asks him). */
 const isWatched = (m: AttentionMatter) =>
-  m.state === "open" || m.state === "offered" || m.state === "probably_done";
+  m.state === "open" ||
+  m.state === "offered" ||
+  m.state === "ending_unconfirmed";
 
 /**
  * Pure selector of due watched matters (`isWatched`):
@@ -120,8 +122,8 @@ export function dueAttentionMatters(
     .toSorted(
       (a, b) =>
         Number(b.isAskLook) - Number(a.isAskLook) ||
-        Number(a.m.state === "probably_done") -
-          Number(b.m.state === "probably_done") ||
+        Number(a.m.state === "ending_unconfirmed") -
+          Number(b.m.state === "ending_unconfirmed") ||
         Number(b.isNextCheck) - Number(a.isNextCheck) ||
         a.atMs - b.atMs ||
         a.m.id.localeCompare(b.m.id)

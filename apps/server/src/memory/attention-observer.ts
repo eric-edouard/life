@@ -474,7 +474,7 @@ function applyTurnMutations(
 
 /**
  * What the model sees of matters: each with its open steps as his card shows them (`openSteps`, read only for some),
- * else its stored ones; a held one (`probably_done`) with every step it holds, each with its ending.
+ * else its stored ones; a held one (`ending_unconfirmed`) with every step it holds, each with its ending.
  */
 const matterViewsOf = async (
   matters: readonly AttentionMatter[],
@@ -487,7 +487,7 @@ const matterViewsOf = async (
   return matters.map((m) =>
     matterViewOf(
       m,
-      m.state === "probably_done"
+      m.state === "ending_unconfirmed"
         ? m.steps
         : (shown.get(m.id) ?? m.steps.filter((s) => s.ending === undefined))
     )

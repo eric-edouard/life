@@ -159,7 +159,7 @@ test("runAttentionFixture scores recall, precision, closureRecall, and zero fals
 test("scoreAttentionRun and summarizeAttentionPopulation catch criticalMissed, falseCloses, unnecessaryAsks, unwanted offers, and duplicateNudges", () => {
   const closedUncertain = {
     ...makeInitialMatter("elec-invoice", "msg:gmail|inv-42"),
-    state: "probably_done" as const,
+    state: "ending_unconfirmed" as const,
   };
   const falselyClosed = {
     ...makeInitialMatter("still-open", "msg:whatsapp|open-1"),

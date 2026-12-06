@@ -52,7 +52,7 @@ export function recheckOf(m: Pick<AttentionMatter, "at" | "id">): string {
 
 /**
  * `m` as stored: an open matter always carries its next check (`recheckOf` when none was set), a held one
- * (`probably_done`) too, a closed one none; Life's close marks (`closedBy`, `endingAskedAt`) only where they hold. Pure.
+ * (`ending_unconfirmed`) too, a closed one none; Life's close marks (`closedBy`, `endingAskedAt`) only where they hold. Pure.
  */
 export function withNextCheck(m: AttentionMatter): AttentionMatter {
   const { closedBy, endingAskedAt, ...rest } = m;
@@ -63,7 +63,7 @@ export function withNextCheck(m: AttentionMatter): AttentionMatter {
     ...openPartsDropped(rest),
     ...(closedBy ? { closedBy } : {}),
   };
-  return m.state === "probably_done"
+  return m.state === "ending_unconfirmed"
     ? {
         ...closed,
         ...(endingAskedAt ? { endingAskedAt } : {}),
@@ -359,7 +359,7 @@ function carriedMatterOf(
     attentionMatterIdOf(upsert.matterKey, primarySource);
   const rev = (current?.rev ?? 0) + 1;
   const feedback = current?.feedback ?? null;
-  const isReopening = isClosed || current?.state === "probably_done";
+  const isReopening = isClosed || current?.state === "ending_unconfirmed";
   const baseSteps = isReopening
     ? (current?.steps ?? []).map(({ ending: _e, ...s }) => s)
     : (current?.steps ?? []);
@@ -535,10 +535,10 @@ const heldCheckOf = (at: string, id: string, requested?: string) => {
 /** The evidence a close by Life records: a lapse (`dismissed`) keeps the matter's own. */
 const CLOSING_EVIDENCE: Partial<Record<string, AttentionMatter["evidence"]>> = {
   done: "strong",
-  probably_done: "uncertain",
+  ending_unconfirmed: "uncertain",
 };
 
-/** Life's one closing version of `current` on `sources`: `done`, `probably_done` (held, next check) or `dismissed`. Pure. */
+/** Life's one closing version of `current` on `sources`: `done`, `ending_unconfirmed` (held, next check) or `dismissed`. Pure. */
 function closedVersionOf(
   current: AttentionMatter,
   sources: readonly AttentionSource[],
@@ -560,7 +560,7 @@ function closedVersionOf(
     evidence: CLOSING_EVIDENCE[ending] ?? current.evidence,
     ...(opts.madeBy ? { madeBy: opts.madeBy } : {}),
     nextCheck:
-      ending === "probably_done"
+      ending === "ending_unconfirmed"
         ? heldCheckOf(opts.at, current.id, opts.nextCheck)
         : null,
     policyHash: opts.policyHash,
@@ -607,7 +607,7 @@ const heldAgainOf = (
 
 /**
  * Pure reducer applying an Observer `resolve` with fresh-read verification (every closing source read in this run, a
- * cited one read again), pair-scoped rejection check, a `done` or `probably_done` resting on something newer than the
+ * cited one read again), pair-scoped rejection check, a `done` or `ending_unconfirmed` resting on something newer than the
  * line that raised it (`isNewerThanRaised`), then a close (`closedVersionOf`) or, on a held matter, a hold
  * (`heldAgainOf`): his word is asked only on a look after the one that held it.
  */
@@ -621,7 +621,7 @@ export function applyResolve(
     readInRun: ReadonlyMap<string, FreshRead>;
   }
 ): ResolveResult {
-  if (!isOpen(current) && current.state !== "probably_done") {
+  if (!isOpen(current) && current.state !== "ending_unconfirmed") {
     return { ok: false, reason: "already_closed" };
   }
   const rejected = new Set(current.rejectedClosures ?? []);
@@ -649,11 +649,9 @@ export function applyResolve(
   if (resolve.ending !== "dismissed" && !isNewerThanRaised(current, closing)) {
     return { ok: false, reason: "no_newer_evidence" };
   }
-  if (current.state === "probably_done" && resolve.ending === "probably_done") {
-    return {
-      matter: heldAgainOf(current, closing, resolve, opts),
-      ok: true,
-    };
+  const held = "ending_unconfirmed";
+  if (current.state === held && resolve.ending === held) {
+    return { matter: heldAgainOf(current, closing, resolve, opts), ok: true };
   }
   return {
     matter: closedVersionOf(current, closing, {

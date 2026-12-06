@@ -6,7 +6,6 @@ import { LIFE_ASKER } from "../core/names";
 import { secretIn } from "../core/secret";
 import { type PayWith, settings } from "../core/settings";
 import { answerIconOf } from "../records/answer-icon";
-import type { Correction } from "../records/observation";
 import { KEEP_AT } from "../records/unit";
 import { readContactStores } from "../sources/contacts";
 import { pushIdOf } from "../sources/voice-server-push";
@@ -107,7 +106,6 @@ import {
   samePersonPairsOf,
 } from "./same-person";
 import { PROJECT_SITUATIONS, projectOf } from "./situation-parts";
-import { nameKey } from "./units";
 import { voiceChecksOf } from "./voice-checks";
 import {
   cardSubjectOf,
@@ -224,7 +222,7 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
   },
   /** Every held (`probably_done`) attention matter whose observer judged his word worth asking (`endingAskedAt`). */
   ending: (c) => [
-    ...(c.probablyDoneAttention ?? []).flatMap((m) => {
+    ...(c.heldAttention ?? []).flatMap((m) => {
       const closingRef = m.closingRefs?.[0];
       if (!(closingRef && m.endingAskedAt) || c.deleted.has(m.id)) {
         return [];
@@ -473,19 +471,12 @@ const sessionOf = (d: Decision & { session?: string }) => {
 
 /** The checks, in his inbox's order (`inboxOrderOf`). Pure over what is stored. */
 /** The subjects (`cardSubjectOf`) of Life's own questions he said are not worth asking (`check-dismissed`): never asked again, a voice group's after a new recording too. */
-export const dismissedSubjectsOf = (corrections: readonly Correction[]) =>
+const readDismissedChecks = () =>
   new Set(
-    corrections.flatMap((c) => {
-      if (c.kind === "check-dismissed") {
-        return [cardSubjectOf(c.ref)];
-      }
-      // ponytail: his older "I don't care" on a name, read as its dismissal until the migration rewrites it.
-      return c.kind === "not-worth-naming"
-        ? [cardSubjectOf(`name:${nameKey(c.nameOrHandle) || c.nameOrHandle}`)]
-        : [];
-    })
+    readCorrections().flatMap((c) =>
+      c.kind === "check-dismissed" ? [cardSubjectOf(c.ref)] : []
+    )
   );
-const readDismissedChecks = () => dismissedSubjectsOf(readCorrections());
 
 export const checksOf = (inputs: CheckInputs): Check[] => {
   const c = ctxOf(inputs);
@@ -727,6 +718,10 @@ async function readChecks(
     dismissedChecks: readDismissedChecks(),
     fixes,
     fixing: fixingOf(held?.complaints?.(all) ?? []),
+    heldAttention: attentionMatters.filter(
+      (m) =>
+        m.state === "ending_unconfirmed" && (m.closingRefs?.length ?? 0) > 0
+    ),
     heldByAgents: held?.read() ?? null,
     isAttentionHidden: ask.isAttentionHidden,
     isForHandOut: (id) => forHandOut.has(id),
@@ -754,9 +749,6 @@ async function readChecks(
     payWith: settings().payments?.payWith,
     people,
     places: readPlaces(),
-    probablyDoneAttention: attentionMatters.filter(
-      (m) => m.state === "probably_done" && (m.closingRefs?.length ?? 0) > 0
-    ),
     samePersons: samePersonPairsOf(people),
     titles,
     today,

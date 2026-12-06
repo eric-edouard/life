@@ -95,7 +95,7 @@ export function endAttentionSteps(
 }
 
 /**
- * Reopens a closed or `probably_done` `AttentionMatter` by owner word (`reopen`): every ref in its `closingRefs` is
+ * Reopens a closed or `ending_unconfirmed` `AttentionMatter` by owner word (`reopen`): every ref in its `closingRefs` is
  * rejected for good, so none of them closes it again. The version written, none when it is open.
  */
 export function reopenAttentionMatter(

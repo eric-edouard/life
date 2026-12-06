@@ -226,11 +226,11 @@ test("resolve requires fresh-read verification, enforces two-tier closure, and s
   });
   expect(badQuote.ok).toBe(false);
 
-  // Uncertain evidence with verified structured record -> probably_done.
+  // Uncertain evidence with verified structured record -> ending_unconfirmed.
   const uncertain = applyResolve(
     m,
     AttentionResolve.parse({
-      ending: "probably_done",
+      ending: "ending_unconfirmed",
       id: m.id,
       sources: [{ at: T1, sourceRef: "pay_001" }],
     }),
@@ -244,7 +244,7 @@ test("resolve requires fresh-read verification, enforces two-tier closure, and s
   if (!uncertain.ok) {
     throw new Error("expected ok");
   }
-  expect(uncertain.matter.state).toBe("probably_done");
+  expect(uncertain.matter.state).toBe("ending_unconfirmed");
 
   // Strong verified quote -> done (no confirmation card needed).
   const closed = applyResolve(m, resolvePay, {
@@ -492,7 +492,7 @@ test("links-1-made-unneeded: a step made pointless by a later outcome resolves c
   const resolved = applyResolve(
     opened.matter,
     AttentionResolve.parse({
-      ending: "probably_done",
+      ending: "ending_unconfirmed",
       id: opened.matter.id,
       sources: [
         {
@@ -513,7 +513,7 @@ test("links-1-made-unneeded: a step made pointless by a later outcome resolves c
   );
   expect(resolved.ok).toBe(true);
   if (resolved.ok) {
-    expect(resolved.matter.state).toBe("probably_done");
+    expect(resolved.matter.state).toBe("ending_unconfirmed");
     expect(resolved.matter.closingRefs).toEqual(["msg:whatsapp|nov16"]);
   }
 });
