@@ -45,13 +45,11 @@ const proseIn = (source: string) =>
   ).length;
 
 test("no new instructions to a model or an agent are written in code: they live in prompts/", () => {
-  const found = Object.fromEntries(
-    repoFiles(LIFE_CODE_DIR, ["apps/server/src"], [".ts"])
-      .filter((f) => !f.endsWith(".test.ts"))
-      .map((f) => [f, proseIn(readFileSync(join(LIFE_CODE_DIR, f), "utf8"))])
-      .filter(([, n]) => n > 0)
-  );
-  for (const [file, n] of Object.entries(found)) {
+  for (const file of repoFiles(LIFE_CODE_DIR, ["apps/server/src"], [".ts"])) {
+    if (file.endsWith(".test.ts")) {
+      continue;
+    }
+    const n = proseIn(readFileSync(join(LIFE_CODE_DIR, file), "utf8"));
     expect([file, n]).toEqual([file, Math.min(n, STILL_IN_CODE[file] ?? 0)]);
   }
 });
