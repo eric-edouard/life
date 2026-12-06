@@ -110,9 +110,9 @@ private func cache() -> ReadCache {
     let pairing = asks.pairing
     asks.startOver()
     asks.items.apply(.succeeded(read, at))
-    asks.keepAnswered(shown, pairing: pairing)
+    asks.keepAnswered(shown, by: AnswerRequest(ref: shown.ref, options: ["a"]), at: at, pairing: pairing)
     #expect(asks.voiceAsks.contains { $0.ref == shown.ref })
-    asks.keepAnswered(shown, pairing: asks.pairing)
+    asks.keepAnswered(shown, by: AnswerRequest(ref: shown.ref, options: ["a"]), at: at, pairing: asks.pairing)
     #expect(!asks.voiceAsks.contains { $0.ref == shown.ref })
 }
 

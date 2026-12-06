@@ -167,6 +167,9 @@ private struct AskBody: View {
             // another language.
             if let identity = check.networkIdentity { NetworkIdentityRow(identity: identity) }
             if let said = check.said { SaidMessage(text: said.text, line: said.line().nilIfEmpty) }
+        case .yourMove:
+            // What raised his step: the words it rests on, who said them and when.
+            if let said = check.said { SaidMessage(text: said.text, line: said.line().nilIfEmpty) }
         case .newMatter:
             if let goal = check.goal { AskSentence(markdown: goal) }
         case .ending:

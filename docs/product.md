@@ -108,7 +108,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   its failure in words, never a silent tap (his ask of 6 Dec 2026). Naming a voice moves to the next one as soon as
   Life took it, or as soon as it is kept for when Life is back.
 - A matter shows who moves next ("I'm handling it" / "Hand back") and closes or drops whole by his word; an ask's
-  Mark as done ends its step alone.
+  Mark as done ends its step alone. A step he ended keeps its page: a Done or Dropped block with when, then what it
+  was and the words that raised it (his ask of 7 Dec 2026), and Undo while Life offers one.
 - A card's buttons are its options. One that needs a person, a name or a note asks for it on tap; one this build
   doesn't know opens "Tell the agent…". Its context is one link that opens a sheet (a `life:` link inside it opens
   there, with Back; a web link opens in Safari's view). Its needs are rows; a link shows its full host and opens only on

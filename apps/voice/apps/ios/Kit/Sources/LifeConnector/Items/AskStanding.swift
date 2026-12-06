@@ -10,10 +10,22 @@ extension ThreadAsk {
         case .waitingOnSomeone:
             [waitingOn.map { "Waiting on \($0)" } ?? "Waiting for a reply", at.map { $0.relativeDay(now: now) }]
                 .compactMap(\.self).joined(separator: " · ")
-        case .settled: closed?.sent == nil ? "Done" : recipient.map { "Sent to \($0)" } ?? "Sent"
+        case .settled:
+            closed?.sent != nil
+                ? recipient.map { "Sent to \($0)" } ?? "Sent"
+                : ended(now: now).map { [$0.label, $0.when].compactMap(\.self).joined(separator: " · ") }
         case .outdated: closed?.withdrawn?.why ?? "Out of date"
         case .underWay: "Under way"
         }
+    }
+
+    /// A settled ask that sent nothing: what his answer did ("Done", "Dropped") and when, when the phone knows it.
+    public func ended(now: Date) -> (label: String, when: String?, isDropped: Bool)? {
+        guard state == .settled, closed?.sent == nil else { return nil }
+        let picked = check?.options.first { closed?.answer?.options.contains($0.id) == true }
+        return (
+            picked?.doneLabel ?? "Done", closed?.answer?.at.map { $0.relativeDay(now: now, withTime: true) },
+            picked?.icon == .drop)
     }
 }
 

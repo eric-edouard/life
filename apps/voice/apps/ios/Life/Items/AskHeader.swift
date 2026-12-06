@@ -11,6 +11,8 @@ struct AskHeader: View {
     let state: ItemState
     /// Where it stands (`AskFullScreenView.stateBadgeLine`); nil: nothing under the title.
     let line: String?
+    /// A step he ended (`ThreadAsk.ended`): drawn as its own settled block in place of `line`.
+    var ended: (label: String, when: String?, isDropped: Bool)?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()
 
@@ -48,7 +50,12 @@ struct AskHeader: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
 
-            if let line {
+            if let ended {
+                NoticeBlock(
+                    title: ended.label, message: ended.when.map { $0.prefix(1).uppercased() + $0.dropFirst() },
+                    isSettled: true, mark: ended.isDropped ? .close : .tick)
+                    .padding(.top, Metrics.Spacing.s)
+            } else if let line {
                 HStack(spacing: Metrics.Spacing.xs) {
                     if state == .settled {
                         Glyph(.tick, size: 13)

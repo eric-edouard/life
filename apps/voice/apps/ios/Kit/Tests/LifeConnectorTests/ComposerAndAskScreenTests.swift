@@ -76,6 +76,23 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
     #expect(waiting.standingLine(now: now, recipient: nil, waitingOn: "Kit")?.hasPrefix("Waiting on Kit · ") == true)
 }
 
+/// A step he ended reads what he picked and when, until Life's read has it: Drop is never "Done".
+@Test func aStepHeEndedSaysWhatHePickedAndWhen() throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    let inbox = try decoder.decode(Inbox.self, from: Data(wireText("life/read_inbox.json").utf8))
+    let step = ThreadAsk(check: try #require(inbox.decisions.first { $0.group == .yourMove }))
+    let line = { (pick: String) in
+        step.answered(AnswerRequest(ref: step.ref, options: [pick]), at: now.addingTimeInterval(-60))
+            .standingLine(now: now, recipient: nil, waitingOn: nil) ?? ""
+    }
+    #expect(line("drop").hasPrefix("Dropped · "))
+    #expect(line("done").hasPrefix("Done · "))
+    #expect(step.answered(AnswerRequest(ref: step.ref, options: ["drop"]), at: now).ended(now: now)?.isDropped == true)
+    #expect(step.answered(AnswerRequest(ref: step.ref, options: ["drop"]), at: now).check == step.check)
+}
+
 @Test func aCardsContextLeavesOutWhatTheScreenAlreadySays() throws {
     func check(context: String) throws -> Decision {
         let fields: [String: Any] = [
