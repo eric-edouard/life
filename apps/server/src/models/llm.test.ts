@@ -339,33 +339,39 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
   }
 });
 
-test("a CLI that fails logs its kind, never its words", async () => {
-  const spawned = spyOn(Bun, "spawn").mockImplementation((() => ({
-    exited: Promise.resolve(1),
-    signalCode: null,
-    stderr: new Response("the words of the call").body,
-    stdout: new Response("").body,
-  })) as unknown as typeof Bun.spawn);
-  try {
-    await expect(
-      askOnce({
-        dir: mkdtempSync(join(tmpdir(), "life-cli-")),
-        input: {},
-        llm: { engine: "claude", model: "m" },
-        prompt: "eval-judge.v3",
-        reads: { memory: 1 } as CallReads,
-        run: "r",
-      })
-    ).rejects.toThrow("claude exited 1");
-  } finally {
-    spawned.mockRestore();
+test.each([
+  [1, null],
+  [143, "SIGTERM"],
+])(
+  "a CLI that fails (exit %d, signal %s) before its timeout logs cli_error, never its words",
+  async (exit, signal) => {
+    const spawned = spyOn(Bun, "spawn").mockImplementation((() => ({
+      exited: Promise.resolve(exit),
+      signalCode: signal,
+      stderr: new Response("the words of the call").body,
+      stdout: new Response("").body,
+    })) as unknown as typeof Bun.spawn);
+    try {
+      await expect(
+        askOnce({
+          dir: mkdtempSync(join(tmpdir(), "life-cli-")),
+          input: {},
+          llm: { engine: "claude", model: "m" },
+          prompt: "eval-judge.v3",
+          reads: { memory: 1 } as CallReads,
+          run: "r",
+        })
+      ).rejects.toThrow(`claude exited ${signal ?? exit}`);
+    } finally {
+      spawned.mockRestore();
+    }
+    const line = logEvents(logFileOf(new Date().toISOString()), "model.run").at(
+      -1
+    );
+    expect(line).toMatchObject({ error: "cli_error", errorType: "cli_error" });
+    expect(JSON.stringify(line)).not.toContain("the words of the call");
   }
-  const line = logEvents(logFileOf(new Date().toISOString()), "model.run").at(
-    -1
-  );
-  expect(line).toMatchObject({ error: "cli_error", errorType: "cli_error" });
-  expect(JSON.stringify(line)).not.toContain("the words of the call");
-});
+);
 
 /** What one model CLI was started with. */
 interface Run {

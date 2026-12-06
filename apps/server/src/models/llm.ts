@@ -281,7 +281,7 @@ async function cli(
   o: { env: Record<string, string>; stdin: string }
 ) {
   const cwd = await mkdtemp(join(tmpdir(), "life-llm-"));
-  const { code, killed, stderr, stdout } = await exec(args(cwd), {
+  const { code, killed, stderr, stdout, timedOut } = await exec(args(cwd), {
     cwd,
     env: o.env,
     stdin: o.stdin,
@@ -293,9 +293,12 @@ async function cli(
       .map((t) => t.trim().slice(-300))
       .filter(Boolean)
       .join(" | ");
+    const how = timedOut
+      ? `timed out after ${MODEL_TIMEOUT_MS / 1000} s`
+      : `exited ${killed ?? code}`;
     throw failureOf(
-      killed ? "timed_out" : "cli_error",
-      `${name} ${killed ? `timed out after ${MODEL_TIMEOUT_MS / 1000} s` : `exited ${code}`}: ${detail}`
+      timedOut ? "timed_out" : "cli_error",
+      `${name} ${how}: ${detail}`
     );
   }
   return stdout;
