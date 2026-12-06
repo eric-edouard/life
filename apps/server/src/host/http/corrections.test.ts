@@ -79,11 +79,12 @@ test("connector-dismiss-check: his token dismisses one of Life's own questions a
 // agent's or his own, it would skip his one dismissal (`check-dismissed`).
 test("a not-worth-naming correction is refused on every write", async () => {
   const said = { kind: "not-worth-naming", nameOrHandle: "Bastien" };
-  for (const agent of [undefined, "agt_main"]) {
-    await expect(
-      correct({ correction: said, kind: "memory" }, agent)
-    ).rejects.toThrow("no longer written");
-  }
+  await expect(correct({ correction: said, kind: "memory" })).rejects.toThrow(
+    "no longer written"
+  );
+  await expect(
+    correct({ correction: said, kind: "memory" }, "agt_main")
+  ).rejects.toThrow("no longer written");
   expect(readCorrections().some((c) => c.kind === "not-worth-naming")).toBe(
     false
   );
