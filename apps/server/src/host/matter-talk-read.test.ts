@@ -1,7 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { SCHEMA } from "../desk/store/desk-store";
 import { appendMatterEvent } from "../memory/matters/matter-events";
 import { MATTER_INDEX } from "../memory/matters/matter-index";
 import { appendMatter } from "../memory/matters/matter-store";
@@ -195,10 +194,18 @@ test("matter-wire-v2: a matter's work is its matter_work row: agent, lease and l
   const id = "matter_00000000aa04";
   storedMatter(id);
   const desk = new Database(":memory:");
-  desk.exec(SCHEMA);
-  const read = spyOn(deskRead, "readDesk").mockImplementation(
-    (f) => ({ state: "ok", value: f(desk) }) as never
+  // The desk's own table (`MATTER_WORK_TABLE`, desk/store) as `readDesk` hands it: host reads, never imports, the desk.
+  desk.run(
+    "create table matter_work (matter_id text primary key, agent_id text not null, session text, lease text not null, last_result text, last_turn_at text)"
   );
+  // Only `matter_work` is made: any other read of this desk reads as a desk Life can't read.
+  const read = spyOn(deskRead, "readDesk").mockImplementation((f) => {
+    try {
+      return { state: "ok", value: f(desk) } as never;
+    } catch {
+      return { state: "unreadable" } as never;
+    }
+  });
   try {
     expect(readMatterTalk(id).work).toEqual({ lease: "idle" });
     desk.run(

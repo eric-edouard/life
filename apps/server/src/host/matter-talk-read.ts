@@ -105,7 +105,7 @@ interface HistoryLine {
 }
 
 /** `m`'s history, oldest first: its opening, each step (at its first record's instant), its watch, his deferral, its close. Pure. */
-export function historyOf(m: MatterNow): HistoryLine[] {
+function matterHistoryOf(m: MatterNow): HistoryLine[] {
   const lines: HistoryLine[] = [
     { at: m.primary.at, kind: "opened", ref: m.primary.ref, text: m.goal },
     ...m.steps.map(
@@ -135,7 +135,7 @@ export function historyOf(m: MatterNow): HistoryLine[] {
  */
 const matterWireOf = (m: MatterNow, mode: MatterMode, work: MatterWork) => ({
   control: m.control,
-  history: historyOf(m),
+  history: matterHistoryOf(m),
   lifecycle: m.lifecycle,
   mode,
   work,
