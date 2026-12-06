@@ -15,8 +15,37 @@ public final class ThreadAsks {
     /// The key of a tap whose call may have run (its connection failed): the same tap repeats with it, so Life sends
     /// nothing twice.
     public var taps = AnswerTaps()
-    /// Ref of the ask shown in the full-screen Ask view.
-    public var openedAskRef: String?
+    /// Full-screen Ask overlays currently open, in stack order (`id` = `AskPresentation.id`), so pushing an evidence
+    /// link over a pushed card and dismissing it restores the original card's ref.
+    private var openedAskStack: [(id: UUID, ref: String)] = []
+    private var manualOpenedAskRef: String?
+    /// Ref of the topmost ask shown in the full-screen Ask view.
+    public var openedAskRef: String? {
+        get { openedAskStack.last?.ref ?? manualOpenedAskRef }
+        set {
+            manualOpenedAskRef = newValue
+            if newValue == nil { openedAskStack = [] }
+        }
+    }
+
+    /// Records the resolved ref for `id` in the open-ask stack (updating in place if already open).
+    public func setOpenedAsk(id: UUID, ref: String) {
+        if let index = openedAskStack.firstIndex(where: { $0.id == id }) {
+            openedAskStack[index].ref = ref
+        } else {
+            openedAskStack.append((id: id, ref: ref))
+        }
+    }
+
+    /// Removes `id` from the open-ask stack on dismissal so any card underneath regains focus.
+    public func closeOpenedAsk(id: UUID) {
+        openedAskStack.removeAll { $0.id == id }
+    }
+
+    /// The resolved ref for a specific open Ask presentation `id`.
+    public func openedAsk(for id: UUID) -> String? {
+        openedAskStack.first(where: { $0.id == id })?.ref
+    }
     /// The thread's ask rows on screen now (an ask's ref, the row's own id: one ask may show twice), the latest seen
     /// last: their refs go with his words so Life knows which card he means. Not observed: rows set it while he
     /// scrolls, and nothing draws from it.

@@ -118,7 +118,7 @@ struct AskFullScreenView: View {
                     seedInitialAsk()
                 }
                 .onDisappear {
-                    if let ref = activeRef, life.asks.openedAskRef == ref { life.asks.openedAskRef = nil }
+                    life.asks.closeOpenedAsk(id: presentation.id)
                     if isEditingThisDraft { life.asks.cancelDraftEdit() }
                 }
                 .task(id: autoReturnToken) {
@@ -246,7 +246,7 @@ struct AskFullScreenView: View {
         case .ref(let ref, let origin):
             if let origin, !CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
                 isNotFound = true
-            } else {
+            } else if LifeRefPage(ref) != .evidence {
                 open(ref)
             }
         case .notification(let pushId, let kept, let origin):
@@ -272,6 +272,13 @@ struct AskFullScreenView: View {
         case .ref(let ref, let origin):
             if let origin, !CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
                 isNotFound = true
+                return
+            }
+            if LifeRefPage(ref) == .evidence {
+                isLoading = true
+                await life.fetch(ref) { fetchedLink.apply($0) }
+                isNotFound = fetchedLink.value == nil && !fetchedLink.hasFailed
+                isLoading = false
                 return
             }
             open(ref)
@@ -306,7 +313,7 @@ struct AskFullScreenView: View {
     private func open(_ ref: String) {
         let latest = life.asks.latestRef(from: ref)
         resolvedRef = latest
-        life.asks.openedAskRef = latest
+        life.asks.setOpenedAsk(id: presentation.id, ref: latest)
     }
 
     private func resignKeyboard() {

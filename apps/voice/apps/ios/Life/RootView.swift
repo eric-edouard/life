@@ -139,7 +139,7 @@ struct RootView: View {
                 let topRef: String? =
                     switch presentation.kind {
                     case .ref(let id, _): id
-                    default: life.asks.openedAskRef
+                    default: life.asks.openedAsk(for: presentation.id) ?? life.asks.openedAskRef
                     }
                 if topRef == edit.ref { return }
             }
@@ -223,7 +223,17 @@ struct RootView: View {
             \.openURL,
             OpenURLAction { url in
                 guard let ref = URL.lifeRef(url) else { return .systemAction }
-                let kind = life.asks.openedAskRef.flatMap { life.asks.ask($0)?.check?.linkKind(for: ref) }
+                let activeAskRef: String? =
+                    if case .ask(let presentation) = door.topOverlay {
+                        life.asks.openedAsk(for: presentation.id)
+                            ?? {
+                                if case .ref(let id, _) = presentation.kind { return id }
+                                return nil
+                            }()
+                    } else {
+                        nil
+                    }
+                let kind = activeAskRef.flatMap { life.asks.ask($0)?.check?.linkKind(for: ref) }
                 open(ref, name: URL.lifeName(url), kind: kind)
                 return .handled
             }
@@ -248,7 +258,7 @@ struct RootView: View {
         switch top {
         case .ask(let presentation):
             let ref: String? =
-                life.asks.openedAskRef
+                life.asks.openedAsk(for: presentation.id)
                 ?? {
                     if case .ref(let id, _) = presentation.kind { return id }
                     return nil
@@ -336,7 +346,7 @@ struct RootView: View {
         switch LifeRefPage(ref, kind: kind) {
         case .matter: door.open(.matter(MatterPresentation(matterId: ref, title: name, sourceID: nil)))
         case .profile: door.open(.profile(ProfilePresentation(ref: ref, name: name, sourceID: nil)))
-        case .ask: door.open(.ask(.ref(ref, origin: origin, sourceID: nil)))
+        case .ask, .evidence: door.open(.ask(.ref(ref, origin: origin, sourceID: nil)))
         }
     }
 

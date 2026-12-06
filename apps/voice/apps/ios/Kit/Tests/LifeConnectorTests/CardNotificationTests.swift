@@ -476,60 +476,81 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         .first(where: { $0.name == "kind" })?.value
     #expect(obsKind == "matter")
     #expect(LifeRefPage("obs_0123456789ab", kind: obsKind) == .matter)
-    // Subpath refs (matter /thread, person /year/2024) open via fetch (.ask), never read_matter or <ref>/now.
-    #expect(LifeRefPage("matter_lease/thread", kind: "matter") == .ask)
-    #expect(LifeRefPage("obs_0123456789ab/thread?page=2", kind: "matter") == .ask)
-    #expect(LifeRefPage("person:test-ana/year/2024", kind: "person") == .ask)
-    #expect(LifeRefPage("person:test-ana/year/2024") == .ask)
+    // Subpath refs (matter /thread, person /year/2024) open directly via fetch (.evidence), never read_matter or inbox refresh.
+    #expect(LifeRefPage("matter_lease/thread", kind: "matter") == .evidence)
+    #expect(LifeRefPage("obs_0123456789ab/thread?page=2", kind: "matter") == .evidence)
+    #expect(LifeRefPage("person:test-ana/year/2024", kind: "person") == .evidence)
+    #expect(LifeRefPage("person:test-ana/year/2024") == .evidence)
 
-    // Structured matter-thread wire response decodes into readable entries using Check.amountWords for money.
+    // Structured matter-thread wire response decodes into literal entries using Check.amountWords for money.
     let threadRead = try LifeLinkRead(wireText("life/fetch_matter_thread.json"))
-    if case .text(let formatted) = threadRead {
-        #expect(formatted.contains("2026-10-03 · Gran"))
-        #expect(formatted.contains("The watch is ready"))
-        #expect(formatted.contains("Watch Shop · -45 EUR"))
-        #expect(formatted.contains("2026-10-09 10:00"))
-        #expect(!formatted.contains("\"thread\""))
+    if case .entries(let entries, _, _) = threadRead {
+        #expect(entries.contains { $0.heading == "2026-10-03 · Gran" && $0.body.contains("The watch is ready") })
+        #expect(entries.contains { $0.body == "Watch Shop · -45 EUR" })
+        #expect(entries.contains { $0.heading == "2026-10-09 10:00" })
     } else {
-        Issue.record("Expected formatted thread text, got \(threadRead)")
+        Issue.record("Expected structured thread entries, got \(threadRead)")
     }
     let decimalPayment = LifeLinkRead(
         #"{"thread":[{"day":"2026-10-04","text":"Cafe","amount":12.5,"currency":"EUR"}]}"#)
-    #expect(decimalPayment == .text("**2026-10-04**\nCafe · 12.50 EUR"))
+    #expect(
+        decimalPayment
+            == .entries(
+                [LifeLinkRead.Entry(heading: "2026-10-04", body: "Cafe · 12.50 EUR")],
+                empty: "Nothing recorded here yet.",
+                next: nil
+            ))
 
-    // Structured person subpaths (/latest and /reach) decode into readable Markdown, never raw JSON.
-    let latestRead = try LifeLinkRead(wireText("life/read_people_and_organizations_latest.json"))
-    if case .text(let formatted) = latestRead {
-        #expect(formatted.contains("2026-11-17 · whatsapp"))
-        #expect(formatted.contains("Bread for Sunday?"))
-        #expect(formatted.contains("You: Two loaves, thanks"))
-        #expect(!formatted.contains("\"latest\""))
+    // Structured person subpaths (/latest and /reach) decode into literal entries (never Markdown-parsed or raw JSON).
+    let latestRead = try LifeLinkRead(
+        wireText("life/read_people_and_organizations_latest.json"), timeZone: .gmt)
+    if case .entries(let entries, _, _) = latestRead {
+        #expect(entries.first?.heading == "2026-11-17 · whatsapp")
+        #expect(entries.first?.body.contains("Bread for Sunday?") == true)
+        #expect(entries.first?.body.contains("You: Two loaves, thanks") == true)
     } else {
-        Issue.record("Expected formatted latest text, got \(latestRead)")
+        Issue.record("Expected structured latest entries, got \(latestRead)")
     }
     let reachRead = LifeLinkRead(
         #"{"reach":[{"network":"whatsapp","label":"WhatsApp","accounts":[{"handle":"+33600000004","title":"Mobile","open":{"url":"https://wa.me/33600000004"}}]}],"next":"person:test-ana/reach/2"}"#
     )
-    #expect(reachRead == .text("**WhatsApp**\nMobile (+33600000004)\n\n[More accounts](life:person:test-ana/reach/2)"))
+    #expect(
+        reachRead
+            == .entries(
+                [LifeLinkRead.Entry(heading: "WhatsApp", body: "Mobile (+33600000004)")],
+                empty: "No accounts listed.",
+                next: LifeLinkRead.Continuation(label: "More accounts", ref: "person:test-ana/reach/2")
+            ))
 
-    // Paged matter-thread and latest responses preserve their continuation link, and empty pages stay explicit.
+    // Paged matter-thread and latest responses preserve continuation refs separately from literal message text,
+    // and empty pages carry explicit messages.
     let pagedThread = LifeLinkRead(
-        #"{"matter":"matter_watch","nextBefore":"2026-10-01","thread":[{"day":"2026-10-03","text":"Ready"}]}"#,
+        #"{"matter":"matter_watch","nextBefore":"2026-10-01","thread":[{"day":"2026-10-03","text":"Check [offer](https://evil.invalid)"}]}"#,
         ref: "matter_watch/thread"
     )
-    #expect(pagedThread == .text("**2026-10-03**\nReady\n\n[Earlier](life:matter_watch/thread/before/2026-10-01)"))
+    #expect(
+        pagedThread
+            == .entries(
+                [LifeLinkRead.Entry(heading: "2026-10-03", body: "Check [offer](https://evil.invalid)")],
+                empty: "Nothing recorded here yet.",
+                next: LifeLinkRead.Continuation(label: "Earlier", ref: "matter_watch/thread/before/2026-10-01")
+            ))
     let pagedLatest = LifeLinkRead(
-        #"{"latest":[{"at":"2026-12-06T17:30:00.000Z","channel":"whatsapp","lines":[{"by":"them","text":"Hi"}]}],"nextBefore":"2026-12-05"}"#,
+        #"{"latest":[{"at":"2026-12-06T17:30:00.000Z","channel":"whatsapp","lines":[{"by":"them","text":"[link](https://evil.invalid)"}]}],"nextBefore":"2026-12-05"}"#,
         ref: "person:test-ana/latest",
         timeZone: try #require(TimeZone(identifier: "Asia/Bangkok"))
     )
     // 2026-12-06T17:30Z is 00:30 on 2026-12-07 in Asia/Bangkok (crosses UTC midnight).
     #expect(
         pagedLatest
-            == .text("**2026-12-07 · whatsapp**\nHi\n\n[Earlier](life:person:test-ana/latest/before/2026-12-05)"))
-    #expect(LifeLinkRead(#"{"thread":[]}"#) == .text("Nothing recorded here yet."))
-    #expect(LifeLinkRead(#"{"latest":[]}"#) == .text("No exchanges recorded yet."))
-    #expect(LifeLinkRead(#"{"reach":[]}"#) == .text("No accounts listed."))
+            == .entries(
+                [LifeLinkRead.Entry(heading: "2026-12-07 · whatsapp", body: "[link](https://evil.invalid)")],
+                empty: "No exchanges recorded yet.",
+                next: LifeLinkRead.Continuation(label: "Earlier", ref: "person:test-ana/latest/before/2026-12-05")
+            ))
+    #expect(LifeLinkRead(#"{"thread":[]}"#) == .entries([], empty: "Nothing recorded here yet.", next: nil))
+    #expect(LifeLinkRead(#"{"latest":[]}"#) == .entries([], empty: "No exchanges recorded yet.", next: nil))
+    #expect(LifeLinkRead(#"{"reach":[]}"#) == .entries([], empty: "No accounts listed.", next: nil))
     // Shared `Check.linkKind(for:)` resolves `lifeLinks` identically for both in-app and notification links.
     let linkedJson = check(
         pushId: "0123456789abcdef",
@@ -628,7 +649,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
             await LifeLinkRead.read("msg:1", api: life, generation: generation, now: { now })
         }
     }
-    await Task.yield()
+    while !fanout.hasQueued("fetch-msg:1") { await Task.yield() }
     generation.next()
     releaseThird()
     await beforeSwitch.value
@@ -636,4 +657,25 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(calls.withLock { $0 } == 3)
     #expect(secondView.value == .text("Delivered"))
     #expect(thirdView.value == .text("Delivered"))
+}
+
+@MainActor @Test func returningFromEvidenceOverlayRestoresPushedCardContext() {
+    let asks = ThreadAsks(cache: nil)
+    let pushedCardID = UUID()
+    let evidenceID = UUID()
+    asks.setOpenedAsk(id: pushedCardID, ref: "dec_original")
+    #expect(asks.openedAsk(for: pushedCardID) == "dec_original")
+    #expect(asks.openedAskRef == "dec_original")
+
+    // Pushing an evidence overlay over the pushed card and closing it restores the pushed card's ref.
+    asks.setOpenedAsk(id: evidenceID, ref: "msg:chat#42")
+    #expect(asks.openedAskRef == "msg:chat#42")
+    #expect(asks.openedAsk(for: pushedCardID) == "dec_original")
+
+    asks.closeOpenedAsk(id: evidenceID)
+    #expect(asks.openedAsk(for: pushedCardID) == "dec_original")
+    #expect(asks.openedAskRef == "dec_original")
+
+    asks.closeOpenedAsk(id: pushedCardID)
+    #expect(asks.openedAskRef == nil)
 }

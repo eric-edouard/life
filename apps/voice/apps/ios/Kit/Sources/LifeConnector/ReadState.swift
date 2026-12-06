@@ -186,6 +186,11 @@ public final class ReadFanout<Value: Sendable> {
         self.generation = generation
     }
 
+    /// Whether a queued pass for `key` in the current pairing already has waiting callers.
+    public func hasQueued(_ key: String) -> Bool {
+        !(queuedWaiters[Flight(key: key, pairing: generation.current)]?.isEmpty ?? true)
+    }
+
     public func run(
         _ key: String,
         deliver: @escaping (ReadState<Value>.Event) -> Void,
