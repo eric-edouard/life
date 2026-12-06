@@ -167,7 +167,7 @@ function seenHandles() {
         .map((r) =>
           writtenContactKeyOf(
             r.person.slice(UNKNOWN.length),
-            !!sourceOf(r.source).hasPhoneHandles
+            !!sourceOf(r.source)?.hasPhoneHandles
           )
         )
     ) ?? [];

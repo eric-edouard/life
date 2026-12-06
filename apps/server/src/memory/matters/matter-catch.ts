@@ -77,7 +77,7 @@ export async function catchUpOnRule(
         ({ unit }) =>
           instructionsOn([line], {
             channels: [unit.source, unit.key],
-            people: unit.people.map(people.refOf),
+            people: unit.people.map((p) => people.refOf(p)),
           }).length > 0
       );
   // Every line, not only what the arrival's gate lets through: his reply in a chat, or a group he never wrote in, may

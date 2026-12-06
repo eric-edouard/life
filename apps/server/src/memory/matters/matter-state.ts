@@ -605,7 +605,7 @@ export function resolveMatterPeople(
   m: Matter,
   refOf: (ref: string) => string
 ): Matter {
-  const folded = [...new Set(m.people.map(refOf))];
+  const folded = [...new Set(m.people.map((p) => refOf(p)))];
   return folded.length === m.people.length &&
     folded.every((p, i) => p === m.people[i])
     ? m

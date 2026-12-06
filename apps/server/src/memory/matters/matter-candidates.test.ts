@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
 import invoice from "../../../../../scripts/matter-fixtures/paid-invoice-closes.json";
 import { Matter } from "../../records/matter-version";
-import { CANDIDATE_LIMIT, readMatterCandidates } from "./matter-candidates";
+import {
+  CANDIDATE_LIMIT,
+  readMatterCandidates,
+  touchOf,
+} from "./matter-candidates";
 import { shouldBypassFilter } from "./matter-filter";
 
 const open = Matter.parse(invoice.initialMatters[0]);
@@ -68,4 +72,18 @@ test("candidate lookup ranks raw identity, then shared person, then meaning even
     null
   );
   expect(offline[0]?.id).toBe("meaning");
+});
+
+test("matter-people-refof-index: a batch's people are read one by one, never with map's index as where a handle was read", () => {
+  // The live refOf takes where a handle was read (`from`) second: an index there crashed matter.arrival.
+  const refOf = (ref: string, ...rest: unknown[]) => {
+    expect(rest).toEqual([]);
+    return ref;
+  };
+  const people = ["unknown:Ana", "person:ash"];
+  const touch = touchOf(
+    [{ ...item, people, sourceRef: "msg:x", text: "See you soon" }],
+    refOf
+  );
+  expect(touch({ ...open, people: ["person:ash"] })).toBe("person");
 });
