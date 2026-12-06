@@ -527,13 +527,13 @@ final class LifeStore {
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "answer") { awake.end() }
         if request.isUndo { asks.unsettle(request.ref) }
-        let shown = asks.ask(request.ref)
+        let (shown, pairing) = (asks.ask(request.ref), asks.pairing)
         await send(request, for: life ?? pairedLife)
         awake.end()
         // The button shows its done for a moment; then, as the card closes, its row is settled at once, before Life's read.
         if let shown, ThreadAsks.settles(shown, by: request, as: state(of: .answer(ref: request.ref))) {
             if life == nil { try? await Task.sleep(for: .seconds(1)) }
-            asks.keepAnswered(shown)
+            asks.keepAnswered(shown, pairing: pairing)
         }
         await refreshItems()
     }

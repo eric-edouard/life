@@ -94,3 +94,18 @@ private func cache() -> ReadCache {
     #expect(sent == ["a"])
     #expect(asks.queued.entries.map(\.request.ref) == ["new"] && asks.caughtUp == nil)
 }
+
+/// An answer taken under one pairing settles nothing once another began while it went.
+@MainActor @Test func anAnswerFromAnEarlierPairingSettlesNothing() throws {
+    let asks = ThreadAsks(cache: nil)
+    let read = try ThreadRead.parsed(wireText("../e2e/lab_asks.json"))
+    asks.items.apply(.succeeded(read, at))
+    let shown = try #require(asks.voiceAsks.first)
+    let pairing = asks.pairing
+    asks.startOver()
+    asks.items.apply(.succeeded(read, at))
+    asks.keepAnswered(shown, pairing: pairing)
+    #expect(asks.voiceAsks.contains { $0.ref == shown.ref })
+    asks.keepAnswered(shown, pairing: asks.pairing)
+    #expect(!asks.voiceAsks.contains { $0.ref == shown.ref })
+}
