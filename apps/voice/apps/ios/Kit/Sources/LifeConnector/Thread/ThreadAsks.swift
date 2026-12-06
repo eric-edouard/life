@@ -171,6 +171,12 @@ public final class ThreadAsks {
     /// A tapped push's card, held until a read has it.
     public func hold(_ ask: ThreadAsk, at: Date) { pushedCards.hold(ask, at: at) }
 
+    /// Whether `ref` (or its latest replacement) was held from a notification and confirmed absent by a subsequent
+    /// thread read.
+    public func isWithdrawn(_ ref: String) -> Bool {
+        pushedCards.withdrawn.contains(latestRef(from: ref)) || pushedCards.withdrawn.contains(ref)
+    }
+
     /// A tapped notification's card at once, with no read: the newest read's, a held push's, or the one its
     /// notification kept (`kept`) when read from the exact pairing (`pairedWith`, `clientID`) held now.
     public func notifiedAsk(
@@ -217,16 +223,19 @@ public final class ThreadAsks {
     /// His Undo: the ask is Life's again.
     public func unsettle(_ ref: String) { answeredAsks[ref] = nil }
 
-    /// His answer kept for when Life (`origin`) is back, under its tap's key.
-    public func queue(_ request: AnswerRequest, origin: URL, at: Date) {
-        queued.add(request, key: taps.key(for: request), origin: origin, at: at)
+    /// His answer kept for when Life (`origin`, `clientID`) is back, under its tap's key.
+    public func queue(_ request: AnswerRequest, origin: URL, clientID: String, at: Date) {
+        queued.add(request, key: taps.key(for: request), origin: origin, clientID: clientID, at: at)
         saveQueued()
     }
 
-    /// Back in reach, each answer taken meanwhile goes in order with its own tap's key (`send`), to the Life it was
-    /// decided for: one for another Life than `origin` is dropped, Life itself drops one whose ask went out of date,
-    /// and one that failed with nothing done stays for next time. What went and what was dropped is said once.
-    public func flush(origin: URL, send: (QueuedAnswers.Entry) async -> ActionState<ActionProof>) async {
+    /// Back in reach, each answer taken meanwhile goes in order with its own tap's key (`send`), to the Life pairing
+    /// (`origin`, `clientID`) it was decided for: one missing its client ID or belonging to another pairing is dropped,
+    /// Life itself drops one whose ask went out of date, and one that failed with nothing done stays for next time.
+    /// What went and what was dropped is said once.
+    public func flush(
+        origin: URL, clientID: String, send: (QueuedAnswers.Entry) async -> ActionState<ActionProof>
+    ) async {
         guard !isFlushing, !queued.entries.isEmpty else { return }
         isFlushing = true
         defer { isFlushing = false }
@@ -234,7 +243,13 @@ public final class ThreadAsks {
         let pairing = pairing
         for entry in queued.entries {
             let ref = entry.request.ref
-            guard entry.origin == origin else { queued.remove(ref); dropped += 1; continue }
+            guard entry.origin == origin, let entryClient = entry.clientID, !entryClient.isEmpty,
+                entryClient == clientID
+            else {
+                queued.remove(ref)
+                dropped += 1
+                continue
+            }
             let shown = ask(ref)
             let state = await send(entry)
             // Another Life, or none, since this one went: nothing of the old queue touches the new one.

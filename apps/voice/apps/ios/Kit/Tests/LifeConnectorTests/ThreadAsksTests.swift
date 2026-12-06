@@ -15,12 +15,12 @@ private func cache() -> ReadCache {
 @MainActor @Test func aFlushSendsEachKeptAnswerToItsLifeOnceAndSaysWhatWent() async throws {
     let kept = cache()
     let asks = ThreadAsks(cache: kept)
-    asks.queue(AnswerRequest(ref: "a", options: ["done"]), origin: lifeA, at: at)
-    asks.queue(AnswerRequest(ref: "b", options: ["done"]), origin: lifeB, at: at)
-    asks.queue(AnswerRequest(ref: "c", options: ["done"]), origin: lifeA, at: at)
+    asks.queue(AnswerRequest(ref: "a", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
+    asks.queue(AnswerRequest(ref: "b", options: ["done"]), origin: lifeB, clientID: "client-b", at: at)
+    asks.queue(AnswerRequest(ref: "c", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
     #expect(ThreadAsks(cache: kept).queued.entries.map(\.request.ref) == ["a", "b", "c"])
     var sent: [String] = []
-    await asks.flush(origin: lifeA) { entry in
+    await asks.flush(origin: lifeA, clientID: "client-a") { entry in
         sent.append(entry.request.ref)
         return entry.request.ref == "a"
             ? .succeeded(.recorded, steps: [])
@@ -37,7 +37,7 @@ private func cache() -> ReadCache {
     let asks = ThreadAsks(cache: cache())
     let read = try ThreadRead.parsed(wireText("life/read_thread.json"))
     asks.items.apply(.succeeded(read, at))
-    asks.queue(AnswerRequest(ref: "a", options: ["done"]), origin: lifeA, at: at)
+    asks.queue(AnswerRequest(ref: "a", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
     (asks.naming, asks.namingWords, asks.openedAskRef) = ("a", "Cla", "a")
     asks.beginDraftEdit(.init(ref: "a", title: "Reply", matter: nil, originalText: "Hi"))
     asks.show("a", row: UUID(), isShown: true)
@@ -77,20 +77,20 @@ private func cache() -> ReadCache {
     let asks = ThreadAsks(cache: nil)
     asks.items.apply(.succeeded(try ThreadRead.parsed(wireText("../e2e/lab_asks.json")), at))
     let first = try #require(asks.voiceAsks.first)
-    asks.queue(AnswerRequest(ref: first.ref, options: ["done"]), origin: lifeA, at: at)
+    asks.queue(AnswerRequest(ref: first.ref, options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
     #expect(!asks.voiceAsks.contains { $0.ref == first.ref })
 }
 
 /// Another pairing while a queued answer was on its way: the old flush stops there and touches nothing of the new.
 @MainActor @Test func aFlushStopsWhenThePairingChangesUnderIt() async {
     let asks = ThreadAsks(cache: nil)
-    asks.queue(AnswerRequest(ref: "a", options: ["done"]), origin: lifeA, at: at)
-    asks.queue(AnswerRequest(ref: "b", options: ["done"]), origin: lifeA, at: at)
+    asks.queue(AnswerRequest(ref: "a", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
+    asks.queue(AnswerRequest(ref: "b", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
     var sent: [String] = []
-    await asks.flush(origin: lifeA) { entry in
+    await asks.flush(origin: lifeA, clientID: "client-a") { entry in
         sent.append(entry.request.ref)
         asks.startOver()
-        asks.queue(AnswerRequest(ref: "new", options: ["done"]), origin: lifeB, at: at)
+        asks.queue(AnswerRequest(ref: "new", options: ["done"]), origin: lifeB, clientID: "client-b", at: at)
         return .succeeded(.recorded, steps: [])
     }
     #expect(sent == ["a"])
@@ -128,4 +128,41 @@ private func cache() -> ReadCache {
     asks.show("card/0", row: rows[0], isShown: false)
     #expect(asks.threadScreen.visible?.last == "card/0")
     #expect(asks.threadScreen.tab == "thread")
+}
+
+/// Across a cold start, queued answers persisted under one client ID at a shared loopback origin are never replayed
+/// to a different client ID at that same origin, nor are legacy entries that lack a client ID.
+@MainActor @Test func aColdStartFlushRefusesQueuedAnswersFromAnotherClientAtTheSameOrigin() async throws {
+    let kept = cache()
+    let loopback = testURL("http://127.0.0.1:4242")
+    let firstLaunch = ThreadAsks(cache: kept)
+    firstLaunch.queue(AnswerRequest(ref: "old_card", options: ["send"]), origin: loopback, clientID: "client-a", at: at)
+
+    // Cold-start relaunch paired to a different Mac sharing the same loopback origin.
+    let secondLaunch = ThreadAsks(cache: kept)
+    var sent: [String] = []
+    await secondLaunch.flush(origin: loopback, clientID: "client-b") { entry in
+        sent.append(entry.request.ref)
+        return .succeeded(.recorded, steps: [])
+    }
+    #expect(sent.isEmpty)
+    #expect(secondLaunch.queued.entries.isEmpty)
+    #expect(secondLaunch.caughtUp == ThreadAsks.Catchup(sent: 0, dropped: 1))
+
+    // Legacy persisted entry with no `clientID` is also refused and dropped rather than replayed.
+    let legacyCache = cache()
+    let legacyJSON = """
+        {"entries":[{"request":{"ref":"legacy_card","options":["done"]},"key":"k1","origin":"http://127.0.0.1:4242","at":1800000000}]}
+        """
+    legacyCache.store(legacyJSON, key: "queued_answers")
+    let legacyLaunch = ThreadAsks(cache: legacyCache)
+    #expect(legacyLaunch.queued.entries.count == 1 && legacyLaunch.queued.entries[0].clientID == nil)
+    var legacySent: [String] = []
+    await legacyLaunch.flush(origin: loopback, clientID: "client-b") { entry in
+        legacySent.append(entry.request.ref)
+        return .succeeded(.recorded, steps: [])
+    }
+    #expect(legacySent.isEmpty)
+    #expect(legacyLaunch.queued.entries.isEmpty)
+    #expect(legacyLaunch.caughtUp == ThreadAsks.Catchup(sent: 0, dropped: 1))
 }

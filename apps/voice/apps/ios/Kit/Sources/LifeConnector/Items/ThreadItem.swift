@@ -252,7 +252,16 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
         public let request: AnswerRequest
         public let key: String
         public let origin: URL
+        public let clientID: String?
         public let at: Date
+
+        public init(request: AnswerRequest, key: String, origin: URL, clientID: String? = nil, at: Date) {
+            self.request = request
+            self.key = key
+            self.origin = origin
+            self.clientID = clientID
+            self.at = at
+        }
     }
 
     public private(set) var entries: [Entry] = []
@@ -267,9 +276,9 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
     }
 
     /// One answer per ask: a later one replaces the earlier.
-    public mutating func add(_ request: AnswerRequest, key: String, origin: URL, at: Date) {
+    public mutating func add(_ request: AnswerRequest, key: String, origin: URL, clientID: String, at: Date) {
         entries.removeAll { $0.request.ref == request.ref }
-        entries.append(Entry(request: request, key: key, origin: origin, at: at))
+        entries.append(Entry(request: request, key: key, origin: origin, clientID: clientID, at: at))
     }
 
     public mutating func remove(_ ref: String) { entries.removeAll { $0.request.ref == ref } }

@@ -365,9 +365,9 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
 
 @Test func aQueueHoldsOneAnswerPerAskInOrderAndAReplacementTakesItsPlace() {
     var queue = QueuedAnswers()
-    queue.add(AnswerRequest(ref: "a", options: ["send"]), key: "k1", origin: lifeA, at: at)
-    queue.add(AnswerRequest(ref: "b", options: ["send"]), key: "k2", origin: lifeA, at: at)
-    queue.add(AnswerRequest(ref: "a", options: ["later"]), key: "k3", origin: lifeA, at: at)
+    queue.add(AnswerRequest(ref: "a", options: ["send"]), key: "k1", origin: lifeA, clientID: "client-a", at: at)
+    queue.add(AnswerRequest(ref: "b", options: ["send"]), key: "k2", origin: lifeA, clientID: "client-a", at: at)
+    queue.add(AnswerRequest(ref: "a", options: ["later"]), key: "k3", origin: lifeA, clientID: "client-a", at: at)
     #expect(queue.entries.map(\.request.ref) == ["b", "a"])
     #expect(queue.entries.map(\.key) == ["k2", "k3"])
     #expect(queue.entries.last?.request.options == ["later"])
@@ -377,8 +377,8 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
 
 @Test func aQueueReplayedAfterACrashSendsEachAnswerOnceWithItsOwnKey() async throws {
     var queue = QueuedAnswers()
-    queue.add(AnswerRequest(ref: "a", options: ["send"]), key: "k1", origin: lifeA, at: at)
-    queue.add(AnswerRequest(ref: "b", options: ["done"]), key: "k2", origin: lifeA, at: at)
+    queue.add(AnswerRequest(ref: "a", options: ["send"]), key: "k1", origin: lifeA, clientID: "client-a", at: at)
+    queue.add(AnswerRequest(ref: "b", options: ["done"]), key: "k2", origin: lifeA, clientID: "client-a", at: at)
     // Kept on disk and read back, as a crash leaves it.
     var kept = try JSONDecoder().decode(QueuedAnswers.self, from: JSONEncoder().encode(queue))
     let life = FakeLife()

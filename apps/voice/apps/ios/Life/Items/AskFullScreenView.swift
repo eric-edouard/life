@@ -110,6 +110,12 @@ struct AskFullScreenView: View {
 
     private var ask: ThreadAsk? { activeRef.flatMap { life.asks.ask(life.asks.latestRef(from: $0)) } }
 
+    /// True when the notification or link is confirmed no longer waiting on the owner, including when a kept card was
+    /// removed by a subsequent authoritative thread reconciliation.
+    private var isSettled: Bool {
+        isNotFound || (activeRef.map { life.asks.isWithdrawn($0) } ?? false)
+    }
+
     private func isOpen(_ ref: String) -> Bool { life.asks.ask(ref)?.isAnswerable == true }
 
     private var topRightMeta: String? {
@@ -244,7 +250,7 @@ struct AskFullScreenView: View {
                         .disabled(isLoading)
                 }
                 .padding(.top, Metrics.Spacing.xl)
-            } else if isNotFound {
+            } else if isSettled {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     NoticeBlock(
                         title: "Already handled",
@@ -334,8 +340,11 @@ struct AskFullScreenView: View {
         case .notification(let pushId, let kept, let origin, let client):
             isLoading = resolvedRef == nil
             let result = await life.resolveNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client)
-            if resolvedRef == nil || { if case .ask = result { return true } else { return false } }() {
+            switch result {
+            case .ask, .notFound:
                 applyResolution(result)
+            case .fetched, .unreachable, .failed, .stalePairing:
+                if resolvedRef == nil { applyResolution(result) }
             }
             isLoading = false
         case .voices, .people:

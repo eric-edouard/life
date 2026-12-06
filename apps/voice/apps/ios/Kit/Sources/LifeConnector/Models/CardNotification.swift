@@ -25,18 +25,37 @@ public struct CardNotification: Sendable, Equatable {
     /// The card `pushId` names in a `read_inbox` reply, as its notification; nil when it is not open (or unreadable).
     /// `asksFaceID`: his setting that Send waits for Face ID, which only the phone can ask, so the Watch gets no Send.
     public static func of(pushId: String, inbox: String, asksFaceID: Bool) -> CardNotification? {
-        found(pushId: pushId, in: inbox).map { of($0.check, card: $0.card, asksFaceID: asksFaceID) }
+        if case .found(let check, let card) = find(pushId: pushId, in: inbox) {
+            return of(check, card: card, asksFaceID: asksFaceID)
+        }
+        return nil
     }
 
-    /// The card `pushId` names in a `read_inbox` reply, with its JSON as Life sent it.
-    private static func found(pushId: String, in inbox: String) -> (check: Check, card: String)? {
+    private enum InboxLookup {
+        case found(check: Check, card: String)
+        case notFound
+        case unreadable(String)
+    }
+
+    /// Distinguishes an authoritative absence (valid `checks` array without `pushId`) from an unreadable inbox reply
+    /// or a matching card this build cannot decode.
+    private static func find(pushId: String, in inbox: String) -> InboxLookup {
         guard
             let read = try? JSONSerialization.jsonObject(with: Data(inbox.utf8)) as? [String: Any],
-            let found = (read["checks"] as? [[String: Any]])?.first(where: { $0["pushId"] as? String == pushId }),
-            let data = try? JSONSerialization.data(withJSONObject: found),
-            let check = try? LibraryStore.feedDecoder.decode(Check.self, from: data)
-        else { return nil }
-        return (check, String(decoding: data, as: UTF8.self))
+            let checks = read["checks"] as? [[String: Any]]
+        else {
+            return .unreadable("Couldn’t read Life’s reply.")
+        }
+        guard let matched = checks.first(where: { $0["pushId"] as? String == pushId }) else {
+            return .notFound
+        }
+        do {
+            let data = try JSONSerialization.data(withJSONObject: matched)
+            let check = try LibraryStore.feedDecoder.decode(Check.self, from: data)
+            return .found(check: check, card: String(decoding: data, as: UTF8.self))
+        } catch {
+            return .unreadable("Couldn’t read this card.")
+        }
     }
 
     static func of(_ check: Check, card: String, asksFaceID: Bool) -> CardNotification {
@@ -135,7 +154,11 @@ public struct CardNotification: Sendable, Equatable {
         guard let paired else { return .notFound }
         do {
             let read = try await readPush(paired)
-            return found(pushId: pushId, in: read).map { .found($0.check) } ?? .notFound
+            switch find(pushId: pushId, in: read) {
+            case .found(let check, _): return .found(check)
+            case .notFound: return .notFound
+            case .unreadable(let message): return .failed(message)
+            }
         } catch {
             switch ReadOutcome.of(MCPError.of(error)) {
             case .unreachable: return .unreachable
@@ -356,16 +379,23 @@ public struct CardNotification: Sendable, Equatable {
 /// Asks opened from notifications, retained independently until a whole thread read asked after their tap.
 public struct PushedCards {
     private var held: [(ask: ThreadAsk, at: Date)] = []
+    /// Held refs that an authoritative thread read asked after their tap confirmed are no longer open.
+    public private(set) var withdrawn: Set<String> = []
 
     public init() {}
     public var asks: [ThreadAsk] { held.map(\.ask) }
 
     public mutating func hold(_ ask: ThreadAsk, at: Date) {
+        withdrawn.remove(ask.ref)
         held.removeAll { $0.ask.ref == ask.ref }
         held.append((ask, at))
     }
 
     public mutating func reconcile(_ read: ThreadRead, asked: Date, scroll: inout ThreadScroll) {
+        withdrawn = withdrawn.filter { read.ask($0) == nil }
+        for item in held where !(asked < item.at) && read.ask(item.ask.ref) == nil {
+            withdrawn.insert(item.ask.ref)
+        }
         if case .focus(let ref) = scroll.target,
             held.contains(where: { $0.ask.ref == ref && !(asked < $0.at) }), read.ask(ref) == nil
         {

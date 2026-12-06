@@ -609,8 +609,10 @@ final class LifeStore {
     func answer(_ request: AnswerRequest, for life: PairedLife? = nil) async {
         // A send in flight is never replaced or queued over: the old and the new would both go out.
         guard !state(of: .answer(ref: request.ref)).isRunning else { return }
-        if life == nil, isOutOfReach, let origin = pairedOrigin, !request.isUndo {
-            asks.queue(request, origin: origin, at: now())
+        if life == nil, isOutOfReach, let origin = pairedOrigin, let clientID = pairedClientID, !clientID.isEmpty,
+            !request.isUndo
+        {
+            asks.queue(request, origin: origin, clientID: clientID, at: now())
             return updateBadge()
         }
         // Leaving the app mid-request does not stop the send.
@@ -693,11 +695,13 @@ final class LifeStore {
 
     /// Back in reach, his answers taken meanwhile go (`ThreadAsks.flush`), then the asks are read again.
     func flushQueued() async {
-        guard !isOutOfReach, let origin = pairedOrigin, !asks.queued.entries.isEmpty else { return }
-        let (generation, clientID) = (parties.generation, pairedClientID)
-        await asks.flush(origin: origin) { entry in
+        guard !isOutOfReach, let origin = pairedOrigin, let clientID = pairedClientID, !clientID.isEmpty,
+            !asks.queued.entries.isEmpty
+        else { return }
+        let generation = parties.generation
+        await asks.flush(origin: origin, clientID: clientID) { entry in
             let key = ActionKey.answer(ref: entry.request.ref)
-            let life = PairedLife(origin: entry.origin, clientID: clientID, generation: generation.current)
+            let life = PairedLife(origin: entry.origin, clientID: entry.clientID, generation: generation.current)
             await perform(key, tap: entry.key) { [runner] in
                 await runner.answer(
                     entry.request, key: entry.key, at: life.origin, clientID: life.clientID,

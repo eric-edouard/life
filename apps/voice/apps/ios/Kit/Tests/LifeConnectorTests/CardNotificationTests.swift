@@ -1069,4 +1069,49 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         readPush: { _ in throw MCPError.offline })
     #expect(offlineLookup == .unreachable)
     #expect(LifeLinkRead.combineNotificationMiss(targeted: offlineLookup, thread: .unreachable) == .unreachable)
+
+    // Decoding failures (an undecodable matching card or malformed inbox JSON) return `.failed`, never `.notFound`,
+    // so a failing parallel thread read does not misreport "Already handled".
+    let undecodableCard = await CardNotification.lookup(
+        pushId: "push-future", kept: nil, life: nil, client: nil,
+        pairedWith: sharedOrigin, clientID: "client-b",
+        readPush: { _ in #"{"checks":[{"pushId":"push-future","unexpected":true}]}"# })
+    if case .failed = undecodableCard {
+        #expect(
+            LifeLinkRead.combineNotificationMiss(targeted: undecodableCard, thread: .failed("Thread failed"))
+                == .failed("Couldn’t read this card."))
+    } else {
+        Issue.record("Expected .failed for undecodable matching card, got \(undecodableCard)")
+    }
+    let malformedInbox = await CardNotification.lookup(
+        pushId: "push-future", kept: nil, life: nil, client: nil,
+        pairedWith: sharedOrigin, clientID: "client-b",
+        readPush: { _ in "not-json" })
+    if case .failed = malformedInbox {
+        #expect(
+            LifeLinkRead.combineNotificationMiss(targeted: malformedInbox, thread: .unreachable) == .unreachable)
+    } else {
+        Issue.record("Expected .failed for malformed inbox reply, got \(malformedInbox)")
+    }
+    let emptyInbox = await CardNotification.lookup(
+        pushId: "push-gone", kept: nil, life: nil, client: nil,
+        pairedWith: sharedOrigin, clientID: "client-b",
+        readPush: { _ in #"{"checks":[]}"# })
+    #expect(emptyInbox == .notFound)
+
+    // Opening a kept notification for a card already withdrawn on the Mac: once the parallel thread read reconciles
+    // without that card, `asks.ask(ref)` becomes nil and `asks.isWithdrawn(ref)` becomes true so the full-screen view
+    // settles to "Already handled" instead of sticking on the opening skeleton.
+    let keptCardJSON = check(pushId: "withdrawn", title: "Send update", question: "Send it?")
+    let withdrawnAsks = ThreadAsks(cache: nil)
+    let opened = withdrawnAsks.notifiedAsk(
+        pushId: "withdrawn", kept: keptCardJSON, origin: sharedOrigin.absoluteString, client: "client-b",
+        pairedWith: sharedOrigin, clientID: "client-b", at: epoch)
+    #expect(opened?.ref == "dec_withdrawn")
+    #expect(withdrawnAsks.ask("dec_withdrawn") != nil && !withdrawnAsks.isWithdrawn("dec_withdrawn"))
+    let emptyRead = try ThreadRead.parsed(#"{"items":[]}"#)
+    var scroll = ThreadScroll()
+    withdrawnAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(1), scroll: &scroll)
+    #expect(withdrawnAsks.ask("dec_withdrawn") == nil)
+    #expect(withdrawnAsks.isWithdrawn("dec_withdrawn"))
 }

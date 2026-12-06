@@ -251,7 +251,8 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     var queue = QueuedAnswers()
     let ref = "card/sample"
     #expect(queue.threadScreen(open: ref).open == ref)
-    queue.add(.later(ref), key: "tap", origin: URL(string: "https://example.invalid")!, at: Date())
+    queue.add(
+        .later(ref), key: "tap", origin: URL(string: "https://example.invalid")!, clientID: "client-a", at: Date())
     thread.ask("Another question", screen: queue.threadScreen(open: ref))
     let restored = LifeThread(api: life, cache: cache)
     let entry = try #require(restored.entries.last)
