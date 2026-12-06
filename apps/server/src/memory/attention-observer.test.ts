@@ -202,7 +202,7 @@ test("Stage 2 observer executes bounded read requests, verifies fresh payment cl
       readers: fakeReaders({
         payments: (req) =>
           Promise.resolve({
-            fresh: { pay_inv_2: { verifiedRecord: true } },
+            fresh: { pay_inv_2: { record: "raw" as const } },
             payload: [
               { amount: 500, id: "pay_inv_2", merchant: "Electric Co" },
             ],
@@ -371,7 +371,7 @@ test("sweepAttentionMatters orders due matters deterministically, enforces cap, 
     readers: fakeReaders({
       payments: (req) =>
         Promise.resolve({
-          fresh: { pay_m1: { verifiedRecord: true } },
+          fresh: { pay_m1: { record: "raw" as const } },
           request: req,
           status: "ok",
         }),
@@ -413,7 +413,7 @@ test("sweepAttentionMatters orders due matters deterministically, enforces cap, 
     readers: fakeReaders({
       payments: (req) =>
         Promise.resolve({
-          fresh: { pay_m1: { verifiedRecord: true } },
+          fresh: { pay_m1: { record: "raw" as const } },
           request: req,
           status: "ok",
         }),

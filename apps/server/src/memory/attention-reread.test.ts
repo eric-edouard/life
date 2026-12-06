@@ -167,7 +167,7 @@ test("an episode is read as it stands now, its latest line, gone with his deleti
   onDays([episode(), later]);
   expect(await readSourceAgain({ at: AT, sourceRef: EP })).toEqual({
     summary: "Night out with Ana. Met Ana, agreed a plan.",
-    verifiedRecord: true,
+    record: "derived" as const,
   });
   expect(await checked({ at: AT, sourceRef: EP })).toBe(true);
 
@@ -304,7 +304,7 @@ test("a quote found only in Life's summary is dropped, its source resting on the
       EP,
       {
         summary: "Night out with Ana. Met Ana, agreed a plan.",
-        verifiedRecord: true,
+        record: "derived" as const,
       },
     ],
     [

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { clock, daysBefore } from "../core/clock";
 import type { Engine, SourceName } from "../core/names";
 import { payments } from "../payments/backend";
+import { paymentLineOf } from "../payments/contract";
 import {
   type AttentionMatter,
   AttentionResolve,
@@ -33,6 +34,7 @@ import {
   applyUpsert,
   attentionMatterIdOf,
   type FreshRead,
+  hasRawSupportOf,
   primaryOfMatter,
   primarySourceOf,
   sourcesCheckedOf,
@@ -175,7 +177,7 @@ export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
         }
         const fresh: Record<string, FreshRead> = {};
         for (const a of stored.appointments) {
-          fresh[a.id] = { verifiedRecord: true };
+          fresh[a.id] = { record: "derived" };
         }
         return Promise.resolve({
           fresh,
@@ -212,7 +214,7 @@ export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
         const sliced = filtered.slice(0, 30);
         const fresh: Record<string, FreshRead> = {};
         for (const p of sliced) {
-          fresh[p.id] = { verifiedRecord: true };
+          fresh[p.id] = { record: "raw", text: paymentLineOf(p) };
         }
         return {
           fresh,
@@ -366,6 +368,16 @@ function applyOneUpsert(
     ...given,
     sources: checked.sources,
   });
+  if (!hasRawSupportOf(upsert.sources, opts.readInRun)) {
+    return {
+      ok: false,
+      rejection: {
+        id: existing?.id ?? given.id,
+        kind: "upsert",
+        reason: "derived_only",
+      },
+    };
+  }
   const resolvedId =
     existing?.id ??
     upsert.id ??

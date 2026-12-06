@@ -383,7 +383,7 @@ describe("sweepAttentionMatters (#1951)", () => {
         source: () =>
           Promise.resolve({
             text: "Parcel arriving tomorrow",
-            verifiedRecord: true,
+            record: "raw" as const,
           }),
       },
       refOf: (r) => r,
@@ -423,7 +423,7 @@ describe("sweepAttentionMatters (#1951)", () => {
       reread.push(ref);
       return Promise.resolve({
         text: "Parcel delivered",
-        verifiedRecord: true,
+        record: "raw" as const,
       });
     });
     expect(reread).toEqual(["msg:whatsapp|m2"]);
@@ -457,7 +457,7 @@ describe("sweepAttentionMatters (#1951)", () => {
           source: ({ sourceRef }) => {
             reread.push(sourceRef);
             return Promise.resolve(
-              text === undefined ? undefined : { text, verifiedRecord: true }
+              text === undefined ? undefined : { text, record: "raw" as const }
             );
           },
         },

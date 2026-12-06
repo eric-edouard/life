@@ -163,7 +163,7 @@ test("the observer may close on a source the matter already cites once it is rea
   };
   const m = { ...base, sources: [...base.sources, cited] };
   const reread = new Map([
-    [cited.sourceRef, { text: cited.quote, verifiedRecord: true }],
+    [cited.sourceRef, { text: cited.quote, record: "raw" as const }],
   ]);
   const stored = applyResolve(
     m,
@@ -254,7 +254,7 @@ test("a source read fresh in the run stays as read, so a newer version of a cite
   const m = created();
   const cited = m.sources[0] as AttentionMatter["sources"][number];
   const newer = { at: T2, sourceRef: cited.sourceRef };
-  const read = new Map([[cited.sourceRef, { verifiedRecord: true }]]);
+  const read = new Map([[cited.sourceRef, { record: "raw" as const }]]);
   expect(sourcesCheckedOf(m, [newer], read).sources).toEqual([newer]);
   expect(sourcesCheckedOf(m, [newer], new Map()).sources).toEqual([cited]);
 });

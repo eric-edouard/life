@@ -172,7 +172,7 @@ export function readersFromFixture(data: EvalReaderData): ObserverReaders {
     appointments: () => {
       const fresh: Record<string, FreshRead> = {};
       for (const a of data.appointments) {
-        fresh[a.id] = { verifiedRecord: true };
+        fresh[a.id] = { record: "derived" };
       }
       return Promise.resolve({
         fresh,
@@ -191,7 +191,7 @@ export function readersFromFixture(data: EvalReaderData): ObserverReaders {
         : data.payments;
       const fresh: Record<string, FreshRead> = {};
       for (const p of matched) {
-        fresh[p.id] = { verifiedRecord: true };
+        fresh[p.id] = { record: "raw" };
       }
       return Promise.resolve({
         fresh,
@@ -221,7 +221,7 @@ export function readersFromFixture(data: EvalReaderData): ObserverReaders {
         u.sourceRefs.includes(ref)
       );
       return Promise.resolve(
-        entry && { text: entry.text, verifiedRecord: true }
+        entry && { record: "raw", text: entry.text }
       );
     },
     unit: (req) => {

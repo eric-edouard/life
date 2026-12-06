@@ -11,6 +11,7 @@ import type {
 } from "../records/attention";
 import type { MadeBy } from "../records/fields";
 import { locate } from "./quote-check";
+import { isDerivedRefOf } from "./refs";
 
 // Pure state machine and server-enforced guards for attention matters (no disk, network or model): delivery, freshness,
 // closure, safe reopen, snooze, deadline/nextCheck clamping, and dynamic person folding.
@@ -112,8 +113,12 @@ export interface FreshRead {
   summary?: string;
   /** Someone's own words in the source (a message, a voice turn, a unit's lines), never Life's summary of them: what a quote is checked against. */
   text?: string;
-  /** True for structured records (payments, appointments, to-do items, episodes) verified by their id. */
-  verifiedRecord?: boolean;
+  /**
+   * A record verified by its id, with no quote needed: `raw` for his own records (a payment, a to-do item), `derived`
+   * for Life's reading (an episode, an appointment, a source whose quote was found only in Life's summary). Unknown is
+   * never raw.
+   */
+  record?: "derived" | "raw";
 }
 
 /** The mark a summary leaves where it cut a quote, which a model may copy: the words before it must still be the source's. */
@@ -146,12 +151,34 @@ export function verifySources(
       if (!isQuoteFound(s.quote, entry)) {
         missing.push(s.sourceRef);
       }
-    } else if (!entry.verifiedRecord) {
+    } else if (!entry.record) {
       missing.push(s.sourceRef);
     }
   }
   return { missing, ok: missing.length === 0 };
 }
+
+/**
+ * Whether a write rests on at least one raw source: a quote found in someone's own words read now, a raw record read
+ * now, or a source not read now (kept as stored) whose ref names no reading of Life's (`isDerivedRefOf`). Life's
+ * readings may add context, never be a write's only proof. Pure.
+ */
+export const hasRawSupportOf = (
+  sources: readonly AttentionSource[],
+  readInRun: ReadonlyMap<string, FreshRead>
+) =>
+  sources.some((s) => {
+    const read = readInRun.get(s.sourceRef);
+    if (!read) {
+      return !isDerivedRefOf(s.sourceRef);
+    }
+    return (
+      read.record === "raw" ||
+      (s.quote !== undefined &&
+        read.text !== undefined &&
+        isQuoteIn(s.quote, read.text))
+    );
+  });
 
 /** Whether a closed (`done` or `dismissed`) matter may reopen on `upsert`. */
 function canReopen(current: AttentionMatter, upsert: AttentionUpsert): boolean {
@@ -422,6 +449,7 @@ export type ResolveResult =
       reason:
         | "already_closed"
         | "closure_rejected"
+        | "derived_only"
         | "no_newer_evidence"
         | "unverified_sources";
     };
@@ -572,6 +600,9 @@ export function applyResolve(
   const { missing } = verifySources(resolve.sources, opts.readInRun);
   if (missing.length > 0) {
     return { missing, ok: false, reason: "unverified_sources" };
+  }
+  if (!hasRawSupportOf(resolve.sources, opts.readInRun)) {
+    return { ok: false, reason: "derived_only" };
   }
   const closing = [
     ...new Set(
