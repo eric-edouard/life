@@ -132,6 +132,7 @@ struct MatterFullScreenView: View {
                 }
                 draft
             }
+            .pageZoomSource(draftDecision.ref)
         }
 
         // 4. Other open asks on this matter

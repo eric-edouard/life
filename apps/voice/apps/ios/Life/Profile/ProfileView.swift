@@ -65,12 +65,12 @@ struct ProfileView: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 ForEach(open, id: \.id) { matter in
                     ChatLinkRow(
-                        title: matter.name,
-                        marker: matter.needsYou == true ? .urgent : .bullet
+                        title: matter.name
                     ) {
                         door?.open(
                             .matter(MatterPresentation(matterId: matter.id, title: matter.name)))
                     }
+                    .pageZoomSource(matter.id)
                 }
             }
         }

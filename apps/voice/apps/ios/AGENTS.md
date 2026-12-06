@@ -10,7 +10,7 @@ What the phone shows and how it behaves is in `docs/product.md` ("The phone") an
 
 `RootView` keeps `NavigationStack` at the root (iPhone Duo's vertical rail stays native): `ThreadView` is its root, and
 Asks, Matters and Profiles are pushed on it (`OutsideThreadDoor.overlayPath`, `OverlayPage`), all under the one
-persistent `AskField` (`.safeAreaBar(edge: .bottom)` outside the stack). No custom transitions: the system's push and swipe back.
+`AskField` (`.safeAreaBar(edge: .bottom)` on the thread and on each page). No custom transitions: a page opened from a row zooms out of it (`pageZoomSource`, `.navigationTransition(.zoom)`), others push; the system draws both and their swipe back.
 
 Everything over the thread (pushed Asks/Matters/Profiles, native `SettingsScreen` sheet, Pendant and its sheets, confirmations, Files picker) is a case of `Root/OutsideThread.swift`, opened through `OutsideThreadDoor` and presented there alone. The thread and every pushed page stay mounted together, so a screen-wide event (the keyboard opening) acts only where `\.isTopLayer` is true. Rows like `ItemRow` draw in both; a thread-only effect checks `\.isInThread`, and new `ThreadAsks` state resets in `startOver()`.
 

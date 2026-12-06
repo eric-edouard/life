@@ -104,25 +104,22 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     public var undoLine: String? { closed?.undo.map { $0.line ?? "" } }
 
     /// How its row's mark reads (`ChatLinkRow`): queued while his answer waits for Life; a tick once settled; a clock
-    /// while put off to later; urgent when it needs him today or tonight, or is a fix.
-    public func marker(now: Date, isQueued: Bool) -> AskMarker {
+    /// while put off to later; a plain dot when it needs him (no colour: it told him nothing, his word of 6 Dec 2026).
+    public func marker(isQueued: Bool) -> AskMarker {
         if isQueued { return .muted }
         switch state {
         case .settled: return .settled
         case .underWay: return .underWay
         case .later: return .later
         case .outdated, .waitingOnSomeone: return .muted
-        case .needsYou, .unknown:
-            let isToday =
-                check?.deadline.map { ["today", "tonight"].contains(DeadlineWords.day($0, now: now)) } ?? false
-            return isToday || check?.group == .fix ? .urgent : .bullet
+        case .needsYou, .unknown: return .bullet
         }
     }
 }
 
 /// The mark before an ask's row (`ThreadAsk.marker`).
 public enum AskMarker: Sendable, Equatable {
-    case bullet, urgent, settled, underWay, muted
+    case bullet, settled, underWay, muted
     /// Put off to later: settled's variant, muted with a clock and never struck through.
     case later
 }

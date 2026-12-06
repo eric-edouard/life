@@ -211,10 +211,7 @@
                 Sample("PageShell") { PageShellSample() },
                 Sample("ChatLinkRow") {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                        ChatLinkRow(
-                            title: "Reply to Sam about Saturday",
-                            marker: .urgent
-                        ) {}
+                        ChatLinkRow(title: "Reply to Sam about Saturday") {}
                         ChatLinkRow(
                             title: "Lisbon trip",
                             marker: .bullet

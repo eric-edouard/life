@@ -54,6 +54,22 @@ extension EnvironmentValues {
     @Entry var isTopLayer = true
     /// Whether this view is drawn in the thread itself, not in a page pushed over it.
     @Entry var isInThread = false
+    /// The thread's namespace for the system zoom: a page grows from the row tapped to open it.
+    @Entry var pageZoom: Namespace.ID?
+}
+
+extension View {
+    /// What a page grows from when it opens and shrinks back into (`OutsideThread.zoomSourceID`); the system draws both.
+    func pageZoomSource(_ id: String) -> some View { modifier(PageZoomSource(id: id)) }
+}
+
+private struct PageZoomSource: ViewModifier {
+    let id: String
+    @Environment(\.pageZoom) private var namespace
+
+    func body(content: Content) -> some View {
+        if let namespace { content.matchedTransitionSource(id: id, in: namespace) } else { content }
+    }
 }
 
 extension View {

@@ -23,11 +23,11 @@ import Testing
     #expect(keys("Look", files: [false], takes: false) == .send(isLit: true))
 }
 
-@Test func theWordsTakeTheirOwnRowOnceHeIsInTheFieldOrItHoldsWords() {
+@Test func theWordsTakeTheirOwnRowOnceHeIsInTheFieldHoldsWordsOrDictates() {
     #expect(!Composer.isStacked(isDictating: false, isFocused: false, text: ""))
     #expect(Composer.isStacked(isDictating: false, isFocused: true, text: ""))
     #expect(Composer.isStacked(isDictating: false, isFocused: false, text: "Hi"))
-    #expect(!Composer.isStacked(isDictating: true, isFocused: true, text: "Hi"))
+    #expect(Composer.isStacked(isDictating: true, isFocused: false, text: ""))
 }
 
 /// Regression case `people-walk-keeps-its-place`: going through guessed people, the card shown can be replaced by a

@@ -21,6 +21,7 @@ struct AskHeader: View {
                 MatterBreadcrumbLink(title: matterName) {
                     door?.open(.matter(MatterPresentation(matterId: matterId, title: matterName)))
                 }
+                .pageZoomSource(matterId)
             }
 
             // Only show a real person's face or network mark when meaningful (never a generic icon disc).

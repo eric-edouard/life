@@ -19,6 +19,7 @@ struct VoicesRow: View {
             ) {
                 door?.open(.ask(.voices(selectedRef: asks.first?.ref)))
             }
+            .pageZoomSource("voices")
         }
     }
 }
@@ -38,6 +39,7 @@ struct PeopleRow: View {
             ) {
                 door?.open(.ask(.people(open)))
             }
+            .pageZoomSource("people")
         }
     }
 }

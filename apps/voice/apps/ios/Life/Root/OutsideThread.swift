@@ -60,6 +60,22 @@ enum OutsideThread {
         }
     }
 
+    /// The row a page grows from (`pageZoomSource`): the ref it shows. A page opened from no row (a notification, a
+    /// link inside Life's words) pushes as usual.
+    var zoomSourceID: String? {
+        switch self {
+        case .ask(let p):
+            switch p.kind {
+            case .ref(let ref): ref
+            case .voices: "voices"
+            case .people: "people"
+            case .notification: nil
+            }
+        case .matter(let p): p.matterId
+        case .profile(let p): p.ref
+        default: nil
+        }
+    }
 }
 
 /// What is open over the thread, split into pushed pages (`.ask`, `.matter`, `.profile`) and root-level modals
@@ -154,8 +170,17 @@ extension View {
 struct OverlayPage: View {
     let door: OutsideThreadDoor
     let page: OutsideThreadDoor.Shown
+    @Environment(\.pageZoom) private var zoom
 
     var body: some View {
+        if let id = page.what.zoomSourceID, let zoom {
+            content.navigationTransition(.zoom(sourceID: id, in: zoom))
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
         Group {
             switch page.what {
             case .ask(let presentation): AskFullScreenView(presentation: presentation)

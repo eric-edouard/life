@@ -76,6 +76,7 @@ struct PicturesBlock: View {
                             .frame(minWidth: Metrics.tapTarget)
                         }
                         .buttonStyle(.plain)
+                        .pageZoomSource(ref)
                     }
                 }
             }
