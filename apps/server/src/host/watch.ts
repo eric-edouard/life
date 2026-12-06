@@ -308,9 +308,12 @@ async function settle(
   }
   const done = await locked(async () => {
     const built = due ? await syncVoiceUnits(store, due) : null;
-    await reindexFor(built);
-    return { built };
+    const isWritten = await reindexFor(built);
+    return { built, isWritten };
   });
+  if (done?.isWritten) {
+    embedEvery();
+  }
   if (done?.built) {
     const n = done.built;
     console.log(
@@ -328,7 +331,8 @@ async function settle(
 let isIndexOwed = true;
 /**
  * The index after a sync (under the lock): whole when owed (`isIndexOwed`) or when a unit went or a code rule dropped
- * or took one back, else only the units written (`reindexUnits`).
+ * or took one back, else only the units written (`reindexUnits`). Whether it wrote any: its caller then embeds them
+ * (`embedEvery`) once the lock is let go, so search by meaning has them within the embed's run, not the next timer's.
  */
 async function reindexFor(
   built: { hasGoneOrBack: boolean; written: Unit[] } | null
@@ -341,10 +345,7 @@ async function reindexFor(
     await reindexUnits(built.written);
   }
   isIndexOwed = false;
-  // What it wrote is searchable by meaning within the embed's run, not the next timer's (not awaited: beside the lock).
-  if (isWhole || built?.written.length) {
-    embedEvery();
-  }
+  return isWhole || Boolean(built?.written.length);
 }
 
 let syncing = false;
@@ -381,7 +382,9 @@ export async function publishToday() {
   });
   // Without the voice loop (`listen` → `settle`), corrections, deletions and `truth/` edits still reindex here.
   isIndexOwed ||= !listening() && readStaleness() !== null;
-  await locked(async () => reindexFor(await publishTodayUnits(evidence)));
+  if (await locked(async () => reindexFor(await publishTodayUnits(evidence)))) {
+    embedEvery();
+  }
   return { evidence, people };
 }
 
