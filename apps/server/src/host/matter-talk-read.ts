@@ -1,11 +1,16 @@
 import type { Database } from "bun:sqlite";
 import { instructionsFor, modeOf } from "../memory/instructions";
-import { readMattersNow } from "../memory/matters/matter-events";
+import { matterNowOfLegacy } from "../memory/matters/matter-events";
 import { subjectOfMatter } from "../memory/matters/matter-filter";
+import { readMatterByIdIndexed } from "../memory/matters/matter-index";
 import { findMatter } from "../memory/matters/matter-store";
 import type { MatterMode, MatterNow } from "../records/matter-event";
-import type { TurnOutcome } from "../records/registered-agent";
 import { readDesk } from "./desk-read";
+import {
+  type MatterWorkLease,
+  type MatterWorkRow,
+  matterWorkOf,
+} from "./move-read";
 
 // What a matter's conversation adds to `read_matter` (plan step 6, "The matter and its seat"): who moves next and his
 // words told to its workers, read from the desk by the matter's id, never a scan of the ledger; and the matter as
@@ -26,15 +31,21 @@ interface Told {
 export function readMatterTalk(id: string) {
   const stored = findMatter(id);
   const read = readDesk((db) => toldOnMatterOf(db, id), [] as Told[]);
-  const now = readMattersNow().find((m) => m.id === id);
-  const work = readDesk((db) => matterWorkOf(db, id), IDLE);
+  // The log's matter while it holds it (an opened matter now; every one after the migration), else the legacy store's.
+  const now =
+    readMatterByIdIndexed(id) ?? (stored && matterNowOfLegacy(stored));
+  const work = readDesk((db) => workOf(matterWorkOf(db, id)), IDLE);
   return {
     ...(now &&
       matterWireOf(
         now,
         now.mode ??
           modeOf(
-            instructionsFor(stored ? subjectOfMatter(stored) : { matter: id })
+            instructionsFor(
+              stored
+                ? subjectOfMatter(stored)
+                : { matter: id, people: now.people, projects: now.projects }
+            )
           ),
         work.state === "ok" ? work.value : IDLE
       )),
@@ -65,40 +76,24 @@ export const toldOnMatterOf = (db: Database, id: string) =>
     )
     .all(id);
 
-/** A matter's worker as the desk holds it now: the agent of its newest assignment, its lease, its last turn's outcome. */
+/** A matter's worker as `read_matter` gives it (#2443): its agent, its lease, its last turn's outcome. */
 interface MatterWork {
   agent?: string;
-  lastResult?: TurnOutcome;
-  /** `running`: a turn runs now; `parked`: an assignment stays open, waiting; `idle`: none open. */
-  lease: "running" | "parked" | "idle";
+  lastResult?: string;
+  lease: MatterWorkLease;
 }
 
 const IDLE: MatterWork = { lease: "idle" };
 
-/** Matter `id`'s work (`MatterWork`), from its assignments (the open one first, else the newest) and their turns. */
-export function matterWorkOf(db: Database, id: string): MatterWork {
-  const row = db
-    .query<
-      { agent: string; lastResult: TurnOutcome | null } & Pick<
-        MatterWork,
-        "lease"
-      >,
-      [string]
-    >(
-      `select s.agent_id as agent,
-        case when exists (select 1 from turn t where t.assignment_id = s.id and t.ended_at is null) then 'running'
-          when s.closed_at is null then 'parked' else 'idle' end as lease,
-        (select t.outcome from turn t join assignment a on a.id = t.assignment_id
-          where a.matter_id = s.matter_id and t.ended_at is not null order by t.id desc limit 1) as lastResult
-      from assignment s where s.matter_id = ? order by s.closed_at is not null, s.opened_at desc limit 1`
-    )
-    .get(id);
-  if (!row) {
-    return IDLE;
-  }
-  const { lastResult, ...work } = row;
-  return { ...work, ...(lastResult && { lastResult }) };
-}
+/** The desk's `matter_work` row as `MatterWork`; idle with no agent when no worker holds it. Pure. */
+const workOf = (row: MatterWorkRow | null): MatterWork =>
+  row
+    ? {
+        agent: row.agent_id,
+        lease: row.lease,
+        ...(row.last_result && { lastResult: row.last_result }),
+      }
+    : IDLE;
 
 /** One dated line of a matter's history: what happened (`kind`), when, and its words or record when it has them. */
 interface HistoryLine {
@@ -138,11 +133,7 @@ export function historyOf(m: MatterNow): HistoryLine[] {
  * on), `control`, `mode` (his on it, else his instructions'), `watch` (what it waits for, from whom, until when), `work`
  * and `history`. Added beside the old fields, none removed until the phone ships. Pure.
  */
-const matterWireOf = (
-  m: MatterNow,
-  mode: MatterMode,
-  work: MatterWork
-) => ({
+const matterWireOf = (m: MatterNow, mode: MatterMode, work: MatterWork) => ({
   control: m.control,
   history: historyOf(m),
   lifecycle: m.lifecycle,

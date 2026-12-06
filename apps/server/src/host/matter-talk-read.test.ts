@@ -1,9 +1,14 @@
 import { Database } from "bun:sqlite";
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { SCHEMA } from "../desk/store/desk-store";
+import { appendMatterEvent } from "../memory/matters/matter-events";
+import { MATTER_INDEX } from "../memory/matters/matter-index";
 import { appendMatter } from "../memory/matters/matter-store";
-import { MATTER_VERSIONS } from "../memory/memory-files";
-import { matterWorkOf, readMatterTalk } from "./matter-talk-read";
+import { MATTER_LOG, MATTER_VERSIONS } from "../memory/memory-files";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as deskRead from "./desk-read";
+import { readMatterTalk } from "./matter-talk-read";
 
 afterEach(() => {
   rmSync(MATTER_VERSIONS, { force: true });
@@ -186,40 +191,85 @@ test("matter-wire-v2: a closed matter reads closed, with its ending and its proo
   });
 });
 
-test("matter-wire-v2: a matter's work is its open assignment's agent and lease, else its newest one's, with the last turn's outcome", () => {
-  const db = new Database(":memory:");
-  db.run(
-    "create table assignment (id text, agent_id text, matter_id text, opened_at text, closed_at text)"
+test("matter-wire-v2: a matter's work is its matter_work row: agent, lease and last result; idle with no agent when none", () => {
+  const id = "matter_00000000aa04";
+  storedMatter(id);
+  const desk = new Database(":memory:");
+  desk.exec(SCHEMA);
+  const read = spyOn(deskRead, "readDesk").mockImplementation(
+    (f) => ({ state: "ok", value: f(desk) }) as never
   );
-  db.run(
-    "create table turn (id integer primary key, assignment_id text, ended_at text, outcome text)"
-  );
-  const m = "matter_00000000aa04";
-  expect(matterWorkOf(db, m)).toEqual({ lease: "idle" });
-  db.run(
-    "insert into assignment values ('asg_1', 'agt_old', ?, '2026-12-01T00:00:00Z', '2026-12-02T00:00:00Z')",
-    [m]
-  );
-  db.run(
-    "insert into turn (assignment_id, ended_at, outcome) values ('asg_1', '2026-12-02T00:00:00Z', 'finished')"
-  );
-  expect(matterWorkOf(db, m)).toEqual({
-    agent: "agt_old",
-    lastResult: "finished",
-    lease: "idle",
-  });
-  db.run(
-    "insert into assignment values ('asg_2', 'agt_new', ?, '2026-12-03T00:00:00Z', null)",
-    [m]
-  );
-  expect(matterWorkOf(db, m)).toMatchObject({
-    agent: "agt_new",
-    lease: "parked",
-  });
-  db.run("insert into turn (assignment_id) values ('asg_2')");
-  expect(matterWorkOf(db, m)).toEqual({
-    agent: "agt_new",
-    lastResult: "finished",
-    lease: "running",
-  });
+  try {
+    expect(readMatterTalk(id).work).toEqual({ lease: "idle" });
+    desk.run(
+      "insert into matter_work (matter_id, agent_id, lease, last_result) values (?, 'agt_000000000001', 'running', 'replied')",
+      [id]
+    );
+    expect(readMatterTalk(id).work).toEqual({
+      agent: "agt_000000000001",
+      lastResult: "replied",
+      lease: "running",
+    });
+  } finally {
+    read.mockRestore();
+    desk.close();
+  }
+});
+
+test("matter-wire-v2: a matter the log holds reads from the log: its ask's goal, his take, its watch", () => {
+  const id = "matter_00000000aa05";
+  const at = "2026-12-03T10:00:00Z";
+  try {
+    appendMatterEvent({
+      at,
+      by: "owner",
+      goal: "Gran has her watch back",
+      kind: "opened",
+      matterId: id,
+      origin: "ask",
+      people: [],
+      primary: { at, ref: "msg:wa|7" },
+      projects: [],
+    });
+    appendMatterEvent({
+      action: "take",
+      at: "2026-12-03T11:00:00Z",
+      by: "owner",
+      kind: "control",
+      matterId: id,
+    });
+    appendMatterEvent({
+      at: "2026-12-03T12:00:00Z",
+      by: "owner",
+      kind: "watch",
+      matterId: id,
+      watch: {
+        expects: "The shop's quote",
+        triggers: [{ person: "person:test-shop" }],
+        until: "2026-12-06T09:00:00Z",
+        who: "the shop",
+      },
+    });
+    expect(readMatterTalk(id)).toMatchObject({
+      control: "owner",
+      history: [
+        {
+          at,
+          kind: "opened",
+          ref: "msg:wa|7",
+          text: "Gran has her watch back",
+        },
+        { at: "2026-12-03T12:00:00Z", kind: "watch", text: "The shop's quote" },
+      ],
+      lifecycle: "open",
+      watch: {
+        expects: "The shop's quote",
+        until: "2026-12-06T09:00:00Z",
+        who: "the shop",
+      },
+    });
+  } finally {
+    rmSync(MATTER_LOG, { force: true });
+    rmSync(MATTER_INDEX, { force: true });
+  }
 });
