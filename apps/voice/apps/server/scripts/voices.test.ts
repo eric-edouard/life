@@ -145,7 +145,13 @@ test("Keychain mints once, keeps the bearer out of argv, and fails closed on rea
   let stored = "";
   let writes = 0;
   const run: Parameters<typeof readMapToken>[0] = (cmd, options) => {
-    const result = { code: 0, killed: null, stderr: "", stdout: "" };
+    const result = {
+      code: 0,
+      killed: null,
+      stderr: "",
+      stdout: "",
+      timedOut: false,
+    };
     if (cmd[1] === "find-generic-password") {
       return Promise.resolve({
         ...result,
@@ -164,12 +170,24 @@ test("Keychain mints once, keeps the bearer out of argv, and fails closed on rea
   expect(writes).toBe(1);
   await expect(
     readMapToken(() =>
-      Promise.resolve({ code: 1, killed: null, stderr: "locked", stdout: "" })
+      Promise.resolve({
+        code: 1,
+        killed: null,
+        stderr: "locked",
+        stdout: "",
+        timedOut: false,
+      })
     )
   ).rejects.toThrow("Cannot read");
   await expect(
     readMapToken(() =>
-      Promise.resolve({ code: 44, killed: null, stderr: "", stdout: "" })
+      Promise.resolve({
+        code: 44,
+        killed: null,
+        stderr: "",
+        stdout: "",
+        timedOut: false,
+      })
     )
   ).rejects.toThrow("Cannot save");
 });

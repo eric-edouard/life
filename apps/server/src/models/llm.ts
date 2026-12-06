@@ -18,6 +18,7 @@ import {
   add,
   type CallReads,
   extractJson,
+  failureOf,
   imageBlock,
   type Llm,
   MODEL_TIMEOUT_MS,
@@ -280,7 +281,7 @@ async function cli(
   o: { env: Record<string, string>; stdin: string }
 ) {
   const cwd = await mkdtemp(join(tmpdir(), "life-llm-"));
-  const { code, killed, stderr, stdout } = await exec(args(cwd), {
+  const { code, killed, stderr, stdout, timedOut } = await exec(args(cwd), {
     cwd,
     env: o.env,
     stdin: o.stdin,
@@ -292,8 +293,12 @@ async function cli(
       .map((t) => t.trim().slice(-300))
       .filter(Boolean)
       .join(" | ");
-    throw new Error(
-      `${name} ${killed ? `timed out after ${MODEL_TIMEOUT_MS / 1000} s` : `exited ${code}`}: ${detail}`
+    const how = timedOut
+      ? `timed out after ${MODEL_TIMEOUT_MS / 1000} s`
+      : `exited ${killed ?? code}`;
+    throw failureOf(
+      timedOut ? "timed_out" : "cli_error",
+      `${name} ${how}: ${detail}`
     );
   }
   return stdout;
@@ -336,9 +341,10 @@ async function askClaude({ dir, images, input, llm, system }: ModelCall) {
   };
   return {
     fields,
-    refusal: res.is_error
-      ? `claude reported an error: ${res.result.slice(-300)}`
-      : undefined,
+    ...(res.is_error && {
+      failure: "cli_error",
+      refusal: `claude reported an error: ${res.result.slice(-300)}`,
+    }),
     text: res.result,
   };
 }
@@ -756,7 +762,7 @@ export async function askOnce(opts: {
     });
     ({ fields } = answer);
     if (answer.refusal) {
-      throw new Error(answer.refusal);
+      throw failureOf(answer.failure ?? "refused", answer.refusal);
     }
     const json = extractJson(answer.text);
     log("model.run", { ...made, ...fields, ms: ms(), ok: true });

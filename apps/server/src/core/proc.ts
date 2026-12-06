@@ -25,7 +25,8 @@ export function endWithDriver(driver: number) {
 }
 
 /**
- * Runs `cmd` to its end: its exit code, output, and the signal that killed it (SIGTERM after `timeout` ms), if any.
+ * Runs `cmd` to its end: its exit code, output, the signal that killed it (SIGTERM after `timeout` ms), if any, and
+ * whether that was the timeout rather than a kill from outside.
  * A program that cannot start (not on PATH) exits -1 with the reason, like any failure.
  */
 export async function exec(
@@ -38,6 +39,8 @@ export async function exec(
   } = {}
 ) {
   let proc: Bun.Subprocess<Blob | undefined, "pipe", "pipe">;
+  const timeout = o.timeout ?? MIN;
+  const started = performance.now();
   try {
     proc = Bun.spawn(cmd, {
       cwd: o.cwd,
@@ -45,18 +48,26 @@ export async function exec(
       stderr: "pipe",
       stdin: o.stdin === undefined ? undefined : new Blob([o.stdin]),
       stdout: "pipe",
-      timeout: o.timeout ?? MIN,
+      timeout,
       windowsHide: true,
     });
   } catch (e) {
-    return { code: -1, killed: null, stderr: (e as Error).message, stdout: "" };
+    return {
+      code: -1,
+      killed: null,
+      stderr: (e as Error).message,
+      stdout: "",
+      timedOut: false,
+    };
   }
   const [stdout, stderr, code] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
     proc.exited,
   ]);
-  return { code, killed: proc.signalCode, stderr, stdout };
+  const killed = proc.signalCode;
+  const timedOut = killed !== null && performance.now() - started >= timeout;
+  return { code, killed, stderr, stdout, timedOut };
 }
 
 /** `exec` for a step that must work: its output, or an error with what it said, named by its first two words. */
