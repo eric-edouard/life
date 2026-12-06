@@ -36,6 +36,7 @@ import {
 import { readPeople } from "../memory/who";
 import { dayNow, readEventZone } from "../memory/zones";
 import { answerIconOf } from "../records/answer-icon";
+import type { Correction } from "../records/observation";
 import { undoOf } from "./answer-undo";
 import { shownAskFilesOf } from "./ask-files";
 import { quietLineOf, quietLineRefOf, readDesk } from "./desk-read";
@@ -365,9 +366,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
         new Set(items.flatMap((i) => (i.kind === "ask" ? [i.ref] : []))),
         (c) => !laterUntil(c.ref),
         (c) => lifesCheckItemOf(c, c.at ?? to, laterUntil, looks),
-        shownMoveEndsOf(readCorrections(), now, isStoreBack, gone).map(
-          endedMoveItemOf
-        )
+        endedMoveItemsOf(readCorrections(), now, gone)
       );
   const version = versionOf(JSON.stringify({ items, opening }));
   if (o.ifNot === version) {
@@ -382,7 +381,26 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
   };
 }
 
-/** His your move card he ended (`move-ended`), settled on his opening screen while its Undo shows (`shownMoveEndsOf`). */
+/** His your move cards he ended, settled on his opening screen while their Undo shows (`shownMoveEndsOf`). */
+function endedMoveItemsOf(
+  corrections: readonly Correction[],
+  now: Date,
+  gone: ReadonlySet<string>
+) {
+  // ponytail: any deletion from when its words were read hides its stored words (`said`, `context`); match its refs if that hides too much.
+  const lastDeleted = Date.parse(
+    corrections.findLast((c) => c.kind === "deleted")?.at ?? ""
+  );
+  return shownMoveEndsOf(corrections, now, isStoreBack, gone).map((e) =>
+    endedMoveItemOf(
+      lastDeleted >= Date.parse(e.wordsReadAt ?? e.at)
+        ? { ...e, context: null, said: null }
+        : e
+    )
+  );
+}
+
+/** His your move card he ended (`move-ended`), settled: its title, context and the line that raised it as he saw them. */
 const endedMoveItemOf = (e: MoveEnded) => ({
   at: e.at,
   decision: {
@@ -392,11 +410,13 @@ const endedMoveItemOf = (e: MoveEnded) => ({
       options: [e.dropped ? "drop" : "done"],
     },
     ask: null,
+    context: e.context ?? null,
     options: LIFE_DECISIONS["your move"].options
       .filter((o) => "ends" in o)
       .map((o) => ({ icon: answerIconOf(o), id: o.id, label: o.label })),
     question: e.title,
     rate: null,
+    said: e.said ?? null,
     sent: null,
     title: e.title,
     undo: { line: null },

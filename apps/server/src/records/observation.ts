@@ -358,6 +358,8 @@ export const Correction = z
     z
       .object({
         ...Correcting,
+        /** Its context and the line that raised it (`said`), as he saw them, for that row too. */
+        context: z.string().nullable().optional(),
         dropped: z.literal(true).optional(),
         /** Its to-do items (ledger keys): ticked, or removed on his Drop (`dropped`). */
         items: z.array(z.string().min(1)),
@@ -366,9 +368,22 @@ export const Correction = z
         /** The matter store's version his tap wrote, when it wrote one: his Undo puts back the one before it. */
         matterRev: z.number().int().optional(),
         ref: z.string().startsWith("move:"),
+        said: z
+          .object({
+            at: z.string().nullable(),
+            by: z.string().nullable(),
+            channel: z.string().nullable(),
+            text: z.string(),
+            to: z.string().nullable(),
+          })
+          .strict()
+          .nullable()
+          .optional(),
         steps: z.array(z.string().min(1)).min(1),
         /** The card's title as he saw it (its step's words), for its settled row while his Undo shows. */
         title: z.string(),
+        /** When its `context` and `said` were read for his tap: a deletion at or after it hides them. */
+        wordsReadAt: isoDateTime.optional(),
       })
       .strict(),
     z
