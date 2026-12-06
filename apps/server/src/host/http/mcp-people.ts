@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { PERSON_PICTURES, pictureFileOf } from "../../memory/party";
-import { tool } from "./mcp-tool";
+import { hisOnly, tool } from "./mcp-tool";
 
 // The connector's people tools: the pictures a party shows (`read_person_pictures`). People's pictures leave the Mac
 // for any app he paired, never for a paired agent (SECURITY.md, his word of 20 Nov 2026).
@@ -35,17 +35,10 @@ export function personPicturesTool(server: McpServer) {
   tool(
     server,
     "read_person_pictures",
-    `The pictures people and organizations show (JSON), by the picture ids a party carries (\`picture.id\`, in \`read_matters\`, \`read_matter\`, \`read_inbox\`), at most ${MAX_IDS}: \`pictures\` (\`id\`, \`mime\`, \`data\`: a 216 px JPEG as base64) and \`missing\` (ids with no picture now: read the party again). For his own apps; a paired agent is refused.`,
+    `His token only. The pictures people and organizations show (JSON), by the picture ids a party carries (\`picture.id\`, in \`read_matters\`, \`read_matter\`, \`read_inbox\`), at most ${MAX_IDS}: \`pictures\` (\`id\`, \`mime\`, \`data\`: a 216 px JPEG as base64) and \`missing\` (ids with no picture now: read the party again).`,
     z.object({
       ids: z.array(z.string().regex(PICTURE_ID)).min(1).max(MAX_IDS),
     }),
-    (a, agent) => {
-      if (agent) {
-        throw new Error(
-          "Not done: this app was paired as an agent; people's pictures go only to his own apps."
-        );
-      }
-      return Promise.resolve(readPersonPictures(a.ids));
-    }
+    hisOnly(async (a) => readPersonPictures(a.ids))
   );
 }

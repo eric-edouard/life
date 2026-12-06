@@ -8,7 +8,7 @@ export function designCatalogTool(server: McpServer) {
   tool(
     server,
     "read_design_catalog",
-    "The design catalog (JSON): its `basics` (thread text, spacing and the owner bubble), the live `components` the phone draws and the `draft` ones (`blocks` is the building blocks they need). Pass `version` as ifNot for an unchanged response.",
+    "The design catalog (JSON): its `basics` (thread text, spacing and the owner bubble), the live `components` the phone draws and the `draft` ones (`blocks` is the building blocks they need).",
     z.object({ ifNot: IfNot }),
     ({ ifNot }) => {
       const catalog = designCatalogAt().read();

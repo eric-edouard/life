@@ -110,46 +110,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_check` and `cha
     annotations: Record<string, boolean>;
     name: string;
   }[] = json.result.tools;
-  expect(tools.map((t) => t.name).sort()).toEqual([
-    "answer_ask",
-    "answer_check",
-    "ask_main_session",
-    "change_appointment",
-    "change_directory_entry",
-    "change_registered_agent",
-    "change_setting",
-    "change_todo_item",
-    "correct_memory",
-    "delete_from_memory",
-    "fetch",
-    "read_action_log",
-    "read_appointments",
-    "read_area_page",
-    "read_chats",
-    "read_day",
-    "read_design_catalog",
-    "read_inbox",
-    "read_integrations",
-    "read_life_status",
-    "read_matter",
-    "read_matters",
-    "read_memory_changes",
-    "read_new_events",
-    "read_observation",
-    "read_open_todo_items",
-    "read_people_and_organizations",
-    "read_person_pictures",
-    "read_places_visited",
-    "read_processing_runs",
-    "read_registered_agents",
-    "read_resource_samples",
-    "read_spending",
-    "read_thread",
-    "request_decision",
-    "search",
-    "tell_life",
-  ]);
-  // The arguments' names are pinned too: a part of a read goes through `fetch`'s `id`, never a new argument.
+  // The tools and their arguments' names are pinned: a part of a read goes through `fetch`'s `id`, never a new argument.
   expect(
     json.result.tools
       .map(

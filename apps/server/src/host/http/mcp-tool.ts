@@ -35,6 +35,12 @@ export const REVERSIBLE = { ...WRITES, destructiveHint: false };
 export const NOT_HIS =
   "Not done: this app was paired as an agent, and an agent's words are not his.";
 
+/** `run` for his own token alone: a paired agent's call is refused (`NOT_HIS`). */
+export const hisOnly =
+  <S extends z.ZodObject>(run: Tool<S>): Tool<S> =>
+  (args, agent, call) =>
+    agent ? Promise.reject(new Error(NOT_HIS)) : run(args, agent, call);
+
 /** What a call carries beside its arguments: `report` sends one step of an action as it passes (a `notifications/progress` message; nothing without a progress token) and `answerKey` is the app's key for one tap (`_meta` `life/answerKey`). */
 export interface ToolCall {
   answerKey?: string;
@@ -193,8 +199,15 @@ export const DOORS = new WeakSet<McpServer>();
 export const isHisRead = (server: McpServer, agent?: string) =>
   !(agent || READERS.has(server));
 
+/** Each tool's page, its full answer and argument rules, opened with `fetch("ask/<tool>")`: kept out of its description, so a client loads it only for a tool it uses. */
+const PAGES = new Map<string, string>();
+
+/** The page `fetch("ask/<tool>")` opens; none for another id. */
+export const toolPageOf = (id: string) =>
+  id.startsWith("ask/") ? PAGES.get(id.slice(4)) : undefined;
+
 /**
- * Registers one tool; `isData`: its answers are data, wrapped as such where they are made (`asDataOf`); by default each
+ * Registers one tool, its description given whole or as what it is for then its page (`toolPageOf`); `isData`: its answers are data, wrapped as such where they are made (`asDataOf`); by default each
  * read an agent makes (a reads-only server's, `READERS`, or a paired agent's token), his own app's staying plain JSON. Each call logs
  * who asked (OAuth client, agent claim), its arguments' names, whether the tool only reads (`read`), and what surfaced
  * without its text: length, cited ids, error and, for an error, its class (`refused`), and the steps it reported with
@@ -203,7 +216,7 @@ export const isHisRead = (server: McpServer, agent?: string) =>
 export function tool<S extends z.ZodObject>(
   server: McpServer,
   name: string,
-  description: string,
+  description: string | readonly [says: string, page: string],
   inputSchema: S,
   run: Tool<S>,
   annotations = READ_ONLY,
@@ -211,6 +224,11 @@ export function tool<S extends z.ZodObject>(
 ) {
   if (READERS.has(server) && annotations !== READ_ONLY) {
     return;
+  }
+  const [says, page] =
+    typeof description === "string" ? [description] : description;
+  if (page) {
+    PAGES.set(name, page);
   }
   // An agent's reads at the door stay within `READ_BUDGET`; his own app's are whole.
   const readsBudget = READERS.has(server)
@@ -220,7 +238,7 @@ export function tool<S extends z.ZodObject>(
     name,
     {
       annotations,
-      description,
+      description: says,
       inputSchema: unchecked(inputSchema) as unknown as z.ZodObject,
     },
     async (args, ctx) => {

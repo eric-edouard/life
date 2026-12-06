@@ -10,10 +10,10 @@ import {
   restoreAppointment,
 } from "../appointments-calendar";
 import { readPeopleAndOrganizations } from "../matter-rows";
-import { NOT_HIS, REVERSIBLE, tool } from "./mcp-tool";
+import { hisOnly, REVERSIBLE, tool, toolPageOf } from "./mcp-tool";
 
-/** Opens any `fetch` ref with per-request appointment calendar bounds. */
-export const openFetched = ({
+/** Opens any `fetch` ref with per-request appointment calendar bounds, or a tool's page (`toolPageOf`). */
+export const openFetched = async ({
   at,
   fromTurn,
   id,
@@ -26,6 +26,7 @@ export const openFetched = ({
   limit?: number;
   until?: string;
 }) =>
+  toolPageOf(id) ??
   openById(
     id,
     fromTurn,
@@ -64,14 +65,11 @@ export function appointmentTools(server: McpServer) {
       action: z.enum(["remove", "restore"]),
       appointment: AppointmentId,
     }),
-    ({ action, appointment }, agent) => {
-      if (agent) {
-        throw new Error(NOT_HIS);
-      }
-      return action === "remove"
+    hisOnly(({ action, appointment }) =>
+      action === "remove"
         ? removeAppointment(appointment)
-        : restoreAppointment(appointment);
-    },
+        : restoreAppointment(appointment)
+    ),
     REVERSIBLE
   );
 }
