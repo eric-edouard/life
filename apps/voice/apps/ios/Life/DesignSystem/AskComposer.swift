@@ -55,7 +55,7 @@ struct AskComposer<Plus: View>: View {
                         TextField(prompt, text: $text, selection: $run.selection, axis: .vertical).tint(Palette.fg)
                             .accessibilityLabel(prompt)
                             .focused(focused)
-                            .lineLimit(isStacked ? 8 : 1)
+                            .lineLimit(8)
                             .padding(.vertical, Metrics.Spacing.xs)
                             .frame(minHeight: 36, alignment: .center)
                     } else {
@@ -82,7 +82,7 @@ struct AskComposer<Plus: View>: View {
                 .padding(.vertical, Metrics.Spacing.xs)
             }
             .frame(minHeight: 52)
-            .motion(Motion.standard, value: isStacked)
+            .motion(Motion.keyboard, value: isStacked)
         }
         .dictating(run, text: $text, listens: false, focused: focused, listening: $listening, send: send)
     }

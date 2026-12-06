@@ -4,6 +4,9 @@ import SwiftUI
 enum Motion {
     /// State changes in place: selection, a badge changing, the summary expanding.
     static let standard = Animation.smooth(duration: 0.3)
+    /// The keyboard's own curve (UIKit's keyboard spring): what moves with the keyboard (the composer taking its stacked
+    /// shape, the thread keeping its bottom) moves as one with it, never on a curve of its own.
+    static let keyboard = Animation.interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)
     /// Something arriving: the selection bar, a card appearing.
     static let rise = Animation.spring(duration: 0.35, bounce: 0.12)
     /// A reaction landing on a bubble: a quick, springy pop, as a message reaction does.
