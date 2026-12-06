@@ -15,8 +15,8 @@ import {
 } from "./matter-events";
 import { matterNowOfLegacy } from "./matter-legacy";
 import type { MatterStepNow } from "./matter-steps";
-import { appendMatter, findMatter } from "./matter-store";
 import { matterPhaseOf } from "./matters";
+import { seedMatters } from "./test-matters";
 
 const ID = "matter_00000000000a";
 const RAW = "msg:whatsapp|w1";
@@ -561,37 +561,31 @@ test("matter-event-legacy-reopen-opens-what-reads-closed: his reopen opens a sto
   ] as const) {
     const dir = mkdtempSync(join(tmpdir(), "life-matter-events-"));
     dirs.push(dir);
-    const file = join(dir, "matter-versions.jsonl");
-    const logFile = join(dir, "matter-log.jsonl");
-    appendMatter(
-      Matter.parse({
-        ...legacy,
-        steps: [{ ending, kind: "promise", ref: READING }],
-      }),
-      file
-    );
-    expect(matterNowOfLegacy(findMatter(ID, file) as Matter).lifecycle).toBe(
-      before
-    );
-    // Nothing he touched, nothing it waits on: it stays history until his word.
-    expect(projectMatterLog(NO_DELETIONS, undefined, logFile).matters).toEqual(
-      []
-    );
+    const file = join(dir, "matter-log.jsonl");
+    const version = Matter.parse({
+      ...legacy,
+      closingRefs: [RAW_MID],
+      sources: [
+        ...legacy.sources,
+        { at: "2026-12-03T08:00:00Z", channel: "whatsapp", sourceRef: RAW_MID },
+      ],
+      steps: [{ ending, kind: "promise", ref: READING }],
+    });
+    expect(matterNowOfLegacy(version).lifecycle).toBe(before);
+    // Moved in by the migration as it read, then his reopen opens it.
+    seedMatters([version], file);
     recordMatterControl(
       ID,
       { kind: "reopen" },
       { file, now: new Date("2026-12-06T09:00:00Z") }
     );
-    const now = matterNowOfLegacy(findMatter(ID, file) as Matter);
-    expect(now.lifecycle).toBe("open");
-    expect(now.steps[0]?.ending).toBeUndefined();
-    const [logged] = projectMatterLog(NO_DELETIONS, undefined, logFile).matters;
+    const [logged] = projectMatterLog(NO_DELETIONS, undefined, file).matters;
     expect(logged).toMatchObject({ id: ID, lifecycle: "open" });
     expect(logged?.steps[0]?.ending).toBeUndefined();
   }
 });
 
-test("the adapter reads a legacy version as MatterNow; his controls on the legacy store carry into the log", () => {
+test("the adapter reads a legacy version as MatterNow; his controls on a migrated matter are his events", () => {
   const primary = { at: "2026-12-01T08:00:00Z", channel: "whatsapp", ref: RAW };
   expect(matterNowOfLegacy(legacy)).toEqual({
     areas: [],
@@ -605,10 +599,15 @@ test("the adapter reads a legacy version as MatterNow; his controls on the legac
     lastEventAt: "2026-12-01T09:00:00Z",
     legacy: { file: "matter-versions.jsonl", rev: 1 },
     lifecycle: "open",
+    materialChange: "none",
+    matterKey: "deposit-back",
+    nextLook: null,
     origin: "inferred",
     people: ["person:landlord-one"],
+    policyHash: "abcdef0123456789",
     primary,
     projects: [],
+    revision: 1,
     sources: [primary],
     splitInto: [],
     steps: [
@@ -625,9 +624,9 @@ test("the adapter reads a legacy version as MatterNow; his controls on the legac
 
   const dir = mkdtempSync(join(tmpdir(), "life-matter-events-"));
   dirs.push(dir);
-  const file = join(dir, "matter-versions.jsonl");
-  appendMatter(legacy, file);
-  const opts = { file: join(dir, "matter-log.jsonl") };
+  const file = join(dir, "matter-log.jsonl");
+  seedMatters([legacy], file);
+  const opts = { file };
   const logged = () =>
     projectMatterLog(NO_DELETIONS, undefined, opts.file).matters[0];
 

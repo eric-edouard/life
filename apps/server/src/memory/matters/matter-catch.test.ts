@@ -2,14 +2,16 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MatterUpsert } from "../../records/matter-version";
+import { type Matter, MatterUpsert } from "../../records/matter-version";
 import { NO_DELETIONS } from "../deletions";
 import type { Truth } from "../read-truth";
 import type { Built } from "../units";
 import { catchUpOnRule } from "./matter-catch";
 import { recordMatterControl } from "./matter-controls";
+import { readMatterLog } from "./matter-events";
 import { applyUpsert } from "./matter-state";
-import { appendMatter, readMatters } from "./matter-store";
+import { readMattersNow } from "./matter-store";
+import { seedMatters } from "./test-matters";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -124,7 +126,7 @@ test("a catch rule screens again the days already seen, in its scope only, newes
     },
     people,
     {
-      file: join(dir, "matter-versions.jsonl"),
+      file: join(dir, "matter-log.jsonl"),
       filterAsk: (input) => {
         screened.push(
           (input as { items: { text: string }[] }).items.map((i) => i.text)
@@ -162,7 +164,7 @@ test("a catch rule screens again the days already seen, in its scope only, newes
 test("a chunk whose write went stale (his Dismiss during the call) is screened again at once, writing only what was dropped", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-attn-catch-"));
   dirs.push(dir);
-  const file = join(dir, "matter-versions.jsonl");
+  const file = join(dir, "matter-log.jsonl");
   const now = new Date("2026-12-04T10:00:00.000Z");
   const text = "The boiler quote is 900.";
   const upsertOf = (matterKey: string, id?: string) => ({
@@ -172,6 +174,7 @@ test("a chunk whose write went stale (his Dismiss during the call) is screened a
     ...(id ? { id } : {}),
     impact: "medium",
     matterKey,
+    nextStep: { kind: "do", text: `Settle ${matterKey}` },
     sources: [
       {
         at: "2026-11-30T10:00:00.000Z",
@@ -190,7 +193,7 @@ test("a chunk whose write went stale (his Dismiss during the call) is screened a
   if (!made.ok) {
     throw new Error("expected ok");
   }
-  const old = appendMatter(made.matter, file);
+  const [old] = seedMatters([made.matter], file) as [Matter];
   let observed = 0;
   const res = await catchUpOnRule(
     { scope: "person:p-one" },
@@ -205,7 +208,7 @@ test("a chunk whose write went stale (his Dismiss during the call) is screened a
         if (observed === 1) {
           recordMatterControl(old.id, { kind: "dismiss" }, { file, now });
         }
-        const created = readMatters(NO_DELETIONS, undefined, file).find(
+        const created = readMattersNow(NO_DELETIONS, undefined, file).find(
           (m) => m.matterKey === "new"
         );
         return Promise.resolve({
@@ -241,7 +244,13 @@ test("a chunk whose write went stale (his Dismiss during the call) is screened a
   );
   expect(observed).toBe(2);
   expect(res).toMatchObject({ applied: 1, unseen: 0 });
-  const live = readMatters(NO_DELETIONS, undefined, file);
+  const live = readMattersNow(NO_DELETIONS, undefined, file);
   expect(live.find((m) => m.id === old.id)?.state).toBe("dismissed");
-  expect(live.find((m) => m.matterKey === "new")?.rev).toBe(1);
+  // The new matter was written once: the re-screen opened nothing again.
+  const added = live.find((m) => m.matterKey === "new");
+  expect(
+    readMatterLog(file).filter(
+      (e) => e.kind === "opened" && e.matterId === added?.id
+    )
+  ).toHaveLength(1);
 });

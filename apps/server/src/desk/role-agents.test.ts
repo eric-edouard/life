@@ -10,11 +10,7 @@ import {
   currentAssignmentOf,
   runtimeOf,
 } from "../host/desk-read";
-import {
-  agentMoveReadOf,
-  parkedSessionOf,
-  runtimeFallbackOf,
-} from "../host/move-read";
+import { parkedSessionOf, runtimeFallbackOf } from "../host/move-read";
 import { sessionAgentOf } from "./agent-turns/settle-agent-turn";
 import { insertAgent, openAssignment } from "./door/agent-actions";
 import { movedLinesOf, writeRuntimeBlocks } from "./door/agent-moves";
@@ -50,7 +46,7 @@ afterAll(() => {
   setSettings({ desk: null });
 });
 
-test("a role takes its own runtime from the settings, a role left out the desk's default; the move offered starts from it", async () => {
+test("a role takes its own runtime from the settings, a role left out the desk's default", async () => {
   // Claude not driven: the caretaker still starts, pi being able to run (`startBlockOf`).
   expect(await roleStartBlockOf(desk, "caretaker", () => "")).toBeUndefined();
   expect(await roleStartBlockOf(desk, "personal", () => "")).toBeUndefined();
@@ -59,17 +55,6 @@ test("a role takes its own runtime from the settings, a role left out the desk's
   roleAssignmentOf(desk, "personal", "take his asks", undefined);
   expect(agentInRole(desk.db, "caretaker")?.runtime).toBe("claude");
   expect(agentInRole(desk.db, "personal")?.runtime).toBe("pi");
-  // The move offered starts from its role's runtime too: the caretaker is home on Claude, so no move to the default.
-  const read = (role: "caretaker" | "personal") =>
-    agentMoveReadOf(
-      desk.db,
-      agentInRole(desk.db, role)?.id ?? "",
-      clock().getTime()
-    );
-  expect([read("caretaker"), read("personal")]).toMatchObject([
-    { moveTo: "codex" },
-    { moveTo: "claude" },
-  ]);
 });
 
 test("the main session and the caretaker stand from the desk's start: an agent row with no assignment, so no turn; once each; none after one never began; a finished one stands again", () => {

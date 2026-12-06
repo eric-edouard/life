@@ -8,7 +8,7 @@ import { OWNER_DATA_DIR } from "../../core/paths";
 import { ask } from "../../host/asks";
 import { ASK_SPOKEN } from "../../host/events";
 import { projectMatterLog } from "../../memory/matters/matter-events";
-import { LEDGER, MATTER_LOG, MATTER_VERSIONS } from "../../memory/memory-files";
+import { LEDGER, MATTER_LOG } from "../../memory/memory-files";
 import { readHandedConversation } from "../main-session/main-session-handed-work";
 import { turnsIn } from "../main-session/main-session-turn-state";
 import { openEntry } from "../main-session/thread-entries";
@@ -35,7 +35,6 @@ function setup() {
 afterEach(() => {
   setSystemTime();
   rmSync(MATTER_LOG, { force: true });
-  rmSync(MATTER_VERSIONS, { force: true });
   rmSync(LEDGER, { force: true });
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { force: true, recursive: true });

@@ -1,55 +1,181 @@
 import { clock } from "../../core/clock";
+import type { MatterNow } from "../../records/matter-event";
 import type { Matter, MatterControl } from "../../records/matter-version";
-import { matterPolicyHash, matterRulesNow } from "../instructions";
-import { deletionsNow, MATTER_VERSIONS } from "../memory-files";
-import { subjectOfMatter } from "./matter-filter";
-import { applyControl, hisCloseOf } from "./matter-state";
-import { isActionable } from "./matter-steps";
+import { deletionsNow, MATTER_LOG } from "../memory-files";
 import {
-  appendMatter,
-  findMatter,
-  isMatterVersionDeleted,
-  matterVersionBefore,
-  withoutDroppedOf,
-} from "./matter-store";
+  appendMatterEvent,
+  emptyMatterFold,
+  foldMatterEvents,
+  isEventDeleted,
+  projectMatterLog,
+  readMatterLog,
+} from "./matter-events";
+import { matterOfNow } from "./matter-legacy";
+import { sourceVersionsOf } from "./matter-state";
+import { isActionable } from "./matter-steps";
 import type { IsStoreBack } from "./move-ended";
 
-// His controls on a matter (handled, dismiss, snooze, defer, ends, reopen), each one version appended to the store with the
-// policy hash of his rules now. Apart from the store, which instructions read through folds (`matter-folds.ts`).
+// His controls on a matter (handled, dismiss, snooze, defer, take, hand back, feedback, reopen, a step's ending and his
+// Undo of it), each his own events in the matter log (#2443, E2b-2), `said` his words when he gave some.
+
+/** One event as `appendMatterEvent` takes it, his unless it names code (`by`), Life stamping when and which matter. */
+type Draft = Record<string, unknown>;
 
 /**
- * Applies an owner `MatterControl` (`handled`, `dismiss`, `snooze`, `defer`, `take`, `hand_back`, `feedback`, `reopen`)
- * to `matterId` if it exists in `file`, persisting one validated version. Returns the matter as it now stands and
- * whether this wrote it (`isWritten`), or undefined when there is no such matter.
+ * Writes `drafts` on `matterId` in order, `said` on his own; whether one of his was accepted (`isWritten`), and the
+ * matter as it then stands.
+ */
+function appendHis(
+  matterId: string,
+  drafts: readonly Draft[],
+  o: { at: string; file: string; said?: string }
+) {
+  const words = o.said?.trim();
+  const said = words && words.length <= 2000 ? { said: words } : {};
+  let isWritten = false;
+  let matter: MatterNow | undefined;
+  for (const draft of drafts) {
+    const done = appendMatterEvent(
+      {
+        at: o.at,
+        by: "owner",
+        matterId,
+        ...(draft.by ? {} : said),
+        ...draft,
+      } as Parameters<typeof appendMatterEvent>[0],
+      { file: o.file }
+    );
+    if ("matter" in done) {
+      ({ matter } = done);
+      isWritten ||= !draft.by;
+    }
+  }
+  return { isWritten, matter };
+}
+
+/** His control on `current` as his events: his Later also marks what he was shown, his reopen rejects its closure. */
+function eventsOfControl(
+  current: Matter,
+  control: MatterControl,
+  at: string
+): Draft[] {
+  switch (control.kind) {
+    case "handled":
+      return [{ ending: "done", kind: "closed", refs: [] }];
+    case "dismiss":
+      return [
+        {
+          ending: "dropped",
+          kind: "closed",
+          refs: control.by ? [{ at, ref: control.by }] : [],
+        },
+      ];
+    case "snooze":
+      return [{ action: "snooze", kind: "control", until: control.until }];
+    case "defer":
+      // The deadline and sources as he deferred it: one moved earlier, or new evidence, brings it back.
+      return [
+        {
+          by: "code",
+          deadline: current.deadline,
+          kind: "notified",
+          versions: sourceVersionsOf(current.sources),
+        },
+        { action: "defer", kind: "control" },
+      ];
+    case "take":
+    case "hand_back":
+      return [{ action: control.kind, kind: "control" }];
+    case "feedback":
+      return current.feedback === control.feedback
+        ? []
+        : [
+            {
+              kind: "pin",
+              pin: { field: "feedback", value: control.feedback },
+            },
+          ];
+    case "reopen": {
+      const rejected = [
+        ...new Set([
+          ...(current.rejectedClosures ?? []),
+          ...(current.closingRefs ?? []),
+        ]),
+      ];
+      return [
+        { kind: "reopened", refs: [] },
+        ...(rejected.length > (current.rejectedClosures?.length ?? 0)
+          ? [
+              {
+                kind: "pin",
+                pin: { field: "rejectedClosures", value: rejected.slice(-50) },
+              },
+            ]
+          : []),
+      ];
+    }
+    default: {
+      const exhaustive: never = control;
+      throw new Error(`unknown matter control: ${JSON.stringify(exhaustive)}`);
+    }
+  }
+}
+
+/**
+ * His `MatterControl` on `matterId` as his events in the log (`eventsOfControl`), `said` his words when he gave some.
+ * Returns the matter as it now stands (`matter`, and as the log reads it, `now`) and whether this wrote it
+ * (`isWritten`: a control the log refuses, his second take or a hand-back of what Life holds, writes nothing), or
+ * undefined when the log holds no such matter.
  */
 export function recordMatterControl(
   matterId: string,
   control: MatterControl,
-  opts: { file?: string; now?: Date } = {}
-): { isWritten: boolean; matter: Matter } | undefined {
-  const file = opts.file ?? MATTER_VERSIONS;
-  const current = findMatter(matterId, file);
-  if (!current) {
+  opts: { file?: string; now?: Date; said?: string } = {}
+): { isWritten: boolean; matter: Matter; now: MatterNow } | undefined {
+  const file = opts.file ?? MATTER_LOG;
+  const now = projectedOf(matterId, file);
+  if (!now) {
     return undefined;
   }
-  const now = opts.now ?? clock();
-  const policyHash = matterPolicyHash(
-    subjectOfMatter(current),
-    matterRulesNow(now)
+  const current = matterOfNow(now);
+  const at = (opts.now ?? clock()).toISOString();
+  // His reopen opens its steps again too: open with every step ended would read closed.
+  const reopenedSteps =
+    control.kind === "reopen" &&
+    (now.lifecycle !== "open" || now.steps.every((s) => s.ending))
+      ? now.steps.flatMap((s) =>
+          s.ending ? [{ kind: "step_reopened", step: s.id }] : []
+        )
+      : [];
+  const done = appendHis(
+    matterId,
+    [...eventsOfControl(current, control, at), ...reopenedSteps],
+    { at, file, said: opts.said }
   );
-  const next = applyControl(current, control, {
-    at: now.toISOString(),
-    policyHash,
-  });
-  // A control that changes nothing (his second take, a hand-back of what Life holds) writes no version.
-  return next === current
-    ? { isWritten: false, matter: current }
-    : { isWritten: true, matter: appendMatter(next, file, "owner") };
+  const after = done.matter ?? now;
+  return { isWritten: done.isWritten, matter: matterOfNow(after), now: after };
 }
 
+/** Matter `id`'s events the log accepted, in order, less what a deletion takes: the `n`th took it to revision `n`. */
+function acceptedEventsOf(id: string, file: string) {
+  const d = deletionsNow();
+  const fold = emptyMatterFold();
+  return readMatterLog(file).filter((e) => {
+    if (e.matterId !== id || isEventDeleted(e, d)) {
+      return false;
+    }
+    foldMatterEvents(fold, [e], () => undefined);
+    return !fold.refused.includes(e.id);
+  });
+}
+
+/** The log step a legacy step ref names (`matterOfNow`'s `stepOf`: its first record, else its id). */
+const stepIdOf = (m: MatterNow, ref: string) =>
+  m.steps.find((s) => (s.refs[0]?.ref ?? s.id) === ref)?.id;
+
 /**
- * Marks specific `stepRefs` on `matterId` as ended (`done` or `dismissed`) by owner word,
- * closing the whole matter only when no actionable steps remain open. Returns the new version or undefined.
+ * Marks specific `stepRefs` on `matterId` as ended (`done`, or `dropped`) by his word, closing the whole matter only
+ * when no actionable step remains owed. The matter as it now stands, or undefined when none of them was written.
  */
 export function endMatterSteps(
   matterId: string,
@@ -57,48 +183,43 @@ export function endMatterSteps(
   isDropped: boolean,
   opts: { file?: string; now?: Date } = {}
 ): Matter | undefined {
-  const file = opts.file ?? MATTER_VERSIONS;
-  const current = findMatter(matterId, file);
-  if (!current || stepRefs.length === 0) {
+  const file = opts.file ?? MATTER_LOG;
+  const now = projectedOf(matterId, file);
+  if (!now || stepRefs.length === 0) {
     return undefined;
   }
-  const refs = new Set(stepRefs);
-  const ending = isDropped ? ("dismissed" as const) : ("done" as const);
-  const updatedSteps = current.steps.map((s) =>
-    refs.has(s.ref) ? { ...s, ending } : s
+  const ending = isDropped ? "dropped" : "done";
+  const steps = stepRefs.flatMap((ref) => stepIdOf(now, ref) ?? []);
+  const at = (opts.now ?? clock()).toISOString();
+  const ended = appendHis(
+    matterId,
+    steps.map((step) => ({ ending, kind: "step_ended", refs: [], step })),
+    { at, file }
   );
-  const hasOpen = updatedSteps.some((s) => isActionable(s.kind) && !s.ending);
-  const now = opts.now ?? clock();
-  const at = now.toISOString();
-  const policyHash = matterPolicyHash(
-    subjectOfMatter(current),
-    matterRulesNow(now)
-  );
-  const next: Matter = hasOpen
-    ? {
-        ...current,
-        at,
-        policyHash,
-        rev: current.rev + 1,
-        steps: updatedSteps,
-      }
-    : {
-        ...hisCloseOf(current),
-        at,
-        closedAt: at,
-        nextLook: null,
-        policyHash,
-        rev: current.rev + 1,
-        snoozedUntil: null,
-        state: ending,
-        steps: updatedSteps,
-      };
-  return appendMatter(next, file, "owner");
+  const after = ended.matter && matterOfNow(ended.matter);
+  if (!after) {
+    return undefined;
+  }
+  const isOwed = after.steps.some((s) => isActionable(s.kind) && !s.ending);
+  if (isOwed) {
+    return after;
+  }
+  const closed = appendHis(matterId, [{ ending, kind: "closed", refs: [] }], {
+    at,
+    file,
+  });
+  return closed.matter ? matterOfNow(closed.matter) : after;
 }
 
+/** The log's matter `id` as it now stands, or undefined. */
+const projectedOf = (id: string, file: string) =>
+  projectMatterLog(deletionsNow(), undefined, file).matters.find(
+    (m) => m.id === id && !m.mergedInto
+  );
+
 /**
- * Reopens a closed or `ending_unconfirmed` `Matter` by owner word (`reopen`): every ref in its `closingRefs` is
- * rejected for good, so none of them closes it again. The version written, none when it is open.
+ * Reopens a closed or closing matter by his word (`reopen`): every ref its close rests on is rejected for good, so
+ * none of them closes it again. The matter as it now stands, none when it is open.
  */
 export function reopenMatterVersion(
   matterId: string,
@@ -108,69 +229,55 @@ export function reopenMatterVersion(
   return done?.isWritten ? done.matter : undefined;
 }
 
-/** A matter's state as his Undo compares it: every field but when and by which rules it was written, and its version. */
-const stateOf = ({
-  at: _a,
-  nextLook: _n,
-  policyHash: _p,
-  rev: _r,
-  ...m
-}: Matter) => m;
-
 /**
- * The matter store before his tap wrote version `rev` of `matterId`, for his Undo: `before`, the version stored before it,
- * and `isBack` when the live version already holds it again (an Undo that failed after putting it back). Undefined
- * when there is none, when a deletion hides it (its words may be gone), or when the live version is neither: Life or he
- * changed the matter since, and putting `before` back would undo that too.
+ * Whether the log can still take back his tap that left `matter` at revision `rev`: nothing accepted since, or only
+ * his own reopens since (an Undo that failed after writing them, retried).
  */
-export function matterBeforeTapOf(
-  matterId: string,
-  rev: number,
-  file = MATTER_VERSIONS
-) {
-  const raw = matterVersionBefore(matterId, rev, file);
-  const d = deletionsNow();
-  // As reads show it: a version a deletion kept reading on without a source is put back without it.
-  const before =
-    raw && !isMatterVersionDeleted(raw, d)
-      ? withoutDroppedOf(raw, d)
-      : undefined;
-  const live = findMatter(matterId, file);
-  if (!(before && live)) {
-    return;
-  }
-  if (live.rev === rev) {
-    return { before, isBack: false };
-  }
-  return Bun.deepEquals(stateOf(live), stateOf(before))
-    ? { before, isBack: true }
-    : undefined;
+function isLogBack(matter: string, rev: number, file: string) {
+  const accepted = acceptedEventsOf(matter, file);
+  return (
+    accepted.length >= rev &&
+    accepted
+      .slice(rev)
+      .every(
+        (e) =>
+          e.by === "owner" &&
+          (e.kind === "reopened" || e.kind === "step_reopened")
+      )
+  );
 }
 
-/** Whether the store can still go back to before his tap's version `rev` of `matter` (`matterBeforeTapOf`). */
+/** `isLogBack` on the matter log: whether his Undo may still take back his tap that left `matter` at revision `rev`. */
 export const isStoreBack: IsStoreBack = (matter, rev) =>
-  Boolean(matterBeforeTapOf(matter, rev));
+  isLogBack(matter, rev, MATTER_LOG);
 
 /**
- * His Undo of his Mark as done or Drop on a step of `matterId`: the version before the one his tap wrote (`rev`) written
- * again as the newest, so what that tap changed (its steps' endings, a close, its holder and wait cleared) is back as
- * it was (`matterBeforeTapOf`); the live version when it already is. Undefined when it can't be.
+ * His Undo of his Mark as done or Drop on steps `stepRefs` of `matterId`, his tap having left it at revision `rev`:
+ * what that tap ended owed again (his `reopened` on a closed matter, `step_reopened` on each of its steps ended), while
+ * `isStoreBack` allows it. The matter as it now stands, undefined when it can't be.
  */
 export function restoreMatterBefore(
   matterId: string,
   rev: number,
+  stepRefs: readonly string[],
   opts: { file?: string; now?: Date } = {}
 ): Matter | undefined {
-  const file = opts.file ?? MATTER_VERSIONS;
-  const tap = matterBeforeTapOf(matterId, rev, file);
-  if (!tap) {
+  const file = opts.file ?? MATTER_LOG;
+  const now = projectedOf(matterId, file);
+  if (!(now && isLogBack(matterId, rev, file))) {
     return undefined;
   }
-  return tap.isBack
-    ? findMatter(matterId, file)
-    : appendMatter(
-        { ...tap.before, at: (opts.now ?? clock()).toISOString() },
-        file,
-        "owner"
-      );
+  const steps = stepRefs.flatMap((ref) => {
+    const id = stepIdOf(now, ref);
+    return id && now.steps.some((s) => s.id === id && s.ending) ? [id] : [];
+  });
+  const done = appendHis(
+    matterId,
+    [
+      ...(now.lifecycle === "open" ? [] : [{ kind: "reopened", refs: [] }]),
+      ...steps.map((step) => ({ kind: "step_reopened", step })),
+    ],
+    { at: (opts.now ?? clock()).toISOString(), file }
+  );
+  return matterOfNow(done.matter ?? now);
 }

@@ -4,11 +4,12 @@ import { tmpdir } from "node:os";
 import { clock, DAY, HOUR, MIN } from "../core/clock";
 import { ASK_SPOKEN } from "../host/events";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import { recordMatterControl } from "../memory/matters/matter-controls";
 import { shouldInterrupt } from "../memory/matters/matter-delivery";
 import { readIsOwnerHolding } from "../memory/matters/matter-folds";
-import { applyControl } from "../memory/matters/matter-state";
-import { appendMatter, findMatter } from "../memory/matters/matter-store";
-import { MATTER_VERSIONS } from "../memory/memory-files";
+import { findMatter } from "../memory/matters/matter-store";
+import { seedMatters } from "../memory/matters/test-matters";
+import { MATTER_LOG } from "../memory/memory-files";
 import type { Matter } from "../records/matter-version";
 import { wakeDue } from "./desk-clock";
 import { askDecision, register } from "./door/agent-actions";
@@ -63,27 +64,31 @@ const matter = (over: Partial<Matter> = {}): Matter => ({
   unknowns: [],
   ...over,
 });
-const OPTS = { at: "2026-11-18T10:00:00.000Z", policyHash: "0123456789abcdef" };
 
 afterEach(() => {
-  rmSync(MATTER_VERSIONS, { force: true });
+  rmSync(MATTER_LOG, { force: true });
   setSystemTime();
 });
 
 test("take holds a matter for him, once; hand_back alone frees it; a held matter interrupts no one", () => {
-  const m = matter();
-  const held = applyControl(m, { kind: "take" }, OPTS);
-  expect(held.ownerHoldsSince).toBe(OPTS.at);
-  expect(applyControl(held, { kind: "take" }, OPTS)).toBe(held);
-  expect(shouldInterrupt(m, new Date(OPTS.at))).toBe(true);
-  expect(shouldInterrupt(held, new Date(OPTS.at))).toBe(false);
-  const back = applyControl(held, { kind: "hand_back" }, OPTS);
-  expect(back.ownerHoldsSince).toBeUndefined();
-  expect(applyControl(back, { kind: "hand_back" }, OPTS)).toBe(back);
+  const [m] = seedMatters([matter()]) as [Matter];
+  const control = (kind: "handled" | "hand_back" | "take") =>
+    recordMatterControl(MATTER, { kind });
+  const held = control("take");
+  expect(held?.isWritten).toBe(true);
+  expect(held?.matter.ownerHoldsSince).toBeDefined();
+  expect(control("take")?.isWritten).toBe(false);
+  const now = new Date();
+  expect(shouldInterrupt(m, now)).toBe(true);
+  expect(shouldInterrupt(held?.matter as Matter, now)).toBe(false);
+  const back = control("hand_back");
+  expect(back?.matter.ownerHoldsSince).toBeUndefined();
+  expect(control("hand_back")?.isWritten).toBe(false);
   // Closing it ends his hold with it; a closed matter is never taken.
-  const closed = applyControl(held, { kind: "handled" }, OPTS);
-  expect(closed.ownerHoldsSince).toBeUndefined();
-  expect(applyControl(closed, { kind: "take" }, OPTS)).toBe(closed);
+  control("take");
+  const closed = control("handled");
+  expect(closed?.matter.ownerHoldsSince).toBeUndefined();
+  expect(control("take")?.isWritten).toBe(false);
 });
 
 test("on a matter he holds, its agent wakes on his words alone, handed only them; the rest waits for his hand-back", async () => {
@@ -93,7 +98,7 @@ test("on a matter he holds, its agent wakes on his words alone, handed only them
     MATTER,
     asgOf(desk, id),
   ]);
-  appendMatter(matter({ ownerHoldsSince: clock().toISOString() }));
+  seedMatters([matter({ ownerHoldsSince: clock().toISOString() })]);
   queue(id, "whatsapp:m1");
   advance(2 * HOUR);
   await wakeDue(desk);
@@ -108,14 +113,14 @@ test("on a matter he holds, its agent wakes on his words alone, handed only them
 });
 
 test("a matter folded into one he holds keeps his hold for the assignment still naming it", () => {
-  appendMatter(matter({ ownerHoldsSince: clock().toISOString() }));
-  appendMatter(
+  seedMatters([
+    matter({ ownerHoldsSince: clock().toISOString() }),
     matter({
       foldedInto: MATTER,
       id: "matter_00000000b603",
       matterKey: "matter_00000000b603",
-    })
-  );
+    }),
+  ]);
   const isHolding = readIsOwnerHolding();
   expect(isHolding("matter_00000000b603")).toBe(true);
   expect(isHolding(MATTER)).toBe(true);

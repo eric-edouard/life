@@ -3,7 +3,6 @@ import { digest } from "../../core/hash";
 import type { MadeBy } from "../../records/fields";
 import type {
   Matter,
-  MatterControl,
   MatterResolve,
   MatterSource,
   MatterStep,
@@ -599,111 +598,6 @@ export function applyResolve(
     }),
     ok: true,
   };
-}
-
-/**
- * The version when an event matches `current`'s wait (`host/matter-waits.ts` matched it): due now, so the observer
- * rereads the evidence and resumes only if work remains. None when the matter is not open, has no wait, or is already
- * due (that the event came at or after the wait began is `matchesOf`'s test). No model call. Pure.
- */
-export function onWaitMatched(current: Matter, at: string): Matter | undefined {
-  if (
-    !(isOpen(current) && current.wait) ||
-    (current.nextLook !== null &&
-      Date.parse(current.nextLook) <= Date.parse(at))
-  ) {
-    return;
-  }
-  return { ...current, at, nextLook: at, rev: current.rev + 1 };
-}
-
-/** Pure reducer applying an owner control (`handled`, `dismiss`, `snooze`, `defer`, `take`, `hand_back`, `feedback`, `reopen`); `take`, `hand_back`, `feedback` and `reopen` return `current` itself when they change nothing. */
-export function applyControl(
-  current: Matter,
-  control: MatterControl,
-  opts: { at: string; policyHash: string }
-): Matter {
-  const base = {
-    ...current,
-    at: opts.at,
-    policyHash: opts.policyHash,
-    rev: current.rev + 1,
-  };
-  switch (control.kind) {
-    case "handled":
-      return {
-        ...hisCloseOf(base),
-        closedAt: opts.at,
-        nextLook: null,
-        snoozedUntil: null,
-        state: "done",
-        steps: current.steps.map((s) => ({ ...s, ending: "done" })),
-      };
-    case "dismiss":
-      return {
-        ...hisCloseOf(base),
-        ...(control.by ? { closingRefs: [control.by] } : {}),
-        closedAt: opts.at,
-        nextLook: null,
-        snoozedUntil: null,
-        state: "dismissed",
-        steps: current.steps.map((s) => ({ ...s, ending: "dismissed" })),
-      };
-    case "snooze": {
-      const { deferredAt: _d, ...undeferred } = base;
-      return {
-        ...undeferred,
-        nextLook: control.until,
-        snoozedUntil: control.until,
-      };
-    }
-    case "defer":
-      return {
-        ...base,
-        deferredAt: opts.at,
-        nextLook: recheckOf(base),
-        // The deadline as he deferred it: one moved earlier after is a change that brings it back.
-        notifiedDeadline: current.deadline,
-        notifiedVersions: sourceVersionsOf(current.sources),
-        snoozedUntil: null,
-      };
-    case "take":
-      return current.ownerHoldsSince || !isOpen(current)
-        ? current
-        : { ...base, ownerHoldsSince: opts.at };
-    case "hand_back": {
-      const { ownerHoldsSince: _o, ...handed } = base;
-      return current.ownerHoldsSince ? handed : current;
-    }
-    case "feedback":
-      return current.feedback === control.feedback
-        ? current
-        : { ...base, feedback: control.feedback };
-    case "reopen": {
-      // Open with every step ended reads closed: his reopen opens its steps again.
-      if (isOpen(current) && !isEveryStepEnded(current)) {
-        return current;
-      }
-      const { closedAt: _c, closingRefs: _k, ...openBase } = hisCloseOf(base);
-      const rejected = [
-        ...new Set([
-          ...(current.rejectedClosures ?? []),
-          ...(current.closingRefs ?? []),
-        ]),
-      ];
-      return {
-        ...openBase,
-        ...(rejected.length > 0 ? { rejectedClosures: rejected } : {}),
-        snoozedUntil: null,
-        state: "open",
-        steps: current.steps.map(({ ending: _e, ...s }) => s),
-      };
-    }
-    default: {
-      const exhaustive: never = control;
-      throw new Error(`unknown matter control: ${JSON.stringify(exhaustive)}`);
-    }
-  }
 }
 
 /** Dynamically folds `m.people` through `people.refOf` at read time (deduplicated). */

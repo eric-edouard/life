@@ -7,6 +7,7 @@ import {
   INSTRUCTIONS,
   inForceOf,
   instructionsFor,
+  matterPolicyHash,
   modeOf,
   recordInstruction,
 } from "./instructions";
@@ -224,5 +225,42 @@ test("the one precedence is by time: a later line changes only what it addresses
   ).toBe(false);
   expect(modeOf([line("handle", "matter:m1", 1), line("out", "all", 2)])).toBe(
     "out"
+  );
+});
+
+test("matterPolicyHash is scoped per subject so unrelated rules do not invalidate other matters", () => {
+  const rules = [
+    {
+      effect: "suppress" as const,
+      id: "ins_000000000001",
+      scope: "all",
+      text: "Skip solo coding tasks",
+    },
+    {
+      effect: "catch" as const,
+      id: "ins_000000000002",
+      scope: "person:p-one",
+      text: "Always catch messages from Person One",
+    },
+  ];
+  const one1 = matterPolicyHash({ people: ["person:p-one"] }, rules);
+  const two1 = matterPolicyHash({ people: ["person:p-two"] }, rules);
+  expect(one1).not.toBe(two1);
+
+  // Adding a rule scoped to person:p-one changes their hash but leaves person:p-two untouched.
+  const withMoreOne = [
+    ...rules,
+    {
+      effect: "suppress" as const,
+      id: "ins_000000000003",
+      scope: "person:p-one",
+      text: "Ignore forwarded newsletters from Person One",
+    },
+  ];
+  expect(matterPolicyHash({ people: ["person:p-one"] }, withMoreOne)).not.toBe(
+    one1
+  );
+  expect(matterPolicyHash({ people: ["person:p-two"] }, withMoreOne)).toBe(
+    two1
   );
 });

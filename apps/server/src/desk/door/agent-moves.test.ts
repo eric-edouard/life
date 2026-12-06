@@ -7,9 +7,10 @@ import { agentOf, assignmentOf, resolveNotesPath } from "../../host/desk-read";
 import { isOldShape } from "../../host/desk-shape";
 import {
   assignmentOnMatter,
+  latestMoveOf,
   MOVE_REASONS,
-  matterMoveReadOf,
-  moveTargetOf,
+  movedInOf,
+  movePhaseOf,
 } from "../../host/move-read";
 import {
   agentQuestionsNow,
@@ -111,13 +112,20 @@ function move(
   })();
 }
 
-const phaseOf = (desk: Desk) =>
-  matterMoveReadOf(
-    desk.db,
-    { steps: [STEP] },
-    clock().getTime(),
-    () => undefined
-  );
+/** Who holds the matter now (with who he moved it from) and where its newest move stands, from the desk's rows. */
+function phaseOf(desk: Desk) {
+  const s = assignmentOnMatter(desk.db, { steps: [STEP] }, () => undefined);
+  const holder = s && agentOf(desk.db, s.agent_id);
+  const m = s && latestMoveOf(desk.db, { assignment: s.id });
+  return {
+    holder: holder && {
+      id: holder.id,
+      movedFrom: s && movedInOf(desk.db, s)?.from,
+      runtime: holder.runtime,
+    },
+    move: m ? movePhaseOf(desk.db, m) : undefined,
+  };
+}
 
 test("a matter moves: a new agent on the other runtime takes it, told its notes and what the old session did since them, and the old one ends at done", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
@@ -191,13 +199,6 @@ test("a move waits for the turn running on its matter to end, then commits", asy
     expect(assignmentOf(desk.db, assignment)?.agent_id).not.toBe(old);
     expect(fake.stopped).toHaveLength(0);
   });
-});
-
-test("the move offered goes to the desk's default runtime, and from it to the first other", () => {
-  expect(moveTargetOf("claude", "pi")).toBe("pi");
-  expect(moveTargetOf("codex", "pi")).toBe("pi");
-  expect(moveTargetOf("pi", "pi")).toBe("claude");
-  expect(moveTargetOf("claude", "claude")).toBe("codex");
 });
 
 test("a move to a runtime that can't run is refused, and nothing moves", async () => {

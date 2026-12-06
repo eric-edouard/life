@@ -7,7 +7,8 @@ import { NO_DELETIONS } from "./deletions";
 import type { OwnerInstruction } from "./instructions";
 import { reopenMatterVersion } from "./matters/matter-controls";
 import { applyUpsert } from "./matters/matter-state";
-import { appendMatter, readMatters } from "./matters/matter-store";
+import { readMattersNow } from "./matters/matter-store";
+import { seedMatters } from "./matters/test-matters";
 import { applyRuleToOpenMatters, oneCallOf } from "./rule-matches";
 
 // A standing rule closes the open work it covers at once; the rest stays. Made-up suppliers and shops.
@@ -16,7 +17,7 @@ const dirs: string[] = [];
 const tempFile = () => {
   const dir = mkdtempSync(join(tmpdir(), "life-rule-matches-"));
   dirs.push(dir);
-  return join(dir, "matter-versions.jsonl");
+  return join(dir, "matter-log.jsonl");
 };
 afterEach(() => {
   for (const d of dirs.splice(0)) {
@@ -65,7 +66,7 @@ test.each(["suppress", "out"] as const)(
       matterOf(3, "Restock cups from the supplier"),
     ];
     for (const m of [order1, rent, order2]) {
-      appendMatter(m, file);
+      seedMatters([m], file);
     }
     const match = (_r: unknown, live: readonly { id: string }[]) =>
       Promise.resolve(
@@ -79,7 +80,7 @@ test.each(["suppress", "out"] as const)(
       [order1.id, order2.id].toSorted()
     );
     const after = new Map(
-      readMatters(NO_DELETIONS, undefined, file).map((m) => [m.id, m])
+      readMattersNow(NO_DELETIONS, undefined, file).map((m) => [m.id, m])
     );
     expect(after.get(order1.id)?.state).toBe("dismissed");
     expect(after.get(order1.id)?.closingRefs).toEqual(["ins_00000000000a"]);
@@ -94,7 +95,7 @@ test.each(["suppress", "out"] as const)(
 
 test("only a suppress closes anything", async () => {
   const file = tempFile();
-  appendMatter(matterOf(1, "Order tea from the supplier"), file);
+  seedMatters([matterOf(1, "Order tea from the supplier")], file);
   let asked = false;
   const match = () => {
     asked = true;
@@ -109,7 +110,7 @@ test("only a suppress closes anything", async () => {
 test("a failed call closes nothing, and a rule scoped elsewhere never reaches the call", async () => {
   const file = tempFile();
   const tea = matterOf(1, "Order tea from the supplier");
-  appendMatter(tea, file);
+  seedMatters([tea], file);
   const failing = () => Promise.reject(new Error("made-up outage"));
   expect(
     await applyRuleToOpenMatters(rule("suppress"), { file, match: failing })
@@ -124,7 +125,7 @@ test("a failed call closes nothing, and a rule scoped elsewhere never reaches th
     { file, match: count }
   );
   expect(shown).toBe(0);
-  expect(readMatters(NO_DELETIONS, undefined, file)[0]?.state).toBe("open");
+  expect(readMattersNow(NO_DELETIONS, undefined, file)[0]?.state).toBe("open");
 });
 
 // Regression (the legacy matters step, 19 Nov handover "Seen, not fixed"): a size cap split the open matters a call sees.

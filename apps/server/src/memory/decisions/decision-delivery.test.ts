@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { DAY, HOUR } from "../../core/clock";
+import { seedMatters } from "../matters/test-matters";
 import { DECISIONS, DECISIONS_VERSION } from "./agent-question-lines";
 import {
   agentQuestionsNow,
@@ -160,38 +161,40 @@ test("How am I doing? asks once a day, on the first card he answered in the app;
 });
 
 test("his mark on a card asked on a matter is his feedback on it; taking the mark back takes the feedback back", async () => {
-  const { appendMatter, findMatter } = await import("../matters/matter-store");
-  const { MATTER_VERSIONS } = await import("../memory-files");
-  rmSync(MATTER_VERSIONS, { force: true });
+  const { findMatter } = await import("../matters/matter-store");
+  const { MATTER_LOG } = await import("../memory-files");
+  rmSync(MATTER_LOG, { force: true });
   const at = NOW.toISOString();
-  appendMatter({
-    areas: [],
-    at,
-    deadline: null,
-    delivery: "offer",
-    evidence: "strong",
-    feedback: null,
-    goal: "The boiler works",
-    id: "matter_0123456789ab",
-    impact: "medium",
-    materialChange: "none",
-    matterKey: "matter_0123456789ab",
-    nextLook: null,
-    notifiedAt: null,
-    notifiedDeadline: null,
-    notifiedVersions: null,
-    people: [],
-    policyHash: "0123456789abcdef",
-    projects: [],
-    rev: 1,
-    schemaVersion: 1,
-    snoozedUntil: null,
-    sources: [{ at, sourceRef: "msg:gmail|c002" }],
-    state: "open",
-    steps: [],
-    title: "Boiler",
-    unknowns: [],
-  });
+  seedMatters([
+    {
+      areas: [],
+      at,
+      deadline: null,
+      delivery: "offer",
+      evidence: "strong",
+      feedback: null,
+      goal: "The boiler works",
+      id: "matter_0123456789ab",
+      impact: "medium",
+      materialChange: "none",
+      matterKey: "matter_0123456789ab",
+      nextLook: null,
+      notifiedAt: null,
+      notifiedDeadline: null,
+      notifiedVersions: null,
+      people: [],
+      policyHash: "0123456789abcdef",
+      projects: [],
+      rev: 1,
+      schemaVersion: 1,
+      snoozedUntil: null,
+      sources: [{ at, sourceRef: "msg:gmail|c002" }],
+      state: "open",
+      steps: [],
+      title: "Boiler",
+      unknowns: [],
+    },
+  ]);
   try {
     const { id } = await card();
     // Asked on the matter, as the ask's finder would file it.
@@ -214,6 +217,6 @@ test("his mark on a card asked on a matter is his feedback on it; taking the mar
     ).toBeNull();
     expect(findMatter("matter_0123456789ab")?.feedback).toBeNull();
   } finally {
-    rmSync(MATTER_VERSIONS, { force: true });
+    rmSync(MATTER_LOG, { force: true });
   }
 });

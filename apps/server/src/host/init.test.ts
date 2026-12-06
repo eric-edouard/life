@@ -37,7 +37,6 @@ test("init makes a new owner's data that validates, commits it, and never runs t
   expect(readdirSync(parent)).toEqual(["data"]);
   // What a commit holds: the truth, the first zone, the repo — nothing of what only runs.
   expect(git(data, ["ls-files"]).stdout.toString().trim().split("\n")).toEqual([
-    "memory/matter-versions.jsonl",
     "memory/zones.jsonl",
     "truth/areas.yaml",
     "truth/chats.yaml",

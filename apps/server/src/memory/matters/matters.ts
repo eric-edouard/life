@@ -28,7 +28,6 @@ import {
   INFERRED,
   LEDGER,
   MATTER_LOG,
-  MATTER_VERSIONS,
   OBSERVATIONS,
   observationStatusOf,
   readBy,
@@ -442,7 +441,6 @@ const uniq = <T>(list: readonly T[]) => [...new Set(list)];
 /** Every file the matter book is read from, units aside (for change-stamp invalidation). */
 export const MATTER_BOOK_READS = [
   MATTER_LOG,
-  MATTER_VERSIONS,
   CONTACT_PEOPLE,
   CORRECTIONS,
   EPISODES,

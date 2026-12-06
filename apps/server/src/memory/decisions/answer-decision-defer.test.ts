@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY } from "../../core/clock";
-import { appendMatter, findMatter } from "../matters/matter-store";
+import { recheckOf } from "../matters/matter-state";
+import { findMatter } from "../matters/matter-store";
 import { laterUntilOf } from "../matters/matters";
-import { CORRECTIONS, MATTER_VERSIONS, readCorrections } from "../memory-files";
+import { seedMatters } from "../matters/test-matters";
+import { CORRECTIONS, MATTER_LOG, readCorrections } from "../memory-files";
 import { answerDecision, liftLaterOf } from "./answer-decision";
 import type { InboxDecision } from "./decisions";
 
@@ -11,7 +13,7 @@ import type { InboxDecision } from "./decisions";
 
 const clean = () => {
   rmSync(CORRECTIONS, { force: true });
-  rmSync(MATTER_VERSIONS, { force: true });
+  rmSync(MATTER_LOG, { force: true });
 };
 beforeEach(clean);
 afterEach(clean);
@@ -48,8 +50,8 @@ test("Not now with no time of its own defers the matter (no lapse brings it back
     title: "Data agreement",
     unknowns: [],
   });
-  appendMatter(matter("matter_000000000091"));
-  appendMatter(matter("matter_000000000092"));
+  seedMatters([matter("matter_000000000091")]);
+  seedMatters([matter("matter_000000000092")]);
   const moveOf = (id: string, due?: string) =>
     ({
       group: "your move",
@@ -67,7 +69,10 @@ test("Not now with no time of its own defers the matter (no lapse brings it back
   const deferred = findMatter("matter_000000000091");
   expect(deferred?.deferredAt).toBeDefined();
   expect(deferred?.snoozedUntil).toBeNull();
-  expect(said()[0]).toMatchObject({ until: deferred?.nextLook });
+  // Held to its private recheck.
+  expect(said()[0]).toMatchObject({
+    until: deferred && recheckOf(deferred),
+  });
   const deadline = new Date(clock().getTime() + 2 * DAY).toISOString();
   await answerDecision(
     moveOf("matter_000000000092", deadline),
@@ -79,7 +84,7 @@ test("Not now with no time of its own defers the matter (no lapse brings it back
   expect(snoozed?.snoozedUntil).toBe((said()[1] as { until: string }).until);
   // His own time wins over Life's pick, past or beside another answer refused.
   const his = new Date(clock().getTime() + 3_600_000).toISOString();
-  appendMatter(matter("matter_000000000093"));
+  seedMatters([matter("matter_000000000093")]);
   const mine = moveOf("matter_000000000093");
   await answerDecision(mine, { options: ["not-now"], until: his }, "session");
   expect(findMatter("matter_000000000093")?.snoozedUntil).toBe(his);
@@ -98,7 +103,7 @@ test("Not now with no time of its own defers the matter (no lapse brings it back
   ).toBeLessThanOrEqual(clock().getTime());
   expect(await liftLaterOf(mine.ref)).toBeUndefined();
   // A decision's Later holds its matter too: its Undo lifts that matter, named by the decision, not its ref.
-  appendMatter(matter("matter_000000000094"));
+  seedMatters([matter("matter_000000000094")]);
   const decision = {
     ...moveOf("matter_000000000094"),
     group: "agent question",

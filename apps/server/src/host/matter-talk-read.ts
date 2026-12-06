@@ -2,8 +2,7 @@ import type { Database } from "bun:sqlite";
 import { instructionsFor, modeOf } from "../memory/instructions";
 import { subjectOfMatter } from "../memory/matters/matter-filter";
 import { readMatterByIdIndexed } from "../memory/matters/matter-index";
-import { matterNowOfLegacy } from "../memory/matters/matter-legacy";
-import { readMattersNow } from "../memory/matters/matter-store";
+import { matterOfNow } from "../memory/matters/matter-legacy";
 import type { MatterMode, MatterNow } from "../records/matter-event";
 import { readDesk } from "./desk-read";
 import {
@@ -12,9 +11,9 @@ import {
   matterWorkOf,
 } from "./move-read";
 
-// What a matter's conversation adds to `read_matter` (plan step 6, "The matter and its seat"): who moves next and his
-// words told to its workers, read from the desk by the matter's id, never a scan of the ledger; and the matter as
-// `MatterNow` reads it (#2443, wire v2), beside the fields the phone still decodes until its UI ships.
+// What a matter's conversation adds to `read_matter` (plan step 6, "The matter and its seat"): his words told to its
+// workers, read from the desk by the matter's id, never a scan of the ledger; and the matter as `MatterNow` reads it
+// (#2443, wire v2), read from the open-matter index.
 
 /** One of his messages in a matter's conversation, as its worker was handed it: when, his words, and its kind (`redraft`: a change he asked of a draft). */
 interface Told {
@@ -24,43 +23,23 @@ interface Told {
 }
 
 /**
- * Matter `id`'s conversation and matter state: since when he holds it (`ownerHoldsSince`, absent while Life does),
- * his words told to its workers (`told`, oldest first; a deleted thread entry's words never), plus its current wait,
- * next look, deadline, cited evidence (`sources`), and open premises (`unknowns`) when present.
+ * Matter `id`'s conversation and matter state: the matter as its events read (`matterWireOf`), his words told to its
+ * workers (`told`, oldest first; a deleted thread entry's words never), and its deadline, cited evidence (`sources`)
+ * and open premises (`unknowns`) when present.
  */
 export function readMatterTalk(id: string) {
-  const stored = readMattersNow().find((m) => m.id === id);
+  const now = readMatterByIdIndexed(id);
+  const stored = now && matterOfNow(now);
   const read = readDesk((db) => toldOnMatterOf(db, id), [] as Told[]);
-  // The log's matter (`stored` is it in the old fields' shape); the legacy store's on an install not moved yet.
-  const now =
-    readMatterByIdIndexed(id) ?? (stored && matterNowOfLegacy(stored));
   const work = readDesk((db) => workOf(matterWorkOf(db, id)), IDLE);
   return {
     ...(now &&
+      stored &&
       matterWireOf(
         now,
-        now.mode ??
-          modeOf(
-            instructionsFor(
-              stored
-                ? subjectOfMatter(stored)
-                : { matter: id, people: now.people, projects: now.projects }
-            )
-          ),
+        now.mode ?? modeOf(instructionsFor(subjectOfMatter(stored))),
         work.state === "ok" ? work.value : IDLE
       )),
-    ...(stored?.ownerHoldsSince
-      ? { ownerHoldsSince: stored.ownerHoldsSince }
-      : {}),
-    ...(stored?.wait
-      ? {
-          wait: {
-            expects: stored.wait.expects,
-            since: stored.wait.since,
-          },
-        }
-      : {}),
-    ...(stored?.nextLook ? { nextLook: stored.nextLook } : {}),
     ...(stored?.deadline ? { deadline: stored.deadline } : {}),
     ...(stored?.sources.length ? { sources: stored.sources } : {}),
     ...(stored?.unknowns.length ? { unknowns: stored.unknowns } : {}),
@@ -131,7 +110,7 @@ function matterHistoryOf(m: MatterNow): HistoryLine[] {
 /**
  * `read_matter`'s v2 fields (#2443, section 4): `lifecycle`, `closed` (its ending, who proved it, the records it rests
  * on), `control`, `mode` (his on it, else his instructions'), `watch` (what it waits for, from whom, until when), `work`
- * and `history`. Added beside the old fields, none removed until the phone ships. Pure.
+ * and `history`. Pure.
  */
 const matterWireOf = (m: MatterNow, mode: MatterMode, work: MatterWork) => ({
   control: m.control,

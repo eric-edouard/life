@@ -28,12 +28,10 @@ import {
   readOpenMattersIndexed,
 } from "./matters/matter-index";
 import { applyUpsert } from "./matters/matter-state";
-import { appendMatter, readMatters } from "./matters/matter-store";
 import {
   CORRECTIONS,
   INDEX,
   MATTER_LOG,
-  MATTER_VERSIONS,
   OBSERVATIONS,
   PASSAGES,
   readCorrections,
@@ -504,7 +502,6 @@ test("deleteFromMemory resolves matter-only matters by id and previews/hides the
   if (!created.ok) {
     throw new Error("expected matter");
   }
-  appendMatter(created.matter);
   // In the matter log, his step cites the message: only that event goes with it.
   const owner = { at: `${day}T10:06:00.000Z`, by: "owner" as const };
   appendMatterEvent({
@@ -550,13 +547,11 @@ test("deleteFromMemory resolves matter-only matters by id and previews/hides the
     );
     const confirm = "confirm" in preview ? preview.confirm : "";
     await deleteFromMemory({ ...askById, confirm });
-    expect(readMatters()).toEqual([]);
     expect(projectMatterLog().matters).toEqual([]);
   } finally {
     waSource.messageAt = savedMessageAt;
     waSource.read = savedRead;
     setSettings({ sources: prevSources });
-    rmSync(MATTER_VERSIONS, { force: true });
     rmSync(MATTER_LOG, { force: true });
     rmSync(CORRECTIONS, { force: true });
   }

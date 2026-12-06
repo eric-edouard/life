@@ -19,19 +19,20 @@ import {
   observeMatter,
 } from "./matter-observer";
 import { applyUpsert, matterIdOf } from "./matter-state";
-import { appendMatter, readMatters } from "./matter-store";
+import { readMattersNow } from "./matter-store";
 import {
   dueMatters,
   MIN_SWEEP_MATTERS,
   SWEEP_NIGHTS,
   sweepMatters,
 } from "./matter-sweep";
+import { seedMatters } from "./test-matters";
 
 const dirs: string[] = [];
 const tempFile = () => {
   const dir = mkdtempSync(join(tmpdir(), "life-matter-obs-"));
   dirs.push(dir);
-  return join(dir, "matter-versions.jsonl");
+  return join(dir, "matter-log.jsonl");
 };
 
 afterEach(() => {
@@ -340,8 +341,8 @@ test("sweepMatters orders due matters deterministically, enforces cap, and isola
     { nextLook: "2026-12-02T09:30:00Z" },
     "2026-12-01T10:00:00Z"
   );
-  appendMatter(m1, file);
-  appendMatter(m2, file);
+  seedMatters([m1], file);
+  seedMatters([m2], file);
 
   // Ordering puts the oldest due matter first (it never starves) and respects cap.
   const ordered = dueMatters([m2, m1], {
@@ -385,7 +386,7 @@ test("sweepMatters orders due matters deterministically, enforces cap, and isola
   expect(sweep.failed).toEqual([m2.id]);
   // The rejected resolve pushed m1's next look a day on: not due again the same night.
   expect(
-    readMatters(NO_DELETIONS, undefined, file).find((x) => x.id === m1.id)
+    readMattersNow(NO_DELETIONS, undefined, file).find((x) => x.id === m1.id)
       ?.nextLook
   ).toBe(new Date(NOW.getTime() + DAY).toISOString());
 
@@ -424,7 +425,7 @@ test("sweepMatters orders due matters deterministically, enforces cap, and isola
   expect(sweep2.failed).toEqual([m2.id]);
   expect(sweep2.applied).toHaveLength(2);
   expect(sweep2.applied.find((m) => m.id === m1.id)?.state).toBe("done");
-  const stored = readMatters(NO_DELETIONS, undefined, file);
+  const stored = readMattersNow(NO_DELETIONS, undefined, file);
   expect(stored.find((x) => x.id === m1.id)?.state).toBe("done");
 });
 

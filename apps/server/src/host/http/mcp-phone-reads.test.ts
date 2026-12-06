@@ -3,8 +3,8 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readChangeStamp, writeJson } from "../../core/files";
 import { setSettings } from "../../core/settings";
-import { appendMatter } from "../../memory/matters/matter-store";
-import { MATTER_VERSIONS } from "../../memory/memory-files";
+import { seedMatters } from "../../memory/matters/test-matters";
+import { MATTER_LOG } from "../../memory/memory-files";
 import { withNetworkIdentity } from "../../memory/network-identity";
 import { PERSON_PICTURES, pictureFileOf } from "../../memory/party";
 import {
@@ -334,7 +334,6 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
         why: ["No caretaker: your complaints have no one to fix them."],
       },
       helper: "running",
-      refused: [],
     }),
     spyOn(agents, "readActiveAgentOf").mockReturnValue(
       Object.assign(
@@ -533,46 +532,48 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       subject: "matter_aaaaaaaaaaaa",
     });
     // Stored, so its read carries the v2 fields too (#2443: `lifecycle`, `control`, `mode`, `watch`, `work`, `history`).
-    appendMatter({
-      areas: [],
-      at: "2026-10-12T10:00:00.000Z",
-      deadline: null,
-      delivery: "offer",
-      evidence: "strong",
-      feedback: null,
-      goal: "Gran has her watch back",
-      id: "matter_aaaaaaaaaaaa",
-      impact: "medium",
-      materialChange: "none",
-      matterKey: "matter_aaaaaaaaaaaa",
-      nextLook: "2026-10-17T09:00:00.000Z",
-      notifiedAt: null,
-      notifiedDeadline: null,
-      notifiedVersions: null,
-      people: [],
-      policyHash: "0123456789abcdef",
-      projects: [],
-      rev: 1,
-      schemaVersion: 1,
-      snoozedUntil: null,
-      sources: [
-        { at: "2026-10-02T10:00:00.000Z", sourceRef: "obs_000000000005" },
-      ],
-      state: "open",
-      steps: [],
-      title: "Mend Gran's watch",
-      unknowns: [],
-      wait: {
-        events: [{ from_me: false, person: "person:test-shop" }],
-        expects: "The shop's quote",
-        since: "2026-10-12T10:00:00.000Z",
+    seedMatters([
+      {
+        areas: [],
+        at: "2026-10-12T10:00:00.000Z",
+        deadline: null,
+        delivery: "offer",
+        evidence: "strong",
+        feedback: null,
+        goal: "Gran has her watch back",
+        id: "matter_aaaaaaaaaaaa",
+        impact: "medium",
+        materialChange: "none",
+        matterKey: "matter_aaaaaaaaaaaa",
+        nextLook: "2026-10-17T09:00:00.000Z",
+        notifiedAt: null,
+        notifiedDeadline: null,
+        notifiedVersions: null,
+        people: [],
+        policyHash: "0123456789abcdef",
+        projects: [],
+        rev: 1,
+        schemaVersion: 1,
+        snoozedUntil: null,
+        sources: [
+          { at: "2026-10-02T10:00:00.000Z", sourceRef: "msg:whatsapp|g1" },
+        ],
+        state: "open",
+        steps: [],
+        title: "Mend Gran's watch",
+        unknowns: [],
+        wait: {
+          events: [{ from_me: false, person: "person:test-shop" }],
+          expects: "The shop's quote",
+          since: "2026-10-12T10:00:00.000Z",
+        },
       },
-    });
+    ]);
     expectWire(
       "read_matter",
       await read("read_matter", { id: "matter_aaaaaaaaaaaa" })
     );
-    rmSync(MATTER_VERSIONS, { force: true });
+    rmSync(MATTER_LOG, { force: true });
     rmSync(matterSituationPath("matter_aaaaaaaaaaaa"), { force: true });
     expectWire(
       "read_matter_found",
@@ -591,7 +592,7 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       })
     );
   } finally {
-    rmSync(MATTER_VERSIONS, { force: true });
+    rmSync(MATTER_LOG, { force: true });
     setSettings({ payments: null });
     for (const spy of spies) {
       spy.mockRestore();

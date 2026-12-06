@@ -5,7 +5,7 @@ import { errorOf } from "../../core/log-line";
 import type { Engine } from "../../core/names";
 import type { Matter } from "../../records/matter-version";
 import { matterPolicyHash, matterRulesNow } from "../instructions";
-import { deletionsNow, MATTER_VERSIONS } from "../memory-files";
+import { deletionsNow, MATTER_LOG } from "../memory-files";
 import { ASK_WITHIN_DAYS } from "../opening-part";
 import { readPeople } from "../who";
 import { recordMatterControl } from "./matter-controls";
@@ -21,10 +21,10 @@ import {
 import { isWatched, recheckOf, resolveMatterPeople } from "./matter-state";
 import { isOwedByHim } from "./matter-steps";
 import {
-  appendAllUnlessMoved,
+  appendMatters,
   findMatter,
-  readMatters,
-  readMattersForGate,
+  readMattersForGateNow,
+  readMattersNow,
 } from "./matter-store";
 
 // Nightly / periodic matter sweep: selects open/offered matters, then held (`ending_unconfirmed`) ones, due (`dueAtOf`)
@@ -170,7 +170,7 @@ function inspectedVersionOf(
 /**
  * Runs a bounded periodic sweep over due matters, isolating per-matter failures
  * so one bad matter never blocks the remaining due matters, and persists validated versions
- * via single-line `appendAllUnlessMoved` (never holding `memory-lock.ts` across LLM calls).
+ * via the matter log's writer (`appendMatters`) (never holding `memory-lock.ts` across LLM calls).
  */
 export async function sweepMatters(
   opts: {
@@ -187,9 +187,9 @@ export async function sweepMatters(
   } = {}
 ): Promise<SweepResult> {
   const now = opts.now ?? clock();
-  const file = opts.file ?? MATTER_VERSIONS;
+  const file = opts.file ?? MATTER_LOG;
   const refOf = opts.refOf ?? (await readPeople()).refOf;
-  const matters = readMatters(deletionsNow(), refOf, file);
+  const matters = readMattersNow(deletionsNow(), refOf, file);
   const rules = matterRulesNow(now);
   const policyHashFor = (m: Matter) =>
     matterPolicyHash(subjectOfMatter(m), rules);
@@ -210,15 +210,17 @@ export async function sweepMatters(
   // A stale write (he acted during the look) is dropped with every later version of its matter, the pool holding the
   // matter as he left it: it is looked at again at its next look.
   const record = (revs: readonly Matter[]) => {
-    const written =
-      opts.persist === false ? revs : appendAllUnlessMoved(revs, file);
+    const { stale, written } =
+      opts.persist === false
+        ? { stale: new Set<string>(), written: revs }
+        : appendMatters(revs, file);
     for (const next of written) {
       applied.push(next);
       pool.set(next.id, next);
     }
-    // The written ones are stored copies (renumbered past any hidden version): on a drop, each matter as it now stands.
-    if (written.length < revs.length) {
-      for (const id of new Set(revs.map((r) => r.id))) {
+    // On a stale write, each matter as it now stands.
+    if (stale.size > 0) {
+      for (const id of stale) {
         const live = findMatter(id, file);
         if (live) {
           pool.set(live.id, resolveMatterPeople(live, refOf));
@@ -305,7 +307,7 @@ export async function writeWaitChecks(
   }
   const res = await sweepMatters({ only });
   const now = clock();
-  const live = readMattersForGate();
+  const live = readMattersForGateNow();
   const open = live.filter((m) => m.state === "open" || m.state === "offered");
   writeJson(out, {
     matters: live
@@ -331,7 +333,7 @@ export async function lookAt(
   opts: { limit?: number; moves?: boolean; parallel?: number } = {}
 ) {
   const picked = opts.moves
-    ? readMatters(deletionsNow(), (await readPeople()).refOf)
+    ? readMattersNow(deletionsNow(), (await readPeople()).refOf)
         .filter(
           (m) =>
             (m.state === "open" || m.state === "offered") &&

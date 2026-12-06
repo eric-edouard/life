@@ -17,8 +17,8 @@ import { agentOf, assignmentOf } from "../../host/desk-read";
 import { T3_THREAD_CHANGED } from "../../host/events";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
-import { appendMatter } from "../../memory/matters/matter-store";
-import { MATTER_VERSIONS } from "../../memory/memory-files";
+import { seedMatters } from "../../memory/matters/test-matters";
+import { MATTER_LOG } from "../../memory/memory-files";
 import type { Matter } from "../../records/matter-version";
 import { register } from "../door/agent-actions";
 import { asgOf, setup } from "../test-desk";
@@ -143,7 +143,7 @@ const was = settings().desk;
 
 afterEach(() => {
   setSettings({ desk: was ?? null });
-  rmSync(MATTER_VERSIONS, { force: true });
+  rmSync(MATTER_LOG, { force: true });
   setSystemTime();
 });
 
@@ -166,7 +166,7 @@ function onSeat(isOn = true) {
     MATTER,
     asg,
   ]);
-  appendMatter(matter());
+  seedMatters([matter()]);
   const t = fakeT3(isOn ? SEAT : undefined);
   const call = (turn: number, brief: string) =>
     codeInT3(

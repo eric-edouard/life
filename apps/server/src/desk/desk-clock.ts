@@ -50,6 +50,7 @@ import {
 } from "../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { CONTEST_WAIT, decisionsHearingOf } from "../memory/draft-contest";
+import { readIsOwnerHolding } from "../memory/matters/matter-folds";
 import { type People, readPeople } from "../memory/who";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
 import { WATCH } from "../sources/voice-server";
@@ -103,7 +104,7 @@ import {
   type WakeWhy,
 } from "./wakes/event-queue";
 import { gateDecisions } from "./wakes/gate";
-import { pollHandBacks, readIsOwnerHoldingNow } from "./wakes/hand-back";
+import { pollHandBacks } from "./wakes/hand-back";
 import {
   endAgentsWithoutDecision,
   handOutNext,
@@ -426,7 +427,7 @@ function dueOf(
   db: Desk["db"],
   agent: string,
   assignment: string,
-  isOwnerHolding = readIsOwnerHoldingNow()
+  isOwnerHolding = readIsOwnerHolding()
 ) {
   const a = agentOf(db, agent);
   const s = assignmentOf(db, assignment);
@@ -620,7 +621,7 @@ export async function wakeDue(desk: Desk) {
   const month = monthBudgetOf();
   // Past the month's amount, background work slows: his answers still wake at once (recording and answering never stop).
   const slowBy = month?.isPassed ? SLOW_BY : 0;
-  const isOwnerHolding = readIsOwnerHoldingNow();
+  const isOwnerHolding = readIsOwnerHolding();
   const due = openAssignments(desk.db)
     .flatMap((s) => {
       const d = dueOf(desk.db, s.agent_id, s.id, isOwnerHolding);

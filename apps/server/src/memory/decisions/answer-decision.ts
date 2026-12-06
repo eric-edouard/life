@@ -24,6 +24,7 @@ import {
   recordMatterControl,
   reopenMatterVersion,
 } from "../matters/matter-controls";
+import { recheckOf } from "../matters/matter-state";
 import { matterOfSteps } from "../matters/matter-steps";
 import { laterUntilOf, readMatterBook } from "../matters/matters";
 import { recordCorrection } from "../memory-files";
@@ -350,7 +351,9 @@ const deferOf = (c: Decision, a: DecisionAnswer) => {
       ? recordMatterControl(matterId, { kind: "defer" })?.matter
       : undefined;
   const until =
-    a.until ?? deferred?.nextLook ?? laterOf(on, clock(), instruction);
+    a.until ??
+    (deferred && (deferred.nextLook ?? recheckOf(deferred))) ??
+    laterOf(on, clock(), instruction);
   if (matterId && !deferred) {
     recordMatterControl(matterId, { kind: "snooze", until });
   }

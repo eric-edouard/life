@@ -111,7 +111,7 @@ function openDeposit(log: string) {
 test("matter-readers-on-log: readMattersNow serves the whole matter from the log, with no legacy store", () => {
   const { file, log } = store();
   openDeposit(log);
-  const [m] = readMattersNow(NO_DELETIONS, undefined, file);
+  const [m] = readMattersNow(NO_DELETIONS, undefined, log);
   expect(existsSync(file)).toBe(false);
   expect(m).toMatchObject({
     areas: ["finance"],
@@ -147,13 +147,13 @@ test("matter-readers-on-log: readMattersNow serves the whole matter from the log
     },
   ]);
   // The deletion preview's layer reads the same matter.
-  expect(matterDeletionLayers(NO_DELETIONS, file)).toEqual([
+  expect(matterDeletionLayers(NO_DELETIONS, log)).toEqual([
     { id: ID, steps: [LATER.ref, ASKED.ref] },
   ]);
 });
 
 test("matter-readers-on-log: the book shows the log's name, next step, quote and step kind", () => {
-  const { file, log } = store();
+  const { log } = store();
   openDeposit(log);
   const records: MatterRecords = {
     directions: [],
@@ -169,7 +169,7 @@ test("matter-readers-on-log: the book shows the log's name, next step, quote and
     todoItems: [],
   };
   const [v] = matterBookOf(
-    readMattersNow(NO_DELETIONS, undefined, file),
+    readMattersNow(NO_DELETIONS, undefined, log),
     records,
     "2026-12-03"
   );
@@ -186,7 +186,7 @@ test("matter-readers-on-log: the book shows the log's name, next step, quote and
 });
 
 test("matter-readers-on-log: the gate reads a matter he closed, taken whole by a deletion, as quieting its echo", () => {
-  const { file, log } = store();
+  const { log } = store();
   const closedId = "matter_00000000e2b2";
   const raised: RawRef = {
     at: "2026-12-01T08:00:00.000Z",
@@ -242,7 +242,7 @@ test("matter-readers-on-log: the gate reads a matter he closed, taken whole by a
     { file: log }
   );
   const deliveryOf = (d: typeof NO_DELETIONS) =>
-    readMattersForGateNow(d, undefined, file).map((m) => [m.id, m.delivery]);
+    readMattersForGateNow(d, undefined, log).map((m) => [m.id, m.delivery]);
   // His own opening holds no reading of Life's: private until one says otherwise.
   expect(deliveryOf(NO_DELETIONS)).toEqual([
     [closedId, "private"],
@@ -258,7 +258,7 @@ test("matter-readers-on-log: the gate reads a matter he closed, taken whole by a
 });
 
 test("matter-readers-on-log: a standing rule reads the open matters from the log", async () => {
-  const { file, log } = store();
+  const { log } = store();
   openDeposit(log);
   const seen: string[] = [];
   const rule: OwnerInstruction = {
@@ -271,7 +271,7 @@ test("matter-readers-on-log: a standing rule reads the open matters from the log
     text: "Ana's deposit is handled",
   };
   await applyRuleToOpenMatters(rule, {
-    file,
+    file: log,
     match: (_r, live) => {
       seen.push(...live.map((m) => m.title));
       return Promise.resolve([]);

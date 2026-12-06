@@ -14,8 +14,7 @@ import { type FreshRead, isRawReadOf } from "./matter-support";
 
 // A matter's events folded into `MatterNow` (#2443): the combining rule, the safe reopen, the display status and the
 // open-matter invariant, all pure; the matter log (`memory/matter-log.jsonl`), its writers and its read. The log is the
-// matters' store (#2443, E1): `matter-versions.jsonl`'s writers carry each version they write into the log
-// (`carryLegacyMatter`, `matter-carry.ts`) until every reader reads the log, then go.
+// matters' one live store (#2443, E2b-2); `matter-versions.jsonl` is read-only history, read by the migration alone.
 
 type Kind = MatterEvent["kind"];
 type EventOf<K extends Kind> = Extract<MatterEvent, { kind: K }>;
@@ -40,6 +39,7 @@ function fieldsOf(e: MatterEvent): string[] {
     case "pin":
       return [`pin:${e.pin.field}`];
     case "step_ended":
+    case "step_reopened":
       return [`step:${e.step}`];
     default:
       return [];
@@ -68,6 +68,7 @@ const VALID: { [K in Kind]: (m: MatterNow, e: EventOf<K>) => boolean } = {
   },
   legacy: () => true,
   merged_into: (m) => m.lifecycle !== "closed",
+  notified: (m) => m.lifecycle !== "closed",
   opened: () => false,
   pin: () => true,
   // A merged matter stays where it went: its holder carries it.
@@ -81,6 +82,8 @@ const VALID: { [K in Kind]: (m: MatterNow, e: EventOf<K>) => boolean } = {
         s.id === e.step &&
         (!s.ending || isCorrection(e.by, s.endedBy, s.ending === e.ending))
     ),
+  step_reopened: (m, e) =>
+    e.by === "owner" && m.steps.some((s) => s.id === e.step && s.ending),
   watch: (m) => m.lifecycle !== "closed",
 };
 
@@ -128,19 +131,23 @@ const APPLY: {
     lifecycle: "closed",
     mergedInto: e.into,
   }),
-  pin: (m, { pin }) => {
-    if (pin.field === "goal") {
-      return { ...m, goal: pin.value };
-    }
-    if (pin.field === "important") {
-      return { ...m, important: pin.value };
-    }
-    return pin.field === "projects"
-      ? { ...m, projects: pin.value }
-      : { ...m, icon: pin.value };
-  },
+  // Shown to him: his snooze that ended and his Later from before it are spent.
+  notified: (m, e) => ({
+    ...without(
+      m,
+      ...(Date.parse(m.snoozedUntil ?? e.at) <= Date.parse(e.at)
+        ? (["snoozedUntil"] as const)
+        : []),
+      ...(Date.parse(m.deferredAt ?? e.at) < Date.parse(e.at)
+        ? (["deferredAt"] as const)
+        : [])
+    ),
+    notified: { at: e.at, deadline: e.deadline, versions: e.versions },
+  }),
+  pin: (m, { pin }) => ({ ...m, [pin.field]: pin.value }),
+  // Reopened, it is new to him again: shown afresh.
   reopened: (m) => ({
-    ...without(m, "closed", "closingRefs"),
+    ...without(m, "closed", "closingRefs", "notified"),
     lifecycle: "open",
   }),
   revised: (
@@ -171,6 +178,16 @@ const APPLY: {
       s.id === e.step ? { ...s, endedBy: e.by, ending: e.ending } : s
     ),
   }),
+  step_reopened: (m, e) => ({
+    ...m,
+    steps: m.steps.map((s) => {
+      if (s.id !== e.step) {
+        return s;
+      }
+      const { endedBy: _b, ending: _e, ...owed } = s;
+      return owed;
+    }),
+  }),
   watch: (m, e) => ({ ...m, watch: { ...e.watch, since: e.at } }),
 };
 
@@ -189,6 +206,7 @@ const openedOf = ({
   lastEventAt: at,
   lifecycle: "open",
   openedAt: at,
+  revision: 1,
   splitInto: [],
   steps: [],
 });
@@ -287,7 +305,7 @@ export function foldMatterEvents(
     byId.set(
       e.matterId,
       m
-        ? { ...apply(m, e), lastEventAt: e.at }
+        ? { ...apply(m, e), lastEventAt: e.at, revision: m.revision + 1 }
         : openedOf(e as EventOf<"opened">)
     );
     const isHandBack = e.kind === "control" && e.action === "hand_back";
@@ -397,7 +415,7 @@ const citedOf = (e: MatterEvent) => {
 /** The words event `e` writes (a goal, a step, a watch), never his `said`. */
 function wordsOf(e: MatterEvent): string[] {
   if (e.kind === "opened") {
-    return [e.goal, e.title ?? ""].filter(Boolean);
+    return [e.goal, e.title ?? "", e.matterKey ?? ""].filter(Boolean);
   }
   if (e.kind === "pin" && e.pin.field === "goal") {
     return [String(e.pin.value)];
@@ -409,6 +427,7 @@ function wordsOf(e: MatterEvent): string[] {
     const n = e.nextStep;
     return [
       e.title ?? "",
+      e.matterKey ?? "",
       ...(n ? [n.text, n.waitsOn ?? "", n.context ?? ""] : []),
       ...(e.unknowns ?? []),
     ].filter(Boolean);

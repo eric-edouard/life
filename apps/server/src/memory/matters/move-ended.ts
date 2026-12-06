@@ -6,13 +6,13 @@ import type { Correction } from "../../records/observation";
 
 export type MoveEnded = Extract<Correction, { kind: "move-ended" }>;
 
-/** Whether the matter store can still go back to before his tap's version `rev` of `matter` (`matterBeforeTapOf`). */
+/** Whether the matter log can still take back his tap that left `matter` at revision `rev` (`isStoreBack`). */
 export type IsStoreBack = (matter: string, rev: number) => boolean;
 
 /**
  * His latest Mark as done or Drop on your move card `ref` (`move-ended`) while his Undo may still take it back: none once
  * a later word of his on one of its steps settled it again (a Reopen: his Undo, or his Reopen of the matter; an
- * `outdated`: lifting it would undo that word too), or once the matter store moved past his tap's version
+ * `outdated`: lifting it would undo that word too), or once the matter log moved past his tap's revision
  * (`isStoreBack`), or once a deletion reached its card, its matter or a step (`gone`). Its to-do items are checked by the writer, on his list as the ledger reads it.
  */
 export function moveEndToUndoOf(
