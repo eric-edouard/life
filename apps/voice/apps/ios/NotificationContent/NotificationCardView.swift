@@ -13,9 +13,10 @@ struct NotificationCardView: View {
     let fallbackBody: String
 
     var body: some View {
+        let isChatDraft = check?.draft.map { !$0.isMail } ?? false
         ViewThatFits(in: .vertical) {
             cardStack
-            ScrollView { cardStack }
+            ScrollView { cardStack }.defaultScrollAnchor(isChatDraft ? .bottom : .top)
         }
     }
 
@@ -45,21 +46,18 @@ struct NotificationCardView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
 
-        if check.draft != nil {
-            if let why = shortContext(for: check) {
-                Text(why)
-                    .font(.line)
-                    .foregroundStyle(Palette.muted)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let draftView = DraftBlock(check: check, isBoxed: false) {
-                draftView
-            }
-            cardExtras(check)
-        } else {
-            nonDraftBody(check)
+        if let context = shortContext(for: check, limit: 3) {
+            Text(context)
+                .font(.line)
+                .foregroundStyle(Palette.muted)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
         }
+
+        if let draftView = DraftBlock(check: check, isBoxed: false) {
+            draftView
+        }
+        cardExtras(check)
 
         if let deadlineLine = check.deadlineLine() {
             Text(deadlineLine)
@@ -100,24 +98,6 @@ struct NotificationCardView: View {
             Text(check.title)
                 .font(.header)
                 .foregroundStyle(Palette.fg)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    @ViewBuilder private func nonDraftBody(_ check: Check) -> some View {
-        cardExtras(check)
-
-        let hasRichBody =
-            (check.isPlan == true && !check.planSteps.isEmpty)
-            || check.said != nil
-            || check.since != nil
-            || check.payCode != nil
-            || !(check.needs ?? []).isEmpty
-        if !hasRichBody, let extra = shortContext(for: check, limit: 3) {
-            Text(extra)
-                .font(.line)
-                .foregroundStyle(Palette.muted)
-                .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
