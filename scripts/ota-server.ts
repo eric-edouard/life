@@ -116,7 +116,7 @@ function render(status) {
   $("install").href = latest.installUrl;
   const seen = installed ? latest.changes.findIndex((c) => c.sha === plain(installed.commit)) : -1;
   const changes = isFresh ? latest.changes.slice(0, 10) : seen > 0 ? latest.changes.slice(0, seen) : latest.changes.slice(0, 10);
-  $("changesTitle").textContent = isFresh || seen < 0 ? "Latest changes" : changes.length + " new since your build";
+  $("changesTitle").textContent = isFresh || seen <= 0 ? "Latest changes" : changes.length + " new since your build";
   $("changes").replaceChildren(...changes.map((c) => {
     const li = document.createElement("li");
     li.textContent = c.subject;
@@ -125,8 +125,10 @@ function render(status) {
     li.append(when);
     return li;
   }));
-  const p = status.progress;
-  const isJustDone = installed && installed.build === latest.build && Date.now() - Date.parse(installed.at) < 120000;
+  // Only what came after his tap speaks for it: an older cut or download is the last install's.
+  const isAfterTap = (at) => !tappedAt || Date.parse(at) >= tappedAt - 1000;
+  const p = status.progress && isAfterTap(status.progress.at) ? status.progress : null;
+  const isJustDone = installed && installed.build === latest.build && Date.now() - Date.parse(installed.at) < 120000 && isAfterTap(installed.at);
   if (p || isJustDone) tappedAt = 0;
   let line = "";
   if (p && p.kind === "asked") line = "Your iPhone is asking for it…";
@@ -170,7 +172,7 @@ export function statusOf(
   const isUnderWay =
     last !== undefined &&
     last.kind !== "downloaded" &&
-    now - Date.parse(last.at) < PROGRESS_MS;
+    (sending !== null || now - Date.parse(last.at) < PROGRESS_MS);
   return {
     installed: done
       ? { at: done.at, build: done.build, commit: done.commit }
@@ -182,20 +184,23 @@ export function statusOf(
   };
 }
 
-function serve() {
-  const config = JSON.parse(
-    readFileSync(join(import.meta.dir, "config.json"), "utf8")
-  ) as {
-    eventsPath: string;
-    hint: string;
-    ipaPrefix: string;
-    port: number;
-    publicDir: string;
-    title: string;
-  };
+export interface OtaConfig {
+  eventsPath: string;
+  hint: string;
+  ipaPrefix: string;
+  port: number;
+  publicDir: string;
+  title: string;
+}
+
+/** The server's one handler: the page, its status, the manifest and the build's .ipa; anything else is not found. */
+export function otaHandlerOf(
+  config: OtaConfig
+): (req: Request) => Response | Promise<Response> {
   const page = otaLandingHtml(config);
   const ipa = new RegExp(`^/${config.ipaPrefix}-[0-9.]+\\.ipa$`);
   const noStore = { "cache-control": "no-store" };
+  /** The .ipa being sent now; a newer send takes its place. */
   let sending: { sent: number; total: number } | null = null;
 
   const readLatest = (): OtaBuild | null => {
@@ -222,81 +227,94 @@ function serve() {
     appendFileSync(config.eventsPath, `${JSON.stringify(event)}\n`);
   };
 
-  /** The .ipa as a stream that counts what went, noting when all of it did or the iPhone hung up. */
+  /** The .ipa as a stream that counts what went, noting when all of it did or the iPhone hung up. Only the newest
+   * send moves the progress and its notes. */
   const counted = (file: Blob): ReadableStream<Uint8Array> => {
     const reader = file.stream().getReader();
-    const total = file.size;
-    sending = { sent: 0, total };
+    const transfer = { sent: 0, total: file.size };
+    sending = transfer;
     note("downloading");
+    const end = (kind: OtaEvent["kind"]) => {
+      if (sending !== transfer) {
+        return;
+      }
+      sending = null;
+      note(kind);
+    };
     return new ReadableStream({
       cancel() {
-        sending = null;
-        note("cut");
+        end("cut");
+        reader.cancel().catch(() => undefined);
       },
       async pull(controller) {
         const { done, value } = await reader.read();
         if (done) {
-          sending = null;
-          note("downloaded");
+          end("downloaded");
           controller.close();
           return;
         }
-        if (sending) {
-          sending.sent += value.byteLength;
-        }
+        transfer.sent += value.byteLength;
         controller.enqueue(value);
       },
     });
   };
 
-  Bun.serve({
-    fetch: async (req) => {
-      const path = new URL(req.url).pathname;
-      if (path === "/health") {
-        return new Response("ok\n");
-      }
-      if (path === "/" || path === "/index.html") {
-        return new Response(page, {
-          headers: { ...noStore, "content-type": "text/html; charset=utf-8" },
-        });
-      }
-      if (path === "/status.json") {
-        return Response.json(
-          statusOf(readLatest(), readEvents(), Date.now(), sending),
-          { headers: noStore }
-        );
-      }
-      if (path === "/manifest.plist") {
-        note("asked");
-        return new Response(
-          Bun.file(join(config.publicDir, "manifest.plist")),
-          {
-            headers: {
-              ...noStore,
-              "content-type": "application/xml; charset=utf-8",
-            },
-          }
-        );
-      }
-      if (ipa.test(path)) {
-        const file = Bun.file(join(config.publicDir, path.slice(1)));
-        if (await file.exists()) {
-          return new Response(counted(file), {
-            headers: {
-              ...noStore,
-              "content-length": String(file.size),
-              "content-type": "application/octet-stream",
-            },
-          });
-        }
-      }
+  const serveIpa = async (path: string, isHead: boolean): Promise<Response> => {
+    const file = Bun.file(join(config.publicDir, path.slice(1)));
+    if (!(await file.exists())) {
       return new Response("not found\n", { status: 404 });
-    },
-    hostname: "127.0.0.1",
-    port: config.port,
-  });
+    }
+    return new Response(isHead ? null : counted(file), {
+      headers: {
+        ...noStore,
+        "content-length": String(file.size),
+        "content-type": "application/octet-stream",
+      },
+    });
+  };
+
+  return (req) => {
+    const path = new URL(req.url).pathname;
+    const isHead = req.method === "HEAD";
+    if (path === "/health") {
+      return new Response("ok\n");
+    }
+    if (path === "/" || path === "/index.html") {
+      return new Response(page, {
+        headers: { ...noStore, "content-type": "text/html; charset=utf-8" },
+      });
+    }
+    if (path === "/status.json") {
+      return Response.json(
+        statusOf(readLatest(), readEvents(), Date.now(), sending),
+        { headers: noStore }
+      );
+    }
+    if (path === "/manifest.plist") {
+      if (!isHead) {
+        note("asked");
+      }
+      return new Response(Bun.file(join(config.publicDir, "manifest.plist")), {
+        headers: {
+          ...noStore,
+          "content-type": "application/xml; charset=utf-8",
+        },
+      });
+    }
+    if (ipa.test(path)) {
+      return serveIpa(path, isHead);
+    }
+    return new Response("not found\n", { status: 404 });
+  };
 }
 
 if (import.meta.main) {
-  serve();
+  const config = JSON.parse(
+    readFileSync(join(import.meta.dir, "config.json"), "utf8")
+  ) as OtaConfig;
+  Bun.serve({
+    fetch: otaHandlerOf(config),
+    hostname: "127.0.0.1",
+    port: config.port,
+  });
 }

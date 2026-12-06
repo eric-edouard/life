@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import project from "../apps/voice/apps/ios/project.yml";
 import {
   exportOptionsPlist,
@@ -14,6 +17,7 @@ import {
 import {
   type OtaBuild,
   type OtaEvent,
+  otaHandlerOf,
   otaLandingHtml,
   statusOf,
 } from "./ota-server";
@@ -229,4 +233,40 @@ test("otaLaunchAgentPlist sets KeepAlive and RunAtLoad for the given label", () 
   expect(plist).toContain("<string>com.example.life.ota</string>");
   expect(plist).toContain("<string>/tmp/serve.ts</string>");
   expect(plist).toContain("<key>KeepAlive</key>");
+});
+
+test("otaHandlerOf serves only its routes, logs a whole download, and leaves HEAD unlogged", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ota-"));
+  writeFileSync(join(dir, "manifest.plist"), "<plist/>");
+  writeFileSync(join(dir, "Life-1.2.ipa"), "x".repeat(1000));
+  writeFileSync(
+    join(dir, "build.json"),
+    JSON.stringify({ build: "1.2", commit: "abc" })
+  );
+  const eventsPath = join(dir, "events.jsonl");
+  const handle = otaHandlerOf({
+    eventsPath,
+    hint: "",
+    ipaPrefix: "Life",
+    port: 0,
+    publicDir: dir,
+    title: "Life",
+  });
+  const get = (path: string, method = "GET") =>
+    handle(new Request(`http://127.0.0.1${path}`, { method }));
+  expect((await get("/build.json")).status).toBe(404);
+  expect((await get("/Other-1.2.ipa")).status).toBe(404);
+  expect((await get("/../secret")).status).toBe(404);
+  await get("/manifest.plist", "HEAD");
+  await get("/Life-1.2.ipa", "HEAD");
+  await (await get("/manifest.plist")).text();
+  expect((await (await get("/Life-1.2.ipa")).text()).length).toBe(1000);
+  const kinds = readFileSync(eventsPath, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line).kind);
+  expect(kinds).toEqual(["asked", "downloading", "downloaded"]);
+  const status = await (await get("/status.json")).json();
+  expect(status.installed.build).toBe("1.2");
+  expect(status.progress).toBeNull();
 });
