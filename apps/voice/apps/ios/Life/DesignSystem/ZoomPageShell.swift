@@ -90,9 +90,10 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// When the keyboard opens, the top layer's scroll end (the newest lines, a page's buttons) moves up above it.
-    func scrollsToBottomWithKeyboard(_ position: Binding<ScrollPosition>, unless isSkipped: Bool = false) -> some View {
-        modifier(ScrollsToBottomWithKeyboard(position: position, isSkipped: isSkipped))
+    /// When the keyboard opens while he reads the end, the top layer's end (the newest lines, a page's buttons) rides
+    /// up with it; scrolled back to earlier lines, nothing moves.
+    func scrollsToBottomWithKeyboard(_ position: Binding<ScrollPosition>) -> some View {
+        modifier(ScrollsToBottomWithKeyboard(position: position))
     }
 
     /// Registers this view's global frame as the zoom origin for `sourceID`.
@@ -318,15 +319,50 @@ private struct ZoomOverlayStageModifier: ViewModifier {
     }
 }
 
+/// The scroll's bottom edge: its visible height and inset, the offset that shows the end, and whether he reads it.
+private struct ScrollBottom: Equatable {
+    var height: CGFloat
+    var inset: CGFloat
+    var end: CGFloat
+    var isNear: Bool
+}
+
 private struct ScrollsToBottomWithKeyboard: ViewModifier {
     @Binding var position: ScrollPosition
-    let isSkipped: Bool
     @Environment(\.isTopLayer) private var isTopLayer
+    /// Whether he was reading the end before the keyboard came.
+    @State private var isNear = true
+    /// While the keyboard opens over the end he was reading: the end rides up with it.
+    @State private var isFollowing = false
+    /// The end the ride is headed to, once it has started.
+    @State private var ride: CGFloat?
 
     func body(content: Content) -> some View {
-        content.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            guard isTopLayer, !isSkipped else { return }
-            Motion.animate(Motion.keyboard) { position.scrollTo(edge: .bottom) }
-        }
+        content
+            .onScrollGeometryChange(for: ScrollBottom.self) { geometry in
+                // `scrollTo(y:)` counts from the content's top; `contentOffset` from above the top inset.
+                let end = max(0, geometry.contentSize.height - geometry.containerSize.height)
+                return ScrollBottom(
+                    height: geometry.containerSize.height, inset: geometry.contentInsets.bottom, end: end,
+                    isNear: geometry.contentOffset.y + geometry.contentInsets.top >= end - geometry.containerSize.height
+                        / 4)
+            } action: { old, new in
+                // The keyboard's part of the inset lands in one step the system animates: one ride on its curve. The
+                // composer's part comes frame by frame; retargeting each frame would stall it, so it joins at the end.
+                if isFollowing {
+                    if ride == nil { Motion.animate(Motion.keyboard) { position.scrollTo(y: new.end) } }
+                    ride = new.end
+                } else if new.height >= old.height {
+                    // Not as the height shrinks: the keyboard shrinks it a frame before its notice and the inset come.
+                    isNear = new.isNear
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                isFollowing = isTopLayer && isNear
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                if let ride { Motion.animate(Motion.standard) { position.scrollTo(y: ride) } }
+                (isFollowing, ride) = (false, nil)
+            }
     }
 }

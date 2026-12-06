@@ -20,6 +20,9 @@ struct AskComposer<Plus: View>: View {
     let plus: Plus?
 
     @State private var run = FieldDictation()
+    /// His focus as the composer shows it: set in one animation on the keyboard's curve, so the glass, the words, the +
+    /// and the thread's inset all reshape together, never the inner row alone inside a box that jumped.
+    @State private var isFocusShown = false
 
     var body: some View {
         let dictation = run.dictation
@@ -63,7 +66,9 @@ struct AskComposer<Plus: View>: View {
                             .frame(minHeight: 36, alignment: .center)
                     }
                 }
-                .padding(.vertical, Metrics.Spacing.s)
+                // Stacked, the words sit right on the + row: no gap of their own below.
+                .padding(.top, Metrics.Spacing.s)
+                .padding(.bottom, isStacked ? 0 : Metrics.Spacing.s)
                 // Stacked words line up with the + below; with no +, the field's own leading inset holds them.
                 .padding(.leading, isStacked && plus != nil ? Metrics.Spacing.m : 0)
                 .padding(.trailing, isStacked ? Metrics.Spacing.m : 0)
@@ -85,10 +90,13 @@ struct AskComposer<Plus: View>: View {
             .motion(Motion.keyboard, value: isStacked)
         }
         .dictating(run, text: $text, listens: false, focused: focused, listening: $listening, send: send)
+        .onChange(of: focused.wrappedValue) { _, isFocused in
+            Motion.animate(Motion.keyboard) { isFocusShown = isFocused }
+        }
     }
 
     private var isStacked: Bool {
-        Composer.isStacked(isDictating: run.dictation.phase != .rest, isFocused: focused.wrappedValue, text: text)
+        Composer.isStacked(isDictating: run.dictation.phase != .rest, isFocused: isFocusShown, text: text)
     }
 
     /// While he dictates: his words with the live ones, up to 5 lines, the newest in sight; else the prompt.
