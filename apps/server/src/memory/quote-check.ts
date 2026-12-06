@@ -42,6 +42,8 @@ export interface Source {
 const MARKS = /\p{M}/gu;
 const SPACE = /\s/u;
 const MIN_QUOTE = 8;
+/** What an agent's report may close: a prior fact of something owed. */
+const OWED = new Set<string>(["promise", "to_do"]);
 const SPOKEN_MAX = 0.6;
 /** Below this the model was unsure of a claim (SPOKEN_MAX caps a recorded claim about someone else under it): reads say so. */
 export const SURE_AT = 0.7;
@@ -381,10 +383,16 @@ export function parseObservations(
       continue;
     }
     const { found, o } = c;
-    // An agent's report is what it says it did, no one's words: it only closes a prior to-do it shows done (his answer 2).
+    // An agent's report is what it says it did, no one's words: it only closes prior to-dos it shows done, each one
+    // of them (his answer 2).
+    const closes = o.replaces ?? [];
     if (
       c.line.speaker.startsWith(AGENT) &&
-      !(o.type === "news" && (o.replaces ?? []).some((x) => ctx.prior?.has(x)))
+      !(
+        o.type === "news" &&
+        closes.length > 0 &&
+        closes.every((x) => OWED.has(ctx.prior?.get(x)?.type ?? "nothing"))
+      )
     ) {
       rejects.push({
         quote: o.quote,

@@ -658,34 +658,34 @@ test("about and modality are kept when valid; a replacement stands only for a pr
   }
 });
 
-// obs_cb24e4cece4d, agent-report-closes-only: an agent's report became a preference of his; it may only close a prior
-// to-do it shows done (his answer 2).
-test("case agent-report-closes-only: an agent's line is kept only as news closing a prior fact (obs_cb24e4cece4d)", () => {
+// An agent's report became a preference of his; it may only close prior to-dos, each of them (his answer 2).
+test("case agent-report-closes-only: an agent's line is kept only as news closing prior to-dos (obs_cb24e4cece4d)", () => {
   const reported: Source = {
     ...source,
     lines: source.lines.map((l, i) =>
       i === 0 ? { ...l, speaker: "agent:Helper" } : l
     ),
   };
-  const asked = { at: "2026-10-08T10:00:00.000Z", id: "obs_00000000000a" };
+  const [todo, liked] = ["obs_000000000000", "obs_000000000001"];
+  const at = "2026-10-08T10:00:00.000Z";
+  const prior = new Map([
+    [todo, { at, id: todo, type: "to_do" }],
+    [liked, { at, id: liked, type: "preference" }],
+  ] as [string, Observation][]);
   const { observations, rejects } = parseObservations(
     {
       observations: [
         obs({ about: "person:me", type: "preference" }),
         obs({ type: "news" }),
-        obs({ replaces: ["obs_00000000000a"], type: "news" }),
+        obs({ replaces: [todo, liked], type: "news" }),
+        obs({ replaces: [todo], type: "news" }),
       ],
     },
-    {
-      ...ctx,
-      prior: new Map([[asked.id, asked as Observation]]),
-      sources: new Map([[reported.unit.id, reported]]),
-    }
+    { ...ctx, prior, sources: new Map([[reported.unit.id, reported]]) }
   );
-  expect(rejects.map((r) => r.reason)).toEqual([
-    "agent-not-closing",
-    "agent-not-closing",
-  ]);
+  expect(rejects.map((r) => r.reason).join()).toBe(
+    "agent-not-closing,agent-not-closing,agent-not-closing"
+  );
   expect(observations.map((o) => o.type)).toEqual(["news"]);
 });
 

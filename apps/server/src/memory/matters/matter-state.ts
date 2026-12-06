@@ -604,7 +604,8 @@ export function applyResolve(
 export function onWaitMatched(current: Matter, at: string): Matter | undefined {
   if (
     !(isOpen(current) && current.wait) ||
-    (current.nextLook !== null && current.nextLook <= at)
+    (current.nextLook !== null &&
+      Date.parse(current.nextLook) <= Date.parse(at))
   ) {
     return;
   }

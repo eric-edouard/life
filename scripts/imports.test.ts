@@ -427,19 +427,22 @@ const SUMMARY_READERS = [
   "situations",
 ];
 const DAY_WRITERS = [
-  "attention-arrival",
-  "attention-catch",
-  "attention-filter",
-  "attention-lone",
-  "attention-observer",
-  "attention-reread",
-  "attention-sweep",
+  "matter-arrival",
+  "matter-catch",
+  "matter-filter",
+  "matter-lone",
+  "matter-observer",
+  "matter-reread",
+  "matter-sweep",
 ];
 test("case observer-reads-project-entry: no day-time matter writer imports a reader of the night's summaries", () => {
   const all = texts();
   expect(
     DAY_WRITERS.flatMap((w) => {
-      const text = all.get(`apps/server/src/memory/${w}.ts`) ?? "";
+      const text = all.get(`apps/server/src/memory/matters/${w}.ts`);
+      if (text === undefined) {
+        return [`${w} is missing`];
+      }
       return [...text.matchAll(FROM)]
         .map((m) => basename(m[1] ?? ""))
         .filter((to) => SUMMARY_READERS.includes(to))
