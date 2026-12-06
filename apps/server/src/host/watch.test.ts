@@ -360,6 +360,33 @@ test("embed-after-reindex: today's sync that wrote units embeds them at once; on
     await Bun.sleep(10);
     expect(indexed).toHaveBeenCalled();
     expect(embedded.mock.calls.length).toBe(first + 1);
+    // Reindexes during a running embed: never two at once, one more after it (after a failed one too), not one each.
+    let running = 0;
+    let most = 0;
+    const holds: (() => void)[] = [];
+    embedded.mockImplementation(() => {
+      running += 1;
+      most = Math.max(most, running);
+      return new Promise<void>((done, fail) => {
+        holds.push(() => {
+          running -= 1;
+          holds.length === 1 ? fail(new Error("embedder down")) : done();
+        });
+      }) as never;
+    });
+    const before = embedded.mock.calls.length;
+    await publishToday();
+    await publishToday();
+    await publishToday();
+    await Bun.sleep(10);
+    expect(embedded.mock.calls.length).toBe(before + 1);
+    holds[0]?.();
+    await Bun.sleep(10);
+    expect(embedded.mock.calls.length).toBe(before + 2);
+    holds[1]?.();
+    await Bun.sleep(10);
+    expect(embedded.mock.calls.length).toBe(before + 2);
+    expect(most).toBe(1);
   } finally {
     for (const s of [
       gathered,
