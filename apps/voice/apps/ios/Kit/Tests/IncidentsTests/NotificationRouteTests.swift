@@ -28,11 +28,6 @@ import Testing
     #expect(
         NotificationRoute(userInfo: kept)
             == .decision("9f2c41d07ab35e68", decision: "{\"ref\":\"c1\"}", life: "https://life.example.test"))
-    // One delivered before 7 Dec 2026 kept it under its old keys.
-    let old = one.merging(["card": "{\"ref\":\"c1\"}", "cardLife": "https://life.example.test"]) { $1 }
-    #expect(
-        NotificationRoute(userInfo: old)
-            == .decision("9f2c41d07ab35e68", decision: "{\"ref\":\"c1\"}", life: "https://life.example.test"))
     // A thread id alone names nothing to open.
     #expect(NotificationRoute(userInfo: ["aps": ["thread-id": "life-decisions"]]) == nil)
 }

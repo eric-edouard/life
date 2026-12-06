@@ -38,10 +38,8 @@ public enum NotificationRoute: Sendable, Equatable {
             // A spoken ask heard, answered or not done (one id, so the answer replaces "heard"): Life's thread.
             self = .inbox
         } else if let pushId = userInfo["pushId"] as? String {
-            // Its keys before 7 Dec 2026 (`card`, `cardLife`) are read for one release (`DecisionNotification.kept`).
             self = .decision(
-                pushId, decision: (userInfo["decision"] ?? userInfo["card"]) as? String,
-                life: (userInfo["decisionLife"] ?? userInfo["cardLife"]) as? String)
+                pushId, decision: userInfo["decision"] as? String, life: userInfo["decisionLife"] as? String)
         } else {
             return nil
         }

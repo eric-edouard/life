@@ -209,7 +209,7 @@ export interface NowInputs {
 
 /**
  * `now`'s lists in the order they keep their room: what doesn't fit is cut from each one's end (episodes the oldest
- * months, matters the least pressing), and `more` counts what each lost (`checks`: `read_inbox`; `open`: `read_matters`
+ * months, matters the least pressing), and `more` counts what each lost (`decisions`: `read_inbox`; `open`: `read_matters`
  * with them; `episodes`: the `evidence` part). Reach is not among them: it keeps to its own room (`reachWithin`), the accounts it
  * has no room for given in `details`.
  */

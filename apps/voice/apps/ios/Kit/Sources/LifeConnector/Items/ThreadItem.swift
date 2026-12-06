@@ -61,7 +61,7 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
 
     public var id: String { ref }
 
-    private enum CodingKeys: String, CodingKey { case ref, at, state, later, decision, card, isOpen }
+    private enum CodingKeys: String, CodingKey { case ref, at, state, later, decision, isOpen }
 
     /// A notification's open card, until the next whole thread read.
     public init(check: Decision) {
@@ -76,10 +76,8 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         later = try? c.decodeIfPresent(Date.self, forKey: .later)
         // A read from before 5 Dec 2026 (a kept copy, or a Mac not yet rebuilt) has no `isOpen`: a whole `Decision` is open.
         let isOpen = try c.decodeIfPresent(Bool.self, forKey: .isOpen)
-        // A read cached before 7 Dec 2026 names it `card`: read for one release, then only `decision`.
-        let key: CodingKeys = c.contains(.decision) ? .decision : .card
-        check = isOpen != false ? try? c.decodeIfPresent(Decision.self, forKey: key) : nil
-        closed = isOpen == true || check != nil ? nil : try? c.decodeIfPresent(Closed.self, forKey: key)
+        check = isOpen != false ? try? c.decodeIfPresent(Decision.self, forKey: .decision) : nil
+        closed = isOpen == true || check != nil ? nil : try? c.decodeIfPresent(Closed.self, forKey: .decision)
     }
 
     /// The words of the ask: the card's title, open or closed.

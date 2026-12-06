@@ -69,23 +69,9 @@ public struct DecisionNotification: Sendable, Equatable {
     public static let userInfoKey = "decision"
     /// Where it keeps the origin of the Life the decision was read from.
     public static let lifeKey = "decisionLife"
-    /// The keys and categories of a notification delivered before 7 Dec 2026 (`card`, `cardLife`, `life.card…`): read
-    /// and registered for one release, then removed.
-    public static let oldUserInfoKey = "card"
-    public static let oldLifeKey = "cardLife"
-    public static let oldCategories = ["life.card", "life.card.send"]
-
-    /// The decision's JSON and its Life's origin a notification kept, under its keys or, delivered before, the old ones.
-    public static func kept(in userInfo: [AnyHashable: Any]) -> (decision: String?, life: String?) {
-        (
-            (userInfo[userInfoKey] ?? userInfo[oldUserInfoKey]) as? String,
-            (userInfo[lifeKey] ?? userInfo[oldLifeKey]) as? String
-        )
-    }
-
-    /// The decision kept with its notification (`kept(in:)`, written by the service extension).
+    /// The decision kept with its notification (`userInfo[userInfoKey]`, written by the service extension).
     public static func card(in userInfo: [AnyHashable: Any]) -> Decision? {
-        kept(in: userInfo).decision.flatMap(check)
+        (userInfo[userInfoKey] as? String).flatMap(check)
     }
 
     /// The card a notification kept, if it is this push's and was read from the Life the phone is paired with now

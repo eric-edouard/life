@@ -48,14 +48,6 @@ final class IncidentNotifier: NSObject {
         actions: [DecisionNotification.sendAction, DecisionNotification.laterAction],
         intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
 
-    /// The same two under their names before 7 Dec 2026, so a notification delivered before keeps its answers: one release.
-    private static let oldDecisionCategories = zip(
-        DecisionNotification.oldCategories, [cardCategory, sendCategory]
-    ).map { name, category in
-        UNNotificationCategory(
-            identifier: name, actions: category.actions, intentIdentifiers: [], options: category.options)
-    }
-
     /// An appointment Life added: Remove (in the background) and Open in Calendar, under the expanded notification.
     private static let calendarCategory = UNNotificationCategory(
         identifier: CalendarNotification.category, actions: CalendarNotification.actions, intentIdentifiers: [])
@@ -72,8 +64,7 @@ final class IncidentNotifier: NSObject {
         super.init()
         // Must be set before launch finishes so a response that relaunched the app is delivered.
         center.delegate = self
-        center.setNotificationCategories(
-            [Self.cardCategory, Self.sendCategory, Self.calendarCategory] + Self.oldDecisionCategories)
+        center.setNotificationCategories([Self.cardCategory, Self.sendCategory, Self.calendarCategory])
     }
 
     /// The owner asked Life (app, Shortcut or control) to pause or resume: its outcome won't notify.
@@ -259,10 +250,8 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         content.subtitle = check?.title ?? ""
         content.body = result.line
         // Still opens its card when tapped; the card itself is not kept, so it offers no answers again.
-        content.userInfo = request.content.userInfo.filter {
-            ![DecisionNotification.userInfoKey, DecisionNotification.oldUserInfoKey].contains($0.key as? String)
-        }
-        .merging([Self.resultKey: true]) { $1 }
+        content.userInfo = request.content.userInfo.filter { $0.key as? String != DecisionNotification.userInfoKey }
+            .merging([Self.resultKey: true]) { $1 }
         content.threadIdentifier = request.content.threadIdentifier
         content.interruptionLevel = .passive
         try? await center.add(UNNotificationRequest(identifier: request.identifier, content: content, trigger: nil))

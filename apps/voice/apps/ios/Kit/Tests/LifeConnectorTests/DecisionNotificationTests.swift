@@ -98,8 +98,7 @@ private let options =
 }
 
 @Test func aReplyIsADecisionsOwnWords() throws {
-    // Kept under its key before 7 Dec 2026: read for one release.
-    let decision = try #require(DecisionNotification.card(in: ["card": check(pushId: "0123456789abcdef")]))
+    let decision = try #require(DecisionNotification.card(in: ["decision": check(pushId: "0123456789abcdef")]))
     #expect(
         DecisionNotification.answer(
             DecisionNotification.reply, typed: "After Friday", to: decision, in: DecisionNotification.category,
