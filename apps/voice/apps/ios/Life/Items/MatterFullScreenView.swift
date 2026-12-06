@@ -6,10 +6,9 @@ struct MatterPresentation: Identifiable {
     let id = UUID()
     let matterId: String
     let title: String?
-    let sourceID: String?
 }
 
-/// Full-screen Matter view in the same editorial grammar as `AskFullScreenView` (`ZoomPageShell`):
+/// Full-screen Matter view in the same editorial grammar as `AskFullScreenView` (`PageShell`):
 /// shows the ending, who moves next ("I'm handling it" / "Hand back"), active draft & open asks,
 /// wait and next look, coding/worker progress, durable conversation, steps, and cited evidence.
 struct MatterFullScreenView: View {
@@ -36,8 +35,7 @@ struct MatterFullScreenView: View {
     }
 
     var body: some View {
-        ZoomPageShell(
-            sourceID: presentation.sourceID,
+        PageShell(
             trailingLabel: topMeta
         ) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {

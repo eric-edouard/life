@@ -6,15 +6,14 @@ struct ProfilePresentation: Identifiable {
     let id = UUID()
     let ref: String
     let name: String?
-    let sourceID: String?
 }
 
-/// Full-screen Person profile wrapped in `ZoomPageShell`.
+/// Full-screen Person profile wrapped in `PageShell`.
 struct ProfileFullScreenView: View {
     let presentation: ProfilePresentation
 
     var body: some View {
-        ZoomPageShell(sourceID: presentation.sourceID) {
+        PageShell {
             ProfileView(ref: presentation.ref)
         }
     }
@@ -68,9 +67,9 @@ struct ProfileView: View {
                     ChatLinkRow(
                         title: matter.name,
                         marker: matter.needsYou == true ? .urgent : .bullet
-                    ) { zoomID in
+                    ) {
                         door?.open(
-                            .matter(MatterPresentation(matterId: matter.id, title: matter.name, sourceID: zoomID)))
+                            .matter(MatterPresentation(matterId: matter.id, title: matter.name)))
                     }
                 }
             }

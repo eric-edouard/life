@@ -315,9 +315,10 @@ import XCTest
         openTheAsk()
         appears(element(AID.askAnswer(Self.ask, "send")), "Send")
         step(1)
-        appears(inThread(AID.noticeOutOfReach), "Your Mac isn't answering, in the thread")
         tap(AID.askAnswer(Self.ask, "send"))
+        // A pushed page hides the thread under it: the notice is read once back.
         goBack("the ask's page")
+        appears(inThread(AID.noticeOutOfReach), "Your Mac isn't answering, in the thread")
         appears(app.buttons["Life is out of reach"], "the coral !")
         step(2)
         appears(inThread(AID.noticeBack), "Back online, in the thread")

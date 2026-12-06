@@ -66,9 +66,8 @@ struct PicturesBlock: View {
             HStack(spacing: Metrics.Spacing.m) {
                 ForEach(Array(refs.enumerated()), id: \.element) { index, ref in
                     if let party = party(for: ref) {
-                        let sourceID = "person.pic.\(ref)"
                         Button {
-                            door?.open(.profile(ProfilePresentation(ref: ref, name: party.name, sourceID: sourceID)))
+                            door?.open(.profile(ProfilePresentation(ref: ref, name: party.name)))
                         } label: {
                             VStack(spacing: Metrics.Spacing.xs) {
                                 Face(party: party, size: index == 0 ? 72 : 56)
@@ -77,7 +76,6 @@ struct PicturesBlock: View {
                             .frame(minWidth: Metrics.tapTarget)
                         }
                         .buttonStyle(.plain)
-                        .zoomSource(sourceID)
                     }
                 }
             }

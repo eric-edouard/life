@@ -18,8 +18,8 @@ struct AskHeader: View {
             // Easy one-tap jump from any Ask into its full-screen Matter view.
             if let matterId = check?.matterID ?? keptCheck?.matterID {
                 let matterName = check?.shownMatter?.name ?? keptCheck?.shownMatter?.name ?? "Matter"
-                MatterBreadcrumbLink(title: matterName) { zoomID in
-                    door?.open(.matter(MatterPresentation(matterId: matterId, title: matterName, sourceID: zoomID)))
+                MatterBreadcrumbLink(title: matterName) {
+                    door?.open(.matter(MatterPresentation(matterId: matterId, title: matterName)))
                 }
             }
 
