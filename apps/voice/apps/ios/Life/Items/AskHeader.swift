@@ -12,7 +12,7 @@ struct AskHeader: View {
     /// Where it stands (`AskFullScreenView.stateBadgeLine`); nil: nothing under the title.
     let line: String?
     /// A step he ended (`ThreadAsk.ended`): drawn as its own settled block in place of `line`.
-    var ended: (label: String, when: String?, isDropped: Bool)?
+    var ended: ThreadAsk.Ended?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()
 

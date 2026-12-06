@@ -97,7 +97,10 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
             ?? Closed(
                 title: title, ask: nil, question: question, options: check?.options,
                 answer: .init(at: at, note: request.note, options: request.options),
-                rate: nil, sent: nil, undo: nil, withdrawn: nil)
+                rate: nil,
+                sent: check?.options.contains { $0.outgoing == true && request.options.contains($0.id) } == true
+                    ? Closed.Sent(at: at) : nil,
+                undo: nil, withdrawn: nil)
         return ask
     }
     /// The newest card standing in for `ref`: each hand-edit's or redraft's `replacedBy`, followed while `ask` knows it.
