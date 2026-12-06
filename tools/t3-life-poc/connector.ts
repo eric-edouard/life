@@ -194,6 +194,13 @@ export async function rpc(
 }
 
 /** A tool's answer, parsed when it is JSON. */
+/**
+ * A connector read comes inside Life's data tag (`<life-data …>`, `core/data-tag.ts`), there for a model to read it as
+ * data. This script is code, not a model: it reads what is inside.
+ */
+const DATA_TAGGED = /^<life-data [^>]*>\n([\s\S]*)\n<\/life-data>$/;
+export const untaggedOf = (text: string) => DATA_TAGGED.exec(text)?.[1] ?? text;
+
 export async function tool(name: string, args: Record<string, unknown>) {
   const r = (await rpc("tools/call", { arguments: args, name })) as {
     content: { text?: string }[];
@@ -207,7 +214,7 @@ export async function tool(name: string, args: Record<string, unknown>) {
     );
   }
   try {
-    return JSON.parse(text) as unknown;
+    return JSON.parse(untaggedOf(text)) as unknown;
   } catch {
     return text;
   }
