@@ -54,7 +54,7 @@ public struct ReadState<Value: Sendable>: Sendable {
             value = new
             loadedAt = asked
             phase = .loaded
-        case .failed(.unreachable): phase = .unreachable
+        case .failed(.unreachable), .failed(.offline): phase = .unreachable
         case .failed(.notPaired): phase = .notPaired
         case .failed(let error): phase = .failed(error.reason)
         }
@@ -77,6 +77,10 @@ public struct ReadState<Value: Sendable>: Sendable {
         case .loading, .loaded, .notPaired: return false
         }
     }
+
+    /// A read tried with nothing to show because the phone is offline or the Mac is unreachable (auto-retries on
+    /// reconnect, unlike terminal connector refusals).
+    public var isUnreachable: Bool { value == nil && phase == .unreachable }
 
     /// A read tried, with nothing to show: it failed or the Mac was out of reach (never one not tried yet).
     public var hasFailed: Bool {

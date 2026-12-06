@@ -211,8 +211,15 @@ struct RootView: View {
                 toThread()
                 life.pairOffer = offer
                 if life.isPaired { door.open(.settings(.pair)) }
-            case .open(let ref, let origin, let kind):
-                if origin == nil || CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
+            case .open(let ref, let origin, let client, let kind):
+                let isAllowed =
+                    if origin != nil || client != nil {
+                        CardNotification.isOf(
+                            life: origin, client: client, pairedWith: life.pairedOrigin, clientID: life.pairedClientID)
+                    } else {
+                        true
+                    }
+                if isAllowed {
                     open(ref, origin: origin, kind: kind)
                 }
             case .ignore: break
@@ -349,7 +356,10 @@ struct RootView: View {
         dismissKeyboard()
         switch LifeRefPage(ref, kind: kind, hasHeldAsk: life.asks.ask(ref) != nil) {
         case .matter:
-            door.open(.matter(MatterPresentation(matterId: ref, title: name, origin: origin, sourceID: nil)))
+            door.open(
+                .matter(
+                    MatterPresentation(
+                        matterId: ref, title: name, origin: origin, pairing: life.asks.pairing, sourceID: nil)))
         case .profile:
             door.open(
                 .profile(

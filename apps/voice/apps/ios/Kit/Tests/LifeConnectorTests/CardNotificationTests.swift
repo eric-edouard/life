@@ -454,20 +454,32 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         CardNotification.actions(mixed).map(\.identifier)
             == [CardNotification.send, CardNotification.reply, CardNotification.later])
 
-    // `deepLink(ref:life:kind:)` requires an issuing Life origin, encodes `#`-bearing refs, and preserves `kind` so
-    // standalone observation refs labeled `matter` route to the matter page.
-    let originA = "https://a.invalid"
-    #expect(CardNotification.deepLink(ref: "msg:chat#42", life: nil) == nil)
-    #expect(CardNotification.deepLink(ref: "msg:chat#42", life: "") == nil)
-    let translated = try #require(CardNotification.deepLink(ref: "msg:chat#42", life: originA))
+    // `deepLink(ref:life:client:kind:)` requires both an issuing Life origin and nonsecret pairing `clientID`,
+    // encodes `#`-bearing refs, distinguishes two Mac Link pairings sharing the same loopback URL, and preserves `kind`.
+    let originA = "https://127.0.0.1:4321"
+    #expect(CardNotification.deepLink(ref: "msg:chat#42", life: nil, client: "client-a") == nil)
+    #expect(CardNotification.deepLink(ref: "msg:chat#42", life: originA, client: nil) == nil)
+    #expect(CardNotification.deepLink(ref: "msg:chat#42", life: "", client: "client-a") == nil)
+    let translated = try #require(CardNotification.deepLink(ref: "msg:chat#42", life: originA, client: "client-a"))
     #expect(translated.scheme == "life" && translated.host == "open")
     let items = URLComponents(url: translated, resolvingAgainstBaseURL: false)?.queryItems ?? []
     let decodedRef = try #require(items.first(where: { $0.name == "ref" })?.value)
     let decodedLife = try #require(items.first(where: { $0.name == "life" })?.value)
+    let decodedClient = try #require(items.first(where: { $0.name == "client" })?.value)
     #expect(decodedRef == "msg:chat#42")
     #expect(decodedLife == originA)
-    #expect(CardNotification.isOf(life: decodedLife, pairedWith: URL(string: originA)))
-    #expect(!CardNotification.isOf(life: decodedLife, pairedWith: URL(string: "https://b.invalid")))
+    #expect(decodedClient == "client-a")
+    #expect(
+        CardNotification.isOf(
+            life: decodedLife, client: decodedClient, pairedWith: URL(string: originA), clientID: "client-a"))
+    // Two Mac Link Macs sharing the same loopback URL but different clientIDs never cross-route.
+    #expect(
+        !CardNotification.isOf(
+            life: decodedLife, client: decodedClient, pairedWith: URL(string: originA), clientID: "client-b"))
+    #expect(
+        !CardNotification.isOf(
+            life: decodedLife, client: decodedClient, pairedWith: URL(string: "https://b.invalid"), clientID: "client-a"
+        ))
     #expect(LifeRefPage(decodedRef) == .evidence)
     #expect(LifeRefPage("person:maya") == .profile)
     #expect(LifeRefPage("person:maya/now") == .profile)
@@ -479,7 +491,8 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     // Slash-containing server ask refs stay `.ask`, while paginated evidence paths route directly to `.evidence`.
     #expect(LifeRefPage("fix:signed-out/line") == .ask)
     #expect(LifeRefPage("move:matter_lease/step_1") == .ask)
-    let obsMatter = try #require(CardNotification.deepLink(ref: "obs_0123456789ab", life: originA, kind: "matter"))
+    let obsMatter = try #require(
+        CardNotification.deepLink(ref: "obs_0123456789ab", life: originA, client: "client-a", kind: "matter"))
     let obsKind = URLComponents(url: obsMatter, resolvingAgainstBaseURL: false)?.queryItems?
         .first(where: { $0.name == "kind" })?.value
     #expect(obsKind == "matter")
@@ -629,7 +642,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     let linked = try #require(CardNotification.card(in: ["card": linkedJson]))
     #expect(linked.linkKind(for: "obs_0123456789ab") == "matter")
     #expect(LifeRefPage("obs_0123456789ab", kind: linked.linkKind(for: "obs_0123456789ab")) == .matter)
-    #expect(CardNotification.deepLink(ref: "", life: originA) == nil)
+    #expect(CardNotification.deepLink(ref: "", life: originA, client: "client-a") == nil)
 
     // New-matter card preserves both its goal and its distinct next-step context.
     let newMatterJson = check(
@@ -936,6 +949,14 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     releaseForeground()
     #expect(await foregroundPass.value == .succeeded)
     #expect(await queuedOfflineCard.value == .unreachable)
+
+    // ReadState separates retryable connectivity errors (.offline / .unreachable) from terminal refusals.
+    var offlineState = ReadState<LifeLinkRead>()
+    offlineState.apply(.failed(.offline))
+    #expect(offlineState.isUnreachable && offlineState.phase == .unreachable)
+    var refusedState = ReadState<LifeLinkRead>()
+    refusedState.apply(.failed(.refused("Not permitted")))
+    #expect(!refusedState.isUnreachable && refusedState.phase == .failed("Not permitted"))
 
     // Transport-level origin binding: if pairing switches to host B before `fetch(ref, at: originA)` or
     // `readMatter(id, at: originA)` selects a transport, `MCPClient.call(at:)` fails with `.notPaired` and host B

@@ -37,9 +37,11 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             return contentHandler(request.content)
         }
         lock.withLock { pending = Pending(deliver: contentHandler, original: request.content) }
-        // Read from the Life paired now and no other, and kept with that Life's origin: a tap after another pairing never
-        // takes it as this one's.
-        let paired = LifeToken().load()?.endpoint.origin
+        // Read from the Life paired now and no other, and kept with that Life's origin and clientID: a tap after
+        // another pairing (even sharing a Mac Link loopback origin) never takes it as this one's.
+        let endpoint = LifeToken().load()?.endpoint
+        let paired = endpoint?.origin
+        let clientID = endpoint?.clientID
         if request.content.categoryIdentifier == CalendarNotification.category {
             Task {
                 let read = try? await Self.api.readAppointment(.pushId(pushId), at: paired)
@@ -51,18 +53,21 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             let read = await CardNotification.read(
                 pushId: pushId, pairedWith: paired, asksFaceID: AppGroup.asksFaceIDToSend,
                 readPush: { try await Self.api.readInbox(pushId: pushId, at: $0) })
-            finish(with: read?.card, life: read?.life, badge: read?.badge)
+            finish(with: read?.card, life: read?.life, client: clientID, badge: read?.badge)
         }
     }
 
-    override func serviceExtensionTimeWillExpire() { finish(with: nil, life: nil, badge: nil, timedOut: true) }
+    override func serviceExtensionTimeWillExpire() {
+        finish(with: nil, life: nil, client: nil, badge: nil, timedOut: true)
+    }
 
     /// Delivers once, whichever of the read and the time limit comes first: the card's words and the badge, or the push
     /// as it came.
     /// A push shown as it came is a `notification.fallback` event: why (`timedOut`: iOS's time limit, `unread`: no card
     /// came back; the library's own events say why) and after how long, read with `bun run events notification`. Kept
     /// before the push is delivered: iOS may end the extension right after.
-    private func finish(with card: CardNotification?, life: URL?, badge: Int?, timedOut: Bool = false) {
+    private func finish(with card: CardNotification?, life: URL?, client: String?, badge: Int?, timedOut: Bool = false)
+    {
         guard let held = take() else { return }
         if card == nil {
             AppEvents.record(
@@ -72,7 +77,8 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
                     "ms": String(Int((ContinuousClock.now - held.received) / .milliseconds(1))),
                 ])
         }
-        held.deliver(card.map { held.original.written(by: $0, life: life, badge: badge) } ?? held.original)
+        held.deliver(
+            card.map { held.original.written(by: $0, life: life, client: client, badge: badge) } ?? held.original)
     }
 
     /// Delivers the push as `write` makes it of what came, once; the time limit delivers it as it came.
@@ -105,7 +111,9 @@ extension UNNotificationContent {
 
     /// This push with the card's words, its matter's thread, the card kept for the expanded view and the answer, and the
     /// badge its read gave (`nil`: the app's own count stands).
-    nonisolated fileprivate func written(by card: CardNotification, life: URL?, badge: Int?) -> UNNotificationContent {
+    nonisolated fileprivate func written(
+        by card: CardNotification, life: URL?, client: String?, badge: Int?
+    ) -> UNNotificationContent {
         guard let content = mutableCopy() as? UNMutableNotificationContent else { return self }
         content.title = card.title
         content.subtitle = card.subtitle
@@ -114,6 +122,7 @@ extension UNNotificationContent {
         content.categoryIdentifier = card.category
         content.userInfo[CardNotification.userInfoKey] = card.card
         content.userInfo[CardNotification.lifeKey] = life?.absoluteString
+        content.userInfo[CardNotification.pairingKey] = client
         content.badge = badge.map { NSNumber(value: $0) }
         return content
     }

@@ -162,7 +162,7 @@ struct AskFullScreenView: View {
                     await resolveIfNeeded()
                 }
                 .onChange(of: life.isOutOfReach) { wasOut, isOut in
-                    if wasOut && !isOut && (fetchedLink.hasFailed || isUnreachable) {
+                    if wasOut && !isOut && (fetchedLink.isUnreachable || isUnreachable) {
                         Task { await resolveIfNeeded() }
                     }
                 }

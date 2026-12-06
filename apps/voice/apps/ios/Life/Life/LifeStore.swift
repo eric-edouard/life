@@ -53,6 +53,8 @@ final class LifeStore {
 
     /// The Life this phone is paired with: set by a pairing, gone once Life no longer knows it (a read says so).
     private(set) var pairedOrigin: URL?
+    /// Nonsecret identifier of the active pairing (`endpoint.clientID`), distinguishing Mac Link Macs on loopback.
+    private(set) var pairedClientID: String?
     /// Since when Life cannot be reached, for the notice that says so.
     private(set) var lostSince: Date?
 
@@ -110,6 +112,7 @@ final class LifeStore {
         self.path = path
         let endpoint = tokens.load()?.endpoint
         pairedOrigin = endpoint?.origin
+        pairedClientID = endpoint?.clientID
         if let endpoint, let kept = cache.load(DesignCatalog.cacheKey(clientID: endpoint.clientID)),
             let value = try? DesignCatalog.parsed(kept.text)
         {
@@ -251,7 +254,7 @@ final class LifeStore {
     /// A person's or organization's page (`<ref>/now`), read when their profile opens, bound to `origin ?? pairedOrigin`.
     func refreshPerson(_ ref: String, at origin: URL? = nil) async {
         let targetOrigin = origin ?? pairedOrigin
-        await load({ self.person[ref, default: ReadState()].apply($0) }, key: "person-\(ref)") {
+        await load({ self.person[ref, default: ReadState()].apply($0) }, key: "person-\(ref)", origin: targetOrigin) {
             try await $0.fetch("\(ref)/now", at: targetOrigin)
         }
     }
@@ -259,7 +262,9 @@ final class LifeStore {
     /// A matter's page (`read_matter`): read when its link opens, bound to `origin ?? pairedOrigin`.
     func readMatter(_ id: String, at origin: URL? = nil, _ update: @escaping (ReadState<Matter>.Event) -> Void) async {
         let targetOrigin = origin ?? pairedOrigin
-        await load(update, key: "read_matter-\(id)") { try await $0.readMatter(id, at: targetOrigin) }
+        await load(update, key: "read_matter-\(id)", origin: targetOrigin) {
+            try await $0.readMatter(id, at: targetOrigin)
+        }
     }
 
     /// His directory, read when the person picker opens.
@@ -291,7 +296,9 @@ final class LifeStore {
             else {
                 return nil
             }
-            if case .failed(.notPaired) = event { forgetPairing() }
+            if case .failed(.notPaired) = event, targetOrigin == nil || targetOrigin == pairedOrigin {
+                forgetPairing()
+            }
             recordConnection(event, asked: asked)
             return event
         }
@@ -364,17 +371,18 @@ final class LifeStore {
     /// kept for a cold start by `keep`, if any. A read of the Life paired before this one applies nothing, not even its
     /// failure (`PairingGeneration`).
     private func load<V: ParsedRead & NamesParties>(
-        _ update: @escaping (ReadState<V>.Event) -> Void, key: String,
+        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, origin: URL? = nil,
         fetch: @escaping @Sendable (any LifeAPI) async throws -> String
     ) async {
-        await load(update, key: key, held: { nil }) { api, _ in try await fetch(api) }
+        await load(update, key: key, origin: origin, held: { nil }) { api, _ in try await fetch(api) }
     }
 
     /// A versioned read (`VersionedRead`) is asked `ifNot` the version of the value `held` as its pass begins: while
     /// Life says nothing changed, that value holds, read as of now, and its kept copy stays as it is.
     @discardableResult
     private func load<V: ParsedRead & NamesParties>(
-        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, keep: ((String, Date) -> Void)? = nil,
+        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, origin: URL? = nil,
+        keep: ((String, Date) -> Void)? = nil,
         held: @escaping () -> V?,
         fetch: @escaping @Sendable (any LifeAPI, _ ifNot: String?) async throws -> String
     ) async -> ReadOutcome {
@@ -406,7 +414,7 @@ final class LifeStore {
                 return .succeeded
             } catch let error as MCPError {
                 guard pairing == parties.generation.current else { return .stalePairing }
-                if error == .notPaired { forgetPairing() }
+                if error == .notPaired, origin == nil || origin == pairedOrigin { forgetPairing() }
                 apply(.failed(error))
                 return ReadOutcome.of(error)
             } catch {
@@ -677,6 +685,7 @@ final class LifeStore {
     private func forgetPairing() {
         guard pairedOrigin != nil else { return }
         pairedOrigin = nil
+        pairedClientID = nil
         startOver()
     }
 
@@ -700,6 +709,7 @@ final class LifeStore {
         let credentials = try await approve(link)
         tokens.save(credentials)
         pairedOrigin = credentials.endpoint.origin
+        pairedClientID = credentials.endpoint.clientID
         // Another Life may be this one: nothing of the last one stays.
         startOver()
         onStep(.reading)

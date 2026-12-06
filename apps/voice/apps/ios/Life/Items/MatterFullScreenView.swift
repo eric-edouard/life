@@ -7,6 +7,7 @@ struct MatterPresentation: Identifiable {
     let matterId: String
     let title: String?
     var origin: String? = nil
+    var pairing: Int? = nil
     let sourceID: String?
 }
 
@@ -281,6 +282,10 @@ struct MatterFullScreenView: View {
     }
 
     private func reread() async {
+        if let pairing = presentation.pairing, life.asks.pairing != pairing { return }
+        if let origin = presentation.origin, !CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
+            return
+        }
         await life.readMatter(presentation.matterId, at: presentation.origin.flatMap(URL.init(string:))) {
             read.apply($0)
         }

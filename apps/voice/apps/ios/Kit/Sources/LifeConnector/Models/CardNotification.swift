@@ -69,6 +69,9 @@ public struct CardNotification: Sendable, Equatable {
     public static let userInfoKey = "card"
     /// Where it keeps the origin of the Life the card was read from.
     public static let lifeKey = "cardLife"
+    /// Where it keeps the nonsecret pairing identifier (`endpoint.clientID`) so two Mac Link Macs sharing a loopback
+    /// origin remain distinguishable.
+    public static let pairingKey = "cardClient"
 
     /// The card kept with its notification (`userInfo[userInfoKey]`, written by the service extension).
     public static func card(in userInfo: [AnyHashable: Any]) -> Check? {
@@ -258,17 +261,26 @@ public struct CardNotification: Sendable, Equatable {
             .compactMap(\.self).joined(separator: "\n")
     }
 
-    /// Builds the app's registered `life://open?ref=<ref>&life=<origin>[&kind=<kind>]` deep link for a decoded `life:`
-    /// ref. Requires the issuing notification's `life` origin so an older notification without `cardLife` never routes
-    /// its ref into a different paired Life.
-    public static func deepLink(ref: String, life: String?, kind: String? = nil) -> URL? {
-        guard !ref.isEmpty, let life, !life.isEmpty else { return nil }
+    /// Whether a notification stamped with `life` and `client` belongs to the currently paired `(origin, clientID)`.
+    public static func isOf(life: String?, client: String?, pairedWith origin: URL?, clientID: String?) -> Bool {
+        guard isOf(life: life, pairedWith: origin), let client, !client.isEmpty, let clientID, !clientID.isEmpty else {
+            return false
+        }
+        return client == clientID
+    }
+
+    /// Builds the app's registered `life://open?ref=<ref>&life=<origin>&client=<clientID>[&kind=<kind>]` deep link for
+    /// a decoded `life:` ref. Requires both `life` and `client` so an older notification or another Mac Link pairing
+    /// sharing the same loopback origin never routes its ref into a different paired Life.
+    public static func deepLink(ref: String, life: String?, client: String?, kind: String? = nil) -> URL? {
+        guard !ref.isEmpty, let life, !life.isEmpty, let client, !client.isEmpty else { return nil }
         var components = URLComponents()
         components.scheme = "life"
         components.host = "open"
         var items = [
             URLQueryItem(name: "ref", value: ref),
             URLQueryItem(name: "life", value: life),
+            URLQueryItem(name: "client", value: client),
         ]
         if let kind, !kind.isEmpty {
             items.append(URLQueryItem(name: "kind", value: kind))

@@ -122,9 +122,17 @@ struct LinkUnfold: View {
         Group {
             if let value = read.value {
                 FetchedLinkBody(read: value)
-            } else if read.hasFailed {
+            } else if read.phase == .unreachable {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                    Text(read.phase == .unreachable ? "Can’t reach your Mac" : "Couldn’t open")
+                    Text("Can’t reach your Mac")
+                        .font(.body15)
+                        .foregroundStyle(Palette.muted)
+                    Button("Try again") { Task { await load() } }
+                        .buttonStyle(.pill(.quiet))
+                }
+            } else if case .failed(let message) = read.phase {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    Text(message)
                         .font(.body15)
                         .foregroundStyle(Palette.muted)
                     Button("Try again") { Task { await load() } }
@@ -139,7 +147,7 @@ struct LinkUnfold: View {
             await load()
         }
         .onChange(of: life.isOutOfReach) { wasOut, isOut in
-            if wasOut && !isOut && read.hasFailed {
+            if wasOut && !isOut && read.isUnreachable {
                 Task { await load() }
             }
         }
