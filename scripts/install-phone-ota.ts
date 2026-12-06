@@ -8,6 +8,7 @@ import { $ } from "bun";
 import project from "../apps/voice/apps/ios/project.yml";
 import { archive as archiveDsyms } from "../apps/voice/scripts/dsyms";
 import { inHeavyLane } from "./heavy-lane";
+import type { OtaBuild } from "./ota-server";
 
 // Fast remote Ad Hoc OTA install over private tailnet HTTPS (`tailscale serve --bg --https=<port>`):
 //   bun run install:phone:ota [--notes "what changed"] [--port 8445] [--debug] [--refresh-profile] [--no-serve]
@@ -15,7 +16,7 @@ import { inHeavyLane } from "./heavy-lane";
 // Default (`prod`) builds the full `Life` app (Bluetooth, Watch, Widgets, notification extensions) in Release;
 // `--dev` builds the slim phone-only `LifeDev` variant (`DEV_VARIANT`, Bluetooth off) in Debug.
 // Both share one locally cached `Apple Distribution` cert in `life-dev-signing.keychain-db`, bootstrap `IOS_APP_ADHOC`
-// profiles via `asc`, and serve `index.html` + `manifest.plist` + `.ipa` from a standing folder outside any worktree.
+// profiles via `asc`, and serve the page (`ota-server.ts`) + `manifest.plist` + `.ipa` from a standing folder outside any worktree.
 
 const SIGNING_CERT = "Apple Distribution";
 const VOICE_SUPPORT_DIR = join(
@@ -222,53 +223,6 @@ export function otaInstallLink(manifestUrl: string): string {
   return `itms-services://?action=download-manifest&url=${encodeURIComponent(manifestUrl)}`;
 }
 
-export function otaLandingHtml(opts: {
-  branch: string;
-  build: string;
-  builtAt: string;
-  commit: string;
-  hint: string;
-  installUrl: string;
-  ipaBytes: number;
-  notes?: string;
-  title: string;
-}): string {
-  const mb = (opts.ipaBytes / (1024 * 1024)).toFixed(1);
-  const noteBlock = opts.notes
-    ? `<p class="notes">${escapeXml(opts.notes)}</p>`
-    : "";
-  return `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Cache-Control" content="no-store">
-  <title>${escapeXml(opts.title)} · ${escapeXml(opts.build)}</title>
-  <style>
-    :root { color-scheme: light dark; }
-    body { font-family: -apple-system, system-ui, sans-serif; margin: 0; padding: 32px 20px; display: grid; place-items: center; min-height: 100svh; box-sizing: border-box; }
-    main { max-width: 360px; width: 100%; text-align: center; }
-    h1 { font-size: 24px; margin: 0 0 8px; }
-    .meta { opacity: 0.7; font-size: 14px; line-height: 1.5; margin: 0 0 24px; font-variant-numeric: tabular-nums; }
-    .notes { background: color-mix(in srgb, currentColor 8%, transparent); border-radius: 12px; padding: 12px 14px; font-size: 14px; margin: 0 0 24px; text-align: left; }
-    a.install { display: block; padding: 15px 20px; border-radius: 14px; background: #111; color: #fff; text-decoration: none; font-weight: 600; font-size: 17px; }
-    @media (prefers-color-scheme: dark) { a.install { background: #fff; color: #111; } }
-    .hint { opacity: 0.55; font-size: 12px; margin-top: 16px; }
-  </style>
-</head>
-<body>
-  <main>
-    <h1>${escapeXml(opts.title)}</h1>
-    <p class="meta">Build ${escapeXml(opts.build)} · ${escapeXml(opts.commit)}<br>${escapeXml(opts.branch)} · ${mb} MB · ${escapeXml(opts.builtAt)}</p>
-    ${noteBlock}
-    <a class="install" href="${escapeXml(opts.installUrl)}">Install ${escapeXml(opts.title)}</a>
-    <p class="hint">${escapeXml(opts.hint)}</p>
-  </main>
-</body>
-</html>
-`;
-}
-
 export function parseTailscaleHost(statusJson: string): string {
   const parsed = JSON.parse(statusJson) as {
     BackendState?: string;
@@ -288,42 +242,15 @@ export function normalizeHexSerial(raw: string): string {
   return raw.replaceAll(NON_HEX, "").replace(LEADING_ZEROES, "").toUpperCase();
 }
 
-export function otaServerScript(
-  publicDir: string,
-  port: number,
-  ipaPrefix: string
-): string {
-  return `import { join } from "node:path";
-const DIR = ${JSON.stringify(publicDir)};
-const IPA = /^\\/${ipaPrefix}-[0-9.]+\\.ipa$/;
-Bun.serve({
-  hostname: "127.0.0.1",
-  port: ${port},
-  fetch: async (req) => {
-    const path = new URL(req.url).pathname;
-    if (path === "/health") return new Response("ok\\n");
-    if (path === "/" || path === "/index.html") {
-      return new Response(Bun.file(join(DIR, "index.html")), {
-        headers: { "cache-control": "no-store", "content-type": "text/html; charset=utf-8" },
-      });
-    }
-    if (path === "/manifest.plist") {
-      return new Response(Bun.file(join(DIR, "manifest.plist")), {
-        headers: { "cache-control": "no-store", "content-type": "application/xml; charset=utf-8" },
-      });
-    }
-    if (IPA.test(path)) {
-      const file = Bun.file(join(DIR, path.slice(1)));
-      if (await file.exists()) {
-        return new Response(file, {
-          headers: { "cache-control": "no-store", "content-type": "application/octet-stream" },
-        });
-      }
-    }
-    return new Response("not found\\n", { status: 404 });
-  },
-});
-`;
+/** `git log --format=%h%x09%cI%x09%s` lines, newest first: the merges the page lists. */
+export function parseChanges(log: string): OtaBuild["changes"] {
+  return log
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [sha = "", at = "", ...subject] = line.split("\t");
+      return { at, sha, subject: subject.join("\t") };
+    });
 }
 
 export function otaLaunchAgentPlist(opts: {
@@ -372,18 +299,27 @@ async function waitHealthy(
 }
 
 async function ensureLocalOtaServer(opts: {
+  hint: string;
   ipaPrefix: string;
   launchLabel: string;
   localPort: number;
   otaDir: string;
   publicDir: string;
+  title: string;
 }): Promise<void> {
   const scriptPath = join(opts.otaDir, "serve.ts");
-  const expectedScript = otaServerScript(
-    opts.publicDir,
-    opts.localPort,
-    opts.ipaPrefix
-  );
+  const configPath = join(opts.otaDir, "config.json");
+  const expectedScript = await Bun.file(
+    join(import.meta.dir, "ota-server.ts")
+  ).text();
+  const expectedConfig = `${JSON.stringify({
+    eventsPath: join(opts.otaDir, "events.jsonl"),
+    hint: opts.hint,
+    ipaPrefix: opts.ipaPrefix,
+    port: opts.localPort,
+    publicDir: opts.publicDir,
+    title: opts.title,
+  })}\n`;
   const logPath = join(homedir(), "Library/Logs", `${opts.launchLabel}.log`);
   const launchPlist = join(
     homedir(),
@@ -408,7 +344,9 @@ async function ensureLocalOtaServer(opts: {
 
   const scriptChanged =
     !existsSync(scriptPath) ||
-    (await Bun.file(scriptPath).text()) !== expectedScript;
+    (await Bun.file(scriptPath).text()) !== expectedScript ||
+    !existsSync(configPath) ||
+    (await Bun.file(configPath).text()) !== expectedConfig;
   const plistChanged =
     !existsSync(launchPlist) ||
     (await Bun.file(launchPlist).text()) !== expectedPlist;
@@ -420,6 +358,7 @@ async function ensureLocalOtaServer(opts: {
   await mkdir(dirname(launchPlist), { recursive: true });
   await mkdir(opts.otaDir, { recursive: true });
   await Bun.write(scriptPath, expectedScript);
+  await Bun.write(configPath, expectedConfig);
   await Bun.write(launchPlist, expectedPlist);
 
   const uid = process.getuid?.() ?? 501;
@@ -771,9 +710,6 @@ async function main() {
     (await $`git diff --quiet HEAD`.cwd(ROOT).nothrow()).exitCode !== 0;
   const sha = (await $`git rev-parse --short HEAD`.cwd(ROOT).text()).trim();
   const commit = `${sha}${dirty ? "+" : ""}`;
-  const branch = (
-    await $`git rev-parse --abbrev-ref HEAD`.cwd(ROOT).text()
-  ).trim();
 
   await step("xcodegen", () =>
     $`xcodegen generate --use-cache --quiet`.cwd(IOS)
@@ -852,20 +788,20 @@ async function main() {
       version: `${marketingVersion}.${build}`,
     })
   );
-  await Bun.write(
-    join(publicDir, "index.html"),
-    otaLandingHtml({
-      branch,
-      build,
-      builtAt: `${clock().toISOString().slice(0, 16).replace("T", " ")} UTC`,
-      commit,
-      hint: variant.hint,
-      installUrl,
-      ipaBytes,
-      notes: opts.notes,
-      title: variant.title,
-    })
-  );
+  const latest: OtaBuild = {
+    build,
+    builtAt: clock().toISOString(),
+    bytes: ipaBytes,
+    changes: parseChanges(
+      await $`git log --first-parent --format=%h%x09%cI%x09%s -n 40 HEAD`
+        .cwd(ROOT)
+        .text()
+    ),
+    commit,
+    installUrl,
+    notes: opts.notes,
+  };
+  await Bun.write(join(publicDir, "build.json"), JSON.stringify(latest));
 
   const oldIpas = (await readdir(publicDir)).filter(
     (name) =>
@@ -880,11 +816,13 @@ async function main() {
   if (opts.serve) {
     await step("ota server", () =>
       ensureLocalOtaServer({
+        hint: variant.hint,
         ipaPrefix: variant.ipaPrefix,
         launchLabel: variant.launchLabel,
         localPort: variant.localPort,
         otaDir,
         publicDir,
+        title: variant.title,
       })
     );
     await step("tailscale serve", () =>
