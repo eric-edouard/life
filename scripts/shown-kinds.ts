@@ -46,7 +46,6 @@ const swift = (path: string) => readFileSync(join(IOS, path), "utf8");
 const SEPARATORS = /[\s,]+/;
 const ASSOCIATED = /\([^)]*\)/g;
 const CASES = /\bcase[ \t]+([a-z][\w \t,]*)/g;
-const PHONE_TURN = /case "([^"]+)": PhoneAnswer/g;
 /** A Swift enum's case names, its associated values dropped: its body up to the first `}`. */
 const swiftCasesOf = (path: string, name: string) => {
   const body =
@@ -64,11 +63,6 @@ export const SHOWN_KINDS: Record<string, readonly string[]> = {
   ),
   "edge state": swiftCasesOf("Life/Edge/EdgeView.swift", "EdgeState"),
   "phone change": PHONE_CHANGE_KEYS,
-  "phone turn": [
-    ...swift("Kit/Sources/LifeConnector/Thread/ThreadTurns.swift").matchAll(
-      PHONE_TURN
-    ),
-  ].map(([, words = ""]) => words),
   "push kind": Push.options.map((p) => p.shape.kind.value),
   "setting change": Object.keys(SettingChange.shape),
 };
@@ -89,7 +83,7 @@ export const drawnAs: Record<string, RegExp> = {
   "answer block: which_person": /\bWhichPersonBlock\(/,
   "card change: edit:hand": /\.editHand\b/,
   "card change: edit:tap": /\btap: true\b/,
-  "card change: edit:words": /\blife\.threadScreen\b/,
+  "card change: edit:words": /\blife\.asks\.threadScreen\b/,
   "card change: message": /\bDraftBlock\(/,
   "check group: at organization": /\.atOrganization\b/,
   "check group: contacts card": /case \.contactsCard\b/,
@@ -158,7 +152,7 @@ export const readAppViews = () =>
     .join("\n");
 
 /** The lists read from Swift: the app draws each of their kinds by definition. */
-const SWIFT_ONLY = new Set(["capture condition", "edge state", "phone turn"]);
+const SWIFT_ONLY = new Set(["capture condition", "edge state"]);
 
 /** Each list's group in the designs app's In code section, in the section's order. */
 export const GROUP_OF: Record<string, string> = {
@@ -175,7 +169,6 @@ export const GROUP_OF: Record<string, string> = {
   "need kind": "Asks & cards",
   "option flag": "Asks & cards",
   "phone change": "Settings",
-  "phone turn": "The thread",
   "push kind": "Notifications",
   "rating mark": "Asks & cards",
   "setting change": "Settings",

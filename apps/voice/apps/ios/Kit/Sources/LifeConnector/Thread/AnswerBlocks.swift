@@ -38,9 +38,6 @@ public enum LifeBlock: Equatable, Sendable {
     case phrase(Phrase)
     case pictures([String])
     case place(Place)
-    /// Someone's profile, by ref: phone-made only (`LifeThread.showProfile`), never in the server's catalog, which drops
-    /// a kind it lacks before the phone sees it.
-    case profile(String)
     case question(Question)
     case settings(keys: [String]?, offer: Offer?)
     case table(Table)
@@ -88,9 +85,6 @@ public enum LifeBlock: Equatable, Sendable {
                 Document(
                     from: from, kind: kind, title: title, lines: lines.map(Self.cell), total: o["total"].map(Self.cell))
             )
-        case "profile":
-            guard let ref = body as? String, !ref.isEmpty else { return nil }
-            self = .profile(ref)
         case "which_person":
             guard let people = Self.people(o["people"]) else { return nil }
             self = .whichPerson(people)

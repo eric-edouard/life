@@ -671,7 +671,8 @@ struct OnboardingFlowView: View {
                 OnboardingActionButton(title: "Open Settings", action: openIOSSettings)
             } else {
                 OnboardingActionButton(
-                    title: isNoPendantSelected ? "Continue without pendant" : access.setupButton(pendant: selectedPendantName),
+                    title: isNoPendantSelected
+                        ? "Continue without pendant" : access.setupButton(pendant: selectedPendantName),
                     loadingTitle: access.setupBusy(pendant: selectedPendantName),
                     approvedTitle: access.setupDone(pendant: selectedPendantName),
                     state: state

@@ -20,7 +20,7 @@ struct Notices: View {
                     .transition(Motion.appears)
                     .onAppear { was = (title, mark) }
                     .onChange(of: title) { was = (title, mark) }
-            } else if let back = life.caughtUp, let was {
+            } else if let back = life.asks.caughtUp, let was {
                 NoticeBlock(
                     title: was.title,
                     message: back.sent == 0 ? "Back · caught up" : "Back online · \(back.sent) sent",
@@ -31,7 +31,7 @@ struct Notices: View {
                 .accessibilityIdentifier(AID.noticeBack)
                 .task {
                     try? await Task.sleep(for: .seconds(4))
-                    life.clearCaughtUp()
+                    life.asks.caughtUp = nil
                 }
             } else if life.isReadingForTap {
                 HStack(spacing: Metrics.Spacing.s) {
@@ -47,7 +47,7 @@ struct Notices: View {
 
     /// The prototype's line under the title: what he does waits (or how many wait), and since when.
     private var line: String {
-        let waiting = life.queued.entries.count
+        let waiting = life.asks.queued.entries.count
         let what =
             life.isOffline
             ? (waiting > 0 ? "\(waiting) waiting to go" : "What you do waits") : "Nothing is lost"

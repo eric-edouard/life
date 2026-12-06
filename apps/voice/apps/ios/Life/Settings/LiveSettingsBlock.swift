@@ -4,7 +4,7 @@ import OwnerSettings
 import ServerAPI
 import SwiftUI
 
-/// Life's settings block (`LifeBlock.settings`), the phone turns' (`ThreadTurns.phoneAnswer`), and each page of the
+/// Life's settings block (`LifeBlock.settings`), and each page of the
 /// Settings screen (`SettingsContent`): every setting acts in place, a switch with its tick for a second, a value
 /// as pills, a choice as option cards. No keys: every setting, in groups, in the order of what breaks the app (what needs
 /// him, sending, dictation, the Pendant, what this phone allows, help). Only real keys are drawn (one this phone doesn't
@@ -200,7 +200,8 @@ struct LiveSettingsBlock: View {
     }
 
     private var lifeSilence: String {
-        let since = life.items.loadedAt.map { "Last read \($0.formatted(date: .omitted, time: .shortened)). " } ?? ""
+        let since =
+            life.asks.items.loadedAt.map { "Last read \($0.formatted(date: .omitted, time: .shortened)). " } ?? ""
         return since + "The Mac may be asleep."
     }
 

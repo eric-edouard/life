@@ -62,7 +62,7 @@ struct MatterFullScreenView: View {
         .task(id: presentation.matterId) {
             await reread()
         }
-        .onChange(of: life.items.value?.version) {
+        .onChange(of: life.asks.items.value?.version) {
             Task { await reread() }
         }
     }
@@ -140,7 +140,7 @@ struct MatterFullScreenView: View {
         if !remainingChecks.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 MatterSectionHeading("Waiting on you")
-                AskList(rows: AskRow.rows(of: remainingChecks.map(\.ref), ask: life.ask), isOnTheirMatter: true)
+                AskList(rows: AskRow.rows(of: remainingChecks.map(\.ref), ask: life.asks.ask), isOnTheirMatter: true)
             }
         }
 

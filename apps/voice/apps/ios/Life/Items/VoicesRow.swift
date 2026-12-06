@@ -7,7 +7,7 @@ struct VoicesRow: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
 
-    private var asks: [ThreadAsk] { life.voiceAsks }
+    private var asks: [ThreadAsk] { life.asks.voiceAsks }
 
     var body: some View {
         if !asks.isEmpty {
@@ -30,7 +30,7 @@ struct PeopleRow: View {
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
 
     var body: some View {
-        let open = refs.filter { life.ask($0)?.isAnswerable == true }
+        let open = refs.filter { life.asks.ask($0)?.isAnswerable == true }
         if !open.isEmpty {
             ChatLinkRow(
                 title: open.count == 1 ? "Confirm one person" : "Confirm \(open.count) people",
@@ -54,7 +54,7 @@ struct VoicesFullScreenContent: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.closeOverlay) private var closeOverlay
 
-    private var asks: [ThreadAsk] { life.voiceAsks }
+    private var asks: [ThreadAsk] { life.asks.voiceAsks }
     private var current: Check? {
         asks.first { $0.ref == (selectedRef ?? initialRef) }?.check ?? asks.first?.check
     }
@@ -73,11 +73,11 @@ struct VoicesFullScreenContent: View {
                         .foregroundStyle(Palette.muted)
                 }
 
-                if let last = life.namedVoice, last.ref != check.ref { lastLine(last) }
+                if let last = life.asks.namedVoice, last.ref != check.ref { lastLine(last) }
                 if hasHeld { heldLine }
                 if !check.clips.isEmpty { moment(check) }
 
-                let isNaming = life.naming == check.ref
+                let isNaming = life.asks.naming == check.ref
                 if !isNaming,
                     let why = suggestion(check).flatMap({ guess in
                         check.voiceGuesses?.first { $0.person.ref == guess.ref }?.why
@@ -103,19 +103,19 @@ struct VoicesFullScreenContent: View {
                 }
             }
             .allowsHitTesting(!isRunning)
-            .motion(Motion.standard, value: life.naming)
+            .motion(Motion.standard, value: life.asks.naming)
             .motion(Motion.standard, value: check.ref)
             .onChange(of: check.ref) { previous, _ in
                 clip = 0
-                if life.naming == previous { life.naming = nil }
+                if life.asks.naming == previous { life.asks.naming = nil }
                 tapped = nil
             }
             // A name picked or typed (the list, or Ask Life's Send) leaves the people: the pill that opened them spins.
-            .onChange(of: life.naming) { previous, current in
+            .onChange(of: life.asks.naming) { previous, current in
                 if previous == check.ref, current == nil { tapped = namingPill(check) }
             }
             .onDisappear {
-                if life.naming == check.ref { life.naming = nil }
+                if life.asks.naming == check.ref { life.asks.naming = nil }
             }
         } else {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
@@ -144,19 +144,19 @@ struct VoicesFullScreenContent: View {
         return "Heard " + day + " at " + at.clock(in: zone)
     }
 
-    private var hasHeld: Bool { (life.items.value?.voices ?? []).contains { life.isQueued($0.ref) } }
+    private var hasHeld: Bool { (life.asks.items.value?.voices ?? []).contains { life.asks.isQueued($0.ref) } }
 
     /// His answers taken while Life is out of reach, said so he knows they were kept.
     private var heldLine: some View {
-        let count = (life.items.value?.voices ?? []).count { life.isQueued($0.ref) }
+        let count = (life.asks.items.value?.voices ?? []).count { life.asks.isQueued($0.ref) }
         return Text("\(count == 1 ? "1 answer" : "\(count) answers"): \(UICopy.queued.lowercased())")
             .font(.line).foregroundStyle(Palette.muted)
     }
 
-    private func lastLine(_ last: LifeStore.NamedVoice) -> some View {
+    private func lastLine(_ last: ThreadAsks.NamedVoice) -> some View {
         HStack(spacing: 0) {
             Text("\(last.who): named").foregroundStyle(Palette.muted)
-            if life.ask(last.ref)?.undoLine != nil {
+            if life.asks.ask(last.ref)?.undoLine != nil {
                 Text(" · ").foregroundStyle(Palette.muted)
                 // Undo says it is working until Life has taken it back.
                 let isUndoing = life.state(of: .answer(ref: last.ref)).isRunning
@@ -258,9 +258,9 @@ struct VoicesFullScreenContent: View {
 
     /// The people to pick from; the Ask Life field below is where he types or says the name.
     private func naming(_ check: Check) -> some View {
-        let (suggested, others, newName) = life.namingPeople(for: check)
+        let (suggested, others, newName) = life.asks.namingPeople(for: check, among: life.people.value)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            pill("Back", .quiet, id: "back") { life.naming = nil }
+            pill("Back", .quiet, id: "back") { life.asks.naming = nil }
             PersonPickList(
                 suggested: suggested, others: others, newName: newName,
                 pick: { party in

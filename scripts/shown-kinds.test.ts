@@ -10,7 +10,6 @@ test("the Swift-only kinds are read from the Swift source", () => {
     "still",
   ]);
   expect(SHOWN_KINDS["capture condition"]).toContain("outOfReach");
-  expect(SHOWN_KINDS["phone turn"]).toContain("settings");
 });
 
 test("a shown kind's sync status comes from its design and its view", () => {

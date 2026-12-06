@@ -18,18 +18,16 @@ struct DraftBlock: View {
     /// says nothing under it.
     /// On paper of its own (the notification); in an ask it sits on the thing's `tile` with no box.
     var isBoxed = true
-    var why: String?
     /// The chat's own scroll, for a notification that cannot scroll; none on a page, which scrolls once, whole.
     var maxChatHeight: CGFloat?
 
     @Environment(\.calendar) private var calendar
 
     init?(
-        check: Check, delivery: DraftDelivery = .notSent, isBoxed: Bool = true, why: String? = nil,
+        check: Check, delivery: DraftDelivery = .notSent, isBoxed: Bool = true,
         maxChatHeight: CGFloat? = nil
     ) {
         guard let draft = check.draft else { return nil }
-        self.why = why
         self.maxChatHeight = maxChatHeight
         (self.check, self.draft, self.delivery, self.isBoxed) = (
             check, draft, delivery, isBoxed
@@ -43,7 +41,6 @@ struct DraftBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             ChatHead(check: check, draft: draft, look: look).padding(.bottom, Metrics.Spacing.s)
-            if let why { MarkdownView(text: why, paragraph: .line, tone: Palette.muted) }
             if check.replaces != nil {
                 // ponytail: the plain muted line until the final design pass draws it.
                 Text("Replaces an older draft").font(.line).foregroundStyle(Palette.muted)

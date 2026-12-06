@@ -60,38 +60,3 @@ import Testing
     let next = scroll.move(latest: latest, frame: .init(top: 300, height: 800), viewport: 600)
     #expect(scroll.destination(of: next, after: resumed) == .offset(300))
 }
-
-@MainActor @Test func repeatingFocusKeepsTheExistingEditableRow() {
-    let rows = ThreadRowSlots()
-    let original = UUID(), duplicate = UUID()
-    rows.register("card/a", id: original)
-    var scroll = ThreadScroll()
-    scroll.go(.focus("card/a"))
-    rows.register("card/a", id: duplicate)
-    let request = scroll.request
-    scroll.go(.focus("card/a"))
-    #expect(scroll.request != request)
-    #expect(rows.owner("card/a") == original)
-    rows.unregister("card/a", id: duplicate)
-    scroll.go(.follow(nil))
-    #expect(rows.owner("card/a") == original)
-    rows.unregister("card/a", id: original)
-    #expect(rows.owner("card/a") == nil)
-}
-
-@MainActor @Test func closingOrLeavingAnOpenedRowRestoresTheOtherVisibleRow() {
-    let rows = ThreadRowSlots()
-    let a = UUID(), b = UUID()
-    rows.register("card/a", id: a)
-    rows.register("card/b", id: b)
-    rows.visibleOpen("card/a", id: a)
-    rows.visibleOpen("card/b", id: b)
-    #expect(rows.opened == "card/b")
-    rows.visibleOpen(nil, id: b)
-    #expect(rows.opened == "card/a")
-    rows.visibleOpen("card/b", id: b)
-    rows.unregister("card/b", id: b)
-    #expect(rows.opened == "card/a")
-    rows.visibleOpen(nil, id: a)
-    #expect(rows.opened == nil)
-}

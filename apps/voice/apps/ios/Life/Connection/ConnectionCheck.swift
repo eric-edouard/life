@@ -36,7 +36,7 @@ enum CheckOutcome: Equatable {
 extension LifeStore {
     var outcome: CheckOutcome {
         guard isPaired else { return .notPaired }
-        return switch items.phase {
+        return switch asks.items.phase {
         case .unreachable: .unreachable
         case .notPaired: .notPaired
         case .failed(let reason): .unreadable(reason)

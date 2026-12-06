@@ -106,13 +106,7 @@ struct RootView: View {
                     .modifier(SideBarReader(edge: $sideBar))
                     .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
                     .toolbar {
-                        if hasControlsInSystemBar {
-                            if #available(iOS 27.1, *) {
-                                rightControls.axisBehavior(.verticalPreferred)
-                            } else {
-                                rightControls
-                            }
-                        }
+                        if hasControlsInSystemBar { rightControls.prefersVerticalRail() }
                     }
                 }
                 .transition(.opacity)
@@ -127,7 +121,7 @@ struct RootView: View {
             if new > old { dismissKeyboard() }
         }
         // Sync draft hand-edit mode into the single persistent AskField.
-        .onChange(of: life.draftEdit) { old, edit in
+        .onChange(of: life.asks.draftEdit) { old, edit in
             if let edit {
                 text = edit.originalText
                 isAsking = true
@@ -138,17 +132,17 @@ struct RootView: View {
         }
         .onChange(of: door.overlays.map(\.id)) {
             // Any screen opened or closed ends naming: the field never answers an ask he no longer sees.
-            life.naming = nil
-            guard let edit = life.draftEdit else { return }
+            life.asks.naming = nil
+            guard let edit = life.asks.draftEdit else { return }
             if case .ask(let presentation) = door.topOverlay {
                 let topRef: String? =
                     switch presentation.kind {
                     case .ref(let id): id
-                    default: life.openedAskRef
+                    default: life.asks.openedAskRef
                     }
                 if topRef == edit.ref { return }
             }
-            life.cancelDraftEdit()
+            life.asks.cancelDraftEdit()
         }
         // The ring is round the whole screen; a sheet covers it. Off until he turns it on.
         .overlay { if aura.isOn { halo } }
@@ -246,12 +240,12 @@ struct RootView: View {
         switch top {
         case .ask(let presentation):
             let ref: String? =
-                life.openedAskRef
+                life.asks.openedAskRef
                 ?? {
                     if case .ref(let id) = presentation.kind { return id }
                     return nil
                 }()
-            let ask = ref.flatMap { life.ask($0) }
+            let ask = ref.flatMap { life.asks.ask($0) }
             let check = ask?.check
             let title = check.map { AskLook(check: $0).title(fallback: ask?.title ?? "") } ?? ask?.title ?? "this ask"
             let prompt = check?.draft != nil ? "Ask Life to change this draft…" : "Ask about this…"
@@ -284,17 +278,17 @@ struct RootView: View {
 
     private var askField: some View {
         // While he names who an ask is about, the field searches his people and its Send names them (`nameTyped`).
-        let isNaming = life.naming != nil
+        let isNaming = life.asks.naming != nil
         return AskField(
-            text: isNaming ? Binding(get: { life.namingWords }, set: { life.namingWords = $0 }) : $text,
+            text: isNaming ? Binding(get: { life.asks.namingWords }, set: { life.asks.namingWords = $0 }) : $text,
             attachments: $attachments, canAttach: !isNaming, isWorking: thread.isWorking && !isNaming,
             isSpeaking: $isSpeaking,
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
-            draftEdit: life.draftEdit,
+            draftEdit: life.asks.draftEdit,
             send: isNaming ? { Task { await life.nameTyped() } } : send,
             stop: { Task { await thread.stop() } },
-            cancelDraftEdit: { life.cancelDraftEdit() }
+            cancelDraftEdit: { life.asks.cancelDraftEdit() }
         )
         .sendFlightSource(sendFlight)
         .padding(.leading, Metrics.Spacing.l)
@@ -325,7 +319,7 @@ struct RootView: View {
     /// Sends queued card answers and offline typed asks once Life is reachable again (foreground or in-app reconnect).
     private func flushOnReconnect() async {
         await life.flushQueued()
-        await thread.sendWaiting(screen: life.threadScreen)
+        await thread.sendWaiting(screen: life.asks.threadScreen)
     }
 
     /// Opens any `life:` ref in its full-screen view (Matter, Person profile, or Ask).
@@ -340,7 +334,7 @@ struct RootView: View {
 
     private func send() {
         // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask.
-        if life.draftEdit != nil {
+        if life.asks.draftEdit != nil {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
             isAsking = false
@@ -355,7 +349,7 @@ struct RootView: View {
         // An open Ask, Matter, or Profile sends a normal turn about that item and returns to the main chat.
         let about = activeOverlayContext
         let screen = Onboarding.screen(
-            life.threadScreen, asking: onboarding.next,
+            life.asks.threadScreen, asking: onboarding.next,
             isOpeningShown: life.isPaired && isInterviewShown && door.shown.isEmpty)
         let sent =
             if let about {

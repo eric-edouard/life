@@ -65,7 +65,7 @@ struct AskFullScreenView: View {
 
     private var isEditingThisDraft: Bool {
         guard let ref = ask?.ref ?? activeRef else { return false }
-        return life.draftEdit?.ref == ref
+        return life.asks.draftEdit?.ref == ref
     }
 
     private var activeRef: String? {
@@ -74,9 +74,9 @@ struct AskFullScreenView: View {
         return nil
     }
 
-    private var ask: ThreadAsk? { activeRef.flatMap { life.ask(life.latestRef(from: $0)) } }
+    private var ask: ThreadAsk? { activeRef.flatMap { life.asks.ask(life.asks.latestRef(from: $0)) } }
 
-    private func isOpen(_ ref: String) -> Bool { life.ask(ref)?.isAnswerable == true }
+    private func isOpen(_ ref: String) -> Bool { life.asks.ask(ref)?.isAnswerable == true }
 
     private var topRightMeta: String? {
         if let walk { return walk.counter }
@@ -104,8 +104,8 @@ struct AskFullScreenView: View {
                     seedInitialAsk()
                 }
                 .onDisappear {
-                    if let ref = activeRef, life.openedAskRef == ref { life.openedAskRef = nil }
-                    if isEditingThisDraft { life.cancelDraftEdit() }
+                    if let ref = activeRef, life.asks.openedAskRef == ref { life.asks.openedAskRef = nil }
+                    if isEditingThisDraft { life.asks.cancelDraftEdit() }
                 }
                 .task(id: autoReturnToken) {
                     guard autoReturnToken != nil else { return }
@@ -118,7 +118,7 @@ struct AskFullScreenView: View {
                         closeOverlay()
                     }
                 }
-                .onChange(of: activeRef.map(life.latestRef(from:)), initial: true) { _, latest in
+                .onChange(of: activeRef.map(life.asks.latestRef(from:)), initial: true) { _, latest in
                     guard let latest, latest != resolvedRef else { return }
                     (tapped, sentChange) = (nil, nil)
                     open(latest)
@@ -145,7 +145,7 @@ struct AskFullScreenView: View {
         guard let ask, let tapped, !isConfirmingUndo, !isEditingThisDraft else { return nil }
         let check = ask.check ?? keptCheck
         let isSend = check?.options.first { $0.id == tapped }?.outgoing == true
-        guard AskActionsSection.isConfirmed(life.state(of: .answer(ref: ask.ref)), isSend: isSend) else { return nil }
+        guard life.state(of: .answer(ref: ask.ref)).isConfirmed(isSend: isSend) else { return nil }
         return "\(ask.ref):\(tapped)"
     }
 
@@ -211,11 +211,11 @@ struct AskFullScreenView: View {
         switch presentation.kind {
         case .ref(let ref):
             open(ref)
-            if life.ask(ref) == nil {
+            if life.asks.ask(ref) == nil {
                 isLoading = true
                 await life.refreshItems()
                 isLoading = false
-                if life.ask(ref) == nil { isNotFound = true } else { open(ref) }
+                if life.asks.ask(ref) == nil { isNotFound = true } else { open(ref) }
             }
         case .notification(let pushId, let kept, let origin):
             isLoading = resolvedRef == nil
@@ -233,9 +233,9 @@ struct AskFullScreenView: View {
 
     /// Shows `ref`, or the newest card that replaced it, and tells the field which ask is open.
     private func open(_ ref: String) {
-        let latest = life.latestRef(from: ref)
+        let latest = life.asks.latestRef(from: ref)
         resolvedRef = latest
-        life.openedAskRef = latest
+        life.asks.openedAskRef = latest
     }
 
     private func resignKeyboard() {
@@ -253,7 +253,7 @@ struct AskFullScreenView: View {
         let action = life.state(of: .answer(ref: ask.ref))
         // Answered on this screen: the card keeps its whole shape, its controls off, until it returns to the chat.
         let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
-        let isShown = (ask.isAnswerable || isAnswered) && !life.isQueued(ask.ref)
+        let isShown = (ask.isAnswerable || isAnswered) && !life.asks.isQueued(ask.ref)
 
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             AskHeader(
@@ -292,7 +292,7 @@ struct AskFullScreenView: View {
 
             // Option A: primary Ask actions sit inline right beneath the draft / card, above the persistent AskField;
             // while he names who it is, the people to pick stand in their place.
-            if life.naming == ask.ref, let check = check ?? keptCheck {
+            if life.asks.naming == ask.ref, let check = check ?? keptCheck {
                 naming(check)
             } else {
                 // Keyed by the card: going through people, the next one starts fresh (no Later menu left open).
@@ -315,7 +315,7 @@ struct AskFullScreenView: View {
                             await life.answer(.rating(ask.ref, RatingMark.of(reaction)))
                             if case .succeeded = life.state(of: .answer(ref: ask.ref)) {
                                 rated = reaction
-                            } else if life.isQueued(ask.ref) {
+                            } else if life.asks.isQueued(ask.ref) {
                                 rated = reaction
                             }
                         }
@@ -374,11 +374,11 @@ struct AskFullScreenView: View {
 
     /// The people he may name instead of Life's guess, and Back to its answers.
     private func naming(_ check: Check) -> some View {
-        let (suggested, others, newName) = life.namingPeople(for: check)
+        let (suggested, others, newName) = life.asks.namingPeople(for: check, among: life.people.value)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             Button("Back") {
                 tapped = nil
-                Motion.animate { life.naming = nil }
+                Motion.animate { life.asks.naming = nil }
             }
             .buttonStyle(.pill(.quiet, size: .row))
             PersonPickList(
@@ -453,7 +453,7 @@ struct AskFullScreenView: View {
         case .waitingOnSomeone: return .waitingOnSomeone
         case nil: break
         }
-        if life.isQueued(ask.ref) { return .queued }
+        if life.asks.isQueued(ask.ref) { return .queued }
         return switch ask.state {
         case .needsYou, .unknown: .needsYou
         case .later: .later
@@ -467,7 +467,7 @@ struct AskFullScreenView: View {
     /// Only shown when the ask has an active state badge (settled, queued, later, waiting, outdated, or live outcome).
     /// Never duplicates `check.question` under the title.
     private func stateBadgeLine(of ask: ThreadAsk, look: AskLook?, outcome: AnswerOutcome?) -> String? {
-        if life.isQueued(ask.ref) { return UICopy.queued }
+        if life.asks.isQueued(ask.ref) { return UICopy.queued }
         // A look that keeps the card open says what it saw; otherwise, after his tap, only the answer's own pill moves.
         if let outcome, outcome.state == .looking || outcome.state == .waitingOnSomeone { return outcome.line }
         if tapped != nil, tapped != AnswerPills.later { return nil }

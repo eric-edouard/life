@@ -100,7 +100,7 @@ const checks: Record<string, () => void> = {
   "full-screen-matter-and-ask": () => {
     const ask = askScreen();
     expect(ask).toContain("MatterBreadcrumbLink(");
-    expect(ask).toContain("life.beginDraftEdit(");
+    expect(ask).toContain("life.asks.beginDraftEdit(");
     expect(app("Field/AskField")).toContain("AID.askHandEdit(");
     const matter = app("Items/MatterFullScreenView");
     expect(matter).toContain("MatterControlBar(");

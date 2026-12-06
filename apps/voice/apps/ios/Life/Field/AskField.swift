@@ -28,7 +28,7 @@ struct AskField: View {
     /// Context-aware placeholder when an Ask, Matter, or Profile overlay is open.
     var contextPrompt: String?
     /// Active hand-edit of a draft in the same persistent field.
-    var draftEdit: LifeStore.DraftEdit?
+    var draftEdit: ThreadAsks.DraftEdit?
     let send: () -> Void
     let stop: () -> Void
     var cancelDraftEdit: () -> Void = {}
@@ -167,7 +167,7 @@ struct AskField: View {
         }
     }
 
-    private func editBar(_ edit: LifeStore.DraftEdit) -> some View {
+    private func editBar(_ edit: ThreadAsks.DraftEdit) -> some View {
         HStack(spacing: Metrics.Spacing.m) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Editing draft").font(.metaStrong).foregroundStyle(Palette.muted)

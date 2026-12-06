@@ -47,16 +47,6 @@ import SwiftUI
                 AnswerView(
                     parts: AnswerPart.parts(of: value("text") ?? "Sunday at 10:00."),
                     actions: BlockActions(say: { _ in false }))
-            case ("phone turn", _):
-                if let answer = ThreadTurns.phoneAnswer(to: link.kind) {
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                        ThreadTurnQuestion(words: link.kind)
-                        AnswerView(
-                            parts: AnswerPart.parts(of: answer.answer), actions: BlockActions(say: { _ in false }))
-                    }
-                } else {
-                    notLinkable
-                }
             case ("edge state", _) where Self.edges[link.kind] != nil: Color.clear
             default: notLinkable
             }

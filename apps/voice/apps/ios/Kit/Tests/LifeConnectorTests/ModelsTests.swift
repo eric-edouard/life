@@ -140,6 +140,9 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
         #expect(try decoded(AnswerResult.self, text).doneSeen?.state == state)
         // A look that saw nothing sure leaves the ask open; the phone keeps it unsettled.
         #expect(try decoded(AnswerResult.self, text).leavesOpen == (state != .seen))
+        // …so his tap on it is not confirmed (`isConfirmed`), and the card's buttons stay.
+        let answered = ActionState<ActionProof>.succeeded(.answered(try decoded(AnswerResult.self, text)), steps: [])
+        #expect(answered.isConfirmed(isSend: false) == (state == .seen))
     }
     let edited = try decoded(AnswerResult.self, wireText("life/answer_check_new_matter_goal_edited.json"))
     #expect(edited.start == nil)

@@ -729,32 +729,6 @@
     "phone change: appearance": {},
     "phone change: face_id_before_send": {},
     "phone change: opened": {},
-    "phone turn: settings": {
-      "states": [
-        {
-          "name": "Offline: the phone's settings",
-          "scene": [
-            "[data-v4=\"setoff\"]"
-          ],
-          "part": ".sys"
-        }
-      ]
-    },
-    "phone turn: connection": {
-      "states": [
-        {
-          "name": "Offline",
-          "scene": [
-            "[data-k=\"offline\"]"
-          ],
-          "part": ".sys",
-          "planned": "next"
-        }
-      ]
-    },
-    "phone turn: diagnostics": {},
-    "phone turn: backup": {},
-    "phone turn: pair": {},
     "push kind: card.new": {},
     "push kind: calendar.added": {},
     "push kind: thread.heard": {},
@@ -900,6 +874,21 @@
       ],
       "part": ".pg.expanded",
       "planned": "waiting on server"
+    },
+    {
+      "name": "Offline: the phone's settings",
+      "scene": [
+        "[data-v4=\"setoff\"]"
+      ],
+      "part": ".sys"
+    },
+    {
+      "name": "Offline",
+      "scene": [
+        "[data-k=\"offline\"]"
+      ],
+      "part": ".sys",
+      "planned": "next"
     }
   ],
   "leftOut": {

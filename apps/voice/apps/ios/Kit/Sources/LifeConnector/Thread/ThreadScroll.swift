@@ -76,37 +76,3 @@ public struct ThreadScroll: Equatable, Sendable {
         return move.destination
     }
 }
-
-/// One editable row per ref in the thread. Repeated mentions link to its first rendered row.
-@MainActor @Observable
-public final class ThreadRowSlots {
-    public nonisolated struct FocusFrame: Equatable, Sendable {
-        public let request: UUID
-        public let frame: ThreadScroll.Frame
-        public init(request: UUID, frame: ThreadScroll.Frame) {
-            (self.request, self.frame) = (request, frame)
-        }
-    }
-    private var slots: [String: [UUID]] = [:]
-    private var visibleOpenRows: [(id: UUID, ref: String)] = []
-    public var opened: String? { visibleOpenRows.last?.ref }
-
-    /// The latest opened or focused visible row, falling back to the others when it leaves.
-    public func visibleOpen(_ ref: String?, id: UUID) {
-        visibleOpenRows.removeAll { $0.id == id }
-        if let ref { visibleOpenRows.append((id, ref)) }
-    }
-    public var focusFrame: FocusFrame?
-
-    public init() {}
-
-    public func owner(_ ref: String) -> UUID? { slots[ref]?.first }
-    public func register(_ ref: String, id: UUID) {
-        if slots[ref]?.contains(id) != true { slots[ref, default: []].append(id) }
-    }
-    public func unregister(_ ref: String, id: UUID) {
-        visibleOpen(nil, id: id)
-        slots[ref]?.removeAll { $0 == id }
-        if slots[ref]?.isEmpty == true { slots[ref] = nil }
-    }
-}

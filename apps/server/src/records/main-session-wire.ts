@@ -254,7 +254,8 @@ export const MAIN_SESSION_ACT_KINDS = Object.keys(
 /**
  * The answer: `reply`, its thread entry (`entry`), its Markdown (`text`, the blocks that passed their checks left in,
  * any other gone), the refs it cites, its acts in order, and Life's reaction to his words, if any; or `error` (what
- * failed; his words are kept on the phone).
+ * failed; his words are kept on the phone), with its `code` when the phone says it in its own words: Life's desk is off
+ * (`desk_off`) or did not answer (`desk_unreachable`).
  */
 export type MainSessionAnswer =
   | {
@@ -265,7 +266,12 @@ export type MainSessionAnswer =
       refs: string[];
       text: string;
     }
-  | { entry?: number; kind: "error"; what: string };
+  | {
+      code?: "desk_off" | "desk_unreachable";
+      entry?: number;
+      kind: "error";
+      what: string;
+    };
 
 /**
  * A streamed line before the answer: where his ask stands (`status`: Life holds it, it waits behind his last ask, or it

@@ -54,7 +54,7 @@ struct DraftChangeSection: View {
     @ViewBuilder private func controls(_ change: Check.DraftChange?) -> some View {
         // While his answer goes and once it went, the chips stay where they are, off, so nothing under the draft moves.
         let isAnswering = action.isRunning || isAnswered
-        let isOpen = (ask.isAnswerable || isAnswering) && !life.isQueued(ask.ref) && !isEditingThisDraft
+        let isOpen = (ask.isAnswerable || isAnswering) && !life.asks.isQueued(ask.ref) && !isEditingThisDraft
         let canEdit = isOpen && check.canHandEdit && change?.state != .redoing
         let canChange = isOpen && check.canRevise && change?.state != .redoing && !isAskingChange
         if canEdit || canChange {
@@ -66,7 +66,8 @@ struct DraftChangeSection: View {
                     let title = AskLook(check: check).title(fallback: ask.title)
                     QuietChip("Edit", symbol: "pencil", isMuted: true) {
                         tapped = nil
-                        life.beginDraftEdit(ref: ask.ref, title: title, matter: check.conversationMatter, text: text)
+                        life.asks.beginDraftEdit(
+                            .init(ref: ask.ref, title: title, matter: check.conversationMatter, originalText: text))
                     }
                 }
             }
