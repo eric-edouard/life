@@ -70,7 +70,9 @@ export const dueAtOf = (m: AttentionMatter) =>
 
 /** Whether the sweep looks at `m`: open, offered, or held `probably_done` (the observer confirms, reopens, lets it lapse or asks him). */
 const isWatched = (m: AttentionMatter) =>
-  m.state === "open" || m.state === "offered" || m.state === "ending_unconfirmed";
+  m.state === "open" ||
+  m.state === "offered" ||
+  m.state === "ending_unconfirmed";
 
 /**
  * Pure selector of due watched matters (`isWatched`):

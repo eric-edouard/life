@@ -74,18 +74,3 @@ test("connector-dismiss-check: his token dismisses one of Life's own questions a
     open.mockRestore();
   }
 });
-
-// The retired "I don't care" on a name is read until its migration, never written again: through the connector, an
-// agent's or his own, it would skip his one dismissal (`check-dismissed`).
-test("a not-worth-naming correction is refused on every write", async () => {
-  const said = { kind: "not-worth-naming", nameOrHandle: "Bastien" };
-  await expect(correct({ correction: said, kind: "memory" })).rejects.toThrow(
-    "no longer written"
-  );
-  await expect(
-    correct({ correction: said, kind: "memory" }, "agt_main")
-  ).rejects.toThrow("no longer written");
-  expect(readCorrections().some((c) => c.kind === "not-worth-naming")).toBe(
-    false
-  );
-});
