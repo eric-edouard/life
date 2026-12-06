@@ -61,6 +61,21 @@ public final class ThreadAsks {
         openedAskStack[index].isSettled = false
     }
 
+    /// Clears the composer target for a mounted overlay `id` while keeping it unresolved (not settled), e.g. when an
+    /// evidence fetch fails or is unreachable so Send stays blocked until retry succeeds or dismissal.
+    public func unresolveOpenedAsk(id: UUID) {
+        guard let index = openedAskStack.firstIndex(where: { $0.id == id }) else { return }
+        if let ref = openedAskStack[index].ref {
+            if draftEdit?.ref == ref { cancelDraftEdit() }
+            if naming == ref {
+                naming = nil
+                namingWords = ""
+            }
+        }
+        openedAskStack[index].ref = nil
+        openedAskStack[index].isSettled = false
+    }
+
     /// Clears the composer target for a mounted overlay `id` once it settles ("Already handled"), keeping its slot on
     /// top of the stack so nothing underneath leaks through, and ends any draft edit or naming targeting that ref.
     public func clearOpenedAsk(id: UUID) {
@@ -98,11 +113,11 @@ public final class ThreadAsks {
         return false
     }
 
-    /// Whether the mounted overlay `id` has settled ("Already handled") or its card was withdrawn.
+    /// Whether the mounted overlay `id` has settled ("Already handled") or its card was withdrawn or closed.
     public func isOpenedAskSettled(id: UUID) -> Bool {
         guard let entry = openedAskStack.first(where: { $0.id == id }) else { return false }
         if entry.isSettled { return true }
-        return entry.isCard && (entry.ref.map(isWithdrawn) ?? false)
+        return entry.isCard && (entry.ref.map(isClosedCard) ?? false)
     }
     /// The thread's ask rows on screen now (an ask's ref, the row's own id: one ask may show twice), the latest seen
     /// last: their refs go with his words so Life knows which card he means. Not observed: rows set it while he

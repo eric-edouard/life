@@ -367,7 +367,7 @@ struct AskFullScreenView: View {
                     life.asks.markOpenedAsEvidence(id: presentation.id, ref: ref)
                 }
             } else {
-                life.asks.clearOpenedAsk(id: presentation.id)
+                life.asks.unresolveOpenedAsk(id: presentation.id)
             }
             isUnreachable = false
             resolveError = nil

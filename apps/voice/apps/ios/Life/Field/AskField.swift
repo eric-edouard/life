@@ -62,7 +62,7 @@ struct AskField: View {
                     isWorking: isWorking, isEditingDraft: draftEdit != nil, text: text,
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching),
                 send: send, stop: stop, listening: $isSpeaking, plus: isAttaching ? attachMenu : nil,
-                resetKey: "\(life.asks.pairing):\(draftEdit?.ref ?? ""):\(contextTarget ?? "")"
+                resetKey: "\(life.asks.pairing):\(draftEdit?.ref ?? ""):\(composerOwner)"
             )
             .identified(draftEdit.map { AID.askHandEdit($0.ref) })
             .font(.ownerMessage).foregroundStyle(Palette.fg)
@@ -86,15 +86,19 @@ struct AskField: View {
         }
     }
 
-    /// Live composer target read from reference-type `life` and `door` state (never a stale view struct snapshot).
-    private var liveContextTarget: String? {
+    /// Live composer surface owner read from reference-type `life` and `door` state (never a stale view struct
+    /// snapshot), distinguishing a loading Ask overlay (`"ask:<id>"`) from the main thread (`"thread"`).
+    private var liveComposerOwner: String {
         if let naming = life.asks.naming { return "naming:\(naming)" }
-        guard let top = door.topOverlay else { return nil }
+        guard let top = door.topOverlay else { return "thread" }
         switch top {
-        case .ask(let presentation): return life.asks.openedAsk(for: presentation.id)
-        case .matter(let presentation): return presentation.matterId
-        case .profile(let presentation): return presentation.ref
-        default: return nil
+        case .ask(let presentation):
+            if life.asks.isOpenedAskSettled(id: presentation.id) { return "settled:\(presentation.id)" }
+            if let ref = life.asks.openedAsk(for: presentation.id) { return "ask:\(presentation.id):\(ref)" }
+            return "ask:\(presentation.id)"
+        case .matter(let presentation): return "matter:\(presentation.id)"
+        case .profile(let presentation): return "profile:\(presentation.id)"
+        default: return "thread"
         }
     }
 
@@ -104,12 +108,12 @@ struct AskField: View {
         Menu {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button {
-                    let (startPairing, startContext, target) = (life.asks.pairing, liveContextTarget, life.pairedLife)
+                    let (startPairing, startOwner, target) = (life.asks.pairing, liveComposerOwner, life.pairedLife)
                     door.open(
                         .camera { image in
                             add(
                                 [AskAttachment.photo(image)].compactMap { $0 }, pairing: startPairing,
-                                context: startContext, target: target)
+                                owner: startOwner, target: target)
                         })
                 } label: {
                     Label {
@@ -120,13 +124,13 @@ struct AskField: View {
                 }
             }
             Button {
-                let (startPairing, startContext, target) = (life.asks.pairing, liveContextTarget, life.pairedLife)
+                let (startPairing, startOwner, target) = (life.asks.pairing, liveComposerOwner, life.pairedLife)
                 // The menu closes first, so the picture is the screen he was on, not the menu.
                 Task {
                     try? await Task.sleep(for: .milliseconds(400))
                     add(
                         [AskAttachment.currentScreen()].compactMap { $0 }, pairing: startPairing,
-                        context: startContext, target: target)
+                        owner: startOwner, target: target)
                 }
             } label: {
                 Label {
@@ -136,12 +140,12 @@ struct AskField: View {
                 }
             }
             Button {
-                let (startPairing, startContext, target) = (life.asks.pairing, liveContextTarget, life.pairedLife)
+                let (startPairing, startOwner, target) = (life.asks.pairing, liveComposerOwner, life.pairedLife)
                 door.open(
                     .photos(limit: AskAttachment.most - attachments.count) { items in
                         Task {
                             add(
-                                await AskAttachment.photos(items), pairing: startPairing, context: startContext,
+                                await AskAttachment.photos(items), pairing: startPairing, owner: startOwner,
                                 target: target)
                         }
                     })
@@ -153,12 +157,12 @@ struct AskField: View {
                 }
             }
             Button {
-                let (startPairing, startContext, target) = (life.asks.pairing, liveContextTarget, life.pairedLife)
+                let (startPairing, startOwner, target) = (life.asks.pairing, liveComposerOwner, life.pairedLife)
                 door.open(
                     .filesPicker(types: [.item]) { result in
                         add(
                             ((try? result.get()) ?? []).compactMap(AskAttachment.file(at:)), pairing: startPairing,
-                            context: startContext, target: target)
+                            owner: startOwner, target: target)
                     })
             } label: {
                 Label {
@@ -178,10 +182,12 @@ struct AskField: View {
     }
 
     /// Takes what he picked, up to the most an ask carries, and starts each upload at once — dropping completions whose
-    /// captured pairing or live composer target has already expired so an earlier pairing's or closed card's photo never
-    /// lands in the main chat tray or uploads to a new Mac.
-    private func add(_ picked: [AskAttachment], pairing: Int, context: String?, target: PairedLife?) {
-        guard pairing == life.asks.pairing, context == liveContextTarget else { return }
+    /// captured pairing or live composer owner has already expired so an earlier pairing's or dismissed/loading card's
+    /// photo never lands in the main chat tray or uploads to a new Mac.
+    private func add(_ picked: [AskAttachment], pairing: Int, owner: String, target: PairedLife?) {
+        let currentOwner = liveComposerOwner
+        let isSameResolvingAsk = owner.hasPrefix("ask:") && currentOwner.hasPrefix("\(owner):")
+        guard pairing == life.asks.pairing, owner == currentOwner || isSameResolvingAsk else { return }
         let taken = picked.prefix(AskAttachment.most - attachments.count)
         attachments.append(contentsOf: taken)
         taken.forEach { upload($0.id, target: target) }

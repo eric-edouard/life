@@ -1289,6 +1289,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     closedAsks.reconcile(closedRead, asked: epoch.addingTimeInterval(8), scroll: &scroll)
     #expect(closedAsks.draftEdit == nil)
     #expect(closedAsks.openedAsk(for: closedOverlayID) == nil && closedAsks.openedAskRef == nil)
+    #expect(closedAsks.isOpenedAskSettled(id: closedOverlayID))
     #expect(closedAsks.ask("dec_live") != nil)
     for _ in 0..<50 where closedHoldCalls.withLock({ $0.count }) < 2 {
         try await Task.sleep(for: .milliseconds(10))
@@ -1396,8 +1397,8 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     namingAsks.setOpenedAsk(id: obsOverlayID, ref: "obs_1")
     namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(15), scroll: &scroll)
     #expect(namingAsks.openedAsk(for: obsOverlayID) == nil && namingAsks.isOpenedAskSettled(id: obsOverlayID))
-    namingAsks.clearOpenedAsk(id: obsOverlayID)
-    #expect(namingAsks.openedAsk(for: obsOverlayID) == nil && namingAsks.isOpenedAskSettled(id: obsOverlayID))
+    namingAsks.unresolveOpenedAsk(id: obsOverlayID)
+    #expect(namingAsks.openedAsk(for: obsOverlayID) == nil && !namingAsks.isOpenedAskSettled(id: obsOverlayID))
     namingAsks.markOpenedAsEvidence(id: obsOverlayID, ref: "obs_1")
     #expect(namingAsks.openedAsk(for: obsOverlayID) == "obs_1" && !namingAsks.isOpenedAskSettled(id: obsOverlayID))
 
