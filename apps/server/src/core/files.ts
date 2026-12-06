@@ -53,15 +53,18 @@ const seenOf = ({ birthtimeMs, ino, mtimeMs, size }: Seen): Seen => ({
   size,
 });
 
-/** A file as a stat sees it (`isSameFile`'s fields), as one string: equal while it is unchanged; "none" when it is absent or unreadable. Stats only. */
-export function readFileStamp(path: string) {
+/** A file as a stat sees it; undefined when it is absent or unreadable. Stats only. */
+export function readFileStamp(path: string): Seen | undefined {
   try {
     const s = statSync(path, { throwIfNoEntry: false });
-    return s ? JSON.stringify(seenOf(s)) : "none";
+    return s && seenOf(s);
   } catch {
-    return "none";
+    return undefined;
   }
 }
+/** Two stamps of one file are of it unchanged (`isSameFile`), or both absent. */
+export const isSameStamp = (a: Seen | undefined, b: Seen | undefined) =>
+  a && b ? isSameFile(a, b) : a === b;
 
 /**
  * `read` of a file, kept per process: read again only once the file changed (`isSameFile`), whole. For values far

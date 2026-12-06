@@ -1,7 +1,7 @@
 import { type FSWatcher, watch } from "node:fs";
 import { basename, dirname } from "node:path";
 import { realTime } from "./clock";
-import { readFileStamp } from "./files";
+import { isSameStamp, readFileStamp } from "./files";
 import { log } from "./log";
 import { errorOf } from "./log-line";
 
@@ -35,7 +35,7 @@ export function onFileChange(t: FileTrigger): () => void {
   /** The file as the watch last heard it (or as it was at start). */
   let heard = readFileStamp(t.path);
   /** A change no event reported yet: its stamp and when a fallback first found it. */
-  let unheard: { since: number; stamp: string } | undefined;
+  let unheard: { since: number; stamp: typeof heard } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running = false;
   let again = false;
@@ -96,11 +96,11 @@ export function onFileChange(t: FileTrigger): () => void {
   };
   const judge = () => {
     const now = readFileStamp(t.path);
-    if (now === heard) {
+    if (isSameStamp(now, heard)) {
       unheard = undefined;
       return;
     }
-    if (!unheard || unheard.stamp !== now) {
+    if (!(unheard && isSameStamp(unheard.stamp, now))) {
       // First seen (or changed again unheard): its next fallback tells, its own grace first.
       unheard = { since: unheard?.since ?? realTime(), stamp: now };
     }
