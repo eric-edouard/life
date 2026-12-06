@@ -8,7 +8,13 @@ import { Refused } from "./asks";
 import { type Polled, readJson, writeJson } from "./connector";
 import { pollsOf } from "./event-routes";
 import { isReadOf, missedOf, type Reads, untilNews, watchSaved } from "./holds";
-import { isDue, type State, untoldOf, waitReadsOf } from "./poc";
+import {
+  isDue,
+  liveRefusalsOf,
+  type State,
+  untoldOf,
+  waitReadsOf,
+} from "./poc";
 import { holdChangesOf, readHisMessages } from "./step-ins";
 import { summaryOf, unwokenOf, type Wake, wakesOfDay } from "./wakes";
 
@@ -368,10 +374,15 @@ test("tick-reads-news: a wait's streams a tick reads: news, new ones, the slow o
   expect(keys(state, quiet, true).every((k) => k.includes("call.ended"))).toBe(
     true
   );
-  expect(keys(state, { ...quiet, isFull: true }, false)).toEqual([
-    chat,
-    person,
-  ]);
+  // The fallback, and the tick after Life was down, read every stream of the wait, those not held too.
+  expect(keys(state, { ...quiet, isFull: true }, false)).toEqual(streams);
+  expect(keys(state, { ...quiet, news: "all" }, false)).toEqual(streams);
   // Never refused and no cursor yet: new, read now.
   expect(keys({ ...state, refused: {} }, quiet, false)).toEqual([person]);
+  // A refusal of a stream no wait holds any more is forgotten.
+  expect(
+    liveRefusalsOf({ ...state.refused, "t1:gone": "no such chat" }, [
+      { thread: "t1", wait },
+    ])
+  ).toEqual(state.refused);
 });

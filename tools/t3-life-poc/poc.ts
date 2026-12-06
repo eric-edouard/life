@@ -325,7 +325,7 @@ const waitStreamsOf = (thread: string, wait: Wait) =>
 
 /**
  * The streams of a wait this tick reads: a held one when `reads` names it or it is new (no cursor, no refusal told: a
- * refused stream never gets a cursor), the others on `slow` ticks only.
+ * refused stream never gets a cursor), the others on `slow` ticks; every one on the fallback or after Life was down.
  */
 export const waitReadsOf = (
   state: State,
@@ -341,8 +341,23 @@ export const waitReadsOf = (
           key,
           state.cursors[key] === undefined && state.refused[key] === undefined
         )
-      : slow
+      : slow || reads.isFull || reads.news === "all"
   );
+
+/** The refusals still told of: a stream no wait holds any more (its filter removed) is forgotten. */
+export const liveRefusalsOf = (
+  refused: Readonly<Record<string, string>>,
+  waits: readonly { thread: string; wait: Wait }[]
+) => {
+  const live = new Set(
+    waits.flatMap(({ thread, wait }) =>
+      waitStreamsOf(thread, wait).map((s) => s.key)
+    )
+  );
+  return Object.fromEntries(
+    Object.entries(refused).filter(([key]) => live.has(key))
+  );
+};
 
 /** A wait's stream's cursor key: a message's stays as it was, so a running wait keeps its place. */
 const streamKeyOf = (thread: string, name: string, filter: unknown) =>
@@ -492,7 +507,12 @@ async function wakeOnArrivals(
   return missed;
 }
 
-async function tick(state: State, readMatters: boolean, asked: Reads) {
+/** One tick: whether it read (false while Life is down, so the watcher's clocks wait for a tick that did). */
+async function tick(
+  state: State,
+  readMatters: boolean,
+  asked: Reads
+): Promise<boolean> {
   let reads = asked;
   const now = Date.now();
   // Life down (an update, a restart): nothing wakes, deadlines included, since a session could read nothing. Waits live
@@ -503,7 +523,7 @@ async function tick(state: State, readMatters: boolean, asked: Reads) {
       state.downSince = now;
       console.error(new Date(now).toISOString(), "Life is down; wakes held");
     }
-    return;
+    return false;
   }
   if (state.downSince !== undefined) {
     console.error(
@@ -515,6 +535,7 @@ async function tick(state: State, readMatters: boolean, asked: Reads) {
   }
   let missed = 0;
   const waits = readWaits();
+  state.refused = liveRefusalsOf(state.refused, waits);
   // The seen ledger, read once a tick: a wake is logged right after its send.
   const woken = readWakes(DIR);
   for (const { thread, wait } of waits) {
@@ -563,6 +584,7 @@ async function tick(state: State, readMatters: boolean, asked: Reads) {
     // The log never stalls a wake: a T3 store of another shape, or a read refused, is only noted.
     console.error(new Date().toISOString(), "step-ins:", (e as Error).message);
   }
+  return true;
 }
 
 async function watch() {
@@ -589,11 +611,15 @@ async function watch() {
     const readMatters = started - lastMatters >= MATTERS_EVERY_MS;
     try {
       // biome-ignore lint/performance/noAwaitInLoops: the watcher's loop: one tick, then the next
-      await tick(state, readMatters, { heldUntil, isFull, news });
-      if (readMatters) {
+      const isRead = await tick(state, readMatters, {
+        heldUntil,
+        isFull,
+        news,
+      });
+      if (isRead && readMatters) {
         lastMatters = Date.now();
       }
-      if (isFull || news === "all") {
+      if (isRead && (isFull || news === "all")) {
         lastFull = Date.now();
       }
     } catch (e) {
