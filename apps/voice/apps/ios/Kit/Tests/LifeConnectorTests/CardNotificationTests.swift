@@ -1154,4 +1154,46 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         LifeLinkRead.finalizeNotificationMiss(
             targeted: .unreachable, thread: .succeeded, threadRef: nil, cachedRef: "dec_stale")
             == .notFound)
+
+    // Both completion orders for a withdrawn notification card: when the newer whole-thread read finishes FIRST and
+    // confirms absence, a late targeted lookup started earlier (`at <= lastReconciled`) must NOT reopen the card.
+    let raceAsks = ThreadAsks(cache: nil)
+    let raceOverlayID = UUID()
+    raceAsks.registerOpenedAsk(id: raceOverlayID)
+    raceAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
+    raceAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2), scroll: &scroll)
+    let lateCheck = try #require(CardNotification.check(liveCard))
+    #expect(!raceAsks.hold(ThreadAsk(check: lateCheck), at: epoch.addingTimeInterval(1)))
+    #expect(raceAsks.ask("dec_live") == nil)
+    #expect(raceAsks.isWithdrawn("dec_live"))
+
+    // Clearing a settled overlay drops the composer's matter context even if an old cached card remains in `items`,
+    // and closing an evidence overlay (`isCard: false`) never pollutes `withdrawn`.
+    let settledOverlayID = UUID()
+    liveAsks.registerOpenedAsk(id: settledOverlayID)
+    liveAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(3)))
+    liveAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(3), scroll: &scroll)
+    liveAsks.setOpenedAsk(id: settledOverlayID, ref: "dec_live")
+    #expect(liveAsks.openedAsk(for: settledOverlayID) == "dec_live")
+    liveAsks.clearOpenedAsk(id: settledOverlayID)
+    #expect(liveAsks.openedAsk(for: settledOverlayID) == nil)
+    #expect(liveAsks.openedAskRef == nil)
+    #expect(liveAsks.isOpenedAskSettled(id: settledOverlayID))
+
+    let evidenceOverlayID = UUID()
+    liveAsks.registerOpenedAsk(id: evidenceOverlayID, isCard: false)
+    liveAsks.setOpenedAsk(id: evidenceOverlayID, ref: "msg:99")
+    liveAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(4), scroll: &scroll)
+    #expect(!liveAsks.isWithdrawn("msg:99"))
+    #expect(liveAsks.openedAsk(for: evidenceOverlayID) == "msg:99")
+
+    // Calendar notification read and removal are bound to `(origin, clientID)`: after a same-origin re-pair
+    // (`client-a` -> `client-b`), both refuse with `.notPaired` and send zero requests to `client-b`.
+    await #expect(throws: MCPError.notPaired) {
+        _ = try await sharedAPI.readAppointment(.pushId("apt-push-1"), at: sharedOrigin, clientID: "client-a")
+    }
+    await #expect(throws: MCPError.notPaired) {
+        _ = try await sharedAPI.changeAppointment("apt_1", isOn: false, at: sharedOrigin, clientID: "client-a")
+    }
+    #expect(!Stub.requested(sharedHost))
 }

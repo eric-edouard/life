@@ -145,8 +145,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             if let said = ended.heldAnswerWords(as: "Done") { return (said.isDone ? "Done" : "Not done", said.words) }
             return ("Not answered.", "Open Life to check \(check.title).")
         }
-        capture.notifier.removeAppointment = { [weak self] id in
-            guard case .succeeded? = await self?.life.changeAppointment(id, isOn: false) else { return false }
+        capture.notifier.removeAppointment = { [weak self] id, life, client in
+            guard case .succeeded? = await self?.life.removeNotifiedAppointment(id, life: life, client: client) else {
+                return false
+            }
             return true
         }
         let sync = sync

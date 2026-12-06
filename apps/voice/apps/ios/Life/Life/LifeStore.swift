@@ -328,18 +328,34 @@ final class LifeStore {
     /// An appointment Life added to his calendar (`read_appointments`): read when its sheet opens, kept by the sheet.
     func readAppointment(_ key: AppointmentKey, _ update: @escaping (ReadState<Appointment>.Event) -> Void) async {
         await load(update, key: "read_appointments-\(key.id)") {
-            try await $0.readAppointment(key, at: nil)
+            try await $0.readAppointment(key, at: nil, clientID: nil)
         }
+    }
+
+    /// Removes an appointment from a delivered calendar notification, only when its `(life, client)` stamp matches the
+    /// pairing currently held by the phone, and sends the removal bound to that exact `(origin, clientID)`.
+    @discardableResult
+    func removeNotifiedAppointment(_ id: String, life: String?, client: String?) async -> ActionState<ActionProof> {
+        guard
+            let paired = pairedOrigin,
+            let currentClient = pairedClientID,
+            CardNotification.isOf(life: life, client: client, pairedWith: paired, clientID: currentClient)
+        else {
+            return .failed(ActionFailure(.notPaired), steps: [])
+        }
+        return await changeAppointment(id, isOn: false, origin: paired, clientID: currentClient)
     }
 
     /// His Remove (`isOn` false) or Undo of one, from its sheet or its notification: Life's `failed` fails it, with
     /// Life's reason.
     @discardableResult
-    func changeAppointment(_ id: String, isOn: Bool) async -> ActionState<ActionProof> {
+    func changeAppointment(
+        _ id: String, isOn: Bool, origin: URL? = nil, clientID: String? = nil
+    ) async -> ActionState<ActionProof> {
         let api = api
         await perform(.appointment(id)) { [runner] in
             await runner.record(emit: $0) { _ in
-                let text = try await api.changeAppointment(id, isOn: isOn, at: nil)
+                let text = try await api.changeAppointment(id, isOn: isOn, at: origin, clientID: clientID)
                 try AppointmentChange.checked(text, isOn: isOn)
                 return text
             }
@@ -542,8 +558,7 @@ final class LifeStore {
                 pairedWith: paired.origin, clientID: currentClient,
                 readPush: { [api] in try await api.readInbox(pushId: pushId, at: $0, clientID: currentClient) })
             if case .found(let check) = targeted, paired.generation == parties.generation.current {
-                asks.hold(ThreadAsk(check: check), at: at)
-                return .ask(check.ref)
+                return asks.hold(ThreadAsk(check: check), at: at) ? .ask(check.ref) : .notFound
             }
         } else {
             targeted = .notFound

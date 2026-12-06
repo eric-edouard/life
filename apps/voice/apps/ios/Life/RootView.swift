@@ -267,6 +267,7 @@ struct RootView: View {
         guard let top = door.topOverlay else { return nil }
         switch top {
         case .ask(let presentation):
+            if life.asks.isOpenedAskSettled(id: presentation.id) { return nil }
             let ref: String? =
                 life.asks.openedAsk(for: presentation.id)
                 ?? {
@@ -275,12 +276,13 @@ struct RootView: View {
                     default: nil
                     }
                 }()
-            let ask = ref.flatMap { life.asks.ask($0) }
+            guard let ref else { return nil }
+            let ask = life.asks.ask(ref)
             let check = ask?.check
             let title = check.map { AskLook(check: $0).title(fallback: ask?.title ?? "") } ?? ask?.title ?? "this ask"
             let prompt = check?.draft != nil ? "Ask Life to change this draft…" : "Ask about this…"
             return OverlayContext(
-                ref: ref ?? presentation.id.uuidString,
+                ref: ref,
                 title: title,
                 matter: check?.conversationMatter,
                 prompt: prompt

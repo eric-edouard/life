@@ -15,39 +15,72 @@ public final class ThreadAsks {
     /// The key of a tap whose call may have run (its connection failed): the same tap repeats with it, so Life sends
     /// nothing twice.
     public var taps = AnswerTaps()
+    private struct OpenedAsk {
+        let id: UUID
+        var ref: String?
+        let isCard: Bool
+        var isSettled = false
+    }
+
     /// Full-screen Ask overlays currently mounted, in stack order (`id` = `AskPresentation.id`), each holding its
     /// resolved ref once known. Registering on appear and removing on disappear guarantees a late read from a
     /// dismissed overlay can never re-open itself onto the stack.
-    private var openedAskStack: [(id: UUID, ref: String?)] = []
+    private var openedAskStack: [OpenedAsk] = []
     /// Ref of the topmost ask shown in the full-screen Ask view (`nil` while a newly registered overlay on top is
-    /// still loading so the covered card underneath is never reported as open).
+    /// still loading or after it settled so the covered card underneath or a withdrawn card is never reported as open).
     public var openedAskRef: String? {
-        get { openedAskStack.last?.ref }
+        get {
+            guard let top = openedAskStack.last, !top.isSettled, let ref = top.ref else { return nil }
+            if top.isCard && isWithdrawn(ref) { return nil }
+            return ref
+        }
         set {
-            openedAskStack = newValue.map { [(id: UUID(), ref: $0)] } ?? []
+            openedAskStack = newValue.map { [OpenedAsk(id: UUID(), ref: $0, isCard: true)] } ?? []
         }
     }
 
     /// Registers a newly mounted Ask overlay on top of the stack.
-    public func registerOpenedAsk(id: UUID) {
+    public func registerOpenedAsk(id: UUID, isCard: Bool = true) {
         guard !openedAskStack.contains(where: { $0.id == id }) else { return }
-        openedAskStack.append((id: id, ref: nil))
+        openedAskStack.append(OpenedAsk(id: id, ref: nil, isCard: isCard))
     }
 
     /// Updates the resolved ref for a still-mounted overlay `id`; ignored once `id` has been dismissed.
     public func setOpenedAsk(id: UUID, ref: String) {
         guard let index = openedAskStack.firstIndex(where: { $0.id == id }) else { return }
         openedAskStack[index].ref = ref
+        openedAskStack[index].isSettled = false
+    }
+
+    /// Clears the composer target for a mounted overlay `id` once it settles ("Already handled"), keeping its slot on
+    /// top of the stack so nothing underneath leaks through.
+    public func clearOpenedAsk(id: UUID) {
+        guard let index = openedAskStack.firstIndex(where: { $0.id == id }) else { return }
+        openedAskStack[index].ref = nil
+        openedAskStack[index].isSettled = true
     }
 
     /// Removes `id` from the open-ask stack on dismissal so any card underneath regains focus.
     public func closeOpenedAsk(id: UUID) {
         openedAskStack.removeAll { $0.id == id }
+        let activeRefs = Set(openedAskStack.filter(\.isCard).compactMap(\.ref).map(latestRef(from:)))
+        pushedCards.pruneWithdrawn(keeping: activeRefs)
     }
 
-    /// The resolved ref for a specific mounted Ask presentation `id`.
+    /// The resolved ref for a specific mounted Ask presentation `id`, or `nil` once settled or withdrawn.
     public func openedAsk(for id: UUID) -> String? {
-        openedAskStack.first(where: { $0.id == id })?.ref
+        guard let entry = openedAskStack.first(where: { $0.id == id }), !entry.isSettled, let ref = entry.ref else {
+            return nil
+        }
+        if entry.isCard && isWithdrawn(ref) { return nil }
+        return ref
+    }
+
+    /// Whether the mounted overlay `id` has settled ("Already handled") or its card was withdrawn.
+    public func isOpenedAskSettled(id: UUID) -> Bool {
+        guard let entry = openedAskStack.first(where: { $0.id == id }) else { return false }
+        if entry.isSettled { return true }
+        return entry.isCard && (entry.ref.map(isWithdrawn) ?? false)
     }
     /// The thread's ask rows on screen now (an ask's ref, the row's own id: one ask may show twice), the latest seen
     /// last: their refs go with his words so Life knows which card he means. Not observed: rows set it while he
@@ -163,14 +196,18 @@ public final class ThreadAsks {
     /// A whole read of Life's, asked at `asked`: the pushed cards it now holds leave, and an answered ask it lists
     /// closed is Life's again; one Life no longer lists stays as he left it.
     public func reconcile(_ read: ThreadRead, asked: Date, scroll: inout ThreadScroll) {
-        let watching = openedAskStack.compactMap(\.ref).map(latestRef(from:))
+        let watching = openedAskStack.filter(\.isCard).compactMap(\.ref).map(latestRef(from:))
         pushedCards.reconcile(read, asked: asked, scroll: &scroll, watching: watching)
         // ponytail: one Life reopens on its own reads settled until the next pairing; drop answeredAsks with #2224.
         answeredAsks = answeredAsks.filter { read.ask($0.key).map { $0.state == .needsYou } ?? true }
     }
 
-    /// A tapped push's card, held until a read has it.
-    public func hold(_ ask: ThreadAsk, at: Date) { pushedCards.hold(ask, at: at) }
+    /// A tapped push's card, held until a read has it. Returns `false` if a newer authoritative thread read already
+    /// confirmed the card is absent.
+    @discardableResult
+    public func hold(_ ask: ThreadAsk, at: Date) -> Bool {
+        pushedCards.hold(ask, at: at)
+    }
 
     /// Whether `ref` (or its latest replacement) was held from a notification and confirmed absent by a subsequent
     /// thread read.

@@ -82,10 +82,10 @@ public protocol LifeAPI: Sendable {
         onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String
     /// An appointment Life added to his calendar, by its push's `pushId` or its own id (one of the two), from the Life at
-    /// `origin` (nil: the one paired now).
-    func readAppointment(_ key: AppointmentKey, at origin: URL?) async throws -> String
-    /// His Remove (`isOn` false) or Undo (`isOn` true) of one, from the Life at `origin`.
-    func changeAppointment(_ appointment: String, isOn: Bool, at origin: URL?) async throws -> String
+    /// `origin` and `clientID` (nil: the one paired now).
+    func readAppointment(_ key: AppointmentKey, at origin: URL?, clientID: String?) async throws -> String
+    /// His Remove (`isOn` false) or Undo (`isOn` true) of one, from the Life at `origin` and `clientID`.
+    func changeAppointment(_ appointment: String, isOn: Bool, at origin: URL?, clientID: String?) async throws -> String
     /// His halo settings saved (`change_setting` with `aura`): the settings as they now stand.
     func changeSetting(aura: AuraSetting) async throws -> String
     /// Who moves next on matter `id` (`correct_memory` `matter-holder`): he (`isHis`, his "I'm handling it") or Life
@@ -162,18 +162,22 @@ public struct MCPLifeAPI: LifeAPI {
             "answer_check", answer, answerKey: answerKey, at: origin, clientID: clientID, onProgress: onProgress)
     }
 
-    public func readAppointment(_ key: AppointmentKey, at origin: URL?) async throws -> String {
+    public func readAppointment(_ key: AppointmentKey, at origin: URL?, clientID: String? = nil) async throws -> String
+    {
         let arguments =
             switch key {
             case .pushId(let id): ["pushId": id]
             case .appointment(let id): ["appointment": id]
             }
-        return try await client.call("read_appointments", arguments, at: origin)
+        return try await client.call("read_appointments", arguments, at: origin, clientID: clientID)
     }
 
-    public func changeAppointment(_ appointment: String, isOn: Bool, at origin: URL?) async throws -> String {
+    public func changeAppointment(
+        _ appointment: String, isOn: Bool, at origin: URL?, clientID: String? = nil
+    ) async throws -> String {
         try await client.call(
-            "change_appointment", ["action": isOn ? "restore" : "remove", "appointment": appointment], at: origin)
+            "change_appointment", ["action": isOn ? "restore" : "remove", "appointment": appointment],
+            at: origin, clientID: clientID)
     }
 
     public func changeSetting(aura: AuraSetting) async throws -> String {

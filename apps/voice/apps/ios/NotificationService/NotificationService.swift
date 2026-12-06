@@ -44,8 +44,8 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         let clientID = endpoint?.clientID
         if request.content.categoryIdentifier == CalendarNotification.category {
             Task {
-                let read = try? await Self.api.readAppointment(.pushId(pushId), at: paired)
-                deliver { $0.written(byAppointment: read) }
+                let read = try? await Self.api.readAppointment(.pushId(pushId), at: paired, clientID: clientID)
+                deliver { $0.written(byAppointment: read, life: paired, client: clientID) }
             }
             return
         }
@@ -98,14 +98,18 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
 
 extension UNNotificationContent {
     /// An appointment's push with its words ("Added to your calendar", then its title, day and time), the appointment
-    /// kept for Remove and Open in Calendar; as it came when Life's read failed.
-    nonisolated fileprivate func written(byAppointment read: String?) -> UNNotificationContent {
+    /// kept for Remove and Open in Calendar with its issuing pairing `(life, client)`; as it came when Life's read failed.
+    nonisolated fileprivate func written(
+        byAppointment read: String?, life: URL?, client: String?
+    ) -> UNNotificationContent {
         guard let read, let appointment = try? Appointment.parsed(read),
             let content = mutableCopy() as? UNMutableNotificationContent
         else { return self }
         content.title = CalendarNotification.added
         content.body = appointment.line()
         content.userInfo[CalendarNotification.appointmentKey] = read
+        content.userInfo[CardNotification.lifeKey] = life?.absoluteString
+        content.userInfo[CardNotification.pairingKey] = client
         return content
     }
 

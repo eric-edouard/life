@@ -141,7 +141,9 @@ struct AskFullScreenView: View {
             askShell
                 .onAppear {
                     resignKeyboard()
-                    life.asks.registerOpenedAsk(id: presentation.id)
+                    let isCard: Bool =
+                        if case .evidence = presentation.kind { false } else { true }
+                    life.asks.registerOpenedAsk(id: presentation.id, isCard: isCard)
                     seedInitialAsk()
                 }
                 .onDisappear {
@@ -284,12 +286,14 @@ struct AskFullScreenView: View {
         case .ref(let ref, _, _):
             if !isOriginAllowed {
                 isNotFound = true
+                life.asks.clearOpenedAsk(id: presentation.id)
             } else {
                 open(ref)
             }
         case .evidence(let ref, _, _):
             if !isOriginAllowed {
                 isNotFound = true
+                life.asks.clearOpenedAsk(id: presentation.id)
             } else {
                 life.asks.setOpenedAsk(id: presentation.id, ref: ref)
             }
@@ -373,6 +377,7 @@ struct AskFullScreenView: View {
             isNotFound = false
         case .notFound:
             resolvedRef = nil
+            life.asks.clearOpenedAsk(id: presentation.id)
             isUnreachable = false
             resolveError = nil
             isNotFound = true

@@ -35,9 +35,9 @@ final class IncidentNotifier: NSObject {
                 check: Check, life: PairedLife
             )?
         )?
-    /// His Remove of an appointment Life added, from its notification, by its id: whether Life removed it. Set by the app
-    /// delegate.
-    var removeAppointment: ((String) async -> Bool)?
+    /// His Remove of an appointment Life added, from its notification, by its id and issuing pairing `(life, client)`:
+    /// whether Life removed it. Set by the app delegate.
+    var removeAppointment: ((String, String?, String?) async -> Bool)?
 
     /// Life's cards: Reply… (a decision's own words), the only action shown where the expanded notification isn't (the
     /// Watch, a collapsed one); the expanded one adds the card's one-tap answers (`NotificationContent`). Every answer
@@ -215,8 +215,10 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "appointment remove") { awake.end() }
         defer { awake.end() }
+        let life = request.content.userInfo[CardNotification.lifeKey] as? String
+        let client = request.content.userInfo[CardNotification.pairingKey] as? String
         var isRemoved = false
-        if let kept, let removeAppointment { isRemoved = await removeAppointment(kept.id) }
+        if let kept, let removeAppointment { isRemoved = await removeAppointment(kept.id, life, client) }
         let words = CalendarNotification.afterRemove(isRemoved: isRemoved, line: kept?.line() ?? request.content.body)
         let content = UNMutableNotificationContent()
         (content.title, content.body) = words

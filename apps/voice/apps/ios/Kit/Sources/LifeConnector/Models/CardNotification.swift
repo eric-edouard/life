@@ -379,21 +379,39 @@ public struct CardNotification: Sendable, Equatable {
 /// Asks opened from notifications, retained independently until a whole thread read asked after their tap.
 public struct PushedCards {
     private var held: [(ask: ThreadAsk, at: Date)] = []
-    /// Held refs that an authoritative thread read asked after their tap confirmed are no longer open.
+    /// Held or watched refs that an authoritative thread read asked after their tap confirmed are no longer open.
     public private(set) var withdrawn: Set<String> = []
+    /// Latest authoritative whole-thread reconciliation (`asked` timestamp and the ask refs it contained), so a slower
+    /// targeted lookup started earlier cannot reopen a card that newer read already confirmed absent.
+    private var lastReconciled: (asked: Date, refs: Set<String>)?
 
     public init() {}
     public var asks: [ThreadAsk] { held.map(\.ask) }
 
-    public mutating func hold(_ ask: ThreadAsk, at: Date) {
+    /// Holds `ask` from a notification lookup started at `at`. Returns `false` and marks `ask.ref` withdrawn if an
+    /// authoritative thread read asked at or after `at` already reconciled without `ask.ref`.
+    @discardableResult
+    public mutating func hold(_ ask: ThreadAsk, at: Date) -> Bool {
+        if let lastReconciled, !(lastReconciled.asked < at), !lastReconciled.refs.contains(ask.ref) {
+            withdrawn.insert(ask.ref)
+            return false
+        }
         withdrawn.remove(ask.ref)
         held.removeAll { $0.ask.ref == ask.ref }
         held.append((ask, at))
+        return true
+    }
+
+    public mutating func pruneWithdrawn(keeping activeRefs: Set<String>) {
+        withdrawn = withdrawn.intersection(activeRefs)
     }
 
     public mutating func reconcile(
         _ read: ThreadRead, asked: Date, scroll: inout ThreadScroll, watching: [String] = []
     ) {
+        if lastReconciled == nil || !(asked < lastReconciled!.asked) {
+            lastReconciled = (asked: asked, refs: Set(read.asks.map(\.ref)))
+        }
         withdrawn = withdrawn.filter { read.ask($0) == nil }
         for item in held where !(asked < item.at) && read.ask(item.ask.ref) == nil {
             withdrawn.insert(item.ask.ref)
