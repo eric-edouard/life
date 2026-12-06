@@ -81,7 +81,8 @@ export function onFileChange(t: FileTrigger): () => void {
   let stopped = false;
 
   const runNow = async (byFallback = false) => {
-    if (stopped) {
+    // A heard change still settling: its own run, at the end of its wait, covers any other.
+    if (stopped || timer) {
       return;
     }
     if (running) {
@@ -89,9 +90,7 @@ export function onFileChange(t: FileTrigger): () => void {
       again = true;
       return;
     }
-    // This run covers whatever was pending: a settling change or a run asked for later.
-    clearTimeout(timer);
-    timer = undefined;
+    // This run covers a run asked for later.
     clearTimeout(later);
     later = undefined;
     running = true;
@@ -115,7 +114,10 @@ export function onFileChange(t: FileTrigger): () => void {
     unheard = undefined;
     againByFallback = false;
     if (!(timer || stopped)) {
-      timer = setTimeout(() => runNow(), t.debounceMs);
+      timer = setTimeout(() => {
+        timer = undefined;
+        runNow();
+      }, t.debounceMs);
     }
   };
   const arm = () => {

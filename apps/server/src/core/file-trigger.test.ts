@@ -527,3 +527,41 @@ test("a fallback before a run asked for later leaves it its wait: the later run 
   expect(runs[1]?.[1]).toBe(false);
   expect(runs[1]?.[0]).toBeGreaterThanOrEqual(1400);
 });
+
+test("a heard change settles its full wait: a run asked for later, or a fallback queued behind a run, never reads it early", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "trigger-"));
+  const file = join(dir, "Data-1.sqlite");
+  writeFileSync(file, "");
+  const runs: [number, boolean][] = [];
+  let release: () => void = () => undefined;
+  let changedAt = Number.POSITIVE_INFINITY;
+  stops.push(
+    onFileChange({
+      debounceMs: 1000,
+      dir,
+      fallbackMs: 300,
+      job: "test.store",
+      named: (n) => n.startsWith("Data-"),
+      run: async (byFallback) => {
+        runs.push([Date.now(), byFallback]);
+        if (runs.length === 1) {
+          // Holds past a fallback (queued behind it), and asks for a run soon after it ends.
+          await new Promise<void>((done) => {
+            release = done;
+          });
+          return { againInMs: 100 };
+        }
+      },
+      statEveryMs: 50,
+    })
+  );
+  await Bun.sleep(400);
+  appendFileSync(file, "x");
+  changedAt = Date.now();
+  await Bun.sleep(150);
+  release();
+  expect(await until(() => runs.length >= 2)).toBe(true);
+  // Heard at most one stat after the change: no run before its 1 s settle ends.
+  expect((runs[1]?.[0] ?? 0) - changedAt).toBeGreaterThanOrEqual(950);
+  expect(runs[1]?.[1]).toBe(false);
+});
