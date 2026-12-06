@@ -53,7 +53,7 @@ struct AskHeader: View {
             if let ended {
                 NoticeBlock(
                     title: ended.label, message: ended.when.map { $0.prefix(1).uppercased() + $0.dropFirst() },
-                    isSettled: true, mark: ended.isDropped ? .close : .tick)
+                    mark: ended.isDropped ? .close : .tick)
                     .padding(.top, Metrics.Spacing.s)
             } else if let line {
                 HStack(spacing: Metrics.Spacing.xs) {
