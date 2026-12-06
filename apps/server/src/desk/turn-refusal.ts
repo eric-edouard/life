@@ -39,21 +39,9 @@ export function refusalOf(
   s: AssignmentRow
 ) {
   const { db } = desk;
-  const cause = turn?.cause;
-  // The main session (Ask Life): on a turn of his words, a card (`request_decision`), its reads of the desk and its acts,
-  // each act of his words (`said`); nothing else of the door, and no other agent has them.
-  if (cause === MAIN_ASK || a?.role === "main") {
-    if (
-      !(
-        cause === MAIN_ASK &&
-        (MAIN_TOOLS.has(name) || name === "request_decision")
-      )
-    ) {
-      return `Not done: the main session acts only on a turn of his words, through \`request_decision\` and its tools (${[...MAIN_TOOLS].join(", ")}).`;
-    }
-  } else if (MAIN_TOOLS.has(name) && !isCaretakerFix(name, a)) {
-    // The caretaker fixes Life's memory itself, on the words of the complaint it holds (his ruling of 22 Nov 2026).
-    return `Not done: \`${name}\` is the main session's alone.`;
+  const byRole = roleRefusalOf(name, turn, a);
+  if (byRole) {
+    return byRole;
   }
   if ((name === "set_wait" || name === "finish") && hasUnreadQuestion(db, s)) {
     return "Not done: he asked you a question through Ask Life: read it (`read_question`) and answer it (`answer_question`) first.";
@@ -61,9 +49,33 @@ export function refusalOf(
   const isAct =
     name === "finish" ||
     (name === "request_decision" && !(args.withdraw || args.keep));
-  if (!isAct || turn?.assignment_id !== s.id) {
-    return null;
+  return isAct && turn?.assignment_id === s.id
+    ? hisWordsRefusalOf(desk, turn, s)
+    : null;
+}
+
+/** The main session's acts are its own (Ask Life, on a turn of his words); the caretaker's fixes beside them. */
+function roleRefusalOf(
+  name: string,
+  turn: TurnRow | null | undefined,
+  a: AgentRow | null
+) {
+  const cause = turn?.cause;
+  if (cause === MAIN_ASK || a?.role === "main") {
+    return cause === MAIN_ASK &&
+      (MAIN_TOOLS.has(name) || name === "request_decision")
+      ? null
+      : `Not done: the main session acts only on a turn of his words, through \`request_decision\` and its tools (${[...MAIN_TOOLS].join(", ")}).`;
   }
+  // The caretaker fixes Life's memory itself, on the words of the complaint it holds (his ruling of 22 Nov 2026).
+  return MAIN_TOOLS.has(name) && !isCaretakerFix(name, a)
+    ? `Not done: \`${name}\` is the main session's alone.`
+    : null;
+}
+
+/** An act of turn `turn` waits on his words: unread or hand-edited since it began, or steered in and not yet applied. */
+function hisWordsRefusalOf(desk: Desk, turn: TurnRow, s: AssignmentRow) {
+  const { db } = desk;
   if (
     isHoldingHisWords(db, s, turn) ||
     decisionsNow().some(
