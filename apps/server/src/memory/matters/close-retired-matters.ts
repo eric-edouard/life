@@ -1,0 +1,90 @@
+import type { RawRef } from "../../records/matter-event";
+import type { Deletions } from "../deletions";
+import { deletionsNow, MATTER_LOG } from "../memory-files";
+import { isDerivedRefOf } from "../refs";
+import { appendMatterEvent, projectMatterLog } from "./matter-events";
+import { isActionable, type MatterStepNow } from "./matter-steps";
+import type { MatterView } from "./matters";
+
+// The book closes a matter once its every step ended (`matterPhaseOf`: a ticked to-do item, a retired observation, a
+// `step_ended`), but those endings write nothing to the matter log, so the log kept it open, its watch live
+// (case matter-log-closes-when-steps-retire). This writes the log's close the book already reads.
+
+/** The raw record proving step `s`'s ending: its to-do item, the line its replacing fact was read from, its own line. */
+function proofRefOf(
+  s: MatterStepNow,
+  unitOf: (observation: string) => string | undefined
+) {
+  const e = s.ending;
+  if (!e || e.by === "todo_item") {
+    return s.ref;
+  }
+  const replacedBy = e.by === "record" ? e.replacedBy : undefined;
+  return (replacedBy && unitOf(replacedBy)) ?? unitOf(s.ref) ?? s.ref;
+}
+
+/**
+ * Appends to the matter log (`file`) the end of each open matter whose every to-do, promise, wait and to-do item has
+ * ended in `book`: `closed` by code (`dropped` when every ending was a Drop) when each ended on a record, else
+ * `closing` (a link alone is no proof: his word closes it). Each cites the raw records its endings rest on, so the
+ * log's own fold (the raising line, his reopen) decides; one it refuses stays open. Idempotent: a closing or closed
+ * matter is left alone. The ids written.
+ */
+export function closeRetiredMatters(
+  book: readonly MatterView[],
+  records: { observations: readonly { id: string; unit?: string }[] },
+  opts: { at: string; d?: Deletions; file?: string }
+) {
+  const { file = MATTER_LOG } = opts;
+  const d = opts.d ?? deletionsNow();
+  const isOpenInLog = new Set(
+    projectMatterLog(d, undefined, file)
+      .matters.filter((m) => m.lifecycle === "open" && !m.mergedInto)
+      .map((m) => m.id)
+  );
+  const units = new Map(records.observations.map((o) => [o.id, o.unit]));
+  const unitOf = (id: string) => units.get(id);
+  const written: string[] = [];
+  for (const v of book) {
+    const ended = v.steps.filter((s) => isActionable(s.kind) && s.ending);
+    if (v.open || ended.length === 0 || !isOpenInLog.has(v.id)) {
+      continue;
+    }
+    const byRef = new Map<string, RawRef>();
+    for (const s of ended.toSorted((a, b) =>
+      (a.ending?.at ?? "").localeCompare(b.ending?.at ?? "")
+    )) {
+      const ref = proofRefOf(s, unitOf);
+      if (!isDerivedRefOf(ref)) {
+        byRef.delete(ref);
+        byRef.set(ref, { at: s.ending?.at ?? s.at, ref });
+      }
+    }
+    // The newest six: a close after his reopen needs a record newer than it.
+    const refs = [...byRef.values()].slice(-6);
+    if (refs.length === 0) {
+      continue;
+    }
+    const isLinkOnly = ended.some((s) => s.ending?.by === "link");
+    const isDropped = ended.every(
+      (s) => s.ending && "dropped" in s.ending && s.ending.dropped
+    );
+    const r = appendMatterEvent(
+      isLinkOnly
+        ? { at: opts.at, by: "code", kind: "closing", matterId: v.id, refs }
+        : {
+            at: opts.at,
+            by: "code",
+            ending: isDropped ? "dropped" : "done",
+            kind: "closed",
+            matterId: v.id,
+            refs,
+          },
+      { d, file, instantOf: (ref) => byRef.get(ref)?.at }
+    );
+    if ("isWritten" in r) {
+      written.push(v.id);
+    }
+  }
+  return written;
+}

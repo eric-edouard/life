@@ -473,7 +473,7 @@ export async function runMatterFixture(
       ask: opts.filterAsk,
       engine: opts.engine,
       now,
-      timeoutMs: 45_000,
+      timeoutMs: 120_000,
     });
     if (!filtered.review) {
       continue;
@@ -485,7 +485,7 @@ export async function runMatterFixture(
         engine: opts.engine,
         now,
         readers,
-        timeoutMs: 45_000,
+        timeoutMs: 120_000,
       }
     );
     totalRounds += res.rounds;
