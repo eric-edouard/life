@@ -107,14 +107,21 @@ export async function checkedBlockOf(
     keys.add(offer.key);
   }
   const all = blockRefsOf(b);
-  // An `items` ref may be any ask his inbox holds (a fix, a your move, a voice…), by the ref `read_inbox` gives it and
-  // his phone draws it by: open now, so nothing more to find. Read only when a ref is of no other item kind.
+  // An `items` ref may be any ask his inbox holds (a card, a fix, a your move, a voice…), by the ref `read_inbox` gives
+  // it and his phone draws it by: open now, so nothing more to find. A card is never fetched (`findRef` refuses it), so
+  // it opens only here. Read only when a ref is a card's or of no other item kind.
   const isOther = (r: string) => {
     const ref = parseRef(r);
     return "error" in ref || !ITEM_KINDS.has(ref.kind);
   };
+  const isAsk = (r: string) => {
+    const ref = parseRef(r);
+    return (
+      "error" in ref || ref.kind === "decision" || !ITEM_KINDS.has(ref.kind)
+    );
+  };
   const asks =
-    b.kind === "items" && all.some(isOther)
+    b.kind === "items" && all.some(isAsk)
       ? new Set((await openDecisionsNow()).map((c) => c.ref))
       : new Set<string>();
   const isBad = async (r: string) => {
