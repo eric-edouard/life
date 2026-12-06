@@ -62,11 +62,15 @@ public enum LifeLinkRead: Sendable, Equatable {
     }
 
     /// The page of `ref` as one read's event: nil when another pairing began while it ran, which applies nothing to
-    /// the new Life, not even its failure (`PairingGeneration`). Passing `origin` binds the transport to that Life.
+    /// the new Life, not even its failure (`PairingGeneration`). Passing `origin` and `clientID` binds the transport to
+    /// that exact pairing.
     @MainActor public static func read(
-        _ ref: String, at origin: URL? = nil, api: any LifeAPI, generation: PairingGeneration, now: () -> Date
+        _ ref: String, at origin: URL? = nil, clientID: String? = nil, api: any LifeAPI,
+        generation: PairingGeneration, now: () -> Date
     ) async -> ReadState<LifeLinkRead>.Event? {
-        guard let answer = await generation.answer({ try await api.fetch(ref, at: origin) }) else { return nil }
+        guard let answer = await generation.answer({ try await api.fetch(ref, at: origin, clientID: clientID) }) else {
+            return nil
+        }
         do {
             return .succeeded(LifeLinkRead(try answer.get(), ref: ref), now())
         } catch {

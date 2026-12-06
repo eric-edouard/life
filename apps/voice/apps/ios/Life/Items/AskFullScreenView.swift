@@ -5,9 +5,9 @@ import UIKit
 /// What opens inside the full-screen Ask view (`OutsideThread.ask`).
 struct AskPresentation: Identifiable {
     enum Kind {
-        case ref(String, origin: String? = nil)
-        case evidence(String, origin: String? = nil)
-        case notification(pushId: String, kept: String?, origin: String?)
+        case ref(String, origin: String? = nil, client: String? = nil)
+        case evidence(String, origin: String? = nil, client: String? = nil)
+        case notification(pushId: String, kept: String?, origin: String?, client: String? = nil)
         case voices(selectedRef: String?)
         /// Guessed people, one card after the other: an answer moves on to the next still open.
         case people([String])
@@ -19,16 +19,16 @@ struct AskPresentation: Identifiable {
     /// Nil when opened from a push notification (opens immediately with zero chat flash).
     let sourceID: String?
 
-    static func ref(_ ref: String, origin: String? = nil, sourceID: String? = nil) -> Self {
-        Self(kind: .ref(ref, origin: origin), sourceID: sourceID)
+    static func ref(_ ref: String, origin: String? = nil, client: String? = nil, sourceID: String? = nil) -> Self {
+        Self(kind: .ref(ref, origin: origin, client: client), sourceID: sourceID)
     }
 
-    static func evidence(_ ref: String, origin: String? = nil, sourceID: String? = nil) -> Self {
-        Self(kind: .evidence(ref, origin: origin), sourceID: sourceID)
+    static func evidence(_ ref: String, origin: String? = nil, client: String? = nil, sourceID: String? = nil) -> Self {
+        Self(kind: .evidence(ref, origin: origin, client: client), sourceID: sourceID)
     }
 
-    static func notification(pushId: String, kept: String?, origin: String?) -> Self {
-        Self(kind: .notification(pushId: pushId, kept: kept, origin: origin), sourceID: nil)
+    static func notification(pushId: String, kept: String?, origin: String?, client: String? = nil) -> Self {
+        Self(kind: .notification(pushId: pushId, kept: kept, origin: origin, client: client), sourceID: nil)
     }
 
     static func people(_ refs: [String], sourceID: String? = nil) -> Self {
@@ -80,12 +80,23 @@ struct AskFullScreenView: View {
 
     private var notificationOrigin: String? {
         switch presentation.kind {
-        case .ref(_, let origin), .evidence(_, let origin): origin
+        case .ref(_, let origin, _), .evidence(_, let origin, _): origin
+        default: nil
+        }
+    }
+
+    private var notificationClient: String? {
+        switch presentation.kind {
+        case .ref(_, _, let client), .evidence(_, _, let client): client
         default: nil
         }
     }
 
     private var isOriginAllowed: Bool {
+        if let client = notificationClient {
+            return CardNotification.isOf(
+                life: notificationOrigin, client: client, pairedWith: life.pairedOrigin, clientID: life.pairedClientID)
+        }
         guard let origin = notificationOrigin else { return true }
         return CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin)
     }
@@ -93,7 +104,7 @@ struct AskFullScreenView: View {
     private var activeRef: String? {
         guard isOriginAllowed else { return nil }
         if let resolvedRef { return resolvedRef }
-        if case .ref(let ref, _) = presentation.kind { return ref }
+        if case .ref(let ref, _, _) = presentation.kind { return ref }
         return nil
     }
 
@@ -264,20 +275,20 @@ struct AskFullScreenView: View {
 
     private func seedInitialAsk() {
         switch presentation.kind {
-        case .ref(let ref, let origin):
-            if let origin, !CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
+        case .ref(let ref, _, _):
+            if !isOriginAllowed {
                 isNotFound = true
             } else {
                 open(ref)
             }
-        case .evidence(let ref, let origin):
-            if let origin, !CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
+        case .evidence(let ref, _, _):
+            if !isOriginAllowed {
                 isNotFound = true
             } else {
                 life.asks.setOpenedAsk(id: presentation.id, ref: ref)
             }
-        case .notification(let pushId, let kept, let origin):
-            if let cached = life.cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin) {
+        case .notification(let pushId, let kept, let origin, let client):
+            if let cached = life.cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client) {
                 open(cached.ref)
             } else {
                 isLoading = true
@@ -296,7 +307,11 @@ struct AskFullScreenView: View {
 
     private func resolveIfNeeded() async {
         switch presentation.kind {
-        case .ref(let ref, let origin), .evidence(let ref, let origin):
+        case .ref(let ref, let origin, let client), .evidence(let ref, let origin, let client):
+            if !isOriginAllowed {
+                isNotFound = true
+                return
+            }
             let isEvidence: Bool
             if case .evidence = presentation.kind { isEvidence = true } else { isEvidence = false }
             let targetOrigin = origin.flatMap(URL.init(string:))
@@ -310,7 +325,7 @@ struct AskFullScreenView: View {
                 hasAsk: { life.asks.ask($0) != nil },
                 refresh: { await life.refreshItemsChecked() },
                 fetch: { target in
-                    await life.fetch(target, at: targetOrigin) { fetchedLink.apply($0) }
+                    await life.fetch(target, at: targetOrigin, clientID: client) { fetchedLink.apply($0) }
                     return fetchedLink.value != nil || fetchedLink.hasFailed
                 }
             )
@@ -340,9 +355,9 @@ struct AskFullScreenView: View {
                 break
             }
             isLoading = false
-        case .notification(let pushId, let kept, let origin):
+        case .notification(let pushId, let kept, let origin, let client):
             isLoading = resolvedRef == nil
-            if let ref = await life.resolveNotifiedAsk(pushId: pushId, kept: kept, origin: origin) {
+            if let ref = await life.resolveNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client) {
                 open(ref)
                 isNotFound = false
             } else if resolvedRef == nil {

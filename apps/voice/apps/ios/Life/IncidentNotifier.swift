@@ -29,7 +29,12 @@ final class IncidentNotifier: NSObject {
     var answer: ((Check, AnswerRequest, PairedLife) async -> (word: String, line: String))?
     /// The card a notification names, as the Life paired now has it (`LifeStore.notifiedCard`), asked before any
     /// answer from it. Set by the app delegate.
-    var card: ((_ pushId: String, _ kept: String?, _ life: String?) async -> (check: Check, life: PairedLife)?)?
+    var card:
+        (
+            (_ pushId: String, _ kept: String?, _ life: String?, _ client: String?) async -> (
+                check: Check, life: PairedLife
+            )?
+        )?
     /// His Remove of an appointment Life added, from its notification, by its id: whether Life removed it. Set by the app
     /// delegate.
     var removeAppointment: ((String) async -> Bool)?
@@ -227,8 +232,10 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let request = response.notification.request
         // Never the kept card as it is: it may be another pairing's (`CardNotification.card`).
         let found: (check: Check, life: PairedLife)? =
-            if case .card(let pushId, let kept, let life)? = NotificationRoute(userInfo: request.content.userInfo) {
-                await card?(pushId, kept, life)
+            if case .card(let pushId, let kept, let life, let client)? = NotificationRoute(
+                userInfo: request.content.userInfo)
+            {
+                await card?(pushId, kept, life, client)
             } else { nil }
         let check = found?.check
         let typed = (response as? UNTextInputNotificationResponse)?.userText

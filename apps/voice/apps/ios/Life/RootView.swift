@@ -138,7 +138,7 @@ struct RootView: View {
             if case .ask(let presentation) = door.topOverlay {
                 let topRef: String? =
                     switch presentation.kind {
-                    case .ref(let id, _), .evidence(let id, _): id
+                    case .ref(let id, _, _), .evidence(let id, _, _): id
                     default: life.asks.openedAsk(for: presentation.id) ?? life.asks.openedAskRef
                     }
                 if topRef == edit.ref { return }
@@ -179,9 +179,10 @@ struct RootView: View {
             guard let route = capture.routeToOpen else { return }
             capture.routeToOpen = nil
             dismissKeyboard()
-            if case .card(let pushId, let card, let origin) = route {
+            if case .card(let pushId, let card, let origin, let client) = route {
                 door.closeAll(animated: false)
-                door.open(.ask(.notification(pushId: pushId, kept: card, origin: origin)), animated: false)
+                door.open(
+                    .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)), animated: false)
             } else if case .appointment(_, let kept) = route,
                 let url = kept.flatMap({ try? Appointment.parsed($0) })?.calendarURL()
             {
@@ -220,7 +221,7 @@ struct RootView: View {
                         true
                     }
                 if isAllowed {
-                    open(ref, origin: origin, kind: kind)
+                    open(ref, origin: origin, client: client, kind: kind)
                 }
             case .ignore: break
             }
@@ -235,7 +236,7 @@ struct RootView: View {
                         life.asks.openedAsk(for: presentation.id)
                             ?? {
                                 switch presentation.kind {
-                                case .ref(let id, _), .evidence(let id, _): id
+                                case .ref(let id, _, _), .evidence(let id, _, _): id
                                 default: nil
                                 }
                             }()
@@ -270,7 +271,7 @@ struct RootView: View {
                 life.asks.openedAsk(for: presentation.id)
                 ?? {
                     switch presentation.kind {
-                    case .ref(let id, _), .evidence(let id, _): id
+                    case .ref(let id, _, _), .evidence(let id, _, _): id
                     default: nil
                     }
                 }()
@@ -352,21 +353,25 @@ struct RootView: View {
     }
 
     /// Opens any `life:` ref in its full-screen view (Matter, Person profile, or Ask).
-    private func open(_ ref: String, name: String? = nil, origin: String? = nil, kind: String? = nil) {
+    private func open(
+        _ ref: String, name: String? = nil, origin: String? = nil, client: String? = nil, kind: String? = nil
+    ) {
         dismissKeyboard()
         switch LifeRefPage(ref, kind: kind, hasHeldAsk: life.asks.ask(ref) != nil) {
         case .matter:
             door.open(
                 .matter(
                     MatterPresentation(
-                        matterId: ref, title: name, origin: origin, pairing: life.asks.pairing, sourceID: nil)))
+                        matterId: ref, title: name, origin: origin, client: client, pairing: life.asks.pairing,
+                        sourceID: nil)))
         case .profile:
             door.open(
                 .profile(
                     ProfilePresentation(
-                        ref: LifeRefPage.profileRef(of: ref), name: name, origin: origin, sourceID: nil)))
-        case .ask: door.open(.ask(.ref(ref, origin: origin, sourceID: nil)))
-        case .evidence: door.open(.ask(.evidence(ref, origin: origin, sourceID: nil)))
+                        ref: LifeRefPage.profileRef(of: ref), name: name, origin: origin, client: client, sourceID: nil)
+                ))
+        case .ask: door.open(.ask(.ref(ref, origin: origin, client: client, sourceID: nil)))
+        case .evidence: door.open(.ask(.evidence(ref, origin: origin, client: client, sourceID: nil)))
         }
     }
 

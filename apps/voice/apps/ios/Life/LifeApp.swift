@@ -133,8 +133,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Shortcuts and the Recording control may launch the app just to run an intent; it reaches capture here.
         let capture = capture
         AppDependencyManager.shared.add(dependency: capture)
-        capture.notifier.card = { [weak self] pushId, kept, life in
-            await self?.life.notifiedCard(pushId: pushId, kept: kept, life: life)
+        capture.notifier.card = { [weak self] pushId, kept, life, client in
+            await self?.life.notifiedCard(pushId: pushId, kept: kept, life: life, client: client)
         }
         capture.notifier.answer = { [weak self] check, request, life in
             guard let self else { return ("Not answered.", "Open Life and try again.") }

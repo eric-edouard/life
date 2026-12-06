@@ -32,10 +32,11 @@ public struct MCPClient: Sendable {
     /// Nil: the Life paired now.
     public func call(
         _ tool: String, _ arguments: some Encodable & Sendable = [String: String](), answerKey: String? = nil,
-        at origin: URL? = nil, onProgress: (@Sendable (Data) -> Void)? = nil
+        at origin: URL? = nil, clientID: String? = nil, onProgress: (@Sendable (Data) -> Void)? = nil
     ) async throws -> String {
         do {
-            return try await attempt(tool, arguments, answerKey: answerKey, at: origin, onProgress: onProgress)
+            return try await attempt(
+                tool, arguments, answerKey: answerKey, at: origin, clientID: clientID, onProgress: onProgress)
         } catch {
             // A call with no progress streamed is recorded here, whatever the tool (`life.call.failed`); one that acts
             // streams its steps, so its failure is its `life.action`'s, and recording both would count one twice.
@@ -49,13 +50,13 @@ public struct MCPClient: Sendable {
 
     private func attempt(
         _ tool: String, _ arguments: some Encodable & Sendable, answerKey: String?, at origin: URL?,
-        onProgress: (@Sendable (Data) -> Void)?
+        clientID: String?, onProgress: (@Sendable (Data) -> Void)?
     ) async throws -> String {
         let token = onProgress == nil ? nil : UUID().uuidString
         let body = try JSONEncoder().encode(
             Envelope(tool: tool, arguments: arguments, progressToken: token, answerKey: answerKey))
-        // One pairing for the whole call, its retry included: its URL and its bearer, never a later pairing's.
-        let pairing = try await session.pairing(at: origin)
+        // One pairing for the whole call, its retry included: its URL, clientID and bearer, never a later pairing's.
+        let pairing = try await session.pairing(at: origin, clientID: clientID)
         let url = pairing.origin.appending(path: "mcp")
         var bearer = try await session.bearer(of: pairing)
         for attempt in 0...1 {

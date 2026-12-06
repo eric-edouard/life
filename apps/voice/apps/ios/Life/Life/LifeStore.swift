@@ -242,7 +242,7 @@ final class LifeStore {
         let gone = await center.deliveredNotifications().filter {
             let info = $0.request.content.userInfo
             guard $0.date < asked, !(sparingResults && info[IncidentNotifier.resultKey] != nil),
-                case .card(let pushId, _, _)? = NotificationRoute(userInfo: info)
+                case .card(let pushId, _, _, _)? = NotificationRoute(userInfo: info)
             else {
                 return false
             }
@@ -251,19 +251,27 @@ final class LifeStore {
         center.removeDeliveredNotifications(withIdentifiers: gone.map(\.request.identifier))
     }
 
-    /// A person's or organization's page (`<ref>/now`), read when their profile opens, bound to `origin ?? pairedOrigin`.
-    func refreshPerson(_ ref: String, at origin: URL? = nil) async {
+    /// A person's or organization's page (`<ref>/now`), read when their profile opens, bound to `(origin, clientID)`.
+    func refreshPerson(_ ref: String, at origin: URL? = nil, clientID: String? = nil) async {
         let targetOrigin = origin ?? pairedOrigin
-        await load({ self.person[ref, default: ReadState()].apply($0) }, key: "person-\(ref)", origin: targetOrigin) {
-            try await $0.fetch("\(ref)/now", at: targetOrigin)
+        let targetClient = clientID ?? pairedClientID
+        await load(
+            { self.person[ref, default: ReadState()].apply($0) }, key: "person-\(ref)",
+            origin: targetOrigin, clientID: targetClient
+        ) {
+            try await $0.fetch("\(ref)/now", at: targetOrigin, clientID: targetClient)
         }
     }
 
-    /// A matter's page (`read_matter`): read when its link opens, bound to `origin ?? pairedOrigin`.
-    func readMatter(_ id: String, at origin: URL? = nil, _ update: @escaping (ReadState<Matter>.Event) -> Void) async {
+    /// A matter's page (`read_matter`): read when its link opens, bound to `(origin, clientID)`.
+    func readMatter(
+        _ id: String, at origin: URL? = nil, clientID: String? = nil,
+        _ update: @escaping (ReadState<Matter>.Event) -> Void
+    ) async {
         let targetOrigin = origin ?? pairedOrigin
-        await load(update, key: "read_matter-\(id)", origin: targetOrigin) {
-            try await $0.readMatter(id, at: targetOrigin)
+        let targetClient = clientID ?? pairedClientID
+        await load(update, key: "read_matter-\(id)", origin: targetOrigin, clientID: targetClient) {
+            try await $0.readMatter(id, at: targetOrigin, clientID: targetClient)
         }
     }
 
@@ -280,23 +288,28 @@ final class LifeStore {
     }
 
     /// A `life:` link's page (`fetch`): serialized and coalesced per ref and pairing via `linkFetches` so every waiting
-    /// view receives the result, bound to `origin ?? pairedOrigin` at transport selection, and updating shared
-    /// connection bookkeeping (`recordConnection`).
+    /// view receives the result, bound to `(origin ?? pairedOrigin, clientID ?? pairedClientID)` at transport
+    /// selection, and updating shared connection bookkeeping (`recordConnection`).
     func fetch(
-        _ ref: String, at origin: URL? = nil, _ update: @escaping (ReadState<LifeLinkRead>.Event) -> Void
+        _ ref: String, at origin: URL? = nil, clientID: String? = nil,
+        _ update: @escaping (ReadState<LifeLinkRead>.Event) -> Void
     ) async {
         let targetOrigin = origin ?? pairedOrigin
+        let targetClient = clientID ?? pairedClientID
         await linkFetches.run("fetch-\(ref)", deliver: update) { [self] in
             let (asked, pairing) = (now(), parties.generation.current)
             recordConnection(.started as ReadState<LifeLinkRead>.Event, asked: asked)
             guard
                 let event = await LifeLinkRead.read(
-                    ref, at: targetOrigin, api: api, generation: parties.generation, now: now),
+                    ref, at: targetOrigin, clientID: targetClient, api: api, generation: parties.generation, now: now),
                 pairing == parties.generation.current
             else {
                 return nil
             }
-            if case .failed(.notPaired) = event, targetOrigin == nil || targetOrigin == pairedOrigin {
+            if case .failed(.notPaired) = event,
+                (targetOrigin == nil || targetOrigin == pairedOrigin),
+                (targetClient == nil || targetClient == pairedClientID)
+            {
                 forgetPairing()
             }
             recordConnection(event, asked: asked)
@@ -371,17 +384,19 @@ final class LifeStore {
     /// kept for a cold start by `keep`, if any. A read of the Life paired before this one applies nothing, not even its
     /// failure (`PairingGeneration`).
     private func load<V: ParsedRead & NamesParties>(
-        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, origin: URL? = nil,
+        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, origin: URL? = nil, clientID: String? = nil,
         fetch: @escaping @Sendable (any LifeAPI) async throws -> String
     ) async {
-        await load(update, key: key, origin: origin, held: { nil }) { api, _ in try await fetch(api) }
+        await load(update, key: key, origin: origin, clientID: clientID, held: { nil }) { api, _ in
+            try await fetch(api)
+        }
     }
 
     /// A versioned read (`VersionedRead`) is asked `ifNot` the version of the value `held` as its pass begins: while
     /// Life says nothing changed, that value holds, read as of now, and its kept copy stays as it is.
     @discardableResult
     private func load<V: ParsedRead & NamesParties>(
-        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, origin: URL? = nil,
+        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, origin: URL? = nil, clientID: String? = nil,
         keep: ((String, Date) -> Void)? = nil,
         held: @escaping () -> V?,
         fetch: @escaping @Sendable (any LifeAPI, _ ifNot: String?) async throws -> String
@@ -414,7 +429,12 @@ final class LifeStore {
                 return .succeeded
             } catch let error as MCPError {
                 guard pairing == parties.generation.current else { return .stalePairing }
-                if error == .notPaired, origin == nil || origin == pairedOrigin { forgetPairing() }
+                if error == .notPaired,
+                    (origin == nil || origin == pairedOrigin),
+                    (clientID == nil || clientID == pairedClientID)
+                {
+                    forgetPairing()
+                }
                 apply(.failed(error))
                 return ReadOutcome.of(error)
             } catch {
@@ -492,16 +512,18 @@ final class LifeStore {
     private static let ratingDayKey = "ratingDay", ratingRefKey = "ratingRef"
 
     /// Instant synchronous lookup for a notification card (cached inbox, held push, or notification payload).
-    func cachedNotifiedAsk(pushId: String, kept: String?, origin: String?) -> ThreadAsk? {
-        asks.notifiedAsk(pushId: pushId, kept: kept, origin: origin, pairedWith: pairedOrigin, at: now())
+    func cachedNotifiedAsk(pushId: String, kept: String?, origin: String?, client: String? = nil) -> ThreadAsk? {
+        asks.notifiedAsk(
+            pushId: pushId, kept: kept, origin: origin, client: client,
+            pairedWith: pairedOrigin, clientID: pairedClientID, at: now())
     }
 
     /// Resolves a notification card from Life when not yet cached, refreshing the inbox and falling back to direct fetch.
-    func resolveNotifiedAsk(pushId: String, kept: String?, origin: String?) async -> String? {
+    func resolveNotifiedAsk(pushId: String, kept: String?, origin: String?, client: String? = nil) async -> String? {
         let at = now()
         // The card's own read (one card) and the whole thread's go side by side: the card shows as soon as its read lands.
         let whole = Task { await refreshItems() }
-        if let result = await notifiedCard(pushId: pushId, kept: kept, life: origin),
+        if let result = await notifiedCard(pushId: pushId, kept: kept, life: origin, client: client),
             result.life.generation == parties.generation.current
         {
             asks.hold(ThreadAsk(check: result.check), at: at)
@@ -511,7 +533,7 @@ final class LifeStore {
         if let ref = asks.items.value?.asks.first(where: { $0.check?.pushId == pushId })?.ref {
             return ref
         }
-        return cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin)?.ref
+        return cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client)?.ref
     }
 
     // MARK: Actions
@@ -670,11 +692,16 @@ final class LifeStore {
 
     /// The card a notification names, as the Life paired now has it (`CardNotification.card`): every answer from a
     /// notification's button asks it first, so none reaches another Life's card.
-    func notifiedCard(pushId: String, kept: String?, life: String?) async -> (check: Check, life: PairedLife)? {
-        guard let paired = pairedLife,
+    func notifiedCard(
+        pushId: String, kept: String?, life: String?, client: String? = nil
+    ) async -> (check: Check, life: PairedLife)? {
+        guard let paired = pairedLife else { return nil }
+        let currentClient = pairedClientID
+        guard
             let check = await CardNotification.card(
-                pushId: pushId, kept: kept, life: life, pairedWith: paired.origin,
-                readPush: { [api] in try await api.readInbox(pushId: pushId, at: $0) })
+                pushId: pushId, kept: kept, life: life, client: client,
+                pairedWith: paired.origin, clientID: currentClient,
+                readPush: { [api] in try await api.readInbox(pushId: pushId, at: $0, clientID: currentClient) })
         else { return nil }
         return (check, paired)
     }

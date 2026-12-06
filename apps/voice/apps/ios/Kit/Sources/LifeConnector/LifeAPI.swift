@@ -60,17 +60,17 @@ public struct AnswerRequest: Encodable, Sendable, Equatable {
 /// The versioned reads (`VersionedRead`) take `ifNot`, the version held: Life then answers only `{version, unchanged:
 /// true}` while nothing changed.
 public protocol LifeAPI: Sendable {
-    /// The card a push names, from the Life at `origin` (nil: the one paired now).
-    func readInbox(pushId: String, at origin: URL?) async throws -> String
+    /// The card a push names, from the Life at `(origin, clientID)` (nil: unconstrained on that axis).
+    func readInbox(pushId: String, at origin: URL?, clientID: String?) async throws -> String
     /// A page of his thread, newest 3 days first (`before`: the page `earlier` named); `ifNot` the version held.
     func readDesignCatalog(ifNot: String?) async throws -> String
     func readThread(before: String?, ifNot: String?) async throws -> String
-    /// What a `life:` link names, opened by its ref from the Life at `origin` (nil: the one paired now).
-    func fetch(_ ref: String, at origin: URL?) async throws -> String
+    /// What a `life:` link names, opened by its ref from the Life at `(origin, clientID)`.
+    func fetch(_ ref: String, at origin: URL?, clientID: String?) async throws -> String
     /// The pictures these ids name (a party's `picture.id`), at most 64 (`PictureCache`).
     func readPersonPictures(_ ids: [String]) async throws -> String
-    /// A matter in full (`read_matter`), as `Matter`: its page, from the Life at `origin` (nil: the one paired now).
-    func readMatter(_ id: String, at origin: URL?) async throws -> String
+    /// A matter in full (`read_matter`), as `Matter`: its page, from the Life at `(origin, clientID)`.
+    func readMatter(_ id: String, at origin: URL?, clientID: String?) async throws -> String
     /// His directory: everyone with a page, as `PeopleList` (`read_people_and_organizations` with no name).
     func readPeople() async throws -> String
     /// What he can turn on and where each stands (`read_integrations`), for the onboarding.
@@ -125,8 +125,8 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     /// Only the card a push names (none once answered), with the inbox's counts: what a notification reads.
-    public func readInbox(pushId: String, at origin: URL?) async throws -> String {
-        try await client.call("read_inbox", ["pushId": pushId], at: origin)
+    public func readInbox(pushId: String, at origin: URL?, clientID: String? = nil) async throws -> String {
+        try await client.call("read_inbox", ["pushId": pushId], at: origin, clientID: clientID)
     }
     public func readDesignCatalog(ifNot: String?) async throws -> String {
         try await client.call("read_design_catalog", ifNot.map { ["ifNot": $0] } ?? [:])
@@ -137,14 +137,14 @@ public struct MCPLifeAPI: LifeAPI {
         if let ifNot { arguments["ifNot"] = ifNot }
         return try await client.call("read_thread", arguments)
     }
-    public func fetch(_ ref: String, at origin: URL?) async throws -> String {
-        try await client.call("fetch", ["id": ref], at: origin)
+    public func fetch(_ ref: String, at origin: URL?, clientID: String? = nil) async throws -> String {
+        try await client.call("fetch", ["id": ref], at: origin, clientID: clientID)
     }
     public func readPersonPictures(_ ids: [String]) async throws -> String {
         try await client.call("read_person_pictures", ["ids": ids])
     }
-    public func readMatter(_ id: String, at origin: URL?) async throws -> String {
-        try await client.call("read_matter", ["id": id], at: origin)
+    public func readMatter(_ id: String, at origin: URL?, clientID: String? = nil) async throws -> String {
+        try await client.call("read_matter", ["id": id], at: origin, clientID: clientID)
     }
     public func readPeople() async throws -> String {
         try await client.call("read_people_and_organizations", [String: String]())

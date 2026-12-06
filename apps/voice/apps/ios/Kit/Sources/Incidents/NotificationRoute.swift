@@ -6,8 +6,8 @@ import Foundation
 public enum NotificationRoute: Sendable, Equatable {
     /// A new card in Life's inbox (`kind` `card.new`): its `pushId`, beside `aps` (the server's `card-push`), and the
     /// card as the service extension kept it (JSON, under `card`: `CardNotification.userInfoKey`) with the Life it was
-    /// read from (`cardLife`, `CardNotification.lifeKey`), so a tap shows it before any read.
-    case card(String, card: String?, life: String?)
+    /// read from (`cardLife`, `cardClient`), so a tap shows it before any read only under that exact pairing.
+    case card(String, card: String?, life: String?, client: String? = nil)
     /// An appointment Life added to his calendar (`kind` `calendar.added`, category `life.calendar`): its `pushId`, which
     /// `read_appointments` takes, and the appointment as the service extension kept it (JSON, under
     /// `CalendarNotification.appointmentKey`); a tap opens Calendar on it, or the thread when none was kept.
@@ -38,7 +38,11 @@ public enum NotificationRoute: Sendable, Equatable {
             // A spoken ask heard, answered or not done (one id, so the answer replaces "heard"): Life's thread.
             self = .inbox
         } else if let pushId = userInfo["pushId"] as? String {
-            self = .card(pushId, card: userInfo["card"] as? String, life: userInfo["cardLife"] as? String)
+            self = .card(
+                pushId,
+                card: userInfo["card"] as? String,
+                life: userInfo["cardLife"] as? String,
+                client: userInfo["cardClient"] as? String)
         } else {
             return nil
         }

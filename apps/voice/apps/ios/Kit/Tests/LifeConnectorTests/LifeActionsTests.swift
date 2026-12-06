@@ -17,13 +17,13 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     /// Awaited before each `read_person_pictures` answers: a test holds a call there.
     var picturesHeld: @Sendable () async -> Void = {}
 
-    func readInbox(pushId: String, at origin: URL?) async throws -> String { "{}" }
+    func readInbox(pushId: String, at origin: URL?, clientID: String?) async throws -> String { "{}" }
     func readDesignCatalog(ifNot: String?) async throws -> String { "{}" }
     func readThread(before: String?, ifNot: String?) async throws -> String { "{}" }
     /// What `fetch` answers: a test holds it, or fails it.
     var fetched: @Sendable () async throws -> String = { "" }
     var fetchedOrigins: [URL?] = []
-    func fetch(_ ref: String, at origin: URL?) async throws -> String {
+    func fetch(_ ref: String, at origin: URL?, clientID: String?) async throws -> String {
         fetchedOrigins.append(origin)
         return try await fetched()
     }
@@ -36,7 +36,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readPeople() async throws -> String { try wireText("life/read_people_and_organizations.json") }
     func readIntegrations() async throws -> String { "[]" }
     var matterOrigins: [URL?] = []
-    func readMatter(_ id: String, at origin: URL?) async throws -> String {
+    func readMatter(_ id: String, at origin: URL?, clientID: String?) async throws -> String {
         matterOrigins.append(origin)
         return try wireText("life/read_matter.json")
     }

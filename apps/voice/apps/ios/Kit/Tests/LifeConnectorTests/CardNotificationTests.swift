@@ -765,8 +765,13 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(asks.openedAsk(for: pushedCardID) == "dec_original")
     #expect(asks.openedAskRef == "dec_original")
 
-    // Pushing an evidence overlay over the pushed card and closing it restores the pushed card's ref.
+    // Pushing an evidence overlay over the pushed card: while loading (nil ref), `openedAskRef` is nil (never
+    // reporting the covered card underneath); once resolved it reports the top overlay, and closing it restores the
+    // pushed card's ref.
     asks.registerOpenedAsk(id: evidenceID)
+    #expect(asks.openedAskRef == nil)
+    #expect(asks.openedAsk(for: pushedCardID) == "dec_original")
+
     asks.setOpenedAsk(id: evidenceID, ref: "msg:chat#42")
     #expect(asks.openedAskRef == "msg:chat#42")
     #expect(asks.openedAsk(for: pushedCardID) == "dec_original")
@@ -978,4 +983,56 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.fetch(profileRef, at: originA) }
     await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.readMatter("matter_lease", at: originA) }
     #expect(!Stub.requested(hostB))
+
+    // Same-origin re-pair (two Mac Link clients sharing one URL): default tap, answer lookup, and transport selection
+    // all reject client-a's card/reads once paired with client-b, sending zero requests under client-a's stamp.
+    let sharedHost = "maclink-shared.test"
+    let sharedOrigin = testURL("https://\(sharedHost)")
+    let keptCard = check(pushId: "push-shared")
+    #expect(
+        asks.notifiedAsk(
+            pushId: "push-shared", kept: keptCard, origin: sharedOrigin.absoluteString, client: "client-a",
+            pairedWith: sharedOrigin, clientID: "client-b", at: epoch) == nil)
+    #expect(
+        asks.notifiedAsk(
+            pushId: "push-shared", kept: keptCard, origin: sharedOrigin.absoluteString, client: nil,
+            pairedWith: sharedOrigin, clientID: "client-b", at: epoch) == nil)
+    let resolvedFromCurrentMac = Mutex(false)
+    let answerCheck = await CardNotification.card(
+        pushId: "push-shared", kept: keptCard, life: sharedOrigin.absoluteString, client: "client-a",
+        pairedWith: sharedOrigin, clientID: "client-b",
+        readPush: { _ in
+            resolvedFromCurrentMac.withLock { $0 = true }
+            return inbox([])
+        })
+    #expect(answerCheck == nil && resolvedFromCurrentMac.withLock { $0 })
+
+    let sharedStore = MemoryStore(
+        LifeCredentials(
+            endpoint: LifeEndpoint(
+                origin: sharedOrigin, clientID: "client-a",
+                tokenEndpoint: sharedOrigin.appending(path: "token"),
+                resource: sharedOrigin.appending(path: "mcp").absoluteString),
+            tokens: LifeTokens(access: "access-a", refresh: "refresh-a", expiresAt: epoch.addingTimeInterval(3600))))
+    let sharedSession = Stub.session(host: sharedHost) { _ in .json(resultMessage("wrong client")) }
+    let sharedLife = LifeSession(
+        store: sharedStore, oauth: LifeOAuth(session: sharedSession, now: { epoch }), now: { epoch })
+    let sharedAPI = MCPLifeAPI(client: MCPClient(session: sharedLife, urlSession: sharedSession))
+    sharedStore.save(
+        LifeCredentials(
+            endpoint: LifeEndpoint(
+                origin: sharedOrigin, clientID: "client-b",
+                tokenEndpoint: sharedOrigin.appending(path: "token"),
+                resource: sharedOrigin.appending(path: "mcp").absoluteString),
+            tokens: LifeTokens(access: "access-b", refresh: "refresh-b", expiresAt: epoch.addingTimeInterval(3600))))
+    await #expect(throws: MCPError.notPaired) {
+        _ = try await sharedAPI.readInbox(pushId: "push-shared", at: sharedOrigin, clientID: "client-a")
+    }
+    await #expect(throws: MCPError.notPaired) {
+        _ = try await sharedAPI.fetch("msg:1", at: sharedOrigin, clientID: "client-a")
+    }
+    await #expect(throws: MCPError.notPaired) {
+        _ = try await sharedAPI.readMatter("matter_lease", at: sharedOrigin, clientID: "client-a")
+    }
+    #expect(!Stub.requested(sharedHost))
 }

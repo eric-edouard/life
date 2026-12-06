@@ -78,12 +78,18 @@ public struct CardNotification: Sendable, Equatable {
         (userInfo[userInfoKey] as? String).flatMap(check)
     }
 
-    /// The card a notification kept, if it is this push's and was read from the Life the phone is paired with now
-    /// (`life`, its `lifeKey`; `isOf`); nil otherwise, an older notification that names no Life included.
-    public static func check(_ card: String?, pushId: String, life: String?, pairedWith paired: URL?) -> Check? {
-        guard let card, isOf(life: life, pairedWith: paired), let check = check(card),
-            check.pushId == pushId
-        else { return nil }
+    /// The card a notification kept, if it is this push's and was read from the pairing the phone holds now
+    /// (`life` and, when `clientID` is supplied, `client`); nil otherwise, including an older notification that lacks
+    /// `cardClient` so the caller resolves `pushId` against the current Mac before using any card.
+    public static func check(
+        _ card: String?, pushId: String, life: String?, client: String? = nil,
+        pairedWith paired: URL?, clientID: String? = nil
+    ) -> Check? {
+        let matches =
+            clientID != nil
+            ? isOf(life: life, client: client, pairedWith: paired, clientID: clientID)
+            : isOf(life: life, pairedWith: paired)
+        guard let card, matches, let check = check(card), check.pushId == pushId else { return nil }
         return check
     }
 
@@ -94,15 +100,18 @@ public struct CardNotification: Sendable, Equatable {
         life != nil && life == paired?.absoluteString
     }
 
-    /// The card a notification names, as the Life paired now has it: the one it kept (`check(_:pushId:life:pairedWith:)`),
+    /// The card a notification names, as the Life paired now has it: the one it kept (`check(_:pushId:life:client:pairedWith:clientID:)`),
     /// else Life's own read of that card from that Life alone (`readPush`, `read_inbox` by its `pushId` at the origin it
     /// is given, which no limit cuts off; a pushId of another Life names nothing there). Nil when it is not open there.
     /// The one door to a notification's card: opening it, and every answer from it, Send included.
     public static func card(
-        pushId: String, kept: String?, life: String?, pairedWith paired: URL?,
+        pushId: String, kept: String?, life: String?, client: String? = nil,
+        pairedWith paired: URL?, clientID: String? = nil,
         readPush: @Sendable (URL) async throws -> String
     ) async -> Check? {
-        if let check = check(kept, pushId: pushId, life: life, pairedWith: paired) { return check }
+        if let check = check(kept, pushId: pushId, life: life, client: client, pairedWith: paired, clientID: clientID) {
+            return check
+        }
         guard let paired, let read = try? await readPush(paired) else { return nil }
         return found(pushId: pushId, in: read)?.check
     }

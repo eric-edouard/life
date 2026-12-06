@@ -7,6 +7,7 @@ struct ProfilePresentation: Identifiable {
     let ref: String
     let name: String?
     var origin: String? = nil
+    var client: String? = nil
     let sourceID: String?
 }
 
@@ -16,7 +17,7 @@ struct ProfileFullScreenView: View {
 
     var body: some View {
         ZoomPageShell(sourceID: presentation.sourceID) {
-            ProfileView(ref: presentation.ref, origin: presentation.origin)
+            ProfileView(ref: presentation.ref, origin: presentation.origin, client: presentation.client)
         }
     }
 }
@@ -26,6 +27,7 @@ struct ProfileFullScreenView: View {
 struct ProfileView: View {
     let ref: String
     var origin: String? = nil
+    var client: String? = nil
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.openURL) private var openURL
@@ -59,7 +61,7 @@ struct ProfileView: View {
             }
         }
         .motion(Motion.standard, value: read != nil)
-        .task { await life.refreshPerson(ref, at: origin.flatMap(URL.init(string:))) }
+        .task { await life.refreshPerson(ref, at: origin.flatMap(URL.init(string:)), clientID: client) }
     }
 
     /// Their running matters, each opening its full-screen Matter view.

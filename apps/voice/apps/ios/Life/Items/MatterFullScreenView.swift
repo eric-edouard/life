@@ -7,6 +7,7 @@ struct MatterPresentation: Identifiable {
     let matterId: String
     let title: String?
     var origin: String? = nil
+    var client: String? = nil
     var pairing: Int? = nil
     let sourceID: String?
 }
@@ -286,7 +287,15 @@ struct MatterFullScreenView: View {
         if let origin = presentation.origin, !CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
             return
         }
-        await life.readMatter(presentation.matterId, at: presentation.origin.flatMap(URL.init(string:))) {
+        if let client = presentation.client,
+            !CardNotification.isOf(
+                life: presentation.origin, client: client, pairedWith: life.pairedOrigin, clientID: life.pairedClientID)
+        {
+            return
+        }
+        await life.readMatter(
+            presentation.matterId, at: presentation.origin.flatMap(URL.init(string:)), clientID: presentation.client
+        ) {
             read.apply($0)
         }
     }

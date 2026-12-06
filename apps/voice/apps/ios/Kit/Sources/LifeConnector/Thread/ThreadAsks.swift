@@ -19,9 +19,10 @@ public final class ThreadAsks {
     /// resolved ref once known. Registering on appear and removing on disappear guarantees a late read from a
     /// dismissed overlay can never re-open itself onto the stack.
     private var openedAskStack: [(id: UUID, ref: String?)] = []
-    /// Ref of the topmost ask shown in the full-screen Ask view.
+    /// Ref of the topmost ask shown in the full-screen Ask view (`nil` while a newly registered overlay on top is
+    /// still loading so the covered card underneath is never reported as open).
     public var openedAskRef: String? {
-        get { openedAskStack.last(where: { $0.ref != nil })?.ref }
+        get { openedAskStack.last?.ref }
         set {
             openedAskStack = newValue.map { [(id: UUID(), ref: $0)] } ?? []
         }
@@ -171,15 +172,21 @@ public final class ThreadAsks {
     public func hold(_ ask: ThreadAsk, at: Date) { pushedCards.hold(ask, at: at) }
 
     /// A tapped notification's card at once, with no read: the newest read's, a held push's, or the one its
-    /// notification kept (`kept`) when read from the Life paired now. Naming another card ends.
-    public func notifiedAsk(pushId: String, kept: String?, origin: String?, pairedWith: URL?, at: Date) -> ThreadAsk? {
+    /// notification kept (`kept`) when read from the exact pairing (`pairedWith`, `clientID`) held now.
+    public func notifiedAsk(
+        pushId: String, kept: String?, origin: String?, client: String? = nil,
+        pairedWith: URL?, clientID: String? = nil, at: Date
+    ) -> ThreadAsk? {
         if let naming, ask(naming)?.check?.pushId != pushId { self.naming = nil }
         if let cached = items.value?.asks.first(where: { $0.check?.pushId == pushId }) {
             pushedCards.hold(cached, at: at)
             return cached
         }
         if let held = pushedCards.asks.first(where: { $0.check?.pushId == pushId }) { return held }
-        guard let check = CardNotification.check(kept, pushId: pushId, life: origin, pairedWith: pairedWith) else {
+        guard
+            let check = CardNotification.check(
+                kept, pushId: pushId, life: origin, client: client, pairedWith: pairedWith, clientID: clientID)
+        else {
             return nil
         }
         let ask = ThreadAsk(check: check)
