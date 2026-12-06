@@ -139,12 +139,14 @@ final class Setup {
   // Step 4: his languages, and ElevenLabs' key when it is needed.
   var langs: Set<String> = []
   private(set) var voiceKeySet = false
+  private(set) var isStartingVoice = false
   var elevenKey = ""
   private(set) var elevenWhy: String?
   // Step 5: what Life reads.
   private(set) var ticked: Set<String> = []
   private(set) var say: [String] = []
   private(set) var rowWhy: [String: String] = [:]
+  var googleEmail = ""
   var extraGoogle = ""
   private var askedFullDiskAccess = false
   // Step 7: how far back.
@@ -360,6 +362,7 @@ final class Setup {
   }
 
   private func keep(_ step: SetupStep) {
+    if step == .messaging { askedFullDiskAccess = false }
     current = step
     UserDefaults.standard.set(step.rawValue, forKey: Self.keptStep)
   }
@@ -574,6 +577,9 @@ final class Setup {
   /// The languages answered: voice starts on this Mac (`life voice start`; its own words show in the menu if it can't),
   /// and the pendant becomes a source Life reads.
   func startVoice() async {
+    guard !isStartingVoice else { return }
+    isStartingVoice = true
+    defer { isStartingVoice = false }
     _ = await Helper.run(["voice", "start"])
     _ = await Helper.run(["voice", "language-mode", languageMode])
     if !sources.contains("voice") {
@@ -594,12 +600,13 @@ final class Setup {
 
   // MARK: - Step 5: what Life reads
 
-  /// The sources setup offers, Google first, without Gmail duplicate, Apple Health (enabled automatically from iPhone)
-  /// or Payments (its `payments` setting, nothing to turn on here).
+  /// The sources setup offers, Google first, without Gmail duplicate, Apple Health (enabled automatically from iPhone),
+  /// unimported export sources (`claude`/`chatgpt`, handled by O3), or Payments (its `payments` setting).
   var sourceIntegrations: [Integration] {
     let all = supervisor.integrations.filter {
       $0.group == "sources" && $0.id != "source:gmail" && $0.id != "source:apple-health"
         && $0.id != "payments"
+        && !(($0.id == "source:claude" || $0.id == "source:chatgpt") && !$0.isOn)
     }
     return all.filter { $0.id == "google" } + all.filter { $0.id != "google" }
   }
@@ -648,10 +655,29 @@ final class Setup {
     }
   }
 
-  /// A source's tick: only while it is off; a row that is on shows ticked and stays.
+  /// A source's tick: toggles while off, and lets the user untick an unfinished source (`.connecting` / `.waitingOnUser`)
+  /// so a skipped permission or empty local store never traps Step 5.
   func toggle(_ integration: Integration) {
-    guard integration.state == .off else { return }
-    if ticked.contains(integration.id) { ticked.remove(integration.id) } else { ticked.insert(integration.id) }
+    if integration.state == .off {
+      if ticked.contains(integration.id) { ticked.remove(integration.id) } else { ticked.insert(integration.id) }
+      if integration.id == "google", ticked.contains("google"), googleEmail.isEmpty { googleEmail = email }
+      return
+    }
+    guard integration.state == .connecting || integration.state == .waitingOnUser,
+      integration.id.hasPrefix("source:")
+    else { return }
+    ticked.remove(integration.id)
+    let name = String(integration.id.dropFirst("source:".count))
+    Task { await disableSource(name) }
+  }
+
+  private func disableSource(_ name: String) async {
+    await readSettings(refreshVoice: false)
+    guard sources.contains(name) else { return }
+    if await writeSettings(["sources": sources.filter { $0 != name }]) {
+      await supervisor.restart()
+      await refresh()
+    }
   }
 
   /// The ticked sources, as the integrations read now.
@@ -665,16 +691,15 @@ final class Setup {
     supervisor.integrations.contains { $0.fullDiskAccessRequirement?.done == true }
   }
 
-  /// The answer: what connecting would do, none while a ticked row connects or waits in System Settings, and what is
-  /// left once nothing more can be done here.
+  /// The answer: connects newly ticked sources, or advances even when some sources are still connecting or waiting on
+  /// System Settings so Step 5 never dead-ends.
   var sourcesAnswer: String? {
     let on = tickedSources
     if on.isEmpty { return "Skip for now" }
-    if on.contains(where: { $0.state == .connecting || $0.state == .waitingOnUser }) { return nil }
     let fresh = on.filter { $0.state == .off }.count
     if fresh > 0 { return "Connect \(fresh)" }
-    let broken = on.filter { $0.state == .broken }.count
-    return broken > 0 ? "Continue, fix \(broken) later" : "Continue"
+    let pending = on.filter { $0.state == .broken || $0.state == .connecting || $0.state == .waitingOnUser }.count
+    return pending > 0 ? "Continue, finish \(pending) later" : "Continue"
   }
 
   /// Primary button on Step 5: connects newly ticked sources, or advances when none remain to connect.
@@ -701,9 +726,9 @@ final class Setup {
     var googleConnected = false
     for integration in tickedSources where integration.state == .off {
       if integration.id == "google" {
-        let address = email.trimmed
-        guard !address.isEmpty else {
-          rowWhy["google"] = "Life needs your email address to sign in to Google."
+        let address = googleEmail.trimmed.isEmpty ? email.trimmed : googleEmail.trimmed
+        guard address.contains("@") else {
+          rowWhy["google"] = "Enter your Google email address to sign in."
           continue
         }
         let signedIn = await Helper.run(["connect-google", address])
@@ -1021,45 +1046,4 @@ extension Data {
       .replacingOccurrences(of: "/", with: "_")
       .replacingOccurrences(of: "=", with: "")
   }
-}
-
-/// Step 3's three answers (`init --engine`'s own names): where his words go, and what each costs.
-enum AIPick: String, CaseIterable, Identifiable {
-  case claude
-  case openrouter
-  case both
-
-  var id: String { rawValue }
-
-  /// The card's name: the plan he is on, not the company's model.
-  var name: String {
-    switch self {
-    case .claude: "Claude"
-    case .openrouter: "DeepSeek"
-    case .both: "Both"
-    }
-  }
-
-  /// Where his words go, in one line, as the design says it.
-  var line: String {
-    switch self {
-    case .claude:
-      "Your words go to Anthropic. Uses your Claude Pro or Max plan; usually the best answers."
-    case .openrouter:
-      "Your words go to OpenRouter, then to DeepSeek V4.1 Flash, only at providers that keep nothing."
-    case .both:
-      "Your memory on DeepSeek, Life's agents on Claude. Your words go to both."
-    }
-  }
-
-  /// What it costs, at the card's right.
-  var fig: String {
-    switch self {
-    case .claude: "in your plan"
-    case .openrouter: "$5–20"
-    case .both: ""
-    }
-  }
-
-  var figSmall: String? { self == .openrouter ? "a month, by use" : nil }
 }

@@ -110,7 +110,7 @@ struct LangsStep: View {
   var body: some View {
     SetupPage(
       setup: setup,
-      answer: setup.languageMode == "local" || setup.voiceKeySet ? "Continue" : nil,
+      answer: setup.isStartingVoice ? nil : (setup.languageMode == "local" || setup.voiceKeySet ? "Continue" : nil),
       act: { Task { await setup.startVoice() } }
     ) {
       Part(at: 0) { Question("Which languages are spoken around you?") }
@@ -144,7 +144,16 @@ struct LangsStep: View {
       } else {
         Sentence("ElevenLabs hears your voice for this Mac.")
       }
-      if !local {
+      if local {
+        if setup.isStartingVoice {
+          HStack(spacing: 8) {
+            Spinner()
+            Text("Starting voice…").font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
+          }
+        } else {
+          Chip(words: "Skip — I don't have a pendant") { setup.advance() }
+        }
+      } else {
         LabeledValue(value: "$0.20 an hour heard") { Text("Paid to ElevenLabs") }
         elevenKey
       }
@@ -217,6 +226,15 @@ struct SourcesStep: View {
               if let why = setup.rowWhy["google"] {
                 Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
               }
+            }
+          }
+        }
+      } else if setup.ticked.contains("google") {
+        Part(at: 6) {
+          Tile {
+            Field(label: "Google email address", text: $setup.googleEmail)
+            if let why = setup.rowWhy["google"] {
+              Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
             }
           }
         }
