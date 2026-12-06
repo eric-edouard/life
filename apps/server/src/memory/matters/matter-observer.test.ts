@@ -419,8 +419,11 @@ test("sweepMatters orders due matters deterministically, enforces cap, and isola
     }),
   });
   expect(sweep2.failed).toEqual([m2.id]);
-  expect(sweep2.applied).toHaveLength(1);
-  expect(sweep2.applied[0]?.state).toBe("done");
+  // m1 closes; m2, failing again, waits another day (case sweep-cap-drains-queue).
+  expect(sweep2.applied.map((x) => [x.id, x.state])).toEqual([
+    [m2.id, m2.state],
+    [m1.id, "done"],
+  ]);
   const stored = readMatters(NO_DELETIONS, undefined, file);
   expect(stored.find((x) => x.id === m1.id)?.state).toBe("done");
 });

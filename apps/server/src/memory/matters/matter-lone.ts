@@ -9,7 +9,7 @@ import { OWNER } from "../read-truth";
 import { readPeople } from "../who";
 import { dayNow } from "../zones";
 import { liveMatterBook } from "./matter-book";
-import { isMatterMoveHidden } from "./matter-delivery";
+import { matterGateOf } from "./matter-delivery";
 import { subjectOfMatter } from "./matter-filter";
 import { matterIdOf, recheckOf, sourceVersionsOf } from "./matter-state";
 import { appendAllUnlessMoved, readMatters } from "./matter-store";
@@ -128,7 +128,8 @@ export async function seedLoneSteps(now: Date) {
 
 /**
  * `look-at`: the lone steps seeded, then the observer looks now at `ids`, or (`moves`) at every open matter with a step
- * he owes and a card he sees, `parallel` sweeps side by side. It writes only what the night writes.
+ * he owes and a card he sees, quiet ones included ("Done, or still on?" lists them), `parallel` sweeps side by side. It
+ * writes only what the night writes.
  */
 export async function lookAt(
   ids: readonly string[],
@@ -142,7 +143,7 @@ export async function lookAt(
           (m) =>
             (m.state === "open" || m.state === "offered") &&
             m.steps.some((s) => isOwedByHim(s.kind) && !s.ending) &&
-            !isMatterMoveHidden(m, now)
+            matterGateOf(m, now) !== "hidden"
         )
         .map((m) => m.id)
     : ids;
