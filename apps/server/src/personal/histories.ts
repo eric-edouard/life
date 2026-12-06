@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import { z } from "zod";
 import { hasAddOn } from "../core/add-ons";
+import { clipWords } from "../core/clip-words";
 import { readJson } from "../core/files";
 import { newestWithin, packed } from "../core/lists";
 import { log } from "../core/log";
@@ -46,6 +47,8 @@ import type { SourceEvent } from "../records/source";
 
 const MONTH_PROMPT = "memory-history-month.v1";
 const STORY_PROMPT = "memory-history-story.v1";
+/** The story's words, as its prompt caps them (12 of 47 ran over on 5 Dec 2026). */
+const STORY_WORDS_MAX = 600;
 /** The most month calls one night makes: a first build of many years takes several nights, newest months first. */
 const NIGHT_CALLS = 200;
 /** What a call's reply is allowed, in tokens, for the count shown before a run. */
@@ -426,7 +429,7 @@ async function tellStory(
       built: step.now.toISOString(),
       inputs,
       madeBy: step.madeBy(STORY_PROMPT),
-      text: clip(text, 6000),
+      text: clipWords(text, STORY_WORDS_MAX),
       through: input.through,
     },
   });

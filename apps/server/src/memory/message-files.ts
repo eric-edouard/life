@@ -35,9 +35,11 @@ const PER_CALL = 8;
  * this constant goes.
  */
 export const FILES_ON_ARRIVAL_A_DAY = 100;
-/** The words kept of a file. */
+/** The characters kept of a file's text. */
 const TEXT_MAX = 1000;
-/** The words kept of a voice note: ten minutes of speech, the voice server's longest. */
+/** The characters kept of what the model read on a photo or scan, as its prompt asks. */
+const READ_TEXT_MAX = 800;
+/** The characters kept of a voice note: ten minutes of speech, the voice server's longest. */
 const VOICE_TEXT_MAX = 10_000;
 /** The long side, in pixels, of the image a model is shown. */
 const IMAGE_PX = 1600;
@@ -179,8 +181,8 @@ const bytesOf = (f: Readable): Promise<Buffer | undefined> =>
     .then((b) => (b?.length ? b : undefined))
     .catch(() => undefined);
 
-/** The words kept of a file's text, on one line. */
-const words = (s: string, max = TEXT_MAX) =>
+/** A file's text on one line, cut at `max` characters. */
+const oneLineOf = (s: string, max = TEXT_MAX) =>
   s.replace(SPACE, " ").trim().slice(0, max).trimEnd();
 
 /** A program's output, or nothing when it failed or is missing (logged): the file stays a tag, and is tried again. */
@@ -230,15 +232,15 @@ async function prepare(
       }
       return;
     }
-    return { text: words(heard.text, VOICE_TEXT_MAX) };
+    return { text: oneLineOf(heard.text, VOICE_TEXT_MAX) };
   }
   if (DOCUMENT.test(f.mime)) {
     const out = await run(["textutil", "-convert", "txt", "-stdout", src]);
-    return out === undefined ? undefined : { text: words(out) };
+    return out === undefined ? undefined : { text: oneLineOf(out) };
   }
   const layer =
     f.mime === "application/pdf"
-      ? words((await run(["pdftotext", src, "-"])) ?? "")
+      ? oneLineOf((await run(["pdftotext", src, "-"])) ?? "")
       : "";
   if (layer) {
     return { text: layer };
@@ -378,7 +380,10 @@ export async function describeFiles(
       }
       const entries = (reply?.files ?? []).flatMap((r) => {
         const b = batch[Number(r.id) - 1];
-        const [description, text] = [words(r.description), words(r.text ?? "")];
+        const [description, text] = [
+          oneLineOf(r.description),
+          oneLineOf(r.text ?? "", READ_TEXT_MAX),
+        ];
         return b
           ? lines(b, {
               madeBy,

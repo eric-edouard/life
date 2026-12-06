@@ -45,7 +45,14 @@ const talk = [
   msg(30 * HOUR + 1000, true),
 ];
 const LATER = new Date(START + 60 * HOUR);
-const GIVEN = { exchanges: [{ exchange: 0, moves: [] }], extra: "kept" };
+/** A reply answering every exchange a test batch starts at (its first lines are under 10). */
+const GIVEN = {
+  exchanges: Array.from({ length: 10 }, (_, exchange) => ({
+    exchange,
+    moves: [],
+  })),
+  extra: "kept",
+};
 
 let dir = "";
 let where = "";
@@ -125,9 +132,10 @@ test("an exchange that gained a message is asked once, and the newer line wins",
   const filled = [...talk, msg(30 * HOUR + 2000, false, "late")];
   const [first, second] = exchangesOf(filled);
   expect(countsOf(workOf(filled))).toEqual({ calls: 1, exchanges: 1 });
-  await readAll(filled, { exchanges: [], newer: true });
+  const newer = { ...GIVEN, newer: true };
+  await readAll(filled, newer);
   expect(heldBy(first)?.line.reply).toEqual(GIVEN);
-  expect(heldBy(second)?.line.reply).toEqual({ exchanges: [], newer: true });
+  expect(heldBy(second)?.line.reply).toEqual(newer);
   expect(workOf(filled)).toEqual([]);
   // The old line was not rewritten: the file only grew.
   expect(lines()).toHaveLength(2);
@@ -163,13 +171,14 @@ test("a new prompt version asks again and rewrites nothing; the same version wit
   expect(lines()).toHaveLength(2);
 });
 
-test("an exchange the model skipped stays read; a failed call or a non-reply stores nothing", async () => {
+test("an exchange the model skipped is asked again; a failed call or a non-reply stores nothing", async () => {
   fresh();
   const skipping = { exchanges: [{ exchange: 0, moves: [] }] };
   await readAll(talk, skipping);
-  const [, second] = exchangesOf(talk);
-  expect(heldBy(second)?.index).toBe(1);
-  expect(workOf(talk)).toEqual([]);
+  const [first, second] = exchangesOf(talk);
+  expect(heldBy(first)?.index).toBe(0);
+  expect(heldBy(second)).toBeUndefined();
+  expect(countsOf(workOf(talk))).toEqual({ calls: 1, exchanges: 1 });
 
   fresh();
   for (const reply of [{ nope: true }, null, "text"]) {

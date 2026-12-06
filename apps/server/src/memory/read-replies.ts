@@ -13,6 +13,7 @@ import {
   ReadReply,
 } from "../records/read-reply";
 import { READ_REPLIES, readReplyPath } from "./memory-files";
+import { ExchangeEntry } from "./moves";
 import { inBatches, type Step } from "./run";
 
 // The store of a model's reads (docs/glossary.md, "read reply"): each reply kept as given (a voice naming's after `checkedVoices`) in
@@ -151,12 +152,33 @@ export const readConfirmedArrivals = (since: string, where = READ_REPLIES) =>
     readRepliesSince(iso(Date.parse(since) - 2 * DAY), where)
   ).filter((a) => a.at >= since);
 
-/** A stored exchange: its place in the line that read it, and the keys of its messages. */
+/** A stored exchange: its place in the line that read it, the keys of its messages, and whether the reply left it out. */
 interface Held {
   index: number;
   keys: string[];
   line: ReadReply;
+  omitted: boolean;
 }
+
+/** How many replies may leave an exchange out before it counts as read anyway: a model that always skips it is not asked forever. */
+export const OMITTED_TRIES = 3;
+
+/**
+ * The exchanges an exchange-shaped reply (`{exchanges: [{exchange}]}`, numbered by their first line) answered with an
+ * entry its reader takes (`ExchangeEntry`); undefined
+ * for a reply of another shape, which answers all it was asked.
+ */
+const answeredStartsOf = (reply: unknown) => {
+  const list = (reply as { exchanges?: unknown } | null)?.exchanges;
+  return Array.isArray(list)
+    ? new Set(
+        list.flatMap((x) => {
+          const entry = ExchangeEntry.safeParse(x);
+          return entry.success ? [entry.data.exchange] : [];
+        })
+      )
+    : undefined;
+};
 type ReplyIndex = Record<AskedRead, Map<string, Held[]>>;
 const indexes = new Map<string, { index: ReplyIndex; parts: ReadReply[][] }>();
 
@@ -186,12 +208,13 @@ export function readReplyIndex(where = READ_REPLIES) {
       isAsked(read) &&
       isPromptVersion(line.madeBy.prompt, READS[read].prompt)
     ) {
+      const answered = answeredStartsOf(line.reply);
       for (const [i, start] of line.starts.entries()) {
         const keys = line.messages.slice(start, line.starts[i + 1]);
         const first = keys[0] ?? "";
         index[read].set(first, [
           ...(index[read].get(first) ?? []),
-          { index: i, keys, line },
+          { index: i, keys, line, omitted: !(answered?.has(start) ?? true) },
         ]);
       }
     }
@@ -201,21 +224,24 @@ export function readReplyIndex(where = READ_REPLIES) {
 }
 
 /**
- * What `read` stored for an exchange, by the keys of its messages: the newest line of the read's current prompt that lists it with exactly the
- * messages it has now (a line that read it before it grew or was filled does not match). Decides both "pending" and
- * "counted"; undefined when it was never read. An exchange the model skipped in a reply it was asked is still read.
+ * What `read` stored for an exchange, by the keys of its messages: the newest line of the read's current prompt that
+ * answered it with exactly the messages it has now (a line that read it before it grew or was filled does not match).
+ * Decides both "pending" and "counted"; undefined when it was never read. An exchange the replies left out is pending
+ * again, until `OMITTED_TRIES` replies left it out (case exchange-omitted-retried).
  */
 export function replyOf(
   keys: string[],
   read: AskedRead,
   index = readReplyIndex()
 ) {
-  return index[read]
-    .get(keys[0] ?? "")
-    ?.findLast(
-      (h) =>
-        h.keys.length === keys.length && h.keys.every((k, i) => k === keys[i])
-    );
+  const same = (index[read].get(keys[0] ?? "") ?? []).filter(
+    (h) =>
+      h.keys.length === keys.length && h.keys.every((k, i) => k === keys[i])
+  );
+  return (
+    same.findLast((h) => !h.omitted) ??
+    (same.length >= OMITTED_TRIES ? same.at(-1) : undefined)
+  );
 }
 
 /**

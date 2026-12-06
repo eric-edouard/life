@@ -185,7 +185,7 @@ export async function matterSituations(
           built: step.now.toISOString(),
           inputs: m.inputs,
           madeBy: step.madeBy(PROMPT),
-          parts: partsOf(reply, new Set(shown), input),
+          parts: partsOf(reply, new Set(shown), input, 150),
           schemaVersion: 2,
           shown,
           subject: m.v.id,

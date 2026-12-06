@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 import { clock } from "../../core/clock";
 import { INDEX } from "../../memory/memory-files";
-import { lockedSince } from "../../memory/memory-lock";
+import { processingSince } from "../../memory/memory-lock";
 import { latestRuns, PROCESSING_RUNS, type Run } from "../../memory/run-log";
 import {
   MAX_ATTEMPTS,
@@ -47,7 +47,7 @@ function lastOf(list: Run[], step: string) {
  */
 export async function lifeStatus(now = clock()) {
   const health = readHealth();
-  const lock = lockedSince();
+  const lock = processingSince();
   // Read the system's current zone even when this long-running process started in another one.
   const tick = scheduleAt(now);
   const night = readState(tick);

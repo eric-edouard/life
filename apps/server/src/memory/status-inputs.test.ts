@@ -179,7 +179,7 @@ test("settle and assemble keep a frozen section's lines whatever they cite; the 
     const settled = settle(from, known, layout.frozen);
     const sections = assemble(
       settled.sections,
-      checkReply({}, {} as never),
+      checkReply({}, { current: new Map() } as never),
       known,
       {
         fixed: 0,

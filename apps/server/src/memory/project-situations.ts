@@ -186,7 +186,7 @@ export async function projectSituations(
           built: step.now.toISOString(),
           inputs,
           madeBy: step.madeBy(PROMPT),
-          parts: partsOf(reply, new Set(shown), input),
+          parts: partsOf(reply, new Set(shown), input, 150),
           schemaVersion: 2,
           shown,
           subject: p.id,

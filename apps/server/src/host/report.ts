@@ -320,7 +320,7 @@ export const lockReport = (since: string) =>
       step: "the lock",
     },
     notes: [
-      "No night or backfill starts while it holds it. Details: derived/log, and the pid in ~/Life/.nightly.lock",
+      "No night or backfill starts while it holds it. Details: derived/log, and the pid in ~/Life/.nightly.lock (or .nightly.lock.night.lock during a night)",
     ],
     preheader: `A run has held the lock since ${time(since)}.`,
     stats: [{ label: "held since", value: time(since) }],

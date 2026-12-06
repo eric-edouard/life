@@ -15,7 +15,7 @@ import { add, NONE, type ReadCounts, type Tokens } from "../models/model-call";
 import { isPromptVersion } from "../models/prompt-parts";
 import { decode, encode, PAGE } from "./changes";
 import { runAt } from "./memory-files";
-import { lockedSince } from "./memory-lock";
+import { processingSince } from "./memory-lock";
 import { spendsOfLine } from "./spends";
 import { dayNow, lastDays, localDate, localTime } from "./zones";
 
@@ -439,7 +439,7 @@ export async function runs(q: RunsQuery = {}, dir = LOG_DIR) {
   const isShown = (r: Run) => q.everyStep || steps.has(r.step);
   const after = decode(q.cursor, z.tuple([z.string(), z.string()]), null);
   const days = await logDays(dir);
-  const lock = lockedSince();
+  const lock = processingSince();
   const events: LogEvent[] = [];
   let read = 0;
   let next = 1;

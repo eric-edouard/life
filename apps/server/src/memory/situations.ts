@@ -294,7 +294,7 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
           built: step.now.toISOString(),
           inputs,
           madeBy: step.madeBy(SITUATION_PROMPT),
-          parts: partsOf(reply, shown, input),
+          parts: partsOf(reply, shown, input, t.ref === OWNER ? 250 : 150),
           schemaVersion: 2,
           shown: [...shown],
           subject: t.ref,

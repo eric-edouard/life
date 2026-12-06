@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { partsOf } from "./situation-parts";
+import { partsOf, withinWords } from "./situation-parts";
 
 const A = "ep_aaaaaaaaaaaa";
 const B = "ep_bbbbbbbbbbbb";
@@ -28,12 +28,24 @@ test("a reply keeps only parts resting on what the call was shown, and nothing a
     part("![a photo](life:ep_aaaaaaaaaaaa)"),
     { markdown: "No cites at all." },
   ];
-  expect(partsOf({ parts: [...kept, ...dropped] }, shown, input)).toEqual(kept);
+  expect(partsOf({ parts: [...kept, ...dropped] }, shown, input, 150)).toEqual(
+    kept
+  );
 });
 
 test("a reply with no part kept is a failed call: it throws, so the last situation stays", () => {
   expect(() =>
-    partsOf({ parts: [part("Cites nothing shown.", [B])] }, shown, input)
+    partsOf({ parts: [part("Cites nothing shown.", [B])] }, shown, input, 150)
   ).toThrow();
-  expect(() => partsOf("not json", shown, input)).toThrow();
+  expect(() => partsOf("not json", shown, input, 150)).toThrow();
+});
+
+test("a reading over its words keeps the parts that fit, in order, each whole: a checked quote is never cut", () => {
+  const long = (n: number) =>
+    part(Array.from({ length: n }, () => "word").join(" "));
+  const parts = [long(100), long(40), long(20), long(5)];
+  expect(withinWords(parts, 150)).toEqual(parts.filter((_, i) => i !== 2));
+  const quoted = part(`He said "${long(10).markdown}".`);
+  expect(withinWords([long(200), quoted], 150)).toEqual([quoted]);
+  expect(() => withinWords([long(200)], 150)).toThrow();
 });

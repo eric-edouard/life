@@ -49,7 +49,7 @@ import {
   OUT,
   readLedger,
 } from "../memory/memory-files";
-import { locked } from "../memory/memory-lock";
+import { locked, nightLocked, unlockedFor } from "../memory/memory-lock";
 import { writeMentions } from "../memory/mentions";
 import { placed } from "../memory/page-format";
 import { pages } from "../memory/pages";
@@ -68,6 +68,7 @@ import {
   afterNightDue,
   decide,
   FIRST_HOUR,
+  isDoneFor,
   isOutOfTries,
   quotaLine,
   readState,
@@ -252,7 +253,6 @@ async function screenHeldArrivals(now: Date) {
   for (let pass = 0; pass < HELD_PASSES; pass += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: each pass sees what the last one screened
     const { items } = await runAttentionArrival(evidence, people, {
-      appointments: false,
       night: true,
       now,
     });
@@ -311,9 +311,8 @@ export async function nightly(days: number, force = false) {
   const isNight = force || decide(tick, readState(tick)) === "run";
   let code = 0;
   if (isNight) {
-    code = (await locked(() => runNight(days, tick, force))) ?? Number(force);
-    // Unified attention sweep runs outside `memory-lock.ts` (lock-free append-only writes; never holds the lock across LLM calls).
-    await runNightlyAttentionSweep(now);
+    code =
+      (await nightLocked(() => runNight(days, tick, force))) ?? Number(force);
   }
   // The Past calendar follows the episodes each tick, those ending in the last 3 days, and the whole of it after the
   // night (past-calendar.ts); a failure only logs, the next tick tries again.
@@ -359,14 +358,14 @@ export async function nightly(days: number, force = false) {
     }
     code = Math.max(code, backedUp);
   }
-  // The backfill drains over nights, one twenty-minute turn per tick: only once the day's night is done (`decide` skips
-  // it, from the night's first hour) and before the daily jobs stop waiting for it (`AFTER_NIGHT_HOUR`), so it never holds
+  // The backfill drains over nights, one twenty-minute turn per tick: only once the day's night is done (`isDoneFor`,
+  // never while a failed try waits its turn) and before the daily jobs stop waiting for it (`AFTER_NIGHT_HOUR`), so it never holds
   // memory's lock when the night's first try comes. A failure only logs; the next turn retries it.
   if (
     !force &&
     tick.hour >= FIRST_HOUR &&
     tick.hour < AFTER_NIGHT_HOUR &&
-    decide(tick, night) === "skip"
+    isDoneFor(tick, night)
   ) {
     await backfill(now).catch((e: Error) =>
       log("run.error", { ...errorOf(e), step: "backfill" })
@@ -603,6 +602,10 @@ export async function runNight(
     }
     const found = await steps.step("episodes", () => episodes(evidence));
     const extracted = await steps.step("extract", () => extract(evidence));
+    // Before anything reads the matters (their icons, situations, the pages and the mail; case night-order): the day's
+    // held arrivals screened and every matter swept, the lock let go meanwhile so the watcher keeps today's arrivals.
+    steps.at = "attention";
+    await unlockedFor(() => runNightlyAttentionSweep(now));
     // The matter records are read once for situations; a failure of the read stops neither (each reads them itself).
     const people = await readPeople();
     const records = await readMatterRecords(people).catch(() => undefined);

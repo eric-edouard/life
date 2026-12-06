@@ -29,7 +29,7 @@ const tick = (h: number, m = 0, d = 15) =>
 const st = (status: "ok" | "failed", attempts = 1, date = day): JobState => ({
   attempts,
   date,
-  lastAt: `${date}T08:00:00.000Z`,
+  lastAt: `${date}T05:00:00.000Z`,
   status,
 });
 
@@ -37,15 +37,29 @@ test("the guard runs only after 05:00, once a day, three tries at most", () => {
   expect(decide(tick(4), undefined)).toBe("skip");
   expect(decide(tick(5), undefined)).toBe("run");
   expect(decide(tick(5), st("ok"))).toBe("skip");
-  expect(decide(tick(8), st("failed", 2))).toBe("run");
+  expect(decide(tick(6), st("failed", 2))).toBe("skip"); // a failed try waits an hour per try used
+  expect(decide(tick(7), st("failed", 2))).toBe("run");
   expect(decide(tick(8), st("failed", 3))).toBe("skip");
   expect(decide(tick(8), st("ok", 0, "2026-10-14"))).toBe("run");
+  // a try that ran two hours before it failed waits from its failure, not its start
+  const long = { ...st("failed", 1), failedAt: `${day}T07:00:00.000Z` };
+  expect(decide(tick(7, 30), long)).toBe("skip");
+  expect(decide(tick(8), long)).toBe("run");
+  expect(nextNight(tick(7, 30), long).earliest).toBe(`${day}T08:00:00.000Z`);
+  // a late failure whose wait crosses midnight: tomorrow's first hour, when `decide` runs again
+  const late = { ...st("failed", 2), failedAt: `${day}T22:30:00.000Z` };
+  expect(decide(tick(23, 30), late)).toBe("skip");
+  expect(nextNight(tick(23, 30), late).earliest).toBe(
+    "2026-10-16T05:00:00.000Z"
+  );
+  expect(decide(tick(5, 0, 16), late)).toBe("run");
 });
 
 test("the backup is due once the night is done for the day or from 09:00, once a day, three tries at most", () => {
   expect(afterNightDue(tick(4), undefined, undefined)).toBe(false);
   expect(afterNightDue(tick(6), undefined, undefined)).toBe(false); // the night has not run
   expect(afterNightDue(tick(6), st("failed", 1), undefined)).toBe(false); // the night retries first
+  expect(afterNightDue(tick(5, 30), st("failed", 1), undefined)).toBe(false); // a try waiting its turn is not a night done
   expect(afterNightDue(tick(8), undefined, undefined)).toBe(false);
   expect(afterNightDue(tick(9), undefined, undefined)).toBe(true); // the night never finished: back up anyway
   expect(afterNightDue(tick(6), st("ok"), undefined)).toBe(true);
@@ -66,6 +80,9 @@ test("the next windows: earliest and expected by the next tick, with why", () =>
   });
   expect(nextNight(tick(8), st("failed", 2)).why).toBe(
     "retry 3 of 3 after a failure"
+  );
+  expect(nextNight(tick(6), st("failed", 2)).earliest).toBe(
+    "2026-10-15T07:00:00.000Z"
   );
   expect(nextNight(tick(8), st("failed", 3))).toMatchObject({
     earliest: "2026-10-16T05:00:00.000Z",

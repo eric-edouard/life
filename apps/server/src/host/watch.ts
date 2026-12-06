@@ -22,7 +22,7 @@ import {
   reindexUnits,
 } from "../memory/index-writer";
 import { pickIconsOnArrival } from "../memory/matter-icons";
-import { isLocked, locked, lockedSince } from "../memory/memory-lock";
+import { isLocked, locked, processingSince } from "../memory/memory-lock";
 import { describeFilesOnArrival } from "../memory/message-files";
 import { writePersonPictures } from "../memory/person-pictures";
 import type { Truth } from "../memory/read-truth";
@@ -670,9 +670,9 @@ function minute() {
 }
 
 const STUCK_MS = 3 * HOUR;
-/** A run holding the lock over 3 hours, mailed from here: a hung night blocks every tick that could tell. Online only. */
+/** A run going over 3 hours (a night, its unlocked sweep included: `processingSince`), mailed from here: a hung night blocks every tick that could tell. Online only. */
 export async function mailStuckLock() {
-  const held = lockedSince();
+  const held = processingSince();
   if (
     held &&
     clock().getTime() - held.getTime() > STUCK_MS &&

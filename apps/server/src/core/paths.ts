@@ -2,6 +2,12 @@ import { cpSync, existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+// A temp folder that exists, before anything here makes one: a TMPDIR inherited from the process that started the app
+// may be gone (1 Dec 2026: the night lost to `ENOENT mkdtemp`); the system's own then.
+if (!existsSync(tmpdir())) {
+  delete process.env.TMPDIR;
+}
+
 /** Bun's embedded files' own root: `/$bunfs` on the Mac, a `B:\~BUN` drive on Windows. */
 const EMBEDDED = /^(?:\/\$bunfs|[A-Za-z]:[\\/]~BUN)/i;
 /** Whether this process is the app's compiled helper (its code in Bun's embedded files), not a checkout's bun. */

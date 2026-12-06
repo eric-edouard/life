@@ -176,7 +176,7 @@ test("a store holding a retired read's lines beside an asked read's still indexe
       },
       messages: ["whatsapp|whatsapp:new"],
       read: "mentions",
-      reply: { exchanges: [] },
+      reply: { exchanges: [{ exchange: 0, moves: [] }] },
     } as ReadReply,
     at,
     where
@@ -187,4 +187,37 @@ test("a store holding a retired read's lines beside an asked read's still indexe
   expect(readConfirmedArrivals(at, where).map((a) => a.unit)).toEqual([
     "unit_000000000a1d",
   ]);
+});
+
+test("case exchange-omitted-retried: an exchange a reply left out, or gave no valid entry, is asked again, until three replies left it out", () => {
+  const where = join(dir, "omitted");
+  const keys = ["whatsapp|a", "whatsapp|b"];
+  const store = (exchanges: unknown[], run: string) =>
+    storeReply(
+      {
+        at: "2026-12-01T00:00:00.000Z",
+        madeBy: {
+          engine: "codex",
+          model: "test",
+          prompt: READS.mentions.prompt,
+          run,
+        },
+        messages: keys,
+        promptDigest: "0123456789abcdef",
+        read: "mentions",
+        reply: { exchanges },
+        schemaVersion: 1,
+        starts: [0, 1],
+      } as ReadReply,
+      "2026-12-01T00:00:00.000Z",
+      where
+    );
+  store([{ exchange: 0, moves: [] }], "r1");
+  const read = (k: string[]) => replyOf(k, "mentions", readReplyIndex(where));
+  expect(read(["whatsapp|a"])).toBeDefined();
+  expect(read(["whatsapp|b"])).toBeUndefined();
+  store([{ exchange: 0, moves: [] }, { exchange: 1 }], "r2");
+  expect(read(["whatsapp|b"])).toBeUndefined();
+  store([], "r3");
+  expect(read(["whatsapp|b"])?.omitted).toBe(true);
 });

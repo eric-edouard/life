@@ -133,7 +133,8 @@ const NOT_ALLOWED = /^\s{0,3}#|^\s*(```|~~~)|!\[|https?:\/\//m;
 export function partsOf(
   reply: unknown,
   shown: ReadonlySet<string>,
-  input: unknown
+  input: unknown,
+  maxWords: number
 ) {
   const lines = stringsOf(input);
   const parts = replyLines(reply, SituationPart, "parts").filter(
@@ -146,8 +147,30 @@ export function partsOf(
   if (parts.length === 0) {
     throw new Error("no part rests only on what the call was shown");
   }
-  return parts;
+  return withinWords(parts, maxWords);
 }
+
+const WHITESPACE = /\s+/;
+/**
+ * The parts, in order, that fit `maxWords` together, the prompt's "never more than" (4 of 10 project situations ran
+ * over on 5 Dec 2026): a part that would run over is left out whole, never cut, so a checked quote or link stays as
+ * checked. None fits: a failed call, like `partsOf`'s.
+ */
+export const withinWords = (parts: SituationPart[], maxWords: number) => {
+  let words = 0;
+  const kept = parts.filter((p) => {
+    const more = p.markdown.split(WHITESPACE).filter(Boolean).length;
+    if (words + more > maxWords) {
+      return false;
+    }
+    words += more;
+    return true;
+  });
+  if (kept.length === 0) {
+    throw new Error(`no part fits ${maxWords} words`);
+  }
+  return kept;
+};
 
 /** The project a matter shows under: of its projects in his directory, the first underway (`isUnderway`), else the first; none when his directory holds none of them. */
 export const projectOf =

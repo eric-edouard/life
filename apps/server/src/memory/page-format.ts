@@ -450,8 +450,22 @@ export interface ReplyLimits {
   owner: string[];
 }
 
-/** Why a well-formed new line can't stand, or false. `used`: observations already behind a line. */
-const whyNot = (l: PageLine, c: ReplyLimits, used: Set<string>, section: Key) =>
+/** The most words a page line holds: the prompt asks about 30 (a 93-word line stood on 5 Dec 2026). */
+const LINE_WORDS_MAX = 45;
+
+/**
+ * Why a well-formed new line can't stand, or false. `used`: observations already behind a line; `said`: the words of
+ * the lines kept and taken so far, which a line may not repeat.
+ */
+const whyNot = (
+  l: PageLine,
+  c: ReplyLimits,
+  used: Set<string>,
+  said: Set<string>,
+  section: Key
+) =>
+  (wordsOf(l.text) > LINE_WORDS_MAX && "too-long") ||
+  (said.has(bare(l.text)) && "duplicate") ||
   (!hasSection(c.layout, section) && "section") ||
   (l.cites.length === 0 && "no-cite") ||
   (l.cites.some((id) => !c.known.byId.has(id)) && "unknown-cite") ||
@@ -459,6 +473,11 @@ const whyNot = (l: PageLine, c: ReplyLimits, used: Set<string>, section: Key) =>
   (!l.cites.some((id) => c.fresh.has(id)) && "not-new") ||
   (c.owner.includes(l.text) && "owner-line") ||
   (l.cites.every((id) => used.has(id)) && "repeat");
+
+/** Why a rewrite's words can't stand: over `LINE_WORDS_MAX`, or another kept line's words; or false. */
+const whyNotWords = (text: string, was: string, said: Set<string>) =>
+  (wordsOf(text) > LINE_WORDS_MAX && "too-long") ||
+  (bare(text) !== bare(was) && said.has(bare(text)) && "duplicate");
 
 const items = (v: unknown) => z.array(z.unknown()).catch([]).parse(v);
 
@@ -472,6 +491,7 @@ export function checkReply(reply: unknown, c: ReplyLimits) {
   const body = z.record(z.string(), z.unknown()).parse(reply);
   const rejects: { reason: string; text: string }[] = [];
   const used = new Set(c.covered);
+  const said = new Set([...c.current.values()].map((x) => bare(x.line.text)));
   const take = <T extends PageLine & { section?: Key }>(
     raws: unknown[],
     shape: z.ZodType<T>
@@ -483,11 +503,12 @@ export function checkReply(reply: unknown, c: ReplyLimits) {
         return [];
       }
       const l = { ...r.data, cites: [...new Set(r.data.cites)] };
-      const reason = whyNot(l, c, used, l.section ?? "earlier");
+      const reason = whyNot(l, c, used, said, l.section ?? "earlier");
       if (reason) {
         rejects.push({ reason, text: l.text });
         return [];
       }
+      said.add(bare(l.text));
       for (const id of l.cites) {
         used.add(id);
       }
@@ -510,10 +531,16 @@ export function checkReply(reply: unknown, c: ReplyLimits) {
       added.length > 0 && !!was?.line.cites.every((id) => cites.includes(id));
     if (!(r.success && was && (c.changed.has(r.data.line) || grows))) {
       rejects.push({ reason: "unchanged-line", text: JSON.stringify(raw) });
-    } else if (cites.length === 0 || !cites.every(known)) {
-      rejects.push({ reason: "bad-cite", text: r.data.text });
+      continue;
+    }
+    const reason =
+      ((cites.length === 0 || !cites.every(known)) && "bad-cite") ||
+      whyNotWords(r.data.text, was.line.text, said);
+    if (reason) {
+      rejects.push({ reason, text: r.data.text });
     } else {
       rewrite.set(r.data.line, { cites, text: r.data.text });
+      said.add(bare(r.data.text));
       for (const id of added) {
         used.add(id);
       }
