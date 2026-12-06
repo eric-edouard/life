@@ -5,10 +5,14 @@ import type { PayWith } from "../core/settings";
 import { isoDate } from "../records/fields";
 import { readAppointments } from "./appointments";
 import { locationOf, mapUrlsOf } from "./calendar-events";
-import { literalOf, type Quote } from "./check-quotes";
-import { saidOfLine, saidOfQuote, whereOf } from "./check-sentences";
+import { literalOf, type Quote } from "./decisions/decision-quotes";
+import {
+  saidOfLine,
+  saidOfQuote,
+  whereOf,
+} from "./decisions/decision-sentences";
+import { type Decision, LIFE_DECISIONS } from "./decisions/life-decisions";
 import { plain } from "./doubts";
-import { type Check, LIFE_CHECKS } from "./life-checks";
 import { type AgentHold, isHeldOf } from "./matters/held-matters";
 import { dismissedIdsOf } from "./matters/matter-pins";
 import {
@@ -29,7 +33,7 @@ import { dayStart, zoneNow } from "./zones";
 // (its evidence) or his word: done, dropped, his Later on it (`deferred`, any check's), or handed to an agent that can
 // work on it. Its age never hides it; only his words, or its being someone else's or his own work done elsewhere, put it
 // on its matter's page alone, and never a promise, a date or money without his words (`askOfStep`, his words of
-// 28 Nov 2026). A check of Life's like the others (`checks.ts`), worked out when read.
+// 28 Nov 2026). A check of Life's like the others (`decisions.ts`), worked out when read.
 
 /** The day a step is due: its `when` as a whole date (never a yearly one), past or ahead; none otherwise. */
 const dueOf = (when?: string) =>
@@ -150,7 +154,7 @@ type Step = Pick<
   "at" | "day" | "kind" | "quote" | "ref" | "text" | "when" | "with"
 >;
 
-/** What the cards are worked out from: a part of the checks' inputs (`CheckInputs`). */
+/** What the cards are worked out from: a part of the checks' inputs (`DecisionInputs`). */
 export interface YourMoveInputs extends MoveGate {
   decisions: readonly { matter?: string; question: string; subject?: string }[];
   /** The matters he dismissed as new matter offers, as pinned steps: no Start on their card either. */
@@ -222,7 +226,7 @@ function contextOf(
   last: string | null
 ) {
   return [
-    LIFE_CHECKS["your move"].context,
+    LIFE_DECISIONS["your move"].context,
     next?.waitsOn && `Also waiting on: ${literalOf(next.waitsOn)}.`,
     last,
   ]
@@ -268,7 +272,7 @@ const amountNeedOf = (
  * on the matter (only while the desk is readable, no agent holds it, he did not dismiss its offer and the hand-out does
  * not take it), Not now hides it. Ranked by the matter's place in his ranking (`matterRank`), then `since`. Pure.
  */
-export function yourMoveChecksOf(
+export function yourMoveDecisionsOf(
   c: YourMoveInputs & {
     byId: ReadonlyMap<string, SaidLine>;
     people: Pick<People, "nameOf">;
@@ -296,7 +300,7 @@ export function yourMoveChecksOf(
       !held &&
       !dismissed.has(v.id) &&
       !(c.isForHandOut(v.id) && isRunning(v));
-    const check: Omit<Check, "confirm" | "lifeLinks" | "matter"> = {
+    const check: Omit<Decision, "confirm" | "lifeLinks" | "matter"> = {
       about: [],
       asker: LIFE_ASKER,
       at: null,
@@ -340,7 +344,7 @@ export function yourMoveChecksOf(
       notSent: null,
       onMatters: [],
       onSilence: null,
-      options: LIFE_CHECKS["your move"].options.filter(
+      options: LIFE_DECISIONS["your move"].options.filter(
         (o) => o.id !== "start" || canStart
       ),
       question: step.text,

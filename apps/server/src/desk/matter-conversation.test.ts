@@ -5,13 +5,13 @@ import { setSettings } from "../core/settings";
 import { openTurn } from "../host/desk-read";
 import { toldOnMatterOf } from "../host/matter-talk-read";
 import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
-import { deliveryOf } from "../memory/decision-delivery";
-import { DECISIONS } from "../memory/decision-lines";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
-  answerDecision,
-  decisionsNow,
+  agentQuestionsNow,
+  answerAgentQuestion,
   requestDecision,
-} from "../memory/decisions";
+} from "../memory/decisions/agent-questions";
+import { deliveryOf } from "../memory/decisions/decision-delivery";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "../memory/draft-send";
 import { EDITED_BY_HAND, editDraftByHand } from "../memory/hand-edit";
@@ -30,7 +30,7 @@ import { hisWordsIn } from "./main-session/main-session-turn-state";
 import { hisDraftChangesOf } from "./store/packet-records";
 import {
   advance,
-  cardFields,
+  decisionFields,
   matterView,
   on,
   setup,
@@ -111,7 +111,7 @@ const benChat = (at: Date) =>
     silentAfter: 0,
   }) as unknown as Descriptor;
 const draftCard = (to: string, text: string) => ({
-  ...cardFields("send"),
+  ...decisionFields("send"),
   context: "A made-up dispute over a flat's deposit.",
   deadline: new Date(clock().getTime() + DAY).toISOString(),
   draft: { channel: "whatsapp", text, to },
@@ -180,9 +180,9 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
   advance(MIN);
   // His change while it waits: told as a redraft, the old card withdrawn at once (never sent stale).
   await tell("k2", "Mention the inspection photos");
-  expect(decisionsNow().find((d) => d.id === first.id)?.withdrawn?.why).toBe(
-    CHANGE_ASKED
-  );
+  expect(
+    agentQuestionsNow().find((d) => d.id === first.id)?.withdrawn?.why
+  ).toBe(CHANGE_ASKED);
   const second = await ask(
     "Ana",
     "Hi Ana, the inspection photos show the flat clean: when will the deposit come back?",
@@ -201,7 +201,7 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
     "Hi Ana, photos show it clean. Deposit date?",
     true
   );
-  expect(decisionsNow().find((d) => d.id === second.id)?.state).toBe(
+  expect(agentQuestionsNow().find((d) => d.id === second.id)?.state).toBe(
     "withdrawn"
   );
 
@@ -229,9 +229,10 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
   });
   const editedTranslated = editDraftByHand(translated.id, "Hi Ana, thanks!");
   expect(
-    decisionsNow().find((d) => d.id === editedTranslated)?.draft?.translation
+    agentQuestionsNow().find((d) => d.id === editedTranslated)?.draft
+      ?.translation
   ).toBeUndefined();
-  expect(decisionsNow().find((d) => d.id === translated.id)?.state).toBe(
+  expect(agentQuestionsNow().find((d) => d.id === translated.id)?.state).toBe(
     "withdrawn"
   );
 
@@ -240,7 +241,7 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
     third.id,
     "Hi Ana, the photos show it clean. When does the deposit come back?"
   );
-  const now = decisionsNow();
+  const now = agentQuestionsNow();
   expect(now.find((d) => d.id === third.id)?.withdrawn).toMatchObject({
     replacedBy: edited,
     why: EDITED_BY_HAND,
@@ -266,9 +267,9 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
   expect(record).toContain('"And keep it short"');
   expect(record).toContain(`Its card ${edited} holds his own text`);
   // The replaced card never sends; his pick sends exactly his text, "someone wrote since" counted from the card's ask.
-  await expect(answerDecision(third.id, ["send"])).rejects.toThrow();
+  await expect(answerAgentQuestion(third.id, ["send"])).rejects.toThrow();
   const sent: { since: Date; text?: string }[] = [];
-  await answerDecision(edited, ["send"], undefined, {
+  await answerAgentQuestion(edited, ["send"], undefined, {
     deliver: (d, _txn, { since }) => {
       sent.push({ since, text: d.text });
       return Promise.resolve(["$mine"]);
@@ -301,13 +302,13 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
   expect(own).toEqual([agency.id]);
   // No draft after his own send: the agency's card is withdrawn and nothing new is open to Ben.
   expect(
-    decisionsNow().filter(
+    agentQuestionsNow().filter(
       (d) => d.state === "open" && d.draft?.chat === CHATS.Ben
     )
   ).toEqual([]);
 
   // Zero withdrawals for a slot: every card that left went for his change, his edit or his own reply.
-  const reasons = decisionsNow().flatMap((d) =>
+  const reasons = agentQuestionsNow().flatMap((d) =>
     d.withdrawn ? [d.withdrawn.why] : []
   );
   expect(

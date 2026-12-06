@@ -22,7 +22,7 @@ import {
   dropOld,
   markedSince,
   nightly,
-  readChecksFor,
+  readDecisionsFor,
   readSpokenConversations,
   runNight,
 } from "./nightly";
@@ -197,11 +197,13 @@ test("the night skips publishUnits when a source failed and publishes before epi
 });
 
 test("checks that cannot be read are logged and the report has none: the night is not failed", async () => {
-  const mods = await import("../memory/checks");
-  const broke = spyOn(mods, "checksNow").mockRejectedValue(new Error("boom"));
+  const mods = await import("../memory/decisions/decisions");
+  const broke = spyOn(mods, "decisionsNow").mockRejectedValue(
+    new Error("boom")
+  );
   const errors: [string, unknown][] = [];
   try {
-    const list = await readChecksFor({
+    const list = await readDecisionsFor({
       error: (e: Error, extra?: unknown) => {
         errors.push([e.message, extra]);
       },
@@ -215,15 +217,15 @@ test("checks that cannot be read are logged and the report has none: the night i
 
 // His word of 16 Nov 2026: "is this done?" is load. The email never asks an ending check; every other check stays.
 test("the report's checks leave out the ending checks, keep every other one", async () => {
-  const mods = await import("../memory/checks");
+  const mods = await import("../memory/decisions/decisions");
   const of = (kind: "ending" | "person", ref: string) =>
     ({ group: kind, guess: ref, kind, ref }) as never;
-  const listed = spyOn(mods, "checksNow").mockResolvedValue([
+  const listed = spyOn(mods, "decisionsNow").mockResolvedValue([
     of("ending", "obs_000000000001"),
     of("person", "person:zed"),
   ]);
   try {
-    const list = await readChecksFor({ error: () => undefined } as never);
+    const list = await readDecisionsFor({ error: () => undefined } as never);
     expect(list.map((c) => c.ref)).toEqual(["person:zed"]);
   } finally {
     listed.mockRestore();

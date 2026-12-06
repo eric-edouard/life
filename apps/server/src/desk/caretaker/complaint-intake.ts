@@ -179,7 +179,7 @@ export function readComplaint(
   }
   return {
     at: a.at,
-    card: c.card,
+    decision: c.decision,
     // An old press's: whether the card Life read was the one he saw.
     ...(c.isAsShown === undefined ? {} : { isAsShown: c.isAsShown }),
     ref: c.ref,

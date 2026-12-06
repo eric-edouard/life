@@ -2,8 +2,11 @@ import { expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { HOUR } from "../core/clock";
 import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
-import { DECISIONS } from "../memory/decision-lines";
-import { answerDecision, requestDecision } from "../memory/decisions";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
+import {
+  answerAgentQuestion,
+  requestDecision,
+} from "../memory/decisions/agent-questions";
 import type { Reader } from "../memory/visibility";
 import type { SourceEvent } from "../records/source";
 import { pollEvents } from "./event-poll";
@@ -91,7 +94,7 @@ test("his answer that sends a card's draft wakes its asker with the send's outco
       "planner",
       readerOf("planner")
     );
-    await answerDecision(id, ["send"], undefined, {
+    await answerAgentQuestion(id, ["send"], undefined, {
       deliver: () => Promise.resolve(["$event1"]),
       via: "connector",
     });

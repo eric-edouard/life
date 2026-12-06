@@ -64,7 +64,7 @@ step with its regression case, never a `correct` line, even when he confirms it.
 - To-do item changes go through `bun life change-todo-item '<json>'`, never `remctl`. Deep work goes to his registered
   agents, his words verbatim, through the connector's `change_registered_agent`.
 - Questions about his life: `bun life memory …` (`docs/operations.md`, "Reading the memory"); run
-  `bun life memory checks` before asking him anything. His word beats the memory.
+  `bun life memory decisions` before asking him anything. His word beats the memory.
 - A message in his name (any app, mail included) needs his OK on the exact text, and goes only as a card's draft he
   answers (see "Sends" below), never typed into another app.
 - He says something didn't work: audit it (`docs/operations.md`, "Audits"); its fix carries a regression case.
@@ -182,7 +182,7 @@ merges, without asking him).
 - Design lane (owner's ruling): a designs-only PR (`docs/design/`, brand tokens and images; not `apps/design`)
   runs the design checks alone and merges on them, with no verdict (paths: `scripts/check-scope.ts`, `.work-on-code.json`).
 - **Strict paths** (never fast, always plan review): `apps/server/src/desk/`,
-  `apps/server/src/host/http/`, the send paths (`memory/draft-send.ts`, `memory/decisions.ts`, each source's `send`,
+  `apps/server/src/host/http/`, the send paths (`memory/draft-send.ts`, `memory/decisions/agent-questions.ts`, each source's `send`,
   `host/report.ts`), writers of `memory/` and the ledger, migrations and store steps (`host/desk-shape.ts`), `prompts/`.
 - **Pairing from a worktree:** always pass `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"` when running `bun life pair` so it never creates stray `mac-link.key` files in a worktree's `derived/` folder.
 - A bug fix merges with its regression case (`docs/operations.md`, "Regression cases"). Every PR's `## Debt plan` ends

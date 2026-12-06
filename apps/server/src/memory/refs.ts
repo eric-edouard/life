@@ -6,8 +6,8 @@ import { LedgerEntry } from "../records/ledger-entry";
 import { MatterId } from "../records/matter";
 import { ObservationId } from "../records/observation";
 import { parseTurnRef } from "../sources/voice-server";
-import { isAskPage } from "./card-request";
-import { DecisionId } from "./decision-lines";
+import { AgentQuestionId } from "./decisions/agent-question-lines";
+import { isAskPage } from "./decisions/decision-request";
 import { parseReadPartRef, type ReadPartRef } from "./read-part";
 import { isDay } from "./zones";
 
@@ -57,7 +57,7 @@ const BY_FORM: {
   kind: "appointment" | "card" | "episode" | "matter" | "observation" | "unit";
 }[] = [
   { is: (id) => AppointmentId.safeParse(id).success, kind: "appointment" },
-  { is: (id) => DecisionId.safeParse(id).success, kind: "card" },
+  { is: (id) => AgentQuestionId.safeParse(id).success, kind: "card" },
   { is: (id) => EpisodeId.safeParse(id).success, kind: "episode" },
   {
     is: (id) =>
@@ -105,7 +105,7 @@ export function parseRef(id: string): Ref | { error: string } {
   }
   if (id.startsWith(SLIP)) {
     const card = id.slice(SLIP.length);
-    return DecisionId.safeParse(card).success
+    return AgentQuestionId.safeParse(card).success
       ? { card, id, kind: "slip" }
       : { error: `"${id}" is not a slip ref (payment-slip:<dec_id>)` };
   }

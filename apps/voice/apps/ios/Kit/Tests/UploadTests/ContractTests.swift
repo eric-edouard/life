@@ -117,16 +117,16 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
     }
 
     #expect(try quoted("core/names.ts", /CheckGroup = z\.enum\(\[([^\]]*)\]/) == client(CheckGroup.self))
-    #expect(try quoted("memory/life-checks.ts", /takes: ([^;]*);/) == client(Check.Option.Takes.self))
+    #expect(try quoted("memory/decisions/life-decisions.ts", /takes: ([^;]*);/) == client(Check.Option.Takes.self))
     #expect(try quoted("memory/opening-part.ts", /export type OpeningPart = ([^;]*);/) == client(OpeningPart.self))
     #expect(
-        try quoted("memory/checks.ts", /isRevisingOf\(d, clock\(\)\) \? ([^,]*),/) == client(Check.Revision.State.self))
+        try quoted("memory/decisions/decisions.ts", /isRevisingOf\(d, clock\(\)\) \? ([^,]*),/) == client(Check.Revision.State.self))
     // A recent message's file: `KINDS`' kinds, else a document.
     #expect(
         try quoted("memory/message-files.ts", /const KINDS([^;]*);/).union(["document"]) == client(FileKind.self))
     // On Life's own checks and on a decision's options alike.
-    #expect(try quoted("memory/life-checks.ts", /ends\?: ([^;]*);/) == client(Check.Option.Ends.self))
-    #expect(try quoted("memory/card-request.ts", /ends: z\.enum\(\[([^\]]*)\]/) == client(Check.Option.Ends.self))
+    #expect(try quoted("memory/decisions/life-decisions.ts", /ends\?: ([^;]*);/) == client(Check.Option.Ends.self))
+    #expect(try quoted("memory/decisions/decision-request.ts", /ends: z\.enum\(\[([^\]]*)\]/) == client(Check.Option.Ends.self))
     // The answer icons: Life's acts and the rest, one set.
     #expect(
         try quoted("records/answer-icon.ts", /(?s)LIFE_ACT_ICONS = \[(.*?)\] as const/)
@@ -136,10 +136,10 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
     let kinds = Set(needs.matches(of: /kind: z\.literal\("([a-z]+)"\)/).map { String($0.output.1) })
     #expect(kinds == client(Check.Need.Kind.self))
     #expect(try quoted("memory/needs.ts", /scheme: z\s*\.enum\(\[([^\]]*)\]/) == client(Check.Need.Scheme.self))
-    #expect(try quoted("memory/life-checks.ts", /doneSeenBy\?: ([^;]*);/) == client(Check.DoneSeenBy.self))
+    #expect(try quoted("memory/decisions/life-decisions.ts", /doneSeenBy\?: ([^;]*);/) == client(Check.DoneSeenBy.self))
     // Life's stored outcome; `looking` is the phone's while `answer_check` runs (its live step).
     #expect(
-        try quoted("memory/decision-lines.ts", /state: z\.enum\(\[([^\]]*)\]/).union(["looking"])
+        try quoted("memory/decisions/agent-question-lines.ts", /state: z\.enum\(\[([^\]]*)\]/).union(["looking"])
             == client(Check.DoneSeen.State.self))
     // Ask Life's wire: the kinds the session sends; the phone reads `MainSessionLine` and `MainSessionResult`, and drops any other.
     let wire = try source("records/main-session-wire.ts")

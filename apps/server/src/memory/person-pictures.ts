@@ -39,7 +39,7 @@ export const pictureIdOf = (bytes: Uint8Array) =>
 
 /**
  * Each person's pictures, Contacts' first then each source's in the order given, the same picture once per person, and
- * the files they name. A card goes to its owner (`cardOwnerOf`), a source's picture to the first of its handles `resolve`
+ * the files they name. A card goes to its owner (`decisionOwnerOf`), a source's picture to the first of its handles `resolve`
  * places (`who.ts`); one neither places is dropped.
  */
 export function personPicturesOf(

@@ -14,6 +14,7 @@ import { APP_FOLDERS } from "../core/platform";
 import { Correction } from "../records/observation";
 import {
   isAppOnOwnLife,
+  migrateDecisionNames,
   migrateMatterNames,
   migrateSettings,
   migrateVoiceDisk,
@@ -108,7 +109,7 @@ test("the corrections step: his I don't care on a name becomes that name's quest
   expect(lines[2]).toBe(other);
   expect(Correction.parse(JSON.parse(lines[1] ?? ""))).toEqual({
     at: "2026-11-15T09:00:00.000Z",
-    kind: "check-dismissed",
+    kind: "decision-dismissed",
     ref: "name:kit",
     schemaVersion: 1,
   });
@@ -178,6 +179,38 @@ test("the matter names step refuses when both the old and the new matters file a
   expect(
     readFileSync(join(dir, "memory", "matter-versions.jsonl"), "utf8")
   ).toBe("{}\n{}\n");
+});
+
+test("the decision names step: a dismissed check reads decision-dismissed and a complaint's card its decision, in place; words quoting them and every other line stay byte for byte; run again, nothing changes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
+  mkdirSync(join(dir, "memory"));
+  const corrections = join(dir, "memory", "corrections.jsonl");
+  const ledger = join(dir, "memory", "ledger.jsonl");
+  const quoting =
+    '{"at":"2026-11-15T09:00:00.000Z","kind":"wrong","note":"\\"check-dismissed\\" is fine","observations":["obs_000000000001"],"schemaVersion":1}';
+  writeFileSync(
+    corrections,
+    `{"at":"2026-11-15T09:00:00.000Z","kind":"check-dismissed","note":"no","ref":"name:dre"}\n${quoting}\n`
+  );
+  const other =
+    '{"after":{"title":"the card"},"at":"2026-11-15T09:00:00.000Z","kind":"ask"}';
+  writeFileSync(
+    ledger,
+    `{"after":{"agent":"desk","complaint":{"card":{"ref":"name:dre"},"kind":"name","ref":"name:dre","report":false}},"at":"2026-11-15T09:00:00.000Z","kind":"ask"}\n${other}\n`
+  );
+  await migrateDecisionNames(dir);
+  expect(readFileSync(corrections, "utf8")).toBe(
+    `{"at":"2026-11-15T09:00:00.000Z","kind":"decision-dismissed","note":"no","ref":"name:dre"}\n${quoting}\n`
+  );
+  expect(readFileSync(ledger, "utf8")).toBe(
+    `{"after":{"agent":"desk","complaint":{"decision":{"ref":"name:dre"},"kind":"name","ref":"name:dre","report":false}},"at":"2026-11-15T09:00:00.000Z","kind":"ask"}\n${other}\n`
+  );
+  const before =
+    readFileSync(ledger, "utf8") + readFileSync(corrections, "utf8");
+  await migrateDecisionNames(dir);
+  expect(readFileSync(ledger, "utf8") + readFileSync(corrections, "utf8")).toBe(
+    before
+  );
 });
 
 test("the draft files step: a card's one stamped file becomes its files, a batch's too; a recent message's file and every other line stay byte for byte", async () => {

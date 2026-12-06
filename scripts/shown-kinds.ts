@@ -1,15 +1,18 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CheckGroup } from "@life/server/src/core/names";
+import { DecisionGroup } from "@life/server/src/core/names";
 import { Push } from "@life/server/src/core/push";
 import { SettingChange } from "@life/server/src/core/settings";
 import { ITEM_STATES } from "@life/server/src/host/life-thread";
-import { CHANGES, Option } from "@life/server/src/memory/card-request";
 import {
   LINE_KINDS,
   Line,
   MARKS,
-} from "@life/server/src/memory/decision-lines";
+} from "@life/server/src/memory/decisions/agent-question-lines";
+import {
+  CHANGES,
+  Option,
+} from "@life/server/src/memory/decisions/decision-request";
 import { MessageDraft } from "@life/server/src/memory/draft";
 import { NEED_KINDS, Need } from "@life/server/src/memory/needs";
 import { BLOCKS } from "@life/server/src/records/answer-blocks";
@@ -30,7 +33,7 @@ import shownKindsFile from "../docs/design/shown-kinds.json";
 export const ASK_KINDS: Record<string, readonly string[]> = {
   "answer block": Object.keys(BLOCKS),
   "card change": CHANGES,
-  "check group": CheckGroup.options,
+  "check group": DecisionGroup.options,
   "decision line": LINE_KINDS,
   "draft field": Object.keys(MessageDraft.shape),
   "item state": ITEM_STATES,

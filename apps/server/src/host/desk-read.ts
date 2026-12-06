@@ -9,8 +9,8 @@ import { DESK_STORE, LIFE_STATE_DIR } from "../core/paths";
 import { slashed } from "../core/platform";
 import { settings } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
-import type { Decision } from "../memory/decision-lines";
-import type { BeingFixed } from "../memory/life-checks";
+import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
+import type { BeingFixed } from "../memory/decisions/life-decisions";
 import type { AgentHold, StandingAgent } from "../memory/matters/held-matters";
 import { deletionsNow } from "../memory/memory-files";
 import {
@@ -336,14 +336,14 @@ export function agentHomeOf(
 }
 
 /** Which assignment owns card `d`: the one that asked it, written once when asked (`card`, `askDecision`), never worked out from anchors that move; with no row (the desk stopped before it committed), the assignment its line names; one asked before the desk kept owners (20 Nov 2026), its asker's first assignment (its one then); none for a card no registered agent asked. */
-export const assignmentOfCard = (
+export const assignmentOfDecision = (
   db: Database,
   d: { agent?: string; assignment?: string; id: string }
 ) =>
   d.agent
     ? (db
         .query<{ id: string }, [string]>(
-          "select assignment_id as id from card where decision_id = ?"
+          "select assignment_id as id from decision_owner where decision_id = ?"
         )
         .get(d.id)?.id ??
       d.assignment ??
@@ -357,17 +357,17 @@ export const assignmentOfCard = (
 
 /**
  * Where each of `cards` (his open ones) stands with the desk, by its id: the open assignment that owns it
- * (`assignmentOfCard`, legacy cards included) and that assignment's agent, its holder, whoever asked it; none for a card
+ * (`assignmentOfDecision`, legacy cards included) and that assignment's agent, its holder, whoever asked it; none for a card
  * no open assignment owns. The one read of a card's holder: the inbox shows it, and an agent's read finds its open card
  * by its assignment. One lookup per card, by its key.
  */
-export const cardOwnersOf = (
+export const decisionOwnersOf = (
   db: Database,
   cards: readonly { agent?: string; id: string }[]
 ): Record<string, { assignment: string; holder: string }> =>
   Object.fromEntries(
     cards.flatMap((d) => {
-      const id = assignmentOfCard(db, d);
+      const id = assignmentOfDecision(db, d);
       const s = id ? assignmentOf(db, id) : null;
       return s && s.closed_at === null
         ? [[d.id, { assignment: s.id, holder: s.agent_id }]]
@@ -542,14 +542,14 @@ export const complaintsAtWork = (db: Database) =>
 
 /**
  * His complaints at work (`complaintsAtWork`) as cards show them (`BeingFixed`): each with the newest open card of
- * `cards` its assignment owns (`cardOwnersOf`), its question as the line and its `context`, only when the complaint is
+ * `cards` its assignment owns (`decisionOwnersOf`), its question as the line and its `context`, only when the complaint is
  * all that assignment holds, so a card is never shown on a complaint it may not be about; else both null. The rows and
  * the owners are read in one transaction: one moment of the desk.
  */
 export function beingFixedOf(
   db: Database,
   cards: readonly Pick<
-    Decision,
+    AgentQuestion,
     "agent" | "assignment" | "context" | "id" | "question" | "state"
   >[]
 ): BeingFixed[] {
@@ -558,7 +558,7 @@ export function beingFixedOf(
     const rows = complaintsAtWork(db);
     return [
       rows,
-      rows.some((w) => w.alone) ? cardOwnersOf(db, open) : {},
+      rows.some((w) => w.alone) ? decisionOwnersOf(db, open) : {},
     ] as const;
   })();
   return atWork.map(({ alone, ask, assignment, since }) => {

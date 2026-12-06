@@ -6,7 +6,7 @@ import { rpc, token } from "./mcp-test-harness";
 // `read_inbox` over made-up checks: its counts, its pages, its version and a push's one card.
 
 test("read_inbox: every open ask; counts by group, those that block, those due by the end of his day and the total", async () => {
-  const checks = await import("../../memory/checks");
+  const checks = await import("../../memory/decisions/decisions");
   const check = (
     ref: string,
     group: string,
@@ -19,7 +19,7 @@ test("read_inbox: every open ask; counts by group, those that block, those due b
     ref,
   });
   const now = clock().toISOString();
-  const spy = spyOn(checks, "checksAndKeyNow").mockResolvedValue({
+  const spy = spyOn(checks, "decisionsAndKeyNow").mockResolvedValue({
     checks: [
       check("a", "decision", now),
       check("b", "guessed person"),
@@ -63,7 +63,7 @@ test("read_inbox: every open ask; counts by group, those that block, those due b
 });
 
 test("read_inbox with a pushId: that one card or none, the whole inbox's counts; a malformed id is refused", async () => {
-  const checks = await import("../../memory/checks");
+  const checks = await import("../../memory/decisions/decisions");
   const card = (ref: string, group: string) => ({
     deadline: null,
     group,
@@ -72,7 +72,7 @@ test("read_inbox with a pushId: that one card or none, the whole inbox's counts;
   });
   const second = card("b", "guessed person");
   const list = [card("a", "decision"), second];
-  const spy = spyOn(checks, "checksAndKeyNow").mockResolvedValue({
+  const spy = spyOn(checks, "decisionsAndKeyNow").mockResolvedValue({
     checks: list,
     key: "two cards",
   } as never);
@@ -110,14 +110,14 @@ test("read_inbox with a pushId: that one card or none, the whole inbox's counts;
 // life#779: while a run holds the memory lock a card can change under the same files' stamp, so the version is the
 // list's own: a version read before the change never answers "unchanged" after it.
 test("read_inbox's version is its list's: a card changed under the same key gets a new version", async () => {
-  const checks = await import("../../memory/checks");
+  const checks = await import("../../memory/decisions/decisions");
   const card = (text: string) => ({
     deadline: null,
     group: "name",
     ref: "a",
     text,
   });
-  const spy = spyOn(checks, "checksAndKeyNow").mockResolvedValue({
+  const spy = spyOn(checks, "decisionsAndKeyNow").mockResolvedValue({
     checks: [card("before")],
     key: "one stamp",
   } as never);

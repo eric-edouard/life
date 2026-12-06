@@ -12,10 +12,13 @@ import { rmSync } from "node:fs";
 import { AURA } from "../core/aura-fixture";
 import { DAY } from "../core/clock";
 import { setSettings } from "../core/settings";
-import { askRevision } from "../memory/card-revision";
-import { decisionCardOf } from "../memory/checks";
-import { DECISIONS } from "../memory/decision-lines";
-import { decisionsNow, requestDecision } from "../memory/decisions";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
+import {
+  agentQuestionsNow,
+  requestDecision,
+} from "../memory/decisions/agent-questions";
+import { askRevision } from "../memory/decisions/decision-revision";
+import { decisionOfAgentQuestion } from "../memory/decisions/decisions";
 import { editDraftByHand } from "../memory/hand-edit";
 import { NEED_KINDS, type Need, needsShownOf } from "../memory/needs";
 import { BLOCKS, parseBlock } from "../records/answer-blocks";
@@ -217,7 +220,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
     )
   ).id;
   // Every card but the ones his edit and his change replaced.
-  const open = decisionsNow().filter(
+  const open = agentQuestionsNow().filter(
     (d) => d.id !== handled && d.id !== changed
   );
   expect(open.map((d) => d.id)).toEqual([
@@ -245,7 +248,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       links: [],
       onMatters: [],
       onSilence: d.onSilence,
-      ...decisionCardOf(d),
+      ...decisionOfAgentQuestion(d),
       openingPart: "now",
       pushId: `push-${d.id}`,
       question: d.question,

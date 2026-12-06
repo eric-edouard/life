@@ -30,16 +30,16 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   outside `memory-lock.ts`; `readMatters` projects the latest version per id
   not citing a deleted/cut source, a folded matter gone while its holder holds it (`foldedInto`, `readMatterNow`), each
   as stored: every writer reads that. Only the gate's read (`readMattersForGate`: the push, the inbox mark,
-  checks, matter reads) adds the hidden closure's mark, never written back: a matter he closed himself or marked not
+  decisions, matter reads) adds the hidden closure's mark, never written back: a matter he closed himself or marked not
   useful that a deletion hid whole leaves ids only (`HiddenClosure`: its channels and people, never `matterKey`), so a
   new matter on those with those people within 30 days reads `private`, unless strong, high impact and with a deadline.
   (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are retired; only the replay's past
   step reads the first three, `scripts/replay-matters-migrate.ts`, deleted once the replay window starts after 4 Dec 2026.)
 - `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, voice naming
   on arrival and appointment extraction.
-- `decisions.jsonl`: `requestDecision`, `answerDecision` (sends: `sendOnAnswer`, `memory/decision-send.ts`),
-  `withdrawDraftsAnsweredInChat` (`memory/answered-himself.ts`), `editDraftByHand` (`memory/hand-edit.ts`), `askRevision` (`memory/card-revision.ts`), `withdrawDeletedCards`, `recordDoneSeen`, the gate's `recordDelivered`,
-  `withdrawAnswer` and `rateDecision` (`memory/decision-after-answer.ts`; the rest `memory/decisions.ts`). Older schema
+- `decisions.jsonl`: `requestDecision`, `answerAgentQuestion` (sends: `sendOnAnswer`, `memory/decisions/decision-send.ts`),
+  `withdrawDraftsAnsweredInChat` (`memory/answered-himself.ts`), `editDraftByHand` (`memory/hand-edit.ts`), `askRevision` (`memory/decisions/decision-revision.ts`), `withdrawDeletedDecisions`, `recordDoneSeen`, the gate's `recordDelivered`,
+  `withdrawAnswer` and `rateDecision` (`memory/decisions/decision-after-answer.ts`; the rest `memory/decisions/agent-questions.ts`). Older schema
   versions' lines stay, skipped.
 
 Code rewrites only `units/`, `episodes/<day>.jsonl`, `situations/`, `project-situations/`, `matter-situations/`,
@@ -95,20 +95,20 @@ watcher's `matter-icons.jsonl` lines (skipped while the lock is held) and `appoi
 processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the watcher and the desk each hold a lock in
 `MACHINE_DIR` (`docs/operations.md`); the desk never takes the memory lock.
 
-## Checks and what blocks him
+## Decisions and what blocks him
 
 - What the memory holds, in words, is `memoryLinesNow` (`doubts.ts`); a line is doubtful only by `guessedOf`, never
-  stored. What he is asked comes only from `checksNow` (`checks.ts`), never stored: one check per guess, no limit.
+  stored. What he is asked comes only from `decisionsNow` (`decisions.ts`), never stored: one decision per guess, no limit.
 - An unplaced name is asked only while the person matters, never a description (`nameGroupsOf`, life#724). His "I
-  don't care", tapped or said, is one `check-dismissed` on that question's ref, never on a name. A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked;
+  don't care", tapped or said, is one `decision-dismissed` on that question's ref, never on a name. A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked;
   another guessed person only while an open matter rides on it (his choice), else Life goes by its guess.
 - What needs him comes only from `openingPartOf` (`opening-part.ts`; his three parts: `now`, `questions`,
   `done`, "Done, or still on?": ending checks, then every step of his not due). His inbox holds every open ask but an
-  ending check (`isInboxCheck`) and a your move card the matter gate hides (his snooze or Later); a quiet one
+  ending check (`isInboxDecision`) and a your move card the matter gate hides (his snooze or Later); a quiet one
   (private, uncertain, low impact: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
   says so). `askOfStep` is the one rule for his steps: it blocks when
   due within 3 days.
-- An agent's card pushes once, when the gate delivers it (`desk/wakes/gate.ts`); Life's own checks push nothing. Time-sensitive only within 3 hours of its deadline, else per his `interrupt` or `quiet` instruction
+- An agent's card pushes once, when the gate delivers it (`desk/wakes/gate.ts`); Life's own decisions push nothing. Time-sensitive only within 3 hours of its deadline, else per his `interrupt` or `quiet` instruction
   (`pushLevelOf`, by the one precedence `effectOf`: by time, a later narrower line replacing a broader one, a
   refusal beating a grant), never for a sensitive subject; low importance or weak evidence only under
   his `interrupt`. None of his words go through Apple.
@@ -143,5 +143,5 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
 - Model output is cached by unit hash and prompt version (`docs/architecture.md`). Bump a version only when its meaning
   changes; ask before re-running the archive. An add-on's prompt variant shares the base's cache (`isPromptVersion`,
   `models/prompt-parts.ts`).
-- `checksNow` and `fixesNow` only read, in every process that calls them: an act a fix ask needs (LINE's sign-back-in,
+- `decisionsNow` and `fixesNow` only read, in every process that calls them: an act a fix ask needs (LINE's sign-back-in,
   `signBackIn`) runs in the watcher alone and leaves its state in a file the readers read.

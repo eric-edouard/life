@@ -28,7 +28,7 @@ import { expectWire } from "./wire-fixture";
 // The phone's reads, as real answers (`wire-fixture.ts`).
 
 test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_agents and read_person_pictures answer what Kit's models decode", async () => {
-  const checks = await import("../../memory/checks");
+  const checks = await import("../../memory/decisions/decisions");
   const who = await import("../../memory/who");
   const book = await import("../../memory/matters/matters");
   const icons = await import("../../memory/matters/matter-icons");
@@ -154,11 +154,11 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
     ...over,
   });
   const spies = [
-    // Every kind of check, as Life's own builders make them over made-up records (`checksOf`), never by hand.
-    spyOn(checks, "checksAndKeyNow").mockImplementation(async () => ({
-      // As the inbox shows them (`inboxChecksOf`: push ids, urgency), under a made-up key.
-      checks: checks.inboxChecksOf(
-        checks.checksOf(madeUpInbox).map((c) =>
+    // Every kind of check, as Life's own builders make them over made-up records (`decisionsOf`), never by hand.
+    spyOn(checks, "decisionsAndKeyNow").mockImplementation(async () => ({
+      // As the inbox shows them (`inboxDecisionsOf`: push ids, urgency), under a made-up key.
+      checks: checks.inboxDecisionsOf(
+        checks.decisionsOf(madeUpInbox).map((c) =>
           // Kit's guess, as its newest WhatsApp chat shows it (`networkIdentityOf` over a made-up chat-day).
           withNetworkIdentity(c, kitOnWhatsapp, {
             nameOf: () => "Dana",

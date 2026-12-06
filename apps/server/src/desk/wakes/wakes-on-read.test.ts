@@ -10,8 +10,8 @@ import {
   readAgentsOnSteps,
   readRegisteredAgents,
 } from "../../host/registered-agents";
-import { DECISIONS } from "../../memory/decision-lines";
-import { requestDecision } from "../../memory/decisions";
+import { DECISIONS } from "../../memory/decisions/agent-question-lines";
+import { requestDecision } from "../../memory/decisions/agent-questions";
 import { readPeople } from "../../memory/who";
 import type { EventFilter } from "../../records/registered-agent";
 import { register } from "../door/agent-actions";

@@ -161,6 +161,24 @@ test("a recording the voice server can't serve now is unread, never a failed loo
   expect(await readSourceAgain({ at: AT, sourceRef: OBS })).toBeUndefined();
 });
 
+// Case mail-source-read-as-voice-turn: a mail's message id holds "@" (`<id@host>`), so a mail ref has both ":" and
+// "@"; read as a voice turn it was never found, and every close citing mail was refused as unverified.
+test("mail-source-read-as-voice-turn: a mail message is read from its source, never as a voice turn", async () => {
+  const ref = "msg:gmail|gmail:a/CAN0x+fake@mail.gmail.com";
+  const found = spyOn(findRefs, "findMessage").mockImplementation(
+    () =>
+      ({
+        event: { text: "Payment received, thanks" },
+        found: true,
+        kind: "message",
+      }) as never
+  );
+  expect(await readSourceAgain({ at: AT, sourceRef: ref })).toEqual({
+    text: "Payment received, thanks",
+  });
+  expect(found).toHaveBeenCalledTimes(1);
+});
+
 // An episode as it stands (`episodesNow`): its latest day's line, verified by its id; gone when he deleted it, every
 // unit of it, or said it is wrong.
 test("an episode is read as it stands now, its latest line, gone with his deletions and corrections", async () => {

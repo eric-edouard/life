@@ -17,7 +17,7 @@ condensed.
 - Settings are read once per process (`core/settings.ts`; `AGENTS.md`), so a change made in one process is not seen
   by the others until they restart.
 - His inbox's order is code's fixed rule: deadline, then kind, then age (`memory/check-urgency.ts`); a push's level is
-  by card kind only (`host/card-push.ts`, the `notifications` setting).
+  by card kind only (`host/decision-push.ts`, the `notifications` setting).
 
 **Not checked:** the papers and tools it cites (MemPABench, LangMem, Letta, ACE, GEPA, Graphiti).
 
@@ -212,7 +212,7 @@ Adopt these patterns within Life; switching the agent framework would not settle
 
 **First, the shared foundation:** versioned explicit preferences, inferred tendencies and standing intentions; conversational writers following the validated directory-writer pattern; one resolver with scope, precedence, expiry and provenance; a readable summary with edit, remove and undo; defaults kept apart from a user’s choices. First demonstration: “give me more detailed answers”, respected across sessions.
 
-**Second, connect every path and record decisions:** the main session, agent packets and drafting (`readPacket` in `desk/door/agent-actions.ts`, `desk/main-session/main-session.ts`), relevant connector reads, recommendations, inbox ranking (`memory/check-urgency.ts`) and push (`host/card-push.ts`), deferrals and standing intentions, action checks. Handle revisions across processes: settings are cached per process (`core/settings.ts`), so the layer needs scoped invalidation, refresh on the next turn, and a current-rule check before a queued notification or action. Start recording context, exposures and feedback now.
+**Second, connect every path and record decisions:** the main session, agent packets and drafting (`readPacket` in `desk/door/agent-actions.ts`, `desk/main-session/main-session.ts`), relevant connector reads, recommendations, inbox ranking (`memory/check-urgency.ts`) and push (`host/decision-push.ts`), deferrals and standing intentions, action checks. Handle revisions across processes: settings are cached per process (`core/settings.ts`), so the layer needs scoped invalidation, refresh on the next turn, and a current-rule check before a queued notification or action. Start recording context, exposures and feedback now.
 
 **Third, the bounded background learner:** mismatch classification, small candidate updates, replay, contrasting-case checks, promotion or rollback. Add decision cases; the memory eval (`scripts/eval.ts`) is not a preference benchmark. Test conflicting profiles: concise vs reasoned; proactive vs minimal; a person’s rule not leaking to others; “Later” not becoming permanent; a new instruction overriding an older tendency; a preference surviving restarts and applying across agents.
 

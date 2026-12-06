@@ -54,7 +54,7 @@ that safe.
    should decide more.
 6. Ask well, so as to ask less. One decision per card: what, why, and what each answer does. The likely answer
    ready to tap. Never ask what Life can read, never ask twice what was answered, and never remind someone of what they
-   already know. Code holds the card's part of this (`CARD_SELF_CHECK`, `memory/card-request.ts`).
+   already know. Code holds the card's part of this (`DECISION_SELF_CHECK`, `memory/decisions/decision-request.ts`).
    But an open step of the person's stays asked until it ended or their word, never hidden by its age, date, sender
    or a stopped agent (his rule of 27 Nov 2026; `open-steps-asked.test.ts` walks every path). Only their own words
    ("don't ask me about code work"), or its being someone else's or their own work done elsewhere, move it to its

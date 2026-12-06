@@ -10,7 +10,7 @@ import {
   agentOf,
   anchorsOf,
   assignmentOf,
-  assignmentOfCard,
+  assignmentOfDecision,
   type EventRow,
   filtersOf,
   lastTurns,
@@ -44,9 +44,12 @@ import {
 } from "../host/events";
 import { monthBudgetOf } from "../host/spending";
 import { MAX_PAGE } from "../memory/changes";
-import { answerRevisionOf, eventIdsOf } from "../memory/decision-lines";
-import { decisionsNow } from "../memory/decisions";
-import { CONTEST_WAIT, cardsHearingOf } from "../memory/draft-contest";
+import {
+  answerRevisionOf,
+  eventIdsOf,
+} from "../memory/decisions/agent-question-lines";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import { CONTEST_WAIT, decisionsHearingOf } from "../memory/draft-contest";
 import { readIsOwnerHolding } from "../memory/matters/matter-folds";
 import { type People, readPeople } from "../memory/who";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
@@ -98,10 +101,10 @@ import {
   unreadLinesOf,
   type WakeWhy,
 } from "./wakes/event-queue";
-import { gateCards } from "./wakes/gate";
+import { gateDecisions } from "./wakes/gate";
 import { pollHandBacks } from "./wakes/hand-back";
 import {
-  endAgentsWithoutCard,
+  endAgentsWithoutDecision,
   handOutNext,
   openIntentions,
 } from "./wakes/hand-out-tick";
@@ -146,15 +149,15 @@ function sentByAssignmentOf(
     (min, a) => (a.opened_at < min ? a.opened_at : min),
     assignments[0]?.opened_at ?? ""
   );
-  const all = decisionsNow();
+  const all = agentQuestionsNow();
   for (const d of all) {
     // A half-sent draft's line keeps the ids of the parts that went too.
     if (!d.send?.eventId || d.send.at < oldestOpenedAt) {
       continue;
     }
     const ids = eventIdsOf(d.send);
-    for (const c of cardsHearingOf(d, all)) {
-      const assignment = assignmentOfCard(db, c);
+    for (const c of decisionsHearingOf(d, all)) {
+      const assignment = assignmentOfDecision(db, c);
       if (assignment && openIds.has(assignment)) {
         for (const id of ids) {
           sent.add(`${assignment}\0${id}`);
@@ -324,7 +327,7 @@ export async function pollCalls(
 
 /**
  * Queues his answers to the agents' decisions, their lapses and their withdrawals (for them), for the open assignment
- * that owns each (`assignmentOfCard`) and the one whose card it merged (`merges`), whatever its agent's status (a
+ * that owns each (`assignmentOfDecision`) and the one whose card it merged (`merges`), whatever its agent's status (a
  * stopped holder, or one a move is leaving, reads it at its next wake), in the transaction that saves each cursor: read
  * through `pollDecisions`, as the desk (every registered agent asks as it). Then each card's contest, facts only:
  * `draft.contested` to the holder of the card a card waits on, `draft.kept` to the waiting card's own (once each,
@@ -336,7 +339,7 @@ export function pollAnswers({ db }: Desk) {
     read: pollDecisions(name, readCursor(db, name), DESK_AGENT),
   }));
   // Read after the polls, so every decision they return is known.
-  const all = decisionsNow();
+  const all = agentQuestionsNow();
   const cards = new Map(all.map((d) => [d.id, d]));
   const wakesOf = (
     ids: (string | undefined)[],
@@ -345,7 +348,7 @@ export function pollAnswers({ db }: Desk) {
   ) =>
     ids.flatMap((id) => {
       const card = id ? cards.get(id) : undefined;
-      const assignment = card && assignmentOfCard(db, card);
+      const assignment = card && assignmentOfDecision(db, card);
       return assignment && assignmentOf(db, assignment)?.closed_at === null
         ? [{ assignment, eventId, payload }]
         : [];
@@ -377,7 +380,7 @@ export function pollAnswers({ db }: Desk) {
           // His change of a card is for its own agent alone (`pollDecisions`).
           const [, ...merged] =
             card && name !== DECISION_REVISION_ASKED
-              ? cardsHearingOf(card, all)
+              ? decisionsHearingOf(card, all)
               : [];
           return [
             ...wakesOf([e.data.id], deliveryId, e.data),
@@ -718,7 +721,7 @@ export async function tick(desk: Desk, isPollDue = true) {
   // What came for a running worker turn reaches it now, not at its next wake.
   await steerRunningTurns(desk);
   await wakeDue(desk);
-  await gateCards(desk).catch((error: unknown) =>
+  await gateDecisions(desk).catch((error: unknown) =>
     log("desk.gate", { ...errorOf(error), ok: false })
   );
   if (isPollDue) {
@@ -736,7 +739,7 @@ export async function tick(desk: Desk, isPollDue = true) {
     );
     await endAgentsOnOverMatters(desk, people);
     await foldAssignments(desk, people);
-    await endAgentsWithoutCard(desk);
+    await endAgentsWithoutDecision(desk);
     await endLostTurns(desk);
     // What the polls brought for a running turn reaches it this tick.
     await steerRunningTurns(desk);

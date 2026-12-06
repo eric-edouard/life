@@ -6,8 +6,11 @@ import { z } from "zod";
 import { clock, DAY } from "../../core/clock";
 import { linesOf } from "../../core/files";
 import { LOG_DIR, logFileOf } from "../../core/log";
-import { DECISIONS } from "../../memory/decision-lines";
-import { decisionsNow, requestDecision } from "../../memory/decisions";
+import { DECISIONS } from "../../memory/decisions/agent-question-lines";
+import {
+  agentQuestionsNow,
+  requestDecision,
+} from "../../memory/decisions/agent-questions";
 import { buildServer } from "./mcp";
 import { tool } from "./mcp-tool";
 
@@ -19,7 +22,7 @@ const META = {
   "io.modelcontextprotocol/protocolVersion": "2026-07-28",
 };
 
-test("answer_check streams its plan and steps on a progress token, and a repeat of the tap (its answer key) writes nothing", async () => {
+test("answer_decision streams its plan and steps on a progress token, and a repeat of the tap (its answer key) writes nothing", async () => {
   rmSync(DECISIONS, { force: true });
   const { id } = await requestDecision("planner", {
     context: "A made-up reason to ask.",
@@ -32,10 +35,10 @@ test("answer_check streams its plan and steps on a progress token, and a repeat 
     title: "Boiler",
   });
   const listed = spyOn(
-    await import("../../memory/checks"),
-    "checksNow"
+    await import("../../memory/decisions/decisions"),
+    "decisionsNow"
   ).mockImplementation(async () =>
-    decisionsNow()
+    agentQuestionsNow()
       .filter((d) => d.state === "open")
       .map(
         (d) =>
@@ -58,14 +61,14 @@ test("answer_check streams its plan and steps on a progress token, and a repeat 
           params: {
             _meta: { ...META, ...meta },
             arguments: { options: ["yes"], ref: id },
-            name: "answer_check",
+            name: "answer_decision",
           },
         }),
         headers: {
           accept: "application/json, text/event-stream",
           "content-type": "application/json",
           "mcp-method": "tools/call",
-          "mcp-name": "answer_check",
+          "mcp-name": "answer_decision",
           "mcp-protocol-version": "2026-07-28",
         },
         method: "POST",
@@ -104,7 +107,7 @@ test("answer_check streams its plan and steps on a progress token, and a repeat 
     expect(JSON.parse(repeat[0].result.content[0].text).done).toEqual(
       result.done
     );
-    expect(decisionsNow()[0]?.answer?.answerKey).toBe("tap-1");
+    expect(agentQuestionsNow()[0]?.answer?.answerKey).toBe("tap-1");
   } finally {
     listed.mockRestore();
     rmSync(DECISIONS, { force: true });

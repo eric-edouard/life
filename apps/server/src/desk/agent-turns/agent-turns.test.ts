@@ -10,12 +10,15 @@ import {
   queuedEvents,
   turnOf,
 } from "../../host/desk-read";
-import { withdrawAnswer } from "../../memory/decision-after-answer";
-import { answerDecision, requestDecision } from "../../memory/decisions";
+import {
+  answerAgentQuestion,
+  requestDecision,
+} from "../../memory/decisions/agent-questions";
+import { withdrawAnswer } from "../../memory/decisions/decision-after-answer";
 import { wakeDue } from "../desk-clock";
 import { openAssignment, register, setWait } from "../door/agent-actions";
-import { MAIN_QUESTION } from "../door/agent-questions";
 import { BEGIN_WITHIN_MS, MAX_HANDED, nextWakeOf } from "../door/agent-wait";
+import { MAIN_QUESTION } from "../door/main-questions";
 import { SessionLive } from "../runtimes/contract";
 import { openDesk, recordHandedWork } from "../store/desk-store";
 import { advance, ahead, asgOf, markHanded, on, setup } from "../test-desk";
@@ -229,7 +232,7 @@ test("stopWithdrawn: his Undo removes the answer's queued event, so the agent ne
     question: "Book it?",
     title: "Book the table",
   });
-  await answerDecision(id, ["yes"]);
+  await answerAgentQuestion(id, ["yes"]);
   desk.db.run(
     "insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_test', ?, 'decision.answered', '{}', ?)",
     [`${id}.answered`, new Date().toISOString()]

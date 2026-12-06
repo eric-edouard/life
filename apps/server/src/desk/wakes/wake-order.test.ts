@@ -3,7 +3,10 @@ import { tmpdir } from "node:os";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { agentOf } from "../../host/desk-read";
 import { DECISION_ANSWERED, DRAFT_CONTESTED } from "../../host/events";
-import { answerDecision, requestDecision } from "../../memory/decisions";
+import {
+  answerAgentQuestion,
+  requestDecision,
+} from "../../memory/decisions/agent-questions";
 import { pollAnswers, wakeDue } from "../desk-clock";
 import { register } from "../door/agent-actions";
 import { moveAssignment } from "../store/desk-store";
@@ -108,7 +111,7 @@ test("his answer while its agent is stopped is queued once, and wakes it when he
   });
   desk.db.run("update agent set status = 'stopped' where id = ?", [id]);
   advance(1000);
-  await answerDecision(dec, ["yes"]);
+  await answerAgentQuestion(dec, ["yes"]);
   advance(1000);
   pollAnswers(desk);
   pollAnswers(desk);

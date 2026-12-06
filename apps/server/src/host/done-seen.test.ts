@@ -2,15 +2,21 @@ import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
 import { DAY, iso } from "../core/clock";
 import { setSettings } from "../core/settings";
-import { CARD, CARD_SELF_CHECK } from "../memory/card-request";
-import type { InboxCheck } from "../memory/checks";
-import { DECISIONS, doneSeenByOf } from "../memory/decision-lines";
 import {
-  answerDecision,
-  decisionsNow,
+  DECISIONS,
+  doneSeenByOf,
+} from "../memory/decisions/agent-question-lines";
+import {
+  agentQuestionsNow,
+  answerAgentQuestion,
   recordDoneSeen,
   requestDecision,
-} from "../memory/decisions";
+} from "../memory/decisions/agent-questions";
+import {
+  DECISION_RULES,
+  DECISION_SELF_CHECK,
+} from "../memory/decisions/decision-request";
+import type { InboxDecision } from "../memory/decisions/decisions";
 import { needsShownOf } from "../memory/needs";
 import { openById } from "../memory/open-by-id";
 import { localDate } from "../memory/zones";
@@ -80,10 +86,10 @@ beforeEach(async () => {
     Promise.resolve(booked)
   );
   listed = spyOn(
-    await import("../memory/checks"),
-    "checksNow"
+    await import("../memory/decisions/decisions"),
+    "decisionsNow"
   ).mockImplementation(async () =>
-    decisionsNow()
+    agentQuestionsNow()
       .filter((d) => d.state === "open")
       .map(
         (d) =>
@@ -94,7 +100,7 @@ beforeEach(async () => {
             matter: null,
             pushId: "",
             ref: d.id,
-          }) as unknown as InboxCheck
+          }) as unknown as InboxDecision
       )
   );
 });
@@ -105,7 +111,7 @@ afterEach(() => {
 });
 afterAll(() => rmSync(DECISIONS, { force: true }));
 
-/** His answer through `answer_check`, with every step it reports. */
+/** His answer through `answer_decision`, with every step it reports. */
 const answer = async (ref: string, options: string[], note?: string) => {
   const steps: Record<string, unknown>[] = [];
   const r = await answerWithResult(
@@ -197,7 +203,7 @@ test("not found: the card is open again saying so; the watcher's look later sees
   await lookForPaymentsDone(Date.now());
   await lookForPaymentsDone(Date.now() + 1000);
   expect(reads).toHaveBeenCalledTimes(2);
-  expect(decisionsNow().find((d) => d.id === id)?.state).toBe("seen");
+  expect(agentQuestionsNow().find((d) => d.id === id)?.state).toBe("seen");
   const [told] = await eventsOf(from);
   expect(told?.eventId).toBe(`${id}.answered`);
   expect(told?.data).not.toHaveProperty("answer");
@@ -209,7 +215,7 @@ test("not found: the card is open again saying so; the watcher's look later sees
 test("a payment of its amount to a name Life can't read is put to him once; his I've paid on it is his yes", async () => {
   const from = new Date(Date.now() - 1000);
   const { id } = await transfer();
-  const open = () => decisionsNow().find((d) => d.id === id);
+  const open = () => agentQuestionsNow().find((d) => d.id === id);
   booked = [
     payment({ id: "nameless", merchant: "Result of Funds Transfer (Success)" }),
   ];
@@ -240,7 +246,7 @@ test("his I've paid never settles a payment he wasn't shown: it is put to him fi
   const { id } = await transfer();
   const { r } = await answer(id, ["paid"]);
   expect(r).toMatchObject({ changed: { state: "open" } });
-  const card = decisionsNow().find((d) => d.id === id);
+  const card = agentQuestionsNow().find((d) => d.id === id);
   expect(card?.doneSeen).toMatchObject({
     eventId: "payments:coffee",
     state: "maybe",
@@ -255,7 +261,7 @@ test("a payment another card sees by its payee is never put to this one; two of 
   const second = await transfer({
     needs: [{ ...NEEDS[0], holder: "Corner Coffee" }, NEEDS[1]],
   });
-  const cards = decisionsNow().filter((d) =>
+  const cards = agentQuestionsNow().filter((d) =>
     [first.id, second.id].includes(d.id)
   );
   booked = [payment({ id: "coffee", merchant: "CORNER COFFEE" })];
@@ -275,7 +281,7 @@ test("a watcher's maybe landing after his Drop leaves his answer; his tap never 
   await answer(dropped.id, ["drop"]);
   // The watcher's read began before his Drop and writes after it.
   recordDoneSeen(dropped.id, { eventId: "payments:x", state: "maybe" });
-  expect(decisionsNow().find((d) => d.id === dropped.id)).toMatchObject({
+  expect(agentQuestionsNow().find((d) => d.id === dropped.id)).toMatchObject({
     answer: { options: ["drop"] },
     state: "answered",
   });
@@ -290,7 +296,7 @@ test("a watcher's maybe landing after his Drop leaves his answer; his tap never 
 
 test("only money out of exactly that amount in that currency, booked on or after the card's day, is its payment", async () => {
   const { id } = await transfer();
-  const card = decisionsNow().find((d) => d.id === id);
+  const card = agentQuestionsNow().find((d) => d.id === id);
   if (!card) {
     throw new Error("no card");
   }
@@ -313,7 +319,7 @@ test("only a payment to the card's payee is its payment: by the bank's merchant,
   const { id } = await transfer({
     needs: [{ ...NEEDS[0], holder: "Ms. Ann Lee" }, NEEDS[1]],
   });
-  const card = decisionsNow().find((d) => d.id === id);
+  const card = agentQuestionsNow().find((d) => d.id === id);
   if (!card) {
     throw new Error("no card");
   }
@@ -346,7 +352,7 @@ test("only a payment to the card's payee is its payment: by the bank's merchant,
   const euro = await transfer({
     needs: [NEEDS[0], { currency: "EUR", kind: "amount", value: 118.4 }],
   });
-  const euroCard = decisionsNow().find((d) => d.id === euro.id);
+  const euroCard = agentQuestionsNow().find((d) => d.id === euro.id);
   booked = [
     payment({
       id: "baht",
@@ -358,7 +364,7 @@ test("only a payment to the card's payee is its payment: by the bank's merchant,
   const initial = await transfer({
     needs: [{ ...NEEDS[0], holder: "A. Lee" }, NEEDS[1]],
   });
-  const initialCard = decisionsNow().find((d) => d.id === initial.id);
+  const initialCard = agentQuestionsNow().find((d) => d.id === initial.id);
   booked = [
     payment({ id: "label", merchant: "B LEE (A/C Name: B LEE)" }),
     payment({ id: "blank", merchant: "B LEE (A/C Name: )" }),
@@ -380,7 +386,7 @@ test("only a payment to the card's payee is its payment: by the bank's merchant,
   const bracketed = await transfer({
     needs: [{ ...NEEDS[0], holder: "North (UK) Services Ltd" }, NEEDS[1]],
   });
-  const bracketedCard = decisionsNow().find((d) => d.id === bracketed.id);
+  const bracketedCard = agentQuestionsNow().find((d) => d.id === bracketed.id);
   booked = [
     payment({
       id: "uk",
@@ -402,7 +408,7 @@ test("only a payment to the card's payee is its payment: by the bank's merchant,
   const twice = await transfer({
     needs: [{ ...NEEDS[0], holder: "Li Li" }, NEEDS[1]],
   });
-  const twiceCard = decisionsNow().find((d) => d.id === twice.id);
+  const twiceCard = agentQuestionsNow().find((d) => d.id === twice.id);
   booked = [payment({ id: "once", merchant: "MR. BO LI" })];
   // Not its payee: the one payment of its amount is only put to him.
   expect(
@@ -411,7 +417,7 @@ test("only a payment to the card's payee is its payment: by the bank's merchant,
   const co = await transfer({
     needs: [{ ...NEEDS[0], holder: "Ann Co" }, NEEDS[1]],
   });
-  const coCard = decisionsNow().find((d) => d.id === co.id);
+  const coCard = agentQuestionsNow().find((d) => d.id === co.id);
   booked = [
     payment({ id: "ann", merchant: "ANN LEE" }),
     payment({ id: "suffix", merchant: "ANN LEE CO., LTD." }),
@@ -443,7 +449,7 @@ test("a payee the bank writes in Thai, or cuts short, is still the card's payee"
       NEEDS[1],
     ],
   });
-  const card = decisionsNow().find((d) => d.id === id);
+  const card = agentQuestionsNow().find((d) => d.id === id);
   if (!card) {
     throw new Error("no card");
   }
@@ -459,7 +465,7 @@ test("a payee the bank writes in Thai, or cuts short, is still the card's payee"
       NEEDS[1],
     ],
   });
-  const appleCard = decisionsNow().find((d) => d.id === apple.id);
+  const appleCard = agentQuestionsNow().find((d) => d.id === apple.id);
   const cut = [payment({ id: "app", merchant: "GRAB APP" })];
   const before = booked;
   booked = cut;
@@ -487,15 +493,17 @@ test("payments off: a tap card, its looks option a plain answer; his words added
   // His words with it: Tell the agent…, nothing looked for.
   await answer(on.id, ["paid"], "paid from the other account");
   expect(reads).not.toHaveBeenCalled();
-  expect(decisionsNow().find((d) => d.id === on.id)?.state).toBe("answered");
-  await expect(answerDecision(off.id, ["paid"])).rejects.toThrow(
+  expect(agentQuestionsNow().find((d) => d.id === on.id)?.state).toBe(
+    "answered"
+  );
+  await expect(answerAgentQuestion(off.id, ["paid"])).rejects.toThrow(
     "Life looks for a step done only on his own answer"
   );
   setSettings({ payments: null });
-  const card = decisionsNow().find((d) => d.id === off.id);
+  const card = agentQuestionsNow().find((d) => d.id === off.id);
   expect(card && doneSeenByOf(card)).toBe("tap");
-  await answerDecision(off.id, ["paid"]);
-  expect(decisionsNow().find((d) => d.id === off.id)).toMatchObject({
+  await answerAgentQuestion(off.id, ["paid"]);
+  expect(agentQuestionsNow().find((d) => d.id === off.id)).toMatchObject({
     doneSeen: undefined,
     state: "answered",
   });
@@ -518,10 +526,10 @@ test("a failed read is not found with its error; a look that never finished (a c
     DECISIONS,
     `${JSON.stringify({ at: at.toISOString(), id: crashed.id, kind: "answered", options: ["paid"], schemaVersion: 3, via: "connector" })}\n`
   );
-  expect(decisionsNow(at).find((d) => d.id === crashed.id)?.state).toBe(
+  expect(agentQuestionsNow(at).find((d) => d.id === crashed.id)?.state).toBe(
     "answered"
   );
-  const later = decisionsNow(new Date(at.getTime() + 2 * 60_000)).find(
+  const later = agentQuestionsNow(new Date(at.getTime() + 2 * 60_000)).find(
     (d) => d.id === crashed.id
   );
   expect(later).toMatchObject({
@@ -582,14 +590,14 @@ test("a card's parts are checked when asked, each refusal pointing at its page; 
       { id: "other", label: "Paid otherwise", takes: "note" },
     ],
   });
-  await expect(answerDecision(id, ["other"])).rejects.toThrow(
+  await expect(answerAgentQuestion(id, ["other"])).rejects.toThrow(
     "other takes his words"
   );
 });
 
 test("the card's rules are short and each part's are a fetch away", async () => {
-  expect(CARD.length - CARD_SELF_CHECK.length).toBeLessThan(1650);
-  expect(CARD_SELF_CHECK.length).toBeLessThan(1000);
+  expect(DECISION_RULES.length - DECISION_SELF_CHECK.length).toBeLessThan(1650);
+  expect(DECISION_SELF_CHECK.length).toBeLessThan(1000);
   const page = await openById("ask/payment", undefined, undefined, () =>
     Promise.resolve("")
   );
@@ -611,7 +619,7 @@ test("the card's rules are short and each part's are a fetch away", async () => 
 
 test("Life's line of each need, in the agent's order: what a phone that doesn't know the kind draws", async () => {
   const { id } = await transfer();
-  const card = decisionsNow().find((d) => d.id === id);
+  const card = agentQuestionsNow().find((d) => d.id === id);
   expect(needsShownOf(card?.needs).map((n) => n.line)).toEqual([
     "Test Bank 012-3-45678-9, Blue Reef Test Co.",
     "4,500 THB",
@@ -622,11 +630,11 @@ test("Life's line of each need, in the agent's order: what a phone that doesn't 
 test("one payment settles one card: two open cards of the same amount, one payment, only one is seen", async () => {
   const a = await transfer();
   const b = await transfer();
-  const cards = decisionsNow().filter((d) => [a.id, b.id].includes(d.id));
+  const cards = agentQuestionsNow().filter((d) => [a.id, b.id].includes(d.id));
   booked = [payment()];
   expect([...(await readSeenDone(cards)).keys()]).toEqual([a.id]);
   await lookForPaymentsDone(Date.now() + 20 * 60_000);
-  expect(decisionsNow().map((d) => d.state)).toEqual(["seen", "open"]);
+  expect(agentQuestionsNow().map((d) => d.state)).toEqual(["seen", "open"]);
   // The seen card's event is claimed: a later read gives it to no other card.
   expect(await readSeenDone([cards[1] as (typeof cards)[number]])).toEqual(
     new Map()
@@ -647,7 +655,7 @@ test("his second answer after a look that never finished is the one kept, its re
     doneSeen: { state: "not_found" },
   });
   expect(
-    decisionsNow()
+    agentQuestionsNow()
       .find((d) => d.id === id)
       ?.voided?.map((v) => v.answer.at)
   ).toEqual([at.toISOString(), expect.any(String)]);

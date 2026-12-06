@@ -3,7 +3,7 @@ import Library
 import UserNotifications
 
 /// A card's notification, written on the phone from the card Life sent (`read_inbox`): Life's own words, clipped (a
-/// draft never: what he sends is what he read), never words of the phone's. The push carried none (`host/card-push.ts`): only the card's `pushId`.
+/// draft never: what he sends is what he read), never words of the phone's. The push carried none (`host/decision-push.ts`): only the card's `pushId`.
 public struct CardNotification: Sendable, Equatable {
     /// The card's `title`.
     public let title: String

@@ -11,6 +11,7 @@ import {
   voiceKey,
 } from "../sources/voice-speakers";
 import type { ConversationSummaryWork } from "./conversation-summaries";
+import { shownClipsOf } from "./decisions/voice-decisions";
 import { withOf } from "./exchange-reads";
 import { READ_REPLIES } from "./memory-files";
 import {
@@ -52,7 +53,6 @@ import {
   type SpokenPart,
 } from "./spoken-conversations";
 import { turnRefOf, unnamedTurnKey, voiceTokensOf } from "./units";
-import { shownClipsOf } from "./voice-checks";
 import {
   readVoiceGuessesOfMonths,
   type VoiceGuess,

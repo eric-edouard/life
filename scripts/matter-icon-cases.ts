@@ -66,7 +66,7 @@ export const CASES: Case[] = [
   ["The thing with the neighbour", undefined, []],
   ["Sort it out", undefined, []],
   ["Le truc de mardi", undefined, []],
-  ["Check on that", "Done", []],
+  ["Decision on that", "Done", []],
 ];
 
 /** Right, wrong and none over the cases, given each case's pick (null for none). Pure. */

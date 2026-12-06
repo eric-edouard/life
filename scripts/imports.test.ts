@@ -189,9 +189,9 @@ test("only changeTodoItem writes his to-do list: it alone imports the backend, o
 });
 
 // Life sends only a card's draft, on his answer to its outgoing option (.claude/rules/acts-and-sends.md): one path, from his answer to the bridge.
-test("only his answer to a decision sends: answerDecision alone calls sendDraft, which sends through a source's send path, and only matrixSend, the one Matrix send, is built by the sources", () => {
+test("only his answer to a decision sends: answerAgentQuestion alone calls sendDraft, which sends through a source's send path, and only matrixSend, the one Matrix send, is built by the sources", () => {
   expect(importers(["sendDraft"], "draft-send")).toEqual([
-    "apps/server/src/memory/decisions.ts",
+    "apps/server/src/memory/decisions/agent-questions.ts",
   ]);
   expect(importers(["matrixSend"], "matrix")).toEqual([
     "apps/server/src/memory/sources.ts",
@@ -215,7 +215,7 @@ test("only the payments backend imports money, and only money.ts runs the money 
 // A voice guess stays a guess (docs/glossary.md, "voice guess"): what acts on his word is pinned to its writers, so a
 // file that reads or makes guesses (`voice-naming.ts`, `naming-context.ts`, `voice-guesses.ts`) can never be one of them:
 // only the connector forwards a correction to the voice server, and only his word (the command, the connector and the door, through
-// `recordHisCorrection` or `correctByHisWord`, which checks a next step's context), his answer to a check (`answer-check.ts`) and a start's
+// `recordHisCorrection` or `correctByHisWord`, which checks a next step's context), his answer to a check (`answer-decision.ts`) and a start's
 // goal (`change-registered-agent.ts`) record one.
 test("forward and recordCorrection have only their known importers", () => {
   expect(importers(["forward"], "voice-server")).toEqual([
@@ -224,7 +224,7 @@ test("forward and recordCorrection have only their known importers", () => {
   expect(importers(["recordCorrection"], "memory-files")).toEqual([
     "apps/server/src/host/change-registered-agent.ts",
     "apps/server/src/host/correct-matter.ts",
-    "apps/server/src/memory/answer-check.ts",
+    "apps/server/src/memory/decisions/answer-decision.ts",
     "apps/server/src/memory/delete-from-memory.ts",
   ]);
   expect(importers(["recordHisCorrection"], "correct-matter")).toEqual([

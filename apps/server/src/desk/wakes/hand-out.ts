@@ -32,10 +32,10 @@ export function handOutOf(i: {
 export const FIRST_TURN_WAIT = "first turn";
 
 /** How long a handed-out agent has to ask a card or set a wait, from its first turn's beginning. */
-export const CARD_WITHIN_MS = 2 * HOUR;
+export const DECISION_WITHIN_MS = 2 * HOUR;
 
 /** The outcome of an assignment closed for neither asking nor waiting in time. */
-export const NO_CARD_OUTCOME = `no card and no wait within ${CARD_WITHIN_MS / HOUR} hours`;
+export const NO_DECISION_OUTCOME = `no card and no wait within ${DECISION_WITHIN_MS / HOUR} hours`;
 
 /**
  * Whether an assignment the desk opened is still at work: open, no card asked (`hasAsked`) and no wait of its agent's
@@ -54,12 +54,12 @@ export const isWorkingOf = (
   !hasAsked &&
   !(a.wait_is_default === 0 && a.wait_reason !== FIRST_TURN_WAIT);
 
-/** Whether an assignment the desk opened is over its time: still at work (`isWorkingOf`), its own first turn began (`first_begun_at`) `CARD_WITHIN_MS` ago or more. */
-export const isCardOverdue = (
+/** Whether an assignment the desk opened is over its time: still at work (`isWorkingOf`), its own first turn began (`first_begun_at`) `DECISION_WITHIN_MS` ago or more. */
+export const isDecisionOverdue = (
   a: Parameters<typeof isWorkingOf>[0] & { first_begun_at: string | null },
   hasAsked: boolean,
   now: number
 ) =>
   isWorkingOf(a, hasAsked) &&
   a.first_begun_at !== null &&
-  now - Date.parse(a.first_begun_at) >= CARD_WITHIN_MS;
+  now - Date.parse(a.first_begun_at) >= DECISION_WITHIN_MS;

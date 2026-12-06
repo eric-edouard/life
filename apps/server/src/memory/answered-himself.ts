@@ -1,7 +1,10 @@
 import { clock } from "../core/clock";
-import { withdrawnOf } from "./decision-lines";
-import { sinceOf } from "./decision-send";
-import { appendWithdrawals, decisionsNow } from "./decisions";
+import { withdrawnOf } from "./decisions/agent-question-lines";
+import {
+  agentQuestionsNow,
+  appendWithdrawals,
+} from "./decisions/agent-questions";
+import { sinceOf } from "./decisions/decision-send";
 import { readHisMailTo, wroteSince } from "./draft-send";
 import { recordMatterControl } from "./matters/matter-controls";
 
@@ -24,7 +27,7 @@ export function withdrawDraftsAnsweredInChat(
   wrote = wroteSince,
   readHisMail = readHisMailTo
 ) {
-  const open = decisionsNow(now).filter((d) => d.state === "open");
+  const open = agentQuestionsNow(now).filter((d) => d.state === "open");
   const inChats = open.flatMap((d) =>
     d.draft?.chat ? [{ d, draft: d.draft }] : []
   );

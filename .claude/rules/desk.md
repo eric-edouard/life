@@ -126,7 +126,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   A frozen copy's agent (a question case's, `isSecondLifeReading`) also gets the connector's reads of that copy.
 - The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a decision. No plan
   card: an agent asks only what is his, and may `finish` or `set_wait` with none (`desk/first-turns.ts`).
-- A handed-out assignment that neither asked nor waits in two hours closes (`isCardOverdue`). A turn holding the main
+- A handed-out assignment that neither asked nor waits in two hours closes (`isDecisionOverdue`). A turn holding the main
   session's question ends only once it read his words (`main_question`).
 - The caretaker says nothing technical, fixes memory itself with `correct_memory` (`said` from the
   complaint, `complaintWordsIn`), and sends a fault in Life's code only as an anonymized card mailed to
