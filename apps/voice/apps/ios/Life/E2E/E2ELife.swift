@@ -289,26 +289,26 @@
             return data
         }
 
-        /// A fixture under `fixtures/` (`wire/life/`: a server test's; `e2e/`: hand-made). One in `e2e/opening/` holds only
-        /// what differs from `e2e/opening.json`: its `items` replace the opening's of the same id (the others follow), and
-        /// its `without` ids leave the opening's items out.
+        /// A fixture under `fixtures/` (`wire/life/`: a server test's; `e2e/`: hand-made). One naming a `base` holds only
+        /// what differs from that read: its keys replace the base's, its `items` replace the base's of the same id (the
+        /// others follow), and its `without` ids leave the base's items out.
         private func fixture(_ path: String, in held: Held) -> String {
             func text(_ path: String) -> String? {
                 try? String(contentsOf: held.fixtures.appending(path: path), encoding: .utf8)
             }
-            let base = "e2e/opening.json"
-            guard path.hasPrefix("e2e/opening/"), var read = text(path).flatMap(Self.object),
-                let opening = text(base).flatMap(Self.object)
+            guard var read = text(path).flatMap(Self.object), let base = read.removeValue(forKey: "base") as? String,
+                let under = text(base).flatMap(Self.object)
             else { return text(path) ?? "{}" }
             let own = read["items"] as? [[String: Any]] ?? []
             let id = { (item: [String: Any]) in "\(item["id"] ?? item["ref"] ?? "")" }
             let without = Set(read.removeValue(forKey: "without") as? [String] ?? [])
             let ownIds = Set(own.map(id))
-            let kept = (opening["items"] as? [[String: Any]] ?? []).filter {
+            let kept = (under["items"] as? [[String: Any]] ?? []).filter {
                 !without.contains(id($0)) && !ownIds.contains(id($0))
             }
             read["items"] = kept + own
-            return String(decoding: (try? JSONSerialization.data(withJSONObject: read)) ?? Data(), as: UTF8.self)
+            let whole = under.merging(read) { $1 }
+            return String(decoding: (try? JSONSerialization.data(withJSONObject: whole)) ?? Data(), as: UTF8.self)
         }
 
         private static func object(_ text: String) -> [String: Any]? {

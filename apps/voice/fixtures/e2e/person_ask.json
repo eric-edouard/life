@@ -1,0 +1,72 @@
+{
+  "base": "wire/life/read_thread_draft.json",
+  "items": [
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "card": {
+        "about": [],
+        "asker": "life",
+        "at": null,
+        "clips": [],
+        "contactsCard": null,
+        "context": "Her Contacts card says “Manager, Test Bakery”.",
+        "deadline": null,
+        "draft": null,
+        "goal": null,
+        "group": "at organization",
+        "kind": "person",
+        "likelyPeople": [
+          {
+            "kind": "organization",
+            "line": "where Test Ana works",
+            "name": "Test Bakery",
+            "ref": "person:test-bakery"
+          }
+        ],
+        "links": [],
+        "notSent": null,
+        "onMatters": [],
+        "onSilence": null,
+        "options": [
+          {
+            "icon": "done",
+            "id": "yes",
+            "label": "Yes",
+            "takes": null
+          },
+          {
+            "icon": "no",
+            "id": "not-at-organization",
+            "label": "No",
+            "takes": null
+          }
+        ],
+        "question": "Is Test Ana at Test Bakery as Manager?",
+        "ref": "at:person:test-bakery~person:test-ana~babe3050",
+        "ridesOn": {
+          "matterIds": [],
+          "matters": 0,
+          "observations": 1,
+          "pages": 0
+        },
+        "said": null,
+        "since": null,
+        "subject": null,
+        "title": "Link someone to an organization",
+        "lifeLinks": [],
+        "matter": null,
+        "misread": {
+          "cause": "db4d1f434bc9e964"
+        },
+        "confirm": [],
+        "openingPart": "questions",
+        "pushId": "666b54da6e5315ad"
+      },
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "at:person:test-bakery~person:test-ana~babe3050",
+      "state": "needs_you"
+    }
+  ]
+}

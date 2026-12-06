@@ -1,4 +1,5 @@
 {
+  "base": "e2e/opening.json",
   "earlier": null,
   "version": "opening-1",
   "items": [
