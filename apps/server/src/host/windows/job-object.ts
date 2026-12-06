@@ -100,14 +100,17 @@ function windowsKernel(): JobKernel {
       returns: FFIType.i32,
     },
   });
+  // Bun's types allow a bigint for a returned pointer; a handle is a number to every other call, so it is made one.
+  const handleOf = (h: bigint | Pointer | null) =>
+    typeof h === "bigint" ? (Number(h) as Pointer) : h;
   return {
     assign: (job, process) =>
       symbols.AssignProcessToJobObject(job, process) !== 0,
     close: (handle) => {
       symbols.CloseHandle(handle);
     },
-    create: () => symbols.CreateJobObjectW(null, null),
-    open: (pid) => symbols.OpenProcess(ASSIGN_ACCESS, 0, pid),
+    create: () => handleOf(symbols.CreateJobObjectW(null, null)),
+    open: (pid) => handleOf(symbols.OpenProcess(ASSIGN_ACCESS, 0, pid)),
     setLimits: (job, info) =>
       symbols.SetInformationJobObject(
         job,
