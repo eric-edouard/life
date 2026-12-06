@@ -416,12 +416,12 @@ struct RootView: View {
     /// The Pendant, with Settings folded inside.
     private var pendantButton: some View {
         Button {
-            door.open(.pendant)
+            door.open(hasOnlyPhone ? .settings(.needs) : .pendant)
         } label: {
-            pendantMark
+            if hasOnlyPhone { Glyph(.settings, size: 24).foregroundStyle(Palette.fg) } else { pendantMark }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(isRecording ? "Pendant, recording" : "Pendant, not recording")
+        .accessibilityLabel(hasOnlyPhone ? "Settings" : isRecording ? "Pendant, recording" : "Pendant, not recording")
     }
 
     /// The iPhone Duo's vertical system rail, on the thread.
@@ -465,6 +465,9 @@ struct RootView: View {
             .accessibilityLabel("Component gallery")
         }
     #endif
+
+    /// He has no pendant: the top button opens Settings, never a Pendant screen with nothing on it.
+    private var hasOnlyPhone: Bool { onboarding.hasOnlyPhone(hasKnownPendant: capture.hasKnownPendant) }
 
     private var pendantMark: some View {
         Group {

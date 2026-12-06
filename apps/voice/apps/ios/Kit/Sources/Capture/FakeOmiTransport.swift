@@ -77,8 +77,10 @@
 
         public func start() { continuation.yield(.availability(.poweredOn)) }
 
-        public func scan() {
-            if !connected { continuation.yield(.discovered(DiscoveredPendant(id: id, name: "Omi"))) }
+        public func scan(for kind: DeviceKind?) {
+            if !connected, kind != .limitless {
+                continuation.yield(.discovered(DiscoveredPendant(id: id, name: "Omi")))
+            }
         }
 
         public func stopScan() {}

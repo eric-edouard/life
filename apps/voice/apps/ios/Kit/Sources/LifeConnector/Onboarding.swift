@@ -108,6 +108,20 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// The pendant model a choice index names, without matching display text.
+    public enum PendantPick: Equatable, Sendable {
+        case omi
+        case limitless
+    }
+
+    public static func pendantPick(_ pick: Int) -> PendantPick? {
+        switch pick {
+        case 0: .omi
+        case 1: .limitless
+        default: nil
+        }
+    }
+
     /// The pendant picked among `choices`, by the first word of its title ("Limitless Pendant" pairs as "Limitless");
     /// the first one while none is.
     public static func pendantName(pick: Int) -> String {
@@ -131,6 +145,11 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
     /// Whether this access still needs setup: not asked, half done, limited, or off.
     public static func isPending(_ status: Status) -> Bool {
         isWaiting(status) || needsSettings(status)
+    }
+
+    /// Whether this access still shows on the post-flow setup card: pending, except Location's provisional Always (`half`).
+    public func isShownInCard(_ status: Status) -> Bool {
+        Self.isPending(status) && !(self == .location && status == .half)
     }
 
     /// The line under the title. `paired`: what the pendant says once paired ("battery 92%").
@@ -247,8 +266,8 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
     /// The pendant's row: paired, Bluetooth refused, skipped, or not asked yet.
     public static func pendant(hasPendant: Bool, bluetooth: Status, hasNone: Bool) -> Status {
         if hasPendant { return .allowed }
-        if bluetooth == .off { return .off }
-        return hasNone ? .skipped : .notAsked
+        if hasNone { return .skipped }
+        return bluetooth == .off ? .off : .notAsked
     }
 }
 
@@ -309,6 +328,10 @@ public struct Onboarding: Codable, Equatable, Sendable {
         defaults.set(data, forKey: Self.key)
     }
 
+    /// The screen-by-screen flow shows from the first pairing until it says "You’re all set" (`hasCompletedFlow`), never
+    /// unmounted earlier by what the permissions say. Existing users who answered steps before it existed stay on the thread.
+    public var showsFlow: Bool { isBegun && !hasCompletedFlow && answered.isEmpty }
+
     /// A first pairing began it.
     public mutating func begin() { isBegun = true }
 
@@ -366,7 +389,7 @@ public struct Onboarding: Codable, Equatable, Sendable {
         spell.numberStyle = .spellOut
         spell.locale = Locale(identifier: "en")
         let word = (spell.string(from: count as NSNumber) ?? "\(count)").capitalized
-        return "\(word) things so I can help; leave any of them."
+        return "\(word) \(count == 1 ? "thing" : "things") so I can help; leave any of them."
     }
     public static let setUpPhone = "Set up your phone"
     public static let allOnPhone = "That’s all I need on your phone."

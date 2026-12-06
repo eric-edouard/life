@@ -367,3 +367,23 @@ private actor FirstDialFails {
     #expect(!serverFirst.needsProof(for: link))
     #expect(serverFirst.pending(from: halves) == [.life])
 }
+
+/// Regression case: ios-iroh-address-masking
+@Test func loopbackOverTheMacLinkReadsAsTheLink() throws {
+    #expect(try #require(URL(string: "http://127.0.0.1:46200")).addressWords == "Your Mac (encrypted link)")
+    #expect(try #require(URL(string: "https://life.example.com")).addressWords == "life.example.com")
+    #expect(try #require(URL(string: "https://life.example.com:8443")).addressWords == "life.example.com:8443")
+}
+
+@Test(.timeLimit(.minutes(1))) func withinReturnsValueAndTimesOutWhenStalled() async throws {
+    let fast = try await MacLinkDialer.within(.seconds(5)) { 42 }
+    #expect(fast == 42)
+    do {
+        _ = try await MacLinkDialer.within(.milliseconds(50)) {
+            await withUnsafeContinuation { (_: UnsafeContinuation<Int, Never>) in }
+        }
+        Issue.record("stalled work did not time out")
+    } catch {
+        #expect((error as? URLError)?.code == .timedOut)
+    }
+}

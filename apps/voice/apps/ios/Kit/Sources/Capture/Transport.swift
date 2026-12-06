@@ -67,7 +67,8 @@ public protocol PendantTransport: Sendable {
     var events: AsyncStream<TransportEvent> { get }
     /// Starts reporting availability (and restoration). The real radio did at init; what it reported waits in `events`.
     func start() async
-    func scan() async
+    /// Scans for `kind` alone, or for any pendant when nil.
+    func scan(for kind: DeviceKind?) async
     func stopScan() async
     /// A pending connect that never times out: it completes whenever the Pendant comes into range.
     func connect(_ id: UUID) async

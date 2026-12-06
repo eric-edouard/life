@@ -73,10 +73,16 @@ public actor CoreBluetoothTransport: PendantTransport {
     /// The central exists since `init`; its first state and any restoration are already on `events`.
     public func start() {}
 
-    public func scan() {
+    public func scan(for kind: DeviceKind?) {
         guard central.state == .poweredOn else { return }
         // Background scans must name a service; foreground ones do too, to save power. An Omi advertises its audio service.
-        central.scanForPeripherals(withServices: [serviceUUID, omiAudioUUID])
+        let services =
+            switch kind {
+            case .limitless: [serviceUUID]
+            case .omi: [omiAudioUUID]
+            case nil: [serviceUUID, omiAudioUUID]
+            }
+        central.scanForPeripherals(withServices: services)
     }
 
     public func stopScan() {
