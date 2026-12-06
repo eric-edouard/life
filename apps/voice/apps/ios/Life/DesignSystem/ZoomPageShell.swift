@@ -74,7 +74,8 @@ struct ZoomPageShell<Content: View>: View {
             .padding(.top, Metrics.Spacing.s)
             .padding(.bottom, Metrics.Spacing.l)
         }
-        .scrollBounceBehavior(.basedOnSize, axes: .vertical)
+        // Even a short page drags, so a drag down pulls the keyboard away, as on the thread.
+        .scrollBounceBehavior(.always, axes: .vertical)
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollDismissesKeyboard(.interactively)
