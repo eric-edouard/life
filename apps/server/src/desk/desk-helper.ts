@@ -16,6 +16,7 @@ import { endTurnsCutByRestart } from "./agent-turns/recover-agent-turns";
 import { tick } from "./desk-clock";
 import { openDoor } from "./desk-door";
 import { type Desk, openDesk, postReportLine } from "./desk-store";
+import { tickOnWrites } from "./desk-ticks";
 import { resumeOutsideAsks } from "./main-session-resume";
 import { catchUpHandoffs } from "./one-off-projects";
 import { claudeSdkRuntime } from "./runtimes/claude-sdk-runtime";
@@ -35,7 +36,6 @@ import {
   stepTurnModel,
   stepTurnSearchCost,
 } from "./store-step";
-import { pauseTick } from "./tick-pause";
 
 // The desk's helper, `life desk`: its own process (Life.app's supervisor keeps it while `desk` is set), its own lock in
 // `MACHINE_DIR`, its own store and its door; never the memory lock. Off, it returns before any of them.
@@ -46,9 +46,6 @@ export const RUNTIMES: Record<RuntimeName, Runtime> = {
   codex: codexAppRuntime(),
   pi: piRuntime(),
 };
-/** The clock ticks every 5 s (his answer starts a turn within 15 s); the messages are polled every 6th tick, 30 s. */
-const TICK_MS = 5000;
-const POLL_EVERY = 6;
 /** A tick past this has hung: the helper exits, and the supervisor starts it again. */
 const HUNG_AFTER = 5 * MIN;
 
@@ -94,11 +91,16 @@ export async function desk() {
       process.exit(1);
     }
   }, MIN);
-  for (let n = 0; ; n += 1) {
+  // A tick that throws crashes the helper, as the loop did; the supervisor starts it again.
+  tickOnWrites((isPollDue) => {
     since = performance.now();
-    // biome-ignore lint/performance/noAwaitInLoops: one tick at a time, then a pause
-    await tick(d, n % POLL_EVERY === 0).then(() => pauseTick(TICK_MS));
-  }
+    return tick(d, isPollDue).catch((error: unknown) => {
+      console.error(`${clock().toISOString()} desk: ${String(error)}`);
+      log("run.error", { ...errorOf(error), command: "desk", step: "crash" });
+      process.exit(1);
+    });
+  });
+  return await new Promise<number>(() => undefined);
 }
 
 /**

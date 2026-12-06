@@ -100,7 +100,6 @@ import {
 import { readSpokenAsk } from "./spoken-ask-intake";
 import { readT3Seat } from "./t3-seat";
 import { codeInT3, readT3ThreadOf } from "./t3-thread";
-import { wakeTick } from "./tick-pause";
 import {
   admitAssignmentCall,
   isCaretakerFix,
@@ -640,7 +639,6 @@ export function doorServer(desk: Desk, id: string) {
         report ?? false,
         askLifeRefOf(desk, turn?.id, "complain", { card: card ?? "" })
       );
-      wakeTick();
       acted(turn, { kind: "fix" });
       return reached;
     }
