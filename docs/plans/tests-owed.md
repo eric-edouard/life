@@ -1,6 +1,6 @@
 # Tests owed
 
-Explanation: the tests Life v4 left for later. The owner's direction of 25 Nov 2026 for v4 ([the plan](2026-11-25-overhaul/README.md)):
+Explanation: the tests Life v4 left for later. The owner's direction of 25 Nov 2026 for v4 :
 tests only for what is critical (sends, memory writers, the owner's directory, the send guard, the desk's store); the
 rest is checked by running it and owed here. Each bundle adds its rows when its PR opens; a row goes when its test lands.
 

@@ -115,6 +115,6 @@ Life's paid services run under one monthly amount the person sets. It is a soft 
 2026): Life projects the month from its spending (`read_spending`) and, before passing the amount, asks once whether to
 raise it or slow down. Past it, Life first slows what can wait (handing matters out, backfills, background models) and
 never stops recording or answering. A prepaid balance about to run out is asked the same way. Whether fixed
-subscriptions count toward the amount is open. Not built yet: [the chat-first plan](plans/2026-11-23-chat-first-app.md).
+subscriptions count toward the amount is open. Not built yet: [the chat-first plan](https://github.com/eric-edouard/life/blob/ea855cf85add842c68dd7b85737e858619877d18/docs/plans/2026-11-23-chat-first-app.md).
 
 Next: [`brand.md`](brand.md) for how it looks.

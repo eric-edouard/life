@@ -7,7 +7,7 @@ and the decisions the owner takes before the phone bundles (P2, P3) build from i
 [`2026-11-25-app-v4.html`](2026-11-25-app-v4.html), published as the owner's private artifact
 [app v4](2026-11-25-app-v4.html). The current spec
 ([`philosophy.md`](../philosophy.md)) and the v4 plan
-([`../../plans/2026-11-25-overhaul/README.md`](../../plans/2026-11-25-overhaul/README.md)) still win where this page
+([the v4 plan](https://github.com/eric-edouard/life/blob/ea855cf85add842c68dd7b85737e858619877d18/docs/plans/2026-11-25-overhaul/README.md)) still win where this page
 only proposes.
 
 ## The nine pieces, as drawn
