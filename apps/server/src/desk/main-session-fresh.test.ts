@@ -33,7 +33,7 @@ test("a main session past its size, or quiet over an hour, is stopped and the ne
       return said;
     };
   };
-  // Within an agent's window and its time: the same session, no brief. 70k once started a fresh one (a 60k limit of its
+  // Within half an agent's window and its time: the same session, no brief. 70k once started a fresh one (a 60k limit of its
   // own, a session starts near 50k): a cold start every few asks (6 Dec 2026).
   t.desk.db.run("update turn set context_used = 70000");
   expect((await next("And now?")())?.ref).toBe(first.ref);
@@ -42,8 +42,8 @@ test("a main session past its size, or quiet over an hour, is stopped and the ne
     "insert into thread_entry (asked_at, words, answer, deleted_at) values (?1, 'Forget this', 'Gone', ?1)",
     [clock().toISOString()]
   );
-  // Past an agent's window: a fresh one, given what was said before.
-  t.desk.db.run("update turn set context_used = 310000");
+  // Past half an agent's window: a fresh one, given what was said before.
+  t.desk.db.run("update turn set context_used = 160000");
   const grown = await next("What next?")();
   expect(grown?.ref).not.toBe(first.ref);
   expect(t.fake.stopped).toContain(first.ref);
@@ -65,7 +65,7 @@ test("presence keeps a session warm, but never an outgrown one: the next ask sta
   );
   await keepMainSession(t.desk);
   expect(t.fake.kept).toEqual([first.ref]);
-  t.desk.db.run("update turn set context_used = 310000");
+  t.desk.db.run("update turn set context_used = 160000");
   await keepMainSession(t.desk);
   expect(t.fake.kept).toEqual([first.ref]);
 });

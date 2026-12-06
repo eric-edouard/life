@@ -137,7 +137,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
 - The main session (`desk/main-session.ts`, one at most) wakes only on his words, never the clock, an
   event or the hand-out; low-confidence words run no turn. His words are its prompt as he sent them (a fresh
   session's opens with his last exchanges, as data). It stays small and quick (glossary, "main session"): on Claude and pi,
-  never give it his connectors, global instruction files, skills, or (on Claude) his own Claude settings, plugins and hooks back (`settingSources: []`; only shell/read tools: `MAIN_SESSION_TOOLS` on Claude, `bash`/`read` + `LIFE_PI_MAIN` on pi); a session past an agent's window or quiet over an hour starts fresh, never compacted.
+  never give it his connectors, global instruction files, skills, or (on Claude) his own Claude settings, plugins and hooks back (`settingSources: []`; only shell/read tools: `MAIN_SESSION_TOOLS` on Claude, `bash`/`read` + `LIFE_PI_MAIN` on pi); a session past half an agent's window or quiet over an hour starts fresh, never compacted.
   Its door's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`, `record_instruction`) are no other
   agent's, but the caretaker's `correct_memory` and `send_life_work`.
 - **A wake for a busy agent steers its running turn; it never queues** (his ruling), on every runtime, main
