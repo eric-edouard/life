@@ -1,19 +1,13 @@
 // Proof of concept: not part of Life (README.md). The watcher's decisions without the connector or T3.
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pollsOf } from "./event-routes";
 import { isDue, type State } from "./poc";
 import { holdChangesOf, readHisMessages } from "./step-ins";
-import {
-  readWakes,
-  summaryOf,
-  unwokenOf,
-  type Wake,
-  wakesOfDay,
-} from "./wakes";
+import { summaryOf, unwokenOf, type Wake, wakesOfDay } from "./wakes";
 
 const fresh = (): State => ({
   cursors: {},
@@ -193,23 +187,4 @@ test("an event already woken for a thread is never sent to it again (a crash bef
   ];
   expect(unwokenOf(wakes, "t1", ["e1", "e2"])).toEqual(["e2"]);
   expect(unwokenOf(wakes, "t2", ["e1"])).toEqual(["e1"]);
-});
-
-test("a tick reads only the newest wakes that fit its tail, never a cut line (#2261)", () => {
-  const dir = mkdtempSync(join(tmpdir(), "poc-wakes-"));
-  const line = (n: number) =>
-    JSON.stringify({
-      at: `2026-12-0${n}T10:00:00Z`,
-      cause: "message",
-      events: [`e${n}`],
-      thread: "t",
-    });
-  writeFileSync(
-    join(dir, "wakes.jsonl"),
-    `${[1, 2, 3].map(line).join("\n")}\n`
-  );
-  expect(readWakes(dir).map((w) => w.events[0])).toEqual(["e1", "e2", "e3"]);
-  expect(readWakes(dir, line(3).length + 10).map((w) => w.events[0])).toEqual([
-    "e3",
-  ]);
 });

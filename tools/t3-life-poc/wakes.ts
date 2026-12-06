@@ -1,6 +1,6 @@
 // The watcher's wake log (`wakes.jsonl`): what woke each session, read back for its cost and for `poc.ts summary`.
 
-import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Delivery } from "./t3-send";
 
@@ -14,26 +14,11 @@ export interface Wake {
   thread: string;
 }
 
-/**
- * The wakes logged in `dir`: every one, or with `tailBytes` only the newest that fit in it (the tick's, whose poll cursors
- * make older wakes moot), so a tick's read stays the same size however long the log grows.
- */
-export const readWakes = (
-  dir: string,
-  tailBytes = Number.POSITIVE_INFINITY
-) => {
+/** Every wake logged in `dir`. */
+export const readWakes = (dir: string) => {
   const path = join(dir, "wakes.jsonl");
-  if (!existsSync(path)) {
-    return [];
-  }
-  const size = statSync(path).size;
-  const start = Math.max(0, size - tailBytes);
-  const fd = openSync(path, "r");
-  const bytes = Buffer.alloc(size - start);
-  readSync(fd, bytes, 0, bytes.length, start);
-  closeSync(fd);
-  const lines = bytes.toString("utf8").split("\n");
-  return (start > 0 ? lines.slice(1) : lines)
+  return (existsSync(path) ? readFileSync(path, "utf8") : "")
+    .split("\n")
     .filter(Boolean)
     .map((l) => JSON.parse(l) as Wake);
 };

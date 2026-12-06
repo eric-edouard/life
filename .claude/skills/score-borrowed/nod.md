@@ -98,4 +98,4 @@ git is in the v4 plan's `positions.md` (git history), "Memory in git".
 | Status lines that name the model, a list of recent steps, a task list with states | They show the insides |
 | Nod's memory | Life's is deeper |
 
-Next: [the plan](README.md).
+Next: [the plan](https://github.com/eric-edouard/life/blob/ea855cf85add842c68dd7b85737e858619877d18/docs/plans/2026-11-25-overhaul/README.md).

@@ -68,10 +68,11 @@ await step("checkout", async () => {
     await $`git -C ${root} worktree add --detach --quiet ${tree} ${sha}`;
   }
 });
-// What the build reads: the iOS app's tree, the devices it is signed for and Xcode; written after a build finished.
+// What the build reads: the iOS app's tree and Life's fonts (`assets/fonts`), the devices it is signed for and Xcode;
+// written after a build finished.
 const key = [
   (
-    await $`git -C ${tree} rev-parse ${"HEAD:apps/voice/apps/ios"}`.text()
+    await $`git -C ${tree} rev-parse ${"HEAD:apps/voice/apps/ios"} ${"HEAD:assets/fonts"}`.text()
   ).trim(),
   phone,
   watchUdid,
