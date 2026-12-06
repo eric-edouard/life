@@ -219,7 +219,10 @@ export async function endByHisWord(
   isDropped = false,
   matterId?: string,
   closeWhole = true,
-  card?: { ref: string; title: string }
+  card?: Pick<
+    Extract<Correction, { kind: "move-ended" }>,
+    "context" | "ref" | "said" | "title"
+  >
 ) {
   const items = open.filter((s) => s.kind === "todo_item").map((s) => s.ref);
   const observations = open
@@ -259,9 +262,8 @@ export async function endByHisWord(
           kind: "move-ended",
           matter: matterId,
           note,
-          ref: card.ref,
           steps: open.map((s) => s.ref),
-          title: card.title,
+          ...card,
           ...(isDropped ? { dropped: true } : {}),
           ...(stored ? { matterRev: stored.rev } : {}),
         })

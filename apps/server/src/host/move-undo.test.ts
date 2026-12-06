@@ -100,7 +100,18 @@ const tap = () =>
     false,
     M,
     true,
-    { ref: REF, title: "Fix the gate" }
+    {
+      context: "Your move.",
+      ref: REF,
+      said: {
+        at: "2026-12-01",
+        by: null,
+        channel: null,
+        text: "Fix the gate",
+        to: null,
+      },
+      title: "Fix the gate",
+    }
   );
 
 let tick: ReturnType<typeof spyOn>;
@@ -143,16 +154,35 @@ test("undo-step-done: his Undo of Mark as done unticks its item, puts the matter
     expect.objectContaining({
       decision: expect.objectContaining({
         answer: expect.objectContaining({ options: ["done"] }),
+        context: "Your move.",
         options: [
           { icon: "done", id: "done", label: "Mark as done" },
           { icon: "drop", id: "drop", label: "Drop" },
         ],
+        said: expect.objectContaining({ text: "Fix the gate" }),
         title: "Fix the gate",
         undo: { line: null },
       }),
       isOpen: false,
       ref: REF,
       state: "settled",
+    })
+  );
+  // A deletion since his tap hides the words it stored.
+  await recordCorrection({
+    cuts: [],
+    kind: "deleted",
+    oldHashes: [],
+    refs: ["unit_00000000a0d1"],
+    said: "that goes",
+    shown: [],
+    withSources: false,
+  });
+  const hidden = await readThread();
+  expect("opening" in hidden && hidden.opening?.asks).toContainEqual(
+    expect.objectContaining({
+      decision: expect.objectContaining({ context: null, said: null }),
+      ref: REF,
     })
   );
   ledger({ completed: true });

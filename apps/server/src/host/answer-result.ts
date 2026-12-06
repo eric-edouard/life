@@ -589,7 +589,12 @@ async function answer(ref: string, a: DecisionAnswer, call: ToolCall) {
         isDropped,
         open.matter?.id,
         moveClosesWhole,
-        { ref: open.ref, title: open.title }
+        {
+          context: open.context,
+          ref: open.ref,
+          said: open.said,
+          title: open.title,
+        }
       );
     },
     look: lookForDone,
