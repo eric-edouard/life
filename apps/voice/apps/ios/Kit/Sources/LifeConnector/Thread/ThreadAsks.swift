@@ -136,6 +136,21 @@ public final class ThreadAsks {
     /// What he has typed or edited for `draftEdit`: the one source of truth for the field's visible text while editing
     /// a draft, cleared only when cancelled or accepted for submission.
     public var draftEditWords = ""
+    /// Distinct per `beginDraftEdit` opening so a pending submission from an earlier edit session never commits a
+    /// cancelled-and-reopened edit on the same card.
+    public private(set) var draftEditSession = UUID()
+
+    public struct DraftEditSubmission: Sendable, Equatable {
+        public let session: UUID
+        public let edit: DraftEdit
+        public let words: String
+    }
+
+    /// Captures the active edit session and exact visible words at Send tap time.
+    public func captureDraftEditSubmission() -> DraftEditSubmission? {
+        guard let edit = draftEdit else { return nil }
+        return DraftEditSubmission(session: draftEditSession, edit: edit, words: draftEditWords)
+    }
     /// His words on what to change, on their way, until Life's card carries them as `revision`.
     public private(set) var sentChange: SentChange?
     /// Who moves next on a matter, he (`true`) or Life: whether Life wrote it (`LifeStore.holdMatter`).
@@ -216,6 +231,7 @@ public final class ThreadAsks {
         (items, queued, caughtUp, taps, pushedCards, answeredAsks) = (
             ReadState(), QueuedAnswers(), nil, AnswerTaps(), PushedCards(), [:]
         )
+        draftEditSession = UUID()
         (openedAskRef, naming, namingWords, namedVoice, draftEdit, draftEditWords, sentChange) = (
             nil, nil, "", nil, nil, "", nil
         )
@@ -480,6 +496,7 @@ public final class ThreadAsks {
     /// the same matter and waits for any in-flight hand-back on that matter before reacquiring.
     public func beginDraftEdit(_ edit: DraftEdit) {
         cancelDraftEdit()
+        draftEditSession = UUID()
         draftEdit = edit
         draftEditWords =
             switch edit.kind {
@@ -524,6 +541,7 @@ public final class ThreadAsks {
     /// active and no newer edit on the same matter has taken over.
     public func cancelDraftEdit() {
         let (matter, take) = (draftEdit?.matter, draftEditTake)
+        draftEditSession = UUID()
         (draftEdit, draftEditTake, draftEditWords) = (nil, nil, "")
         guard let matter, let take else { return }
         let releaseToken = UUID()
@@ -553,11 +571,15 @@ public final class ThreadAsks {
     }
 
     /// His text sent: by hand, the answer replacing the card with it; by words, what to change, kept as `sentChange`
-    /// until `changeSettled`. Nil when empty, when another answer is already running on the card (`isCardBusy`, leaving
-    /// `draftEdit` and `draftEditWords` intact so his text is preserved), or when a hand edit is unchanged (handed
-    /// back, as Cancel).
-    public func commitDraftEdit(_ text: String? = nil, isCardBusy: Bool = false) -> AnswerRequest? {
+    /// until `changeSettled`. Nil when empty, when another answer is already running on the card (`isCardBusy`), when
+    /// the edit session or visible words changed since Send was tapped (`expectedSession` / `expectedWords`, leaving
+    /// the newer edit open and untouched), or when a hand edit is unchanged (handed back, as Cancel).
+    public func commitDraftEdit(
+        _ text: String? = nil, isCardBusy: Bool = false, expectedSession: UUID? = nil, expectedWords: String? = nil
+    ) -> AnswerRequest? {
         guard !isCardBusy, let edit = draftEdit else { return nil }
+        if let expectedSession, expectedSession != draftEditSession { return nil }
+        if let expectedWords, expectedWords != draftEditWords { return nil }
         let trimmed = (text ?? draftEditWords).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         switch edit.kind {

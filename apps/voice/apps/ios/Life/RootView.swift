@@ -392,14 +392,14 @@ struct RootView: View {
     }
 
     private func send() {
-        // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask; `draftEditWords`
-        // stays intact until `LifeStore.commitDraftEdit` confirms the card is not busy and accepts the commit.
-        if let edit = life.asks.draftEdit {
-            guard !life.asks.draftEditWords.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                !life.state(of: .answer(ref: edit.ref)).isRunning
+        // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask; capture the
+        // session and exact visible words at Send tap time so nothing entered after the tap is ever consumed or cleared.
+        if let submission = life.asks.captureDraftEditSubmission() {
+            guard !submission.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                !life.state(of: .answer(ref: submission.edit.ref)).isRunning
             else { return }
             let target = life.pairedLife
-            Task { await life.commitDraftEdit(for: target) }
+            Task { await life.commitDraftEdit(submission, for: target) }
             return
         }
         // Wait until an opening Ask, Matter, or Profile overlay resolves before routing Send so words never leak into

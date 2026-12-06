@@ -755,19 +755,21 @@ final class LifeStore {
     }
 
     /// His change of a draft sent: by hand, Life replaces the card with his exact text (ordered after any in-flight
-    /// matter hand-back); by words, its agent redoes it. Never closes `asks.draftEdit` or clears `asks.draftEditWords`
-    /// until any in-flight hand-back finishes and the card is confirmed not busy, so a competing answer (before or
-    /// during hand-back) never erases the owner's edited text.
-    func commitDraftEdit(for target: PairedLife? = nil) async {
-        guard let edit = asks.draftEdit else { return }
+    /// matter hand-back); by words, its agent redoes it. Bound to the edit session and exact visible words captured at
+    /// Send tap time so typing more words, cancelling/reopening the same card, or a competing answer during hand-back
+    /// never submits stale or newly-typed words or clears the field.
+    func commitDraftEdit(_ submission: ThreadAsks.DraftEditSubmission, for target: PairedLife? = nil) async {
         let startPairing = asks.pairing
-        guard !state(of: .answer(ref: edit.ref)).isRunning else { return }
-        if case .byHand = edit.kind {
-            await asks.waitForMatterHandBack(edit.matter)
+        guard !state(of: .answer(ref: submission.edit.ref)).isRunning else { return }
+        if case .byHand = submission.edit.kind {
+            await asks.waitForMatterHandBack(submission.edit.matter)
         }
-        guard startPairing == asks.pairing, asks.draftEdit == edit else { return }
-        let isBusy = state(of: .answer(ref: edit.ref)).isRunning
-        guard let request = asks.commitDraftEdit(isCardBusy: isBusy) else { return }
+        guard startPairing == asks.pairing else { return }
+        let isBusy = state(of: .answer(ref: submission.edit.ref)).isRunning
+        guard
+            let request = asks.commitDraftEdit(
+                isCardBusy: isBusy, expectedSession: submission.session, expectedWords: submission.words)
+        else { return }
         await answer(request, for: target, queueIfOutOfReach: true)
         asks.changeSettled(request.ref)
     }

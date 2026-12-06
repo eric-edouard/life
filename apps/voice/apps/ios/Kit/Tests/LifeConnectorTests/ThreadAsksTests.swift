@@ -484,6 +484,60 @@ private func cache() -> ReadCache {
     #expect(asks.draftEdit == nil && asks.draftEditWords.isEmpty)
 }
 
+/// Changing the visible words OR cancelling and reopening the same draft while a pending submission awaits an
+/// in-flight hand-back aborts that stale submission, leaving the newer edit open and its words intact.
+@MainActor @Test func pendingDraftSubmissionAbortsIfWordsChangeOrEditReopensDuringHandBack() async throws {
+    let asks = ThreadAsks(cache: nil)
+    var releasePaused: CheckedContinuation<Bool, Never>?
+    var pauseNextRelease = true
+    asks.holdMatter = { _, isHis in
+        if !isHis, pauseNextRelease {
+            pauseNextRelease = false
+            return await withCheckedContinuation { releasePaused = $0 }
+        }
+        return true
+    }
+    let edit = ThreadAsks.DraftEdit(
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+
+    // 1. Owner edits text during hand-back wait -> pending submission aborts and keeps the newer words open.
+    asks.beginDraftEdit(edit)
+    asks.cancelDraftEdit()
+    for _ in 0..<50 where releasePaused == nil { try await Task.sleep(for: .milliseconds(10)) }
+    asks.beginDraftEdit(edit)
+    asks.draftEditWords = "See you at 9"
+    let firstTap = try #require(asks.captureDraftEditSubmission())
+    let firstSubmit = Task { @MainActor () -> AnswerRequest? in
+        await asks.waitForMatterHandBack(firstTap.edit.matter)
+        return asks.commitDraftEdit(expectedSession: firstTap.session, expectedWords: firstTap.words)
+    }
+    try await Task.sleep(for: .milliseconds(20))
+    asks.draftEditWords = "See you at 10"
+    releasePaused?.resume(returning: true)
+    releasePaused = nil
+    #expect(await firstSubmit.value == nil)
+    #expect(asks.draftEdit == edit && asks.draftEditWords == "See you at 10")
+
+    // 2. Owner cancels and reopens the exact same draft during hand-back wait -> stale session aborts.
+    pauseNextRelease = true
+    asks.cancelDraftEdit()
+    for _ in 0..<50 where releasePaused == nil { try await Task.sleep(for: .milliseconds(10)) }
+    asks.beginDraftEdit(edit)
+    asks.draftEditWords = "See you at 11"
+    let secondTap = try #require(asks.captureDraftEditSubmission())
+    let secondSubmit = Task { @MainActor () -> AnswerRequest? in
+        await asks.waitForMatterHandBack(secondTap.edit.matter)
+        return asks.commitDraftEdit(expectedSession: secondTap.session, expectedWords: secondTap.words)
+    }
+    try await Task.sleep(for: .milliseconds(20))
+    asks.cancelDraftEdit()
+    asks.beginDraftEdit(edit)
+    asks.draftEditWords = "See you at 11"
+    releasePaused?.resume(returning: true)
+    #expect(await secondSubmit.value == nil)
+    #expect(asks.draftEdit == edit && asks.draftEditWords == "See you at 11")
+}
+
 /// "Change something…" goes through the Ask Life field: no matter held, his words go as `revise` and stay shown as on
 /// their way until Life answers.
 @MainActor @Test func aChangeByWordsGoesThroughTheFieldAsARevise() {
