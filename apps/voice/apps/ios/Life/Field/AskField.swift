@@ -75,7 +75,7 @@ struct AskField: View {
             .padding(.bottom, hasBar ? Metrics.Spacing.xs : 0)
         }
         // Not `.interactive()`: it takes the taps meant for the +'s menu once the field grows.
-        .glassEffect(.regular, in: .rect(cornerRadius: Metrics.Radius.pill))
+        .floatingGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
         .motion(Motion.standard, value: telling)
         .motion(Motion.standard, value: draftEdit)
         .motion(Motion.standard, value: attachments)

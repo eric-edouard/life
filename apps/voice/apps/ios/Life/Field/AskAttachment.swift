@@ -147,7 +147,7 @@ struct AttachmentTray: View {
         } label: {
             Glyph(.close, size: 10).foregroundStyle(Palette.fg)
                 .frame(width: Metrics.attachRemove, height: Metrics.attachRemove)
-                .glassEffect(.regular, in: .circle)
+                .floatingGlass(in: .circle)
                 .padding(Metrics.Spacing.xs)
                 .frame(width: Metrics.tapTarget, height: Metrics.tapTarget, alignment: .topTrailing)
                 .contentShape(.rect)

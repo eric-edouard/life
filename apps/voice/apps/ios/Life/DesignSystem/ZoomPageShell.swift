@@ -320,10 +320,9 @@ private struct ZoomOverlayStageModifier: ViewModifier {
     }
 }
 
-/// The scroll's bottom edge: its visible height and inset, the offset that shows the end, and whether he reads it.
+/// The scroll's bottom edge: its visible height, the offset that shows the end, and whether he reads it.
 private struct ScrollBottom: Equatable {
     var height: CGFloat
-    var inset: CGFloat
     var end: CGFloat
     var isNear: Bool
 }
@@ -344,7 +343,7 @@ private struct ScrollsToBottomWithKeyboard: ViewModifier {
                 // `scrollTo(y:)` counts from the content's top; `contentOffset` from above the top inset.
                 let end = max(0, geometry.contentSize.height - geometry.containerSize.height)
                 return ScrollBottom(
-                    height: geometry.containerSize.height, inset: geometry.contentInsets.bottom, end: end,
+                    height: geometry.containerSize.height, end: end,
                     isNear: geometry.contentOffset.y + geometry.contentInsets.top >= end - geometry.containerSize.height
                         / 4)
             } action: { old, new in
@@ -363,6 +362,10 @@ private struct ScrollsToBottomWithKeyboard: ViewModifier {
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
                 if let ride { Motion.animate(Motion.standard) { position.scrollTo(y: ride) } }
+                (isFollowing, ride) = (false, nil)
+            }
+            // Gone before it finished showing: no ride left to finish.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                 (isFollowing, ride) = (false, nil)
             }
     }

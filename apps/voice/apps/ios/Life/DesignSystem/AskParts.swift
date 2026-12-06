@@ -304,7 +304,7 @@ private struct CopyButton: View {
             if isCopied {
                 Text("Copied").font(.meta).foregroundStyle(Palette.fg)
                     .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.xs + 2)
-                    .glassEffect(.regular, in: .capsule)
+                    .floatingGlass()
                     .fixedSize()
                     .offset(y: -Metrics.tapTarget + Metrics.Spacing.xs)
                     .transition(.scale(scale: 0.5, anchor: .bottom).combined(with: .opacity))
@@ -410,7 +410,7 @@ struct SpendLine: View {
             Text(line).font(.body15)
         }
         .padding(Metrics.Spacing.m).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+        .cardGlass()
     }
 }
 
