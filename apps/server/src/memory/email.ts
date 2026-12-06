@@ -48,7 +48,7 @@ export interface Digest {
 
 // Copied from assets/brand/tokens.css (email takes no CSS variables; brand.test.ts checks them): the font stack (single
 // quotes, inside a style attribute), the radii and the colours, light only. Mail loads no web font: most clients drop
-// it, so Manrope shows only where installed and the system sans elsewhere. Status colours only mark (a dot), the words
+// it, so DM Sans shows only where installed and the system sans elsewhere. Status colours only mark (a dot), the words
 // beside them stay `fg`.
 export const SANS =
   "'DM Sans',-apple-system,BlinkMacSystemFont,system-ui,'Segoe UI',sans-serif";

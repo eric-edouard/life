@@ -1,13 +1,13 @@
 # Builders
 
 The rules every builder brief shares. A builder is an agent that builds one PR in this repo through its verdict fixes,
-then hands it to the Lander. Your brief adds the task; these hold unless it says otherwise.
+then merges it once its debt verdict passes. Your brief adds the task; these hold unless it says otherwise.
 
 ## Set up
 
 - Worktree off `origin/main` at `~/Work/life-<name>` (never under `.claude/`: fallow ignores that folder, so the check
   misses your files), on a branch named for the change; then `bun install --ignore-scripts`.
-- Read `AGENTS.md`, then follow the `work-on-code` skill at your brief's tier and mode.
+- Read `AGENTS.md`, then follow the `golden-rule` skill.
 - Nothing personal in code, tests, docs or commits (AGENTS.md, Invariants). Start no sessions; use subagents only.
 
 ## The Mac
@@ -33,21 +33,17 @@ then hands it to the Lander. Your brief adds the task; these hold unless it says
 
 A PR touching only `docs/design/**` and `assets/brand/` tokens and images runs only the design checks (the designs
 app's tests, `design-components`, `brand`, scrub), needs no debt verdict, and you merge it yourself with `gh pr merge`
-once its push passes, without the Lander. `apps/design` (the designs app's code) is not in the lane.
+once its push passes. `apps/design` (the designs app's code) is not in the lane.
 
 ## Waiting
 
 Wait on a long command in one foreground command with a timeout (Bash `timeout` up to 600000 ms, or a loop that blocks
 until a file or state appears). Never end your turn just to wait: each wake re-reads your whole context.
 
-## Review and hand-off
+## Review and merge
 
-- The verdict, from outside the checkout: `cd ~ && bun ~/.agents/skills/work-on-code/review.ts <checkout> <pr> <cli>
-  <model> <effort>` (`claude sonnet medium` unless your brief says otherwise; reviews never on Haiku). Fix the Do-it
-  items, push, then the confirm round: `cd ~ && bun ~/.agents/skills/work-on-code/review.ts <checkout> <pr> confirm
-  <cli> <model> low`. Put the verdict block in the PR description.
-- Hand the PR to the Lander: `SendMessage` to session `local_b8d00d3e-9ca2-4137-8bed-4e8c0f052385` with the PR number
-  and its full head sha. Never merge (outside the design lane) and never run `land.ts`.
+- The debt verdict: the `golden-rule` skill's fresh independent review, written into the PR description as its
+  `## Debt verdict`. Merge once it passes on the PR's current head.
 
 ## Report
 

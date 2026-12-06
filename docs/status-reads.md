@@ -228,4 +228,4 @@ loopback `Host`, no `Origin`, and `local.key`), and act through the helper's com
   and the code an assistant asks for), Quit Life.
 - **Setup.** Opens while Life is not started or no phone is paired; each step is skipped when its answer is known, and
   the window closes when the phone pairs (`docs/design/2026-11-28-onboarding/`).
-- **Look.** Life's brand (`docs/brand.md`, Manrope bundled from `apps/mac/Fonts`), dark only.
+- **Look.** Life's brand (`docs/brand.md`, DM Sans bundled from `assets/fonts`), dark only.

@@ -114,7 +114,7 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
   <key>CFBundleVersion</key><string>${version}</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
-  <key>ATSApplicationFontsPath</key><string>Fonts</string>
+  <key>ATSApplicationFontsPath</key><string>life/assets/fonts</string>
   <key>SUFeedURL</key><string>${process.env.LIFE_APPCAST_URL ?? ""}</string>
   <key>SUPublicEDKey</key><string>${process.env.LIFE_SPARKLE_KEY ?? ""}</string>
   <key>NSContactsUsageDescription</key><string>Life reads your contacts to know who wrote to you.</string>
@@ -267,10 +267,6 @@ await cp(join(helper, "resources"), join(contents, "Resources", "life"), {
   recursive: true,
 });
 await googleClient(join(contents, "Resources", "life"));
-// Life's type (docs/brand.md), DM Sans (OFL, its licence beside it), registered by ATSApplicationFontsPath.
-await cp(join(MAC, "Fonts"), join(contents, "Resources", "Fonts"), {
-  recursive: true,
-});
 await writeFile(join(contents, "Info.plist"), PLIST);
 
 // Life's icon from assets/icon (rsvg-convert, Homebrew's librsvg): app.svg as the bundle's icon at every size macOS

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import { renderSVG } from "uqr";
-import dmSans from "../../../../../apps/mac/Fonts/DMSans.ttf" with {
+import dmSans from "../../../../../assets/fonts/DMSans.ttf" with {
   type: "file",
 };
 import mark from "../../../../../assets/brand/life-l.svg" with { type: "file" };

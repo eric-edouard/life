@@ -7,7 +7,7 @@ top of them.
 
 Life's brand (`docs/brand.md`, `assets/brand/tokens.css`): dark and light as the system says, Palette's thirteen
 colours (`bg`, `fg`, `card`, `tile`, `sheet`, `paper`, `muted`, `faint`, `line`, `flag`, `ai`, `ok`, `on`), where colour
-always means something. Native Liquid Glass for bars, sheets and floating controls. The type is Manrope in the brand;
+always means something. Native Liquid Glass for bars, sheets and floating controls. The type is DM Sans in the brand (SF Pro for small reading text);
 the phone bundles it. State is never shown by color alone.
 
 ## Navigation
