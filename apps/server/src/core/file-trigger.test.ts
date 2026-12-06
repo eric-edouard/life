@@ -51,7 +51,7 @@ const until = async (done: () => boolean, ms = 3000) => {
   return done();
 };
 
-test("a burst of appends runs the job once, well under a second after", async () => {
+test("a burst of 20 appends runs the job well under a second after, once or twice (FSEvents may split a burst), never per append", async () => {
   const { path, runs } = await started();
   const before = runs.length;
   const at = Date.now();
@@ -61,7 +61,7 @@ test("a burst of appends runs the job once, well under a second after", async ()
   expect(await until(() => runs.length === before + 1)).toBe(true);
   expect((runs[before] ?? Number.POSITIVE_INFINITY) - at).toBeLessThan(1000);
   await Bun.sleep(300);
-  expect(runs).toHaveLength(before + 1);
+  expect(runs.length - before).toBeLessThanOrEqual(2);
 });
 
 test("a file replaced by an atomic rename still triggers, then and after", async () => {
@@ -108,24 +108,55 @@ test("a deaf watch (dead, or a Mac asleep) is caught by the next fallback at onc
 });
 
 test("a watch that errors is armed again by the fallback", async () => {
-  let failing: EventEmitter | undefined;
   const real = fs.watch;
-  const once = spyOn(fs, "watch").mockImplementationOnce(((
+  const made: fs.FSWatcher[] = [];
+  const watches = spyOn(fs, "watch").mockImplementation(((
     ...args: Parameters<typeof fs.watch>
   ) => {
     const w = real(...args);
-    failing = w;
+    made.push(w);
     return w;
   }) as typeof fs.watch);
   const { path, runs } = await started(200);
-  once.mockRestore();
-  failing?.emit("error", new Error("made-up"));
-  await Bun.sleep(300);
+  expect(made).toHaveLength(1);
+  made[0]?.emit("error", new Error("made-up"));
+  // The fallback arms a new one.
+  expect(await until(() => made.length === 2, 1000)).toBe(true);
+  watches.mockRestore();
+  await Bun.sleep(50);
   const ran = runs.length;
   const at = Date.now();
   appendFileSync(path, "{}\n");
   expect(await until(() => runs.length === ran + 1)).toBe(true);
   expect((runs[ran] ?? Number.POSITIVE_INFINITY) - at).toBeLessThan(150);
+});
+
+test("a fallback during a run is kept: it runs once that run ends", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
+  writeFileSync(path, "");
+  let runs = 0;
+  let release: () => void = () => undefined;
+  stops.push(
+    onFileChange({
+      debounceMs: 20,
+      fallbackMs: 100,
+      job: "test.job",
+      path,
+      run: async () => {
+        runs += 1;
+        if (runs === 1) {
+          await new Promise<void>((done) => {
+            release = done;
+          });
+        }
+      },
+    })
+  );
+  // The run at start holds past a fallback.
+  await Bun.sleep(150);
+  expect(runs).toBe(1);
+  release();
+  expect(await until(() => runs === 2, 50)).toBe(true);
 });
 
 test("runs never overlap, a change during one runs it once more, and none runs after its stop", async () => {

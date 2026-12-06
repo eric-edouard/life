@@ -47,7 +47,8 @@ export function onFileChange(t: FileTrigger): () => void {
   /** A change a fallback found too young to call missed: the watch's event for it clears it, else the next fallback counts it. */
   let unheard = false;
 
-  const runNow = async () => {
+  /** `seen`: the stamp a fallback just judged, so a change after it is never taken by this run unjudged. */
+  const runNow = async (seen?: string) => {
     clearTimeout(timer);
     timer = undefined;
     if (stopped) {
@@ -60,7 +61,7 @@ export function onFileChange(t: FileTrigger): () => void {
     running = true;
     try {
       // Read before the run: a change during it differs, and runs it again.
-      ranAt = statOf(t.path).stamp;
+      ranAt = seen ?? statOf(t.path).stamp;
       await t.run();
     } catch (e) {
       log("run.error", { ...errorOf(e), step: t.job });
@@ -75,7 +76,7 @@ export function onFileChange(t: FileTrigger): () => void {
   const soon = () => {
     unheard = false;
     if (!(timer || stopped)) {
-      timer = setTimeout(runNow, t.debounceMs);
+      timer = setTimeout(() => runNow(), t.debounceMs);
     }
   };
   const arm = () => {
@@ -111,7 +112,12 @@ export function onFileChange(t: FileTrigger): () => void {
     } else if (!watcher) {
       arm();
     }
-    if (timer || running) {
+    if (timer) {
+      return;
+    }
+    if (running) {
+      // Kept, not dropped: it runs once the current run ends, and the next fallback judges what it missed.
+      again = true;
       return;
     }
     const now = statOf(t.path);
@@ -123,7 +129,7 @@ export function onFileChange(t: FileTrigger): () => void {
       }
     }
     // Always runs: the fallback never waits on the watch.
-    runNow();
+    runNow(now.stamp);
   };
 
   arm();
