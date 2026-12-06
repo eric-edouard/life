@@ -363,7 +363,7 @@ const DEMO: Demo[] = [
   },
 ];
 
-const extract = { ...madeBy, prompt: "memory-extract.v9" };
+const extract = { ...madeBy, prompt: "memory-extract.v10" };
 const unitIdOf = (d: Demo) => `unit_${hex(d.ref, 12)}`;
 const observationIdOf = (d: Demo, [type, text, quote]: DemoObservation) =>
   `obs_${hex(unitIdOf(d) + type + quote + text, 12)}`;

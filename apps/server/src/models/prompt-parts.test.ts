@@ -29,7 +29,7 @@ const WITH_PARTS = [
   "memory-connection.v3",
   "memory-conversation-summary.v1",
   "memory-episodes.v10",
-  "memory-extract.v9",
+  "memory-extract.v10",
   "memory-history-month.v1",
   "memory-mentions.v1",
   "memory-pages.v6",
@@ -96,9 +96,9 @@ test('only the readings for his own screen are written to him as "you", their pr
 test("{{language}} is the language his memory is written in", () => {
   const was = settings().memoryLanguage;
   try {
-    expect(promptText("memory-extract.v9")).toContain("in English");
+    expect(promptText("memory-extract.v10")).toContain("in English");
     setSettings({ memoryLanguage: "French" });
-    expect(promptText("memory-extract.v9")).toContain("in French");
+    expect(promptText("memory-extract.v10")).toContain("in French");
   } finally {
     setSettings({ memoryLanguage: was });
   }
@@ -118,13 +118,13 @@ test("a part that is off is cut out with its text and named in the prompt's name
       "memory-pages.v6-without-relationships"
     );
     setSettings({ personal: null });
-    expect(promptNameOf("memory-extract.v9")).toBe(
-      "memory-extract.v9-without-relationships"
+    expect(promptNameOf("memory-extract.v10")).toBe(
+      "memory-extract.v10-without-relationships"
     );
     expect(promptNameOf("memory-pages.v6")).toBe(
       "memory-pages.v6-without-aboutMe-relationships"
     );
-    expect(promptText("memory-extract.v9")).not.toContain(
+    expect(promptText("memory-extract.v10")).not.toContain(
       "Between Test and someone close"
     );
     // A prompt with no part keeps its name.
@@ -167,21 +167,21 @@ test("his words on what Life may keep switch on one sentence per prompt, and a n
       );
       expect(text).not.toContain("<!--");
     }
-    expect(promptNameOf("memory-extract.v9", [MAY_KEEP])).toBe(
-      "memory-extract.v9-with-mayKeep"
+    expect(promptNameOf("memory-extract.v10", [MAY_KEEP])).toBe(
+      "memory-extract.v10-with-mayKeep"
     );
     expect(
-      isPromptVersion("memory-extract.v9-with-mayKeep", "memory-extract.v9")
+      isPromptVersion("memory-extract.v10-with-mayKeep", "memory-extract.v10")
     ).toBe(true);
     expect(
       isPromptVersion(
-        "memory-extract.v9-without-relationships-with-mayKeep",
-        "memory-extract.v9"
+        "memory-extract.v10-without-relationships-with-mayKeep",
+        "memory-extract.v10"
       )
     ).toBe(true);
     setSettings({ personal: null });
-    expect(promptNameOf("memory-extract.v9", [MAY_KEEP])).toBe(
-      "memory-extract.v9-without-relationships-with-mayKeep"
+    expect(promptNameOf("memory-extract.v10", [MAY_KEEP])).toBe(
+      "memory-extract.v10-without-relationships-with-mayKeep"
     );
     expect(promptNameOf("memory-closeness.v1", [MAY_KEEP])).toBe(
       "memory-closeness.v1"
@@ -227,7 +227,7 @@ test("the owner is called by their `called`, else their name's first word", () =
 });
 
 test("every prompt says to name a person by their name or who they are to the owner, never a family word from his notes (his pass of 21 Nov 2026)", () => {
-  for (const prompt of ["memory-extract.v9", "memory-attention-observer.v8"]) {
+  for (const prompt of ["memory-extract.v10", "memory-attention-observer.v8"]) {
     expect(promptText(prompt)).toContain(
       'never by a family word copied from notes, to-dos, chats or a ref\'s id ("Mum", "Dad", "Grandpa", `person:dad`)'
     );
@@ -235,19 +235,19 @@ test("every prompt says to name a person by their name or who they are to the ow
 });
 
 // The prompt's line for case extract-3-pledge-not-promise (graded on the model by its trial, `bun scripts/eval.ts`): a
-// pledge about how he will behave toward someone close is no promise Life tracks (it became a your move card).
+// pledge about his own conduct or habits, even for a set time ("I won't use it this week"), is no promise Life tracks.
 test("the facts prompt keeps a pledge about his behaviour out of `promise`; only with relationships on is it how things are between them", () => {
   const was = settings().personal;
   const row = () =>
-    promptText("memory-extract.v9")
+    promptText("memory-extract.v10")
       .split("\n")
       .find((l) => l.startsWith("| promise |")) ?? "";
   try {
     setSettings({ personal: { relationships: {} } });
-    expect(row()).toContain("never a pledge about how");
+    expect(row()).toContain("own conduct or habits, even for a set time");
     expect(row()).toContain("how things are between them (about_a_person)");
     setSettings({ personal: null });
-    expect(row()).toContain("never a pledge about how");
+    expect(row()).toContain("own conduct or habits, even for a set time");
     expect(row()).not.toContain("about_a_person");
   } finally {
     setSettings({ personal: was ?? null });
