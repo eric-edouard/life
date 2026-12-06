@@ -1,21 +1,20 @@
 import { clock, HOUR } from "../core/clock";
 import { isAskSqlOf } from "../host/ask-files";
+import { AGENT_CONTEXT_TOKENS } from "../models/llm";
 import type { Desk } from "./desk-store";
 import type { Runtime } from "./runtimes/contract";
 
-// When the main session starts a fresh session, and what it carries over: a session past its size or quiet past its
-// time starts fresh on the next ask (never compacted), his last exchanges its first message's head (the brief is its
+// When the main session starts a fresh session, and what it carries over: a session past an agent's window or quiet past
+// its time starts fresh on the next ask (never compacted), his last exchanges its first message's head (the brief is its
 // system prompt, `mainAgentOf`).
 
-/** How big a main session grows (its last turn's context, in tokens) before the next ask starts a fresh one. */
-const MAIN_CONTEXT_MAX = 60_000;
 /** How long a main session stays quiet before the next ask starts a fresh one: by then the provider's cache is gone, so its whole history would be read again at full price. */
 const MAIN_QUIET_MAX = HOUR;
 /** How many of his last exchanges a fresh main session is given, each answer cut to `CARRIED_CHARS`. */
 const CARRIED = 3;
 const CARRIED_CHARS = 600;
 
-/** Whether main session `session` outgrew itself: its last turn left it past `MAIN_CONTEXT_MAX`, or ended over `MAIN_QUIET_MAX` ago. */
+/** Whether main session `session` outgrew itself: its last turn left it past an agent's window (`AGENT_CONTEXT_TOKENS`), or ended over `MAIN_QUIET_MAX` ago. */
 export function isOutgrown(db: Desk["db"], agent: string, session: string) {
   const last = db
     .query<
@@ -28,7 +27,7 @@ export function isOutgrown(db: Desk["db"], agent: string, session: string) {
     .get(agent, session);
   return (
     !!last?.ended_at &&
-    ((last.context_used ?? 0) > MAIN_CONTEXT_MAX ||
+    ((last.context_used ?? 0) > AGENT_CONTEXT_TOKENS ||
       clock().getTime() - Date.parse(last.ended_at) > MAIN_QUIET_MAX)
   );
 }

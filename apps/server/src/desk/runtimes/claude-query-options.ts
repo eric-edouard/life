@@ -39,6 +39,9 @@ const CLAUDE_ENGINE_KEYS = [
  */
 export const MAIN_SESSION_TOOLS = ["Bash", "Read"];
 
+/** The main session's effort when its agent names none: what it ran at under his own Claude settings until 6 Dec 2026. */
+export const MAIN_SESSION_EFFORT = "medium";
+
 /**
  * The oldest Claude Code the desk runs: it takes the door's servers at `initialize`, their key never in its arguments
  * or environment, so an agent's shell can't read it. An older one would need the key in `LIFE_DESK_KEY`: refused.
@@ -219,6 +222,12 @@ async function claudeEnvOf(
   };
 }
 
+/** Agent `a`'s effort: its own, else the main session's `MAIN_SESSION_EFFORT`, else Claude's default. */
+function effortOf(a: Agent): Pick<Options, "effort"> {
+  const effort = a.effort ?? (a.isMainSession ? MAIN_SESSION_EFFORT : null);
+  return effort ? { effort: effort as Options["effort"] } : {};
+}
+
 /** Builds the SDK `Options` for one Claude session (`open`). Pure aside from login env / version lookup. */
 export async function claudeQueryOptionsOf(
   a: Agent,
@@ -274,7 +283,7 @@ export async function claudeQueryOptionsOf(
       process.stderr.write(data);
     },
     ...(a.model ? { model: a.model } : {}),
-    ...(a.effort ? { effort: a.effort as Options["effort"] } : {}),
+    ...effortOf(a),
     ...(resume ? { resume } : { sessionId: ref }),
     ...(a.rules
       ? {
@@ -290,8 +299,15 @@ export async function claudeQueryOptionsOf(
       ? {
           allowDangerouslySkipPermissions: true,
           permissionMode: "bypassPermissions" as const,
+          // The main session reads none of his own Claude settings (his plugins' hooks cost ~18 s a fresh session
+          // and rewrote Life's results; 6 Dec 2026): his login stays (`CLAUDE_CONFIG_DIR`), the effort he set there
+          // kept (`effortOf`).
           ...(a.isMainSession
-            ? { strictMcpConfig: true, tools: MAIN_SESSION_TOOLS }
+            ? {
+                settingSources: [],
+                strictMcpConfig: true,
+                tools: MAIN_SESSION_TOOLS,
+              }
             : {}),
         }
       : {

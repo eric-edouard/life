@@ -38,9 +38,10 @@ to his agents through the desk, which starts and wakes them.
   the main session hands them on through its door's `complain` (`complainThroughAskLife`, `host/complaints.ts`), an ask
   of the desk with the card on his screen as Life reads it (its own cause) and his `report` tick, one per ask and card.
   Then the desk writes its complaint record row and receives it for the caretaker (`receiveComplaints`: its `complaint.received` event on the caretaker's assignment, registering the caretaker
-  when none is active or stopped). The answer is `{ask, reached: "caretaker"}` only once all three are written; a
-  stopped caretaker, a full desk, a runtime that does not answer, or a caretaker whose first turn never began since
-  his last complaint, leaves it waiting (his next complaint tries once more), and the answer says so. The
+  when none is active or stopped). The answer comes at once, never waiting on that (6 Dec 2026): `{ask, reached: "caretaker"}` once
+  all three are written, else `reached: "desk"`, the door waking the desk's tick to receive it (`wakeTick`); a stopped
+  caretaker is refused at once, named. A full desk, a runtime that does not answer, or a caretaker whose first turn
+  never began since his last complaint, leaves it waiting (his next complaint tries once more). The
   caretaker reads it through its door (`read_complaint`, only on the assignment that received it; an agent reads his words the main session told it the same way, `read_spoken_ask`); while it holds it, the
   card with that cause shows `beingFixed` and stops blocking. An assignment that closes gives back the complaints it
   never handed to a turn: the desk receives them again. Right after, each export copy Life cannot read yet is received

@@ -22,6 +22,7 @@ import { fakeQueryFactory } from "./claude-fake-query";
 import {
   claudeQueryOptionsOf,
   isClaudeNewEnough,
+  MAIN_SESSION_EFFORT,
   MAIN_SESSION_TOOLS,
   readClaudeBlock,
   sendGuardHookOf,
@@ -220,6 +221,16 @@ test("claudeQueryOptionsOf enforces bypassPermissions + PreToolUse, gated mcpSer
   expect(ask.tools).toEqual(MAIN_SESSION_TOOLS);
   expect(ask.extraArgs?.["disable-slash-commands"]).toBeNull();
   expect(ask.env?.CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBe("1");
+  // None of his own Claude settings: his plugins' hooks cost ~18 s a fresh session and rewrote Life's results (6 Dec
+  // 2026). The effort he had set there stays; his own agents keep his settings.
+  expect(ask.settingSources).toEqual([]);
+  expect(ask.effort).toBe(agent.effort as typeof ask.effort);
+  const noEffort = await claudeQueryOptionsOf(
+    { ...agent, effort: null, isMainSession: true },
+    { isOwn: true, program: "/usr/local/bin/claude", ref: "sess-1" }
+  );
+  expect(noEffort.effort).toBe(MAIN_SESSION_EFFORT);
+  expect(bg.settingSources).toBeUndefined();
   expect(ask.mcpServers?.[READS_SERVER]).toEqual({
     headers: { Authorization: `Bearer ${agent.door.key}` },
     type: "http",

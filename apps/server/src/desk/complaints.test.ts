@@ -40,7 +40,7 @@ import { fakeRuntime } from "./runtimes/fake-runtime";
 import * as t3Seat from "./t3-seat";
 
 // His complaint (his words through Ask Life) to the caretaker's door: one ask per key, its row in the complaint record,
-// its receipt on the caretaker's assignment, and only then `reached`. Made-up cards and words.
+// its receipt on the caretaker's assignment at the desk's next tick, `reached` saying which. Made-up cards and words.
 
 const fake = fakeRuntime();
 let desk: Desk;
@@ -55,20 +55,11 @@ const CARD = {
 const WORDS = "Dre is my cousin Mina, not a stranger";
 const ENTRY_ID = /^entry_/;
 
-/** His complaint through Ask Life on card `name:dre`, under ask key `key`, the desk receiving every 100 ms meanwhile. */
-async function tell(key: string, { limitMs = 3000, report = false } = {}) {
-  const timer = setInterval(() => receiveComplaints(desk), 100);
-  try {
-    return await complainThroughAskLife(
-      WORDS,
-      "name:dre",
-      report,
-      key,
-      limitMs
-    );
-  } finally {
-    clearInterval(timer);
-  }
+/** His complaint through Ask Life on card `name:dre`, under ask key `key`, then the desk's tick its door woke. */
+async function tell(key: string, { report = false } = {}) {
+  const told = await complainThroughAskLife(WORDS, "name:dre", report, key);
+  await receiveComplaints(desk);
+  return told;
 }
 
 /** A made-up caretaker card asked on assignment `assignment`. */
@@ -114,9 +105,9 @@ test("a complaint reaches the caretaker once its ask, its row and its receipt ar
   const first = await tell("key-1");
   expect(first).toEqual({
     ask: expect.stringMatching(ENTRY_ID),
-    reached: "caretaker",
+    reached: "desk",
   });
-  expect(await tell("key-1")).toEqual(first);
+  expect(await tell("key-1")).toEqual({ ...first, reached: "caretaker" });
   const second = await tell("key-2", { report: true });
   expect(second.ask).not.toBe(first.ask);
   const caretaker = agentInRole(desk.db, "caretaker");
@@ -183,9 +174,9 @@ test("a stopped caretaker leaves a complaint unreceived, his words kept; it is r
   desk.db.run("update agent set status = 'stopped' where id = ?", [caretaker]);
   // Named as stopped, with how it resumes: never a promise of a fix that waits on nothing (regression: complaints held
   // unseen behind a caretaker stopped for days).
-  // Refused at once, well before its wait's limit.
+  // Refused at once.
   const at = performance.now();
-  await expect(tell("key-3", { limitMs: 5000 })).rejects.toThrow(
+  await expect(tell("key-3")).rejects.toThrow(
     `the caretaker (${caretaker}) is stopped, so nothing will fix it until it resumes`
   );
   expect(performance.now() - at).toBeLessThan(4000);
@@ -202,7 +193,7 @@ test("a stopped caretaker leaves a complaint unreceived, his words kept; it is r
   desk.db.run("delete from cursor where name = 'complaints'");
   await receiveComplaints(desk);
   expect(received()).toHaveLength(3);
-  expect(await tell("key-3")).toEqual(third);
+  expect(await tell("key-3")).toEqual({ ...third, reached: "caretaker" });
   const fourth = await tell("key-4");
   const next = agentInRole(desk.db, "caretaker");
   expect(next?.id).not.toBe(caretaker);
@@ -423,7 +414,7 @@ test("a caretaker that finishes while a complaint it never handed waits gives it
     currentAssignmentOf(desk.db, agentInRole(desk.db, "caretaker")?.id ?? "")
       ?.id
   ).toBe(after?.assignment);
-  expect(await tell("key-5")).toEqual(b);
+  expect(await tell("key-5")).toEqual({ ...b, reached: "caretaker" });
 });
 
 /** His complaint as Ask Life asks it, under key `key`, with nothing after it (no row, no receipt): as a crash leaves it. */
@@ -534,4 +525,22 @@ test("a caretaker whose first launch fails is not registered again for the same 
     fake.isFailing = false;
     setSystemTime();
   }
+});
+
+test("his complaint is answered at once, before the desk receives it: never a wait on the caretaker's receipt (6 Dec 2026: 20 s an ask)", async () => {
+  const at = performance.now();
+  const told = await complainThroughAskLife(
+    WORDS,
+    "name:dre",
+    false,
+    "key-now"
+  );
+  expect(performance.now() - at).toBeLessThan(1000);
+  expect(told).toEqual({
+    ask: expect.stringMatching(ENTRY_ID),
+    reached: "desk",
+  });
+  expect(complaintReceiptOf(desk.db, told.ask)).toBeNull();
+  await receiveComplaints(desk);
+  expect(complaintReceiptOf(desk.db, told.ask)).not.toBeNull();
 });

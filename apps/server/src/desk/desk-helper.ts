@@ -34,6 +34,7 @@ import {
   stepTurnModel,
   stepTurnSearchCost,
 } from "./store-step";
+import { pauseTick } from "./tick-pause";
 
 // The desk's helper, `life desk`: its own process (Life.app's supervisor keeps it while `desk` is set), its own lock in
 // `MACHINE_DIR`, its own store and its door; never the memory lock. Off, it returns before any of them.
@@ -95,7 +96,7 @@ export async function desk() {
   for (let n = 0; ; n += 1) {
     since = performance.now();
     // biome-ignore lint/performance/noAwaitInLoops: one tick at a time, then a pause
-    await tick(d, n % POLL_EVERY === 0).then(() => Bun.sleep(TICK_MS));
+    await tick(d, n % POLL_EVERY === 0).then(() => pauseTick(TICK_MS));
   }
 }
 
