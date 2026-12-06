@@ -348,8 +348,8 @@ async function tick(state: State, readMatters: boolean) {
     state.downSince = undefined;
   }
   const waits = readWaits();
-  // The seen ledger, read once a tick: a wake is logged right after its send.
-  const woken = readWakes(DIR);
+  // The seen ledger, read once a tick (its newest MiB: days of wakes): a wake is logged right after its send.
+  const woken = readWakes(DIR, 1024 * 1024);
   for (const { thread, wait } of waits) {
     try {
       // biome-ignore lint/performance/noAwaitInLoops: one session at a time keeps the connector calm

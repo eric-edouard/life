@@ -16,7 +16,12 @@ Q="$D/queue"; mkdir -p "$Q"
 case "${HEAVY_LANE:-} $*" in "light swift "*|light*"swift test"*|light*"swift build"*|light*xcodebuild*) HEAVY_LANE="" ;; esac
 L=""
 # Take a lock folder; one whose holder died (killed, crashed) is taken over. Every lock holds its holder's pid.
-take() { local p; p=$(cat "$1/pid" 2>/dev/null); [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null && rm -rf "$1"
+# A dead lock is moved aside first (one waiter wins the mv) and removed only if it still holds the dead pid: another
+# waiter's rm never deletes a live lock just re-taken (#1464). ponytail: a holder killed before its pid write still blocks.
+take() { local p t="$1.dead.$$"; p=$(cat "$1/pid" 2>/dev/null)
+  if [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null && mv "$1" "$t" 2>/dev/null; then
+    if [ "$(cat "$t/pid" 2>/dev/null)" = "$p" ]; then rm -rf "$t"; else [ -e "$1" ] || mv "$t" "$1"; fi
+  fi
   mkdir "$1" 2>/dev/null && echo $$ >"$1/pid"; }
 if [ -n "${HEAVY_LANE:-}" ]; then
   until take "$D/check.lock.${HEAVY_LANE}"; do sleep 5; done
