@@ -722,7 +722,7 @@
       "confirm": [],
       "networkIdentity": null,
       "contactsCard": null,
-      "openingPart": null,
+      "openingPart": "done",
       "pushId": "f686b7df91114fb8"
     },
     {
@@ -1071,5 +1071,5 @@
   "deadlinesToday": 0,
   "now": 5,
   "total": 11,
-  "version": "4808e98456ac7cd2"
+  "version": "61a7a5e772024895"
 }
