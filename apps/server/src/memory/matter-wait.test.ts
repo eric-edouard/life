@@ -4,14 +4,13 @@ import {
   AttentionUpsert,
   MatterWait,
 } from "../records/attention";
+import { markOffered, shouldInterrupt } from "./attention-delivery";
 import {
   applyControl,
   applyResolve,
   applyUpsert,
-  markOffered,
   onWaitMatched,
   recheckOf,
-  shouldInterrupt,
   sourcesCheckedOf,
   withNextCheck,
 } from "./attention-state";

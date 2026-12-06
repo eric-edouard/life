@@ -3,7 +3,8 @@ import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { clock, DAY, HOUR, MIN } from "../core/clock";
 import { ASK_SPOKEN } from "../host/events";
-import { applyControl, shouldInterrupt } from "../memory/attention-state";
+import { shouldInterrupt } from "../memory/attention-delivery";
+import { applyControl } from "../memory/attention-state";
 import {
   appendAttentionMatter,
   findAttentionMatter,

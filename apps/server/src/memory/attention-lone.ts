@@ -3,10 +3,10 @@ import type { AttentionMatter } from "../records/attention";
 import { PersonRef, slug } from "../records/fields";
 import type { Observation } from "../records/observation";
 import { liveMatterBook } from "./attention-book";
+import { isAttentionMoveHidden } from "./attention-delivery";
 import { subjectOfMatter } from "./attention-filter";
 import {
   attentionMatterIdOf,
-  isAttentionMoveHidden,
   recheckOf,
   sourceVersionsOf,
 } from "./attention-state";

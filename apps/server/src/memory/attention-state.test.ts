@@ -6,14 +6,13 @@ import {
   AttentionUpsert,
 } from "../records/attention";
 import { attentionBookOf } from "./attention-book";
+import { markOffered, shouldInterrupt } from "./attention-delivery";
 import {
   applyControl,
   applyResolve,
   applyUpsert,
-  markOffered,
   recheckOf,
   resolveAttentionPeople,
-  shouldInterrupt,
   sourceVersionsOf,
   upsertKeepingOf,
   verifySources,

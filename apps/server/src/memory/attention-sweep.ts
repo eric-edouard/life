@@ -5,6 +5,7 @@ import { errorOf } from "../core/log-line";
 import type { Engine } from "../core/names";
 import type { AttentionMatter } from "../records/attention";
 import { recordAttentionControl } from "./attention-controls";
+import { isAttentionMoveHidden, shouldInterrupt } from "./attention-delivery";
 import { isPolicyStale, subjectOfMatter } from "./attention-filter";
 import {
   defaultObserverReaders,
@@ -14,11 +15,9 @@ import {
   observeAttention,
 } from "./attention-observer";
 import {
-  isAttentionMoveHidden,
   isWatched,
   recheckOf,
   resolveAttentionPeople,
-  shouldInterrupt,
 } from "./attention-state";
 import {
   appendAllUnlessMoved,

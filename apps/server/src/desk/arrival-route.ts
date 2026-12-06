@@ -4,7 +4,7 @@ import { errorOf } from "../core/log-line";
 import { SourceName } from "../core/names";
 import { asksAnswererOf } from "../core/settings";
 import { ARRIVAL_CONFIRMED, type ArrivalFacts } from "../host/events";
-import { markOffered, shouldInterrupt } from "../memory/attention-state";
+import { markOffered, shouldInterrupt } from "../memory/attention-delivery";
 import {
   appendUnlessMoved,
   readAttentionMattersForGate,

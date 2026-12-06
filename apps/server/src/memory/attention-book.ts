@@ -3,7 +3,7 @@ import type {
   AttentionSource,
   AttentionStep,
 } from "../records/attention";
-import { isAttentionMoveHidden } from "./attention-state";
+import { isAttentionMoveHidden } from "./attention-delivery";
 import { readAttentionMatters } from "./attention-store";
 import { chosenIconsOf, chosenProjectsOf, importantIdsOf } from "./matter-pins";
 import type { MatterRecords, MatterStepNow, MatterView } from "./matter-read";
