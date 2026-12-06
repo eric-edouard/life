@@ -623,7 +623,7 @@ export function doorServer(desk: Desk, id: string) {
   );
   door(
     "complain",
-    "The main session only, on his words (`said`, his own words of this ask, verbatim): what Life got wrong, or keeps getting wrong, handed to the caretaker as his complaint, which investigates and fixes it (each fix on a card he approves). `card`: the card on his screen it is about (its `ref`), if any; `report`: he asked for an anonymized report to the developer. One per ask and card: a repeat is the first. Returns at once `{ask, reached}`: `caretaker` once it received it, else `desk`, which hands it on within seconds.",
+    "The main session only, on his words (`said`, his own words of this ask, verbatim): what Life got wrong, or keeps getting wrong, handed to the caretaker as his complaint, which investigates and fixes it (each fix on a card he approves). `card`: the card on his screen it is about (its `ref`), if any; `report`: he asked for an anonymized report to the developer. One per ask and card: a repeat is the first. Returns at once `{ask, reached}`: `caretaker` once it received it, else `desk`: recorded, the desk hands it on at its next tick.",
     z.object({
       card: z.string().min(1).max(200).optional(),
       report: z.boolean().optional(),
