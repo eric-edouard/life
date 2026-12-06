@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY, MIN } from "../core/clock";
 import { logEvents, logFileOf } from "../core/log";
 import { askRevision } from "./card-revision";
+import { deliveredAtOf } from "./decision-delivery";
 import { DECISIONS } from "./decision-lines";
 import { settledBetween } from "./decision-state";
 import { answerDecision, decisionsNow, requestDecision } from "./decisions";
@@ -285,4 +286,28 @@ test("a card waiting on one he asked to change waits on its revision: its holder
   await expect(
     revise(second.id, later(6 * MIN), { merges: waiting.id })
   ).rejects.toThrow("a revision merges nothing");
+});
+
+test("thread-card-above-ask: the revision of a card that went ungated past its wait reaches his thread when it is written, not back when the old card was asked", async () => {
+  const revisedAt = later(2 * 60 * MIN);
+  try {
+    setSystemTime(NOW);
+    // An agent's card the gate never read: delivered by the fallback, with no line of its own.
+    const held = await ask(HOLDER, NOW, { ask: "Reply to the group" });
+    setSystemTime(revisedAt);
+    askRevision(held.id, "Warmer", revisedAt);
+    // Its draft read takes a minute: the line is written then, after the `now` it was asked with.
+    const writtenAt = new Date(revisedAt.getTime() + MIN);
+    setSystemTime(writtenAt);
+    const revision = await ask(HOLDER, revisedAt, {
+      ask: "Reply to the group",
+      changed: ["edit:words"],
+      revises: held.id,
+    });
+    const d = of(revision.id, writtenAt);
+    expect(d?.at).toBe(NOW.toISOString());
+    expect(d && deliveredAtOf(d, writtenAt)).toBe(writtenAt.toISOString());
+  } finally {
+    setSystemTime();
+  }
 });

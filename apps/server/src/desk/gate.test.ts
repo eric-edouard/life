@@ -1,4 +1,4 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -544,5 +544,52 @@ test("the gate runs on the provider he chose: no engine pinned, so a Life with n
     ]);
   } finally {
     begin.mockRestore();
+  }
+});
+
+test("thread-card-above-ask: a follow-up card is delivered at the moment its line is written, not the tick's start: an ask during the tick's wait still sees it next", async () => {
+  const desk = {
+    db: openDesk(join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")),
+    runtimes: {},
+  };
+  const tickStart = new Date("2026-12-04T08:00:00.000Z");
+  try {
+    setSystemTime(tickStart);
+    const card = await requestDecision("desk", {
+      agent: "agt_0123456789ab",
+      ask: "Pick a day",
+      context: "A made-up reason to ask.",
+      deadline: iso(tickStart.getTime() + 48 * HOUR),
+      options: [
+        { id: "tue", label: "Tuesday" },
+        { id: "wed", label: "Wednesday" },
+      ],
+      question: "Which day suits you?",
+      recommended: "tue",
+      title: "Book the plumber",
+    });
+    const assignment = spyOn(deskRead, "assignmentOfCard").mockReturnValue(
+      "asg_x" as never
+    );
+    const turns = spyOn(deskRead, "lastTurns").mockReturnValue([
+      {
+        cause: "answer",
+        ended_at: null,
+        started_at: iso(tickStart.getTime() - HOUR),
+      },
+    ] as never);
+    // The tick began at `tickStart`; its line is written five minutes on.
+    setSystemTime(new Date(tickStart.getTime() + 5 * 60_000));
+    try {
+      await gateCards(desk, tickStart);
+    } finally {
+      assignment.mockRestore();
+      turns.mockRestore();
+    }
+    const d = decisionsNow().find((x) => x.id === card.id);
+    expect(d?.delivered?.rules).toEqual(["follow-up"]);
+    expect(d?.delivered?.at).toBe("2026-12-04T08:05:00.000Z");
+  } finally {
+    setSystemTime();
   }
 });
