@@ -293,7 +293,7 @@ export function waitingOnOf(list: AgentQuestion[], id: string, asker: Asker) {
       ? held.asker === DESK_AGENT
       : isSameAsker(held, asker));
   if (!(waiting && isHolder && held?.state === "open")) {
-    throw new Error(`Not done: ${id} is no card waiting on one of yours.`);
+    throw new Error(`Not done: ${id} is no decision waiting on one of yours.`);
   }
   return { held, waiting };
 }

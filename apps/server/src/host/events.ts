@@ -268,7 +268,7 @@ const DecisionPayload = z.object({
     .string()
     .optional()
     .describe(
-      "Withdrawn because another card took its place: the newer card he sent, or the holder's card that merged yours"
+      "Withdrawn because another decision took its place: the newer one he sent, or the holder's that merged yours"
     ),
   revision: z
     .object({ at: z.iso.datetime(), words: z.string() })

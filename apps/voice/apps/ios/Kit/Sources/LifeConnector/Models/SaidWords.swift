@@ -45,7 +45,7 @@ public enum SaidWords {
     }
 }
 
-extension Check.Said {
+extension Decision.Said {
     /// Who to whom, where and when, as it reads above the words: the speaker, "to <chat>" when the chat is not the speaker's
     /// own name, the channel, the day. A part Life does not know is left out.
     public func line(

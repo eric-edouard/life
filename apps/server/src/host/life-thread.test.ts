@@ -165,7 +165,7 @@ test("the opening screen: a plain greeting, and each part's asks in the inbox's 
     spyOn(await import("./inbox"), "openDecisionsNow").mockResolvedValue([
       check("fix:signed-out/line", "fix"),
       // Not delivered yet (the gate holds it): on no part.
-      check("dec_b", "decision"),
+      check("dec_b", "agent question"),
       check("move:due", "your move", true),
       check("move:later", "your move", false),
       check("voice:v1", "voice"),
@@ -439,10 +439,10 @@ test("How am I doing? shows on the first card he answered in the app that day, w
     `${id}.answered`,
   ]);
   const page = (await readThread()) as {
-    items: { card: { rate?: unknown }; ref?: string; state?: string }[];
+    items: { decision: { rate?: unknown }; ref?: string; state?: string }[];
   };
   const answered = page.items.find((i) => i.ref === id);
-  expect(answered?.card.rate).toEqual({ mark: "good" });
+  expect(answered?.decision.rate).toEqual({ mark: "good" });
   expect(answered?.state).toBe("under_way");
   expectWire("read_thread_answered", { ...page, version: "fixed" }, true);
 });
@@ -471,7 +471,7 @@ test("an old open card shows only on the first page; after it closes it belongs 
   ).mockResolvedValue([
     {
       at: asked.toISOString(),
-      group: "decision",
+      group: "agent question",
       matter: null,
       onMatters: [],
       ref: id,

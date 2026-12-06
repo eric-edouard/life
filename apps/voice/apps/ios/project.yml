@@ -304,7 +304,7 @@ targets:
           NSExtensionPointIdentifier: com.apple.usernotifications.content-extension
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationViewController
           NSExtensionAttributes:
-            UNNotificationExtensionCategory: [life.card, life.card.send]
+            UNNotificationExtensionCategory: [life.decision, life.decision.send]
             UNNotificationExtensionInitialContentSizeRatio: 0.01
             # The chat's head is a button: it opens the chat in its app.
             UNNotificationExtensionUserInteractionEnabled: true

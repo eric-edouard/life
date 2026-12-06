@@ -450,7 +450,7 @@ test("your move takes its place among every ask by deadline, then importance, th
       [HOW_ASKED]: { isBlocking: true, isMoveHidden: false },
     },
     card("guess", "guessed person"),
-    card("decision", "decision"),
+    card("decision", "agent question"),
     // A name on the same important matter as a dated move: the move never rides ahead of the decision with it.
     card("name", "name", { important: true, matter: "matter_shared" }),
   ];

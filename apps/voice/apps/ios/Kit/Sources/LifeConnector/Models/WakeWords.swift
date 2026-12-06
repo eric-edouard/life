@@ -34,8 +34,8 @@ public struct WakeClause: Equatable, Sendable {
     public let source: String?
     /// A small muted line under it: "or Thu 18:00 passes".
     public let aside: String?
-    /// The ask it opens, by check ref.
-    public let check: String?
+    /// The ask it opens, by its decision ref.
+    public let decision: String?
     /// Why it can never fire, in the app's words: the clause stays in place, muted.
     public let brokenReason: String?
 
@@ -43,14 +43,14 @@ public struct WakeClause: Equatable, Sendable {
 
     init(
         pieces: [Piece], glyph: Glyph, apps: [String] = [], source: String? = nil, aside: String? = nil,
-        check: String? = nil, brokenReason: String? = nil
+        decision: String? = nil, brokenReason: String? = nil
     ) {
         self.pieces = pieces
         self.glyph = glyph
         self.apps = apps
         self.source = source
         self.aside = aside
-        self.check = check
+        self.decision = decision
         self.brokenReason = brokenReason
     }
 }
@@ -167,8 +167,8 @@ extension WakeLine.Payments {
 extension WakeLine.Answer {
     func clause(locale: Locale, timeZone: TimeZone) -> WakeClause {
         .init(
-            pieces: [.plain("You answer "), .figure("“\(card)”")], glyph: .answer,
-            aside: "or \(DeadlineWords.when(deadline, locale: locale, timeZone: timeZone)) passes", check: check)
+            pieces: [.plain("You answer "), .figure("“\(question)”")], glyph: .answer,
+            aside: "or \(DeadlineWords.when(deadline, locale: locale, timeZone: timeZone)) passes", decision: decision)
     }
 }
 

@@ -28,14 +28,14 @@ public final class ThreadAsks {
     /// The voice he named last: the line above the next one ("Clara Hart: named · Undo").
     public private(set) var namedVoice: NamedVoice?
     /// The draft he is editing in the Ask Life field: opening holds its matter so Life stops redrafting; leaving it
-    /// unchanged hands it back; sending replaces the card with his exact text (`answer_check` `edit`).
+    /// unchanged hands it back; sending replaces the card with his exact text (`answer_decision` `edit`).
     public private(set) var draftEdit: DraftEdit?
     /// Who moves next on a matter, he (`true`) or Life: whether Life wrote it (`LifeStore.holdMatter`).
     @ObservationIgnored public var holdMatter: (String, Bool) async -> Bool = { _, _ in false }
 
     @ObservationIgnored private var draftEditTake: Task<Bool, Never>?
     private var pushedCards = PushedCards()
-    /// The asks he answered, as he left them: Life's own checks leave its read once answered, and a row keeps its place
+    /// The asks he answered, as he left them: Life's own decisions leave its read once answered, and a row keeps its place
     /// settled, like an agent's card Life still lists.
     private var answeredAsks: [String: ThreadAsk] = [:]
     private var isFlushing = false
@@ -148,7 +148,7 @@ public final class ThreadAsks {
             return cached
         }
         if let held = pushedCards.asks.first(where: { $0.check?.pushId == pushId }) { return held }
-        guard let check = CardNotification.check(kept, pushId: pushId, life: origin, pairedWith: pairedWith) else {
+        guard let check = DecisionNotification.check(kept, pushId: pushId, life: origin, pairedWith: pairedWith) else {
             return nil
         }
         let ask = ThreadAsk(check: check)
@@ -218,14 +218,14 @@ public final class ThreadAsks {
     // MARK: Naming
 
     /// Starts naming who `check` is about: the Ask Life field becomes the search.
-    public func startNaming(_ check: Check) {
+    public func startNaming(_ check: Decision) {
         namingWords = ""
         naming = check.ref
     }
 
     /// His answer naming who `check` is about went: who it is (`who`; on a voice, for the line above the next one) or
     /// no one.
-    public func named(_ check: Check, who: String?) {
+    public func named(_ check: Decision, who: String?) {
         naming = nil
         namingWords = ""
         if let who, check.group == .voice { namedVoice = NamedVoice(ref: check.ref, who: who) }
@@ -234,7 +234,7 @@ public final class ThreadAsks {
     /// Who naming `check` may pick among `people`, narrowed by the words typed: Life's suggestions (its likely people),
     /// then everyone else he knows (`peopleToPick`), never him; and the words as a new person when no one listed has
     /// that name.
-    public func namingPeople(for check: Check, among people: PeopleList?) -> (
+    public func namingPeople(for check: Decision, among people: PeopleList?) -> (
         suggested: [Party], others: [Party], newName: String?
     ) {
         let words = namingWords.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -252,7 +252,7 @@ public final class ThreadAsks {
 
     /// The field's Send while naming: the one person whose name is the words, else a new person by that name; nil when
     /// nothing is being named.
-    public func typedName(among people: PeopleList?) -> (check: Check, answer: AnswerRequest?, who: String)? {
+    public func typedName(among people: PeopleList?) -> (check: Decision, answer: AnswerRequest?, who: String)? {
         guard let ref = naming, let check = ask(ref)?.check else { return nil }
         let (suggested, others, newName) = namingPeople(for: check, among: people)
         if let newName { return (check, check.answer(naming: .name(newName)), newName) }

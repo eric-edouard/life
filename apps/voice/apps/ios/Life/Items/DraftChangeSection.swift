@@ -5,7 +5,7 @@ import SwiftUI
 /// edit in the persistent field) and the card's quick edits.
 struct DraftChangeSection: View {
     let ask: ThreadAsk
-    let check: Check
+    let check: Decision
     let action: ActionState<ActionProof>
     let isEditingThisDraft: Bool
     /// Answered on this screen (never Later): its controls stay in place, off.
@@ -51,7 +51,7 @@ struct DraftChangeSection: View {
     }
 
     /// The chips under the draft: "Change something…" and Edit, its field once open, and the card's quick edits.
-    @ViewBuilder private func controls(_ change: Check.DraftChange?) -> some View {
+    @ViewBuilder private func controls(_ change: Decision.DraftChange?) -> some View {
         // While his answer goes and once it went, the chips stay where they are, off, so nothing under the draft moves.
         let isAnswering = action.isRunning || isAnswered
         let isOpen = (ask.isAnswerable || isAnswering) && !life.asks.isQueued(ask.ref) && !isEditingThisDraft
@@ -103,7 +103,7 @@ struct DraftChangeSection: View {
     }
 
     /// His words over the draft, with where they stand.
-    private func changeAbove(_ change: Check.DraftChange) -> some View {
+    private func changeAbove(_ change: Decision.DraftChange) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             HStack(spacing: Metrics.Spacing.xs) {
                 switch change.state {
@@ -122,7 +122,7 @@ struct DraftChangeSection: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private static func line(of state: Check.DraftChange.State) -> String {
+    private static func line(of state: Decision.DraftChange.State) -> String {
         switch state {
         case .redoing: "Redoing…"
         case .notChanged: "Not changed"

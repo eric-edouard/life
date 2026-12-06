@@ -19,7 +19,7 @@ type LogKind =
   | "matter.stale_write"
   | "matter.sweep"
   | "calendar.write"
-  | "card.push_accepted"
+  | "decision.push_accepted"
   | "decision.answered"
   | "decision.asked"
   | "decision.withdrawn"

@@ -7,14 +7,14 @@ public enum RatingMark: String, UnknownTolerant, Encodable, Sendable {
     case unknown
 }
 
-/// His answer to one check (`answer_check`'s arguments).
+/// His answer to one check (`answer_decision`'s arguments).
 public struct AnswerRequest: Encodable, Sendable, Equatable {
     public var ref: String
     public var options: [String]
     public var note: String?
     public var person: String?
     public var name: String?
-    /// His Undo of an answer he gave (`answer_check`'s `undo`): no options.
+    /// His Undo of an answer he gave (`answer_decision`'s `undo`): no options.
     public var undo: Bool?
     /// His mark on how Life did on an answered card ("How am I doing?"): one `rated` line, no options.
     public var rate: RatingMark?
@@ -156,7 +156,7 @@ public struct MCPLifeAPI: LifeAPI {
     public func answerCheck(
         _ answer: AnswerRequest, answerKey: String, at origin: URL, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String {
-        try await client.call("answer_check", answer, answerKey: answerKey, at: origin, onProgress: onProgress)
+        try await client.call("answer_decision", answer, answerKey: answerKey, at: origin, onProgress: onProgress)
     }
 
     public func readAppointment(_ key: AppointmentKey, at origin: URL?) async throws -> String {

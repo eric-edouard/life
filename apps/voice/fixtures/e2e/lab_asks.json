@@ -3,7 +3,7 @@
   "items": [
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "life",
@@ -114,7 +114,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "life",
@@ -216,7 +216,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "life",
@@ -302,7 +302,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "life",
@@ -363,7 +363,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "life",
@@ -432,7 +432,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "life",
@@ -495,7 +495,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "life",
@@ -556,7 +556,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "life",
@@ -619,7 +619,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "planner",
@@ -628,9 +628,9 @@
         "context": null,
         "deadline": "2026-11-18T10:00:00.000Z",
         "draft": null,
-        "group": "decision",
+        "group": "agent question",
         "isPlan": false,
-        "kind": "decision",
+        "kind": "agent question",
         "likelyPeople": [
           {
             "ref": "person:mali",
@@ -703,7 +703,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "planner",
@@ -712,9 +712,9 @@
         "context": null,
         "deadline": "2026-11-18T10:00:00.000Z",
         "draft": null,
-        "group": "decision",
+        "group": "agent question",
         "isPlan": false,
-        "kind": "decision",
+        "kind": "agent question",
         "likelyPeople": [],
         "links": [],
         "onMatters": [],
@@ -764,7 +764,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "planner",
@@ -773,9 +773,9 @@
         "context": null,
         "deadline": "2026-11-18T10:00:00.000Z",
         "draft": null,
-        "group": "decision",
+        "group": "agent question",
         "isPlan": false,
-        "kind": "decision",
+        "kind": "agent question",
         "likelyPeople": [],
         "links": [],
         "onMatters": [],
@@ -828,7 +828,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "planner",
@@ -837,9 +837,9 @@
         "context": null,
         "deadline": "2026-11-18T10:00:00.000Z",
         "draft": null,
-        "group": "decision",
+        "group": "agent question",
         "isPlan": false,
-        "kind": "decision",
+        "kind": "agent question",
         "likelyPeople": [],
         "links": [],
         "onMatters": [],
@@ -894,7 +894,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "planner",
@@ -903,9 +903,9 @@
         "context": null,
         "deadline": "2026-11-18T10:00:00.000Z",
         "draft": null,
-        "group": "decision",
+        "group": "agent question",
         "isPlan": true,
-        "kind": "decision",
+        "kind": "agent question",
         "likelyPeople": [
           {
             "ref": "person:kit",
@@ -976,7 +976,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "planner",
@@ -985,9 +985,9 @@
         "context": null,
         "deadline": "2026-11-18T10:00:00.000Z",
         "draft": null,
-        "group": "decision",
+        "group": "agent question",
         "isPlan": false,
-        "kind": "decision",
+        "kind": "agent question",
         "likelyPeople": [
           {
             "ref": "person:paul",
@@ -1048,7 +1048,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "planner",
@@ -1081,9 +1081,9 @@
         "context": null,
         "deadline": "2026-11-18T10:00:00.000Z",
         "draft": null,
-        "group": "decision",
+        "group": "agent question",
         "isPlan": false,
-        "kind": "decision",
+        "kind": "agent question",
         "likelyPeople": [
           {
             "ref": "person:sam",
@@ -1133,7 +1133,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "planner",
@@ -1142,9 +1142,9 @@
         "context": null,
         "deadline": "2026-11-18T10:00:00.000Z",
         "draft": null,
-        "group": "decision",
+        "group": "agent question",
         "isPlan": false,
-        "kind": "decision",
+        "kind": "agent question",
         "likelyPeople": [],
         "links": [],
         "onMatters": [],
@@ -1194,7 +1194,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "planner",
@@ -1203,9 +1203,9 @@
         "context": null,
         "deadline": "2026-11-18T10:00:00.000Z",
         "draft": null,
-        "group": "decision",
+        "group": "agent question",
         "isPlan": false,
-        "kind": "decision",
+        "kind": "agent question",
         "likelyPeople": [],
         "links": [],
         "onMatters": [],
@@ -1255,7 +1255,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "planner",
@@ -1264,9 +1264,9 @@
         "context": null,
         "deadline": "2026-11-18T10:00:00.000Z",
         "draft": null,
-        "group": "decision",
+        "group": "agent question",
         "isPlan": false,
-        "kind": "decision",
+        "kind": "agent question",
         "likelyPeople": [],
         "links": [],
         "onMatters": [],
@@ -1316,7 +1316,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "planner",
@@ -1325,9 +1325,9 @@
         "context": null,
         "deadline": "2026-11-18T10:00:00.000Z",
         "draft": null,
-        "group": "decision",
+        "group": "agent question",
         "isPlan": false,
-        "kind": "decision",
+        "kind": "agent question",
         "likelyPeople": [],
         "links": [],
         "onMatters": [],
@@ -1377,7 +1377,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "planner",
@@ -1386,9 +1386,9 @@
         "context": null,
         "deadline": "2026-11-18T10:00:00.000Z",
         "draft": null,
-        "group": "decision",
+        "group": "agent question",
         "isPlan": false,
-        "kind": "decision",
+        "kind": "agent question",
         "likelyPeople": [],
         "links": [],
         "onMatters": [],
@@ -1438,7 +1438,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "planner",
@@ -1447,9 +1447,9 @@
         "context": null,
         "deadline": "2026-11-18T10:00:00.000Z",
         "draft": null,
-        "group": "decision",
+        "group": "agent question",
         "isPlan": false,
-        "kind": "decision",
+        "kind": "agent question",
         "likelyPeople": [],
         "links": [],
         "onMatters": [],

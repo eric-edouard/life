@@ -24,7 +24,7 @@
       "progress": [
         "Working"
       ],
-      "then": "wire/life/answer_check_done_seen.json",
+      "then": "wire/life/answer_decision_done_seen.json",
       "advance": true
     }
   ],

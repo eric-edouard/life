@@ -1,5 +1,5 @@
 {
-  "checks": [
+  "decisions": [
     {
       "said": null,
       "since": null,
@@ -56,9 +56,9 @@
         "to": "Kit"
       },
       "goal": null,
-      "group": "decision",
+      "group": "agent question",
       "isPlan": false,
-      "kind": "decision",
+      "kind": "agent question",
       "likelyPeople": [],
       "links": ["https://agents.example.test/s/1"],
       "session": "https://agents.example.test/s/1",
@@ -460,9 +460,9 @@
       "deadline": "2099-01-02T09:00:00.000Z",
       "draft": null,
       "goal": null,
-      "group": "decision",
+      "group": "agent question",
       "isPlan": false,
-      "kind": "decision",
+      "kind": "agent question",
       "likelyPeople": [],
       "links": [],
       "onMatters": [],
@@ -566,9 +566,9 @@
       "deadline": "2099-01-02T09:00:00.000Z",
       "draft": null,
       "goal": null,
-      "group": "decision",
+      "group": "agent question",
       "isPlan": true,
-      "kind": "decision",
+      "kind": "agent question",
       "likelyPeople": [],
       "links": [],
       "onMatters": [],
@@ -1058,7 +1058,7 @@
     }
   ],
   "counts": {
-    "decision": 3,
+    "agent question": 3,
     "at organization": 1,
     "guessed person": 1,
     "same person": 1,
@@ -1071,5 +1071,5 @@
   "deadlinesToday": 0,
   "now": 5,
   "total": 11,
-  "version": "61a7a5e772024895"
+  "version": "434bc63b3c6a0b6f"
 }

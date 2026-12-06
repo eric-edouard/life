@@ -220,7 +220,7 @@ export async function person(
   } = {},
   personal: PersonalParts = {},
   open: () => Promise<OpenNow> = () =>
-    Promise.resolve({ checks: [], matters: [] })
+    Promise.resolve({ decisions: [], matters: [] })
 ): Promise<string | Record<string, unknown>> {
   if (!name) {
     return peopleList(await readPeople(), await open(), o.query);
@@ -380,7 +380,7 @@ const heldYearsOf = (db: Database, ref: string) =>
 function nowGathered(
   ref: string,
   people: People,
-  { checks, matters }: OpenNow,
+  { decisions: checks, matters }: OpenNow,
   standing: Parameters<typeof readSituationNow>[1]
 ) {
   const { truth } = people;
@@ -409,8 +409,8 @@ function nowGathered(
     personNowOf(
       {
         ...more,
-        checks: asks,
         communicationStyle: readCommunicationStyle(ref),
+        decisions: asks,
         details,
         matters: theirs,
         pictures: people.pictureChoicesOf(row.ref),
@@ -477,7 +477,7 @@ const standingOf = (
  */
 async function peopleList(
   people: People,
-  { checks, matters }: OpenNow,
+  { decisions: checks, matters }: OpenNow,
   query?: string
 ) {
   const { canon, truth } = people;

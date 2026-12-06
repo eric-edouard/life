@@ -24,10 +24,10 @@ import {
 const later = (days: number) => new Date(clock().getTime() + days * DAY);
 const card = (
   n: number,
-  kind: "decision" | "voice" | "person" | "name" = "decision"
+  kind: "agent question" | "voice" | "person" | "name" = "agent question"
 ) =>
   ({
-    deadline: kind === "decision" ? later(2).toISOString() : null,
+    deadline: kind === "agent question" ? later(2).toISOString() : null,
     draft: null,
     group: kind === "person" ? "guessed person" : kind,
     kind,
@@ -37,10 +37,12 @@ const card = (
     subject: null,
     title: "It is due.",
   }) as checks.InboxDecision;
-const cards = (n: number, kind?: "decision" | "voice" | "person" | "name") =>
-  Array.from({ length: n }, (_, i) => card(i + 1, kind));
+const cards = (
+  n: number,
+  kind?: "agent question" | "voice" | "person" | "name"
+) => Array.from({ length: n }, (_, i) => card(i + 1, kind));
 const alone = (n: number) => ({
-  kind: "card.new" as const,
+  kind: "decision.new" as const,
   level: "active" as const,
   pushId: card(n).pushId,
 });
@@ -117,7 +119,7 @@ test("a voice card whose question changes (a new suggested person, a grown group
   expect(push.mock.calls.slice(before)).toEqual([
     [
       {
-        kind: "cards.removed",
+        kind: "decisions.removed",
         removed: [
           voiceServerPush.pushIdOf("voice:g1~0a1b2c3d"),
           voiceServerPush.pushIdOf("voice:g2~0a1b2c3d"),
@@ -172,7 +174,7 @@ test("a card that left the inbox (answered, withdrawn, lapsed) is removed from h
   await pushNewDecisions();
   await pushNewDecisions();
   expect(push.mock.calls).toEqual([
-    [{ kind: "cards.removed", removed: [card(3).pushId] }],
+    [{ kind: "decisions.removed", removed: [card(3).pushId] }],
   ]);
 });
 
@@ -184,7 +186,7 @@ test("a card gone for 31 days is new when it returns", async () => {
   open = cards(2);
   await pushNewDecisions(later(32));
   expect(push.mock.calls.at(-1)?.[0]).toMatchObject({
-    kind: "card.new",
+    kind: "decision.new",
     pushId: card(2).pushId,
   });
 });
@@ -247,7 +249,7 @@ test("while a run holds the lock a new decision still pushes, from its own lines
   expect(push.mock.calls).toEqual([
     [
       {
-        kind: "card.new",
+        kind: "decision.new",
         level: "active",
         pushId: voiceServerPush.pushIdOf(id),
       },
@@ -257,8 +259,8 @@ test("while a run holds the lock a new decision still pushes, from its own lines
   open = [
     ...cards(2),
     {
-      group: "decision",
-      kind: "decision",
+      group: "agent question",
+      kind: "agent question",
       pushId: voiceServerPush.pushIdOf(id),
     },
   ] as checks.InboxDecision[];
@@ -280,7 +282,7 @@ test("a look while a run holds the lock removes nothing and keeps what the last 
   open = cards(2);
   await pushNewDecisionsIfChanged();
   expect(push.mock.calls).toContainEqual([
-    { kind: "cards.removed", removed: [card(3).pushId] },
+    { kind: "decisions.removed", removed: [card(3).pushId] },
   ]);
 });
 
@@ -290,7 +292,7 @@ test("a new decision line pushes at once through its trigger, once", async () =>
   const stop = onFileChange({
     debounceMs: 50,
     fallbackMs: 60_000,
-    job: "watch.cards",
+    job: "watch.decisions",
     ...fileAt(DECISIONS),
     run: pushNewDecisionsIfChanged,
   });
@@ -403,7 +405,7 @@ test('a project\'s "never push" reaches the push of a card on a matter of that p
   ];
   await pushNewDecisions();
   expect(push.mock.calls.map(([p]) => p)).toEqual([
-    { kind: "card.new", level: "passive", pushId: card(7).pushId },
+    { kind: "decision.new", level: "passive", pushId: card(7).pushId },
   ]);
 });
 
@@ -438,7 +440,7 @@ test("an agent's card with no matter pushes under its project's instructions, as
   expect(push.mock.calls).toEqual([
     [
       {
-        kind: "card.new",
+        kind: "decision.new",
         level: "time-sensitive",
         pushId: voiceServerPush.pushIdOf(id),
       },

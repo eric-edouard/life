@@ -72,7 +72,7 @@ beforeEach(async () => {
     ...agentQuestionsNow()
       .filter((d) => d.state === "open")
       .map((d) =>
-        asInbox({ deadline: d.deadline, group: "decision", ref: d.id })
+        asInbox({ deadline: d.deadline, group: "agent question", ref: d.id })
       ),
     ...guesses,
   ]);
@@ -138,7 +138,7 @@ test("a send: the plan first, the steps in order, the lines written, the send an
   const { id } = await card();
   const { result, steps } = call(id, ["send"], "tap-1");
   const r = await result;
-  expectWire("answer_check_sent", r, true);
+  expectWire("answer_decision_sent", r, true);
   expect(steps.map((s) => s.plan ?? s.step)).toEqual([
     ["recorded", "chat_checked", "handed", "confirmed"],
     "recorded",
@@ -153,7 +153,7 @@ test("a send: the plan first, the steps in order, the lines written, the send an
   expect(r).toMatchObject({
     asker: { name: "planner", told: "on_its_next_poll" },
     changed: { decision: id, options: ["send"], state: "answered" },
-    kind: "decision",
+    kind: "agent question",
     ref: id,
     send: {
       channel: "whatsapp",
@@ -204,7 +204,7 @@ test("a not-sent outcome reopens the card: the result says so and whether to try
   );
   const { id } = await card();
   const first = await call(id, ["send"], "tap-1").result;
-  expectWire("answer_check_not_sent", first, true);
+  expectWire("answer_decision_not_sent", first, true);
   expect(first).toMatchObject({
     asker: { told: "not_told" },
     changed: { options: ["send"], state: "open" },
@@ -559,7 +559,7 @@ test("a new matter: Start asks the desk with the goal he saw, reports its stages
     const edited = await call(newMatter.ref, ["edit-goal"], "tap-g", {
       note: "Serviced and the leak fixed",
     }).result;
-    expectWire("answer_check_new_matter_goal_edited", edited, true);
+    expectWire("answer_decision_new_matter_goal_edited", edited, true);
     expect(edited).toMatchObject({
       changed: { answer: "edit-goal", goal: "Serviced and the leak fixed" },
       start: null,
@@ -574,7 +574,7 @@ test("a new matter: Start asks the desk with the goal he saw, reports its stages
       }
     );
     const r = await result;
-    expectWire("answer_check_new_matter_started", r, true);
+    expectWire("answer_decision_new_matter_started", r, true);
     expect(reported.map((s) => s.plan ?? s.step)).toEqual([
       ["goal_saved", "desk_accepted", "session_open", "turn_begun", "recorded"],
       "goal_saved",

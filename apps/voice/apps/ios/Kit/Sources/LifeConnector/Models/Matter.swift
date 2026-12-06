@@ -143,7 +143,7 @@ public struct Matter: Decodable, Sendable, Equatable {
     public let steps: [MatterStep]
     public let agents: [RegisteredAgent]
     /// Every open check about it, of every kind (`checksOnMatterOf`, `memory/decisions/decisions.ts`).
-    public let checks: [Check]
+    public let decisions: [Decision]
     /// What its agents' turns spent of his plans; nil when the desk can't be read.
     public let spending: TokenSpending?
     /// The agent of its open assignment (none: no agent holds it, or an older Life), where it can move, or why not now,
@@ -238,7 +238,7 @@ public struct Matter: Decodable, Sendable, Equatable {
     }
 
     private enum Key: String, CodingKey {
-        case situation, steps, agents, checks, spending, holder, moveTo, moveBlocked, move, ownerHoldsSince, told
+        case situation, steps, agents, decisions, spending, holder, moveTo, moveBlocked, move, ownerHoldsSince, told
         case wait, nextLook, deadline, sources, unknowns
     }
 
@@ -248,7 +248,7 @@ public struct Matter: Decodable, Sendable, Equatable {
         situation = try container.decodeIfPresent([SituationPart].self, forKey: .situation) ?? []
         steps = try container.decode([MatterStep].self, forKey: .steps)
         agents = try container.decode([RegisteredAgent].self, forKey: .agents)
-        checks = try container.decode([Check].self, forKey: .checks)
+        decisions = try container.decode([Decision].self, forKey: .decisions)
         spending = try container.decodeIfPresent(TokenSpending.self, forKey: .spending)
         holder = try container.decodeIfPresent(MatterHolder.self, forKey: .holder)
         moveTo = try container.decodeIfPresent(String.self, forKey: .moveTo)

@@ -1,11 +1,11 @@
 {
-  "checks": [
+  "decisions": [
     {
       "asker": "Claude Code",
       "clips": [],
       "context": "Hélène asked twice, the last time on Thursday. The lease ends on 31 December.",
       "deadline": "2026-11-19T18:00:00",
-      "group": "decision",
+      "group": "agent question",
       "likelyPeople": [],
       "links": ["https://agents.example.test/s/1"],
       "session": "https://agents.example.test/s/1",
@@ -106,7 +106,7 @@
         "text": "Bonjour Hélène, oui, c’est signé. Je vous l’envoie ce soir en PDF. Bonne journée !",
         "to": "Hélène Aubert"
       },
-      "group": "decision",
+      "group": "agent question",
       "likelyPeople": [],
       "links": ["https://agents.example.test/s/1"],
       "session": "https://agents.example.test/s/1",
@@ -157,7 +157,7 @@
       "clips": [],
       "context": "Camille asked Friday or Saturday. Chez Odile holds a table for six until Thursday evening.",
       "deadline": "2026-11-20T12:00:00",
-      "group": "decision",
+      "group": "agent question",
       "likelyPeople": [],
       "links": [],
       "matter": {
@@ -268,7 +268,7 @@
       "context": "Blue Reef holds the December place until the deposit is in.",
       "deadline": "2026-11-23T17:00:00",
       "doneSeenBy": "payment",
-      "group": "decision",
+      "group": "agent question",
       "likelyPeople": [],
       "links": [],
       "matter": {
@@ -332,7 +332,7 @@
       "context": "Blue Reef holds the December place until the deposit is in.",
       "deadline": "2026-11-23T17:00:00",
       "doneSeenBy": "payment",
-      "group": "decision",
+      "group": "agent question",
       "likelyPeople": [],
       "links": [],
       "matter": {
@@ -391,7 +391,7 @@
       "context": "Blue Reef holds the December place until the deposit is in.",
       "deadline": "2026-11-23T17:00:00",
       "doneSeenBy": "payment",
-      "group": "decision",
+      "group": "agent question",
       "likelyPeople": [],
       "links": [],
       "matter": {
@@ -450,7 +450,7 @@
       "context": "The invoice came by mail on Tuesday; it is due Tuesday 24.",
       "deadline": "2026-11-24T12:00:00",
       "doneSeenBy": "payment",
-      "group": "decision",
+      "group": "agent question",
       "likelyPeople": [],
       "links": [],
       "matter": {
@@ -507,7 +507,7 @@
       "clips": [],
       "context": "Blue Reef rents gear only to those who book it a week ahead.",
       "deadline": "2026-11-25T12:00:00",
-      "group": "decision",
+      "group": "agent question",
       "likelyPeople": [],
       "links": [],
       "matter": {
@@ -712,7 +712,7 @@
       "asker": "Codex",
       "clips": [],
       "deadline": "2026-11-20T12:00:00",
-      "group": "decision",
+      "group": "agent question",
       "likelyPeople": [],
       "links": [],
       "matter": {
@@ -747,7 +747,7 @@
       "asker": "Codex",
       "clips": [],
       "deadline": "2026-11-20T12:00:00",
-      "group": "decision",
+      "group": "agent question",
       "likelyPeople": [],
       "links": [],
       "matter": {
@@ -782,7 +782,7 @@
       "asker": "Codex",
       "clips": [],
       "deadline": "2026-11-20T12:00:00",
-      "group": "decision",
+      "group": "agent question",
       "likelyPeople": [],
       "links": [],
       "matter": {
@@ -817,7 +817,7 @@
       "asker": "Codex",
       "clips": [],
       "deadline": "2026-11-20T12:00:00",
-      "group": "decision",
+      "group": "agent question",
       "likelyPeople": [],
       "links": [],
       "matter": {
@@ -852,7 +852,7 @@
       "asker": "Codex",
       "clips": [],
       "deadline": "2026-11-20T12:00:00",
-      "group": "decision",
+      "group": "agent question",
       "likelyPeople": [],
       "links": [],
       "matter": {
@@ -887,7 +887,7 @@
       "asker": "Codex",
       "clips": [],
       "deadline": "2026-11-20T12:00:00",
-      "group": "decision",
+      "group": "agent question",
       "likelyPeople": [],
       "links": [],
       "matter": {

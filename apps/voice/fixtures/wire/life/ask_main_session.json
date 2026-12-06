@@ -40,8 +40,8 @@
           "told": "Ask Kit about Friday"
         },
         {
-          "card": "dec_000000000001",
-          "kind": "card"
+          "decision": "dec_000000000001",
+          "kind": "decision"
         },
         {
           "kind": "fix"

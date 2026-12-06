@@ -12,7 +12,7 @@ test("a card he deleted what it rests on never shows: not its own ref, not its s
   ];
   const shown = (deleted: string[]) =>
     decisionsOf(inputs([o], { decisions: cards, deleted: new Set(deleted) }))
-      .filter((c) => c.kind === "decision")
+      .filter((c) => c.kind === "agent question")
       .map((c) => c.ref);
   expect(shown([])).toEqual(["dec_0000000000aa", "dec_0000000000bb"]);
   expect(shown(["dec_0000000000aa"])).toEqual(["dec_0000000000bb"]);

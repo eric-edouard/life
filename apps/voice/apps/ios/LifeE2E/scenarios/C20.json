@@ -14,7 +14,7 @@
     {
       "ref": "dec_000000000001",
       "options": [],
-      "then": "wire/life/answer_check_rated.json"
+      "then": "wire/life/answer_decision_rated.json"
     }
   ],
   "items": [

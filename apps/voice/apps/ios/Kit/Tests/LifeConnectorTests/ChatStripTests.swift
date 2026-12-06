@@ -5,8 +5,8 @@ import Testing
 @testable import LifeConnector
 
 /// A draft as the card carries it, from its JSON fields.
-private func draft(_ fields: String) throws -> Check.Draft {
-    try LibraryStore.feedDecoder.decode(Check.Draft.self, from: Data(#"{"to":"Halden house",\#(fields)}"#.utf8))
+private func draft(_ fields: String) throws -> Decision.Draft {
+    try LibraryStore.feedDecoder.decode(Decision.Draft.self, from: Data(#"{"to":"Halden house",\#(fields)}"#.utf8))
 }
 
 private func message(_ who: String, _ text: String, at: String = "2026-11-12T09:00:00.000Z") -> String {
@@ -96,12 +96,12 @@ private var utc: Calendar {
         ActionProof.answered(try LibraryStore.feedDecoder.decode(AnswerResult.self, from: Data(json.utf8)))
     }
     // An answer recorded with nothing sent (`send` absent): no ticks, and no "Sent." over it.
-    let recorded = try result(#"{"ref":"dec_1","kind":"decision"}"#)
+    let recorded = try result(#"{"ref":"dec_1","kind":"agent question"}"#)
     #expect(DraftDelivery(.succeeded(recorded, steps: [])) == .notSent)
     #expect(!recorded.isSent)
     // A repeat of an answered send gets its first result with no steps streamed: two ticks, and nothing still asking.
     let replayed = ActionState<ActionProof>.succeeded(
-        try result(#"{"ref":"dec_1","kind":"decision","send":{"state":"sent"}}"#), steps: [])
+        try result(#"{"ref":"dec_1","kind":"agent question","send":{"state":"sent"}}"#), steps: [])
     #expect(DraftDelivery(replayed) == .sent)
     // "Asking Life" only while a request runs: never once answered, nor before it starts.
     #expect(!replayed.isRunning && running([]).isRunning && !ActionState<ActionProof>.idle.isRunning)
@@ -136,9 +136,9 @@ private var utc: Calendar {
         #"{"ref":"guess_1","group":"guessed person","title":"Who","question":"Who?","asker":"life","options":[],"#
         + #""clips":[],"likelyPeople":[],"links":[]}"#
     let card = try LibraryStore.feedDecoder.decode(
-        Check.self,
+        Decision.self,
         from: Data(
-            (#"{"ref":"dec_mail","group":"decision","title":"Lease","question":"Send this to Helene?","asker":"desk","#
+            (#"{"ref":"dec_mail","group":"agent question","title":"Lease","question":"Send this to Helene?","asker":"desk","#
                 + #""options":[],"clips":[],"likelyPeople":[],"links":[],"confirm":[\#(guess)],"draft":{"to":"Helene","#
                 + #""channel":"mail","from":"me@example.test","subject":"Re: Lease","text":"Signed.","#
                 + #""files":[{"name":"lease.pdf","size":640000,"mime":"application/pdf"}],"#
@@ -154,9 +154,9 @@ private var utc: Calendar {
 @Test func aCardThatReplacesAnOlderDraftSaysWhich() throws {
     let card = { (replaces: String) in
         try LibraryStore.feedDecoder.decode(
-            Check.self,
+            Decision.self,
             from: Data(
-                (#"{"ref":"dec_2","group":"decision","title":"Reply","question":"Send this?","asker":"desk","#
+                (#"{"ref":"dec_2","group":"agent question","title":"Reply","question":"Send this?","asker":"desk","#
                     + #""options":[],"clips":[],"likelyPeople":[],"links":[],"replaces":\#(replaces),"#
                     + #""draft":{"to":"Jun","text":"Tonight"}}"#).utf8))
     }
@@ -171,7 +171,8 @@ private var utc: Calendar {
           {"at":"2026-11-13T08:00:00.000Z","timeZone":"Europe/Paris","sender":{"kind":"person","name":"Kim","ref":"person:kim"}},
           {"at":"2026-11-13T18:00:00.000Z","timeZone":"Asia/Bangkok","sender":{"kind":"person","name":"Kim","ref":"person:kim"}}]}
         """#
-    let lines = try LibraryStore.feedDecoder.decode(Check.Draft.self, from: Data(recent.utf8)).chatLines(calendar: utc)
+    let lines = try LibraryStore.feedDecoder.decode(Decision.Draft.self, from: Data(recent.utf8)).chatLines(
+        calendar: utc)
     #expect(lines.map(\.timeZone) == ["Asia/Bangkok", "Europe/Paris", "Asia/Bangkok"])
     #expect(lines.map { $0.newDay != nil } == [false, false, true])
 }

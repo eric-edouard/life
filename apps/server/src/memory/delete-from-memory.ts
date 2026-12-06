@@ -327,12 +327,12 @@ async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
       }
       return named("matter", stored.title);
     }
-    case "card": {
+    case "decision": {
       const card = agentQuestionsNow().find((d) => d.id === id);
       if (!card) {
-        throw new Error(`Not done: no card ${id}.`);
+        throw new Error(`Not done: no decision ${id}.`);
       }
-      return named("card", card.title);
+      return named("decision", card.title);
     }
     default:
       throw new Error(
@@ -369,7 +369,7 @@ const LINE_ID = /^- (\S+) /;
 
 /** The kinds a deletion names, one by one (`namedOf`); a search's person, conversation or voice lines are none of them. */
 const DELETABLE = new Set([
-  "card",
+  "decision",
   "episode",
   "file",
   "matter",
@@ -760,8 +760,8 @@ export async function deleteFromMemory(
           .filter((s): s is string => Boolean(s))
           .join("; ") || undefined;
   log("memory.deleted", {
-    cards: withdrawn.length,
     days: plan.days.length,
+    decisions: withdrawn.length,
     refs: request.refs.length,
     reindexed: rebuild?.reindexed ?? false,
   });

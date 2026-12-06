@@ -111,7 +111,7 @@ test("the hand-out rows: how many started, how many have an answered card, and e
       (id) => ({ name: `Test matter ${id}` })
     )
   ).toEqual([
-    { name: "Hand-outs", relation: "4 started · 2 with an answered card" },
+    { name: "Hand-outs", relation: "4 started · 2 answered" },
     { name: "Hand-out · Test matter b", relation: "ended with no card" },
     {
       name: "Hand-out · Test matter c",

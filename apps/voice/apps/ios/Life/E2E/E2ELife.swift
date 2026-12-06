@@ -355,7 +355,7 @@
                     lines.map { Self.progress(token, $0) } + [Self.message(text, isError: isError)], pace: pace)
             }
             switch tool {
-            case "answer_check":
+            case "answer_decision":
                 let ref = arguments["ref"] as? String ?? ""
                 let options = arguments["options"] as? [String] ?? []
                 let reply: (text: String, isError: Bool, lines: [Any], drop: Bool, outcome: String, advances: Bool)? =

@@ -12,7 +12,7 @@ import {
 // A matter row as every reader gives it (`read_matters`, `read_matter`, the desk's count, a person's read): the row with
 // how many of its open checks are in his `now` part and whether it needs him, over his open checks read once (`openDecisionsNow`).
 
-/** Each row with `nowChecks` (its inbox checks in the `now` part, `decisionsOnMatterOf`) and `needsYou` (`needsYouOf`, the one rule): a check on its page only (`isInboxDecision`) counts in neither. Pure. */
+/** Each row with `nowDecisions` (its inbox checks in the `now` part, `decisionsOnMatterOf`) and `needsYou` (`needsYouOf`, the one rule): a check on its page only (`isInboxDecision`) counts in neither. Pure. */
 export const matterRowsNowOf = <
   R extends { id: string; nextStep?: { kind: string }; status: string },
 >(
@@ -24,14 +24,14 @@ export const matterRowsNowOf = <
 ) =>
   rows.map((m) => {
     const on = decisionsOnMatterOf(open.filter(isInboxDecision), m.id);
-    const nowChecks = nowCountOf(on);
+    const nowDecisions = nowCountOf(on);
     const isYourMove = on.some(
       (c) => c.group === "your move" && !c[HOW_ASKED]?.isQuiet
     );
     return {
       ...m,
-      needsYou: needsYouOf(m, nowChecks, isYourMove),
-      nowChecks,
+      needsYou: needsYouOf(m, nowDecisions, isYourMove),
+      nowDecisions,
     };
   });
 
@@ -93,5 +93,8 @@ export const readPeopleAndOrganizations = (
 ) =>
   readPerson(name, o, async () => {
     const { checks, rows } = await readRowsAndChecksNow();
-    return { checks: checks.map(checkWithEventZones), matters: rows.matters };
+    return {
+      decisions: checks.map(checkWithEventZones),
+      matters: rows.matters,
+    };
   });

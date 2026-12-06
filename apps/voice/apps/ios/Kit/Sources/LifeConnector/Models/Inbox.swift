@@ -3,7 +3,7 @@ import Library
 
 /// `read_inbox`: every open ask, what blocks first then most urgent, with the counts the badge and the tabs show.
 public struct Inbox: Decodable, Sendable, Equatable {
-    public let checks: [Check]
+    public let decisions: [Decision]
     public let counts: [String: Int]
     public let total: Int
     public let deadlinesToday: Int
@@ -12,7 +12,7 @@ public struct Inbox: Decodable, Sendable, Equatable {
     /// The badge: the `now` cards (every card in a read kept before Life sent `now`).
     public var badge: Int { now ?? total }
     /// Every open card is in it, none cut off by the read's limit: only then does a card it lacks no longer wait.
-    public var isWhole: Bool { checks.count >= total }
+    public var isWhole: Bool { decisions.count >= total }
     public let version: String?
 
     /// The badge a `read_inbox` reply gives (`badge`), for the reads that keep only one card of it: the service
@@ -24,22 +24,22 @@ public struct Inbox: Decodable, Sendable, Equatable {
 
 /// The card a tapped push opens.
 public struct InboxOpening: Sendable, Equatable {
-    public let check: Check?
+    public let check: Decision?
     /// The push's card is no longer open: `check` is the first one waiting instead, and the screen says so.
     public let wasAnswered: Bool
 }
 
 /// A tapped push, from the tap until a whole read asked after it lands: its card as the phone holds it (the cached
-/// inbox's, else the one its notification kept), on show at once while that read checks it.
+/// inbox's, else the one its notification kept), on show at once while that read decisions it.
 public struct PushedCard: Sendable, Equatable {
     public let pushId: String
     /// Nil when neither the cache nor the notification held it: the read opens it.
-    public let check: Check?
+    public let check: Decision?
     public let tappedAt: Date
 
-    public init(pushId: String, in read: Inbox?, notified: Check?, at tappedAt: Date) {
+    public init(pushId: String, in read: Inbox?, notified: Decision?, at tappedAt: Date) {
         self.pushId = pushId
-        check = read?.checks.first { $0.pushId == pushId } ?? notified
+        check = read?.decisions.first { $0.pushId == pushId } ?? notified
         self.tappedAt = tappedAt
     }
 
@@ -51,14 +51,14 @@ public struct PushedCard: Sendable, Equatable {
     /// limit never puts an answered card back.
     public func shown(in read: Inbox?, answeredSinceTap: Set<String>) -> Inbox? {
         guard let check, !answeredSinceTap.contains(check.ref),
-            read?.checks.contains(where: { $0.ref == check.ref }) != true
+            read?.decisions.contains(where: { $0.ref == check.ref }) != true
         else { return read }
         let read =
-            read ?? Inbox(checks: [], counts: [:], total: 0, deadlinesToday: 0, now: 0, version: nil)
+            read ?? Inbox(decisions: [], counts: [:], total: 0, deadlinesToday: 0, now: 0, version: nil)
         var counts = read.counts
         counts[check.group.rawValue, default: 0] += 1
         return Inbox(
-            checks: [check] + read.checks, counts: counts, total: read.total + 1,
+            decisions: [check] + read.decisions, counts: counts, total: read.total + 1,
             deadlinesToday: read.deadlinesToday,
             now: read.now.map { $0 + (check.openingPart == .now ? 1 : 0) }, version: nil)
     }
@@ -74,8 +74,8 @@ public struct PushedCard: Sendable, Equatable {
 
 extension Inbox {
     public func opening(pushId: String) -> InboxOpening {
-        guard let check = checks.first(where: { $0.pushId == pushId }) else {
-            return InboxOpening(check: checks.first, wasAnswered: true)
+        guard let check = decisions.first(where: { $0.pushId == pushId }) else {
+            return InboxOpening(check: decisions.first, wasAnswered: true)
         }
         return InboxOpening(check: check, wasAnswered: false)
     }
@@ -103,11 +103,11 @@ extension ActionState {
     }
 }
 
-extension [Check] {
+extension [Decision] {
     /// The guesses' card's rows: those he met (`met`, in their order) that are still open or that he answered here
     /// (`answered`), then the open ones new to him. A row another answer took away (his "Same person" folding a guess
     /// with its own rows) leaves, never staying with answers Life would refuse.
-    public static func guessRows(met: [Check], open: [Check], answered: Set<String>) -> [Check] {
+    public static func guessRows(met: [Decision], open: [Decision], answered: Set<String>) -> [Decision] {
         met.filter { row in answered.contains(row.ref) || open.contains { $0.ref == row.ref } }
             + open.filter { row in !met.contains { $0.ref == row.ref } }
     }

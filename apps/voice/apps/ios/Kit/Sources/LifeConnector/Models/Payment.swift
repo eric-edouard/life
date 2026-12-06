@@ -24,7 +24,7 @@ public struct PayCode: Sendable, Equatable {
     }
 }
 
-/// The bank app a transfer card opens, by its account's `scheme` (`Check.bankApp`).
+/// The bank app a transfer card opens, by its account's `scheme` (`Decision.bankApp`).
 public enum BankApp: String, CaseIterable, Sendable {
     case kplus, revolut
 
@@ -41,7 +41,7 @@ public enum BankApp: String, CaseIterable, Sendable {
     }
 }
 
-extension Check {
+extension Decision {
     private var accountIndex: Int? { needs?.firstIndex { $0.kind == .account } }
     private var invoiceIndex: Int? { needs?.firstIndex { $0.kind == .amount && $0.value != nil } }
     /// The QR the card draws: the first with its text.

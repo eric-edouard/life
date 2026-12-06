@@ -178,7 +178,7 @@ struct RootView: View {
             guard let route = capture.routeToOpen else { return }
             capture.routeToOpen = nil
             dismissKeyboard()
-            if case .card(let pushId, let card, let origin) = route {
+            if case .decision(let pushId, let card, let origin) = route {
                 door.closeAll(animated: false)
                 door.open(.ask(.notification(pushId: pushId, kept: card, origin: origin)), animated: false)
             } else if case .appointment(_, let kept) = route,

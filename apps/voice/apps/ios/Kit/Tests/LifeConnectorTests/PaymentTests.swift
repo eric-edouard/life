@@ -4,17 +4,17 @@ import Testing
 @testable import LifeConnector
 
 /// A made-up EMV code asking `amount` (tag 54) in `currency` (tag 53), its merchant account PromptPay's unless `aid`
-/// says another; its CRC left out: the phone never checks it.
+/// says another; its CRC left out: the phone never decisions it.
 private func promptPay(_ amount: String, currency: String = "764", aid: String = "A000000677010111") -> String {
     "000201010212" + "2937" + "0016\(aid)" + "0113" + "0066812345678" + "5303\(currency)"
         + "54\(String(format: "%02d", amount.count))\(amount)" + "5802TH"
 }
 
-private func card(_ needs: String, options: String = "[]") throws -> Check {
+private func card(_ needs: String, options: String = "[]") throws -> Decision {
     let json =
-        #"{"ref":"dec_1","group":"decision","title":"t","question":"q","asker":"a","options":"# + options
+        #"{"ref":"dec_1","group":"agent question","title":"t","question":"q","asker":"a","options":"# + options
         + #","clips":[],"likelyPeople":[],"links":[],"doneSeenBy":"payment","needs":"# + needs + "}"
-    return try JSONDecoder().decode(Check.self, from: Data(json.utf8))
+    return try JSONDecoder().decode(Decision.self, from: Data(json.utf8))
 }
 
 private let account =
@@ -82,15 +82,15 @@ private func qr(_ payload: String?) -> String {
         promptPay("4500.00", aid: "A000000677010199"), "",
     ]
     for payload in malformed {
-        #expect(Check.promptPayBaht(payload) == nil, "\(payload)")
+        #expect(Decision.promptPayBaht(payload) == nil, "\(payload)")
         let check = try card("[\(account),\(amount),\(qr(payload.isEmpty ? "x" : payload))]")
         #expect(check.payCode?.amount == "4,500 THB")
         #expect(check.shownNeedRows.isEmpty)
     }
-    #expect(Check.promptPayBaht(promptPay("4500.00")) == 4500)
-    #expect(Check.emvFields("0002") == nil)
-    #expect(Check.emvFields("0103ab") == nil)
-    #expect(Check.emvFields("01020x") == ["01": "0x"])
+    #expect(Decision.promptPayBaht(promptPay("4500.00")) == 4500)
+    #expect(Decision.emvFields("0002") == nil)
+    #expect(Decision.emvFields("0103ab") == nil)
+    #expect(Decision.emvFields("01020x") == ["01": "0x"])
 }
 
 @Test func aCodeIsLifesAmountOnlyWithinHalfACentAsTheWatcherSeesIt() throws {
@@ -100,7 +100,7 @@ private func qr(_ payload: String?) -> String {
     // A bill payment's code (tag 30) is PromptPay's too.
     let bill = promptPay("4500.00").replacingOccurrences(
         of: "2937" + "0016A000000677010111", with: "3037" + "0016A000000677010112")
-    #expect(Check.promptPayBaht(bill) == 4500)
+    #expect(Decision.promptPayBaht(bill) == 4500)
 }
 
 @Test func twoIdenticalCodesKeepTheSecondAsItsLine() throws {

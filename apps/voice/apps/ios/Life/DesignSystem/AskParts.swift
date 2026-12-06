@@ -43,7 +43,7 @@ struct SaidMessage: View {
 /// Who a person check is about, as their network shows them: their face, the name it shows, the network and handle,
 /// and a chip that opens their chat there when the network has a link for it.
 struct NetworkIdentityRow: View {
-    let identity: Check.NetworkIdentity
+    let identity: Decision.NetworkIdentity
 
     @Environment(\.openURL) private var openURL
     /// The system took no app for the chat's link: said under the row.
@@ -416,13 +416,13 @@ struct SpendLine: View {
 
 /// A plan as one sentence: Life's steps in the first person, his own named as his (owner's pick: planned steps C v2).
 struct PlanSentence: View {
-    let steps: [Check.PlanStep]
+    let steps: [Decision.PlanStep]
 
     var body: some View {
         AskSentence(markdown: steps.map(sentence).joined(separator: " "))
     }
 
-    private func sentence(_ step: Check.PlanStep) -> String {
+    private func sentence(_ step: Decision.PlanStep) -> String {
         let text = step.text.prefix(1).lowercased() + step.text.dropFirst()
         let when = step.when.map { ", \($0)" } ?? ""
         return step.by == .owner ? "Your part: \(text)\(when)." : "I \(text)\(when)."

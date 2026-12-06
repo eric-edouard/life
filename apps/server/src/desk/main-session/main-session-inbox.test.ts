@@ -107,8 +107,8 @@ test("`correct_memory` `decision-dismissed` on one of Life's own questions write
     });
     const before = readCorrections().length;
     open.mockResolvedValue({
-      group: "decision",
-      kind: "decision",
+      group: "agent question",
+      kind: "agent question",
       ref: "dec_000000000001",
     } as never);
     await asked(

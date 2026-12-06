@@ -3,7 +3,7 @@
   "items": [
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "card": {
+      "decision": {
         "about": [],
         "agent": null,
         "asker": "planner",
@@ -12,9 +12,9 @@
         "context": "A made-up reason to ask.",
         "deadline": "2026-11-18T10:00:00.000Z",
         "draft": null,
-        "group": "decision",
+        "group": "agent question",
         "isPlan": false,
-        "kind": "decision",
+        "kind": "agent question",
         "likelyPeople": [],
         "links": [],
         "onMatters": [],

@@ -16,24 +16,25 @@ import Testing
     // As `apns.ts` sends it: the kind, the card's id, and no count (the badge is the phone's own read).
     let one: [AnyHashable: Any] = [
         "aps": [
-            "alert": ["title": "Life needs your answer", "body": "Tap to see what it asks."], "thread-id": "life-cards",
-            "category": "life.card",
+            "alert": ["title": "Life needs your answer", "body": "Tap to see what it asks."],
+            "thread-id": "life-decisions",
+            "category": "life.decision",
         ],
-        "kind": "card.new", "pushId": "9f2c41d07ab35e68",
+        "kind": "decision.new", "pushId": "9f2c41d07ab35e68",
     ]
-    #expect(NotificationRoute(userInfo: one) == .card("9f2c41d07ab35e68", card: nil, life: nil))
+    #expect(NotificationRoute(userInfo: one) == .decision("9f2c41d07ab35e68", decision: nil, life: nil))
     // The card the service extension kept with it comes along, with its Life, so the tap shows it before any read.
-    let kept = one.merging(["card": "{\"ref\":\"c1\"}", "cardLife": "https://life.example.test"]) { $1 }
+    let kept = one.merging(["decision": "{\"ref\":\"c1\"}", "decisionLife": "https://life.example.test"]) { $1 }
     #expect(
         NotificationRoute(userInfo: kept)
-            == .card("9f2c41d07ab35e68", card: "{\"ref\":\"c1\"}", life: "https://life.example.test"))
+            == .decision("9f2c41d07ab35e68", decision: "{\"ref\":\"c1\"}", life: "https://life.example.test"))
     // A thread id alone names nothing to open.
-    #expect(NotificationRoute(userInfo: ["aps": ["thread-id": "life-cards"]]) == nil)
+    #expect(NotificationRoute(userInfo: ["aps": ["thread-id": "life-decisions"]]) == nil)
 }
 
 @Test func cardsThatLeftTheInboxAreRemoved() {
     let gone: [AnyHashable: Any] = [
-        "aps": ["content-available": 1], "kind": "cards.removed",
+        "aps": ["content-available": 1], "kind": "decisions.removed",
         "removed": ["9f2c41d07ab35e68", "0123456789abcdef"],
     ]
     #expect(NotificationRoute(userInfo: gone) == .removed(["9f2c41d07ab35e68", "0123456789abcdef"]))

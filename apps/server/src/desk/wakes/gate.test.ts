@@ -611,7 +611,7 @@ test("the gate runs on the provider he chose: no engine pinned, so a Life with n
     expect(begin.mock.calls[0]).toEqual([
       "desk-gate",
       "instant",
-      { card: "dec_made_up" },
+      { decision: "dec_made_up" },
     ]);
   } finally {
     begin.mockRestore();

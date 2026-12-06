@@ -231,7 +231,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
   ]);
   // Each as the inbox holds it (the shape `read_thread` gives an open ask's `card`).
   expectWire(
-    "ask_card_parts",
+    "ask_decision_parts",
     open.map((d) => ({
       about: [],
       agent: null,
@@ -241,9 +241,9 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       context: d.context || null,
       deadline: d.deadline,
       draft: d.draft ?? null,
-      group: "decision",
+      group: "agent question",
       isPlan: false,
-      kind: "decision",
+      kind: "agent question",
       likelyPeople: [],
       links: [],
       onMatters: [],
@@ -272,7 +272,7 @@ test("every kind of line the main session streams, and the acts its answer repor
         acts: [
           { kind: "done", matter: "mat_000000000001" },
           { agent: "Planner", kind: "agent", told: "Ask Kit about Friday" },
-          { card: "dec_000000000001", kind: "card" },
+          { decision: "dec_000000000001", kind: "decision" },
           { kind: "fix" },
           { key: "appearance", kind: "setting", value: "dark" },
           { aura: AURA, kind: "aura" },

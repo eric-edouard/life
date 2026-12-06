@@ -101,8 +101,8 @@ test("Not now with no time of its own defers the matter (no lapse brings it back
   appendMatter(matter("matter_000000000094"));
   const decision = {
     ...moveOf("matter_000000000094"),
-    group: "decision",
-    kind: "decision",
+    group: "agent question",
+    kind: "agent question",
     ref: "dec_000000000094",
   } as unknown as InboxDecision;
   await answerDecision(decision, { options: ["later"], until: his }, "session");

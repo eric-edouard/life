@@ -17,7 +17,7 @@ extension ThreadAsk {
     }
 }
 
-extension Check {
+extension Decision {
     /// What its context says beyond its title and question: the paragraphs left once any that only repeats one of
     /// `shown` (the lines already on screen) goes; nil when nothing is left.
     public func contextBeyond(_ shown: [String]) -> String? {

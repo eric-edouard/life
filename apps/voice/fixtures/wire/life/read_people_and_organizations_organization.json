@@ -4,7 +4,8 @@
   "name": "Test Bakery",
   "ref": "person:test-bakery",
   "needsYou": true,
-  "checks": [
+  "communicationStyle": [],
+  "decisions": [
     {
       "about": [],
       "asker": "life",
@@ -65,7 +66,6 @@
       "pushId": "666b54da6e5315ad"
     }
   ],
-  "communicationStyle": [],
   "details": [],
   "episodes": [],
   "knows": [],

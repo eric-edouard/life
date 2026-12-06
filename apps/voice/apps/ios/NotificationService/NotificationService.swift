@@ -48,7 +48,7 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             return
         }
         Task {
-            let read = await CardNotification.read(
+            let read = await DecisionNotification.read(
                 pushId: pushId, pairedWith: paired, asksFaceID: AppGroup.asksFaceIDToSend,
                 readPush: { try await Self.api.readInbox(pushId: pushId, at: $0) })
             finish(with: read?.card, life: read?.life, badge: read?.badge)
@@ -62,7 +62,7 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
     /// A push shown as it came is a `notification.fallback` event: why (`timedOut`: iOS's time limit, `unread`: no card
     /// came back; the library's own events say why) and after how long, read with `bun run events notification`. Kept
     /// before the push is delivered: iOS may end the extension right after.
-    private func finish(with card: CardNotification?, life: URL?, badge: Int?, timedOut: Bool = false) {
+    private func finish(with card: DecisionNotification?, life: URL?, badge: Int?, timedOut: Bool = false) {
         guard let held = take() else { return }
         if card == nil {
             AppEvents.record(
@@ -105,15 +105,17 @@ extension UNNotificationContent {
 
     /// This push with the card's words, its matter's thread, the card kept for the expanded view and the answer, and the
     /// badge its read gave (`nil`: the app's own count stands).
-    nonisolated fileprivate func written(by card: CardNotification, life: URL?, badge: Int?) -> UNNotificationContent {
+    nonisolated fileprivate func written(by card: DecisionNotification, life: URL?, badge: Int?)
+        -> UNNotificationContent
+    {
         guard let content = mutableCopy() as? UNMutableNotificationContent else { return self }
         content.title = card.title
         content.subtitle = card.subtitle
         content.body = card.body
         content.threadIdentifier = card.thread
         content.categoryIdentifier = card.category
-        content.userInfo[CardNotification.userInfoKey] = card.card
-        content.userInfo[CardNotification.lifeKey] = life?.absoluteString
+        content.userInfo[DecisionNotification.userInfoKey] = card.card
+        content.userInfo[DecisionNotification.lifeKey] = life?.absoluteString
         content.badge = badge.map { NSNumber(value: $0) }
         return content
     }

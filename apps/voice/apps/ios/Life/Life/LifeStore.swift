@@ -47,7 +47,7 @@ final class LifeStore {
         guard case .focus(let ref) = thread.scroll.target else { return nil }
         return FocusRequest(id: thread.scroll.request, ref: ref)
     }
-    /// A pairing link he opened (the Camera, a paste): the pairing turn asks it, then checks it (`PairingCard`). A link
+    /// A pairing link he opened (the Camera, a paste): the pairing turn asks it, then decisions it (`PairingCard`). A link
     /// could come from anywhere, so nothing is kept until he says so there.
     var pairOffer: PairOffer?
 
@@ -231,7 +231,7 @@ final class LifeStore {
         let gone = await center.deliveredNotifications().filter {
             let info = $0.request.content.userInfo
             guard $0.date < asked, !(sparingResults && info[IncidentNotifier.resultKey] != nil),
-                case .card(let pushId, _, _)? = NotificationRoute(userInfo: info)
+                case .decision(let pushId, _, _)? = NotificationRoute(userInfo: info)
             else {
                 return false
             }
@@ -539,14 +539,14 @@ final class LifeStore {
     }
 
     /// His answer naming who an ask is about: who it is (`who`) or no one (`who` nil).
-    func answerNaming(_ check: Check, _ request: AnswerRequest?, who: String?) async {
+    func answerNaming(_ check: Decision, _ request: AnswerRequest?, who: String?) async {
         guard let request else { return }
         asks.named(check, who: who)
         await answer(request)
     }
 
     /// Starts naming who `check` is about: his directory is read for the Ask Life field's search.
-    func startNaming(_ check: Check) {
+    func startNaming(_ check: Decision) {
         asks.startNaming(check)
         Task { await refreshPeople() }
     }
@@ -565,7 +565,7 @@ final class LifeStore {
     /// His Later on an ask: until his own time, or (none) Life picks until when.
     func later(_ ref: String, until: Date? = nil) async { await answer(.later(ref, until: until)) }
 
-    /// His Undo of an answer or a send (`answer_check`'s `undo`): an attempt; the ask says how it went.
+    /// His Undo of an answer or a send (`answer_decision`'s `undo`): an attempt; the ask says how it went.
     func undo(_ ref: String) async { await answer(.undoing(ref)) }
 
     /// The Life the phone is paired with now, as an answer decided now captures it (`PairedLife`).
@@ -623,11 +623,11 @@ final class LifeStore {
 
     // MARK: Notifications
 
-    /// The card a notification names, as the Life paired now has it (`CardNotification.card`): every answer from a
+    /// The card a notification names, as the Life paired now has it (`DecisionNotification.card`): every answer from a
     /// notification's button asks it first, so none reaches another Life's card.
-    func notifiedCard(pushId: String, kept: String?, life: String?) async -> (check: Check, life: PairedLife)? {
+    func notifiedCard(pushId: String, kept: String?, life: String?) async -> (check: Decision, life: PairedLife)? {
         guard let paired = pairedLife,
-            let check = await CardNotification.card(
+            let check = await DecisionNotification.card(
                 pushId: pushId, kept: kept, life: life, pairedWith: paired.origin,
                 readPush: { [api] in try await api.readInbox(pushId: pushId, at: $0) })
         else { return nil }

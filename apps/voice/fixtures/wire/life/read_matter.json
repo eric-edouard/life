@@ -173,10 +173,10 @@
           }
         },
         {
-          "card": "Book the shop?",
-          "check": "dec_000000000001",
           "deadline": "2026-10-15T09:00:00.000Z",
-          "kind": "answer"
+          "decision": "dec_000000000001",
+          "kind": "answer",
+          "question": "Book the shop?"
         },
         {
           "kind": "wide_net"
@@ -232,10 +232,10 @@
     }
   ],
   "needsYou": true,
-  "nowChecks": 1,
+  "nowDecisions": 1,
   "holder": null,
   "told": [],
-  "checks": [
+  "decisions": [
     {
       "said": null,
       "since": null,
@@ -292,9 +292,9 @@
         "to": "Kit"
       },
       "goal": null,
-      "group": "decision",
+      "group": "agent question",
       "isPlan": false,
-      "kind": "decision",
+      "kind": "agent question",
       "likelyPeople": [],
       "links": ["https://agents.example.test/s/1"],
       "session": "https://agents.example.test/s/1",

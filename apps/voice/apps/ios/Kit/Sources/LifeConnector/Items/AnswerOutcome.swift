@@ -1,7 +1,7 @@
 import Foundation
 
 /// What his answer did, as the ask's header says it until Life's next read: Life's own words first, the phone's only
-/// where Life gave none (`Check.DoneSeen.line`).
+/// where Life gave none (`Decision.DoneSeen.line`).
 public struct AnswerOutcome: Sendable, Equatable {
     public enum State: Sendable, Equatable { case looking, settled, running, waitingOnSomeone }
 
@@ -9,10 +9,12 @@ public struct AnswerOutcome: Sendable, Equatable {
     public let line: String
 
     /// Nil while the answer neither looks for a step done nor ended with something to say.
-    public static func of(_ action: ActionState<ActionProof>, option: Check.Option?, needs: [Check.Need]?) -> Self? {
+    public static func of(_ action: ActionState<ActionProof>, option: Decision.Option?, needs: [Decision.Need]?)
+        -> Self?
+    {
         if action.isRunning, option?.looks == true { return Self(state: .looking, line: "Looking in your bank…") }
         guard case .succeeded(.answered(let result), _) = action else { return nil }
-        let need = { (kind: Check.Need.Kind) in needs?.first { $0.kind == kind }?.line }
+        let need = { (kind: Decision.Need.Kind) in needs?.first { $0.kind == kind }?.line }
         if let added = result.changed?.added, added.error == nil {
             let line = ["In your calendar", need(.event)].compactMap(\.self).joined(separator: " · ")
             return Self(state: .settled, line: line)
