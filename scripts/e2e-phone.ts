@@ -35,6 +35,7 @@ const stale = () =>
     ".",
     "../../fixtures/wire",
     "../../../../assets/fonts",
+    "../../fixtures/e2e",
     "-newer",
     STAMP,
     "(",

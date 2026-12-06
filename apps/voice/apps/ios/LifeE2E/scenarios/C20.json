@@ -6,7 +6,7 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "thread/read_thread_rate.json"
+        "read_thread": "e2e/opening/rate.json"
       }
     }
   ],
@@ -14,7 +14,7 @@
     {
       "ref": "dec_000000000001",
       "options": [],
-      "then": "life/answer_check_rated.json"
+      "then": "wire/life/answer_check_rated.json"
     }
   ],
   "items": [

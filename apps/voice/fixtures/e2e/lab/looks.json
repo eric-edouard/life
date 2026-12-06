@@ -22,36 +22,53 @@
         "ask": null,
         "changed": null,
         "doneSeen": null,
-        "doneSeenBy": "tap",
+        "doneSeenBy": "payment",
         "edits": null,
         "gathered": null,
-        "needs": [],
+        "needs": [
+          {
+            "kind": "account",
+            "bank": "Banque Made-up",
+            "holder": "Plomberie Garnier",
+            "number": "FR76 3000 6000 0112",
+            "scheme": "iban",
+            "line": "Plomberie Garnier, FR76 3000 6000 0112"
+          },
+          {
+            "kind": "amount",
+            "currency": "EUR",
+            "value": 240,
+            "line": "240,00 €"
+          }
+        ],
         "notSent": null,
         "options": [
           {
-            "id": "who",
-            "label": "Someone else",
-            "takes": "person"
+            "id": "paid",
+            "label": "I paid it",
+            "takes": null,
+            "looks": true
           },
           {
-            "id": "wait",
-            "label": "Wait",
+            "id": "no",
+            "label": "Not yet",
             "takes": null
           }
         ],
         "plan": null,
-        "recommended": "wait",
+        "recommended": "paid",
         "replaces": null,
-        "pushId": "push-dec_000000000001",
-        "question": "Who should come Friday?",
-        "ref": "dec_000000000001",
-        "title": "Ask Kit",
+        "pushId": "push-dec_000000000003",
+        "question": "Have you paid Paul?",
+        "ref": "dec_000000000003",
+        "title": "Pay Paul 240 €",
         "openingPart": "now"
       },
       "kind": "ask",
       "later": null,
-      "ref": "dec_000000000001",
-      "state": "needs_you"
+      "ref": "dec_000000000003",
+      "state": "needs_you",
+      "isOpen": true
     }
   ],
   "version": "fixed"

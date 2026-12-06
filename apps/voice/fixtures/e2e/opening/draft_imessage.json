@@ -1,4 +1,5 @@
 {
+  "base": "e2e/opening.json",
   "earlier": null,
   "version": "opening-1",
   "items": [
@@ -10,22 +11,22 @@
         "asker": "planner",
         "at": "2026-11-18T10:00:00.000Z",
         "clips": [],
-        "context": "Lena asked for Sunday’s photos.",
+        "context": "Nora asked about dinner.",
         "deadline": "2026-11-18T09:00:00.000Z",
         "draft": {
-          "channel": "whatsapp",
-          "text": "Sure, sending them tonight!",
-          "to": "Lena",
-          "chat": "156@s.whatsapp.net",
+          "channel": "imessage",
+          "text": "Yes, back by 7:30.",
+          "to": "Nora",
+          "chat": "nora@example.com",
           "recent": [
             {
-              "at": "2026-11-18T10:05:00.000Z",
+              "at": "2026-11-18T18:12:00.000Z",
               "sender": {
                 "kind": "person",
-                "name": "Lena",
-                "ref": "person:lena"
+                "name": "Nora",
+                "ref": "person:nora"
               },
-              "text": "Can you send me the photos from Sunday?"
+              "text": "Are you home for dinner?"
             }
           ]
         },
@@ -34,10 +35,10 @@
         "kind": "decision",
         "likelyPeople": [
           {
-            "ref": "person:lena",
-            "name": "Lena",
+            "ref": "person:nora",
+            "name": "Nora",
             "kind": "person",
-            "line": "A friend",
+            "line": "Your partner",
             "picture": null
           }
         ],
@@ -55,7 +56,7 @@
         "options": [
           {
             "id": "send",
-            "label": "Send to Lena",
+            "label": "Send to Nora",
             "outgoing": true,
             "takes": null
           },
@@ -69,20 +70,20 @@
         "recommended": "send",
         "replaces": null,
         "pushId": "push-dec_000000000001",
-        "question": "Send Lena the message?",
+        "question": "Send Nora the message?",
         "ref": "dec_000000000001",
-        "title": "Reply to Lena",
+        "title": "Reply to Nora",
         "networkIdentity": {
-          "chat": "156@s.whatsapp.net",
-          "handle": "+156",
-          "network": "WhatsApp",
+          "chat": "nora@example.com",
+          "handle": "nora@example.com",
+          "network": "iMessage",
           "newest": null,
-          "openUrl": "https://wa.me/156",
-          "shownName": "Lena",
+          "openUrl": "sms:nora@example.com",
+          "shownName": "Nora",
           "party": {
             "kind": "person",
-            "name": "Lena",
-            "ref": "person:lena"
+            "name": "Nora",
+            "ref": "person:nora"
           }
         },
         "openingPart": "now"

@@ -6,17 +6,17 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "thread/opening.json"
+        "read_thread": "e2e/opening.json"
       }
     },
     {
       "reads": {
-        "read_thread": "thread/read_thread_draft_imessage.json"
+        "read_thread": "e2e/opening/draft_imessage.json"
       }
     },
     {
       "reads": {
-        "read_thread": "thread/read_thread_settled_imessage.json"
+        "read_thread": "e2e/opening/settled_imessage.json"
       }
     }
   ],
@@ -30,7 +30,7 @@
         "Checking the chat",
         "Sending"
       ],
-      "then": "life/answer_check_sent.json",
+      "then": "wire/life/answer_check_sent.json",
       "advance": true
     }
   ],

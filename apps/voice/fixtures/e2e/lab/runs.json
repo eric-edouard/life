@@ -64,7 +64,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000002",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     }
   ],
   "version": "fixed"

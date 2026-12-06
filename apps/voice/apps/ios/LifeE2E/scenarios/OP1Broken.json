@@ -6,7 +6,7 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "thread/opening_broken.json"
+        "read_thread": "e2e/opening_broken.json"
       }
     }
   ],

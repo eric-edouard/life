@@ -270,7 +270,7 @@ import XCTest
         appears(ana, "the link to her")
         ana.tap()
         appears(text("you have known her since 2019"), "Life's reading of her")
-        appears(element(AID.askRow(Self.ask)), "the ask about her")
+        appears(element(AID.askRow("at:person:test-bakery~person:test-ana~babe3050")), "the ask about her")
         goBack("her page")
         // The answer naming the matter is the turn before: pulled down into view.
         app.swipeDown()

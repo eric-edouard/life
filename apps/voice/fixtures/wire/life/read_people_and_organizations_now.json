@@ -2,59 +2,70 @@
   "kind": "person",
   "line": "baker, Test Bakery",
   "name": "Test Ana",
+  "picture": {
+    "id": "00000000000000000000000000000a01"
+  },
   "ref": "person:test-ana",
   "needsYou": true,
   "checks": [
     {
       "about": [],
-      "agent": null,
-      "asker": "planner",
-      "at": "2026-11-18T10:00:00.000Z",
+      "asker": "life",
+      "at": null,
       "clips": [],
-      "context": "A made-up reason to ask.",
-      "deadline": "2026-11-18T10:00:00.000Z",
-      "draft": {
-        "channel": "whatsapp",
-        "text": "Can you come Friday?",
-        "to": "Kit Moreau",
-        "chat": "155@s.whatsapp.net"
-      },
-      "group": "decision",
-      "isPlan": false,
-      "kind": "decision",
-      "likelyPeople": [],
+      "contactsCard": null,
+      "context": "Her Contacts card says “Manager, Test Bakery”.",
+      "deadline": null,
+      "draft": null,
+      "goal": null,
+      "group": "at organization",
+      "kind": "person",
+      "likelyPeople": [
+        {
+          "kind": "organization",
+          "line": "where Test Ana works",
+          "name": "Test Bakery",
+          "ref": "person:test-bakery"
+        }
+      ],
       "links": [],
-      "onMatters": [],
-      "onSilence": "wait",
-      "ask": null,
-      "changed": null,
-      "doneSeen": null,
-      "doneSeenBy": "tap",
-      "edits": null,
-      "gathered": null,
-      "needs": [],
       "notSent": null,
+      "onMatters": [],
+      "onSilence": null,
       "options": [
         {
-          "id": "send",
-          "label": "Send it",
-          "outgoing": true,
+          "icon": "done",
+          "id": "yes",
+          "label": "Yes",
           "takes": null
         },
         {
-          "id": "wait",
-          "label": "Wait",
+          "icon": "no",
+          "id": "not-at-organization",
+          "label": "No",
           "takes": null
         }
       ],
-      "plan": null,
-      "recommended": "send",
-      "replaces": null,
-      "pushId": "push-dec_000000000001",
-      "question": "Send Kit the message?",
-      "ref": "dec_000000000001",
-      "title": "Ask Kit",
-      "openingPart": "now"
+      "question": "Is Test Ana at Test Bakery as Manager?",
+      "ref": "at:person:test-bakery~person:test-ana~babe3050",
+      "ridesOn": {
+        "matterIds": [],
+        "matters": 0,
+        "observations": 1,
+        "pages": 0
+      },
+      "said": null,
+      "since": null,
+      "subject": null,
+      "title": "Link someone to an organization",
+      "lifeLinks": [],
+      "matter": null,
+      "misread": {
+        "cause": "db4d1f434bc9e964"
+      },
+      "confirm": [],
+      "openingPart": "questions",
+      "pushId": "666b54da6e5315ad"
     }
   ],
   "communicationStyle": [],
@@ -91,12 +102,8 @@
   ],
   "situation": [
     {
-      "cites": ["person:test-ana", "person:test-ana/story"],
+      "cites": ["person:test-ana"],
       "markdown": "Ana bakes for Test Bakery; you have known her since 2019, when she made the bread for your first market stall."
-    },
-    {
-      "cites": ["ep_000000000001", "ep_000000000002"],
-      "markdown": "- 12 Nov: she asked you for the signed quote\n- 14 Nov: you met at the bakery and went through the oven plans"
     }
   ]
 }

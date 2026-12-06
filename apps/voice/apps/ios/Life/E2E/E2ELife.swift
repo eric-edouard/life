@@ -98,7 +98,7 @@
             var progress: [String]?
             /// `before_result`: the connection closes once the progress is sent (the answer was recorded all the same).
             var drop: String?
-            /// The result: a fixture of `wire/`, or a tool error text.
+            /// The result: a fixture under `fixtures/`, or a tool error text.
             var then: String?
             var error: String?
             /// Life's state moves on once it has this answer: the next step begins.
@@ -289,25 +289,26 @@
             return data
         }
 
-        /// A fixture of `wire/`. A `read_thread_*` holds only what differs from `wire/thread/opening.json`: its `items`
-        /// replace the opening's of the same id (the others follow), and its `without` ids leave the opening's items out.
+        /// A fixture under `fixtures/` (`wire/life/`: a server test's; `e2e/`: hand-made). One naming a `base` holds only
+        /// what differs from that read: its keys replace the base's, its `items` replace the base's of the same id (the
+        /// others follow), and its `without` ids leave the base's items out.
         private func fixture(_ path: String, in held: Held) -> String {
             func text(_ path: String) -> String? {
-                try? String(contentsOf: held.fixtures.appending(path: "wire/\(path)"), encoding: .utf8)
+                try? String(contentsOf: held.fixtures.appending(path: path), encoding: .utf8)
             }
-            let base = "thread/opening.json"
-            guard path.hasPrefix("thread/read_thread_"), var read = text(path).flatMap(Self.object),
-                let opening = text(base).flatMap(Self.object)
+            guard var read = text(path).flatMap(Self.object), let base = read.removeValue(forKey: "base") as? String,
+                let under = text(base).flatMap(Self.object)
             else { return text(path) ?? "{}" }
             let own = read["items"] as? [[String: Any]] ?? []
             let id = { (item: [String: Any]) in "\(item["id"] ?? item["ref"] ?? "")" }
             let without = Set(read.removeValue(forKey: "without") as? [String] ?? [])
             let ownIds = Set(own.map(id))
-            let kept = (opening["items"] as? [[String: Any]] ?? []).filter {
+            let kept = (under["items"] as? [[String: Any]] ?? []).filter {
                 !without.contains(id($0)) && !ownIds.contains(id($0))
             }
             read["items"] = kept + own
-            return String(decoding: (try? JSONSerialization.data(withJSONObject: read)) ?? Data(), as: UTF8.self)
+            let whole = under.merging(read) { $1 }
+            return String(decoding: (try? JSONSerialization.data(withJSONObject: whole)) ?? Data(), as: UTF8.self)
         }
 
         private static func object(_ text: String) -> [String: Any]? {
@@ -378,7 +379,7 @@
                             steps.isEmpty ? [] : [["plan": steps, "limitSeconds": 45]] + steps.map { ["step": $0] }
                         let text =
                             answer.error ?? answer.then.flatMap {
-                                try? String(contentsOf: now.fixtures.appending(path: "wire/\($0)"), encoding: .utf8)
+                                try? String(contentsOf: now.fixtures.appending(path: $0), encoding: .utf8)
                             } ?? "{}"
                         if answer.error == nil, text.contains("\"state\": \"answered\"") { now.answered[ref] = text }
                         return (

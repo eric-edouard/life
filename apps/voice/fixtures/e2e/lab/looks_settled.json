@@ -7,21 +7,22 @@
         "answer": {
           "at": "2026-11-18T10:00:00.000Z",
           "note": null,
-          "options": ["go"]
+          "options": ["paid"]
         },
         "ask": null,
         "options": [],
-        "question": "Add it to your calendar?",
+        "question": "Have you paid Paul?",
         "rate": null,
         "sent": null,
-        "title": "Add the parents' meeting?",
+        "title": "Pay Paul 240 €",
         "undo": null,
         "withdrawn": null
       },
       "kind": "ask",
       "later": null,
-      "ref": "dec_000000000001",
-      "state": "settled"
+      "ref": "dec_000000000003",
+      "state": "settled",
+      "isOpen": false
     }
   ],
   "version": "fixed"

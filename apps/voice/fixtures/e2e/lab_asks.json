@@ -109,7 +109,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000011",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -210,7 +211,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000012",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -295,7 +297,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000036",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -355,7 +358,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000013",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -423,7 +427,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000014",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -485,7 +490,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000015",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -545,7 +551,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000016",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -607,7 +614,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000017",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -690,7 +698,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000018",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -750,7 +759,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000019",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -813,7 +823,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000020",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -878,7 +889,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000021",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -959,7 +971,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000022",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -1030,7 +1043,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000023",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -1114,7 +1128,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000024",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -1174,7 +1189,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000030",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -1234,7 +1250,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000031",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -1294,7 +1311,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000032",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -1354,7 +1372,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000033",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -1414,7 +1433,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000034",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
@@ -1474,7 +1494,8 @@
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000035",
-      "state": "needs_you"
+      "state": "needs_you",
+      "isOpen": true
     }
   ],
   "version": "fixed"

@@ -1,4 +1,5 @@
 {
+  "base": "e2e/opening.json",
   "earlier": null,
   "version": "opening-1",
   "items": [
@@ -10,31 +11,22 @@
         "asker": "planner",
         "at": "2026-11-18T10:00:00.000Z",
         "clips": [],
-        "context": "Jade asked about Saturday.",
+        "context": "Lena asked for Sunday’s photos.",
         "deadline": "2026-11-18T09:00:00.000Z",
         "draft": {
           "channel": "whatsapp",
-          "text": "Yes, Saturday works. Book for 8, I’ll be there.",
-          "to": "Jade",
-          "chat": "155@s.whatsapp.net",
+          "text": "Sure, sending them tonight!",
+          "to": "Lena",
+          "chat": "156@s.whatsapp.net",
           "recent": [
             {
-              "at": "2026-11-18T09:12:00.000Z",
+              "at": "2026-11-18T10:05:00.000Z",
               "sender": {
                 "kind": "person",
-                "name": "Jade",
-                "ref": "person:jade"
+                "name": "Lena",
+                "ref": "person:lena"
               },
-              "text": "Hey! Are we still on for dinner Saturday?"
-            },
-            {
-              "at": "2026-11-18T09:40:00.000Z",
-              "sender": {
-                "kind": "person",
-                "name": "Jade",
-                "ref": "person:jade"
-              },
-              "text": "Should I book? 8 or 8:30?"
+              "text": "Can you send me the photos from Sunday?"
             }
           ]
         },
@@ -43,8 +35,8 @@
         "kind": "decision",
         "likelyPeople": [
           {
-            "ref": "person:jade",
-            "name": "Jade",
+            "ref": "person:lena",
+            "name": "Lena",
             "kind": "person",
             "line": "A friend",
             "picture": null
@@ -57,14 +49,14 @@
         "changed": null,
         "doneSeen": null,
         "doneSeenBy": "tap",
-        "edits": ["Warmer", "Shorter", "In French"],
+        "edits": null,
         "gathered": null,
         "needs": [],
         "notSent": null,
         "options": [
           {
             "id": "send",
-            "label": "Send to Jade",
+            "label": "Send to Lena",
             "outgoing": true,
             "takes": null
           },
@@ -78,20 +70,20 @@
         "recommended": "send",
         "replaces": null,
         "pushId": "push-dec_000000000001",
-        "question": "Send Jade the message?",
+        "question": "Send Lena the message?",
         "ref": "dec_000000000001",
-        "title": "Reply to Jade",
+        "title": "Reply to Lena",
         "networkIdentity": {
-          "chat": "155@s.whatsapp.net",
-          "handle": "+155",
+          "chat": "156@s.whatsapp.net",
+          "handle": "+156",
           "network": "WhatsApp",
           "newest": null,
-          "openUrl": "https://wa.me/155",
-          "shownName": "Jade",
+          "openUrl": "https://wa.me/156",
+          "shownName": "Lena",
           "party": {
             "kind": "person",
-            "name": "Jade",
-            "ref": "person:jade"
+            "name": "Lena",
+            "ref": "person:lena"
           }
         },
         "openingPart": "now"
@@ -171,10 +163,11 @@
         "part": "now",
         "refs": [
           "dec_000000000034",
-          "dec_000000000001",
+          "dec_000000000030",
           "dec_000000000035",
           "dec_000000000023",
-          "dec_000000000019"
+          "dec_000000000019",
+          "dec_000000000001"
         ],
         "says": "Here's what's waiting on you right now:"
       },
@@ -189,6 +182,5 @@
         "says": "When you have a moment, I have a few questions:"
       }
     ]
-  },
-  "without": ["dec_000000000030"]
+  }
 }

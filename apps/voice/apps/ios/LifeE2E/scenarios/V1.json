@@ -6,7 +6,7 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "thread/opening.json"
+        "read_thread": "e2e/opening.json"
       }
     }
   ],
@@ -16,7 +16,7 @@
       "options": [
         "media"
       ],
-      "then": "life/answer_check_ran.json"
+      "then": "wire/life/answer_check_ran.json"
     }
   ],
   "items": []
