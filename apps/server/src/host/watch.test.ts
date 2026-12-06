@@ -367,10 +367,14 @@ test("embed-after-reindex: today's sync that wrote units embeds them at once; on
     embedded.mockImplementation(() => {
       running += 1;
       most = Math.max(most, running);
-      return new Promise<void>((done, fail) => {
+      return new Promise<void>((done, reject) => {
         holds.push(() => {
           running -= 1;
-          holds.length === 1 ? fail(new Error("embedder down")) : done();
+          if (holds.length === 1) {
+            reject(new Error("embedder down"));
+          } else {
+            done();
+          }
         });
       }) as never;
     });
