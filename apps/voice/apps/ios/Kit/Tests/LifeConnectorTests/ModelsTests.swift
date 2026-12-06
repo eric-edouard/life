@@ -626,3 +626,11 @@ private func asks(
     #expect(check.draft?.text == "สวัสดีครับ")
     #expect(check.draft?.translation == "Hello")
 }
+
+@Test func aDroppedButtonSaysDroppedOnceDone() throws {
+    let options = try decoded(
+        [Decision.Option].self,
+        #"[{"id":"a","label":"Drop","icon":"drop"},{"id":"b","label":"Mark as done","icon":"done"},"#
+            + #"{"id":"c","label":"Send","outgoing":true,"icon":"send"}]"#)
+    #expect(options.map(\.doneLabel) == ["Dropped", "Done", "Sent"])
+}
