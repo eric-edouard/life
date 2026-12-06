@@ -15,6 +15,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     /// The hosted card view: iOS calls `didReceive` again when another card of the same thread arrives while it is open.
     private let card = UIHostingController<AnyView?>(rootView: nil)
     private var lastMeasuredWidth: CGFloat = 0
+    private var currentLife: String?
     private static let maxExpandedHeight: CGFloat = 520
 
     override func viewDidLoad() {
@@ -37,6 +38,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
     func didReceive(_ notification: UNNotification) {
         let content = notification.request.content
+        currentLife = content.userInfo[CardNotification.lifeKey] as? String
         let check = CardNotification.card(in: content.userInfo)
         extensionContext?.notificationActions = check.map(CardNotification.actions) ?? []
         let view = NotificationCardView(
@@ -66,7 +68,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     /// Opens a chat, web, or internal `life-open:` link (decoded via `URL.lifeRef` and converted to `life://open?ref=…`)
     /// in its app; when the system refuses from the extension, opens the card in Life instead.
     private func openLink(_ url: URL) {
-        let target = URL.lifeRef(url).flatMap(CardNotification.deepLink(ref:)) ?? url
+        let target = URL.lifeRef(url).flatMap { CardNotification.deepLink(ref: $0, life: currentLife) } ?? url
         extensionContext?.open(target) { [weak self] opened in
             if !opened { Task { @MainActor in self?.extensionContext?.performNotificationDefaultAction() } }
         }

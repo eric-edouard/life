@@ -453,14 +453,17 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         CardNotification.actions(mixed).map(\.identifier)
             == [CardNotification.send, CardNotification.reply, CardNotification.later])
 
-    // `deepLink(ref:)` encodes refs (including `#` in message IDs) into `life://open?ref=…`, routing evidence refs
-    // to `AskFullScreenView`'s `fetch(ref)` reader and people/matters to their dedicated pages.
-    let translated = try #require(CardNotification.deepLink(ref: "msg:chat#42"))
+    // `deepLink(ref:life:)` encodes refs (including `#` in message IDs) and binds the link to the issuing Life origin.
+    let originA = "https://a.invalid"
+    let translated = try #require(CardNotification.deepLink(ref: "msg:chat#42", life: originA))
     #expect(translated.scheme == "life" && translated.host == "open")
-    let decodedRef = try #require(
-        URLComponents(url: translated, resolvingAgainstBaseURL: false)?.queryItems?
-            .first(where: { $0.name == "ref" })?.value)
+    let items = URLComponents(url: translated, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    let decodedRef = try #require(items.first(where: { $0.name == "ref" })?.value)
+    let decodedLife = try #require(items.first(where: { $0.name == "life" })?.value)
     #expect(decodedRef == "msg:chat#42")
+    #expect(decodedLife == originA)
+    #expect(CardNotification.isOf(life: decodedLife, pairedWith: URL(string: originA)))
+    #expect(!CardNotification.isOf(life: decodedLife, pairedWith: URL(string: "https://b.invalid")))
     #expect(LifeRefPage(decodedRef) == .ask)
     #expect(LifeRefPage("person:maya") == .profile)
     #expect(LifeRefPage("matter_lease") == .matter)

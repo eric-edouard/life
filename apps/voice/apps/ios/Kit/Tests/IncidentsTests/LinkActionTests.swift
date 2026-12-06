@@ -12,6 +12,10 @@ import Testing
 @Test func anOpenLinkNamesItsRefAndOtherLinksDoNothing() {
     let open = URL(string: "life://open?ref=person:ana")!
     #expect(LinkAction(url: open, isPairLink: false, isPairing: true) == .open("person:ana"))
+    let bound = URL(string: "life://open?ref=msg:chat%2342&life=https://a.invalid")!
+    #expect(
+        LinkAction(url: bound, isPairLink: false, isPairing: false)
+            == .open("msg:chat#42", life: "https://a.invalid"))
     #expect(LinkAction(url: URL(string: "life://open")!, isPairLink: false, isPairing: false) == .ignore)
     #expect(LinkAction(url: URL(string: "life://other")!, isPairLink: false, isPairing: false) == .ignore)
 }

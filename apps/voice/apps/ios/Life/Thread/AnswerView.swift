@@ -61,6 +61,23 @@ struct SituationView: View {
     }
 }
 
+/// Renders a fetched `life:` link (`LifeLinkRead`); shared by inline `LinkUnfold` and full-screen `AskFullScreenView`.
+struct FetchedLinkBody: View {
+    let read: LifeLinkRead
+    var paragraph: TypeStep = .body15
+
+    var body: some View {
+        switch read {
+        case .person(let name, let line):
+            Text([name, line].compactMap { $0 }.joined(separator: "\n"))
+                .font(paragraph)
+                .foregroundStyle(Palette.fg)
+        case .text(let text):
+            MarkdownView(text: text, paragraph: paragraph, tone: Palette.fg)
+        }
+    }
+}
+
 /// Compact inline preview for a non-matter, non-person, non-ask `life:` link.
 struct LinkUnfold: View {
     let ref: String
@@ -69,10 +86,10 @@ struct LinkUnfold: View {
 
     var body: some View {
         Group {
-            switch read.value {
-            case .person(let name, let line)?: Text([name, line].compactMap { $0 }.joined(separator: "\n"))
-            case .text(let text)?: MarkdownView(text: text)
-            case nil: Spinner().frame(maxWidth: .infinity)
+            if let value = read.value {
+                FetchedLinkBody(read: value)
+            } else {
+                Spinner().frame(maxWidth: .infinity)
             }
         }
         .task {

@@ -208,7 +208,10 @@ struct RootView: View {
                 toThread()
                 life.pairOffer = offer
                 if life.isPaired { door.open(.settings(.pair)) }
-            case .open(let ref): open(ref)
+            case .open(let ref, let origin):
+                if origin == nil || CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
+                    open(ref)
+                }
             case .ignore: break
             }
         }

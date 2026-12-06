@@ -140,6 +140,11 @@ struct AskFullScreenView: View {
                 .task(id: presentation.id) {
                     await resolveIfNeeded()
                 }
+                .onChange(of: life.isOutOfReach) { wasOut, isOut in
+                    if wasOut && !isOut && fetchedLink.phase == .unreachable {
+                        Task { await resolveIfNeeded() }
+                    }
+                }
         }
     }
 
@@ -160,17 +165,28 @@ struct AskFullScreenView: View {
             if let ask {
                 askBody(ask)
             } else if let fetched = fetchedLink.value {
+                FetchedLinkBody(read: fetched, paragraph: .threadBody)
+                    .padding(.top, Metrics.Spacing.s)
+            } else if fetchedLink.phase == .unreachable {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    switch fetched {
-                    case .person(let name, let line):
-                        Text([name, line].compactMap { $0 }.joined(separator: "\n"))
-                            .font(.threadBody)
-                            .foregroundStyle(Palette.fg)
-                    case .text(let text):
-                        MarkdownView(text: text, paragraph: .threadBody, tone: Palette.fg)
-                    }
+                    NoticeBlock(
+                        title: "Can’t reach your Mac",
+                        message: "It’ll open once your Mac answers."
+                    )
+                    Button("Try again") { Task { await resolveIfNeeded() } }
+                        .buttonStyle(.pill(.quiet))
                 }
-                .padding(.top, Metrics.Spacing.s)
+                .padding(.top, Metrics.Spacing.xl)
+            } else if case .failed(let message) = fetchedLink.phase {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    NoticeBlock(
+                        title: "Couldn’t open",
+                        message: message
+                    )
+                    Button("Try again") { Task { await resolveIfNeeded() } }
+                        .buttonStyle(.pill(.quiet))
+                }
+                .padding(.top, Metrics.Spacing.xl)
             } else if isNotFound {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     NoticeBlock(
@@ -233,7 +249,13 @@ struct AskFullScreenView: View {
                     open(ref)
                 } else {
                     await life.fetch(ref) { fetchedLink.apply($0) }
-                    isNotFound = fetchedLink.value == nil
+                    let failed =
+                        fetchedLink.phase == .unreachable
+                        || {
+                            if case .failed = fetchedLink.phase { return true }
+                            return false
+                        }()
+                    isNotFound = fetchedLink.value == nil && !failed
                 }
                 isLoading = false
             }
