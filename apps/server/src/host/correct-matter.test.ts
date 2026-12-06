@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { chosenIconsOf, importantIdsOf } from "../memory/matters/matter-pins";
-import {
-  directionsOf,
-  matterFinderOf,
-  openStepsOf,
-} from "../memory/matters/matter-view";
+import { matterFinderOf, openStepsOf } from "../memory/matters/matter-steps";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../memory/matters/matters";
-import { readMatterPins } from "../memory/matters/matters";
+import {
+  chosenIconsOf,
+  directionsOf,
+  importantIdsOf,
+  readMatterPins,
+} from "../memory/matters/matters";
 import { CORRECTIONS, readCorrections } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as todo from "./change-todo-item";

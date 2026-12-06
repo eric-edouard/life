@@ -338,42 +338,52 @@ export const toDo = (id: string, quote: string): Observation =>
     when: null,
   }) as Observation;
 
+interface BookLine {
+  id: string;
+  projects?: string[];
+  steps: string[];
+}
+
 /**
- * Runs `f` over the real matter book made of `observations` and, when given, one matter line holding `steps` (its id
- * `matterId`); only the observations' and the live units' reads are faked. Cleans every file it wrote.
+ * Runs `f` over the real matter book made of `observations` and, when given, matter lines each holding `steps` (its id
+ * `id`); only the observations' and the live units' reads are faked. Cleans every file it wrote.
  */
 export async function withBook(
   observations: Observation[],
-  line: { id: string; projects?: string[]; steps: string[] } | null,
+  lines: BookLine | BookLine[] | null,
   f: () => Promise<void>
 ) {
   mkdirSync(dirname(MATTER_VERSIONS), { recursive: true });
   const at = clock().toISOString();
   writeFileSync(
     MATTER_VERSIONS,
-    line
-      ? `${JSON.stringify(
-          Matter.parse({
-            areas: [],
-            at,
-            delivery: "offer",
-            evidence: "strong",
-            goal: "The plumber is paid",
-            id: line.id,
-            impact: "medium",
-            matterKey: "pay-the-plumber",
-            people: [],
-            policyHash: "0000000000000000",
-            projects: line.projects ?? [],
-            rev: 1,
-            schemaVersion: 1,
-            sources: [{ at, sourceRef: "msg:test|plumber" }],
-            state: "open",
-            steps: line.steps.map((ref) => ({ kind: "to_do", ref })),
-            title: "Pay the plumber",
-          })
-        )}\n`
-      : ""
+    [lines ?? []]
+      .flat()
+      .map(
+        (line) =>
+          `${JSON.stringify(
+            Matter.parse({
+              areas: [],
+              at,
+              delivery: "offer",
+              evidence: "strong",
+              goal: "The plumber is paid",
+              id: line.id,
+              impact: "medium",
+              matterKey: "pay-the-plumber",
+              people: [],
+              policyHash: "0000000000000000",
+              projects: line.projects ?? [],
+              rev: 1,
+              schemaVersion: 1,
+              sources: [{ at, sourceRef: "msg:test|plumber" }],
+              state: "open",
+              steps: line.steps.map((ref) => ({ kind: "to_do", ref })),
+              title: "Pay the plumber",
+            })
+          )}\n`
+      )
+      .join("")
   );
   const read = spyOn(memoryFiles, "readObservations").mockResolvedValue(
     observations

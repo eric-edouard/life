@@ -8,9 +8,9 @@ import { newMatterOffersOf } from "../matters/matter-list";
 import {
   isAwaitingHisWord,
   type MatterStepNow,
-  type MatterView,
   matterPeopleOf,
-} from "../matters/matter-view";
+} from "../matters/matter-steps";
+import type { MatterView } from "../matters/matters";
 import type { samePersonPairsOf } from "../same-person";
 import type { GuessedQueueItem } from "../voice-guesses";
 import type { People, Shown } from "../who";
@@ -87,7 +87,6 @@ export interface DecisionInputs {
     MatterView,
     | "goal"
     | "id"
-    | "lone"
     | "name"
     | "newestOpenStep"
     | "nextStep"
@@ -106,6 +105,7 @@ export interface DecisionInputs {
   nameContexts: ReadonlyMap<string, NameContext>;
   /** The names Life cannot place, one group per name (`nameGroupsOf`), worked out once by the reader. */
   nameGroups: ReturnType<typeof nameGroupsOf<Line>>;
+  ownerSteps?: YourMoveInputs["ownerSteps"];
   paged: ReadonlySet<string>;
   payerOf?: YourMoveInputs["payerOf"];
   payWith?: YourMoveInputs["payWith"];
@@ -282,3 +282,9 @@ export function ranked(
       ]
     : [];
 }
+
+/** A decision's session (`Decision.session`): a desk agent's card, its holder's now, or none; any other ask, its first link. */
+export const sessionOf = (d: AgentQuestion & { session?: string }) => {
+  const session = d.agent ? d.session : d.links[0];
+  return session ? { session } : {};
+};

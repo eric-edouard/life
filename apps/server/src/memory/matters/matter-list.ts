@@ -26,24 +26,27 @@ import {
   isHeldOf,
   type StandingAgent,
 } from "./held-matters";
-import { matterGatesOf } from "./matter-book";
-import { matterEndOf } from "./matter-end";
 import { subjectOfMatter } from "./matter-filter";
 import { readOpenMatterHolders } from "./matter-folds";
 import { iconNow, readLifeIcons } from "./matter-icons";
-import { dismissedIdsOf } from "./matter-pins";
-import { readMattersForGate } from "./matter-store";
-import { dueAtOf } from "./matter-sweep";
 import {
   isRunning,
-  type MatterView,
+  matterEndOf,
   matterFinderOf,
   matterOfSteps,
   matterPeopleOf,
+} from "./matter-steps";
+import { readMattersForGate } from "./matter-store";
+import { dueAtOf } from "./matter-sweep";
+import {
+  dismissedIdsOf,
+  type MatterView,
+  matterGatesOf,
   nextStepNow,
   offerEndOf,
-} from "./matter-view";
-import { readMatterBook, readMatterBookAndRecords } from "./matters";
+  readMatterBook,
+  readMatterBookAndRecords,
+} from "./matters";
 
 // The connector's reads of matters (`read_matters`, `read_matter`): the matters as `matterOf` reads them now, as data
 // (his phone app and the models read the same). Reads only.
@@ -477,7 +480,10 @@ export const agentForMatterOf = (
  * read them already passes them.
  */
 export async function readHandOutMatters(
-  read = readMatterBookAndRecords,
+  read: (
+    people: People,
+    today: string
+  ) => Promise<{ book: MatterView[] }> = readMatterBookAndRecords,
   /** The people, when the caller read them already. */
   given?: People
 ) {
@@ -646,10 +652,7 @@ export function newMatterOffersOf(
     isParked: (matter: string) => boolean;
     isWaiting?: (matter: string) => boolean;
     matters: readonly (HandOutMatter &
-      Pick<
-        MatterView,
-        "goal" | "lone" | "newestOpenStep" | "open" | "status"
-      > & {
+      Pick<MatterView, "goal" | "newestOpenStep" | "open" | "status"> & {
         important?: boolean;
         openSteps?: Parameters<
           ReturnType<typeof isMoveHiddenOf>
@@ -680,7 +683,6 @@ export function newMatterOffersOf(
         v.status !== "stuck" &&
         v.goal &&
         next &&
-        !v.lone &&
         isRunning(v) &&
         handOutGateOf(v, facts) === null &&
         !c.isForHandOut(v.id)

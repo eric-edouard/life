@@ -3,11 +3,11 @@ import { Matter } from "../../records/matter-version";
 import type { Observation } from "../../records/observation";
 import { NO_DELETIONS } from "../deletions";
 import { OWNER } from "../read-truth";
-import { matterBookOf } from "./matter-book";
 import { isMatterMoveHidden, shouldInterrupt } from "./matter-delivery";
 import { loneStepMattersOf } from "./matter-lone";
+import { type MatterRecords, ownerStepsOf } from "./matter-steps";
 import { dueAtOf } from "./matter-sweep";
-import type { MatterRecords } from "./matter-view";
+import { matterBookOf } from "./matters";
 
 const obs = (n: number, over: Partial<Observation>) =>
   ({
@@ -57,8 +57,8 @@ test("look-2-lone-step-never-read: a lone step he owes joins the store, once, as
   const wait = obs(3, { importance: 3, type: "waiting_on_someone" });
   const all = [promise, voice, wait];
   const rec = recordsOf(all);
-  const book = matterBookOf([], rec, "2026-12-05");
-  expect(book.filter((x) => x.lone)).toHaveLength(3);
+  const book = ownerStepsOf(rec, new Set(), "2026-12-05");
+  expect(book).toHaveLength(3);
 
   const seeded = loneStepMattersOf(book, all, NO_DELETIONS, hash);
   expect(seeded.map((x) => x.steps)).toEqual([
@@ -85,10 +85,13 @@ test("look-2-lone-step-never-read: a lone step he owes joins the store, once, as
   expect(dueAtOf(m)).toBeLessThanOrEqual(now.getTime());
 
   // Held now: no lone view of it, nothing seeded again.
-  const again = matterBookOf(seeded, rec, "2026-12-05");
-  expect(again.filter((x) => x.lone).map((x) => x.steps[0]?.ref)).toEqual([
-    wait.id,
-  ]);
+  const held = new Set(
+    matterBookOf(seeded, rec, "2026-12-05").flatMap((matter) =>
+      matter.steps.map((x) => x.ref)
+    )
+  );
+  const again = ownerStepsOf(rec, held, "2026-12-05");
+  expect(again.map((x) => x.steps[0]?.ref)).toEqual([wait.id]);
   expect(loneStepMattersOf(again, all, NO_DELETIONS, hash)).toEqual([]);
 
   // A seeded matter he deleted is never made again.
@@ -110,7 +113,7 @@ test("conditional-promise-no-matter: a conditional promise of his is no lone ste
     when: null,
   });
   const all = [promise, conditional];
-  const book = matterBookOf([], recordsOf(all), "2026-12-05");
+  const book = ownerStepsOf(recordsOf(all), new Set(), "2026-12-05");
   expect(
     loneStepMattersOf(book, all, NO_DELETIONS, hash).map((m) => m.steps[0]?.ref)
   ).toEqual([promise.id]);

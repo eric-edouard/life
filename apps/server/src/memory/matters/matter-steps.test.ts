@@ -15,9 +15,10 @@ import { isMailerHandle } from "../units";
 import {
   isEnded,
   type MatterRecords,
-  type MatterView,
-  matterViewsOf,
-} from "./matter-view";
+  matterReadingsOf,
+  ownerStepsOf,
+} from "./matter-steps";
+import type { MatterView } from "./matters";
 
 const pad = (n: number) => String(n).padStart(12, "0");
 const [GRAN, PARTNER, SHOP] = ["person:gran", "person:partner", "person:shop"];
@@ -140,7 +141,18 @@ const gone = (...ids: string[]) =>
     ids.map((id) => [id, { at: "2026-10-19T09:00:00Z", why: "outdated" }])
   );
 const book = (over: Partial<MatterRecords> = {}, today = "2026-10-20") =>
-  matterViewsOf([line], records(over), today);
+  readingsOf([line], records(over), today);
+
+/** The matters `lines` name and his owner steps beside them (`ownerStepsOf`), as `read_day` reads them. */
+const readingsOf = (
+  lines: Parameters<typeof matterReadingsOf>[0],
+  rec: MatterRecords,
+  today: string
+) => {
+  const matters = matterReadingsOf(lines, rec, today);
+  const held = new Set(matters.flatMap((v) => v.steps.map((s) => s.ref)));
+  return [...matters, ...ownerStepsOf(rec, held, today)];
+};
 
 test("the errand: moving, next 'call the shop', owed to Gran; the partner's old suggestion and the episodes' casts are not its people", () => {
   const [errand, ...rest] = book();
@@ -196,7 +208,7 @@ test("a matter's people are its open steps' people: never a sitting's cast, neve
     [FRIEND, "with"],
     [NEIGHBOUR, "told"],
   ]);
-  const [court] = matterViewsOf(
+  const [court] = readingsOf(
     [
       {
         areas: [],
@@ -263,7 +275,7 @@ test("a matter's status: done when every open step is ended, stuck when the next
   });
 });
 
-test("a lone open observation or to-do item is a matter of one; a to-do item made from it joins it", () => {
+test("an open observation he owes or a to-do item no matter holds is an owner step, read as one; a to-do item made from it joins it", () => {
   const todo = (n: number, over: object, ref?: string) => ({
     at: "2026-10-18T12:00:00.000Z",
     fields: { title: `Item ${n}`, ...over },
@@ -278,7 +290,7 @@ test("a lone open observation or to-do item is a matter of one; a to-do item mad
     obs(25, "2026-10-18", { importance: 2, type: "waiting_on_someone" }),
     obs(26, "2026-10-18", { importance: 1, type: "promise" }),
   ];
-  const all = matterViewsOf(
+  const all = readingsOf(
     [],
     records({
       observations: lone,
@@ -296,10 +308,7 @@ test("a lone open observation or to-do item is a matter of one; a to-do item mad
   // His own to-dos and promises at any importance (not Gran's request, not a rated-2 wait, not the ended promise) and the open items.
   const ids = all.map((v) => v.id.slice(-2));
   expect(ids.toSorted()).toEqual(["02", "21", "23", "26"]);
-  expect(b).toMatchObject({
-    lone: true,
-    newestOpenStep: { kind: "todo_item" },
-  });
+  expect(b).toMatchObject({ newestOpenStep: { kind: "todo_item" } });
   expect(b?.steps.map((s) => s.ref)).toEqual([first, `entry_${pad(1)}`]);
   const ranked = openItems(matterItems(all, nameOf, "2026-10-19"), {
     date: "2026-10-19",
@@ -324,7 +333,7 @@ test("an episode and an observation of one day order by instant, in his zone", (
     at(22, `${day} 11:00`, "Early call"),
     at(23, null, "Untimed"),
   ];
-  const [view] = matterViewsOf(
+  const [view] = readingsOf(
     [
       {
         areas: [],
@@ -399,7 +408,7 @@ test("audit-1-apple-open-loop: day lists the open to-dos and promises of the day
     loop(16, { when: null }),
     loop(17, { date: "2026-10-17", when: null }),
   ];
-  const all = matterViewsOf(
+  const all = readingsOf(
     [],
     records({
       episodeOf: new Map(),
@@ -457,7 +466,7 @@ test("a unit no episode holds still gives its observations; a retired one is end
     text: "Gran asks for a lift",
     unit,
   });
-  const [view] = matterViewsOf(
+  const [view] = readingsOf(
     [
       {
         areas: [],
@@ -485,7 +494,7 @@ test("a unit no episode holds still gives its observations; a retired one is end
     subjects: [OWNER, GRAN],
     text: "Mend the gate",
   });
-  const [other] = matterViewsOf(
+  const [other] = readingsOf(
     [],
     records({ observations: [mine] }),
     "2026-10-19"
@@ -494,13 +503,13 @@ test("a unit no episode holds still gives its observations; a retired one is end
 });
 
 test("a placed observation brings no episode: only a unit step does", () => {
-  const [view] = matterViewsOf(
+  const [view] = readingsOf(
     [{ ...line, steps: [{ ref: obs(5, "", {}).id }] }],
     records(),
     "2026-10-20"
   );
   expect(view?.steps.map((s) => s.text)).toEqual(["Call the shop"]);
-  const [byUnit] = matterViewsOf(
+  const [byUnit] = readingsOf(
     [{ ...line, steps: [{ ref: obs(5, "", {}).unit }] }],
     records(),
     "2026-10-20"
@@ -519,7 +528,7 @@ test("stale-1-finished-matter-offered, stale-5-second-phantom-of-one-meeting: an
   const swim = episode(61, "2026-10-14", "Swim with a friend", [
     [FRIEND, "with"],
   ]);
-  const [view] = matterViewsOf(
+  const [view] = readingsOf(
     [{ ...line, steps: [{ ref: said.id }] }],
     records({
       episodeOf: new Map([[said.unit, swim]]),
@@ -538,7 +547,7 @@ test("a placed observation whose unit no episode holds attaches no episode", () 
     text: "Call the shop again",
     unit: `unit_${pad(99)}`,
   });
-  const [view] = matterViewsOf(
+  const [view] = readingsOf(
     [{ ...line, steps: [{ ref: lost.id }] }],
     records({ observations: [lost] }),
     "2026-10-20"
@@ -557,7 +566,7 @@ test("matters-study P2: a matter with nothing to do is done once a week has pass
     steps: [{ ref: `unit_${pad(2)}` }],
   };
   const at = (today: string, over: Partial<Observation> = {}) =>
-    matterViewsOf(
+    readingsOf(
       [trip],
       records({
         observations: [
@@ -590,13 +599,13 @@ test("matters-study P5: owed to never names a no-reply sender or his agents' rep
     speaker: "unknown:alerts@agents.test",
     text: "Decide on the shop's quote",
   });
-  const views = matterViewsOf(
+  const views = readingsOf(
     [],
     records({ observations: [bill, report] }),
     "2026-10-19"
   );
   // His own top to-dos only are lone matters; build them as a stored matter to read their people.
-  const [view] = matterViewsOf(
+  const [view] = readingsOf(
     [
       {
         areas: [],
@@ -634,7 +643,7 @@ test("matters-study P5: a mailer handle is a no-reply spelling or a failed-payme
 // done, never when a run found it).
 test("what got done on a day: closed matters by the instant their last step ended, with how", () => {
   const [ask, promise] = [obs(1, "", {}).id, obs(5, "", {}).id];
-  const ended = matterViewsOf(
+  const ended = readingsOf(
     [line],
     records({
       retired: new Map([
@@ -660,7 +669,7 @@ test("what got done on a day: closed matters by the instant their last step ende
     why: "the agent posted the watch back",
   });
   // A matter still open is never listed, whatever its steps' endings.
-  const open = matterViewsOf(
+  const open = readingsOf(
     [line],
     records({ retired: gone(promise) }),
     "2026-10-20"
@@ -682,7 +691,7 @@ test("a dropped step closes its matter as done would, and reads as dropped", () 
     },
   ]);
   expect(drop).toMatchObject({ dropped: true, observation: promise });
-  const ended = matterViewsOf(
+  const ended = readingsOf(
     [line],
     records({
       retired: new Map([
@@ -705,7 +714,7 @@ test("a to-do item removed unticked reads as dropped; one ticked, then cleared f
     fields: { title: `Item ${n}`, ...over },
     key: `entry_${pad(n)}`,
   });
-  const [v] = matterViewsOf(
+  const [v] = readingsOf(
     [
       {
         ...line,

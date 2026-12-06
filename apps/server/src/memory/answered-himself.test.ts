@@ -62,6 +62,43 @@ const draftCard = (over = {}) =>
     readChat
   );
 
+const mailDraft = {
+  channel: "gmail",
+  from: "owner@example.test",
+  subject: "Boiler quote",
+  text: "Friday works for us.",
+  to: "kit@example.test",
+};
+/** A card whose mail draft Life resolved, the thread's last line Kit's, 20 minutes before the ask. */
+const mailCard = (over = {}) =>
+  requestDecision(
+    "planner",
+    ask({
+      draft: mailDraft,
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "wait", label: "Wait" },
+      ],
+      ...over,
+    }),
+    NOW,
+    () =>
+      Promise.resolve({
+        ...mailDraft,
+        recent: [
+          {
+            at: later(-20 * MIN).toISOString(),
+            sender: {
+              kind: "person" as const,
+              name: "Kit Moreau",
+              ref: "person:kit-moreau",
+            },
+            text: "Here is the quote.",
+          },
+        ],
+      })
+  );
+
 beforeEach(() => {
   rmSync(DECISIONS, { force: true });
   rmSync(MATTER_VERSIONS, { force: true });
@@ -210,7 +247,7 @@ test("his own mail to a mail draft's recipient after the ask withdraws the card,
     title: "Boiler",
     unknowns: [],
   });
-  const { id } = await draftCard({ subject: matterId });
+  const { id } = await mailCard({ subject: matterId });
   const none = () => [];
   const mailAt = (min: number) => () => [
     {
@@ -232,5 +269,51 @@ test("his own mail to a mail draft's recipient after the ask withdraws the card,
   });
   expect(findMatter(matterId)?.ownerHoldsSince).toBe(
     later(6 * MIN).toISOString()
+  );
+});
+
+test("his reply from another inbox on the draft's thread, sent before the card was asked, withdraws it (case answered-from-another-inbox)", async () => {
+  const { id } = await mailCard();
+  const none = () => [];
+  const sent = (min: number, subject: string) => () => [
+    { at: later(min * MIN).toISOString(), id: "m2", source: "mail", subject },
+  ];
+  // Before Kit's last line, or on another subject: no answer to this thread.
+  expect(
+    withdrawDraftsAnsweredInChat(
+      later(MIN),
+      none,
+      sent(-30, "Re: Boiler quote")
+    )
+  ).toEqual([]);
+  expect(
+    withdrawDraftsAnsweredInChat(later(MIN), none, sent(-10, "Invoice"))
+  ).toEqual([]);
+  expect(stateOf(id, later(MIN))).toBe("open");
+  // After Kit's last line, on the thread's subject (prefix and case aside), from whichever inbox: withdrawn.
+  expect(
+    withdrawDraftsAnsweredInChat(
+      later(2 * MIN),
+      none,
+      sent(-10, "RE:  boiler   QUOTE")
+    )
+  ).toEqual([id]);
+  expect(agentQuestionsNow(later(2 * MIN))[0]?.withdrawn).toMatchObject({
+    answeredInChatAt: later(-10 * MIN).toISOString(),
+  });
+});
+
+test("his mail answers a chat draft never: a chat card's withdrawal is its chat's alone", async () => {
+  await draftCard();
+  const mail = () => [
+    {
+      at: later(5 * MIN).toISOString(),
+      id: "m3",
+      source: "mail",
+      subject: "Friday",
+    },
+  ];
+  expect(withdrawDraftsAnsweredInChat(later(6 * MIN), () => [], mail)).toEqual(
+    []
   );
 });

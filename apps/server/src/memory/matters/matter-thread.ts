@@ -15,7 +15,7 @@ import { callSpanOf, speakerOf, textOf } from "../units";
 import { type People, readPeople } from "../who";
 import { asData } from "../words";
 import { dayNow } from "../zones";
-import { episodeAt, type MatterStepNow, matterOfSteps } from "./matter-view";
+import { episodeAt, type MatterStepNow, matterOfSteps } from "./matter-steps";
 import { readMatterBookAndRecords } from "./matters";
 
 // A matter's thread (`<matter id>/thread`, a read part `fetch` opens, as data): its steps as the lines they cite, in

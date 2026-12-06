@@ -2,8 +2,8 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock } from "../../core/clock";
 import { heldByAgents } from "../../host/desk-read";
 import { isHeldOf } from "../../memory/matters/held-matters";
-import { dismissedIdsOf } from "../../memory/matters/matter-pins";
-import { matterFinderOf } from "../../memory/matters/matter-view";
+import { matterFinderOf } from "../../memory/matters/matter-steps";
+import { dismissedIdsOf } from "../../memory/matters/matters";
 import { register } from "../door/agent-actions";
 import { setup } from "../test-desk";
 import {

@@ -6,7 +6,7 @@ import { DESK_AGENT } from "../core/names";
 import { off } from "../core/outputs";
 import { git } from "../core/proc";
 import { expand, settings } from "../core/settings";
-import { matterOfSteps } from "../memory/matters/matter-view";
+import { matterOfSteps } from "../memory/matters/matter-steps";
 import { readMatterBook } from "../memory/matters/matters";
 import { recordCorrection } from "../memory/memory-files";
 import { areaFor } from "../memory/read-area-page";

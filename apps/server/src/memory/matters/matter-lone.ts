@@ -8,14 +8,13 @@ import { deletionsNow } from "../memory-files";
 import { OWNER } from "../read-truth";
 import { readPeople } from "../who";
 import { dayNow } from "../zones";
-import { liveMatterBook } from "./matter-book";
 import { isMatterMoveHidden } from "./matter-delivery";
 import { subjectOfMatter } from "./matter-filter";
 import { matterIdOf, recheckOf, sourceVersionsOf } from "./matter-state";
+import { isOwedByHim, type MatterReading } from "./matter-steps";
 import { appendAllUnlessMoved, readMatters } from "./matter-store";
 import { sweepMatters } from "./matter-sweep";
-import { isOwedByHim, type MatterView } from "./matter-view";
-import { readMatterRecords } from "./matters";
+import { liveMatterBook, ownerStepsAgain, readMatterRecords } from "./matters";
 
 const uniq = <T>(list: T[]) => [...new Set(list)];
 
@@ -95,16 +94,16 @@ export function loneStepMatterOf(
   return { ...m, policyHash: policyHashOf(m) };
 }
 
-/** The lone observations of steps he owes in `book` (no stored matter holds them), as one-step matters, none he deleted. Pure. */
+/** The lone observations of steps he owes among his owner steps (`ownerStepsOf`: no stored matter holds them), as one-step matters, none he deleted. Pure. */
 export function loneStepMattersOf(
-  book: readonly Pick<MatterView, "lone" | "steps">[],
+  ownerSteps: readonly Pick<MatterReading, "steps">[],
   observations: readonly Observation[],
   d: Deletions,
   policyHashOf: (m: Matter) => string
 ): Matter[] {
   const byId = new Map(observations.map((o) => [o.id, o]));
-  return book.flatMap((v) => {
-    const o = v.lone ? byId.get(v.steps[0]?.ref ?? "") : undefined;
+  return ownerSteps.flatMap((v) => {
+    const o = byId.get(v.steps[0]?.ref ?? "");
     if (!(o && isOwedByHim(o.type))) {
       return [];
     }
@@ -117,8 +116,9 @@ export function loneStepMattersOf(
 export async function seedLoneSteps(now: Date) {
   const records = await readMatterRecords(await readPeople());
   const rules = matterRulesNow(now);
+  const today = dayNow(now);
   const seeded = loneStepMattersOf(
-    liveMatterBook(records, dayNow(now)),
+    ownerStepsAgain(records, liveMatterBook(records, today), today),
     records.observations,
     deletionsNow(),
     (m) => matterPolicyHash(subjectOfMatter(m), rules)

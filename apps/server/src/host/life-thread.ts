@@ -11,14 +11,17 @@ import type {
   DeletionCopy,
   ThreadEntriesHolding,
 } from "../memory/delete-from-memory";
-import { MATTER_BOOK_READS } from "../memory/matters/matter-book";
 import {
   iconNow,
   MATTER_ICON_PICKS,
   readLifeIcons,
 } from "../memory/matters/matter-icons";
-import type { MatterView } from "../memory/matters/matter-view";
-import { readLaterUntil, readMatterBook } from "../memory/matters/matters";
+import {
+  MATTER_BOOK_READS,
+  type MatterView,
+  readLaterUntil,
+  readMatterBook,
+} from "../memory/matters/matters";
 import { deletionsNow } from "../memory/memory-files";
 import {
   isInboxDecision,

@@ -24,11 +24,6 @@ import { pagedNow } from "../closeness";
 import { guessedOf, plain } from "../doubts";
 import { withDraftConfirms } from "../draft-send";
 import { INSTRUCTIONS } from "../instructions";
-import {
-  MATTER_BOOK_READS,
-  matterBookOf,
-  matterGatesOf,
-} from "../matters/matter-book";
 import { MATTER_ICON_PICKS } from "../matters/matter-icons";
 import {
   isOneOfHis,
@@ -36,9 +31,15 @@ import {
   ownerHeldIdsOf,
   waitingIdsOf,
 } from "../matters/matter-list";
+import { isAwaitingHisWord, matterFinderOf } from "../matters/matter-steps";
 import { readMattersForGate } from "../matters/matter-store";
-import { isAwaitingHisWord, matterFinderOf } from "../matters/matter-view";
-import { readMatterRecords } from "../matters/matters";
+import {
+  MATTER_BOOK_READS,
+  matterBookOf,
+  matterGatesOf,
+  ownerStepsAgain,
+  readMatterRecords,
+} from "../matters/matters";
 import {
   APPOINTMENTS,
   CLOSENESS,
@@ -96,6 +97,7 @@ import {
   ranked,
   ridesOn,
   ridingOf,
+  sessionOf,
   type Where,
 } from "./decision-context";
 import { planRoleOf } from "./decision-problems";
@@ -461,13 +463,6 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
   "your move": (c) => yourMoveDecisionsOf(c, c.offered),
 };
 
-/** A decision's session (`Decision.session`): a desk agent's card, its holder's now, or none; any other ask, its first link. */
-const sessionOf = (d: AgentQuestion & { session?: string }) => {
-  const session = d.agent ? d.session : d.links[0];
-  return session ? { session } : {};
-};
-
-/** The checks, in his inbox's order (`inboxOrderOf`). Pure over what is stored. */
 /** The subjects (`decisionSubjectOf`) of Life's own questions he said are not worth asking (`decision-dismissed`): never asked again, a voice group's after a new recording too. */
 const readDismissedChecks = () =>
   new Set(
@@ -498,7 +493,7 @@ export const decisionsOf = (inputs: DecisionInputs): Decision[] => {
         const card = {
           ...check,
           context,
-          lifeLinks: lifeLinksOf(context, (id) => byId.has(id)),
+          lifeLinks: lifeLinksOf(context),
           matter:
             cardMatterOf(matterOf([check.subject ?? check.ref], pick)) ?? null,
           onMatters: check.ridesOn.matterIds.flatMap(
@@ -698,6 +693,7 @@ async function readChecks(
   const today = dayNow();
   const storedMatters = readMattersForGate(deletionsNow(), people.refOf);
   const matters = matterBookOf(storedMatters, records, today);
+  const ownerSteps = ownerStepsAgain(records, matters, today);
   const isParked = isParkedMatterOf(people.truth);
   const parked = new Set(matters.filter(isParked).map((v) => v.id));
   const waiting = waitingIdsOf(storedMatters, clock());
@@ -724,12 +720,14 @@ async function readChecks(
     matterGateOf: matterGatesOf(storedMatters, clock()),
     today,
   };
-  const steps = shownStepsOf({ matters, today });
   const { nameContexts, titles, where } = await readSentences({
     lines,
     names: nameGroups,
     people,
-    steps: new Set([...steps, ...yourMoveStepsOf(matters, ask)]),
+    steps: new Set([
+      ...shownStepsOf({ matters, today }),
+      ...yourMoveStepsOf([...matters, ...ownerSteps], ask),
+    ]),
   });
   const key = secretIn("pushIdKey");
   const checks = decisionsOf({
@@ -762,6 +760,7 @@ async function readChecks(
     matters,
     nameContexts,
     nameGroups,
+    ownerSteps,
     paged,
     payerOf: (id) => {
       const matter = matters.find((v) => v.id === id);

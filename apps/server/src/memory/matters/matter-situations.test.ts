@@ -7,7 +7,7 @@ import {
 } from "../situation-parts";
 import type { People } from "../who";
 import { matterSituationInputOf, matterSituations } from "./matter-situations";
-import type { MatterView } from "./matter-view";
+import type { MatterView } from "./matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "./matters";
 

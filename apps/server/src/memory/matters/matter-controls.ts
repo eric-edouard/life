@@ -4,8 +4,8 @@ import { matterPolicyHash, matterRulesNow } from "../instructions";
 import { MATTER_VERSIONS } from "../memory-files";
 import { subjectOfMatter } from "./matter-filter";
 import { applyControl, hisCloseOf } from "./matter-state";
+import { isActionable } from "./matter-steps";
 import { appendMatter, findMatter } from "./matter-store";
-import { isActionable } from "./matter-view";
 
 // His controls on a matter (handled, dismiss, snooze, defer, ends, reopen), each one version appended to the store with the
 // policy hash of his rules now. Apart from the store, which instructions read through folds (`matter-folds.ts`).

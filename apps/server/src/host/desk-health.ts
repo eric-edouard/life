@@ -4,11 +4,8 @@ import {
   type HandOutGate,
   handOutGateOf,
 } from "../memory/matters/matter-list";
-import {
-  isRunning,
-  type MatterView,
-  matterFinderOf,
-} from "../memory/matters/matter-view";
+import { isRunning, matterFinderOf } from "../memory/matters/matter-steps";
+import type { MatterView } from "../memory/matters/matters";
 import { handlesOf } from "../memory/read-truth";
 import { ME, type Organization, type Person } from "../records/truth";
 

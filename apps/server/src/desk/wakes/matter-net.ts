@@ -19,18 +19,20 @@ import { pinnedAssignmentsOf } from "../../host/move-read";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { instructionsNow } from "../../memory/instructions";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
-import { MATTER_BOOK_READS } from "../../memory/matters/matter-book";
 import { agentForMatterOf, isOutOf } from "../../memory/matters/matter-list";
-import { readMattersForGate } from "../../memory/matters/matter-store";
 import {
   endedStepsOf,
   isRunning,
-  type MatterView,
   matterFinderOf,
   matterPeopleOf,
+} from "../../memory/matters/matter-steps";
+import { readMattersForGate } from "../../memory/matters/matter-store";
+import {
+  MATTER_BOOK_READS,
+  type MatterView,
   matterTextOf,
-} from "../../memory/matters/matter-view";
-import { readMatterBookAndRecords } from "../../memory/matters/matters";
+  readMatterBookAndRecords,
+} from "../../memory/matters/matters";
 import { deletionsNow, readUnitsOf } from "../../memory/memory-files";
 import { kindOf } from "../../memory/sources";
 import { embedderNow } from "../../memory/vectors";

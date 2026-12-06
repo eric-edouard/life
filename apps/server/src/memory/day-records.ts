@@ -1,8 +1,7 @@
 import { daysBefore } from "../core/clock";
 import type { Episode } from "../records/episode";
 import { DAY_RECORD_READ, DayRecord } from "../records/read-reply";
-import type { MatterView } from "./matters/matter-view";
-import { readMatterBook } from "./matters/matters";
+import { type MatterView, readMatterBook } from "./matters/matters";
 import { episodesWhere, READ_REPLIES, readLedger } from "./memory-files";
 import {
   type DayParts,

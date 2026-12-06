@@ -19,13 +19,13 @@ import {
   observeMatter,
 } from "./matter-observer";
 import { isWatched, recheckOf, resolveMatterPeople } from "./matter-state";
+import { isOwedByHim } from "./matter-steps";
 import {
   appendAllUnlessMoved,
   findMatter,
   readMatters,
   readMattersForGate,
 } from "./matter-store";
-import { isOwedByHim } from "./matter-view";
 
 // Nightly / periodic matter sweep: selects open/offered matters, then held (`ending_unconfirmed`) ones, due (`dueAtOf`)
 // or whose scoped `policyHash` is stale within the 14-day lookback window, oldest due first, with a per-night cap

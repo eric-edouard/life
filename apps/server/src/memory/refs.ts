@@ -68,7 +68,7 @@ const BY_FORM: {
   {
     is: (id) =>
       MatterId.safeParse(id).success ||
-      // A lone to-do item's matter has its key.
+      // A to-do item's key opens the matter holding it (life#2087).
       LedgerEntry.shape.id.safeParse(id).success,
     kind: "matter",
   },
@@ -128,7 +128,7 @@ export function parseRef(id: string): Ref | { error: string } {
     : { error: `"${id}" is not a ref` };
 }
 
-/** A matter's thread ref: its head a matter's id or a step's (a lone matter has its observation's or to-do item's), `before` a day. */
+/** A matter's thread ref: its head a matter's id or a step's, `before` a day. */
 function parseThreadRef(
   id: string,
   matter: string,
@@ -173,19 +173,11 @@ export function lifeRefsOf(markdown: string) {
   return [...refs];
 }
 
-/**
- * A card's `life:` links with their kinds, for the phone; worked out when read, never stored. A malformed one is left
- * out; a matter's id (`isMatter`: a lone observation's matter has the observation's id) is a matter, as `fetch` opens it.
- */
-export const lifeLinksOf = (
-  context: string | null,
-  isMatter: (id: string) => boolean = () => false
-) =>
+/** A card's `life:` links with their kinds, for the phone; worked out when read, never stored. A malformed one is left out. */
+export const lifeLinksOf = (context: string | null) =>
   lifeRefsOf(context ?? "").flatMap((ref) => {
     const r = parseRef(ref);
-    return "error" in r
-      ? []
-      : [{ kind: isMatter(ref) ? "matter" : r.kind, ref }];
+    return "error" in r ? [] : [{ kind: r.kind, ref }];
   });
 
 /** Why a deletion may not name a ref: a person, a project or an area is his directory's, and that has its own door. */

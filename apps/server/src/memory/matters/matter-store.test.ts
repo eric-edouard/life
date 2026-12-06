@@ -17,7 +17,6 @@ import {
 import { matterPolicyHash } from "../instructions";
 import { CORRECTIONS } from "../memory-files";
 import { isInboxDecision } from "../opening-part";
-import { matterBookOf } from "./matter-book";
 import {
   endMatterSteps,
   recordMatterControl,
@@ -35,6 +34,7 @@ import {
   readMatters,
   readMattersForGate,
 } from "./matter-store";
+import { matterBookOf } from "./matters";
 
 const dirs: string[] = [];
 const tempFile = () => {

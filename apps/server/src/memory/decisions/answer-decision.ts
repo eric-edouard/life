@@ -24,7 +24,7 @@ import {
   recordMatterControl,
   reopenMatterVersion,
 } from "../matters/matter-controls";
-import { matterOfSteps } from "../matters/matter-view";
+import { matterOfSteps } from "../matters/matter-steps";
 import { laterUntilOf, readMatterBook } from "../matters/matters";
 import { recordCorrection } from "../memory-files";
 import { OWNER } from "../read-truth";

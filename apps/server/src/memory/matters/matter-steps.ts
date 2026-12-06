@@ -1,4 +1,4 @@
-import { DAY, daysBefore } from "../../core/clock";
+import { DAY } from "../../core/clock";
 import type { Episode } from "../../records/episode";
 import {
   entryLine,
@@ -11,10 +11,8 @@ import {
   type IconPin,
   type ImportantPin,
   LATER_SHOWN,
-  type NextStep,
   type ProjectPin,
 } from "../../records/matter";
-import type { MatterIconKey } from "../../records/matter-icon";
 import type { Observation } from "../../records/observation";
 import { KEEP_AT, TOP_AT } from "../../records/unit";
 import {
@@ -24,13 +22,12 @@ import {
 import { successorsOf } from "../re-read-succession";
 import { OWNER } from "../read-truth";
 import { dayStart, localDate } from "../zones";
-import { type Finder, type Found, pinnedOf } from "./matter-pins";
 
-// A matter as it reads now (docs/glossary.md: matter, matter status): everything about it is worked out here from the
-// stored matter (its steps, `matter-book.ts`) and the records as they stand, never stored. One rule for "open": a matter is
-// open while any of its to-dos, promises or waits has no ending; one with none of them (a trip, an event) is open until
-// it has been quiet `QUIET_DAYS` past its last step and date. A lone open observation or to-do item that no matter holds
-// is a matter of one.
+// A matter's steps as the records read them now (docs/glossary.md: matter, matter status, owner step): worked out here
+// from a matter line's step refs and the records as they stand, never stored. One rule for "open": a matter is open
+// while any of its to-dos, promises or waits has no ending; one with none of them (a trip, an event) is open until it
+// has been quiet `QUIET_DAYS` past its last step and date. An open step he owes that no matter holds is an owner step
+// (`ownerStepsOf`): read like a matter of one, never one in the book. The book (`matters.ts`) adds his pins.
 
 const STATUSES = [
   "done",
@@ -104,9 +101,6 @@ export interface MatterRecords {
   todoItems: readonly StepTodoItem[];
 }
 
-/** A matter's goal or next step as it reads now, who said it (Life's draft or his word) and when. */
-export type ByWhom<T> = T & { at: string; by: "life" | "owner" };
-
 /** How a step ended, and when (`at`, the instant of the evidence, never of the run that found it): its observation retired (replaced, or a word that it is done), its to-do item ticked or removed, or a link (`quote`: the later step's words), not yet his word. `dropped`: it won't be done (his Drop, or the item removed from his list), not done. */
 type StepEnding = { at: string } & (
   | { by: "record"; dropped?: true; replacedBy?: string; why: string }
@@ -130,33 +124,20 @@ export interface MatterStepNow {
   with?: string;
 }
 
-export interface MatterView {
+/** A matter line read through the records on `today` (`matterOf`), his pins not applied: what the book (`MatterView`) and an owner step are read from. */
+export interface MatterReading {
   areas: string[];
-  /** When a matter closed (its stored `closedAt`): its end when no step is left to tell it (`matterEndOf`). */
-  closedAt?: string;
-  /** The records its latest direction cites as showing it over (a "looks over" draft has no `nextStep`); within the links step's reach (`isOutOfReach`). */
-  endingRecords?: readonly string[];
-  /** Where it is going (`directionsOf`); none until Life drafts one or he says it. */
-  goal?: ByWhom<{ text: string }>;
   /** An open step he said himself: his to-do item, or an observation he spoke (`isOneOfHis`). */
   hasOwnOpenStep: boolean;
   id: string;
-  /** Open and marked important by his word (`importantIdsOf`): ranks with his urgent flag, and keeps it running while open. */
-  important: boolean;
-  /** A matter of one: no matter line holds its record. */
-  lone: boolean;
   name: string;
   /** The newest open step: a record, never what to do (that is `nextStep`). */
   newestOpenStep?: MatterStepNow;
-  /** What moves it now (`directionsOf`); none until Life drafts one or he says it. */
-  nextStep?: ByWhom<NextStep>;
   open: boolean;
   /** Its to-dos, promises, waits and to-do items with no ending, oldest first. */
   openSteps: MatterStepNow[];
   /** Whom he owes: who asked, or whom he promised. */
   owedTo: string[];
-  /** His pick of its icon (`chosenIconsOf`); none while Life picks (`iconNow`). */
-  ownerIcon?: MatterIconKey;
   projects: string[];
   status: MatterStatus;
   steps: MatterStepNow[];
@@ -206,7 +187,7 @@ export const openStepsOf = (
   );
 
 /** Whether a matter still waits on his word: open, or probably done (a step only a link ended, or a direction reads it over). What a card can be on and his answer can close (`openStepsOf`). */
-export const isAwaitingHisWord = (v: Pick<MatterView, "open" | "status">) =>
+export const isAwaitingHisWord = (v: Pick<MatterReading, "open" | "status">) =>
   v.open || v.status === "probably_done";
 
 /** The lookups over the records, built once for every matter. */
@@ -311,7 +292,7 @@ export function rolesOf(
   steps: readonly MatterStepNow[],
   speakerOf: (ref: string) => string | undefined,
   refOf: (ref: string) => string
-): Pick<MatterView, "hasOwnOpenStep" | "owedTo" | "waitingOn" | "with"> {
+): Pick<MatterReading, "hasOwnOpenStep" | "owedTo" | "waitingOn" | "with"> {
   const openSteps = steps.filter(isOpenStep);
   const current = steps.some((s) => isActionable(s.kind)) ? openSteps : steps;
   const roleOf = (isRole: (s: MatterStepNow) => boolean) =>
@@ -436,9 +417,8 @@ const isGoingOn = (steps: MatterStepNow[], today: string) =>
 export function matterOf(
   line: Line,
   ix: Index,
-  today: string,
-  lone = false
-): MatterView | null {
+  today: string
+): MatterReading | null {
   const { rec } = ix;
   const records = recordsOf(line, ix);
   const steps = stepsOf(records, rec);
@@ -457,9 +437,6 @@ export function matterOf(
     ]),
     ...rolesOf(steps, (ref) => ix.byId.get(ref)?.speaker, rec.refOf),
     id: line.id,
-    // Only the book reads his marks (`matterBookOf`).
-    important: false,
-    lone,
     name: line.name,
     newestOpenStep,
     open,
@@ -477,7 +454,7 @@ export function matterOf(
   };
 }
 
-/** `refs` read as one matter on `today` (`matterOf`) when every step it holds has ended, else none: steps no matter holds now (a lone matter that closed leaves the book). Pure. */
+/** `refs` read as one matter on `today` (`matterOf`) when every step it holds has ended, else none: steps no matter holds now (an owner step that ended). Pure. */
 export function endedStepsOf(
   refs: readonly string[],
   rec: MatterRecords,
@@ -487,15 +464,14 @@ export function endedStepsOf(
   const v = matterOf(
     { ...line, steps: refs.map((ref) => ({ ref })) },
     indexOf(rec),
-    today,
-    true
+    today
   );
   return v?.steps.every(isEnded) ? v : undefined;
 }
 
 /** Everyone a matter involves, by role: whom he owes, whom he waits on, who else is with it. */
 export const matterPeopleOf = (
-  v: Pick<MatterView, "owedTo" | "waitingOn" | "with">
+  v: Pick<MatterReading, "owedTo" | "waitingOn" | "with">
 ) => uniq([...v.owedTo, ...v.waitingOn, ...v.with]);
 
 /** The steps he owes, that a card asks: a task of his (`to_do`), a promise, an item open in his to-do list; never a wait on someone. */
@@ -511,8 +487,7 @@ export const isOwedByHim = (kind: string) =>
 
 /** Running: open and not dormant, or open and marked important. What `read_matters` lists. */
 export const isRunning = (
-  v: Pick<MatterView, "open" | "status"> &
-    Partial<Pick<MatterView, "important">>
+  v: Pick<MatterReading, "open" | "status"> & { important?: boolean }
 ) => v.open && (v.status !== "dormant" || v.important === true);
 
 /**
@@ -526,7 +501,17 @@ const isOpenKind = (o: StepObservation) =>
     (o.type === "to_do" && o.speaker === OWNER) ||
     (o.type === "waiting_on_someone" && o.importance === TOP_AT));
 
-/** What a matter is to its finder: its id and its steps' ids. */
+/** A matter as its finder and a pin find it: its id and its steps. */
+export interface FoundMatter {
+  id: string;
+  steps: readonly { ref: string }[];
+}
+
+/** A book's matter finder (`matterFinderOf`), built once per book read and shared by every pin kind. */
+export type Finder<V> = (
+  refs: readonly string[],
+  prefer?: string
+) => V | undefined;
 
 /**
  * The finder of the matter `refs` name, over `book`: the one holding the most of them (as its id or its steps' ids: a
@@ -535,7 +520,7 @@ const isOpenKind = (o: StepObservation) =>
  * the matter id a pin or an assignment (`matter_id`) was given, breaks only a tie of the most held, before the size
  * rule. Pure; built once for many lookups.
  */
-export function matterFinderOf<V extends Found>(book: readonly V[]) {
+export function matterFinderOf<V extends FoundMatter>(book: readonly V[]) {
   const holders = new Map<string, V[]>();
   for (const v of book) {
     for (const ref of new Set([v.id, ...v.steps.map((s) => s.ref)])) {
@@ -570,19 +555,11 @@ export function matterFinderOf<V extends Found>(book: readonly V[]) {
 }
 
 /** The matter `refs` name (`matterFinderOf`, `prefer` its tie-breaker), for one lookup. */
-export const matterOfSteps = <V extends Found>(
+export const matterOfSteps = <V extends FoundMatter>(
   book: readonly V[],
   refs: readonly string[],
   prefer?: string
 ) => matterFinderOf(book)(refs, prefer);
-
-/** How many days from its first step a new matter is offered: Life's "Start an agent on this?" lapses after them, and nothing starts. */
-export const NEW_MATTER_DAYS = 7;
-/** The last day of a matter's offer window (`NEW_MATTER_DAYS` from its first step's day); none for a matter with no step. Pure. */
-export const offerEndOf = (v: { steps: readonly { day: string }[] }) => {
-  const [first] = v.steps;
-  return first && daysBefore(first.day, 1 - NEW_MATTER_DAYS);
-};
 
 type LaterObservation = Pick<
   Observation,
@@ -620,7 +597,10 @@ export function laterRecordsOf<T extends LaterObservation>(
 
 /** The newest `LATER_SHOWN` of `v`'s later records from outside it (`laterRecordsOf`: all but its own steps), oldest first: what its direction is drafted against. Pure. */
 export function laterShownOf<T extends LaterObservation>(
-  v: Pick<MatterView, "openSteps" | "owedTo" | "steps" | "waitingOn" | "with">,
+  v: Pick<
+    MatterReading,
+    "openSteps" | "owedTo" | "steps" | "waitingOn" | "with"
+  >,
   observations: readonly T[],
   refOf: (ref: string) => string
 ) {
@@ -636,89 +616,31 @@ export function laterShownOf<T extends LaterObservation>(
     .slice(-LATER_SHOWN);
 }
 
-/**
- * Each matter's goal and next step from his pins (`directionsOf`): a pin belongs to the matter its steps find
- * (`matterFinderOf`), so a re-group keeps it. His latest goal and his latest next step win. Pure.
- */
-export function directionsOf<V extends Found>(
-  find: Finder<V>,
-  pins: readonly DirectionPin[]
-) {
-  const out = new Map<V, Pick<MatterView, "goal" | "nextStep">>();
-  for (const [v, p] of pinnedOf(find, pins)) {
-    const was = out.get(v) ?? {};
-    out.set(v, {
-      goal: p.goal ? { at: p.at, by: p.by, text: p.goal } : was.goal,
-      nextStep: p.nextStep
-        ? {
-            ...contextKeptOf(p, was.nextStep),
-            ...p.nextStep,
-            at: p.at,
-            by: p.by,
-          }
-        : was.nextStep,
-    });
-  }
-  return out;
-}
-
-/**
- * The earlier step's context his edit keeps (life#1005): his step with no context of its own, of the same kind and wait,
- * is the same step reworded, so its "why" still holds; another kind or wait replaces its meaning, and Life's draft writes
- * its own. ponytail: a `do` reworded into another action keeps the old context; telling them apart needs a model.
- */
-const contextKeptOf = (p: DirectionPin, was: NextStep | undefined) =>
-  p.nextStep &&
-  p.nextStep.context === undefined &&
-  was?.context !== undefined &&
-  was.kind === p.nextStep.kind &&
-  was.waitsOn === p.nextStep.waitsOn
-    ? { context: was.context }
-    : {};
-
-/** A matter's text in meaning: its name and goal. What its net (`netOf`) and its icon (`readLifeIcons`) compare. Pure. */
-export const matterTextOf = (v: Pick<MatterView, "goal" | "name">) =>
-  v.goal ? `${v.name}: ${v.goal.text}` : v.name;
-
-/**
- * `v`'s next step as it reads now: waiting on his decision while one he has not answered is about one of its steps
- * (`wait_decision`, never stored), else its `nextStep`. Pure.
- */
-export function nextStepNow(
-  v: Pick<MatterView, "nextStep"> & { steps: readonly { ref: string }[] },
-  openDecisions: readonly { question: string; subject?: string }[]
-):
-  | (Omit<NextStep, "kind"> & {
-      by?: "life" | "owner";
-      kind: NextStep["kind"] | "wait_decision";
-    })
-  | undefined {
-  const refs = new Set(v.steps.map((s) => s.ref));
-  const d = openDecisions.find((x) => x.subject && refs.has(x.subject));
-  return d
-    ? {
-        kind: "wait_decision" as const,
-        text: d.question,
-        waitsOn: "his decision",
-      }
-    : v.nextStep;
-}
-
-/**
- * Every matter `lines` name as its records read on `today` (`matterOf`), then a matter of one for each open observation
- * and open to-do item no matter holds (a to-do item made from an observation joins it); his pins not applied: the
- * matter book's step reading (`matterBookOf`, the one book). Pure.
- */
-export function matterViewsOf(
+/** Every matter `lines` name as its records read on `today` (`matterOf`), his pins not applied: the book's step reading (`matterBookOf`). Pure. */
+export function matterReadingsOf(
   lines: readonly Line[],
   rec: MatterRecords,
   today: string
 ) {
   const ix = indexOf(rec);
-  const views = lines.flatMap((l) => matterOf(l, ix, today) ?? []);
-  const held = new Set(views.flatMap((v) => v.steps.map((s) => s.ref)));
-  const lone = (id: string, name: string) => {
-    const view = matterOf(
+  return lines.flatMap((l) => matterOf(l, ix, today) ?? []);
+}
+
+/**
+ * His owner steps on `today`: each open observation he owes (`isOpenKind`) and each open to-do item that no matter
+ * holds (`held`, the refs of the book's steps), read as a matter of one (a to-do item made from the observation joins
+ * it). They show in his day, his open items and his your move cards, never as a matter in the book; extraction retiring
+ * the record, or his word, ends one. Pure.
+ */
+export function ownerStepsOf(
+  rec: MatterRecords,
+  held: ReadonlySet<string>,
+  today: string
+) {
+  const ix = indexOf(rec);
+  const taken = new Set(held);
+  const one = (id: string, name: string) => {
+    const r = matterOf(
       {
         areas: [],
         id,
@@ -727,19 +649,62 @@ export function matterViewsOf(
         steps: [{ ref: id }],
       },
       ix,
-      today,
-      true
+      today
     );
-    for (const s of view?.steps ?? []) {
-      held.add(s.ref);
+    if (!r || r.steps.some((s) => held.has(s.ref))) {
+      return [];
     }
-    return view?.open ? [view] : [];
+    for (const s of r.steps) {
+      taken.add(s.ref);
+    }
+    return r.open ? [r] : [];
   };
-  const loneObservations = rec.observations
-    .filter((o) => isOpenKind(o) && !held.has(o.id) && !rec.retired.has(o.id))
-    .flatMap((o) => lone(o.id, o.text));
-  const loneItems = rec.todoItems
-    .filter((t) => isOpenTodoItem(t) && !held.has(t.key))
-    .flatMap((t) => lone(t.key, String(t.fields.title ?? "")));
-  return [...views, ...loneObservations, ...loneItems];
+  const observations = rec.observations
+    .filter((o) => isOpenKind(o) && !taken.has(o.id) && !rec.retired.has(o.id))
+    .flatMap((o) => one(o.id, o.text));
+  const items = rec.todoItems
+    .filter((t) => isOpenTodoItem(t) && !taken.has(t.key))
+    .flatMap((t) => one(t.key, String(t.fields.title ?? "")));
+  return [...observations, ...items];
+}
+
+/** A closed matter's step that ended last among its to-dos, promises, waits and to-do items; none while it is open. Pure. */
+export const lastEndedStepOf = (v: Pick<MatterReading, "open" | "steps">) =>
+  v.open
+    ? undefined
+    : v.steps
+        .filter((s) => isActionable(s.kind) && s.ending)
+        .toSorted((a, b) =>
+          (a.ending?.at ?? "").localeCompare(b.ending?.at ?? "")
+        )
+        .at(-1);
+
+/**
+ * How a closed matter ended (`read_matters`' closed rows), worked out from its steps, never stored: `at`, when its last
+ * step ended (`lastEndedStepOf`), else, for one done by quiet or read over by Life with steps still open, its last
+ * step's instant, else (no step left, its sources deleted) when it closed, else no `at`; `outcome` `probably_done`
+ * (`status`), `dropped` when that last ending was a Drop, else `done`. None while it is open. Pure.
+ */
+export function matterEndOf(
+  v: Pick<MatterReading, "open" | "openSteps" | "status" | "steps"> & {
+    closedAt?: string;
+  }
+) {
+  if (v.open) {
+    return;
+  }
+  const ending = lastEndedStepOf(v)?.ending;
+  const isDropped =
+    ending !== undefined && "dropped" in ending && ending.dropped === true;
+  const at =
+    ending && v.openSteps.length === 0
+      ? ending.at
+      : (v.steps.at(-1)?.at ?? v.closedAt);
+  let outcome: "done" | "dropped" | "probably_done" = isDropped
+    ? "dropped"
+    : "done";
+  if (v.status === "probably_done") {
+    outcome = "probably_done";
+  }
+  return { ...(at && { at }), outcome };
 }

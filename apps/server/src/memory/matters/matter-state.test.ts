@@ -9,7 +9,6 @@ import {
 import { matterConfirmedUnitIds, toExtract } from "../extract";
 import { ledger, unit, verdict } from "../record-fixtures";
 import type { Built } from "../units";
-import { matterBookOf } from "./matter-book";
 import { markOffered, shouldInterrupt } from "./matter-delivery";
 import {
   applyControl,
@@ -21,6 +20,7 @@ import {
   upsertKeepingOf,
   verifySources,
 } from "./matter-state";
+import { matterBookOf } from "./matters";
 
 const POLICY = "0123456789abcdef";
 const T0 = "2026-12-01T10:00:00Z";

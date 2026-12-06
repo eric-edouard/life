@@ -10,7 +10,7 @@ import { agentForMatterOf } from "../../memory/matters/matter-list";
 import {
   isAwaitingHisWord,
   matterFinderOf,
-} from "../../memory/matters/matter-view";
+} from "../../memory/matters/matter-steps";
 import { readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/who";
 import { dayNow } from "../../memory/zones";

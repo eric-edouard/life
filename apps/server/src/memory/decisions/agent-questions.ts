@@ -22,7 +22,7 @@ import {
   isAwaitingHisWord,
   matterOfSteps,
   openStepsOf,
-} from "../matters/matter-view";
+} from "../matters/matter-steps";
 import {
   Added,
   type AgentQuestion,

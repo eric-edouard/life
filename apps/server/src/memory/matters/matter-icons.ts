@@ -20,9 +20,12 @@ import {
 import { readCallsToday } from "../run-log";
 import type { People } from "../who";
 import { dayNow } from "../zones";
-import { MATTER_BOOK_READS } from "./matter-book";
-import { type MatterView, matterTextOf } from "./matter-view";
-import { readMatterBook } from "./matters";
+import {
+  MATTER_BOOK_READS,
+  type MatterView,
+  matterTextOf,
+  readMatterBook,
+} from "./matters";
 
 // Life's pick of a matter's icon (docs/glossary.md: matter icon): the memory's fast tier is shown each matter's name
 // and goal and the icons' lines, and gives one key or none (a wrong icon is worse than none). One line per matter text

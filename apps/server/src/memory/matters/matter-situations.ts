@@ -22,8 +22,9 @@ import {
 import { clip } from "../units";
 import type { People } from "../who";
 import { dayNow } from "../zones";
-import { laterShownOf, type MatterView, matterPeopleOf } from "./matter-view";
+import { laterShownOf, matterPeopleOf } from "./matter-steps";
 import {
+  type MatterView,
   matterBookAgain,
   readMatterBookAndRecords,
   type readMatterRecords,

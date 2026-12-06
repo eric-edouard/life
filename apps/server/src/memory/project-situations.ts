@@ -3,8 +3,13 @@ import type { Situation } from "../records/situation";
 import { isUnderway } from "../records/truth";
 import { shownKeyOf } from "./deletions";
 import { openAgentQuestions } from "./matters/matter-list";
-import { isRunning, type MatterView, nextStepNow } from "./matters/matter-view";
-import { matterBookAgain, readMatterRecords } from "./matters/matters";
+import { isRunning } from "./matters/matter-steps";
+import {
+  type MatterView,
+  matterBookAgain,
+  nextStepNow,
+  readMatterRecords,
+} from "./matters/matters";
 import { meContext } from "./model-context";
 import { readMayKeep } from "./read-truth";
 import {

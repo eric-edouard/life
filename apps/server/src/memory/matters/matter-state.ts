@@ -10,14 +10,13 @@ import type {
   MatterUpsert,
   StoredMatterWait,
 } from "../../records/matter-version";
+import { isActionable, isOwedByHim } from "./matter-steps";
 import {
   type FreshRead,
   isQuoteFound,
   type Unsupported,
   unsupportedOf,
 } from "./matter-support";
-
-import { isActionable, isOwedByHim } from "./matter-view";
 
 // Pure state machine and server-enforced guards for matters (no disk, network or model): delivery, freshness,
 // closure, safe reopen, snooze, deadline/nextLook clamping, and dynamic person folding.

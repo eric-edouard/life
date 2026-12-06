@@ -107,15 +107,15 @@ const call = (
   return { result, steps };
 };
 
-/** `readPeople` and `readMatterBook` mocked, the book as `matters`; gives their restore. */
+/** `readPeople` and `readMatterBookAndRecords` mocked, the book as `matters`; gives their restore. */
 const withBook = async (matters: unknown[]) => {
   const people = spyOn(await import("../memory/who"), "readPeople");
   const book = spyOn(
     await import("../memory/matters/matters"),
-    "readMatterBook"
+    "readMatterBookAndRecords"
   );
   people.mockResolvedValue({} as never);
-  book.mockResolvedValue(matters as never);
+  book.mockResolvedValue({ book: matters, ownerSteps: [] } as never);
   return () => {
     book.mockRestore();
     people.mockRestore();
