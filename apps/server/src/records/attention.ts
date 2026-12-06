@@ -45,7 +45,7 @@ export const AttentionStepKind = z.enum([
   "waiting_on_someone",
   "todo_item",
   "episode",
-  "fact",
+  "news",
 ]);
 export type AttentionStepKind = z.infer<typeof AttentionStepKind>;
 

@@ -37,7 +37,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 |---|---|---|
 | [memory-arrival-appointment](#memory-arrival-appointment) | v1 | By day, on each arrival the attention pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/attention-arrival.ts`). |
 | [memory-attention-filter](#memory-attention-filter) | v1 | First stage on every arrival (mail, chat, voice) by the watcher; at night for held arrivals (`screenHeldArrivals`); on a `catch` rule (`startCatchUp`). |
-| [memory-attention-observer](#memory-attention-observer) | v8 | After the filter passes a chunk, in rounds; and in the night's attention sweep (`sweepAttentionMatters`, `seedLoneSteps`). |
+| [memory-attention-observer](#memory-attention-observer) | v9 | After the filter passes a chunk, in rounds; and in the night's attention sweep (`sweepAttentionMatters`, `seedLoneSteps`). |
 
 #### memory-arrival-appointment
 
@@ -143,7 +143,7 @@ One JSON object:
 
 | | |
 |---|---|
-| File | [prompts/memory-attention-observer.v8.md](../prompts/memory-attention-observer.v8.md), v8 |
+| File | [prompts/memory-attention-observer.v9.md](../prompts/memory-attention-observer.v9.md), v9 |
 | Used when | After the filter passes a chunk, in rounds; and in the night's attention sweep (`sweepAttentionMatters`, `seedLoneSteps`). |
 | Called from | [apps/server/src/memory/attention-observer.ts](../apps/server/src/memory/attention-observer.ts) |
 | Frame | [A model call](#ask-frame) |
@@ -300,7 +300,7 @@ Option B — final mutations (empty arrays when nothing changes; omit `need`):
   ]
 }
 ```
-Required fields on each `upserts[]` item: `matterKey`, `title`, `goal`, `impact` (`"high" | "medium" | "low"`), `evidence` (`"strong" | "uncertain"`), `sources` (1–6 entries; each needs `sourceRef` and ISO datetime `at`; `channel` and `quote` optional). All other fields on `upserts[]` are optional: `id` (`"matter_<12 hex>"`, only when updating a matter from `matters`, `openIndex` or a `matter` read), `primary` (one of its `sources[].sourceRef`; the first source when omitted), `delivery` (`"private" | "offer"`), `materialChange` (`"none" | "deadline_advanced" | "condition_changed" | "new_option"`), `deadline`/`nextCheck` (ISO datetime or `null`), `nextStep` (`{ "kind": "do" | "wait_event" | "wait_owner", "text": "…", "waitsOn": "…" }` where `waitsOn` is required for `wait_*` and left out, never `null`, for `do`), `people` (`"person:<slug>"` array), `projects`/`areas` (lowercase slug arrays, no prefixes), `steps` (`{ "kind": "to_do" | "promise" | "waiting_on_someone" | "todo_item" | "episode" | "fact", "ref": "…", "due": "YYYY-MM-DD", "ending": "done" | "ending_unconfirmed" | "dismissed" }`, `ending` only on a step that has ended), `unknowns` (string array), `wait` (`{ "expects": "…", "events": [ … ], "ends": true | false }`, on every open matter). Do not add extra keys.
+Required fields on each `upserts[]` item: `matterKey`, `title`, `goal`, `impact` (`"high" | "medium" | "low"`), `evidence` (`"strong" | "uncertain"`), `sources` (1–6 entries; each needs `sourceRef` and ISO datetime `at`; `channel` and `quote` optional). All other fields on `upserts[]` are optional: `id` (`"matter_<12 hex>"`, only when updating a matter from `matters`, `openIndex` or a `matter` read), `primary` (one of its `sources[].sourceRef`; the first source when omitted), `delivery` (`"private" | "offer"`), `materialChange` (`"none" | "deadline_advanced" | "condition_changed" | "new_option"`), `deadline`/`nextCheck` (ISO datetime or `null`), `nextStep` (`{ "kind": "do" | "wait_event" | "wait_owner", "text": "…", "waitsOn": "…" }` where `waitsOn` is required for `wait_*` and left out, never `null`, for `do`), `people` (`"person:<slug>"` array), `projects`/`areas` (lowercase slug arrays, no prefixes), `steps` (`{ "kind": "to_do" | "promise" | "waiting_on_someone" | "todo_item" | "episode" | "news", "ref": "…", "due": "YYYY-MM-DD", "ending": "done" | "ending_unconfirmed" | "dismissed" }`, `ending` only on a step that has ended), `unknowns` (string array), `wait` (`{ "expects": "…", "events": [ … ], "ends": true | false }`, on every open matter). Do not add extra keys.
 Required fields on each `resolves[]` item: `id` (`"matter_<12 hex>"`), `ending` (`"done" | "ending_unconfirmed" | "dismissed"`), `sources` (1–6 entries read in this run or already cited by the matter). Optional: `nextCheck` (ISO datetime, within 30 days: when to look again at a `ending_unconfirmed` one) and `ask` (`true` only, see "Held endings"). Do not add extra keys.
 ````
 
