@@ -60,22 +60,6 @@ enum OutsideThread {
         }
     }
 
-    /// The row a page grows from (`pageZoomSource`): the ref it shows. A page opened from no row (a notification, a
-    /// link inside Life's words) pushes as usual.
-    var zoomSourceID: String? {
-        switch self {
-        case .ask(let p):
-            switch p.kind {
-            case .ref(let ref): ref
-            case .voices: "voices"
-            case .people: "people"
-            case .notification: nil
-            }
-        case .matter(let p): p.matterId
-        case .profile(let p): p.ref
-        default: nil
-        }
-    }
 }
 
 /// What is open over the thread, split into pushed pages (`.ask`, `.matter`, `.profile`) and root-level modals
@@ -84,6 +68,9 @@ enum OutsideThread {
     struct Shown: Identifiable, Hashable {
         let id = UUID()
         let what: OutsideThread
+        /// The view it grows from and shrinks back into (`pageZoomSource`); nil pushes as usual (a notification, a link
+        /// inside Life's words).
+        var zoomFrom: String?
         /// Called once it has gone, however it went.
         let closed: (() -> Void)?
 
@@ -116,10 +103,10 @@ enum OutsideThread {
     }
 
     /// Opens `what` over whatever is open. Pass `animated: false` for instant notification launches.
-    func open(_ what: OutsideThread, animated: Bool = true, closed: (() -> Void)? = nil) {
+    func open(_ what: OutsideThread, animated: Bool = true, zoomFrom: String? = nil, closed: (() -> Void)? = nil) {
         var transaction = Transaction()
         transaction.disablesAnimations = !animated
-        withTransaction(transaction) { shown.append(Shown(what: what, closed: closed)) }
+        withTransaction(transaction) { shown.append(Shown(what: what, zoomFrom: zoomFrom, closed: closed)) }
     }
 
     /// Pops every page, back to the thread.
@@ -173,7 +160,7 @@ struct OverlayPage: View {
     @Environment(\.pageZoom) private var zoom
 
     var body: some View {
-        if let id = page.what.zoomSourceID, let zoom {
+        if let id = page.zoomFrom, let zoom {
             content.navigationTransition(.zoom(sourceID: id, in: zoom))
         } else {
             content

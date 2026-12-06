@@ -12,6 +12,7 @@ struct AskHeader: View {
     /// Where it stands (`AskFullScreenView.stateBadgeLine`); nil: nothing under the title.
     let line: String?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @State private var zoomScope = UUID()
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -19,9 +20,11 @@ struct AskHeader: View {
             if let matterId = check?.matterID ?? keptCheck?.matterID {
                 let matterName = check?.shownMatter?.name ?? keptCheck?.shownMatter?.name ?? "Matter"
                 MatterBreadcrumbLink(title: matterName) {
-                    door?.open(.matter(MatterPresentation(matterId: matterId, title: matterName)))
+                    door?.open(
+                        .matter(MatterPresentation(matterId: matterId, title: matterName)),
+                        zoomFrom: zoomID(zoomScope))
                 }
-                .pageZoomSource(matterId)
+                .pageZoomSource(zoomID(zoomScope))
             }
 
             // Only show a real person's face or network mark when meaningful (never a generic icon disc).

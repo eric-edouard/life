@@ -53,12 +53,12 @@ struct ItemRow: View {
                 isFaded: ask.state == .outdated,
                 accessibilityID: AID.askRow(ask.ref)
             ) {
-                door?.open(.ask(.ref(ask.ref)))
+                door?.open(.ask(.ref(ask.ref)), zoomFrom: zoomID(row))
             }
             // What its mark shows, said: the end-to-end flows read it too.
             .accessibilityValue(life.asks.isQueued(ask.ref) ? UICopy.queued : ask.state == .settled ? "Settled" : "")
             .contextMenu { menu }
-            .pageZoomSource(ask.ref)
+            .pageZoomSource(zoomID(row))
         }
         // In the thread and on screen, its ref goes with his next words, so Life knows which card he means; an overlay's
         // rows never count.

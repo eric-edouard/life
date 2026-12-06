@@ -26,6 +26,7 @@ struct ProfileView: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.openURL) private var openURL
+    @State private var zoomScope = UUID()
 
     private var read: PersonNow? { life.person[ref]?.value }
 
@@ -68,9 +69,10 @@ struct ProfileView: View {
                         title: matter.name
                     ) {
                         door?.open(
-                            .matter(MatterPresentation(matterId: matter.id, title: matter.name)))
+                            .matter(MatterPresentation(matterId: matter.id, title: matter.name)),
+                            zoomFrom: zoomID(zoomScope, matter.id))
                     }
-                    .pageZoomSource(matter.id)
+                    .pageZoomSource(zoomID(zoomScope, matter.id))
                 }
             }
         }

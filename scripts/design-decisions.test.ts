@@ -345,7 +345,7 @@ const checks: Record<string, () => void> = {
     expect(app("Root/OutsideThread")).toContain(
       ".navigationTransition(.zoom(sourceID:"
     );
-    expect(app("Items/ItemRow")).toContain(".pageZoomSource(ask.ref)");
+    expect(app("Items/ItemRow")).toContain("zoomFrom: zoomID(row)");
   },
 };
 
