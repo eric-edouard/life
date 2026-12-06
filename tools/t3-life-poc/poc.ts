@@ -52,6 +52,10 @@ const PLIST = join(HOME, "Library/LaunchAgents", `${LABEL}.plist`);
 /** How often waits are polled: an agent of his waking within 15 s is soon enough (the owner, 6 Dec 2026). */
 const TICK_MS = 15_000;
 const MATTERS_EVERY_MS = 60_000;
+/** How often the matters its waits watch are read for his hold: no event names a hold change, and it only feeds the step-ins log. */
+const HOLDS_EVERY_MS = 300_000;
+/** When the holds were last read (`logHisSteps`). */
+let holdsReadAt = 0;
 const SPACES = /\s+/;
 const DECISION_EVENTS = [
   "decision.answered",
@@ -139,9 +143,6 @@ async function wake(w: Omit<Wake, "at" | "delivery">, message: string) {
   );
 }
 
-/** The matters last read (`logHisSteps`), and `read_matters`'s version then. */
-let mattersRead: { owned: string; version: string } | undefined;
-
 async function logHisSteps(
   state: State,
   waits: ReturnType<typeof readWaits>,
@@ -153,22 +154,11 @@ async function logHisSteps(
     logStepIns(DIR, typed);
     state.typedUntil = typed.at(-1)?.at ?? state.typedUntil;
   }
-  if (!readMatters) {
+  if (!readMatters || Date.now() - holdsReadAt < HOLDS_EVERY_MS) {
     return;
   }
+  holdsReadAt = Date.now();
   const owned = [...new Set(waits.flatMap((w) => w.wait.matters ?? []))];
-  if (owned.length === 0) {
-    return;
-  }
-  // His hold lives in the matters' file, which moves `read_matters`'s version: the matters are read again only once it
-  // moved, or a wait names other matters.
-  const matters = (await tool("read_matters", {
-    ifNot: mattersRead?.version,
-    state: "open",
-  })) as { unchanged?: true; version: string };
-  if (matters.unchanged && mattersRead?.owned === owned.join()) {
-    return;
-  }
   const now: Record<string, string | undefined> = {};
   for (const id of owned) {
     // A matter a re-group retired ("No matter …") is skipped alone; the session's own wake tells it nothing new.
@@ -180,7 +170,6 @@ async function logHisSteps(
       now[id] = m.ownerHoldsSince;
     }
   }
-  mattersRead = { owned: owned.join(), version: matters.version };
   logStepIns(
     DIR,
     holdChangesOf(

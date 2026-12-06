@@ -46,7 +46,7 @@ asks read the same rules as the main session's.
 - **Where he steps in** (`step-ins.jsonl`, also in `poc.ts summary`): his own messages in the sessions (`typed`: T3's
   `createdBy` user, read-only from T3's store as Life's T3 seat does; the first run logs the ones before it), every
   card event (`decision.answered`, `.lapsed`, `.withdrawn`; `thread` when this POC asked it), and his "I'm handling
-  it" on a matter a session owns (`took`, `handed_back`, from `read_matter`'s `ownerHoldsSince`, read only once `read_matters`'s version moved).
+  it" on a matter a session owns (`took`, `handed_back`, from `read_matter`'s `ownerHoldsSince`, read every 5 minutes).
 
 Everything it keeps (token, cursors, waits, logs) is in `~/Library/Application Support/t3-life-poc/`
 (`T3_LIFE_POC_DIR` to move it), outside the repo.
