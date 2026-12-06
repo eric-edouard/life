@@ -20,6 +20,8 @@ Moved from the root `AGENTS.md`. `apps/server/src/models/prompt-parts.test.ts` c
   quotes stay as said, topic tags English. A label digested with stored work (`him` in the persona and style inputs) changes
   with its prompt's next version.
 
+- **Desk briefs** (`prompts/desk-brief.vN.md`, `main-session.vN.md`) are an agent's standing instructions, not a model call's: they go through `briefText` (`models/prompt-parts.ts`), with no owner rule, the parts the caller picks on, and each `{{slot}}` filled. They still say he/his for the owner until their v2 (his ruling of 6 Dec 2026), exempt in `prompt-parts.test.ts`.
+
 - **Model calls go through the provider the owner chose**: his subscriptions, or with his keys allmodels.io (his decision) and OpenRouter, only on hosts it lists as keeping no data (his decision); never another provider. The bench uses the same providers, on a copy of the data.
   (`docs/operations.md`, "Model engines"). One model runs on the Mac instead of a provider: photo descriptions, Qwen3.5-9B
   under llama.cpp (`models/describer.ts`), his decision. The image never leaves the Mac; the description
