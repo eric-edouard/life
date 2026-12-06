@@ -73,7 +73,7 @@ private func failed(_ send: String) throws -> ActionFailure? {
     let closed = { (ref: String, by: String) in
         try decoded(
             ThreadAsk.self,
-            #"{"ref":"\#(ref)","state":"outdated","isOpen":false,"card":{"withdrawn":{"replacedBy":"\#(by)"}}}"#)
+            #"{"ref":"\#(ref)","state":"outdated","isOpen":false,"decision":{"withdrawn":{"replacedBy":"\#(by)"}}}"#)
     }
     let asks = [
         "a": try closed("a", "b"), "b": try closed("b", "c"),

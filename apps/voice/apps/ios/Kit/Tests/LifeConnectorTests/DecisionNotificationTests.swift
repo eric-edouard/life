@@ -75,7 +75,7 @@ private let options =
 @Test func aCardWithoutADraftOffersOnlyItsOneTapAnswers() throws {
     let check = try #require(
         DecisionNotification.card(in: [
-            "card": check(pushId: "0123456789abcdef").replacingOccurrences(of: #""options":[]"#, with: options)
+            "decision": check(pushId: "0123456789abcdef").replacingOccurrences(of: #""options":[]"#, with: options)
         ]))
     #expect(DecisionNotification.buttons(check).map(\.label) == ["Not yet"])
     #expect(
@@ -288,7 +288,8 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
 @Test func aCachedNotificationFocusIsReconciledLikeAKeptCard() throws {
     let card = check(pushId: "aaaaaaaaaaaaaaaa")
     let cached = try ThreadRead.parsed(
-        #"{"items":[{"kind":"ask","ref":"dec_aaaaaaaaaaaaaaaa","state":"needs_you","isOpen":true,"card":\#(card)}]}"#)
+        #"{"items":[{"kind":"ask","ref":"dec_aaaaaaaaaaaaaaaa","state":"needs_you","isOpen":true,"decision":\#(card)}]}"#
+    )
     let ask = try #require(cached.asks.first)
     let tap = Date(timeIntervalSince1970: 10)
     var held = PushedCards()

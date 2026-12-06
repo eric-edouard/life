@@ -67,7 +67,7 @@ import SwiftUI
             let card =
                 (isItem ? nil : link.props).map { String(decoding: $0, as: UTF8.self) }
                 ?? CatalogView.cardJSON("whatsapp", group: link.list == "decision group" ? link.kind : "agent question")
-            let wrapped = #"{"ref":"dec_link","state":"\#(isItem ? link.kind : "needs_you")","card":\#(card)}"#
+            let wrapped = #"{"ref":"dec_link","state":"\#(isItem ? link.kind : "needs_you")","decision":\#(card)}"#
             return try? LibraryStore.feedDecoder.decode(
                 ThreadAsk.self, from: (isItem ? link.props : nil) ?? Data(wrapped.utf8))
         }

@@ -49,7 +49,7 @@ import Testing
 private func ask(_ state: String, card: String = "{}", at: String? = nil, later: String? = nil) throws -> ThreadAsk {
     var fields: [String: Any] = [
         "ref": "dec_a", "state": state, "isOpen": false,
-        "card": try JSONSerialization.jsonObject(with: Data(card.utf8)),
+        "decision": try JSONSerialization.jsonObject(with: Data(card.utf8)),
     ]
     fields["at"] = at
     fields["later"] = later
