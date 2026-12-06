@@ -150,7 +150,11 @@ test("an open draft card, a sent iMessage draft with no Undo and a card that wen
   await answerWithResult(
     sent,
     { options: ["send"] },
-    { answerKey: "tap-1", report: () => undefined }
+    {
+      answerKey: "tap-1",
+      reader: { clientId: "test", kind: "app" as const },
+      report: () => undefined,
+    }
   );
   open = [];
   const settled = await thread();

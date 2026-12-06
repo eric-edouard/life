@@ -124,7 +124,7 @@ function unitCandidates(
   range: DayRange,
   hasVector: boolean,
   op: "AND" | "OR",
-  d: Deletions = deletionsNow()
+  d: Deletions
 ) {
   const u = between("u.date", range);
   const found = candidatesOf(
@@ -162,7 +162,7 @@ function observationCandidates(
   q: string,
   range: DayRange,
   hasVector: boolean,
-  d: Deletions = deletionsNow()
+  d: Deletions
 ) {
   const o = between("o.date", range);
   const query = ftsQuery(q, "AND");
@@ -304,8 +304,16 @@ function textCandidates(
   };
 }
 
-/** `from`/`to` (local days, both included) bound every section. Each ranks by meaning and by words, fused (`fuse`). */
-export async function search(words: string, asked: DayRange = {}) {
+/**
+ * `from`/`to` (local days, both included) bound every section. Each ranks by meaning and by words, fused (`fuse`).
+ * `hiddenOf` reads what its reader may not see (`hiddenFor`) as it ranks: the observations and units ranked here take
+ * it; the other sections still read the deletions themselves.
+ */
+export async function search(
+  words: string,
+  asked: DayRange = {},
+  hiddenOf: () => Deletions = deletionsNow
+) {
   // A replayed copy's search ends at its clock's day, asked or not: nothing later is found.
   const today = dayNow();
   const o =
@@ -322,6 +330,7 @@ export async function search(words: string, asked: DayRange = {}) {
   ]);
   const inside = all.filter(inDays(o));
   const spoken = summaries.filter((h) => daysMeet(o, localDate(h.at)));
+  const d = hiddenOf();
   const candidates = withIndex((db) => ({
     episodes: textCandidates(
       db,
@@ -329,14 +338,14 @@ export async function search(words: string, asked: DayRange = {}) {
       holds,
       !!vector
     ),
-    observations: observationCandidates(db, words, o, !!vector),
+    observations: observationCandidates(db, words, o, !!vector, d),
     summaries: textCandidates(
       db,
       spoken.map((h) => ({ id: h.ref, text: summaryTextOf(h) })),
       holds,
       !!vector
     ),
-    units: unitCandidates(db, words, o, !!vector, "AND"),
+    units: unitCandidates(db, words, o, !!vector, "AND", d),
   }));
   if (typeof candidates === "string") {
     return candidates;

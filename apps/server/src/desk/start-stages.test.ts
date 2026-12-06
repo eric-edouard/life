@@ -106,7 +106,10 @@ async function start(n: number, said: string, limitMs = 5000, after = 300) {
       said,
       step: `obs_00000000c10${n}`,
     },
-    { report: (s) => steps.push(s) },
+    {
+      reader: { clientId: "test", kind: "app" as const },
+      report: (s) => steps.push(s),
+    },
     limitMs
   );
   await stop();
@@ -204,7 +207,10 @@ test("a runtime that does not answer is not_started at its stage, with nothing r
   const stop = ticking(desk, 300);
   const result = await changeRegisteredAgent(
     { action: "start", role: "personal", said: "Test: be my Personal agent" },
-    { report: () => undefined },
+    {
+      reader: { clientId: "test", kind: "app" as const },
+      report: () => undefined,
+    },
     5000
   );
   await stop();

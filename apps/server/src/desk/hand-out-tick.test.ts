@@ -337,7 +337,10 @@ test("Done on an `ends: matter` card closes the matter: off the matters to do; i
       await answerWithResult(
         id,
         { options: ["done"] },
-        { report: () => undefined }
+        {
+          reader: { clientId: "test", kind: "app" as const },
+          report: () => undefined,
+        }
       );
       expect(readCorrections()).toMatchObject([
         { kind: "matter-direction" },
@@ -399,7 +402,10 @@ test("a card on a step another agent holds stays with its asker: its slot, and h
       await answerWithResult(
         id,
         { options: ["yes"] },
-        { report: () => undefined }
+        {
+          reader: { clientId: "test", kind: "app" as const },
+          report: () => undefined,
+        }
       );
       setSystemTime(new Date(clock().getTime() + 1000));
       pollAnswers(desk);
@@ -464,7 +470,10 @@ test("a project agent's `ends: step` card answered Done wakes it and never ends 
       await answerWithResult(
         id,
         { options: ["done"] },
-        { report: () => undefined }
+        {
+          reader: { clientId: "test", kind: "app" as const },
+          report: () => undefined,
+        }
       );
       setSystemTime(new Date(clock().getTime() + 1000));
       pollAnswers(desk);
@@ -548,7 +557,10 @@ test("a matter agent with a wait, an open card and notes is folded: the agent th
       await answerWithResult(
         card,
         { options: ["yes"] },
-        { report: () => undefined }
+        {
+          reader: { clientId: "test", kind: "app" as const },
+          report: () => undefined,
+        }
       );
       setSystemTime(new Date(clock().getTime() + 1000));
       pollAnswers(desk);

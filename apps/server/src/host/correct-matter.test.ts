@@ -102,7 +102,10 @@ test("a whole matter dropped by its id: its to-do items removed, not ticked, its
       kind: "memory",
     },
     undefined,
-    { report: (s) => reported.push(s) }
+    {
+      reader: { clientId: "test", kind: "app" as const },
+      report: (s) => reported.push(s),
+    }
   );
   expect(tick).toHaveBeenCalledWith(
     ["entry_000000000001"],
@@ -158,7 +161,10 @@ test("two to-do items ticked: a plan with a limit, one report per tick, then rec
       kind: "memory",
     },
     undefined,
-    { report: (s) => reported.push(s) }
+    {
+      reader: { clientId: "test", kind: "app" as const },
+      report: (s) => reported.push(s),
+    }
   );
   expect(reported[0]).toEqual({
     limitSeconds: 125,
@@ -456,7 +462,10 @@ test("a closed matter reopened by its id: its ticked to-do items unticked, then 
   await correct(
     { correction: { ...reopen, note: "Not done yet." }, kind: "memory" },
     undefined,
-    { report: (s) => reported.push(s) }
+    {
+      reader: { clientId: "test", kind: "app" as const },
+      report: (s) => reported.push(s),
+    }
   );
   expect(tick).toHaveBeenCalledWith(
     ["entry_000000000001"],

@@ -6,6 +6,7 @@ import { log } from "../../core/log";
 import { IDS, refusalClassOf } from "../../core/log-line";
 import { recordIntent } from "../../core/replay";
 import { clip } from "../../memory/units";
+import type { Reader } from "../../memory/visibility";
 import { dayNow } from "../../memory/zones";
 
 // How an MCP tool of Life's is registered: its arguments checked, its answer as text, every call logged (`mcp.call`).
@@ -41,9 +42,10 @@ export const hisOnly =
   (args, agent, call) =>
     agent ? Promise.reject(new Error(NOT_HIS)) : run(args, agent, call);
 
-/** What a call carries beside its arguments: `report` sends one step of an action as it passes (a `notifications/progress` message; nothing without a progress token) and `answerKey` is the app's key for one tap (`_meta` `life/answerKey`). */
+/** What a call carries beside its arguments: `report` sends one step of an action as it passes (a `notifications/progress` message; nothing without a progress token), `answerKey` is the app's key for one tap (`_meta` `life/answerKey`) and `reader` who its answer is handed to (`readerOf`). */
 export interface ToolCall {
   answerKey?: string;
+  reader: Reader;
   report: (step: Record<string, unknown>) => void;
 }
 
@@ -174,13 +176,27 @@ export function boundedByClockOf(args: unknown, now: Date, today: string) {
   );
 }
 
-/** Who asked, on every `mcp.call` line: the OAuth client and its grant's agent claim. */
-export const callerOf = (auth?: AuthInfo) => ({
+/** Who asked, on every `mcp.call` line: the OAuth client, its grant's agent claim and the reader its answer went to. */
+export const callerOf = (auth?: AuthInfo, reader = readerOf(auth)) => ({
   agent: agentIn(auth),
   client: auth?.clientId,
+  reader,
 });
 export const agentIn = (auth?: AuthInfo) =>
   typeof auth?.extra?.agent === "string" ? auth.extra.agent : undefined;
+/**
+ * Who a call's answer is handed to: the agent its grant claims or its door authenticated (a desk door's `extra.agent`,
+ * a reads door's `extra.readsFor`, which no guard reads), else the OAuth client's app. None is `owner` until pairing
+ * proves it.
+ */
+export function readerOf(auth?: AuthInfo): Reader {
+  const readsFor = auth?.extra?.readsFor;
+  const agent =
+    agentIn(auth) ?? (typeof readsFor === "string" ? readsFor : undefined);
+  return agent
+    ? { id: agent, kind: "agent" }
+    : { clientId: auth?.clientId ?? "", kind: "app" };
+}
 /** The schema clients see, but every call reaches `tool()`, which validates it: invalid arguments are logged like any call. */
 const unchecked = (s: z.ZodObject) => ({
   "~standard": { ...s["~standard"], validate: (value: unknown) => ({ value }) },
@@ -252,6 +268,7 @@ export function tool<S extends z.ZodObject>(
       const steps: { count?: number; ms: number; step: unknown }[] = [];
       const call: ToolCall = {
         ...(typeof key === "string" ? { answerKey: key } : {}),
+        reader: readerOf(ctx.http?.authInfo),
         report: (step) => {
           const stepName = step.step ?? "plan";
           const last = steps.at(-1);
@@ -311,7 +328,7 @@ export function tool<S extends z.ZodObject>(
       await sent;
       const body = result.content.map((c) => c.text).join("");
       log("mcp.call", {
-        ...callerOf(ctx.http?.authInfo),
+        ...callerOf(ctx.http?.authInfo, call.reader),
         args: isMeasuredCopy() ? cut(args) : argNamesOf(args),
         chars: body.length,
         error: result.isError,

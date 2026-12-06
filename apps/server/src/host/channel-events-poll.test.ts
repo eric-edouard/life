@@ -1,6 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY, HOUR, iso, MIN } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
+import { NO_DELETIONS } from "../memory/deletions";
 import { PAYMENTS_FIXTURE } from "../payments/backend-fixture";
 import type { Payment } from "../payments/contract";
 import type { Stay } from "../sources/voice-server";
@@ -46,6 +47,7 @@ function money() {
   const poll = async (args: Record<string, unknown>, cursor: string | null) =>
     await pollChannelEvents(
       { arguments: args, cursor, name: "payment.booked" },
+      () => NO_DELETIONS,
       channels
     );
   return { list, poll, state };
@@ -164,6 +166,7 @@ test("call.ended: a call in the chat named comes once its words are heard, with 
     ) =>
       await pollChannelEvents(
         { arguments: args, cursor, name: "call.ended" },
+        () => NO_DELETIONS,
         [],
         () => calls,
         async (events) =>
@@ -250,6 +253,7 @@ test("stay.arrived: an arrival near the point named comes once, its coordinates 
         cursor,
         name: "stay.arrived",
       },
+      () => NO_DELETIONS,
       channels
     );
   const first = await poll(null);

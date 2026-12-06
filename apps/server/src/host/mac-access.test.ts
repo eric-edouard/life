@@ -114,7 +114,11 @@ test("his I'm at my Mac: the missing step's prompt is shown there, his answer vo
   const r = await answerWithResult(
     id,
     { options: ["mac"] },
-    { answerKey: "tap-1", report: () => undefined }
+    {
+      answerKey: "tap-1",
+      reader: { clientId: "test", kind: "app" as const },
+      report: () => undefined,
+    }
   );
   expect(r).toMatchObject({
     changed: { state: "open" },

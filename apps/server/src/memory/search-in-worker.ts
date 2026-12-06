@@ -1,5 +1,6 @@
 import { Worker } from "node:worker_threads";
 import { IS_COMPILED_HELPER } from "../core/paths";
+import type { Reader } from "./visibility";
 import type { DayRange } from "./zones";
 
 type Reply = { id: number; result: string } | { id: number; error: string };
@@ -11,8 +12,11 @@ const pending = new Map<
   { resolve: (value: string) => void; reject: (error: Error) => void }
 >();
 
-/** Search's synchronous SQLite work must not occupy the gateway's event loop. One worker shares its read caches. */
-export function searchInWorker(words: string, range: DayRange = {}) {
+/**
+ * Search's synchronous SQLite work must not occupy the gateway's event loop. One worker shares its read caches; its
+ * reader crosses as data, and what it may not see (`hiddenFor`) is read there when the search ranks.
+ */
+export function searchInWorker(words: string, range: DayRange, reader: Reader) {
   if (!worker) {
     // The executable's entrypoints share the server src root, unlike a source module's URL.
     const path = IS_COMPILED_HELPER
@@ -50,7 +54,7 @@ export function searchInWorker(words: string, range: DayRange = {}) {
   return new Promise<string>((resolve, reject) => {
     pending.set(id, { reject, resolve });
     try {
-      active.postMessage({ id, range, words });
+      active.postMessage({ id, range, reader, words });
     } catch (e) {
       pending.delete(id);
       reject(e);
