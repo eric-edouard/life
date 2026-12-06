@@ -15,11 +15,11 @@ import {
 } from "../memory/matters/matter-list";
 import {
   isAwaitingHisWord,
-  type MatterView,
   matterFinderOf,
-  nextStepNow,
-} from "../memory/matters/matter-view";
+} from "../memory/matters/matter-steps";
 import {
+  type MatterView,
+  nextStepNow,
   readMatterBook,
   readMatterBookAndRecords,
 } from "../memory/matters/matters";

@@ -5,7 +5,7 @@ import { parseTurnRef } from "../../sources/voice-server";
 import { readTurnClip } from "../../sources/voice-speakers";
 import { isCut, isGone } from "../deletions";
 import { plain } from "../doubts";
-import { offerEndOf } from "../matters/matter-view";
+import { offerEndOf } from "../matters/matters";
 import { deletionsNow, readUnitsFor } from "../memory-files";
 import { locate, type SourceLine } from "../quote-check";
 import { OWNER } from "../read-truth";

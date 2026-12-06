@@ -4,7 +4,7 @@ import { MAY_KEEP, promptNameOf, readOwnerName } from "../models/prompt-parts";
 import { Situation, SituationPart } from "../records/situation";
 import { isUnderway } from "../records/truth";
 import { isHiddenUntilRedone, shownKeyOf } from "./deletions";
-import type { MatterView } from "./matters/matter-view";
+import type { MatterView } from "./matters/matters";
 import { deletionsNow, MEMORY } from "./memory-files";
 import { locate, unsupportedNumbersOf } from "./quote-check";
 import { readMayKeep } from "./read-truth";

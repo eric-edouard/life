@@ -154,7 +154,7 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
             "agent", "aura", "setting", "status",
         ])
     #expect(try quoted("records/main-session-wire.ts", /code\?: ([^;]*);/) == client(MainSessionErrorCode.self))
-    #expect(try quoted("memory/matters/matter-view.ts", /const STATUSES = \[([^\]]*)\]/) == client(MatterStatus.self))
+    #expect(try quoted("memory/matters/matter-steps.ts", /const STATUSES = \[([^\]]*)\]/) == client(MatterStatus.self))
     #expect(
         try quoted("host/appointments-calendar.ts", /(?s)type Changed =(.*?)\};/)
             == client(AppointmentChange.Result.self))
@@ -168,10 +168,10 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
         try quoted("records/matter.ts", /NextStepKind = z\.enum\(\[([^\]]*)\]/).union(["wait_decision"])
             == client(MatterRow.StepKind.self))
     #expect(
-        try quoted("memory/matters/matter-view.ts", /(?s)type StepEnding = (.*?)\n\);/) == client(MatterStep.Ended.self)
+        try quoted("memory/matters/matter-steps.ts", /(?s)type StepEnding = (.*?)\n\);/) == client(MatterStep.Ended.self)
     )
     #expect(
-        try quoted("memory/matters/matter-view.ts", /export type ByWhom<T> = T & \{([^}]*)\}/) == client(Author.self))
+        try quoted("memory/matters/matters.ts", /export type ByWhom<T> = T & \{([^}]*)\}/) == client(Author.self))
     // An agent as read: the stored statuses, with `active` read as running or waiting.
     let stored = try quoted("records/registered-agent.ts", /export type AgentStatus = ([^;]*);/)
     #expect(stored.subtracting(["active"]).union(["running", "waiting"]) == client(AgentStatus.self))

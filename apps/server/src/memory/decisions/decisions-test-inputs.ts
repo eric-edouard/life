@@ -78,7 +78,6 @@ function withoutGroups(
       ? [
           {
             id: "matter_000000000005",
-            lone: false,
             name: "the sink repair",
             open: true,
             owedTo: [],

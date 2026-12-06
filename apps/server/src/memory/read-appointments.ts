@@ -16,7 +16,7 @@ import {
   readArrivalAppointments,
   remapLegacyArrival,
 } from "./arrival-appointments";
-import { matterOfSteps } from "./matters/matter-view";
+import { matterOfSteps } from "./matters/matter-steps";
 import type { readMatterBook } from "./matters/matters";
 import { readIndex } from "./memory-files";
 import { messageWordsOf } from "./message-files";

@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { MatterEvent } from "../../records/matter-event";
 import { Matter } from "../../records/matter-version";
 import { NO_DELETIONS } from "../deletions";
-import { matterPhaseOf } from "./matter-book";
 import {
   appendMatterEvent,
   displayStatusOf,
@@ -14,8 +13,9 @@ import {
   readMattersNow,
   uncarriedOpenMattersOf,
 } from "./matter-events";
+import type { MatterStepNow } from "./matter-steps";
 import { appendMatter } from "./matter-store";
-import type { MatterStepNow } from "./matter-view";
+import { matterPhaseOf } from "./matters";
 
 const ID = "matter_00000000000a";
 const RAW = "msg:whatsapp|w1";

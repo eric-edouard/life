@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Observation } from "../records/observation";
-import { type MatterRecords, matterViewsOf } from "./matters/matter-view";
+import { type MatterRecords, matterReadingsOf } from "./matters/matter-steps";
 import { OWNER } from "./read-truth";
 
 // `hasOwnOpenStep`: an open step he said himself. Made-up people and matters.
@@ -23,7 +23,7 @@ const said = (n: number, speaker: string) =>
   }) as Observation;
 
 const hasOwnOpenStep = (...list: Observation[]) =>
-  matterViewsOf(
+  matterReadingsOf(
     [
       {
         areas: [],

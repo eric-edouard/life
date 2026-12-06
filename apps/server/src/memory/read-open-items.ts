@@ -3,14 +3,17 @@ import { type Call, isReviewCall, recentEvents } from "../core/log";
 import { ClosenessLevel } from "../records/observation";
 import { closerOf, levelsWith } from "./closeness";
 import { QUOTE_MAX } from "./index-rows";
-import { lastEndedStepOf } from "./matters/matter-end";
 import {
+  lastEndedStepOf,
+  type MatterReading,
   type MatterStepNow,
-  type MatterView,
   matterPeopleOf,
+} from "./matters/matter-steps";
+import {
+  type MatterView,
   nextStepNow,
-} from "./matters/matter-view";
-import { readMatterBook } from "./matters/matters";
+  readMatterBookAndRecords,
+} from "./matters/matters";
 import {
   type Candidate,
   type OpenItem,
@@ -24,7 +27,7 @@ import type { People } from "./who";
 import { repliesOwed } from "./words";
 import { dayNow, dayStart, localDate } from "./zones";
 
-// The open items the read path shows, read from the matters and the chats: what `read_day` lists as due. `open-items.ts` times and ranks them.
+// The open items the read path shows, read from the matters, his owner steps and the chats: what `read_day` lists as due. `open-items.ts` times and ranks them.
 
 /** How a step ended, in words, with its day: none while open. */
 const endingWords = ({ ending: e }: Pick<MatterStepNow, "ending">) => {
@@ -43,9 +46,9 @@ const endingWords = ({ ending: e }: Pick<MatterStepNow, "ending">) => {
     : ` (${e.dropped ? "dropped" : "ended"} ${on}: "${oneLineOf(e.why, QUOTE_MAX)}")`;
 };
 
-/** An open matter as `read_day` and a person's page list it: the open step it ranks as (`next`), who it is with, where it stands. */
+/** An open matter (or owner step) as `read_day` and a person's page list it: the open step it ranks as (`next`), who it is with, where it stands. */
 function lineOf(
-  v: MatterView,
+  v: MatterReading,
   next: MatterStepNow,
   nameOf: (ref: string) => string
 ) {
@@ -55,13 +58,13 @@ function lineOf(
 }
 
 /**
- * The open matters as open items (`matterOf`: one rule of what is open), one candidate for each open step, which the
+ * The open matters and his owner steps (`ownerStepsOf`) as open items (`matterOf`: one rule of what is open), one candidate for each open step, which the
  * rank reads as one item, its most pressing step (`rankedItems`): due on the matter's earliest open date not more than
  * `OVERDUE_DAYS` before `date`, else said on the day of its newest open step. Who a step is with is its person, else
  * who the matter is owed to, waited on, or with.
  */
 export const matterItems = (
-  book: MatterView[],
+  book: readonly (MatterReading & { important?: boolean })[],
   nameOf: (ref: string) => string,
   date: string
 ): Candidate[] =>
@@ -109,30 +112,13 @@ export function dueOf(
   return openItems(items, { ...context, date }).map(itemLine);
 }
 
-/** Every open matter on `today` (`book`, `readMatterBook` when not given), with the replies he owes up to `end`. */
-export async function readOpenItems(
-  people: People,
-  end: Date,
-  date = dayNow(),
-  book?: MatterView[]
-) {
-  return [
-    ...matterItems(
-      book ?? (await readMatterBook(people, dayNow())),
-      people.nameOf,
-      date
-    ),
-    ...(await repliesOwed(end)),
-  ];
-}
-
 /**
  * The matters that ended on `day` (a local day), by their steps: closed, and the newest ending among their to-dos,
  * promises, waits and to-do items falls on it. A trip done by quiet has no ending and is not listed. Each with that last
  * step, to say how it ended. Pure.
  */
-export function doneOnOf(
-  book: readonly MatterView[],
+export function doneOnOf<V extends Pick<MatterReading, "open" | "steps">>(
+  book: readonly V[],
   day: string,
   dayOf: (at: string) => string
 ) {
@@ -145,14 +131,14 @@ export function doneOnOf(
 }
 
 /** The matters that ended on `date` (`doneOnOf`): each with its name and how its last step ended. */
-export const doneOf = (book: readonly MatterView[], date: string) =>
+export const doneOf = (book: readonly MatterReading[], date: string) =>
   doneOnOf(book, date, localDate).map(({ last, matter }) => ({
     how: `${last.text}${endingWords(last)}`,
     matter,
   }));
 
 /** `doneOf` as `read_day` lines, each with the matter's id and status. */
-const doneLinesOf = (book: readonly MatterView[], date: string) =>
+const doneLinesOf = (book: readonly MatterReading[], date: string) =>
   doneOf(book, date).map(
     ({ how, matter: m }) => `- ${m.id} ${m.name} [${m.status}]: ${how}`
   );
@@ -215,11 +201,14 @@ export async function dueContext(date: string, people: People) {
     clock().getTime(),
     dayStart(daysBefore(date, -1)).getTime()
   );
-  const book = await readMatterBook(people, today);
+  const { book, ownerSteps } = await readMatterBookAndRecords(people, today);
   return {
     ...rankContextOf(people),
     done: doneLinesOf(book, date),
-    items: await readOpenItems(people, new Date(end), date, book),
+    items: [
+      ...matterItems([...book, ...ownerSteps], people.nameOf, date),
+      ...(await repliesOwed(new Date(end))),
+    ],
     shown: await shownDays(date),
     today,
   };

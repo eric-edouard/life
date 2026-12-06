@@ -19,9 +19,9 @@ import { unsupportedNumbersOf } from "../quote-check";
 import { isDerivedRefOf } from "../refs";
 import { recordMatterControl } from "./matter-controls";
 import { isEveryStepEnded } from "./matter-state";
+import { isActionable } from "./matter-steps";
 import { findMatter, readMatters } from "./matter-store";
 import { type FreshRead, isRawReadOf } from "./matter-support";
-import { isActionable } from "./matter-view";
 
 // A matter's events folded into `MatterNow` (#2443): the combining rule, the safe reopen, the display status and the
 // open-matter invariant, all pure; the matter log (`memory/matter-log.jsonl`), its one writer and its read. Until the

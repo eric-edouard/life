@@ -9,7 +9,7 @@ import { openStore, turnPlace, withStore } from "../sources/voice-server";
 import { isPaidDecisionOf, readAll } from "./decisions/agent-question-state";
 import { askPageOf, noAskPageOf } from "./decisions/decision-request";
 import { isDeleted } from "./deletions";
-import { matterOfSteps } from "./matters/matter-view";
+import { matterOfSteps } from "./matters/matter-steps";
 import { readMatterBook } from "./matters/matters";
 import { deletionsNow, readIndex, readUnit } from "./memory-files";
 import { readFiles } from "./message-files";
@@ -229,7 +229,7 @@ async function findPerson(read: ReadPartRef, reads: SharedReads) {
     : miss(`no one is ${subject}`);
 }
 
-/** A matter from the book (a to-do item's key: the matter holding it, life#2087); an observation by its index row, or as its matter when a lone one's matter has its id. */
+/** A matter from the book (a to-do item's key: the matter holding it, life#2087); an observation by its index row (an owner step's, which no matter holds, too). */
 async function findMatterOrObservation(
   id: string,
   kind: "matter" | "observation",

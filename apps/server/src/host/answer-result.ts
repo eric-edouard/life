@@ -33,8 +33,8 @@ import {
   type MatterStepNow,
   matterOfSteps,
   openStepsOf,
-} from "../memory/matters/matter-view";
-import { readMatterBook } from "../memory/matters/matters";
+} from "../memory/matters/matter-steps";
+import { readMatterBookAndRecords } from "../memory/matters/matters";
 import { samePersonPairOf } from "../memory/same-person";
 import { readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
@@ -366,7 +366,10 @@ async function closingOf(
   },
   option: string
 ) {
-  const book = await readMatterBook(await readPeople(), dayNow());
+  const { book, ownerSteps } = await readMatterBookAndRecords(
+    await readPeople(),
+    dayNow()
+  );
   const step = d.options.find((o) => o.id === option)?.ends === "step";
   // The matter it was asked on, found in the whole book first: one with no step left for his word closes nothing, never
   // another sharing its step; a card from before it was kept, or a matter re-grouped away, by its subject among the matters
@@ -382,8 +385,14 @@ async function closingOf(
             [d.subject],
             d.matter
           )));
-  const allOpen = v ? openStepsOf(v) : [];
-  const closing = v ? openStepsOf(v, step ? d.subject : undefined) : [];
+  // An owner step's card is on no matter: his word ends the step alone.
+  const own =
+    v || !d.subject
+      ? undefined
+      : ownerSteps.find((o) => o.steps.some((s) => s.ref === d.subject));
+  const of = v ?? own;
+  const allOpen = of ? openStepsOf(of) : [];
+  const closing = of ? openStepsOf(of, step ? d.subject : undefined) : [];
   const closeWhole =
     !step || (closing.length > 0 && closing.length === allOpen.length);
   const isEnded = book.some((m) =>

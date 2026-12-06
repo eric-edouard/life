@@ -89,11 +89,11 @@ test("lifeRefsOf: link destinations as Markdown reads them, never in code, perce
     "msg:github|github:acme/tools#12/c9",
     "obs_0123456789ab",
   ]);
-  // A lone observation's matter has its id: the phone is told it is a matter, as fetch opens it.
-  expect(lifeLinksOf(md, (id) => id === "obs_0123456789ab")).toEqual([
+  // An observation is one, an owner step's too: no matter has its id.
+  expect(lifeLinksOf(md)).toEqual([
     { kind: "unit", ref: "unit_0123456789ab" },
     { kind: "message", ref: "msg:github|github:acme/tools#12/c9" },
-    { kind: "matter", ref: "obs_0123456789ab" },
+    { kind: "observation", ref: "obs_0123456789ab" },
   ]);
   expect(lifeLinksOf(null)).toEqual([]);
   // An image's destination too: the phone opens it as a link.

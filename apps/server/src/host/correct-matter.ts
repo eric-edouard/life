@@ -11,14 +11,13 @@ import {
   recordMatterControl,
   reopenMatterVersion,
 } from "../memory/matters/matter-controls";
-import { findMatter } from "../memory/matters/matter-store";
 import {
   type MatterStepNow,
-  type MatterView,
   matterOfSteps,
   openStepsOf,
-} from "../memory/matters/matter-view";
-import { readMatterBook } from "../memory/matters/matters";
+} from "../memory/matters/matter-steps";
+import { findMatter } from "../memory/matters/matter-store";
+import { type MatterView, readMatterBook } from "../memory/matters/matters";
 import { recordCorrection } from "../memory/memory-files";
 import { type People, readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";

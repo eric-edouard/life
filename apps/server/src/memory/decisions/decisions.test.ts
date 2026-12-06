@@ -175,7 +175,6 @@ test("the order of Life's own guesses, with no ranks by kind: the longest waitin
       matters: [
         {
           id: "matter_aaaaaaaaaaaa",
-          lone: false,
           name: "Fix the gate",
           open: true,
           owedTo: [],
@@ -243,7 +242,6 @@ test("open decisions come first, soonest deadline first, each naming the agent t
   const o = line();
   const matter = (open: boolean) => ({
     id: "matter_bbbbbbbbbbbb",
-    lone: false,
     name: "Boiler repair",
     open,
     owedTo: [],
@@ -392,7 +390,6 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
       text: "The boiler is serviced.",
     },
     id: "matter_000000000007",
-    lone: false,
     name: "Boiler service",
     newestOpenStep: {
       at: "2026-11-17T02:00:00Z",
@@ -512,7 +509,6 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
     none({ isWaiting: (id) => id === matter.id }),
     none({ matters: [{ ...matter, goal: undefined }] }),
     none({ matters: [{ ...matter, nextStep: wait }] }),
-    none({ matters: [{ ...matter, lone: true }] }),
     none({ matters: [{ ...matter, open: false, status: "done" as const }] }),
     none({ matters: [{ ...matter, status: "dormant" as const }] }),
     // stale-1-finished-matter-offered: nothing left to do (a repair done), though it runs and has a `do` next step.
@@ -629,7 +625,6 @@ test("a matter whose direction looks over, or is not checked against what happen
   const matter = {
     goal: { at, by: "life" as const, text: "The deposit is back." },
     id: "matter_000000000008",
-    lone: false,
     name: "Flat deposit",
     newestOpenStep: {
       at,
@@ -674,7 +669,6 @@ test("a decision whose draft goes to a guessed person carries that guess; a matt
   const o = line();
   const m = {
     id: "matter_cccccccccccc",
-    lone: false,
     name: "Boiler repair",
     open: true,
     owedTo: [],
@@ -732,7 +726,6 @@ test("a guessed person's check riding on an open matter through its saved line i
   const o = about(REF);
   const m = {
     id: "matter_dddddddddddd",
-    lone: false,
     name: "Boiler repair",
     open: true,
     owedTo: [],

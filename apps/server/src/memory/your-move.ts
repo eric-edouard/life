@@ -14,15 +14,17 @@ import {
 import { type Decision, LIFE_DECISIONS } from "./decisions/life-decisions";
 import { plain } from "./doubts";
 import { type AgentHold, isHeldOf } from "./matters/held-matters";
-import { dismissedIdsOf } from "./matters/matter-pins";
 import {
   isRunning,
   type MatterStepNow,
-  type MatterView,
   matterFinderOf,
-  nextStepNow,
   OWED_BY_HIM,
-} from "./matters/matter-view";
+} from "./matters/matter-steps";
+import {
+  dismissedIdsOf,
+  type MatterView,
+  nextStepNow,
+} from "./matters/matters";
 import { amountOf, type Need, needsShownOf, parseAmount } from "./needs";
 import { askOfStep, HOW_ASKED, type HowAsked } from "./opening-part";
 import { parseRef } from "./refs";
@@ -174,6 +176,8 @@ export interface YourMoveInputs extends MoveGate {
     openSteps?: Step[];
     steps: Pick<MatterStepNow, "at" | "day" | "ref">[];
   })[];
+  /** His owner steps (`ownerStepsOf`): each asked by a card of its own, on no matter and with no Start. */
+  ownerSteps?: YourMoveInputs["matters"];
   /** Who pays a matter's steps when not him: the project it shows under (`project:<id>`, `projectOf`), else none. */
   payerOf?: (matter: string) => string | undefined;
   /** The apps he pays with (`payments.payWith`): a step naming an amount shows his app for it (`needsShownOf`). */
@@ -195,7 +199,7 @@ export function yourMovesOf(c: YourMoveInputs) {
   const isHeld = isHeldOf(open);
   const isWorkedOn = isHeldOf(open.filter((h) => h.status === "active"));
   return new Map(
-    c.matters.flatMap((v) => {
+    [...c.matters, ...(c.ownerSteps ?? [])].flatMap((v) => {
       const shown = v.open
         ? yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v))
         : undefined;
@@ -282,7 +286,10 @@ export function yourMoveDecisionsOf(
 ) {
   const moves = yourMovesOf(c);
   const dismissed = dismissedIdsOf(matterFinderOf(c.matters), c.dismissed);
-  return c.matters.flatMap((v) => {
+  const ownerSteps = new Set(c.ownerSteps?.map((v) => v.id));
+  return [...c.matters, ...(c.ownerSteps ?? [])].flatMap((v) => {
+    // An owner step rides on no matter.
+    const matterIds = ownerSteps.has(v.id) ? [] : [v.id];
     const move = moves.get(v.id);
     if (!move || offered.has(v.id)) {
       return [];
@@ -295,6 +302,7 @@ export function yourMoveDecisionsOf(
     const urls = place ? mapUrlsOf({ name: place }) : undefined;
     // The hand-out takes only a running matter of his: a dormant one keeps its Start.
     const canStart =
+      matterIds.length > 0 &&
       !(isMoveHidden || isQuiet) &&
       c.heldByAgents !== null &&
       !held &&
@@ -349,7 +357,12 @@ export function yourMoveDecisionsOf(
       ),
       question: step.text,
       ref: `move:${v.id}/${step.ref}`,
-      ridesOn: { matterIds: [v.id], matters: 1, observations: 0, pages: 0 },
+      ridesOn: {
+        matterIds,
+        matters: matterIds.length,
+        observations: 0,
+        pages: 0,
+      },
       said: line
         ? saidOfLine(line, c.people, c.titles)
         : saidOfQuote(step.quote, step.day),
@@ -366,7 +379,7 @@ export function yourMoveDecisionsOf(
       {
         check,
         day: since,
-        matter: v.id,
+        matter: matterIds[0],
         matterRank: c.matterRank?.get(v.id),
         quote,
       },

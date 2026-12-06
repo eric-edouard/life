@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readMatters from "../memory/matters/matter-list";
-import { nextStepNow } from "../memory/matters/matter-view";
+import { nextStepNow } from "../memory/matters/matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as inbox from "./inbox";
 import { matterRowsNowOf, readMatterRowsNow } from "./matter-rows";

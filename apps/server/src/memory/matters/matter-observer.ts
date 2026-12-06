@@ -46,8 +46,7 @@ import {
   upsertKeepingOf,
 } from "./matter-state";
 import { type FreshRead, unsupportedOf } from "./matter-support";
-import type { MatterView } from "./matter-view";
-import { readMatterBook } from "./matters";
+import { type MatterView, readMatterBook } from "./matters";
 
 // Stage 2 Bounded Read-Request Matter Observer:
 // TypeScript-driven JSON read-request loop over `begin`/`run.ask`/`readsOf` (zero native tools,
