@@ -494,3 +494,31 @@ test("a store a writer holds open (SQLite's WAL), read by stat: each write runs 
   db.close();
   log.mockRestore();
 });
+
+test("a store read by stat, changed just before a fallback that comes first: heard, never the fallback's find", async () => {
+  const log = spyOn(logs, "log");
+  const dir = mkdtempSync(join(tmpdir(), "trigger-"));
+  writeFileSync(join(dir, "Data-1.sqlite"), "");
+  const byFallbacks: boolean[] = [];
+  stops.push(
+    onFileChange({
+      debounceMs: 5000,
+      dir,
+      fallbackMs: 800,
+      job: "test.store",
+      named: (n) => n.startsWith("Data-"),
+      run: (byFallback) => {
+        byFallbacks.push(byFallback);
+      },
+      // Its stat never comes before the fallback.
+      statEveryMs: 60_000,
+    })
+  );
+  await Bun.sleep(150);
+  appendFileSync(join(dir, "Data-1.sqlite"), "x");
+  expect(await until(() => byFallbacks.length === 2)).toBe(true);
+  expect(byFallbacks).toEqual([false, false]);
+  expect(log.mock.calls.filter(([kind]) => kind === "trigger.missed")).toEqual(
+    []
+  );
+});

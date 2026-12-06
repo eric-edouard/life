@@ -169,6 +169,10 @@ export function onFileChange(t: FileTrigger): () => void {
     if (!(watcher || t.statEveryMs)) {
       arm();
     }
+    if (t.statEveryMs) {
+      // Read by stat: the fallback's own stat hears a change the next look would have, never a miss.
+      look();
+    }
     judge();
     lastLook = realTime();
     // Always runs (or once the current run ends): the fallback never waits on the watch. A change still settling was
