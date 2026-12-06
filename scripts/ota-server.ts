@@ -39,6 +39,126 @@ export interface OtaStatus {
 /** An install's steps older than this are over, whatever the last one was. */
 const PROGRESS_MS = 5 * 60 * 1000;
 
+/** The install page: a shell whose script reads `status.json` each time it shows, so a page kept on the home screen
+ * always tells the latest build, whether his phone has it, what changed since, and how an install is going. */
+export function otaLandingHtml(opts: { hint: string; title: string }): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="${escapeHtml(opts.title)}">
+  <title>${escapeHtml(opts.title)}</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: -apple-system, system-ui, sans-serif; margin: 0; padding: max(32px, env(safe-area-inset-top)) 20px 32px; }
+    main { max-width: 400px; margin: 0 auto; }
+    h1 { font-size: 24px; margin: 0 0 4px; }
+    .state { font-weight: 600; margin: 0 0 4px; }
+    .state.fresh { color: #1a7f37; } .state.stale { color: #bf8700; }
+    .meta { opacity: 0.65; font-size: 13px; line-height: 1.5; margin: 0 0 20px; font-variant-numeric: tabular-nums; }
+    .notes { background: color-mix(in srgb, currentColor 8%, transparent); border-radius: 12px; padding: 12px 14px; font-size: 14px; margin: 0 0 20px; }
+    a.install { display: block; text-align: center; padding: 15px 20px; border-radius: 14px; background: #111; color: #fff; text-decoration: none; font-weight: 600; font-size: 17px; }
+    a.install.busy { opacity: 0.6; }
+    @media (prefers-color-scheme: dark) { a.install { background: #fff; color: #111; } }
+    .progress { font-size: 14px; min-height: 20px; margin: 10px 0 24px; text-align: center; }
+    h2 { font-size: 15px; margin: 0 0 8px; }
+    ul { list-style: none; padding: 0; margin: 0; font-size: 14px; line-height: 1.4; }
+    li { padding: 8px 0; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+    li small { display: block; opacity: 0.55; font-variant-numeric: tabular-nums; }
+    .hint { opacity: 0.55; font-size: 12px; margin-top: 20px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>${escapeHtml(opts.title)}</h1>
+    <p class="state" id="state">Checking…</p>
+    <p class="meta" id="meta"></p>
+    <p class="notes" id="notes" hidden></p>
+    <a class="install" id="install" href="#">Install ${escapeHtml(opts.title)}</a>
+    <p class="progress" id="progress"></p>
+    <h2 id="changesTitle"></h2>
+    <ul id="changes"></ul>
+    <p class="hint">${escapeHtml(opts.hint)}</p>
+  </main>
+  <script>${OTA_PAGE_SCRIPT}</script>
+</body>
+</html>
+`;
+}
+
+/** The page's script: plain text into the page (never HTML), the poll fast while an install runs, slow otherwise. */
+const OTA_PAGE_SCRIPT = `
+const $ = (id) => document.getElementById(id);
+let tappedAt = 0;
+let timer = 0;
+const ago = (at) => {
+  const s = Math.round((Date.now() - Date.parse(at)) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.round(s / 60) + " min ago";
+  if (s < 86400) return Math.round(s / 3600) + " h ago";
+  return Math.round(s / 86400) + " d ago";
+};
+const plain = (sha) => (sha || "").replace("+", "");
+function render(status) {
+  const latest = status.latest;
+  const installed = status.installed;
+  if (!latest) { $("state").textContent = "No build yet"; return; }
+  const isFresh = installed && installed.build === latest.build;
+  $("state").textContent = isFresh ? "Up to date" : installed ? "Update available" : "Not installed from here yet";
+  $("state").className = "state " + (isFresh ? "fresh" : "stale");
+  $("meta").textContent = "Latest: build " + latest.build + " · " + latest.commit + " · " + (latest.bytes / 1048576).toFixed(1) + " MB · built " + ago(latest.builtAt)
+    + (installed ? "\\nOn your phone: build " + installed.build + ", downloaded " + ago(installed.at) : "");
+  $("meta").style.whiteSpace = "pre-line";
+  $("notes").hidden = !latest.notes;
+  $("notes").textContent = latest.notes || "";
+  $("install").href = latest.installUrl;
+  const seen = installed ? latest.changes.findIndex((c) => c.sha === plain(installed.commit)) : -1;
+  const changes = isFresh ? latest.changes.slice(0, 10) : seen > 0 ? latest.changes.slice(0, seen) : latest.changes.slice(0, 10);
+  $("changesTitle").textContent = isFresh || seen < 0 ? "Latest changes" : changes.length + " new since your build";
+  $("changes").replaceChildren(...changes.map((c) => {
+    const li = document.createElement("li");
+    li.textContent = c.subject;
+    const when = document.createElement("small");
+    when.textContent = c.sha + " · " + ago(c.at);
+    li.append(when);
+    return li;
+  }));
+  const p = status.progress;
+  const isJustDone = installed && installed.build === latest.build && Date.now() - Date.parse(installed.at) < 120000;
+  if (p || isJustDone) tappedAt = 0;
+  let line = "";
+  if (p && p.kind === "asked") line = "Your iPhone is asking for it…";
+  else if (p && p.kind === "downloading") line = "Downloading" + (p.total ? " " + Math.floor((100 * (p.sent || 0)) / p.total) + "%" : "…");
+  else if (p && p.kind === "cut") line = "The download stopped. Tap Install again.";
+  else if (isJustDone) line = "Downloaded. Installing: check your home screen.";
+  else if (tappedAt && Date.now() - tappedAt > 45000) { line = "Nothing reached the Mac. Tap Install again."; tappedAt = 0; }
+  else if (tappedAt) line = "Waiting for your iPhone to confirm…";
+  $("progress").textContent = line;
+  $("install").classList.toggle("busy", Boolean(p && p.kind !== "cut") || Boolean(tappedAt));
+  return Boolean(p) || Boolean(tappedAt) || isJustDone;
+}
+async function refresh() {
+  clearTimeout(timer);
+  let isBusy = Boolean(tappedAt);
+  try {
+    const res = await fetch("/status.json", { cache: "no-store" });
+    isBusy = render(await res.json());
+  } catch {
+    $("state").textContent = "Can't reach the Mac";
+  }
+  timer = setTimeout(refresh, isBusy ? 1500 : 30000);
+}
+$("install").addEventListener("click", () => { tappedAt = Date.now(); $("progress").textContent = "Waiting for your iPhone to confirm…"; refresh(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
+addEventListener("pageshow", refresh);
+refresh();
+`;
+
+const escapeHtml = (text: string) =>
+  text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 export function statusOf(
   latest: OtaBuild | null,
   events: OtaEvent[],
@@ -67,10 +187,13 @@ function serve() {
     readFileSync(join(import.meta.dir, "config.json"), "utf8")
   ) as {
     eventsPath: string;
+    hint: string;
     ipaPrefix: string;
     port: number;
     publicDir: string;
+    title: string;
   };
+  const page = otaLandingHtml(config);
   const ipa = new RegExp(`^/${config.ipaPrefix}-[0-9.]+\\.ipa$`);
   const noStore = { "cache-control": "no-store" };
   let sending: { sent: number; total: number } | null = null;
@@ -133,7 +256,7 @@ function serve() {
         return new Response("ok\n");
       }
       if (path === "/" || path === "/index.html") {
-        return new Response(Bun.file(join(config.publicDir, "index.html")), {
+        return new Response(page, {
           headers: { ...noStore, "content-type": "text/html; charset=utf-8" },
         });
       }

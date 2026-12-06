@@ -4,7 +4,6 @@ import {
   exportOptionsPlist,
   normalizeHexSerial,
   otaInstallLink,
-  otaLandingHtml,
   otaLaunchAgentPlist,
   otaManifestPlist,
   otaVariantOf,
@@ -12,7 +11,12 @@ import {
   parseCliArgs,
   parseTailscaleHost,
 } from "./install-phone-ota";
-import { type OtaBuild, type OtaEvent, statusOf } from "./ota-server";
+import {
+  type OtaBuild,
+  type OtaEvent,
+  otaLandingHtml,
+  statusOf,
+} from "./ota-server";
 
 test("otaVariantOf defines full prod targets and slim dev target", () => {
   const prod = otaVariantOf("prod", "com.example.life");
@@ -140,7 +144,7 @@ test("otaInstallLink encodes the manifest URL inside itms-services", () => {
 test("otaLandingHtml reads status.json on every show and writes only text", () => {
   const html = otaLandingHtml({ hint: "Tailscale <only>", title: "Life" });
   expect(html).toContain("Install Life");
-  expect(html).toContain("Tailscale &lt;only&gt;");
+  expect(html).toContain("Tailscale &#60;only&#62;");
   expect(html).toContain('fetch("/status.json"');
   expect(html).toContain("visibilitychange");
   expect(html).not.toContain("innerHTML");
