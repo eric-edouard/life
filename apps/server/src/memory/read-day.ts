@@ -304,7 +304,13 @@ export async function readDayParts(
   const mentions = readMentionsOn(date);
   const ties = tiesNow(people);
   const place = (m: Mention) => placementOf(m, people, ties)?.ref;
-  const ofDays = await placedOn(date, date, all, stays ?? [], spans);
+  const ofDays = await placedOn(
+    date,
+    date,
+    all,
+    () => Promise.resolve(stays ?? []),
+    spans
+  );
   const held = (await currentSummaries()).filter(
     (h) => localDate(h.at) === date
   );
