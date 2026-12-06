@@ -53,10 +53,16 @@ public final class ThreadAsks {
     }
 
     /// Clears the composer target for a mounted overlay `id` once it settles ("Already handled"), keeping its slot on
-    /// top of the stack so nothing underneath leaks through, and ends any draft edit targeting that ref.
+    /// top of the stack so nothing underneath leaks through, and ends any draft edit or naming targeting that ref.
     public func clearOpenedAsk(id: UUID) {
         guard let index = openedAskStack.firstIndex(where: { $0.id == id }) else { return }
-        if let ref = openedAskStack[index].ref, draftEdit?.ref == ref { cancelDraftEdit() }
+        if let ref = openedAskStack[index].ref {
+            if draftEdit?.ref == ref { cancelDraftEdit() }
+            if naming == ref {
+                naming = nil
+                namingWords = ""
+            }
+        }
         openedAskStack[index].ref = nil
         openedAskStack[index].isSettled = true
     }
@@ -207,6 +213,19 @@ public final class ThreadAsks {
                 || (original != nil && original?.isAnswerable == false)
                 || (latest != nil && latest?.isAnswerable == false)
             if isClosed { cancelDraftEdit() }
+        }
+        if let naming {
+            let original = read.ask(naming)
+            let latest = read.ask(latestRef(from: naming))
+            let isClosed =
+                isWithdrawn(naming)
+                || (original != nil && original?.isAnswerable == false)
+                || (latest != nil && latest?.isAnswerable == false)
+                || (original == nil && latest == nil && ask(naming) == nil)
+            if isClosed {
+                self.naming = nil
+                self.namingWords = ""
+            }
         }
         // ponytail: one Life reopens on its own reads settled until the next pairing; drop answeredAsks with #2224.
         answeredAsks = answeredAsks.filter { read.ask($0.key).map { $0.state == .needsYou } ?? true }

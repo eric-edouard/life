@@ -12,6 +12,7 @@ struct AskHeader: View {
     /// Where it stands (`AskFullScreenView.stateBadgeLine`); nil: nothing under the title.
     let line: String?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(LifeStore.self) private var life
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -19,7 +20,13 @@ struct AskHeader: View {
             if let matterId = check?.matterID ?? keptCheck?.matterID {
                 let matterName = check?.shownMatter?.name ?? keptCheck?.shownMatter?.name ?? "Matter"
                 MatterBreadcrumbLink(title: matterName) { zoomID in
-                    door?.open(.matter(MatterPresentation(matterId: matterId, title: matterName, sourceID: zoomID)))
+                    door?.open(
+                        .matter(
+                            MatterPresentation(
+                                matterId: matterId, title: matterName,
+                                origin: life.pairedOrigin?.absoluteString,
+                                client: life.pairedClientID,
+                                pairing: life.asks.pairing, sourceID: zoomID)))
                 }
             }
 

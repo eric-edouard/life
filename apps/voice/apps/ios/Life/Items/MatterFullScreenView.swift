@@ -6,9 +6,9 @@ struct MatterPresentation: Identifiable {
     let id = UUID()
     let matterId: String
     let title: String?
-    var origin: String? = nil
-    var client: String? = nil
-    var pairing: Int? = nil
+    let origin: String?
+    let client: String?
+    let pairing: Int
     let sourceID: String?
 }
 
@@ -79,8 +79,10 @@ struct MatterFullScreenView: View {
             matterId: id, mover: matter.whoMovesNext, isOpen: matter.isOpen, isBusy: state.isRunning,
             isDisabled: life.isOutOfReach, failureReason: failure
         ) {
+            let startPairing = life.asks.pairing
             Task {
                 await life.holdMatter(id, isHis: matter.ownerHoldsSince == nil)
+                guard startPairing == life.asks.pairing else { return }
                 await reread()
             }
         }
@@ -245,8 +247,10 @@ struct MatterFullScreenView: View {
                             : "Every open step ends as done, and its to-do items are ticked.",
                         action: isDropped ? "Drop it" : "Mark done"
                     ) {
+                        let startPairing = life.asks.pairing
                         Task {
                             await life.closeMatter(id, isDropped: isDropped, for: target)
+                            guard startPairing == life.asks.pairing else { return }
                             await reread()
                         }
                     }))
@@ -284,7 +288,7 @@ struct MatterFullScreenView: View {
     }
 
     private func reread() async {
-        if let pairing = presentation.pairing, life.asks.pairing != pairing { return }
+        guard life.asks.pairing == presentation.pairing else { return }
         if let origin = presentation.origin, !CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
             return
         }

@@ -74,7 +74,12 @@ struct ProfileView: View {
                         marker: matter.needsYou == true ? .urgent : .bullet
                     ) { zoomID in
                         door?.open(
-                            .matter(MatterPresentation(matterId: matter.id, title: matter.name, sourceID: zoomID)))
+                            .matter(
+                                MatterPresentation(
+                                    matterId: matter.id, title: matter.name,
+                                    origin: origin ?? life.pairedOrigin?.absoluteString,
+                                    client: client ?? life.pairedClientID,
+                                    pairing: life.asks.pairing, sourceID: zoomID)))
                     }
                 }
             }

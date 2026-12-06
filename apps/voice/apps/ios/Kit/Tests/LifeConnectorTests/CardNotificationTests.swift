@@ -1310,4 +1310,18 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     preStartAsks.startOver()
     try await Task.sleep(for: .milliseconds(50))
     #expect(preStartCalls.withLock { $0 }.isEmpty)
+
+    // Withdrawing a card while the owner is naming someone clears `naming` and `namingWords`.
+    let namingAsks = ThreadAsks(cache: nil)
+    let namingOverlayID = UUID()
+    namingAsks.registerOpenedAsk(id: namingOverlayID)
+    namingAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(12)))
+    namingAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(12), scroll: &scroll)
+    namingAsks.setOpenedAsk(id: namingOverlayID, ref: "dec_live")
+    namingAsks.startNaming(lateCheck)
+    namingAsks.namingWords = "Al"
+    #expect(namingAsks.naming == "dec_live" && namingAsks.namingWords == "Al")
+    namingAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(13)))
+    namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(13), scroll: &scroll)
+    #expect(namingAsks.naming == nil && namingAsks.namingWords.isEmpty)
 }

@@ -371,8 +371,10 @@ struct RootView: View {
             door.open(
                 .matter(
                     MatterPresentation(
-                        matterId: ref, title: name, origin: origin, client: client, pairing: life.asks.pairing,
-                        sourceID: nil)))
+                        matterId: ref, title: name,
+                        origin: origin ?? life.pairedOrigin?.absoluteString,
+                        client: client ?? life.pairedClientID,
+                        pairing: life.asks.pairing, sourceID: nil)))
         case .profile:
             door.open(
                 .profile(
