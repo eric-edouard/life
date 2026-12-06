@@ -1325,6 +1325,27 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(13), scroll: &scroll)
     #expect(namingAsks.naming == nil && namingAsks.namingWords.isEmpty)
 
+    // A read-only fallback notification lookup (`clearNaming: false`) does not cancel an active naming session on
+    // another card.
+    namingAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(14)))
+    namingAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(14), scroll: &scroll)
+    namingAsks.startNaming(lateCheck)
+    namingAsks.namingWords = "Bo"
+    _ = namingAsks.notifiedAsk(
+        pushId: "other-push", kept: nil, origin: sharedOrigin.absoluteString, client: "client-b",
+        pairedWith: sharedOrigin, clientID: "client-b", at: epoch.addingTimeInterval(14), clearNaming: false)
+    #expect(namingAsks.naming == "dec_live" && namingAsks.namingWords == "Bo")
+
+    // An untyped `obs_…` link opened as a card overlay, marked withdrawn by an inbox refresh, and then resolved via
+    // `.fetched` retains its composer target once promoted via `markOpenedAsEvidence`.
+    let obsOverlayID = UUID()
+    namingAsks.registerOpenedAsk(id: obsOverlayID, isCard: true)
+    namingAsks.setOpenedAsk(id: obsOverlayID, ref: "obs_1")
+    namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(15), scroll: &scroll)
+    #expect(namingAsks.openedAsk(for: obsOverlayID) == nil && namingAsks.isOpenedAskSettled(id: obsOverlayID))
+    namingAsks.markOpenedAsEvidence(id: obsOverlayID, ref: "obs_1")
+    #expect(namingAsks.openedAsk(for: obsOverlayID) == "obs_1" && !namingAsks.isOpenedAskSettled(id: obsOverlayID))
+
     // Capturing `PairedLife` synchronously at tap time and re-pairing to another client at the same origin before the
     // scheduled task executes refuses the answer with `.notPaired` and sends zero requests to the new Mac.
     let gen = PairingGeneration()

@@ -539,10 +539,12 @@ final class LifeStore {
     private static let ratingDayKey = "ratingDay", ratingRefKey = "ratingRef"
 
     /// Instant synchronous lookup for a notification card (cached inbox, held push, or notification payload).
-    func cachedNotifiedAsk(pushId: String, kept: String?, origin: String?, client: String? = nil) -> ThreadAsk? {
+    func cachedNotifiedAsk(
+        pushId: String, kept: String?, origin: String?, client: String? = nil, clearNaming: Bool = true
+    ) -> ThreadAsk? {
         asks.notifiedAsk(
             pushId: pushId, kept: kept, origin: origin, client: client,
-            pairedWith: pairedOrigin, clientID: pairedClientID, at: now())
+            pairedWith: pairedOrigin, clientID: pairedClientID, at: now(), clearNaming: clearNaming)
     }
 
     /// Resolves a notification card from Life when not yet cached, refreshing the inbox and falling back to direct
@@ -577,7 +579,12 @@ final class LifeStore {
         let outcome = await whole.value
         guard asks.pairing == startPairing else { return .stalePairing }
         let threadRef = asks.items.value?.asks.first(where: { $0.check?.pushId == pushId })?.ref
-        let cachedRef = cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client)?.ref
+        let cachedRef: String? =
+            if case .notFound = targeted {
+                nil
+            } else {
+                cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client, clearNaming: false)?.ref
+            }
         return LifeLinkRead.finalizeNotificationMiss(
             targeted: targeted, thread: outcome, threadRef: threadRef, cachedRef: cachedRef)
     }
@@ -631,9 +638,8 @@ final class LifeStore {
         // A send in flight is never replaced or queued over: the old and the new would both go out.
         guard !state(of: .answer(ref: request.ref)).isRunning else { return }
         let target = life ?? pairedLife
-        guard let target, target.generation == parties.generation.current else {
-            return await refuseUnpaired(.answer(ref: request.ref))
-        }
+        guard let target else { return await refuseUnpaired(.answer(ref: request.ref)) }
+        guard target.generation == parties.generation.current else { return }
         let shouldQueue = queueIfOutOfReach ?? (life == nil)
         if shouldQueue, isOutOfReach, let clientID = target.clientID, !clientID.isEmpty, !request.isUndo {
             asks.queue(request, origin: target.origin, clientID: clientID, at: now())
@@ -702,7 +708,8 @@ final class LifeStore {
     private func send(_ request: AnswerRequest, for life: PairedLife?) async {
         let key = ActionKey.answer(ref: request.ref)
         guard actions[key]?.isRunning != true else { return }
-        guard let life, life.generation == parties.generation.current else { return await refuseUnpaired(key) }
+        guard let life else { return await refuseUnpaired(key) }
+        guard life.generation == parties.generation.current else { return }
         let (tap, generation) = (asks.taps.key(for: request), parties.generation)
         let isSilenced = await perform(key, tap: tap) { [runner] in
             await runner.answer(

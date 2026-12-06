@@ -18,7 +18,7 @@ public final class ThreadAsks {
     private struct OpenedAsk {
         let id: UUID
         var ref: String?
-        let isCard: Bool
+        var isCard: Bool
         var isSettled = false
     }
 
@@ -49,6 +49,15 @@ public final class ThreadAsks {
     public func setOpenedAsk(id: UUID, ref: String) {
         guard let index = openedAskStack.firstIndex(where: { $0.id == id }) else { return }
         openedAskStack[index].ref = ref
+        openedAskStack[index].isSettled = false
+    }
+
+    /// Promotes a mounted overlay `id` to an evidence page (`isCard = false`) once `fetch` succeeds, retaining its
+    /// `ref` for the composer even though it is absent from the inbox ask list.
+    public func markOpenedAsEvidence(id: UUID, ref: String) {
+        guard let index = openedAskStack.firstIndex(where: { $0.id == id }) else { return }
+        openedAskStack[index].ref = ref
+        openedAskStack[index].isCard = false
         openedAskStack[index].isSettled = false
     }
 
@@ -248,13 +257,13 @@ public final class ThreadAsks {
     /// notification kept (`kept`) when read from the exact pairing (`pairedWith`, `clientID`) held now.
     public func notifiedAsk(
         pushId: String, kept: String?, origin: String?, client: String? = nil,
-        pairedWith: URL?, clientID: String? = nil, at: Date
+        pairedWith: URL?, clientID: String? = nil, at: Date, clearNaming: Bool = true
     ) -> ThreadAsk? {
         if CardNotification.isMismatchedStamp(life: origin, client: client, pairedWith: pairedWith, clientID: clientID)
         {
             return nil
         }
-        if let naming, ask(naming)?.check?.pushId != pushId { self.naming = nil }
+        if clearNaming, let naming, ask(naming)?.check?.pushId != pushId { self.naming = nil }
         if let cached = items.value?.asks.first(where: { $0.check?.pushId == pushId }) {
             pushedCards.hold(cached, at: at)
             return cached
