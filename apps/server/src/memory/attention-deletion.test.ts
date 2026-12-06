@@ -268,6 +268,7 @@ test("case deleted-rejected-closure-dropped: his reopen reads on, the refusal of
     file
   );
   expect(read?.id).toBe(matter.id);
+  expect(read?.rev).toBe(closed.rev + 1);
   expect(read?.state).toBe("open");
   expect(read?.rejectedClosures ?? []).toEqual([]);
   expect(read?.sources.map((s) => s.sourceRef)).not.toContain("w-done");
