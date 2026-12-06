@@ -176,49 +176,33 @@ public final class LifeThread {
         cache?.clear()
     }
 
-    /// The app left the foreground: keeps the first leave time across launches for the 5-minute rule.
-    public func left() {
+    private func updateOpening<T>(_ change: (inout OpeningScreen) -> T) -> T {
         let before = opening
-        opening.left(at: now())
+        let result = change(&opening)
         if opening != before { save() }
+        return result
     }
 
+    /// The app left the foreground: keeps the first leave time across launches for the 5-minute rule.
+    public func left() { updateOpening { $0.left(at: now()) } }
+
     /// Unfolds the rest of `part`'s asks and keeps it across a short relaunch.
-    public func showMore(_ part: OpeningPart) {
-        let before = opening
-        opening.showMore(part)
-        if opening != before { save() }
-    }
+    public func showMore(_ part: OpeningPart) { updateOpening { $0.showMore(part) } }
 
     /// The app is in front again: true when the screen opened clean (first launch, or after `cleanAfter` away).
     @discardableResult
-    public func came() -> Bool {
-        let before = opening
-        let isClean = opening.came(at: now())
-        if opening != before { save() }
-        return isClean
-    }
+    public func came() -> Bool { updateOpening { $0.came(at: now()) } }
 
     /// Feeds a read of the thread to the opening screen and saves if it changed.
-    public func takeOpening(_ read: ThreadRead, at now: Date) {
-        let before = opening
-        opening.take(read, at: now)
-        if opening != before { save() }
-    }
+    public func takeOpening(_ read: ThreadRead, at now: Date) { updateOpening { $0.take(read, at: now) } }
 
     /// Show earlier: reveals one more local day and keeps it across a short relaunch.
     public func showEarlier(of dates: [(at: Date, zone: String?)], calendar: Calendar) {
-        let before = opening
-        opening.showEarlier(of: dates, calendar: calendar)
-        if opening != before { save() }
+        updateOpening { $0.showEarlier(of: dates, calendar: calendar) }
     }
 
     /// Reveals a quoted question's hidden day and keeps it across a short relaunch.
-    public func reveal(_ date: Date, calendar: Calendar) {
-        let before = opening
-        opening.reveal(date, calendar: calendar)
-        if opening != before { save() }
-    }
+    public func reveal(_ date: Date, calendar: Calendar) { updateOpening { $0.reveal(date, calendar: calendar) } }
 
     /// The thread, oldest first: Life's record, then his asks it does not hold yet. A late reply of an agent is not in it
     /// (`lateReplies`).
