@@ -78,8 +78,8 @@ that safe.
    "Sending…", "Life has it", "Waiting for your last ask", "Waiting for T3 to pick it up", then "Thinking…" and
    each step (4 Dec 2026).
    Only the latest answer's question buttons can be tapped: once he has said more, an earlier answer's questions are
-   stale and are not drawn (his ask of 5 Dec 2026). When the keyboard opens, the chat and a page slide up so their end
-   stays above it.
+   stale and are not drawn (his ask of 5 Dec 2026). When the keyboard opens while he reads the end, the chat and a page ride
+   up with it so their end stays above it; scrolled back to earlier lines, nothing moves (his ask of 6 Dec 2026).
 
 ## The phone
 
@@ -105,7 +105,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   doesn't know opens "Tell the agent…". Its context is one link that opens a sheet (a `life:` link inside it opens
   there, with Back; a web link opens in Safari's view). Its needs are rows; a link shows its full host and opens only on
   his tap. A QR is the card's hero with its text, a transfer's bank adds its app's card, and its amount has a copy
-  button. Life's "seen it done" is one line above the answers. While Life is looking, one busy answer stands in their
+  button. These cards are clear Liquid Glass; a copy button is a round glass button whose tap shows "Copied" just above
+  it (his ask of 6 Dec 2026). Life's "seen it done" is one line above the answers. While Life is looking, one busy answer stands in their
   place.
 - A phrase shown to someone fills the screen while the field and the top controls fade.
 

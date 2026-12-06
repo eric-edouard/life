@@ -45,7 +45,7 @@
             }
             .buttonStyle(.plain)
             .padding(Metrics.Spacing.xs)
-            .glassEffect(.regular, in: .capsule)
+            .floatingGlass()
             .accessibilityLabel("Replay onboarding flow")
         }
     }

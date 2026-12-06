@@ -244,7 +244,7 @@ struct NeedRows: View {
         .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s).frame(
             maxWidth: .infinity, alignment: .leading
         )
-        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+        .cardGlass()
     }
 
     private func symbol(_ glyph: NeedRow.Glyph) -> String {
@@ -276,11 +276,12 @@ struct AmountBox: View {
         .overlay(alignment: .trailing) {
             if let copy { CopyButton(text: copy, label: "Copy the amount").padding(.trailing, Metrics.Spacing.s) }
         }
-        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+        .cardGlass()
     }
 }
 
-/// A copy mark: copies `text`, then shows a tick for 2 s, with a tap of the haptics.
+/// A copy mark: a round clear-glass button; a tap copies `text`, the mark turns to a tick and a "Copied" capsule
+/// springs up above it for 2 s, with a tap of the haptics. It stays by the button: nothing draws over the thread.
 private struct CopyButton: View {
     let text: String
     let label: String
@@ -291,11 +292,26 @@ private struct CopyButton: View {
             UIPasteboard.general.string = text
             isCopied = true
         } label: {
-            Glyph(isCopied ? .tick : .copy, size: 16)
-                .foregroundStyle(Palette.muted)
+            Glyph(isCopied ? .tick : .copy, size: 18)
+                .foregroundStyle(Palette.fg)
+                .frame(width: 40, height: 40)
+                .glassEffect(.clear.interactive(), in: .circle)
                 .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                .contentShape(.circle)
         }
         .buttonStyle(.plain).accessibilityLabel(isCopied ? "Copied" : label)
+        .overlay(alignment: .top) {
+            if isCopied {
+                Text("Copied").font(.meta).foregroundStyle(Palette.fg)
+                    .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.xs + 2)
+                    .floatingGlass()
+                    .fixedSize()
+                    .offset(y: -Metrics.tapTarget + Metrics.Spacing.xs)
+                    .transition(.scale(scale: 0.5, anchor: .bottom).combined(with: .opacity))
+                    .accessibilityHidden(true)
+            }
+        }
+        .motion(Motion.react, value: isCopied)
         .sensoryFeedback(.success, trigger: isCopied) { _, isCopied in isCopied }
         // One clock for the tick: a second copy restarts it, and a cancelled wait clears nothing.
         .task(id: isCopied) {
@@ -328,7 +344,7 @@ struct PayCodeBox: View {
             }
         }
         .padding(Metrics.Spacing.l).frame(maxWidth: .infinity)
-        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+        .cardGlass()
     }
 }
 
@@ -380,7 +396,7 @@ struct EventBox: View {
             }
         }
         .padding(Metrics.Spacing.m).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+        .cardGlass()
     }
 }
 
@@ -394,7 +410,7 @@ struct SpendLine: View {
             Text(line).font(.body15)
         }
         .padding(Metrics.Spacing.m).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+        .cardGlass()
     }
 }
 

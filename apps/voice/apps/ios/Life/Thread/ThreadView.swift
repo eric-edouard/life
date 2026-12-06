@@ -10,7 +10,9 @@ struct ThreadView: View {
     /// The parts whose rest of asks shows, on their "Show N more" tap.
     @State private var showsMore: Set<OpeningPart> = []
     @State private var position = ScrollPosition()
+    /// The height a turn shows in, without the keyboard: the keyboard opening never re-aims a long answer.
     @State private var viewport: CGFloat = 0
+    @State private var isKeyboardShown = false
     @State private var measured: TargetFrame?
     @Environment(\.designCatalog) private var catalog
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
@@ -196,11 +198,17 @@ struct ThreadView: View {
         )
         .scrollPosition($position)
         .scrollDismissesKeyboard(.interactively)
-        .scrollsToBottomWithKeyboard($position, unless: timeline.isOpeningOnly)
+        .scrollsToBottomWithKeyboard($position)
         .onScrollGeometryChange(for: CGFloat.self) {
             max(0, $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom)
         } action: { _, height in
-            viewport = height
+            if !isKeyboardShown { viewport = height }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            isKeyboardShown = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            isKeyboardShown = false
         }
         .onScrollPhaseChange { _, phase in
             if phase == .interacting { thread.scroll.paused = true }

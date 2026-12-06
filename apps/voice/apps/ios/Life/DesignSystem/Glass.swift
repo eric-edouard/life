@@ -9,6 +9,12 @@ extension View {
         glassEffect(.regular, in: shape)
     }
 
+    /// A card on an ask's page (the amount, the bank details, a link): clear Liquid Glass, the page showing through
+    /// (owner, 6 Dec 2026), never a solid tile.
+    func cardGlass() -> some View {
+        glassEffect(.clear, in: .rect(cornerRadius: Metrics.Radius.block))
+    }
+
     /// A screen's one floating primary action: `fg` glass (cream in dark), its label `on` like every filled pill's
     /// (`PillStyle`); left to the system, the label is light and vanishes on the cream.
     func primaryGlassButton() -> some View {

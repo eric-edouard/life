@@ -120,7 +120,7 @@ struct LinkCard: View {
                     .accessibilityHidden(true)
             }
             .padding(Metrics.Spacing.m).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+            .cardGlass()
             .contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityLabel("Open \(kind.name)")
