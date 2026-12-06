@@ -16,7 +16,7 @@ import { execOk, untilAnswers } from "../core/proc";
 import { writeSecret } from "../core/secret";
 import { keepRunning } from "../core/service";
 import { readSettings, setSettings, settings } from "../core/settings";
-import { forgetSignIn } from "../memory/fix-checks";
+import { forgetSignIn } from "../memory/decisions/fix-decisions";
 import {
   BRIDGES,
   type CookieStep,

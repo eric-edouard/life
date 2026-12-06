@@ -4,7 +4,7 @@ import {
   type AssignmentRow,
   agentOf,
   anchorsOf,
-  assignmentOfCard,
+  assignmentOfDecision,
   handedSteps,
   lastTurns,
   openAssignments,
@@ -12,7 +12,7 @@ import {
   resolveNotesPath,
 } from "../../host/desk-read";
 import { toldOnMatterOf } from "../../host/matter-talk-read";
-import { decisionsNow } from "../../memory/decisions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { isPending } from "../../memory/draft-contest";
 import { intentionsNow } from "../../memory/instructions";
 import { oneMatter } from "../../memory/matters/matter-list";
@@ -68,7 +68,7 @@ export function othersOnProjectsOf(
   if (ids.length === 0) {
     return [];
   }
-  const list = decisionsNow();
+  const list = agentQuestionsNow();
   return openAssignments(db).flatMap((o) => {
     const a = o.id === s.id ? null : agentOf(db, o.agent_id);
     if (!a || a.role === "main" || a.role === "caretaker") {
@@ -85,8 +85,8 @@ export function othersOnProjectsOf(
       return [];
     }
     const plan =
-      list.findLast((d) => d.plan && assignmentOfCard(db, d) === o.id)?.plan ??
-      [];
+      list.findLast((d) => d.plan && assignmentOfDecision(db, d) === o.id)
+        ?.plan ?? [];
     const last = readNotes(o).trim().split("\n").at(-1) ?? "";
     return [
       `- \`${o.id}\` on ${v ? `${v.name} (${v.id})` : `project ${a.project}`}; its plan: ${plan.map((x) => x.text).join("; ") || "none"}; its last note: ${clip(last, OTHER_NOTE_CHARS) || "none"}`,
@@ -164,11 +164,11 @@ export function hisDraftChangesOf(db: Desk["db"], matter: string, asg: string) {
   const changes = toldOnMatterOf(db, matter).filter(
     (t) => t.kind === "redraft"
   );
-  const edited = decisionsNow().find(
+  const edited = agentQuestionsNow().find(
     (d) =>
       isPending(d) &&
       d.changed?.includes("edit:hand") &&
-      assignmentOfCard(db, d) === asg
+      assignmentOfDecision(db, d) === asg
   );
   return [
     ...(changes.length > 0
@@ -194,9 +194,10 @@ export function marksLinesOf(db: Desk["db"], s: AssignmentRow, turn?: number) {
     lastTurns(db, s.id).find(
       (t) => (turn === undefined || t.id < turn) && t.ended_at
     )?.ended_at ?? "";
-  return decisionsNow()
+  return agentQuestionsNow()
     .filter(
-      (d) => d.rated && d.rated.at > since && assignmentOfCard(db, d) === s.id
+      (d) =>
+        d.rated && d.rated.at > since && assignmentOfDecision(db, d) === s.id
     )
     .map(
       (d) =>

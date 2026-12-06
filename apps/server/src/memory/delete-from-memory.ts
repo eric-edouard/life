@@ -10,7 +10,10 @@ import { LIFE_STATE_DIR } from "../core/paths";
 import type { Correction, Cut } from "../records/observation";
 import type { Unit } from "../records/unit";
 import { openTodoItemKeysOf } from "../todo-list/todo-items-from-ledger";
-import { decisionsNow, withdrawDeletedCards } from "./decisions";
+import {
+  agentQuestionsNow,
+  withdrawDeletedDecisions,
+} from "./decisions/agent-questions";
 import {
   cutOf,
   type DeletionLayers,
@@ -325,7 +328,7 @@ async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
       return named("matter", stored.title);
     }
     case "card": {
-      const card = decisionsNow().find((d) => d.id === id);
+      const card = agentQuestionsNow().find((d) => d.id === id);
       if (!card) {
         throw new Error(`Not done: no card ${id}.`);
       }
@@ -498,7 +501,7 @@ export async function planDeletion(
     matterDeletionLayers().map((m) => [m.id, m.steps])
   );
   const layers: DeletionLayers = {
-    cards: [...decisionsNow()].map((d) => ({
+    cards: [...agentQuestionsNow()].map((d) => ({
       id: d.id,
       refs: lifeRefsOf(d.context ?? ""),
       ...(d.subject === undefined ? {} : { subject: d.subject }),
@@ -746,7 +749,7 @@ export async function deleteFromMemory(
       }));
     return {
       deleted: written,
-      withdrawn: withdrawDeletedCards(plan.reaches.cards),
+      withdrawn: withdrawDeletedDecisions(plan.reaches.cards),
     };
   });
   const rebuild = await readDaysAgain(plan.days);

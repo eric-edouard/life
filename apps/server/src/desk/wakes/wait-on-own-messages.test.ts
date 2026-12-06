@@ -13,8 +13,11 @@ import {
   DECISIONS_VERSION,
   SendFailed,
   Sent,
-} from "../../memory/decision-lines";
-import { answerDecision, requestDecision } from "../../memory/decisions";
+} from "../../memory/decisions/agent-question-lines";
+import {
+  answerAgentQuestion,
+  requestDecision,
+} from "../../memory/decisions/agent-questions";
 import type { SourceEvent } from "../../records/source";
 import { readGmail } from "../../sources/gmail-archive";
 import { pollMessages, readPeopleOnce } from "../desk-clock";
@@ -115,11 +118,11 @@ test("a draft sent by Life never double-wakes the assignment that owns its card 
       question: `${title}?`,
       title,
     });
-    desk.db.run("insert into card (decision_id, assignment_id) values (?, ?)", [
-      asked.id,
-      senderAsg,
-    ]);
-    await answerDecision(asked.id, ["send"]);
+    desk.db.run(
+      "insert into decision_owner (decision_id, assignment_id) values (?, ?)",
+      [asked.id, senderAsg]
+    );
+    await answerAgentQuestion(asked.id, ["send"]);
     return asked;
   };
   const card = await askAndAnswer("Send the file to Ana");

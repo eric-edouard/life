@@ -8,8 +8,11 @@ import { appendJsonl } from "../core/files";
 import { OWNER_CHANGES } from "../core/owner-changes";
 import { AGENT_ACTS, DESK_STORE } from "../core/paths";
 import { changeSetting, setSettings } from "../core/settings";
-import { DECISIONS } from "../memory/decision-lines";
-import { answerDecision, requestDecision } from "../memory/decisions";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
+import {
+  answerAgentQuestion,
+  requestDecision,
+} from "../memory/decisions/agent-questions";
 import { cutOf, deletionsOf } from "../memory/deletions";
 import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
 import {
@@ -69,7 +72,7 @@ test("each act carries his words, newest first; a failed change or a card that d
     question: "Call Kit?",
     title: "Kit",
   });
-  await answerDecision(card.id, ["yes"]);
+  await answerAgentQuestion(card.id, ["yes"]);
 
   const { acts, more } = readActionLog();
   expect(more).toBe(false);

@@ -60,7 +60,7 @@ export const MATTER_BOOK_READS = [
 export const liveMatterBook = (records: MatterRecords, today: string) =>
   matterBookOf(readMatters(deletionsNow(), records.refOf), records, today);
 
-/** Each matter's move gate by id (`matterGateOf`), for `checks.ts` and `matter-list.ts` (one gate, no split-brain). */
+/** Each matter's move gate by id (`matterGateOf`), for `decisions.ts` and `matter-list.ts` (one gate, no split-brain). */
 export function matterGatesOf(
   matters: readonly Matter[],
   now: Date

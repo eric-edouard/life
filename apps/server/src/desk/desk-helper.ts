@@ -24,6 +24,7 @@ import type { Runtime } from "./runtimes/contract";
 import { piRuntime } from "./runtimes/pi-runtime";
 import { type Desk, openDesk, postReportLine } from "./store/desk-store";
 import {
+  stepDecisionTables,
   stepFallbackModel,
   stepFollowsAndStops,
   stepGithubWaits,
@@ -136,6 +137,10 @@ export async function openDeskHelper(): Promise<Desk> {
       step: "fallback model",
     });
     log("desk.store_step", { done: stepTurnInput(), step: "turn input" });
+    log("desk.store_step", {
+      done: stepDecisionTables(),
+      step: "decision tables",
+    });
   } catch (error) {
     log("desk.store_step", { ...errorOf(error), ok: false });
     console.error(`${clock().toISOString()} desk: ${String(error)}`);

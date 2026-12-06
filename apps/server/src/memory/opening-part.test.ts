@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import { checksOnMatterOf } from "./checks";
+import { decisionsOnMatterOf } from "./decisions/decisions";
 import {
   askOfStep,
   HOW_ASKED,
   inboxOrderOf,
-  isInboxCheck,
+  isInboxDecision,
   nowCountOf,
   openingPartOf,
 } from "./opening-part";
@@ -188,11 +188,11 @@ test("can't be forgotten: an ending check and a hidden your move card are not in
       [HOW_ASKED]: { isBlocking: false, isMoveHidden: true },
     }),
   ];
-  expect(list.filter(isInboxCheck).map((c: { ref: string }) => c.ref)).toEqual([
-    "move",
-  ]);
   expect(
-    checksOnMatterOf<{ matter: never; ref: string; ridesOn: never }>(
+    list.filter(isInboxDecision).map((c: { ref: string }) => c.ref)
+  ).toEqual(["move"]);
+  expect(
+    decisionsOnMatterOf<{ matter: never; ref: string; ridesOn: never }>(
       list,
       "m1"
     ).map((c) => c.ref)

@@ -5,10 +5,13 @@ import { dirname } from "node:path";
 import { appendJsonl } from "../core/files";
 import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
-import { rateDecision } from "../memory/decision-after-answer";
-import { recordDelivered } from "../memory/decision-delivery";
-import { DECISIONS } from "../memory/decision-lines";
-import { answerDecision, requestDecision } from "../memory/decisions";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
+import {
+  answerAgentQuestion,
+  requestDecision,
+} from "../memory/decisions/agent-questions";
+import { rateDecision } from "../memory/decisions/decision-after-answer";
+import { recordDelivered } from "../memory/decisions/decision-delivery";
 import { CORRECTIONS } from "../memory/memory-files";
 import { HOW_ASKED } from "../memory/opening-part";
 import { Correction } from "../records/observation";
@@ -67,7 +70,7 @@ beforeEach(async () => {
     "insert into agent (id, project, status, created_at) values ('agt_a', null, 'active', ''), ('agt_b', null, 'active', ''), ('agt_p', null, 'active', '')"
   );
   spies.push(
-    spyOn(await import("./inbox"), "openChecksNow").mockResolvedValue([]),
+    spyOn(await import("./inbox"), "openDecisionsNow").mockResolvedValue([]),
     spyOn(await import("../memory/who"), "readPeople").mockResolvedValue(
       {} as never
     ),
@@ -159,7 +162,7 @@ test("the opening screen: a plain greeting, and each part's asks in the inbox's 
       }),
     }) as never;
   spies.push(
-    spyOn(await import("./inbox"), "openChecksNow").mockResolvedValue([
+    spyOn(await import("./inbox"), "openDecisionsNow").mockResolvedValue([
       check("fix:signed-out/line", "fix"),
       // Not delivered yet (the gate holds it): on no part.
       check("dec_b", "decision"),
@@ -429,7 +432,7 @@ test("How am I doing? shows on the first card he answered in the app that day, w
     now
   );
   recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, now);
-  await answerDecision(id, ["tue"], undefined, { now, via: "connector" });
+  await answerAgentQuestion(id, ["tue"], undefined, { now, via: "connector" });
   rateDecision(id, "good", now);
   // The asker's turn has not taken his answer yet.
   db.run("insert into event (event_id, name) values (?, 'decision.answered')", [
@@ -464,7 +467,7 @@ test("an old open card shows only on the first page; after it closes it belongs 
   recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, asked);
   const checks = spyOn(
     await import("./inbox"),
-    "openChecksNow"
+    "openDecisionsNow"
   ).mockResolvedValue([
     {
       at: asked.toISOString(),
@@ -483,7 +486,7 @@ test("an old open card shows only on the first page; after it closes it belongs 
   const before = new Date(asked.getTime() + 86_400_000).toISOString();
   const older = (await readThread({ before })) as typeof first;
   expect(older.items.map((i) => i.ref)).not.toContain(id);
-  await answerDecision(id, ["yes"], undefined, { via: "connector" });
+  await answerAgentQuestion(id, ["yes"], undefined, { via: "connector" });
   checks.mockResolvedValue([]);
   const closed = (await readThread({ before })) as typeof first;
   expect(closed.items.map((i) => i.ref)).toContain(id);
@@ -507,7 +510,7 @@ test("an open fix check is on the first page with 100 older asks; ending checks 
     check("fix:signed-out/line", "fix", null),
     ...["a", "b", "c"].map((m) => check(`ending:${m}`, "ending", null)),
   ];
-  spyOn(await import("./inbox"), "openChecksNow").mockResolvedValue(checks);
+  spyOn(await import("./inbox"), "openDecisionsNow").mockResolvedValue(checks);
   const { items } = (await readThread()) as {
     items: { ref?: string; state: string }[];
   };
@@ -520,7 +523,7 @@ test("an open fix check is on the first page with 100 older asks; ending checks 
 // they ride in `opening` (its part and its card), never in the thread.
 test("a due your move card opens his screen, never the thread", async () => {
   entry("Who drives me tomorrow?", []);
-  spyOn(await import("./inbox"), "openChecksNow").mockResolvedValue([
+  spyOn(await import("./inbox"), "openDecisionsNow").mockResolvedValue([
     check("voice:v1", "voice", null),
     {
       ...(check("move:m1/step", "your move", null) as object),

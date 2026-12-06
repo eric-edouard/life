@@ -46,4 +46,4 @@ description: >
 | Brand & Swift tokens | `assets/brand/tokens.css`, `docs/brand.md`, `apps/voice/apps/ios/Shared/Palette.swift`, `apps/voice/apps/ios/Shared/Metrics.swift` |
 | Answer blocks | `apps/server/src/records/answer-blocks.ts` → `BLOCKS`, `Thread/BlockViews.swift` |
 | Conversation shell & field | `Thread/ThreadView.swift`, `Field/AskField.swift`, `Field/SendFlight.swift`, `Root/OutsideThread.swift` |
-| Cards, drafts & rules | `apps/server/src/memory/card-request.ts` → `Ask`, `DesignSystem/DraftBlock.swift`, `.claude/rules/acts-and-sends.md` |
+| Cards, drafts & rules | `apps/server/src/memory/decisions/decision-request.ts` → `Ask`, `DesignSystem/DraftBlock.swift`, `.claude/rules/acts-and-sends.md` |

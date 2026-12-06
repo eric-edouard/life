@@ -2,8 +2,8 @@ import { clock, DAY, iso } from "../core/clock";
 import { DEFAULT_RADIUS_M } from "../core/distance";
 import { holder } from "../core/lock";
 import { capabilitiesOf, type SourceName } from "../core/names";
-import { decisionsNow } from "../memory/decisions";
-import { cardsHearingOf } from "../memory/draft-contest";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import { decisionsHearingOf } from "../memory/draft-contest";
 import {
   lastExchangeAtOf,
   readExchangeCounts,
@@ -45,9 +45,9 @@ import {
   type AssignmentRow,
   anchorsOf,
   assignmentOf,
-  assignmentOfCard,
-  cardOwnersOf,
+  assignmentOfDecision,
   type DeskRead,
+  decisionOwnersOf,
   handOutsSince,
   heldByAgents,
   openAssignments,
@@ -58,7 +58,7 @@ import {
 } from "./desk-read";
 import { type TurnTokens, tokensSince } from "./desk-turn-reads";
 import { EVENT_CHANNELS, type EventChannel } from "./event-channels";
-import { openChecksNow } from "./inbox";
+import { openDecisionsNow } from "./inbox";
 import { matterRowsNowOf } from "./matter-rows";
 import { agentMoveReadOf, matterMoveReadOf } from "./move-read";
 
@@ -233,28 +233,28 @@ export function wakesOnOf(
   ];
 }
 
-/** The open cards and the cards they merged (`cardsHearingOf`), whose agents wait on them too: the cards whose owners `withWakesOn` needs. */
-const openCardsHeardOf = (decisions: ReturnType<typeof decisionsNow>) =>
+/** The open cards and the cards they merged (`decisionsHearingOf`), whose agents wait on them too: the cards whose owners `withWakesOn` needs. */
+const openCardsHeardOf = (decisions: ReturnType<typeof agentQuestionsNow>) =>
   decisions
     .filter((d) => d.state === "open")
-    .flatMap((d) => cardsHearingOf(d, decisions));
+    .flatMap((d) => decisionsHearingOf(d, decisions));
 
 /** `agents` without what only `wakesOn` is made of, with it: its lines while it waits, none otherwise (running, stopped, ended). `people` is read once by the caller; the wide net is only for an agent whose matter is found (`hasMatter`, as `netsOf` decides). */
 function withWakesOn(
   {
     agents,
     owners,
-  }: { agents: AgentRead[]; owners: ReturnType<typeof cardOwnersOf> },
+  }: { agents: AgentRead[]; owners: ReturnType<typeof decisionOwnersOf> },
   people: People,
   hasMatter: (steps: string[]) => boolean,
-  decisions: ReturnType<typeof decisionsNow>
+  decisions: ReturnType<typeof agentQuestionsNow>
 ) {
   return agents.map(({ assignment, chatsSeen, filters, ...a }) => {
-    // Its open cards: the one its assignment owns now (`cardOwnersOf`), whoever asked it, and any that merged one of its.
+    // Its open cards: the one its assignment owns now (`decisionOwnersOf`), whoever asked it, and any that merged one of its.
     const cards = decisions.filter(
       (x) =>
         x.state === "open" &&
-        cardsHearingOf(x, decisions).some(
+        decisionsHearingOf(x, decisions).some(
           (c) => owners[c.id]?.assignment === assignment
         )
     );
@@ -307,11 +307,11 @@ export async function readRegisteredAgents(
   /** The people, the matter book and the decisions, when the caller read them already (the report reads them once). */
   given?: {
     book: readonly MatterView[];
-    decisions: ReturnType<typeof decisionsNow>;
+    decisions: ReturnType<typeof agentQuestionsNow>;
     people: People;
   }
 ): Promise<RegisteredAgents> {
-  const decisions = given?.decisions ?? decisionsNow();
+  const decisions = given?.decisions ?? agentQuestionsNow();
   const openDecisions = openCardsHeardOf(decisions);
   const read = readDesk(
     (db) => {
@@ -322,7 +322,7 @@ export async function readRegisteredAgents(
         moves: Object.fromEntries(
           agents.map((a) => [a.id, agentMoveReadOf(db, a.id, now.getTime())])
         ),
-        owners: cardOwnersOf(db, openDecisions),
+        owners: decisionOwnersOf(db, openDecisions),
         refused: refusedSince(db, iso(now.getTime() - DAY)),
       };
     },
@@ -428,12 +428,12 @@ const linesOf = (read: DeskRead<AgentNow[]>) => {
 
 /** The Agents part of a matter's read: the agents ever anchored on its steps, active first; none while the desk is off or unreadable (`read_registered_agents` says which). */
 export function readAgentsOnSteps(steps: string[], people: People) {
-  const decisions = decisionsNow();
+  const decisions = agentQuestionsNow();
   const openDecisions = openCardsHeardOf(decisions);
   const read = readDesk(
     (db) => ({
       agents: agentsOnSteps(db, steps, clock().getTime(), true),
-      owners: cardOwnersOf(db, openDecisions),
+      owners: decisionOwnersOf(db, openDecisions),
     }),
     null
   );
@@ -543,7 +543,7 @@ export async function readAgentSection(since: string, lastNeedsYou?: number) {
     () => undefined
   );
   const book = read?.book ?? [];
-  const decisions = decisionsNow();
+  const decisions = agentQuestionsNow();
   const r = await readRegisteredAgents(clock(), { book, decisions, people });
   const lines = readDesk((db) => reportLinesSince(db, since), []);
   const tokens = readDeskRows(since, book, decisions);
@@ -629,7 +629,7 @@ async function readHealth(
       nextStep: nextStepNow(v, facts.decisions),
       status: v.status,
     })),
-    await openChecksNow()
+    await openDecisionsNow()
   ).filter((row) => row.needsYou).length;
   return {
     needsYou,
@@ -690,7 +690,7 @@ export function handOutRowsOf(
 function readDeskRows(
   since: string,
   book: readonly MatterView[],
-  all: ReturnType<typeof decisionsNow>
+  all: ReturnType<typeof agentQuestionsNow>
 ) {
   const read = readDesk((db) => {
     const turns = tokensSince(db, since);
@@ -704,9 +704,9 @@ function readDeskRows(
         }),
         ...handed.map((s) => [s.id, s, anchorsOf(db, s.id)] as const),
       ],
-      // Each card by the assignment that asked it (`assignmentOfCard`).
+      // Each card by the assignment that asked it (`assignmentOfDecision`).
       cards: all.flatMap((d) => {
-        const s = assignmentOfCard(db, d);
+        const s = assignmentOfDecision(db, d);
         return s ? [{ assignment: s, state: d.state }] : [];
       }),
       handed,

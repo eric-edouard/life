@@ -8,9 +8,9 @@ import {
 import { askFilesLineOf } from "../../host/ask-files";
 import { estimateOf, HANDED_KINDS } from "../../host/desk-turn-reads";
 import { isGoneOf } from "../../host/life-thread";
-import { RECIPIENT_RULE } from "../../memory/card-request";
-import { deliveredAtOf } from "../../memory/decision-delivery";
-import { decisionsNow } from "../../memory/decisions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import { deliveredAtOf } from "../../memory/decisions/decision-delivery";
+import { RECIPIENT_RULE } from "../../memory/decisions/decision-request";
 import { deletionsNow } from "../../memory/memory-files";
 import { localTime } from "../../memory/zones";
 import { briefText } from "../../models/prompt-parts";
@@ -115,7 +115,7 @@ const postedSinceOf = (db: Desk["db"], entry: number) => {
       .get(entry)?.asked_at ?? now.toISOString()
   );
   const gone = deletionsNow().refs;
-  const cards = decisionsNow(now).flatMap((d) => {
+  const cards = agentQuestionsNow(now).flatMap((d) => {
     const at = gone.has(d.id) ? null : deliveredAtOf(d, now);
     return at && Date.parse(at) > since && Date.parse(at) <= until
       ? [

@@ -10,7 +10,7 @@ import {
   openTurn,
 } from "../host/desk-read";
 import type { Messaging } from "../host/events";
-import { answerDecision } from "../memory/decisions";
+import { answerAgentQuestion } from "../memory/decisions/agent-questions";
 // biome-ignore lint/performance/noNamespaceImport: a helper spies on its functions
 import * as memoryFiles from "../memory/memory-files";
 import { CORRECTIONS, MATTER_VERSIONS } from "../memory/memory-files";
@@ -56,7 +56,7 @@ export function waitAssignments(desk: Desk, ...ids: string[]) {
 }
 
 /** The fields every agent's card writes (`ask`, `recommended`: its best option's id). */
-export const cardFields = (recommended: string) => ({
+export const decisionFields = (recommended: string) => ({
   ask: "Decide it",
   recommended,
 });
@@ -226,7 +226,7 @@ export const asgOf = (desk: Desk, id: string) =>
   currentAssignmentOf(desk.db, id)?.id ?? "";
 
 /** Assignment `s` past a first card, asked and answered yes, so a test's own card is a later one; returns its id. Call it outside `withMatters`: the card rides on a made-up matter holding the assignment's anchors. */
-export async function pastFirstCard(desk: Desk, s: ReturnType<typeof on>) {
+export async function pastFirstDecision(desk: Desk, s: ReturnType<typeof on>) {
   const steps = desk.db
     .query<{ step: string }, [string]>(
       "select step from anchor where assignment_id = ?"
@@ -237,7 +237,7 @@ export async function pastFirstCard(desk: Desk, s: ReturnType<typeof on>) {
     steps.length ? [matterView(`mat_first_${s.id}`, steps)] : [],
     () =>
       askDecision(desk, s, {
-        ...cardFields("yes"),
+        ...decisionFields("yes"),
         context: "A made-up first card.",
         deadline: ahead(24 * HOUR),
         options: [
@@ -248,7 +248,7 @@ export async function pastFirstCard(desk: Desk, s: ReturnType<typeof on>) {
         title: "a test card",
       })
   );
-  await answerDecision(id, ["yes"]);
+  await answerAgentQuestion(id, ["yes"]);
   return id;
 }
 

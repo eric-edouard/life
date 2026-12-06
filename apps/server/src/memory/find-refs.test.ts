@@ -19,8 +19,8 @@ import {
   voiceStore,
 } from "../sources/store-fixtures";
 import { apply } from "../sources/voice-server";
-import { DECISIONS } from "./decision-lines";
-import { requestDecision } from "./decisions";
+import { DECISIONS } from "./decisions/agent-question-lines";
+import { requestDecision } from "./decisions/agent-questions";
 import {
   findMessageIn,
   findRef,

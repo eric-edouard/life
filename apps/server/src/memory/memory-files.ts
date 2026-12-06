@@ -18,7 +18,7 @@ import { Episode } from "../records/episode";
 import {
   FactCheck,
   FactCheckAnswer,
-  isEndingCheck,
+  isEndingDecision,
 } from "../records/fact-check";
 import { type Instruction, LedgerEntry } from "../records/ledger-entry";
 import {
@@ -424,7 +424,7 @@ export const readCorrections = (): Correction[] => [
     readFactCheckAnswers(),
     new Set(
       readFactChecks()
-        .filter(isEndingCheck)
+        .filter(isEndingDecision)
         .map((s) => s.ref)
     )
   ),
@@ -642,7 +642,7 @@ export const readFactChecks = () => rowsOf(FACT_CHECKS, FactCheck);
 export function answeredFactChecks() {
   const answers = readFactCheckAnswers();
   return readFactChecks().flatMap((s) => {
-    const answer = isEndingCheck(s) ? null : answers.get(s.ref)?.answer;
+    const answer = isEndingDecision(s) ? null : answers.get(s.ref)?.answer;
     const fact = answer ? ANSWERS[answer].fact : null;
     return answer && fact !== null
       ? [

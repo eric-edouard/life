@@ -15,10 +15,10 @@ import {
 } from "../../host/desk-read";
 import { DECISION_ANSWERED, DECISION_LAPSED } from "../../host/events";
 import {
-  answerDecision,
-  decisionsNow,
+  agentQuestionsNow,
+  answerAgentQuestion,
   requestDecision,
-} from "../../memory/decisions";
+} from "../../memory/decisions/agent-questions";
 import { isHeldOf } from "../../memory/matters/held-matters";
 import { LOCK } from "../../memory/memory-lock";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
@@ -305,7 +305,7 @@ test("his answer, read from his decisions, is queued for the agent that asked it
     title: "a test",
   });
   advance(1000);
-  await answerDecision(dec, ["yes"]);
+  await answerAgentQuestion(dec, ["yes"]);
   advance(1000);
   pollAnswers(desk);
   pollAnswers(desk);
@@ -464,7 +464,7 @@ test("W20: finish ends the agent and withdraws its open decision", async () => {
   await finish(desk, on(desk, id), "done");
   await end(id);
   expect(agentOf(desk.db, id)?.status).toBe("ended");
-  expect(decisionsNow().find((d) => d.id === asked.id)?.state).toBe(
+  expect(agentQuestionsNow().find((d) => d.id === asked.id)?.state).toBe(
     "withdrawn"
   );
   expect(turns(id).at(-1)?.outcome).toBe("finished");

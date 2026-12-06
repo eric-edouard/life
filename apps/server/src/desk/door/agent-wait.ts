@@ -20,7 +20,7 @@ import {
 } from "../../host/events";
 import { AgentWait } from "../../records/registered-agent";
 import type { Desk } from "../store/desk-store";
-import { MAIN_QUESTION } from "./agent-questions";
+import { MAIN_QUESTION } from "./main-questions";
 
 // The wait contract's rules (docs: the desk spec, section 6), pure: rows and the time in, a decision out. The clock
 // (`desk-clock.ts`) and the agent's actions (`agent-actions.ts`) apply them.

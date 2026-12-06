@@ -1,25 +1,29 @@
-import { checksOnMatterOf } from "../memory/checks";
-import type { Check } from "../memory/life-checks";
+import { decisionsOnMatterOf } from "../memory/decisions/decisions";
+import type { Decision } from "../memory/decisions/life-decisions";
 import { needsYouOf, openMatters } from "../memory/matters/matter-list";
-import { HOW_ASKED, isInboxCheck, nowCountOf } from "../memory/opening-part";
+import { HOW_ASKED, isInboxDecision, nowCountOf } from "../memory/opening-part";
 import { readPerson } from "../personal/person-parts";
-import { checkWithEventZones, openChecksAndKeyNow, versionOf } from "./inbox";
+import {
+  checkWithEventZones,
+  openDecisionsAndKeyNow,
+  versionOf,
+} from "./inbox";
 
 // A matter row as every reader gives it (`read_matters`, `read_matter`, the desk's count, a person's read): the row with
-// how many of its open checks are in his `now` part and whether it needs him, over his open checks read once (`openChecksNow`).
+// how many of its open checks are in his `now` part and whether it needs him, over his open checks read once (`openDecisionsNow`).
 
-/** Each row with `nowChecks` (its inbox checks in the `now` part, `checksOnMatterOf`) and `needsYou` (`needsYouOf`, the one rule): a check on its page only (`isInboxCheck`) counts in neither. Pure. */
+/** Each row with `nowChecks` (its inbox checks in the `now` part, `decisionsOnMatterOf`) and `needsYou` (`needsYouOf`, the one rule): a check on its page only (`isInboxDecision`) counts in neither. Pure. */
 export const matterRowsNowOf = <
   R extends { id: string; nextStep?: { kind: string }; status: string },
 >(
   rows: readonly R[],
   open: readonly Pick<
-    Check,
+    Decision,
     "deadline" | "group" | typeof HOW_ASKED | "matter" | "ridesOn" | "subject"
   >[]
 ) =>
   rows.map((m) => {
-    const on = checksOnMatterOf(open.filter(isInboxCheck), m.id);
+    const on = decisionsOnMatterOf(open.filter(isInboxDecision), m.id);
     const nowChecks = nowCountOf(on);
     const isYourMove = on.some(
       (c) => c.group === "your move" && !c[HOW_ASKED]?.isQuiet
@@ -54,7 +58,7 @@ let kept:
  * The matters as rows now (`openMatters`: running, or open or closed as asked, of one person, project or area when given), over his open checks read
  * once; each with its icon (`iconNow`) and `agentOf`'s agent: `read_matters` and a person's
  * read alike. Of one project, its page's head too (`project`). Read again only when its key changed: the checks' key
- * (`checksAndKeyNow`: it covers the matter book's files and his day), the query, and the agents' stamp. `version` is the answer's own digest
+ * (`decisionsAndKeyNow`: it covers the matter book's files and his day), the query, and the agents' stamp. `version` is the answer's own digest
  * (`versionOf`): two processes giving the same version give the same rows.
  */
 export const readMatterRowsNow = async (
@@ -66,7 +70,7 @@ async function readRowsAndChecksNow(
   q: Parameters<typeof openMatters>[0] = {},
   agentOf?: NonNullable<Parameters<typeof openMatters>[1]> & { stamp: string }
 ) {
-  const { checks: open, key } = await openChecksAndKeyNow();
+  const { checks: open, key } = await openDecisionsAndKeyNow();
   const keptFor = key;
   const rest = JSON.stringify([q, agentOf?.stamp ?? null]);
   if (kept?.keptFor !== keptFor) {

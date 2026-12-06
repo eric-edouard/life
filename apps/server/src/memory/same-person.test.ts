@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Person } from "../records/truth";
-import { checksOf } from "./checks";
-import { about, inputs } from "./checks-test-inputs";
+import { decisionsOf } from "./decisions/decisions";
+import { about, inputs } from "./decisions/decisions-test-inputs";
 import { inferred, said } from "./record-fixtures";
 import {
   samePersonAsksOf,
@@ -239,7 +239,7 @@ test("a guess and someone going by its whole name are asked once, bound to both,
     lines: ["the plumber, +33600000001", "his cousin"] as [string, string],
     other: "person:dana",
   };
-  const asked = checksOf(
+  const asked = decisionsOf(
     inputs([about("person:inf_a")], { samePersons: [pair] })
   ).filter((x) => x.group === "same person");
   expect(
@@ -255,7 +255,7 @@ test("a guess and someone going by its whole name are asked once, bound to both,
     "Is person:inf_a (the plumber, +33600000001) the same person as Dana (his cousin)?"
   );
   expect(
-    checksOf(inputs([about("person:x")], { samePersons: [pair] })).filter(
+    decisionsOf(inputs([about("person:x")], { samePersons: [pair] })).filter(
       (x) => x.group === "same person"
     )
   ).toEqual([]);

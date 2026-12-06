@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { appendJsonl } from "../../core/files";
 import { Matter, MatterUpsert } from "../../records/matter-version";
 import { Correction } from "../../records/observation";
-import { checksOf, checksOnMatterOf } from "../checks";
-import { inputs } from "../checks-test-inputs";
+import { decisionsOf, decisionsOnMatterOf } from "../decisions/decisions";
+import { inputs } from "../decisions/decisions-test-inputs";
 import {
   cutOf,
   deletionsOf,
@@ -16,7 +16,7 @@ import {
 } from "../deletions";
 import { matterPolicyHash } from "../instructions";
 import { CORRECTIONS } from "../memory-files";
-import { isInboxCheck } from "../opening-part";
+import { isInboxDecision } from "../opening-part";
 import { matterBookOf } from "./matter-book";
 import {
   endMatterSteps,
@@ -734,7 +734,7 @@ test("a held (ending_unconfirmed) matter emits an ending check only once the obs
     closingRefs: ["msg:whatsapp|wb2"],
     state: "ending_unconfirmed" as const,
   };
-  const quiet = checksOf(inputs([], { heldMatter: [held], matters: [] }));
+  const quiet = decisionsOf(inputs([], { heldMatter: [held], matters: [] }));
   expect(quiet.some((c) => c.group === "ending")).toBe(false);
   const prob = { ...held, endingAskedAt: "2026-12-09T03:00:00.000Z" };
   const book = matterBookOf(
@@ -754,13 +754,13 @@ test("a held (ending_unconfirmed) matter emits an ending check only once the obs
     },
     "2026-12-02"
   );
-  const checks = checksOf(inputs([], { heldMatter: [prob], matters: book }));
+  const checks = decisionsOf(inputs([], { heldMatter: [prob], matters: book }));
   const ending = checks.find((c) => c.group === "ending" && c.ref === prob.id);
   expect(ending).toBeDefined();
   expect(ending?.question).toBe("Is this done?");
   expect(ending?.matter?.id).toBe(prob.id);
-  expect(ending && isInboxCheck(ending)).toBe(false);
-  expect(checksOnMatterOf(checks, prob.id).map((c) => c.ref)).toContain(
+  expect(ending && isInboxDecision(ending)).toBe(false);
+  expect(decisionsOnMatterOf(checks, prob.id).map((c) => c.ref)).toContain(
     prob.id
   );
 });

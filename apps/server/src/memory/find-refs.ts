@@ -6,8 +6,8 @@ import type { FileEntry, Unit } from "../records/unit";
 import { readImportedConversation } from "../sources/assistants";
 import type { Descriptor } from "../sources/contract";
 import { openStore, turnPlace, withStore } from "../sources/voice-server";
-import { askPageOf, noAskPageOf } from "./card-request";
-import { isPaidCardOf, readAll } from "./decision-state";
+import { isPaidDecisionOf, readAll } from "./decisions/agent-question-state";
+import { askPageOf, noAskPageOf } from "./decisions/decision-request";
 import { isDeleted } from "./deletions";
 import { matterOfSteps } from "./matters/matter-view";
 import { readMatterBook } from "./matters/matters";
@@ -84,7 +84,7 @@ const miss = (why: string): { found: false; why: string } => ({
 /** A paid payment card's slip: found when the card exists and he paid it, its images read only when opened. */
 function findSlip(card: string) {
   const d = readAll().get(card);
-  return d && isPaidCardOf(d)
+  return d && isPaidDecisionOf(d)
     ? hit({ card, kind: "slip" as const })
     : miss(`${card} is not a paid payment card`);
 }
@@ -339,7 +339,7 @@ export function contextProblemOf(context: string, reads: SharedReads) {
 }
 
 /** Why a card can't be asked for its refs: its `context`'s (`contextProblemOf`), then its needs' (a QR's message); none when all open. */
-export async function cardRefsProblemOf(
+export async function decisionRefsProblemOf(
   ask: { context: string; needs?: Need[] },
   reads: SharedReads
 ) {

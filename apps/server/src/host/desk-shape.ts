@@ -9,6 +9,12 @@ export const hasColumn = (db: Database, table: string, column: string) =>
     .query(`select 1 from pragma_table_info('${table}') where name = ?`)
     .get(column) !== null;
 
+/** Whether the store has `table`. */
+export const hasTable = (db: Database, table: string) =>
+  db
+    .query("select 1 from sqlite_master where type = 'table' and name = ?")
+    .get(table) !== null;
+
 /** Whether the store predates assignments (`desk/store/store-step.ts`'s `stepStore` reshapes it). */
 export const isBeforeAssignments = (db: Database) =>
   hasColumn(db, "agent", "wait_events");
@@ -76,6 +82,9 @@ export const isBeforeGithubWaits = (db: Database) =>
 export const isBeforeTurnInput = (db: Database) =>
   hasColumn(db, "event", "handed");
 
+/** Whether the store still names an agent's decisions cards (`stepDecisionTables` renames its two tables). */
+export const isBeforeDecisionTables = (db: Database) => hasTable(db, "card");
+
 /** Whether the store at `db` is of an old shape: only the desk helper's store steps (`desk/store/store-step.ts`) change it. */
 export const isOldShape = (db: Database) =>
   isBeforeAssignments(db) ||
@@ -88,7 +97,8 @@ export const isOldShape = (db: Database) =>
   isBeforeFollowsAndStops(db) ||
   isBeforeGithubWaits(db) ||
   isBeforeFallbackModel(db) ||
-  isBeforeTurnInput(db);
+  isBeforeTurnInput(db) ||
+  isBeforeDecisionTables(db);
 
 /** Why a store of the old shape is not read: the desk helper's store step has not run on it (its log says why). */
 export const NOT_MIGRATED =

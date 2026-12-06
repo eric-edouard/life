@@ -18,8 +18,11 @@ import {
 import { MAIN_SESSION_PATH } from "../../host/http/http";
 import { localKey } from "../../host/http/local-key";
 import { MOVE_REASONS } from "../../host/move-read";
-import { askPageOf, RECIPIENT_RULE } from "../../memory/card-request";
-import { decisionsNow } from "../../memory/decisions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import {
+  askPageOf,
+  RECIPIENT_RULE,
+} from "../../memory/decisions/decision-request";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../../memory/matters/matters";
 import { LEDGER, readLedger } from "../../memory/memory-files";
@@ -450,7 +453,7 @@ test("on his words the main session acts through its door: each act's `said` mus
     words: "book the dentist",
   });
   // The card is his own (`owner`): his answer wakes no agent.
-  expect(decisionsNow().find((d) => d.question === "Friday?")?.asker).toBe(
+  expect(agentQuestionsNow().find((d) => d.question === "Friday?")?.asker).toBe(
     OWNER_ASKER
   );
   // The complaint is answered at once, recorded for the desk to hand the caretaker, on his words alone: no card.
@@ -458,7 +461,7 @@ test("on his words the main session acts through its door: each act's `said` mus
   const complaint = readLedger().find(isComplaint);
   expect(complaint?.instruction?.quote).toBe("The names keep coming out wrong");
   expect(complaintOf(complaint as never)).toMatchObject({
-    card: null,
+    decision: null,
     ref: "",
     report: false,
   });
@@ -522,7 +525,7 @@ test("an answer carries its turn's acts: an agent told (handed work, Life's eyes
       acts: [
         {
           card:
-            decisionsNow().find((d) => d.question === "The dentist bill?")
+            agentQuestionsNow().find((d) => d.question === "The dentist bill?")
               ?.id ?? "",
           kind: "card",
         },

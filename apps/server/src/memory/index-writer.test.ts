@@ -8,7 +8,7 @@ import { DAY, MIN } from "../core/clock";
 import { EMBEDDER_MODEL, textHashOf } from "../core/embedder";
 import { setSettings, settings } from "../core/settings";
 import type { Episode } from "../records/episode";
-import { DECISIONS } from "./decision-lines";
+import { DECISIONS } from "./decisions/agent-question-lines";
 import { episodeTextNow, UNIT_TEXT } from "./index-rows";
 import { buildIndex, readSearchedTexts, readStaleness } from "./index-writer";
 import { MATTER_ICON_PICKS } from "./matters/matter-icons";

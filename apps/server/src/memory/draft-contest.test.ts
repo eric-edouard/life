@@ -2,11 +2,15 @@ import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY, MIN } from "../core/clock";
 import { logEvents, logFileOf } from "../core/log";
-import { askRevision } from "./card-revision";
-import { deliveredAtOf } from "./decision-delivery";
-import { DECISIONS } from "./decision-lines";
-import { settledBetween } from "./decision-state";
-import { answerDecision, decisionsNow, requestDecision } from "./decisions";
+import { DECISIONS } from "./decisions/agent-question-lines";
+import { settledBetween } from "./decisions/agent-question-state";
+import {
+  agentQuestionsNow,
+  answerAgentQuestion,
+  requestDecision,
+} from "./decisions/agent-questions";
+import { deliveredAtOf } from "./decisions/decision-delivery";
+import { askRevision } from "./decisions/decision-revision";
 import { CONTEST_WAIT } from "./draft-contest";
 
 // A draft's contest, made up: two agents each draft into Noa's group chat.
@@ -41,7 +45,8 @@ const card = (agent: string, over = {}) => ({
 });
 const ask = (agent: string, at = NOW, over = {}) =>
   requestDecision("desk", card(agent, over), at, readChat);
-const of = (id: string, at = NOW) => decisionsNow(at).find((d) => d.id === id);
+const of = (id: string, at = NOW) =>
+  agentQuestionsNow(at).find((d) => d.id === id);
 
 beforeEach(() => rmSync(DECISIONS, { force: true }));
 afterEach(() => rmSync(DECISIONS, { force: true }));
@@ -102,7 +107,7 @@ test("the holder merges: one card for both withdraws its own, and the waiting ca
   // Its one card per chat is the card it merges away.
   const merged = await ask(HOLDER, later(MIN), { merges: waiting.id });
   expect(merged.waits).toBeUndefined();
-  const list = decisionsNow(later(2 * MIN));
+  const list = agentQuestionsNow(later(2 * MIN));
   expect(list.find((d) => d.id === held.id)?.state).toBe("withdrawn");
   expect(list.find((d) => d.id === merged.id)?.state).toBe("open");
   expect(list.find((d) => d.id === waiting.id)).toMatchObject({
@@ -138,7 +143,7 @@ test("silent 10 minutes, the waiting card is asked replacing the held one; his S
   });
   // Both are open now: his Send on the newer one sends it alone.
   const sentWhile: string[] = [];
-  await answerDecision(waiting.id, ["send"], undefined, {
+  await answerAgentQuestion(waiting.id, ["send"], undefined, {
     deliver: () => {
       sentWhile.push(String(of(held.id, at)?.state));
       return Promise.resolve(["$sent"]);
@@ -147,7 +152,7 @@ test("silent 10 minutes, the waiting card is asked replacing the held one; his S
     via: "connector",
   });
   expect(sentWhile).toEqual(["withdrawn"]);
-  const list = decisionsNow(later(CONTEST_WAIT + MIN));
+  const list = agentQuestionsNow(later(CONTEST_WAIT + MIN));
   expect(list.find((d) => d.id === held.id)?.withdrawn).toMatchObject({
     replacedBy: waiting.id,
   });
@@ -159,7 +164,7 @@ test("silent 10 minutes, the waiting card is asked replacing the held one; his S
 test("his Send of the held card withdraws the card waiting on it, replaced by it", async () => {
   const held = await ask(HOLDER);
   const waiting = await ask(ASKER);
-  await answerDecision(held.id, ["send"], undefined, {
+  await answerAgentQuestion(held.id, ["send"], undefined, {
     deliver: () => Promise.resolve(["$sent"]),
     now: later(MIN),
     via: "connector",
@@ -170,7 +175,7 @@ test("his Send of the held card withdraws the card waiting on it, replaced by it
 test("a card asked while his Send of the held card runs waits on it; a merged card stays withdrawn past its deadline", async () => {
   const held = await ask(HOLDER);
   let during: string | undefined;
-  await answerDecision(held.id, ["send"], undefined, {
+  await answerAgentQuestion(held.id, ["send"], undefined, {
     deliver: async () => {
       const w = await ask(ASKER, later(MIN));
       during = `${of(w.id, later(2 * MIN))?.state} on ${of(w.id, later(2 * MIN))?.contests}`;
@@ -198,12 +203,12 @@ test("three askers in turn: his Send withdraws every other open card into the ch
   const c = await ask("agt_0c0c", later(CONTEST_WAIT));
   const at = later(2 * CONTEST_WAIT);
   expect(of(c.id, at)).toMatchObject({ replaces: b.id, state: "open" });
-  await answerDecision(c.id, ["send"], undefined, {
+  await answerAgentQuestion(c.id, ["send"], undefined, {
     deliver: () => Promise.resolve(["$sent"]),
     now: at,
     via: "connector",
   });
-  const list = decisionsNow(later(2 * CONTEST_WAIT + MIN));
+  const list = agentQuestionsNow(later(2 * CONTEST_WAIT + MIN));
   for (const id of [a.id, b.id]) {
     expect(list.find((d) => d.id === id)?.withdrawn?.replacedBy).toBe(c.id);
   }
@@ -223,7 +228,7 @@ test("three askers in turn: his Send withdraws every other open card into the ch
 test("no merge happens while the held card's send runs", async () => {
   const held = await ask(HOLDER);
   let refused: unknown;
-  await answerDecision(held.id, ["send"], undefined, {
+  await answerAgentQuestion(held.id, ["send"], undefined, {
     deliver: async () => {
       const w = await ask(ASKER, later(MIN));
       refused = await ask(HOLDER, later(MIN), { merges: w.id }).catch(

@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { byAsked } from "../../memory/checks";
+import { byAsked } from "../../memory/decisions/decisions";
 import { madeUpPartyOf } from "./mcp-phone-reads-fixture";
 import { rpc, token } from "./mcp-test-harness";
 import { expectWire } from "./wire-fixture";

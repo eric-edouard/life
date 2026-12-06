@@ -6,7 +6,7 @@ import { type LogEvent, log, logDays, logEvents } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { readMonthlyUsd, settings } from "../core/settings";
-import { decisionsNow } from "../memory/decisions";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { decidingOf, instructionsFor } from "../memory/instructions";
 import { assembleRuns } from "../memory/run-log";
 import {
@@ -132,7 +132,7 @@ export function apifySpendsOf(
 const readApifySpends = async (from: string, to: string) =>
   apifySpendsOf(
     await Promise.all(
-      decisionsNow()
+      agentQuestionsNow()
         .flatMap((d) =>
           d.ran?.runId && d.ran.at >= from && d.ran.at < to ? [d.ran] : []
         )

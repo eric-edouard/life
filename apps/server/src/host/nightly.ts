@@ -109,7 +109,7 @@ import { backfill } from "./backfill";
 import { backup, backupLine } from "./backup";
 import { healBridges } from "./bridges";
 import { lastNeedsYouOf } from "./desk-health";
-import { inboxChecksNow } from "./inbox";
+import { inboxDecisionsNow } from "./inbox";
 import { syncPast } from "./past-calendar";
 import { readAgentSection } from "./registered-agents";
 import {
@@ -162,12 +162,12 @@ export async function readDoneFor(
 }
 
 /**
- * The report's Checks: his inbox (`inboxChecksNow`: no ending check, "is this done?" is load, his word of 16 Nov 2026: a
+ * The report's Checks: his inbox (`inboxDecisionsNow`: no ending check, "is this done?" is load, his word of 16 Nov 2026: a
  * found ending reads probably done where he looks). Never fails the night: a failure is logged and the report has none.
  */
-export async function readChecksFor(rec: Pick<RunRecorder, "error">) {
+export async function readDecisionsFor(rec: Pick<RunRecorder, "error">) {
   try {
-    return await inboxChecksNow();
+    return await inboxDecisionsNow();
   } catch (e) {
     rec.error(e, { step: "memory.nightly.checks" });
     return [];
@@ -712,7 +712,7 @@ export async function runNight(
       birthdays: (await readBirthdaysNear(await readPeople(), dayNow())).map(
         (b) => ({ name: b.name, relation: b.text })
       ),
-      checks: await readChecksFor(rec),
+      checks: await readDecisionsFor(rec),
       done: await readDoneFor(rec, day),
       episodes: found,
       extracted,

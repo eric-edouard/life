@@ -17,7 +17,7 @@ import type {
 import { isMailAddress } from "../sources/gmail";
 import { messageIdOfMail } from "../sources/mail";
 import { directOf } from "./closeness";
-import { sentIdsOf } from "./decision-lines";
+import { sentIdsOf } from "./decisions/agent-question-lines";
 import {
   draftProblemOf,
   isOneEmoji,
@@ -33,7 +33,7 @@ import { oneLineOf, speakerOf } from "./units";
 import { type People, readPeople } from "./who";
 
 // A card's draft, sent (.claude/rules/acts-and-sends.md, "Life sends only…"): which chat a draft names and what of it the chat takes, checked
-// and stamped when the card is asked, and the send itself, on his answer to its outgoing option (`answerDecision`, the
+// and stamped when the card is asked, and the send itself, on his answer to its outgoing option (`answerAgentQuestion`, the
 // only caller of `sendDraft`). A source sends through its send path (`Descriptor.send`).
 
 /** How far back a draft's chat is looked for. ponytail: a chat silent for a year is unknown; widen it if one bites. */

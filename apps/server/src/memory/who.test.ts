@@ -12,7 +12,7 @@ import { LEDGER, UNRESOLVED } from "./memory-files";
 import { inferredId } from "./people";
 import { action, inferred, people as mapped, said } from "./record-fixtures";
 import { messageUnits, nameKey } from "./units";
-import { cardSubjectOf, voiceCardRefOf } from "./voice-guesses";
+import { decisionSubjectOf, voiceDecisionRefOf } from "./voice-guesses";
 import {
   foldsOf,
   meant,
@@ -455,10 +455,10 @@ test("a lifelog person id is who the id resolves to, else who the name lifelog g
 test("a voice card's subject is its ref up to the first ~, whatever suggestion it carries", () => {
   const no = { names: new Map(), refOf: (r: string) => r, resolve: () => null };
   const item = { id: "g1", voices: [{ jobId: "j1", speakerLabel: "A" }] };
-  const ref = voiceCardRefOf(no as never, item as never);
-  expect(cardSubjectOf(ref)).toBe("voice:g1");
-  expect(ref.startsWith(`${cardSubjectOf(ref)}~`)).toBe(true);
-  expect(cardSubjectOf("dec_1")).toBe("dec_1");
+  const ref = voiceDecisionRefOf(no as never, item as never);
+  expect(decisionSubjectOf(ref)).toBe("voice:g1");
+  expect(ref.startsWith(`${decisionSubjectOf(ref)}~`)).toBe(true);
+  expect(decisionSubjectOf("dec_1")).toBe("dec_1");
 });
 
 test("a line's speaker with no name set is labelled by the name of its ref, never by an id a model would copy", () => {
