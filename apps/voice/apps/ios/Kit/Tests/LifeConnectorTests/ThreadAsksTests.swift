@@ -363,6 +363,34 @@ private func cache() -> ReadCache {
     #expect(events.calls == ["m_1:true", "m_1:false", "commit:See you at 9"])
 }
 
+/// A pairing change (`startOver`) while an earlier hand-back is paused cancels any queued hand-back behind it so the
+/// old matter is never handed back to the newly paired Mac.
+@MainActor @Test func pairingChangeCancelsDelayedHandBack() async throws {
+    let asks = ThreadAsks(cache: nil)
+    let events = Holds()
+    var holdPaused: CheckedContinuation<Bool, Never>?
+    var holdStarted = false
+    asks.holdMatter = { matter, isHis in
+        events.calls.append("\(matter):\(isHis)")
+        if isHis, !holdStarted {
+            holdStarted = true
+            return await withCheckedContinuation { holdPaused = $0 }
+        }
+        return true
+    }
+    let edit = ThreadAsks.DraftEdit(
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+
+    asks.beginDraftEdit(edit)
+    for _ in 0..<50 where !holdStarted { try await Task.sleep(for: .milliseconds(10)) }
+    asks.cancelDraftEdit()
+    // Re-pair before the paused hold finishes and before the hand-back runs.
+    asks.startOver()
+    holdPaused?.resume(returning: true)
+    try await Task.sleep(for: .milliseconds(40))
+    #expect(events.calls == ["m_1:true"])
+}
+
 /// "Change something…" goes through the Ask Life field: no matter held, his words go as `revise` and stay shown as on
 /// their way until Life answers.
 @MainActor @Test func aChangeByWordsGoesThroughTheFieldAsARevise() {

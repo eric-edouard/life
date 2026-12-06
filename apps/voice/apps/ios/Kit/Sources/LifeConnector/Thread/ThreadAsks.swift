@@ -534,6 +534,7 @@ public final class ThreadAsks {
                         self.inFlightHandBack[matter] = nil
                     }
                 }
+                guard !Task.isCancelled, take.pairing == self.pairing else { return }
                 _ = await self.holdMatter(matter, false)
             }
             self.inFlightHandBack[matter] = (handBackToken, handBack)

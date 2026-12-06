@@ -49,9 +49,10 @@ final class LifeStore {
 
     /// Every action by what it acts on: its steps as they stream, then its proof or why not.
     private(set) var actions = ActionBook<ActionKey>()
-    /// The exact `AnswerRequest` currently in flight per card ref so a different concurrent tap (e.g., Send while
-    /// Later is running) never inherits the other request's `.running` state.
-    @ObservationIgnored private var runningAnswers: [String: AnswerRequest] = [:]
+    /// The exact `AnswerRequest` currently in flight per card ref, keyed by per-attempt `token` so a different
+    /// concurrent tap (e.g., Send while Later is running) never inherits the other request's `.running` state and a
+    /// late completion after a silence timeout never clears a newer attempt's entry.
+    @ObservationIgnored private var runningAnswers: [String: (token: UUID, request: AnswerRequest)] = [:]
     struct FocusRequest: Equatable {
         let id: UUID
         let ref: String
@@ -707,7 +708,7 @@ final class LifeStore {
         }
         // A send in flight is never replaced or queued over: the old and the new would both go out.
         if state(of: key).isRunning {
-            return runningAnswers[request.ref] == request ? state(of: key) : .anotherAnswerRunning
+            return runningAnswers[request.ref]?.request == request ? state(of: key) : .anotherAnswerRunning
         }
         let shouldQueue = queueIfOutOfReach ?? (life == nil)
         if shouldQueue, isOutOfReach, let clientID = target.clientID, !clientID.isEmpty, !request.isUndo {
@@ -720,9 +721,7 @@ final class LifeStore {
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "answer") { awake.end() }
         if request.isUndo { asks.unsettle(request.ref) }
         let (shown, pairing) = (asks.ask(request.ref), asks.pairing)
-        runningAnswers[request.ref] = request
         await send(request, for: target)
-        if target.generation == actions.pairing { runningAnswers[request.ref] = nil }
         let outcome: ActionState<ActionProof> = target.generation == actions.pairing ? state(of: key) : .idle
         awake.end()
         // The button shows its done for a moment; then, as the card closes, its row is settled at once, before Life's read.
@@ -790,6 +789,11 @@ final class LifeStore {
         guard let life else { return await refuseUnpaired(key) }
         guard life.generation == parties.generation.current else { return }
         let (tap, generation) = (asks.taps.key(for: request), parties.generation)
+        let runToken = UUID()
+        runningAnswers[request.ref] = (runToken, request)
+        defer {
+            if runningAnswers[request.ref]?.token == runToken { runningAnswers[request.ref] = nil }
+        }
         let isSilenced = await perform(key, tap: tap) { [runner] in
             await runner.answer(
                 request, key: tap, at: life.origin, clientID: life.clientID,
@@ -820,6 +824,11 @@ final class LifeStore {
         await asks.flush(origin: origin, clientID: clientID) { entry in
             let key = ActionKey.answer(ref: entry.request.ref)
             let life = PairedLife(origin: entry.origin, clientID: entry.clientID, generation: generation.current)
+            let runToken = UUID()
+            runningAnswers[entry.request.ref] = (runToken, entry.request)
+            defer {
+                if runningAnswers[entry.request.ref]?.token == runToken { runningAnswers[entry.request.ref] = nil }
+            }
             await perform(key, tap: entry.key) { [runner] in
                 await runner.answer(
                     entry.request, key: entry.key, at: life.origin, clientID: life.clientID,
