@@ -173,14 +173,18 @@ async function readTops(from: string, to: string) {
     ),
     { anchors: [], turns: [] }
   );
-  const anchored = anchors.filter(([, c]) => c.steps.length > 0);
-  const find: Finder =
+  const anchored = anchors.filter(([, c]) => c.prefer || c.steps.length > 0);
+  const book =
     anchored.length > 0
-      ? matterFinderOf(await readMatterBook(await readPeople(), dayNow()))
-      : () => undefined;
+      ? await readMatterBook(await readPeople(), dayNow())
+      : [];
+  const byId = new Map(book.map((v) => [v.id, v]));
+  const find: Finder =
+    anchored.length > 0 ? matterFinderOf(book) : () => undefined;
   const matterOf = new Map(
     anchored.flatMap(([asg, c]) => {
-      const m = find(c.steps, c.prefer);
+      const m =
+        (c.prefer ? byId.get(c.prefer) : undefined) ?? find(c.steps, c.prefer);
       return m ? [[asg, m] as const] : [];
     })
   );
@@ -305,11 +309,33 @@ export function matterTurnsOf(
   });
 }
 
-/** A matter's spending (`read_matter`): its assignments' turns (`matterTurnsOf`), read even while the desk is off; none when the desk can't be read. */
+/** The ended turns of every assignment bound directly to `matterId` (`assignment.matter_id`). */
+const matterDirectTurnsOf = (db: Database, matterId: string) =>
+  db
+    .query<TurnSpent, [string]>(
+      `select agent_id, assignment_id, cost_usd, ended_at, model, search_usd, tokens_cached, tokens_in, tokens_out, legacy.runtime as runtime
+       from turn left join (select ref, min(runtime) as runtime from session group by ref) legacy on turn.model is null and legacy.ref = turn.session
+       where ended_at is not null and not (turn.cause = 'move_notes' and turn.begun_at is null)
+         and assignment_id in (select id from assignment where matter_id = ?)`
+    )
+    .all(matterId);
+
+/** A matter's spending (`read_matter`): its `matter_id`-bound assignments' turns plus legacy anchor turns, read even while the desk is off; none when the desk can't be read. */
 export function readMatterSpending(find: Finder, id: string, steps: string[]) {
   const desk = readDesk(
-    (db) =>
-      matterTurnsOf(stepTurnsOf(db, steps), (a) => chosenOf(db, a), find, id),
+    (db) => {
+      const direct = matterDirectTurnsOf(db, id);
+      const seenAssignments = new Set(direct.map((t) => t.assignment_id));
+      const legacy = matterTurnsOf(
+        stepTurnsOf(db, steps).filter(
+          (t) => !seenAssignments.has(t.assignment_id)
+        ),
+        (a) => chosenOf(db, a),
+        find,
+        id
+      );
+      return [...direct, ...legacy];
+    },
     [],
     true
   );

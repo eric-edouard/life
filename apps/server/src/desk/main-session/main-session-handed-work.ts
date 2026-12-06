@@ -2,6 +2,7 @@ import { clock } from "../../core/clock";
 import { DESK_AGENT } from "../../core/names";
 import { ask as recordAsk } from "../../host/asks";
 import {
+  type AssignmentRow,
   agentOf,
   assignmentOf,
   openAssignmentOfMatter,
@@ -9,6 +10,7 @@ import {
   readNotes,
 } from "../../host/desk-read";
 import type { HandedKind } from "../../host/desk-turn-reads";
+import { conversationAroundOf } from "../../host/life-thread";
 import { shortNameOf } from "../../host/move-read";
 import { requestDecision } from "../../memory/decisions/agent-questions";
 import { readMatterNow } from "../../memory/matters/matter-folds";
@@ -239,4 +241,20 @@ export function assignmentRecordOf({ db }: Desk, id: string) {
     notes: readNotes(s) || null,
     wait: { reason: s.wait_reason, until: s.wait_until },
   };
+}
+
+/** `read_handed_conversation`: the talk around his thread entry `entry` (`conversationAroundOf`), only when it was handed to one of this agent's assignments. Data, never his word for an act. */
+export function readHandedConversation(
+  { db }: Desk,
+  s: Pick<AssignmentRow, "agent_id">,
+  entry: number
+) {
+  const isHanded = db
+    .query(
+      "select 1 from handed_work h join assignment s on s.id = h.assignment_id where h.entry_id = ? and s.agent_id = ?"
+    )
+    .get(entry, s.agent_id);
+  return isHanded
+    ? { entries: conversationAroundOf(db, entry) }
+    : { error: `Not done: entry ${entry} was not handed to you.` };
 }

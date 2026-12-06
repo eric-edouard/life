@@ -11,7 +11,7 @@ import {
 } from "../host/desk-read";
 import { decisionHoldersOf } from "../host/inbox";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
-import { readPeopleOnce, wakeDue } from "./desk-clock";
+import { wakeDue } from "./desk-clock";
 import {
   askDecision,
   openAssignment,
@@ -19,8 +19,8 @@ import {
   withdrawOpenDecisions,
 } from "./door/agent-actions";
 import { start } from "./door/agent-changes";
+import { endWhenIdle, moveAssignment } from "./store/desk-store";
 import { advance, pastFirstDecision, setup, toDo, withBook } from "./test-desk";
-import { foldAssignments } from "./wakes/matter-net";
 
 // The debt verdict on PR 3 (#810, 21 Nov 2026): an agent and its assignments are not one thing. Each test is one of its
 // findings, made up.
@@ -151,7 +151,7 @@ test("a fold onto an agent leaves its own older card on its own assignment", asy
     [toDo(step, "I'll book the piano tuner")],
     { id: "matter_00000000f061", steps: [step] },
     async () => {
-      // The matter's assignment is older than the Personal agent's own: after the move it is the agent's first.
+      // Moving an older matter assignment onto an agent leaves its own older card on its own assignment.
       const old = register(desk, {
         brief: "Test brief: the piano",
         runtime: "fake",
@@ -160,7 +160,8 @@ test("a fold onto an agent leaves its own older card on its own assignment", asy
       advance(MIN);
       const personal = standing(desk, { role: "personal" });
       const own = openAssignments(desk.db).find((s) => s.agent_id === personal);
-      if (!own) {
+      const onOld = openAssignments(desk.db).find((s) => s.agent_id === old);
+      if (!(own && onOld)) {
         throw new Error("no own assignment");
       }
       await pastFirstDecision(desk, own);
@@ -180,7 +181,8 @@ test("a fold onto an agent leaves its own older card on its own assignment", asy
       desk.db.run("delete from decision_owner where decision_id = ?", [id]);
       const card = { agent: personal, id };
       expect(assignmentOfDecision(desk.db, card)).toBe(own.id);
-      await foldAssignments(desk, readPeopleOnce());
+      moveAssignment(desk.db, onOld.id, personal, agentQuestionsNow());
+      endWhenIdle(desk.db, old, "ended", `moved to ${personal}`);
       expect(
         openAssignments(desk.db).filter((s) => s.agent_id === personal)
       ).toHaveLength(2);
@@ -191,19 +193,17 @@ test("a fold onto an agent leaves its own older card on its own assignment", asy
   );
 });
 
-test("a repeated Start reports the open assignment it found, never a newer closed one on another of its steps, even on the matter he chose", () => {
+test("a repeated Start reports the open assignment it found by matter_id, never a newer closed one on that matter", () => {
   const { desk } = setup();
   const id = standing(desk, {});
   const open = openAssignment(desk, id, {
     matter: "matter_00000000b001",
     openedBy: "owner",
-    steps: ["obs_test_d1"],
   });
   advance(MIN);
   const closed = openAssignment(desk, id, {
-    matter: "matter_00000000a001",
+    matter: "matter_00000000b001",
     openedBy: "owner",
-    steps: ["obs_test_d2"],
   });
   desk.db.run(
     "update assignment set closed_at = ?, outcome = 'test' where id = ?",
@@ -213,17 +213,14 @@ test("a repeated Start reports the open assignment it found, never a newer close
     "insert into agent_change (ask, agent_id, applied_at) values ('entry_test', ?, ?)",
     [id, clock().toISOString()]
   );
-  for (const matter of [undefined, "matter_00000000a001"]) {
-    expect(
-      readStartFacts(desk.db, "entry_test", {
-        matter,
-        steps: ["obs_test_d1", "obs_test_d2"],
-      }).assignment?.id
-    ).toBe(open);
-  }
+  expect(
+    readStartFacts(desk.db, "entry_test", {
+      matter: "matter_00000000b001",
+    }).assignment?.id
+  ).toBe(open);
 });
 
-test("a fold shows its card as asked by the new holder, and the agent it emptied is still read", async () => {
+test("moving an assignment shows its card as asked by the new holder, and the agent it emptied is still read", async () => {
   const { desk } = setup();
   desk.embedder = null;
   const step = "obs_00000000f062";
@@ -254,7 +251,8 @@ test("a fold shows its card as asked by the new holder, and the agent it emptied
         recommended: "yes",
         title: "a test",
       });
-      await foldAssignments(desk, readPeopleOnce());
+      moveAssignment(desk.db, onMatter.id, personal, agentQuestionsNow());
+      endWhenIdle(desk.db, old, "ended", `moved to ${personal}`);
       expect(decisionOwnersOf(desk.db, [{ agent: old, id }])[id]).toEqual({
         assignment: onMatter.id,
         holder: personal,
@@ -412,8 +410,8 @@ test("a card goes on any matter its agent holds, filed under the assignment hold
         decisionOwnersOf(desk.db, [{ agent: personal, id }])[id]?.assignment;
       // Woken on A, asks on B's matter: filed under B.
       expect(ownerOf((await askOn(desk, onA, b)).id)).toBe(onB);
-      // A matter under no project, which the Personal agent takes: filed under its own assignment.
-      expect(ownerOf((await askOn(desk, onA, c)).id)).toBe(own.id);
+      // A matter under no project, which the Personal agent takes: asked from its own assignment, filed under its own.
+      expect(ownerOf((await askOn(desk, own, c)).id)).toBe(own.id);
       // Another agent, on a matter it neither is assigned nor takes (the Personal agent takes it): refused.
       await expect(askOn(desk, onD, c)).rejects.toThrow(
         "is not on a matter you hold"

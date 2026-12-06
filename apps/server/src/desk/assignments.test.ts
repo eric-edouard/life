@@ -299,8 +299,8 @@ test("after a turn the desk commits the agent's home and the assignment's folder
   gitOut(repo, ["init", "-q"]);
   gitOut(repo, ["config", "user.email", "test@example.test"]);
   gitOut(repo, ["config", "user.name", "Test"]);
-  mkdirSync(join(repo, "project-test-bakery"));
-  writeFileSync(join(repo, "project-test-bakery", "AGENTS.md"), "Test rules");
+  mkdirSync(join(repo, "personal"));
+  writeFileSync(join(repo, "personal", "AGENTS.md"), "Test rules");
   writeFileSync(join(repo, "elsewhere.md"), "not the desk's");
   const was = settings().desk;
   setSettings({ desk: { agentsRepo: repo, runtimes: {} } });
@@ -308,7 +308,7 @@ test("after a turn the desk commits the agent's home and the assignment's folder
     const { desk, end } = setup();
     const id = register(desk, {
       brief: "Test brief",
-      project: "test-bakery",
+      role: "personal",
       runtime: "fake",
     });
     await wakeDue(desk);
@@ -326,7 +326,7 @@ test("after a turn the desk commits the agent's home and the assignment's folder
       gitOut(repo, ["show", "--name-only", "--format="]).split("\n").toSorted()
     ).toEqual([
       `assignments/${asgOf(desk, id)}/NOTES.md`,
-      "project-test-bakery/AGENTS.md",
+      "personal/AGENTS.md",
     ]);
   } finally {
     setSettings({ desk: was ?? null });

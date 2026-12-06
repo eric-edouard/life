@@ -370,9 +370,12 @@ test("a project's cap is its latest budget: at it the line offers one more step;
     const id = register(desk, {
       brief: "Test brief: a made-up bakery's site",
       folder: dir,
-      project: "test-bakery-site",
       runtime: "fake",
     });
+    // Legacy project column on a standing row still honors project budgets until retired; matters honor project budgets via matter.projects.
+    desk.db.run("update agent set project = 'test-bakery-site' where id = ?", [
+      id,
+    ]);
     const s = on(desk, id);
     const cap = (text: string) =>
       recordInstruction({

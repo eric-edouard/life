@@ -13,7 +13,7 @@ import {
   runtimeOf,
   type TurnRow,
 } from "./desk-read";
-import { hasColumn } from "./desk-shape";
+import { hasColumn, hasTable } from "./desk-shape";
 
 // A move's reads of the desk's store (decision 78; its transitions are `desk/door/agent-moves.ts`'s): its row, where it
 // stands (`movePhaseOf`, worked out, never stored), its turns, the sentences the phone shows, and what the fold leaves.
@@ -301,10 +301,64 @@ export type MatterOfRefs = (
   prefer?: string
 ) => string | undefined;
 
+/** A `matter_work` lease state (#2443): `running` during a turn, `idle` waiting between turns, `parked` when stopped. */
+export type MatterWorkLease = "idle" | "parked" | "running";
+
+/** One matter's live desk work binding (`matter_work` table, keyed by `matter_id`). */
+export interface MatterWorkRow {
+  agent_id: string;
+  last_result: string | null;
+  last_turn_at: string | null;
+  lease: MatterWorkLease;
+  matter_id: string;
+  session: string | null;
+}
+
+/** Matter `matterId`'s live work row (`matter_work`), or null when none is bound (or store predates the table). */
+export const matterWorkOf = (db: Database, matterId: string) =>
+  hasTable(db, "matter_work")
+    ? (db
+        .query<MatterWorkRow, [string]>(
+          "select * from matter_work where matter_id = ?"
+        )
+        .get(matterId) ?? null)
+    : null;
+
+/** Every live `matter_work` row (`idle` or `running`, bounded by 50). */
+export const liveMatterWorks = (db: Database): MatterWorkRow[] =>
+  hasTable(db, "matter_work")
+    ? db
+        .query<MatterWorkRow, []>(
+          "select * from matter_work where lease in ('idle', 'running') order by rowid limit 50"
+        )
+        .all()
+    : [];
+
+/** Whether `matterId` carries a live worker lease in `matter_work` (`idle` or `running`, for `uncarriedOpenMattersOf`). */
+export const hasLiveMatterLease = (db: Database, matterId: string) => {
+  const row = matterWorkOf(db, matterId);
+  return row !== null && row.lease !== "parked";
+};
+
+/** The active agent holding `matterId` directly (via `matter_work` or open `assignment.matter_id`), or null. */
+export const holderOfMatter = (db: Database, matterId: string) =>
+  (hasTable(db, "matter_work")
+    ? db
+        .query<{ id: string }, [string]>(
+          "select a.id from matter_work w join agent a on a.id = w.agent_id where w.matter_id = ? and a.status = 'active' limit 1"
+        )
+        .get(matterId)?.id
+    : undefined) ??
+  db
+    .query<{ id: string }, [string]>(
+      "select a.id from assignment s join agent a on a.id = s.agent_id where s.matter_id = ? and s.closed_at is null and a.status = 'active' limit 1"
+    )
+    .get(matterId)?.id ??
+  null;
+
 /**
- * The open assignment on matter `id`: the one he chose it for (`openAssignmentOfMatter`), else one anchored on any of its
- * `steps` whose anchors find that matter (`matterOf`, its own chosen matter taking a tie), so an assignment on another
- * matter sharing a step is never taken; its agent active or stopped. No `id`: the first anchored on its steps.
+ * The open assignment on matter `id`: direct `matter_id` lookup first (`openAssignmentOfMatter`), else legacy `anchor`
+ * fallback when `id` is absent or unmigrated.
  */
 export function assignmentOnMatter(
   db: Database,

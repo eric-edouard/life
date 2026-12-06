@@ -35,7 +35,12 @@ import {
   SessionLive,
   type Usage,
 } from "../runtimes/contract";
-import { closeAssignmentRow, type Desk, writeWait } from "../store/desk-store";
+import {
+  closeAssignmentRow,
+  type Desk,
+  recordMatterWorkTurn,
+  writeWait,
+} from "../store/desk-store";
 import { codingFolderOf } from "../t3/coding-worktree";
 import {
   activeTurnOf,
@@ -143,7 +148,8 @@ export function sessionSpeedOf(
 /** What a session of `a` is given: its door, its folder (a coding agent's own worktree, `codingFolderOf`), its title, its model, its routing speed (`routeSpeed`), its rules (`rulesOf`), and what holds on every request (`inForceOf`), read fresh. */
 export const sessionAgentOf = (
   a: AgentRow,
-  routeSpeed?: "cheap" | "fast"
+  routeSpeed?: "cheap" | "fast",
+  folder?: string
 ): SessionAgent => {
   const model = modelOf(a);
   return {
@@ -157,7 +163,7 @@ export const sessionAgentOf = (
         }
       : {}),
     door: doorOf(a.id),
-    folder: codingFolderOf(a),
+    folder: folder ?? codingFolderOf(a),
     id: a.id,
     inForce: inForceOf(),
     rules: rulesOf(a, isOwnLife()),
@@ -169,8 +175,9 @@ export const sessionAgentOf = (
 export const sessionAgentFor = (
   db: Desk["db"],
   a: AgentRow,
-  start: Parameters<typeof sessionSpeedOf>[2]
-): SessionAgent => sessionAgentOf(a, sessionSpeedOf(db, a, start));
+  start: Parameters<typeof sessionSpeedOf>[2] & { folder?: string }
+): SessionAgent =>
+  sessionAgentOf(a, sessionSpeedOf(db, a, start), start.folder);
 
 /**
  * Marks turn `turn` under way, once, and hands it the exact event rows frozen and dispatched to it
@@ -341,6 +348,16 @@ export function closeTurnInTx(
     );
   }
   options?.settleInTx?.(db, t, outcome);
+  const s = assignmentOf(db, t.assignment_id);
+  if (s?.matter_id && s.closed_at === null) {
+    const status = agentOf(db, t.agent_id)?.status;
+    recordMatterWorkTurn(db, s.matter_id, {
+      lastResult: outcome,
+      lastTurnAt: at,
+      lease: status === "stopped" ? "parked" : "idle",
+      session: t.session,
+    });
+  }
   return true;
 }
 

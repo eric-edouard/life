@@ -1,5 +1,11 @@
 import type { AgentRole } from "../core/names";
-import { agentInRole, isFull, runtimeOf } from "../host/desk-read";
+import {
+  agentInRole,
+  isFull,
+  runtimeOf,
+  standingAgents,
+} from "../host/desk-read";
+import { selectWorkerOf } from "../memory/matters/held-matters";
 import { briefText } from "../models/prompt-parts";
 import { insertAgent, openAssignment, register } from "./door/agent-actions";
 import { startBlockOf } from "./runtime-fallback";
@@ -92,10 +98,14 @@ export function roleAssignmentOf(
   };
 }
 
-/** Agent `agent`'s own open assignment (no anchors), the first opened: where its role's work goes. */
+/** Agent `agent`'s own open assignment (no matter_id and no anchors), the first opened: where its role's work goes. */
 export const ownAssignmentOf = (db: Desk["db"], agent: string) =>
   db
     .query<{ id: string }, [string]>(
-      "select id from assignment where agent_id = ? and closed_at is null and id not in (select assignment_id from anchor) order by opened_at limit 1"
+      "select id from assignment where agent_id = ? and closed_at is null and matter_id is null and id not in (select assignment_id from anchor) order by opened_at limit 1"
     )
     .get(agent)?.id;
+
+/** The default active worker registered agent (no Personal agent needed, excludes `main` and `caretaker`). */
+export const defaultWorkerOf = (db: Desk["db"]) =>
+  selectWorkerOf(standingAgents(db))();

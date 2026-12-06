@@ -69,15 +69,14 @@ afterAll(() => {
   rmSync(BACKUP, { force: true, recursive: true });
 });
 
+const legacyProjectAgent = (d: Desk, p: string) => {
+  const id = register(d, { brief: "Test brief", runtime: "fake" });
+  d.db.run("update agent set project = ? where id = ?", [p, id]);
+  return id;
+};
+
 const packet = (p: string) =>
-  readPacket(
-    desk,
-    on(
-      desk,
-      register(desk, { brief: "Test brief", project: p, runtime: "fake" })
-    ),
-    true
-  );
+  readPacket(desk, on(desk, legacyProjectAgent(desk, p)), true);
 
 test("a project's agent is handed its people's ids and handles and its chats' keys", async () => {
   const text = await packet("test-bakery");
@@ -213,11 +212,7 @@ test("a fresh session of a project's agent woken on a matter starts from that ma
     db: openDesk(join(dir, "fresh.sqlite")),
     runtimes: { fake: fake.runtime },
   };
-  const id = register(d, {
-    brief: "Test brief",
-    project: "test-bakery",
-    runtime: "fake",
-  });
+  const id = legacyProjectAgent(d, "test-bakery");
   // Its own assignment waits: only the matter's first turn is due.
   writeWait(
     d.db,

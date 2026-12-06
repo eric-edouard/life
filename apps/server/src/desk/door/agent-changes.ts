@@ -1,10 +1,9 @@
 import { existsSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute } from "node:path";
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { DESK_AGENT } from "../../core/names";
-import { PROJECT_WORK_FOLDERS } from "../../core/paths";
 import { asksFor } from "../../host/asks";
 import {
   agentChangeOf,
@@ -17,12 +16,13 @@ import {
   standingAgents,
 } from "../../host/desk-read";
 import type { MatterOfRefs } from "../../host/move-read";
-import { agentForMatterOf } from "../../memory/matters/matter-list";
+import { selectWorkerOf } from "../../memory/matters/held-matters";
 import {
   isAwaitingHisWord,
   matterFinderOf,
 } from "../../memory/matters/matter-steps";
 import { readMatterBook } from "../../memory/matters/matters";
+import { projectOf } from "../../memory/situation-parts";
 import { readPeople } from "../../memory/who";
 import { dayNow } from "../../memory/zones";
 import { AgentChange, hasFixedSubject } from "../../records/registered-agent";
@@ -30,7 +30,13 @@ import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import { continueOnMac } from "../continue-on-mac";
 import { ownAssignmentOf, standingAgentOf } from "../role-agents";
 import { startBlockOf } from "../runtime-fallback";
-import { closeAssignmentRow, type Desk, saveCursor } from "../store/desk-store";
+import {
+  closeAssignmentRow,
+  type Desk,
+  parkAgentMatterWork,
+  saveCursor,
+  unparkAgentMatterWork,
+} from "../store/desk-store";
 import {
   openAssignment,
   register,
@@ -70,13 +76,13 @@ const resumeRefusal = (desk: Desk, id: string | undefined) =>
   statusRefusal(desk, id, ["stopped"]) ??
   (isFull(desk.db) ? "the desk keeps 50 agents active at most" : null);
 
-/** Why a change names not exactly one subject: a matter's steps, a project, or the Personal agent. */
+/** Why a change names conflicting subjects: at most one of a matter (`steps`), legacy `project`, or `role`. */
 const subjectCountRefusal = (c: AgentChange) =>
-  [c.steps, c.project, c.role].filter(Boolean).length === 1
+  [c.steps, c.project, c.role].filter(Boolean).length <= 1
     ? null
-    : 'name exactly one subject: a matter (`step`), a project, or `role: "personal"`';
+    : "name at most one subject: a matter (`step`), or none for a runtime profile";
 
-/** Why a subject is refused: not exactly one (`subjectCountRefusal`); a re-point of an agent that takes no other subject (`self`, `hasFixedSubject`); another Personal agent active or stopped; the matter held by another active agent. */
+/** Why a subject is refused: conflicting subjects; fixed-role re-point; duplicate Personal role; matter held by another active agent. */
 function subjectRefusal(desk: Desk, c: AgentChange, self?: string) {
   const role = self ? (agentOf(desk.db, self)?.role ?? null) : null;
   if (hasFixedSubject(role)) {
@@ -92,18 +98,16 @@ function subjectRefusal(desk: Desk, c: AgentChange, self?: string) {
       ? `the Personal agent is ${other.id} (${other.status})`
       : null;
   }
-  const holder = holderOf(desk.db, c.steps ?? []);
+  const holder = holderOf(desk.db, c.steps ?? [], c.matter);
   return holder && holder !== self
     ? `that matter is already held by ${holder}`
     : null;
 }
 
 /**
- * Starts on his words (`brief`). On a matter: an assignment of the agent that takes it (`taker`, `agentForOf`), his words
- * kept as `said`; an agent that holds it already answers. On a project or as the Personal agent: a new agent, on a
- * runtime the desk drives that answers, or else pi (`blocked`: why neither can now, `startBlockOf`), in a folder that exists when one is named (the
- * Personal agent's home by default, a one-off project's its work folder). A repeat (an active agent on the same project, or the Personal agent, started on
- * the same words) is that agent, not a refusal. A start hands over the stopped agents on its subject.
+ * Starts on his words (`brief`). On a matter: binds `matter_id` + `matter_work` on the capable registered agent
+ * (`taker`, selected by step needs or his explicit pick); an agent already holding it answers. Otherwise: registers a
+ * new runtime-profile registered agent (`project: null`), leaving existing stopped project agents stopped.
  */
 export function start(
   desk: Desk,
@@ -115,34 +119,32 @@ export function start(
   if (counted) {
     return { error: counted };
   }
-  if (c.steps) {
-    // Held already: its holder answers (a matter's one other refusal).
-    const holder = holderOf(desk.db, c.steps);
+  if (c.matter || c.steps) {
+    const holder = holderOf(desk.db, c.steps ?? [], c.matter);
     if (holder) {
       return { id: holder };
     }
     if (!taker) {
       return {
-        error:
-          "no agent takes this matter: start the Personal agent, or an agent on its project",
+        error: "no agent takes this matter: start a registered agent first",
       };
     }
     openAssignment(desk, taker, {
       matter: c.matter,
       openedBy: "owner",
       said: brief,
-      steps: c.steps,
+      steps: c.matter ? undefined : c.steps,
     });
-    replaceStopped(desk, c, taker);
+    replaceStoppedOnMatter(desk, c, taker);
     return { id: taker };
   }
   const refused = subjectRefusal(desk, c);
   const runtime = runtimeOf(c);
   const repeat = desk.db
-    .query<{ id: string }, [string, string | null, string | null]>(
-      "select id from agent where status = 'active' and brief = ? and (project = ? or role = ?) limit 1"
+    .query<{ id: string }, [string, string | null]>(
+      "select id from agent where status = 'active' and brief = ?1 and (?2 is null or role = ?2) limit 1"
     )
-    .get(brief, c.project ?? null, c.role ?? null)?.id;
+    .get(brief, c.role ?? null)?.id;
   if (repeat) {
     return { id: repeat };
   }
@@ -162,36 +164,35 @@ export function start(
   if (refused) {
     return { error: refused };
   }
-  // A one-off project's agent runs in its work folder (made by `openOneOffProject`), whichever door starts it.
-  const work = c.project ? join(PROJECT_WORK_FOLDERS, c.project) : undefined;
   const id = register(desk, {
     brief,
     effort: c.effort,
-    folder: c.folder ?? (work && existsSync(work) ? work : undefined),
+    folder: c.folder,
     model: c.model,
     name: c.name,
-    project: c.project,
     role: c.role,
     runtime,
   });
-  replaceStopped(desk, c, id);
   return { id };
 }
 
 /**
- * He stopped an agent, then started `id` on its subject: on a matter, the stopped agents' assignments anchored on its
- * steps close; on a project, the own assignment of its stopped agents. Their other assignments stay (the fold moves
- * them); an agent left with none is replaced.
+ * Closes stopped assignments on the same matter (`matter_id`, or legacy `anchor` when `matter_id` is absent) when he
+ * starts a matter on `id`. Never touches stopped project agents' own assignments.
  */
-function replaceStopped(desk: Desk, c: AgentChange, id: string) {
-  const onSubject = c.steps
-    ? "s.id in (select assignment_id from anchor where step in (select value from json_each(?)))"
-    : "a.project = ? and s.id not in (select assignment_id from anchor)";
+function replaceStoppedOnMatter(desk: Desk, c: AgentChange, id: string) {
+  const refs = [...(c.matter ? [c.matter] : []), ...(c.steps ?? [])];
+  if (refs.length === 0) {
+    return;
+  }
   for (const { id: old } of desk.db
-    .query<{ id: string }, [string | null]>(
-      `select s.id from assignment s join agent a on a.id = s.agent_id where a.status = 'stopped' and s.closed_at is null and ${onSubject}`
+    .query<{ id: string }, [string]>(
+      `select distinct s.id from assignment s join agent a on a.id = s.agent_id
+        left join anchor n on n.assignment_id = s.id
+        where a.status = 'stopped' and s.closed_at is null
+          and (s.matter_id in (select value from json_each(?1)) or n.step in (select value from json_each(?1)))`
     )
-    .all(c.steps ? JSON.stringify(c.steps) : (c.project ?? null))) {
+    .all(JSON.stringify(refs))) {
     closeAssignmentRow(desk.db, old, {
       outcome: `replaced by ${id}`,
       replaced: true,
@@ -216,7 +217,7 @@ const writeColumns = ({ db }: Desk, id: string, c: AgentChange) =>
  */
 function rePoint(desk: Desk, id: string, c: AgentChange) {
   const { db } = desk;
-  if (c.steps) {
+  if (c.matter || c.steps) {
     writeSubject(desk, id, currentAssignmentOf(db, id)?.id ?? "", c);
     return;
   }
@@ -264,11 +265,13 @@ function apply(
           "update agent set status = 'stopped', stopped_at = ? where id = ?",
           [now(), id]
         );
+        parkAgentMatterWork(db, id);
       }
       break;
     case "resume":
       refused = resumeRefusal(desk, c.agent);
       if (!refused) {
+        unparkAgentMatterWork(db, id);
         due("resumed");
       }
       break;
@@ -294,14 +297,23 @@ function apply(
   return refused ? { error: refused } : { id };
 }
 
-/** The agent that takes the matter some refs find (`agentForMatterOf`, among the standing agents), the book read once. */
+/** Selects the active registered agent profile for a matter by step needs (owner's explicit pick wins). */
 async function readTakerOf(db: Desk["db"]) {
   const people = await readPeople();
-  const find = matterFinderOf(await readMatterBook(people, dayNow()));
-  const take = agentForMatterOf(standingAgents(db), people.truth);
-  return (refs: readonly string[], prefer?: string) => {
-    const v = find(refs, prefer);
-    return v && take(v);
+  const book = await readMatterBook(people, dayNow());
+  const byId = new Map(book.map((v) => [v.id, v]));
+  const find = matterFinderOf(book);
+  const shown = projectOf(people.truth);
+  const select = selectWorkerOf(standingAgents(db));
+  return (refs: readonly string[], prefer?: string, ownerPick?: string) => {
+    const v = (prefer ? byId.get(prefer) : undefined) ?? find(refs, prefer);
+    if (!v) {
+      return;
+    }
+    return select({
+      needsCoding: Boolean(shown(v)?.repos.length),
+      ownerPick,
+    })?.id;
   };
 }
 
@@ -345,9 +357,13 @@ async function changeFactsOf(
       matterOf,
     };
   }
-  if (c.data.steps) {
+  if (c.data.matter || c.data.steps) {
     return {
-      taker: (await readTakerOf(desk.db))(c.data.steps, c.data.matter),
+      taker: (await readTakerOf(desk.db))(
+        c.data.steps ?? [],
+        c.data.matter,
+        c.data.agent
+      ),
     };
   }
   return { blocked: await startBlockOf(desk, runtimeOf(c.data)) };

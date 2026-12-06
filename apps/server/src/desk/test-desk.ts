@@ -233,20 +233,26 @@ export async function pastFirstDecision(desk: Desk, s: ReturnType<typeof on>) {
     )
     .all(s.id)
     .map((a) => a.step);
-  const { id } = await withMatters(
-    steps.length ? [matterView(`mat_first_${s.id}`, steps)] : [],
-    () =>
-      askDecision(desk, s, {
-        ...decisionFields("yes"),
-        context: "A made-up first card.",
-        deadline: ahead(24 * HOUR),
-        options: [
-          { id: "yes", label: "Yes" },
-          { id: "no", label: "No" },
-        ],
-        question: "Go ahead?",
-        title: "a test card",
-      })
+  let mockMatters: ReturnType<typeof matterView>[] = [];
+  if (s.matter_id) {
+    mockMatters = [
+      matterView(s.matter_id, steps.length ? steps : [`obs_${s.matter_id}`]),
+    ];
+  } else if (steps.length > 0) {
+    mockMatters = [matterView(`mat_first_${s.id}`, steps)];
+  }
+  const { id } = await withMatters(mockMatters, () =>
+    askDecision(desk, s, {
+      ...decisionFields("yes"),
+      context: "A made-up first card.",
+      deadline: ahead(24 * HOUR),
+      options: [
+        { id: "yes", label: "Yes" },
+        { id: "no", label: "No" },
+      ],
+      question: "Go ahead?",
+      title: "a test card",
+    })
   );
   await answerAgentQuestion(id, ["yes"]);
   return id;

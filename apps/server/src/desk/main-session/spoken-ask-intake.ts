@@ -12,7 +12,10 @@ import { ASK_SPOKEN } from "../../host/events";
 import { askOf, LEDGER, parseLedgerEntry } from "../../memory/memory-files";
 import { isSpokenAsk, type LedgerEntry } from "../../records/ledger-entry";
 import { notifyPhone, pushIdOf } from "../../sources/voice-server-push";
+import { openAssignment } from "../door/agent-actions";
 import {
+  defaultWorkerOf,
+  ownAssignmentOf,
   readPersonalBrief,
   roleAssignmentOf,
   roleStartBlockOf,
@@ -207,37 +210,61 @@ export async function receiveSpokenAsks(desk: Desk) {
   })();
   const orphans = told.filter(({ place }) => !place);
   if (orphans.length > 0) {
-    const newest = orphans.reduce((n, { a }) => (a.at > n ? a.at : n), "");
-    const blocked = await roleStartBlockOf(desk, "personal", () => newest);
-    try {
+    const worker = defaultWorkerOf(db);
+    if (worker) {
       db.transaction(() => {
-        const place = roleAssignmentOf(
-          desk,
-          "personal",
-          readPersonalBrief(),
-          blocked
+        const assignment =
+          ownAssignmentOf(db, worker.id) ??
+          openAssignment(desk, worker.id, { openedBy: "owner" });
+        queue(
+          db,
+          ASK_SPOKEN,
+          orphans.flatMap(({ a, to }) =>
+            receiptOf(db, a.id)
+              ? []
+              : [
+                  {
+                    assignment,
+                    eventId: a.id,
+                    payload: payloadOf(a, to),
+                  },
+                ]
+          )
         );
-        if ("assignment" in place) {
-          queue(
-            db,
-            ASK_SPOKEN,
-            orphans.flatMap(({ a, to }) =>
-              receiptOf(db, a.id)
-                ? []
-                : [
-                    {
-                      assignment: place.assignment,
-                      eventId: a.id,
-                      payload: payloadOf(a, to),
-                    },
-                  ]
-            )
-          );
-        }
       })();
-    } catch (error) {
-      // Registering the Personal agent failed (its home not made): its asks wait for the next tick.
-      log("desk.asks", { ...errorOf(error), ok: false });
+    } else {
+      const newest = orphans.reduce((n, { a }) => (a.at > n ? a.at : n), "");
+      const blocked = await roleStartBlockOf(desk, "personal", () => newest);
+      try {
+        db.transaction(() => {
+          const place = roleAssignmentOf(
+            desk,
+            "personal",
+            readPersonalBrief(),
+            blocked
+          );
+          if ("assignment" in place) {
+            queue(
+              db,
+              ASK_SPOKEN,
+              orphans.flatMap(({ a, to }) =>
+                receiptOf(db, a.id)
+                  ? []
+                  : [
+                      {
+                        assignment: place.assignment,
+                        eventId: a.id,
+                        payload: payloadOf(a, to),
+                      },
+                    ]
+              )
+            );
+          }
+        })();
+      } catch (error) {
+        // Registering the fallback agent failed: its asks wait for the next tick.
+        log("desk.asks", { ...errorOf(error), ok: false });
+      }
     }
   }
   // The cursor as it stands now (an assignment that closed meanwhile gave asks back into it), in one transaction.

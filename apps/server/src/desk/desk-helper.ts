@@ -17,7 +17,6 @@ import { tick } from "./desk-clock";
 import { tickOnWrites } from "./desk-ticks";
 import { openDoor } from "./door/desk-door";
 import { resumeOutsideAsks } from "./main-session/main-session-resume";
-import { catchUpHandoffs } from "./one-off-projects";
 import { claudeSdkRuntime } from "./runtimes/claude-sdk-runtime";
 import { codexAppRuntime } from "./runtimes/codex-app-runtime";
 import type { Runtime } from "./runtimes/contract";
@@ -29,6 +28,7 @@ import {
   stepFollowsAndStops,
   stepGithubWaits,
   stepMatterIds,
+  stepMatterWork,
   stepMoves,
   stepRoleCheck,
   stepRoles,
@@ -141,6 +141,7 @@ export async function openDeskHelper(): Promise<Desk> {
       done: stepDecisionTables(),
       step: "decision tables",
     });
+    log("desk.store_step", { done: stepMatterWork(), step: "matter work" });
   } catch (error) {
     log("desk.store_step", { ...errorOf(error), ok: false });
     console.error(`${clock().toISOString()} desk: ${String(error)}`);
@@ -149,10 +150,6 @@ export async function openDeskHelper(): Promise<Desk> {
   const d: Desk = { db: openDesk(), runtimes: RUNTIMES };
   endTurnsCutByRestart(d);
   resumeOutsideAsks(d);
-  // Before the door opens and any agent wakes: each one-off project's agent holds its handoff.
-  await catchUpHandoffs(d).catch((error: unknown) =>
-    log("desk.one_off_project", { ...errorOf(error), ok: false })
-  );
   openDoor(d);
   return d;
 }
