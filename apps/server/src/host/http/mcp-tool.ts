@@ -200,11 +200,11 @@ export const isHisRead = (server: McpServer, agent?: string) =>
   !(agent || READERS.has(server));
 
 /** Each tool's page, its full answer and argument rules, opened with `fetch("ask/<tool>")`: kept out of its description, so a client loads it only for a tool it uses. */
-const PAGES = new Map<string, string>();
+const PAGES = new WeakMap<McpServer, Map<string, string>>();
 
 /** The page `fetch("ask/<tool>")` opens; none for another id. */
-export const toolPageOf = (id: string) =>
-  id.startsWith("ask/") ? PAGES.get(id.slice(4)) : undefined;
+export const toolPageOf = (server: McpServer, id: string) =>
+  id.startsWith("ask/") ? PAGES.get(server)?.get(id.slice(4)) : undefined;
 
 /**
  * Registers one tool, its description given whole or as what it is for then its page (`toolPageOf`); `isData`: its answers are data, wrapped as such where they are made (`asDataOf`); by default each
@@ -228,7 +228,7 @@ export function tool<S extends z.ZodObject>(
   const [says, page] =
     typeof description === "string" ? [description] : description;
   if (page) {
-    PAGES.set(name, page);
+    PAGES.set(server, (PAGES.get(server) ?? new Map()).set(name, page));
   }
   // An agent's reads at the door stay within `READ_BUDGET`; his own app's are whole.
   const readsBudget = READERS.has(server)

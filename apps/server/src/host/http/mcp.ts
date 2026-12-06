@@ -90,7 +90,7 @@ import { type Refused, SCOPE, type Verify } from "./auth";
 import { connector, connectorOrigin, text } from "./http";
 import { actionLogTool } from "./mcp-action-log";
 import { answerCheckTool } from "./mcp-answer-check";
-import { appointmentTools, openFetched } from "./mcp-appointments";
+import { appointmentTools, FetchArgs, openFetched } from "./mcp-appointments";
 import { deleteFromMemoryTool } from "./mcp-deletions";
 import { designCatalogTool } from "./mcp-design-catalog";
 import { integrationsTool } from "./mcp-integrations";
@@ -266,22 +266,8 @@ export function buildServer(readsOnly = false) {
       "Open by id: a conversation or unit another tool cited (a page of turns), a matter (`matter_…`) or its thread (`<id>/thread`), an observation (`obs_…`), an appointment (`apt_…`), a message (`msg:<source>|<id>`), a file's reading (`file:<ref>`), payments (`payments-days:<from>/<to>`), a paid card's slip (`payment-slip:<id>`), a person's read part, or a page: `ask/<name>`, a card's part, or `ask/<tool>`, a tool's full answer and rules. A card's `life:<ref>` links are these refs. `at`/`until` cut a recording to a span. Each id's answer: `fetch(\"ask/fetch\")`.",
       "Open by id: a conversation or a unit (chat, mail) another tool cited, in full (who spoke and the words, a page of turns at a time; an ask's `ref` (a turn) opens its conversation as it is now, 5 turns before his words), or a part of a read: the ref a person read ends with under Next reads (`person:ana/year/2024`), an ask page (`ask/<name>`: how to ask a card's part), a matter (`matter_…`), a matter's thread (`<matter id>/thread`, JSON: `thread`, its lines in time order, each with `at`, `day`, `kind` (message, call, voice, quote: the line a fact cites, with `channel`, `speaker` (a party), `facts` (the observations citing it), `open` (the link into its app) and a call's `span` (`at`, `until`: its recording's cut); moment (an episode); payment (`amount`, `currency`, `category`, `payment` id, its `episode`); event (an appointment Life added, `start`); todo_item; life (Life's change to his list)), `text` and `ref` (what `fetch` opens; a moment, a to-do item and Life's change carry `step` instead, their matter step's id); the newest 30 lines by whole days, `nextBefore` pages back with `<id>/thread/before/<day>`), an observation (`obs_…`), an appointment Life added to his calendar (`apt_…`, as `read_appointments` gives it), a message (`msg:<source>|<message id>`, as `read_chats` gives them), what Life read off a file (`file:<ref>`), or his payments of some days (`payments-days:<from>/<to>`, as `read_payments` shows them), or a paid payment card's slip (`payment-slip:<card id>`, JSON: `slips`, the images in his Photos that may be its bank's slip, each `{path, at, amount, savedBy?}`, and `why` when there are none yet), each opened with `id` alone (no `fromTurn`, no `limit`). A card's `life:<ref>` links are these refs. `at` and `until` cut a recording (a conversation, a voice unit or a turn ref, which then opens at their first turn) to that span, such as a call's exact one: the turns that overlap it, a turn crossing an edge kept to its words wholly inside (by the voice server's word timings; none without them).",
     ],
-    z.object({
-      at: isoDateTime
-        .optional()
-        .describe("A recording cut from this instant (a call's `at`)"),
-      fromTurn: z.int().min(0).optional(),
-      id: z
-        .string()
-        .describe(
-          "Conversation id, unit id or turn ref from another tool, or a read part ref from Next reads"
-        ),
-      limit: z.int().min(1).max(500).optional(),
-      until: isoDateTime
-        .optional()
-        .describe("A recording cut before this instant (a call's `until`)"),
-    }),
-    (a) => openFetched(a)
+    FetchArgs,
+    (a) => openFetched(a, server)
   );
   tool(
     server,
@@ -635,10 +621,7 @@ export function buildServer(readsOnly = false) {
     tool(
       server,
       "change_todo_item",
-      [
-        "Change the owner's to-do list (Apple Reminders or Google Tasks, whichever this install uses), or, for an add only, with `obs`, a to-do or promise he said aloud (his auto-add permission): add, edit, done, undone, remove or restore; undo one with its inverse. A change the app cannot do is refused, saying so. `target`: an item's id from `read_open_todo_items` (all but add). Logged in Life's history; `read_day` shows it.",
-        `Change the owner's to-do list (his to-dos in Apple Reminders or Google Tasks, whichever this install uses), only for what he explicitly asked (in this chat, or an ask), or, for an add only, with \`obs\`, a to-do or promise he said aloud (his auto-add permission): add, edit, done, undone (ticked back open), remove or restore (back into \`list\`); undo one with its inverse. A change the app cannot do (Google Tasks: restore, a section, urgent, an alarm) is refused, saying so. \`target\` is an item's id as \`read_open_todo_items\` gives it (all but add). Logged in Life's history; \`read_day\` shows it.`,
-      ],
+      "Change the owner's to-do list (Apple Reminders or Google Tasks, whichever this install uses), or, for an add only, with `obs`, a to-do or promise he said aloud (his auto-add permission): add, edit, done, undone, remove or restore; undo one with its inverse. A change the app cannot do is refused, saying so. `target`: an item's id from `read_open_todo_items` (all but add). Logged in Life's history; `read_day` shows it.",
       ChangeTodoItemArgs,
       (a) => request(a),
       REVERSIBLE
@@ -646,10 +629,7 @@ export function buildServer(readsOnly = false) {
     tool(
       server,
       "read_open_todo_items",
-      [
-        "To find an item's id or a list before `change_todo_item`, or when he asks what is on his list (due on a day: `read_day`). His open to-do items (JSON), of one list or all: each one's id, title, notes, due, list and section, and every list's sections (none in Google Tasks), empty ones too.",
-        `To find an item's id or a list before \`change_todo_item\`, or when he asks what is on his list (what is due on a day: \`read_day\`). The owner's open to-do items (JSON, from Apple Reminders or Google Tasks, whichever this install uses), of one list or all: each one's id, title, notes, due, list and section, and every list's sections (none in Google Tasks), empty ones too.`,
-      ],
+      "To find an item's id or a list before `change_todo_item`, or when he asks what is on his list (due on a day: `read_day`). His open to-do items (JSON), of one list or all: each one's id, title, notes, due, list and section, and every list's sections (none in Google Tasks), empty ones too.",
       z.object({ list: z.string().optional().describe("A list's name") }),
       async ({ list }) => {
         const [items, sections] = await Promise.all([
