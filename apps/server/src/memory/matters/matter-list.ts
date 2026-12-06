@@ -5,7 +5,11 @@ import { isUnderway, type Project } from "../../records/truth";
 import { communicationStylesOf } from "../communication-styles";
 import { agentQuestionsNow } from "../decisions/agent-questions";
 import { instructionsNow, instructionsOn, modeOf } from "../instructions";
-import { deletionsNow, readDismissedMatterPins } from "../memory-files";
+import {
+  deletionsNow,
+  readCorrections,
+  readDismissedMatterPins,
+} from "../memory-files";
 import type { Party } from "../party";
 import { rankContextOf, rankedMattersOf } from "../read-open-items";
 import { goalsOf } from "../read-truth";
@@ -26,6 +30,7 @@ import {
   isHeldOf,
   type StandingAgent,
 } from "./held-matters";
+import { isStoreBack } from "./matter-controls";
 import { subjectOfMatter } from "./matter-filter";
 import { readOpenMatterHolders } from "./matter-folds";
 import { iconNow, readLifeIcons } from "./matter-icons";
@@ -47,6 +52,7 @@ import {
   readMatterBook,
   readMatterBookAndRecords,
 } from "./matters";
+import { moveEndToUndoOf } from "./move-ended";
 
 // The connector's reads of matters (`read_matters`, `read_matter`): the matters as `matterOf` reads them now, as data
 // (his phone app and the models read the same). Reads only.
@@ -615,10 +621,29 @@ export async function oneMatter<A, S = undefined>(
     ),
     situation: readMatterSituationNow(v.id),
     spending: spendingOf?.(find, v.id, [v.id, ...refsOf(v)]),
-    steps: v.steps.map((s) =>
-      s.with ? { ...s, with: people.partyOf(s.with) } : s
-    ),
+    steps: stepsWithUndoOf(v, people),
   };
+}
+
+/** A matter's steps as one matter's read gives them: who each is with as a party, and `undo` on one his Undo may still reopen (his Mark as done or Drop on its your move card, `moveEndToUndoOf`). */
+function stepsWithUndoOf(v: MatterView, people: People) {
+  const corrections = readCorrections();
+  const hasEnds = corrections.some(
+    (c) => c.kind === "move-ended" && c.matter === v.id
+  );
+  return v.steps.map((s) => ({
+    ...s,
+    ...(s.with ? { with: people.partyOf(s.with) } : {}),
+    ...(hasEnds &&
+    moveEndToUndoOf(
+      corrections,
+      `move:${v.id}/${s.ref}`,
+      isStoreBack,
+      deletionsNow().refs
+    )
+      ? { undo: { line: null } }
+      : {}),
+  }));
 }
 
 /**

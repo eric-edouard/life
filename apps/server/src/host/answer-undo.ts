@@ -17,6 +17,7 @@ import {
 } from "../memory/decisions/decision-after-answer";
 import { unsendDraft, unsendLineOf } from "../memory/draft-send";
 import { forgetTaps, oneAnswerAtATime } from "./answer-result";
+import { undoMoveEnd } from "./correct-matter";
 import { handedCountOf, readDesk } from "./desk-read";
 import { decisionAnswerEventIdOf } from "./events";
 
@@ -78,7 +79,9 @@ export const AFTER_ANSWER = {
   undo: z
     .literal(true)
     .optional()
-    .describe("Undo his answer to this card (its `undo` in `read_thread`)"),
+    .describe(
+      "Undo his answer to this card (its `undo` in `read_thread`), or his Mark as done or Drop on a your move card (`move:…`, while its `undo` shows)"
+    ),
 };
 
 /** His mark on card `ref` (one `rated` line, nothing else changes), or his Undo of his answer (`undoAnswer`); never both at once. */
@@ -112,6 +115,19 @@ export const undoAnswer = (ref: string) =>
 async function undo(ref: string) {
   const d = agentQuestionsNow().find((x) => x.id === ref);
   if (!d?.answer) {
+    // His Mark as done or Drop on a your move card: what it closed opens again.
+    const reopened = ref.startsWith("move:")
+      ? await undoMoveEnd(ref)
+      : undefined;
+    if (reopened) {
+      forgetTaps(ref);
+      return {
+        changed: { state: "open" },
+        done: reopened,
+        kind: "your move",
+        ref,
+      };
+    }
     // His Later is the one answer to a check that isn't a decision Undo takes back.
     const lifted = await liftLaterOf(ref, d?.matter ?? undefined);
     if (lifted) {

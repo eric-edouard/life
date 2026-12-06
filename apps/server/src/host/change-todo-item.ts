@@ -182,18 +182,22 @@ export function changeAskedTodoItem(
 /** The most one tick takes: both backends' commands are killed after a minute (`exec`'s default). */
 export const TICK_LIMIT_MS = MIN;
 
+/** Whether his list app puts a removed to-do item back (`restore`): Reminders yes, Google Tasks no. */
+export const canRestoreTodoItems = () => Boolean(backend().restore);
+
 /** What his word does to a matter's to-do items: the change it makes, and why (the ledger's line). */
 const MATTER_CHANGE = {
   deleted: { change: "remove", why: "he deleted them from memory" },
   done: { change: "done", why: "his matter marked done" },
   remove: { change: "remove", why: "his step dropped" },
+  restore: { change: "restore", why: "his Drop undone" },
   undone: { change: "undone", why: "his matter reopened" },
 } as const;
 
 /**
  * Changes the to-do items `keys` (their ledger keys, as a matter's steps name them) on his word `said` about their
  * matter: ticks them (`done`), removes them from his list (`remove`: his Drop, won't be done), or unticks the ticked
- * ones still on it (`undone`: his Reopen), one `changeTodoItem` each, in turn, `onChanged` after each. Refused,
+ * ones still on it (`undone`: his Reopen), puts removed ones back into their list (`restore`: his Undo of a Drop), one `changeTodoItem` each, in turn, `onChanged` after each. Refused,
  * changing none, when one is an item of another list app than this install's; a change the list app refused throws its
  * error, the ones before it standing.
  */
@@ -208,7 +212,8 @@ export async function changeMatterTodoItems(
     (it) =>
       keys.includes(it.key) &&
       (kind !== "undone" ||
-        (it.fields.completed && !it.fields.deleted && !it.fields.lost))
+        (it.fields.completed && !it.fields.deleted && !it.fields.lost)) &&
+      (kind !== "restore" || (it.fields.deleted && !it.fields.lost))
   );
   const foreign = items.find((it) => !it.target.startsWith(`${b.prefix}:`));
   if (foreign) {
@@ -221,6 +226,7 @@ export async function changeMatterTodoItems(
     const change = await changeAskedTodoItem(
       {
         kind: MATTER_CHANGE[kind].change,
+        ...(kind === "restore" ? { list: String(it.fields.list ?? "") } : {}),
         said,
         target: it.target.slice(b.prefix.length + 1),
         title,

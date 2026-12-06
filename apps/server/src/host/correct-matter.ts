@@ -8,8 +8,10 @@ import {
 } from "../memory/find-refs";
 import {
   endMatterSteps,
+  isStoreBack,
   recordMatterControl,
   reopenMatterVersion,
+  restoreMatterBefore,
 } from "../memory/matters/matter-controls";
 import {
   type MatterStepNow,
@@ -18,13 +20,27 @@ import {
 } from "../memory/matters/matter-steps";
 import { findMatter } from "../memory/matters/matter-store";
 import { type MatterView, readMatterBook } from "../memory/matters/matters";
-import { recordCorrection } from "../memory/memory-files";
+import { type MoveEnded, moveEndToUndoOf } from "../memory/matters/move-ended";
+import {
+  deletionsNow,
+  readCorrections,
+  readLedger,
+  recordCorrection,
+} from "../memory/memory-files";
 import { type People, readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
 import { isoDateTime } from "../records/fields";
-import { MatterFeedback } from "../records/matter-version";
+import { type Matter, MatterFeedback } from "../records/matter-version";
 import { Correction } from "../records/observation";
-import { changeMatterTodoItems, TICK_LIMIT_MS } from "./change-todo-item";
+import {
+  isOpenTodoItem,
+  todoItemsOf,
+} from "../todo-list/todo-items-from-ledger";
+import {
+  canRestoreTodoItems,
+  changeMatterTodoItems,
+  TICK_LIMIT_MS,
+} from "./change-todo-item";
 import type { ToolCall } from "./http/mcp-tool";
 import { openDecisionOf } from "./inbox";
 
@@ -174,7 +190,8 @@ export async function endByHisWord(
   onClosed?: (done: number, of: number, key: string) => void,
   isDropped = false,
   matterId?: string,
-  closeWhole = true
+  closeWhole = true,
+  card?: { ref: string; title: string }
 ) {
   const items = open.filter((s) => s.kind === "todo_item").map((s) => s.ref);
   const observations = open
@@ -190,32 +207,138 @@ export async function endByHisWord(
           onClosed
         )
       : [];
-  let stored: unknown;
-  if (matterId) {
-    stored = closeWhole
-      ? recordMatterControl(matterId, {
-          kind: isDropped ? "dismiss" : "handled",
-        })?.matter
-      : endMatterSteps(
-          matterId,
-          open.map((s) => s.ref),
-          isDropped
-        );
-  }
+  const stored = matterId
+    ? storedEndOf(matterId, open, isDropped, closeWhole)
+    : undefined;
+  const outdated =
+    observations.length > 0
+      ? await recordCorrection({
+          kind: "outdated",
+          note,
+          observations,
+          ...(isDropped ? { outcome: "dropped" } : {}),
+        })
+      : undefined;
+  // His tap on a your move card: what it closed, for his Undo (`moveEndToUndoOf`).
+  // ponytail (#2479): a failure after the store or `outdated` write and before this line leaves that tap with no Undo; his
+  // Reopen still opens the matter. Write this first, with the store's version reserved, if it ever shows up.
+  // A Drop of items his list app can't put back (Google Tasks) has no Undo: none is offered.
+  const isUndoable = !(isDropped && items.length > 0 && !canRestoreTodoItems());
+  const ended =
+    card && matterId && open.length > 0 && isUndoable
+      ? await recordCorrection({
+          items,
+          kind: "move-ended",
+          matter: matterId,
+          note,
+          ref: card.ref,
+          steps: open.map((s) => s.ref),
+          title: card.title,
+          ...(isDropped ? { dropped: true } : {}),
+          ...(stored ? { matterRev: stored.rev } : {}),
+        })
+      : undefined;
   return [
     ...closed,
-    ...(observations.length > 0
-      ? [
-          await recordCorrection({
-            kind: "outdated",
-            note,
-            observations,
-            ...(isDropped ? { outcome: "dropped" } : {}),
-          }),
-        ]
-      : []),
+    ...(outdated ? [outdated] : []),
     ...(stored ? [stored] : []),
+    ...(ended ? [ended] : []),
   ];
+}
+
+/** His end of the steps `open` in the matter store: the whole matter closed, else those steps ended; only a version this wrote (one left as it was is no change of his to report, nor for his Undo to put back). */
+function storedEndOf(
+  matterId: string,
+  open: readonly MatterStepNow[],
+  isDropped: boolean,
+  closeWhole: boolean
+): Matter | undefined {
+  if (!closeWhole) {
+    return endMatterSteps(
+      matterId,
+      open.map((s) => s.ref),
+      isDropped
+    );
+  }
+  const control = recordMatterControl(matterId, {
+    kind: isDropped ? "dismiss" : "handled",
+  });
+  return control?.isWritten ? control.matter : undefined;
+}
+
+/**
+ * His Undo of his Mark as done or Drop on your move card `ref` (`answer_decision` with `undo`): exactly what that tap
+ * closed (its `move-ended` line) opens again, while `moveEndToUndoOf` allows it: its to-do items unticked, or put back
+ * into their list when dropped; the matter store's version before his tap written again; then one `matter-reopened` on
+ * its steps, which lifts his `outdated` and seals the Undo. Undefined when there is no such tap to take back. Refused,
+ * nothing written, when an item changed on his list since (deleted, or gone); an item already back as it was is
+ * skipped, so a retry after a failure finishes it.
+ */
+export async function undoMoveEnd(ref: string) {
+  const end = moveEndToUndoOf(
+    readCorrections(),
+    ref,
+    isStoreBack,
+    deletionsNow().refs
+  );
+  if (!end) {
+    return;
+  }
+  const toChange = itemsToReopenOf(end);
+  // The store first: a sync append, refused (nothing written) when the matter moved since; a retry finds it back.
+  const restored =
+    end.matterRev === undefined
+      ? undefined
+      : restoreMatterBefore(end.matter, end.matterRev);
+  if (end.matterRev !== undefined && !restored) {
+    throw new Error(
+      "Not done: Life changed this matter since; nothing was undone."
+    );
+  }
+  const note = `Undo of ${end.dropped ? "Drop" : "Mark as done"} (${ref}).`;
+  const changed = await changeMatterTodoItems(
+    toChange,
+    note,
+    end.dropped ? "restore" : "undone"
+  );
+  const reopened = await recordCorrection({
+    kind: "matter-reopened",
+    matter: end.matter,
+    note,
+    steps: end.steps,
+  });
+  return [...changed, ...(restored ? [restored] : []), reopened];
+}
+
+/**
+ * The to-do items of his tap `end` his Undo changes back: each still as his tap left it (ticked, or removed when he
+ * dropped it, at or before his tap) and not lost. One already back is skipped (an Undo that failed partway, retried);
+ * any other change on his list since (ticked or removed again later, deleted, lost) refuses the Undo, nothing written.
+ */
+function itemsToReopenOf(end: MoveEnded) {
+  const items = [...todoItemsOf(readLedger()).values()];
+  const tapAt = Date.parse(end.at);
+  const isByTap = (at: string | undefined) => Date.parse(at ?? "") <= tapAt;
+  return end.items.filter((key) => {
+    const it = items.find((x) => x.key === key);
+    const f = it?.fields;
+    if (it && isOpenTodoItem(it)) {
+      return false;
+    }
+    const isAsLeft =
+      it &&
+      f &&
+      !f.lost &&
+      (end.dropped
+        ? f.deleted && f.list && isByTap(it.removedAt) && canRestoreTodoItems()
+        : f.completed && !f.deleted && isByTap(it.closedAt));
+    if (!isAsLeft) {
+      throw new Error(
+        `Not done: "${f?.title ?? key}" changed on your list since; nothing was undone.`
+      );
+    }
+    return true;
+  });
 }
 
 /**

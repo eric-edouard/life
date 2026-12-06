@@ -6,11 +6,15 @@ import { actOutcomeOf } from "../memory/decisions/agent-question-state";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { rateOffersOf } from "../memory/decisions/decision-after-answer";
 import { deliveryOf } from "../memory/decisions/decision-delivery";
-import type { Decision } from "../memory/decisions/life-decisions";
+import {
+  type Decision,
+  LIFE_DECISIONS,
+} from "../memory/decisions/life-decisions";
 import type {
   DeletionCopy,
   ThreadEntriesHolding,
 } from "../memory/delete-from-memory";
+import { isStoreBack } from "../memory/matters/matter-controls";
 import {
   iconNow,
   MATTER_ICON_PICKS,
@@ -22,7 +26,8 @@ import {
   readLaterUntil,
   readMatterBook,
 } from "../memory/matters/matters";
-import { deletionsNow } from "../memory/memory-files";
+import { type MoveEnded, shownMoveEndsOf } from "../memory/matters/move-ended";
+import { deletionsNow, readCorrections } from "../memory/memory-files";
 import {
   isInboxDecision,
   type OpeningPart,
@@ -30,6 +35,7 @@ import {
 } from "../memory/opening-part";
 import { readPeople } from "../memory/who";
 import { dayNow, readEventZone } from "../memory/zones";
+import { answerIconOf } from "../records/answer-icon";
 import { undoOf } from "./answer-undo";
 import { shownAskFilesOf } from "./ask-files";
 import { quietLineOf, quietLineRefOf, readDesk } from "./desk-read";
@@ -354,7 +360,10 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
         checks,
         new Set(items.flatMap((i) => (i.kind === "ask" ? [i.ref] : []))),
         (c) => !laterUntil(c.ref),
-        (c) => lifesCheckItemOf(c, c.at ?? to, laterUntil, looks)
+        (c) => lifesCheckItemOf(c, c.at ?? to, laterUntil, looks),
+        shownMoveEndsOf(readCorrections(), now, isStoreBack, gone).map(
+          endedMoveItemOf
+        )
       );
   const version = versionOf(JSON.stringify({ items, opening }));
   if (o.ifNot === version) {
@@ -368,6 +377,34 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
     version,
   };
 }
+
+/** His your move card he ended (`move-ended`), settled on his opening screen while its Undo shows (`shownMoveEndsOf`). */
+const endedMoveItemOf = (e: MoveEnded) => ({
+  at: e.at,
+  decision: {
+    answer: {
+      at: e.at,
+      note: e.note ?? null,
+      options: [e.dropped ? "drop" : "done"],
+    },
+    ask: null,
+    options: LIFE_DECISIONS["your move"].options
+      .filter((o) => "ends" in o)
+      .map((o) => ({ icon: answerIconOf(o), id: o.id, label: o.label })),
+    question: e.title,
+    rate: null,
+    sent: null,
+    title: e.title,
+    undo: { line: null },
+    withdrawn: null,
+  },
+  isOpen: false,
+  kind: "ask" as const,
+  later: null,
+  ref: e.ref,
+  state: "settled" as const,
+  timeZone: readEventZone(e.at),
+});
 
 /** Life's own check that shows in his thread: every one but an agent's decision (its card is placed by its delivery) and his your move card. */
 const isLifesThreadCheck = (c: Decision) =>
@@ -407,15 +444,17 @@ const OPENING_PARTS: readonly { part: OpeningPart; says: string }[] = [
  * What his phone's opening screen shows (his ask of 4 Dec 2026), as Life says it: `greeting` ("Hi", his pick of 5 Dec 2026);
  * `parts`, each of `OPENING_PARTS` with its line and the refs of the open checks in it (`openingPartOf`), in his inbox's
  * order (`inboxOrderOf`), an empty one left out; `asks`, the item (`itemOf`) of each of those refs `inThread` lacks (a
- * your move card, an ending check), so the phone draws every row from this read. An agent's decision shows only once
+ * your move card, an ending check), so the phone draws every row from this read, then his your move cards he ended
+ * still to undo (`ended`, settled, on no part). An agent's decision shows only once
  * delivered (in the thread): the gate may hold it; an ask his Later holds (`isWaiting` false) shows on no part, so
  * with every ask held he hears that nothing waits. Pure.
  */
-const openingOf = <I>(
+const openingOf = <I, E>(
   checks: readonly Decision[],
   inThread: ReadonlySet<string>,
   isWaiting: (c: Decision) => boolean,
-  itemOf: (c: Decision) => I
+  itemOf: (c: Decision) => I,
+  ended: readonly E[] = []
 ) => {
   const byPart = Map.groupBy(
     checks.filter(
@@ -436,7 +475,8 @@ const openingOf = <I>(
   return {
     asks: OPENING_PARTS.flatMap(({ part }) => inPart(part))
       .filter((c) => !inThread.has(c.ref))
-      .map(itemOf),
+      .map((c): I | E => itemOf(c))
+      .concat(ended),
     greeting: parts.length ? "Hi" : "Hi. Nothing's waiting on you.",
     parts,
   };

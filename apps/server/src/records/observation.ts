@@ -221,6 +221,8 @@ export type Cut = z.infer<typeof Cut>;
  * the one he picked. `deferred` is his Later on any check, by its `ref`: until `until` (an instant Life picked, or a
  * `later` instruction's; one naming home, 24 hours, ended when read once he arrived home), the latest for a ref wins (replaced `your-move-not-now` on 25 Nov 2026). `not-at-organization` is
  * his No on an at organization card: `person` is not at `organization`, and that pair is never asked again (life#874).
+ * `move-ended` is what his Mark as done or Drop on a your move card (`ref`) closed: its `steps`, their to-do `items`, and the
+ * matter store's version it wrote (`matterRev`); his Undo takes back exactly that (`moveEndToUndoOf`), never read as an ending.
  * `deleted` is his word that something goes from his memory: `refs` (units, facts, episodes, messages, turns, files, matters,
  * cards) whose line is gone, and `cuts` (words inside a line, by their places and a digest, never the words themselves).
  * `oldHashes` are the hashes of the units it changed, so a fact read from those words is deleted, not replaced; `shown`
@@ -351,6 +353,22 @@ export const Correction = z
         ...Correcting,
         kind: z.literal("matter-reopened"),
         ...PINNED,
+      })
+      .strict(),
+    z
+      .object({
+        ...Correcting,
+        dropped: z.literal(true).optional(),
+        /** Its to-do items (ledger keys): ticked, or removed on his Drop (`dropped`). */
+        items: z.array(z.string().min(1)),
+        kind: z.literal("move-ended"),
+        matter: z.string().min(1),
+        /** The matter store's version his tap wrote, when it wrote one: his Undo puts back the one before it. */
+        matterRev: z.number().int().optional(),
+        ref: z.string().startsWith("move:"),
+        steps: z.array(z.string().min(1)).min(1),
+        /** The card's title as he saw it (its step's words), for its settled row while his Undo shows. */
+        title: z.string(),
       })
       .strict(),
     z

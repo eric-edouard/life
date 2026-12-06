@@ -437,3 +437,11 @@ export function findMatter(
 ): Matter | undefined {
   return readMatters(deletionsNow(), undefined, file).find((m) => m.id === id);
 }
+
+/** The version of matter `id` stored just before its version `rev` (the newest with a lower `rev`), or undefined. */
+export const matterVersionBefore = (
+  id: string,
+  rev: number,
+  file = MATTER_VERSIONS
+): Matter | undefined =>
+  readAllMatterVersions(file).findLast((m) => m.id === id && m.rev < rev);

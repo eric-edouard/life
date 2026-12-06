@@ -1,0 +1,296 @@
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { mkdirSync, rmSync } from "node:fs";
+import { dirname } from "node:path";
+import { clock } from "../core/clock";
+import { appendJsonl } from "../core/files";
+import {
+  isStoreBack,
+  recordMatterControl,
+} from "../memory/matters/matter-controls";
+import { appendMatter, findMatter } from "../memory/matters/matter-store";
+import { moveEndToUndoOf } from "../memory/matters/move-ended";
+import {
+  CORRECTIONS,
+  LEDGER,
+  MATTER_VERSIONS,
+  readCorrections,
+  recordCorrection,
+} from "../memory/memory-files";
+import { action } from "../memory/record-fixtures";
+import { outdatedBy } from "../memory/retirements";
+import { LedgerEntry } from "../records/ledger-entry";
+import type { Matter } from "../records/matter-version";
+import { undoAnswer } from "./answer-undo";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as todo from "./change-todo-item";
+import { endByHisWord } from "./correct-matter";
+import { readThread } from "./life-thread";
+
+// Regression undo-step-done (7 Dec 2026): he marked a step done on its your move card and asked for an Undo; `undo` on a
+// `move:` ref threw "has no answer of his to undo", as a your move card stores no answer. His tap now leaves one
+// `move-ended` line of what it closed, and his Undo takes back exactly that while nothing moved since. Made-up matter.
+
+const M = "matter_0000000a0d01";
+const ITEM = "entry_000000000a01";
+const OBS = "obs_000000000a01";
+const REF = `move:${M}/${ITEM}`;
+const matter = (): Matter => ({
+  areas: [],
+  at: clock().toISOString(),
+  deadline: null,
+  delivery: "offer",
+  evidence: "strong",
+  feedback: null,
+  goal: "The gate is fixed",
+  id: M,
+  impact: "medium",
+  materialChange: "none",
+  matterKey: M,
+  nextLook: null,
+  notifiedAt: null,
+  notifiedDeadline: null,
+  notifiedVersions: null,
+  people: [],
+  policyHash: "0123456789abcdef",
+  projects: [],
+  rev: 1,
+  schemaVersion: 1,
+  snoozedUntil: null,
+  sources: [{ at: clock().toISOString(), sourceRef: "msg:gmail|a0d01" }],
+  state: "open",
+  steps: [
+    { kind: "todo_item", ref: ITEM },
+    { kind: "promise", ref: OBS },
+  ],
+  title: "Garden gate",
+  unknowns: [],
+});
+const now = (ref: string, kind: string) => ({
+  at: "2026-12-01T10:00:00.000Z",
+  day: "2026-12-01",
+  kind: kind as "todo_item",
+  quote: "Fix the gate",
+  ref,
+  text: "Fix the gate",
+});
+/** The item as his list holds it: added, then ticked by his tap (or `after`, what changed on his list since). */
+const ledger = (...after: Record<string, unknown>[]) =>
+  appendJsonl(LEDGER, LedgerEntry, [
+    action({
+      after: { list: "Home", title: "Fix the gate" },
+      id: ITEM,
+      target: "reminder:a01",
+    }),
+    ...after.map((a, i) =>
+      action({
+        after: a,
+        at: `2026-12-01T11:0${i}:00.000Z`,
+        id: `entry_00000000ab0${i}`,
+        kind: "edit",
+        target: "reminder:a01",
+      })
+    ),
+  ]);
+/** His Mark as done on the card: the step and the fact it holds, the matter closed with them (its last open steps). */
+const tap = () =>
+  endByHisWord(
+    [now(ITEM, "todo_item"), now(OBS, "promise")],
+    '"Mark as done" on "Fix the gate"',
+    undefined,
+    false,
+    M,
+    true,
+    { ref: REF, title: "Fix the gate" }
+  );
+
+let tick: ReturnType<typeof spyOn>;
+const clear = () => {
+  for (const f of [CORRECTIONS, LEDGER, MATTER_VERSIONS]) {
+    rmSync(f, { force: true });
+  }
+};
+beforeEach(() => {
+  clear();
+  mkdirSync(dirname(LEDGER), { recursive: true });
+  appendMatter(matter());
+  tick = spyOn(todo, "changeMatterTodoItems").mockResolvedValue([]);
+});
+afterEach(() => {
+  tick.mockRestore();
+  clear();
+});
+
+test("undo-step-done: his Undo of Mark as done unticks its item, puts the matter back as it was and lifts his outdated", async () => {
+  await tap();
+  expect(findMatter(M)).toMatchObject({ rev: 2, state: "done" });
+  const [outdated, ended] = readCorrections();
+  expect(outdated).toMatchObject({ kind: "outdated", observations: [OBS] });
+  expect(ended).toMatchObject({
+    items: [ITEM],
+    kind: "move-ended",
+    matter: M,
+    matterRev: 2,
+    ref: REF,
+    steps: [ITEM, OBS],
+    title: "Fix the gate",
+  });
+  expect(
+    moveEndToUndoOf(readCorrections(), REF, isStoreBack, new Set())
+  ).toBeDefined();
+  // His opening screen keeps the card, settled, with its Undo.
+  const shown = await readThread();
+  expect("opening" in shown && shown.opening?.asks).toContainEqual(
+    expect.objectContaining({
+      decision: expect.objectContaining({
+        answer: expect.objectContaining({ options: ["done"] }),
+        options: [
+          { icon: "done", id: "done", label: "Mark as done" },
+          { icon: "drop", id: "drop", label: "Drop" },
+        ],
+        title: "Fix the gate",
+        undo: { line: null },
+      }),
+      isOpen: false,
+      ref: REF,
+      state: "settled",
+    })
+  );
+  ledger({ completed: true });
+
+  const undone = await undoAnswer(REF);
+  expect(undone).toMatchObject({
+    changed: { state: "open" },
+    kind: "your move",
+  });
+  expect(tick).toHaveBeenLastCalledWith(
+    [ITEM],
+    `Undo of Mark as done (${REF}).`,
+    "undone"
+  );
+  // The version before his tap, written again: open, its steps with no ending.
+  expect(findMatter(M)).toMatchObject({
+    rev: 3,
+    state: "open",
+    steps: matter().steps,
+  });
+  expect(readCorrections().at(-1)).toMatchObject({
+    kind: "matter-reopened",
+    matter: M,
+    steps: [ITEM, OBS],
+  });
+  expect(outdatedBy(readCorrections())).toEqual([]);
+  // Taken back once: a second Undo has nothing to take back.
+  expect(
+    moveEndToUndoOf(readCorrections(), REF, isStoreBack, new Set())
+  ).toBeUndefined();
+  const after = await readThread();
+  expect(
+    "opening" in after &&
+      after.opening?.asks.some((a) => "ref" in a && a.ref === REF && !a.isOpen)
+  ).toBe(false);
+  await expect(undoAnswer(REF)).rejects.toThrow("has no answer of his to undo");
+});
+
+test("undo-step-done: an item deleted from his list since, or a matter Life changed since, refuses his Undo with nothing written", async () => {
+  await tap();
+  ledger({ completed: true }, { deleted: true });
+  const lines = readCorrections().length;
+  await expect(undoAnswer(REF)).rejects.toThrow("changed on your list since");
+  // Only his tap's tick: the Undo changed nothing.
+  expect(tick).toHaveBeenCalledTimes(1);
+  expect(readCorrections()).toHaveLength(lines);
+  expect(findMatter(M)?.rev).toBe(2);
+
+  // A version newer than his tap's: putting back the one before would undo it too.
+  recordMatterControl(M, { feedback: "useful", kind: "feedback" });
+  expect(
+    moveEndToUndoOf(readCorrections(), REF, isStoreBack, new Set())
+  ).toBeUndefined();
+  await expect(undoAnswer(REF)).rejects.toThrow("has no answer of his to undo");
+});
+
+test("undo-step-done: an item already back on his list is skipped, so an Undo that failed after it finishes on retry", async () => {
+  await tap();
+  ledger({ completed: true }, { completed: false });
+  await undoAnswer(REF);
+  expect(tick).toHaveBeenLastCalledWith([], expect.any(String), "undone");
+  expect(findMatter(M)).toMatchObject({ state: "open" });
+});
+
+test("undo-step-done: a later word of his on its steps blocks his Undo, and one that failed after the store finishes on retry", async () => {
+  await tap();
+  ledger({ completed: true });
+  tick.mockRejectedValueOnce(new Error("list app down"));
+  await expect(undoAnswer(REF)).rejects.toThrow("list app down");
+  // The store went back first; the retry finds it back and finishes.
+  expect(findMatter(M)).toMatchObject({ rev: 3, state: "open" });
+  await undoAnswer(REF);
+  expect(findMatter(M)?.rev).toBe(3);
+  expect(readCorrections().at(-1)).toMatchObject({ kind: "matter-reopened" });
+
+  // Ended again, then marked outdated by his later word: lifting it would undo that word too.
+  rmSync(CORRECTIONS, { force: true });
+  await tap();
+  await recordCorrection({
+    kind: "outdated",
+    note: "his",
+    observations: [OBS],
+  });
+  expect(
+    moveEndToUndoOf(readCorrections(), REF, isStoreBack, new Set())
+  ).toBeUndefined();
+});
+
+test("undo-step-done: his Undo of Drop puts its items back where his list can, and none is offered where it can't", async () => {
+  const drop = () =>
+    endByHisWord(
+      [now(ITEM, "todo_item")],
+      '"Drop" on "Fix the gate"',
+      undefined,
+      true,
+      M,
+      false,
+      {
+        ref: REF,
+        title: "Fix the gate",
+      }
+    );
+  const can = spyOn(todo, "canRestoreTodoItems").mockReturnValue(false);
+  await drop();
+  expect(readCorrections().some((c) => c.kind === "move-ended")).toBe(false);
+
+  rmSync(CORRECTIONS, { force: true });
+  can.mockReturnValue(true);
+  await drop();
+  ledger({ deleted: true });
+  await undoAnswer(REF);
+  expect(tick).toHaveBeenLastCalledWith(
+    [ITEM],
+    `Undo of Drop (${REF}).`,
+    "restore"
+  );
+  can.mockRestore();
+});
+
+test("undo-step-done: a dropped item he put back and ticked himself refuses his Undo, and a deleted step offers none", async () => {
+  const can = spyOn(todo, "canRestoreTodoItems").mockReturnValue(true);
+  await endByHisWord(
+    [now(ITEM, "todo_item")],
+    '"Drop" on "Fix the gate"',
+    undefined,
+    true,
+    M,
+    false,
+    {
+      ref: REF,
+      title: "Fix the gate",
+    }
+  );
+  ledger({ deleted: true }, { completed: true, deleted: false });
+  await expect(undoAnswer(REF)).rejects.toThrow("changed on your list since");
+  expect(findMatter(M)?.rev).toBe(2);
+  expect(
+    moveEndToUndoOf(readCorrections(), REF, isStoreBack, new Set([ITEM]))
+  ).toBeUndefined();
+  can.mockRestore();
+});
