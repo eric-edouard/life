@@ -453,8 +453,8 @@ test("on his words the main session acts through its door: each act's `said` mus
   expect(decisionsNow().find((d) => d.question === "Friday?")?.asker).toBe(
     OWNER_ASKER
   );
-  // The complaint reached the caretaker, on his words alone: no card.
-  expect(results.complain).toContain('\\"reached\\":\\"caretaker\\"');
+  // The complaint is answered at once, recorded for the desk to hand the caretaker, on his words alone: no card.
+  expect(results.complain).toContain('\\"reached\\":\\"desk\\"');
   const complaint = readLedger().find(isComplaint);
   expect(complaint?.instruction?.quote).toBe("The names keep coming out wrong");
   expect(complaintOf(complaint as never)).toMatchObject({
@@ -473,7 +473,8 @@ test("on his words the main session acts through its door: each act's `said` mus
       ],
     })
   );
-  // No other agent has its acts: the caretaker, active now, is refused them.
+  // No other agent has its acts: the caretaker, active once the desk's tick received his complaint, is refused them.
+  await receiveComplaints(t.desk);
   const caretaker = agentInRole(t.desk.db, "caretaker")?.id ?? "";
   expect(
     await callDoor(caretaker, "tell_agent", { agent: other, said: "x" })

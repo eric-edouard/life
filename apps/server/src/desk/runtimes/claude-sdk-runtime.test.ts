@@ -220,6 +220,10 @@ test("claudeQueryOptionsOf enforces bypassPermissions + PreToolUse, gated mcpSer
   expect(ask.tools).toEqual(MAIN_SESSION_TOOLS);
   expect(ask.extraArgs?.["disable-slash-commands"]).toBeNull();
   expect(ask.env?.CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBe("1");
+  // None of his own Claude settings (regression case main-session-runs-his-hooks): his plugins' hooks cost ~18 s a
+  // fresh session and rewrote Life's results (6 Dec 2026). His own agents keep his settings.
+  expect(ask.settingSources).toEqual([]);
+  expect(bg.settingSources).toBeUndefined();
   expect(ask.mcpServers?.[READS_SERVER]).toEqual({
     headers: { Authorization: `Bearer ${agent.door.key}` },
     type: "http",

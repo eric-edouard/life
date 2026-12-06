@@ -4,69 +4,56 @@ import { off } from "../core/outputs";
 import { stageOf } from "../memory/complaint-record";
 import type { Complaint } from "../records/ledger-entry";
 import { ask } from "./asks";
-import { WAIT_MS } from "./change-registered-agent";
 import { agentInRole, complaintReceiptOf, readDesk } from "./desk-read";
 import { openChecksNow } from "./inbox";
 
 // His complaint: his words through Ask Life (the main session's `complain`), one ask of the desk in the ledger per
-// ask key; then this waits for the desk to receive it for the caretaker, which writes its complaint record row first and
-// its receipt (its event row, `complaintReceiptOf`) after. Only then does the main session hear `reached: "caretaker"`.
-
-const POLL_MS = 500;
+// ask key, answered at once: the desk (woken by its door, `wakeTick`) writes its complaint record row and its receipt
+// (its event row, `complaintReceiptOf`) on its next tick. Never a wait on that receipt: it cost his ask 20 s (6 Dec 2026).
 
 /**
- * Waits for the desk's receipt of complaint `id`: `reached` once received, else a refusal that names why. A stopped
- * caretaker is named with how it resumes, so the main session can offer it rather than promise a fix that never comes
- * (his ask of 5 Dec 2026: complaints had waited unseen behind one stopped since 26 Nov).
+ * Where complaint `id` stands now: `caretaker` once received, `desk` while its next tick has it to receive; a stopped
+ * caretaker is refused at once, named with how it resumes, so the main session can offer it rather than promise a fix
+ * that never comes (his ask of 5 Dec 2026: complaints had waited unseen behind one stopped since 26 Nov).
  */
-async function reached(id: string, limitMs: number) {
-  for (let waited = 0; ; waited += POLL_MS) {
-    const r = readDesk(
-      (db) => {
-        const caretaker = agentInRole(db, "caretaker");
-        return {
-          isReceived: Boolean(complaintReceiptOf(db, id)),
-          stoppedId: caretaker?.status === "stopped" ? caretaker.id : undefined,
-        };
-      },
-      { isReceived: false, stoppedId: undefined }
+function reachedOf(id: string) {
+  const r = readDesk(
+    (db) => {
+      const caretaker = agentInRole(db, "caretaker");
+      return {
+        isReceived: Boolean(complaintReceiptOf(db, id)),
+        stoppedId: caretaker?.status === "stopped" ? caretaker.id : undefined,
+      };
+    },
+    { isReceived: false, stoppedId: undefined }
+  );
+  if (r.state === "unreadable") {
+    throw new Error(
+      `Not done: ${r.why}. His words are recorded: the caretaker gets them once it can start; a new complaint tries again.`
     );
-    if (r.state === "ok" && r.value.isReceived) {
-      return { ask: id, reached: "caretaker" };
-    }
-    // A stopped caretaker receives nothing: refused at once, never after the wait.
-    if (r.state === "ok" && r.value.stoppedId) {
-      throw new Error(
-        `Not done: the caretaker (${r.value.stoppedId}) is stopped, so nothing will fix it until it resumes. His words are recorded: tell him so and offer to resume it (\`change_registered_agent\`, resume, agent ${r.value.stoppedId}, on his yes).`
-      );
-    }
-    if (waited >= limitMs) {
-      const why = {
-        off: "the desk is off",
-        ok: `the desk has not received it in ${limitMs / 1000} s`,
-        unreadable: r.state === "unreadable" ? r.why : "",
-      }[r.state];
-      throw new Error(
-        `Not done: ${why}. His words are recorded: the caretaker gets them once it can start; a new complaint tries again.`
-      );
-    }
-    // biome-ignore lint/performance/noAwaitInLoops: polls the desk's receipt
-    await Bun.sleep(POLL_MS);
   }
+  if (r.state === "ok" && r.value.isReceived) {
+    return { ask: id, reached: "caretaker" as const };
+  }
+  if (r.state === "ok" && r.value.stoppedId) {
+    throw new Error(
+      `Not done: the caretaker (${r.value.stoppedId}) is stopped, so nothing will fix it until it resumes. His words are recorded: tell him so and offer to resume it (\`change_registered_agent\`, resume, agent ${r.value.stoppedId}, on his yes).`
+    );
+  }
+  return { ask: id, reached: "desk" as const };
 }
 
 /**
  * His complaint through Ask Life (the main session's `complain`, his words `said` found in his ask): on card `ref` when
  * one was on his screen (read now: null when it left; its cause Life's own, so it shows as being fixed), else on nothing
- * but his words; one per ask `key` (a second call under it is the first). `report`: he asked for the anonymized report to the developer. `{ ask, reached }` once the
- * desk received it for the caretaker.
+ * but his words; one per ask `key` (a second call under it is the first). `report`: he asked for the anonymized report to the developer. `{ ask, reached }`: `caretaker`
+ * once received, else `desk`, its next tick to receive it.
  */
 export async function complainThroughAskLife(
   said: string,
   ref: string | undefined,
   report: boolean,
-  key: string,
-  limitMs = WAIT_MS
+  key: string
 ) {
   const why = off("desk");
   if (why) {
@@ -91,5 +78,5 @@ export async function complainThroughAskLife(
     "connector",
     "his word through Tell Life that Life got something wrong"
   );
-  return await reached(asked.id, limitMs);
+  return reachedOf(asked.id);
 }

@@ -290,8 +290,14 @@ export async function claudeQueryOptionsOf(
       ? {
           allowDangerouslySkipPermissions: true,
           permissionMode: "bypassPermissions" as const,
+          // The main session reads none of his own Claude settings (his plugins' hooks cost ~18 s a fresh session
+          // and rewrote Life's results; 6 Dec 2026): his login stays (`CLAUDE_CONFIG_DIR`).
           ...(a.isMainSession
-            ? { strictMcpConfig: true, tools: MAIN_SESSION_TOOLS }
+            ? {
+                settingSources: [],
+                strictMcpConfig: true,
+                tools: MAIN_SESSION_TOOLS,
+              }
             : {}),
         }
       : {

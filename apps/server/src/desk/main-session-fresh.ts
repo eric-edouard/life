@@ -1,14 +1,19 @@
 import { clock, HOUR } from "../core/clock";
 import { isAskSqlOf } from "../host/ask-files";
+import { AGENT_CONTEXT_TOKENS } from "../models/llm";
 import type { Desk } from "./desk-store";
 import type { Runtime } from "./runtimes/contract";
 
-// When the main session starts a fresh session, and what it carries over: a session past its size or quiet past its
-// time starts fresh on the next ask (never compacted), his last exchanges its first message's head (the brief is its
+// When the main session starts a fresh session, and what it carries over: a session past half an agent's window or quiet
+// past its time starts fresh on the next ask (never compacted), his last exchanges its first message's head (the brief is its
 // system prompt, `mainAgentOf`).
 
-/** How big a main session grows (its last turn's context, in tokens) before the next ask starts a fresh one. */
-const MAIN_CONTEXT_MAX = 60_000;
+/**
+ * How big a main session grows (its last turn's context, in tokens) before the next ask starts a fresh one: half an
+ * agent's window (his one window, 6 Dec 2026), so a turn never reaches its runtime's compaction near the window (it is
+ * never compacted) and a 200k model's session still starts fresh. A fresh one starts near 50k.
+ */
+const MAIN_CONTEXT_MAX = AGENT_CONTEXT_TOKENS / 2;
 /** How long a main session stays quiet before the next ask starts a fresh one: by then the provider's cache is gone, so its whole history would be read again at full price. */
 const MAIN_QUIET_MAX = HOUR;
 /** How many of his last exchanges a fresh main session is given, each answer cut to `CARRIED_CHARS`. */
