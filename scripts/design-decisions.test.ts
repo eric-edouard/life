@@ -113,7 +113,7 @@ const checks: Record<string, () => void> = {
   "home-three-parts": () => {
     const view = app("Thread/ThreadView");
     expect(view).toContain("ForEach(opening.parts");
-    expect(view).toContain("showsMore.insert(part.part)");
+    expect(view).toContain("thread.showMore(part.part)");
   },
   "indigo-chat-links": () => {
     expect(app("DesignSystem/ChatLinkRow")).toContain(

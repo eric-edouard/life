@@ -176,10 +176,18 @@ public final class LifeThread {
         cache?.clear()
     }
 
-    /// The app left the foreground: keeps the time across launches for the 5-minute rule.
+    /// The app left the foreground: keeps the first leave time across launches for the 5-minute rule.
     public func left() {
+        let before = opening
         opening.left(at: now())
-        save()
+        if opening != before { save() }
+    }
+
+    /// Unfolds the rest of `part`'s asks and keeps it across a short relaunch.
+    public func showMore(_ part: OpeningPart) {
+        let before = opening
+        opening.showMore(part)
+        if opening != before { save() }
     }
 
     /// The app is in front again: true when the screen opened clean (first launch, or after `cleanAfter` away).

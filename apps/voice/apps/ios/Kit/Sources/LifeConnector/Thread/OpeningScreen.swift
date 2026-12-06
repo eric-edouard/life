@@ -41,6 +41,8 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
     public private(set) var greeting: String?
     /// The parts of this opening: they keep their rows while he answers them (each row shows its own state).
     public private(set) var parts: [Part] = []
+    /// The parts whose rest of asks shows, on their "Show N more" tap.
+    public private(set) var showsMore: Set<OpeningPart> = []
     /// What waits on him that Life brought since the opening (new to the `now` part in a later read, never a your move
     /// card), each with when it came: the newest shows unfolded at the bottom of the thread, led by its context (the
     /// prototype's `bring`).
@@ -54,24 +56,36 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
 
     public init() {}
 
+    /// Whether a recorded leave is still within `cleanAfter` of `now`.
+    private func isWithinCleanWindow(at now: Date) -> Bool {
+        leftAt.map { now.timeIntervalSince($0) < Self.cleanAfter } ?? false
+    }
+
     /// What survives a launch at `now`: only a sitting with a recorded time he left within `cleanAfter`. Anything older
     /// (or with no recorded leave, such as a first launch or crash) starts fresh so the old sitting never flashes.
     public func acrossLaunch(at now: Date) -> OpeningScreen {
-        guard let leftAt, now.timeIntervalSince(leftAt) < Self.cleanAfter else { return OpeningScreen() }
-        return self
+        isWithinCleanWindow(at: now) ? self : OpeningScreen()
     }
 
-    /// The app went to the background.
-    public mutating func left(at now: Date) { leftAt = now }
+    /// The app left the foreground; keeps the first timestamp until `came(at:)` clears it so consecutive
+    /// inactive -> background transitions never extend a sitting.
+    public mutating func left(at now: Date) {
+        if leftAt == nil { leftAt = now }
+    }
+
+    /// Unfolds the rest of `part`'s asks in place.
+    public mutating func showMore(_ part: OpeningPart) {
+        showsMore.insert(part)
+    }
 
     /// The app is in front again: true when the screen opened clean (the first time, or after `cleanAfter` away).
     @discardableResult
     public mutating func came(at now: Date) -> Bool {
         defer { leftAt = nil }
-        if at != nil, leftAt.map({ now.timeIntervalSince($0) < Self.cleanAfter }) ?? true { return false }
+        if at != nil, leftAt == nil || isWithinCleanWindow(at: now) { return false }
         if let at { earlierGreetings.append(at) }
         (at, shownFrom, hasRows) = (now, now, false)
-        (greeting, parts, brought) = (nil, [], [])
+        (greeting, parts, showsMore, brought) = (nil, [], [], [])
         return true
     }
 

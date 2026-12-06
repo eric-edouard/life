@@ -256,45 +256,64 @@ private extension OpeningScreen {
             #"{"id":1,"at":"\#(ISO8601DateFormatter().string(from: t0 + minute))","words":"What's next?","answer":"Your 3pm call.","handed":[],"reactions":[],"refs":[]}"#
                 .utf8))
 
-    // First launch: opens clean, takes opening rows, and records a conversation turn in this sitting.
+    // First launch: opens clean, takes opening rows, expands a section, and records a turn in this sitting.
     let first = LifeThread(api: life, cache: cache, now: now)
     #expect(first.came())
     first.takeOpening(try read([("d1", "decision")], opening: ["d1"]), at: t0)
+    first.showMore(.now)
     clock.withLock { $0 = t0 + minute }
     first.adopt([wire])
     let leftAt = t0 + 2 * minute
     clock.withLock { $0 = leftAt }
     first.left()
+    // A second leave transition (inactive -> background) keeps the first leave timestamp.
+    clock.withLock { $0 = leftAt + minute }
+    first.left()
+    #expect(first.opening.leftAt == leftAt)
 
-    // Relaunch 4m 59s later (within 5 minutes): resumes the sitting, scrolled to the latest turn.
+    // Relaunch 4m 59s after the first leave (within 5 minutes): resumes the sitting and expanded section, scrolled
+    // to the latest turn.
     let soon = leftAt + OpeningScreen.cleanAfter - 1
     clock.withLock { $0 = soon }
     let resumed = LifeThread(api: life, cache: cache, now: now)
     #expect(!resumed.came())
     #expect(resumed.opening.at == t0 && resumed.opening.greeting == "Hi Kit!")
-    #expect(resumed.opening.rows(.now).top == ["d1"])
+    #expect(resumed.opening.rows(.now).top == ["d1"] && resumed.opening.showsMore == [.now])
     let resumedTimeline = ThreadTimeline(
         entries: resumed.entries, lateReplies: resumed.lateReplies(to:), opening: resumed.opening, calendar: calendar)
     #expect(!resumedTimeline.isOpeningOnly)
     #expect(resumedTimeline.latest == resumed.entries.last?.id)
     #expect(resumed.scroll.move(latest: resumedTimeline.latest, frame: nil, viewport: 600)?.destination == .bottom)
 
-    // Leave again, then relaunch at the 5-minute boundary (300s): opens clean, earlier turn behind Show earlier.
-    let leftAgain = soon + minute
-    clock.withLock { $0 = leftAgain }
+    // Leave via switcher (inactive), then background 4 minutes later, then relaunch 2 minutes after that (6 minutes
+    // after the first leave): consecutive leave transitions never extend the sitting, so it opens clean and collapses
+    // expanded sections.
+    let leftSwitcher = soon + minute
+    clock.withLock { $0 = leftSwitcher }
     resumed.left()
-    let afterFive = leftAgain + OpeningScreen.cleanAfter
-    clock.withLock { $0 = afterFive }
+    clock.withLock { $0 = leftSwitcher + 4 * minute }
+    resumed.left()
+    let afterSix = leftSwitcher + 6 * minute
+    clock.withLock { $0 = afterSix }
     let clean = LifeThread(api: life, cache: cache, now: now)
     #expect(clean.came())
-    #expect(clean.opening.at == afterFive)
+    #expect(clean.opening.at == afterSix && clean.opening.showsMore.isEmpty)
     let cleanTimeline = ThreadTimeline(
         entries: clean.entries, lateReplies: clean.lateReplies(to:), opening: clean.opening, calendar: calendar)
     #expect(cleanTimeline.isOpeningOnly && cleanTimeline.latest == nil && cleanTimeline.lines.first == .showEarlier)
 
-    // Unpair / new Life pairing clears the saved sitting so the next launch opens clean.
+    // Exact 5-minute boundary (300s) also opens clean.
+    let leftExact = afterSix + minute
+    clock.withLock { $0 = leftExact }
     clean.left()
-    clean.startOver()
+    let atFive = leftExact + OpeningScreen.cleanAfter
+    clock.withLock { $0 = atFive }
+    let exactClean = LifeThread(api: life, cache: cache, now: now)
+    #expect(exactClean.came() && exactClean.opening.at == atFive)
+
+    // Unpair / new Life pairing clears the saved sitting so the next launch opens clean.
+    exactClean.left()
+    exactClean.startOver()
     let afterReset = LifeThread(api: life, cache: cache, now: now)
     #expect(afterReset.opening == OpeningScreen() && afterReset.came())
 }

@@ -6,8 +6,6 @@ import SwiftUI
 struct ThreadView: View {
     let thread: LifeThread
     @Binding var isInterviewShown: Bool
-    /// The parts whose rest of asks shows, on their "Show N more" tap.
-    @State private var showsMore: Set<OpeningPart> = []
     @State private var position = ScrollPosition()
     /// The height a turn shows in, without the keyboard: the keyboard opening never re-aims a long answer.
     @State private var viewport: CGFloat = 0
@@ -42,10 +40,10 @@ struct ThreadView: View {
             )
         }
         ForEach(opening.parts, id: \.part) { part in
-            let isOpen = showsMore.contains(part.part)
+            let isOpen = opening.showsMore.contains(part.part)
             Text(part.says).font(.threadBody).foregroundStyle(Palette.fg)
             AskList(rows: part.top + (isOpen ? part.more : []), more: isOpen ? 0 : part.more.count) {
-                Motion.animate { _ = showsMore.insert(part.part) }
+                Motion.animate { thread.showMore(part.part) }
             }
         }
     }
@@ -163,7 +161,6 @@ struct ThreadView: View {
             }
             guard phase == .active else { return }
             if thread.came() {
-                showsMore = []
                 if let read = life.asks.items.value { thread.takeOpening(read, at: life.now()) }
                 thread.scroll.go(.follow(nil))
                 position.scrollTo(edge: .top)
