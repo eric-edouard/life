@@ -20,11 +20,11 @@ const promise = {
   id: "obs_000000000005",
   importance: 3,
   quote: "I'll call the shop",
+  source: { channel: "whatsapp", ref: "chat-1/m1" },
   speaker: OWNER,
   subjects: [OWNER, "person:gran"],
   text: "Call the shop",
   type: "promise",
-  source: { channel: "whatsapp", ref: "chat-1/m1" },
   unit: "unit_000000000005",
   when: null,
 } as unknown as Observation;
