@@ -188,9 +188,10 @@ test("the minimum hit area matches Swift; large answer groups stack and labels w
   expect(css).toMatch(hitArea);
   expect(css).toMatch(largeGroups);
   expect(css).toMatch(largeLabels);
-  for (const name of ["QuestionBlock", "AskComponents"]) {
-    expect(native(name)).toContain("size.isAccessibilitySize ? 1 : 2");
-  }
+  expect(native("AskComponents")).toContain("size.isAccessibilitySize ? 1 : 2");
+  expect(native("QuestionBlock")).toContain(
+    "isStacked: size.isAccessibilitySize"
+  );
   expect(native("Pieces")).toContain(
     "lineLimit(typeSize.isAccessibilitySize ? nil"
   );

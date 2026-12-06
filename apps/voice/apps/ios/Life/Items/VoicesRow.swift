@@ -74,7 +74,7 @@ struct VoicesFullScreenContent: View {
                 }
 
                 if let last = life.namedVoice, last.ref != check.ref { lastLine(last) }
-                if life.heldVoices > 0 { heldLine }
+                if hasHeld { heldLine }
                 if !check.clips.isEmpty { moment(check) }
 
                 let isNaming = life.naming == check.ref
@@ -107,15 +107,15 @@ struct VoicesFullScreenContent: View {
             .motion(Motion.standard, value: check.ref)
             .onChange(of: check.ref) { previous, _ in
                 clip = 0
-                tapped = nil
                 if life.naming == previous { life.naming = nil }
+                tapped = nil
             }
             .onDisappear {
                 if life.naming == check.ref { life.naming = nil }
             }
         } else {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                if life.heldVoices > 0 { heldLine }
+                if hasHeld { heldLine }
                 NoticeBlock(
                     title: "All voices named",
                     message: "Nothing left to name right now.",
@@ -140,9 +140,11 @@ struct VoicesFullScreenContent: View {
         return "Heard " + day + " at " + at.clock(in: zone)
     }
 
+    private var hasHeld: Bool { (life.items.value?.voices ?? []).contains { life.isQueued($0.ref) } }
+
     /// His answers taken while Life is out of reach, said so he knows they were kept.
     private var heldLine: some View {
-        let count = life.heldVoices
+        let count = (life.items.value?.voices ?? []).count { life.isQueued($0.ref) }
         return Text("\(count == 1 ? "1 answer" : "\(count) answers"): \(UICopy.queued.lowercased())")
             .font(.line).foregroundStyle(Palette.muted)
     }
@@ -154,7 +156,7 @@ struct VoicesFullScreenContent: View {
                 Text(" · ").foregroundStyle(Palette.muted)
                 // Undo says it is working until Life has taken it back.
                 let isUndoing = life.state(of: .answer(ref: last.ref)).isRunning
-                Button(isUndoing ? "Undoing…" : "Undo") { Task { await life.undo(last.ref) } }
+                Button(isUndoing ? UICopy.undoing : "Undo") { Task { await life.undo(last.ref) } }
                     .foregroundStyle(isUndoing ? Palette.muted : Palette.fg)
                     .disabled(isUndoing)
                     .accessibilityIdentifier(AID.voicesUndo)
