@@ -41,7 +41,7 @@ import {
   matterOfSteps,
   matterPeopleOf,
 } from "./matter-steps";
-import { readMattersForGate } from "./matter-store";
+import { readMattersForGateNow } from "./matter-store";
 import { dueAtOf } from "./matter-sweep";
 import {
   dismissedIdsOf,
@@ -501,7 +501,7 @@ export async function readHandOutMatters(
   const isParked = isParkedMatterOf(people.truth);
   const his = ids(ranked.filter((v) => isOneOfHis(v, people)));
   const parked = ids(ranked.filter(isParked));
-  const stored = readMattersForGate(deletionsNow(), people.refOf);
+  const stored = readMattersForGateNow(deletionsNow(), people.refOf);
   const byId = new Map(stored.map((m) => [m.id, m]));
   const isOut = isOutOf(instructionsNow(), byId);
   const outIds = ids(ranked.filter(isOut));

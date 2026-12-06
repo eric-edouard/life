@@ -21,9 +21,9 @@ import {
 export const MATTER_INDEX = join(OUT, "matter-index.json");
 
 /** Bump on any change to the index's shape or to the fold it caches (`foldMatterEvents`, `isEventDeleted`). */
-// When the migration (#2443, E1) gives the log's read a record's real instant (today `projectMatterLog`'s none), it
-// folds here too and bumps this.
-const INDEX_VERSION = 1;
+// When the log's read is given a record's real instant (today `projectMatterLog`'s none), it folds here too and bumps
+// this. 2: `MatterNow` holds its reading, its sources and his hold's instant (#2443, E2b-1).
+const INDEX_VERSION = 2;
 const NO_INSTANTS = () => undefined;
 
 interface MatterIndex {

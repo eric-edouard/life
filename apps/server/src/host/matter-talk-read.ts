@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { instructionsFor, modeOf } from "../memory/instructions";
-import { matterNowOfLegacy } from "../memory/matters/matter-events";
 import { subjectOfMatter } from "../memory/matters/matter-filter";
 import { readMatterByIdIndexed } from "../memory/matters/matter-index";
-import { findMatter } from "../memory/matters/matter-store";
+import { matterNowOfLegacy } from "../memory/matters/matter-legacy";
+import { readMattersNow } from "../memory/matters/matter-store";
 import type { MatterMode, MatterNow } from "../records/matter-event";
 import { readDesk } from "./desk-read";
 import {
@@ -29,9 +29,9 @@ interface Told {
  * next look, deadline, cited evidence (`sources`), and open premises (`unknowns`) when present.
  */
 export function readMatterTalk(id: string) {
-  const stored = findMatter(id);
+  const stored = readMattersNow().find((m) => m.id === id);
   const read = readDesk((db) => toldOnMatterOf(db, id), [] as Told[]);
-  // The log's matter while it holds it (an opened matter now; every one after the migration), else the legacy store's.
+  // The log's matter (`stored` is it in the old fields' shape); the legacy store's on an install not moved yet.
   const now =
     readMatterByIdIndexed(id) ?? (stored && matterNowOfLegacy(stored));
   const work = readDesk((db) => workOf(matterWorkOf(db, id)), IDLE);

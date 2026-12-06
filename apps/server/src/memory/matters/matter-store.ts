@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { clock, DAY } from "../../core/clock";
 import { appendJsonl, readAppended } from "../../core/files";
@@ -14,6 +15,7 @@ import {
   isCut,
   isGone,
   isHiddenUntilRedone,
+  NO_DELETIONS,
   refKeyOf,
   shownKeyOf,
   sourceRefOf,
@@ -21,6 +23,8 @@ import {
 import { deletionsNow, MATTER_VERSIONS } from "../memory-files";
 import { type CarriedBy, carryLegacyMatter } from "./matter-carry";
 import { markOffered, shouldInterrupt } from "./matter-delivery";
+import { projectMatterLog } from "./matter-events";
+import { matterOfNow } from "./matter-legacy";
 import {
   primaryOfMatter,
   resolveMatterPeople,
@@ -212,11 +216,92 @@ export function readMattersForGate(
   file = MATTER_VERSIONS
 ): Matter[] {
   const { closures, firstAtOf, live } = projectMatters(d, refOf, file);
-  return live.map((m) =>
+  return gatedOf(live, closures, firstAtOf);
+}
+
+/** `live` with each echo of a hidden closure (`isEchoOf`) read `private`, unless urgent. Pure. */
+const gatedOf = (
+  live: readonly Matter[],
+  closures: readonly HiddenClosure[],
+  firstAtOf: (m: Matter) => string
+) =>
+  live.map((m) =>
     !isUrgent(m) && closures.some((k) => isEchoOf(m, k, firstAtOf(m)))
-      ? { ...m, delivery: "private" }
+      ? { ...m, delivery: "private" as const }
       : m
   );
+
+/** The matter log beside legacy store `file` (as `appendMatter` carries into). */
+const logBeside = (file: string) => join(dirname(file), "matter-log.jsonl");
+
+/** `file`'s live versions by id, the marks the log doesn't hold yet (`matterOfNow`); none without it. */
+const versionsById = (d: Deletions, file: string) =>
+  new Map(
+    existsSync(file)
+      ? readMatters(d, undefined, file).map((m) => [m.id, m])
+      : []
+  );
+
+/**
+ * The matters as their readers read them (#2443, E2b-1): the matter log beside `file`, folded with `d` applied
+ * (`projectMatterLog`), each in its readers' shape (`matterOfNow`, its marks from its legacy version), a merged one
+ * gone; `readMatters` over `file` only while no log exists (an install not moved yet). People folded by `refOf`.
+ * Writers of `file` read `readMatters`, never this.
+ */
+// ponytail: folds the whole log per call (its lines parsed once per process), closed matters included, as `read_matters`
+// lists them; keep closed matters' last state in the open-matter index if a read ever costs.
+export function readMattersNow(
+  d: Deletions = deletionsNow(),
+  refOf?: (ref: string) => string,
+  file = MATTER_VERSIONS
+): Matter[] {
+  const logFile = logBeside(file);
+  if (!existsSync(logFile)) {
+    return readMatters(d, refOf, file);
+  }
+  const versions = versionsById(d, file);
+  return projectMatterLog(d, undefined, logFile)
+    .matters.filter((m) => !m.mergedInto)
+    .map((m) => {
+      const read = matterOfNow(m, versions.get(m.id));
+      return refOf ? resolveMatterPeople(read, refOf) : read;
+    });
+}
+
+/**
+ * `readMattersNow` as the gate reads them (`readMattersForGate`'s rule over the log): a matter he closed, or marked not
+ * useful, that a deletion took whole (its opening deleted, its id not) leaves its hidden closure.
+ */
+export function readMattersForGateNow(
+  d: Deletions = deletionsNow(),
+  refOf?: (ref: string) => string,
+  file = MATTER_VERSIONS
+): Matter[] {
+  const logFile = logBeside(file);
+  if (!existsSync(logFile)) {
+    return readMattersForGate(d, refOf, file);
+  }
+  const live = readMattersNow(d, refOf, file);
+  const shown = new Set(live.map((m) => m.id));
+  const marks = versionsById(NO_DELETIONS, file);
+  const closures = projectMatterLog(NO_DELETIONS, undefined, logFile)
+    .matters.filter(
+      (m) =>
+        !(shown.has(m.id) || isGone(m.id, d)) &&
+        (m.closed?.proof === "owner" ||
+          marks.get(m.id)?.feedback === "not_useful")
+    )
+    .map((m) => {
+      const read = matterOfNow(m, marks.get(m.id));
+      return hiddenClosureOf(refOf ? resolveMatterPeople(read, refOf) : read);
+    });
+  const opened = new Map(
+    projectMatterLog(d, undefined, logFile).matters.map((m) => [
+      m.id,
+      m.openedAt,
+    ])
+  );
+  return gatedOf(live, closures, (m) => opened.get(m.id) ?? m.at);
 }
 
 function projectMatters(
@@ -432,7 +517,7 @@ export function matterDeletionLayers(
   d: Deletions = deletionsNow(),
   file = MATTER_VERSIONS
 ): { id: string; steps: string[] }[] {
-  return readMatters(d, undefined, file).map((m) => ({
+  return readMattersNow(d, undefined, file).map((m) => ({
     id: m.id,
     steps: versionRefsOf(m),
   }));

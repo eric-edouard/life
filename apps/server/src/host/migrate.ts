@@ -22,8 +22,14 @@ import {
 import { exec } from "../core/proc";
 import { stopRunning } from "../core/service";
 import { isObject, Settings, writeSettings } from "../core/settings";
-import { carryLegacyMatters } from "../memory/matters/matter-carry";
-import { readMatterLog } from "../memory/matters/matter-events";
+import {
+  carryLegacyMatters,
+  carryLegacyReading,
+} from "../memory/matters/matter-carry";
+import {
+  projectMatterLog,
+  readMatterLog,
+} from "../memory/matters/matter-events";
 import { readMatters } from "../memory/matters/matter-store";
 import { commitMemory, deletionsNow } from "../memory/memory-files";
 import { LOCK } from "../memory/memory-lock";
@@ -36,7 +42,8 @@ import { matterLogMoveOf, readDeskWork } from "./matter-log-move";
 // into `voice` (life#709); his "I don't care" on a name (`not-worth-naming`, by name) becomes his dismissal of that
 // name's question (`decision-dismissed`, by its ref, 6 Dec 2026); a held matter's stored `probably_done` (its state, a step's
 // ending) becomes `ending_unconfirmed`, apart from the read status "probably done" (his yes of 6 Dec 2026); voice's disk folders and watch store move from `lifelog*` to `Life/voice*` and
-// `watch/voice.sqlite` (life#709 B4); matters move into the matter log (#2443, E1, `migrateMatterLog`). Delete each once
+// `watch/voice.sqlite` (life#709 B4); matters move into the matter log (#2443, E1, `migrateMatterLog`), and the ones moved
+// before it held their reading take it (E2b-1, `enrichMatterLog`). Delete each once
 // it has run on his install.
 
 /** The settings' keys this release drops. */
@@ -449,26 +456,21 @@ export const migrateDraftFiles = (dir: string) =>
   });
 
 /**
- * Matters move into the matter log (#2443, E1; his yes of 6 Dec 2026): every live matter of `matter-versions.jsonl`
- * that passes the admission bar or that he touched, carrying a watch, a step he owes or a live lease
- * (`carryLegacyMatters`), with his pins and the desk's open waits as watches; the rest stays read-only history, that
- * file never rewritten. Once (due while the log holds no `legacy` event), under memory's lock, committed before (the
- * backup) and after; only the app does it on his own data. What it did, in counts, or undefined when not due.
+ * Runs `step` on the memory at `dir` once `isDue`, under memory's lock (checked again inside it), committed before (the
+ * backup, `before`) and after (`after`); refused from a checkout on his own data: only the app does it there.
  */
-// ponytail: a memory none of whose matters moves stays due, a cheap no-op each start; mark it done if that ever costs.
-export async function migrateMatterLog(dir: string, state = LIFE_STATE_DIR) {
-  const memory = join(dir, "memory");
-  const file = join(memory, "matter-log.jsonl");
-  const legacyFile = join(memory, "matter-versions.jsonl");
-  const isDue = () =>
-    existsSync(legacyFile) &&
-    !(existsSync(file) && readMatterLog(file).some((e) => e.kind === "legacy"));
+async function onMemoryOnce<T>(
+  dir: string,
+  isDue: () => boolean,
+  what: { after: string; before: string; why: string },
+  step: () => T
+) {
   if (!isDue()) {
     return;
   }
   if (existsSync(join(LIFE_CODE_DIR, ".git")) && isOwnLife(dir)) {
     throw new Error(
-      `his matters move into the matter log: only the new Life.app moves them (.claude/rules/memory.md, "A rename or a new field backfills")`
+      `${what.why}: only the new Life.app does it (.claude/rules/memory.md, "A rename or a new field backfills")`
     );
   }
   const isRepo = existsSync(join(dir, ".git"));
@@ -478,37 +480,111 @@ export async function migrateMatterLog(dir: string, state = LIFE_STATE_DIR) {
       return;
     }
     if (isRepo) {
-      await commitMemory(
-        ["memory"],
-        "Memory: before matters move into the matter log",
-        dir
-      );
+      await commitMemory(["memory"], what.before, dir);
     }
-    const corrections = join(memory, "corrections.jsonl");
-    const d = deletionsNow(corrections);
-    const matters = readMatters(d, undefined, legacyFile);
-    const desk = readDeskWork(state);
-    const outcomes = carryLegacyMatters({
-      corrections,
-      d,
-      decisions: join(memory, "decisions.jsonl"),
-      desk,
-      file,
-      matters,
-    });
+    const done = step();
     if (isRepo) {
-      await commitMemory(
-        ["memory"],
-        "Memory: matters moved into the matter log",
-        dir
-      );
+      await commitMemory(["memory"], what.after, dir);
     }
-    const done = matterLogMoveOf(matters, outcomes, desk.leases, file, d);
-    log("run.end", { step: "memory.migrate.matter_log", ...done });
     return done;
   } finally {
     releasePath(LOCK, owner);
   }
+}
+
+/**
+ * Matters move into the matter log (#2443, E1; his yes of 6 Dec 2026): every live matter of `matter-versions.jsonl`
+ * that passes the admission bar or that he touched, carrying a watch, a step he owes or a live lease
+ * (`carryLegacyMatters`), with his pins and the desk's open waits as watches; the rest stays read-only history, that
+ * file never rewritten. Once (due while the log holds no `legacy` event). What it did, in counts, or undefined when not due.
+ */
+// ponytail: a memory none of whose matters moves stays due, a cheap no-op each start; mark it done if that ever costs.
+export function migrateMatterLog(dir: string, state = LIFE_STATE_DIR) {
+  const memory = join(dir, "memory");
+  const file = join(memory, "matter-log.jsonl");
+  const legacyFile = join(memory, "matter-versions.jsonl");
+  return onMemoryOnce(
+    dir,
+    () =>
+      existsSync(legacyFile) &&
+      !(
+        existsSync(file) && readMatterLog(file).some((e) => e.kind === "legacy")
+      ),
+    {
+      after: "Memory: matters moved into the matter log",
+      before: "Memory: before matters move into the matter log",
+      why: "his matters move into the matter log",
+    },
+    () => {
+      const corrections = join(memory, "corrections.jsonl");
+      const d = deletionsNow(corrections);
+      const matters = readMatters(d, undefined, legacyFile);
+      const desk = readDeskWork(state);
+      const outcomes = carryLegacyMatters({
+        corrections,
+        d,
+        decisions: join(memory, "decisions.jsonl"),
+        desk,
+        file,
+        matters,
+      });
+      const done = matterLogMoveOf(matters, outcomes, desk.leases, file, d);
+      log("run.end", { step: "memory.migrate.matter_log", ...done });
+      return done;
+    }
+  );
+}
+
+/** The ids of the log's matters with no reading yet (taken before E2b-1) that `matter-versions.jsonl` holds. */
+function unreadMatterIdsOf(memory: string) {
+  const file = join(memory, "matter-log.jsonl");
+  const legacyFile = join(memory, "matter-versions.jsonl");
+  if (!(existsSync(file) && existsSync(legacyFile))) {
+    return new Set<string>();
+  }
+  const d = deletionsNow(join(memory, "corrections.jsonl"));
+  const legacy = new Set(
+    readMatters(d, undefined, legacyFile).map((m) => m.id)
+  );
+  return new Set(
+    projectMatterLog(d, undefined, file)
+      .matters.filter((m) => !m.sources && legacy.has(m.id))
+      .map((m) => m.id)
+  );
+}
+
+/**
+ * The log's matters moved in before it held a matter's reading (#2443, E2b-1) read it from their latest legacy
+ * version: one `revised` each (`carryLegacyReading`: its title, evidence, impact, delivery, deadline, areas, next step,
+ * open premises and sources with their quotes), no opening written again. Due while one lacks it. The count written.
+ */
+// ponytail: a matter whose version cites no raw record takes no `revised` and keeps it due, a cheap no-op each start.
+export function enrichMatterLog(dir: string) {
+  const memory = join(dir, "memory");
+  return onMemoryOnce(
+    dir,
+    () => unreadMatterIdsOf(memory).size > 0,
+    {
+      after: "Memory: the matter log holds each matter's reading",
+      before: "Memory: before the matter log takes each matter's reading",
+      why: "the matter log takes each matter's reading",
+    },
+    () => {
+      const file = join(memory, "matter-log.jsonl");
+      const d = deletionsNow(join(memory, "corrections.jsonl"));
+      const ids = unreadMatterIdsOf(memory);
+      const written = readMatters(
+        d,
+        undefined,
+        join(memory, "matter-versions.jsonl")
+      )
+        .filter((m) => ids.has(m.id))
+        .flatMap((m) => carryLegacyReading(m, { d, file }));
+      const done = { matters: ids.size, revised: written.length };
+      log("run.end", { step: "memory.migrate.matter_reading", ...done });
+      return done;
+    }
+  );
 }
 
 // Voice disk layout (life#709 B4): moves `APP_DATA/lifelog` -> `APP_MACHINE_DIR/voice`, `APP_DATA/lifelog-quiet` ->
@@ -692,6 +768,7 @@ export async function migrateSettings(
   await migrateDecisionNames(dir, state);
   await migrateDraftFiles(dir);
   await migrateMatterLog(dir, state);
+  await enrichMatterLog(dir);
   const moved = await migrateVoiceDisk({
     canMoveFolders: isAppOnOwnLife(dir),
     state,

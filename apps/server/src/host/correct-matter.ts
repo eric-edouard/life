@@ -13,10 +13,8 @@ import {
   recordMatterControl,
   restoreMatterBefore,
 } from "../memory/matters/matter-controls";
-import {
-  appendMatterEvent,
-  matterNowOfLegacy,
-} from "../memory/matters/matter-events";
+import { appendMatterEvent } from "../memory/matters/matter-events";
+import { matterNowOfLegacy } from "../memory/matters/matter-legacy";
 import {
   type MatterStepNow,
   matterOfSteps,

@@ -21,6 +21,7 @@ import {
 import { Matter } from "../records/matter-version";
 import { Correction } from "../records/observation";
 import {
+  enrichMatterLog,
   isAppOnOwnLife,
   migrateDecisionNames,
   migrateMatterLog,
@@ -581,4 +582,86 @@ test("matter-log-migration: admitted, touched and desk-worked matters move with 
   );
   rmSync(dir, { force: true, recursive: true });
   rmSync(state, { force: true, recursive: true });
+});
+
+// Regression matter-log-reading (#2443, E2b-1): a log moved in before it held a matter's reading takes it once from
+// the matter's latest legacy version, its opening never written again.
+test("matter-log-reading: a matter the log took without its reading gets one revised from its version; run again, nothing is written", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
+  const memory = join(dir, "memory");
+  mkdirSync(memory);
+  const version = versionOf("1", {
+    deadline: "2026-12-09T18:00:00.000Z",
+    impact: "high",
+    nextStep: { kind: "do", text: "Send the form" },
+    sources: [
+      {
+        at: SEEN,
+        channel: "whatsapp",
+        quote: "Please send the signed form",
+        sourceRef: "msg:whatsapp|e11",
+      },
+    ],
+  });
+  writeFileSync(
+    join(memory, "matter-versions.jsonl"),
+    `${JSON.stringify(version)}\n`
+  );
+  const head = { at: version.at, by: "model", matterId: version.id };
+  const file = join(memory, "matter-log.jsonl");
+  // As E1 wrote it: an opening and its legacy mark, no reading.
+  writeFileSync(
+    file,
+    [
+      {
+        ...head,
+        goal: version.goal,
+        id: "mev_00000000e2b1",
+        kind: "opened",
+        origin: "inferred",
+        people: [],
+        primary: { at: SEEN, ref: "msg:whatsapp|e11" },
+        projects: [],
+      },
+      {
+        ...head,
+        by: "code",
+        file: "matter-versions.jsonl",
+        id: "mev_00000000e2b2",
+        kind: "legacy",
+        rev: 1,
+      },
+    ]
+      .map((e) => `${JSON.stringify(e)}\n`)
+      .join("")
+  );
+
+  expect(await enrichMatterLog(dir)).toEqual({ matters: 1, revised: 1 });
+
+  expect(readMatterLog(file).map((e) => e.kind)).toEqual([
+    "opened",
+    "legacy",
+    "revised",
+  ]);
+  const [m] = projectMatterLog(NO_DELETIONS, undefined, file).matters;
+  expect(m).toMatchObject({
+    deadline: "2026-12-09T18:00:00.000Z",
+    delivery: "offer",
+    evidence: "strong",
+    impact: "high",
+    nextStep: { kind: "do", text: "Send the form" },
+    sources: [
+      {
+        at: SEEN,
+        channel: "whatsapp",
+        quote: "Please send the signed form",
+        ref: "msg:whatsapp|e11",
+      },
+    ],
+    title: "Matter 1",
+  });
+  const lines = readFileSync(file, "utf8");
+  expect(await enrichMatterLog(dir)).toBeUndefined();
+  expect(readFileSync(file, "utf8")).toBe(lines);
+  rmSync(dir, { force: true, recursive: true });
 });

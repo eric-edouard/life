@@ -43,8 +43,11 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   writers check against too, so a race settles at read. A model's event rests on its run's reads (`evidence`: a raw
   read, no made-up long number). The migration (`migrateMatterLog`, E1) moved every matter in once; since, his control
   goes to the log first, and to `matter-versions.jsonl` (carried back) for a matter the log doesn't hold. That file is
-  read-only history once its writers go: that waits on every reader reading the log (`matterBookOf` and the matter
-  reads still read the versions, which hold the title, quotes, evidence and impact the log's events don't). A matter
+  read-only history once its writers go: every reader reads the log since E2b-1 (`readMattersNow`,
+  `readMattersForGateNow`: the book, the matter reads, decisions, the hand-out, extraction, standing rules, deletion
+  previews), the versions only on an install not moved yet and for the marks the log doesn't hold (delivery, his
+  feedback, the closures he rejected), which must move before the writers go. Life's reading (title, evidence, impact,
+  delivery, deadline, areas, next step, unknowns, sources with quotes) is the `opened` and `revised` events'. A matter
   is admitted only when Life owes a result (his ask, an agent on his words, or an obligation inferred from raw evidence with an identifiable ending); an owed observation
   alone stays his step. Every open matter carries a watch, a step he owes, or a live lease (`uncarriedOpenMattersOf`).
   Readers of open matters read the open-matter index (`readOpenMattersIndexed`, `matter-index.ts`), never the whole log.

@@ -17,7 +17,7 @@ import type { VoiceConversation } from "../sources/voice-server";
 import { contextPeopleBy, levelsWith, personallyClose } from "./closeness";
 import { sourceRefOf } from "./deletions";
 import type { Evidence } from "./gather";
-import { readMatters } from "./matters/matter-store";
+import { readMattersNow } from "./matters/matter-store";
 import {
   EXTRACTED,
   episodesNow,
@@ -498,7 +498,7 @@ export async function extract(evidence: Evidence) {
       ...readConfirmedArrivals(
         inWindow.map((b) => b.unit.start).sort()[0] ?? clock().toISOString()
       ).map((a) => a.unit),
-      ...matterConfirmedUnitIds(inWindow, readMatters()),
+      ...matterConfirmedUnitIds(inWindow, readMattersNow()),
     ])
   );
   const unitOf = new Map(known.map((o) => [o.id, o.unit]));

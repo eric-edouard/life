@@ -136,7 +136,7 @@ test("one message answers every matter waiting on its chat; a closed matter wait
       ...matter("matter_000000000006", [
         { chat: "chat-locksmith", from_me: false },
       ]),
-      state: "done",
+      state: "done" as const,
     },
   ]);
   const found = matchesOf(waiting, [
@@ -447,7 +447,13 @@ test("one-watch-narrow-code-close: narrow ends:true watch closes by code with ra
     at: now.toISOString(),
     ending: "done",
     proof: "code",
-    refs: [{ at: "2026-11-29T08:00:00.000Z", ref: "payments:p-deposit" }],
+    refs: [
+      {
+        at: "2026-11-29T08:00:00.000Z",
+        channel: "payments",
+        ref: "payments:p-deposit",
+      },
+    ],
   });
   const closedLegacy = readMatters(NO_DELETIONS, undefined, legacyFile).find(
     (m) => m.id === narrowId
