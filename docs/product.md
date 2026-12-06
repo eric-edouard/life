@@ -67,7 +67,7 @@ that safe.
    screen greets him, then Life's parts in order (what waits on him now, its questions, what looks done; his pick of 5
    Dec 2026), each Life's sentence, at most 3 rows and a muted "Show N more" pill on the left that unfolds the rest in
    place; the greeting is "Hi"; an empty part is left out; the count stays the open "now" total. Show earlier brings
-   back a day at a time. Back sooner (even after a force close), the sitting continues, scrolled to the latest. Unsent
+   back a day at a time. Back sooner, the sitting continues (after a force close, scrolled to the latest). Unsent
    words stay in the field while the app stays running.
 8. Life's insides never show; what it did always can. No agents, roles, models or prompts on screen (agent health
    lives only in Settings' diagnostics); while Life works, one quiet step line that changes with each read ("Reading
