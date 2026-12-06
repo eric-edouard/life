@@ -338,12 +338,14 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
     hasGoneOrBack: false,
     written: [],
   } as never);
-  const indexing = Promise.withResolvers<void>();
+  // Each reindex behind its own gate: an embed before its index is written fails the test.
+  const wholeIndexing = Promise.withResolvers<void>();
+  const unitsIndexing = Promise.withResolvers<void>();
   const indexed = spyOn(searchIndex, "reindexUnits").mockImplementation(
-    () => indexing.promise as never
+    () => unitsIndexing.promise as never
   );
   const whole = spyOn(searchIndex, "reindex").mockImplementation(
-    () => indexing.promise as never
+    () => wholeIndexing.promise as never
   );
   // Stale once: the next publish reindexes whole; then only what a sync wrote (`readStaleness`).
   const stale = spyOn(searchIndex, "readStaleness")
@@ -372,7 +374,7 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
     await drained();
     expect(whole).toHaveBeenCalledTimes(1);
     expect(embedded).not.toHaveBeenCalled();
-    indexing.resolve();
+    wholeIndexing.resolve();
     await wholePublish;
     expect(embedded).toHaveBeenCalledTimes(1);
     await release(0);
@@ -385,8 +387,12 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
       hasGoneOrBack: false,
       written: [{ id: "unit_made_up" }],
     } as never);
-    await publishToday();
+    const unitsPublish = publishToday();
+    await drained();
     expect(indexed).toHaveBeenCalledTimes(1);
+    expect(embedded).toHaveBeenCalledTimes(1);
+    unitsIndexing.resolve();
+    await unitsPublish;
     expect(embedded).toHaveBeenCalledTimes(2);
     // Reindexes during that running embed: no second at once, one more after it (after a failed one too), not one each.
     await publishToday();
@@ -398,7 +404,8 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
     expect(embedded).toHaveBeenCalledTimes(3);
     expect(lockedAtEmbed).toEqual([false, false, false]);
   } finally {
-    indexing.resolve();
+    wholeIndexing.resolve();
+    unitsIndexing.resolve();
     for (const h of holds) {
       h.done();
     }

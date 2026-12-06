@@ -306,14 +306,9 @@ async function settle(
   if (!(due || isIndexOwed)) {
     return null;
   }
-  const done = await locked(async () => {
-    const built = due ? await syncVoiceUnits(store, due) : null;
-    const isWritten = await reindexFor(built);
-    return { built, isWritten };
-  });
-  if (done?.isWritten) {
-    embedEvery();
-  }
+  const done = await indexLocked(async () =>
+    due ? await syncVoiceUnits(store, due) : null
+  );
   if (done?.built) {
     const n = done.built;
     console.log(
@@ -331,8 +326,7 @@ async function settle(
 let isIndexOwed = true;
 /**
  * The index after a sync (under the lock): whole when owed (`isIndexOwed`) or when a unit went or a code rule dropped
- * or took one back, else only the units written (`reindexUnits`). Whether it wrote any: its caller then embeds them
- * (`embedEvery`) once the lock is let go, so search by meaning has them within the embed's run, not the next timer's.
+ * or took one back, else only the units written (`reindexUnits`). Whether it wrote any (`indexLocked` then embeds).
  */
 async function reindexFor(
   built: { hasGoneOrBack: boolean; written: Unit[] } | null
@@ -346,6 +340,24 @@ async function reindexFor(
   }
   isIndexOwed = false;
   return isWhole || Boolean(built?.written.length);
+}
+
+/**
+ * Units written by `write` and the index after them (`reindexFor`), holding the lock; what that wrote embedded once the
+ * lock is let go (`embedEvery`), so search by meaning has it within the embed's run, not the next timer's. Null when
+ * another run held the lock.
+ */
+async function indexLocked<T extends Parameters<typeof reindexFor>[0]>(
+  write: () => Promise<T>
+) {
+  const done = await locked(async () => {
+    const built = await write();
+    return { built, isWritten: await reindexFor(built) };
+  });
+  if (done?.isWritten) {
+    embedEvery();
+  }
+  return done;
 }
 
 let syncing = false;
@@ -382,9 +394,7 @@ export async function publishToday() {
   });
   // Without the voice loop (`listen` → `settle`), corrections, deletions and `truth/` edits still reindex here.
   isIndexOwed ||= !listening() && readStaleness() !== null;
-  if (await locked(async () => reindexFor(await publishTodayUnits(evidence)))) {
-    embedEvery();
-  }
+  await indexLocked(() => publishTodayUnits(evidence));
   return { evidence, people };
 }
 
