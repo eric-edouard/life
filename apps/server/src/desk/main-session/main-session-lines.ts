@@ -24,8 +24,8 @@ import type { Desk } from "../store/desk-store";
 // What a main session's turn shows his phone beside its words (`main-session.ts`): a step for each tool call, written by
 // code from the tool and its arguments, and each block once it passed its checks.
 
-/** The kinds a block's `items` may name besides his inbox's asks: cards, matters and their steps. */
-const ITEM_KINDS = new Set(["decision", "matter", "observation"]);
+/** The kinds a block's `items` may name that a read opens: matters and their steps. A card opens only as one of his inbox's asks. */
+const ITEM_KINDS = new Set(["matter", "observation"]);
 
 const SETTINGS_FENCE = /```life:settings\n(.*?)\n```/gs;
 /** The settings offered in the answers so far, per store: read once from them, then kept as each offer is drawn. */
@@ -108,20 +108,13 @@ export async function checkedBlockOf(
   }
   const all = blockRefsOf(b);
   // An `items` ref may be any ask his inbox holds (a card, a fix, a your move, a voice…), by the ref `read_inbox` gives
-  // it and his phone draws it by: open now, so nothing more to find. A card is never fetched (`findRef` refuses it), so
-  // it opens only here. Read only when a ref is a card's or of no other item kind.
+  // it and his phone draws it by: open now, so nothing more to find. Read only when a ref is of no kind a read opens.
   const isOther = (r: string) => {
     const ref = parseRef(r);
     return "error" in ref || !ITEM_KINDS.has(ref.kind);
   };
-  const isAsk = (r: string) => {
-    const ref = parseRef(r);
-    return (
-      "error" in ref || ref.kind === "decision" || !ITEM_KINDS.has(ref.kind)
-    );
-  };
   const asks =
-    b.kind === "items" && all.some(isAsk)
+    b.kind === "items" && all.some(isOther)
       ? new Set((await openDecisionsNow()).map((c) => c.ref))
       : new Set<string>();
   const isBad = async (r: string) => {
