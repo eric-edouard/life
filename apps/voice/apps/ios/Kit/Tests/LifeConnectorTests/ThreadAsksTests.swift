@@ -109,3 +109,15 @@ private func cache() -> ReadCache {
     asks.keepAnswered(shown, pairing: asks.pairing)
     #expect(!asks.voiceAsks.contains { $0.ref == shown.ref })
 }
+
+/// His words from the thread carry the asks on screen (at most 20, the latest seen kept), so Life knows which card he
+/// means; a row that left is not sent.
+@MainActor @Test func theThreadScreenNamesTheAsksOnScreen() {
+    let asks = ThreadAsks(cache: cache())
+    #expect(asks.threadScreen.visible == nil)
+    for i in 0..<22 { asks.show("card/\(i)", isShown: true) }
+    asks.show("card/21", isShown: false)
+    asks.show("card/0", isShown: true)
+    #expect(asks.threadScreen.visible == (2..<21).map { "card/\($0)" } + ["card/0"])
+    #expect(asks.threadScreen.tab == "thread")
+}

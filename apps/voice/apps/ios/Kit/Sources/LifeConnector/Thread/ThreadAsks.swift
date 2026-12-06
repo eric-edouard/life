@@ -17,6 +17,9 @@ public final class ThreadAsks {
     public var taps = AnswerTaps()
     /// Ref of the ask shown in the full-screen Ask view.
     public var openedAskRef: String?
+    /// The asks whose rows are on screen now, the latest seen last: sent with his words so Life knows which card he means.
+    /// Not observed: rows set it while he scrolls, and nothing draws from it.
+    @ObservationIgnored public private(set) var shownRefs: [String] = []
     /// The ask being named, a voice or his "Someone else…" (the Ask Life field is where he types or says the name), and
     /// the words typed so far.
     public var naming: String?
@@ -110,7 +113,17 @@ public final class ThreadAsks {
     }
 
     /// What he has on screen, sent with his words: read when he asks, never while drawing.
-    public var threadScreen: MainSessionScreen { queued.threadScreen(open: openedAskRef) }
+    public var threadScreen: MainSessionScreen {
+        var screen = queued.threadScreen(open: openedAskRef)
+        if !shownRefs.isEmpty { screen.visible = Array(shownRefs.suffix(20)) }
+        return screen
+    }
+
+    /// An ask's row came on screen or left it.
+    public func show(_ ref: String, isShown: Bool) {
+        shownRefs.removeAll { $0 == ref }
+        if isShown { shownRefs.append(ref) }
+    }
 
     /// A whole read of Life's, asked at `asked`: the pushed cards it now holds leave, and an answered ask it lists
     /// closed is Life's again; one Life no longer lists stays as he left it.

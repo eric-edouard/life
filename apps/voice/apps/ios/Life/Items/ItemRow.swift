@@ -57,6 +57,9 @@ struct ItemRow: View {
             .accessibilityValue(life.asks.isQueued(ask.ref) ? UICopy.queued : ask.state == .settled ? "Settled" : "")
             .contextMenu { menu }
         }
+        // On screen, its ref goes with his next words, so Life knows which card he means.
+        .onScrollVisibilityChange(threshold: 0.5) { life.asks.show(ask.ref, isShown: $0) }
+        .onDisappear { life.asks.show(ask.ref, isShown: false) }
         .id(ask.ref)
     }
 }
