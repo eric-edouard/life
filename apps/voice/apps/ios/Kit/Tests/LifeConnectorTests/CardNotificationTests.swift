@@ -1030,6 +1030,18 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         })
     #expect(fallbackAnswer == nil && readCountOnFallbackMismatch.withLock { $0 } == 0)
 
+    // Push received while unpaired (`cardClient == CardNotification.unpairedStamp`) is rejected before any read after
+    // re-pairing to the same Mac.
+    let readCountOnUnpaired = Mutex(0)
+    let unpairedAnswer = await CardNotification.card(
+        pushId: "push-shared", kept: nil, life: nil, client: CardNotification.unpairedStamp,
+        pairedWith: sharedOrigin, clientID: "client-b",
+        readPush: { _ in
+            readCountOnUnpaired.withLock { $0 += 1 }
+            return inbox([keptCard])
+        })
+    #expect(unpairedAnswer == nil && readCountOnUnpaired.withLock { $0 } == 0)
+
     // Unstamped notification (extension timed out: nil life/client) still resolves `pushId` against the current Mac.
     let unstampedCheck = await CardNotification.card(
         pushId: "push-shared", kept: nil, life: nil, client: nil,

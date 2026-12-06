@@ -92,6 +92,9 @@ public struct CardNotification: Sendable, Equatable {
     /// Where it keeps the nonsecret pairing identifier (`endpoint.clientID`) so two Mac Link Macs sharing a loopback
     /// origin remain distinguishable.
     public static let pairingKey = "cardClient"
+    /// Sentinel written to `pairingKey` when the service extension receives a push while the phone is unpaired, so a
+    /// subsequent pairing to the same Mac never authorizes actions on that notification.
+    public static let unpairedStamp = "unpaired"
 
     /// The card kept with its notification (`userInfo[userInfoKey]`, written by the service extension).
     public static func card(in userInfo: [AnyHashable: Any]) -> Check? {
@@ -126,6 +129,7 @@ public struct CardNotification: Sendable, Equatable {
     public static func isMismatchedStamp(
         life: String?, client: String?, pairedWith origin: URL?, clientID: String?
     ) -> Bool {
+        if client == unpairedStamp { return true }
         let hasLife = life.map { !$0.isEmpty } ?? false
         let hasClient = client.map { !$0.isEmpty } ?? false
         if hasLife, life != origin?.absoluteString { return true }

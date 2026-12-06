@@ -39,9 +39,10 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             return contentHandler(request.content)
         }
         // Read from the Life paired now and no other, and kept with that Life's origin and clientID: if unpaired when
-        // the push arrives, deliver immediately so a subsequent pairing cannot enrich an old unstamped push.
+        // the push arrives, stamp it as unpaired and deliver immediately so a subsequent pairing cannot enrich or
+        // authorize actions on an old push.
         guard let endpoint = LifeToken().load()?.endpoint else {
-            return contentHandler(request.content)
+            return contentHandler(request.content.stamped(life: nil, client: CardNotification.unpairedStamp))
         }
         let paired = endpoint.origin
         let clientID = endpoint.clientID

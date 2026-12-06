@@ -43,17 +43,6 @@ enum ComposerOwner: Equatable {
         }
         return false
     }
-
-    var dictationKey: String {
-        switch self {
-        case .thread: "thread"
-        case .ask(let id, _): "ask:\(id)"
-        case .settled(let id): "settled:\(id)"
-        case .matter(let id): "matter:\(id)"
-        case .profile(let id): "profile:\(id)"
-        case .naming(let ref): "naming:\(ref)"
-        }
-    }
 }
 
 /// The one persistent field at the bottom of the app (chat, Ask, Matter, Profile): type, or hold the microphone to
@@ -79,6 +68,7 @@ struct AskField: View {
 
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
+    @State private var dictationResetToken = 0
     private var isAttaching: Bool { canAttach && draftEdit == nil }
 
     private var hasBar: Bool { draftEdit != nil }
@@ -103,7 +93,7 @@ struct AskField: View {
                     isWorking: isWorking, isEditingDraft: draftEdit != nil, text: text,
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching),
                 send: send, stop: stop, listening: $isSpeaking, plus: isAttaching ? attachMenu : nil,
-                resetKey: "\(life.asks.pairing):\(draftEdit?.ref ?? ""):\(owner.dictationKey)"
+                resetKey: "\(life.asks.pairing):\(draftEdit?.ref ?? ""):\(dictationResetToken)"
             )
             .identified(draftEdit.map { AID.askHandEdit($0.ref) })
             .font(.ownerMessage).foregroundStyle(Palette.fg)
@@ -120,6 +110,7 @@ struct AskField: View {
         .motion(Motion.standard, value: isSpeaking)
         .onChange(of: owner) { old, new in
             if old != new, !old.resolvedInto(new) {
+                dictationResetToken += 1
                 if draftEdit == nil { text = "" }
                 attachments = []
             }
