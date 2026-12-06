@@ -99,6 +99,12 @@ struct NotificationCardView: View {
     }
 
     @ViewBuilder private func cardExtras(_ check: Check) -> some View {
+        if check.group == .newMatter, let goal = check.goal?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !goal.isEmpty
+        {
+            AskSentence(markdown: goal)
+        }
+
         if check.isPlan == true, !check.planSteps.isEmpty {
             PlanSentence(steps: check.planSteps)
         }

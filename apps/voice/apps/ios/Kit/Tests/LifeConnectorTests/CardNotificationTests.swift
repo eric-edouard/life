@@ -452,4 +452,23 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(
         CardNotification.actions(mixed).map(\.identifier)
             == [CardNotification.send, CardNotification.reply, CardNotification.later])
+
+    // Internal `life-open:` links translate to `life://open?ref=…` so tapping a person or matter opens it in Life.
+    let internalLink = try #require(URL(string: "life-open:person%3Amaya#Maya"))
+    let translated = CardNotification.openURL(for: internalLink)
+    #expect(translated.scheme == "life" && translated.host == "open")
+    let decodedRef = URLComponents(url: translated, resolvingAgainstBaseURL: false)?.queryItems?
+        .first(where: { $0.name == "ref" })?.value
+    #expect(decodedRef == "person:maya")
+    let webLink = try #require(URL(string: "https://example.test/doc"))
+    #expect(CardNotification.openURL(for: webLink) == webLink)
+
+    // New-matter card preserves both its goal and its distinct next-step context.
+    let newMatterJson = check(
+        pushId: "0123456789abcdef",
+        extra: #","goal":"Renew the apartment lease before June","context":"Check the current notice period first.""#
+    ).replacingOccurrences(of: #""group":"decision""#, with: #""group":"new matter""#)
+    let newMatter = try #require(CardNotification.card(in: ["card": newMatterJson]))
+    #expect(newMatter.goal == "Renew the apartment lease before June")
+    #expect(newMatter.contextBeyond([newMatter.title, newMatter.question]) == "Check the current notice period first.")
 }

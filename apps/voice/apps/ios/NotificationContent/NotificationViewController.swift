@@ -63,9 +63,11 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         preferredContentSize = CGSize(width: width, height: min(measured.height, Self.maxExpandedHeight))
     }
 
-    /// Opens a chat or need link in its app; when the system refuses from the extension, opens the card in Life instead.
+    /// Opens a chat, web, or internal `life-open:` link (translated to `life://open?ref=…`) in its app; when the system
+    /// refuses from the extension, opens the card in Life instead.
     private func openLink(_ url: URL) {
-        extensionContext?.open(url) { [weak self] opened in
+        let target = CardNotification.openURL(for: url)
+        extensionContext?.open(target) { [weak self] opened in
             if !opened { Task { @MainActor in self?.extensionContext?.performNotificationDefaultAction() } }
         }
     }

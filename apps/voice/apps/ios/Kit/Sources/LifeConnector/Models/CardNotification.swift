@@ -256,6 +256,22 @@ public struct CardNotification: Sendable, Equatable {
             .compactMap(\.self).joined(separator: "\n")
     }
 
+    /// Translates an internal `life-open:<encoded-ref>[#<name>]` link from `MarkdownView` into the app's registered
+    /// `life://open?ref=<ref>` deep link so tapping a person or matter inside an expanded notification opens that
+    /// destination in Life instead of falling back to the original card.
+    public static func openURL(for url: URL) -> URL {
+        guard url.scheme == "life-open",
+            let ref = url.absoluteString.dropFirst("life-open:".count).prefix(while: { $0 != "#" })
+                .removingPercentEncoding,
+            !ref.isEmpty
+        else { return url }
+        var components = URLComponents()
+        components.scheme = "life"
+        components.host = "open"
+        components.queryItems = [URLQueryItem(name: "ref", value: ref)]
+        return components.url ?? url
+    }
+
     /// `text` on one line, cut at a word to at most `limit` characters with "…".
     static func clipped(_ text: String, to limit: Int) -> String {
         let line = text.split(whereSeparator: \.isNewline).joined(separator: " ")
