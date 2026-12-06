@@ -521,11 +521,16 @@ export const isRunning = (
     Partial<Pick<MatterView, "important">>
 ) => v.open && (v.status !== "dormant" || v.important === true);
 
-/** What a lone observation is: his own promise or to-do at any importance (his decision of 27 Nov 2026: every open one gets a row), or a wait at the top importance. */
+/**
+ * What a lone observation is: his own promise or to-do at any importance (his decision of 27 Nov 2026: every open one
+ * gets a row), or a wait at the top importance; never a conditional one ("if the printer arrives, I'll print the posters"): nothing is
+ * owed until its condition happens (case conditional-promise-no-matter).
+ */
 const isOpenKind = (o: StepObservation) =>
-  o.type === "promise" ||
-  (o.type === "to_do" && o.speaker === OWNER) ||
-  (o.type === "waiting_on_someone" && o.importance === TOP_AT);
+  o.modality !== "conditional" &&
+  (o.type === "promise" ||
+    (o.type === "to_do" && o.speaker === OWNER) ||
+    (o.type === "waiting_on_someone" && o.importance === TOP_AT));
 
 /** What a matter is to its finder: its id and its steps' ids. */
 
