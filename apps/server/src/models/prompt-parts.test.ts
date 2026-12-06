@@ -56,7 +56,14 @@ test("with every part on, each prompt keeps its own name", () => {
 });
 
 // About to be deleted with their reads; left as they are.
-const UNTOUCHED = new Set(["memory-conflict.v2", "memory-connection.v3"]);
+const UNTOUCHED = new Set([
+  "memory-conflict.v2",
+  "memory-connection.v3",
+  // The desk's briefs (`briefText`): standing instructions of his sessions, moved here word for word; they still say
+  // he and his until his ruling on their wording.
+  "desk-brief.v1",
+  "main-session.v1",
+]);
 /** Double-quoted text: examples and words cited, where any pronoun may stand. */
 const QUOTED = /"[^"\n]*"|“[^”\n]*”/g;
 const MD = /\.md$/;

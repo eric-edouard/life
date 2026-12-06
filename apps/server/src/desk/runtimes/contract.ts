@@ -113,8 +113,8 @@ export interface Runtime {
   /** Why the program can't run now (not installed, not answering); none when it can: the same meaning as `SendPath.block`. */
   block: () => Promise<string | undefined>;
   /**
-   * Cancels what session `ref`'s `talk` runs and keeps the session open: the run
-   * ends `{ ok: false, why: "cancelled" }`. Nothing when no talk runs on it.
+   * Cancels the desk's run on session `ref` (`start`, `send` or `talk`) and keeps the session open: the run
+   * ends `{ ok: false, why: "cancelled" }`. Nothing when none runs on it.
    */
   cancel: (ref: string) => Promise<void>;
   /**
@@ -148,8 +148,9 @@ export interface Runtime {
   /** Whether the session is live now (the desk's turn, or his app or CLI running it, between his turns too), idle, or no longer known (deleted, archived). */
   state: (ref: string) => Promise<"running" | "idle" | "gone">;
   /**
-   * Gives what session `ref`'s `talk` runs `text` mid-run, as Nod steers (3 Dec 2026): Claude at its next step
-   * (`priority: "next"`), Codex by `turn/steer`, pi by its `steer`. True once the runtime took it; false when no talk runs.
+   * Gives the desk's run on session `ref` (`start`, `send` or `talk`: workers and the main session alike) `text` mid-run,
+   * as Nod steers (3 Dec 2026): Claude at its next step (`priority: "next"`), Codex by `turn/steer`, pi by its `steer`.
+   * True once the runtime took it; false when none runs.
    */
   steer: (ref: string, text: string) => Promise<boolean>;
   /** Stops the desk's own run of the session, if one runs (never his app's process), and closes it if kept. */

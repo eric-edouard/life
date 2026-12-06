@@ -24,7 +24,7 @@ import {
   steeredOf,
 } from "./main-session-prompt";
 import { lifeReacts, type TurnState, turnsIn } from "./main-session-turn-state";
-import { endWithinLimitTracked } from "./main-turn-limit";
+import { endWithinLimit } from "./main-turn-limit";
 import {
   roleAssignmentOf,
   roleStartBlockOf,
@@ -346,7 +346,7 @@ async function answerNow(
       agent: a,
       assignmentId: s.id,
       awaitEnd: (run, { ref }) =>
-        endWithinLimitTracked(runtime, { ...run, ref: ref ?? "" }),
+        endWithinLimit(runtime, { ...run, ref: ref ?? "" }),
       beforeDispatch: (turn) => {
         claimedTurn = turn;
         turnsIn(db).set(turn, state);

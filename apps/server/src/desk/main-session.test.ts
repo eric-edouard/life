@@ -710,13 +710,13 @@ test("a main session's run past its limit is cancelled; one that ignores the can
     link: "fake://main",
     ref: "s1",
   };
-  expect(await endWithinLimit(ignoresCancel, run, 5, 5)).toEqual({
+  expect((await endWithinLimit(ignoresCancel, run, 5, 5)).end).toEqual({
     ok: false,
     why: "I couldn't finish that.",
   });
   expect(calls).toEqual(["cancel", "stop"]);
   const quick = { ...run, ended: Promise.resolve({ ok: true }) };
-  expect(await endWithinLimit(ignoresCancel, quick, 50, 5)).toEqual({
+  expect((await endWithinLimit(ignoresCancel, quick, 50, 5)).end).toEqual({
     ok: true,
   });
 });

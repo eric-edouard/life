@@ -75,6 +75,27 @@ export const promptText = (prompt: string, on: readonly string[] = []) =>
     .replaceAll("{{language}}", settings().memoryLanguage);
 
 /**
+ * A desk brief (`prompts/desk-brief.vN.md`, `prompts/main-session.vN.md`): a standing instruction of an agent's
+ * session, not a model call's, so no owner rule; only the parts named in `on` kept, and each `{{slot}}` filled from
+ * `fills` in one pass. Throws on a slot `fills` lacks.
+ */
+export const briefText = (
+  prompt: string,
+  on: readonly string[],
+  fills: Record<string, string>
+) =>
+  renderedOf(sourceOf(prompt).trimEnd(), (p) => on.includes(p)).replace(
+    /\{\{(\w+)\}\}/g,
+    (_, slot: string) => {
+      const fill = fills[slot];
+      if (fill === undefined) {
+        throw new Error(`${prompt}: no fill for {{${slot}}}`);
+      }
+      return fill;
+    }
+  );
+
+/**
  * The name a call's output is stamped with: `prompt` while every add-on part it holds is on, else
  * `<prompt>-without-<its off parts, sorted, joined by "-">`; then `-with-<the call parts it holds that are on, sorted,
  * joined by "-">`. With no call part on, the name is what it was before the call parts existed.

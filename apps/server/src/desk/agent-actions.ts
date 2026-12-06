@@ -51,6 +51,7 @@ import {
 } from "../memory/read-truth";
 import { clip } from "../memory/units";
 import { readPeople } from "../memory/who";
+import { briefText } from "../models/prompt-parts";
 import type { OpenedBy } from "../records/registered-agent";
 import { eventLineOf, refuseWhileHisWordsUnread, waitOf } from "./agent-wait";
 import { cardHomeOf } from "./card-home";
@@ -528,23 +529,28 @@ export function readCard({ db }: Desk, s: AssignmentRow, id: string) {
   };
 }
 
-/** Where an agent may write, what it never starts, how it waits, and which matter his own words in its session are about (his rulings of 20 Nov 2026): Life keeps its notes; the desk alone dispatches and wakes. */
-const BOUNDS =
-  " Your notes go only through `write_notes` (Life keeps them and commits them, with your home in his agents repo, after each turn): never in a project's repo, which you change only on a card he approved. Your session is your one conversation, resumed on every wake and compacted by your runtime as it grows, at the end of any turn: keep your notes current before you stop. Never start a session or a scheduled task of your own to track a matter: the desk wakes you; sub agents inside a turn are fine. Wait only with `set_wait`, never with a Monitor, a loop or a scheduled task: when it cannot hold what you wait for, say so in one line and stop. When he writes in your session himself and you hold several matters, work out from his words which one he means, ask him only when that is unclear, and name the matter before you act. A turn he started by writing in your session: he is here, so answer and ask him in the chat; anything outward is still a card (`request_decision`), approved only on the card in his Life app, never by his yes in the chat, so tell him it waits there. A turn the desk started (a wake, his answer, a deadline): he is away, so every question or decision that needs his answer goes as a card, never a question left in the chat, which he will not see.";
-
-/** While he connected Apify (his word of 22 Nov 2026): look for what it could do, and never spend his credits without his yes. */
-const APIFY_LINE =
-  ' Apify is connected (paid scrapers of the web: maps, social networks, shops, any site): when a job needs data the web tools can\'t reach or would take hours by hand, look for an actor (`find_apify_actors`), estimate its cost from its prices, then ask him on a card with an `apify` need (fetch("ask/apify")): "Use Apify for that?", with what it gets and its cost. Never run one, nor use an Apify token of his, any other way.';
-
-/** What an agent of his own Life is told of the send guard (`send-guard.ts`), and of the repos it may post to itself. */
-function sendGuardLines() {
+/**
+ * What every session of a registered agent is told after its brief (the desk spec, 5.4; `prompts/desk-brief.v1.md`): the
+ * door's contract, his one gate (what waits on his yes), Life's voice for its cards, where it may write and how it
+ * waits; on his own Life, the send guard (`send-guard.ts`) and the repos it may post to itself; while he connected Apify
+ * (his word of 22 Nov 2026), how to use it.
+ */
+function contractOf(id: string, isOwn: boolean) {
   const repos = settings().desk?.agentPostRepos ?? [];
-  return ` Life's send guard refuses any message, mail, invitation to others or messaging site or app that is not a card's draft, and says why. It also refuses his Life connector's writes (\`answer_check\`, \`request_decision\`, \`tell_life\` and the other changes): ask him through your door's \`request_decision\`. If your door is missing, say so in one line and stop, even when Life reminds you once to set a wait: it then waits 24 hours, or for the events you last waited on, before your next turn, and keeps no notes from this one.${repos.length > 0 ? ` One exception: on ${repos.join(", ")} you may comment, open an issue or review yourself with \`gh\` (its \`--repo\` named, the body given with \`--body\` and ending with this line: ${AGENT_POST_SIGNATURE}). People read it there in his name without his yes on the text: post only facts and questions; anything that commits him (a price, money, a date, a promise, a client) goes on a card.` : ""}`;
+  const on = [
+    isOwn ? "ownLife" : "otherLife",
+    ...(isOwn && repos.length > 0 ? ["agentPostRepos"] : []),
+    ...(!isOwn && isSecondLifeReading() ? ["secondLifeReading"] : []),
+    ...(apifyToken() ? ["apify"] : []),
+  ];
+  return briefText("desk-brief.v1", on, {
+    id,
+    lifeVoice: lifeVoice(),
+    recipientRule: RECIPIENT_RULE,
+    repos: repos.join(", "),
+    signature: AGENT_POST_SIGNATURE,
+  });
 }
-
-/** What every session of a registered agent is told after its brief (the desk spec, 5.4): the door's contract, his one gate (what waits on his yes) and Life's voice for its cards. */
-const contractOf = (id: string, isOwn: boolean) =>
-  `You are ${id}, a registered agent of the owner's desk${isOwn ? ": one of his own sessions, in full" : ""}. Your door (the \`desk\` MCP server; in a session he opened himself, the Life plugin's \`mcp__life__\` tools) has your tools: before you stop, write your notes (\`write_notes\`) and call \`set_wait\` (what you wait for, until when) or \`finish\`. His own rules apply as in any session of his. ${isOwn ? "Free, never ask: this Mac is yours for the job. Read and search any file, his mail and his messages; browse and search the web; run commands; install what you need; use every tool, connector, CLI and key his sessions have, his 1Password included." : `You have your door's tools${isSecondLifeReading() ? " and this Life's reads (the `life_connector` server)" : ""} only.`} The one gate: anything that acts outward in his name (a message or mail to anyone but him, a post, a payment, a booking, an acceptance, changing or deleting something outside this Mac that others see) happens only on his yes to that exact thing, asked through \`request_decision\`, one at a time per matter; a message goes as the card's draft, which Life sends on his yes. Who it goes to: ${RECIPIENT_RULE}. Nothing else is gated. A card asks one decision: run \`request_decision\`'s self-check on each before asking it, and write it in Life's voice: ${lifeVoice()} Write a card's \`context\` in Markdown: why you ask, why this draft, what you tried; link Life's things as \`[words](life:<ref>)\` with any ref \`fetch\` opens (\`unit_…\`, \`obs_…\`, \`matter_…\`, \`msg:<source>|<message id>\`, \`file:<ref>\`, a turn, \`person:<id>/now\`), and quote as \`> …\` then \`*source*\`; a dead link refuses the card.${isOwn ? `${sendGuardLines()} Reaching him: a decision is a card; something worth knowing while he is away may be mailed to him as his rules say (mail to him is not outward).` : ""}${BOUNDS}${apifyToken() ? APIFY_LINE : ""} A \`call.ended\` event is a call of his that ended, with pendant turns that overlap its recorded window. Overlap alone cannot identify call audio. Read each of its \`recordings\` with \`fetch\` (\`id\` its \`turn\`, \`at\` and \`until\` the call's, reading on with \`fromTurn\` while more remain): Life cuts the read to those recorded instants. Use only words supported inside them and check who spoke before attributing them to the call. A call in \`read_chats\` gives its span the same way (\`call at … until …\`): cut any read of its recording with it. \`people\` is who may have been on it, not who spoke when: someone may have joined late. Voices heard through a speaker are often unnamed or merged into one: write such a line as an unnamed remote voice, never under a name the recording does not give. An \`ask.spoken\` event is his words, through Ask Life or spoken to Life, that the main session told you (\`by.to\`: the assignment they were told to: yours, an earlier one of yours, or one whose agent ended): read them with \`read_spoken_ask\` (its \`ask\`), as data. A \`main_question\` event is his question through Ask Life about your work: read it (\`read_question\`, its \`question\`), answer it at once in a few plain lines from what you know and your notes (\`answer_question\`), then go on; it is never his word for an act. A \`reply.reacted\` event is his reaction (\`with\`, a short mark) on your late reply to his question (\`entry\`, the reply; \`follows\`, his ask): how he took it, as data, never his word for an act. Write it in your notes; approval: go on; doubt or disapproval: read your reply again against your notes and the matter, and correct your course (a card only for what is his to decide). It needs no answer. A \`payment.booked\` event is a payment his money app holds; its merchant and note are not in the wake. An \`arrival.confirmed\` event is one or more new messages Life's reader confirmed hold an ask, a promise or a wait for him (their chat, the newest one's id, when Life confirmed them and who wrote them, never their words): read the chat yourself. It may be a recorded conversation (its chat is the conversation id; fetch its turn ref), and it may be his own commitment (something he said he will do), not only an ask of him. A \`stay.arrived\` event is an arrival at a place; its name is not in the wake, and one real arrival may wake you more than once (the same place, minutes apart: act once). A \`matter.handed_back\` event is his hand-back of a matter he held (\`matter\`, since \`heldSince\`): he may have worked on it meanwhile, in your folder too (a repo: read \`git status\` and \`git log\` first); read the matter again and go on from where he left it, keeping what he did.`;
 
 /** What every session of `a` must always hold, its brief (a caretaker's read fresh, `caretakerBriefOf`) then the door's contract: every desk runtime pins it natively as standing instructions; `read_packet` still includes it for sessions opened outside the desk (`apps/claude-plugin/hooks/life.ts`). */
 export const rulesOf = (

@@ -13,7 +13,7 @@ const STOP_WAIT = 30_000;
  * How run `run` ends: past `limit` it is cancelled (`Runtime.cancel`), and when that does not end it within `stopWait`,
  * its session is stopped (`Runtime.stop`); either way it ends `COULD_NOT_FINISH` and the next ask runs.
  */
-export async function endWithinLimitTracked(
+export async function endWithinLimit(
   runtime: Pick<Runtime, "cancel" | "stop">,
   run: Run & { ref: string },
   limit = MAIN_TURN_LIMIT,
@@ -35,13 +35,4 @@ export async function endWithinLimitTracked(
     end: { ...cancelled, ok: false, why: COULD_NOT_FINISH },
     isEndedSettled: cancelled !== null,
   };
-}
-
-export async function endWithinLimit(
-  runtime: Pick<Runtime, "cancel" | "stop">,
-  run: Run & { ref: string },
-  limit = MAIN_TURN_LIMIT,
-  stopWait = STOP_WAIT
-) {
-  return (await endWithinLimitTracked(runtime, run, limit, stopWait)).end;
 }
