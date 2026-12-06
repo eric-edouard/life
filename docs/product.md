@@ -64,8 +64,9 @@ that safe.
    person, the pendant (its dot opens its page, with Pause as a switch that acts at once; his ruling of 27 Nov 2026) and
    what is broken. These few are the only fixed points; everything else Life brings up. The phone opens on them (his yes
    of 26 Nov 2026): on a first launch, or back after 5 minutes away (relaunch included; his yes of 6 Dec 2026), a clean
-   screen greets him, then Life's parts in order (what waits on him now, its questions, what looks done; his pick of 5
-   Dec 2026), each Life's sentence, at most 3 rows and a muted "Show N more" pill on the left that unfolds the rest in
+   screen greets him, then Life's parts in order (what waits on him now, its questions, then "Done, or still on?": what Life has evidence is done first, then every
+   other step of his, quiet and private matters included, each with Done, Not now and Drop; his picks of 5 and 6 Dec
+   2026: the app is his inbox, his to clean), each Life's sentence, at most 3 rows and a muted "Show N more" pill on the left that unfolds the rest in
    place; the greeting is "Hi"; an empty part is left out; the count stays the open "now" total. Show earlier brings
    back a day at a time. Back sooner, the sitting continues (after a force close, scrolled to the latest). Unsent
    words stay in the field while the app stays running.

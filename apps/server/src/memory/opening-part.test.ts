@@ -12,8 +12,8 @@ import {
 const check = (group: string, subject: string | null = null) =>
   ({ deadline: null, group, subject }) as never;
 
-// His opening screen in three parts (his words of 4 Dec 2026): what waits on him now, Life's questions, what looks done.
-test("the opening screen's parts: a fix, a decision, a name and a card now; an ending done; a voice, a guess and an offer are questions; a step not due, and a card being fixed, on none", () => {
+// His opening screen in three parts (his words of 4 Dec 2026): what waits on him now, Life's questions, done or still on (6 Dec 2026).
+test("the opening screen's parts: a fix, a decision, a name and a card now; an ending and a step not due done; a voice, a guess and an offer are questions; a card being fixed on none", () => {
   const list = [
     check("fix"),
     { ...(check("fix") as object), beingFixed: { ask: "a1" } } as never,
@@ -35,7 +35,7 @@ test("the opening screen's parts: a fix, a decision, a name and a card now; an e
     "questions",
     "now",
     "now",
-    null,
+    "done",
     "questions",
     "questions",
     "questions",
@@ -62,8 +62,8 @@ test("a your move card blocks only when `askOfStep` says so (`isBlocking`); a bl
   ];
   expect(list.map((c) => openingPartOf(c))).toEqual([
     "questions",
-    null,
-    null,
+    "done",
+    "done",
     "now",
   ]);
   expect(nowCountOf(list)).toBe(1);

@@ -10,7 +10,7 @@ import type { Decision, doneSeenShownOf } from "./decision-lines";
 import type { StoredDraft } from "./draft";
 import type { AgentHold } from "./held-matters";
 import type { needsShownOf } from "./needs";
-import type { askOfStep, HOW_ASKED } from "./opening-part";
+import type { HOW_ASKED, HowAsked } from "./opening-part";
 import type { Party } from "./party";
 import type { RefKind } from "./refs";
 
@@ -308,7 +308,7 @@ export interface Check {
   /** A voice's: the people the voice naming guessed (known today), each with why, code's words (`whyOf`), null for a guess made before it; absent on every other kind. */
   voiceGuesses?: { person: Party; why: string | null }[];
   /** A your move card's: whether it blocks him and whether it is on its matter's page only (`askOfStep`); never on the wire; absent on every other kind. */
-  [HOW_ASKED]?: ReturnType<typeof askOfStep>;
+  [HOW_ASKED]?: HowAsked;
 }
 
 /** A card whose cause his complaint is at work on (`Check.beingFixed`). */

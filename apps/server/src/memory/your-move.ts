@@ -20,7 +20,7 @@ import {
   OWED_BY_HIM,
 } from "./matter-read";
 import { amountOf, type Need, needsShownOf, parseAmount } from "./needs";
-import { askOfStep, HOW_ASKED } from "./opening-part";
+import { askOfStep, HOW_ASKED, type HowAsked } from "./opening-part";
 import type { People } from "./who";
 import { dayStart, zoneNow } from "./zones";
 
@@ -38,8 +38,8 @@ type MoveStep = Pick<MatterStepNow, "at" | "day" | "kind" | "when" | "with">;
 
 /** How your-move cards and the hand-out gate open steps, with his day. */
 export interface MoveGate {
-  /** Unified attention-store move-hiding gate (`attentionMoveHiddenOf`). */
-  isAttentionHidden?: (matter: string) => boolean;
+  /** Each matter's attention gate (`attentionGatesOf`): `hidden` or `quiet`. */
+  attentionGateOf?: (matter: string) => "hidden" | "quiet" | undefined;
   today: string;
 }
 
@@ -50,15 +50,20 @@ type AskedMatter = Pick<MatterView, "id"> & {
 
 /**
  * How each of matter `v`'s steps is asked (`askOfStep`): on its page only (hidden, never blocking) when `c`'s attention
- * gate hides it or it waits on an event (someone else's move, a date: never his move; case wait-shown-as-his-move).
- * Every path asks through it: the cards, the hand-out's `move_hidden`, the sentences the checks read. Pure.
+ * gate hides it or it waits on an event (someone else's move, a date: never his move; case wait-shown-as-his-move);
+ * quiet (his inbox's bottom, never blocking) when its gate is `quiet`. Every path asks through it: the cards, the
+ * hand-out's `move_hidden`, the sentences the checks read. Pure.
  */
 const askOf =
   (c: MoveGate, v: AskedMatter) =>
   (_s: Step & MoveStep, due: string | undefined) => {
     const base = askOfStep(due, c.today);
-    return v.nextStep?.kind === "wait_event" || c.isAttentionHidden?.(v.id)
-      ? { ...base, isBlocking: false, isMoveHidden: true }
+    const gate = c.attentionGateOf?.(v.id);
+    if (v.nextStep?.kind === "wait_event" || gate === "hidden") {
+      return { ...base, isBlocking: false, isMoveHidden: true };
+    }
+    return gate === "quiet"
+      ? { ...base, isBlocking: false, isQuiet: true }
       : base;
   };
 
@@ -69,7 +74,7 @@ const askOf =
  */
 export function yourMoveOf<S extends MoveStep>(
   v: { openSteps: readonly S[] },
-  ask: (s: S, due: string | undefined) => ReturnType<typeof askOfStep>
+  ask: (s: S, due: string | undefined) => HowAsked
 ) {
   const his = v.openSteps
     .filter((s) => OWED_BY_HIM.includes(s.kind))
@@ -88,13 +93,13 @@ export function yourMoveOf<S extends MoveStep>(
   return first && since ? { ...first, since } : undefined;
 }
 
-/** Whether matter `v`'s card shows a hidden step (`yourMoveOf`: every step he owes on it is hidden): the hand-out's `move_hidden`. Pure. */
+/** Whether matter `v`'s card shows a hidden or quiet step (`yourMoveOf`: every step he owes on it is): the hand-out's `move_hidden`. Pure. */
 export const isMoveHiddenOf =
   (c: MoveGate) =>
-  (v: AskedMatter & { openSteps?: readonly (Step & MoveStep)[] }) =>
-    Boolean(
-      yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v))?.isMoveHidden
-    );
+  (v: AskedMatter & { openSteps?: readonly (Step & MoveStep)[] }) => {
+    const move = yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v));
+    return Boolean(move?.isMoveHidden || move?.isQuiet);
+  };
 
 /** The steps the open matters' cards show (`yourMoveOf`): whose sentences the checks read. Pure. */
 export const yourMoveStepsOf = (
@@ -220,7 +225,7 @@ const amountNeedOf = (
 /**
  * The your move cards: one per matter whose step is his (`yourMovesOf`), unless it is offered as a new matter
  * (`offered`: that card asks first, until its offer ends) or his Not now hides it; a hidden one (`isMoveHidden`) shows on
- * its matter's page only, with no Start; its step
+ * its matter's page only, a quiet one (`isQuiet`) at his inbox's bottom, neither with a Start; its step
  * as the question and `subject`, the matter's next step and what it waits on in its context, a `place` need from an
  * appointment read from its step, its `when` as the deadline; Mark as done ends its matter, Hand over starts one
  * on the matter (only while the desk is readable, no agent holds it, he did not dismiss its offer and the hand-out does
@@ -241,14 +246,14 @@ export function yourMoveChecksOf(
     if (!move || offered.has(v.id)) {
       return [];
     }
-    const { due, held, isBlocking, isMoveHidden, since, step } = move;
+    const { due, held, isBlocking, isMoveHidden, isQuiet, since, step } = move;
     const line = c.byId.get(step.ref);
     // A place name `redact` would hide part of is not shown at all.
     const place = locationOf({ name: c.places?.get(step.ref) ?? null });
     const urls = place ? mapUrlsOf({ name: place }) : undefined;
     // The hand-out takes only a running matter of his: a dormant one keeps its Start.
     const canStart =
-      !isMoveHidden &&
+      !(isMoveHidden || isQuiet) &&
       c.heldByAgents !== null &&
       !held &&
       !dismissed.has(v.id) &&
@@ -263,7 +268,7 @@ export function yourMoveChecksOf(
       draft: null,
       goal: v.goal?.text ?? v.name,
       group: "your move",
-      [HOW_ASKED]: { isBlocking, isMoveHidden },
+      [HOW_ASKED]: { isBlocking, isMoveHidden, isQuiet },
       kind: "your move",
       likelyPeople: [],
       links: [],

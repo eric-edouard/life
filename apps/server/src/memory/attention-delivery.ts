@@ -14,28 +14,38 @@ type Shown = Pick<
   | "sources"
 >;
 
+type Gated = Shown &
+  Pick<
+    AttentionMatter,
+    "deferredAt" | "delivery" | "evidence" | "impact" | "snoozedUntil"
+  >;
+
 /**
- * Whether `m` is hidden from inbox interruptions (matter page only: private, uncertain, low impact, snoozed, or deferred
- * by his Later while nothing about it changed since, `hasChangedSinceShown`, whoever is told of the change).
+ * How `m`'s move is gated: `hidden` (matter page only) while he snoozed it or deferred it by his Later and nothing about
+ * it changed since (`hasChangedSinceShown`, whoever is told of the change); `quiet` (in his inbox, at its bottom, never
+ * blocking, offered or handed out: his inbox is his to clean, his rule of 6 Dec 2026) when private, uncertain or low
+ * impact; else none.
  */
-export function isAttentionMoveHidden(
-  m: Shown &
-    Pick<
-      AttentionMatter,
-      "deferredAt" | "delivery" | "evidence" | "impact" | "snoozedUntil"
-    >,
+export function attentionGateOf(
+  m: Gated,
   now: Date
-): boolean {
+): "hidden" | "quiet" | undefined {
   if (
-    m.delivery === "private" ||
-    m.evidence === "uncertain" ||
-    m.impact === "low" ||
-    (m.deferredAt && !hasChangedSinceShown(m))
+    (m.deferredAt && !hasChangedSinceShown(m)) ||
+    (m.snoozedUntil !== null && Date.parse(m.snoozedUntil) > now.getTime())
   ) {
-    return true;
+    return "hidden";
   }
-  return m.snoozedUntil !== null && Date.parse(m.snoozedUntil) > now.getTime();
+  return m.delivery === "private" ||
+    m.evidence === "uncertain" ||
+    m.impact === "low"
+    ? "quiet"
+    : undefined;
 }
+
+/** Whether `m` never interrupts him (`attentionGateOf` names a gate): no push, no wake, no offer. */
+export const isAttentionMoveHidden = (m: Gated, now: Date) =>
+  attentionGateOf(m, now) !== undefined;
 
 /**
  * Server-enforced delivery gate: whether `m` interrupts the inbox or wakes an agent at `now`: open, not his to move

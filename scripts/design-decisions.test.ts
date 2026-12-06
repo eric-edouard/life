@@ -110,6 +110,14 @@ const checks: Record<string, () => void> = {
     expect(matter).toContain("MatterStepRow(");
     expect(matter).toContain("MatterEvidenceRow(");
   },
+  "home-done-or-still-on": () => {
+    expect(read("apps/server/src/host/life-thread.ts")).toContain(
+      'says: "Done, or still on?"'
+    );
+    expect(read("apps/server/src/memory/opening-part.ts")).toContain(
+      'return c[HOW_ASKED]?.isBlocking ? "now" : "done";'
+    );
+  },
   "home-three-parts": () => {
     const view = app("Thread/ThreadView");
     expect(view).toContain("ForEach(opening.parts");

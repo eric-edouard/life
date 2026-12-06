@@ -145,7 +145,7 @@ test("a thread item's one state: open needs him unless his Later holds it; answe
   ).toBe("outdated");
 });
 
-// His opening screen in three parts (his words of 4 Dec 2026): what waits on him now, Life's questions, what looks done.
+// His opening screen in three parts (his words of 4 Dec 2026): what waits on him now, Life's questions, done or still on.
 test("the opening screen: a plain greeting, and each part's asks in the inbox's order; the cards the thread lacks ride with it", async () => {
   const check = (ref: string, group: string, isBlocking?: boolean) =>
     ({
@@ -190,19 +190,21 @@ test("the opening screen: a plain greeting, and each part's asks in the inbox's 
         },
         {
           part: "done",
-          refs: ["ending:m2"],
-          says: "These look done. Can you confirm?",
+          // What Life has evidence is done first, then his step not due (his pick of 6 Dec 2026).
+          refs: ["ending:m2", "move:later"],
+          says: "Done, or still on?",
         },
       ],
     },
   });
-  // His steps and what looks done stay out of the thread; the phone draws them from `opening.asks`.
+  // His steps and endings stay out of the thread; the phone draws them from `opening.asks`.
   const inThread = first.items.map((i) => i.ref);
   expect(inThread).not.toContain("move:due");
   expect(inThread).not.toContain("ending:m2");
   expect(first.opening.asks.map((a) => a.ref)).toEqual([
     "move:due",
     "ending:m2",
+    "move:later",
   ]);
   const older = await readThread({ before: new Date().toISOString() });
   expect((older as { opening?: unknown }).opening).toBeUndefined();

@@ -22,7 +22,7 @@ import {
 } from "./at-organization";
 import {
   attentionBookOf,
-  attentionMoveHiddenOf,
+  attentionGatesOf,
   MATTER_BOOK_READS,
 } from "./attention-book";
 import { readAttentionMattersForGate } from "./attention-store";
@@ -720,7 +720,7 @@ async function readChecks(
     unresolved,
   });
   const ask: MoveGate = {
-    isAttentionHidden: attentionMoveHiddenOf(attentionMatters, clock()),
+    attentionGateOf: attentionGatesOf(attentionMatters, clock()),
     today,
   };
   const steps = shownStepsOf({ matters, today });
@@ -733,6 +733,7 @@ async function readChecks(
   const key = secretIn("pushIdKey");
   const checks = checksOf({
     atOrganizations: readAtOrganizationPairs(people),
+    attentionGateOf: ask.attentionGateOf,
     decisions,
     deleted: deletionsNow().refs,
     dismissed: readDismissedMatterPins(),
@@ -744,7 +745,6 @@ async function readChecks(
         m.state === "ending_unconfirmed" && (m.closingRefs?.length ?? 0) > 0
     ),
     heldByAgents: held?.read() ?? null,
-    isAttentionHidden: ask.isAttentionHidden,
     isForHandOut: (id) => forHandOut.has(id),
     isOwnerHolding: (id) => owned.has(id),
     isParked: (id) => parked.has(id),

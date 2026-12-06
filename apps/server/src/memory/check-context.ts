@@ -49,6 +49,8 @@ export interface Where {
 export interface CheckInputs {
   /** The people of his directory who may be at an organization of it (`atOrganizationPairsOf`), worked out once by the reader. */
   atOrganizations: readonly AtOrganization[];
+  /** Each matter's attention gate (`attentionGatesOf`). */
+  attentionGateOf?: YourMoveInputs["attentionGateOf"];
   /** The open decisions (`decisionsNow`), each as asked by the agent holding it now, with its session (`HeldRead.cardHolders`). */
   decisions: readonly (Decision & { session?: string })[];
   /** Every ref he deleted (`deletionsOf`): a card on one never shows again. */
@@ -65,8 +67,6 @@ export interface CheckInputs {
   heldAttention?: readonly AttentionMatter[];
   /** Every registered agent's anchors as facts (host's `heldByAgents`), for the hold rule (`isHeldOf`); null while the desk is off or unreadable: then no new matter is offered. */
   heldByAgents: readonly AgentHold[] | null;
-  /** Unified attention-store move-hiding gate (`attentionMoveHiddenOf`). */
-  isAttentionHidden?: YourMoveInputs["isAttentionHidden"];
   /** Whether the hand-out takes a matter (by its id): the desk is on and it is one of his (`isOneOfHis`); it then gets no Start. */
   isForHandOut: (matter: string) => boolean;
   /** Whether he holds a matter (by its id, `ownerHeldIdsOf`): not offered until his hand-back, as the hand-out. */

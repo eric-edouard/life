@@ -197,7 +197,7 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         public let parts: [Part]
     }
 
-    /// Every ask of the page, the thread's then the opening screen's it does not hold (his steps, what looks done).
+    /// Every ask of the page, the thread's then the opening screen's it does not hold (his steps, done or still on).
     public let asks: [ThreadAsk]
     public let entries: [ThreadWireEntry]
     public let earlier: String?

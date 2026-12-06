@@ -3,7 +3,7 @@ import type {
   AttentionSource,
   AttentionStep,
 } from "../records/attention";
-import { isAttentionMoveHidden } from "./attention-delivery";
+import { attentionGateOf } from "./attention-delivery";
 import { readAttentionMatters } from "./attention-store";
 import { chosenIconsOf, chosenProjectsOf, importantIdsOf } from "./matter-pins";
 import type { MatterRecords, MatterStepNow, MatterView } from "./matter-read";
@@ -64,15 +64,15 @@ export const liveMatterBook = (records: MatterRecords, today: string) =>
     today
   );
 
-/** Shared move-hiding predicate for `checks.ts` and `read-matters.ts` (one gate, no split-brain). */
-export function attentionMoveHiddenOf(
+/** Each matter's move gate by id (`attentionGateOf`), for `checks.ts` and `read-matters.ts` (one gate, no split-brain). */
+export function attentionGatesOf(
   matters: readonly AttentionMatter[],
   now: Date
-): (matterId: string) => boolean {
+): (matterId: string) => ReturnType<typeof attentionGateOf> {
   const byId = new Map(matters.map((m) => [m.id, m]));
   return (matterId: string) => {
     const m = byId.get(matterId);
-    return m ? isAttentionMoveHidden(m, now) : false;
+    return m && attentionGateOf(m, now);
   };
 }
 
