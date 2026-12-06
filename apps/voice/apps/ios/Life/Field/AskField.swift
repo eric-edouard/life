@@ -12,6 +12,50 @@ struct FillAsk {
     @MainActor func callAsFunction(_ words: String) { fill(words) }
 }
 
+/// Live identity of the surface currently owning the persistent composer (`AskField`): one source of truth for
+/// text/attachment cleanup, dictation reset, and attachment picker guards, distinguishing a loading Ask overlay from
+/// the main thread while preserving input across a loading-to-resolved transition on the same presentation.
+enum ComposerOwner: Equatable {
+    case thread
+    case ask(UUID, ref: String?)
+    case settled(UUID)
+    case matter(UUID)
+    case profile(UUID)
+    case naming(String)
+
+    @MainActor static func current(door: OutsideThreadDoor, life: LifeStore) -> Self {
+        if let naming = life.asks.naming { return .naming(naming) }
+        guard let top = door.topOverlay else { return .thread }
+        switch top {
+        case .ask(let presentation):
+            if life.asks.isOpenedAskSettled(id: presentation.id) { return .settled(presentation.id) }
+            return .ask(presentation.id, ref: life.asks.openedAsk(for: presentation.id))
+        case .matter(let presentation): return .matter(presentation.id)
+        case .profile(let presentation): return .profile(presentation.id)
+        default: return .thread
+        }
+    }
+
+    /// True when `self` was a loading Ask overlay that just resolved to a concrete ref on the same presentation.
+    func resolvedInto(_ next: Self) -> Bool {
+        if case .ask(let id, ref: nil) = self, case .ask(let nextID, ref: .some) = next {
+            return id == nextID
+        }
+        return false
+    }
+
+    var dictationKey: String {
+        switch self {
+        case .thread: "thread"
+        case .ask(let id, _): "ask:\(id)"
+        case .settled(let id): "settled:\(id)"
+        case .matter(let id): "matter:\(id)"
+        case .profile(let id): "profile:\(id)"
+        case .naming(let ref): "naming:\(ref)"
+        }
+    }
+}
+
 /// The one persistent field at the bottom of the app (chat, Ask, Matter, Profile): type, or hold the microphone to
 /// talk, then send. Adapts its placeholder to the open overlay, or joins a bar above the field when hand-editing a
 /// draft. While Life answers it stays open: empty, its keys are one Stop; with words, Send, which
@@ -27,11 +71,6 @@ struct AskField: View {
     var isFocused: FocusState<Bool>.Binding
     /// Context-aware placeholder when an Ask, Matter, or Profile overlay is open.
     var contextPrompt: String?
-    /// Active composer target (overlay ref or naming ref): changing or clearing it cancels any in-flight dictation.
-    var contextTarget: String?
-    /// Surface owning the composer (`"thread"`, `"ask:<id>"`, `"settled:<id>"`, etc.): changing owner clears unsent
-    /// text and attachments, while resolving an opening overlay keeps words typed during its lookup.
-    var composerOwner = "thread"
     /// Active hand-edit of a draft in the same persistent field.
     var draftEdit: ThreadAsks.DraftEdit?
     let send: () -> Void
@@ -49,6 +88,8 @@ struct AskField: View {
         return contextPrompt ?? "Ask Life or hold to talk"
     }
 
+    private var owner: ComposerOwner { ComposerOwner.current(door: door, life: life) }
+
     var body: some View {
         VStack(spacing: 0) {
             if let draftEdit { editBar(draftEdit) }
@@ -62,7 +103,7 @@ struct AskField: View {
                     isWorking: isWorking, isEditingDraft: draftEdit != nil, text: text,
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching),
                 send: send, stop: stop, listening: $isSpeaking, plus: isAttaching ? attachMenu : nil,
-                resetKey: "\(life.asks.pairing):\(draftEdit?.ref ?? ""):\(composerOwner)"
+                resetKey: "\(life.asks.pairing):\(draftEdit?.ref ?? ""):\(owner.dictationKey)"
             )
             .identified(draftEdit.map { AID.askHandEdit($0.ref) })
             .font(.ownerMessage).foregroundStyle(Palette.fg)
@@ -77,28 +118,11 @@ struct AskField: View {
         .motion(Motion.standard, value: draftEdit)
         .motion(Motion.standard, value: attachments)
         .motion(Motion.standard, value: isSpeaking)
-        .onChange(of: composerOwner) { old, new in
-            let isSameResolvingAsk = old.hasPrefix("ask:") && new.hasPrefix("\(old):")
-            if old != new, !isSameResolvingAsk {
+        .onChange(of: owner) { old, new in
+            if old != new, !old.resolvedInto(new) {
                 if draftEdit == nil { text = "" }
                 attachments = []
             }
-        }
-    }
-
-    /// Live composer surface owner read from reference-type `life` and `door` state (never a stale view struct
-    /// snapshot), distinguishing a loading Ask overlay (`"ask:<id>"`) from the main thread (`"thread"`).
-    private var liveComposerOwner: String {
-        if let naming = life.asks.naming { return "naming:\(naming)" }
-        guard let top = door.topOverlay else { return "thread" }
-        switch top {
-        case .ask(let presentation):
-            if life.asks.isOpenedAskSettled(id: presentation.id) { return "settled:\(presentation.id)" }
-            if let ref = life.asks.openedAsk(for: presentation.id) { return "ask:\(presentation.id):\(ref)" }
-            return "ask:\(presentation.id)"
-        case .matter(let presentation): return "matter:\(presentation.id)"
-        case .profile(let presentation): return "profile:\(presentation.id)"
-        default: return "thread"
         }
     }
 
@@ -108,7 +132,9 @@ struct AskField: View {
         Menu {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button {
-                    let (startPairing, startOwner, target) = (life.asks.pairing, liveComposerOwner, life.pairedLife)
+                    let (startPairing, startOwner, target) = (
+                        life.asks.pairing, ComposerOwner.current(door: door, life: life), life.pairedLife
+                    )
                     door.open(
                         .camera { image in
                             add(
@@ -124,7 +150,9 @@ struct AskField: View {
                 }
             }
             Button {
-                let (startPairing, startOwner, target) = (life.asks.pairing, liveComposerOwner, life.pairedLife)
+                let (startPairing, startOwner, target) = (
+                    life.asks.pairing, ComposerOwner.current(door: door, life: life), life.pairedLife
+                )
                 // The menu closes first, so the picture is the screen he was on, not the menu.
                 Task {
                     try? await Task.sleep(for: .milliseconds(400))
@@ -140,7 +168,9 @@ struct AskField: View {
                 }
             }
             Button {
-                let (startPairing, startOwner, target) = (life.asks.pairing, liveComposerOwner, life.pairedLife)
+                let (startPairing, startOwner, target) = (
+                    life.asks.pairing, ComposerOwner.current(door: door, life: life), life.pairedLife
+                )
                 door.open(
                     .photos(limit: AskAttachment.most - attachments.count) { items in
                         Task {
@@ -157,7 +187,9 @@ struct AskField: View {
                 }
             }
             Button {
-                let (startPairing, startOwner, target) = (life.asks.pairing, liveComposerOwner, life.pairedLife)
+                let (startPairing, startOwner, target) = (
+                    life.asks.pairing, ComposerOwner.current(door: door, life: life), life.pairedLife
+                )
                 door.open(
                     .filesPicker(types: [.item]) { result in
                         add(
@@ -184,10 +216,11 @@ struct AskField: View {
     /// Takes what he picked, up to the most an ask carries, and starts each upload at once — dropping completions whose
     /// captured pairing or live composer owner has already expired so an earlier pairing's or dismissed/loading card's
     /// photo never lands in the main chat tray or uploads to a new Mac.
-    private func add(_ picked: [AskAttachment], pairing: Int, owner: String, target: PairedLife?) {
-        let currentOwner = liveComposerOwner
-        let isSameResolvingAsk = owner.hasPrefix("ask:") && currentOwner.hasPrefix("\(owner):")
-        guard pairing == life.asks.pairing, owner == currentOwner || isSameResolvingAsk else { return }
+    private func add(_ picked: [AskAttachment], pairing: Int, owner startOwner: ComposerOwner, target: PairedLife?) {
+        let currentOwner = ComposerOwner.current(door: door, life: life)
+        guard pairing == life.asks.pairing, startOwner == currentOwner || startOwner.resolvedInto(currentOwner) else {
+            return
+        }
         let taken = picked.prefix(AskAttachment.most - attachments.count)
         attachments.append(contentsOf: taken)
         taken.forEach { upload($0.id, target: target) }

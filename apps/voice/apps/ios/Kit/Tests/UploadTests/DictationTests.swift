@@ -754,3 +754,24 @@ private func tokenParam(of url: URL?) -> String? {
     live.begin { "token" }
     #expect(live.firstWordShown?.run != live.run)
 }
+
+/// Cancelling dictation at rest (e.g. when the composer changes owner or pairing) discards any retained offline retry
+/// audio so tapping Try again makes zero transcription requests.
+@MainActor @Test func cancelAtRestDiscardsPendingOfflineRetryAudio() async throws {
+    let rig = Rig()
+    rig.dictation.tap()
+    try await until { rig.begins.count == 1 }
+    rig.begins[0].resume()
+    try await until { rig.dictation.phase == .listening }
+    rig.dictation.tap()
+    try await until { rig.asks.count == 1 }
+    rig.asks[0].answer.resume(returning: .failure(URLError(.notConnectedToInternet)))
+    try await until { rig.dictation.phase == .rest && rig.dictation.problem != nil }
+    #expect(rig.asks.count == 1)
+
+    rig.dictation.cancel()
+    #expect(rig.dictation.problem == nil)
+    rig.dictation.fix(openSettings: {})
+    try await Task.sleep(for: .milliseconds(30))
+    #expect(rig.asks.count == 1)
+}

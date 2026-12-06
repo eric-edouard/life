@@ -1018,6 +1018,18 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         })
     #expect(partialStampAnswer == nil && readCountOnPartialStamp.withLock { $0 } == 0)
 
+    // Offline or timed-out fallback notification stamped at receipt time (`kept == nil`, `life` + `client` set) is
+    // rejected before any read after a same-Mac re-pair (`client-a` -> `client-b`).
+    let readCountOnFallbackMismatch = Mutex(0)
+    let fallbackAnswer = await CardNotification.card(
+        pushId: "push-shared", kept: nil, life: sharedOrigin.absoluteString, client: "client-a",
+        pairedWith: sharedOrigin, clientID: "client-b",
+        readPush: { _ in
+            readCountOnFallbackMismatch.withLock { $0 += 1 }
+            return inbox([keptCard])
+        })
+    #expect(fallbackAnswer == nil && readCountOnFallbackMismatch.withLock { $0 } == 0)
+
     // Unstamped notification (extension timed out: nil life/client) still resolves `pushId` against the current Mac.
     let unstampedCheck = await CardNotification.card(
         pushId: "push-shared", kept: nil, life: nil, client: nil,

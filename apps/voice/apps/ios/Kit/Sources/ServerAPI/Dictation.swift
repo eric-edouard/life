@@ -196,8 +196,10 @@ public final class Dictation {
         pause()
     }
 
-    /// Drops the run: its microphone closes, nothing more is asked, and what comes back is dropped.
+    /// Drops the run and any pending offline retry audio: its microphone closes, nothing more is asked, and what comes
+    /// back is dropped.
     public func cancel() {
+        problem = nil
         guard phase != .rest else { return }
         run += 1
         sampling?.cancel()
