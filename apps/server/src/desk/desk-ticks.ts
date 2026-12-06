@@ -21,7 +21,7 @@ const DESK_INPUTS = new Set(
   )
 );
 
-/** How often: the fallback tick, the messages' poll, and how long a write settles before its tick (also the least time between two ticks). */
+/** How often: the fallback tick, the messages' poll, and how long a write settles before its tick (also the least time between a tick and the next a write starts; a fallback tick for a missed write runs at once). */
 export const EVERY = { poll: 30 * SECOND, settle: 250, tick: 5 * SECOND };
 
 /**

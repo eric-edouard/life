@@ -114,6 +114,14 @@ export function onFileChange(t: FileTrigger): () => void {
   };
   /** The run queued behind the one that ended: the fallback's at once; a heard change's settles again from the run's end, so a stream of writes never runs it back to back. */
   const runQueued = () => {
+    // A change heard while it ran: settled again from now, whether its wait passed during the run or still runs.
+    if (timer) {
+      clearTimeout(timer);
+      timer = undefined;
+      again = false;
+      settle();
+      return;
+    }
     if (!again) {
       return;
     }
