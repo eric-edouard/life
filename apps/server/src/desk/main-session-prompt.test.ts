@@ -8,7 +8,7 @@ import { requestDecision } from "../memory/decisions";
 import { CORRECTIONS } from "../memory/memory-files";
 import { Correction } from "../records/observation";
 import { openDesk } from "./desk-store";
-import { messageOf } from "./main-session-prompt";
+import { messageOf, steeredOf } from "./main-session-prompt";
 import { react } from "./thread-entries";
 
 // Made-up thread entries.
@@ -130,6 +130,12 @@ test("thread-card-above-ask: what Life posted since his last ask reaches his nex
       "2026-12-02T08:00:00.000Z",
       "Two things."
     );
+    // Asked before the reply, held until after it: his thread shows it above the reply.
+    const above = await card(
+      "2026-12-02T08:05:00.000Z",
+      "Water the test plants",
+      "2026-12-02T08:35:00.000Z"
+    );
     entry(null, "2026-12-02T08:30:00.000Z", "A late reply from an agent.");
     // A reply citing what he deleted is hidden from his thread, so from his next ask too.
     entry(null, "2026-12-02T08:40:00.000Z", "Quoting the gone note.", [
@@ -162,8 +168,11 @@ test("thread-card-above-ask: what Life posted since his last ask reaches his nex
     expect(posted).toContain(held);
     expect(posted).not.toContain(old);
     expect(posted).not.toContain("gone note");
-    // The card is the last thing above his words.
+    // In his thread's order: the held card above the reply, the nudge the last thing above his words.
+    expect(posted.indexOf(above)).toBeLessThan(posted.indexOf("late reply"));
     expect(posted.indexOf("late reply")).toBeLessThan(posted.indexOf(nudge));
+    // Words he sends while a turn runs get the same, from their own entry.
+    expect(steeredOf(db, { words: "Remind me tomorrow" }, 4)).toContain(posted);
     expect(lines.indexOf(posted)).toBeLessThan(
       lines.findIndex((l) => l.startsWith("His words"))
     );

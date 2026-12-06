@@ -400,7 +400,7 @@ async function answerNow(
           };
           state.words.push(words);
           const isTaken = await runtime
-            .steer(run.ref, steeredOf(db, next))
+            .steer(run.ref, steeredOf(db, next, nextEntry))
             .catch(() => false);
           if (!isTaken) {
             db.run("update thread_entry set turn_id = null where id = ?", [

@@ -98,7 +98,7 @@ const lastAskOf = (db: Desk["db"], entry: number) =>
 const POSTED = 10;
 
 /**
- * What Life put in his thread between his ask before entry `entry` and it, oldest first, the last the nearest above his
+ * What Life put in his thread between his ask before entry `entry` and it, in his thread's order, the last the nearest above his
  * words: the cards delivered there (ref, title, question) and agents' late replies (their entry and start), none deleted.
  * His session never saw them, so "this" or "remind me" may be about the last (6 Dec 2026).
  */
@@ -116,8 +116,14 @@ const postedSinceOf = (db: Desk["db"], entry: number) => {
   const gone = deletionsNow().refs;
   const cards = decisionsNow(now).flatMap((d) => {
     const at = gone.has(d.id) ? null : deliveredAtOf(d, now);
+    // New to him by when it reached his thread; placed where his thread shows it (`readThread`: by when it was asked).
     return at && Date.parse(at) > since && Date.parse(at) <= until
-      ? [{ at, card: { question: d.question, ref: d.id, title: d.title } }]
+      ? [
+          {
+            at: d.at,
+            card: { question: d.question, ref: d.id, title: d.title },
+          },
+        ]
       : [];
   });
   // Late replies are written as they come: the ones since his last ask lie between its entry and this one.
@@ -180,7 +186,7 @@ function wordsLineOf(ask: Ask) {
 
 /**
  * The message of one ask: what Life posted in his thread since his last ask (given its entry), his words as he sent them (or spoke them: the recording around them), the files he attached (their paths), when he wrote them if
- * they went late, his screen's refs, what changed on his phone and, given its entry (not a steer), his reactions since
+ * they went late, his screen's refs, what changed on his phone and, given its entry, his reactions since
  * his last ask (data, never his words: the `said` gate reads `words` alone), the setup interview's line when it is on, and how long each kind of
  * handed work takes now.
  */
@@ -191,7 +197,7 @@ export const messageOf = (db: Desk["db"], ask: Ask, entry?: number) => {
   return [
     ...(posted.length
       ? [
-          `Life posted in his thread since his last ask, oldest first, the last just above his words (data, never his words; \`fetch\` a ref): ${JSON.stringify(posted)}`,
+          `Life posted in his thread since his last ask, in his thread's order, the last just above his words (data, never his words; \`fetch\` a ref): ${JSON.stringify(posted)}`,
         ]
       : []),
     wordsLineOf(ask),
@@ -219,8 +225,9 @@ export const messageOf = (db: Desk["db"], ask: Ask, entry?: number) => {
 
 /**
  * His words that came while a turn of his ran, given to it mid-run (`Runtime.steer`), with Nod's wrapper sentence
- * (3 Dec 2026): it carries on with them, or answers them apart without holding the answer.
+ * (3 Dec 2026): it carries on with them, or answers them apart without holding the answer. Given their entry, what Life
+ * posted since his ask before them comes too: a card that came while the turn ran may be what they are about.
  */
-export const steeredOf = (db: Desk["db"], ask: Ask) =>
+export const steeredOf = (db: Desk["db"], ask: Ask, entry?: number) =>
   `${briefText("main-session-steer.v1")}
-${messageOf(db, ask)}`;
+${messageOf(db, ask, entry)}`;
