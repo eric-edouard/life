@@ -46,12 +46,8 @@ struct NotificationCardView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
 
-        if let context = shortContext(for: check, limit: 3) {
-            Text(context)
-                .font(.line)
-                .foregroundStyle(Palette.muted)
-                .lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true)
+        if let context = check.contextBeyond([check.title, check.question]) {
+            MarkdownView(text: context, paragraph: .line, tone: Palette.muted)
         }
 
         if let draftView = DraftBlock(check: check, isBoxed: false) {
@@ -145,24 +141,5 @@ struct NotificationCardView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-    }
-
-    // MARK: Helpers
-
-    private func shortContext(for check: Check, limit: Int = 2) -> String? {
-        guard let raw = check.contextBeyond([check.title, check.question]) else { return nil }
-        let parsed =
-            (try? AttributedString(
-                markdown: raw, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-            ))
-            .map { String($0.characters) } ?? raw
-        let plain =
-            parsed
-            .split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .prefix(limit)
-            .joined(separator: " ")
-        return plain.nilIfEmpty
     }
 }

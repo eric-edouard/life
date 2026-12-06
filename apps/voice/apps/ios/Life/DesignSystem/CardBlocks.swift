@@ -289,11 +289,17 @@ struct SpendLine: View {
 }
 
 /// A plan as one sentence: Life's steps in the first person, his own named as his (owner's pick: planned steps C v2).
+/// Rendered as plain text so agent-supplied step text can never inject arbitrary-scheme Markdown links.
 struct PlanSentence: View {
     let steps: [Check.PlanStep]
 
     var body: some View {
-        AskSentence(markdown: steps.map(sentence).joined(separator: " "))
+        Text(steps.map(sentence).joined(separator: " "))
+            .font(.body15)
+            .foregroundStyle(Palette.fg)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func sentence(_ step: Check.PlanStep) -> String {
