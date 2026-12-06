@@ -351,10 +351,7 @@ export function carryLegacyMatter(
   }
 ): { events: MatterEvent[]; outcome: CarryOutcome } {
   const file = o.file ?? MATTER_LOG;
-  const d = o.d ?? deletionsNow();
-  const existing = readMatterLog(file).filter(
-    (e) => e.matterId === m.id && !isEventDeleted(e, d)
-  );
+  const existing = loggedEventsOf(m.id, file, o.d ?? deletionsNow());
   const nowOf = (events: readonly MatterEvent[]) =>
     projectMatterEvents(events, () => undefined).matters[0];
   const logged = nowOf(existing);
@@ -385,6 +382,10 @@ export function carryLegacyMatter(
   return { events: written, outcome: written.length ? "written" : "unchanged" };
 }
 
+/** Matter `id`'s events in `file`, less what `d` deletes. */
+const loggedEventsOf = (id: string, file: string, d: Deletions) =>
+  readMatterLog(file).filter((e) => e.matterId === id && !isEventDeleted(e, d));
+
 /**
  * Legacy version `m`'s reading carried onto the log's matter when the log holds it with none yet (taken before E2b-1,
  * `enrichMatterLog`): one `revised` (`addReading`), nothing else. The events written.
@@ -394,10 +395,7 @@ export function carryLegacyReading(
   o: { d?: Deletions; file?: string } = {}
 ) {
   const file = o.file ?? MATTER_LOG;
-  const d = o.d ?? deletionsNow();
-  const existing = readMatterLog(file).filter(
-    (e) => e.matterId === m.id && !isEventDeleted(e, d)
-  );
+  const existing = loggedEventsOf(m.id, file, o.d ?? deletionsNow());
   const [logged] = projectMatterEvents(existing, () => undefined).matters;
   if (!logged || logged.sources) {
     return [];

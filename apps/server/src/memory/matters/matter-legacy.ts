@@ -176,6 +176,29 @@ function sourcesOf(m: MatterNow) {
     : [sourceOf(m.primary), ...sources];
 }
 
+/** `m`'s reading, or what a matter with none reads as: its goal as title, strong unless inferred. Pure. */
+const readingOf = (m: MatterNow) => ({
+  areas: m.areas ?? [],
+  deadline: m.deadline ?? null,
+  delivery: m.delivery ?? "private",
+  evidence: m.evidence ?? (m.origin === "inferred" ? "uncertain" : "strong"),
+  impact: m.impact ?? "medium",
+  title: m.title ?? m.goal.slice(0, 160),
+  unknowns: m.unknowns ?? [],
+});
+
+/** The refs that closed `m`, or that a pending close cites. Pure. */
+function closingRefsOf(m: MatterNow) {
+  const closing = m.closed?.refs ?? m.closingRefs ?? [];
+  return closing.length > 0 ? closing.map((r) => r.ref) : undefined;
+}
+
+/** Since when he holds `m`: his take's instant, else his version's, else its last event. Pure. */
+const holdSinceOf = (m: MatterNow, version: Matter | undefined) =>
+  m.control === "owner"
+    ? (m.heldSince ?? version?.ownerHoldsSince ?? m.lastEventAt)
+    : undefined;
+
 /**
  * Matter `m` of the log in the shape its readers read (`Matter`, the legacy snapshot's; #2443, E2b-1): everything
  * from its events; the marks the log doesn't hold yet (delivery: `notifiedAt`, `notifiedVersions`, `offered`; his
@@ -184,7 +207,6 @@ function sourcesOf(m: MatterNow) {
  * source, strong unless inferred. The inverse of `matterNowOfLegacy`. Pure.
  */
 export function matterOfNow(m: MatterNow, version?: Matter): Matter {
-  const closing = m.closed?.refs ?? m.closingRefs ?? [];
   return {
     feedback: null,
     materialChange: "none",
@@ -195,25 +217,18 @@ export function matterOfNow(m: MatterNow, version?: Matter): Matter {
     policyHash: "0".repeat(16),
     rev: m.legacy?.rev ?? 1,
     ...version,
-    areas: m.areas ?? [],
+    ...readingOf(m),
     at: m.lastEventAt,
     closedAt: m.closed?.at,
     closedBy: closedByOf(m, version),
-    closingRefs: closing.length > 0 ? closing.map((r) => r.ref) : undefined,
-    deadline: m.deadline ?? null,
+    closingRefs: closingRefsOf(m),
     deferredAt: m.deferredAt,
-    delivery: m.delivery ?? "private",
-    evidence: m.evidence ?? (m.origin === "inferred" ? "uncertain" : "strong"),
     foldedInto: m.mergedInto,
     goal: m.goal,
     id: m.id,
-    impact: m.impact ?? "medium",
     nextLook: m.watch?.until ?? null,
     nextStep: m.nextStep,
-    ownerHoldsSince:
-      m.control === "owner"
-        ? (m.heldSince ?? version?.ownerHoldsSince ?? m.lastEventAt)
-        : undefined,
+    ownerHoldsSince: holdSinceOf(m, version),
     people: m.people,
     primarySource: m.primary.ref,
     projects: m.projects,
@@ -222,8 +237,6 @@ export function matterOfNow(m: MatterNow, version?: Matter): Matter {
     sources: sourcesOf(m),
     state: stateOf(m, version),
     steps: m.steps.map(stepOf),
-    title: m.title ?? m.goal.slice(0, 160),
-    unknowns: m.unknowns ?? [],
     wait: m.watch && {
       events: m.watch.triggers,
       expects: m.watch.expects,
