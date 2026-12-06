@@ -193,9 +193,9 @@ private var utc: Calendar {
     #expect(sheet.thread?.at != nil)
     #expect(sheet.thread?.timeZone == "Europe/Paris")
 
-    // 2. Quote clipped at 300 chars inside `Re: ` + a 320-char subject falls back to the richer body preview from `recent`.
+    // 2. Quote clipped at 300 UTF-16 units inside `Re: ` + a 320-char subject (ending on a space at unit 300) falls back to `recent`.
     let longSubject = String(repeating: "Quarterly contract renewal update ", count: 10)  // 340 chars
-    let clippedQuote = String(("Re: " + longSubject).prefix(300))
+    let clippedQuote = String(("Re: " + longSubject).prefix(299)) + " "  // 300 UTF-16 units, 299 after trim
     let clippedSubjectRaw = #"""
         {"ref":"dec_mail_long","group":"decision","title":"Update","question":"Send reply?","asker":"desk",
          "options":[],"clips":[],"likelyPeople":[],"links":[],

@@ -195,7 +195,7 @@ extension Check {
         let strippedFirst = stripReplyPrefix(firstTrimmed)
         let strippedSubject = stripReplyPrefix(subject)
         let clipped = strippedFirst.trimmingCharacters(in: CharacterSet(charactersIn: "…"))
-        let isClippedAtServerCutoff = lines.count == 1 && trimmed.utf16.count >= 300
+        let isClippedAtServerCutoff = lines.count == 1 && text.utf16.count >= 300
         let isSubjectLine =
             firstTrimmed == subject
             || strippedFirst == strippedSubject

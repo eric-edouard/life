@@ -390,6 +390,17 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         CardNotification.answer(
             "option:paid", typed: nil, to: payment, in: CardNotification.category, asksFaceID: false) == nil)
 
+    // Payment verification (`looks`) stays in the app even if delivered under `doneSeenBy: "tap"` before monitoring turns on.
+    let tapPaymentJson = check(pushId: "0123456789abcdef", extra: #","doneSeenBy":"tap""#).replacingOccurrences(
+        of: #""options":[]"#,
+        with: #""options":[{"id":"paid","label":"I’ve paid","looks":true}]"#
+    )
+    let tapPayment = try #require(CardNotification.card(in: ["card": tapPaymentJson]))
+    #expect(CardNotification.actions(tapPayment).map(\.identifier) == [CardNotification.reply, CardNotification.later])
+    #expect(
+        CardNotification.answer(
+            "option:paid", typed: nil, to: tapPayment, in: CardNotification.category, asksFaceID: false) == nil)
+
     // Access checks (`looks` on access, "I'm at my Mac") remain eligible and dispatchable from notifications.
     let accessJson = check(pushId: "0123456789abcdef", extra: #","doneSeenBy":"access""#).replacingOccurrences(
         of: #""options":[]"#,
