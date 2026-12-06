@@ -121,12 +121,16 @@ public struct CardNotification: Sendable, Equatable {
     }
 
     /// Whether an explicitly stamped notification (`life` or `client` present) disagrees with the current pairing
-    /// `(origin, clientID)`. Unstamped notifications (both nil) are not mismatched and still resolve `pushId`.
+    /// `(origin, clientID)`, including a pre-upgrade partial stamp (`life` present without `client`) when the phone
+    /// holds a `clientID`. Completely unstamped notifications (both nil) are not mismatched and still resolve `pushId`.
     public static func isMismatchedStamp(
         life: String?, client: String?, pairedWith origin: URL?, clientID: String?
     ) -> Bool {
-        if let life, !life.isEmpty, life != origin?.absoluteString { return true }
-        if let client, !client.isEmpty, clientID != nil, client != clientID { return true }
+        let hasLife = life.map { !$0.isEmpty } ?? false
+        let hasClient = client.map { !$0.isEmpty } ?? false
+        if hasLife, life != origin?.absoluteString { return true }
+        if hasClient, clientID != nil, client != clientID { return true }
+        if hasLife, !hasClient, clientID != nil { return true }
         return false
     }
 

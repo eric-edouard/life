@@ -132,7 +132,7 @@ struct AskFullScreenView: View {
         switch presentation.kind {
         case .voices(let selectedRef):
             ZoomPageShell(sourceID: presentation.sourceID, trailingLabel: "Voices") {
-                VoicesFullScreenContent(initialRef: selectedRef)
+                VoicesFullScreenContent(presentationID: presentation.id, initialRef: selectedRef)
             }
             .onAppear { resignKeyboard() }
         case .ref, .evidence, .notification, .people:

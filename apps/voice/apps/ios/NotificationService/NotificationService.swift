@@ -37,11 +37,13 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             return contentHandler(request.content)
         }
         lock.withLock { pending = Pending(deliver: contentHandler, original: request.content) }
-        // Read from the Life paired now and no other, and kept with that Life's origin and clientID: a tap after
-        // another pairing (even sharing a Mac Link loopback origin) never takes it as this one's.
-        let endpoint = LifeToken().load()?.endpoint
-        let paired = endpoint?.origin
-        let clientID = endpoint?.clientID
+        // Read from the Life paired now and no other, and kept with that Life's origin and clientID: if unpaired when
+        // the push arrives, deliver immediately so a subsequent pairing cannot enrich an old unstamped push.
+        guard let endpoint = LifeToken().load()?.endpoint else {
+            return deliver { $0 }
+        }
+        let paired = endpoint.origin
+        let clientID = endpoint.clientID
         if request.content.categoryIdentifier == CalendarNotification.category {
             Task {
                 let read = try? await Self.api.readAppointment(.pushId(pushId), at: paired, clientID: clientID)

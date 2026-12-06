@@ -29,6 +29,9 @@ struct AskField: View {
     var contextPrompt: String?
     /// Active composer target (overlay ref or naming ref): changing or clearing it cancels any in-flight dictation.
     var contextTarget: String?
+    /// Surface owning the composer (`"thread"`, `"ask:<id>"`, `"settled:<id>"`, etc.): changing owner clears unsent
+    /// text and attachments, while resolving an opening overlay keeps words typed during its lookup.
+    var composerOwner = "thread"
     /// Active hand-edit of a draft in the same persistent field.
     var draftEdit: ThreadAsks.DraftEdit?
     let send: () -> Void
@@ -74,8 +77,9 @@ struct AskField: View {
         .motion(Motion.standard, value: draftEdit)
         .motion(Motion.standard, value: attachments)
         .motion(Motion.standard, value: isSpeaking)
-        .onChange(of: contextTarget) { old, new in
-            if old != new {
+        .onChange(of: composerOwner) { old, new in
+            let isSameResolvingAsk = old.hasPrefix("ask:") && new.hasPrefix("\(old):")
+            if old != new, !isSameResolvingAsk {
                 if draftEdit == nil { text = "" }
                 attachments = []
             }

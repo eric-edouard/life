@@ -1006,6 +1006,18 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         })
     #expect(mismatchedAnswer == nil && readCountOnMismatch.withLock { $0 } == 0)
 
+    // Pre-upgrade origin-only notification (`cardLife` present without `cardClient`) is rejected before any read when
+    // the phone holds a `clientID`, so a same-origin re-pair never answers an old notification.
+    let readCountOnPartialStamp = Mutex(0)
+    let partialStampAnswer = await CardNotification.card(
+        pushId: "push-shared", kept: keptCard, life: sharedOrigin.absoluteString, client: nil,
+        pairedWith: sharedOrigin, clientID: "client-b",
+        readPush: { _ in
+            readCountOnPartialStamp.withLock { $0 += 1 }
+            return inbox([keptCard])
+        })
+    #expect(partialStampAnswer == nil && readCountOnPartialStamp.withLock { $0 } == 0)
+
     // Unstamped notification (extension timed out: nil life/client) still resolves `pushId` against the current Mac.
     let unstampedCheck = await CardNotification.card(
         pushId: "push-shared", kept: nil, life: nil, client: nil,

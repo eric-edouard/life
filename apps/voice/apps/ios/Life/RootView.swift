@@ -300,6 +300,27 @@ struct RootView: View {
         }
     }
 
+    /// Stable identity of the surface currently owning the composer: stays constant while an opening Ask overlay
+    /// resolves so words typed during lookup survive resolution, and changes when opening, dismissing, or settling a
+    /// card so unsent text/attachments never leak across destinations.
+    private var composerOwner: String {
+        guard let top = door.topOverlay else { return "thread" }
+        switch top {
+        case .ask(let presentation):
+            if life.asks.isOpenedAskSettled(id: presentation.id) { return "settled:\(presentation.id)" }
+            if let ref = life.asks.openedAsk(for: presentation.id) { return "ask:\(presentation.id):\(ref)" }
+            return "ask:\(presentation.id)"
+        case .matter(let presentation): return "matter:\(presentation.id)"
+        case .profile(let presentation): return "profile:\(presentation.id)"
+        default: return "thread"
+        }
+    }
+
+    private var isResolvingAskOverlay: Bool {
+        guard case .ask(let presentation) = door.topOverlay else { return false }
+        return life.asks.openedAsk(for: presentation.id) == nil && !life.asks.isOpenedAskSettled(id: presentation.id)
+    }
+
     private var askField: some View {
         // While he names who an ask is about, the field searches his people and its Send names them (`nameTyped`).
         let isNaming = life.asks.naming != nil
@@ -310,6 +331,7 @@ struct RootView: View {
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
             contextTarget: isNaming ? "naming:\(life.asks.naming ?? "")" : activeOverlayContext?.ref,
+            composerOwner: isNaming ? "naming:\(life.asks.naming ?? "")" : composerOwner,
             draftEdit: life.asks.draftEdit,
             send: isNaming
                 ? {
@@ -387,6 +409,8 @@ struct RootView: View {
             Task { await life.commitDraftEdit(trimmed, for: target) }
             return
         }
+        // Wait until an opening Ask overlay resolves before routing Send so words never leak into the main chat.
+        guard !isResolvingAskOverlay else { return }
         // His photos and files go once Life's Mac holds every one (Send is off until then); with files, words about a
         // matter go to Life, not its conversation (`LifeThread.tell`).
         let files = attachments.compactMap(\.sent)
