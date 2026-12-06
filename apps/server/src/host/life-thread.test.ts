@@ -457,7 +457,7 @@ test("an old open card shows only on the first page; after it closes it belongs 
       onSilence: null,
       options: [
         { id: "yes", label: "Yes" },
-        { id: "no", label: "No" },
+        { icon: "drop", id: "no", label: "No" },
       ],
       question: "Order the cake?",
       title: "Order the cake",
@@ -488,8 +488,15 @@ test("an old open card shows only on the first page; after it closes it belongs 
   expect(older.items.map((i) => i.ref)).not.toContain(id);
   await answerAgentQuestion(id, ["yes"], undefined, { via: "connector" });
   checks.mockResolvedValue([]);
-  const closed = (await readThread({ before })) as typeof first;
+  const closed = (await readThread({ before })) as {
+    items: { decision?: { options?: unknown }; ref?: string }[];
+  };
   expect(closed.items.map((i) => i.ref)).toContain(id);
+  // The closed copy keeps each option's icon, so his phone still tells a drop from a done once the card is gone.
+  expect(closed.items.find((i) => i.ref === id)?.decision?.options).toEqual([
+    { id: "yes", label: "Yes" },
+    { icon: "drop", id: "no", label: "No" },
+  ]);
 });
 
 const check = (ref: string, group: string, at: string | null) =>

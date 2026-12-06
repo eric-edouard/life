@@ -250,7 +250,11 @@ const closedCardOf = (
       }
     : null,
   ask: d.ask ?? null,
-  options: d.options.map(({ id, label }) => ({ id, label })),
+  options: d.options.map((o) => ({
+    icon: answerIconOf(o),
+    id: o.id,
+    label: o.label,
+  })),
   question: d.question,
   /** "How am I doing?" on it (`rateOffersOf`): his mark so far, null when none; null when not asked. */
   rate: offers.has(d.id) ? { mark: offers.get(d.id)?.mark ?? null } : null,

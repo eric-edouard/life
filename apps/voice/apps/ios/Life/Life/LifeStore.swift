@@ -533,7 +533,7 @@ final class LifeStore {
         // The button shows its done for a moment; then, as the card closes, its row is settled at once, before Life's read.
         if let shown, ThreadAsks.settles(shown, by: request, as: state(of: .answer(ref: request.ref))) {
             if life == nil { try? await Task.sleep(for: .seconds(1)) }
-            asks.keepAnswered(shown, pairing: pairing)
+            asks.keepAnswered(shown, by: request, at: now(), pairing: pairing)
         }
         await refreshItems()
     }

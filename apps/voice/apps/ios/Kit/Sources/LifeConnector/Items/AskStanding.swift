@@ -10,10 +10,30 @@ extension ThreadAsk {
         case .waitingOnSomeone:
             [waitingOn.map { "Waiting on \($0)" } ?? "Waiting for a reply", at.map { $0.relativeDay(now: now) }]
                 .compactMap(\.self).joined(separator: " · ")
-        case .settled: closed?.sent == nil ? "Done" : recipient.map { "Sent to \($0)" } ?? "Sent"
+        case .settled:
+            closed?.sent != nil
+                ? recipient.map { "Sent to \($0)" } ?? "Sent"
+                : ended(now: now).map { [$0.label, $0.when].compactMap(\.self).joined(separator: " · ") }
         case .outdated: closed?.withdrawn?.why ?? "Out of date"
         case .underWay: "Under way"
         }
+    }
+
+    /// A settled ask that sent nothing: what his answer did ("Done", "Dropped") and when, when the phone knows it.
+    /// `card`: the card as he answered it, once Life's read gives only its closed copy.
+    public func ended(now: Date, card: Decision? = nil) -> Ended? {
+        guard state == .settled, closed?.sent == nil else { return nil }
+        let picked = ((check ?? card)?.options ?? closed?.options)?.first { closed?.answer?.options.contains($0.id) == true }
+        return Ended(
+            label: picked?.doneLabel ?? "Done", when: closed?.answer?.at.map { $0.relativeDay(now: now, withTime: true) },
+            isDropped: picked?.icon == .drop)
+    }
+
+    /// How a step he ended reads: "Done" or "Dropped", and when.
+    public struct Ended: Sendable, Equatable {
+        public let label: String
+        public var when: String?
+        public let isDropped: Bool
     }
 }
 

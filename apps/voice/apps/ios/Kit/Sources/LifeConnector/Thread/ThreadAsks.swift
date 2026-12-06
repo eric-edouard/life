@@ -181,10 +181,10 @@ public final class ThreadAsks {
         state.isConfirmed(isSend: false) && !request.leavesOpen && shown.check?.keepsOpen(after: request) != true
     }
 
-    /// `shown` as he left it, settled, until Life's read says otherwise.
-    public func keepAnswered(_ shown: ThreadAsk, pairing: Int) {
+    /// `shown` as he left it, settled by `request` at `at`, until Life's read says otherwise.
+    public func keepAnswered(_ shown: ThreadAsk, by request: AnswerRequest, at: Date, pairing: Int) {
         guard pairing == self.pairing else { return }
-        answeredAsks[shown.ref] = shown.answered
+        answeredAsks[shown.ref] = shown.answered(request, at: at)
     }
 
     /// His Undo: the ask is Life's again.
@@ -212,7 +212,7 @@ public final class ThreadAsks {
             let state = await send(entry)
             // Another Life, or none, since this one went: nothing of the old queue touches the new one.
             guard pairing == self.pairing else { return }
-            if let shown, Self.settles(shown, by: entry.request, as: state) { keepAnswered(shown, pairing: pairing) }
+            if let shown, Self.settles(shown, by: entry.request, as: state) { keepAnswered(shown, by: entry.request, at: entry.at, pairing: pairing) }
             switch state {
             case .succeeded: sent += 1
             case .failed(let failure, _) where failure.retry == .allowed && failure.mayHaveHappened == false: continue

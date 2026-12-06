@@ -43,6 +43,8 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         public let title: String?
         public let ask: String?
         public let question: String?
+        /// The card's options as offered (with their icon, so a Drop reads Dropped once the card itself is gone).
+        public let options: [Decision.Option]?
         public let answer: Answer?
         public let rate: Rate?
         public let sent: Sent?
@@ -57,7 +59,7 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     public let later: Date?
     /// The open card, while it can be answered.
     public let check: Decision?
-    public let closed: Closed?
+    public private(set) var closed: Closed?
 
     public var id: String { ref }
 
@@ -85,10 +87,20 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     public var question: String { check?.question ?? closed?.question ?? "" }
     /// Whether he can answer it now.
     public var isAnswerable: Bool { state == .needsYou && check != nil }
-    /// This ask as he left it once his answer went through: settled, in place.
-    public var answered: Self {
+    /// This ask as he left it once his answer (`request`, at `at`) went through: settled, in place, with what he
+    /// picked and when, until Life's read says otherwise.
+    public func answered(_ request: AnswerRequest, at: Date) -> Self {
         var ask = self
         ask.state = .settled
+        ask.closed =
+            closed
+            ?? Closed(
+                title: title, ask: nil, question: question, options: check?.options,
+                answer: .init(at: at, note: request.note, options: request.options),
+                rate: nil,
+                sent: check?.options.contains { $0.outgoing == true && request.options.contains($0.id) } == true
+                    ? Closed.Sent(at: at) : nil,
+                undo: nil, withdrawn: nil)
         return ask
     }
     /// The newest card standing in for `ref`: each hand-edit's or redraft's `replacedBy`, followed while `ask` knows it.

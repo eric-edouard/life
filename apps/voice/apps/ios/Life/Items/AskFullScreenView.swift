@@ -246,7 +246,8 @@ struct AskFullScreenView: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             AskHeader(
                 check: check, keptCheck: keptCheck, look: look, title: title, state: state,
-                line: stateBadgeLine(of: ask, look: look, outcome: outcome))
+                line: stateBadgeLine(of: ask, look: look, outcome: outcome),
+                ended: endedBlock(of: ask, outcome: outcome))
 
             // What and why first: a draft's reason sits under its title, then the chat, all one scroll.
             if let check, check.draft != nil,
@@ -271,6 +272,10 @@ struct AskFullScreenView: View {
                 nonDraftLead(check: check, title: title)
                 askExtras(ask: ask, check: check, look: look)
                     .disabled(isAnswered || action.isRunning)
+            } else if let check = check ?? keptCheck, check.draft == nil, ask.state == .settled {
+                // A step he ended: what it was and what raised it, as the card showed it, its answers gone.
+                nonDraftLead(check: check, title: title)
+                AskLook(check: check).body { _ in }.disabled(true)
             } else if !ask.question.isEmpty, ask.question != title {
                 Text(ask.question)
                     .font(.threadBody)
@@ -462,6 +467,15 @@ struct AskFullScreenView: View {
         if let outcome { return outcome.line }
         let waitingOn = look?.face.flatMap { face in if case .party(let party) = face { party.name } else { nil } }
         return ask.standingLine(now: life.now(), recipient: ask.check?.draft?.to ?? keptTo, waitingOn: waitingOn)
+    }
+
+    /// A step he ended, as its own block once his tap's pill is gone: what he picked, then what came of it, else when.
+    private func endedBlock(of ask: ThreadAsk, outcome: AnswerOutcome?) -> ThreadAsk.Ended? {
+        guard tapped == nil, outcome.map({ $0.state == .settled }) ?? true, !life.asks.isQueued(ask.ref),
+            var ended = ask.ended(now: life.now(), card: keptCheck)
+        else { return nil }
+        ended.when = outcome?.line ?? ended.when
+        return ended
     }
 
     private func hasRating(_ ask: ThreadAsk) -> Bool {
