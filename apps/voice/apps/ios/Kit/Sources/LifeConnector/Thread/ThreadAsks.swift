@@ -206,7 +206,6 @@ public final class ThreadAsks {
                 isWithdrawn(edit.ref)
                 || (original != nil && original?.isAnswerable == false)
                 || (latest != nil && latest?.isAnswerable == false)
-                || (original == nil && latest == nil)
             if isClosed { cancelDraftEdit() }
         }
         // ponytail: one Life reopens on its own reads settled until the next pairing; drop answeredAsks with #2224.

@@ -235,6 +235,7 @@ struct MatterFullScreenView: View {
         let id = matter.row.id
         let what = isDropped ? "Drop" : "Close"
         return QuietChip(title, isBusy: life.state(of: .matter(id)).isRunning) {
+            let target = life.pairedLife
             door?.open(
                 .confirm(
                     .init(
@@ -245,7 +246,7 @@ struct MatterFullScreenView: View {
                         action: isDropped ? "Drop it" : "Mark done"
                     ) {
                         Task {
-                            await life.closeMatter(id, isDropped: isDropped)
+                            await life.closeMatter(id, isDropped: isDropped, for: target)
                             await reread()
                         }
                     }))

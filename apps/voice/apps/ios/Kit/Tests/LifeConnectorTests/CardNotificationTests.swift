@@ -1275,7 +1275,29 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         _ = try await sharedAPI.uploadFile(
             Data("img".utf8), type: "image/jpeg", at: sharedOrigin, clientID: "client-a")
     }
+    await #expect(throws: MCPError.notPaired) {
+        _ = try await sharedAPI.closeMatter("m_repair", isDropped: true, at: sharedOrigin, clientID: "client-a")
+    }
     #expect(!Stub.requested(sharedHost))
+
+    // An older thread read (`asked < tap`) that omits a newly pushed draft must NOT cancel an active draft edit;
+    // only a read asked at or after the tap confirms withdrawal and cancels it.
+    let olderReadAsks = ThreadAsks(cache: nil)
+    let olderOverlayID = UUID()
+    olderReadAsks.registerOpenedAsk(id: olderOverlayID)
+    let tapAt = epoch.addingTimeInterval(10)
+    let tappedDraft = olderReadAsks.notifiedAsk(
+        pushId: "live", kept: liveCard, origin: sharedOrigin.absoluteString, client: "client-b",
+        pairedWith: sharedOrigin, clientID: "client-b", at: tapAt)
+    #expect(tappedDraft?.ref == "dec_live")
+    olderReadAsks.setOpenedAsk(id: olderOverlayID, ref: "dec_live")
+    olderReadAsks.beginDraftEdit(.init(ref: "dec_live", title: "Live card", matter: nil, originalText: "Original"))
+    olderReadAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(5)))
+    olderReadAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(5), scroll: &scroll)
+    #expect(olderReadAsks.draftEdit?.ref == "dec_live")
+    olderReadAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(11)))
+    olderReadAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(11), scroll: &scroll)
+    #expect(olderReadAsks.draftEdit == nil)
 
     // Re-pairing BEFORE the scheduled `beginDraftEdit` task even starts executes zero `holdMatter` calls.
     let preStartAsks = ThreadAsks(cache: nil)

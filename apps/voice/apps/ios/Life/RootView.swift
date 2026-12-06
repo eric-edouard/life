@@ -170,13 +170,14 @@ struct RootView: View {
         // flash of chat and zero keyboard autofocus.
         .onChange(of: capture.cardPushes) { Task { await life.refreshItems() } }
         .onChange(of: keptFileIDs, initial: true) { _, ids in life.dropFiles(except: ids) }
-        // Another pairing (even at the same URL): unsent words, attachments, and open overlays belong to the last one.
+        // Another pairing (even at the same URL): unsent words, attachments, open overlays, and confirmations belong to
+        // the last one.
         .onChange(of: life.asks.pairing) {
             text = ""
             isAsking = false
             attachments = []
             dismissKeyboard()
-            door.closeOverlays(animated: false)
+            door.closeAll(animated: false)
         }
         .onChange(of: capture.routeToOpen, initial: true) {
             guard let route = capture.routeToOpen else { return }
@@ -322,6 +323,7 @@ struct RootView: View {
             isSpeaking: $isSpeaking,
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
+            contextTarget: isNaming ? "naming:\(life.asks.naming ?? "")" : activeOverlayContext?.ref,
             draftEdit: life.asks.draftEdit,
             send: isNaming ? { Task { await life.nameTyped() } } : send,
             stop: { Task { await thread.stop() } },

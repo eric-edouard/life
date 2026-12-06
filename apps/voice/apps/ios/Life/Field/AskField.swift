@@ -27,6 +27,8 @@ struct AskField: View {
     var isFocused: FocusState<Bool>.Binding
     /// Context-aware placeholder when an Ask, Matter, or Profile overlay is open.
     var contextPrompt: String?
+    /// Active composer target (overlay ref or naming ref): changing or clearing it cancels any in-flight dictation.
+    var contextTarget: String?
     /// Active hand-edit of a draft in the same persistent field.
     var draftEdit: ThreadAsks.DraftEdit?
     let send: () -> Void
@@ -57,7 +59,7 @@ struct AskField: View {
                     isWorking: isWorking, isEditingDraft: draftEdit != nil, text: text,
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching),
                 send: send, stop: stop, listening: $isSpeaking, plus: isAttaching ? attachMenu : nil,
-                resetKey: "\(life.asks.pairing):\(draftEdit?.ref ?? "")"
+                resetKey: "\(life.asks.pairing):\(draftEdit?.ref ?? ""):\(contextTarget ?? "")"
             )
             .identified(draftEdit.map { AID.askHandEdit($0.ref) })
             .font(.ownerMessage).foregroundStyle(Palette.fg)

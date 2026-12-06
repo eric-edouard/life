@@ -381,11 +381,15 @@ final class LifeStore {
         return pairing == actions.pairing && isWritten.withLock { $0 }
     }
 
-    /// His word that matter `id` is done, or dropped (`isDropped`): its open steps end.
-    func closeMatter(_ id: String, isDropped: Bool) async {
+    /// His word that matter `id` is done, or dropped (`isDropped`): its open steps end. Bound to the pairing active
+    /// when the confirmation opened (`target`) so a re-pair never closes a matter on the new Mac.
+    func closeMatter(_ id: String, isDropped: Bool, for target: PairedLife? = nil) async {
+        guard let life = target ?? pairedLife, life.generation == parties.generation.current else { return }
         let api = api
         await perform(.matter(id)) { [runner] in
-            await runner.record(emit: $0) { _ in try await api.closeMatter(id, isDropped: isDropped) }
+            await runner.record(emit: $0) { _ in
+                try await api.closeMatter(id, isDropped: isDropped, at: life.origin, clientID: life.clientID)
+            }
         }
     }
 

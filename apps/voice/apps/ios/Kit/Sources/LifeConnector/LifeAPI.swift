@@ -92,8 +92,8 @@ public protocol LifeAPI: Sendable {
     /// (his hand-back), bound to the pairing (`origin`, `clientID`) that acquired it.
     func holdMatter(_ id: String, isHis: Bool, at origin: URL?, clientID: String?) async throws -> String
     /// His word that matter `id` is done, or dropped (`isDropped`: it won't be done): every open step ends
-    /// (`correct_memory` `outdated` with `matter`).
-    func closeMatter(_ id: String, isDropped: Bool) async throws -> String
+    /// (`correct_memory` `outdated` with `matter`), bound to `(origin, clientID)`.
+    func closeMatter(_ id: String, isDropped: Bool, at origin: URL?, clientID: String?) async throws -> String
     /// Ask Life (`ask_main_session`): his words, his Stop, his reaction or his presence. The lines of an ask stream to
     /// `onProgress`; the call ends on its answer.
     func askMainSession(
@@ -193,10 +193,13 @@ public struct MCPLifeAPI: LifeAPI {
             "correct_memory", MatterCorrection(correction: correction), at: origin, clientID: clientID)
     }
 
-    public func closeMatter(_ id: String, isDropped: Bool) async throws -> String {
+    public func closeMatter(
+        _ id: String, isDropped: Bool, at origin: URL? = nil, clientID: String? = nil
+    ) async throws -> String {
         var correction = ["kind": "outdated", "matter": id]
         if isDropped { correction["outcome"] = "dropped" }
-        return try await client.call("correct_memory", MatterCorrection(correction: correction))
+        return try await client.call(
+            "correct_memory", MatterCorrection(correction: correction), at: origin, clientID: clientID)
     }
 
     public func askMainSession(
