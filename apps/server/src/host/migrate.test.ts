@@ -264,19 +264,22 @@ test("the seen marks move to seen-decisions.json only in the app on his own Life
 test("a memory rewrite keeps a crash's unterminated tail: a whole row rewritten and left unterminated, a torn one byte for byte", async () => {
   const row = (kind: string) =>
     `{"ask":"entry_000000000001","at":"2026-11-15T09:00:00.000Z","kind":"${kind}","prompt":null,"schemaVersion":1,"stage":"unknown"}`;
-  for (const [tail, after] of [
+  const cases = [
     [row("decision"), row("agent question")],
     ['{"ask":"entry_0', '{"ask":"entry_0'],
-  ]) {
-    const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
-    mkdirSync(join(dir, "memory"));
-    const record = join(dir, "memory", "complaints.jsonl");
-    writeFileSync(record, `${row("decision")}\n${tail}`);
-    await migrateDecisionNames(dir);
-    expect(readFileSync(record, "utf8")).toBe(
-      `${row("agent question")}\n${after}`
-    );
-  }
+  ];
+  await Promise.all(
+    cases.map(async ([tail, after]) => {
+      const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
+      mkdirSync(join(dir, "memory"));
+      const record = join(dir, "memory", "complaints.jsonl");
+      writeFileSync(record, `${row("decision")}\n${tail}`);
+      await migrateDecisionNames(dir);
+      expect(readFileSync(record, "utf8")).toBe(
+        `${row("agent question")}\n${after}`
+      );
+    })
+  );
 });
 
 test("the draft files step: a card's one stamped file becomes its files, a batch's too; a recent message's file and every other line stay byte for byte", async () => {
