@@ -34,8 +34,8 @@ import {
   openingPartOf,
 } from "../memory/opening-part";
 import { readPeople } from "../memory/who";
-import { answerIconOf } from "../records/answer-icon";
 import { dayNow, readEventZone } from "../memory/zones";
+import { answerIconOf } from "../records/answer-icon";
 import { undoOf } from "./answer-undo";
 import { shownAskFilesOf } from "./ask-files";
 import { quietLineOf, quietLineRefOf, readDesk } from "./desk-read";
@@ -250,7 +250,11 @@ const closedCardOf = (
       }
     : null,
   ask: d.ask ?? null,
-  options: d.options.map((o) => ({ icon: answerIconOf(o), id: o.id, label: o.label })),
+  options: d.options.map((o) => ({
+    icon: answerIconOf(o),
+    id: o.id,
+    label: o.label,
+  })),
   question: d.question,
   /** "How am I doing?" on it (`rateOffersOf`): his mark so far, null when none; null when not asked. */
   rate: offers.has(d.id) ? { mark: offers.get(d.id)?.mark ?? null } : null,

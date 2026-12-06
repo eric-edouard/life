@@ -12,6 +12,7 @@
         "ask": null,
         "options": [
           {
+            "icon": "send",
             "id": "send",
             "label": "Send it"
           },
