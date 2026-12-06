@@ -520,6 +520,42 @@ test("a batch hold that ended is read against the moment now only, never held ag
   });
 });
 
+// Regression (gate-long-note, 6 Dec 2026): the model's send-back note ran 528 characters past the 500 the readings
+// allowed; the whole reading was thrown away, and a card it meant to send back reached him with no push.
+test("gate-long-note: a send-back note too long is cut, an empty one is none; the readings stand and send the card back", async () => {
+  const note = "Say what the draft rests on. ".repeat(19);
+  const begin = spyOn(run, "begin").mockResolvedValue({
+    ask: async () => ({ ...fine, sendBack: note }),
+    dir: "",
+    end: () => undefined,
+  } as never);
+  try {
+    const card = {
+      context: "A made-up reason.",
+      deadline: iso(clock().getTime() + 48 * HOUR),
+      id: "dec_made_up",
+      options: [],
+      question: "Test?",
+      title: "a test",
+    };
+    const r = await readGate(card, [], 0, "local time 10:00");
+    expect(note.length).toBeGreaterThan(500);
+    expect(r?.sendBack?.length).toBe(500);
+    expect(r?.sendBack?.startsWith("Say what the draft rests on.")).toBe(true);
+    expect(verdict(r)).toBe("send_back");
+    begin.mockResolvedValue({
+      ask: async () => ({ ...fine, sendBack: " " }),
+      dir: "",
+      end: () => undefined,
+    } as never);
+    expect((await readGate(card, [], 0, "local time 10:00"))?.sendBack).toBe(
+      null
+    );
+  } finally {
+    begin.mockRestore();
+  }
+});
+
 // Case gate-times-out-live: the deep tier took 4.7 to 15 s on his provider; the instant tier answers in 2 s at most.
 test("the gate runs on the provider he chose: no engine pinned, so a Life with no OpenRouter key still gates", async () => {
   const begin = spyOn(run, "begin").mockRejectedValue(new Error("stop"));
