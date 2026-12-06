@@ -1,7 +1,7 @@
 import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { clock, HOUR, MIN } from "../core/clock";
-import { onFileChange } from "../core/file-trigger";
+import { fileAt, onFileChange } from "../core/file-trigger";
 import { DESK_WRITTEN } from "../core/paths";
 import { asksAnswererOf } from "../core/settings";
 import { decode, encode } from "../memory/changes";
@@ -305,7 +305,7 @@ export async function pollEventsHeld(
           debounceMs: 20,
           fallbackMs: HOLD_REPOLL_MS,
           job: "events/poll",
-          path: file,
+          ...fileAt(file),
           run,
         })
       : (() => {

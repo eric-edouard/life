@@ -148,7 +148,6 @@ async function wake(w: Omit<Wake, "at" | "delivery">, message: string) {
   );
 }
 
-
 async function logHisSteps(
   state: State,
   waits: ReturnType<typeof readWaits>,
@@ -174,9 +173,7 @@ async function logHisSteps(
   };
   // A matter no longer open (closed, or retired by a re-group) is skipped: the session's own wake tells it nothing new.
   const now = Object.fromEntries(
-    matters
-      .filter((m) => owned.has(m.id))
-      .map((m) => [m.id, m.ownerHoldsSince])
+    matters.filter((m) => owned.has(m.id)).map((m) => [m.id, m.ownerHoldsSince])
   );
   logStepIns(
     DIR,

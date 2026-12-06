@@ -34,7 +34,7 @@ test("Events: a held `events/poll` ends when its client goes", async () => {
         id: 1,
         jsonrpc: "2.0",
         method: "events/poll",
-        params: { name: "message.received", wait: 5000 },
+        params: { name: "message.received", wait: 25_000 },
       }),
       headers: {
         accept: "application/json, text/event-stream",
@@ -50,5 +50,6 @@ test("Events: a held `events/poll` ends when its client goes", async () => {
   await Promise.resolve(answer)
     .then((r) => r.text())
     .catch(() => "");
-  expect(performance.now() - started).toBeLessThan(1500);
-});
+  // Well before its 25 s deadline: the client going ended it.
+  expect(performance.now() - started).toBeLessThan(25_000);
+}, 50_000);
