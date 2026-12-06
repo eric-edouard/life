@@ -756,7 +756,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(weakToken == nil)
 }
 
-@MainActor @Test func returningFromEvidenceOverlayRestoresPushedCardContext() async {
+@MainActor @Test func returningFromEvidenceOverlayRestoresPushedCardContext() async throws {
     let asks = ThreadAsks(cache: nil)
     let pushedCardID = UUID()
     let evidenceID = UUID()
@@ -984,28 +984,34 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.readMatter("matter_lease", at: originA) }
     #expect(!Stub.requested(hostB))
 
-    // Same-origin re-pair (two Mac Link clients sharing one URL): default tap, answer lookup, and transport selection
-    // all reject client-a's card/reads once paired with client-b, sending zero requests under client-a's stamp.
+    // Same-origin re-pair (two Mac Link clients sharing one URL): even when the SAME card with the SAME `pushId` is
+    // still open in cache and on the Mac, an explicitly mismatched `client-a` stamp is rejected BEFORE cache or
+    // network lookup (zero reads). Only an unstamped notification (nil client) falls back to the current Mac.
     let sharedHost = "maclink-shared.test"
     let sharedOrigin = testURL("https://\(sharedHost)")
     let keptCard = check(pushId: "push-shared")
+    let openAsk = ThreadAsk(check: try #require(CardNotification.card(in: ["card": keptCard])))
+    asks.hold(openAsk, at: epoch)
     #expect(
         asks.notifiedAsk(
             pushId: "push-shared", kept: keptCard, origin: sharedOrigin.absoluteString, client: "client-a",
             pairedWith: sharedOrigin, clientID: "client-b", at: epoch) == nil)
-    #expect(
-        asks.notifiedAsk(
-            pushId: "push-shared", kept: keptCard, origin: sharedOrigin.absoluteString, client: nil,
-            pairedWith: sharedOrigin, clientID: "client-b", at: epoch) == nil)
-    let resolvedFromCurrentMac = Mutex(false)
-    let answerCheck = await CardNotification.card(
+    let readCountOnMismatch = Mutex(0)
+    let mismatchedAnswer = await CardNotification.card(
         pushId: "push-shared", kept: keptCard, life: sharedOrigin.absoluteString, client: "client-a",
         pairedWith: sharedOrigin, clientID: "client-b",
         readPush: { _ in
-            resolvedFromCurrentMac.withLock { $0 = true }
-            return inbox([])
+            readCountOnMismatch.withLock { $0 += 1 }
+            return inbox([keptCard])
         })
-    #expect(answerCheck == nil && resolvedFromCurrentMac.withLock { $0 })
+    #expect(mismatchedAnswer == nil && readCountOnMismatch.withLock { $0 } == 0)
+
+    // Unstamped notification (extension timed out: nil life/client) still resolves `pushId` against the current Mac.
+    let unstampedCheck = await CardNotification.card(
+        pushId: "push-shared", kept: nil, life: nil, client: nil,
+        pairedWith: sharedOrigin, clientID: "client-b",
+        readPush: { _ in inbox([keptCard]) })
+    #expect(unstampedCheck?.pushId == "push-shared")
 
     let sharedStore = MemoryStore(
         LifeCredentials(
@@ -1049,9 +1055,18 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     }
     #expect(!Stub.requested(sharedHost))
 
-    // Uncached notification tap uses `missingCardResolution(after:)`: offline -> `.unreachable` (retries on
-    // reconnect), connector refusal -> `.failed(reason)`, and only authoritative `.succeeded` -> `.notFound`.
-    #expect(LifeLinkRead.missingCardResolution(after: .unreachable) == .unreachable)
-    #expect(LifeLinkRead.missingCardResolution(after: .failed("Refused")) == .failed("Refused"))
-    #expect(LifeLinkRead.missingCardResolution(after: .succeeded) == .notFound)
+    // Mixed outcomes between targeted lookup and parallel thread read: if either confirms absence authoritatively,
+    // the screen shows `.notFound` (never promising reconnect); if both fail, preserve `.unreachable` or `.failed`.
+    #expect(LifeLinkRead.combineNotificationMiss(targeted: .notFound, thread: .unreachable) == .notFound)
+    #expect(LifeLinkRead.combineNotificationMiss(targeted: .unreachable, thread: .succeeded) == .notFound)
+    #expect(LifeLinkRead.combineNotificationMiss(targeted: .unreachable, thread: .unreachable) == .unreachable)
+    #expect(
+        LifeLinkRead.combineNotificationMiss(targeted: .failed("Refused"), thread: .failed("Refused"))
+            == .failed("Refused"))
+    let offlineLookup = await CardNotification.lookup(
+        pushId: "push-offline", kept: nil, life: nil, client: nil,
+        pairedWith: sharedOrigin, clientID: "client-b",
+        readPush: { _ in throw MCPError.offline })
+    #expect(offlineLookup == .unreachable)
+    #expect(LifeLinkRead.combineNotificationMiss(targeted: offlineLookup, thread: .unreachable) == .unreachable)
 }

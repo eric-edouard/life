@@ -100,20 +100,65 @@ public struct CardNotification: Sendable, Equatable {
         life != nil && life == paired?.absoluteString
     }
 
-    /// The card a notification names, as the Life paired now has it: the one it kept (`check(_:pushId:life:client:pairedWith:clientID:)`),
-    /// else Life's own read of that card from that Life alone (`readPush`, `read_inbox` by its `pushId` at the origin it
-    /// is given, which no limit cuts off; a pushId of another Life names nothing there). Nil when it is not open there.
+    /// Whether an explicitly stamped notification (`life` or `client` present) disagrees with the current pairing
+    /// `(origin, clientID)`. Unstamped notifications (both nil) are not mismatched and still resolve `pushId`.
+    public static func isMismatchedStamp(
+        life: String?, client: String?, pairedWith origin: URL?, clientID: String?
+    ) -> Bool {
+        if let life, !life.isEmpty, life != origin?.absoluteString { return true }
+        if let client, !client.isEmpty, clientID != nil, client != clientID { return true }
+        return false
+    }
+
+    /// Outcome of resolving a notification's `pushId` against the current pairing.
+    public enum Lookup: Sendable, Equatable {
+        case found(Check)
+        case notFound
+        case unreachable
+        case failed(String)
+    }
+
+    /// The card a notification names, preserving whether a miss was an authoritative absence (`.notFound`), an offline/
+    /// unreachable transport (`.unreachable`), or a connector failure (`.failed`). Rejects an explicitly mismatched
+    /// `(life, client)` stamp before any network read so a re-pair to the same Mac never answers an old notification.
+    public static func lookup(
+        pushId: String, kept: String?, life: String?, client: String? = nil,
+        pairedWith paired: URL?, clientID: String? = nil,
+        readPush: @Sendable (URL) async throws -> String
+    ) async -> Lookup {
+        if isMismatchedStamp(life: life, client: client, pairedWith: paired, clientID: clientID) {
+            return .notFound
+        }
+        if let check = check(kept, pushId: pushId, life: life, client: client, pairedWith: paired, clientID: clientID) {
+            return .found(check)
+        }
+        guard let paired else { return .notFound }
+        do {
+            let read = try await readPush(paired)
+            return found(pushId: pushId, in: read).map { .found($0.check) } ?? .notFound
+        } catch {
+            switch ReadOutcome.of(MCPError.of(error)) {
+            case .unreachable: return .unreachable
+            case .failed(let message): return .failed(message)
+            case .succeeded, .stalePairing: return .notFound
+            }
+        }
+    }
+
+    /// The card a notification names, as the Life paired now has it (`lookup`): nil when absent, mismatched, or unread.
     /// The one door to a notification's card: opening it, and every answer from it, Send included.
     public static func card(
         pushId: String, kept: String?, life: String?, client: String? = nil,
         pairedWith paired: URL?, clientID: String? = nil,
         readPush: @Sendable (URL) async throws -> String
     ) async -> Check? {
-        if let check = check(kept, pushId: pushId, life: life, client: client, pairedWith: paired, clientID: clientID) {
+        if case .found(let check) = await lookup(
+            pushId: pushId, kept: kept, life: life, client: client,
+            pairedWith: paired, clientID: clientID, readPush: readPush)
+        {
             return check
         }
-        guard let paired, let read = try? await readPush(paired) else { return nil }
-        return found(pushId: pushId, in: read)?.check
+        return nil
     }
 
     /// The service extension's read of a push's card: from the Life paired when the push arrived (`paired`) and no other

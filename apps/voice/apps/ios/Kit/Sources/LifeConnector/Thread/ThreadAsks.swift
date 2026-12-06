@@ -177,6 +177,10 @@ public final class ThreadAsks {
         pushId: String, kept: String?, origin: String?, client: String? = nil,
         pairedWith: URL?, clientID: String? = nil, at: Date
     ) -> ThreadAsk? {
+        if CardNotification.isMismatchedStamp(life: origin, client: client, pairedWith: pairedWith, clientID: clientID)
+        {
+            return nil
+        }
         if let naming, ask(naming)?.check?.pushId != pushId { self.naming = nil }
         if let cached = items.value?.asks.first(where: { $0.check?.pushId == pushId }) {
             pushedCards.hold(cached, at: at)

@@ -519,20 +519,34 @@ final class LifeStore {
     }
 
     /// Resolves a notification card from Life when not yet cached, refreshing the inbox and falling back to direct
-    /// fetch. Preserves the read's `ReadOutcome` via `LifeLinkRead.missingCardResolution(after:)` so an offline tap
-    /// shows unreachable and retries on reconnect instead of falsely claiming "Already handled".
+    /// fetch. Rejects an explicitly mismatched `(origin, client)` stamp before touching cache or network, and combines
+    /// both reads' outcomes via `LifeLinkRead.combineNotificationMiss(targeted:thread:)` so a confirmed absence never
+    /// promises reconnect while an offline failure retries on reconnect.
     func resolveNotifiedAsk(
         pushId: String, kept: String?, origin: String?, client: String? = nil
     ) async -> LifeLinkRead.Resolution {
+        if CardNotification.isMismatchedStamp(
+            life: origin, client: client, pairedWith: pairedOrigin, clientID: pairedClientID)
+        {
+            return .notFound
+        }
         let at = now()
         let startPairing = asks.pairing
         // The card's own read (one card) and the whole thread's go side by side: the card shows as soon as its read lands.
         let whole = Task { await refreshItemsChecked() }
-        if let result = await notifiedCard(pushId: pushId, kept: kept, life: origin, client: client),
-            result.life.generation == parties.generation.current
-        {
-            asks.hold(ThreadAsk(check: result.check), at: at)
-            return .ask(result.check.ref)
+        let targeted: CardNotification.Lookup
+        if let paired = pairedLife {
+            let currentClient = pairedClientID
+            targeted = await CardNotification.lookup(
+                pushId: pushId, kept: kept, life: origin, client: client,
+                pairedWith: paired.origin, clientID: currentClient,
+                readPush: { [api] in try await api.readInbox(pushId: pushId, at: $0, clientID: currentClient) })
+            if case .found(let check) = targeted, paired.generation == parties.generation.current {
+                asks.hold(ThreadAsk(check: check), at: at)
+                return .ask(check.ref)
+            }
+        } else {
+            targeted = .notFound
         }
         let outcome = await whole.value
         guard asks.pairing == startPairing else { return .stalePairing }
@@ -542,7 +556,7 @@ final class LifeStore {
         if let cached = cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client)?.ref {
             return .ask(cached)
         }
-        return LifeLinkRead.missingCardResolution(after: outcome)
+        return LifeLinkRead.combineNotificationMiss(targeted: targeted, thread: outcome)
     }
 
     // MARK: Actions

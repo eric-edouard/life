@@ -201,6 +201,20 @@ public enum LifeLinkRead: Sendable, Equatable {
         case stalePairing
     }
 
+    /// Combines the targeted push lookup's outcome and the parallel whole-thread read's outcome when neither found an
+    /// open card: if either read succeeded authoritatively, the card is confirmed `.notFound` (never promising reconnect
+    /// for a card the Mac already confirmed is gone); otherwise preserves `.unreachable` or `.failed(reason)`.
+    public static func combineNotificationMiss(targeted: CardNotification.Lookup, thread: ReadOutcome) -> Resolution {
+        if case .notFound = targeted { return .notFound }
+        if case .succeeded = thread { return .notFound }
+        if case .stalePairing = thread { return .stalePairing }
+        if case .unreachable = targeted { return .unreachable }
+        if case .unreachable = thread { return .unreachable }
+        if case .failed(let message) = targeted { return .failed(message) }
+        if case .failed(let message) = thread { return .failed(message) }
+        return .notFound
+    }
+
     /// Maps a missing card's thread-read `ReadOutcome` to its overlay `Resolution` so both `.ref` card links and
     /// uncached `.notification` taps share one authoritative offline/failure/not-found contract.
     public static func missingCardResolution(after outcome: ReadOutcome) -> Resolution {
