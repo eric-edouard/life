@@ -28,7 +28,7 @@ const playDoor =
     t.fake.hear(r, { kind: "words", text: "**On it**." });
   };
 
-// regression: main-session-dismiss-check. His "ask me tomorrow" on a question of his inbox is his Later on it,
+// Regression case main-session-later-check: his "ask me tomorrow" on a question of his inbox is his Later on it,
 // written by Life, never "tap Later".
 test("`correct_memory` `deferred` on a question of his inbox writes his Later on it, his words its note", async () => {
   const open = spyOn(inbox, "openCheckOf").mockResolvedValue({
