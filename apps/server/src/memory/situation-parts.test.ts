@@ -44,7 +44,7 @@ test("a reading over its words keeps the parts that fit, in order, each whole: a
   const long = (n: number) =>
     part(Array.from({ length: n }, () => "word").join(" "));
   const parts = [long(100), long(40), long(20), long(5)];
-  expect(withinWords(parts, 150)).toEqual([parts[0], parts[1], parts[3]]);
+  expect(withinWords(parts, 150)).toEqual(parts.filter((_, i) => i !== 2));
   const quoted = part(`He said "${long(10).markdown}".`);
   expect(withinWords([long(200), quoted], 150)).toEqual([quoted]);
   expect(() => withinWords([long(200)], 150)).toThrow();
