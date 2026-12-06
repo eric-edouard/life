@@ -3,9 +3,10 @@
     import Foundation
     import PendantProtocol
 
-    /// A simulated Omi that speaks the ring protocol of firmware 3.0.21 (`storage.c`): records split across
-    /// notifications, a ring that overwrites its oldest records when full, links that drop mid-read, a clear that
-    /// restarts the numbers, and either custody rule: free on delivery (3.0.21) or only on ADVANCE (the fix).
+    /// A simulated Omi that speaks the ring protocol of firmware 3.0.21 or, with `custody`, 3.0.24 (`storage.c`):
+    /// records split across notifications, a ring that overwrites its oldest records when full, links that drop
+    /// mid-read, a clear that restarts the numbers, and either custody rule: free on delivery (3.0.21) or only on
+    /// ADVANCE. Custody firmware also names its ring in INFO, a clear gives it a new id, and ADVANCE_ID checks it.
     public actor FakeOmiTransport: PendantTransport {
         public nonisolated let events: AsyncStream<TransportEvent>
         public nonisolated let id = UUID()
@@ -19,6 +20,9 @@
         private let capacity: UInt64
         /// 3.0.21: a record the phone received is freed at once, stored or not.
         private let freesOnDelivery: Bool
+        /// Firmware 3.0.24: only ADVANCE frees, INFO carries the ring's id.
+        private let custody: Bool
+        public private(set) var ringID = UInt64.random(in: 1...UInt64.max)
         /// Notification payload size, below a record's: records arrive split across notifications anywhere.
         private let chunk = 180
 
@@ -27,15 +31,20 @@
         private var recordedUntil: Double = 0
         private var streaming: Task<Void, Never>?
         private var dropLinkAfterRecords: Int?
+        /// Custody firmware runs ring commands from a queue: an ADVANCE_ID applies and ACKs this many yields after its
+        /// write returned, and a disconnect before then drops it.
+        private var advanceDelayYields = 0
+        private var clearsBeforeNextAdvance = false
 
         /// Every ring command the phone wrote.
         public private(set) var commands: [OmiCommand] = []
         public private(set) var clockSets = 0
         public private(set) var connectionCount = 0
 
-        public init(capacity: UInt64 = 10_000, freesOnDelivery: Bool = true) {
+        public init(capacity: UInt64 = 10_000, freesOnDelivery: Bool = true, custody: Bool = false) {
             self.capacity = capacity
-            self.freesOnDelivery = freesOnDelivery
+            self.freesOnDelivery = freesOnDelivery && !custody
+            self.custody = custody
             (events, continuation) = AsyncStream.makeStream()
         }
 
@@ -44,7 +53,7 @@
         /// Records `count` records of five 20 ms frames each, 100 ms apart, stamped like the firmware: the second each
         /// was written. They end now, or follow the last ones if those would end later, so a record never shares its
         /// time with an older one. A full ring overwrites its oldest records and counts them dropped.
-        public func record(_ count: Int) {
+        public func record(_ count: Int, uptimeStamped: Bool = false) {
             let start = max(recordedUntil, Date().timeIntervalSince1970 - Double(count) * 0.1)
             recordedUntil = start + Double(count) * 0.1
             for offset in 0..<count {
@@ -52,7 +61,9 @@
                 let frames = (0..<5).map { _ in
                     Data([0xB8] + [UInt8](repeating: UInt8(truncatingIfNeeded: write &+ dropped), count: 79))
                 }
-                ring[write] = OmiRecord.encode(timestampSeconds: stamp, frames: frames)
+                // Custody firmware with its clock unset since a reboot stamps seconds since boot, bit 31 set.
+                let stamped = uptimeStamped ? 0x8000_0000 | UInt32(write + 1) : stamp
+                ring[write] = OmiRecord.encode(timestampSeconds: stamped, frames: frames)
                 write += 1
                 if write - read > capacity {
                     ring[read] = nil
@@ -69,9 +80,15 @@
         public func clear() {
             ring = [:]
             (read, write, dropped) = (0, 0, 0)
+            ringID = UInt64.random(in: 1...UInt64.max)
         }
 
         public func dropLink(afterSendingRecords count: Int?) { dropLinkAfterRecords = count }
+
+        public func delayAdvances(byYields yields: Int) { advanceDelayYields = yields }
+
+        /// Another app clears the ring just before the next ADVANCE_ID runs, so it names a ring that is gone.
+        public func clearBeforeNextAdvance() { clearsBeforeNextAdvance = true }
 
         // MARK: PendantTransport
 
@@ -112,7 +129,11 @@
             commands.append(command)
             switch command {
             case .info:
-                notify(.info(OmiRingInfo(read: read, write: write, capacity: UInt32(capacity), dropped: dropped)))
+                notify(
+                    .info(
+                        OmiRingInfo(
+                            read: read, write: write, capacity: UInt32(capacity), dropped: dropped,
+                            custody: custody ? OmiCustody(caps: 0x0F, version: 1, ringID: ringID) : nil)))
             case .read(let start):
                 guard start >= read, start <= write else { return notify(.ack(status: 10)) }
                 streaming?.cancel()
@@ -121,6 +142,14 @@
                 guard to >= read, to <= write else { return notify(.ack(status: 10)) }
                 free(below: to)
                 notify(.ack(status: 0))
+            case .advanceID(let id, let to):
+                guard custody else { return notify(.ack(status: 6)) }
+                let connection = connectionCount
+                guard advanceDelayYields > 0 else { return advance(ringID: id, to: to, on: connection) }
+                Task {
+                    for _ in 0..<advanceDelayYields { await Task.yield() }
+                    advance(ringID: id, to: to, on: connection)
+                }
             case .stop:
                 endRead()
             }
@@ -150,6 +179,19 @@
             notify(.done(status: 0, next: end))
         }
 
+        /// A queued ADVANCE_ID runs only on the connection that sent it.
+        private func advance(ringID id: UInt64, to: UInt64, on connection: Int) {
+            guard connected, connection == connectionCount else { return }
+            if clearsBeforeNextAdvance {
+                clearsBeforeNextAdvance = false
+                clear()
+            }
+            guard id == ringID else { return notify(.ack(status: 11)) }
+            guard to >= read, to <= write else { return notify(.ack(status: 10)) }
+            free(below: to)
+            notify(.ack(status: 0))
+        }
+
         private func free(below seq: UInt64) {
             guard seq > read else { return }
             for freed in read..<seq { ring[freed] = nil }
@@ -169,7 +211,7 @@
             connected = true
             connectionCount += 1
             continuation.yield(.linkUp(id))
-            continuation.yield(.firmwareRevision("3.0.21"))
+            continuation.yield(.firmwareRevision(custody ? "3.0.24" : "3.0.21"))
             continuation.yield(.ready(id, .omi))
         }
 

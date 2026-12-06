@@ -2,7 +2,7 @@ package com.ericedouard.life
 
 import java.util.UUID
 
-// The Omi pendant's offline ring (firmware 3.0.20 and later), ported from the iPhone's
+// The Omi pendant's offline ring (firmware 3.0.20 and later, ring custody from 3.0.24), ported from the iPhone's
 // `apps/ios/Kit/Sources/PendantProtocol/Omi.swift`. See `docs/research/omi.md`. Codec only: no I/O.
 
 object OmiGatt {
@@ -37,6 +37,11 @@ sealed interface OmiCommand {
         override val bytes get() = byteArrayOf(0x12) + bigEndian(to)
     }
 
+    /** Frees every record below `to` only if the ring is still `ringId`; else ACK status 11, nothing freed (3.0.24). */
+    data class AdvanceId(val ringId: Long, val to: Long) : OmiCommand {
+        override val bytes get() = byteArrayOf(0x15) + bigEndian(ringId) + bigEndian(to)
+    }
+
     companion object {
         /** The clock write: epoch seconds, little-endian, to `OmiGatt.timeWrite`. */
         fun clock(unixMillis: Long): ByteArray {
@@ -46,8 +51,32 @@ sealed interface OmiCommand {
     }
 }
 
-/** The ring's numbers: records `read until write` are held, the oldest first. */
-data class OmiRingInfo(val read: Long, val write: Long, val capacity: Long, val dropped: Long)
+/** The ring's numbers: records `read until write` are held, the oldest first. `custody` is null before 3.0.24, whose
+ * INFO is 31 bytes. */
+data class OmiRingInfo(
+    val read: Long,
+    val write: Long,
+    val capacity: Long,
+    val dropped: Long,
+    val custody: OmiCustody? = null,
+) {
+    /** The ring's id when the firmware vouches for it: ADVANCE_ID checks it, and a new one is a new flash life. */
+    val ringId: Long? get() = custody?.takeIf { it.caps and OmiCustody.RING_ID_CAP != 0 }?.ringId
+
+    /** Whether this ring is not the one the phone's flash life holds (`lastSeq`, `ringId` from `Store`): a new id, or
+     * a write number at or below the newest record stored (a cleared ring restarts at 0). */
+    fun startsNewLife(lastSeq: Long, storedRingId: Long?) =
+        (ringId != null && ringId != storedRingId) || write <= lastSeq
+}
+
+/** INFO's custody tail (`custody.h`): capability bits, the contract version, and a random id the ring takes anew
+ * whenever it is cleared. The id is unsigned on the wire; a Long keeps its bits. */
+data class OmiCustody(val caps: Int, val version: Int, val ringId: Long) {
+    companion object {
+        /** `OMI_CAP_RING_ID`: `ringId` is real and ADVANCE_ID checks it. */
+        const val RING_ID_CAP = 0x08
+    }
+}
 
 /** One notification on `OmiGatt.storageControl`: an opcode byte, then its payload, numbers big-endian. */
 sealed interface OmiNotification {
@@ -76,7 +105,14 @@ sealed interface OmiNotification {
                 }
                 0x02 -> {
                     need(31)
-                    Info(OmiRingInfo(uint(bytes, 1, 8), uint(bytes, 9, 8), uint(bytes, 17, 4), uint(bytes, 21, 8)))
+                    val custody = if (bytes.size >= 41) {
+                        OmiCustody(bytes[31].toInt() and 0xFF, bytes[32].toInt() and 0xFF, uint(bytes, 33, 8))
+                    } else {
+                        null
+                    }
+                    Info(
+                        OmiRingInfo(uint(bytes, 1, 8), uint(bytes, 9, 8), uint(bytes, 17, 4), uint(bytes, 21, 8), custody),
+                    )
                 }
                 0x03 -> Data(bytes.copyOfRange(1, bytes.size))
                 0x04 -> {
@@ -127,6 +163,24 @@ class OmiRecordStream {
         return records
     }
 }
+
+/**
+ * Waits for an ADVANCE_ID's ACK among the notifications `next` gives: custody firmware queues ring commands and drops
+ * them on disconnect, so the link stays up until it answers. True when it freed, false when the ring is no longer the
+ * one named (status 11: cleared since the read; the next INFO's new id starts a new life). Throws on any other refusal.
+ */
+inline fun advanceIdFreed(next: () -> OmiNotification): Boolean {
+    while (true) {
+        val ack = next() as? OmiNotification.Ack ?: continue
+        return when (ack.status) {
+            0 -> true
+            RING_ID_MISMATCH -> false
+            else -> throw ProtocolException("ADVANCE_ID refused: ${ack.status}")
+        }
+    }
+}
+
+const val RING_ID_MISMATCH = 11
 
 class ProtocolException(message: String) : Exception(message)
 

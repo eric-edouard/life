@@ -218,14 +218,18 @@ public struct DeviceInfo: Equatable, Sendable {
     public var serial: String?
     public var storageInstance: UInt64?
     public var factoryResetID: UInt64?
+    /// An Omi on custody firmware: its ring's id, which a clear replaces (`OmiRingInfo.ringID`).
+    public var omiRingID: UInt64?
 
     public init(
-        deviceID: UInt64? = nil, serial: String? = nil, storageInstance: UInt64? = nil, factoryResetID: UInt64? = nil
+        deviceID: UInt64? = nil, serial: String? = nil, storageInstance: UInt64? = nil, factoryResetID: UInt64? = nil,
+        omiRingID: UInt64? = nil
     ) {
         self.deviceID = deviceID
         self.serial = serial
         self.storageInstance = storageInstance
         self.factoryResetID = factoryResetID
+        self.omiRingID = omiRingID
     }
 
     init(_ message: ProtoMessage) {
@@ -238,6 +242,7 @@ public struct DeviceInfo: Equatable, Sendable {
     /// Which Pendant and which life of its flash, as one comparable string. `nil` when the Pendant didn't say who
     /// it is.
     public var flashLifeEvidence: String? {
+        if let omiRingID { return "ring_id \(omiRingID)" }
         guard let identity = serial.map({ "serial \($0)" }) ?? deviceID.map({ "device_id \($0)" }) else { return nil }
         let instance = storageInstance.map(String.init) ?? "?"
         let reset = factoryResetID.map(String.init) ?? "?"

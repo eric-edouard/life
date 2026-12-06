@@ -23,6 +23,9 @@ public enum OmiCommand: Equatable, Sendable {
     case read(from: UInt64)
     /// Frees every record below `seq`. Destructive.
     case advance(to: UInt64)
+    /// Frees every record below `seq` only if the ring is still `ringID`; else ACK status 11 and nothing is freed
+    /// (custody firmware, 3.0.24).
+    case advanceID(ringID: UInt64, to: UInt64)
     case stop
 
     public var bytes: Data {
@@ -30,6 +33,7 @@ public enum OmiCommand: Equatable, Sendable {
         case .info: Data([0x10])
         case .read(let seq): Data([0x11]) + Self.bigEndian(seq)
         case .advance(let seq): Data([0x12]) + Self.bigEndian(seq)
+        case .advanceID(let ringID, let seq): Data([0x15]) + Self.bigEndian(ringID) + Self.bigEndian(seq)
         case .stop: Data([0x03])
         }
     }
@@ -46,6 +50,7 @@ public enum OmiCommand: Equatable, Sendable {
         case (0x10, 1): self = .info
         case (0x11, 9), (0x11, 13): self = .read(from: Self.uint64(bytes, at: 1))
         case (0x12, 9): self = .advance(to: Self.uint64(bytes, at: 1))
+        case (0x15, 17): self = .advanceID(ringID: Self.uint64(bytes, at: 1), to: Self.uint64(bytes, at: 9))
         case (0x03, 1): self = .stop
         default: throw .unknownCommand
         }
@@ -65,12 +70,37 @@ public struct OmiRingInfo: Equatable, Sendable {
     public var capacity: UInt32
     /// Records the ring overwrote when full, since it was last cleared.
     public var dropped: UInt64
+    /// What custody firmware (3.0.24) adds to INFO; `nil` on older firmware, whose INFO is 31 bytes.
+    public var custody: OmiCustody?
 
-    public init(read: UInt64, write: UInt64, capacity: UInt32, dropped: UInt64 = 0) {
+    public init(read: UInt64, write: UInt64, capacity: UInt32, dropped: UInt64 = 0, custody: OmiCustody? = nil) {
         self.read = read
         self.write = write
         self.capacity = capacity
         self.dropped = dropped
+        self.custody = custody
+    }
+
+    /// The ring's id when the firmware vouches for it: ADVANCE_ID checks it, and a new one is a new flash life.
+    public var ringID: UInt64? {
+        guard let custody, custody.caps & OmiCustody.ringIDCap != 0 else { return nil }
+        return custody.ringID
+    }
+}
+
+/// INFO's custody tail (`custody.h`): capability bits, the contract version, and a random id the ring takes anew
+/// whenever it is cleared.
+public struct OmiCustody: Equatable, Sendable {
+    /// `OMI_CAP_RING_ID`: `ringID` is real and ADVANCE_ID checks it.
+    public static let ringIDCap: UInt8 = 0x08
+    public var caps: UInt8
+    public var version: UInt8
+    public var ringID: UInt64
+
+    public init(caps: UInt8, version: UInt8, ringID: UInt64) {
+        self.caps = caps
+        self.version = version
+        self.ringID = ringID
     }
 }
 
@@ -93,7 +123,10 @@ public enum OmiNotification: Equatable, Sendable {
                 OmiRingInfo(
                     read: OmiCommand.uint64(bytes, at: 1), write: OmiCommand.uint64(bytes, at: 9),
                     capacity: bytes[17..<21].reduce(0) { $0 << 8 | UInt32($1) },
-                    dropped: OmiCommand.uint64(bytes, at: 21)))
+                    dropped: OmiCommand.uint64(bytes, at: 21),
+                    custody: bytes.count >= 41
+                        ? OmiCustody(caps: bytes[31], version: bytes[32], ringID: OmiCommand.uint64(bytes, at: 33))
+                        : nil))
         case (0x03, _): self = .data(Data(bytes.dropFirst()))
         case (0x04, 10...): self = .done(status: bytes[1], next: OmiCommand.uint64(bytes, at: 2))
         case (0x05, 13...):
@@ -111,6 +144,7 @@ public enum OmiNotification: Equatable, Sendable {
             Data([0x02]) + OmiCommand.bigEndian(info.read) + OmiCommand.bigEndian(info.write)
                 + withUnsafeBytes(of: info.capacity.bigEndian) { Data($0) } + OmiCommand.bigEndian(info.dropped)
                 + withUnsafeBytes(of: UInt16(OmiRecord.size).bigEndian) { Data($0) }
+                + (info.custody.map { Data([$0.caps, $0.version]) + OmiCommand.bigEndian($0.ringID) } ?? Data())
         case .data(let bytes): Data([0x03]) + bytes
         case .done(let status, let next): Data([0x04, status]) + OmiCommand.bigEndian(next)
         case .readBegin(let start, let count):
@@ -129,6 +163,9 @@ public struct OmiRecord: Equatable, Sendable {
 
     /// Epoch seconds; `nil` when the record carries uptime, not UTC.
     public var timestampSeconds: UInt32?
+    /// The stamp without its flag: epoch seconds, or seconds since boot when the clock was unset (3.0.24 after a
+    /// reboot). A valid record either way.
+    public var clockSeconds: UInt32
     /// 20 ms Opus frames, in order.
     public var frames: [Data]
 
@@ -137,6 +174,7 @@ public struct OmiRecord: Equatable, Sendable {
         let bytes = [UInt8](data)
         let stamp = bytes[0..<4].reduce(0) { $0 << 8 | UInt32($1) }
         timestampSeconds = stamp & Self.uptimeFlag == 0 ? stamp : nil
+        clockSeconds = stamp & ~Self.uptimeFlag
         // A zero byte is padding. The firmware may end a record with a length whose frame went to the next record;
         // whatever follows it is stale (`ring_protocol.dart` `parseAudioPayload`).
         var frames: [Data] = []
@@ -197,15 +235,14 @@ public struct OmiRecordStream: Sendable {
 /// What the Omi's firmware does with a record the phone received, by its version (Device Information, 0x2A26).
 public enum OmiFirmware {
     /// The first release where only the app's ADVANCE frees ring records ("ring custody", BasedHardware/omi#20450,
-    /// still an open draft on 22 Oct 2026; the latest release, 3.0.21, frees on delivery). `nil` until it ships: then
-    /// set it, and the in-app warning asks the user to update. Whoever works on the Omi decisions the release notes first
-    /// (`docs/research/omi.md`).
-    public static let custodyFixedIn: [Int]? = nil
+    /// released as `Omi_CV1_v3.0.24` on 9 Nov 2026; 3.0.21 frees on delivery). Older firmware gets the in-app
+    /// warning asking the user to update (`docs/research/omi.md`).
+    public static let custodyFixedIn = [3, 0, 24]
 
     /// Whether `revision` frees a record as soon as Bluetooth delivers it, before the phone has stored it. An unknown
     /// revision is assumed to.
-    public static func freesOnDelivery(_ revision: String?, fixedIn: [Int]? = custodyFixedIn) -> Bool {
-        guard let fixed = fixedIn, let version = revision.flatMap(version) else { return true }
+    public static func freesOnDelivery(_ revision: String?, fixedIn fixed: [Int] = custodyFixedIn) -> Bool {
+        guard let version = revision.flatMap(version) else { return true }
         // 3.1 is 3.1.0: both padded to one length before comparing.
         let length = max(version.count, fixed.count)
         func padded(_ parts: [Int]) -> [Int] { parts + Array(repeating: 0, count: length - parts.count) }

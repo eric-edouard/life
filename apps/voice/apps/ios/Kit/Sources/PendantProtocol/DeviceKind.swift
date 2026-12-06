@@ -33,9 +33,10 @@ public enum DeviceKind: String, Sendable, Codable {
                 packets: packets, encrypted: page.isEncrypted, clockStepMillis: nil)
         case .omi:
             let record = try OmiRecord(decoding: payload)
-            // Frames back to back from the record's stamp, a whole second.
+            // Frames back to back from the record's stamp, a whole second. An uptime stamp is the Omi's clock while
+            // unset: far below any plausible time, so it stores like any record and the timeline gives it no instant.
             return DecodedPage(
-                timestampMillis: record.timestampSeconds.map { UInt64($0) * 1000 }, boot: 0, uptimeMillis: nil,
+                timestampMillis: UInt64(record.clockSeconds) * 1000, boot: 0, uptimeMillis: nil,
                 packets: record.frames.enumerated().map { (offsetMillis: Int64($0.offset) * 20, data: $0.element) },
                 encrypted: false, clockStepMillis: 1000)
         }

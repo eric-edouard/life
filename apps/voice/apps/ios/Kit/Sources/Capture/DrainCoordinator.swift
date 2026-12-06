@@ -65,56 +65,6 @@ public actor DrainCoordinator {
         case refresh
     }
 
-    private enum Settled {
-        /// `stored` is set when the page was new (not a verified re-send).
-        case kept(UInt64, stored: (audioSeconds: Double, bytes: Int)?)
-        case gap(UInt64, GapReason)
-        case conflict(UInt64)
-        /// Kept on the Pendant until the owner accepts it as a gap (`HeldReason`).
-        case held(UInt64, HeldReason)
-        /// The Pendant re-used this index with another device time: its flash restarted.
-        case otherFlashLife(UInt64)
-    }
-
-    private struct Drain {
-        let id: UInt64
-        /// The pendant's kind, which reads its pages and names its slot.
-        let kind: DeviceKind
-        /// Store index base of the flash life. Every other index here is the Pendant's own.
-        var base: UInt64
-        var oldest: UInt64
-        let newest: UInt64
-        var progress: DrainProgress
-        var queue: [StorageBuffer] = []
-        var isPersisting = false
-        var downloadFinished = false
-        var finishing = false
-        /// End of the unbroken run from `oldest` that this drain itself got back as stored, verified duplicate, or a
-        /// gap recorded from the device's own error envelope. Receipts from an earlier flash life can never
-        /// authorize more than this, and a conflict or held page ends the run.
-        var settledThrough: UInt64?
-        /// Settled indices above the run, waiting for the ones below them.
-        var settledAhead: Set<UInt64> = []
-        var acked: UInt64?
-        /// Pages the Pendant pushed on its own after a drain, with the stream left open (`startTail`).
-        var pushed = false
-        /// The newest sign of the firmware's mode on the pages so far, applied once the drain has seen them all.
-        var flashMode: Observed<Bool>?
-        var settledSinceAck = 0
-        /// Pages below this were durable when the drain began: they come again, but aren't progress.
-        var firstUnsaved: UInt64 = 0
-
-        mutating func markSettled(_ index: UInt64) {
-            guard index >= oldest else { return }
-            settledAhead.insert(index)
-            var next = settledThrough.map { $0 + 1 } ?? oldest
-            while settledAhead.remove(next) != nil {
-                settledThrough = next
-                next += 1
-            }
-        }
-    }
-
     private struct Session {
         let generation: UInt64
         let peripheral: UUID
@@ -148,6 +98,11 @@ public actor DrainCoordinator {
         /// The standard battery level (0x2A19) answered on this connection, so it wins over status messages.
         var hasBatteryLevel = false
         var drain: Drain?
+        /// ACKs the device answers before they free (`DeviceCodec.awaitsAcknowledgeReply`), by request id: the index
+        /// each frees through. The link stays up until each is answered or times out.
+        var acksInFlight: [Int64: UInt64] = [:]
+        /// A let-go waiting for `acksInFlight` to empty.
+        var isLetGoWaiting = false
     }
 
     private let transport: any PendantTransport
@@ -373,6 +328,12 @@ public actor DrainCoordinator {
             id == session?.controlRequest
         {
             await applyRecording(.commandRejected(String(describing: failure), at: now()), generation)
+        }
+        if let id = message.response?.requestID, let target = session?.acksInFlight.removeValue(forKey: id) {
+            // Refused (an Omi's ring cleared since the read, status 11): nothing was freed. Its records stay in this
+            // flash life; the next connection's INFO names the new ring, which starts a new one.
+            if message.response?.failure == nil { status.lastAcknowledgedIndex = target }
+            await letGoIfWaiting(generation)
         }
         switch message.content {
         case .storageBuffer(let page):
@@ -947,8 +908,34 @@ public actor DrainCoordinator {
         let target = min(authorized - current.base, settled)
         guard target >= current.oldest, current.acked.map({ target > $0 }) ?? true else { return }
         status.sync = .acking(throughIndex: target)
-        guard await send(.acknowledge(throughIndex: target), generation) != nil else { return }
-        if updateDrain(generation, id, { $0.acked = target }) != nil { status.lastAcknowledgedIndex = target }
+        guard let requestID = await send(.acknowledge(throughIndex: target), generation) else { return }
+        guard updateDrain(generation, id, { $0.acked = target }) != nil else { return }
+        guard session?.codec.awaitsAcknowledgeReply == true else {
+            status.lastAcknowledgedIndex = target
+            return
+        }
+        session?.acksInFlight[requestID] = target
+        let timeout = configuration.replyTimeout
+        Task {
+            try? await clock.sleep(for: timeout)
+            await self.acknowledgeTimedOut(requestID, generation)
+        }
+    }
+
+    /// An ACK never answered freed nothing as far as the phone knows; a ring that never answers must not keep the link.
+    private func acknowledgeTimedOut(_ requestID: Int64, _ generation: UInt64) async {
+        guard session?.generation == generation, session?.acksInFlight.removeValue(forKey: requestID) != nil else {
+            return
+        }
+        await letGoIfWaiting(generation)
+    }
+
+    private func letGoIfWaiting(_ generation: UInt64) async {
+        guard let current = session, current.generation == generation, current.isLetGoWaiting,
+            current.acksInFlight.isEmpty
+        else { return }
+        session?.isLetGoWaiting = false
+        await letGo(generation)
     }
 
     private func finish(_ generation: UInt64, _ id: UInt64) async {
@@ -1006,9 +993,14 @@ public actor DrainCoordinator {
     }
 
     /// An Omi drops its audio while a phone is connected (`DeviceKind.holdsLink`): once a drain settles, let go until
-    /// the next sync connects again.
+    /// the next sync connects again. Not before its ACKs are answered: custody firmware drops queued commands on
+    /// disconnect, so a write that went through has freed nothing yet.
     private func letGo(_ generation: UInt64) async {
         guard let current = session, current.generation == generation, !current.kind.holdsLink else { return }
+        guard current.acksInFlight.isEmpty else {
+            session?.isLetGoWaiting = true
+            return
+        }
         await apply(connection.handle(.release(current.peripheral)))
     }
 

@@ -7,6 +7,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,6 +23,7 @@ class OmiTest {
                 "info" -> OmiCommand.Info.bytes
                 "read" -> OmiCommand.Read(c.long("seq")).bytes
                 "advance" -> OmiCommand.Advance(c.long("seq")).bytes
+                "advanceId" -> OmiCommand.AdvanceId(c.long("ringId"), c.long("seq")).bytes
                 "clock" -> OmiCommand.clock(c.long("unixMillis"))
                 else -> error("unknown command $name")
             }
@@ -39,7 +41,12 @@ class OmiTest {
                 "ack" -> assertEquals(name, OmiNotification.Ack(n.long("status").toInt()), decoded)
                 "info" -> assertEquals(
                     name,
-                    OmiNotification.Info(OmiRingInfo(n.long("read"), n.long("write"), n.long("capacity"), n.long("dropped"))),
+                    OmiNotification.Info(
+                        OmiRingInfo(
+                            n.long("read"), n.long("write"), n.long("capacity"), n.long("dropped"),
+                            if ("ringId" in n) OmiCustody(n.long("caps").toInt(), n.long("version").toInt(), n.long("ringId")) else null,
+                        ),
+                    ),
                     decoded,
                 )
                 "data" -> assertEquals(name, n.string("bytes"), (decoded as OmiNotification.Data).bytes.toHexString())
@@ -48,6 +55,35 @@ class OmiTest {
                 else -> error("unknown notification $name")
             }
         }
+    }
+
+    @Test fun aNewRingIdOrFallenNumbersStartANewLife() {
+        val legacy = OmiRingInfo(read = 0, write = 10, capacity = 100, dropped = 0)
+        val custody = legacy.copy(custody = OmiCustody(caps = 0x0F, version = 1, ringId = 7))
+        assertFalse("the same legacy ring", legacy.startsNewLife(lastSeq = 9, storedRingId = null))
+        assertTrue("a legacy ring cleared", legacy.startsNewLife(lastSeq = 10, storedRingId = null))
+        assertFalse("the same custody ring", custody.startsNewLife(lastSeq = 9, storedRingId = 7))
+        assertTrue("a custody ring cleared past what the phone holds", custody.startsNewLife(lastSeq = 3, storedRingId = 8))
+        assertTrue("updated to custody firmware", custody.startsNewLife(lastSeq = 9, storedRingId = null))
+        assertEquals("no ring id without its cap", null, custody.copy(custody = OmiCustody(0x07, 1, 7)).ringId)
+    }
+
+    @Test fun anAdvanceIdWaitsForItsAck() {
+        val delayed = listOf(OmiNotification.Info(OmiRingInfo(0, 1, 9, 0)), OmiNotification.Ack(0)).iterator()
+        assertTrue("other notifications first", advanceIdFreed { delayed.next() })
+        assertFalse("a cleared ring frees nothing", advanceIdFreed { OmiNotification.Ack(RING_ID_MISMATCH) })
+        assertThrows(ProtocolException::class.java) { advanceIdFreed { OmiNotification.Ack(10) } }
+    }
+
+    @Test fun reBandingAnOlderLifeLeavesTheActiveRingsLife() {
+        val bands = Bands(life = 3, highest = 3)
+        val (older, olderBase) = bands.rebanded(conflict = Band.base(2) + 7)
+        assertEquals("an older ring's pages move alone", Bands(life = 3, highest = 4), older)
+        assertEquals(Band.base(4), olderBase)
+        val (active, activeBase) = older.rebanded(conflict = Band.base(3) + 7)
+        assertEquals("the active ring was cleared unseen: its life moves", Bands(life = 5, highest = 5), active)
+        assertEquals(Band.base(5), activeBase)
+        assertEquals("a new life never re-uses a band", Bands(life = 6, highest = 6), older.copy(highest = 5).newLife())
     }
 
     @Test fun recordsAreRebuiltFromAnySplit() {

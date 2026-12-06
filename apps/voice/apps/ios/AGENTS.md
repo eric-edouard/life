@@ -108,9 +108,8 @@ The design data (`apps/voice/fixtures/design/`, one JSON file per connector read
   `ContractTests.swift` (voice's against its `openapi.json` in `mirroredEnumsMatchTheSpec`, Life's against `apps/server/src` in `lifesEnumsAreTheServers`), which also checks
   every path the client calls.
 - An Omi drains through the same `DrainCoordinator` as the Limitless Pendant, by its `DeviceCodec`. **Any work on the
-  Omi starts by reading the latest Omi firmware release notes for the ring-custody fix** (`docs/research/omi.md`,
-  first section). Once it ships, set `OmiFirmware.custodyFixedIn`, which turns the in-app warning into an update
-  prompt, and say so to the owner in your report. Pairing another model moves `CaptureStore.deviceID` to its slot, so
+  Omi starts by reading the latest Omi firmware release notes** (`docs/research/omi.md`, first section). Ring custody
+  shipped in 3.0.24 (`OmiFirmware.custodyFixedIn`): older firmware gets the in-app update prompt. Pairing another model moves `CaptureStore.deviceID` to its slot, so
   the first model's pages not uploaded yet stop uploading: Replace (`CaptureStore.replacePendant`) refuses until
   `whatIsNotOnTheMac` is empty, and a lost pendant is replaced only after the cost line and an explicit confirm.
   `.forget` clears only the phone's remembered pendant, never the pendant's own pairing or its audio.

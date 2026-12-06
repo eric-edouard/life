@@ -75,7 +75,7 @@ class SyncService : Service() {
         }.fold({ "Drained $it records" }, { if (it is TimeoutCancellationException) "Timed out" else "Lost: ${it.message}" })
         store.status.update { it.copy(recorder = recorder, recorderConnected = false, queued = outbox.count) }
         val pairing = store.pairing ?: return
-        val error = attempt { Uploader(pairing, outbox, cacheDir, store::nextBand).upload() }.exceptionOrNull()
+        val error = attempt { Uploader(pairing, outbox, cacheDir, store::rebandFrom).upload() }.exceptionOrNull()
         if (error == null) store.lastUpload = System.currentTimeMillis()
         store.status.update {
             it.copy(lastUpload = store.lastUpload.takeIf { t -> t > 0 }, uploadError = error?.message, queued = outbox.count)
