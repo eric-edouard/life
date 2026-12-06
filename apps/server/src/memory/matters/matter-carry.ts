@@ -25,7 +25,7 @@ import {
 // bring the log's matter to it (`legacyEventsOf`), written for every version the legacy writers append
 // (`appendMatter`) and, once, for every matter the migration moves (`carryLegacyMatters`, `host/migrate.ts`). Only a
 // matter the log holds, one he touched, or one passing the admission bar (`isAdmittedOf`) enters it, and only carrying
-// a watch, a step he owes or a live lease. Deleted with the legacy writers (E2).
+// a watch, a step he owes or a live lease. Deleted with the legacy writers, once every reader reads the log (#2443).
 
 /** Who wrote a legacy version: his control, a model's reading (the observer, the sweep, the arrival), or code. */
 export type CarriedBy = MatterEvent["by"];
@@ -54,7 +54,8 @@ export function watchOfWait(wait: {
 /**
  * Whether legacy matter `m` passes the admission bar (#2443, Tier 2): Life owes a result on an obligation inferred from
  * raw evidence (a source that is someone's own record, never only Life's reading), strong, with an identifiable ending
- * (something it waits on, or a next step). A lone step he owes (`seedLoneSteps`) never does: it stays his step. Pure.
+ * (something it waits on, or a next step). A lone step's matter (`loneStepKeyOf`, seeded before #2443) never does: it
+ * stays his step. Pure.
  */
 export const isAdmittedOf = (m: Matter) =>
   !m.matterKey.startsWith(loneStepKeyOf("")) &&

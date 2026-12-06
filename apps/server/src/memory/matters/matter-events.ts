@@ -18,8 +18,8 @@ import { type FreshRead, isRawReadOf } from "./matter-support";
 
 // A matter's events folded into `MatterNow` (#2443): the combining rule, the safe reopen, the display status and the
 // open-matter invariant, all pure; the matter log (`memory/matter-log.jsonl`), its writers and its read. The log is the
-// matters' store (#2443, E1): `matter-versions.jsonl` is read-only history whose writers, until E2 deletes them, carry
-// each version they write into the log (`carryLegacyMatter`, `matter-carry.ts`).
+// matters' store (#2443, E1): `matter-versions.jsonl`'s writers carry each version they write into the log
+// (`carryLegacyMatter`, `matter-carry.ts`) until every reader reads the log, then go.
 
 type Kind = MatterEvent["kind"];
 type EventOf<K extends Kind> = Extract<MatterEvent, { kind: K }>;
@@ -355,7 +355,8 @@ export const uncarriedOpenMattersOf = (
       !hasLiveLease(m.id)
   );
 
-// The adapter over `matter-versions.jsonl`, until the migration (#2443, E1): deleted with that store's writers.
+// The adapter over `matter-versions.jsonl` (the carry, his controls, `read_matter` for a matter the log lacks): deleted
+// with that store's writers.
 
 const LIFECYCLE_OF: Record<StoredMatterState, MatterLifecycle> = {
   dismissed: "closed",

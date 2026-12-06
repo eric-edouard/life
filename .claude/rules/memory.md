@@ -23,8 +23,8 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 - `matter-icons.jsonl`: `pickMatterIcons`. His `matter-icon` or `matter-direction` correction wins.
 - `matter-versions.jsonl`: `appendMatter` (`memory/matters/matter-store.ts`; it stores every open version with a
   next look, `withNextLook`, numbered past every stored version of its matter, so a deletion's hidden key, read by
-  time, never catches a later write): his controls directly; every other writer (the observer and the catch re-check, the
-  sweep, the night's seed of the lone steps he owes (`seedLoneSteps`), an offer mark, and a matter wait's match, `host/matter-waits.ts`, which only runs the observer's filter)
+  time, never catches a later write): his controls directly; every other writer (the arrival's observer, the night's
+  sweep, an offer mark, and a matter watch's match, `host/matter-waits.ts`, which only runs the observer's filter)
   through `appendUnlessMoved` (a batch: `appendAllUnlessMoved`, which also drops the later versions of a stale id), which
   drops a stale write so his controls always win; single-line synchronous appends
   outside `memory-lock.ts`; `readMatters` projects the latest version per id
@@ -43,8 +43,9 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   writers check against too, so a race settles at read. A model's event rests on its run's reads (`evidence`: a raw
   read, no made-up long number). The migration (`migrateMatterLog`, E1) moved every matter in once; since, his control
   goes to the log first, and to `matter-versions.jsonl` (carried back) for a matter the log doesn't hold. That file is
-  read-only history once its writers go (E2). A matter is admitted only when Life owes a result (his ask, an
-  agent on his words, or an obligation inferred from raw evidence with an identifiable ending); an owed observation
+  read-only history once its writers go: that waits on every reader reading the log (`matterBookOf` and the matter
+  reads still read the versions, which hold the title, quotes, evidence and impact the log's events don't). A matter
+  is admitted only when Life owes a result (his ask, an agent on his words, or an obligation inferred from raw evidence with an identifiable ending); an owed observation
   alone stays his step. Every open matter carries a watch, a step he owes, or a live lease (`uncarriedOpenMattersOf`).
   Readers of open matters read the open-matter index (`readOpenMattersIndexed`, `matter-index.ts`), never the whole log.
 - `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, voice naming
