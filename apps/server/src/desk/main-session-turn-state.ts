@@ -23,8 +23,8 @@ export interface TurnState {
   /** His words are what he tapped (`MainSessionAsk.tap`). */
   isTap: boolean;
   say: (l: MainSessionLine) => void;
-  /** His words of the ask, then of each ask steered into its turn; spoken ones (`Ask.spoken`) never reach his phone's ask. */
-  words: { isSpoken: boolean; text: string }[];
+  /** His words of the ask, then of each ask steered into its turn, each with that ask's durable scope (`askScopeOf`); spoken ones (`Ask.spoken`) never reach his phone's ask. */
+  words: { ask: string; isSpoken: boolean; text: string }[];
 }
 const turnsOf = new WeakMap<Desk["db"], Map<number, TurnState>>();
 export const turnsIn = (db: Desk["db"]) => {
@@ -60,7 +60,7 @@ function hisWordOf(desk: Desk, turn: number | undefined, said: string) {
     ? words.find((w) => folded(w.text).out.trim() === wanted)
     : undefined;
   if (whole !== undefined) {
-    return { isSpoken: whole.isSpoken, verbatim: whole.text };
+    return { ask: whole.ask, isSpoken: whole.isSpoken, verbatim: whole.text };
   }
   const found = locate(
     said,
@@ -70,6 +70,7 @@ function hisWordOf(desk: Desk, turn: number | undefined, said: string) {
     throw new Error(NOT_HIS);
   }
   return {
+    ask: words[found.line]?.ask ?? "",
     isSpoken: words
       .slice(found.line, found.lastLine + 1)
       .some((w) => w.isSpoken),
@@ -126,17 +127,30 @@ export function lifeReacts(
   }
 }
 
+/** The durable scope of one ask: its client key, else its thread entry. */
+export const askScopeOfAsk = (key: string | undefined, entry: number) =>
+  key ? `ask:${key}` : `entry:${entry}`;
+
+/**
+ * The ref of act `act` on the one ask of turn `turn` whose words hold `said` (his words, `hisWordsIn`): by that ask's
+ * durable scope, never by the words quoted, so any quote of one ask is one act and two asks steered into one turn are
+ * two, across restarts.
+ */
+export const hisAskRefOf = (
+  desk: Desk,
+  turn: number | undefined,
+  said: string,
+  act: string
+) => `tell-life:${hisWordOf(desk, turn, said).ask}:${act}`;
+
 /**
  * The durable scope of an Ask Life turn's outgoing receipt: its client `ask_key` when present, else its `thread_entry`
  * id, else the numeric turn id (never a `-1` sentinel).
  */
 function askScopeOf(desk: Desk, turn: number | undefined) {
   const state = turn === undefined ? undefined : turnsIn(desk.db).get(turn);
-  if (state?.askKey) {
-    return `ask:${state.askKey}`;
-  }
   if (state) {
-    return `entry:${state.entry}`;
+    return askScopeOfAsk(state.askKey, state.entry);
   }
   if (turn !== undefined) {
     const row = desk.db

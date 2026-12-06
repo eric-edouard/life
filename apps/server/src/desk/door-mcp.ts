@@ -82,6 +82,7 @@ import {
   changedOn,
   entryOfTurn,
   eyesOn,
+  hisAskRefOf,
   hisWordsIn,
   isSpokenWords,
   keepAct,
@@ -653,12 +654,7 @@ export function doorServer(desk: Desk, id: string) {
         // Once per ask, across restarts: the caretaker's complaint, or the main session's ask (its key or entry) and his words.
         const key = isCaretakerFix("hand_life_work", agentOf(desk.db, id))
           ? `complaint ${complaintWordsIn(desk, s, said).ask}`
-          : askLifeRefOf(
-              desk,
-              turn?.id,
-              "hand_life_work",
-              hisWordsOf(turn, said)
-            );
+          : hisAskRefOf(desk, turn?.id, said, "hand_life_work");
         const done = await handLifeWork(desk, key, to, brief);
         acted(turn, { kind: "fix" });
         return done;

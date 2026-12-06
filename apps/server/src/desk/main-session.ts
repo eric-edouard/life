@@ -24,7 +24,12 @@ import {
   messageOf,
   steeredOf,
 } from "./main-session-prompt";
-import { lifeReacts, type TurnState, turnsIn } from "./main-session-turn-state";
+import {
+  askScopeOfAsk,
+  lifeReacts,
+  type TurnState,
+  turnsIn,
+} from "./main-session-turn-state";
 import { endWithinLimitTracked } from "./main-turn-limit";
 import {
   roleAssignmentOf,
@@ -74,7 +79,7 @@ interface ActiveAsk {
   launched?: PromiseWithResolvers<void>;
   phase: AskPhase;
   /** Gives its running turn his next ask's words (`Runtime.steer`): whether the runtime took them. */
-  steer?: (next: Ask) => Promise<boolean>;
+  steer?: (next: Ask, entry: number) => Promise<boolean>;
 }
 
 interface Heard extends ActiveAsk {
@@ -195,7 +200,7 @@ async function steerIntoTurn(
   ) {
     const opening = running.phase === "opening" && running.launched;
     // biome-ignore lint/performance/noAwaitInLoops: each try is on the turn the last wait found
-    if (!opening && running.ended && (await running.steer?.(ask))) {
+    if (!opening && running.ended && (await running.steer?.(ask, entry))) {
       asked();
       say({ kind: "thinking" });
       handle.phase = "running";
@@ -335,7 +340,13 @@ async function answerNow(
     entry,
     isTap: ask.tap === true,
     say,
-    words: [{ isSpoken: ask.spoken !== undefined, text: hisOwnWordsOf(ask) }],
+    words: [
+      {
+        ask: askScopeOfAsk(ask.key, entry),
+        isSpoken: ask.spoken !== undefined,
+        text: hisOwnWordsOf(ask),
+      },
+    ],
   };
   const heard = hearAnswer(desk, entry, ask.catalog, say, (emoji) =>
     lifeReacts(desk, entry, emoji, say)
@@ -372,9 +383,10 @@ async function answerNow(
         const cancelRun = () => runtime.cancel(run.ref).catch(() => undefined);
         handle.phase = "running";
         handle.cancelRun = cancelRun;
-        handle.steer = async (next) => {
+        handle.steer = async (next, nextEntry) => {
           // His words of the steered ask count as this ask's (`hisWordsIn`) from before the turn can act on them.
           const words = {
+            ask: askScopeOfAsk(next.key, nextEntry),
             isSpoken: next.spoken !== undefined,
             text: hisOwnWordsOf(next),
           };

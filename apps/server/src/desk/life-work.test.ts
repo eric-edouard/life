@@ -157,6 +157,8 @@ test("through the door: the main session alone, on his own words, sends it once 
       expect(sends()).toBe("");
       expect(await call(main, words)).toContain("t-core");
       expect(await call(main, words)).toContain("t-core");
+      // Another quote of the same ask is the same ask (keyed by the ask, never the words quoted).
+      expect(await call(main, "repeats its first line")).toContain("t-core");
       expect(countOf(sends())).toBe(1);
       t.fake.hear(ref, { kind: "words", text: "Sent." });
     });
@@ -196,6 +198,23 @@ test("told about a card, its title never passes as his words; his own words do",
       expect(sends()).toBe("");
       expect(await call("not now")).toContain("t-ui");
       t.fake.hear(ref, { kind: "words", text: "Sent." });
+    });
+    // A phone too old to send the title: nothing of its "About" ask passes as his words.
+    const legacy = {
+      screen: { open: "dec_000000000002", tab: "thread" },
+      words: `About ${title}: go ahead`,
+    };
+    await askedOf(t, legacy, async (ref) => {
+      const main = agentInRole(t.desk.db, "main")?.id ?? "";
+      const refused = await Promise.all(
+        ["Rebuild the export screen", "go ahead"].map((said) =>
+          callDoorOf(t, main, "hand_life_work", { brief: "b", said, to: "ui" })
+        )
+      );
+      for (const r of refused) {
+        expect(r).toContain("must be his own words");
+      }
+      t.fake.hear(ref, { kind: "words", text: "Not sent." });
     });
   } finally {
     own.mockRestore();
