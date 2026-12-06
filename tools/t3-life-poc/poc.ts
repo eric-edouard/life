@@ -49,8 +49,13 @@ const T3_HOME = process.env.T3CODE_HOME ?? join(HOME, ".t3");
 const T3_STORE = join(T3_HOME, "userdata/statev2.sqlite");
 const LABEL = "com.t3-life-poc.watcher";
 const PLIST = join(HOME, "Library/LaunchAgents", `${LABEL}.plist`);
-const TICK_MS = 5000;
+/** How often waits are polled: an agent of his waking within 15 s is soon enough (the owner, 6 Dec 2026). */
+const TICK_MS = 15_000;
 const MATTERS_EVERY_MS = 60_000;
+/** How often the matters its waits watch are read for his hold: no event names a hold change, and it only feeds the step-ins log. */
+const HOLDS_EVERY_MS = 300_000;
+/** When the holds were last read (`logHisSteps`). */
+let holdsReadAt = 0;
 const SPACES = /\s+/;
 const DECISION_EVENTS = [
   "decision.answered",
@@ -149,9 +154,10 @@ async function logHisSteps(
     logStepIns(DIR, typed);
     state.typedUntil = typed.at(-1)?.at ?? state.typedUntil;
   }
-  if (!readMatters) {
+  if (!readMatters || Date.now() - holdsReadAt < HOLDS_EVERY_MS) {
     return;
   }
+  holdsReadAt = Date.now();
   const owned = [...new Set(waits.flatMap((w) => w.wait.matters ?? []))];
   const now: Record<string, string | undefined> = {};
   for (const id of owned) {

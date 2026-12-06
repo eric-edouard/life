@@ -176,8 +176,8 @@ test("an open card his Later holds is later, with the day it comes back, and on 
   open = [held];
   const later = spyOn(
     await import("../memory/matters"),
-    "laterUntilOf"
-  ).mockReturnValue("2026-11-19T09:00:00.000Z");
+    "readLaterUntil"
+  ).mockReturnValue(() => "2026-11-19T09:00:00.000Z");
   const page = await thread();
   later.mockRestore();
   expect(JSON.stringify(page)).toContain('"later"');

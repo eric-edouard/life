@@ -18,7 +18,7 @@ import {
   readLifeIcons,
 } from "../memory/matter-icons";
 import type { MatterView } from "../memory/matter-read";
-import { laterUntilOf, readMatterBook } from "../memory/matters";
+import { readLaterUntil, readMatterBook } from "../memory/matters";
 import { deletionsNow } from "../memory/memory-files";
 import {
   isInboxCheck,
@@ -298,6 +298,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
     new Set<string>()
   );
   const looks = await matterLooks();
+  const laterUntil = readLaterUntil(now);
   const items = [
     ...entries
       .filter((e) => !isGoneOf(gone, e))
@@ -320,7 +321,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
       })),
     ...cards.map((d) => {
       const check = open.get(d.id);
-      const later = laterUntilOf(d.id, now);
+      const later = laterUntil(d.id);
       return {
         at: d.at,
         card: check
@@ -346,15 +347,15 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
       ? []
       : [...open.values()]
           .filter(isLifesThreadCheck)
-          .map((c) => lifesCheckItemOf(c, c.at ?? to, now, looks))),
+          .map((c) => lifesCheckItemOf(c, c.at ?? to, laterUntil, looks))),
   ].toSorted((a, b) => a.at.localeCompare(b.at));
   const opening = o.before
     ? undefined
     : openingOf(
         checks,
         new Set(items.flatMap((i) => (i.kind === "ask" ? [i.ref] : []))),
-        (c) => !laterUntilOf(c.ref, now),
-        (c) => lifesCheckItemOf(c, c.at ?? to, now, looks)
+        (c) => !laterUntil(c.ref),
+        (c) => lifesCheckItemOf(c, c.at ?? to, laterUntil, looks)
       );
   const version = versionOf(JSON.stringify({ items, opening }));
   if (o.ifNot === version) {
@@ -377,10 +378,10 @@ const isLifesThreadCheck = (c: Check) =>
 const lifesCheckItemOf = (
   c: Check,
   at: string,
-  now: Date,
+  laterUntil: ReturnType<typeof readLaterUntil>,
   looks: Awaited<ReturnType<typeof matterLooks>>
 ) => {
-  const later = laterUntilOf(c.ref, now);
+  const later = laterUntil(c.ref);
   return {
     at,
     card: withMatterIcons(checkWithEventZones(c), looks),
