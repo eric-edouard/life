@@ -5,7 +5,7 @@ import { LedgerEntry } from "../records/ledger-entry";
 import type { Snapshot } from "../todo-list/backend";
 import type { TodoItem } from "../todo-list/contract";
 import { autoAddRefusal } from "./change-todo-item";
-import { inbound } from "./inbound";
+import { inbound, lagLeftOf } from "./inbound";
 
 const AT = "2026-10-21T12:00:00.000Z";
 /** His lines, without the imports (what Life only learns). */
@@ -394,4 +394,20 @@ test("Life's move whose answer was lost is no change of his: an import under the
 
 test("after a switch of backend, the other backend's items are never read: a Google pass over a Reminders ledger writes nothing", () => {
   expect(inbound(snap([], { prefix: "gtask" }), base, AT)).toEqual([]);
+});
+
+// Regression case: todo-pull-on-store-change. Read on its store's change, a pass right after Life's own write leaves
+// that item alone (the lag); it must come back when the lag ends, never wait for the hourly fallback.
+test("a pass inside Life's write lag says when to come back; his own read-back lines and another backend's never hold it", () => {
+  const at = (s: number) =>
+    `2026-10-21T12:00:${String(s).padStart(2, "0")}.000Z`;
+  const life = action({ at: at(0) });
+  expect(lagLeftOf("reminder", [life], at(10))).toBe(20_000);
+  expect(lagLeftOf("reminder", [life], at(30))).toBeUndefined();
+  expect(lagLeftOf("reminder", [], at(10))).toBeUndefined();
+  const his = action({ at: at(5), via: "todo_list" });
+  expect(lagLeftOf("reminder", [life, his], at(10))).toBe(20_000);
+  expect(
+    lagLeftOf("reminder", [action({ at: at(5), target: "gtask:1" })], at(10))
+  ).toBeUndefined();
 });

@@ -100,6 +100,18 @@ const num = (id: string) => {
   return id;
 };
 
+// The store remctl reads (Reminders' own, one file per account; Life's Full Disk Access reaches it): any write to his
+// reminders lands in a `-wal` first. remindd holds it open, so no watch sees it: its stat is read (`statEveryMs`). A read
+// never writes it; `-shm` is skipped, its mtime is noise.
+const STORE_FILE = /^Data-.*\.sqlite(-wal)?$/;
+export const REMINDERS_STORE = {
+  dir: join(
+    HOME,
+    "Library/Group Containers/group.com.apple.reminders/Container_v1/Stores"
+  ),
+  named: (f: string) => STORE_FILE.test(f),
+};
+
 export const reminders: TodoListBackend = {
   async add(c) {
     const { priv, pub } = reminderArgs(c);
@@ -203,4 +215,5 @@ export const reminders: TodoListBackend = {
       ])
     ),
   undone: (id) => remctl(["undone", num(id)]),
+  watched: REMINDERS_STORE,
 };

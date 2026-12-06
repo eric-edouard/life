@@ -1,5 +1,5 @@
 import { clock, DAY, HOUR, MIN } from "../core/clock";
-import { onFileChange } from "../core/file-trigger";
+import { fileAt, onFileChange } from "../core/file-trigger";
 import { appendJsonl } from "../core/files";
 import { hold } from "../core/lock";
 import { log } from "../core/log";
@@ -47,7 +47,7 @@ import {
 import { signBackIn } from "../sources/remembered-sign-in";
 import { lastSeen, openStore, poll, type Store } from "../sources/voice-server";
 import { voiceServerMissing } from "../sources/voice-server-call";
-import { pull } from "../todo-list/backend";
+import { isTodoListWatched, pull, todoListFiles } from "../todo-list/backend";
 import { syncAppointments } from "./appointments-calendar";
 import { afterLinked } from "./bridges";
 import { pushNewCardsIfChanged } from "./card-push";
@@ -55,7 +55,7 @@ import { describePhotos } from "./describe-photos";
 import { lookForAccessDone, lookForPaymentsDone } from "./done-seen";
 import { HEALTH, type Health, polling, readHealth } from "./health";
 import { hear, speechIn } from "./hear";
-import { inbound } from "./inbound";
+import { inbound, lagLeftOf } from "./inbound";
 import { lookForMatterWaitsLogged } from "./matter-waits";
 import { lockReport, sendReport } from "./report";
 import { sampleResources } from "./resource-sample";
@@ -69,8 +69,8 @@ import { sampleResources } from "./resource-sample";
 // derived/watch/health.json (`bun life status`). An outage (the Mac offline, mostly) delays, never loses: the cursor
 // is gap-free and speech up to a week old is still heard, so nothing alerts on it (decided 20 Oct).
 // It also hears "hey Life": once a conversation's speech is complete (`speechIn`, `SPEECH_WAIT_MS`), `hear` records its asks
-// (a wake with no speaker waits for one, up to `NAMING_MS`). Each minute, on its own timer, `tick` reads his to-do list: the voice server
-// down never stops it (1 Nov: 20 h without one). Every 30 minutes his calendar follows the appointments. Every 10 minutes, on another, what search ranks by meaning is embedded, and on a third the photos with no description are described.
+// (a wake with no speaker waits for one, up to `NAMING_MS`). `tick` reads his to-do list when its store changes (hourly besides; each
+// minute for a backend with no files here): the voice server down never stops it (1 Nov: 20 h without one). Every 30 minutes his calendar follows the appointments. Every 10 minutes, on another, what search ranks by meaning is embedded, and on a third the photos with no description are described.
 
 let ticking = false;
 let syncingMeasurements = false;
@@ -127,11 +127,11 @@ export async function syncMeasurements(
   }
 }
 /**
- * Each minute, one at a time, beside the loop (reading his lists takes about 10 s): his changes in his to-do list
+ * One at a time, beside the loop (reading his lists takes about 10 s): his changes in his to-do list
  * (apps/server/src/todo-list) recorded as state. `at` is taken before the read: what Life writes during it falls in the
- * lag window.
+ * lag window, and the pass says when to come back for it (ms), so the trigger reads it then.
  */
-async function tick() {
+async function tick(byFallback = false) {
   if (ticking || !isOn("todoList")) {
     return;
   }
@@ -140,15 +140,28 @@ async function tick() {
     const at = clock().toISOString();
     const read = performance.now();
     const s = await pull();
-    log("sync.pull", { ms: Math.round(performance.now() - read) });
-    const lines = inbound(s, readLedger(), at);
+    const ms = Math.round(performance.now() - read);
+    const ledger = readLedger();
+    const lines = inbound(s, ledger, at);
+    log("sync.pull", { lines: lines.length, ms });
+    if (byFallback && lines.length > 0) {
+      // His change, read by the hourly run: the store's stat never showed it.
+      log("trigger.missed", { job: "todo.pull" });
+    }
     if (lines.length > 0) {
       appendJsonl(LEDGER, LedgerEntry, lines);
     }
+    const left = lagLeftOf(s.prefix, ledger, at);
+    return left === undefined ? undefined : { againInMs: left + 1000 };
   } finally {
     ticking = false;
   }
 }
+
+/** How long a burst of writes to his to-do list's store settles before it is read. */
+const TODO_SETTLE_MS = 3000;
+/** How often his to-do list's store is stat'ed (Reminders holds it open: no watch sees its writes). */
+const TODO_STAT_MS = 5000;
 
 let embedding = false;
 /** How often the texts search ranks by meaning are embedded: what is new waits at most this for search by meaning. */
@@ -555,14 +568,23 @@ export async function watch(): Promise<number> {
     setInterval(picturesEvery, HOUR),
     setInterval(appointmentsEvery, APPOINTMENTS_EVERY),
   ];
-  // A new decision pushes at once; the minute look also opens a card waiting past `CONTEST_WAIT`, which writes no line.
   const stops = [
+    // A new decision pushes at once; the minute look also opens a card waiting past `CONTEST_WAIT`, which writes no line.
     onFileChange({
       debounceMs: DECISIONS_SETTLE_MS,
+      ...fileAt(DECISIONS),
       fallbackMs: MIN,
       job: "watch.cards",
-      path: DECISIONS,
       run: pushNewCardsIfChanged,
+    }),
+    // His to-do list when its store changes (a burst settles past the 2 s read-after-write lag), hourly besides.
+    onFileChange({
+      ...todoListFiles,
+      debounceMs: TODO_SETTLE_MS,
+      fallbackMs: HOUR,
+      job: "todo.pull",
+      run: (byFallback) => (isTodoListWatched() ? tick(byFallback) : undefined),
+      statEveryMs: TODO_STAT_MS,
     }),
   ];
   try {
@@ -669,9 +691,11 @@ function minute() {
   syncMeasurements().catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "watch.apple-health" })
   );
-  tick().catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "todo.tick" })
-  );
+  if (!isTodoListWatched()) {
+    tick().catch((e: Error) =>
+      log("run.error", { ...errorOf(e), step: "todo.tick" })
+    );
+  }
   mailStuckLock().catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "watch.lock" })
   );

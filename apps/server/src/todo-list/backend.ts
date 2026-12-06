@@ -3,7 +3,7 @@ import { settings } from "../core/settings";
 import type { LedgerEntry } from "../records/ledger-entry";
 import type { Can, Change, TodoItem, TodoListBackend } from "./contract";
 import { google } from "./google";
-import { reminders } from "./remctl";
+import { REMINDERS_STORE, reminders } from "./remctl";
 
 // The actions output: one contract, two backends, one per install (the `actions` setting): Apple Reminders through
 // remctl (`remctl.ts`), Google Tasks through gog (`google.ts`). Nothing else touches either. A backend is how a change
@@ -30,6 +30,13 @@ export function backend(): TodoListBackend {
 /** This install's list app's prefix (`backend`), or nothing while the actions output is off. */
 export const backendPrefix = () =>
   isOn("todoList") ? backend().prefix : undefined;
+
+/** Whether his to-do list is read on its files' change (`watched`), not each minute. */
+export const isTodoListWatched = () =>
+  isOn("todoList") && backend().watched !== undefined;
+
+/** The files a to-do list on this computer is read on (Reminders' store, the only one), watched whatever the setting: a switch needs no restart. */
+export const todoListFiles = REMINDERS_STORE;
 
 /** A change's `target` as the contract's id (a string; Reminders' numbers come as numbers too). */
 export const idOf = (target: number | string | undefined) =>
