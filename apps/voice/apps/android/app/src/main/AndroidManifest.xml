@@ -12,6 +12,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- The device token and the outbox stay on the phone: no cloud backup, no device transfer. -->
     <application
@@ -19,6 +20,7 @@
         android:dataExtractionRules="@xml/no_backup"
         android:icon="@mipmap/ic_launcher"
         android:label="Life"
+        android:networkSecurityConfig="@xml/network_security"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
@@ -33,10 +35,18 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="life" android:host="pair" />
                 <data android:scheme="lifelog" android:host="pair" />
+                <data android:scheme="life-dev" android:host="pair" />
             </intent-filter>
         </activity>
 
         <service android:name=".SyncService" android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <!-- Starts sync again after a reboot, only when the owner left it on (`Store.isSyncOn`). -->
+        <receiver android:name=".BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

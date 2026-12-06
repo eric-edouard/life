@@ -3,50 +3,56 @@ package com.ericedouard.life
 import android.Manifest
 import android.content.Intent
 import android.os.Bundle
-import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.LifeOAuth
+import com.ericedouard.life.connector.MCPClient
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** The one screen: paired or not, the recorder, the last upload, the queue; pairing and the sync switch. */
+/** Life's phone app: his thread with Life, and outside it two sheets, the recorder and pairing. */
 class MainActivity : ComponentActivity() {
     /** A pairing link waiting for the owner's yes: a link never repoints the app alone. */
-    private val offered = mutableStateOf<Pairing?>(null)
+    private val offered = mutableStateOf<PairLink?>(null)
+    private val sheet = mutableStateOf<Sheet?>(null)
+
+    /** What the last pairing did, in words. */
+    private val pairNote = mutableStateOf<PairNote?>(null)
+    private val store by lazy { Store.of(this) }
+    private val client by lazy { MCPClient(store) }
+    private val thread by lazy {
+        ThreadModel({ store.load()?.let { LifeAPI(client, it.pairingId) } }, store, lifecycleScope)
+    }
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         // Notifications are optional: the service runs without its notification showing.
         if (it[Manifest.permission.BLUETOOTH_SCAN] == true && it[Manifest.permission.BLUETOOTH_CONNECT] == true) {
+            store.isSyncOn = true
             startForegroundService(Intent(this, SyncService::class.java))
         }
     }
@@ -55,30 +61,36 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         offer(intent)
-        val store = Store.of(this)
         setContent {
             val status by store.status.collectAsStateWithLifecycle()
-            Screen(
-                status, offered.value,
-                scan = ::scan,
-                confirm = { pairing ->
-                    store.pairing = pairing
-                    offered.value = null
-                },
-                dismiss = { offered.value = null },
-                sync = { on ->
-                    if (on) {
-                        permissions.launch(
-                            arrayOf(
-                                Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
-                                Manifest.permission.POST_NOTIFICATIONS,
-                            ),
-                        )
-                    } else {
-                        stopService(Intent(this, SyncService::class.java))
+            val brand = Brand.current
+            val owner = LocalLifecycleOwner.current
+            LaunchedEffect(owner, status.life) {
+                owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    while (true) {
+                        thread.refresh()
+                        delay(REFRESH_MILLIS)
                     }
-                },
-            )
+                }
+            }
+            Box(Modifier.fillMaxSize().background(brand.page)) {
+                Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+                    TopBar(status, open = { sheet.value = it })
+                    ThreadScreen(thread, isPaired = status.life != null, openPairing = { sheet.value = Sheet.Pairing }, Modifier.weight(1f))
+                }
+                sheet.value?.let { open ->
+                    BackHandler { sheet.value = null }
+                    OutsideThread(close = { sheet.value = null }) {
+                        when (open) {
+                            Sheet.Recorder -> RecorderSheet(status, sync = ::sync)
+                            Sheet.Pairing -> PairingSheet(
+                                status, offered.value, pairNote.value,
+                                scan = ::scan, paste = ::paste, confirm = ::pair, dismiss = { offered.value = null },
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -88,111 +100,64 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun offer(intent: Intent) {
-        intent.dataString?.let(Pairing::parse)?.let { offered.value = it }
+        intent.dataString?.let(::paste)
+    }
+
+    /** A link scanned, opened or pasted: offered on the pairing sheet, or why it is no link. */
+    private fun paste(link: String) {
+        val parsed = PairLink.parse(link.trim())
+        offered.value = parsed
+        pairNote.value = if (parsed == null) PairNote("That is not a pairing link from Life.", isProblem = true) else null
+        sheet.value = Sheet.Pairing
     }
 
     private fun scan() {
         val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
         GmsBarcodeScanning.getClient(this, options).startScan()
-            .addOnSuccessListener { code -> code.rawValue?.let(Pairing::parse)?.let { offered.value = it } }
+            .addOnSuccessListener { code -> code.rawValue?.let(::paste) }
     }
-}
 
-@Composable
-private fun Screen(
-    status: Status,
-    offered: Pairing?,
-    scan: () -> Unit,
-    confirm: (Pairing) -> Unit,
-    dismiss: () -> Unit,
-    sync: (Boolean) -> Unit,
-) {
-    val brand = Brand.current
-    Column(
-        Modifier.fillMaxSize().background(brand.page).safeDrawingPadding().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        BasicText("Life", style = TextStyle(fontFamily = Brand.serif, fontWeight = FontWeight.SemiBold, fontSize = 36.sp, color = brand.ink))
-        Column(
-            Modifier.fillMaxWidth().background(brand.surface, RoundedCornerShape(Brand.panel)).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Line("Server", if (status.server != null) Brand.synced else Brand.unknown, status.server ?: "Not paired")
-            Line(
-                "Recorder",
-                when {
-                    status.recorderConnected -> Brand.synced
-                    status.syncing -> Brand.open
-                    else -> Brand.unknown
-                },
-                if (status.syncing) status.recorder else "Sync off",
-            )
-            Line(
-                "Last upload",
-                if (status.uploadError != null) Brand.error else if (status.lastUpload != null) Brand.synced else Brand.unknown,
-                status.uploadError
-                    ?: status.lastUpload?.let { DateUtils.getRelativeTimeSpanString(it).toString() }
-                    ?: "None yet",
-            )
-            Line("Queue", if (status.queued > 0) Brand.open else Brand.synced, "${status.queued} records")
-        }
-        Spacer(Modifier.weight(1f))
-        if (offered != null) {
-            BasicText(
-                "Send this phone's recordings to ${offered.host}?",
-                style = TextStyle(fontFamily = Brand.serif, fontSize = 16.sp, color = brand.ink),
-            )
-            Button("Pair", primary = true) { confirm(offered) }
-            Button("Cancel", primary = false, onClick = dismiss)
-        } else {
-            Button(if (status.server == null) "Scan the pairing code" else "Pair again", primary = status.server == null, onClick = scan)
-            Button(if (status.syncing) "Stop syncing" else "Start syncing", primary = status.server != null && !status.syncing) {
-                sync(!status.syncing)
+    /** His yes: each half this phone can reach is kept; a half it cannot is said, never tried. */
+    private fun pair(link: PairLink) {
+        offered.value = null
+        pairNote.value = PairNote("Pairing…", isProblem = false)
+        lifecycleScope.launch {
+            val notes = mutableListOf<String>()
+            link.server?.let { server ->
+                LifeTransport.refusal(server.server, link.macLink)?.let(notes::add) ?: run { store.pairing = server }
             }
+            link.life?.let { life ->
+                val refusal = LifeTransport.refusal(life.origin, link.macLink)
+                if (refusal != null) {
+                    notes += refusal
+                } else {
+                    try {
+                        store.save(withContext(Dispatchers.IO) { LifeOAuth().pair(life) })
+                        thread.refresh()
+                    } catch (e: LifeError) {
+                        notes += e.reason
+                    }
+                }
+            }
+            pairNote.value = PairNote(notes.distinct().joinToString("\n").ifEmpty { "Paired." }, isProblem = notes.isNotEmpty())
         }
     }
-}
 
-/** A label, then a status dot paired with its word. */
-@Composable
-private fun Line(label: String, tone: Color, value: String) {
-    val brand = Brand.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        BasicText(label, style = TextStyle(fontFamily = Brand.serif, fontSize = 16.sp, color = brand.muted))
-        // Right-aligned; a long value wraps beside its dot and the label keeps its width.
-        Row(
-            Modifier.weight(1f).padding(start = 16.dp),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(8.dp).background(tone, CircleShape))
-            BasicText(
-                value, Modifier.padding(start = 8.dp).weight(1f, fill = false),
-                style = TextStyle(fontFamily = Brand.mono, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = brand.ink),
+    private fun sync(on: Boolean) {
+        if (on) {
+            permissions.launch(
+                arrayOf(
+                    Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ),
             )
+        } else {
+            store.isSyncOn = false
+            stopService(Intent(this, SyncService::class.java))
         }
     }
-}
 
-/** One primary action is ink; everything else stays light. */
-@Composable
-private fun Button(text: String, primary: Boolean, onClick: () -> Unit) {
-    val brand = Brand.current
-    val shape = RoundedCornerShape(Brand.control)
-    Box(
-        Modifier.fillMaxWidth()
-            .background(if (primary) brand.ink else brand.page, shape)
-            .border(1.dp, if (primary) brand.ink else brand.rule, shape)
-            .clickable(onClick = onClick)
-            .padding(14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            text,
-            style = TextStyle(
-                fontFamily = Brand.serif, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
-                color = if (primary) brand.page else brand.ink,
-            ),
-        )
+    private companion object {
+        const val REFRESH_MILLIS = 30_000L
     }
 }

@@ -1,8 +1,9 @@
 # apps/android
 
-The Android app: a thin phone. It pairs with the server, drains an Omi over Bluetooth, keeps each record on disk and
-sends it raw to the server, which decides what is speech and what gets transcribed (`docs/sync.md`, "Raw pages from a
-thin phone"). One status screen. Kotlin, Jetpack Compose, Android 13 (API 33) and later.
+The Android app: Life's phone, chat first. Its one screen is his thread with Life (read, ask, answer a card), with two
+sheets outside it: the recorder and pairing. Under it, it drains an Omi over Bluetooth, keeps each record on disk and
+sends it raw to the voice server, which decides what is speech and what gets transcribed (`docs/sync.md`, "Raw pages
+from a thin phone"). Kotlin, Jetpack Compose, Android 13 (API 33) and later.
 
 ## How to
 
@@ -16,8 +17,26 @@ The SDK is found through `ANDROID_HOME`, else `~/Library/Android/sdk`; the gate 
 
 ## Worth knowing
 
-- `api/` is the server's client, generated at build time from the whole `apps/server/openapi.json`
-  (`api/build.gradle.kts`). Nothing generated is committed: a contract change needs only a rebuild.
+- `Pairing.kt` reads the Mac's pairing link as the iPhone's `PairLink.swift` does, both halves (Life's `life`+`code`,
+  the voice server's `url`+`token`) and the Mac link (`mac`+`relay`); `PairingTest` reads the shared
+  `fixtures/wire/pairing-links.json`. Android has no iroh yet: `LifeTransport` reaches HTTPS (Tailscale) and the
+  loopback without a Mac link (`adb reverse tcp:<port> tcp:<port>` to a Life on the Mac); an address only the Mac
+  link reaches is refused with why, never tried.
+- `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
+  registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC `tools/call` over POST, JSON
+  or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` (the one place tool names appear: `read_thread`,
+  `ask_main_session`, `answer_check`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
+  `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
+- A card's tap carries an answer key made once per tap and kept on disk until Life answers (`Store.keyOf`): a retry,
+  even after a rotation or a restart, is the same tap, which Life answers once.
+- A draft shows every field that goes out, verbatim (`Draft.of`); a draft holding anything this phone doesn't draw
+  (files, mentions, a field added later) offers no send here: "Review and send on iPhone or Mac".
+- Life's tokens live in app-private preferences beside the voice token (`Store`, no backup), with a pairing id new on
+  each pairing: every call, refresh and clear is bound to the pairing it started under (`TokenStore.swap`), and
+  pairing again drops the thread and what was under way.
+- `api/` is the voice server's client, generated at build time from `apps/server/openapi.json` cut to the one call the
+  phone makes, the page upload (`api/build.gradle.kts`, `trimSpec`): the whole contract doesn't compile in Kotlin.
+  Nothing generated is committed: a contract change needs only a rebuild.
 - Omi only. The Limitless Pendant speaks another protocol (protobuf fragments, `apps/ios/Kit/Sources/PendantProtocol`);
   porting it is a project of its own. Read `docs/research/omi.md` first, as for any Omi work.
 - `Omi.kt` ports the ring commands and notifications of the iPhone's `Omi.swift`; both test suites read
@@ -35,17 +54,20 @@ The SDK is found through `ANDROID_HOME`, else `~/Library/Android/sdk`; the gate 
   the server accepts once, so nothing is stored or paid for twice. The owner chose this on 22 Oct 2026.
   That holds while the firmware frees on delivery (3.0.21): once custody firmware ships, the iPhone re-bands only on
   such firmware (`DeviceKind.carriesDrainIntoNewLife`), and Android must check the firmware the same way.
-- Sync does not restart after a reboot: the owner opens the app and starts it again.
+- Sync starts again after a reboot only if the owner left it on (`Store.isSyncOn`, `BootReceiver`) and Nearby devices
+  is still granted.
 - The service connects only to drain, every 5 minutes: an Omi drops its audio while a phone holds the link without
   streaming. A wakelock is held only during a cycle.
-- The brand is Life's (eric-edouard/life, `docs/brand.md`): colours copied in `Brand.kt`, Source Serif 4 and IBM Plex
-  Mono bundled (OFL, licences in `fonts/`), the L in the icon only.
+- The brand is Life's (`assets/brand/tokens.css`, `.claude/skills/life-design/SKILL.md`): colours copied in
+  `Brand.kt`, the system sans to read, IBM Plex Mono bundled to count (OFL, licence in `fonts/`), no borders but the
+  draft's dashed outline.
 
 ## Hand check on a real phone
 
 1. Enable USB debugging on the phone, plug it in, then `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
-2. Open Life, tap "Scan the pairing code", scan the QR code Life shows, confirm "Pair".
-3. Tap "Start syncing" and grant Nearby devices and Notifications. Keep the Omi near the phone and away from any other
+2. Open Life, tap "Pair", then "Scan the code" (or paste the link), confirm "Pair". The thread loads once Life is
+   paired; an emulator reaches a Life on the Mac with `adb reverse` and a loopback link.
+3. Open "Recorder", tap "Start syncing" and grant Nearby devices and Notifications. Keep the Omi near the phone and away from any other
    phone's Omi app.
 4. Record a minute on the Omi, wait for a cycle (up to 5 minutes): Recorder says "Drained N records", Queue goes to 0
    and Last upload shows the time.
