@@ -204,7 +204,7 @@ export const pollEvents = async (
     return pollAnswererArrivals(agent, p.cursor);
   }
   if (isChannelEvent(p.name)) {
-    return await pollChannelEvents(p, hiddenFor(reader));
+    return await pollChannelEvents(p, () => hiddenFor(reader));
   }
   return DECISION_EVENTS.includes(p.name)
     ? pollDecisions(p.name, p.cursor, agent)

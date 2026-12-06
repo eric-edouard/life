@@ -215,8 +215,8 @@ function pollOf(
     read: (
       now: number,
       people: People,
-      hidden: Deletions
-    ): Promise<ReadEvent[]> => c.read(now, [filter], people, hidden),
+      hiddenOf: () => Deletions
+    ): Promise<ReadEvent[]> => c.read(now, [filter], people, hiddenOf),
   };
 }
 
@@ -231,7 +231,7 @@ export async function pollChannelEvents(
     cursor: string | null;
     name: string;
   },
-  hidden: Deletions,
+  hiddenOf: () => Deletions,
   channels = EVENT_CHANNELS,
   readCalls = readEndedCalls,
   hear: (calls: ReadEvent[]) => Promise<ReadEvent[]> = hearCalls
@@ -275,7 +275,7 @@ export async function pollChannelEvents(
   let matching: ReadEvent[];
   let handed: ReadEvent[];
   try {
-    matching = (await poll.read(now, people, hidden)).filter(
+    matching = (await poll.read(now, people, hiddenOf)).filter(
       (e) => isOnOrAfter(e, iso(since)) && isMatch(e.matchable)
     );
     const isNew = (e: ReadEvent) => !(cursor && e.eventId in cursor.seen);

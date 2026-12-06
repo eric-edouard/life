@@ -62,12 +62,12 @@ export interface EventChannel {
   name: string;
   /** The quantities its events hold, by name. */
   quantities: string[];
-  /** Its events over its look-back to `now`, given the open waits' filters that name it, who people are and what its reader must not be handed (`hiddenFor`; his deletions now without one); throws when it cannot be read. */
+  /** Its events over its look-back to `now`, given the open waits' filters that name it, who people are and what its reader must not be handed, asked as it hands (`hiddenFor`; his deletions now without one); throws when it cannot be read. */
   read: (
     now: number,
     filters?: EventFilter[],
     people?: People,
-    hidden?: Deletions
+    hiddenOf?: () => Deletions
   ) => Promise<ChannelEvent[]>;
 }
 
@@ -288,12 +288,12 @@ function readClosed(store: Store, from: string, to: string): Closed[] {
 /** Each conversation's turns' words, by `id@end`: fetched once per conversation as it stands (late audio that reopens it is a new key). */
 type WordsRead = Map<string, { text: string; turn: string }[]>;
 
-/** The words of `c`, from the cache or the voice server, with what is `hidden` from its reader applied again (`deletedWordsOf`). */
+/** The words of `c`, from the cache or the voice server, with what is hidden from its reader once they are read applied again (`deletedWordsOf`). */
 async function wordsOf(
   c: Closed,
   readWords: typeof transcripts,
   wordsRead: WordsRead,
-  hidden: Deletions
+  hiddenOf: () => Deletions
 ) {
   const key = `${c.id}@${c.endAt}`;
   let said = wordsRead.get(key);
@@ -305,6 +305,7 @@ async function wordsOf(
     }));
     wordsRead.set(key, said);
   }
+  const hidden = hiddenOf();
   return said
     .map((t) => deletedWordsOf(t.turn, t.text, hidden))
     .filter(Boolean)
@@ -385,7 +386,7 @@ export const voiceChannelOf = (
     isBusy: true,
     name: "voice",
     quantities: [],
-    read: async (now, filters, people, hidden = deletionsNow()) => {
+    read: async (now, filters, people, hiddenOf = deletionsNow) => {
       if (!existsSync(storeFiles(watchDir).file)) {
         return [];
       }
@@ -399,7 +400,7 @@ export const voiceChannelOf = (
       for (const c of closed) {
         // biome-ignore lint/performance/noAwaitInLoops: one conversation's words at a time, each fetched once
         const e = await recordedOf(c, people, texted, (x) =>
-          wordsOf(x, readWords, wordsRead, hidden)
+          wordsOf(x, readWords, wordsRead, hiddenOf)
         );
         events.push(e);
       }

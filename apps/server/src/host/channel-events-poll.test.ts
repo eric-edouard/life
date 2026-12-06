@@ -47,7 +47,7 @@ function money() {
   const poll = async (args: Record<string, unknown>, cursor: string | null) =>
     await pollChannelEvents(
       { arguments: args, cursor, name: "payment.booked" },
-      NO_DELETIONS,
+      () => NO_DELETIONS,
       channels
     );
   return { list, poll, state };
@@ -166,7 +166,7 @@ test("call.ended: a call in the chat named comes once its words are heard, with 
     ) =>
       await pollChannelEvents(
         { arguments: args, cursor, name: "call.ended" },
-        NO_DELETIONS,
+        () => NO_DELETIONS,
         [],
         () => calls,
         async (events) =>
@@ -253,7 +253,7 @@ test("stay.arrived: an arrival near the point named comes once, its coordinates 
         cursor,
         name: "stay.arrived",
       },
-      NO_DELETIONS,
+      () => NO_DELETIONS,
       channels
     );
   const first = await poll(null);

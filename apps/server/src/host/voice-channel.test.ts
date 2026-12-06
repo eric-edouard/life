@@ -134,6 +134,22 @@ test("words are read only for a filter whose other keys pass, once per conversat
   ).toBe(true);
 });
 
+test("a line he deletes while its words are being read is not matched on them", async () => {
+  setSystemTime(START + 2 * HOUR);
+  const { channel, reads, said } = lifelog();
+  said("c1", "j1", 0, 10);
+  // His deletion lands once the fetch began: only what is hidden after the read counts.
+  const gone = { ...NO_DELETIONS, refs: new Set(["j1:0"]) };
+  const people = await readPeople();
+  const filter = { channels: ["voice"], text_matches: "boat" };
+  const [e] = await channel.read(START + 2 * HOUR, [filter], people, () =>
+    reads.length ? gone : NO_DELETIONS
+  );
+  expect(
+    matcherOf(filter, people)?.(e?.matchable ?? { channel: "voice" })
+  ).toBe(false);
+});
+
 test("a bare filter on voice is refused as too wide; a person, words or a window narrow it; a window must run forward", () => {
   const channels = [voiceChannelOf()];
   const lists = { known: ["voice"], on: ["voice"] };
@@ -162,7 +178,7 @@ test("conversation.recorded on the connector: a closed conversation with the wor
           cursor,
           name: "conversation.recorded",
         },
-        NO_DELETIONS,
+        () => NO_DELETIONS,
         [channel]
       );
     await expect(
@@ -172,7 +188,7 @@ test("conversation.recorded on the connector: a closed conversation with the wor
           cursor: null,
           name: "conversation.recorded",
         },
-        NO_DELETIONS,
+        () => NO_DELETIONS,
         [channel]
       )
     ).rejects.toThrow("too wide");
