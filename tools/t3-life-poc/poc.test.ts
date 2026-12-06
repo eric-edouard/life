@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { asDataOf } from "@life/server/src/core/data-tag";
 import { Refused } from "./asks";
-import { type Polled, readJson, untaggedOf, writeJson } from "./connector";
+import { answerOf, type Polled, readJson, writeJson } from "./connector";
 import { pollsOf } from "./event-routes";
 import {
   afterWaitOf,
@@ -430,11 +430,17 @@ test("tick-reads-news: after a tick that failed, the next reads every stream", (
 // Regression (poc-reads-data-tag, 6 Dec 2026): Life wraps every connector read in its data tag; the POC parsed the
 // tagged text as JSON, failed, and kept a string: his step-ins log threw on every read of the matters, and a card asked
 // with `call --thread` lost its thread, so his answer woke the main session instead.
-test("poc-reads-data-tag: a tagged read parses to what is inside; an untagged one stays as it is", () => {
+test("poc-reads-data-tag: a tool's tagged answer parses to what is inside; a refusal stays a refusal", () => {
   const read = { matters: [{ id: "matter_1", name: "<life-data> made up" }] };
   const tagged = asDataOf("read_matters", JSON.stringify(read));
-  expect(JSON.parse(untaggedOf(tagged)).matters[0].id).toBe("matter_1");
-  expect(untaggedOf("Not done: no such matter")).toBe(
-    "Not done: no such matter"
-  );
+  const answer = answerOf("read_matters", { content: [{ text: tagged }] });
+  expect(answer).toEqual({
+    matters: [{ id: "matter_1", name: "‹life-data> made up" }],
+  });
+  expect(() =>
+    answerOf("read_matter", {
+      content: [{ text: "Not done: no such matter" }],
+      isError: true,
+    })
+  ).toThrow(Refused);
 });

@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { insideDataTagOf } from "@life/server/src/core/data-tag";
 import { Refused } from "./asks";
 
 export const DIR =
@@ -194,18 +195,16 @@ export async function rpc(
 }
 
 /** A tool's answer, parsed when it is JSON. */
-/**
- * A connector read comes inside Life's data tag (`<life-data …>`, `core/data-tag.ts`), there for a model to read it as
- * data. This script is code, not a model: it reads what is inside.
- */
-const DATA_TAGGED = /^<life-data [^>]*>\n([\s\S]*)\n<\/life-data>$/;
-export const untaggedOf = (text: string) => DATA_TAGGED.exec(text)?.[1] ?? text;
-
 export async function tool(name: string, args: Record<string, unknown>) {
-  const r = (await rpc("tools/call", { arguments: args, name })) as {
-    content: { text?: string }[];
-    isError?: boolean;
-  };
+  return answerOf(name, await rpc("tools/call", { arguments: args, name }));
+}
+
+/**
+ * A `tools/call` result as `tool()` returns it: a read comes inside Life's data tag (`core/data-tag.ts`), there for a
+ * model; this script is code, so it parses what is inside.
+ */
+export function answerOf(name: string, result: unknown) {
+  const r = result as { content: { text?: string }[]; isError?: boolean };
   const text = r.content.map((c) => c.text ?? "").join("\n");
   if (r.isError) {
     // "Not done: …" is Life's own refusal; anything else (its desk unreachable while it restarts) an outage.
@@ -214,7 +213,7 @@ export async function tool(name: string, args: Record<string, unknown>) {
     );
   }
   try {
-    return JSON.parse(untaggedOf(text)) as unknown;
+    return JSON.parse(insideDataTagOf(text)) as unknown;
   } catch {
     return text;
   }
