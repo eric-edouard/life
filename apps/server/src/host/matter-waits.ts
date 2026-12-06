@@ -38,7 +38,7 @@ import {
 // The one watch loop (#2443, docs/glossary.md "matter watch"): on the watcher's minute, new messages and event-channel
 // events (payments, conversations) are tested against every open matter's watch (log and legacy) by the one shared
 // matcher (`matcherOf`). A narrow ending match (`ends: true` validated by `MatterWatch`) closes the matter by code
-// (`appendMatterEvent`, keeping the legacy store consistent in shadow mode); any other match or a watch's `until`
+// (`appendMatterEvent`; a legacy matter through its store, whose version carries into the log, `carryLegacyMatter`); any other match or a watch's `until`
 // passing emits one facts-only `matter.woke` wake (never message words) and makes the legacy matter due for re-read,
 // respecting `ownerHoldsSince` / `control === "owner"`. Nothing leaves the Mac.
 
@@ -108,7 +108,7 @@ const isNarrowEndingWatch = (w: WatchSpec) =>
     ...(w.who ? { who: w.who } : {}),
   }).success;
 
-/** Resolves the active watch for one open matter (log watch wins over legacy wait while shadow mode is on). */
+/** Resolves the active watch for one open matter (log watch wins over legacy wait while the legacy store is still written). */
 function watchSpecOf(
   logged: MatterNow | undefined,
   legacy: Matter | undefined
@@ -357,7 +357,7 @@ async function readChannelsFor(
   return out;
 }
 
-/** Records one narrow ending match (`ends: true`) by code in the matter log and (in shadow mode) legacy store. */
+/** Records one narrow ending match (`ends: true`) by code in the matter log and the legacy store while it holds the matter. */
 function applyCodeClose(
   w: Waiting,
   source: MatterSource,
@@ -370,7 +370,7 @@ function applyCodeClose(
     if (!next) {
       return "skipped";
     }
-    if (!appendUnlessMoved(next, files.legacyFile)) {
+    if (!appendUnlessMoved(next, files.legacyFile, "code")) {
       return "stale";
     }
     legacyClosed = true;
@@ -387,7 +387,6 @@ function applyCodeClose(
     {
       file: files.logFile,
       instantOf: (ref) => (ref === source.sourceRef ? source.at : undefined),
-      legacyFile: files.legacyFile,
     }
   );
   const logWritten = "isWritten" in logRes && logRes.isWritten;
@@ -431,7 +430,7 @@ function applyMatchedWatch(
     return { skipped: true };
   }
   const next = w.legacy && onWaitMatched(w.legacy, at);
-  if (next && !appendUnlessMoved(next, files.legacyFile)) {
+  if (next && !appendUnlessMoved(next, files.legacyFile, "code")) {
     return { stale: true };
   }
   log("matter.wait_matched", {
@@ -510,7 +509,7 @@ export function recordWaitMatches(
   )) {
     const w = byId.get(wake.matter);
     const next = w?.legacy && onWaitMatched(w.legacy, at);
-    if (next && !appendUnlessMoved(next, files.legacyFile)) {
+    if (next && !appendUnlessMoved(next, files.legacyFile, "code")) {
       isStale = true;
       continue;
     }

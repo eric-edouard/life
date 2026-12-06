@@ -46,6 +46,7 @@ import {
 } from "../../memory/decisions/decision-request";
 import { isPending } from "../../memory/draft-contest";
 import { lifeVoice } from "../../memory/instructions";
+import { watchOfWait } from "../../memory/matters/matter-carry";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { readPacketMatter } from "../../memory/matters/matter-list";
 import {
@@ -58,7 +59,6 @@ import {
 import { clip } from "../../memory/units";
 import { readPeople } from "../../memory/who";
 import { briefText } from "../../models/prompt-parts";
-import { MatterWatch } from "../../records/matter-event";
 import type { AgentWait, OpenedBy } from "../../records/registered-agent";
 import { caretakerBriefOf } from "../caretaker/caretaker-brief";
 import { firstTurnOf } from "../first-turns";
@@ -310,19 +310,8 @@ function writeMatterWatch(s: AssignmentRow, wait: AgentWait, at: Date) {
   if (!s.matter_id) {
     return;
   }
-  const triggers = wait.events
-    .filter((f) => !f.channels?.includes("places"))
-    .slice(0, 5);
-  if (triggers.length === 0) {
-    return;
-  }
-  const parsed = MatterWatch.safeParse({
-    ends: false,
-    expects: wait.reason,
-    triggers,
-    until: wait.until,
-  });
-  if (!parsed.success) {
+  const watch = watchOfWait(wait);
+  if (!watch) {
     return;
   }
   appendMatterEvent({
@@ -330,7 +319,7 @@ function writeMatterWatch(s: AssignmentRow, wait: AgentWait, at: Date) {
     by: "code",
     kind: "watch",
     matterId: s.matter_id,
-    watch: parsed.data,
+    watch,
   });
 }
 

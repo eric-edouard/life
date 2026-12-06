@@ -402,7 +402,7 @@ export async function pollMatterWakes(
   const { items, out } = loadArrivalNews(o, since, now, people.refOf);
   const matterFile = o.matterFile ?? MATTER_VERSIONS;
   const markMatterOffered = (m: Matter) =>
-    appendUnlessMoved(markOffered(m, now.toISOString()), matterFile);
+    appendUnlessMoved(markOffered(m, now.toISOString()), matterFile, "code");
 
   for (const m of out) {
     markMatterOffered(m);

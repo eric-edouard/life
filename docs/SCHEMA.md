@@ -333,8 +333,9 @@ Retired in Phase 5 (replaced by `matter-versions.jsonl` `closingRefs` and `rejec
 
 ## matter-log.jsonl (#2443)
 
-In shadow mode until the migration opens every matter there (#2443, E1). One `MatterEvent` per line (`records/matter-event.ts`),
-append-only, single-line synchronous appends by `appendMatterEvent` alone: `id` (`mev_` and 12 hex), `matterId`, `at`,
+Opened by the migration (#2443, E1, `migrateMatterLog`): every admitted matter, and every one he touched. One `MatterEvent` per line (`records/matter-event.ts`),
+append-only, single-line synchronous appends by `appendMatterEvent`, and by the carry (`appendCarriedEvents`,
+`memory/matters/matter-carry.ts`) of each version the legacy writers still append: `id` (`mev_` and 12 hex), `matterId`, `at`,
 `by` (`owner` | `model` | `code`), `said` (his words verbatim, on his events only) and its `kind`'s fields: `opened`
 (`goal`, `primary` raw ref, `origin` `ask` | `agent` | `inferred`, `projects`, `people`), `step` (`text`, `owes`
 `owner` | `life`, `refs`, `due`), `step_ended` (`step`, its `step` event's id; `ending`), `watch` (`watch`: `expects`,
@@ -352,7 +353,8 @@ notified) are not here.
 
 ## matter-versions.jsonl
 
-Legacy once the migration opens every matter in the matter log (#2443, E1): then read-only history, read as `MatterNow` (`matterNowOfLegacy`).
+Legacy since the migration (#2443, E1): never rewritten; each version its writers still append is carried into the
+matter log (`carryLegacyMatter`) until they go (E2). Read as `MatterNow` by `matterNowOfLegacy`.
 Unified matters (`records/matter-version.ts`, `memory/matters/matter-state.ts`, `memory/matters/matter-store.ts`), one
 `Matter` version per line, append-only outside `memory-lock.ts`: `id` (`matter_` and 12 hex, preserved across
 migration), `rev`, `matterKey`, `title`, `goal`, `nextStep`, `people` (folded dynamically via `people.refOf` at read

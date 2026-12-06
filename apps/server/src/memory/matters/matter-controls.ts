@@ -44,7 +44,7 @@ export function recordMatterControl(
   // A control that changes nothing (his second take, a hand-back of what Life holds) writes no version.
   return next === current
     ? { isWritten: false, matter: current }
-    : { isWritten: true, matter: appendMatter(next, file) };
+    : { isWritten: true, matter: appendMatter(next, file, "owner") };
 }
 
 /**
@@ -93,7 +93,7 @@ export function endMatterSteps(
         state: ending,
         steps: updatedSteps,
       };
-  return appendMatter(next, file);
+  return appendMatter(next, file, "owner");
 }
 
 /**
@@ -170,6 +170,7 @@ export function restoreMatterBefore(
     ? findMatter(matterId, file)
     : appendMatter(
         { ...tap.before, at: (opts.now ?? clock()).toISOString() },
-        file
+        file,
+        "owner"
       );
 }

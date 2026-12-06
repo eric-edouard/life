@@ -6,13 +6,17 @@ import {
   readsOnce,
   type SharedReads,
 } from "../memory/find-refs";
+import { pinOfCorrection } from "../memory/matters/matter-carry";
 import {
   endMatterSteps,
   isStoreBack,
   recordMatterControl,
   restoreMatterBefore,
 } from "../memory/matters/matter-controls";
-import { appendMatterEvent } from "../memory/matters/matter-events";
+import {
+  appendMatterEvent,
+  matterNowOfLegacy,
+} from "../memory/matters/matter-events";
 import {
   type MatterStepNow,
   matterOfSteps,
@@ -30,7 +34,11 @@ import {
 import { type People, readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
 import { isoDateTime } from "../records/fields";
-import { type Matter, MatterFeedback } from "../records/matter-version";
+import {
+  type Matter,
+  type MatterControl,
+  MatterFeedback,
+} from "../records/matter-version";
 import { Correction } from "../records/observation";
 import {
   isOpenTodoItem,
@@ -181,25 +189,48 @@ type HisControl =
   | { ending: "done" | "dropped"; kind: "closed"; refs: [] }
   | { kind: "reopened"; refs: [] };
 
+/** His control as the legacy store takes it (`recordMatterControl`), while its readers still read it (#2443, E2). */
+const legacyControlOf = (c: HisControl): MatterControl => {
+  if (c.kind === "closed") {
+    return { kind: c.ending === "done" ? "handled" : "dismiss" };
+  }
+  if (c.kind === "reopened") {
+    return { kind: "reopen" };
+  }
+  return c.action === "snooze"
+    ? { kind: "snooze", until: c.until }
+    : { kind: c.action };
+};
+
 /**
  * His control `c` on matter `id`, by his words `said` when he gave some: one event of the matter log
- * (`appendMatterEvent`, which writes it to `matter-versions.jsonl` too while that store holds the matter, shadow mode).
- * The matter as it now stands and whether this wrote it (`isWritten`; a control the log refuses wrote nothing), or
- * undefined when Life works on no such matter.
+ * (`appendMatterEvent`), then the same control in `matter-versions.jsonl` while that store holds the matter (its
+ * readers still read it; its version carries into the log, `carryLegacyMatter`, bringing in a matter the log didn't
+ * hold yet). The matter as it now stands and whether this wrote it (`isWritten`; a control the log refuses wrote
+ * nothing), or undefined when Life works on no such matter.
  */
 function controlByHisWord(id: string, c: HisControl, said?: string) {
   const words = said?.trim();
+  const at = clock().toISOString();
   const done = appendMatterEvent({
-    at: clock().toISOString(),
+    at,
     by: "owner",
     matterId: id,
     ...c,
     ...(words && words.length <= 2000 ? { said: words } : {}),
   } as Parameters<typeof appendMatterEvent>[0]);
+  if ("refused" in done && done.refused !== "no_such_matter") {
+    return { isWritten: false };
+  }
+  const stored =
+    findMatter(id) &&
+    recordMatterControl(id, legacyControlOf(c), { now: new Date(at) });
   if (!("refused" in done)) {
     return { isWritten: done.isWritten, matter: done.matter };
   }
-  return done.refused === "no_such_matter" ? undefined : { isWritten: false };
+  return stored
+    ? { isWritten: stored.isWritten, matter: matterNowOfLegacy(stored.matter) }
+    : undefined;
 }
 
 /** The action step of one to-do item closed by his word: ticked, or removed on his Drop. */
@@ -290,7 +321,7 @@ function storedEndOf(
       isDropped
     );
   }
-  // Through the matter log; the store's version it wrote (shadow mode) is what his Undo puts back from.
+  // Through the matter log; the store's version it wrote is what his Undo puts back from.
   const control = controlByHisWord(matterId, {
     ending: isDropped ? "dropped" : "done",
     kind: "closed",
@@ -302,7 +333,8 @@ function storedEndOf(
 /**
  * His Undo of his Mark as done or Drop on your move card `ref` (`answer_decision` with `undo`): exactly what that tap
  * closed (its `move-ended` line) opens again, while `moveEndToUndoOf` allows it: its to-do items unticked, or put back
- * into their list when dropped; the matter store's version before his tap written again; then one `matter-reopened` on
+ * into their list when dropped; the matter store's version before his tap written again, and his `reopened` in the
+ * matter log (#2482); then one `matter-reopened` on
  * its steps, which lifts his `outdated` and seals the Undo. Undefined when there is no such tap to take back. Refused,
  * nothing written, when an item changed on his list since (deleted, or gone); an item already back as it was is
  * skipped, so a retry after a failure finishes it.
@@ -334,6 +366,14 @@ export async function undoMoveEnd(ref: string) {
     note,
     end.dropped ? "restore" : "undone"
   );
+  // The matter log too (#2482): his reopen, refused (nothing written) where the store's version carried it already.
+  appendMatterEvent({
+    at: clock().toISOString(),
+    by: "owner",
+    kind: "reopened",
+    matterId: end.matter,
+    refs: [],
+  });
   const reopened = await recordCorrection({
     kind: "matter-reopened",
     matter: end.matter,
@@ -522,6 +562,20 @@ async function reopenMatter(
  * every step the matter holds; the line written is the new state. Returns what was written, reporting its plan and steps
  * (`report`, `mcp-tool.ts`): one per to-do item ticked (removed when dropped), then `recorded`.
  */
+/** His pin in the matter log too, where it holds the matter (refused, nothing written, where it doesn't). */
+function pinInLog(matterId: string, said: Record<string, unknown>) {
+  const pin = pinOfCorrection(said);
+  if (pin) {
+    appendMatterEvent({
+      at: clock().toISOString(),
+      by: "owner",
+      kind: "pin",
+      matterId,
+      pin,
+    });
+  }
+}
+
 export async function correctMatter(
   correction: Record<string, unknown>,
   report: ToolCall["report"] = () => undefined
@@ -551,6 +605,7 @@ export async function correctMatter(
       { ...said, matter: v.id, steps: v.steps.map((s) => s.ref) },
       { book: async () => book, people: async () => people }
     );
+    pinInLog(v.id, said);
     report({ step: "recorded" });
     return [written];
   }

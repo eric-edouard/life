@@ -1,6 +1,8 @@
+import { dirname, join } from "node:path";
 import { clock, DAY } from "../../core/clock";
 import { appendJsonl, readAppended } from "../../core/files";
 import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import {
   loneStepKeyOf,
   Matter,
@@ -17,6 +19,7 @@ import {
   sourceRefOf,
 } from "../deletions";
 import { deletionsNow, MATTER_VERSIONS } from "../memory-files";
+import { type CarriedBy, carryLegacyMatter } from "./matter-carry";
 import { markOffered, shouldInterrupt } from "./matter-delivery";
 import {
   primaryOfMatter,
@@ -34,8 +37,14 @@ import {
  * Single-line synchronous append of one validated `Matter` version, an open one with its next look
  * (`withNextLook`); returns it as stored. Its `rev` is past every stored version of the matter: a writer counts from
  * the live one, which a deletion may have taken back, and a repeated number would fall under that deletion's hidden key.
+ * Then carried into the matter log beside it (`carryLegacyMatter`, as written `by`), the matters' store since E1 (#2443):
+ * a carry that fails is logged, never the legacy write undone.
  */
-export function appendMatter(m: Matter, file = MATTER_VERSIONS) {
+export function appendMatter(
+  m: Matter,
+  file = MATTER_VERSIONS,
+  by: CarriedBy = "model"
+) {
   const stored = withNextLook({
     ...m,
     rev: readAllMatterVersions(file).reduce(
@@ -44,6 +53,14 @@ export function appendMatter(m: Matter, file = MATTER_VERSIONS) {
     ),
   });
   appendJsonl(file, Matter, [stored]);
+  try {
+    carryLegacyMatter(stored, {
+      by,
+      file: join(dirname(file), "matter-log.jsonl"),
+    });
+  } catch (error) {
+    log("matter.carry", { ...errorOf(error), matter: m.id, ok: false });
+  }
   return stored;
 }
 
@@ -56,20 +73,21 @@ export function appendMatter(m: Matter, file = MATTER_VERSIONS) {
  */
 export function appendUnlessMoved(
   next: Matter,
-  file = MATTER_VERSIONS
+  file = MATTER_VERSIONS,
+  by: CarriedBy = "model"
 ): Matter | undefined {
   const live = findMatter(next.id, file)?.rev ?? 0;
   if (live !== next.rev - 1) {
     log("matter.stale_write", { live, matter: next.id, rev: next.rev });
     return;
   }
-  return appendMatter(next, file);
+  return appendMatter(next, file, by);
 }
 
 /**
  * One run's versions in order through `appendUnlessMoved`; once one of a matter is stale, every later one of that
  * matter is dropped too (an upsert then a resolve: the resolve would otherwise sit on his control). A later version
- * of a matter whose earlier one was stored renumbered moves by as much. The written ones, as stored.
+ * of a matter whose earlier one was stored renumbered moves by as much. The written ones, as stored (a model's run).
  */
 export function appendAllUnlessMoved(
   revs: readonly Matter[],
@@ -330,7 +348,7 @@ export function markOfferedForInbox(
   for (const m of matters) {
     if (
       shouldInterrupt(m, now) &&
-      appendUnlessMoved(markOffered(m, at), file)
+      appendUnlessMoved(markOffered(m, at), file, "code")
     ) {
       count += 1;
     }
