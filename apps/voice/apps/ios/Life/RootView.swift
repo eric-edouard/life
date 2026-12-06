@@ -220,7 +220,8 @@ struct RootView: View {
             \.openURL,
             OpenURLAction { url in
                 guard let ref = URL.lifeRef(url) else { return .systemAction }
-                open(ref, name: URL.lifeName(url))
+                let kind = life.asks.openedAskRef.flatMap { life.asks.ask($0)?.check?.linkKind(for: ref) }
+                open(ref, name: URL.lifeName(url), kind: kind)
                 return .handled
             }
         )

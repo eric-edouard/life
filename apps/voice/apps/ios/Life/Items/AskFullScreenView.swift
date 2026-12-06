@@ -249,13 +249,7 @@ struct AskFullScreenView: View {
                     open(ref)
                 } else {
                     await life.fetch(ref) { fetchedLink.apply($0) }
-                    let failed =
-                        fetchedLink.phase == .unreachable
-                        || {
-                            if case .failed = fetchedLink.phase { return true }
-                            return false
-                        }()
-                    isNotFound = fetchedLink.value == nil && !failed
+                    isNotFound = fetchedLink.value == nil && !fetchedLink.hasFailed
                 }
                 isLoading = false
             }

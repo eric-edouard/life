@@ -475,6 +475,17 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         .first(where: { $0.name == "kind" })?.value
     #expect(obsKind == "matter")
     #expect(LifeRefPage("obs_0123456789ab", kind: obsKind) == .matter)
+    // Matter thread refs (and paginated variants) open via fetch (.ask), never read_matter (.matter).
+    #expect(LifeRefPage("matter_lease/thread", kind: "matter") == .ask)
+    #expect(LifeRefPage("obs_0123456789ab/thread?page=2", kind: "matter") == .ask)
+    // Shared `Check.linkKind(for:)` resolves `lifeLinks` identically for both in-app and notification links.
+    let linkedJson = check(
+        pushId: "0123456789abcdef",
+        extra: #","lifeLinks":[{"ref":"obs_0123456789ab","kind":"matter"}]"#
+    )
+    let linked = try #require(CardNotification.card(in: ["card": linkedJson]))
+    #expect(linked.linkKind(for: "obs_0123456789ab") == "matter")
+    #expect(LifeRefPage("obs_0123456789ab", kind: linked.linkKind(for: "obs_0123456789ab")) == .matter)
     #expect(CardNotification.deepLink(ref: "", life: originA) == nil)
 
     // New-matter card preserves both its goal and its distinct next-step context.

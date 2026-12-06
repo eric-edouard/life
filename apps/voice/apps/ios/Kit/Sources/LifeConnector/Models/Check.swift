@@ -660,6 +660,11 @@ extension Check {
     /// Its draft goes to someone Life only guesses: the guess is asked beside it (`confirm`).
     public var isRecipientGuessed: Bool { !(confirm ?? []).isEmpty }
 
+    /// The `kind` Life recorded for `ref` in `lifeLinks`; shared by in-app card links and expanded notifications.
+    public func linkKind(for ref: String) -> String? {
+        lifeLinks?.first { $0.ref == ref }?.kind.rawValue
+    }
+
     /// One muted line on what a tap leads to (calendar add, paid run, or payment verification including a `maybe`
     /// candidate transfer); shared by the app and expanded notifications.
     public var needsFoot: String? {

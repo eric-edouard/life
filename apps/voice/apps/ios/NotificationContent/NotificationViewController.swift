@@ -16,7 +16,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     private let card = UIHostingController<AnyView?>(rootView: nil)
     private var lastMeasuredWidth: CGFloat = 0
     private var currentLife: String?
-    private var currentLinkKinds: [String: String] = [:]
+    private var currentCheck: Check?
     private static let maxExpandedHeight: CGFloat = 520
 
     override func viewDidLoad() {
@@ -41,9 +41,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         let content = notification.request.content
         currentLife = content.userInfo[CardNotification.lifeKey] as? String
         let check = CardNotification.card(in: content.userInfo)
-        currentLinkKinds = Dictionary(
-            (check?.lifeLinks ?? []).map { ($0.ref, $0.kind.rawValue) },
-            uniquingKeysWith: { first, _ in first })
+        currentCheck = check
         extensionContext?.notificationActions = check.map(CardNotification.actions) ?? []
         let view = NotificationCardView(
             check: check,
@@ -75,7 +73,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     private func openLink(_ url: URL) {
         let target: URL
         if let ref = URL.lifeRef(url) {
-            guard let deep = CardNotification.deepLink(ref: ref, life: currentLife, kind: currentLinkKinds[ref]) else {
+            guard
+                let deep = CardNotification.deepLink(
+                    ref: ref, life: currentLife, kind: currentCheck?.linkKind(for: ref))
+            else {
                 extensionContext?.performNotificationDefaultAction()
                 return
             }
