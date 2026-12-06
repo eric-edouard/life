@@ -269,16 +269,16 @@ test("a memory rewrite keeps a crash's unterminated tail: a whole row rewritten 
     ['{"ask":"entry_0', '{"ask":"entry_0'],
   ];
   // A torn tail cut inside a character keeps its raw bytes.
-  const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
-  mkdirSync(join(dir, "memory"));
+  const tornDir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
+  mkdirSync(join(tornDir, "memory"));
   const torn = Buffer.from([0x7b, 0x22, 0xe0, 0xb8]);
-  const path = join(dir, "memory", "complaints.jsonl");
+  const tornPath = join(dir, "memory", "complaints.jsonl");
   writeFileSync(
     path,
     Buffer.concat([Buffer.from(`${row("decision")}\n`), torn])
   );
-  await migrateDecisionNames(dir);
-  expect(readFileSync(path)).toEqual(
+  await migrateDecisionNames(tornDir);
+  expect(readFileSync(tornPath)).toEqual(
     Buffer.concat([Buffer.from(`${row("agent question")}\n`), torn])
   );
   await Promise.all(
