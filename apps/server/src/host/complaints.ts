@@ -8,7 +8,7 @@ import { agentInRole, complaintReceiptOf, readDesk } from "./desk-read";
 import { openChecksNow } from "./inbox";
 
 // His complaint: his words through Ask Life (the main session's `complain`), one ask of the desk in the ledger per
-// ask key, answered at once: the desk (woken by its door, `wakeTick`) writes its complaint record row and its receipt
+// ask key, answered at once: the desk (woken by its ledger line, `tickOnWrites`) writes its complaint record row and its receipt
 // (its event row, `complaintReceiptOf`) on its next tick. Never a wait on that receipt: it cost his ask 20 s (6 Dec 2026).
 
 /**

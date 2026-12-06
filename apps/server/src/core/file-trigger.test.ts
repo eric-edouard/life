@@ -104,7 +104,10 @@ test("a deaf watch (dead, or a Mac asleep) is caught by the next fallback at onc
   // No watch event came for it by a later fallback, past its grace: missed, once.
   expect(await until(() => missesIn(log).length === 1, 3000)).toBe(true);
   expect(missesIn(log)).toEqual([
-    ["trigger.missed", { job: "test.job", watching: true }],
+    [
+      "trigger.missed",
+      { file: "lines.jsonl", job: "test.job", watching: true },
+    ],
   ]);
   // Armed again: the next change runs at once, not on the fallback.
   await Bun.sleep(50);
@@ -363,6 +366,42 @@ test("runs never overlap, a change during one runs it once more, and none runs a
   expect(runs).toBe(2);
   expect(most).toBe(1);
 });
+
+// Its settle passed while the run held (500 ms), or was still waiting when the run ended (150 ms).
+test.each([500, 150])(
+  "a change heard during a run runs it once more only `debounceMs` after that run ends: never back to back (run held %p ms after it)",
+  async (heldMs) => {
+    const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
+    writeFileSync(path, "");
+    const starts: number[] = [];
+    const ends: number[] = [];
+    let release: () => void = () => undefined;
+    stops.push(
+      onFileChange({
+        debounceMs: 300,
+        fallbackMs: 60_000,
+        job: "test.job",
+        ...fileAt(path),
+        run: async () => {
+          starts.push(performance.now());
+          await new Promise<void>((done) => {
+            release = done;
+          });
+          ends.push(performance.now());
+        },
+      })
+    );
+    // The run at start holds; a change heard meanwhile.
+    await Bun.sleep(50);
+    appendFileSync(path, "{}\n");
+    await Bun.sleep(heldMs);
+    expect(starts).toHaveLength(1);
+    release();
+    expect(await until(() => starts.length === 2)).toBe(true);
+    expect((starts[1] ?? 0) - (ends[0] ?? 0)).toBeGreaterThanOrEqual(290);
+    release();
+  }
+);
 
 /** A trigger on a fresh folder's `*.jsonl` files, counting its runs, once the run at start went through. */
 async function startedOnFolder() {

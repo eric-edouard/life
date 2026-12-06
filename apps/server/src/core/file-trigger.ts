@@ -8,11 +8,11 @@ import { errorOf } from "./log-line";
 // The one way a job runs when a file changes (a trigger), never a fast poll: a watch on the files' folder (a file
 // replaced by an atomic rename keeps its name there, where a watch on the file itself goes deaf on macOS), its bursts
 // run once after `debounceMs`, and a slower fallback run every `fallbackMs` that covers a watch that died or a Mac that
-// slept; it also runs once at start. Runs never overlap: a change during one runs it once more after; none runs after
-// its stop.
+// slept; it also runs once at start. Runs never overlap: a change heard during one runs it once more, `debounceMs`
+// after it ends (a stream of writes runs it at most once per run and `debounceMs`); none runs after its stop.
 // Misses are counted apart from runs: the file as the watch last heard it (`heard`, read at each event) against the
 // file now, at each fallback. A difference still there at a later fallback (and at least `GRACE_MS` old) is a change
-// no watch event reported: one `trigger.missed` (the job's name only), and the watch is armed again.
+// no watch event reported: one `trigger.missed` (the job's name, the files that changed), and the watch is armed again.
 // A watch hears a writer that opens and closes the file (appendFileSync, a rename), never one writing through a
 // descriptor it keeps open (SQLite's WAL in a long-lived process: measured, no event until it closes, FSEvents' either):
 // such a store is read by stat instead (`statEveryMs`, stats only), a change heard as a watch event would be.
@@ -57,9 +57,15 @@ function readStamps(t: Pick<FileTrigger, "dir" | "named">): Stamps {
     return [];
   }
 }
-const isSameStamps = (a: Stamps, b: Stamps) =>
-  a.length === b.length &&
-  a.every(([n, s], i) => n === b[i]?.[0] && isSameStamp(s, b[i]?.[1]));
+/** The names whose file differs between `a` and `b` (changed, made or gone), sorted. */
+function changedOf(a: Stamps, b: Stamps) {
+  const was = new Map(a);
+  const now = new Map(b);
+  return [...new Set([...was.keys(), ...now.keys()])]
+    .filter((n) => !isSameStamp(was.get(n), now.get(n)))
+    .sort();
+}
+const isSameStamps = (a: Stamps, b: Stamps) => changedOf(a, b).length === 0;
 
 /** How long a change may take through the watch before a fallback calls it missed. */
 const GRACE_MS = 1000;
@@ -103,22 +109,43 @@ export function onFileChange(t: FileTrigger): () => void {
       log("run.error", { ...errorOf(e), step: t.job });
     } finally {
       running = false;
-      if (again) {
-        again = false;
-        runNow(againByFallback);
-      }
+      runQueued();
     }
   };
-  const onEvent = () => {
-    heard = readStamps(t);
-    unheard = undefined;
-    againByFallback = false;
+  /** The run queued behind the one that ended: the fallback's at once; a heard change's settles again from the run's end, so a stream of writes never runs it back to back. */
+  const runQueued = () => {
+    // A change heard while it ran: settled again from now, whether its wait passed during the run or still runs.
+    if (timer) {
+      clearTimeout(timer);
+      timer = undefined;
+      again = false;
+      settle();
+      return;
+    }
+    if (!again) {
+      return;
+    }
+    again = false;
+    if (againByFallback) {
+      runNow(true);
+    } else {
+      settle();
+    }
+  };
+  /** The run `debounceMs` from now, unless one is already settling. */
+  const settle = () => {
     if (!(timer || stopped)) {
       timer = setTimeout(() => {
         timer = undefined;
         runNow();
       }, t.debounceMs);
     }
+  };
+  const onEvent = () => {
+    heard = readStamps(t);
+    unheard = undefined;
+    againByFallback = false;
+    settle();
   };
   const arm = () => {
     watcher?.close();
@@ -154,6 +181,7 @@ export function onFileChange(t: FileTrigger): () => void {
     }
     if (realTime() - unheard.since >= GRACE_MS && unheard.since <= lastLook) {
       log("trigger.missed", {
+        file: changedOf(heard, now).join(","),
         job: t.job,
         watching: watcher !== undefined || Boolean(t.statEveryMs),
       });
