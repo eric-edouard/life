@@ -12,7 +12,7 @@ paths:
 # What he sees: product, brand, designs
 
 Start from `.claude/skills/life-design/SKILL.md`; `docs/design/sources-of-truth.md` is the lookup.
-When designing, animating, or refining iOS/macOS SwiftUI interfaces (Liquid Glass, springs, transitions, layout patterns), also read the scoped skills in `apps/voice/apps/ios/.skills/`: `apple-motion-feel/SKILL.md`, `liquid-glass/SKILL.md`, `liquid-glass-motion/SKILL.md`, and `swiftui-ui-patterns/SKILL.md`.
+When designing, animating, or refining iOS/macOS SwiftUI interfaces (Liquid Glass, springs, transitions, layout patterns), also read their skills in `.claude/skills/`: `apple-motion-feel/SKILL.md`, `liquid-glass/SKILL.md`, `liquid-glass-motion/SKILL.md`, and `swiftui-ui-patterns/SKILL.md`.
 
 - Nightly mail's exception is in the brief; the report implementation is documented in `docs/operations.md`,
   "The nightly report".
