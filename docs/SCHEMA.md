@@ -771,6 +771,12 @@ full-text table `unit_search` (title, a chapter's or repo-day's summary, verdict
 episodes' day files (`readEpisodesWith`, `memory/person-episodes.ts`). Delete it (with its
 `-wal` and `-shm` files) any time. Agents read it, and the pages, through `bun life memory search|fetch|day|person|area|topics|decisions|chats|places` (read-only).
 
+## The open-matter index (not in memory/)
+
+`derived/memory/matter-index.json` (`memory/matters/matter-index.ts`): the matter log's open and closing matters as
+`MatterNow`, his holds on them, closed matters' ids, the byte the fold stopped at, the log file's inode and birth time,
+and a digest of the deletions it left out. Delete it any time: the next read folds the whole log again.
+
 ## The Mac's access statuses (not in memory/)
 
 `LIFE_STATE_DIR/access-statuses.json`: `{statuses: {accessibility, calendars, contacts, full_disk_access, photos}, freeGb}`,
