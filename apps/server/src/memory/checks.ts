@@ -572,7 +572,11 @@ export type InboxCheck = Check & {
 };
 
 /** The last list `checksNow` read, and what it was read from (`checksKeyOf`). */
-let last: { key: string; list: Promise<InboxCheck[]> } | undefined;
+let last:
+  | { key: string; list: Promise<InboxCheck[]>; lockedAt?: number }
+  | undefined;
+/** How long readers share one read while a run holds the lock: a read costs seconds then, and his phone and Ask Life read at once. */
+const LOCKED_READ_MS = 5000;
 
 /** Every file the checks read as stored (truth/ included; the project situations: a project head's answer is kept under this key), never units or their publications: the watcher's syncs write those every few minutes, and the checks don't read them but for an inferred person's evidence; the pictures' index. */
 const CHECKS_READ = [
@@ -608,7 +612,7 @@ const checksKeyOf = (
     voices,
   ]);
 
-/** What waits on his word now, over what is stored today and `held` (`CheckInputs`; host's `openChecksNow` reads it from the desk), and its `key` (`checksKeyOf`): read-only, no model call. Read again only when the key changed, and always while a run holds the lock, then under a key never given twice (its list may change under the same files' stamp): every reader of the inbox shares one read per change, and never mutates the list. */
+/** What waits on his word now, over what is stored today and `held` (`CheckInputs`; host's `openChecksNow` reads it from the desk), and its `key` (`checksKeyOf`): read-only, no model call. Read again only when the key changed, and while a run holds the lock at most every `LOCKED_READ_MS`, under a key never given twice (its list may change under the same files' stamp): every reader of the inbox shares one read per change, and never mutates the list. */
 export async function checksAndKeyNow(
   held: HeldRead | null,
   budget?: MonthBudget
@@ -634,7 +638,11 @@ export async function checksAndKeyNow(
   const decisions = all.filter((d) => d.state === "open");
   const holders = held?.cardHolders?.(decisions) ?? {};
   const key = checksKeyOf(held, voices, decisions, holders, fixes);
-  if (isLocked() || last?.key !== key) {
+  const isLockedNow = isLocked();
+  const isFresh = isLockedNow
+    ? Date.now() - (last?.lockedAt ?? 0) < LOCKED_READ_MS
+    : last?.key === key;
+  if (!isFresh) {
     const list = readChecks(
       held,
       voices,
@@ -642,7 +650,9 @@ export async function checksAndKeyNow(
       all,
       fixes
     );
-    last = { key: isLocked() ? `${key} ${crypto.randomUUID()}` : key, list };
+    last = isLockedNow
+      ? { key: `${key} ${crypto.randomUUID()}`, list, lockedAt: Date.now() }
+      : { key, list };
     list.catch(() => {
       if (last?.list === list) {
         last = undefined;

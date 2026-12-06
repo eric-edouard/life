@@ -147,15 +147,26 @@ const laterKeyOf = (ref: string, matterNow = readMatterNow()) => {
 };
 
 /** Until when his Later holds check `ref` at `now` (its latest `deferred`), or undefined once it passed. */
-export function laterUntilOf(ref: string, now = clock()) {
+export const laterUntilOf = (ref: string, now = clock()) =>
+  readLaterUntil(now)(ref);
+
+/**
+ * His Later as it stands at `now`, read once: until when it holds a check (`laterUntilOf`), for a reader that asks of
+ * many checks (his thread asks hundreds).
+ */
+export function readLaterUntil(now = clock()) {
   const pins = readMatterPins();
-  const key = laterKeyOf(ref);
-  const until = pins.deferred.get(key);
-  if (!until || Date.parse(until) <= now.getTime()) {
-    return;
-  }
-  const home = pins.deferredHome.get(key);
-  return home && (readHomeArrival() ?? "") > home ? undefined : until;
+  const matterNow = readMatterNow();
+  const arrived = readHomeArrival() ?? "";
+  return (ref: string) => {
+    const key = laterKeyOf(ref, matterNow);
+    const until = pins.deferred.get(key);
+    if (!until || Date.parse(until) <= now.getTime()) {
+      return;
+    }
+    const home = pins.deferredHome.get(key);
+    return home && arrived > home ? undefined : until;
+  };
 }
 
 /** The records every matter's steps are read from, as they stand today: episodes, observations, ledger, pins. */

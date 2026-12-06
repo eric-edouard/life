@@ -9,20 +9,27 @@ import * as lock from "./memory-lock";
 import { projectSituationPath } from "./situation-parts";
 
 // The checks' key versions the connector's reads: the same files, the same key; while a run holds the lock the list is
-// read again on every call (a unit may change a card under the same files' stamp), so its key is never given twice.
+// read again every 5 s (a unit may change a card under the same files' stamp), readers sharing it meanwhile, so its key
+// is never given to two reads.
 
-test("the checks' key holds while nothing changed, and is never the same twice while a run holds the lock", async () => {
+test("the checks' key holds while nothing changed, and while a run holds the lock, a new key every 5 s", async () => {
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
   const locked = spyOn(lock, "isLocked").mockReturnValue(false);
+  let later: ReturnType<typeof spyOn> | undefined;
   try {
     const { key } = await checksAndKeyNow(null);
     expect((await checksAndKeyNow(null)).key).toBe(key);
     locked.mockReturnValue(true);
     const first = (await checksAndKeyNow(null)).key;
+    expect(first).not.toBe(key);
+    expect((await checksAndKeyNow(null)).key).toBe(first);
+    const at = Date.now();
+    later = spyOn(Date, "now").mockReturnValue(at + 5000);
     expect((await checksAndKeyNow(null)).key).not.toBe(first);
   } finally {
     queue.mockRestore();
     locked.mockRestore();
+    later?.mockRestore();
   }
 });
 
