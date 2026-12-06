@@ -32,8 +32,8 @@ class PairingTest {
 
     @Test fun reachesOnlyWhatItCanDirectly() {
         val mac = MacLinkAddress("ab".repeat(32), "https://relay.example./")
-        assertNull(LifeTransport.refusal("https://life.example.ts.net", null))
-        assertNull(LifeTransport.refusal("https://life.example.ts.net", mac))
+        assertNull(LifeTransport.refusal("https://life.example", null))
+        assertNull(LifeTransport.refusal("https://life.example", mac))
         assertNull(LifeTransport.refusal("http://127.0.0.1:46300", null))
         // The Mac's own loopback, reached over iroh on the iPhone: said, never tried.
         assertNotNull(LifeTransport.refusal("http://127.0.0.1:46200", mac))
