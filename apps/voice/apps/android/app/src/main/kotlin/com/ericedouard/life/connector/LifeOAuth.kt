@@ -18,6 +18,7 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /**
@@ -29,8 +30,9 @@ class LifeOAuth(
     private val http: OkHttpClient = defaultHttp,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    /** Registers this app, has the pairing code approve it and trades the approval for tokens. */
-    fun pair(link: LifePairing): LifeCredentials {
+    /** Registers this app, has the pairing code approve it and trades the approval for tokens: a new pairing, with its
+     * own id. */
+    fun pair(link: LifePairing): LifeCredentials = failingAsLifeError {
         val found = discover(link.origin.trimEnd('/'))
         val clientId = register(found.registration)
         val verifier = newVerifier()
@@ -43,11 +45,14 @@ class LifeOAuth(
                 "client_id" to clientId, "redirect_uri" to REDIRECT, "resource" to found.resource,
             ),
         )
-        return LifeCredentials(LifeEndpoint(link.origin.trimEnd('/'), clientId, found.token, found.resource), tokens)
+        LifeCredentials(
+            LifeEndpoint(link.origin.trimEnd('/'), clientId, found.token, found.resource), tokens,
+            pairingId = UUID.randomUUID().toString(),
+        )
     }
 
     /** New tokens for the refresh token held. Life refusing it for good (`invalid_grant`): `NotPaired`. */
-    fun refresh(credentials: LifeCredentials): LifeTokens {
+    fun refresh(credentials: LifeCredentials): LifeTokens = failingAsLifeError {
         val endpoint = credentials.endpoint
         val form = listOf(
             "grant_type" to "refresh_token", "refresh_token" to credentials.tokens.refresh,
@@ -56,7 +61,7 @@ class LifeOAuth(
         try {
             // A lost reply (no connection, a proxy's 502 while Life did rotate it) is asked once more: Life serves a
             // used refresh token one more time within a minute.
-            return try {
+            try {
                 tokens(endpoint.tokenEndpoint, form)
             } catch (refused: LifeError.Refused) {
                 throw refused
@@ -171,7 +176,14 @@ class LifeOAuth(
         throw LifeError.Unreachable(e.message)
     }
 
-    private fun exchange(request: Request): Pair<Int, String> = call(request).use { it.code to it.body.string() }
+    /** The status and the whole body: a body cut off is `Unreachable`, as a connection that never opened. */
+    private fun exchange(request: Request): Pair<Int, String> = call(request).use {
+        try {
+            it.code to it.body.string()
+        } catch (e: IOException) {
+            throw LifeError.Unreachable(e.message)
+        }
+    }
 
     companion object {
         private const val REDIRECT = "http://127.0.0.1/life-app"
@@ -209,7 +221,21 @@ class LifeOAuth(
 /** The secret half. The refresh token is replaced each time it is used. */
 @Serializable data class LifeTokens(val access: String, val refresh: String, val expiresAt: Long)
 
-@Serializable data class LifeCredentials(val endpoint: LifeEndpoint, val tokens: LifeTokens)
+/** One pairing: its endpoint, its tokens, and its id, new on each pairing (a refresh keeps it). Every call, refresh and
+ * clear is bound to the id it started with, so nothing of an earlier pairing reaches a newer one. */
+@Serializable data class LifeCredentials(val endpoint: LifeEndpoint, val tokens: LifeTokens, val pairingId: String)
+
+/** Runs `block`, turning a cut connection or an unreadable answer into `LifeError`: a normal failure never crashes. */
+inline fun <T> failingAsLifeError(block: () -> T): T = try {
+    block()
+} catch (e: LifeError) {
+    throw e
+} catch (e: IOException) {
+    throw LifeError.Unreachable(e.message)
+} catch (e: IllegalArgumentException) {
+    // Kotlin serialization's errors, a malformed URL, a JSON value of the wrong kind.
+    throw LifeError.Failed("Life's answer is not readable.")
+}
 
 /** Why a call to Life did not give its answer (`MCPError.swift`). Nothing retries inside the client. */
 sealed class LifeError(val reason: String) : Exception(reason) {

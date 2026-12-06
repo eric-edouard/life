@@ -18,6 +18,7 @@ import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.UUID
@@ -26,14 +27,20 @@ import java.util.concurrent.TimeUnit
 /** Where the credentials are kept: the app's private preferences (`Store`), or memory in a test. */
 interface TokenStore {
     fun load(): LifeCredentials?
-    fun save(credentials: LifeCredentials?)
+
+    /** A new pairing, replacing whatever was held. */
+    fun save(credentials: LifeCredentials)
+
+    /** Replaces (or, null, clears) the held credentials only while they are still pairing `pairingId`'s, in one step:
+     * a refresh or a refusal of an earlier pairing never touches a newer one. Whether it did. */
+    fun swap(pairingId: String, credentials: LifeCredentials?): Boolean
 }
 
 /**
  * One call to Life's connector, as the iPhone makes it (`LifeConnector/MCPClient.swift`): a POST of JSON-RPC
  * `tools/call` to `<origin>/mcp`, answered as JSON or as an event stream (progress, then the result). Nothing outside
  * this file knows JSON-RPC or SSE. No retry inside, except one after a 401 with a fresh token. Life replaces the
- * refresh token each time it is used, so refreshes go one at a time (`refreshing`).
+ * refresh token each time it is used, so refreshes go one at a time (`refreshing`). Every failure is a `LifeError`.
  */
 class MCPClient(
     private val store: TokenStore,
@@ -44,83 +51,88 @@ class MCPClient(
     private val refreshing = Mutex()
 
     /**
-     * The tool's answer text (JSON, as the tool wrote it). `onProgress` gets each progress message of the stream.
-     * `answerKey` is the one key of one tap of his, the same on every repeat of it: Life answers a repeat with the
-     * first answer's result.
+     * The tool's answer text (JSON, as the tool wrote it), from pairing `pairingId` and no other: once the phone is
+     * paired again, the call is refused, not sent. `onProgress` gets each progress message of the stream. `answerKey`
+     * is the one key of one tap of his, the same on every repeat of it: Life answers a repeat with the first answer's
+     * result.
      */
     suspend fun call(
+        pairingId: String,
         tool: String,
         arguments: JsonObject = JsonObject(emptyMap()),
         answerKey: String? = null,
         onProgress: ((String) -> Unit)? = null,
     ): String = withContext(Dispatchers.IO) {
-        val progressToken = onProgress?.let { UUID.randomUUID().toString() }
-        val body = envelope(tool, arguments, progressToken, answerKey)
-        // One pairing for the whole call, its retry included: never a later pairing's bearer.
-        val pairing = store.load()?.endpoint ?: throw LifeError.NotPaired
-        var bearer = bearer(pairing, rejected = null)
-        // A read gives up after its silence; a call with progress after an idle stretch: its progress keeps it alive.
-        val client = http.newBuilder()
-            .callTimeout(0, TimeUnit.SECONDS)
-            .readTimeout(if (onProgress == null) READ_TIMEOUT_SECONDS else ACTION_IDLE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .build()
-        repeat(2) { attempt ->
-            val request = Request.Builder().url("${pairing.origin}/mcp")
-                .post(body.toRequestBody("application/json".toMediaType()))
-                .header("authorization", "Bearer $bearer")
-                .header("accept", "application/json, text/event-stream")
-                .header("mcp-protocol-version", PROTOCOL_VERSION)
-                .header("mcp-method", "tools/call")
-                .header("mcp-name", tool)
+        failingAsLifeError {
+            val progressToken = onProgress?.let { UUID.randomUUID().toString() }
+            val body = envelope(tool, arguments, progressToken, answerKey)
+            val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
+            var bearer = bearer(pairingId, rejected = null)
+            // A read gives up after its silence; a call with progress after an idle stretch: its progress keeps it alive.
+            val client = http.newBuilder()
+                .callTimeout(0, TimeUnit.SECONDS)
+                .readTimeout(if (onProgress == null) READ_TIMEOUT_SECONDS else ACTION_IDLE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .build()
-            val response = try {
-                client.newCall(request).execute()
-            } catch (e: IOException) {
-                throw LifeError.Unreachable(e.message)
-            }
-            response.use {
-                if (it.code == 401) {
-                    if (attempt == 1) throw LifeError.NotPaired
-                    bearer = bearer(pairing, rejected = bearer)
-                    return@repeat
-                }
-                if (it.code !in 200..299) throw LifeError.Failed("Life answered ${it.code}.")
-                val isStream = it.header("content-type")?.contains("text/event-stream") == true
-                val source = it.body.source()
-                if (!isStream) {
-                    return@withContext message(source.readUtf8(), progressToken, onProgress)
-                        ?: throw LifeError.Failed("Life's answer holds no result.")
-                }
-                val events = SSEParser()
-                try {
-                    while (true) {
-                        val line = source.readUtf8Line() ?: break
-                        val event = events.feed(line) ?: continue
-                        message(event, progressToken, onProgress)?.let { result -> return@withContext result }
-                    }
+            for (attempt in 0..1) {
+                val request = Request.Builder().url("${pairing.origin}/mcp")
+                    .post(body.toRequestBody("application/json".toMediaType()))
+                    .header("authorization", "Bearer $bearer")
+                    .header("accept", "application/json, text/event-stream")
+                    .header("mcp-protocol-version", PROTOCOL_VERSION)
+                    .header("mcp-method", "tools/call")
+                    .header("mcp-name", tool)
+                    .build()
+                val response = try {
+                    client.newCall(request).execute()
                 } catch (e: IOException) {
-                    throw LifeError.StreamDropped
+                    throw LifeError.Unreachable(e.message)
                 }
-                throw LifeError.StreamDropped
+                val result = response.use { read(it, progressToken, onProgress) }
+                if (result != null) return@failingAsLifeError result
+                if (attempt == 1) throw LifeError.NotPaired
+                bearer = bearer(pairingId, rejected = bearer)
             }
+            throw LifeError.NotPaired
         }
-        throw LifeError.NotPaired
     }
 
-    /** The bearer of `pairing`: the access token held, or a fresh one when it nears its end or Life refused it. */
-    private suspend fun bearer(pairing: LifeEndpoint, rejected: String?): String = refreshing.withLock {
-        val held = store.load()?.takeIf { it.endpoint == pairing } ?: throw LifeError.NotPaired
+    /** The answer's result; null for a 401. A body cut off once the call went is `StreamDropped`: it may have run. */
+    private fun read(response: Response, progressToken: String?, onProgress: ((String) -> Unit)?): String? {
+        if (response.code == 401) return null
+        if (response.code !in 200..299) throw LifeError.Failed("Life answered ${response.code}.")
+        val isStream = response.header("content-type")?.contains("text/event-stream") == true
+        try {
+            val source = response.body.source()
+            if (!isStream) {
+                return message(source.readUtf8(), progressToken, onProgress)
+                    ?: throw LifeError.Failed("Life's answer holds no result.")
+            }
+            val events = SSEParser()
+            while (true) {
+                val line = source.readUtf8Line() ?: break
+                val event = events.feed(line) ?: continue
+                message(event, progressToken, onProgress)?.let { return it }
+            }
+        } catch (_: IOException) {
+            throw LifeError.StreamDropped
+        }
+        throw LifeError.StreamDropped
+    }
+
+    /** The bearer of pairing `pairingId`: the access token held, or a fresh one when it nears its end or Life refused
+     * it. A refresh is kept, and a refusal clears, only while that pairing still holds. */
+    private suspend fun bearer(pairingId: String, rejected: String?): String = refreshing.withLock {
+        val held = store.load()?.takeIf { it.pairingId == pairingId } ?: throw LifeError.NotPaired
         // Another call already refreshed past the rejected token, or it still has a minute: it holds.
         val isFresh = if (rejected == null) held.tokens.expiresAt - now() >= MARGIN_MILLIS else held.tokens.access != rejected
         if (isFresh) return@withLock held.tokens.access
         val tokens = try {
             oauth.refresh(held)
         } catch (e: LifeError.NotPaired) {
-            store.save(null)
+            store.swap(pairingId, null)
             throw e
         }
-        // Kept only while this pairing still holds: a refresh never brings back the last one.
-        if (store.load()?.endpoint == pairing) store.save(held.copy(tokens = tokens))
+        if (!store.swap(pairingId, held.copy(tokens = tokens))) throw LifeError.NotPaired
         tokens.access
     }
 
@@ -153,7 +165,7 @@ class MCPClient(
             }.toString()
 
         /** One JSON-RPC message: a progress of ours goes to `onProgress`; the result gives the tool's text. Null: neither. */
-        fun message(text: String, progressToken: String?, onProgress: ((String) -> Unit)?): String? {
+        fun message(text: String, progressToken: String?, onProgress: ((String) -> Unit)?): String? = failingAsLifeError {
             val message = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
                 ?: throw LifeError.Failed("Life's answer is not JSON-RPC.")
             val params = message["params"] as? JsonObject

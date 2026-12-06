@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ericedouard.life.connector.AskResult
+import com.ericedouard.life.connector.Draft
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MainSessionLine
@@ -43,11 +44,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+/** Where the key of each tap of his is kept until Life answers it (`Store`, on disk). */
+interface AnswerKeys {
+    fun keyOf(pairingId: String, ref: String, option: String): String
+    fun forget(pairingId: String, ref: String, option: String)
+}
+
 /**
- * His one thread with Life: what the screen holds and the three things it does (read, ask, answer). A tap's answer key
- * is made once and kept until Life answers it, so a retry after a dropped call is the same tap, which Life answers once.
+ * His one thread with Life: what the screen holds and the three things it does (read, ask, answer). Everything belongs
+ * to one pairing: once the phone is paired again the thread and what was under way are dropped, and an answer to a
+ * call of the earlier pairing is ignored. A tap's answer key comes from `keys`, made once and kept until Life answers
+ * it, so a retry after a dropped call, a rotation or a restart is the same tap, which Life answers once.
  */
-class ThreadModel(private val api: () -> LifeAPI?, private val scope: CoroutineScope) {
+class ThreadModel(private val api: () -> LifeAPI?, private val keys: AnswerKeys, private val scope: CoroutineScope) {
     var page by mutableStateOf<ThreadPage?>(null)
         private set
     var problem by mutableStateOf<String?>(null)
@@ -55,7 +64,9 @@ class ThreadModel(private val api: () -> LifeAPI?, private val scope: CoroutineS
     var asking by mutableStateOf<Asking?>(null)
         private set
     val answering = mutableStateMapOf<String, Answering>()
-    private val keys = mutableMapOf<Pair<String, String>, String>()
+
+    /** The pairing what is held belongs to. */
+    private var pairingId: String? = null
 
     /** His words on their way: Life's latest line about them, or why they did not go. */
     data class Asking(val words: String, val key: String, val line: String, val failure: String? = null)
@@ -65,51 +76,71 @@ class ThreadModel(private val api: () -> LifeAPI?, private val scope: CoroutineS
         data class Failed(val reason: String) : Answering
     }
 
-    suspend fun refresh() {
-        val api = api() ?: return run { page = null }
-        try {
-            page = api.readThread()
+    /** The connector of the pairing held now; another pairing than the last drops everything of the last. */
+    private fun current(): LifeAPI? {
+        val api = api()
+        if (api?.pairingId != pairingId) {
+            pairingId = api?.pairingId
+            page = null
             problem = null
+            asking = null
+            answering.clear()
+        }
+        return api
+    }
+
+    /** Whether `api`'s pairing is still the one held: an answer for another is dropped. */
+    private fun holds(api: LifeAPI) = current()?.pairingId == api.pairingId
+
+    suspend fun refresh() {
+        val api = current() ?: return
+        try {
+            val read = api.readThread()
+            if (holds(api)) {
+                page = read
+                problem = null
+            }
         } catch (e: LifeError) {
-            problem = e.reason
+            if (holds(api)) problem = e.reason
         }
     }
 
     fun ask(words: String) {
-        val api = api() ?: return
+        val api = current() ?: return
         // His words again after a failure are the same ask: the same key.
         val key = asking?.takeIf { it.words == words }?.key ?: UUID.randomUUID().toString()
         asking = Asking(words, key, "Sending…")
         scope.launch {
             val failure = try {
-                when (val result = api.askMainSession(words, key) { line -> asking = asking?.copy(line = lineOf(line)) }) {
-                    is AskResult.Error -> result.what
-                    else -> null
+                val result = api.askMainSession(words, key) { line ->
+                    if (holds(api)) asking = asking?.copy(line = lineOf(line))
                 }
+                (result as? AskResult.Error)?.what
             } catch (e: LifeError) {
                 e.reason
             }
+            if (!holds(api)) return@launch
             asking = if (failure == null) null else asking?.copy(failure = failure)
             refresh()
         }
     }
 
     fun answer(ref: String, option: String) {
-        val api = api() ?: return
+        val api = current() ?: return
         if (answering[ref] == Answering.Sending) return
-        val key = keys.getOrPut(ref to option) { UUID.randomUUID().toString() }
+        val key = keys.keyOf(api.pairingId, ref, option)
         answering[ref] = Answering.Sending
         scope.launch {
-            try {
+            val outcome = try {
                 val failure = api.answerCheck(ref, option, key).failure
-                keys.remove(ref to option)
-                if (failure == null) answering.remove(ref) else answering[ref] = Answering.Failed(failure)
+                keys.forget(api.pairingId, ref, option)
+                failure
             } catch (e: LifeError) {
-                // Not answered for sure: kept with its key, so trying again cannot answer twice.
-                answering[ref] = Answering.Failed(
-                    if (e is LifeError.StreamDropped) "May have gone. ${e.reason}" else e.reason,
-                )
+                // Not answered for sure: its key is kept, so trying again cannot answer twice.
+                if (e is LifeError.StreamDropped) "May have gone. ${e.reason}" else e.reason
             }
+            if (!holds(api)) return@launch
+            if (outcome == null) answering.remove(ref) else answering[ref] = Answering.Failed(outcome)
             refresh()
         }
     }
@@ -216,17 +247,7 @@ private fun AskCard(ask: ThreadItem.Ask, answering: ThreadModel.Answering?, answ
         BasicText(card?.title ?: card?.question ?: ask.ref, style = heading(brand.ink))
         card?.question?.takeIf { it != card.title }?.let { BasicText(it, style = body(brand.ink)) }
         card?.context?.let { BasicText(it, style = body(brand.muted)) }
-        card?.draft?.let { draft ->
-            Column(
-                Modifier.fillMaxWidth().dashedOutline(brand.muted).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                listOfNotNull(draft.to, draft.channel).takeIf { it.isNotEmpty() }?.let {
-                    BasicText(it.joinToString(" · "), style = small(brand.muted))
-                }
-                BasicText(draft.text, style = body(brand.ink))
-            }
-        }
+        card?.draft?.let { DraftBlock(it) }
         if (!ask.isAnswerable || card == null) {
             BasicText(stateWords(ask.state), style = small(brand.muted))
             return@Column
@@ -236,7 +257,10 @@ private fun AskCard(ask: ThreadItem.Ask, answering: ThreadModel.Answering?, answ
             is ThreadModel.Answering.Failed -> BasicText(answering.reason, style = small(brand.flag))
             null -> {}
         }
-        val options = card.options.filter { it.isOneTap }
+        if (card.draft?.isShownWhole == false) {
+            BasicText("Review and send on iPhone or Mac", style = small(brand.muted))
+        }
+        val options = card.oneTapOptions
         val recommended = options.firstOrNull { it.id == card.recommended } ?: options.firstOrNull()
         recommended?.let { Pill(it.label, primary = true, Modifier.fillMaxWidth()) { answer(it.id) } }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -244,6 +268,35 @@ private fun AskCard(ask: ThreadItem.Ask, answering: ThreadModel.Answering?, answ
                 Pill(it.label, primary = false, modifier = Modifier.weight(1f)) { answer(it.id) }
             }
         }
+    }
+}
+
+/** A draft in its dashed outline, every field that goes out drawn as it goes: who from, to, cc, the subject, the
+ * message it replies to, the words or the reaction. The translation is marked as never sent. */
+@Composable
+private fun DraftBlock(draft: Draft) {
+    val brand = Brand.current
+    Column(
+        Modifier.fillMaxWidth().dashedOutline(brand.muted).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        listOfNotNull(draft.to, draft.channel).takeIf { it.isNotEmpty() }?.let {
+            BasicText(it.joinToString(" · "), style = small(brand.muted))
+        }
+        draft.from?.let { BasicText("From $it", style = small(brand.muted)) }
+        draft.cc?.let { BasicText("Cc $it", style = small(brand.muted)) }
+        draft.subject?.let { BasicText(it, style = heading(brand.ink)) }
+        draft.quoted?.let { quoted ->
+            val subject = quoted.subject?.let { " ($it)" }.orEmpty()
+            BasicText(
+                "${if (draft.reaction != null) "Reaction to" else "Reply to"} ${quoted.sender}$subject: \"${quoted.text}\"",
+                style = small(brand.muted),
+            )
+        }
+        draft.text?.let { BasicText(it, style = body(brand.ink)) }
+        draft.reaction?.let { BasicText(it, style = title(brand.ink)) }
+        draft.translation?.let { BasicText("Translation, not sent: $it", style = small(brand.muted)) }
+        draft.sendBlocked?.let { BasicText(it, style = small(brand.flag)) }
     }
 }
 

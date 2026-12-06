@@ -1,6 +1,7 @@
 package com.ericedouard.life
 
 import android.text.format.DateUtils
+import java.net.URI
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -132,7 +133,11 @@ fun PairingSheet(
     }
     note?.let { BasicText(it.words, style = small(if (it.isProblem) brand.flag else brand.muted)) }
     if (offered != null) {
-        BasicText("Pair this phone with ${offered.host}?", style = body(brand.ink))
+        BasicText("Pair this phone with:", style = body(brand.ink))
+        Panel {
+            offered.life?.let { Line("Life", brand.ai, URI(it.origin).host) }
+            offered.server?.let { Line("Voice server", brand.ai, it.host) }
+        }
         Pill("Pair", primary = true, Modifier.fillMaxWidth()) { confirm(offered) }
         Pill("Cancel", primary = false, Modifier.fillMaxWidth(), onClick = dismiss)
         return

@@ -1,5 +1,6 @@
 package com.ericedouard.life.connector
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -21,9 +22,9 @@ import java.time.Instant
  * wire's shapes are read only as far as the thread draws them; anything else in Life's answer is skipped, and an item
  * of a kind this phone does not draw is left out, never an error.
  */
-class LifeAPI(private val client: MCPClient) {
+class LifeAPI(private val client: MCPClient, val pairingId: String) {
     /** The newest page of his thread. */
-    suspend fun readThread(): ThreadPage = parseThread(client.call("read_thread"))
+    suspend fun readThread(): ThreadPage = parseThread(client.call(pairingId, "read_thread"))
 
     /** Ask Life (`ask_main_session`): his words; each line it streams goes to `onLine`, the call ends on its answer. */
     suspend fun askMainSession(words: String, answerKey: String, onLine: (MainSessionLine) -> Unit): AskResult {
@@ -31,7 +32,7 @@ class LifeAPI(private val client: MCPClient) {
             put("words", words)
             put("wroteAt", Instant.now().toString())
         }
-        val text = client.call("ask_main_session", arguments, answerKey) { line ->
+        val text = client.call(pairingId, "ask_main_session", arguments, answerKey) { line ->
             MainSessionLine.parse(line)?.let(onLine)
         }
         return AskResult.parse(text)
@@ -43,13 +44,14 @@ class LifeAPI(private val client: MCPClient) {
             put("ref", ref)
             put("options", buildJsonArray { add(JsonPrimitive(option)) })
         }
-        return json.decodeFromString(client.call("answer_check", arguments, answerKey) {})
+        val text = client.call(pairingId, "answer_check", arguments, answerKey) {}
+        return failingAsLifeError { json.decodeFromString(text) }
     }
 
     companion object {
         val json = Json { ignoreUnknownKeys = true }
 
-        fun parseThread(text: String): ThreadPage {
+        fun parseThread(text: String): ThreadPage = failingAsLifeError {
             val root = json.parseToJsonElement(text).jsonObject
             val items = (root["items"] as? JsonArray).orEmpty().mapNotNull { element ->
                 val item = element as? JsonObject ?: return@mapNotNull null
@@ -62,7 +64,7 @@ class LifeAPI(private val client: MCPClient) {
                 }.getOrNull()
             }
             val opening = (root["opening"] as? JsonObject)?.let { json.decodeFromJsonElement<Opening>(it) }
-            return ThreadPage(items, opening)
+            ThreadPage(items, opening)
         }
     }
 }
@@ -99,13 +101,63 @@ sealed interface ThreadItem {
     val title: String? = null,
     val question: String? = null,
     val context: String? = null,
-    val draft: Draft? = null,
+    @SerialName("draft") private val draftFields: JsonObject? = null,
     val options: List<CardOption> = emptyList(),
     val recommended: String? = null,
-)
+) {
+    val draft: Draft? get() = draftFields?.let(Draft::of)
 
-/** A message Life would send in his name: shown exactly as it goes. */
-@Serializable data class Draft(val channel: String? = null, val to: String? = null, val text: String)
+    /** The answers he can give here with one tap. An outgoing one (it sends the draft) only when this phone shows the
+     * draft whole: Life sends only a draft exactly as he saw it. */
+    val oneTapOptions: List<CardOption>
+        get() = options.filter { it.isOneTap && (!it.outgoing || draft?.isShownWhole != false) }
+}
+
+/**
+ * A message Life would send in his name (`StoredDraft`, `memory/draft.ts`), as this phone draws it: every field that
+ * goes out is drawn verbatim. A draft holding anything else (files, mentions, a reply with no quote, a field added
+ * later) is not shown whole, and its send waits for the iPhone or the Mac.
+ */
+data class Draft(
+    val channel: String?,
+    val to: String?,
+    val from: String?,
+    val cc: String?,
+    val subject: String?,
+    val text: String?,
+    val reaction: String?,
+    val quoted: Quoted?,
+    /** Shown beneath the draft, never sent. */
+    val translation: String?,
+    /** Why Life cannot send it itself: his to copy and send. */
+    val sendBlocked: String?,
+    val isShownWhole: Boolean,
+) {
+    @Serializable data class Quoted(val sender: String, val subject: String? = null, val text: String)
+
+    companion object {
+        /** Fields drawn verbatim, and fields only about the chat (never sent): anything else keeps the send off. */
+        private val drawn = setOf(
+            "channel", "to", "from", "cc", "subject", "text", "reaction", "quoted", "translation", "sendBlocked",
+            "chat", "people", "recent", "onMessage",
+        )
+
+        fun of(o: JsonObject): Draft {
+            fun field(name: String) = (o[name] as? JsonPrimitive)?.contentOrNull
+            val quoted = (o["quoted"] as? JsonObject)?.let { runCatching { LifeAPI.json.decodeFromJsonElement<Quoted>(it) }.getOrNull() }
+            val unknown = o.filterValues { it !is JsonNull }.keys - drawn
+            // A reply names the message it answers: drawn only through its quote.
+            val isReplyUnquoted = field("onMessage") != null && quoted == null
+            return Draft(
+                channel = field("channel"), to = field("to"), from = field("from"), cc = field("cc"),
+                subject = field("subject"), text = field("text"), reaction = field("reaction"), quoted = quoted,
+                translation = field("translation"), sendBlocked = field("sendBlocked"),
+                isShownWhole = unknown.isEmpty() && !isReplyUnquoted && field("sendBlocked") == null &&
+                    (o["quoted"] == null || o["quoted"] is JsonNull || quoted != null),
+            )
+        }
+    }
+}
 
 /** One answer of a card; one that `takes` more (a time, a name) is answered on the iPhone or the Mac for now. */
 @Serializable data class CardOption(

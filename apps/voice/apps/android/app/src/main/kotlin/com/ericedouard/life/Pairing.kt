@@ -10,9 +10,6 @@ import java.net.URLDecoder
  * valid; without it HTTPS only, but for Life on the loopback (a demo Life, reached through `adb reverse`).
  */
 data class PairLink(val life: LifePairing?, val server: Pairing?, val macLink: MacLinkAddress?) {
-    /** What the confirmation names: the host either half goes to. */
-    val host: String get() = URI(life?.origin ?: server!!.server).host
-
     companion object {
         private val tokenShape = Regex("[A-Za-z0-9_-]{16,256}")
         private val codeShape = Regex("[A-Za-z0-9]{6}")

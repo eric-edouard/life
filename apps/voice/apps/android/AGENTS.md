@@ -27,11 +27,16 @@ The SDK is found through `ANDROID_HOME`, else `~/Library/Android/sdk`; the gate 
   or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` (the one place tool names appear: `read_thread`,
   `ask_main_session`, `answer_check`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
-- A card's tap carries an answer key made once per tap and kept until Life answers (`ThreadModel.answer`): a retry is
-  the same tap, which Life answers once. A draft shows exactly as it would go; only one-tap options show here.
-- Life's tokens live in app-private preferences beside the voice token (`Store`, no backup).
-- `api/` is the server's client, generated at build time from the whole `apps/server/openapi.json`
-  (`api/build.gradle.kts`). Nothing generated is committed: a contract change needs only a rebuild.
+- A card's tap carries an answer key made once per tap and kept on disk until Life answers (`Store.keyOf`): a retry,
+  even after a rotation or a restart, is the same tap, which Life answers once.
+- A draft shows every field that goes out, verbatim (`Draft.of`); a draft holding anything this phone doesn't draw
+  (files, mentions, a field added later) offers no send here: "Review and send on iPhone or Mac".
+- Life's tokens live in app-private preferences beside the voice token (`Store`, no backup), with a pairing id new on
+  each pairing: every call, refresh and clear is bound to the pairing it started under (`TokenStore.swap`), and
+  pairing again drops the thread and what was under way.
+- `api/` is the voice server's client, generated at build time from `apps/server/openapi.json` cut to the one call the
+  phone makes, the page upload (`api/build.gradle.kts`, `trimSpec`): the whole contract doesn't compile in Kotlin.
+  Nothing generated is committed: a contract change needs only a rebuild.
 - Omi only. The Limitless Pendant speaks another protocol (protobuf fragments, `apps/ios/Kit/Sources/PendantProtocol`);
   porting it is a project of its own. Read `docs/research/omi.md` first, as for any Omi work.
 - `Omi.kt` ports the ring commands and notifications of the iPhone's `Omi.swift`; both test suites read

@@ -44,8 +44,10 @@ class MainActivity : ComponentActivity() {
     /** What the last pairing did, in words. */
     private val pairNote = mutableStateOf<PairNote?>(null)
     private val store by lazy { Store.of(this) }
-    private val api by lazy { LifeAPI(MCPClient(store)) }
-    private val thread by lazy { ThreadModel({ api.takeIf { store.load() != null } }, lifecycleScope) }
+    private val client by lazy { MCPClient(store) }
+    private val thread by lazy {
+        ThreadModel({ store.load()?.let { LifeAPI(client, it.pairingId) } }, store, lifecycleScope)
+    }
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         // Notifications are optional: the service runs without its notification showing.
@@ -131,6 +133,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     try {
                         store.save(withContext(Dispatchers.IO) { LifeOAuth().pair(life) })
+                        thread.refresh()
                     } catch (e: LifeError) {
                         notes += e.reason
                     }

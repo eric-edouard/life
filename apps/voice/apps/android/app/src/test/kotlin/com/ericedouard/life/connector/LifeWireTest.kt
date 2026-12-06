@@ -32,8 +32,10 @@ class LifeWireTest {
         assertTrue(ask.isAnswerable)
         val card = ask.card!!
         assertEquals("Ask Kit", card.title)
-        assertEquals(Draft("whatsapp", "Kit Moreau", "Can you come Friday?"), card.draft)
-        assertEquals(listOf("send", "wait"), card.options.filter { it.isOneTap }.map { it.id })
+        val draft = card.draft!!
+        assertEquals(listOf("whatsapp", "Kit Moreau", "Can you come Friday?"), listOf(draft.channel, draft.to, draft.text))
+        assertTrue(draft.isShownWhole)
+        assertEquals(listOf("send", "wait"), card.oneTapOptions.map { it.id })
         assertTrue(card.options.first().outgoing)
         assertEquals("send", card.recommended)
     }
@@ -74,5 +76,46 @@ class LifeWireTest {
         assertEquals(AskResult.Reply(3, "Hi"), AskResult.parse("""{"kind":"reply","entry":3,"text":"Hi","refs":[]}"""))
         assertEquals(AskResult.Working, AskResult.parse("""{"entry":3}"""))
         assertEquals(AskResult.Error("Desk is off"), AskResult.parse("""{"kind":"error","what":"Desk is off","code":"desk_off"}"""))
+    }
+
+    /** The card of `read_thread_draft.json` with its draft's fields replaced by `fields`. */
+    private fun cardWith(fields: String): Card {
+        val base = """"channel":"whatsapp","to":"Kit Moreau","chat":"155@s.whatsapp.net""""
+        return LifeAPI.json.decodeFromString(
+            """{"title":"Ask Kit","draft":{$base,$fields},"recommended":"send",
+            "options":[{"id":"send","label":"Send it","outgoing":true,"takes":null},{"id":"wait","label":"Wait","takes":null}]}""",
+        )
+    }
+
+    @Test fun aDraftNotShownWholeOffersNoSend() {
+        for (fields in listOf(
+            """"text":"Here","files":[{"mime":"image/png","name":"a.png","path":"/a.png","sha256":"${"0".repeat(64)}","size":1}]""",
+            """"text":"@Kit hi","mentions":[{"name":"Kit","sender":"kit"}]""",
+            """"text":"Yes","onMessage":"m1"""",
+            """"text":"Hi","sendBlocked":"WhatsApp isn't on this Mac"""",
+            """"text":"Hi","somethingNew":"x"""",
+        )) {
+            val card = cardWith(fields)
+            assertTrue(fields, !card.draft!!.isShownWhole)
+            assertEquals(fields, listOf("wait"), card.oneTapOptions.map { it.id })
+        }
+    }
+
+    @Test fun aMailDraftShowsEveryFieldThatGoes() {
+        val card = cardWith(
+            """"from":"me@example.com","cc":"ana@example.com","subject":"Friday","text":"Can you come?",
+            "onMessage":"m1","quoted":{"sender":"Kit","subject":"Plans","text":"Are you around?"},"translation":"Peux-tu venir ?"""",
+        )
+        val draft = card.draft!!
+        assertTrue(draft.isShownWhole)
+        assertEquals(listOf("me@example.com", "ana@example.com", "Friday"), listOf(draft.from, draft.cc, draft.subject))
+        assertEquals(Draft.Quoted("Kit", "Plans", "Are you around?"), draft.quoted)
+        assertEquals(listOf("send", "wait"), card.oneTapOptions.map { it.id })
+    }
+
+    @Test fun aReactionDraftHasNoText() {
+        val draft = cardWith(""""reaction":"👍","onMessage":"m1","quoted":{"sender":"Kit","text":"Done!"}""").draft!!
+        assertEquals(listOf(null, "👍"), listOf(draft.text, draft.reaction))
+        assertTrue(draft.isShownWhole)
     }
 }

@@ -6,6 +6,7 @@ import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.TokenStore
 import kotlinx.serialization.json.Json
 import java.net.URI
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
@@ -14,7 +15,7 @@ import kotlinx.coroutines.flow.update
  * voice server's and Life's connector's tokens), the paired Omi, the flash life, the last record stored and whether
  * sync is on. `status` is what the screens show, kept current by the service.
  */
-class Store(context: Context) : TokenStore {
+class Store(context: Context) : TokenStore, AnswerKeys {
     private val prefs = context.getSharedPreferences("life", Context.MODE_PRIVATE)
 
     var pairing: Pairing?
@@ -24,13 +25,36 @@ class Store(context: Context) : TokenStore {
             putString("token", value?.token)
         }.also { status.update { it.copy(server = value?.host) } }
 
-    /** Life's connector: its endpoint and tokens, replaced on each refresh; null once Life no longer knows the phone. */
-    override fun load(): LifeCredentials? =
-        prefs.getString("lifeCredentials", null)?.let { runCatching { Json.decodeFromString<LifeCredentials>(it) }.getOrNull() }
+    /** Life's connector: its endpoint, tokens and pairing id; null once Life no longer knows the phone. */
+    override fun load(): LifeCredentials? = prefs.getString("lifeCredentials", null)
+        ?.let { runCatching { Json.decodeFromString<LifeCredentials>(it) }.getOrNull() }
 
-    override fun save(credentials: LifeCredentials?) {
-        prefs.edit(commit = true) { putString("lifeCredentials", credentials?.let { Json.encodeToString(it) }) }
+    /** A new pairing: the last one's answer keys go with it. */
+    override fun save(credentials: LifeCredentials) = synchronized(this) { write(credentials) }
+
+    override fun swap(pairingId: String, credentials: LifeCredentials?): Boolean = synchronized(this) {
+        if (load()?.pairingId != pairingId) return false
+        if (credentials == null) write(null) else prefs.edit(commit = true) { putString("lifeCredentials", Json.encodeToString(credentials)) }
+        true
+    }
+
+    private fun write(credentials: LifeCredentials?) {
+        prefs.edit(commit = true) {
+            putString("lifeCredentials", credentials?.let { Json.encodeToString(it) })
+            prefs.all.keys.filter { it.startsWith(ANSWER_KEY) }.forEach(::remove)
+        }
         status.update { it.copy(life = credentials?.endpoint?.origin?.let { o -> URI(o).host }) }
+    }
+
+    /** The key of his tap on `option` of card `ref`, made once and kept on disk until Life answers it: a retry, even
+     * after the app was closed or rotated, is the same tap. */
+    override fun keyOf(pairingId: String, ref: String, option: String): String = synchronized(this) {
+        val name = "$ANSWER_KEY$pairingId/$ref/$option"
+        prefs.getString(name, null) ?: UUID.randomUUID().toString().also { prefs.edit(commit = true) { putString(name, it) } }
+    }
+
+    override fun forget(pairingId: String, ref: String, option: String) = synchronized(this) {
+        prefs.edit(commit = true) { remove("$ANSWER_KEY$pairingId/$ref/$option") }
     }
 
     /** Whether the owner turned sync on: a reboot starts it again only then (`BootReceiver`). */
@@ -76,6 +100,8 @@ class Store(context: Context) : TokenStore {
     )
 
     companion object {
+        private const val ANSWER_KEY = "answerKey/"
+
         @Volatile private var shared: Store? = null
 
         fun of(context: Context) = shared ?: synchronized(this) {
