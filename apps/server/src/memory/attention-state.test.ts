@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { DAY, iso } from "../core/clock";
 import {
   AttentionControl,
   type AttentionMatter,
@@ -753,64 +754,41 @@ test("an update keeps every source, person and area the matter holds and adds th
   expect(joined.matter.areas).toEqual(["admin"]);
 });
 
-test("a quiet matter's private recheck backs off: within 14 days, 30 once quiet a month, 90 once quiet three", () => {
-  const at = "2026-12-01T00:00:00.000Z";
-  const daysAgo = (n: number) =>
-    new Date(Date.parse(at) - n * 86_400_000).toISOString();
-  const latestOffset = (quietDays: number) =>
-    Math.max(
-      ...Array.from({ length: 60 }, (_, i) => {
-        const next = recheckOf({
-          at,
-          id: `matter_${String(i).padStart(12, "0")}`,
-          sources: [
-            { at: daysAgo(quietDays), quote: "q", sourceRef: "msg:x|1" },
-          ],
-        });
-        return (Date.parse(next) - Date.parse(at)) / 86_400_000;
-      })
-    );
-  expect(latestOffset(2)).toBeLessThanOrEqual(14);
-  expect(latestOffset(40)).toBeGreaterThan(14);
-  expect(latestOffset(40)).toBeLessThanOrEqual(30);
-  expect(latestOffset(100)).toBeGreaterThan(30);
-  expect(latestOffset(100)).toBeLessThanOrEqual(90);
-});
-
-test("a held matter's next look counts from the source that held it, never only the ones before (case held-check-from-new-source)", () => {
-  const created = applyUpsert(undefined, baseUpsert(), {
-    at: T0,
+test("a quiet matter's recheck backs off: 14 days, 30 once quiet a month, 90 for three, counted from the source that held it (case held-check-from-new-source)", () => {
+  const made = applyUpsert(undefined, baseUpsert(), {
+    at: T1,
     policyHash: POLICY,
   });
-  if (!created.ok) {
+  if (!made.ok) {
     throw new Error("expected ok");
   }
-  const old = "2026-08-01T10:00:00.000Z";
-  const offsets = Array.from({ length: 20 }, (_, i) => {
-    const m = {
-      ...created.matter,
-      id: `matter_${String(i).padStart(12, "0")}`,
-      sources: created.matter.sources.map((s) => ({ ...s, at: old })),
-    };
-    const held = applyResolve(
-      m,
-      AttentionResolve.parse({
-        ending: "ending_unconfirmed",
-        id: m.id,
-        sources: [{ at: T1, sourceRef: "pay_001" }],
-      }),
-      {
-        at: T1,
-        policyHash: POLICY,
-        readInRun: new Map([["pay_001", { verifiedRecord: true }]]),
-      }
+  const sources = [{ at: T1, sourceRef: "pay_001" }];
+  const readInRun = new Map([["pay_001", { verifiedRecord: true }]]);
+  const latest = (quiet: number, isHeld = false) =>
+    Math.max(
+      ...Array.from({ length: 30 }, (_, i) => {
+        const id = `matter_${String(i).padStart(12, "0")}`;
+        const at = iso(Date.parse(T1) - quiet * DAY);
+        const m = {
+          ...made.matter,
+          id,
+          sources: made.matter.sources.map((s) => ({ ...s, at })),
+        };
+        const resolve = AttentionResolve.parse({
+          ending: "ending_unconfirmed",
+          id,
+          sources,
+        });
+        const held =
+          isHeld &&
+          applyResolve(m, resolve, { at: T1, policyHash: POLICY, readInRun });
+        const next = held ? held.ok && held.matter.nextCheck : recheckOf(m);
+        return (Date.parse(next || "") - Date.parse(T1)) / DAY;
+      })
     );
-    if (!held.ok) {
-      throw new Error("expected ok");
-    }
-    return (
-      (Date.parse(held.matter.nextCheck ?? "") - Date.parse(T1)) / 86_400_000
-    );
-  });
-  expect(Math.max(...offsets)).toBeLessThanOrEqual(14);
+  // The latest of 30 spread checks reaches past the shorter wait, never past its own.
+  const spreads = [latest(2), latest(40), latest(100), latest(100, true)];
+  expect(spreads.map((d) => [14, 30, 90].find((w) => d <= w))).toEqual([
+    14, 30, 90, 14,
+  ]);
 });

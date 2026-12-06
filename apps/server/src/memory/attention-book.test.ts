@@ -286,18 +286,10 @@ describe("attentionBookOf", () => {
     ]);
   });
 
-  test("important is his mark alone, never the observer's high impact", () => {
-    const [v] = attentionBookOf(
-      [baseAttention({ impact: "high" })],
-      baseRecords(),
-      "2026-12-02"
-    );
-    expect(v?.important).toBe(false);
-  });
-
-  test("owner pins override model goal, important, project, and icon", () => {
+  test("owner pins override model goal, important, project, and icon; important is his mark alone", () => {
     const m = baseAttention({ impact: "high" });
     const rec = baseRecords();
+    expect(attentionBookOf([m], rec, "2026-12-02")[0]?.important).toBe(false);
     rec.directions = [
       {
         at: "2026-12-02T11:00:00.000Z",
@@ -310,7 +302,7 @@ describe("attentionBookOf", () => {
     rec.important = [
       {
         at: "2026-12-02T11:00:00.000Z",
-        important: false,
+        important: true,
         matter: m.id,
         steps: ["msg:whatsapp|m1"],
       },
@@ -329,7 +321,7 @@ describe("attentionBookOf", () => {
       by: "owner",
       text: "Owner goal",
     });
-    expect(v?.important).toBe(false);
+    expect(v?.important).toBe(true);
     expect(v?.projects).toEqual(["custom-proj"]);
   });
 
