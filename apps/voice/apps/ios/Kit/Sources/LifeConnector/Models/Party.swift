@@ -80,7 +80,7 @@ extension PersonNow: ParsedRead {}
 
 extension Check: NamesParties {
     public var parties: [Party] {
-        likelyPeople + [networkIdentity?.party].compactMap(\.self) + (confirm ?? []).flatMap(\.parties)
+        namingSuggestions + [networkIdentity?.party].compactMap(\.self) + (confirm ?? []).flatMap(\.parties)
     }
 }
 

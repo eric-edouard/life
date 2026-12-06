@@ -305,6 +305,9 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
     public let options: [Option]
     public let clips: [Clip]
     public let likelyPeople: [Party]
+    /// A guessed person: who it may be instead (the people its matter is with), offered first by "Someone else…"; never
+    /// who the card is about. Nil on every other card, and from a Life that predates it.
+    public let suggestedPeople: [Party]?
     /// A voice: the people the voice naming guessed, each with Life's reason in a few words (`why`, nil when none was
     /// recorded); nil from a Life that predates it.
     public let voiceGuesses: [VoiceGuess]?
@@ -565,14 +568,18 @@ extension Check {
         }
     }
 
-    /// Who "Someone else…" offers (the people sheet): the card's likely people first, then everyone else he knows
-    /// (`everyone`, the People list: his directory and everyone with a page), never him, and no organization on a voice.
+    /// Who naming offers first: the card's likely people, then a guessed person's suggested ones.
+    public var namingSuggestions: [Party] { likelyPeople + (suggestedPeople ?? []) }
+
+    /// Who "Someone else…" offers (the people sheet): its suggestions first (`namingSuggestions`), then everyone else he
+    /// knows (`everyone`, the People list: his directory and everyone with a page), never him, and no organization on a voice.
     public func peopleToPick(among everyone: [Party]) -> [Party] {
+        let first = namingSuggestions
         let rest = everyone.filter { party in
-            !party.isOwner && !likelyPeople.contains { $0.ref == party.ref }
+            !party.isOwner && !first.contains { $0.ref == party.ref }
                 && (group != .voice || party.kind != .organization)
         }
-        return likelyPeople + rest
+        return first + rest
     }
 
     /// The name a name card asks about, whole: the longest of `about`, as said. Only a name card's `about` is a name (a

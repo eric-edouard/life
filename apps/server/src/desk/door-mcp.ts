@@ -23,13 +23,7 @@ import {
 } from "../host/change-registered-agent";
 import { changeAskedTodoItem } from "../host/change-todo-item";
 import { complainThroughAskLife } from "../host/complaints";
-import {
-  checkLaterByHisWord,
-  correctMatter,
-  dismissCheckByHisWord,
-  isHisOnly,
-  recordHisCorrection,
-} from "../host/correct-matter";
+import { correctByHisWord } from "../host/correct-matter";
 import { deleteFromMemoryAndTodoItems } from "../host/deletion-door";
 import { designCatalogAt } from "../host/design-catalog-store";
 import {
@@ -175,28 +169,6 @@ const HIS_WORD_ALONE: Record<string, string> = {
   "matter-holder": "who moves next on a matter",
   "matter-later": "when a matter comes back",
 };
-
-/** His correction through `correct_memory`, its words `words`: the lines written. */
-async function hisCorrectionOf(
-  correction: Record<string, unknown>,
-  words: string
-) {
-  // His Later on a card or question of his inbox (`ref`): the same Later his tap writes, its matter held with it.
-  if (correction.kind === "deferred") {
-    return await checkLaterByHisWord(correction, words);
-  }
-  if (correction.kind === "check-dismissed") {
-    return await dismissCheckByHisWord(correction, words);
-  }
-  if (!isHisOnly(correction)) {
-    return [await recordHisCorrection(correction)];
-  }
-  const isNoted =
-    correction.kind === "outdated" || correction.kind === "matter-reopened";
-  return await correctMatter(
-    isNoted ? { ...correction, note: words } : correction
-  );
-}
 
 /**
  * Agent `id`'s door: its tools, registered as the connector's are (`tool()`), each refused unless the agent is active
@@ -431,7 +403,7 @@ export function doorServer(desk: Desk, id: string) {
         ? complaintWordsIn(desk, s, said).words
         : hisWordsOf(turn, said);
       const { matter } = correction;
-      const done = await hisCorrectionOf(correction, words);
+      const done = await correctByHisWord(correction, words);
       acted(turn, {
         kind: "done",
         ...(typeof matter === "string" ? { matter } : {}),

@@ -1,4 +1,4 @@
-import type { SourceName } from "../core/names";
+import { isReadableHandle, type SourceName } from "../core/names";
 import { redact } from "../core/redact";
 import type { Unit } from "../records/unit";
 import { readUnitsFor } from "./memory-files";
@@ -29,7 +29,7 @@ import { unitLines } from "./words";
 export interface NetworkIdentity {
   /** The chat as `read_chats` takes it (its key). */
   chat: string;
-  /** Their number or id on that network; null when the chat holds none. */
+  /** Their number or address on that network as he can read it (`isReadableHandle`); null when the chat holds none, or only the network's own id. */
   handle: string | null;
   /** The network, as he calls it (its source's `label`): WhatsApp, iMessage, LINE… */
   network: string;
@@ -291,9 +291,17 @@ export function withNetworkIdentity<
     ...c,
     confirm: c.confirm.map((x) => withNetworkIdentity(x, identities, people)),
     ...(c.draft ? { head: draftHeadOf(c.draft) } : {}),
-    networkIdentity: identities.get(c.ref) ?? draftChatOf(c.draft, people),
+    networkIdentity: shownOf(
+      identities.get(c.ref) ?? draftChatOf(c.draft, people)
+    ),
   };
 }
+
+/** An identity as he is shown it: a handle only he can read (a WhatsApp `@lid` is an id no one knows them by). */
+const shownOf = (identity: NetworkIdentity | null) =>
+  identity?.handle && !isReadableHandle(identity.handle)
+    ? { ...identity, handle: null }
+    : identity;
 
 /**
  * A draft's chat as its network shows it, from what the draft stored (`networkIdentityOf` over no messages: reads

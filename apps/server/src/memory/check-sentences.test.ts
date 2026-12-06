@@ -1,6 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
-import type { Correction } from "../records/observation";
 import type { Unit } from "../records/unit";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voiceSpeakers from "../sources/voice-speakers";
@@ -259,17 +258,14 @@ test("a name shows the observation's own sentence, not an earlier line that also
   }
 });
 
-test("a name is asked only while the person matters: an exchange or 3 days; never a description, nor a name he said not to name (life#724)", () => {
+test("a name is asked only while the person matters: an exchange or 3 days; never a description (life#724)", () => {
   const seen = line({ quote: "Bastien passes by" });
-  const groups = (
-    rows: NameRow[],
-    over: { corrections?: Correction[]; spokeWithHim?: boolean } = {}
-  ) =>
+  const groups = (rows: NameRow[], over: { spokeWithHim?: boolean } = {}) =>
     nameGroupsOf({
       hisUnitsOf: (units) => new Set(over.spokeWithHim ? units : []),
       kept: new Set([seen.id]),
       lines: [seen],
-      people: { corrections: over.corrections ?? [], resolve: () => null },
+      people: { resolve: () => null },
       unresolved: rows,
     }).map((g: { key: string }) => g.key);
   const onDays = (
@@ -298,19 +294,6 @@ test("a name is asked only while the person matters: an exchange or 3 days; neve
   expect(
     groups(onDays("bastien", ["2026-10-01"], "speaker"), { spokeWithHim: true })
   ).toEqual(["bastien"]);
-  // His "Don't name": never asked again.
-  expect(
-    groups(onDays("Bastien", ["2026-10-01", "2026-10-02", "2026-10-05"]), {
-      corrections: [
-        {
-          at: "2026-10-06T09:00:00.000Z",
-          kind: "not-worth-naming",
-          nameOrHandle: "Bastien",
-          schemaVersion: 1,
-        } as Correction,
-      ],
-    })
-  ).toEqual([]);
 });
 
 test("a spoken sentence whose turn he cut words in keeps its line and no clip: the clip would play the words as they were", async () => {

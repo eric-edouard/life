@@ -41,3 +41,16 @@ test("a closed matter ends when its last step ended, or with its last step when 
     })
   ).toEqual({ at: "2026-10-04T10:00:00.000Z", outcome: "probably_done" });
 });
+
+// Regression case closed-matters-invalid-date: a closed matter with no step left and no close instant has no `at`, never "",
+// which the closed list's sort read as a date and threw on.
+test("closed-matters-invalid-date: a closed matter with nothing to date it has no end instant", () => {
+  const end = matterEndOf({
+    open: false,
+    openSteps: [],
+    status: "done",
+    steps: [],
+  });
+  expect(end).toEqual({ outcome: "done" });
+  expect(() => new Date(end?.at ?? 0).toISOString()).not.toThrow();
+});

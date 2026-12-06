@@ -368,6 +368,7 @@
           "group": "guessed person",
           "kind": "person",
           "likelyPeople": [],
+          "suggestedPeople": [],
           "links": [],
           "notSent": null,
           "onMatters": [
@@ -617,6 +618,7 @@
       "group": "guessed person",
       "kind": "person",
       "likelyPeople": [],
+      "suggestedPeople": [],
       "links": [],
       "notSent": null,
       "onMatters": [

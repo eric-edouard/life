@@ -202,13 +202,14 @@ export type Cut = z.infer<typeof Cut>;
  * rebuild respects it. `wrong` and `not-important` hide observations (on one page when `page` is set, else
  * everywhere); `outdated` says observations were true and are not anymore (a promise kept, a to-do done; `outcome` `dropped`: his
  * word that it won't be done and is no longer wanted, his Drop; absent, the reason is not said): each is retired as history, by itself; `keep-mine` is a page line that stays as written; `this-is` says a handle or name is a person (everywhere, or only in the one conversation `inConversation` names),
- * `not-this-person` that it is not, `not-worth-naming` that a name Life cannot place is never asked (his "Don't name"), `same-person` that two person refs are one (`from` folds into `to`); `reread`
+ * `not-this-person` that it is not, `same-person` that two person refs are one (`from` folds into `to`); `reread`
  * says units were read wrong (a fact under the wrong person, say): each is extracted again when its day is next read.
  * `matter-direction` is his goal or next step for a matter, pinned by its steps (all of them, as `read_matter` lists
  * them): his goal always wins over Life's draft, his next step until the matter gets a new step (`directionsOf`).
  * `new-matter-dismissed` is his Dismiss on a new matter check, pinned by its steps: that matter is never offered again.
  * `check-dismissed` is his word that one of Life's own questions (`DISMISSABLE_CHECKS`) is not worth asking, by its ref
- * ("I don't care"): it is never asked again (`checksNow`); his word only.
+ * (his "I don't care", tapped or said): it is never asked again (`checksNow`); his word only. A name's is `name:<nameKey>`;
+ * his older `not-worth-naming` on a name reads as that until it is migrated (no new one is written).
  * `matter-important` is his one mark on a matter, on or off, pinned by its steps: the latest for a matter wins
  * (`importantIdsOf`); his word only, never Life's or an agent's. `matter-icon` is his pick of a matter's icon, pinned by
  * its steps: the latest for a matter wins, null gives it back to Life's pick (`chosenIconsOf`); his word only.

@@ -74,7 +74,7 @@ export const AttentionSource = z
   .object({
     at: isoDateTime,
     channel: z.string().min(1).optional(),
-    /** Exact verbatim quote verified via `locate` for text sources; omitted for structured records. */
+    /** Someone's own words, verbatim, verified via `locate`; omitted for structured records and where it matched only Life's summary (`withoutLifeQuotes`). */
     quote: z.string().min(1).max(300).optional(),
     /**
      * Canonical ref (`messageRefOf`/`sourceRefOf`): `msg:<source>|<id>`, voice turn `job:turn@at`, payment id, to-do key,

@@ -737,10 +737,10 @@ final class LifeStore {
         var seen = Set<String>()
         let everyone = (people.value?.sections(kind: .people, query: words).flatMap(\.rows).map(\.party) ?? [])
             .filter { seen.insert($0.ref).inserted }
-        let suggested = check.likelyPeople.filter {
+        let suggested = check.namingSuggestions.filter {
             !$0.isOwner && (words.isEmpty || $0.name.localizedStandardContains(words))
         }
-        let others = Array(check.peopleToPick(among: everyone).dropFirst(check.likelyPeople.count))
+        let others = Array(check.peopleToPick(among: everyone).dropFirst(check.namingSuggestions.count))
         let isNamed = (suggested + others).contains { $0.name.localizedCaseInsensitiveCompare(words) == .orderedSame }
         return (suggested, others, words.isEmpty || isNamed ? nil : words)
     }

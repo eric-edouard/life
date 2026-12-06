@@ -2,7 +2,11 @@ import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { AttentionSource } from "../records/attention";
 import type { Episode } from "../records/episode";
 import type { Correction } from "../records/observation";
-import { citeUnitLines, readSourceAgain } from "./attention-reread";
+import {
+  citeUnitLines,
+  readSourceAgain,
+  withoutLifeQuotes,
+} from "./attention-reread";
 import { type FreshRead, verifySources } from "./attention-state";
 import { EPISODES_PROMPT } from "./episodes";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -162,7 +166,7 @@ test("an episode is read as it stands now, its latest line, gone with his deleti
   const later = episode({ day: "2026-11-22", what: "Met Ana, agreed a plan." });
   onDays([episode(), later]);
   expect(await readSourceAgain({ at: AT, sourceRef: EP })).toEqual({
-    text: "Night out with Ana. Met Ana, agreed a plan.",
+    summary: "Night out with Ana. Met Ana, agreed a plan.",
     verifiedRecord: true,
   });
   expect(await checked({ at: AT, sourceRef: EP })).toBe(true);
@@ -220,6 +224,7 @@ test("a source citing a unit is cited as the unit's line or episode its quote is
   const closing = (quote: string, sourceRef = U) => ({
     resolves: [
       {
+        ending: "done" as const,
         id: "matter_000000000001",
         sources: [
           { at: AT, quote, sourceRef },
@@ -227,6 +232,7 @@ test("a source citing a unit is cited as the unit's line or episode its quote is
         ],
       },
     ],
+    upserts: [],
   });
   const citedOf = async (
     turn: ReturnType<typeof closing>,
@@ -253,11 +259,8 @@ test("a source citing a unit is cited as the unit's line or episode its quote is
   });
   expect(unitReads).toBe(0);
 
-  // Seen only in a search, as a card link: read once.
-  const searched = await citedOf(
-    closing("Posted the signed forms by EMS", `life:${U}`),
-    []
-  );
+  // Seen only in a search (a card link's life: is gone once parsed): read once.
+  const searched = await citedOf(closing("Posted the signed forms by EMS"), []);
   expect(searched.refs).toEqual(["msg:line|7", "msg:line|7"]);
   expect(unitReads).toBe(1);
 
@@ -282,19 +285,64 @@ test("a source citing a unit is cited as the unit's line or episode its quote is
   );
   expect(handed.refs).toEqual([U, U]);
 
-  // Raw model output: a null source is left to the schema, never read; a handed unit is never read again.
+  // A handed unit is never read again.
   const readsBefore = unitReads;
   await citedOf(
     closing("Posted the signed forms by EMS"),
     [],
     new Map([[U, { text: "the item" }]])
   );
-  const raw = await citeUnitLines(
-    { resolves: [{ sources: [null] }] },
-    [],
-    readUnit,
-    new Map()
-  );
-  expect(raw?.resolves).toEqual([{ sources: [null] }]);
   expect(unitReads).toBe(readsBefore);
+});
+
+// Regression case observer-quotes-their-words: a closure quoted an episode's summary, stored as if someone had said it.
+// A quote found only in Life's summary (an episode's, an observation's text) still proves the read, then is dropped: the
+// source rests on its record by id; a quote in someone's own words is kept.
+test("a quote found only in Life's summary is dropped, its source resting on the record; their own words are kept", () => {
+  const readInRun = new Map<string, FreshRead>([
+    [
+      EP,
+      {
+        summary: "Night out with Ana. Met Ana, agreed a plan.",
+        verifiedRecord: true,
+      },
+    ],
+    [
+      OBS,
+      {
+        summary: "Promised to pay for the dress",
+        text: "No, let me pay for it.",
+      },
+    ],
+  ]);
+  const sources = [
+    { at: AT, quote: "Met Ana, agreed a plan", sourceRef: EP },
+    { at: AT, quote: "Promised to pay for the dress", sourceRef: OBS },
+  ];
+  expect(verifySources(sources, readInRun).ok).toBe(true);
+  const writes = withoutLifeQuotes(
+    {
+      resolves: [{ ending: "done", id: "matter_000000000001", sources }],
+      upserts: [],
+    },
+    readInRun
+  );
+  const [kept] = writes.resolves;
+  expect(kept?.sources).toEqual([
+    { at: AT, sourceRef: EP },
+    { at: AT, sourceRef: OBS },
+  ]);
+  expect(verifySources(kept?.sources ?? [], readInRun).ok).toBe(true);
+  const own = { at: AT, quote: "No, let me pay for it.", sourceRef: OBS };
+  expect(
+    withoutLifeQuotes(
+      {
+        resolves: [
+          { ending: "done", id: "matter_000000000001", sources: [own] },
+        ],
+        upserts: [],
+      },
+      readInRun
+    ).resolves[0]?.sources
+  ).toEqual([own]);
 });

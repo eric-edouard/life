@@ -535,7 +535,6 @@ export const madeUpInbox: CheckInputs = {
   nameGroups: nameGroupsOf({
     ...madeUpBase,
     hisUnitsOf: (units) => new Set(units),
-    people: { ...madeUpBase.people, corrections: [] },
     unresolved: [nameRow("Sam", "obs_000000000008")],
   }),
 };

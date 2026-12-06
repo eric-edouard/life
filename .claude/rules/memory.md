@@ -95,8 +95,8 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
 - What the memory holds, in words, is `memoryLinesNow` (`doubts.ts`); a line is doubtful only by `guessedOf`, never
   stored. What he is asked comes only from `checksNow` (`checks.ts`), never stored: one check per guess, no limit
   (14 Nov 2026).
-- An unplaced name is asked only while the person matters, never a description or a name he said not to name
-  (`nameGroupsOf`, life#724). A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked;
+- An unplaced name is asked only while the person matters, never a description (`nameGroupsOf`, life#724). His "I
+  don't care", tapped or said, is one `check-dismissed` on that question's ref, never on a name. A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked;
   another guessed person only while an open matter rides on it (his choice of 5 Dec 2026), else Life goes by its guess.
 - What needs him comes only from `openingPartOf` (`opening-part.ts`; his three parts of 4 Dec 2026: `now`, `questions`,
   `done`). His inbox holds every open ask but an ending check (`isInboxCheck`; 22 Nov 2026) and a your move card the
@@ -114,6 +114,9 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
 
 - Facts are read by episode (`episodes.ts`, then `extract.ts` over its unread units); a grown chat for its new lines
   (`Extracted.lines`), earlier facts a reading to correct, never evidence.
+- A matter's quote is someone's own words (a message, a voice turn, a unit's lines). Life's summaries (an episode's, an
+  observation's text) may prove a source was read now, never stand as a quote: a quote found only there is dropped and
+  the source rests on its record by id (`withoutLifeQuotes`, `attention-reread.ts`).
 - Only extraction retires an observation, besides his word (a fact-check answer or an `outdated` correction).
 - Historical collection and zones are model-free (`docs/operations.md`); stored zones change only by appended lines.
   Imports and model backfills require `backfillEngine`, no fallback, none scheduled until prompts are frozen (his OK
