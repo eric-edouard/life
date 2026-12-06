@@ -295,15 +295,15 @@ extension AnswerRequest: Decodable {
 }
 
 /// The full-screen page a `life:` ref opens, by its explicit `kind` when carried (e.g. an observation ref labeled
-/// `matter` in `check.lifeLinks`), else by its prefix: a matter's (excluding `/thread` sub-refs, which open via
-/// `fetch`), someone's profile, else an ask/fetched-content view.
+/// `matter` in `check.lifeLinks`), else by its prefix: whole matters open `.matter`, whole people open `.profile`,
+/// and any subpath ref (such as `matter_…/thread` or `person:ana/year/2024`) opens via `fetch` (`.ask`).
 public enum LifeRefPage: Sendable, Equatable {
     case matter, profile, ask
 
     public init(_ ref: String, kind: String? = nil) {
-        if !ref.contains("/thread"), kind == "matter" || ref.hasPrefix("matter_") {
+        if !ref.contains("/"), kind == "matter" || ref.hasPrefix("matter_") {
             self = .matter
-        } else if kind == "person" || ref.hasPrefix("person:") {
+        } else if !ref.contains("/"), kind == "person" || ref.hasPrefix("person:") {
             self = .profile
         } else {
             self = .ask

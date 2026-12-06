@@ -14,6 +14,16 @@ public enum LifeLinkRead: Sendable, Equatable {
         let line: String?
     }
 
+    private struct MatterThread: Decodable {
+        struct Speaker: Decodable { let name: String }
+        struct Entry: Decodable {
+            let day: String?
+            let speaker: Speaker?
+            let text: String?
+        }
+        let thread: [Entry]
+    }
+
     /// The page of `ref` as one read's event: nil when another pairing began while it ran, which applies nothing to
     /// the new Life, not even its failure (`PairingGeneration`).
     @MainActor public static func read(
@@ -30,6 +40,16 @@ public enum LifeLinkRead: Sendable, Equatable {
     public init(_ text: String) {
         if let person = try? JSONDecoder().decode(Person.self, from: Data(text.utf8)) {
             self = .person(name: person.name, line: person.line)
+            return
+        }
+        if let matter = try? JSONDecoder().decode(MatterThread.self, from: Data(text.utf8)) {
+            let lines = matter.thread.compactMap { entry -> String? in
+                let words = entry.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                guard !words.isEmpty else { return nil }
+                let head = [entry.day, entry.speaker?.name].compactMap { $0 }.joined(separator: " · ")
+                return head.isEmpty ? words : "**\(head)**\n\(words)"
+            }
+            self = .text(lines.joined(separator: "\n\n"))
             return
         }
         let body = text.hasPrefix(Self.heading) ? String(text.dropFirst(Self.heading.count)) : text

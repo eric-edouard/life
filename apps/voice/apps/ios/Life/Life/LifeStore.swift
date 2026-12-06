@@ -264,14 +264,26 @@ final class LifeStore {
         }
     }
 
-    /// A `life:` link's page (`fetch`): read when opened, kept by the page that shows it.
+    /// A `life:` link's page (`fetch`): read when opened, kept by the page that shows it. Updates shared connection
+    /// bookkeeping (`recordConnection`) so an unreachable evidence fetch flips `isOutOfReach` and retries on reconnect.
     func fetch(_ ref: String, _ update: (ReadState<LifeLinkRead>.Event) -> Void) async {
+        let asked = now()
+        recordConnection(.started as ReadState<LifeLinkRead>.Event, asked: asked)
         update(.started)
         guard let event = await LifeLinkRead.read(ref, api: api, generation: parties.generation, now: now) else {
             return
         }
         if case .failed(.notPaired) = event { forgetPairing() }
+        recordConnection(event, asked: asked)
         update(event)
+    }
+
+    private func recordConnection<V: Sendable>(_ event: ReadState<V>.Event, asked: Date) {
+        connection.note(event, asked: asked)
+        if lost != connection.lost {
+            lost = connection.lost
+            lostSince = lost == nil ? nil : lostSince ?? asked
+        }
     }
 
     /// An appointment Life added to his calendar (`read_appointments`): read when its sheet opens, kept by the sheet.
@@ -352,11 +364,7 @@ final class LifeStore {
             let ifNot = versioned?.version
             // Every read says whether Life could be reached (`whyOutOfReach`).
             let apply = { (event: ReadState<V>.Event) in
-                self.connection.note(event, asked: asked)
-                if self.lost != self.connection.lost {
-                    self.lost = self.connection.lost
-                    self.lostSince = self.lost == nil ? nil : self.lostSince ?? asked
-                }
+                self.recordConnection(event, asked: asked)
                 update(event)
             }
             apply(.started)
