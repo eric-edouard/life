@@ -67,6 +67,15 @@ const ObservedStep = MatterStep.extend({ text: z.string().optional() })
   .strict()
   .transform(({ text: _shown, ...step }): MatterStep => step);
 
+/** The observer's next step: a `waitsOn` of `null` (on a `do` step) is read as left out, never refusing the upsert (case observer-null-waits-on). */
+const ObservedNextStep = z.preprocess((n) => {
+  if (n && typeof n === "object" && "waitsOn" in n && n.waitsOn === null) {
+    const { waitsOn: _none, ...step } = n;
+    return step;
+  }
+  return n;
+}, NextStep);
+
 /** The steps the observer writes: only what is owed; an episode or a news fact (kinds older versions stored) is dropped, never the upsert (case observer-steps-owed-only). */
 const ObservedSteps = z
   .array(ObservedStep)
@@ -211,7 +220,7 @@ export const MatterUpsert = z
     benefit: text(600).optional(),
     deadline: isoDateTime.nullable().default(null),
     delayCost: text(600).optional(),
-    delivery: MatterDelivery.default("offer"),
+    delivery: MatterDelivery.default("private"),
     evidence: MatterEvidence,
     goal: GoalText,
     id: MatterId.optional(),
@@ -219,7 +228,7 @@ export const MatterUpsert = z
     materialChange: MaterialChange.default("none"),
     matterKey: text(200),
     nextLook: isoDateTime.nullable().default(null),
-    nextStep: NextStep.optional(),
+    nextStep: ObservedNextStep.optional(),
     people: z.array(PersonRef).default([]),
     /** The `sourceRef` among `sources` the matter is about; the first source when left out. */
     primary: z.string().min(1).max(400).optional(),

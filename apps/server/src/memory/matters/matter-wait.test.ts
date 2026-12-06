@@ -28,6 +28,7 @@ const REPLY = {
 
 const upsertOf = (wait?: unknown) =>
   MatterUpsert.parse({
+    delivery: "offer",
     evidence: "strong",
     goal: "The shop's door handle is repaired",
     impact: "medium",

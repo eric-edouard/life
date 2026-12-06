@@ -665,6 +665,20 @@ test("memory-matter-observer.v10 prompt JSON examples validate against strict Zo
   expect(() => MatterResolve.parse(mutations.resolves[0])).not.toThrow();
 });
 
+test("an observer upsert reads a null waitsOn as left out and, with no delivery, stays private (case observer-null-waits-on)", () => {
+  const upsert = MatterUpsert.parse({
+    evidence: "strong",
+    goal: "The deposit is paid",
+    impact: "high",
+    matterKey: "deposit",
+    nextStep: { kind: "do", text: "Pay the deposit", waitsOn: null },
+    sources: [{ at: "2026-12-02T08:00:00Z", sourceRef: "msg:whatsapp|1" }],
+    title: "Pay the deposit",
+  });
+  expect(upsert.nextStep).toEqual({ kind: "do", text: "Pay the deposit" });
+  expect(upsert.delivery).toBe("private");
+});
+
 test("the observer writes only owed steps: an episode or news step is dropped, its upsert kept (case observer-steps-owed-only)", () => {
   const upsert = MatterUpsert.parse({
     evidence: "strong",
