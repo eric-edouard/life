@@ -144,28 +144,37 @@ public final class ReadFlights {
         let pairing: Int
     }
     private let generation: PairingGeneration
-    /// Each kind's last pass in a pairing, running or queued.
-    private var last: [Flight: Task<Void, Never>] = [:]
+    /// Each kind's last pass in a pairing, running or queued, returning whether that pass succeeded.
+    private var last: [Flight: Task<Bool, Never>] = [:]
     /// The kinds whose last pass has not started yet.
     private var queued: Set<Flight> = []
 
     public init(generation: PairingGeneration) { self.generation = generation }
 
-    public func run(_ key: String, _ read: @escaping @MainActor () async -> Void) async {
+    @discardableResult
+    public func runChecked(_ key: String, _ read: @escaping @MainActor () async -> Bool) async -> Bool {
         let flight = Flight(key: key, pairing: generation.current)
         if queued.contains(flight), let pass = last[flight] { return await pass.value }
         let before = last[flight]
         queued.insert(flight)
         // Its own task: a screen that leaves cancels its wait, never the read that others wait on too.
         let pass = Task { [generation] in
-            await before?.value
+            _ = await before?.value
             queued.remove(flight)
-            guard generation.current == flight.pairing else { return }
-            await read()
+            guard generation.current == flight.pairing else { return false }
+            return await read()
         }
         last[flight] = pass
-        await pass.value
+        let ok = await pass.value
         if last[flight] == pass { last[flight] = nil }
+        return ok
+    }
+
+    public func run(_ key: String, _ read: @escaping @MainActor () async -> Void) async {
+        _ = await runChecked(key) {
+            await read()
+            return true
+        }
     }
 }
 

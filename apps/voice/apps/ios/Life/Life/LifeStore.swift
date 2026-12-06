@@ -201,28 +201,27 @@ final class LifeStore {
         _ = await refreshItemsChecked(sparingResults: sparingResults)
     }
 
-    /// Runs `refreshItems` and returns `true` only when the thread read succeeded authoritatively (never when offline).
+    /// Runs `refreshItems` and returns `true` only when the pass this caller awaited succeeded authoritatively
+    /// (never inferred from a prior foreground pass's `loadedAt` if the queued pass failed offline).
     func refreshItemsChecked(sparingResults: Bool = false) async -> Bool {
         hasReadSinceLaunch = true
-        let before = asks.items.loadedAt
-        await load(
+        let ok = await load(
             { self.asks.items.apply($0) }, key: "read_thread", keep: { self.thread.keep(read: $0, at: $1) },
             held: { self.asks.items.value }
         ) {
             try await $0.readThread(before: nil, ifNot: $1)
         }
         updateBadge()
-        // Only a whole read says what is no longer open: a cached or failed one does not.
-        if asks.items.loadedAt != before, let asked = asks.items.loadedAt, let read = asks.items.value {
+        // Only a whole read that succeeded says what is no longer open: a cached or failed one does not.
+        if ok, let asked = asks.items.loadedAt, let read = asks.items.value {
             asks.reconcile(read, asked: asked, scroll: &thread.scroll)
             thread.adopt(read.entries, asked: asked)
             let open = Set(read.asks.compactMap { $0.isAnswerable ? $0.check?.pushId : nil })
             await Self.removeNotifications(deliveredBefore: asked, sparingResults: sparingResults) {
                 !open.contains($0)
             }
-            return true
         }
-        return false
+        return ok
     }
 
     /// A card answered anywhere (here, in another app, withdrawn) leaves his notifications too: on a read, only one
@@ -371,12 +370,13 @@ final class LifeStore {
 
     /// A versioned read (`VersionedRead`) is asked `ifNot` the version of the value `held` as its pass begins: while
     /// Life says nothing changed, that value holds, read as of now, and its kept copy stays as it is.
+    @discardableResult
     private func load<V: ParsedRead & NamesParties>(
         _ update: @escaping (ReadState<V>.Event) -> Void, key: String, keep: ((String, Date) -> Void)? = nil,
         held: @escaping () -> V?,
         fetch: @escaping @Sendable (any LifeAPI, _ ifNot: String?) async throws -> String
-    ) async {
-        await flights.run(key) { [self] in
+    ) async -> Bool {
+        await flights.runChecked(key) { [self] in
             let (asked, pairing, held) = (now(), parties.generation.current, held())
             let versioned = held as? any VersionedRead
             let ifNot = versioned?.version
@@ -386,23 +386,29 @@ final class LifeStore {
                 update(event)
             }
             apply(.started)
-            guard let text = await parties.generation.answer({ try await fetch(api, ifNot) }) else { return }
+            guard let text = await parties.generation.answer({ try await fetch(api, ifNot) }) else { return false }
             do {
                 let read = try text.get()
-                if let held, versioned?.isUnchanged(by: read) == true { return apply(.succeeded(held, asked)) }
+                if let held, versioned?.isUnchanged(by: read) == true {
+                    apply(.succeeded(held, asked))
+                    return true
+                }
                 let value = try await Self.parsed(read, as: V.self)
                 // Another Life paired while it was decoded: nothing of this one applies (and nothing is kept).
-                guard pairing == parties.generation.current else { return }
+                guard pairing == parties.generation.current else { return false }
                 keep?(read, asked)
                 parties.remember(value.parties, at: asked, pairing: pairing)
                 apply(.succeeded(value, asked))
+                return true
             } catch let error as MCPError {
-                guard pairing == parties.generation.current else { return }
+                guard pairing == parties.generation.current else { return false }
                 if error == .notPaired { forgetPairing() }
                 apply(.failed(error))
+                return false
             } catch {
-                guard pairing == parties.generation.current else { return }
+                guard pairing == parties.generation.current else { return false }
                 apply(.failed(.failed("Life's answer was not what this app reads.")))
+                return false
             }
         }
     }

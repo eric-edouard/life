@@ -305,7 +305,7 @@ public enum LifeRefPage: Sendable, Equatable {
     public init(_ ref: String, kind: String? = nil, hasHeldAsk: Bool = false) {
         if hasHeldAsk {
             self = .ask
-        } else if Self.isEvidencePath(ref) {
+        } else if Self.isEvidencePath(ref) || Self.isEvidenceKind(kind) {
             self = .evidence
         } else if !ref.contains("/"), kind == "matter" || ref.hasPrefix("matter_") {
             self = .matter
@@ -313,6 +313,16 @@ public enum LifeRefPage: Sendable, Equatable {
             self = .profile
         } else {
             self = .ask
+        }
+    }
+
+    private static func isEvidenceKind(_ kind: String?) -> Bool {
+        switch kind {
+        case "appointment", "conversation", "episode", "file", "message", "observation", "payments", "slip", "turn",
+            "unit":
+            true
+        default:
+            false
         }
     }
 

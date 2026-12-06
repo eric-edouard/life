@@ -830,11 +830,16 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(missingCard == .notFound)
     #expect(fetchCount.withLock { $0 } == 0)
 
-    // Known evidence (`isEvidence: true`) skips `refresh` and calls `fetch` directly.
+    // Known evidence (`isEvidence: true`), including server-issued episode links (`kind: "episode"`), skips `refresh`
+    // and passes the requested `origin` through to `fetch`.
+    #expect(LifeRefPage("ep_0123456789ab", kind: "episode") == .evidence)
+    #expect(LifeRefPage("obs_0123456789ab", kind: "observation") == .evidence)
+    #expect(LifeRefPage("ep_0123456789ab", kind: "episode", hasHeldAsk: true) == .ask)
     var refreshCalls = 0
+    let episodePage = LifeRefPage("ep_0123456789ab", kind: "episode")
     let evidenceResult = await LifeLinkRead.resolve(
-        ref: "msg:1",
-        isEvidence: true,
+        ref: "ep_0123456789ab",
+        isEvidence: episodePage == .evidence,
         origin: sameOrigin?.absoluteString,
         pairedOrigin: { sameOrigin },
         pairing: { asks.pairing },
@@ -844,13 +849,46 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
             return true
         },
         fetch: { target in
-            _ = await LifeLinkRead.read(target, api: life, generation: generation, now: { Date() })
+            _ = await LifeLinkRead.read(target, at: sameOrigin, api: life, generation: generation, now: { Date() })
             return true
         }
     )
     #expect(evidenceResult == .fetched)
     #expect(refreshCalls == 0)
     #expect(fetchCount.withLock { $0 } == 1)
+    #expect(life.fetchedOrigins.last == sameOrigin)
+
+    // Overlapping thread reads with different outcomes: a foreground pass succeeds while a queued card-lookup pass
+    // fails offline; the queued caller receives its own pass's `false` outcome and resolves to `.unreachable`.
+    let readFlights = ReadFlights(generation: generation)
+    let (waitForeground, releaseForeground) = gate()
+    let foregroundEntered = Mutex(false)
+    let foregroundPass = Task {
+        await readFlights.runChecked("read_thread") {
+            foregroundEntered.withLock { $0 = true }
+            await waitForeground()
+            return true
+        }
+    }
+    while !foregroundEntered.withLock({ $0 }) { await Task.yield() }
+    let queuedOfflineCard = Task {
+        await LifeLinkRead.resolve(
+            ref: "dec_0123456789abcdef",
+            isEvidence: false,
+            origin: nil,
+            pairedOrigin: { sameOrigin },
+            pairing: { asks.pairing },
+            hasAsk: { _ in false },
+            refresh: {
+                await readFlights.runChecked("read_thread") { false }
+            },
+            fetch: { _ in true }
+        )
+    }
+    await Task.yield()
+    releaseForeground()
+    #expect(await foregroundPass.value == true)
+    #expect(await queuedOfflineCard.value == .unreachable)
 
     // Transport-level origin binding: if pairing switches to host B before `fetch(ref, at: originA)` selects a
     // transport, `MCPClient.call(at:)` fails with `.notPaired` and host B receives zero HTTP requests.

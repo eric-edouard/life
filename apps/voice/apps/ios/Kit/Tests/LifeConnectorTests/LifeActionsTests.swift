@@ -22,7 +22,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readThread(before: String?, ifNot: String?) async throws -> String { "{}" }
     /// What `fetch` answers: a test holds it, or fails it.
     var fetched: @Sendable () async throws -> String = { "" }
-    func fetch(_ ref: String) async throws -> String { try await fetched() }
+    var fetchedOrigins: [URL?] = []
+    func fetch(_ ref: String, at origin: URL?) async throws -> String {
+        fetchedOrigins.append(origin)
+        return try await fetched()
+    }
     func readPersonPictures(_ ids: [String]) async throws -> String {
         pictureCalls.withLock { $0.append(ids) }
         await picturesHeld()
