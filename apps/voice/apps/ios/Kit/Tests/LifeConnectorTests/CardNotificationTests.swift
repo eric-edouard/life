@@ -472,6 +472,8 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(LifeRefPage("person:maya") == .profile)
     #expect(LifeRefPage("person:maya/now") == .profile)
     #expect(LifeRefPage.profileRef(of: "person:maya/now") == "person:maya")
+    #expect(LifeRefPage("org:acme/now") == .profile)
+    #expect("\(LifeRefPage.profileRef(of: "org:acme/now"))/now" == "person:acme/now")
     #expect(LifeRefPage("person:maya", hasHeldAsk: true) == .ask)
     #expect(LifeRefPage("matter_lease") == .matter)
     // Slash-containing server ask refs stay `.ask`, while paginated evidence paths route directly to `.evidence`.
@@ -822,9 +824,11 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(LifeRefPage.opensFullScreenFromAnswer("dec_0123456789abcdef", hasHeldAsk: false))
     #expect(!LifeRefPage.opensFullScreenFromAnswer("msg:1", hasHeldAsk: false))
 
-    // An offline thread read returns `.unreachable` (retryable on reconnect), a connector refusal or unreadable
-    // response preserves `.failed(reason)` instead of promising reconnect, and an authoritative thread read where
-    // the card is absent returns `.notFound` without calling `fetch`.
+    // An offline phone (`MCPError.offline` from `URLError.notConnectedToInternet`) converts to `.unreachable` via
+    // `ReadOutcome.of(_:)` so the card overlay retries on reconnect; a connector refusal preserves `.failed(reason)`,
+    // and an authoritative thread read where the card is absent returns `.notFound` without calling `fetch`.
+    let offlineError = MCPError.of(URLError(.notConnectedToInternet))
+    #expect(offlineError == .offline)
     let offlineCard = await LifeLinkRead.resolve(
         ref: "dec_0123456789abcdef",
         isEvidence: false,
@@ -832,7 +836,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         pairedOrigin: { sameOrigin },
         pairing: { asks.pairing },
         hasAsk: { _ in false },
-        refresh: { .unreachable },
+        refresh: { ReadOutcome.of(offlineError) },
         fetch: { target in
             _ = await LifeLinkRead.read(target, api: life, generation: generation, now: { Date() })
             return true
@@ -933,8 +937,9 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(await foregroundPass.value == .succeeded)
     #expect(await queuedOfflineCard.value == .unreachable)
 
-    // Transport-level origin binding: if pairing switches to host B before `fetch(ref, at: originA)` selects a
-    // transport, `MCPClient.call(at:)` fails with `.notPaired` and host B receives zero HTTP requests.
+    // Transport-level origin binding: if pairing switches to host B before `fetch(ref, at: originA)` or
+    // `readMatter(id, at: originA)` selects a transport, `MCPClient.call(at:)` fails with `.notPaired` and host B
+    // receives zero HTTP requests.
     let (hostA, hostB) = ("fetch-origin-a.test", "fetch-origin-b.test")
     let store = MemoryStore(credentials(host: hostA))
     _ = Stub.session(host: hostB) { _ in .json(resultMessage("wrong life")) }
@@ -948,5 +953,8 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         Issue.record("Expected .failed(.notPaired), got \(String(describing: event))")
         return
     }
+    let profileRef = "\(LifeRefPage.profileRef(of: "org:acme/now"))/now"
+    await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.fetch(profileRef, at: originA) }
+    await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.readMatter("matter_lease", at: originA) }
     #expect(!Stub.requested(hostB))
 }

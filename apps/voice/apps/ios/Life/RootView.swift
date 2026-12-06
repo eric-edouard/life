@@ -348,9 +348,13 @@ struct RootView: View {
     private func open(_ ref: String, name: String? = nil, origin: String? = nil, kind: String? = nil) {
         dismissKeyboard()
         switch LifeRefPage(ref, kind: kind, hasHeldAsk: life.asks.ask(ref) != nil) {
-        case .matter: door.open(.matter(MatterPresentation(matterId: ref, title: name, sourceID: nil)))
+        case .matter:
+            door.open(.matter(MatterPresentation(matterId: ref, title: name, origin: origin, sourceID: nil)))
         case .profile:
-            door.open(.profile(ProfilePresentation(ref: LifeRefPage.profileRef(of: ref), name: name, sourceID: nil)))
+            door.open(
+                .profile(
+                    ProfilePresentation(
+                        ref: LifeRefPage.profileRef(of: ref), name: name, origin: origin, sourceID: nil)))
         case .ask: door.open(.ask(.ref(ref, origin: origin, sourceID: nil)))
         case .evidence: door.open(.ask(.evidence(ref, origin: origin, sourceID: nil)))
         }

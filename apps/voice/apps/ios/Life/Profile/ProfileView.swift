@@ -6,6 +6,7 @@ struct ProfilePresentation: Identifiable {
     let id = UUID()
     let ref: String
     let name: String?
+    var origin: String? = nil
     let sourceID: String?
 }
 
@@ -15,7 +16,7 @@ struct ProfileFullScreenView: View {
 
     var body: some View {
         ZoomPageShell(sourceID: presentation.sourceID) {
-            ProfileView(ref: presentation.ref)
+            ProfileView(ref: presentation.ref, origin: presentation.origin)
         }
     }
 }
@@ -24,6 +25,7 @@ struct ProfileFullScreenView: View {
 /// Life's reading of them (their situation, as the night wrote it); their details and how to reach them.
 struct ProfileView: View {
     let ref: String
+    var origin: String? = nil
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.openURL) private var openURL
@@ -57,7 +59,7 @@ struct ProfileView: View {
             }
         }
         .motion(Motion.standard, value: read != nil)
-        .task { await life.refreshPerson(ref) }
+        .task { await life.refreshPerson(ref, at: origin.flatMap(URL.init(string:))) }
     }
 
     /// Their running matters, each opening its full-screen Matter view.

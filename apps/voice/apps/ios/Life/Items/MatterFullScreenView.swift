@@ -6,6 +6,7 @@ struct MatterPresentation: Identifiable {
     let id = UUID()
     let matterId: String
     let title: String?
+    var origin: String? = nil
     let sourceID: String?
 }
 
@@ -280,6 +281,8 @@ struct MatterFullScreenView: View {
     }
 
     private func reread() async {
-        await life.readMatter(presentation.matterId) { read.apply($0) }
+        await life.readMatter(presentation.matterId, at: presentation.origin.flatMap(URL.init(string:))) {
+            read.apply($0)
+        }
     }
 }

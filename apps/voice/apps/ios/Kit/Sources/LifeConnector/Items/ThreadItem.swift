@@ -316,10 +316,14 @@ public enum LifeRefPage: Sendable, Equatable {
         }
     }
 
-    /// Normalizes a profile ref for `ProfilePresentation` (`person:maya/now` -> `person:maya`).
+    /// Normalizes a profile ref for `ProfilePresentation` (`person:maya/now` -> `person:maya`,
+    /// `org:acme/now` -> `person:acme`, `org:acme` -> `person:acme`), matching the server's `person:` directory ref.
     public static func profileRef(of ref: String) -> String {
-        guard (ref.hasPrefix("person:") || ref.hasPrefix("org:")), ref.hasSuffix("/now") else { return ref }
-        return String(ref.dropLast("/now".count))
+        let base = ref.hasSuffix("/now") ? String(ref.dropLast("/now".count)) : ref
+        if base.hasPrefix("org:") {
+            return "person:" + base.dropFirst("org:".count)
+        }
+        return base
     }
 
     private static func isProfileRef(_ ref: String, kind: String?) -> Bool {

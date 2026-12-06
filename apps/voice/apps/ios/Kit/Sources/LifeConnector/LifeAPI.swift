@@ -69,11 +69,8 @@ public protocol LifeAPI: Sendable {
     func fetch(_ ref: String, at origin: URL?) async throws -> String
     /// The pictures these ids name (a party's `picture.id`), at most 64 (`PictureCache`).
     func readPersonPictures(_ ids: [String]) async throws -> String
-    /// One part of a read by its ref (`person:<id>/now`, `…/latest/before/<day>`, `…/page`), as `fetch` opens it.
-    func readPart(_ ref: String) async throws -> String
-
-    /// A matter in full (`read_matter`), as `Matter`: its page.
-    func readMatter(_ id: String) async throws -> String
+    /// A matter in full (`read_matter`), as `Matter`: its page, from the Life at `origin` (nil: the one paired now).
+    func readMatter(_ id: String, at origin: URL?) async throws -> String
     /// His directory: everyone with a page, as `PeopleList` (`read_people_and_organizations` with no name).
     func readPeople() async throws -> String
     /// What he can turn on and where each stands (`read_integrations`), for the onboarding.
@@ -146,8 +143,9 @@ public struct MCPLifeAPI: LifeAPI {
     public func readPersonPictures(_ ids: [String]) async throws -> String {
         try await client.call("read_person_pictures", ["ids": ids])
     }
-    public func readPart(_ ref: String) async throws -> String { try await client.call("fetch", ["id": ref]) }
-    public func readMatter(_ id: String) async throws -> String { try await client.call("read_matter", ["id": id]) }
+    public func readMatter(_ id: String, at origin: URL?) async throws -> String {
+        try await client.call("read_matter", ["id": id], at: origin)
+    }
     public func readPeople() async throws -> String {
         try await client.call("read_people_and_organizations", [String: String]())
     }

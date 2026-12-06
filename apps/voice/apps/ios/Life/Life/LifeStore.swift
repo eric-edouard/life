@@ -248,16 +248,18 @@ final class LifeStore {
         center.removeDeliveredNotifications(withIdentifiers: gone.map(\.request.identifier))
     }
 
-    /// A person's or organization's page (`<ref>/now`), read when their profile opens.
-    func refreshPerson(_ ref: String) async {
+    /// A person's or organization's page (`<ref>/now`), read when their profile opens, bound to `origin ?? pairedOrigin`.
+    func refreshPerson(_ ref: String, at origin: URL? = nil) async {
+        let targetOrigin = origin ?? pairedOrigin
         await load({ self.person[ref, default: ReadState()].apply($0) }, key: "person-\(ref)") {
-            try await $0.readPart("\(ref)/now")
+            try await $0.fetch("\(ref)/now", at: targetOrigin)
         }
     }
 
-    /// A matter's page (`read_matter`): read when its link opens, kept by the sheet.
-    func readMatter(_ id: String, _ update: @escaping (ReadState<Matter>.Event) -> Void) async {
-        await load(update, key: "read_matter-\(id)") { try await $0.readMatter(id) }
+    /// A matter's page (`read_matter`): read when its link opens, bound to `origin ?? pairedOrigin`.
+    func readMatter(_ id: String, at origin: URL? = nil, _ update: @escaping (ReadState<Matter>.Event) -> Void) async {
+        let targetOrigin = origin ?? pairedOrigin
+        await load(update, key: "read_matter-\(id)") { try await $0.readMatter(id, at: targetOrigin) }
     }
 
     /// His directory, read when the person picker opens.
@@ -406,7 +408,7 @@ final class LifeStore {
                 guard pairing == parties.generation.current else { return .stalePairing }
                 if error == .notPaired { forgetPairing() }
                 apply(.failed(error))
-                return error == .unreachable ? .unreachable : .failed(error.reason)
+                return ReadOutcome.of(error)
             } catch {
                 guard pairing == parties.generation.current else { return .stalePairing }
                 let message = "Life's answer was not what this app reads."
