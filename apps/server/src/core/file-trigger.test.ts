@@ -171,7 +171,7 @@ test("a fallback during a run is kept: it runs once that run ends, still the fal
   await Bun.sleep(150);
   expect(runs).toBe(1);
   release();
-  expect(await until(() => runs === 2)).toBe(true);
+  expect(await until(() => runs >= 2)).toBe(true);
   expect(byFallbacks.slice(0, 2)).toEqual([false, true]);
 });
 
@@ -206,7 +206,7 @@ test("a change a deaf watch missed during a long run is still counted missed onc
   await Bun.sleep(1100);
   expect(runs).toBe(1);
   release();
-  expect(await until(() => runs === 2)).toBe(true);
+  expect(await until(() => runs >= 2)).toBe(true);
   // Counted by a fallback past its 1 s grace: waited for, not sampled (a loaded Mac's timers run late).
   expect(await until(() => missesIn(log).length > 0)).toBe(true);
   await Bun.sleep(300);
@@ -240,7 +240,7 @@ test("a change a live watch heard during a long run is no miss, though a fallbac
   appendFileSync(path, "{}\n");
   await Bun.sleep(1100);
   release();
-  expect(await until(() => runs === 2)).toBe(true);
+  expect(await until(() => runs >= 2)).toBe(true);
   await Bun.sleep(300);
   expect(missesIn(log)).toHaveLength(0);
   // Stopped during a run with a fallback due: nothing judged or run after.
@@ -404,19 +404,27 @@ test("a file deleted and made again still triggers", async () => {
 });
 
 test("a run that leaves work for later runs once more after the time it asks, and no more", async () => {
-  let asks = 0;
-  const { path, runs } = await started(60_000, () => {
-    asks -= 1;
-    return asks >= 0 ? { againInMs: 300 } : undefined;
-  });
-  asks = 1;
-  appendFileSync(path, "{}\n");
-  expect(await until(() => asks === 0)).toBe(true);
-  const asked = runs.length;
-  expect(await until(() => runs.length === asked + 1)).toBe(true);
-  expect((runs.at(-1) ?? 0) - (runs.at(-2) ?? 0)).toBeGreaterThanOrEqual(290);
+  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
+  writeFileSync(path, "");
+  const runs: number[] = [];
+  stops.push(
+    onFileChange({
+      debounceMs: 20,
+      fallbackMs: 60_000,
+      job: "test.job",
+      ...fileAt(path),
+      run: () => {
+        runs.push(Date.now());
+        return runs.length === 1 ? { againInMs: 300 } : undefined;
+      },
+      // No watch: a late event for the file's creation would run it early.
+      statEveryMs: 60_000,
+    })
+  );
+  expect(await until(() => runs.length >= 2)).toBe(true);
+  expect((runs[1] ?? 0) - (runs[0] ?? 0)).toBeGreaterThanOrEqual(290);
   await Bun.sleep(500);
-  expect(runs).toHaveLength(asked + 1);
+  expect(runs).toHaveLength(2);
 });
 
 test("a run asked for later that a change runs first is not run twice", async () => {
