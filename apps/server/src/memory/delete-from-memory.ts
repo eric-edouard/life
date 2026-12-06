@@ -324,16 +324,8 @@ async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
       }
       return named("file", file.description ?? file.text ?? ref.file);
     }
-    case "matter": {
-      // The legacy store's title, else the log's goal (a matter only the log holds).
-      const title =
-        readMatters().find((m) => m.id === id)?.title ??
-        readMatterByIdIndexed(id)?.goal;
-      if (title === undefined) {
-        throw new Error(`Not done: no matter ${id}.`);
-      }
-      return named("matter", title);
-    }
+    case "matter":
+      return named("matter", matterTitleOf(id));
     case "decision": {
       const card = agentQuestionsNow().find((d) => d.id === id);
       if (!card) {
@@ -346,6 +338,17 @@ async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
         `Not done: a deletion names no ${ref.kind}: its units, its messages or its turns instead.`
       );
   }
+}
+
+/** Matter `id`'s title in the legacy store, else its goal in the log (a matter only the log holds). */
+function matterTitleOf(id: string) {
+  const title =
+    readMatters().find((m) => m.id === id)?.title ??
+    readMatterByIdIndexed(id)?.goal;
+  if (title === undefined) {
+    throw new Error(`Not done: no matter ${id}.`);
+  }
+  return title;
 }
 
 /** A line's own words, for the cuts on it: a message's text, a turn's words, as the reads give them. */
