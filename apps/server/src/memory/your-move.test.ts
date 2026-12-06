@@ -279,13 +279,13 @@ const REFACTOR = {
   ref: "obs_000000000086",
   text: "Refactor the invoice exporter",
 };
-const hiddenByAttention = {
-  attentionGateOf: (id: string) => (id === MATTER.id ? "hidden" : undefined),
+const hiddenByMatter = {
+  matterGateOf: (id: string) => (id === MATTER.id ? "hidden" : undefined),
 } as const;
 
-test("card sort: an attention-hidden matter is on its matter's page only, with no Start", () => {
+test("card sort: a matter-hidden matter is on its matter's page only, with no Start", () => {
   const solo = { matters: [{ ...MATTER, openSteps: [REFACTOR, WAIT] }] };
-  const [card] = moves({ ...solo, ...hiddenByAttention });
+  const [card] = moves({ ...solo, ...hiddenByMatter });
   expect(card).toMatchObject({ subject: REFACTOR.ref });
   expect(card?.[HOW_ASKED]?.isMoveHidden).toBe(true);
   // Never on the wire: `openingPart` says where it stands.
@@ -303,7 +303,7 @@ test("private-matter-never-in-inbox: a quiet matter's card is in his inbox, afte
     matters: [{ ...MATTER, openSteps: [{ ...OWN, when: "2026-11-29" }] }],
     today: "2026-11-28",
   };
-  const [quiet] = moves({ ...solo, attentionGateOf: () => "quiet" });
+  const [quiet] = moves({ ...solo, matterGateOf: () => "quiet" });
   const [loud] = moves(solo);
   expect(isInboxCheck(quiet as Check)).toBe(true);
   // Due tomorrow, yet never in his `now` part nor the badge: done or still on.
@@ -319,8 +319,8 @@ test("private-matter-never-in-inbox: a quiet matter's card is in his inbox, afte
   // Under "Still yours to do?", the matter's latest evidence, linked: newer than the step it asks.
   const [told] = moves({
     ...solo,
-    attentionGateOf: () => "quiet",
     lines: [line({ id: WAIT.ref, unit: "unit_000000000009" })],
+    matterGateOf: () => "quiet",
     titles: new Map([["unit_000000000009", "Noor"]]),
   });
   expect(told?.context).toContain(
@@ -330,13 +330,13 @@ test("private-matter-never-in-inbox: a quiet matter's card is in his inbox, afte
   const msg = "msg:whatsapp|m1";
   const [bare] = moves({
     ...solo,
-    attentionGateOf: () => "quiet",
+    matterGateOf: () => "quiet",
     matters: [{ ...solo.matters[0], steps: [OWN, { ...WAIT, ref: msg }] }],
   } as never);
   expect(bare?.context).toContain(`Last mentioned [21 Oct](life:${msg}).`);
   // Never handed out, even with no step of his.
   const hidden = isMoveHiddenOf({
-    attentionGateOf: () => "quiet",
+    matterGateOf: () => "quiet",
     today: "2026-11-28",
   });
   expect(hidden(solo.matters[0] as never)).toBe(true);

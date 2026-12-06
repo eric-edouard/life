@@ -2,9 +2,9 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { writeJson } from "../core/files";
 import { promptNameOf } from "../models/prompt-parts";
-import { type MatterView, nextStepNow } from "./matter-read";
+import { type MatterView, nextStepNow } from "./matters/matter-view";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as matters from "./matters";
+import * as matters from "./matters/matters";
 import {
   projectInputOf,
   projectSituations,

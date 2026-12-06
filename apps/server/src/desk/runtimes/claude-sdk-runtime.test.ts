@@ -17,7 +17,7 @@ import { RULES_HEADING } from "../../core/names";
 import { AGENT_ACTS } from "../../core/paths";
 import { readSettings, rereadSettings, setSettings } from "../../core/settings";
 import { readOpenSessionRecords } from "../../host/open-session-records";
-import { doorOf } from "../door-keys";
+import { doorOf } from "../door/door-keys";
 import { fakeQueryFactory } from "./claude-fake-query";
 import {
   claudeQueryOptionsOf,

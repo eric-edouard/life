@@ -11,7 +11,7 @@ struct MatterPresentation: Identifiable {
 
 /// Full-screen Matter view in the same editorial grammar as `AskFullScreenView` (`ZoomPageShell`):
 /// shows the ending, who moves next ("I'm handling it" / "Hand back"), active draft & open asks,
-/// wait and next check, coding/worker progress, durable conversation, steps, and cited evidence.
+/// wait and next look, coding/worker progress, durable conversation, steps, and cited evidence.
 struct MatterFullScreenView: View {
     let presentation: MatterPresentation
     @Environment(LifeStore.self) private var life
@@ -147,7 +147,7 @@ struct MatterFullScreenView: View {
         // 5. Wait & Next Check
         if let waitDetails = waitSummary(of: matter) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                MatterSectionHeading("Wait & next check")
+                MatterSectionHeading("Wait & next look")
                 MatterWaitStrip(
                     expects: waitDetails.expects,
                     closesOnMatch: waitDetails.closesOnMatch,
@@ -267,7 +267,7 @@ struct MatterFullScreenView: View {
             closesOnMatch = false
         }
 
-        let checkDate = matter.nextCheck ?? matter.primaryAgent?.wait?.until
+        let checkDate = matter.nextLook ?? matter.primaryAgent?.wait?.until
         let nextCheckLine = checkDate.map { "Next check \($0.relativeDay(now: life.now(), withTime: true))" }
 
         if let expects, !expects.isEmpty {

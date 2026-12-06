@@ -30,8 +30,8 @@ import {
   type MatterStepNow,
   matterOfSteps,
   openStepsOf,
-} from "../memory/matter-read";
-import { readMatterBook } from "../memory/matters";
+} from "../memory/matters/matter-view";
+import { readMatterBook } from "../memory/matters/matters";
 import { samePersonPairOf } from "../memory/same-person";
 import { readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";

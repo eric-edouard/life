@@ -2,7 +2,11 @@ import { expect, test } from "bun:test";
 import type { Observation } from "../records/observation";
 import { checksOf } from "./checks";
 import { holdOn, inputs } from "./checks-test-inputs";
-import { type MatterRecords, matterViewsOf, OWED_BY_HIM } from "./matter-read";
+import {
+  type MatterRecords,
+  matterViewsOf,
+  OWED_BY_HIM,
+} from "./matters/matter-view";
 import { HOW_ASKED } from "./opening-part";
 import { inheritEndings, succeedsOf } from "./re-read-succession";
 import { OWNER } from "./read-truth";
@@ -90,9 +94,9 @@ test("every open step of his is asked, or has a recorded ending", () => {
   );
   const checks = checksOf(
     inputs([], {
-      attentionGateOf: (id) =>
-        id === matter(4, [quiet.id]).id ? "hidden" : undefined,
       heldByAgents: [holdOn(byStopped.id, { status: "stopped" })],
+      matterGateOf: (id) =>
+        id === matter(4, [quiet.id]).id ? "hidden" : undefined,
       matters: book,
       today: TODAY,
     })

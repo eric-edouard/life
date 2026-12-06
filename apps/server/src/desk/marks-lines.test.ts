@@ -7,8 +7,8 @@ import type { AssignmentRow } from "../host/desk-read";
 import { rateDecision } from "../memory/decision-after-answer";
 import { DECISIONS } from "../memory/decision-lines";
 import { answerDecision, requestDecision } from "../memory/decisions";
-import { openDesk } from "./desk-store";
-import { marksLinesOf } from "./packet-records";
+import { openDesk } from "./store/desk-store";
+import { marksLinesOf } from "./store/packet-records";
 
 // His marks on an agent's cards reach its next turn. Made-up card and agent.
 

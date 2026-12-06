@@ -8,7 +8,7 @@ import type { AnswerIcon } from "../records/answer-icon";
 import type { PlanStep } from "./card-request";
 import type { Decision, doneSeenShownOf } from "./decision-lines";
 import type { StoredDraft } from "./draft";
-import type { AgentHold } from "./held-matters";
+import type { AgentHold } from "./matters/held-matters";
 import type { needsShownOf } from "./needs";
 import type { HOW_ASKED, HowAsked } from "./opening-part";
 import type { Party } from "./party";

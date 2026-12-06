@@ -81,7 +81,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 - One draft per card: a batch card is not built (`docs/glossary.md`, "batch send").
 - One open draft per chat (`memory/draft-contest.ts`, `docs/tasks.md`). No agent withdraws another's
   card; a send his answer started holds its chat until it ends.
-- Agents hold no send tool, and the send guard refuses their own sends (`desk/send-guard.ts`). A session in his own app
+- Agents hold no send tool, and the send guard refuses their own sends (`desk/door/send-guard.ts`). A session in his own app
   sends only this way too: it asks the card as `owner` and answers it once he approved the exact text in that chat,
   never by typing in another app.
 - A file he approved leaves the Mac for its network (`SECURITY.md`). Life's only other mail and notifications go to him.
@@ -109,7 +109,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   that matter's worker); his complaint reaches the caretaker only this way
 - `answer_ask` (his T3 trial, his yes): only the paired agent `desk.asksAnsweredBy` names, over the door's
   loopback: picks up, may send its answer so far as it grows (`partial`, only his phone's words of that ask), then
-  answers, his ask once (`desk/main-session-outside.ts`); with `follows` (his yes), up to 5 follow-ups
+  answers, his ask once (`desk/main-session/main-session-outside.ts`); with `follows` (his yes), up to 5 follow-ups
   under an ask it answered, within a day of it (`followOutsideAnswer`: work it started brought back); with `step` alone
   (his yes), the bare name of a tool it calls while his ask waits for its answer, which Life shows as its
   own step line (`receiveOutsideStep`, `stepOf`), never its words, at most one a second, nothing stored; it sends nothing

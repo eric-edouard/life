@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { recordAgentAct } from "../../core/agent-acts";
 import { AGENT_ACTS, LIFE_STATE_DIR } from "../../core/paths";
 import { AGENT_CONTEXT_TOKENS, agentWindowOf } from "../../models/llm";
-import { agentActOf } from "../send-guard";
+import { agentActOf } from "../door/send-guard";
 import { resultTextOf } from "./tool-results";
 
 // Claude's `PostToolUse` hooks (`claude-query-options.ts`): its outside results (the shell, the web, MCP servers, a read of

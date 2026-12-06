@@ -1,21 +1,21 @@
 import type { CheckGroup } from "../core/names";
 import { LIFE_ASKER } from "../core/names";
-import type { AttentionMatter } from "../records/attention";
+import type { Matter } from "../records/matter-version";
 import type { InferredPerson } from "../records/observation";
 import type { AtOrganization } from "./at-organization";
 import type { Quote } from "./check-quotes";
 import type { NameContext, nameGroupsOf } from "./check-sentences";
 import type { Decision } from "./decision-lines";
 import type { Fix } from "./fix-checks";
-import type { AgentHold } from "./held-matters";
 import { type BeingFixed, type Check, LIFE_CHECKS } from "./life-checks";
+import type { AgentHold } from "./matters/held-matters";
+import { newMatterOffersOf } from "./matters/matter-list";
 import {
   isAwaitingHisWord,
   type MatterStepNow,
   type MatterView,
   matterPeopleOf,
-} from "./matter-read";
-import { newMatterOffersOf } from "./read-matters";
+} from "./matters/matter-view";
 import type { samePersonPairsOf } from "./same-person";
 import type { GuessedQueueItem } from "./voice-guesses";
 import type { People, Shown } from "./who";
@@ -49,8 +49,6 @@ export interface Where {
 export interface CheckInputs {
   /** The people of his directory who may be at an organization of it (`atOrganizationPairsOf`), worked out once by the reader. */
   atOrganizations: readonly AtOrganization[];
-  /** Each matter's attention gate (`attentionGatesOf`). */
-  attentionGateOf?: YourMoveInputs["attentionGateOf"];
   /** The open decisions (`decisionsNow`), each as asked by the agent holding it now, with its session (`HeldRead.cardHolders`). */
   decisions: readonly (Decision & { session?: string })[];
   /** Every ref he deleted (`deletionsOf`): a card on one never shows again. */
@@ -63,21 +61,23 @@ export interface CheckInputs {
   fixes?: readonly Fix[];
   /** His complaints at work with the caretaker, by the cause each names (`causeOf`): that card shows it being fixed. */
   fixing?: ReadonlyMap<string, BeingFixed>;
-  /** Held (`probably_done`) attention matters: those the observer asks him about (`endingAskedAt`) surface as `"ending"` checks until confirmed or rejected. */
-  heldAttention?: readonly AttentionMatter[];
   /** Every registered agent's anchors as facts (host's `heldByAgents`), for the hold rule (`isHeldOf`); null while the desk is off or unreadable: then no new matter is offered. */
   heldByAgents: readonly AgentHold[] | null;
+  /** Held (`probably_done`) matters: those the observer asks him about (`endingAskedAt`) surface as `"ending"` checks until confirmed or rejected. */
+  heldMatter?: readonly Matter[];
   /** Whether the hand-out takes a matter (by its id): the desk is on and it is one of his (`isOneOfHis`); it then gets no Start. */
   isForHandOut: (matter: string) => boolean;
   /** Whether he holds a matter (by its id, `ownerHeldIdsOf`): not offered until his hand-back, as the hand-out. */
   isOwnerHolding?: (matter: string) => boolean;
   /** Whether a matter (by its id) is of a parked or done project (`isParkedMatterOf`): the hand-out starts none, nor is one offered, nor is his move asked. */
   isParked: (matter: string) => boolean;
-  /** Whether a matter (by its id) waits on its expected fact (`waitingIdsOf`): not offered until its next check, as the hand-out. */
+  /** Whether a matter (by its id) waits on its expected fact (`waitingIdsOf`): not offered until its next look, as the hand-out. */
   isWaiting?: (matter: string) => boolean;
   /** Every observation that shows, and the ids of those that are kept: active, at or above `KEEP_AT`. */
   kept: ReadonlySet<string>;
   lines: readonly Line[];
+  /** Each matter's matter gate (`matterGatesOf`). */
+  matterGateOf?: YourMoveInputs["matterGateOf"];
   matterRank?: YourMoveInputs["matterRank"];
   matters: readonly (Pick<
     MatterView,

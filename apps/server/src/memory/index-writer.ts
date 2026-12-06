@@ -22,7 +22,7 @@ import {
   UNIT_TEXT,
 } from "./index-rows";
 import { INSTRUCTIONS } from "./instructions";
-import { MATTER_ICON_PICKS } from "./matter-icons";
+import { MATTER_ICON_PICKS } from "./matters/matter-icons";
 import {
   APPOINTMENT_EVENTS,
   APPOINTMENTS,

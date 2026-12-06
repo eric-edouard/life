@@ -30,8 +30,8 @@ import { expectWire } from "./wire-fixture";
 test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_agents and read_person_pictures answer what Kit's models decode", async () => {
   const checks = await import("../../memory/checks");
   const who = await import("../../memory/who");
-  const book = await import("../../memory/matters");
-  const icons = await import("../../memory/matter-icons");
+  const book = await import("../../memory/matters/matters");
+  const icons = await import("../../memory/matters/matter-icons");
   const items = await import("../../memory/read-open-items");
   const agents = await import("../registered-agents");
   // On: the transfer's look is a payment's (`doneSeenByOf`).

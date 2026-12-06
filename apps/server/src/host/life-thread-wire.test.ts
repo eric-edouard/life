@@ -122,7 +122,7 @@ beforeEach(async () => {
       {} as never
     ),
     spyOn(
-      await import("../memory/matters"),
+      await import("../memory/matters/matters"),
       "readMatterBook"
     ).mockResolvedValue([]),
     spyOn(await import("../memory/draft-send"), "sendDraft").mockResolvedValue([
@@ -175,7 +175,7 @@ test("an open card his Later holds is later, with the day it comes back, and on 
   const held = await card("whatsapp", "Ask Kit");
   open = [held];
   const later = spyOn(
-    await import("../memory/matters"),
+    await import("../memory/matters/matters"),
     "readLaterUntil"
   ).mockReturnValue(() => "2026-11-19T09:00:00.000Z");
   const page = await thread();

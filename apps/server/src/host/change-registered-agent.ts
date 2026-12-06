@@ -6,8 +6,8 @@ import { DESK_AGENT } from "../core/names";
 import { off } from "../core/outputs";
 import { git } from "../core/proc";
 import { expand, settings } from "../core/settings";
-import { matterOfSteps } from "../memory/matter-read";
-import { readMatterBook } from "../memory/matters";
+import { matterOfSteps } from "../memory/matters/matter-view";
+import { readMatterBook } from "../memory/matters/matters";
 import { recordCorrection } from "../memory/memory-files";
 import { areaFor } from "../memory/read-area-page";
 import { loadTruth, type Truth } from "../memory/read-truth";
@@ -30,7 +30,7 @@ import type { ToolCall } from "./http/mcp-tool";
 
 // His word about a registered agent, from a chat (`change_registered_agent`): one ask of the desk (`DESK_AGENT`) in
 // the ledger, with the change it names (`after.agentChange`). The connector starts nothing: the desk applies it within a
-// tick (`desk/agent-changes.ts`), and this waits a few seconds for what it did. Only Life-side facts are checked here
+// tick (`desk/door/agent-changes.ts`), and this waits a few seconds for what it did. Only Life-side facts are checked here
 // (his subject's matter or project); which agent, its status, the runtime and the folder are the desk's.
 
 /** What the connector takes: the change, with a matter named by any of its ids (`step`), and his words. */

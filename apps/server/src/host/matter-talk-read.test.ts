@@ -1,16 +1,16 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { appendAttentionMatter } from "../memory/attention-store";
-import { ATTENTION_MATTERS } from "../memory/memory-files";
+import { appendMatter } from "../memory/matters/matter-store";
+import { MATTER_VERSIONS } from "../memory/memory-files";
 import { readMatterTalk } from "./matter-talk-read";
 
 afterEach(() => {
-  rmSync(ATTENTION_MATTERS, { force: true });
+  rmSync(MATTER_VERSIONS, { force: true });
 });
 
-test("readMatterTalk includes wait, nextCheck, deadline, sources, unknowns and ownerHoldsSince when stored", () => {
+test("readMatterTalk includes wait, nextLook, deadline, sources, unknowns and ownerHoldsSince when stored", () => {
   const id = "matter_00000000aa01";
-  appendAttentionMatter({
+  appendMatter({
     areas: [],
     at: "2026-12-03T10:00:00Z",
     deadline: "2026-12-06T18:00:00Z",
@@ -22,7 +22,7 @@ test("readMatterTalk includes wait, nextCheck, deadline, sources, unknowns and o
     impact: "medium",
     materialChange: "none",
     matterKey: id,
-    nextCheck: "2026-12-05T09:00:00Z",
+    nextLook: "2026-12-05T09:00:00Z",
     notifiedAt: null,
     notifiedDeadline: null,
     notifiedVersions: null,
@@ -56,7 +56,7 @@ test("readMatterTalk includes wait, nextCheck, deadline, sources, unknowns and o
   const talk = readMatterTalk(id);
   expect(talk.ownerHoldsSince).toBe("2026-12-03T12:00:00Z");
   expect(talk.deadline).toBe("2026-12-06T18:00:00Z");
-  expect(talk.nextCheck).toBe("2026-12-05T09:00:00Z");
+  expect(talk.nextLook).toBe("2026-12-05T09:00:00Z");
   expect(talk.wait).toEqual({
     ends: false,
     expects: "Quote and pickup day from the shop",
@@ -79,7 +79,7 @@ test("readMatterTalk omits optional attention fields for unknown matters", () =>
   const talk = readMatterTalk("matter_00000000ffff");
   expect(talk.ownerHoldsSince).toBeUndefined();
   expect(talk.wait).toBeUndefined();
-  expect(talk.nextCheck).toBeUndefined();
+  expect(talk.nextLook).toBeUndefined();
   expect(talk.sources).toBeUndefined();
   expect(talk.unknowns).toBeUndefined();
 });

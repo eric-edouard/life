@@ -10,8 +10,6 @@ import { rotateProcessLogs } from "../core/service";
 import { readSettings, setSettings, settings } from "../core/settings";
 import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { type RecentVoice, readRecentVoice } from "../memory/arrival-intake";
-import { runAttentionArrival } from "../memory/attention-arrival";
-import { markOfferedForInbox } from "../memory/attention-store";
 import { DECISIONS } from "../memory/decision-lines";
 import { recordSignIns } from "../memory/fix-checks";
 import { gather } from "../memory/gather";
@@ -21,7 +19,9 @@ import {
   reindex,
   reindexUnits,
 } from "../memory/index-writer";
-import { pickIconsOnArrival } from "../memory/matter-icons";
+import { runMatterArrival } from "../memory/matters/matter-arrival";
+import { pickIconsOnArrival } from "../memory/matters/matter-icons";
+import { markOfferedForInbox } from "../memory/matters/matter-store";
 import { isLocked, locked, processingSince } from "../memory/memory-lock";
 import { describeFilesOnArrival } from "../memory/message-files";
 import { writePersonPictures } from "../memory/person-pictures";
@@ -487,7 +487,7 @@ function startArrivalReader(
   }
   readingArrivals = true;
   voice()
-    .then((v) => runAttentionArrival({ ...evidence, voice: v }, people))
+    .then((v) => runMatterArrival({ ...evidence, voice: v }, people))
     .then((res) => {
       if (!settings().desk) {
         markOfferedForInbox();

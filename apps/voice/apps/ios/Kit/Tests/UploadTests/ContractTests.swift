@@ -150,7 +150,7 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
             "agent", "aura", "setting", "status",
         ])
     #expect(try quoted("records/main-session-wire.ts", /code\?: ([^;]*);/) == client(MainSessionErrorCode.self))
-    #expect(try quoted("memory/matter-read.ts", /const STATUSES = \[([^\]]*)\]/) == client(MatterStatus.self))
+    #expect(try quoted("memory/matters/matter-view.ts", /const STATUSES = \[([^\]]*)\]/) == client(MatterStatus.self))
     #expect(
         try quoted("host/appointments-calendar.ts", /(?s)type Changed =(.*?)\};/)
             == client(AppointmentChange.Result.self))
@@ -163,8 +163,11 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
     #expect(
         try quoted("records/matter.ts", /NextStepKind = z\.enum\(\[([^\]]*)\]/).union(["wait_decision"])
             == client(MatterRow.StepKind.self))
-    #expect(try quoted("memory/matter-read.ts", /(?s)type StepEnding = (.*?)\n\);/) == client(MatterStep.Ended.self))
-    #expect(try quoted("memory/matter-read.ts", /export type ByWhom<T> = T & \{([^}]*)\}/) == client(Author.self))
+    #expect(
+        try quoted("memory/matters/matter-view.ts", /(?s)type StepEnding = (.*?)\n\);/) == client(MatterStep.Ended.self)
+    )
+    #expect(
+        try quoted("memory/matters/matter-view.ts", /export type ByWhom<T> = T & \{([^}]*)\}/) == client(Author.self))
     // An agent as read: the stored statuses, with `active` read as running or waiting.
     let stored = try quoted("records/registered-agent.ts", /export type AgentStatus = ([^;]*);/)
     #expect(stored.subtracting(["active"]).union(["running", "waiting"]) == client(AgentStatus.self))
@@ -202,7 +205,7 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
             == client(Integration.State.self))
     #expect(try quoted("host/integrations.ts", /group: ([^;]*);/) == client(Integration.Group.self))
     // The setup interview's tab and the block catalog's version, as the server writes them.
-    let prompt = try source("desk/main-session-prompt.ts")
+    let prompt = try source("desk/main-session/main-session-prompt.ts")
     let interview = try #require(prompt.firstMatch(of: /SETUP_INTERVIEW = "([^"]*)"/))
     #expect(String(interview.output.1) == Onboarding.setupInterviewTab)
     let catalog = try #require(try source("records/answer-blocks.ts").firstMatch(of: /const CATALOG = (\d+)/))

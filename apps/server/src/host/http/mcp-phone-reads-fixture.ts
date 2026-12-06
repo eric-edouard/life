@@ -250,8 +250,19 @@ export const madeUpBase: Omit<CheckInputs, "nameGroups"> = {
   deleted: new Set(),
   dismissed: [],
   dismissedChecks: new Set(),
+  heldByAgents: [
+    {
+      agent: "agt_000000000001",
+      closedAt: null,
+      openedBy: "owner",
+      outcome: null,
+      status: "active",
+      step: "obs_000000000005",
+      whyNotStarted: null,
+    },
+  ],
   // The ending: a matter Life holds as probably done, on a message it quotes, that a later look asked him about.
-  heldAttention: [
+  heldMatter: [
     {
       areas: [],
       at: "2026-10-12T09:00:00.000Z",
@@ -267,7 +278,7 @@ export const madeUpBase: Omit<CheckInputs, "nameGroups"> = {
       impact: "low",
       materialChange: "none",
       matterKey: "strap",
-      nextCheck: null,
+      nextLook: null,
       notifiedAt: null,
       notifiedDeadline: null,
       notifiedVersions: null,
@@ -288,17 +299,6 @@ export const madeUpBase: Omit<CheckInputs, "nameGroups"> = {
       steps: [{ kind: "to_do", ref: "obs_000000000005" }],
       title: "Mend the strap",
       unknowns: [],
-    },
-  ],
-  heldByAgents: [
-    {
-      agent: "agt_000000000001",
-      closedAt: null,
-      openedBy: "owner",
-      outcome: null,
-      status: "active",
-      step: "obs_000000000005",
-      whyNotStarted: null,
     },
   ],
   isForHandOut: () => false,

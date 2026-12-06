@@ -105,7 +105,7 @@ doc named.
 - **Content never runs Life's code**, and Life's own output never re-enters memory. Model calls see no tools and no
   instruction files; words only choose a wake as `desk.md` lists, never become an instruction.
 - **Life starts and wakes his registered agents, and nothing else of Life does.** The desk is the one dispatcher; an
-  agent's only limit from Life is the send guard (`desk/send-guard.ts`). Every spoken ask ends with something he sees.
+  agent's only limit from Life is the send guard (`desk/door/send-guard.ts`). Every spoken ask ends with something he sees.
   `desk.md`, `SECURITY.md` "Agents".
 - **Life acts in one place**: his one to-do list backend through `changeTodoItem`, his calendar's Life events, and a
   card's event or Apify run on his pick. `acts-and-sends.md`.
@@ -117,7 +117,7 @@ doc named.
   it off), updated in the same PR that adds it (`scripts/what-leaves.test.ts` fails on a host it doesn't name). Nothing leaves that the user can't own or turn off; anything hosted for
   users (the relay, push) can't read their data: end-to-end encrypted, ids only.
 - **The connector writes only what `acts-and-sends.md` lists; never add a tool that sends or edits anything else.**
-  One outside agent, only while `desk.asksAnsweredBy` names it (his yes), may answer his asks, follow them up and name
+  One paired agent, the asks answerer, only while `desk.asksAnsweredBy` names it (his yes), may answer his asks, follow them up and name
   the tools it calls while he waits (`answer_ask`, `follows`, `step`: `acts-and-sends.md`). Life serves no page and
   signs its own tokens, except Windows' setup page, on 127.0.0.1 behind the local key (the owner's ruling).
 - **He is the center, not one more person:** his page and situation are projections like anyone's; his goals live only

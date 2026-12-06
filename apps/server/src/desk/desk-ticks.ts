@@ -4,9 +4,9 @@ import { onFileChange } from "../core/file-trigger";
 import { DECISIONS } from "../memory/decision-lines";
 import { INSTRUCTIONS } from "../memory/instructions";
 import {
-  ATTENTION_MATTERS,
   CORRECTIONS,
   LEDGER,
+  MATTER_VERSIONS,
   MEMORY,
 } from "../memory/memory-files";
 
@@ -16,7 +16,7 @@ import {
  * waits for the fallback.
  */
 const DESK_INPUTS = new Set(
-  [ATTENTION_MATTERS, CORRECTIONS, DECISIONS, INSTRUCTIONS, LEDGER].map((p) =>
+  [MATTER_VERSIONS, CORRECTIONS, DECISIONS, INSTRUCTIONS, LEDGER].map((p) =>
     basename(p)
   )
 );

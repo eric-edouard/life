@@ -19,10 +19,10 @@ import {
   voice,
 } from "./checks-test-inputs";
 import { checksText } from "./checks-text";
-import type { AgentHold } from "./held-matters";
 import type { Check } from "./life-checks";
+import type { AgentHold } from "./matters/held-matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as matters from "./matters";
+import * as matters from "./matters/matters";
 import { OBSERVATIONS, UNITS } from "./memory-files";
 import { locked } from "./memory-lock";
 import { openingPartOf } from "./opening-part";
@@ -503,7 +503,7 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
     none({ isForHandOut: (id) => id === matter.id }),
     none({ dismissed: [["obs_000000000071"]] }),
     none({ isParked: () => true }),
-    // It waits on its expected fact until its next check: neither handed out nor offered.
+    // It waits on its expected fact until its next look: neither handed out nor offered.
     none({ isWaiting: (id) => id === matter.id }),
     none({ matters: [{ ...matter, goal: undefined }] }),
     none({ matters: [{ ...matter, nextStep: wait }] }),
@@ -532,9 +532,9 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
         ),
       ],
     }).filter((c) => c.group === "new matter"),
-    // Card sort (28 Nov 2026): its your move card hidden by attention gate, it is never offered either.
+    // Card sort (28 Nov 2026): its your move card hidden by matter gate, it is never offered either.
     ...(["hidden", "quiet"] as const).map((gate) =>
-      none({ attentionGateOf: () => gate, matters: [asked] }).filter(
+      none({ matterGateOf: () => gate, matters: [asked] }).filter(
         (c) => c.kind !== "your move"
       )
     ),

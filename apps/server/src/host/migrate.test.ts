@@ -13,11 +13,12 @@ import { join } from "node:path";
 import { APP_FOLDERS } from "../core/platform";
 import { Correction } from "../records/observation";
 import {
-  attentionLineOf,
-  canMoveVoiceFolders,
+  isAppOnOwnLife,
+  migrateMatterNames,
   migrateSettings,
   migrateVoiceDisk,
   settingsOf,
+  stepKindLineOf,
 } from "./migrate";
 
 test("the settings step drops `agents` and keeps the rest; a file without it is left as it is", async () => {
@@ -117,10 +118,10 @@ test("the corrections step: his I don't care on a name becomes that name's quest
   expect(readFileSync(path, "utf8")).toBe(before);
 });
 
-test("the attention step: a step of kind fact becomes news, a held probably_done ending_unconfirmed, line for line; the rest byte for byte", async () => {
+test("the matter step: a step of kind fact becomes news, a held probably_done ending_unconfirmed, line for line; the rest byte for byte", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
   mkdirSync(join(dir, "memory"));
-  const path = join(dir, "memory", "attention-matters.jsonl");
+  const path = join(dir, "memory", "matter-versions.jsonl");
   const open =
     '{"id":"matter_000000000001","state":"open","steps":[{"kind":"to_do"}],"title":"fact"}';
   const news =
@@ -130,8 +131,53 @@ test("the attention step: a step of kind fact becomes news, a held probably_done
   expect(readFileSync(path, "utf8")).toBe(
     `${open}\n{"id":"matter_000000000002","state":"ending_unconfirmed","steps":[{"ending":"ending_unconfirmed","kind":"news"},{"kind":"episode"}]}\n`
   );
-  expect(attentionLineOf(open)).toBe(open);
-  expect(attentionLineOf(attentionLineOf(news))).toBe(attentionLineOf(news));
+  expect(stepKindLineOf(open)).toBe(open);
+  expect(stepKindLineOf(stepKindLineOf(news))).toBe(stepKindLineOf(news));
+});
+
+test("the matter names step: attention-matters.jsonl moves to matter-versions.jsonl line for line (nextLook, the matter prompt), a deletion's attention keys read matter:, his words stay, the seen state stays on a copy; run again, nothing changes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
+  const state = mkdtempSync(join(tmpdir(), "life-migrate-"));
+  mkdirSync(join(dir, "memory"));
+  mkdirSync(join(state, "watch"));
+  const old = join(dir, "memory", "attention-matters.jsonl");
+  const versions = join(dir, "memory", "matter-versions.jsonl");
+  const corrections = join(dir, "memory", "corrections.jsonl");
+  const plain =
+    '{"id":"matter_000000000001","nextLook":null,"state":"open","steps":[{"kind":"to_do"}],"title":"memory-attention-observer, nextCheck attention"}';
+  const checked =
+    '{"id":"matter_000000000002","madeBy":{"prompt":"memory-attention-observer.v5"},"nextCheck":"2026-12-03T09:00:00.000Z","state":"open","steps":[{"kind":"to_do"}]}';
+  writeFileSync(old, `${checked}\n${plain}\n${checked}\n`);
+  const other =
+    '{"at":"2026-11-15T09:00:00.000Z","kind":"wrong","note":"attention:matter_000000000001","observations":["obs_000000000001"],"schemaVersion":1}';
+  const deleted =
+    '{"keptMatterVersions":[{"dropped":["a"],"key":"attention:matter_000000000002:3"}],"kind":"deleted","note":"attention:x","shown":["attention:matter_000000000002:3","persona:p1"]}';
+  writeFileSync(corrections, `${other}\n${deleted}\n`);
+  writeFileSync(join(state, "watch", "attention-seen.json"), "{}");
+  await migrateSettings(state, dir);
+  expect(existsSync(old)).toBe(false);
+  const moved =
+    '{"id":"matter_000000000002","madeBy":{"prompt":"memory-matter-observer.v5"},"nextLook":"2026-12-03T09:00:00.000Z","state":"open","steps":[{"kind":"to_do"}]}';
+  expect(readFileSync(versions, "utf8")).toBe(`${moved}\n${plain}\n${moved}\n`);
+  expect(readFileSync(corrections, "utf8")).toBe(
+    `${other}\n{"keptMatterVersions":[{"dropped":["a"],"key":"matter:matter_000000000002:3"}],"kind":"deleted","note":"attention:x","shown":["matter:matter_000000000002:3","persona:p1"]}\n`
+  );
+  // Life's state moves only in the app on his own Life (`isAppOnOwnLife`), never on a copy.
+  expect(existsSync(join(state, "watch", "attention-seen.json"))).toBe(true);
+  const before = readFileSync(versions, "utf8");
+  await migrateSettings(state, dir);
+  expect(readFileSync(versions, "utf8")).toBe(before);
+});
+
+test("the matter names step refuses when both the old and the new matters file are there, and overwrites nothing", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
+  mkdirSync(join(dir, "memory"));
+  writeFileSync(join(dir, "memory", "attention-matters.jsonl"), "{}\n");
+  writeFileSync(join(dir, "memory", "matter-versions.jsonl"), "{}\n{}\n");
+  await expect(migrateMatterNames(dir)).rejects.toThrow("already there");
+  expect(
+    readFileSync(join(dir, "memory", "matter-versions.jsonl"), "utf8")
+  ).toBe("{}\n{}\n");
 });
 
 test("the draft files step: a card's one stamped file becomes its files, a batch's too; a recent message's file and every other line stay byte for byte", async () => {
@@ -254,7 +300,7 @@ test("the voice disk step stops voice jobs, atomically moves lifelog folders and
   rmSync(root, { force: true, recursive: true });
 });
 
-test("canMoveVoiceFolders is true only for an installed app (no .git) on his own Life, never a checkout or a copy/demo", () => {
+test("isAppOnOwnLife is true only for an installed app (no .git) on his own Life, never a checkout or a copy/demo", () => {
   const root = mkdtempSync(join(tmpdir(), "life-migrate-guard-"));
   const appCode = join(root, "app-resources");
   const checkoutCode = join(root, "checkout");
@@ -263,10 +309,10 @@ test("canMoveVoiceFolders is true only for an installed app (no .git) on his own
   mkdirSync(join(checkoutCode, ".git"), { recursive: true });
   mkdirSync(copyData, { recursive: true });
 
-  expect(canMoveVoiceFolders(APP_FOLDERS.data, appCode)).toBe(true);
-  expect(canMoveVoiceFolders(copyData, appCode)).toBe(false);
-  expect(canMoveVoiceFolders(APP_FOLDERS.data, checkoutCode)).toBe(false);
-  expect(canMoveVoiceFolders(copyData, checkoutCode)).toBe(false);
+  expect(isAppOnOwnLife(APP_FOLDERS.data, appCode)).toBe(true);
+  expect(isAppOnOwnLife(copyData, appCode)).toBe(false);
+  expect(isAppOnOwnLife(APP_FOLDERS.data, checkoutCode)).toBe(false);
+  expect(isAppOnOwnLife(copyData, checkoutCode)).toBe(false);
   rmSync(root, { force: true, recursive: true });
 });
 

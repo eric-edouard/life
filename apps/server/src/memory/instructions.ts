@@ -8,7 +8,7 @@ import { LIFE_CODE_DIR } from "../core/paths";
 import { readOwnerName } from "../models/prompt-parts";
 import { isoDateTime } from "../records/fields";
 import { type HoldsDeleted, isGone } from "./deletions";
-import { readMatterNow } from "./matter-folds";
+import { readMatterNow } from "./matters/matter-folds";
 import { deletionsNow, MEMORY } from "./memory-files";
 
 // What he wants of Life, in his words (an instruction: "never draft to my landlord", "keep it short"), each held to a
@@ -146,18 +146,18 @@ export const instructionsHolding = (holds: HoldsDeleted, now = clock()) =>
   );
 
 /** His `suppress` and `catch` attention rules in force now, oldest first. */
-export const attentionRulesNow = (now = clock()) =>
+export const matterRulesNow = (now = clock()) =>
   instructionsNow(now).filter(
     (i) => i.effect === "suppress" || i.effect === "catch"
   );
 
 /** Per-subject 16-hex SHA-256 over the live `suppress`/`catch` rules matching `subject` (`instructionsOn`). Pure when `rules` is given. */
-export function attentionPolicyHash(
+export function matterPolicyHash(
   subject: InstructionSubject,
   rules: readonly Pick<
     Instruction,
     "effect" | "id" | "scope" | "text" | "until"
-  >[] = attentionRulesNow()
+  >[] = matterRulesNow()
 ): string {
   const scoped = instructionsOn(rules, subject).map((r) => [
     r.id,

@@ -22,19 +22,19 @@ No area reached 9. The plan landed what it promised except A2 (feedback and "cat
 
 1. **Agents still work at a bad moment.** Only an agent's own scheduled wake waits out a meeting, Focus or call;
    wakes from arriving events run (`desk/desk-clock.ts:612-650`). Night has no floor without a fresh phone check-in.
-2. **The delivery gate is pinned to OpenRouter** (`desk/gate.ts:253`), against the one-provider rule (checked: the only `begin` that pins an engine). Without an
+2. **The delivery gate is pinned to OpenRouter** (`desk/wakes/gate.ts:253`), against the one-provider rule (checked: the only `begin` that pins an engine). Without an
    OpenRouter key every gate call fails open and every card is delivered with a push.
 3. **Old matters are never re-checked.** About 58 come due a night; the sweep takes the 25 newest due
-   (`memory/attention-sweep.ts:25,66-72`, `nightly.ts:273`), so the oldest starve.
+   (`memory/matters/matter-sweep.ts:25,66-72`, `nightly.ts:273`), so the oldest starve.
 4. **Helpers keep the door on Claude SDK and Codex.** A Task or `spawn_agent` helper can call `finish`,
    `request_decision` or `set_wait` as its parent (`claude-sdk-runtime.ts:306`, `door-mcp.ts:214`). Unverified live.
 5. **Feedback is not learned.** "Useful" and "not useful" have no writer; a "catch" rule never re-reads past items
    (`memory/rule-matches.ts:80`). A2 never landed.
 6. **An unpriced model is free and never stopped** (`desk/runtimes/spending-in-turn.ts:97`, `core/prices.ts:41`); the
-   main session has no stop at all (`desk/spending-stop.ts:214`).
-7. **The gate and push ignore person and project instructions** (`desk/gate.ts:387`, `host/card-push.ts:159` use
+   main session has no stop at all (`desk/wakes/spending-stop.ts:214`).
+7. **The gate and push ignore person and project instructions** (`desk/wakes/gate.ts:387`, `host/card-push.ts:159` use
    `cardInstructionsOf`, which drops `subjectOfMatter`), while the card door counts them.
-8. **Switching a coding agent off pi leaves its worktree** (`desk/coding-worktree.ts:14,47` branch on `"pi"`): the
+8. **Switching a coding agent off pi leaves its worktree** (`desk/t3/coding-worktree.ts:14,47` branch on `"pi"`): the
    new runtime edits his live checkout.
 9. **Page watching exists only in the desk's `set_wait`**, not in `events/poll` (his T3 sessions) or matter waits.
    It accepts `http://localhost` and LAN addresses and any file path.

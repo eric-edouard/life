@@ -3,14 +3,14 @@ import { type Call, isReviewCall, recentEvents } from "../core/log";
 import { ClosenessLevel } from "../records/observation";
 import { closerOf, levelsWith } from "./closeness";
 import { QUOTE_MAX } from "./index-rows";
-import { lastEndedStepOf } from "./matter-end";
+import { lastEndedStepOf } from "./matters/matter-end";
 import {
   type MatterStepNow,
   type MatterView,
   matterPeopleOf,
   nextStepNow,
-} from "./matter-read";
-import { readMatterBook } from "./matters";
+} from "./matters/matter-view";
+import { readMatterBook } from "./matters/matters";
 import {
   type Candidate,
   type OpenItem,

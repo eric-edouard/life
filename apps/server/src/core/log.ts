@@ -15,9 +15,9 @@ import { LIFE_STATE_DIR } from "./paths";
 export const LOG_DIR = join(LIFE_STATE_DIR, "log");
 
 type LogKind =
-  | "attention.catch"
-  | "attention.stale_write"
-  | "attention.sweep"
+  | "matter.catch"
+  | "matter.stale_write"
+  | "matter.sweep"
   | "calendar.write"
   | "card.push_accepted"
   | "decision.answered"

@@ -1,7 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { clock, DAY } from "../core/clock";
 import { readChangeStamp } from "../core/files";
-import { MATTER_BOOK_READS } from "../memory/attention-book";
 import { rateOffersOf } from "../memory/decision-after-answer";
 import { deliveryOf } from "../memory/decision-delivery";
 import type { Decision } from "../memory/decision-lines";
@@ -12,13 +11,14 @@ import type {
   ThreadEntriesHolding,
 } from "../memory/delete-from-memory";
 import type { Check } from "../memory/life-checks";
+import { MATTER_BOOK_READS } from "../memory/matters/matter-book";
 import {
   iconNow,
   MATTER_ICON_PICKS,
   readLifeIcons,
-} from "../memory/matter-icons";
-import type { MatterView } from "../memory/matter-read";
-import { readLaterUntil, readMatterBook } from "../memory/matters";
+} from "../memory/matters/matter-icons";
+import type { MatterView } from "../memory/matters/matter-view";
+import { readLaterUntil, readMatterBook } from "../memory/matters/matters";
 import { deletionsNow } from "../memory/memory-files";
 import {
   isInboxCheck,
@@ -44,7 +44,7 @@ import {
 // as they were delivered and answered (`decisions.jsonl`) and Life's own checks, merged by time, a few days a page. Never
 // a second copy: each item's state is worked out when read, by `itemStateOf` alone. An entry his deletion names
 // (`thread:<id>`) or whose answer cites what he deleted is hidden here, at read; the desk blanks the named ones in place
-// on its tick (`desk/thread-deletions.ts`), the only writer of its store.
+// on its tick (`desk/main-session/thread-deletions.ts`), the only writer of its store.
 
 /** How many days of the thread a page holds. */
 const PAGE_DAYS = 3;

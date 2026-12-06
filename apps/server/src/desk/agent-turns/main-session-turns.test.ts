@@ -9,14 +9,18 @@ import {
 } from "../../host/desk-read";
 import { MAIN_SESSION_PATH } from "../../host/http/http";
 import { localKey } from "../../host/http/local-key";
-import { register } from "../agent-actions";
-import { BEGIN_WITHIN_MS } from "../agent-wait";
-import { doorFetch } from "../desk-door";
-import { openDesk } from "../desk-store";
-import { askMainSession, isAsking, stopMainSession } from "../main-session";
+import { register } from "../door/agent-actions";
+import { BEGIN_WITHIN_MS } from "../door/agent-wait";
+import { doorFetch } from "../door/desk-door";
+import {
+  askMainSession,
+  isAsking,
+  stopMainSession,
+} from "../main-session/main-session";
+import { askEntryOf, openEntry } from "../main-session/thread-entries";
 import { sessionRuntime } from "../runtimes/session-runtime";
+import { openDesk } from "../store/desk-store";
 import { advance, setup } from "../test-desk";
-import { askEntryOf, openEntry } from "../thread-entries";
 import {
   endLostTurns,
   endTurnsCutByRestart,

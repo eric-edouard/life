@@ -158,8 +158,8 @@ public struct Matter: Decodable, Sendable, Equatable {
     public let told: [Told]
     /// What this matter is waiting for (and whether matching it closes the matter).
     public let wait: Wait?
-    /// When Life next checks this matter.
-    public let nextCheck: Date?
+    /// When Life next looks this matter.
+    public let nextLook: Date?
     /// Hard deadline on the matter, if known.
     public let deadline: Date?
     /// Cited evidence sources anchored to this matter (exact quotes, channels, timestamps).
@@ -178,14 +178,14 @@ public struct Matter: Decodable, Sendable, Equatable {
         }
     }
 
-    /// What a matter waits for (`StoredMatterWait`, `records/attention.ts`).
+    /// What a matter waits for (`StoredMatterWait`, `records/matter-version.ts`).
     public struct Wait: Decodable, Sendable, Equatable {
         public let expects: String
         public let ends: Bool
         public let since: Date
     }
 
-    /// One piece of cited evidence anchored to a source (`AttentionSource`, `records/attention.ts`).
+    /// One piece of cited evidence anchored to a source (`MatterSource`, `records/matter-version.ts`).
     public struct EvidenceSource: Decodable, Sendable, Equatable {
         public let at: Date
         public let channel: String?
@@ -239,7 +239,7 @@ public struct Matter: Decodable, Sendable, Equatable {
 
     private enum Key: String, CodingKey {
         case situation, steps, agents, checks, spending, holder, moveTo, moveBlocked, move, ownerHoldsSince, told
-        case wait, nextCheck, deadline, sources, unknowns
+        case wait, nextLook, deadline, sources, unknowns
     }
 
     public init(from decoder: any Decoder) throws {
@@ -257,7 +257,7 @@ public struct Matter: Decodable, Sendable, Equatable {
         ownerHoldsSince = try container.decodeIfPresent(Date.self, forKey: .ownerHoldsSince)
         told = try container.decodeIfPresent([Told].self, forKey: .told) ?? []
         wait = try container.decodeIfPresent(Wait.self, forKey: .wait)
-        nextCheck = try container.decodeIfPresent(Date.self, forKey: .nextCheck)
+        nextLook = try container.decodeIfPresent(Date.self, forKey: .nextLook)
         deadline = try container.decodeIfPresent(Date.self, forKey: .deadline)
         sources = try container.decodeIfPresent([EvidenceSource].self, forKey: .sources) ?? []
         unknowns = try container.decodeIfPresent([String].self, forKey: .unknowns) ?? []

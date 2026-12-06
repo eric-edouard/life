@@ -102,7 +102,7 @@ struct MatterControlBar: View {
     }
 }
 
-/// Calm surface showing what a matter waits for and when Life next checks it.
+/// Calm surface showing what a matter waits for and when Life next looks it.
 struct MatterWaitStrip: View {
     let expects: String
     let closesOnMatch: Bool

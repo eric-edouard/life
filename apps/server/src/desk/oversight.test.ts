@@ -15,9 +15,9 @@ import {
 } from "../host/registered-agents";
 import { deskCard } from "../host/status/desk-card";
 import { readPeople } from "../memory/who";
-import { readPacket } from "./agent-actions";
-import { applyAgentChanges } from "./agent-changes";
-import { postReportLine } from "./desk-store";
+import { readPacket } from "./door/agent-actions";
+import { applyAgentChanges } from "./door/agent-changes";
+import { postReportLine } from "./store/desk-store";
 import { matterView, on, withMatters } from "./test-desk";
 import { NO_ONE, setupOversight } from "./test-oversight";
 
@@ -187,7 +187,7 @@ test("his word stops, resumes, re-points, renames and changes the model of an ag
 });
 
 test("what his agents are doing: each with its matter, status, wait, link and amber; the matter's, project's and report's parts", async () => {
-  const matters = await import("../memory/matters");
+  const matters = await import("../memory/matters/matters");
   const bakery = [
     {
       ...NO_ONE,
@@ -322,7 +322,7 @@ test("what his agents are doing: each with its matter, status, wait, link and am
 test("the desk off breaks no read: each says so, and his word is refused", async () => {
   setSettings({ desk: null });
   expect((await readRegisteredAgents()).desk).toBe("off");
-  const matters = await import("../memory/matters");
+  const matters = await import("../memory/matters/matters");
   const read = spyOn(matters, "readMatterBookAndRecords");
   expect((await readAgentSection(clock().toISOString())).rows).toEqual([]);
   // A desk that is off costs no read of the book.

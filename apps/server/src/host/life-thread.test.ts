@@ -72,7 +72,7 @@ beforeEach(async () => {
       {} as never
     ),
     spyOn(
-      await import("../memory/matters"),
+      await import("../memory/matters/matters"),
       "readMatterBook"
     ).mockResolvedValue([])
   );

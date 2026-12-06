@@ -22,7 +22,7 @@ import {
   SEND_GUARD_HOOK,
   type SendFacts,
   SPENDING_STOPS_ENV,
-} from "../send-guard";
+} from "../door/send-guard";
 import type { Agent } from "./contract";
 import { SPENDING_STOPS_DIR } from "./plan-spending";
 
@@ -61,7 +61,15 @@ export const loginEnvLess = async (engine: string[]) =>
 /** The guard's script: bundled under the app's resources (`scripts/helper.ts`), the source in a checkout. */
 const SEND_GUARD = ["js", "ts"]
   .map((e) =>
-    join(LIFE_CODE_DIR, "apps", "server", "src", "desk", `send-guard-hook.${e}`)
+    join(
+      LIFE_CODE_DIR,
+      "apps",
+      "server",
+      "src",
+      "desk",
+      "door",
+      `send-guard-hook.${e}`
+    )
   )
   .find(existsSync);
 

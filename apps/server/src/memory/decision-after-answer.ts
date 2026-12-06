@@ -2,7 +2,6 @@ import { clock } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { log } from "../core/log";
 import { OWNER_ASKER } from "../core/names";
-import { recordAttentionControl } from "./attention-controls";
 import {
   AnswerWithdrawn,
   DECISIONS,
@@ -12,7 +11,8 @@ import {
   Rated,
 } from "./decision-lines";
 import { actDueOf, actOutcomeOf, readAll } from "./decision-state";
-import { readMatterNow } from "./matter-folds";
+import { recordMatterControl } from "./matters/matter-controls";
+import { readMatterNow } from "./matters/matter-folds";
 import { localDate } from "./zones";
 
 /**
@@ -84,7 +84,7 @@ export function rateDecision(
   // On the matter it was folded into, if it was.
   const matter = d.matter && readMatterNow()(d.matter);
   if (matter) {
-    recordAttentionControl(
+    recordMatterControl(
       matter,
       { feedback: mark && FEEDBACK_OF_MARK[mark], kind: "feedback" },
       { now }

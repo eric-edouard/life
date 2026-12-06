@@ -14,7 +14,7 @@ review.
 - A background turn spawns a pi process in RPC mode that resumes the agent's session (`desk/runtimes/pi-runtime.ts`,
   `openOf`, `--mode rpc`); Ask Life's session stays open between asks (the gap audit). Nod uses pi's SDK in process.
 - The send guard is partial on purpose and says so: a tab already open on a messaging site, a script that builds an
-  address, `gh api` or `curl` to an API, or another program the agent starts get past it (`desk/send-guard.ts`, its
+  address, `gh api` or `curl` to an API, or another program the agent starts get past it (`desk/door/send-guard.ts`, its
   header; `SECURITY.md`).
 - Old tool answers are cut to one-line notes in the model's context while the session file keeps them whole
   (`desk/runtimes/pi-extension.ts`).

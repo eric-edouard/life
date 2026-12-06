@@ -52,8 +52,12 @@ import {
 } from "./draft-contest";
 import { resolveDraft, sendDraft } from "./draft-send";
 import { cardRefsProblemOf, readsOnce } from "./find-refs";
-import { readMatterNow } from "./matter-folds";
-import { isAwaitingHisWord, matterOfSteps, openStepsOf } from "./matter-read";
+import { readMatterNow } from "./matters/matter-folds";
+import {
+  isAwaitingHisWord,
+  matterOfSteps,
+  openStepsOf,
+} from "./matters/matter-view";
 
 // The decisions: a question an agent puts to him, as one card: a title and a question of one line each, the exact
 // draft he approves when there is one, 2 or 3 options (the recommended one first; older lines hold up to 4), its

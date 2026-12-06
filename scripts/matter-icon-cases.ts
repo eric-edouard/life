@@ -6,8 +6,8 @@ import {
   iconNow,
   pickMatterIcons,
   readLifeIcons,
-} from "../apps/server/src/memory/matter-icons";
-import type { MatterView } from "../apps/server/src/memory/matter-read";
+} from "../apps/server/src/memory/matters/matter-icons";
+import type { MatterView } from "../apps/server/src/memory/matters/matter-view";
 import type { MatterIconKey } from "../apps/server/src/records/matter-icon";
 
 type Case = [name: string, goal: string | undefined, right: MatterIconKey[]];

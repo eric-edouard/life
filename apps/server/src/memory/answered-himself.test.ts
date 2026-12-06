@@ -4,13 +4,13 @@ import { DAY, MIN } from "../core/clock";
 import type { SourceEvent } from "../records/source";
 import type { Descriptor } from "../sources/contract";
 import { withdrawDraftsAnsweredInChat } from "./answered-himself";
-import { appendAttentionMatter, findAttentionMatter } from "./attention-store";
 import { DECISIONS } from "./decision-lines";
 import { settledBetween } from "./decision-state";
 import { answerDecision, decisionsNow, requestDecision } from "./decisions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "./draft-send";
-import { ATTENTION_MATTERS } from "./memory-files";
+import { appendMatter, findMatter } from "./matters/matter-store";
+import { MATTER_VERSIONS } from "./memory-files";
 
 // His own send answers a card (`answered-himself.ts`): his message in its draft's chat, or his mail to its recipients,
 // withdraws it by code, and its matter becomes his. Made-up chats, mail and people.
@@ -60,7 +60,7 @@ const draftCard = (over = {}) =>
 
 beforeEach(() => {
   rmSync(DECISIONS, { force: true });
-  rmSync(ATTENTION_MATTERS, { force: true });
+  rmSync(MATTER_VERSIONS, { force: true });
 });
 afterEach(() => setSystemTime());
 
@@ -178,7 +178,7 @@ test("a card with no draft is untouched, and the same asker's second draft into 
 
 test("his own mail to a mail draft's recipient after the ask withdraws the card, and his send makes its matter his", async () => {
   const matterId = "matter_00000000a601";
-  appendAttentionMatter({
+  appendMatter({
     areas: [],
     at: NOW.toISOString(),
     deadline: null,
@@ -190,7 +190,7 @@ test("his own mail to a mail draft's recipient after the ask withdraws the card,
     impact: "medium",
     materialChange: "none",
     matterKey: matterId,
-    nextCheck: null,
+    nextLook: null,
     notifiedAt: null,
     notifiedDeadline: null,
     notifiedVersions: null,
@@ -226,7 +226,7 @@ test("his own mail to a mail draft's recipient after the ask withdraws the card,
   expect(decisionsNow(later(6 * MIN))[0]?.withdrawn).toMatchObject({
     answeredInChatAt: later(5 * MIN).toISOString(),
   });
-  expect(findAttentionMatter(matterId)?.ownerHoldsSince).toBe(
+  expect(findMatter(matterId)?.ownerHoldsSince).toBe(
     later(6 * MIN).toISOString()
   );
 });

@@ -10,7 +10,7 @@ import type { Reader } from "../../memory/visibility";
 import { dayNow } from "../../memory/zones";
 
 // How an MCP tool of Life's is registered: its arguments checked, its answer as text, every call logged (`mcp.call`).
-// The connector (`mcp.ts`) and the desk's door (`desk/door-mcp.ts`) both register theirs through `tool()`.
+// The connector (`mcp.ts`) and the desk's door (`desk/door/door-mcp.ts`) both register theirs through `tool()`.
 
 export const READ_ONLY = {
   destructiveHint: false,
@@ -206,7 +206,7 @@ const unchecked = (s: z.ZodObject) => ({
 export const READERS = new WeakSet<McpServer>();
 
 /**
- * The desk's doors (`desk/door-mcp.ts`): in a replayed copy their writes are its agents' own state (a card, a wait, a
+ * The desk's doors (`desk/door/door-mcp.ts`): in a replayed copy their writes are its agents' own state (a card, a wait, a
  * note), so they run there as well as being kept as intents; a write at the connector is only kept, never done.
  */
 export const DOORS = new WeakSet<McpServer>();

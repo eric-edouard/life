@@ -188,7 +188,7 @@ export type TurnOutcome =
  * start one on a subject (exactly one of a matter's `steps`, its anchors, which go to the agent that takes the matter,
  * `agentForOf`; a `project`; or `role` `personal`, the Personal agent), stop, resume, re-point, rename (`name`), change its
  * model, move (`hand_over`: a matter's `steps` to a new agent on a `runtime` or to the `agent` he names; or an `agent`
- * to a `runtime`), or open its session on his Mac (`continue_on_mac`, his token only). The desk applies it once (`desk/agent-changes.ts`, a move in `desk/agent-moves.ts`).
+ * to a `runtime`), or open its session on his Mac (`continue_on_mac`, his token only). The desk applies it once (`desk/door/agent-changes.ts`, a move in `desk/door/agent-moves.ts`).
  */
 export const AgentChange = z
   .object({

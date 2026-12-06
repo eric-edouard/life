@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RULES_HEADING } from "../../core/names";
 import { CODEX_HOME } from "../../models/llm";
-import { doorOf } from "../door-keys";
+import { doorOf } from "../door/door-keys";
 import {
   approvalReplyOf,
   codexAppRuntime,

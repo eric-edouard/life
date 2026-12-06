@@ -7,10 +7,10 @@ import { pathInside } from "@life/server/src/core/path-inside";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { APP_FOLDERS, MACHINE_DIR } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
-import { subjectOfMatter } from "@life/server/src/memory/attention-filter";
-import { withNextCheck } from "@life/server/src/memory/attention-state";
 import { EPISODES_PROMPT } from "@life/server/src/memory/episodes";
-import { attentionPolicyHash } from "@life/server/src/memory/instructions";
+import { matterPolicyHash } from "@life/server/src/memory/instructions";
+import { subjectOfMatter } from "@life/server/src/memory/matters/matter-filter";
+import { withNextLook } from "@life/server/src/memory/matters/matter-state";
 import {
   layoutOf,
   type PageLine,
@@ -20,7 +20,7 @@ import {
 import { ownerHold } from "@life/server/src/memory/pages";
 import { readMe } from "@life/server/src/memory/read-truth";
 import { madeBy, unit } from "@life/server/src/memory/record-fixtures";
-import { AttentionMatter } from "@life/server/src/records/attention";
+import { Matter } from "@life/server/src/records/matter-version";
 
 // A made-up Life for the README and docs/examples.md: `bun scripts/demo.ts <new folder>` writes `data/` and `state/` there (the tests'
 // apps/server/src/test-data, plus a week of invented memory: a landlord, a plumber, a friend, runs, a side project and the owner's goals) and builds its search index.
@@ -444,9 +444,9 @@ for (const d of [...DEMO, TAP]) {
     ]);
   }
 }
-// The tap as the attention pipeline leaves it: one open matter, its goal and next step.
+// The tap as the matter pipeline leaves it: one open matter, its goal and next step.
 const tapAt = `${tapDay}T23:00:00.000Z`;
-const tapMatter = AttentionMatter.parse({
+const tapMatter = Matter.parse({
   areas: [],
   at: tapAt,
   delivery: "offer",
@@ -477,10 +477,10 @@ const tapMatter = AttentionMatter.parse({
   })),
   title: "The leaking kitchen tap at the flat",
 });
-write(join(data, "memory/attention-matters.jsonl"), [
-  withNextCheck({
+write(join(data, "memory/matter-versions.jsonl"), [
+  withNextLook({
     ...tapMatter,
-    policyHash: attentionPolicyHash(subjectOfMatter(tapMatter), []),
+    policyHash: matterPolicyHash(subjectOfMatter(tapMatter), []),
   }),
 ]);
 // NODE_ENV=test (a `bun test` run) would point the CLI at the tests' own copy instead.

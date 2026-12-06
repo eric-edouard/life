@@ -4,18 +4,15 @@ import { readJson, writeJson } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { LIFE_STATE_DIR } from "../core/paths";
-import { subjectOfMatter } from "../memory/attention-filter";
-import { onWaitMatched } from "../memory/attention-state";
-import {
-  appendUnlessMoved,
-  readAttentionMatters,
-} from "../memory/attention-store";
 import { MAX_PAGE } from "../memory/changes";
 import { sourceRefOf } from "../memory/deletions";
-import { attentionPolicyHash, attentionRulesNow } from "../memory/instructions";
-import { ATTENTION_MATTERS } from "../memory/memory-files";
+import { matterPolicyHash, matterRulesNow } from "../memory/instructions";
+import { subjectOfMatter } from "../memory/matters/matter-filter";
+import { onWaitMatched } from "../memory/matters/matter-state";
+import { appendUnlessMoved, readMatters } from "../memory/matters/matter-store";
+import { MATTER_VERSIONS } from "../memory/memory-files";
 import { type People, readPeople } from "../memory/who";
-import type { AttentionMatter, AttentionSource } from "../records/attention";
+import type { Matter, MatterSource } from "../records/matter-version";
 import { EVENT_CHANNELS, isOnOrAfter, SEEN_FOR } from "./event-channels";
 import { type Matchable, matcherOf } from "./event-match";
 import { messageMatchableOf, readMessageEvents } from "./events";
@@ -23,7 +20,7 @@ import { messageMatchableOf, readMessageEvents } from "./events";
 // A matter's evidence checks, run by code (plan step 3, docs/glossary.md "matter wait"): on the watcher's minute, the new
 // messages and, while a wait names them, the event channels' events (payments, arrivals, conversations), each tested against every open matter's wait by the one matcher
 // (`matcherOf`). A match ends the matter when its wait says so, else makes it due now for the observer to reread; no
-// model call either way. Writes only `attention-matters.jsonl`, by its one single-line appender; nothing leaves the Mac.
+// model call either way. Writes only `matter-versions.jsonl`, by its one single-line appender; nothing leaves the Mac.
 
 const CURSOR = join(LIFE_STATE_DIR, "watch", "matter-waits.json");
 /** What the watcher keeps: the message cursor, and each matter and event it matched (`seenKeyOf`) with when, since
@@ -41,19 +38,16 @@ const PAYMENTS = "payments";
 
 export interface Waiting {
   isMatch: (x: Matchable) => boolean;
-  matter: AttentionMatter;
+  matter: Matter;
 }
 
 /** The open matters with a wait, each with its matcher: a filter naming no one Life knows matches nothing. */
-export const waitingOf = (
-  matters: readonly AttentionMatter[],
-  people?: People
-) =>
+export const waitingOf = (matters: readonly Matter[], people?: People) =>
   matters.flatMap((matter): Waiting[] => {
     if (matter.state !== "open" && matter.state !== "offered") {
       return [];
     }
-    // Matter waits (`memory-attention-observer`) omit `from_me` for incoming replies; keep incoming-only by default.
+    // Matter waits (`memory-matter-observer`) omit `from_me` for incoming replies; keep incoming-only by default.
     const matchers = (matter.wait?.events ?? []).flatMap(
       (f) => matcherOf({ from_me: false, ...f }, people) ?? []
     );
@@ -66,7 +60,7 @@ export const waitingOf = (
  * without an instant: its day alone, `when`). */
 export interface WaitEvent {
   matchable: Matchable;
-  source: AttentionSource;
+  source: MatterSource;
   when?: { at?: string; day: string };
 }
 
@@ -83,7 +77,7 @@ export function matchesOf(
   seen: ReadonlySet<string> = new Set()
 ) {
   const taken = new Set(claimed);
-  const found = new Map<string, AttentionSource>();
+  const found = new Map<string, MatterSource>();
   for (const e of events) {
     const isPayment = e.matchable.channel === PAYMENTS;
     for (const x of waiting) {
@@ -159,14 +153,14 @@ async function readChannelsFor(
  * meanwhile) stays unseen, its page read again: the next minute matches it on the matter as it stands. Whether any was.
  */
 export function recordWaitMatches(
-  matched: ReadonlyMap<string, AttentionSource>,
+  matched: ReadonlyMap<string, MatterSource>,
   waiting: readonly Waiting[],
   seen: Record<string, string>,
   now: Date,
-  file = ATTENTION_MATTERS
+  file = MATTER_VERSIONS
 ) {
   const at = now.toISOString();
-  const rules = attentionRulesNow(now);
+  const rules = matterRulesNow(now);
   let isStale = false;
   for (const [id, source] of matched) {
     const m = waiting.find((w) => w.matter.id === id)?.matter;
@@ -174,7 +168,7 @@ export function recordWaitMatches(
       m &&
       onWaitMatched(m, source, {
         at,
-        policyHash: attentionPolicyHash(subjectOfMatter(m), rules),
+        policyHash: matterPolicyHash(subjectOfMatter(m), rules),
       });
     if (next && !appendUnlessMoved(next, file)) {
       isStale = true;
@@ -201,7 +195,7 @@ export async function lookForMatterWaits(now = clock()) {
   }
   looking = true;
   try {
-    const matters = readAttentionMatters();
+    const matters = readMatters();
     const people = await readPeople();
     const waiting = waitingOf(
       matters.filter((m) => m.wait),

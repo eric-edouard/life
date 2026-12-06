@@ -1,8 +1,8 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { HOUR } from "../core/clock";
 import { agentOf } from "../host/desk-read";
-import { setWait } from "./agent-actions";
 import { wakeDue } from "./desk-clock";
+import { setWait } from "./door/agent-actions";
 import { advance, ahead, on, setup, started } from "./test-desk";
 
 afterEach(() => {

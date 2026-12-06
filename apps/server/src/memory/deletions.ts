@@ -17,7 +17,7 @@ export interface Deletions {
   deletedAt?: ReadonlyMap<string, string>;
   /** Each derived read shown the deleted words (`shownKeyOf`), with the instant of that deletion. */
   hidden: ReadonlyMap<string, string>;
-  /** The matter versions a deletion kept (`shownKeyOf.attention`), with the ref keys each reads on without. */
+  /** The matter versions a deletion kept (`shownKeyOf.matterVersion`), with the ref keys each reads on without. */
   keptMatterVersions?: ReadonlyMap<string, ReadonlySet<string>>;
   /** A unit's hash as it stood before a deletion of its words: what was read under it is gone, never history. */
   oldHashes: ReadonlySet<string>;
@@ -199,9 +199,9 @@ export const deletedEventsOf = (
   });
 /** The key a derived read is known by in a deletion's `shown`: a persona, a history's month or story, a situation (a person's, a project's, a matter's). */
 export const shownKeyOf = {
-  attention: (matter: string, rev: number) => `attention:${matter}:${rev}`,
   history: (ref: string, month: string) => `history:${ref}:${month}`,
   matterSituation: (matter: string) => `matter-situation:${matter}`,
+  matterVersion: (matter: string, rev: number) => `matter:${matter}:${rev}`,
   persona: (ref: string) => `persona:${ref}`,
   projectSituation: (project: string) => `project-situation:${project}`,
   situation: (ref: string) => `situation:${ref}`,

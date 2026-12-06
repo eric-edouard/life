@@ -5,10 +5,6 @@ import { setSettings } from "../core/settings";
 import { openTurn } from "../host/desk-read";
 import { toldOnMatterOf } from "../host/matter-talk-read";
 import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
-import {
-  appendAttentionMatter,
-  findAttentionMatter,
-} from "../memory/attention-store";
 import { deliveryOf } from "../memory/decision-delivery";
 import { DECISIONS } from "../memory/decision-lines";
 import {
@@ -19,14 +15,19 @@ import {
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "../memory/draft-send";
 import { EDITED_BY_HAND, editDraftByHand } from "../memory/hand-edit";
-import { ATTENTION_MATTERS } from "../memory/memory-files";
-import type { AttentionMatter } from "../records/attention";
+import { appendMatter, findMatter } from "../memory/matters/matter-store";
+import { MATTER_VERSIONS } from "../memory/memory-files";
 import type { MainSessionLine } from "../records/main-session-wire";
+import type { Matter } from "../records/matter-version";
 import type { Descriptor } from "../sources/contract";
-import { askDecision } from "./agent-actions";
-import { CHANGE_ASKED, tellMatter } from "./main-session-handed-work";
-import { hisWordsIn } from "./main-session-turn-state";
-import { hisDraftChangesOf } from "./packet-records";
+import { askDecision } from "./door/agent-actions";
+import { refusalOf } from "./door/turn-refusal";
+import {
+  CHANGE_ASKED,
+  tellMatter,
+} from "./main-session/main-session-handed-work";
+import { hisWordsIn } from "./main-session/main-session-turn-state";
+import { hisDraftChangesOf } from "./store/packet-records";
 import {
   advance,
   cardFields,
@@ -36,7 +37,6 @@ import {
   started,
   withMatters,
 } from "./test-desk";
-import { refusalOf } from "./turn-refusal";
 
 // The matter's conversation and its draft (plan step 6), replayed on a made-up dispute over a flat's deposit: his words
 // reach the matter's worker by id, his asked-for changes reach every redraft, his hand edit is the draft sent as shown,
@@ -48,7 +48,7 @@ const CHATS: Record<string, string> = {
   Ana: "100@s.whatsapp.net",
   Ben: "200@s.whatsapp.net",
 };
-const matter = (): AttentionMatter => ({
+const matter = (): Matter => ({
   areas: [],
   at: clock().toISOString(),
   deadline: null,
@@ -60,7 +60,7 @@ const matter = (): AttentionMatter => ({
   impact: "medium",
   materialChange: "none",
   matterKey: MATTER,
-  nextCheck: null,
+  nextLook: null,
   notifiedAt: null,
   notifiedDeadline: null,
   notifiedVersions: null,
@@ -125,7 +125,7 @@ const draftCard = (to: string, text: string) => ({
 });
 
 afterEach(() => {
-  rmSync(ATTENTION_MATTERS, { force: true });
+  rmSync(MATTER_VERSIONS, { force: true });
   rmSync(DECISIONS, { force: true });
   setSystemTime();
   setSettings({ desk: null });
@@ -144,7 +144,7 @@ async function dispute() {
     clock().toISOString(),
     id,
   ]);
-  appendAttentionMatter(matter());
+  appendMatter(matter());
   const resolved = spyOn(draftSend, "resolveDraft").mockImplementation(
     (d) => Promise.resolve({ ...d, chat: CHATS[d.to ?? ""] }) as never
   );
@@ -255,7 +255,7 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
     "Hi Ana, the photos show it clean. When does the deposit come back?"
   );
   expect(mine?.draft?.chat).toBe(CHATS.Ana);
-  expect(findAttentionMatter(MATTER)?.ownerHoldsSince).toBeDefined();
+  expect(findMatter(MATTER)?.ownerHoldsSince).toBeDefined();
   // His own card is never gated or pushed; the worker's next wake lists every change and points at his text.
   expect(deliveryOf(mine as never)).toEqual({
     silent: true,
@@ -328,7 +328,7 @@ test("his words on a matter no agent works on are an ask about it, answered with
   const t = setup();
   t.desk.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
-  appendAttentionMatter(matter());
+  appendMatter(matter());
   const ask = { key: "k9", matter: MATTER, words: "Done" };
   const lines: MainSessionLine[] = [];
   const answer = tellMatter(t.desk, ask, (l) => lines.push(l));

@@ -23,7 +23,7 @@ there.
 ## Main gaps, by harm to the owner
 
 1. **A deletion can freeze a matter against his controls.** A deletion hides attention revisions by key, `id:rev`
-   (`memory/attention-store.ts:91`, `d.hidden.has`, with no time check). The read falls back to the earlier revision,
+   (`memory/matters/matter-store.ts:91`, `d.hidden.has`, with no time check). The read falls back to the earlier revision,
    and the next write computes the same `rev` again (`attention-controls.ts:80`, `current.rev + 1`), which the stored
    key then hides. His Done, and every later write, stays hidden. Checked by reading; not run.
 2. **Codex's work disappears from the handoff.** Codex 0.173 runs in code mode by default: the last three days on this
@@ -34,7 +34,7 @@ there.
 3. **On pi, subagent and search spend skips the in-turn stop.** `turnBilledOf` (`desk/runtimes/pi-extension.ts:340`)
    sums only the parent's own answers. Spend from `subagent` and `web_search` is counted only after the turn ends.
    Checked by hand.
-4. **A reaction can be finished away.** `refuseWhileHisWordsUnread` (`desk/agent-wait.ts:200-206`) checks only
+4. **A reaction can be finished away.** `refuseWhileHisWordsUnread` (`desk/door/agent-wait.ts:200-206`) checks only
    `ask.spoken`, not `reply.reacted`. His reaction that arrives during a turn is left on a closed assignment. Checked by
    hand. Separately, the agent's prompt never explains `reply.reacted`.
 5. **The gate's speed is unproven live.** The new `instant` tier with its 5 s limit has no log line yet. If a Claude
@@ -42,7 +42,7 @@ there.
 6. **Outside words can still reach an agent unwrapped:** a downloaded file read back, a grep over kept results, and
    every Codex result, which gets only the notice. Codex can't rewrite a result without marking the call failed (the
    live proof in #2174).
-7. **Catch-up drops its stale writes for good** (`memory/attention-catch.ts:112`). The attention eval gate also crashes
+7. **Catch-up drops its stale writes for good** (`memory/matters/matter-catch.ts:112`). The attention eval gate also crashes
    on a provider refusal and doesn't gate unwanted interrupts or duplicate nudges.
 8. **Smaller:** shell writes by redirection (`echo x >> file`) are not in the action log; Codex logs an act before it
    runs; the fallback line can now name an old move as a fallback (`host/move-read.ts:213`, the day bound is gone).

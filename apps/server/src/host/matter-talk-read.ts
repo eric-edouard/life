@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { findAttentionMatter } from "../memory/attention-store";
+import { findMatter } from "../memory/matters/matter-store";
 import { readDesk } from "./desk-read";
 
 // What a matter's conversation adds to `read_matter` (plan step 6, "The matter and its seat"): who moves next and his
@@ -13,30 +13,30 @@ interface Told {
 }
 
 /**
- * Matter `id`'s conversation and attention state: since when he holds it (`ownerHoldsSince`, absent while Life does),
+ * Matter `id`'s conversation and matter state: since when he holds it (`ownerHoldsSince`, absent while Life does),
  * his words told to its workers (`told`, oldest first; a deleted thread entry's words never), plus its current wait,
- * next check, deadline, cited evidence (`sources`), and open premises (`unknowns`) when present.
+ * next look, deadline, cited evidence (`sources`), and open premises (`unknowns`) when present.
  */
 export function readMatterTalk(id: string) {
-  const attention = findAttentionMatter(id);
+  const stored = findMatter(id);
   const read = readDesk((db) => toldOnMatterOf(db, id), [] as Told[]);
   return {
-    ...(attention?.ownerHoldsSince
-      ? { ownerHoldsSince: attention.ownerHoldsSince }
+    ...(stored?.ownerHoldsSince
+      ? { ownerHoldsSince: stored.ownerHoldsSince }
       : {}),
-    ...(attention?.wait
+    ...(stored?.wait
       ? {
           wait: {
-            ends: attention.wait.ends,
-            expects: attention.wait.expects,
-            since: attention.wait.since,
+            ends: stored.wait.ends,
+            expects: stored.wait.expects,
+            since: stored.wait.since,
           },
         }
       : {}),
-    ...(attention?.nextCheck ? { nextCheck: attention.nextCheck } : {}),
-    ...(attention?.deadline ? { deadline: attention.deadline } : {}),
-    ...(attention?.sources.length ? { sources: attention.sources } : {}),
-    ...(attention?.unknowns.length ? { unknowns: attention.unknowns } : {}),
+    ...(stored?.nextLook ? { nextLook: stored.nextLook } : {}),
+    ...(stored?.deadline ? { deadline: stored.deadline } : {}),
+    ...(stored?.sources.length ? { sources: stored.sources } : {}),
+    ...(stored?.unknowns.length ? { unknowns: stored.unknowns } : {}),
     told: read.state === "ok" ? read.value : [],
   };
 }

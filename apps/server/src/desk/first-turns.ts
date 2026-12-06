@@ -2,12 +2,12 @@ import { join } from "node:path";
 import { LIFE_CODE_DIR } from "../core/paths";
 import type { AgentRow, AssignmentRow } from "../host/desk-read";
 import { shownEntryOf } from "../host/life-thread";
-import { subjectOfMatter } from "../memory/attention-filter";
-import { findAttentionMatter } from "../memory/attention-store";
 import { instructionsFor, modeOf } from "../memory/instructions";
+import { subjectOfMatter } from "../memory/matters/matter-filter";
+import { findMatter } from "../memory/matters/matter-store";
 import { briefText } from "../models/prompt-parts";
 import type { Project } from "../records/truth";
-import { type Desk, handoffOf } from "./desk-store";
+import { type Desk, handoffOf } from "./store/desk-store";
 
 // What an assignment's first turn does, as its contract tells it (`agent-actions.ts`). No plan card (his yes of 25 Nov
 // 2026, question 19): an agent starts work without asking and asks only what is his, each on the exact thing.
@@ -68,7 +68,7 @@ export const firstTurnOf = (
         projects.find((p) => p.id === a.project)
       )
     : undefined;
-  const m = s.matter_id ? findAttentionMatter(s.matter_id) : undefined;
+  const m = s.matter_id ? findMatter(s.matter_id) : undefined;
   const of = m ? subjectOfMatter(m) : { matter: s.matter_id ?? undefined };
   const mode = modeOf(
     instructionsFor({

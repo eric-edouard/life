@@ -2,12 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AttentionUpsert } from "../records/attention";
-import { reopenAttentionMatter } from "./attention-controls";
-import { applyUpsert } from "./attention-state";
-import { appendAttentionMatter, readAttentionMatters } from "./attention-store";
+import { MatterUpsert } from "../records/matter-version";
 import { NO_DELETIONS } from "./deletions";
 import type { OwnerInstruction } from "./instructions";
+import { reopenMatterVersion } from "./matters/matter-controls";
+import { applyUpsert } from "./matters/matter-state";
+import { appendMatter, readMatters } from "./matters/matter-store";
 import { applyRuleToOpenMatters, oneCallOf } from "./rule-matches";
 
 // A standing rule closes the open work it covers at once; the rest stays. Made-up suppliers and shops.
@@ -16,7 +16,7 @@ const dirs: string[] = [];
 const tempFile = () => {
   const dir = mkdtempSync(join(tmpdir(), "life-rule-matches-"));
   dirs.push(dir);
-  return join(dir, "attention-matters.jsonl");
+  return join(dir, "matter-versions.jsonl");
 };
 afterEach(() => {
   for (const d of dirs.splice(0)) {
@@ -27,7 +27,7 @@ afterEach(() => {
 const matterOf = (n: number, title: string) => {
   const r = applyUpsert(
     undefined,
-    AttentionUpsert.parse({
+    MatterUpsert.parse({
       evidence: "strong",
       goal: `${title} is done`,
       impact: "low",
@@ -63,7 +63,7 @@ test("a suppress closes the matters it covers, citing itself; the others stay; h
     matterOf(3, "Restock cups from the supplier"),
   ];
   for (const m of [order1, rent, order2]) {
-    appendAttentionMatter(m, file);
+    appendMatter(m, file);
   }
   const match = (_r: unknown, live: readonly { id: string }[]) =>
     Promise.resolve(live.filter((m) => m.id !== rent.id) as (typeof order1)[]);
@@ -75,21 +75,21 @@ test("a suppress closes the matters it covers, citing itself; the others stay; h
     [order1.id, order2.id].toSorted()
   );
   const after = new Map(
-    readAttentionMatters(NO_DELETIONS, undefined, file).map((m) => [m.id, m])
+    readMatters(NO_DELETIONS, undefined, file).map((m) => [m.id, m])
   );
   expect(after.get(order1.id)?.state).toBe("dismissed");
   expect(after.get(order1.id)?.closingRefs).toEqual(["ins_00000000000a"]);
   expect(after.get(rent.id)?.state).toBe("open");
 
   // His Undo: the reopened matter is never closed by that rule again.
-  reopenAttentionMatter(order1.id, { file });
+  reopenMatterVersion(order1.id, { file });
   const again = await applyRuleToOpenMatters(rule("suppress"), { file, match });
   expect(again).toEqual([]);
 });
 
 test("only a suppress closes anything", async () => {
   const file = tempFile();
-  appendAttentionMatter(matterOf(1, "Order tea from the supplier"), file);
+  appendMatter(matterOf(1, "Order tea from the supplier"), file);
   let asked = false;
   const match = () => {
     asked = true;
@@ -104,7 +104,7 @@ test("only a suppress closes anything", async () => {
 test("a failed call closes nothing, and a rule scoped elsewhere never reaches the call", async () => {
   const file = tempFile();
   const tea = matterOf(1, "Order tea from the supplier");
-  appendAttentionMatter(tea, file);
+  appendMatter(tea, file);
   const failing = () => Promise.reject(new Error("made-up outage"));
   expect(
     await applyRuleToOpenMatters(rule("suppress"), { file, match: failing })
@@ -119,9 +119,7 @@ test("a failed call closes nothing, and a rule scoped elsewhere never reaches th
     { file, match: count }
   );
   expect(shown).toBe(0);
-  expect(readAttentionMatters(NO_DELETIONS, undefined, file)[0]?.state).toBe(
-    "open"
-  );
+  expect(readMatters(NO_DELETIONS, undefined, file)[0]?.state).toBe("open");
 });
 
 // Regression (the legacy matters step, 19 Nov handover "Seen, not fixed"): a size cap split the open matters a call sees.

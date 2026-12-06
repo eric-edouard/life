@@ -1,9 +1,9 @@
 import type { AgentRole } from "../core/names";
 import { agentInRole, isFull, runtimeOf } from "../host/desk-read";
 import { briefText } from "../models/prompt-parts";
-import { insertAgent, openAssignment, register } from "./agent-actions";
-import type { Desk } from "./desk-store";
+import { insertAgent, openAssignment, register } from "./door/agent-actions";
 import { startBlockOf } from "./runtime-fallback";
+import type { Desk } from "./store/desk-store";
 
 // The desk's standing roles (the main session, the caretaker, the Personal agent): the one place their agent is found, or
 // registered by the desk itself: the main session and the caretaker from the desk's start (`standUp`, his word of 22 Nov

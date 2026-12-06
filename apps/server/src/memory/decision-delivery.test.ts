@@ -151,13 +151,11 @@ test("How am I doing? asks once a day, on the first card he answered in the app;
 });
 
 test("his mark on a card asked on a matter is his feedback on it; taking the mark back takes the feedback back", async () => {
-  const { appendAttentionMatter, findAttentionMatter } = await import(
-    "./attention-store"
-  );
-  const { ATTENTION_MATTERS } = await import("./memory-files");
-  rmSync(ATTENTION_MATTERS, { force: true });
+  const { appendMatter, findMatter } = await import("./matters/matter-store");
+  const { MATTER_VERSIONS } = await import("./memory-files");
+  rmSync(MATTER_VERSIONS, { force: true });
   const at = NOW.toISOString();
-  appendAttentionMatter({
+  appendMatter({
     areas: [],
     at,
     deadline: null,
@@ -169,7 +167,7 @@ test("his mark on a card asked on a matter is his feedback on it; taking the mar
     impact: "medium",
     materialChange: "none",
     matterKey: "matter_0123456789ab",
-    nextCheck: null,
+    nextLook: null,
     notifiedAt: null,
     notifiedDeadline: null,
     notifiedVersions: null,
@@ -200,13 +198,11 @@ test("his mark on a card asked on a matter is his feedback on it; taking the mar
       via: "connector",
     });
     rateDecision(id, "bad", NOW);
-    expect(findAttentionMatter("matter_0123456789ab")?.feedback).toBe(
-      "not_useful"
-    );
+    expect(findMatter("matter_0123456789ab")?.feedback).toBe("not_useful");
     rateDecision(id, null, NOW);
     expect(decisionsNow(NOW).find((d) => d.id === id)?.rated?.mark).toBeNull();
-    expect(findAttentionMatter("matter_0123456789ab")?.feedback).toBeNull();
+    expect(findMatter("matter_0123456789ab")?.feedback).toBeNull();
   } finally {
-    rmSync(ATTENTION_MATTERS, { force: true });
+    rmSync(MATTER_VERSIONS, { force: true });
   }
 });

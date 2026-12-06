@@ -8,9 +8,9 @@ import { locationOf, mapUrlsOf } from "./calendar-events";
 import { literalOf, type Quote } from "./check-quotes";
 import { saidOfLine, saidOfQuote, whereOf } from "./check-sentences";
 import { plain } from "./doubts";
-import { type AgentHold, isHeldOf } from "./held-matters";
 import { type Check, LIFE_CHECKS } from "./life-checks";
-import { dismissedIdsOf } from "./matter-pins";
+import { type AgentHold, isHeldOf } from "./matters/held-matters";
+import { dismissedIdsOf } from "./matters/matter-pins";
 import {
   isRunning,
   type MatterStepNow,
@@ -18,7 +18,7 @@ import {
   matterFinderOf,
   nextStepNow,
   OWED_BY_HIM,
-} from "./matter-read";
+} from "./matters/matter-view";
 import { amountOf, type Need, needsShownOf, parseAmount } from "./needs";
 import { askOfStep, HOW_ASKED, type HowAsked } from "./opening-part";
 import { parseRef } from "./refs";
@@ -39,8 +39,8 @@ type MoveStep = Pick<MatterStepNow, "at" | "day" | "kind" | "when" | "with">;
 
 /** How your-move cards and the hand-out gate open steps, with his day. */
 export interface MoveGate {
-  /** Each matter's attention gate (`attentionGatesOf`): `hidden` or `quiet`. */
-  attentionGateOf?: (matter: string) => "hidden" | "quiet" | undefined;
+  /** Each matter's matter gate (`matterGatesOf`): `hidden` or `quiet`. */
+  matterGateOf?: (matter: string) => "hidden" | "quiet" | undefined;
   today: string;
 }
 
@@ -59,7 +59,7 @@ const askOf =
   (c: MoveGate, v: AskedMatter) =>
   (_s: Step & MoveStep, due: string | undefined) => {
     const base = askOfStep(due, c.today);
-    const gate = c.attentionGateOf?.(v.id);
+    const gate = c.matterGateOf?.(v.id);
     if (v.nextStep?.kind === "wait_event" || gate === "hidden") {
       return { ...base, isBlocking: false, isMoveHidden: true };
     }
@@ -94,11 +94,11 @@ export function yourMoveOf<S extends MoveStep>(
   return first && since ? { ...first, since } : undefined;
 }
 
-/** Whether the attention gate holds matter `v` back (hidden or quiet), or its card shows a hidden step (`yourMoveOf`: every step he owes on it is), whether or not a step is his: the hand-out's `move_hidden`. Pure. */
+/** Whether the matter gate holds matter `v` back (hidden or quiet), or its card shows a hidden step (`yourMoveOf`: every step he owes on it is), whether or not a step is his: the hand-out's `move_hidden`. Pure. */
 export const isMoveHiddenOf =
   (c: MoveGate) =>
   (v: AskedMatter & { openSteps?: readonly (Step & MoveStep)[] }) =>
-    c.attentionGateOf?.(v.id) !== undefined ||
+    c.matterGateOf?.(v.id) !== undefined ||
     Boolean(
       yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v))?.isMoveHidden
     );

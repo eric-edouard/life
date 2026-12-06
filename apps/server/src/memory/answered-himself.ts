@@ -1,9 +1,9 @@
 import { clock } from "../core/clock";
-import { recordAttentionControl } from "./attention-controls";
 import { withdrawnOf } from "./decision-lines";
 import { sinceOf } from "./decision-send";
 import { appendWithdrawals, decisionsNow } from "./decisions";
 import { readHisMailTo, wroteSince } from "./draft-send";
+import { recordMatterControl } from "./matters/matter-controls";
 
 // His own send answers a card: in its draft's chat, or by mail to its recipients. Life withdraws it, by code, and the
 // matter becomes his to move (plan step 6, "Who acts next").
@@ -55,7 +55,7 @@ export function withdrawDraftsAnsweredInChat(
     open.flatMap((d) => (his.has(d.id) && d.matter ? [d.matter] : []))
   );
   for (const m of matters) {
-    recordAttentionControl(m, { kind: "take" }, { now });
+    recordMatterControl(m, { kind: "take" }, { now });
   }
   return lines.map((l) => l.id);
 }

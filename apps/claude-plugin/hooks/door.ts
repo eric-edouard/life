@@ -60,7 +60,7 @@ export const isGuarded = (matcher: string, tool: string) =>
 export type ReadFile = (path: string) => Promise<string>;
 
 /**
- * His own Life's door files under `home`: the desk's `DOORS_DIR` (`apps/server/src/desk/door-keys.ts`), in Life.app's
+ * His own Life's door files under `home`: the desk's `DOORS_DIR` (`apps/server/src/desk/door/door-keys.ts`), in Life.app's
  * state folder.
  */
 export const doorsDirOf = (home: string) =>

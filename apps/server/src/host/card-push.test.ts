@@ -2,14 +2,14 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY } from "../core/clock";
 import { fileAt, onFileChange } from "../core/file-trigger";
-import { appendAttentionMatter } from "../memory/attention-store";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../memory/checks";
 import { recordDelivered } from "../memory/decision-delivery";
 import { DECISIONS } from "../memory/decision-lines";
 import { requestDecision } from "../memory/decisions";
 import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
-import { ATTENTION_MATTERS } from "../memory/memory-files";
+import { appendMatter } from "../memory/matters/matter-store";
+import { MATTER_VERSIONS } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryLock from "../memory/memory-lock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -52,7 +52,7 @@ const clean = () => {
   rmSync(SEEN, { force: true });
   rmSync(DECISIONS, { force: true });
   rmSync(INSTRUCTIONS, { force: true });
-  rmSync(ATTENTION_MATTERS, { force: true });
+  rmSync(MATTER_VERSIONS, { force: true });
 };
 beforeEach(() => {
   clean();
@@ -360,7 +360,7 @@ test('a project\'s "never push" reaches the push of a card on a matter of that p
   open = cards(1);
   await pushNewCards();
   const now = clock().toISOString();
-  appendAttentionMatter({
+  appendMatter({
     areas: [],
     at: now,
     deadline: null,
@@ -372,7 +372,7 @@ test('a project\'s "never push" reaches the push of a card on a matter of that p
     impact: "medium",
     materialChange: "none",
     matterKey: "matter_00000000c701",
-    nextCheck: null,
+    nextLook: null,
     notifiedAt: null,
     notifiedDeadline: null,
     notifiedVersions: null,

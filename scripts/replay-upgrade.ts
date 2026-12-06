@@ -9,13 +9,14 @@ import { join } from "node:path";
 import { clock, isReplayedCopy } from "@life/server/src/core/clock";
 import { linesOf, writeWhole } from "@life/server/src/core/files";
 import {
-  attentionLineOf,
   migrateCorrections,
+  migrateMatterNames,
+  stepKindLineOf,
 } from "@life/server/src/host/migrate";
 import {
-  hasPendingAttentionMigration,
-  runAttentionMigrationInDir,
-} from "./replay-attention-migrate";
+  hasPendingMatterMigration,
+  runMatterMigrationInDir,
+} from "./replay-matters-migrate";
 
 /** The voice source's stored name before `voice-source-2026-12` (28 Nov 2026) and after. */
 const OLD_VOICE = "lifelog";
@@ -92,9 +93,10 @@ export async function upgradeCopy(dir: string) {
   }
   renameVoiceSource(join(dir, "memory"));
   await migrateCorrections(dir);
-  rewriteLines(join(dir, "memory", "attention-matters.jsonl"), attentionLineOf);
+  await migrateMatterNames(dir);
+  rewriteLines(join(dir, "memory", "matter-versions.jsonl"), stepKindLineOf);
   // The attention migration (ran on his data 4 Dec 2026): a morning before it still holds only the legacy matters.
-  if (hasPendingAttentionMigration(dir, clock())) {
-    runAttentionMigrationInDir(dir, clock());
+  if (hasPendingMatterMigration(dir, clock())) {
+    runMatterMigrationInDir(dir, clock());
   }
 }

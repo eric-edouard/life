@@ -26,7 +26,7 @@ Moved from the root `AGENTS.md`. `apps/server/src/models/prompt-parts.test.ts` c
   (`docs/operations.md`, "Model engines"). One model runs on the Mac instead of a provider: photo descriptions, Qwen3.5-9B
   under llama.cpp (`models/describer.ts`), his decision. The image never leaves the Mac; the description
   then reaches his provider inside the photo lines like the rest of the line. Real-time arrivals (mail, chat, voice)
-  go through the two-stage attention pipeline (`memory/attention-filter.ts` -> `memory/attention-observer.ts`) on his
+  go through the two-stage matter pipeline (`memory/matters/matter-filter.ts` -> `memory/matters/matter-observer.ts`) on his
   chosen provider.
 
 - Codex is pinned in `apps/server/package.json` and runs with its own `CODEX_HOME` (`docs/operations.md`).

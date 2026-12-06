@@ -6,7 +6,7 @@ import { errorOf } from "../core/log-line";
 import { visits, whereAt } from "../sources/voice-server";
 import { voiceServerMissing } from "../sources/voice-server-call";
 import { HOME_ARRIVAL, readHomeArrival } from "./home-arrival";
-import { readMatterPins } from "./matters";
+import { readMatterPins } from "./matters/matters";
 import { dayStart, wall, zoneNow } from "./zones";
 
 // His Later "when I'm home" (v4.1, bundle H): a `later` instruction naming home holds a check 24 hours (`laterOf`), and

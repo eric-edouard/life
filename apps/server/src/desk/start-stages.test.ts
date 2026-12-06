@@ -9,10 +9,10 @@ import { changeRegisteredAgent } from "../host/change-registered-agent";
 import { openTurn } from "../host/desk-read";
 import { expectWire } from "../host/http/wire-fixture";
 import { CORRECTIONS, readCorrections } from "../memory/memory-files";
-import { register } from "./agent-actions";
 import { settleAgentTurn } from "./agent-turns/settle-agent-turn";
-import { type Desk, openDesk } from "./desk-store";
+import { register } from "./door/agent-actions";
 import { fakeRuntime } from "./runtimes/fake-runtime";
+import { type Desk, openDesk } from "./store/desk-store";
 import { ticking } from "./test-ticker";
 
 // `change_registered_agent`'s answer: a start's stages as the desk's facts are written, from a made-up store and the
@@ -77,7 +77,7 @@ beforeAll(async () => {
     personal,
   ]);
   book = spyOn(
-    await import("../memory/matters"),
+    await import("../memory/matters/matters"),
     "readMatterBook"
   ).mockResolvedValue([
     ...[1, 2, 3, 4].map(matter),

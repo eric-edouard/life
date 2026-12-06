@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { readSettings, setSettings } from "../core/settings";
 import { changeRegisteredAgent } from "../host/change-registered-agent";
 import { agentOf } from "../host/desk-read";
-import { register } from "./agent-actions";
+import { register } from "./door/agent-actions";
 import { on, waitAssignments } from "./test-desk";
 import { NO_ONE, setupOversight } from "./test-oversight";
 import { ticking } from "./test-ticker";
@@ -27,7 +27,7 @@ test("change_registered_agent records his word and answers with what the desk di
   // Both standing agents are waiting on their projects when the matter starts arrive.
   waitAssignments(desk, on(desk, personal).id, on(desk, shopAgent).id);
   let stopTicking: (() => Promise<void>) | undefined;
-  const matters = await import("../memory/matters");
+  const matters = await import("../memory/matters/matters");
   const book = spyOn(matters, "readMatterBook").mockResolvedValue([
     {
       ...NO_ONE,

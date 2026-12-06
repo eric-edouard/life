@@ -25,17 +25,17 @@ import {
   decisionsNow,
   recordDoneSeen,
 } from "../../memory/decisions";
-import { askDecision, register, setWait } from "../agent-actions";
-import { askAssignment, readQuestion } from "../agent-questions";
 import { pollAnswers, wakeDue } from "../desk-clock";
-import { openDesk } from "../desk-store";
-import { askMainSession } from "../main-session";
-import { tellAgent } from "../main-session-handed-work";
-import { askLifeRefOf } from "../main-session-turn-state";
+import { askDecision, register, setWait } from "../door/agent-actions";
+import { askAssignment, readQuestion } from "../door/agent-questions";
+import { refusalOf } from "../door/turn-refusal";
+import { askMainSession } from "../main-session/main-session";
+import { tellAgent } from "../main-session/main-session-handed-work";
+import { askLifeRefOf } from "../main-session/main-session-turn-state";
 import { type Connection, sessionRuntime } from "../runtimes/session-runtime";
-import { spendingStopInTurn } from "../spending-stop";
+import { openDesk } from "../store/desk-store";
 import { advance, on, setup } from "../test-desk";
-import { refusalOf } from "../turn-refusal";
+import { spendingStopInTurn } from "../wakes/spending-stop";
 import { trackActiveTurn } from "./active-turns";
 import {
   closeAssignment,

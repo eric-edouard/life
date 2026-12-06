@@ -21,7 +21,7 @@ import { APP_MACHINE_DIR, MACHINE_DIR } from "./platform";
 export const SECRETS = {
   /** A new install's backup password, minted by `init` (`host/backup.ts`). */
   backupKey: join(LIFE_STATE_DIR, "backup.key"),
-  /** The desk's key: each registered agent's door key is derived from it (`desk/desk-door.ts`). */
+  /** The desk's key: each registered agent's door key is derived from it (`desk/door/desk-door.ts`). */
   deskKey: join(LIFE_STATE_DIR, "desk", "desk.key"),
   /** gog's keyring password for the helper, which has no shell profile (`core/gog.ts`): made at the first `bun life connect-google`, or kept from a shell by `bun life gog-keyring`. */
   gogKeyring: join(LIFE_STATE_DIR, "gog-keyring"),
@@ -58,7 +58,7 @@ type Secret = keyof typeof SECRETS;
 
 /** Every folder of secret files, each written only by `writePrivate` and left out of an export like `SECRETS`. */
 export const SECRET_DIRS = {
-  /** The door files, each agent session's door key (`desk/door-keys.ts`): the door rewrites them at its start. */
+  /** The door files, each agent session's door key (`desk/door/door-keys.ts`): the door rewrites them at its start. */
   deskDoors: join(LIFE_STATE_DIR, "desk", "doors"),
 };
 

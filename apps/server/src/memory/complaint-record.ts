@@ -13,13 +13,13 @@ import { appendJsonl, readAppended } from "../core/files";
 import { CheckGroup } from "../core/names";
 import { isoDateTime } from "../records/fields";
 import { complaintOf, type LedgerEntry } from "../records/ledger-entry";
-import { ATTENTION_OBSERVER_PROMPT } from "./attention-observer";
+import { MATTER_OBSERVER_PROMPT } from "./matters/matter-observer";
 import { MEMORY, readInferred } from "./memory-files";
 
 // The complaint record (`memory/complaints.jsonl`): one row per complaint (his words through Ask Life, an ask in the ledger), what
 // the caretaker's later work and the developer's counts start from. It holds no words of his and no card: the ask's id,
 // the kind of card, the stage that made it and that stage's prompt, as his complaint froze them in the ask. Appended only
-// here, by the desk as it receives a complaint (`desk/complaint-intake.ts`): one process (one desk per Mac), each tick
+// here, by the desk as it receives a complaint (`desk/caretaker/complaint-intake.ts`): one process (one desk per Mac), each tick
 // one at a time, only for the complaints it is receiving, so its recording and its recovery after a crash are the same
 // pass, before the receipt.
 
@@ -31,21 +31,21 @@ const STAGES: Record<CheckGroup, { prompt: string | null; stage: string }> = {
   "contacts card": { prompt: null, stage: "contacts" },
   // An agent's card takes no complaint; a row of one would be a bug's.
   decision: { prompt: null, stage: "unknown" },
-  ending: { prompt: ATTENTION_OBSERVER_PROMPT, stage: "attention-observer" },
+  ending: { prompt: MATTER_OBSERVER_PROMPT, stage: "matter-observer" },
   // Written by code from a fixed list (`fix-checks.ts`), no model.
   fix: { prompt: null, stage: "fixes" },
   // Its prompt is the guess's own (`guessPromptOf`), never the episodes prompt now.
   "guessed person": { prompt: null, stage: "episodes" },
   name: { prompt: null, stage: "names" },
   "new matter": {
-    prompt: ATTENTION_OBSERVER_PROMPT,
-    stage: "attention-observer",
+    prompt: MATTER_OBSERVER_PROMPT,
+    stage: "matter-observer",
   },
   "same person": { prompt: null, stage: "names" },
   voice: { prompt: null, stage: "voice naming" },
   "your move": {
-    prompt: ATTENTION_OBSERVER_PROMPT,
-    stage: "attention-observer",
+    prompt: MATTER_OBSERVER_PROMPT,
+    stage: "matter-observer",
   },
 };
 

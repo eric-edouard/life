@@ -34,6 +34,17 @@ const textOf = (path: string) =>
     ? readFileSync(path, "utf8")
     : null;
 
+/** Every server test's text, read once and only when a case's own test path no longer holds it. */
+let serverTests: string[] | undefined;
+const SERVER_TESTS = () => {
+  serverTests ??= [
+    ...new Bun.Glob("apps/server/src/**/*.test.ts").scanSync(
+      join(import.meta.dir, "..")
+    ),
+  ].map((f) => readFileSync(join(import.meta.dir, "..", f), "utf8"));
+  return serverTests;
+};
+
 const problems = readdirSync(CASES)
   .filter((f) => f.endsWith(".json"))
   .flatMap((file) => {
@@ -46,10 +57,12 @@ const problems = readdirSync(CASES)
       return [`${file}: ${z.prettifyError(parsed.error)}`];
     }
     const c = parsed.data;
-    // The check runs the server's tests, so a test that holds a case lives there and names it.
-    const test = c.check?.startsWith("apps/server/src/")
-      ? textOf(join(import.meta.dir, "..", c.check))
-      : null;
+    // The check runs the server's tests, so a test that holds a case lives there and names it; a moved test still holds it.
+    const id = file.slice(0, -5);
+    const isHeld =
+      c.check?.startsWith("apps/server/src/") === true &&
+      (textOf(join(import.meta.dir, "..", c.check))?.includes(id) === true ||
+        SERVER_TESTS().some((t) => t.includes(id)));
     return [
       textOf(join(OWNER_DATA_DIR, c.audit)) === null
         ? "its audit file is missing"
@@ -57,8 +70,8 @@ const problems = readdirSync(CASES)
       (c.check === null) === (c.status === "pending")
         ? ""
         : "check is null only while pending",
-      c.status === "test" && !test?.includes(file.slice(0, -5))
-        ? `its test ${c.check} is not in apps/server/src/, is missing or no longer names it`
+      c.status === "test" && !isHeld
+        ? `its test ${c.check} is not in apps/server/src/, or no test there names it`
         : "",
       c.status === "facts" &&
       textOf(join(OWNER_DATA_DIR, c.check ?? "")) === null

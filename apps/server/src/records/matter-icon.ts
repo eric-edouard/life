@@ -2,7 +2,7 @@ import { z } from "zod";
 import { isoDateTime, MadeBy } from "./fields";
 
 // A matter's icon (docs/glossary.md: matter icon): one key of this fixed set, saying what is being done. Each key's line
-// is what Life's pick is shown beside a matter's text (`memory/matter-icons.ts`); the phone maps a key to its symbol
+// is what Life's pick is shown beside a matter's text (`memory/matters/matter-icons.ts`); the phone maps a key to its symbol
 // (`MatterIcons.swift`, checked against this list). A key is stored in his corrections (`matter-icon`) and in Life's
 // picks, so removing or renaming one is a rename with its migration (.claude/rules/memory.md, "A rename or a new field backfills"); a
 // line may change freely: Life's picks are asked again (their key holds the lines).
@@ -216,7 +216,7 @@ export const MATTER_ICONS = [
 export const MatterIconKey = z.enum(MATTER_ICONS.map(([key]) => key));
 export type MatterIconKey = z.infer<typeof MatterIconKey>;
 
-/** One line of memory/matter-icons.jsonl: Life's pick for one matter text (`iconInputsOf`), null when none fits. */
+/** One line of memory/matters/matter-icons.jsonl: Life's pick for one matter text (`iconInputsOf`), null when none fits. */
 export const MatterIconPick = z
   .object({
     at: isoDateTime,

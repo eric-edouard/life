@@ -13,7 +13,7 @@ import { DECISIONS } from "./decision-lines";
 import { decisionsNow, requestDecision } from "./decisions";
 import { laterOf, laterTimeOf } from "./later-time";
 import type { Check } from "./life-checks";
-import { laterUntilOf } from "./matters";
+import { laterUntilOf } from "./matters/matters";
 import { CORRECTIONS, readCorrections } from "./memory-files";
 import { samePersonRefOf } from "./same-person";
 import { voiceCardRefOf } from "./voice-guesses";
@@ -272,7 +272,7 @@ test("same person: Same person folds the guess into the other; Different people 
   ]);
 });
 
-test("an ending on anything but an attention matter is refused, writing nothing", async () => {
+test("an ending on anything but a matter is refused, writing nothing", async () => {
   await expect(
     answerCheck(ending, { note: "paid", options: ["outdated"] })
   ).rejects.toThrow("Not done: no open ending check");
@@ -567,7 +567,7 @@ test("a new matter: Edit goal makes his words its goal, Dismiss is his no, Start
     {} as never
   );
   const book = spyOn(
-    await import("./matters"),
+    await import("./matters/matters"),
     "readMatterBook"
   ).mockResolvedValue([view("life", "The boiler is serviced")] as never);
   try {
@@ -619,7 +619,7 @@ test("your move: Mark as done ends its matter through host, Not now is his Later
     {} as never
   );
   const book = spyOn(
-    await import("./matters"),
+    await import("./matters/matters"),
     "readMatterBook"
   ).mockResolvedValue([
     {

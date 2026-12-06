@@ -36,7 +36,7 @@ and a missing one look the same.
 4. **Two parallel `finish` calls in one step:** the first is refused and applies the steered words; the second passes
    without the model having read them. Nod's single atomic check refuses both.
 5. **Smaller:**
-   - After a second fallback, the pi turn reads "you are back on it from pi" (`desk/agent-moves.ts:666-685`). The delta is right; the sentence is wrong.
+   - After a second fallback, the pi turn reads "you are back on it from pi" (`desk/door/agent-moves.ts:666-685`). The delta is right; the sentence is wrong.
    - The T3 trial's watcher logs every steered ask as answered (`tools/t3-life-poc/asks.ts:334`). That file belongs to the steer thread.
 
 ## 3. How agents behave toward the owner (9.1)

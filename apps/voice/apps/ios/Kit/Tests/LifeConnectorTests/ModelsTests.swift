@@ -578,8 +578,8 @@ private func asks(
     #expect(back == asked)
 }
 
-/// A matter's wait, nextCheck, cited evidence, unknowns, and who moves next decode cleanly.
-@Test func matterDecodesAttentionFieldsAndWhoMovesNext() throws {
+/// A matter's wait, nextLook, cited evidence, unknowns, and who moves next decode cleanly.
+@Test func matterDecodesMatterFieldsAndWhoMovesNext() throws {
     let json = #"""
         {
           "id": "matter_1",
@@ -591,7 +591,7 @@ private func asks(
           "agents": [],
           "checks": [],
           "wait": {"expects": "Reply with quote", "ends": false, "since": "2026-12-03T10:00:00Z"},
-          "nextCheck": "2026-12-05T09:00:00Z",
+          "nextLook": "2026-12-05T09:00:00Z",
           "sources": [{"at": "2026-12-03T09:30:00Z", "channel": "whatsapp", "quote": "We will send a quote Friday", "sourceRef": "msg:wa|1"}],
           "unknowns": ["Whether glass needs replacing"],
           "told": [{"at": "2026-12-03T11:00:00Z", "kind": "redraft", "words": "Keep it short"}]
@@ -600,7 +600,7 @@ private func asks(
     let waiting = try decoded(Matter.self, json)
     #expect(waiting.wait?.expects == "Reply with quote")
     #expect(waiting.wait?.ends == false)
-    #expect(waiting.nextCheck != nil)
+    #expect(waiting.nextLook != nil)
     #expect(waiting.sources.count == 1)
     #expect(waiting.unknowns == ["Whether glass needs replacing"])
     #expect(waiting.whoMovesNext == .waitingOnSomeone("the shop"))

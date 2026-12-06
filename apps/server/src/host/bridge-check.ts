@@ -131,7 +131,7 @@ export function forgetBridgeChecks() {
 export async function latestBridgeChecks(): Promise<Map<string, BridgeCheck>> {
   if (!check && performance.now() - checkedAt > 15_000) {
     const started = generation;
-    // In a promise from the start: a check that throws at once never stops the snapshot or the next check.
+    // In a promise from the start: a check that throws at once never stops the snapshot or the next look.
     check = Promise.resolve()
       .then(() => bridgeChecksNow())
       .then((m) => {

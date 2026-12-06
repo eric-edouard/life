@@ -13,8 +13,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOME } from "../../core/platform";
 import { CODEX_HOME } from "../../models/llm";
-import { doorOf } from "../door-keys";
-import { SEND_GUARD_HOOK } from "../send-guard";
+import { doorOf } from "../door/door-keys";
+import { SEND_GUARD_HOOK } from "../door/send-guard";
 import { hostReadsOf } from "./connector-reads";
 import {
   CODEX_GUARD_KEY,
@@ -181,7 +181,12 @@ test("Codex's guard hook after a call gives the notice by the tool's name alone:
       env: {
         ...process.env,
         LIFE_BUN: process.execPath,
-        LIFE_SEND_GUARD: join(import.meta.dir, "..", "send-guard-hook.ts"),
+        LIFE_SEND_GUARD: join(
+          import.meta.dir,
+          "..",
+          "door",
+          "send-guard-hook.ts"
+        ),
       },
       stdin: new Blob([
         JSON.stringify({ ...call, hook_event_name: "PostToolUse" }),

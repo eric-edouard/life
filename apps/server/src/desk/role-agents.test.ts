@@ -15,10 +15,9 @@ import {
   parkedSessionOf,
   runtimeFallbackOf,
 } from "../host/move-read";
-import { insertAgent, openAssignment } from "./agent-actions";
-import { movedLinesOf, writeRuntimeBlocks } from "./agent-moves";
 import { sessionAgentOf } from "./agent-turns/settle-agent-turn";
-import { type Desk, openDesk } from "./desk-store";
+import { insertAgent, openAssignment } from "./door/agent-actions";
+import { movedLinesOf, writeRuntimeBlocks } from "./door/agent-moves";
 import { roleAssignmentOf, roleStartBlockOf, standUp } from "./role-agents";
 import {
   returnFromFallbacks,
@@ -27,6 +26,7 @@ import {
   switchRuntime,
 } from "./runtime-fallback";
 import { fakeRuntime } from "./runtimes/fake-runtime";
+import { type Desk, openDesk } from "./store/desk-store";
 
 // A runtime per role (`desk.roleRuntimes`): a standing role's agent starts on its role's runtime; a role left out takes
 // the desk's default. Made-up briefs.

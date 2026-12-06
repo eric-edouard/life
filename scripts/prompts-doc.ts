@@ -80,7 +80,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Parts on: `lifeWork` on his own Life with Life work threads, else `audit`. Fill: Life's developer contact.",
     subgroup: "Briefs",
-    when: "The caretaker's brief, read fresh for each session (`caretakerBriefOf`, `desk/caretaker-brief.ts`; `rulesOf`).",
+    when: "The caretaker's brief, read fresh for each session (`caretakerBriefOf`, `desk/caretaker/caretaker-brief.ts`; `rulesOf`).",
   },
   "caretaker-first-turn": {
     frame: "brief",
@@ -93,7 +93,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Parts on: own Life or a second one, its reads, repos it may post on, Apify. Before it, the agent's own brief.",
     subgroup: "Briefs",
-    when: "Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `desk/agent-actions.ts`).",
+    when: "Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `desk/door/agent-actions.ts`).",
   },
   "desk-gate": {
     input:
@@ -129,19 +129,19 @@ export const CATALOG: Record<string, Entry> = {
     frame: "brief",
     input: "After it, the sender's brief.",
     subgroup: "Briefs",
-    when: "Each message Life sends one of his Life work threads in T3 (`handLifeWork`, `desk/life-work.ts`).",
+    when: "Each message Life sends one of his Life work threads in T3 (`handLifeWork`, `desk/t3/life-work.ts`).",
   },
   "main-session": {
     frame: "brief",
     input: "",
     subgroup: "Briefs",
-    when: "The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/main-session-prompt.ts`).",
+    when: "The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/main-session/main-session-prompt.ts`).",
   },
   "main-session-steer": {
     frame: "brief",
     input: "After it, his new message.",
     subgroup: "Briefs",
-    when: "His words that come while the main session's turn runs, steered into it (`steeredOf`, `desk/main-session-prompt.ts`).",
+    when: "His words that come while the main session's turn runs, steered into it (`steeredOf`, `desk/main-session/main-session-prompt.ts`).",
   },
   "memory-appointments": {
     input:
@@ -153,19 +153,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the unit's new lines, their first and last day, the owner's zone.",
     subgroup: "Arrivals",
-    when: "By day, on each arrival the attention pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/attention-arrival.ts`).",
-  },
-  "memory-attention-filter": {
-    input:
-      "Input: the new items (at, channel, people, text), now, the open matters' index, the owner's rules.",
-    subgroup: "Arrivals",
-    when: "First stage on every arrival (mail, chat, voice) by the watcher; at night for held arrivals (`screenHeldArrivals`); on a `catch` rule (`startCatchUp`).",
-  },
-  "memory-attention-observer": {
-    input:
-      "Input: the items, the matters they touch, the open index, projects, earlier read results, the owner's rules, rounds left.",
-    subgroup: "Arrivals",
-    when: "After the filter passes a chunk, in rounds; and in the night's attention sweep (`sweepAttentionMatters`, `seedLoneSteps`).",
+    when: "By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/matters/matter-arrival.ts`).",
   },
   "memory-closeness": {
     input:
@@ -214,10 +202,22 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "People",
     when: "Night step `histories`, after a person's months.",
   },
+  "memory-matter-filter": {
+    input:
+      "Input: the new items (at, channel, people, text), now, the open matters' index, the owner's rules.",
+    subgroup: "Arrivals",
+    when: "First stage on every arrival (mail, chat, voice) by the watcher; at night for held arrivals (`screenHeldArrivals`); on a `catch` rule (`startCatchUp`).",
+  },
   "memory-matter-icon": {
     input: "Input: matters (id, name, goal). Context: the icons allowed.",
     subgroup: "Matters",
     when: "Night step `matter icons`; by day by the watcher for new matters (`pickIconsOnArrival`).",
+  },
+  "memory-matter-observer": {
+    input:
+      "Input: the items, the matters they touch, the open index, projects, earlier read results, the owner's rules, rounds left.",
+    subgroup: "Arrivals",
+    when: "After the filter passes a chunk, in rounds; and in the night's matter sweep (`sweepMatters`, `seedLoneSteps`).",
   },
   "memory-matter-situation": {
     input:
@@ -252,7 +252,7 @@ export const CATALOG: Record<string, Entry> = {
   "memory-rule-matches": {
     input: "Input: the open matters and the new rule (said, scope, text).",
     subgroup: "Matters",
-    when: "When the owner records a rule (`record_instruction` → `applyRuleToOpenMatters`, `desk/door-mcp.ts`); also `life memory rule-matches` on a copy.",
+    when: "When the owner records a rule (`record_instruction` → `applyRuleToOpenMatters`, `desk/door/door-mcp.ts`); also `life memory rule-matches` on a copy.",
   },
   "memory-situation": {
     input:
@@ -287,20 +287,20 @@ export const CATALOG: Record<string, Entry> = {
     frame: "brief",
     input: "",
     subgroup: "Briefs",
-    when: "Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `desk/main-session-prompt.ts`).",
+    when: "Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `desk/main-session/main-session-prompt.ts`).",
   },
   "spending-stop": {
     frame: "brief",
     input:
       "Fills: what the work spent, its stop, the next stop, the two option ids.",
     subgroup: "Briefs",
-    when: "Inside a turn that reached its assignment's spending stop (`desk/spending-stop.ts`).",
+    when: "Inside a turn that reached its assignment's spending stop (`desk/wakes/spending-stop.ts`).",
   },
   "t3-thread-opening": {
     frame: "brief",
     input: "After it, the agent's brief for the coding step.",
     subgroup: "Briefs",
-    when: "Each T3 thread Life opens for a coding step (`desk/t3-thread.ts`).",
+    when: "Each T3 thread Life opens for a coding step (`desk/t3/t3-thread.ts`).",
   },
 };
 

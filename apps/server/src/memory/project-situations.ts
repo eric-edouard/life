@@ -2,10 +2,10 @@ import { newestWithin } from "../core/lists";
 import type { Situation } from "../records/situation";
 import { isUnderway } from "../records/truth";
 import { shownKeyOf } from "./deletions";
-import { isRunning, type MatterView, nextStepNow } from "./matter-read";
-import { matterBookAgain, readMatterRecords } from "./matters";
+import { openDecisions } from "./matters/matter-list";
+import { isRunning, type MatterView, nextStepNow } from "./matters/matter-view";
+import { matterBookAgain, readMatterRecords } from "./matters/matters";
 import { meContext } from "./model-context";
-import { openDecisions } from "./read-matters";
 import { readMayKeep } from "./read-truth";
 import {
   begin,

@@ -1,0 +1,68 @@
+{
+  "id": "project-bug-stays-open",
+  "name": "A bug he found in a project he is building stays open on an unrelated later project message",
+  "now": "2026-12-02T10:00:00Z",
+  "batches": [
+    [
+      {
+        "at": "2026-12-02T09:30:00Z",
+        "channel": "whatsapp",
+        "people": ["person:sam-test"],
+        "sourceRef": "msg:whatsapp|team-update",
+        "text": "09:30 Sam: pushed the new onboarding screens to the booking app beta, have a look when you can"
+      }
+    ]
+  ],
+  "initialMatters": [
+    {
+      "areas": [],
+      "at": "2026-12-01T18:00:00.000Z",
+      "deadline": null,
+      "delivery": "offer",
+      "evidence": "strong",
+      "feedback": null,
+      "goal": "Fix the booking app's start-job action that fails with an invalid key error",
+      "id": "matter_0000000000b1",
+      "impact": "medium",
+      "materialChange": "none",
+      "matterKey": "step:obs_0000000000b1",
+      "nextLook": "2026-12-04T09:00:00.000Z",
+      "notifiedAt": null,
+      "notifiedDeadline": null,
+      "notifiedVersions": null,
+      "people": ["person:sam-test"],
+      "policyHash": "0000000000000000",
+      "projects": ["booking-app"],
+      "rev": 1,
+      "schemaVersion": 1,
+      "snoozedUntil": null,
+      "sources": [
+        {
+          "at": "2026-12-01T17:40:00.000Z",
+          "channel": "voice",
+          "quote": "the start job button says the key is invalid, that has to be fixed",
+          "sourceRef": "unit:voice-0000b1"
+        }
+      ],
+      "state": "open",
+      "steps": [
+        {
+          "kind": "to_do",
+          "ref": "obs_0000000000b1"
+        }
+      ],
+      "title": "Fix the start-job key error",
+      "unknowns": []
+    }
+  ],
+  "expectedClosures": [],
+  "readers": {
+    "appointments": [],
+    "payments": [],
+    "projectSituations": {
+      "booking-app": "In active development: the owner works on the booking app daily with Sam; the beta ships next week."
+    },
+    "search": {},
+    "units": {}
+  }
+}
