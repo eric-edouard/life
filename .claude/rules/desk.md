@@ -16,53 +16,53 @@ paths:
 - An agent reads what it pulls through the connector as data.
 - A wake hands the event's facts (who, where, when; a payment's or an arrival's fields), never its
   words. One assignment of each agent per event (`routeOf`). On a matter it opens with Life's own record
-  (`resumedRecordOf`), never the event's text (20 Nov 2026).
+  (`resumedRecordOf`), never the event's text.
 - Words choose a wake in three ways only; code only tests the text and queues the wake, never runs or hands it over:
   - the wait's pattern (`text_matches`; `EventFilter`, `matcherOf`, shared with the connector's poll) on a message as
-    its readers see it, a payment's merchant, category and note, an arrival's line (20 Nov 2026), or a closed recorded
-    conversation's words (`conversation.recorded`, read on the Mac only for a filter whose other keys pass; 4 Dec 2026).
-  - closeness in meaning to its matter (`desk/matter-net.ts`, the Mac's embedder; 18 Nov 2026).
+    its readers see it, a payment's merchant, category and note, an arrival's line, or a closed recorded
+    conversation's words (`conversation.recorded`, read on the Mac only for a filter whose other keys pass).
+  - closeness in meaning to its matter (`desk/matter-net.ts`, the Mac's embedder).
   - the attention pipeline's real-time arrival observer (`memory/attention-arrival.ts`, `memory/attention-observer.ts`,
     `desk/arrival-route.ts`): an open attention matter with `shouldInterrupt: true` wakes one agent, chosen in code
     (`matterOrPersonalOf`, `desk/event-queue.ts`); a message is queued for one agent at most, and for none once he wrote
     in its chat after another person's lines, or while his mode on its matter is `out` (`isOutOf`, also the
     hand-out's; the matter is marked offered). Under `out` a matter's news (`matter.related`) wakes only an assignment
-    he started, never one the desk opened (his yes of 5 Dec 2026).
+    he started, never one the desk opened (his yes).
 - His spoken ask (`wakeOf` high, `host/hear.ts`) wakes no agent: it is an ask of the main session, like Ask Life
-  (`desk/spoken-ask-intake.ts`; 27 Nov 2026), which hands work on with `tell_agent` (`ask.spoken`: facts only).
+  (`desk/spoken-ask-intake.ts`), which hands work on with `tell_agent` (`ask.spoken`: facts only).
 - His reaction on an agent's late reply (`reply.reacted`, `desk/thread-entries.ts`) wakes the agent whose desk turn wrote
-  it, at once; the main session still wakes only on his words and hears his reactions at his next ask (4 Dec 2026).
-- An ended call (`call.ended`, 19 Nov 2026) is queued when its recorded window has ended and overlapping Voice turns have settled. The desk checks ends in the past seven days. Sources with hangup readers (`readEnded` on `Descriptor`: Phone/FaceTime, WhatsApp, LINE, Instagram, Messenger) are queried by hangup; chat readers that only query starts look back eight days. Conflicting or unverified WhatsApp timing supplies no window; a WhatsApp call picked up on another device ends with its recorded conversation (`pickedUpCallEndOf`). The wake carries turn refs; once the voice store is past a call with none, it goes out unrecorded (`endedCallEventIdOf`) so no wait hangs on it.
+  it, at once; the main session still wakes only on his words and hears his reactions at his next ask.
+- An ended call (`call.ended`) is queued when its recorded window has ended and overlapping Voice turns have settled. The desk checks ends in the past seven days. Sources with hangup readers (`readEnded` on `Descriptor`: Phone/FaceTime, WhatsApp, LINE, Instagram, Messenger) are queried by hangup; chat readers that only query starts look back eight days. Conflicting or unverified WhatsApp timing supplies no window; a WhatsApp call picked up on another device ends with its recorded conversation (`pickedUpCallEndOf`). The wake carries turn refs; once the voice store is past a call with none, it goes out unrecorded (`endedCallEventIdOf`) so no wait hangs on it.
 - A mark only keeps a unit read. Apple Notes and imported assistant chats are never his words for actions.
 - One fact of a message acts: his writing in an open draft card's chat, or his mail to its recipients, withdraws the
-  card and makes its matter his (`withdrawDraftsAnsweredInChat`, life#731; 4 Dec 2026).
+  card and makes its matter his (`withdrawDraftsAnsweredInChat`, life#731).
 
 ## Every incoming message is screened, and news for a matter always reaches someone who can act
 
-5 Dec 2026: what the arrival gate holds, the night screens (`screenHeldArrivals`); a stopped agent holds no news while
+what the arrival gate holds, the night screens (`screenHeldArrivals`); a stopped agent holds no news while
 the asks answerer stands (`pollArrivals`, `answerer_event`).
 
 ## Life starts and wakes his registered agents, and nothing else of Life does
 
-His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the only dispatcher.
+His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the only dispatcher.
 
-- It creates an agent only on his word: a project's (a one-off project's once: `openOneOffProject`, 28 Nov 2026), or
+- It creates an agent only on his word: a project's (a one-off project's once: `openOneOffProject`), or
   the Personal agent (one at most, home `<agentsRepo>/personal/`). It wakes a session on its events, his answer or its
   deadline.
-- An agent's quiet line is written only by the door (`set_wait`, `write_notes`), never by the caretaker (28 Nov 2026).
-- The main session and the caretaker stand from the desk's start (`standUp`, 22 Nov 2026), running no turn until his
+- An agent's quiet line is written only by the door (`set_wait`, `write_notes`), never by the caretaker.
+- The main session and the caretaker stand from the desk's start (`standUp`), running no turn until his
   words or complaint.
 - With none standing, the desk registers the Personal agent for a confirmed arrival no agent takes, or his words to an
-  ended agent (21 Nov 2026). `desk/role-agents.ts` is the one start of a standing role.
+  ended agent. `desk/role-agents.ts` is the one start of a standing role.
 - An `intention` instruction opens one assignment on a standing agent and starts none (`openIntentions`;
   closed when replaced or past `until`).
 - A matter is never an agent: it is an assignment of the agent that takes it (`agentForOf`, his `matter-project` word
   first).
 - An agent gets a matter on his Start, or from the hand-out, only one of his (`isOneOfHis`, `handOutOf`,
-  `desk/hand-out.ts`; 20 Nov 2026), while fewer than `WORKING_AT_ONCE` handed-out assignments still work and within
-  the month's amount; no pace setting (4 Dec 2026, #2038). His own new matter gets no Start card; another's waits for
+  `desk/hand-out.ts`), while fewer than `WORKING_AT_ONCE` handed-out assignments still work and within
+  the month's amount; no pace setting (#2038). His own new matter gets no Start card; another's waits for
   his Start. A matter waiting on its expected fact (its `wait`, before its next check) is not handed out.
-- Who moves next (plan step 6, 3 Dec 2026): a matter he holds (`ownerHoldsSince`: his "I'm handling it", `matter-holder`
+- Who moves next (plan step 6): a matter he holds (`ownerHoldsSince`: his "I'm handling it", `matter-holder`
   on `correct_memory`, or his own send) is never handed out, offered or interrupted about, and its agent wakes only on
   his own words or answer, handed them alone; the rest waits. Only his hand-back returns it: never idle time or
   `takeBackIfLeft`, which frees only a session's process. His hand-back wakes the matter's agent at once
@@ -71,55 +71,55 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
   pending cards at once. His hand edit of a card also holds the matter, and refuses the worker's ask or finish until
   a turn begun after it (`edit:hand`).
 - A matter's conversation (`tellMatter`, `ask_main_session` with `matter`): his words go by code to its open
-  assignment, a `redraft` while one of its cards holds a draft; no main session turn, never routed by meaning; with none open, an ask about that matter, answered like any (4 Dec 2026). A
+  assignment, a `redraft` while one of its cards holds a draft; no main session turn, never routed by meaning; with none open, an ask about that matter, answered like any. A
   redraft's wake lists every change he asked of its drafts and his hand-edited card (`hisDraftChangesOf`).
-- His "Change something…" on a card (a revision, 4 Dec 2026) is his answer to it: `decision.revision_asked` wakes the
+- His "Change something…" on a card (a revision) is his answer to it: `decision.revision_asked` wakes the
   card's own assignment first, on a matter he holds too; its agent answers with a card that `revises` it.
 - Cards never block one another: an agent keeps one pending card per matter, any number across matters.
-- The fold (20 Nov 2026): a matter's open assignment moves to its agent; an agent left with nothing open ends. A
+- The fold: a matter's open assignment moves to its agent; an agent left with nothing open ends. A
   project's agent holds only what is assigned to it.
 - A matter he moved (`hand_over`) stays put (`pinnedAssignmentsOf`); a move whose new holder never begins is rolled back.
-- A matter's coding step (6c, 4 Dec 2026): an agent on any runtime whose folder is one of his repos works in its own
+- A matter's coding step (6c): an agent on any runtime whose folder is one of his repos works in its own
   worktree (`codingFolderOf`, `desk/coding-worktree.ts`), never his checkout; a Claude or Codex session begun elsewhere
   starts fresh there (#2111); made failing, the session does not start. pi starts
   no run whose route may keep data (`zdr`, `data_collection: deny`; `pi-runtime.ts`). T3 Code is never needed.
-- His T3 seat (step 7, 4 Dec 2026; `desk.t3Seat`, `desk/t3-thread.ts`): only while set, and never a second Life's, a project's agent on one of his
+- His T3 seat (`desk.t3Seat`, `desk/t3-thread.ts`): only while set, and never a second Life's, a project's agent on one of his
   repos may hand its edits to one T3 thread per assignment (`code_in_t3`), never a runtime of Life's (T3 spawns its own
   agent: no door, no send guard). The desk follows it by reading (`t3_thread.changed`, facts only), sends at most once
   per turn and never while it runs or he holds the matter; his typing there (T3's store, `createdBy`, read-only; never
   the text) is his take, and his hand-back in Life resumes the same thread.
-- Life work (5 Dec 2026; `desk.lifeWork`, `desk/life-work.ts`): only while set, and never a second Life's, the main
+- Life work (`desk.lifeWork`, `desk/life-work.ts`): only while set, and never a second Life's, the main
   session, on his words reporting a bug in Life or asking a feature of it, sends them to one of his two T3 threads
   working on Life's code (`send_life_work`: `ui` for look and screens only, else `core`), once per ask; so does the
   caretaker, for a complaint whose cause is in Life's code. Life sends and is done: no row, no wake; he follows it in T3.
 - An agent changes a project's repo only on a card he approved, never writes its notes there, and never starts a
-  session of its own (20 Nov 2026). The Personal agent may draft to a project's work contacts until it has an agent.
+  session of its own. The Personal agent may draft to a project's work contacts until it has an agent.
 - The night, the watcher, the connector and recorded content never start an agent.
 - Life gives an agent a brief, the door and the send guard, nothing else (on pi also the connector's reads at the door,
   `pi-subagent.ts`, `web_search`). The rest is its runtime's permissions and his rules.
-- An agent of his own Life is one of his sessions in full (19, 20 Nov 2026: `readLoginEnv`, `permissionMode: "bypassPermissions"` on Claude, `approvalPolicy: "never"` + `sandbox: "danger-full-access"` on Codex), held back only
+- An agent of his own Life is one of his sessions in full (`readLoginEnv`, `permissionMode: "bypassPermissions"` on Claude, `approvalPolicy: "never"` + `sandbox: "danger-full-access"` on Codex), held back only
   by the send guard (`desk/send-guard.ts`, `claude-query-options.ts`'s `hooks.PreToolUse`, `codex-app-runtime.ts`'s startup `-c hooks=...` + `readCodexHooksTrust`, `pi-extension.ts`): no send outside a card's draft,
   none of his connector's writes (`CONNECTOR_WRITES`) but at the `desk` door. No agent starts without it.
 - A second Life's agent (`isOwnLife` false) gets its door alone: none of his settings, tools or environment
   (`claude-query-options.ts`, `codex-app-runtime.ts`, `pi-runtime.ts`), never in his Claude or Codex app; a Codex one runs in Life's own Codex home.
   A frozen copy's agent (a question case's, `isSecondLifeReading`) also gets the connector's reads of that copy.
 - The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a decision. No plan
-  card (25 Nov 2026): an agent asks only what is his, and may `finish` or `set_wait` with none (`desk/first-turns.ts`).
+  card: an agent asks only what is his, and may `finish` or `set_wait` with none (`desk/first-turns.ts`).
 - A handed-out assignment that neither asked nor waits in two hours closes (`isCardOverdue`). A turn holding the main
   session's question ends only once it read his words (`main_question`).
-- The caretaker (22 Nov 2026) says nothing technical, fixes memory itself with `correct_memory` (`said` from the
+- The caretaker says nothing technical, fixes memory itself with `correct_memory` (`said` from the
   complaint, `complaintWordsIn`), and sends a fault in Life's code only as an anonymized card mailed to
   `DEVELOPER_CONTACT` on his Send; on his own Life with Life work set, that fault goes to his Life work threads
-  instead (`send_life_work` on the complaint's words, `caretakerBriefOf`; 5 Dec 2026). It also wakes on a paused import (`import.paused`, `receivePausedImports`): an
+  instead (`send_life_work` on the complaint's words, `caretakerBriefOf`). It also wakes on a paused import (`import.paused`, `receivePausedImports`): an
   export Life cannot read yet, its shape report (no words) offered as a mail to the developer; the import resumes by
   itself after an update.
-- The main session (`desk/main-session.ts`, one at most, 21 Nov 2026) wakes only on his words, never the clock, an
+- The main session (`desk/main-session.ts`, one at most) wakes only on his words, never the clock, an
   event or the hand-out; low-confidence words run no turn. His words are its prompt as he sent them (a fresh
   session's opens with his last exchanges, as data). It stays small and quick (glossary, "main session"): on Claude and pi,
   never give it his connectors, global instruction files or skills back (only shell/read tools: `MAIN_SESSION_TOOLS` on Claude, `bash`/`read` + `LIFE_PI_MAIN` on pi); a session that outgrows itself starts fresh, never compacted.
   Its door's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`, `record_instruction`) are no other
   agent's, but the caretaker's `correct_memory` and `send_life_work`.
-- **A wake for a busy agent steers its running turn; it never queues** (his ruling of 4 Dec 2026), on every runtime, main
+- **A wake for a busy agent steers its running turn; it never queues** (his ruling), on every runtime, main
   session and workers alike. The main session: every ask while its turn opens or runs, written or spoken, however many,
   goes into it (`steeredOf`), its words then the turn's `said`; spoken words never set his phone (`isSpokenWords`). A
   worker (`steerRunningTurns`): its own assignment's waking events, his words included, handed to the turn (his words
@@ -137,16 +137,16 @@ His yes, 18 Nov 2026. The desk (`apps/server/src/desk/`, off until his `desk` se
 
 ## Every spoken ask ends with something he sees
 
-27 Nov 2026: his thread entry, one push that Life heard (replaced by its outcome, no words), then the answer or why
+his thread entry, one push that Life heard (replaced by its outcome, no words), then the answer or why
 not. One over an hour old (`SPOKEN_ASK_FRESH`) or already received never runs (`askMainSession`, `spoken-asks.test.ts`).
 
 ## Sessions on his Mac
 
 - Never resume a Claude session a live process holds: the wake waits (`isSessionOpen`, `host-sessions.ts`). One
-  session, one process. Life's own warm process (a kept session) is let go the moment another holds it (3 Dec 2026).
-- Each fresh Claude session is listed in his app's sidebar once (`listInApp`; 26 Nov 2026); the import starts no process.
+  session, one process. Life's own warm process (a kept session) is let go the moment another holds it.
+- Each fresh Claude session is listed in his app's sidebar once (`listInApp`); the import starts no process.
 - It comes to the front only on his "Continue on your Mac" (`desk/continue-on-mac.ts`), guard loaded.
-- A holder quiet 10 minutes when a wake is due (the main session: always) is ended (`takeBackIfLeft`; 22 Nov 2026).
+- A holder quiet 10 minutes when a wake is due (the main session: always) is ended (`takeBackIfLeft`).
 
 ## Hearing a conversation
 

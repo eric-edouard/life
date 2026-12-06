@@ -117,12 +117,9 @@ doc named.
   it off), updated in the same PR that adds it (`scripts/what-leaves.test.ts` fails on a host it doesn't name). Nothing leaves that the user can't own or turn off; anything hosted for
   users (the relay, push) can't read their data: end-to-end encrypted, ids only.
 - **The connector writes only what `acts-and-sends.md` lists; never add a tool that sends or edits anything else.**
-  One outside agent may answer his asks (`answer_ask`, its answer streamed as it grows, stored once), only while
-  `desk.asksAnsweredBy` names it (his yes of 4 Dec 2026), then follow an ask it answered up under it (`follows`: work
-  it started brought back, within a day, 5 at most; his yes of 4 Dec 2026), and, while his ask waits for its answer,
-  post the bare name of a tool it calls (`step`: Life shows its own line for it, stores nothing; his yes of 4 Dec 2026).
-  Life serves no page and signs its own tokens, except Windows' setup page, on 127.0.0.1 behind the local key (the
-  owner's ruling of 28 Nov 2026).
+  One outside agent, only while `desk.asksAnsweredBy` names it (his yes), may answer his asks, follow them up and name
+  the tools it calls while he waits (`answer_ask`, `follows`, `step`: `acts-and-sends.md`). Life serves no page and
+  signs its own tokens, except Windows' setup page, on 127.0.0.1 behind the local key (the owner's ruling).
 - **He is the center, not one more person:** his page and situation are projections like anyone's; his goals live only
   in `truth/me.md`; no separate record about him.
 - **Nothing draws over the thread except `OutsideThread`'s cases; the check enforces it.** `.claude/rules/surfaces.md`.
@@ -173,17 +170,16 @@ merges, without asking him).
 
 ## Workflow
 
-- **Always aim for the best architecture** (owner's ruling, 2 Dec 2026): Life is still being built; never compromise a
+- **Always aim for the best architecture** (owner's ruling): Life is still being built; never compromise a
   design to avoid migrations, backfills, or reshaping existing code. Data-safety invariants (never losing his archive
   or memory; migrations still ask first) still hold, but architectural choices optimize for the best end state, not
   minimizing migration work.
 - A branch and a PR per change, small commits. Prefer deleting code to adding it; one way to do each thing
   (`.claude/rules/one-way.md`); docs stay short and written for humans.
-- Design-only PRs need no debt verdict (owner's ruling, 30 Nov): `.work-on-code.json` lists the design paths that skip it.
 - Every PR follows the `golden-rule` skill where available: a debt plan before code, the debt verdict before merge.
   Builders read `docs/builders.md` first.
-- Design lane (owner's ruling, 30 Nov): a designs-only PR (`docs/design/`, brand tokens and images; not `apps/design`)
-  runs the design checks alone and merges on them, with no verdict (paths: `scripts/check-scope.ts`).
+- Design lane (owner's ruling): a designs-only PR (`docs/design/`, brand tokens and images; not `apps/design`)
+  runs the design checks alone and merges on them, with no verdict (paths: `scripts/check-scope.ts`, `.work-on-code.json`).
 - **Strict paths** (never fast, always plan review): `apps/server/src/desk/`,
   `apps/server/src/host/http/`, the send paths (`memory/draft-send.ts`, `memory/decisions.ts`, each source's `send`,
   `host/report.ts`), writers of `memory/` and the ledger, migrations and store steps (`host/desk-shape.ts`), `prompts/`.

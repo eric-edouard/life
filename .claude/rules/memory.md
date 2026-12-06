@@ -57,12 +57,12 @@ and `histories/` never remove a file.
   then the write only on its digest.
 - Copies outside `memory/` are hidden at read: his instructions (`instructionsFor`) and the Life thread's entries
   (listed in the delete preview but outside its digest; `readThread`, blanked by `desk/thread-deletions.ts`; an answer never writes back onto one), and an agent's quiet line quoting them (`quiet:<assignment>@<rev>`: that line only, found with the desk off too;
-  hidden by `quietLineOf` and the thread, deleted by the desk's tick; 28 Nov 2026).
+  hidden by `quietLineOf` and the thread, deleted by the desk's tick).
 - The words stay in their sources, backups and git history; no code purges them (`SECURITY.md`).
 
 ## The voice server's chapter units stay as stored
 
-Facts, his fact-check answers and corrections cite them (his decision of 9 Nov 2026). Never wipe or rebuild them; one
+Facts, his fact-check answers and corrections cite them (his decision). Never wipe or rebuild them; one
 goes only with its conversation (`frozenUnits`, `units.ts`).
 
 ## A rename or a new field backfills
@@ -84,7 +84,7 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 ## One lock
 
 Everything that writes `memory/` holds `locked` (`memory-lock.ts`), except single-line synchronous appends: his
-corrections, `told-life.jsonl`, `instructions.jsonl` (25 Nov 2026),
+corrections, `told-life.jsonl`, `instructions.jsonl`,
 `complaints.jsonl`, `decisions.jsonl`, `attention-matters.jsonl`, `files.jsonl`, the by-day `read-replies/` lines, `ledger.jsonl`'s writers, the
 watcher's `matter-icons.jsonl` lines (skipped while the lock is held) and `appointment-events.jsonl` (one chain across
 processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the watcher and the desk each hold a lock in
@@ -93,18 +93,16 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
 ## Checks and what blocks him
 
 - What the memory holds, in words, is `memoryLinesNow` (`doubts.ts`); a line is doubtful only by `guessedOf`, never
-  stored. What he is asked comes only from `checksNow` (`checks.ts`), never stored: one check per guess, no limit
-  (14 Nov 2026).
+  stored. What he is asked comes only from `checksNow` (`checks.ts`), never stored: one check per guess, no limit.
 - An unplaced name is asked only while the person matters, never a description (`nameGroupsOf`, life#724). His "I
   don't care", tapped or said, is one `check-dismissed` on that question's ref, never on a name. A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked;
-  another guessed person only while an open matter rides on it (his choice of 5 Dec 2026), else Life goes by its guess.
-- What needs him comes only from `openingPartOf` (`opening-part.ts`; his three parts of 4 Dec 2026: `now`, `questions`,
-  `done`). His inbox holds every open ask but an ending check (`isInboxCheck`; 22 Nov 2026) and a your move card the
+  another guessed person only while an open matter rides on it (his choice), else Life goes by its guess.
+- What needs him comes only from `openingPartOf` (`opening-part.ts`; his three parts: `now`, `questions`,
+  `done`). His inbox holds every open ask but an ending check (`isInboxCheck`) and a your move card the
   attention gate hides, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
   says so). `askOfStep` is the one rule for his steps: it blocks when
-  due within 3 days (4 Dec 2026).
-- An agent's card pushes once, when the gate delivers it (`desk/gate.ts`); Life's own checks push nothing
-  (25 Nov 2026). Time-sensitive only within 3 hours of its deadline, else per his `interrupt` or `quiet` instruction
+  due within 3 days.
+- An agent's card pushes once, when the gate delivers it (`desk/gate.ts`); Life's own checks push nothing. Time-sensitive only within 3 hours of its deadline, else per his `interrupt` or `quiet` instruction
   (`pushLevelOf`, by the one precedence `effectOf`: by time, a later narrower line replacing a broader one, a
   refusal beating a grant), never for a sensitive subject; low importance or weak evidence only under
   his `interrupt`. None of his words go through Apple.
@@ -119,13 +117,13 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
   the source rests on its record by id (`withoutLifeQuotes`, `attention-reread.ts`).
 - Only extraction retires an observation, besides his word (a fact-check answer or an `outdated` correction).
 - Historical collection and zones are model-free (`docs/operations.md`); stored zones change only by appended lines.
-  Imports and model backfills require `backfillEngine`, no fallback, none scheduled until prompts are frozen (his OK
-  of 15 Nov 2026: one conversation-summaries run on `engine`).
+  Imports and model backfills require `backfillEngine`, no fallback, none scheduled until prompts are frozen (his OK:
+  one conversation-summaries run on `engine`).
 - A passage has one owner: its first message's unit (`docs/architecture.md`).
 - A summary is redone only on new evidence for its subject: its `inputs` digest holds only that evidence, up to its
   newest (the story: to the last closed year), never today's date, page text or other summaries. Also in it: a history
   month's in-person conversations; a situation's page digest and persona.
-- A night reads only what is new (16 Nov 2026): its window since its cursor or digest, and closed periods' summaries.
+- A night reads only what is new: its window since its cursor or digest, and closed periods' summaries.
   Only an explicit backfill reads the whole history. A digest holds refs, never names.
 - `callCharsOf` bounds one call; it is not a budget. A summary growing with the years is built from closed periods'
   summaries or its last version plus what is new.
