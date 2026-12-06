@@ -5,9 +5,9 @@ import { mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Refused } from "./asks";
-import { readJson, writeJson } from "./connector";
+import { type Polled, readJson, writeJson } from "./connector";
 import { pollsOf } from "./event-routes";
-import { isDue, type State, untilNews, watchSaved } from "./poc";
+import { isDue, isReadOf, type State, untilNews, watchSaved } from "./poc";
 import { holdChangesOf, readHisMessages } from "./step-ins";
 import { summaryOf, unwokenOf, type Wake, wakesOfDay } from "./wakes";
 
@@ -193,48 +193,88 @@ test("an event already woken for a thread is never sent to it again (a crash bef
 
 // long-poll-wait (6 Dec 2026): the watcher slept 5 s between ticks, polling every stream each time. It now waits on held
 // polls: the first answer ends the wait and ends the others; one Life refuses never does.
-test("long-poll-wait: the wait ends on the first held poll's answer, aborting the rest; a refused one never ends it", async () => {
+test("long-poll-wait: the wait ends on the first held poll's news, aborting the rest; a refused one never ends it", async () => {
   const folder = mkdtempSync(join(tmpdir(), "waits-"));
   const never = new Promise<"saved">(() => undefined);
   const aborted: boolean[] = [];
-  const held = (signal: AbortSignal) =>
-    new Promise((_, fail) =>
-      signal.addEventListener("abort", () => {
-        aborted.push(true);
-        fail(new Error("aborted"));
-      })
-    );
-  const refused = () =>
-    Promise.reject(new Refused("events/poll: no such person"));
-  expect(
-    await untilNews(
-      [held, refused, () => Bun.sleep(50).then(() => ({ events: [] }))],
-      5000,
-      never
-    )
-  ).toBe("news");
+  const held = {
+    hold: (signal: AbortSignal) =>
+      new Promise<Polled>((_, fail) =>
+        signal.addEventListener("abort", () => {
+          aborted.push(true);
+          fail(new Error("aborted"));
+        })
+      ),
+    key: "held",
+  };
+  const refused = {
+    hold: () => Promise.reject(new Refused("events/poll: no such person")),
+    key: "refused",
+  };
+  const page = (n: number): Polled => ({
+    cursor: "c",
+    events: Array.from({ length: n }, (_, i) => ({
+      data: {},
+      eventId: `e${i}`,
+      name: "message.received",
+      timestamp: "2026-12-06T12:00:00.000Z",
+    })),
+    hasMore: false,
+  });
+  // tick-reads-news: a hold that ends empty (its deadline) holds again; the one with news is the only stream named.
+  let holds = 0;
+  const emptyThenNews = {
+    hold: async () => {
+      holds += 1;
+      await Promise.resolve();
+      return page(holds < 3 ? 0 : 1);
+    },
+    key: "messages",
+  };
+  expect(await untilNews([held, refused, emptyThenNews], 5000, never)).toEqual({
+    ended: "news",
+    news: ["messages"],
+  });
+  expect(holds).toBe(3);
   expect(aborted).toEqual([true]);
   // Only refused: the deadline ends it.
   const started = Date.now();
-  expect(await untilNews([refused], 200, never)).toBe("due");
+  expect((await untilNews([refused], 200, never)).ended).toBe("due");
   expect(Date.now() - started).toBeGreaterThanOrEqual(190);
   // Life down: at once (the watcher's own pace keeps ticks apart).
   expect(
-    await untilNews(
-      [() => Promise.reject(new Error("fetch failed"))],
-      5000,
-      never
-    )
+    (
+      await untilNews(
+        [{ hold: () => Promise.reject(new Error("fetch failed")), key: "x" }],
+        5000,
+        never
+      )
+    ).ended
   ).toBe("down");
   // A wait saved after the watch was armed but before the hold began (while the tick read the waits) still ends it.
   const saving = watchSaved(folder);
   writeFileSync(join(folder, "thread.json"), "{}");
-  expect(await untilNews([held], 5000, saving.saved())).toBe("saved");
+  expect(await untilNews([held], 5000, saving.saved())).toEqual({
+    ended: "saved",
+    news: [],
+  });
   saving.close();
   // No folder: no throw, the deadline still comes.
   const missing = watchSaved(join(folder, "none"));
-  expect(await untilNews([], 50, missing.saved())).toBe("due");
+  expect((await untilNews([], 50, missing.saved())).ended).toBe("due");
   missing.close();
+});
+
+// Regression (tick-reads-news, 6 Dec 2026): each tick read every held stream again, 909 unheld polls in 27 min on top of
+// the held ones. A tick reads only the streams whose hold brought news, any with no cursor yet, and every one on the
+// fallback (or after Life was down).
+test("tick-reads-news: a tick reads the streams with news, a new one, and all on the fallback", () => {
+  const news = new Set(["decision:decision.answered"]);
+  expect(isReadOf(news, "decision:decision.answered", "c1")).toBe(true);
+  expect(isReadOf(news, "arrivals", "c2")).toBe(false);
+  expect(isReadOf(news, "arrivals", undefined)).toBe(true);
+  expect(isReadOf("fallback", "arrivals", "c2")).toBe(true);
+  expect(isReadOf("all", "arrivals", "c2")).toBe(true);
 });
 
 // long-poll-wait (6 Dec 2026): the watcher reads the waits outside its tick; a wait saved in place by another process

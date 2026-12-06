@@ -57,6 +57,28 @@ const PLIST = join(HOME, "Library/LaunchAgents", `${LABEL}.plist`);
  */
 const TICK_MS = 15_000;
 const MATTERS_EVERY_MS = 60_000;
+/**
+ * The fallback: how often a tick reads every stream, not only those whose held poll brought news. What it finds there
+ * a hold missed, logged as a count (`trigger.missed`).
+ */
+const FULL_EVERY_MS = 10 * 60_000;
+/**
+ * The streams a tick reads, by key (`streamsOf`): those whose held poll brought news, else every one: `all` (the first
+ * tick, Life back), `fallback` (`FULL_EVERY_MS`, its finds counted as missed). A stream with no cursor yet is always read.
+ */
+type Reads = ReadonlySet<string> | "all" | "fallback";
+export const isReadOf = (
+  reads: Reads,
+  key: string,
+  cursor: string | undefined
+) => typeof reads === "string" || cursor === undefined || reads.has(key);
+/** Events the fallback's reads found in held streams this tick: each one a hold missed. */
+let missedByHolds = 0;
+const countMissed = (reads: Reads, found: number) => {
+  if (reads === "fallback") {
+    missedByHolds += found;
+  }
+};
 /** How often the matters its waits watch are read for his hold: no event names a hold change, and it only feeds the step-ins log. */
 const HOLDS_EVERY_MS = 300_000;
 /** When the holds were last read (`logHisSteps`). */
@@ -212,25 +234,28 @@ async function pollPast(
 }
 
 /**
- * Each wait's filters, past their own cursors; a match wakes its thread, with every match in one message. Messages poll
- * every tick; calls, payments and arrivals (minutes after the fact, each read looking back days) only on `slow` ones.
+ * A wait's streams past their own cursors: its messages when `reads` names them, calls, payments and arrivals (minutes
+ * after the fact, each read looking back days) only on `slow` ticks. What they hold and where each stream now stands.
  */
-async function wakeOnEvents(
+async function readWaitStreams(
   state: State,
   thread: string,
   wait: Wait,
   slow: boolean,
-  woken: Wake[]
+  reads: Reads
 ) {
   const hits: Polled["events"] = [];
   const next: Record<string, string> = {};
   for (const filter of wait.events ?? []) {
     for (const { args, name } of pollsOf(filter)) {
-      if (name === "message.received" || slow) {
-        const key = streamKeyOf(thread, name, filter);
+      const key = streamKeyOf(thread, name, filter);
+      const isHeld = name === "message.received";
+      if (isHeld ? isReadOf(reads, key, state.cursors[key]) : slow) {
         // biome-ignore lint/performance/noAwaitInLoops: one poll at a time keeps the connector calm
         const read = await pollPast(name, args, state.cursors[key]);
         hits.push(...read.events);
+        // Only a held stream's finds are a hold's misses.
+        countMissed(isHeld ? reads : "all", read.events.length);
         // A first poll that could not read returns no cursor: the next one starts again.
         if (read.cursor) {
           next[key] = read.cursor;
@@ -238,6 +263,25 @@ async function wakeOnEvents(
       }
     }
   }
+  return { hits, next };
+}
+
+/** A wait's matches (`readWaitStreams`) wake its thread, with every match in one message. */
+async function wakeOnEvents(
+  state: State,
+  thread: string,
+  wait: Wait,
+  slow: boolean,
+  woken: Wake[],
+  reads: Reads
+) {
+  const { hits, next } = await readWaitStreams(
+    state,
+    thread,
+    wait,
+    slow,
+    reads
+  );
   const byId = new Map(hits.map((e) => [e.eventId, e]));
   const fresh = new Set(unwokenOf(woken, thread, [...byId.keys()]));
   const unique = [...byId.values()].filter((e) => fresh.has(e.eventId));
@@ -260,8 +304,9 @@ const streamKeyOf = (thread: string, name: string, filter: unknown) =>
   `${thread}:${name === "message.received" ? "" : `${name}:`}${JSON.stringify(filter)}`;
 
 /**
- * The streams a tick reads on every tick, each from its cursor: his answers to this POC's decisions, the arrivals
- * handed it (with a main session) and each wait's messages. Calls, payments and arrivals of a wait are read each minute.
+ * The streams held between ticks, each from its cursor and by its key: his answers to this POC's decisions, the
+ * arrivals handed it (with a main session) and each wait's messages. A tick reads those that brought news (`Reads`).
+ * Calls, payments and arrivals of a wait are not held: read each minute.
  */
 const streamsOf = (
   state: State,
@@ -271,10 +316,18 @@ const streamsOf = (
   ...DECISION_EVENTS.map((name) => ({
     args: {},
     cursor: state.cursors[`decision:${name}`],
+    key: `decision:${name}`,
     name,
   })),
   ...(main
-    ? [{ args: {}, cursor: state.cursors.arrivals, name: "arrival.confirmed" }]
+    ? [
+        {
+          args: {},
+          cursor: state.cursors.arrivals,
+          key: "arrivals",
+          name: "arrival.confirmed",
+        },
+      ]
     : []),
   ...waits.flatMap(({ thread, wait }) =>
     (wait.events ?? []).flatMap((filter) =>
@@ -283,6 +336,7 @@ const streamsOf = (
         .map(({ args, name }) => ({
           args,
           cursor: state.cursors[streamKeyOf(thread, name, filter)],
+          key: streamKeyOf(thread, name, filter),
           name,
         }))
     )
@@ -327,26 +381,38 @@ export function watchSaved(folder: string) {
 }
 
 /**
- * Until the next tick: one of `holds` answers (a held poll: news, its deadline, or Life down), `saved` (a wait saved,
- * `watchSaved`), or `untilMs` passes (a deadline, the minute's reads); what ended it. The holds are signals only: the
- * tick reads past its cursors. One Life refuses never ends it (its wait's session heard it). The watcher keeps ticks
- * `TICK_MS` apart, so a Life down or one that holds nothing never spins it.
+ * Until the next tick: a held poll brings news (an event past its cursor; one that ends empty at its deadline holds
+ * again), Life goes down, `saved` (a wait saved, `watchSaved`), or `untilMs` passes (a deadline, the minute's reads).
+ * What ended it, and the keys of every hold that brought news by then: the tick reads those. One Life refuses never ends
+ * it (its wait's session heard it). The watcher keeps ticks `TICK_MS` apart, so a Life down never spins it.
  */
 export async function untilNews(
-  holds: ((signal: AbortSignal) => Promise<unknown>)[],
+  holds: { hold: (signal: AbortSignal) => Promise<Polled>; key: string }[],
   untilMs: number,
   saved: Promise<"saved">
 ) {
   const stop = new AbortController();
+  const news: string[] = [];
   let due: ReturnType<typeof setTimeout> | undefined;
+  const untilItsNews = async ({ hold, key }: (typeof holds)[number]) => {
+    for (;;) {
+      // biome-ignore lint/performance/noAwaitInLoops: a hold that ended empty holds again
+      const page = await hold(stop.signal);
+      if (page.events.length > 0 || page.hasMore) {
+        news.push(key);
+        return "news" as const;
+      }
+      if (stop.signal.aborted) {
+        return await new Promise<never>(() => undefined);
+      }
+    }
+  };
   const ended = await Promise.race([
-    ...holds.map((hold) =>
-      hold(stop.signal).then(
-        () => "news" as const,
-        (e) =>
-          e instanceof Refused
-            ? new Promise<never>(() => undefined)
-            : ("down" as const)
+    ...holds.map((h) =>
+      untilItsNews(h).catch((e) =>
+        e instanceof Refused
+          ? new Promise<never>(() => undefined)
+          : ("down" as const)
       )
     ),
     saved,
@@ -356,7 +422,7 @@ export async function untilNews(
   ]);
   clearTimeout(due);
   stop.abort();
-  return ended;
+  return { ended, news };
 }
 
 /** A wait past its deadline wakes its thread once per deadline. */
@@ -367,14 +433,19 @@ export const isDue = (wait: Wait, fired: string | undefined, now: number) =>
 async function wakeOnDecisions(
   state: State,
   main: string | undefined,
-  woken: Wake[]
+  woken: Wake[],
+  reads: Reads
 ) {
   const threads = readDecisionThreads();
   for (const name of DECISION_EVENTS) {
     const key = `decision:${name}`;
+    if (!isReadOf(reads, key, state.cursors[key])) {
+      continue;
+    }
     // biome-ignore lint/performance/noAwaitInLoops: few polls; one at a time keeps the connector calm
     const page = await poll(name, {}, state.cursors[key]);
     const polled = state.cursors[key] === undefined ? [] : page.events;
+    countMissed(reads, polled.length);
     // A crash between a wake and the state's save polls the same answers again: each goes to its thread once.
     const events = polled.filter(
       (e) =>
@@ -419,12 +490,14 @@ async function wakeOnDecisions(
 async function wakeOnArrivals(
   state: State,
   main: string | undefined,
-  woken: Wake[]
+  woken: Wake[],
+  reads: Reads
 ) {
-  if (!main) {
+  if (!(main && isReadOf(reads, "arrivals", state.cursors.arrivals))) {
     return;
   }
   const page = await poll("arrival.confirmed", {}, state.cursors.arrivals);
+  countMissed(reads, page.events.length);
   const events = page.events.filter(
     (e) => unwokenOf(woken, main, [e.eventId]).length > 0
   );
@@ -442,7 +515,8 @@ async function wakeOnArrivals(
   state.cursors.arrivals = page.cursor;
 }
 
-async function tick(state: State, readMatters: boolean) {
+async function tick(state: State, readMatters: boolean, asked: Reads) {
+  let reads = asked;
   const now = Date.now();
   // Life down (an update, a restart): nothing wakes, deadlines included, since a session could read nothing. Waits live
   // here and Life keeps nothing of them, so none is lost: once it is back, this tick polls each one again past its
@@ -460,14 +534,16 @@ async function tick(state: State, readMatters: boolean) {
       `Life is back after ${Math.round((now - state.downSince) / 60_000)} min; every wait polled again`
     );
     state.downSince = undefined;
+    reads = "all";
   }
+  missedByHolds = 0;
   const waits = readWaits();
   // The seen ledger, read once a tick: a wake is logged right after its send.
   const woken = readWakes(DIR);
   for (const { thread, wait } of waits) {
     try {
       // biome-ignore lint/performance/noAwaitInLoops: one session at a time keeps the connector calm
-      await wakeOnEvents(state, thread, wait, readMatters, woken);
+      await wakeOnEvents(state, thread, wait, readMatters, woken, reads);
     } catch (e) {
       const why = (e as Error).message;
       const key = `${JSON.stringify(wait.events)} ${why}`;
@@ -492,11 +568,19 @@ async function tick(state: State, readMatters: boolean) {
     }
   }
   const main = readMain()?.thread;
-  await wakeOnDecisions(state, main, woken);
+  await wakeOnDecisions(state, main, woken, reads);
   // Refused while this agent doesn't answer his asks or the desk is off: noted, the matters still read.
-  await wakeOnArrivals(state, main, woken).catch((e: Error) =>
+  await wakeOnArrivals(state, main, woken, reads).catch((e: Error) =>
     console.error(new Date().toISOString(), "arrivals:", e.message)
   );
+  if (missedByHolds > 0) {
+    // Counts only: what a hold should have brought, found by the fallback's read.
+    console.error(
+      new Date().toISOString(),
+      "trigger.missed",
+      JSON.stringify({ events: missedByHolds, job: "t3-life-poc.tick" })
+    );
+  }
   try {
     await logHisSteps(state, waits, readMatters);
   } catch (e) {
@@ -516,17 +600,26 @@ async function watch() {
     store: T3_STORE,
   });
   let lastMatters = 0;
+  let lastFull = 0;
+  /** What the last wait between ticks brought: the streams whose holds had news, or every one after Life was down. */
+  let reads: Reads = "all";
   for (;;) {
     const started = Date.now();
+    if (started - lastFull >= FULL_EVERY_MS) {
+      reads = lastFull === 0 ? "all" : "fallback";
+    }
     // Armed before this tick reads the waits: a wait saved from here on ends the next hold.
     const saving = watchSaved(WAITS);
     const state = readState();
     const readMatters = started - lastMatters >= MATTERS_EVERY_MS;
     try {
       // biome-ignore lint/performance/noAwaitInLoops: the watcher's loop: one tick, then the next
-      await tick(state, readMatters);
+      await tick(state, readMatters, reads);
       if (readMatters) {
         lastMatters = Date.now();
+      }
+      if (typeof reads === "string") {
+        lastFull = Date.now();
       }
     } catch (e) {
       console.error(new Date().toISOString(), (e as Error).message);
@@ -542,18 +635,26 @@ async function watch() {
       );
       // At least `TICK_MS` apart, whatever woke it.
       await Bun.sleep(Math.max(0, TICK_MS - (Date.now() - started)));
-      await untilNews(
+      const waited = await untilNews(
         streamsOf(state, waits, readMain()?.thread).map(
-          ({ args, cursor, name }) =>
-            (signal) =>
-              poll(name, args, cursor, { signal, wait: HOLD_MS })
+          ({ args, cursor, key, name }) => ({
+            hold: (signal: AbortSignal) =>
+              poll(name, args, cursor, { signal, wait: HOLD_MS }),
+            key,
+          })
         ),
-        Math.min(lastMatters + MATTERS_EVERY_MS, ...deadlines) - Date.now(),
+        Math.min(
+          lastMatters + MATTERS_EVERY_MS,
+          lastFull + FULL_EVERY_MS,
+          ...deadlines
+        ) - Date.now(),
         saving.saved()
       );
+      reads = waited.ended === "down" ? "all" : new Set(waited.news);
     } catch (e) {
       // A wait unreadable now (or anything else): logged, and the next tick comes `TICK_MS` later all the same.
       console.error(new Date().toISOString(), (e as Error).message);
+      reads = "all";
       await Bun.sleep(TICK_MS);
     } finally {
       saving.close();
