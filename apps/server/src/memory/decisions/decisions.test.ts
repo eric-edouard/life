@@ -277,7 +277,7 @@ test("open decisions come first, soonest deadline first, each naming the agent t
   expect(list[1]).toMatchObject({
     agent: "agt_0123456789ab",
     asker: "planner",
-    group: "decision",
+    group: "agent question",
     matter: { id: "matter_bbbbbbbbbbbb", name: "Boiler repair" },
     options: [
       { id: "yes", label: "Yes" },

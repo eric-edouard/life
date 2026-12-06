@@ -65,7 +65,7 @@ const CAPS: Record<string, number> = {
  * its split issue. Each cap is its exact length, lowered as it shrinks; once <= 800 it leaves this list.
  */
 const TOTAL_LINE_CAPS: Record<string, number> = {
-  "apps/mac/Sources/LifeApp/SetupWindow.swift": 1065, // #2346
+  "apps/mac/Sources/LifeApp/SetupWindow.swift": 1049, // #2346
   "apps/server/src/memory/memory-files.ts": 825,
   "apps/server/src/memory/units.ts": 852,
   "apps/server/src/memory/words.ts": 853,
@@ -75,7 +75,7 @@ const TOTAL_LINE_CAPS: Record<string, number> = {
   "apps/voice/apps/ios/Kit/Tests/UploadTests/UploadTests.swift": 1124, // #2348
   "apps/voice/apps/ios/Life/DesignSystem/Pieces.swift": 819, // #2343
   "apps/voice/apps/ios/Life/Onboarding/OnboardingFlowView.swift": 1023, // #2347
-  "scripts/install-phone-ota.ts": 904, // #2341
+  "scripts/install-phone-ota.ts": 842, // #2341
 };
 
 let code: Map<string, string> | undefined;

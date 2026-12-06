@@ -13,11 +13,11 @@ const check = (group: string, subject: string | null = null) =>
   ({ deadline: null, group, subject }) as never;
 
 // His opening screen in three parts (his words of 4 Dec 2026): what waits on him now, Life's questions, done or still on (6 Dec 2026).
-test("the opening screen's parts: a fix, a decision, a name and a card now; an ending and a step not due done; a voice, a guess and an offer are questions; a card being fixed on none", () => {
+test("the opening screen's parts: a fix, an agent question, a name and a contacts card now; an ending and a step not due done; a voice, a guess and an offer are questions; a card being fixed on none", () => {
   const list = [
     check("fix"),
     { ...(check("fix") as object), beingFixed: { ask: "a1" } } as never,
-    check("decision"),
+    check("agent question"),
     check("voice"),
     check("name"),
     check("contacts card"),
@@ -123,10 +123,10 @@ test("the order: his agents' asks first, then deadlines soonest, then important,
   const order = inboxOrderOf([
     ask("ending", "ending", { day: "2026-11-01" }),
     ask("offer", "new matter", { day: "2026-11-04" }),
-    ask("decision-new", "decision", { day: "2026-11-03" }),
-    ask("due-late", "decision", { deadline: "2026-11-09" }),
+    ask("decision-new", "agent question", { day: "2026-11-03" }),
+    ask("due-late", "agent question", { deadline: "2026-11-09" }),
     ask("due-soon", "voice", { deadline: "2026-11-07" }),
-    Object.assign(ask("high", "decision", { day: "2026-11-05" }), {
+    Object.assign(ask("high", "agent question", { day: "2026-11-05" }), {
       importance: "high",
     }),
     ask("marked", "guessed person", {

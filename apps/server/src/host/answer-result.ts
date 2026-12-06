@@ -227,7 +227,7 @@ async function decisionResult(ref: string, key?: string) {
       ran,
     ].filter(Boolean),
     doneSeen: doneSeenShownOf(tap.doneSeen, d.needs),
-    kind: "decision",
+    kind: "agent question",
     ref,
     ...sendResultOf(d, tap),
     start: null,
@@ -460,7 +460,7 @@ async function decisionActOf(
 
 /** Whether an answer to `c` is the decision's own (its proof is the decision's), not his Later on it. */
 const isDecisionAct = (c: Decision, a: DecisionAnswer) =>
-  c.group === "decision" && a.options[0] !== LATER;
+  c.group === "agent question" && a.options[0] !== LATER;
 
 /** What an answer says, to tell a repeat of it from another answer. */
 const saidOf = (a: DecisionAnswer) =>

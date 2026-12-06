@@ -236,7 +236,7 @@ export const keptBy = (c: Ctx, refsOf: (l: Line) => string[]) => {
 
 export function ranked(
   c: Ctx,
-  group: Exclude<DecisionGroup, "decision">,
+  group: Exclude<DecisionGroup, "agent question">,
   fields: Pick<Decision, "about" | "question" | "ref"> & Partial<Decision>,
   lines: Line[],
   refs: string[],

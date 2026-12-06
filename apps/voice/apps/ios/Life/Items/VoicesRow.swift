@@ -16,8 +16,8 @@ struct VoicesRow: View {
                 title: title,
                 marker: .bullet,
                 accessibilityID: AID.voicesRow
-            ) { zoomID in
-                door?.open(.ask(.voices(selectedRef: asks.first?.ref, sourceID: zoomID)))
+            ) {
+                door?.open(.ask(.voices(selectedRef: asks.first?.ref)))
             }
         }
     }
@@ -35,8 +35,8 @@ struct PeopleRow: View {
             ChatLinkRow(
                 title: open.count == 1 ? "Confirm one person" : "Confirm \(open.count) people",
                 marker: .bullet, accessibilityID: AID.peopleRow
-            ) { zoomID in
-                door?.open(.ask(.people(open, sourceID: zoomID)))
+            ) {
+                door?.open(.ask(.people(open)))
             }
         }
     }
@@ -52,10 +52,10 @@ struct VoicesFullScreenContent: View {
     @State private var tapped: String?
     @Environment(LifeStore.self) private var life
     @Environment(\.calendar) private var calendar
-    @Environment(\.closeOverlay) private var closeOverlay
+    @Environment(\.dismiss) private var dismiss
 
     private var asks: [ThreadAsk] { life.asks.voiceAsks }
-    private var current: Check? {
+    private var current: Decision? {
         asks.first { $0.ref == (selectedRef ?? initialRef) }?.check ?? asks.first?.check
     }
     private var action: ActionState<ActionProof> { current.map { life.state(of: .answer(ref: $0.ref)) } ?? .idle }
@@ -126,14 +126,14 @@ struct VoicesFullScreenContent: View {
                     isSettled: true,
                     mark: .tick
                 )
-                Button("Back to chat") { closeOverlay() }
+                Button("Back to chat") { dismiss() }
                     .buttonStyle(.pill(.quiet))
             }
             .padding(.top, Metrics.Spacing.l)
         }
     }
 
-    private func heard(_ check: Check) -> String {
+    private func heard(_ check: Decision) -> String {
         guard let latest = check.clips.max(by: { ($0.at ?? .distantPast) < ($1.at ?? .distantPast) }),
             let at = latest.at
         else { return "Heard" }
@@ -169,7 +169,7 @@ struct VoicesFullScreenContent: View {
         .font(.line)
     }
 
-    private func moment(_ check: Check) -> some View {
+    private func moment(_ check: Decision) -> some View {
         let shown = check.clips[clip % check.clips.count].trimmed()
         return VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             ReadAlong(clip: shown).id("\(check.ref)-\(clip)")
@@ -185,7 +185,7 @@ struct VoicesFullScreenContent: View {
         .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
     }
 
-    private func answers(_ check: Check) -> some View {
+    private func answers(_ check: Decision) -> some View {
         let guess = suggestion(check)
         return VStack(spacing: Metrics.Spacing.s) {
             if let guess {
@@ -214,7 +214,7 @@ struct VoicesFullScreenContent: View {
         }
     }
 
-    private func answer(_ check: Check, _ id: String) {
+    private func answer(_ check: Decision, _ id: String) {
         if id != "this-is" { tapped = id }
         switch id {
         case "this-is": startNaming(check)
@@ -225,7 +225,7 @@ struct VoicesFullScreenContent: View {
         }
     }
 
-    private func suggestion(_ check: Check) -> Party? {
+    private func suggestion(_ check: Decision) -> Party? {
         check.options.contains { $0.id == "is-them" } ? check.suggestedParty : nil
     }
 
@@ -250,14 +250,14 @@ struct VoicesFullScreenContent: View {
     }
 
     /// The pill that opened the people to pick: it spins while the name he picked goes to Life.
-    private func namingPill(_ check: Check) -> String { suggestion(check) == nil ? "else" : "this-is" }
+    private func namingPill(_ check: Decision) -> String { suggestion(check) == nil ? "else" : "this-is" }
 
-    private func startNaming(_ check: Check) {
+    private func startNaming(_ check: Decision) {
         life.startNaming(check)
     }
 
     /// The people to pick from; the Ask Life field below is where he types or says the name.
-    private func naming(_ check: Check) -> some View {
+    private func naming(_ check: Decision) -> some View {
         let (suggested, others, newName) = life.asks.namingPeople(for: check, among: life.people.value)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             pill("Back", .quiet, id: "back") { life.asks.naming = nil }

@@ -9,7 +9,7 @@
       "outcome": "probably_done",
       "status": "probably_done",
       "needsYou": false,
-      "nowChecks": 0
+      "nowDecisions": 0
     },
     {
       "endedAt": "2026-10-03T10:00:00.000Z",
@@ -26,8 +26,8 @@
       "projects": ["Old shop"],
       "status": "done",
       "needsYou": false,
-      "nowChecks": 0
+      "nowDecisions": 0
     }
   ],
-  "version": "a2e51245cc502c09"
+  "version": "5f52cbfdcebd6c91"
 }

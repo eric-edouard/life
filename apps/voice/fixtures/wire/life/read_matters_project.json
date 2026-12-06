@@ -53,7 +53,7 @@
       "status": "moving",
       "agent": "agt_000000000001",
       "needsYou": true,
-      "nowChecks": 1
+      "nowDecisions": 1
     }
   ],
   "project": {
@@ -68,5 +68,5 @@
     ],
     "status": "active"
   },
-  "version": "19ae997447d1ad89"
+  "version": "875a9d52e1bcdc5f"
 }

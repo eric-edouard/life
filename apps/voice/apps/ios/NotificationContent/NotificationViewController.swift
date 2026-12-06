@@ -6,7 +6,7 @@ import UserNotifications
 import UserNotificationsUI
 
 /// A card's expanded notification: iOS shows the card's words (written by `NotificationService`); this shows a draft
-/// whole, as the card's screen does, and gives the card's own answers as buttons (`CardNotification.actions`). It reads
+/// whole, as the card's screen does, and gives the card's own answers as buttons (`DecisionNotification.actions`). It reads
 /// nothing from Life: the card came with the notification. Its chat's head opens the chat in its app (the extension
 /// takes taps: `UNNotificationExtensionUserInteractionEnabled`). Send waits for Face ID or his passcode at that tap when his
 /// setting asks for it; every answer is then given by the app (`IncidentNotifier`).
@@ -26,8 +26,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     }
 
     func didReceive(_ notification: UNNotification) {
-        let check = CardNotification.card(in: notification.request.content.userInfo)
-        extensionContext?.notificationActions = check.map(CardNotification.actions) ?? []
+        let check = DecisionNotification.card(in: notification.request.content.userInfo)
+        extensionContext?.notificationActions = check.map(DecisionNotification.actions) ?? []
         draft.rootView = check.flatMap { DraftBlock(check: $0, maxChatHeight: 228) }.map {
             AnyView(
                 $0.padding(Metrics.Spacing.l).environment(
@@ -55,7 +55,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         completionHandler completion: @escaping (UNNotificationContentExtensionResponseOption) -> Void
     ) {
         Task {
-            let proven = await CardNotification.isAnswerAllowed(response.actionIdentifier) {
+            let proven = await DecisionNotification.isAnswerAllowed(response.actionIdentifier) {
                 await AppGroup.asksFaceIDToSend ? Self.askOwner() : true
             }
             completion(proven ? .dismissAndForwardAction : .doNotDismiss)

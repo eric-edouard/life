@@ -25,7 +25,7 @@ import type { Desk } from "../store/desk-store";
 // code from the tool and its arguments, and each block once it passed its checks.
 
 /** The kinds a block's `items` may name besides his inbox's asks: cards, matters and their steps. */
-const ITEM_KINDS = new Set(["card", "matter", "observation"]);
+const ITEM_KINDS = new Set(["decision", "matter", "observation"]);
 
 const SETTINGS_FENCE = /```life:settings\n(.*?)\n```/gs;
 /** The settings offered in the answers so far, per store: read once from them, then kept as each offer is drawn. */

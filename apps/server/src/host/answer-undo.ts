@@ -95,7 +95,7 @@ export function afterAnswer(
     ? undoAnswer(ref)
     : Promise.resolve({
         done: [rateDecision(ref, rate)],
-        kind: "decision",
+        kind: "agent question",
         ref,
       });
 }
@@ -142,7 +142,7 @@ async function undo(ref: string) {
   return {
     changed: { decision: ref, deleted: Boolean(unsent), state: "open" },
     done: [line],
-    kind: "decision",
+    kind: "agent question",
     ref,
   };
 }

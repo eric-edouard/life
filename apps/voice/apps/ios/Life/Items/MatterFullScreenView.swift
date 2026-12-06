@@ -6,10 +6,9 @@ struct MatterPresentation: Identifiable {
     let id = UUID()
     let matterId: String
     let title: String?
-    let sourceID: String?
 }
 
-/// Full-screen Matter view in the same editorial grammar as `AskFullScreenView` (`ZoomPageShell`):
+/// Full-screen Matter view in the same editorial grammar as `AskFullScreenView` (`PageShell`):
 /// shows the ending, who moves next ("I'm handling it" / "Hand back"), active draft & open asks,
 /// wait and next look, coding/worker progress, durable conversation, steps, and cited evidence.
 struct MatterFullScreenView: View {
@@ -36,8 +35,7 @@ struct MatterFullScreenView: View {
     }
 
     var body: some View {
-        ZoomPageShell(
-            sourceID: presentation.sourceID,
+        PageShell(
             trailingLabel: topMeta
         ) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
@@ -86,8 +84,8 @@ struct MatterFullScreenView: View {
     // MARK: Matter Body
 
     @ViewBuilder private func matterBody(_ matter: Matter) -> some View {
-        let draftCheck = matter.checks.first { $0.draft != nil }
-        let remainingChecks = matter.checks.filter { $0.ref != draftCheck?.ref }
+        let draftDecision = matter.decisions.first { $0.draft != nil }
+        let remainingDecisions = matter.decisions.filter { $0.ref != draftDecision?.ref }
 
         // 1. Title + Who Moves Next control
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -121,13 +119,13 @@ struct MatterFullScreenView: View {
         }
 
         // 3. Current Draft (if one is waiting)
-        if let draftCheck, let draft = DraftBlock(check: draftCheck, isBoxed: false) {
+        if let draftDecision, let draft = DraftBlock(check: draftDecision, isBoxed: false) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 HStack {
                     MatterSectionHeading("Current draft")
                     Spacer(minLength: 0)
                     QuietChip("Review & edit") {
-                        door?.open(.ask(.ref(draftCheck.ref))) {
+                        door?.open(.ask(.ref(draftDecision.ref))) {
                             Task { await reread() }
                         }
                     }
@@ -137,14 +135,14 @@ struct MatterFullScreenView: View {
         }
 
         // 4. Other open asks on this matter
-        if !remainingChecks.isEmpty {
+        if !remainingDecisions.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 MatterSectionHeading("Waiting on you")
-                AskList(rows: AskRow.rows(of: remainingChecks.map(\.ref), ask: life.asks.ask), isOnTheirMatter: true)
+                AskList(rows: AskRow.rows(of: remainingDecisions.map(\.ref), ask: life.asks.ask), isOnTheirMatter: true)
             }
         }
 
-        // 5. Wait & Next Check
+        // 5. Wait & Next Decision
         if let waitDetails = waitSummary(of: matter) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 MatterSectionHeading("Wait & next look")

@@ -47,7 +47,7 @@ export const laterOnOf = (c: Decision): LaterOn => ({
   draft: c.draft,
   matter: c.matter ?? (c.group === "new matter" ? { id: c.ref } : null),
   project:
-    c.kind === "decision"
+    c.kind === "agent question"
       ? agentQuestionsNow().find((d) => d.id === c.ref)?.project
       : undefined,
 });

@@ -171,7 +171,7 @@ public enum AskRow: Codable, Hashable, Sendable {
     /// `refs` as rows: every voice folded into one `voices` row and two or more guessed people into one `people` row,
     /// each where the first one stood; a ref `ask` lacks is kept (its row draws nothing until it reads).
     public static func rows(of refs: [String], ask: (String) -> ThreadAsk?) -> [AskRow] {
-        func group(_ ref: String) -> CheckGroup? { ask(ref)?.check?.group }
+        func group(_ ref: String) -> DecisionGroup? { ask(ref)?.check?.group }
         // Only the open ones fold: a settled guess keeps its own row.
         let people = refs.filter { group($0) == .guessedPerson && ask($0)?.isAnswerable == true }
         return refs.reduce(into: []) { rows, ref in

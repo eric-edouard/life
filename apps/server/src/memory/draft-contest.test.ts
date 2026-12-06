@@ -128,7 +128,7 @@ test("the holder merges: one card for both withdraws its own, and the waiting ca
     [waiting.id, "merge"],
   ]);
   await expect(ask(ASKER, later(MIN), { merges: merged.id })).rejects.toThrow(
-    "no card waiting on one of yours"
+    "no decision waiting on one of yours"
   );
 });
 
@@ -239,7 +239,7 @@ test("no merge happens while the held card's send runs", async () => {
     now: later(MIN),
     via: "connector",
   });
-  expect(String(refused)).toContain("no card waiting on one of yours");
+  expect(String(refused)).toContain("no decision waiting on one of yours");
 });
 
 test("a redraft replaces only its own asker's card at once; never another's, so with another asker's card in the chat it is refused as any card", async () => {

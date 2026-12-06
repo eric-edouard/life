@@ -8,6 +8,6 @@
       "schemaVersion": 3
     }
   ],
-  "kind": "decision",
+  "kind": "agent question",
   "ref": "dec_000000000001"
 }

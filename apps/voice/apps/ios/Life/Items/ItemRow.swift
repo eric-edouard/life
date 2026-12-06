@@ -52,8 +52,8 @@ struct ItemRow: View {
                 marker: ask.marker(now: life.now(), isQueued: life.asks.isQueued(ask.ref)),
                 isFaded: ask.state == .outdated,
                 accessibilityID: AID.askRow(ask.ref)
-            ) { zoomID in
-                door?.open(.ask(.ref(ask.ref, sourceID: zoomID)))
+            ) {
+                door?.open(.ask(.ref(ask.ref)))
             }
             // What its mark shows, said: the end-to-end flows read it too.
             .accessibilityValue(life.asks.isQueued(ask.ref) ? UICopy.queued : ask.state == .settled ? "Settled" : "")

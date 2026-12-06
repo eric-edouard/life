@@ -4,10 +4,10 @@ import Foundation
 /// notifications go. One mapping for every kind Life sends (`core/push.ts`): its cards, the appointments it added, and
 /// the spoken asks it heard, answered or could not do, and the phone's own Pendant alerts.
 public enum NotificationRoute: Sendable, Equatable {
-    /// A new card in Life's inbox (`kind` `card.new`): its `pushId`, beside `aps` (the server's `card-push`), and the
-    /// card as the service extension kept it (JSON, under `card`: `CardNotification.userInfoKey`) with the Life it was
-    /// read from (`cardLife`, `CardNotification.lifeKey`), so a tap shows it before any read.
-    case card(String, card: String?, life: String?)
+    /// A new decision in Life's inbox (`kind` `decision.new`): its `pushId`, beside `aps` (`host/decision-push.ts`), and
+    /// the decision as the service extension kept it (JSON, under `decision`: `DecisionNotification.userInfoKey`) with the
+    /// Life it was read from (`decisionLife`, `DecisionNotification.lifeKey`), so a tap shows it before any read.
+    case decision(String, decision: String?, life: String?)
     /// An appointment Life added to his calendar (`kind` `calendar.added`, category `life.calendar`): its `pushId`, which
     /// `read_appointments` takes, and the appointment as the service extension kept it (JSON, under
     /// `CalendarNotification.appointmentKey`); a tap opens Calendar on it, or the thread when none was kept.
@@ -18,7 +18,7 @@ public enum NotificationRoute: Sendable, Equatable {
     /// `thread.failed`), whose one id makes each replace the last.
     case inbox
     /// Cards that left Life's inbox (answered anywhere, withdrawn, lapsed): their `pushId`s, a background push never
-    /// shown, so never tapped (`kind` `cards.removed`). Their notifications are removed.
+    /// shown, so never tapped (`kind` `decisions.removed`). Their notifications are removed.
     case removed(Set<String>)
 
     /// The `route` of the phone's own Pendant alerts.
@@ -38,7 +38,8 @@ public enum NotificationRoute: Sendable, Equatable {
             // A spoken ask heard, answered or not done (one id, so the answer replaces "heard"): Life's thread.
             self = .inbox
         } else if let pushId = userInfo["pushId"] as? String {
-            self = .card(pushId, card: userInfo["card"] as? String, life: userInfo["cardLife"] as? String)
+            self = .decision(
+                pushId, decision: userInfo["decision"] as? String, life: userInfo["decisionLife"] as? String)
         } else {
             return nil
         }

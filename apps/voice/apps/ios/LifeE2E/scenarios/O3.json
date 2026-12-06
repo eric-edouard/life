@@ -24,7 +24,7 @@
       "options": [
         "send"
       ],
-      "then": "wire/life/answer_check_sent.json"
+      "then": "wire/life/answer_decision_sent.json"
     }
   ],
   "items": [

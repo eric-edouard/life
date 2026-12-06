@@ -291,7 +291,7 @@ export async function readGate(
 ): Promise<GateReadings | null> {
   let step: Awaited<ReturnType<typeof begin>> | undefined;
   try {
-    step = await begin("desk-gate", "instant", { card: card.id });
+    step = await begin("desk-gate", "instant", { decision: card.id });
     const run = step;
     const input = {
       card: {
@@ -390,7 +390,7 @@ export async function gateDecisions(desk: Desk, now = clock()) {
     pending.map((d) =>
       gateCard(desk, d, all, waiting, moment, now).catch((error: unknown) => {
         // One card that fails never holds the others, nor itself: it goes through, with no push.
-        log("desk.gate", { ...errorOf(error), card: d.id, ok: false });
+        log("desk.gate", { ...errorOf(error), decision: d.id, ok: false });
         recordDelivered(d.id, {
           rules: ["gate failed"],
           silent: true,
@@ -465,7 +465,7 @@ async function gateCard(
     clock()
   );
   log("desk.gate", {
-    card: d.id,
+    decision: d.id,
     ...(ms === undefined ? {} : { ms }),
     rules: v.rules,
     verdict: v.verdict,

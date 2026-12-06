@@ -208,29 +208,29 @@
                         message: "End-to-end encrypted.\nYour data stays on your Mac."
                     )
                 },
-                Sample("ZoomPageShell") { ZoomPageShellSample() },
+                Sample("PageShell") { PageShellSample() },
                 Sample("ChatLinkRow") {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                         ChatLinkRow(
                             title: "Reply to Sam about Saturday",
                             marker: .urgent
-                        ) { _ in }
+                        ) {}
                         ChatLinkRow(
                             title: "Lisbon trip",
                             marker: .bullet
-                        ) { _ in }
+                        ) {}
                         ChatLinkRow(
                             title: "Send invoice to Kit",
                             marker: .settled
-                        ) { _ in }
+                        ) {}
                         ChatLinkRow(
                             title: "Renew the passport",
                             marker: .later
-                        ) { _ in }
+                        ) {}
                     }
                 },
                 Sample("MatterSectionHeading") { MatterSectionHeading("Ending") },
-                Sample("MatterBreadcrumbLink") { MatterBreadcrumbLink(title: "Watch repair") { _ in } },
+                Sample("MatterBreadcrumbLink") { MatterBreadcrumbLink(title: "Watch repair") {} },
                 Sample("MatterControlBar") {
                     MatterControlBar(
                         matterId: "matter_demo",
@@ -328,9 +328,9 @@
         }
     }
 
-    private struct ZoomPageShellSample: View {
+    private struct PageShellSample: View {
         var body: some View {
-            ZoomPageShell(sourceID: "sample") {
+            PageShell {
                 Text("Focus page content")
             }
             .frame(height: 200)

@@ -7,7 +7,7 @@ import SwiftUI
 /// A pairing link the owner is asked to confirm: the voice server, Life, or both. A link could come from anywhere, so
 /// nothing is kept until he says so in `PairingCard`. `isFirst`: opened before this phone had a Life, so the pairing
 /// turn stays in place of the thread until he is done with it. Its run lives here, not in a card: every card showing it
-/// shows the same run, and none starts a second while one checks.
+/// shows the same run, and none starts a second while one decisions.
 @Observable final class PairOffer: Identifiable {
     enum Phase { case confirming, pairing, done }
 
@@ -60,7 +60,7 @@ import SwiftUI
 
     func checkLines(for connection: Connection, hostLabel: String = "Mac") -> [CheckLine] {
         let run = runs[connection] ?? Run()
-        // A step that failed says so (its reason is under the lines); one that passed or waits says what it checks.
+        // A step that failed says so (its reason is under the lines); one that passed or waits says what it decisions.
         let host = connection == .life ? hostLabel : "server"
         let subject = connection == .life ? "Your \(hostLabel)" : "Your server"
         var words =
@@ -181,7 +181,7 @@ import SwiftUI
 struct MacDidNotPairThisPhone: Error {}
 
 /// The pairing turn's card (the design's "Pairing screen" and "Pair sheet"): before a link, how to get one (the Camera,
-/// iOS's own, opens the code on the Mac; or a paste); with one (`LifeStore.pairOffer`), what it names, then its checks as
+/// iOS's own, opens the code on the Mac; or a paste); with one (`LifeStore.pairOffer`), what it names, then its decisions as
 /// plan steps that tick in place, then Paired, or Not paired with the reason. A server's token is checked before it is
 /// kept and Life's tokens are kept once it approved, so a failed pairing leaves the old one working.
 struct PairingCard: View {

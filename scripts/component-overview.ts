@@ -71,7 +71,7 @@ export function readComponentOverview() {
       .filter((e) => e.view === name && e.file === file)
       .map((e) => `${e.rule} · ${e.detail}`);
 
-  const card = inbox.checks.find((c) => c.draft);
+  const card = inbox.decisions.find((c) => c.draft);
   const samples: Record<string, unknown> = {
     CardNotification: card,
     DraftBlock: card?.draft,

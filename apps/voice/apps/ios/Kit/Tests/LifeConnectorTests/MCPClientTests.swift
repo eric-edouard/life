@@ -54,7 +54,7 @@ private func progress(_ token: String, _ message: String) -> String {
         sent.withLock { $0 = request }
         return .json(resultMessage("ok"))
     }
-    _ = try await mcp.call("answer_check", ["ref": "dec_1"], answerKey: "tap-key") { _ in }
+    _ = try await mcp.call("answer_decision", ["ref": "dec_1"], answerKey: "tap-key") { _ in }
     let params = try #require(sent.withLock { $0 }?.json["params"] as? [String: Any])
     let meta = try #require(params["_meta"] as? [String: Any])
     #expect(meta["life/answerKey"] as? String == "tap-key")
@@ -81,15 +81,15 @@ private func progress(_ token: String, _ message: String) -> String {
 @Test func aStreamThatEndsWithNoResultIsDropped() async throws {
     let host = newHost()
     let mcp = client(host: host) { _ in .stream(progress("x", "one")) }
-    await #expect(throws: MCPError.streamDropped) { try await mcp.call("answer_check") { _ in } }
+    await #expect(throws: MCPError.streamDropped) { try await mcp.call("answer_decision") { _ in } }
     // Cut mid-event, or by the connection.
     let cut = client(host: newHost()) { _ in .stream("data: {\"jsonrpc\"", failure: .networkConnectionLost) }
-    await #expect(throws: MCPError.streamDropped) { try await cut.call("answer_check") { _ in } }
+    await #expect(throws: MCPError.streamDropped) { try await cut.call("answer_decision") { _ in } }
 }
 
 @Test func aResultFlaggedAsAnErrorIsRefusedWithItsText() async throws {
     let mcp = client(host: newHost()) { _ in .json(resultMessage("not sent: no chat", isError: true)) }
-    await #expect(throws: MCPError.refused("not sent: no chat")) { try await mcp.call("answer_check") }
+    await #expect(throws: MCPError.refused("not sent: no chat")) { try await mcp.call("answer_decision") }
 }
 
 @Test func aServerErrorOrAJSONRPCErrorFails() async throws {
@@ -143,9 +143,9 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
 /// stub streams it in 16 KB chunks: a read has no progress to give, so it is never parsed byte by byte.
 @Test func aBigInboxReadsFast() async throws {
     let card =
-        #"{"ref":"dec_000000000001","group":"decision","title":"t","question":"q","asker":"a","options":[],"context":"> \#(String(repeating: "word ", count: 120))\n\n*someone*\n\n\#(String(repeating: "more ", count: 200))"}"#
+        #"{"ref":"dec_000000000001","group":"agent question","title":"t","question":"q","asker":"a","options":[],"context":"> \#(String(repeating: "word ", count: 120))\n\n*someone*\n\n\#(String(repeating: "more ", count: 200))"}"#
     let text =
-        #"{"checks":[\#(Array(repeating: card, count: 265).joined(separator: ","))],"counts":{},"total":265,"deadlinesToday":0}"#
+        #"{"decisions":[\#(Array(repeating: card, count: 265).joined(separator: ","))],"counts":{},"total":265,"deadlinesToday":0}"#
     let body = Data(resultMessage(text).utf8)
     let chunks = stride(from: 0, to: body.count, by: 16_384).map { body[$0..<min($0 + 16_384, body.count)] }
     let mcp = client(host: newHost()) { _ in
@@ -196,7 +196,7 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     let life = LifeSession(store: store, oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
     let mcp = MCPClient(session: life, urlSession: session)
     _ = try await mcp.call("read_inbox")
-    _ = try await mcp.call("answer_check", ["ref": "dec_1"], answerKey: "k") { _ in }
+    _ = try await mcp.call("answer_decision", ["ref": "dec_1"], answerKey: "k") { _ in }
     #expect(seen.withLock { $0["/auth/oauth2/token"] } == MCPClient.readTimeoutSeconds)
     #expect(seen.withLock { $0["/mcp"] } == MCPClient.actionIdleTimeoutSeconds)
 }

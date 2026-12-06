@@ -17,7 +17,7 @@ export async function readApifyRun(
     (x) => x.id === card
   );
   if (!d) {
-    throw new Error(`Not done: ${card} is no card of yours.`);
+    throw new Error(`Not done: ${card} is no decision of yours.`);
   }
   if (!d.ran?.runId) {
     throw new Error(

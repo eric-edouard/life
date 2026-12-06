@@ -222,7 +222,9 @@ import SwiftUI
                             #"{"network":"WhatsApp","handle":"123456789@lid"}"#,
                         ], id: \.self
                     ) { json in
-                        if let identity = try? JSONDecoder().decode(Check.NetworkIdentity.self, from: Data(json.utf8)) {
+                        if let identity = try? JSONDecoder().decode(
+                            Decision.NetworkIdentity.self, from: Data(json.utf8))
+                        {
                             NetworkIdentityRow(identity: identity)
                         }
                     }
@@ -438,7 +440,7 @@ import SwiftUI
                 Sample("SpendLine") { SpendLine(line: "About 1 € more · 1 € so far") },
                 Sample("QRImage") { QRImage(text: "catalog sample").frame(width: 168, height: 168) },
                 Sample("PayCodeBox") {
-                    let check: Check = Self.fixture(
+                    let check: Decision = Self.fixture(
                         String(Self.cardJSON("whatsapp").dropLast())
                             + #","needs":[{"kind":"qr","line":"Payment code","source":"Invoice 214","payload":"catalog sample"}]}"#
                     )
@@ -513,11 +515,11 @@ import SwiftUI
         }
 
         /// A made-up card carrying a draft to Lena (or Helene, for mail), as the connector sends it.
-        private static func draft(_ channel: String, isMail: Bool = false) -> Check {
+        private static func draft(_ channel: String, isMail: Bool = false) -> Decision {
             // The JSON is this file's own; it decodes or the catalog is wrong.
             guard
                 let check = try? LibraryStore.feedDecoder.decode(
-                    Check.self, from: Data(cardJSON(channel, isMail: isMail).utf8))
+                    Decision.self, from: Data(cardJSON(channel, isMail: isMail).utf8))
             else {
                 preconditionFailure("the catalog's own card does not decode")
             }
@@ -525,7 +527,7 @@ import SwiftUI
         }
 
         /// That card's JSON, also a component link's default card (`ComponentLinkView`).
-        static func cardJSON(_ channel: String, isMail: Bool = false, group: String = "decision") -> String {
+        static func cardJSON(_ channel: String, isMail: Bool = false, group: String = "agent question") -> String {
             let who = #""sender":{"kind":"person","name":"Lena Moreau","ref":"person:inf_lena"}"#
             let recent =
                 #"[{"at":"2026-11-25T09:00:00.000Z",\#(who),"text":"Are you still coming Sunday?"}]"#

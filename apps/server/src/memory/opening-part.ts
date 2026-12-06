@@ -27,7 +27,7 @@ interface Rankable {
 /** What waits on him right now: something broken (`fix`), an agent's decision, what Life cannot answer at all (a name with no person, an ambiguous Contacts card). */
 const NOW = new Set<DecisionGroup>([
   "fix",
-  "decision",
+  "agent question",
   "name",
   "contacts card",
 ]);
@@ -103,7 +103,7 @@ const before = (a: Orderable, b: Orderable) =>
   Number(Boolean(a.beingFixed)) - Number(Boolean(b.beingFixed)) ||
   Number(isQuiet(a)) - Number(isQuiet(b)) ||
   Number(b.group === "fix") - Number(a.group === "fix") ||
-  Number(b.group === "decision") - Number(a.group === "decision") ||
+  Number(b.group === "agent question") - Number(a.group === "agent question") ||
   matterRankOf(a) - matterRankOf(b) ||
   Number(b.deadline !== null) - Number(a.deadline !== null) ||
   (a.deadline ?? "").localeCompare(b.deadline ?? "") ||

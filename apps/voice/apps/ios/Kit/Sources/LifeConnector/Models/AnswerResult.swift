@@ -1,7 +1,7 @@
 import Foundation
 import Library
 
-/// What `answer_check` returns (`host/answer-result.ts`): the proof that his answer was written, what a send did and
+/// What `answer_decision` returns (`host/answer-result.ts`): the proof that his answer was written, what a send did and
 /// whether the asker was told. A field Life adds is ignored; the inbox is read again after every answer.
 public struct AnswerResult: Decodable, Sendable, Equatable {
     public enum SendState: String, UnknownTolerant, Sendable {
@@ -88,7 +88,7 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
     /// A new matter's Start: the desk's start, as `change_registered_agent` gives it. Nothing started: absent.
     public let start: AgentChangeResult?
     /// "I've paid": Life's look for the step done, `seen` or `not_found`, beside the answer. No look: absent.
-    public let doneSeen: Check.DoneSeen?
+    public let doneSeen: Decision.DoneSeen?
     /// The lines the answer wrote, in order.
     public let done: [Line]?
 

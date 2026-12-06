@@ -20,23 +20,23 @@ const paymentSwift = readFileSync(
   "utf8"
 );
 
-test("ask/card resolves with CARD and every detail page resolves", () => {
-  const cardPage = askPageOf("ask/card");
+test("ask/decision resolves with CARD and every detail page resolves", () => {
+  const cardPage = askPageOf("ask/decision");
   expect(cardPage).toBeDefined();
   expect(cardPage).toContain(DECISION_RULES);
   for (const page of ASK_DETAIL_PAGES) {
     expect(askPageOf(page)).toBeDefined();
     expect(cardPage).toContain(page);
   }
-  expect(cardPage).not.toContain("Pages: ask/card");
+  expect(cardPage).not.toContain("Pages: ask/decision");
 });
 
-test('t3-life-poc briefs point agents to fetch("ask/card")', () => {
+test('t3-life-poc briefs point agents to fetch("ask/decision")', () => {
   for (const path of [
     "tools/t3-life-poc/briefs/outcome.md",
     "tools/t3-life-poc/briefs/main.md",
   ]) {
-    expect(readFileSync(path, "utf8")).toContain('fetch("ask/card")');
+    expect(readFileSync(path, "utf8")).toContain('fetch("ask/decision")');
   }
 });
 

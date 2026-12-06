@@ -7,19 +7,19 @@
       "issue": 1558
     },
     {
-      "kind": "check group: fix",
+      "kind": "decision group: fix",
       "lacks": ["view"],
       "reason": "awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
-      "kind": "check group: guessed person",
+      "kind": "decision group: guessed person",
       "lacks": ["view"],
       "reason": "awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
-      "kind": "check group: your move",
+      "kind": "decision group: your move",
       "lacks": ["view"],
       "reason": "awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
@@ -193,7 +193,7 @@
       "issue": 1411
     },
     {
-      "kind": "main-session act: card",
+      "kind": "main-session act: decision",
       "lacks": ["view"],
       "reason": "decoded and dropped: the reply's acts are not drawn; awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411

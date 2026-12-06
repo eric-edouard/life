@@ -4,17 +4,17 @@
     "told": "on_its_next_poll"
   },
   "changed": {
-    "added": {
-      "at": "2026-11-18T10:00:00.000Z",
-      "eventId": "evt_made_up"
-    },
     "decision": "dec_000000000001",
     "options": ["go"],
+    "ran": {
+      "at": "2026-11-18T10:00:00.000Z",
+      "runId": "run_made_up"
+    },
     "state": "answered"
   },
   "done": [
     {
-      "answerKey": "tap-add",
+      "answerKey": "tap-run",
       "at": "2026-11-18T10:00:00.000Z",
       "id": "dec_000000000001",
       "kind": "answered",
@@ -24,14 +24,14 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "eventId": "evt_made_up",
       "id": "dec_000000000001",
-      "kind": "added",
+      "kind": "ran",
+      "runId": "run_made_up",
       "schemaVersion": 3
     }
   ],
   "doneSeen": null,
-  "kind": "decision",
+  "kind": "agent question",
   "ref": "dec_000000000001",
   "send": null,
   "start": null

@@ -18,7 +18,7 @@ export const addEventByHisWord: AddEventByHisWord = async (d) => {
     throw new Error("the calendar is off in his settings");
   }
   if (!event) {
-    throw new Error("the card holds no event");
+    throw new Error("the decision holds no event");
   }
   refuseOutwardInCopy("a card's calendar event");
   return await googleCalendar(s.calendar, s.account).create(

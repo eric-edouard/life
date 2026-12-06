@@ -20,7 +20,7 @@ public enum DeadlineWords {
     }
 }
 
-extension Check {
+extension Decision {
     /// The one line above an ask's answers: "Answer by Thu 18:00", or, when the agent goes on by itself with one of the
     /// answers, "After Thu 18:00 it goes ahead" (it is the filled one) or "it goes with <that answer>". Nil without a deadline. A draft never goes by itself.
     public func deadlineLine(locale: Locale = .current, timeZone: TimeZone = .current) -> String? {
@@ -51,7 +51,7 @@ extension DeadlineWords {
     }
 }
 
-extension Check {
+extension Decision {
     /// His own step to do, the prototype's `task` (a matter's step that is his, a payment he makes): the only rows
     /// that put themselves off with a Later pill.
     public var isTask: Bool {

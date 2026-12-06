@@ -29,10 +29,6 @@ const checks: Record<string, () => void> = {
   "chat-first-links": () => {
     const linkRow = app("DesignSystem/ChatLinkRow");
     expect(linkRow).toContain("struct ChatLinkRow");
-    expect(linkRow).toContain(".zoomSource(");
-    expect(app("DesignSystem/ZoomPageShell")).toContain(
-      "final class ZoomSourceRegistry"
-    );
     const item = app("Items/ItemRow");
     expect(item).toContain("ChatLinkRow(");
     expect(item).toContain("door?.open(.ask(");
@@ -161,7 +157,7 @@ const checks: Record<string, () => void> = {
     expect(view).toContain("AirySetupRow(");
     expect(view).toContain("AllSetInlineCard(");
     expect(view).toContain("isOpen: whyOpen == access");
-    expect(app("DesignSystem/ZoomPageShell")).toContain("struct ZoomPageShell");
+    expect(app("DesignSystem/PageShell")).toContain("struct PageShell");
   },
   "later-asks-when": () => {
     const pills = app("DesignSystem/AskComponents");
@@ -182,6 +178,22 @@ const checks: Record<string, () => void> = {
       expect(app(`DesignSystem/${block}`)).not.toContain("CatalogComponent");
     }
     expect(read(`${ios}project.yml`)).not.toContain("a2ui");
+  },
+  "native-push-pages": () => {
+    const rootView = app("RootView");
+    expect(rootView).toContain(
+      "NavigationStack(path: Bindable(door).overlayPath)"
+    );
+    expect(rootView).toContain(
+      ".navigationDestination(for: OutsideThreadDoor.Shown.self)"
+    );
+    // The composer stands outside the stack, so a push slides the page under it, not the composer.
+    expect(rootView.indexOf("{ askField }")).toBeGreaterThan(
+      rootView.indexOf("NavigationStack(path:")
+    );
+    const door = app("Root/OutsideThread");
+    expect(door).toContain("struct OverlayPage");
+    expect(door).not.toContain("zoomOverlayStage");
   },
   "native-settings-screen": () => {
     const screen = app("Settings/SettingsScreen");
@@ -210,14 +222,7 @@ const checks: Record<string, () => void> = {
     );
   },
   "persistent-input-and-zoom-blur": () => {
-    const door = app("Root/OutsideThread");
-    expect(door).toContain("struct InChatOverlayStack");
-    expect(door).toContain(".zoomOverlayStage(");
-    const shell = app("DesignSystem/ZoomPageShell");
-    expect(shell).toContain("Rectangle().fill(.thinMaterial)");
-    expect(shell).toContain(".opacity(blur)");
     const rootView = app("RootView");
-    expect(rootView).toContain("InChatOverlayStack(door: door)");
     expect(rootView).toContain(
       ".safeAreaBar(edge: .bottom, spacing: 0) { askField }"
     );

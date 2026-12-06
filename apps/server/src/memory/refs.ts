@@ -18,7 +18,7 @@ import { isDay } from "./zones";
 export type Ref = { id: string } & (
   | { kind: "appointment" }
   | { kind: "ask" }
-  | { kind: "card" }
+  | { kind: "decision" }
   | { kind: "conversation" }
   | { kind: "episode" }
   | { kind: "file"; file: string }
@@ -54,10 +54,16 @@ const isRealDay = (d: string) => {
 /** The kinds told by their id's form alone. */
 const BY_FORM: {
   is: (id: string) => boolean;
-  kind: "appointment" | "card" | "episode" | "matter" | "observation" | "unit";
+  kind:
+    | "appointment"
+    | "decision"
+    | "episode"
+    | "matter"
+    | "observation"
+    | "unit";
 }[] = [
   { is: (id) => AppointmentId.safeParse(id).success, kind: "appointment" },
-  { is: (id) => AgentQuestionId.safeParse(id).success, kind: "card" },
+  { is: (id) => AgentQuestionId.safeParse(id).success, kind: "decision" },
   { is: (id) => EpisodeId.safeParse(id).success, kind: "episode" },
   {
     is: (id) =>
@@ -192,7 +198,7 @@ export const deletionRefusalOf = (id: string) =>
 const DERIVED_KINDS = new Set<RefKind>([
   "appointment",
   "ask",
-  "card",
+  "decision",
   "episode",
   "observation",
   "person",

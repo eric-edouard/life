@@ -14,25 +14,16 @@ struct AskPresentation: Identifiable {
 
     let id = UUID()
     let kind: Kind
-    /// Non-nil when opened from a chat link (enables smooth source-frame zoom + progressive backdrop blur).
-    /// Nil when opened from a push notification (opens immediately with zero chat flash).
-    let sourceID: String?
 
-    static func ref(_ ref: String, sourceID: String? = nil) -> Self {
-        Self(kind: .ref(ref), sourceID: sourceID)
-    }
+    static func ref(_ ref: String) -> Self { Self(kind: .ref(ref)) }
 
     static func notification(pushId: String, kept: String?, origin: String?) -> Self {
-        Self(kind: .notification(pushId: pushId, kept: kept, origin: origin), sourceID: nil)
+        Self(kind: .notification(pushId: pushId, kept: kept, origin: origin))
     }
 
-    static func people(_ refs: [String], sourceID: String? = nil) -> Self {
-        Self(kind: .people(refs), sourceID: sourceID)
-    }
+    static func people(_ refs: [String]) -> Self { Self(kind: .people(refs)) }
 
-    static func voices(selectedRef: String? = nil, sourceID: String? = nil) -> Self {
-        Self(kind: .voices(selectedRef: selectedRef), sourceID: sourceID)
-    }
+    static func voices(selectedRef: String? = nil) -> Self { Self(kind: .voices(selectedRef: selectedRef)) }
 }
 
 /// Full-screen Ask view: clean editorial hierarchy with zero duplicated lines and zero generic icon-disc clutter.
@@ -42,7 +33,7 @@ struct AskFullScreenView: View {
     let presentation: AskPresentation
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @Environment(\.closeOverlay) private var closeOverlay
+    @Environment(\.dismiss) private var dismiss
 
     @State private var resolvedRef: String?
     @State private var isLoading = false
@@ -55,7 +46,7 @@ struct AskFullScreenView: View {
     @State private var rated: Reaction?
     @State private var isRatingClosed = false
     @State private var earlierDraft: String?
-    @State private var keptCheck: Check?
+    @State private var keptCheck: Decision?
     @State private var keptTo: String?
     /// His "Change something…" on its way, until Life's card carries it as `revision`.
     @State private var sentChange: String?
@@ -93,7 +84,7 @@ struct AskFullScreenView: View {
     var body: some View {
         switch presentation.kind {
         case .voices(let selectedRef):
-            ZoomPageShell(sourceID: presentation.sourceID, trailingLabel: "Voices") {
+            PageShell(trailingLabel: "Voices") {
                 VoicesFullScreenContent(initialRef: selectedRef)
             }
             .onAppear { resignKeyboard() }
@@ -115,7 +106,7 @@ struct AskFullScreenView: View {
                         (walk, tapped, sentChange) = (next, nil, nil)
                         Motion.animate { open(next.ref) }
                     } else {
-                        closeOverlay()
+                        dismiss()
                     }
                 }
                 .onChange(of: activeRef.map(life.asks.latestRef(from:)), initial: true) { _, latest in
@@ -150,8 +141,7 @@ struct AskFullScreenView: View {
     }
 
     private var askShell: some View {
-        ZoomPageShell(
-            sourceID: presentation.sourceID,
+        PageShell(
             trailingLabel: topRightMeta
         ) {
             if let ask {
@@ -164,15 +154,15 @@ struct AskFullScreenView: View {
                         isSettled: true,
                         mark: .tick
                     )
-                    Button("Back to chat") { closeOverlay() }
+                    Button("Back to chat") { dismiss() }
                         .buttonStyle(.pill(.quiet))
                 }
                 .padding(.top, Metrics.Spacing.xl)
             } else {
                 // The card's shape while Life reads it: title, what it says, its answers.
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    Text("A card from Life is opening").font(.profileName)
-                    Text("What it asks and why, in a few lines of text, while Life reads the card.").font(.threadBody)
+                    Text("Life's question is opening").font(.profileName)
+                    Text("What it asks and why, in a few lines of text, while Life reads it.").font(.threadBody)
                     TintPill(title: "Answer")
                 }
                 .redacted(reason: .placeholder)
@@ -332,7 +322,7 @@ struct AskFullScreenView: View {
     }
 
     /// Lead question and supporting context for non-draft asks (never duplicates `AskLook`'s person-picker prompt).
-    @ViewBuilder private func nonDraftLead(check: Check, title: String) -> some View {
+    @ViewBuilder private func nonDraftLead(check: Decision, title: String) -> some View {
         let questionText = check.question.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasPersonPicker = check.options.contains { $0.takes == .person }
         let showsLeadQuestion =
@@ -351,7 +341,7 @@ struct AskFullScreenView: View {
     }
 
     /// The card's own body (its plan, needs, clips, people to pick) and, for an answer that takes his words, their field.
-    @ViewBuilder private func askExtras(ask: ThreadAsk, check: Check, look: AskLook?) -> some View {
+    @ViewBuilder private func askExtras(ask: ThreadAsk, check: Decision, look: AskLook?) -> some View {
         if let look {
             look.body { party in
                 guard let request = check.answer(naming: .person(party.ref)) else { return }
@@ -373,7 +363,7 @@ struct AskFullScreenView: View {
     // MARK: Actions & Helpers
 
     /// The people he may name instead of Life's guess, and Back to its answers.
-    private func naming(_ check: Check) -> some View {
+    private func naming(_ check: Decision) -> some View {
         let (suggested, others, newName) = life.asks.namingPeople(for: check, among: life.people.value)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             Button("Back") {

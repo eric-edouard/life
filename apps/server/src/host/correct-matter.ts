@@ -65,7 +65,7 @@ export async function checkLaterByHisWord(
 ) {
   const { ref, until } = correction;
   if (typeof ref !== "string") {
-    throw new Error("Not done: give the card's or question's `ref`.");
+    throw new Error("Not done: give the decision's `ref`.");
   }
   if (until !== undefined && !isoDateTime.safeParse(until).success) {
     throw new Error("Not done: `until` is a time to come (ISO), or left out.");
@@ -107,7 +107,7 @@ export async function dismissDecisionByHisWord(
   const check = await openDecisionOf(ref);
   if (!DISMISSABLE_DECISIONS.has(check.group)) {
     throw new Error(
-      `Not done: a ${check.group} card is answered with its own options; his Later (\`deferred\`) puts it off.`
+      `Not done: a ${check.group} decision is answered with its own options; his Later (\`deferred\`) puts it off.`
     );
   }
   return [await recordCorrection({ kind: "decision-dismissed", note, ref })];

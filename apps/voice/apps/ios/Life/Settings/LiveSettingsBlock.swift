@@ -177,7 +177,7 @@ struct LiveSettingsBlock: View {
                 let notAsked = permissions.notifications == .notAsked
                 Row(
                     title: notAsked ? "Notifications not allowed yet" : "Notifications are off", icon: "bell",
-                    detail: "Cards can't reach you.", state: permissions.asks[.notifications] ?? .known
+                    detail: "Life's questions can't reach you.", state: permissions.asks[.notifications] ?? .known
                 ) {
                     RowButton(
                         title: notAsked ? "Allow" : "Open", action: notAsked ? { ask(.notifications) } : openSettings)

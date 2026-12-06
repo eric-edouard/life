@@ -275,7 +275,7 @@ test("same person: Same person folds the guess into the other; Different people 
 test("an ending on anything but a matter is refused, writing nothing", async () => {
   await expect(
     answerCheck(ending, { note: "paid", options: ["outdated"] })
-  ).rejects.toThrow("Not done: no open ending check");
+  ).rejects.toThrow("Not done: no open ending question");
 });
 
 test("one option of the check's own; an unknown option or a second option is refused, writing nothing", async () => {
@@ -308,7 +308,7 @@ test("a decision goes to answerAgentQuestion", async () => {
     question: "Book Kit?",
     title: "Cheapest.",
   });
-  await answerCheck(check(id, "decision"), { options: ["yes"] });
+  await answerCheck(check(id, "agent question"), { options: ["yes"] });
   expect(agentQuestionsNow().find((d) => d.id === id)?.answer?.options).toEqual(
     ["yes"]
   );
@@ -663,7 +663,7 @@ test("your move: Mark as done ends its matter through host, Not now is his Later
       answerCheck({ ...move, options: [{ id: "done" }] } as never, {
         options: ["start"],
       })
-    ).rejects.toThrow("while the card offers it");
+    ).rejects.toThrow("while the decision offers it");
   } finally {
     book.mockRestore();
     people.mockRestore();

@@ -3,9 +3,9 @@ import SwiftUI
 
 /// The Ask screen's head: its matter's link, whom it is about, its title, and where it stands.
 struct AskHeader: View {
-    let check: Check?
+    let check: Decision?
     /// The card as last open, once Life's read no longer holds it.
-    let keptCheck: Check?
+    let keptCheck: Decision?
     let look: AskLook?
     let title: String
     let state: ItemState
@@ -18,8 +18,8 @@ struct AskHeader: View {
             // Easy one-tap jump from any Ask into its full-screen Matter view.
             if let matterId = check?.matterID ?? keptCheck?.matterID {
                 let matterName = check?.shownMatter?.name ?? keptCheck?.shownMatter?.name ?? "Matter"
-                MatterBreadcrumbLink(title: matterName) { zoomID in
-                    door?.open(.matter(MatterPresentation(matterId: matterId, title: matterName, sourceID: zoomID)))
+                MatterBreadcrumbLink(title: matterName) {
+                    door?.open(.matter(MatterPresentation(matterId: matterId, title: matterName)))
                 }
             }
 

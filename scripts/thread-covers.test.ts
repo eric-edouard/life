@@ -67,9 +67,10 @@ test("the views holding the thread layer only its fixed frame", () => {
       .filter((line) => LAYERS.test(line))
       .map((line) => `${file}: ${line.trim()}`)
   );
-  // The thread's persistent Liquid Glass top bar, persistent bottom ask field, and edge glow.
+  // The thread's Liquid Glass top bar, the ask field (on each pushed page, then on the thread), and edge glow.
   expect(layered).toEqual([
     "RootView.swift: .safeAreaBar(edge: .top, spacing: 0) { topControls }",
+    "RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { askField }",
     "RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { askField }",
     "RootView.swift: .overlay { if aura.isOn { halo } }",
   ]);

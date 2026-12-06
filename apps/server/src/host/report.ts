@@ -172,9 +172,9 @@ export function successReport(day: string, ms: number, n: Night) {
   const { actions: done, problems } = n.acted;
   const a = n.episodes.agreement;
   const decisions = n.checks.flatMap((c) =>
-    c.kind === "decision" ? [waitingRow(c)] : []
+    c.kind === "agent question" ? [waitingRow(c)] : []
   );
-  const checks = n.checks.filter((c) => c.kind !== "decision");
+  const checks = n.checks.filter((c) => c.kind !== "agent question");
   const models = [
     ...new Set([n.episodes, n.extracted, n.paged].map((s) => s.model)),
   ].join(", ");

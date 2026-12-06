@@ -131,10 +131,11 @@ private struct AnyAgents: Decodable {
 
 @Test func anAnswerHasItsDeadlineUnderIt() throws {
     let answer = try clause(
-        #"[{"kind":"answer","card":"Go with this plan?","check":"dec_1","deadline":"2026-11-19T18:00:00.000Z"}]"#)
+        #"[{"kind":"answer","decision":"dec_1","question":"Go with this plan?","deadline":"2026-11-19T18:00:00.000Z"}]"#
+    )
     #expect(answer.text == "You answer “Go with this plan?”")
     #expect(answer.aside == "or Thu 18:00 passes")
-    #expect(answer.check == "dec_1")
+    #expect(answer.decision == "dec_1")
 }
 
 @Test func theWideNetAndAKindTheAppDoesNotKnowAreClauses() throws {
@@ -163,7 +164,7 @@ private struct AnyAgents: Decodable {
             [{"kind":"message","party":{"ref":"person:idris","name":"Idris Benali","kind":"person"},"personAsWritten":"Idris","calls":true},
              {"kind":"message","personAsWritten":"Léa Marchetti","calls":true,"broken":"unknown_person"},
              {"kind":"message","calls":true,"chat":{"name":null,"app":null,"group":null}},
-             {"kind":"answer","card":"Go?","check":"c","deadline":"2026-11-20T18:00:00.000Z"},{"kind":"wide_net"}]
+             {"kind":"answer","decision":"c","question":"Go?","deadline":"2026-11-20T18:00:00.000Z"},{"kind":"wide_net"}]
             """)
     #expect(dead.rowLine(locale: english, timeZone: utc) == "Idris +3, or Fri 18:00")
     let none = try agent("waiting", wakes: "[]", until: "null")

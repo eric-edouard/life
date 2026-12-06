@@ -46,7 +46,7 @@ const REFUSED: [string, GuardedCall][] = [
     },
   ],
   ...[
-    "claude_ai_Life__answer_check",
+    "claude_ai_Life__answer_decision",
     "2dc4e169_2994__request_decision",
     "x__change_directory_entry",
     "x__change_registered_agent",

@@ -79,7 +79,7 @@ export function pollAsks(agent: string | undefined) {
             data: {
               around: around.filter((e) => e.id !== r.id),
               at: r.asked_at,
-              cards: decisionsAroundOf(r.asked_at),
+              decisions: decisionsAroundOf(r.asked_at),
               entry: r.id,
               // The files he attached, in his order, each at its path on this Mac (the answerer runs here).
               files: own

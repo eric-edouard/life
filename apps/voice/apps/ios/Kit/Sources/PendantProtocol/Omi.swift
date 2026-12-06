@@ -198,7 +198,7 @@ public struct OmiRecordStream: Sendable {
 public enum OmiFirmware {
     /// The first release where only the app's ADVANCE frees ring records ("ring custody", BasedHardware/omi#20450,
     /// still an open draft on 22 Oct 2026; the latest release, 3.0.21, frees on delivery). `nil` until it ships: then
-    /// set it, and the in-app warning asks the user to update. Whoever works on the Omi checks the release notes first
+    /// set it, and the in-app warning asks the user to update. Whoever works on the Omi decisions the release notes first
     /// (`docs/research/omi.md`).
     public static let custodyFixedIn: [Int]? = nil
 

@@ -217,7 +217,7 @@ public struct PersonNow: Decodable, Sendable, Equatable {
     public let open: [MatterRow]
     /// Life's reading of who they are to him and where things stand (their situation), drawn as written.
     public let situation: [SituationPart]
-    /// His open asks about them on no matter, by ref: drawn live from the thread's read (`checks`).
+    /// His open asks about them on no matter, by ref: drawn live from the thread's read (`decisions`).
     public let asks: [String]
     public let more: [String: Int]
     /// The `reach` part's ref when `now` had no room for every account (`reach/<offset>` pages them all).
@@ -229,7 +229,7 @@ public struct PersonNow: Decodable, Sendable, Equatable {
     public let pictures: [PictureChoice]
 
     private enum Key: String, CodingKey {
-        case reach, details, knows, open, situation, checks, more, moreReach, domains, pictures
+        case reach, details, knows, open, situation, decisions, more, moreReach, domains, pictures
         case members = "people"
     }
 
@@ -239,7 +239,7 @@ public struct PersonNow: Decodable, Sendable, Equatable {
         func list<T: Decodable>(_ key: Key) throws -> [T] { try container.decodeIfPresent([T].self, forKey: key) ?? [] }
         (reach, details, knows, open) = (try list(.reach), try list(.details), try list(.knows), try list(.open))
         situation = try list(.situation)
-        asks = (try list(.checks) as [Ref]).map(\.ref)
+        asks = (try list(.decisions) as [Ref]).map(\.ref)
         more = try container.decodeIfPresent([String: Int].self, forKey: .more) ?? [:]
         moreReach = try container.decodeIfPresent(String.self, forKey: .moreReach)
         (members, domains, pictures) = (try list(.members), try list(.domains), try list(.pictures))

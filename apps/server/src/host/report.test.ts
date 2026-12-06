@@ -299,8 +299,8 @@ test("Waiting on you comes first with every open decision; the Checks section ho
     deadline: "2026-10-16T08:00:00.000Z",
     draft: i === 0 ? { text: "Can you come Friday?", to: "Kit" } : null,
     goal: null,
-    group: "decision",
-    kind: "decision",
+    group: "agent question",
+    kind: "agent question",
     lifeLinks: [],
     likelyPeople: [],
     // The link it was asked with (the asker's old session); the email links its holder's now (`session`).

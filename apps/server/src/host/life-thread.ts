@@ -320,7 +320,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
       const later = laterUntil(d.id);
       return {
         at: d.at,
-        card: check
+        decision: check
           ? withMatterIcons(checkWithEventZones(check), looks)
           : closedCardOf(d, offers),
         isOpen: Boolean(check),
@@ -368,7 +368,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
 
 /** Life's own check that shows in his thread: every one but an agent's decision (its card is placed by its delivery) and his your move card. */
 const isLifesThreadCheck = (c: Decision) =>
-  c.group !== "decision" && c.group !== "your move";
+  c.group !== "agent question" && c.group !== "your move";
 
 /** Life's own open check `c` as a thread item placed at `at`. */
 const lifesCheckItemOf = (
@@ -380,7 +380,7 @@ const lifesCheckItemOf = (
   const later = laterUntil(c.ref);
   return {
     at,
-    card: withMatterIcons(checkWithEventZones(c), looks),
+    decision: withMatterIcons(checkWithEventZones(c), looks),
     isOpen: true,
     kind: "ask" as const,
     later: later ?? null,
@@ -416,7 +416,8 @@ const openingOf = <I>(
 ) => {
   const byPart = Map.groupBy(
     checks.filter(
-      (c) => isWaiting(c) && (c.group !== "decision" || inThread.has(c.ref))
+      (c) =>
+        isWaiting(c) && (c.group !== "agent question" || inThread.has(c.ref))
     ),
     (c) => openingPartOf(c)
   );

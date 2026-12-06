@@ -21,7 +21,7 @@ public enum PendantPairing: Hashable, Sendable {
         }
     }
 
-    /// How many of the checks passed: found, paired with this phone, first sync.
+    /// How many of the decisions passed: found, paired with this phone, first sync.
     public static func foundCount(connection: ConnectionState, hasCaughtUp: Bool) -> Int {
         switch connection {
         case .ready, .resting: hasCaughtUp ? 3 : 2

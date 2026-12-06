@@ -252,10 +252,10 @@ test("a run read from T3's store: its latest reply text, its status, and the too
 });
 
 // Regression (4 Dec 2026): "send it on WhatsApp too" right after a card he sent; the turn never named the card.
-test("the turn names the cards just before his ask, by time among the talk, with their drafts", () => {
+test("the turn names the decisions just before his ask, by time among the talk, with their drafts", () => {
   const message = askMessageOf({
     ...asked,
-    cards: [
+    decisions: [
       {
         answer: {
           at: "2026-12-04T10:00:03.000Z",

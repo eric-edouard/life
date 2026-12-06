@@ -569,7 +569,7 @@ export async function watch(): Promise<number> {
       debounceMs: DECISIONS_SETTLE_MS,
       ...fileAt(DECISIONS),
       fallbackMs: MIN,
-      job: "watch.cards",
+      job: "watch.decisions",
       run: pushNewDecisionsIfChanged,
     }),
     stopTodoListRead,

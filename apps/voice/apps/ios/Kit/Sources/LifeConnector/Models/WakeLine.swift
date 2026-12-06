@@ -55,9 +55,9 @@ public enum WakeLine: Decodable, Sendable, Equatable {
 
     public struct Answer: Decodable, Sendable, Equatable {
         /// The open ask's question.
-        public let card: String
-        /// The ask's check ref.
-        public let check: String
+        public let question: String
+        /// The ask's decision ref.
+        public let decision: String
         public let deadline: Date
     }
 

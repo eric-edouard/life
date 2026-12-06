@@ -126,17 +126,9 @@ class FlowTest: XCTestCase {
     /// The page's Back, while a page (an ask, a matter, a person) is open over the thread.
     var back: XCUIElement { app.buttons["Back"] }
 
-    /// Back to the thread. In a Debug build the gallery's button, its glass still leaving the bar, can take that tap
-    /// (about one run in three): its sheet is closed and Back tapped again. A Release build has no gallery.
+    /// Back to the thread, by the page's system Back.
     func goBack(_ page: String) {
-        let gallery = app.navigationBars["Component gallery"]
-        for _ in 0..<3 where back.exists {
-            back.tap()
-            if gallery.waitForExistence(timeout: 2) {
-                gallery.buttons["Close"].tap()
-                vanishes(gallery, "the gallery, closed")
-            }
-        }
+        back.tap()
         vanishes(back, "\(page), closed")
     }
 
@@ -170,7 +162,7 @@ class FlowTest: XCTestCase {
         }
     }
 
-    func answers() -> [[String: Any]] { calls().filter { $0["tool"] as? String == "answer_check" } }
+    func answers() -> [[String: Any]] { calls().filter { $0["tool"] as? String == "answer_decision" } }
     func undos() -> [[String: Any]] { answers().filter { $0["undo"] as? Bool == true } }
 
     /// The answers Life took as new (never a repeat of one it had, never one it refused): the sends.

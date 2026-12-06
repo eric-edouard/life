@@ -6,8 +6,8 @@ import Testing
 private let utc = TimeZone(identifier: "UTC")!
 private let english = Locale(identifier: "en_GB")
 
-private func said(_ json: String) throws -> Check.Said {
-    try JSONDecoder().decode(Check.Said.self, from: Data(json.utf8))
+private func said(_ json: String) throws -> Decision.Said {
+    try JSONDecoder().decode(Decision.Said.self, from: Data(json.utf8))
 }
 
 @Test func aSentenceSaysWhoToWhomWhereAndWhen() throws {

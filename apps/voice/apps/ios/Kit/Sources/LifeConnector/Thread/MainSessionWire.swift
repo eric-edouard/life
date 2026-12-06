@@ -123,8 +123,8 @@ public enum MainSessionAct: Equatable, Sendable {
     case done(matter: String?)
     /// His word about an agent, or his words to it.
     case agent(name: String, told: String)
-    /// A card asked as his own.
-    case card(String)
+    /// A decision asked as his own.
+    case decision(String)
     /// His complaint, received by the caretaker.
     case fix
     /// A phone setting Life changed on his words: the phone applies it on receipt (`PhoneSettings.apply`).
@@ -138,7 +138,7 @@ public enum MainSessionAct: Equatable, Sendable {
         case "agent":
             guard let name = o["agent"] as? String, let told = o["told"] as? String else { return nil }
             self = .agent(name: name, told: told)
-        case "card": guard let card = o["card"] as? String else { return nil }; self = .card(card)
+        case "decision": guard let decision = o["decision"] as? String else { return nil }; self = .decision(decision)
         case "fix": self = .fix
         case "setting":
             guard let key = (o["key"] as? String).flatMap(PhoneChange.Key.init),
