@@ -50,7 +50,6 @@ import {
 } from "../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { CONTEST_WAIT, decisionsHearingOf } from "../memory/draft-contest";
-import { readIsOwnerHolding } from "../memory/matters/matter-folds";
 import { type People, readPeople } from "../memory/who";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
 import { WATCH } from "../sources/voice-server";
@@ -92,10 +91,9 @@ import {
   matterCodingRepoOf,
 } from "./t3/coding-worktree";
 import { pollT3Threads } from "./t3/t3-thread";
-import { pollArrivals } from "./wakes/arrival-route";
+import { pollMatterWakes } from "./wakes/arrival-route";
 import {
   agentWakesOf,
-  handedConversationsOf,
   holdersOf,
   pollChannels,
   queue,
@@ -105,19 +103,13 @@ import {
   type WakeWhy,
 } from "./wakes/event-queue";
 import { gateDecisions } from "./wakes/gate";
-import { pollHandBacks } from "./wakes/hand-back";
+import { pollHandBacks, readIsOwnerHoldingNow } from "./wakes/hand-back";
 import {
   endAgentsWithoutDecision,
   handOutNext,
   openIntentions,
 } from "./wakes/hand-out-tick";
-import {
-  endAgentsOnOverMatters,
-  MATTER_RELATED,
-  netsOf,
-  pollRecordings,
-  relatedMessages,
-} from "./wakes/matter-net";
+import { endAgentsOnOverMatters } from "./wakes/matter-net";
 import { type SpendingStop, spendingStopNow } from "./wakes/spending-stop";
 import {
   assignmentWakeOf,
@@ -171,11 +163,10 @@ function sentByAssignmentOf(
 }
 
 /**
- * Reads the new messages once and queues each for one open assignment of each agent it concerns (`routeOf`): one waiting
- * for it (`message.received`), else one on a matter it relates to (`relatedMessages`, `matter.related`), in the
- * transaction that saves the cursor (its name, `message.received`): delivered at least once, never twice. With none
- * open, nothing is read, and the next read starts at that time. Whether it has caught up (no message left unread):
- * only then may a confirmed arrival fall back to another agent (`pollArrivals`).
+ * Reads the new messages once and queues each for one open assignment of each agent waiting for it
+ * (`message.received`, `routeOf`), in the transaction that saves the cursor: delivered at least once, never twice. With
+ * none open, nothing is read, and the next read starts at that time. Whether it has caught up (no message left unread):
+ * only then does `pollMatterWakes` route matter wakes.
  */
 export async function pollMessages(desk: Desk, readPeopleNow: ReadPeople) {
   const { db, sources } = desk;
@@ -185,7 +176,6 @@ export async function pollMessages(desk: Desk, readPeopleNow: ReadPeople) {
     return true;
   }
   const people = await readPeopleNow();
-  const nets = await netsOf(desk, people);
   const matchers = assignments.flatMap((a) =>
     filtersOf(a).flatMap((f) => {
       const isMatch = matcherOf(f, people);
@@ -206,9 +196,7 @@ export async function pollMessages(desk: Desk, readPeopleNow: ReadPeople) {
           )
           .map((x) => x.id)
       );
-      return ids.size || nets.length
-        ? { fromMe: e.fromMe, ids, m, sendId: e.sendId, text: e.text }
-        : null;
+      return ids.size ? { fromMe: e.fromMe, ids, m, sendId: e.sendId } : null;
     },
     sources
   );
@@ -227,31 +215,20 @@ export async function pollMessages(desk: Desk, readPeopleNow: ReadPeople) {
     );
   };
   const wakes = routeOf(
-    [
-      ...read.items.flatMap(({ ids, m }) =>
+    read.items
+      .flatMap(({ ids, m }) =>
         [...ids].map((assignment) => ({
           assignment,
           by: { why: "wait" } as WakeWhy,
           eventId: m.id,
-          name: MESSAGE_RECEIVED,
           payload: m as unknown,
         }))
-      ),
-      ...(await relatedMessages(desk, nets, read.items)).map((w) => ({
-        ...w,
-        name: MATTER_RELATED,
-      })),
-    ].filter((w) => !isOwnSend(w.assignment, w.eventId)),
+      )
+      .filter((w) => !isOwnSend(w.assignment, w.eventId)),
     holdersOf(db, assignments)
   );
   db.transaction(() => {
-    for (const name of [MESSAGE_RECEIVED, MATTER_RELATED]) {
-      queue(
-        db,
-        name,
-        wakes.filter((w) => w.name === name)
-      );
-    }
+    queue(db, MESSAGE_RECEIVED, wakes);
     saveCursor(db, MESSAGE_RECEIVED, read.cursor);
   })();
   return !read.hasMore;
@@ -306,17 +283,7 @@ export async function pollCalls(
         CALL_ENDED,
         wakes.flatMap(({ assignment, payload }) => {
           const call = heard.get(payload.id);
-          // A recorded call whose every conversation the agent was already handed through its last turn in the call
-          // (`matter.related`) is not handed again.
-          const asWords = handedConversationsOf(db, assignment, MATTER_RELATED);
-          return call &&
-            !(
-              call.recordings.length > 0 &&
-              call.recordings.every(
-                (r) =>
-                  (asWords.get(r.conversation) ?? 0) >= Date.parse(r.lastAt)
-              )
-            )
+          return call
             ? [{ assignment, eventId: endedCallEventIdOf(call), payload: call }]
             : [];
         })
@@ -459,7 +426,7 @@ function dueOf(
   db: Desk["db"],
   agent: string,
   assignment: string,
-  isOwnerHolding = readIsOwnerHolding()
+  isOwnerHolding = readIsOwnerHoldingNow()
 ) {
   const a = agentOf(db, agent);
   const s = assignmentOf(db, assignment);
@@ -653,7 +620,7 @@ export async function wakeDue(desk: Desk) {
   const month = monthBudgetOf();
   // Past the month's amount, background work slows: his answers still wake at once (recording and answering never stop).
   const slowBy = month?.isPassed ? SLOW_BY : 0;
-  const isOwnerHolding = readIsOwnerHolding();
+  const isOwnerHolding = readIsOwnerHoldingNow();
   const due = openAssignments(desk.db)
     .flatMap((s) => {
       const d = dueOf(desk.db, s.agent_id, s.id, isOwnerHolding);
@@ -729,13 +696,12 @@ export async function tick(desk: Desk, isPollDue = true) {
   );
   if (isPollDue) {
     await writeRuntimeBlocks(desk);
-    // A message a wait wants gets its `message.received` before any arrival falls back to another agent.
+    // A message a wait wants gets its `message.received` before watch/news wakes route to leased workers.
     if (await pollMessages(desk, people)) {
-      await pollArrivals(desk, people);
+      await pollMatterWakes(desk, people);
     }
     await pollCalls(desk, people);
     await pollChannels(desk, people);
-    await pollRecordings(desk, people);
     // Each `t3` call is bounded (`t3-seat.ts`); a failure never holds the tick.
     await pollT3Threads(desk).catch((error: unknown) =>
       log("desk.t3", { ...errorOf(error), ok: false })

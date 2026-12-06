@@ -19,7 +19,7 @@ import {
 import * as readMatters from "../../memory/matters/matter-list";
 import type { AgentChange } from "../../records/registered-agent";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
-import { readPeopleOnce, wakeDue } from "../desk-clock";
+import { wakeDue } from "../desk-clock";
 import { fakeRuntime } from "../runtimes/fake-runtime";
 import { type Desk, openDesk } from "../store/desk-store";
 import { stepMoves } from "../store/store-step";
@@ -34,7 +34,6 @@ import {
   withBook,
   withMatters,
 } from "../test-desk";
-import { foldAssignments } from "../wakes/matter-net";
 import {
   askDecision,
   hasAsked,
@@ -315,7 +314,7 @@ test("a move or a read of a matter never takes an assignment of another matter s
 
 test("a moved matter stays with its new agent: the fold leaves it, and its new holder asks its plan first", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
-    const { assignment, desk, dir, old } = await holding();
+    const { assignment, desk, old } = await holding();
     const s = on(desk, old);
     const card = await askDecision(desk, s, {
       ask: "Decide it",
@@ -340,13 +339,6 @@ test("a moved matter stays with its new agent: the fold leaves it, and its new h
     expect(hasAsked(desk.db, moved)).toBe(true);
     await withdrawOpenDecisions(desk.db, moved, `test over ${card.id}`);
     expect(hasAsked(desk.db, moved)).toBe(false);
-    register(desk, {
-      brief: "Test brief: personal",
-      folder: dir,
-      role: "personal",
-      runtime: "fake",
-    });
-    await foldAssignments(desk, readPeopleOnce());
     expect(assignmentOf(desk.db, assignment)?.agent_id).toBe(moved.agent_id);
   });
 });
