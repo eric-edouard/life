@@ -12,8 +12,7 @@ import type {
 import type { MadeBy } from "../records/fields";
 import { locate } from "./quote-check";
 
-// Pure state machine and server-enforced guards for unified attention matters.
-// Zero disk I/O, zero network, zero model calls: code enforces delivery, freshness,
+// Pure state machine and server-enforced guards for attention matters (no disk, network or model): delivery, freshness,
 // closure, safe reopen, snooze, deadline/nextCheck clamping, and dynamic person folding.
 
 /** Minimum gap before a scheduled re-check runs. */
@@ -22,8 +21,8 @@ const MINIMUM_CHECK_MS = 15 * MIN;
 const HORIZON_MS = 30 * DAY;
 /** Lead time before a deadline when an unnotified matter auto-schedules its check. */
 const DEADLINE_LEAD_MS = 24 * HOUR;
-/** An open matter given no check is looked at again within this many days of its version, spread by id. */
-const RECHECK_SPREAD_DAYS = 14;
+/** What a matter's private recheck reads (`recheckOf`). */
+type Recheckable = Pick<AttentionMatter, "at" | "id" | "sources">;
 
 export const isOpen = (m: Pick<AttentionMatter, "state">) =>
   m.state === "open" || m.state === "offered";
@@ -41,13 +40,16 @@ export const hisCloseOf = (m: AttentionMatter) => {
 };
 
 /**
- * The private recheck of an open matter given no check of its own: 1 to `RECHECK_SPREAD_DAYS` days after its version,
- * the day fixed by its id, so unscheduled matters spread over the nights. Never itself a reason to interrupt. Pure.
+ * The private recheck of a matter given no check of its own: 1 to 14 days after its version, 30 once nothing new came
+ * for 30 days, 90 for 90 (fewer looks a night as quiet matters add up), the day fixed by its id so they spread over the
+ * nights. Never itself a reason to interrupt. Pure.
  */
-export function recheckOf(m: Pick<AttentionMatter, "at" | "id">): string {
-  const offset =
-    1 + (Number.parseInt(digest("sha256", m.id, 8), 16) % RECHECK_SPREAD_DAYS);
-  return iso(Date.parse(m.at) + offset * DAY);
+export function recheckOf(m: Recheckable): string {
+  const atMs = Date.parse(m.at);
+  const quietMs = atMs - Math.max(...m.sources.map((s) => Date.parse(s.at)), 0);
+  const spread = [90, 30].find((days) => quietMs >= days * DAY) ?? 14;
+  const offset = 1 + (Number.parseInt(digest("sha256", m.id, 8), 16) % spread);
+  return iso(atMs + offset * DAY);
 }
 
 /**
@@ -524,12 +526,12 @@ export function sourcesCheckedOf(
 }
 
 /** A held matter's next look: the one the model asked for, within `MINIMUM_CHECK_MS` to `HORIZON_MS` of `at`, else its private recheck. Pure. */
-const heldCheckOf = (at: string, id: string, requested?: string) => {
-  const atMs = Date.parse(at);
+const heldCheckOf = (m: Recheckable, requested?: string) => {
+  const atMs = Date.parse(m.at);
   const ms = requested ? Date.parse(requested) : Number.NaN;
   return ms >= atMs + MINIMUM_CHECK_MS && ms <= atMs + HORIZON_MS
     ? iso(ms)
-    : recheckOf({ at, id });
+    : recheckOf(m);
 };
 
 /** The evidence a close by Life records: a lapse (`dismissed`) keeps the matter's own. */
@@ -561,7 +563,7 @@ function closedVersionOf(
     ...(opts.madeBy ? { madeBy: opts.madeBy } : {}),
     nextCheck:
       ending === "ending_unconfirmed"
-        ? heldCheckOf(opts.at, current.id, opts.nextCheck)
+        ? heldCheckOf({ ...current, at: opts.at }, opts.nextCheck)
         : null,
     policyHash: opts.policyHash,
     rev: current.rev + 1,
@@ -598,7 +600,7 @@ const heldAgainOf = (
     at: opts.at,
     ...(askedAt ? { endingAskedAt: askedAt } : {}),
     ...(opts.madeBy ? { madeBy: opts.madeBy } : {}),
-    nextCheck: heldCheckOf(opts.at, current.id, resolve.nextCheck),
+    nextCheck: heldCheckOf({ ...current, at: opts.at }, resolve.nextCheck),
     policyHash: opts.policyHash,
     rev: current.rev + 1,
     sources: sourcesMergedOf(current.sources, sources),

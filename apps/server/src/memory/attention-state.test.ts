@@ -11,6 +11,7 @@ import {
   applyResolve,
   applyUpsert,
   markOffered,
+  recheckOf,
   resolveAttentionPeople,
   shouldInterrupt,
   sourceVersionsOf,
@@ -751,4 +752,28 @@ test("an update keeps every source, person and area the matter holds and adds th
     "person:decking-supplier",
   ]);
   expect(joined.matter.areas).toEqual(["admin"]);
+});
+
+test("a quiet matter's private recheck backs off: within 14 days, 30 once quiet a month, 90 once quiet three", () => {
+  const at = "2026-12-01T00:00:00.000Z";
+  const daysAgo = (n: number) =>
+    new Date(Date.parse(at) - n * 86_400_000).toISOString();
+  const latestOffset = (quietDays: number) =>
+    Math.max(
+      ...Array.from({ length: 60 }, (_, i) => {
+        const next = recheckOf({
+          at,
+          id: `matter_${String(i).padStart(12, "0")}`,
+          sources: [
+            { at: daysAgo(quietDays), quote: "q", sourceRef: "msg:x|1" },
+          ],
+        });
+        return (Date.parse(next) - Date.parse(at)) / 86_400_000;
+      })
+    );
+  expect(latestOffset(2)).toBeLessThanOrEqual(14);
+  expect(latestOffset(40)).toBeGreaterThan(14);
+  expect(latestOffset(40)).toBeLessThanOrEqual(30);
+  expect(latestOffset(100)).toBeGreaterThan(30);
+  expect(latestOffset(100)).toBeLessThanOrEqual(90);
 });

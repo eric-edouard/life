@@ -63,16 +63,10 @@ import {
 } from "@life/server/src/todo-list/todo-items-from-ledger";
 import { z } from "zod";
 
-// Pure & dir-scoped one-time migration builders for Phase 4 cutover:
-// 1) Seed currently open legacy matters into `memory/attention-matters.jsonl`,
-//    preserving `matter_*` IDs, `steps[]` anchors, people, and owner goals without flooding the inbox.
-// 2) Replace live `what-to-ask` instructions with append-only `suppress` instructions.
-// 3) Restore what the seed of 2 Dec 2026 dropped from the migrated matters (it read observations from a file that
-//    does not exist): each open step's due date and kind, the matter's deadline and people (the owner's OK, 3 Dec 2026).
-
-// The legacy stores this step reads (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`), gone from the server
-// once the step ran on his data (4 Dec 2026, life#2051): kept here only for the replay's copies older than that.
-// Delete this file once the replay window starts after 4 Dec 2026.
+// The attention migration's past steps (ran on his data 4 Dec 2026, life#2051), kept only for the replay's copies older
+// than that: seed the open legacy matters (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`) into
+// `attention-matters.jsonl`, turn `what-to-ask` instructions into `suppress` ones, and restore what the 2 Dec seed
+// dropped (his OK, 3 Dec 2026). Delete this file once the replay window starts after 4 Dec 2026.
 
 const MatterStep = z
   .object({

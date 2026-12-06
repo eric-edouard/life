@@ -4,6 +4,7 @@ import { subjectOfMatter } from "./attention-filter";
 import { applyControl, hisCloseOf } from "./attention-state";
 import { appendAttentionMatter, findAttentionMatter } from "./attention-store";
 import { attentionPolicyHash, attentionRulesNow } from "./instructions";
+import { isActionable } from "./matter-read";
 import { ATTENTION_MATTERS } from "./memory-files";
 
 // His controls on a matter (handled, dismiss, snooze, defer, ends, reopen), each one version appended to the store with the
@@ -59,13 +60,7 @@ export function endAttentionSteps(
   const updatedSteps = current.steps.map((s) =>
     refs.has(s.ref) ? { ...s, ending } : s
   );
-  const actionable = new Set([
-    "promise",
-    "to_do",
-    "todo_item",
-    "waiting_on_someone",
-  ]);
-  const hasOpen = updatedSteps.some((s) => actionable.has(s.kind) && !s.ending);
+  const hasOpen = updatedSteps.some((s) => isActionable(s.kind) && !s.ending);
   const now = opts.now ?? clock();
   const at = now.toISOString();
   const policyHash = attentionPolicyHash(

@@ -242,6 +242,57 @@ describe("attentionBookOf", () => {
     ]);
   });
 
+  test("matter-open-after-steps-ended: a matter whose every step ended reads closed before its next look", () => {
+    const steps = (ending: "done" | "ending_unconfirmed") => [
+      { ending, kind: "to_do" as const, ref: "msg:whatsapp|m1" },
+    ];
+    const done = baseAttention({ steps: steps("done") });
+    const held = baseAttention({
+      id: "matter_444444444444",
+      steps: steps("ending_unconfirmed"),
+    });
+    const book = attentionBookOf([done, held], baseRecords(), "2026-12-02");
+    expect(
+      book.map((v) => [v.id, v.open, v.status, v.openSteps.length])
+    ).toEqual([
+      ["matter_111111111111", false, "done", 0],
+      ["matter_444444444444", false, "probably_done", 0],
+    ]);
+  });
+
+  test("life-dismissal-read-as-his-drop: only his dismissal reads as his Drop", () => {
+    const closed = {
+      closedAt: "2026-12-02T08:00:00.000Z",
+      state: "dismissed" as const,
+    };
+    const his = baseAttention(closed);
+    const life = baseAttention({
+      ...closed,
+      closedBy: "life",
+      id: "matter_555555555555",
+    });
+    const book = attentionBookOf([his, life], baseRecords(), "2026-12-02");
+    expect(book.map((v) => [v.id, v.steps[0]?.ending])).toEqual([
+      [
+        "matter_111111111111",
+        { at: closed.closedAt, by: "record", dropped: true, why: "Dismissed." },
+      ],
+      [
+        "matter_555555555555",
+        { at: closed.closedAt, by: "record", why: "Dismissed." },
+      ],
+    ]);
+  });
+
+  test("important is his mark alone, never the observer's high impact", () => {
+    const [v] = attentionBookOf(
+      [baseAttention({ impact: "high" })],
+      baseRecords(),
+      "2026-12-02"
+    );
+    expect(v?.important).toBe(false);
+  });
+
   test("owner pins override model goal, important, project, and icon", () => {
     const m = baseAttention({ impact: "high" });
     const rec = baseRecords();

@@ -77,7 +77,6 @@ const TOTAL_LINE_CAPS: Record<string, number> = {
   "apps/voice/apps/ios/Life/Life/LifeStore.swift": 917, // #2345
   "apps/voice/apps/ios/Life/Onboarding/OnboardingFlowView.swift": 1090, // #2347
   "scripts/install-phone-ota.ts": 904, // #2341
-  "scripts/replay-attention-migrate.ts": 806, // #2342
 };
 
 let code: Map<string, string> | undefined;

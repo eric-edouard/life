@@ -1,4 +1,4 @@
-import { ACTIONABLE, type MatterView } from "./matter-read";
+import { isActionable, type MatterView } from "./matter-read";
 
 // How a closed matter ended, worked out when read from its steps (never stored): `read_day`'s Done and `read_matters`'
 // closed rows.
@@ -15,7 +15,7 @@ export const lastEndedStepOf = (v: Pick<MatterView, "open" | "steps">) =>
   v.open
     ? undefined
     : v.steps
-        .filter((s) => ACTIONABLE.includes(s.kind) && s.ending)
+        .filter((s) => isActionable(s.kind) && s.ending)
         .toSorted((a, b) =>
           (a.ending?.at ?? "").localeCompare(b.ending?.at ?? "")
         )

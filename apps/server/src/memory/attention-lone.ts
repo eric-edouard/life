@@ -62,7 +62,7 @@ export function loneStepMatterOf(
     impact: "medium",
     materialChange: "none",
     matterKey,
-    nextCheck: recheckOf({ at: o.at, id }),
+    nextCheck: recheckOf({ at: o.at, id, sources }),
     notifiedAt: o.at,
     notifiedDeadline: null,
     notifiedVersions: sourceVersionsOf(sources),
