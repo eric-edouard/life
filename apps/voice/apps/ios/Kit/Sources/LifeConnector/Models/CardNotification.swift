@@ -122,13 +122,24 @@ public struct CardNotification: Sendable, Equatable {
         try? LibraryStore.feedDecoder.decode(Check.self, from: Data(card.utf8))
     }
 
+    /// Eligible notification action pairs (`id`, `option`) in the card's display order: one source of truth for
+    /// `buttons`, `mainButton`, and `actions`.
+    private static func eligibleActions(_ check: Check) -> [(id: String, option: Check.Option)] {
+        check.optionsInOrder.compactMap { opt in
+            if isOneTap(opt, of: check) {
+                return ("\(optionPrefix)\(opt.id)", opt)
+            }
+            if isSend(opt, of: check) {
+                return (send, opt)
+            }
+            return nil
+        }
+    }
+
     /// The card's answers that take one tap, as its notification's buttons (action id, his button's words): its one-tap
     /// options and its Send. One that needs a person, a name or his words opens the card instead.
     public static func buttons(_ check: Check) -> [(id: String, label: String)] {
-        check.options.compactMap {
-            isOneTap($0, of: check)
-                ? ("\(optionPrefix)\($0.id)", $0.label) : isSend($0, of: check) ? (send, $0.label) : nil
-        }
+        eligibleActions(check).map { ($0.id, $0.option.label) }
     }
 
     /// Needs nothing more than the tap, and acts on nothing outward.
@@ -185,11 +196,10 @@ public struct CardNotification: Sendable, Equatable {
     }
 
     /// Use the same main option as the open card. If it needs input, never promote a different action to its place.
-    private static func mainButton(_ check: Check) -> (id: String, label: String)? {
-        let option = check.recommended.map { id in check.options.first { $0.id == id } } ?? check.filled
-        guard let option, !isPutOff(option) else { return nil }
-        let id = isSend(option, of: check) ? send : optionPrefix + option.id
-        return buttons(check).first { $0.id == id }
+    private static func mainButton(_ check: Check) -> (id: String, option: Check.Option)? {
+        let targetId = check.recommended ?? check.filled?.id
+        guard let targetId else { return nil }
+        return eligibleActions(check).first { $0.option.id == targetId && !isPutOff($0.option) }
     }
 
     /// Up to 4 smart actions for the expanded notification: the recommended/main option first, then other eligible
@@ -200,16 +210,11 @@ public struct CardNotification: Sendable, Equatable {
             check.takesOwnWords ? [replyAction, laterAction] : [laterAction]
         let optionSlots = max(0, maxActions - trailing.count)
 
-        var ordered: [(id: String, option: Check.Option)] = []
-        if let main = mainButton(check), let opt = option(forActionId: main.id, in: check) {
-            ordered.append((main.id, opt))
-        }
-        for opt in check.optionsInOrder where !isPutOff(opt) {
-            let id: String? =
-                isOneTap(opt, of: check) ? "\(optionPrefix)\(opt.id)" : isSend(opt, of: check) ? send : nil
-            guard let id, !ordered.contains(where: { $0.id == id }) else { continue }
-            ordered.append((id, opt))
-        }
+        let eligible = eligibleActions(check).filter { !isPutOff($0.option) }
+        let main = mainButton(check)
+        let ordered =
+            (main.map { [$0] } ?? [])
+            + eligible.filter { item in main.map { $0.id != item.id } ?? true }
 
         let picked = ordered.prefix(optionSlots).map { id, opt in
             var opts: UNNotificationActionOptions = [.authenticationRequired]
@@ -219,13 +224,6 @@ public struct CardNotification: Sendable, Equatable {
             return UNNotificationAction(identifier: id, title: opt.label, options: opts, icon: icon)
         }
         return picked + trailing
-    }
-
-    private static func option(forActionId id: String, in check: Check) -> Check.Option? {
-        if id == send { return sendOption(check) }
-        guard id.hasPrefix(optionPrefix) else { return nil }
-        let optionId = String(id.dropFirst(optionPrefix.count))
-        return check.options.first { $0.id == optionId }
     }
 
     /// The answer a tapped action gives: one of `buttons`, or his words through `reply`; nil when the card can't be

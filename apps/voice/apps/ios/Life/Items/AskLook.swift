@@ -234,14 +234,6 @@ private struct AskBody: View {
     }
 }
 
-extension String {
-    /// A title without the date as the server wrote it ("Parents' meeting, 2026-11-19 18:00"): the slot says when.
-    var withoutRawDate: String {
-        replacingOccurrences(of: #",?\s*\d{4}-\d{2}-\d{2}(\s+\d{2}:\d{2})?"#, with: "", options: .regularExpression)
-    }
-    var nilIfEmpty: String? { isEmpty ? nil : self }
-}
-
 /// The card's bank app (`Check.bankApp`) as a link card: his tap tries its links in turn, the App Store page last.
 private struct BankAppCard: View {
     let app: BankApp

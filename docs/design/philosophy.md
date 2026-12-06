@@ -357,8 +357,12 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   reading; it never pushes away an open ask (owner, 23 Nov 2026).
 - If he has scrolled up, nothing jumps: a small down pill shows (owner, 23 Nov 2026).
 - In the app, no banner (owner, 23 Nov 2026).
+  **Superseded in scope:** owner's pick of 6 Dec 2026 — show native notification banners while Life is open too.
 - A notification is the ask: its one-line title, who and when, the draft, at most two answers (the main one and Later,
   in the card's words) (owner, 23 Nov 2026).
+  **Superseded in scope:** owner's pick of 6 Dec 2026 — expanded notifications render rich content for every card type
+  (drafts, plans, payments/QR, events, paid runs, links, questions) with up to four smart actions (recommended first,
+  secondary one-tap option, Reply…, Later).
 - Silence when it worked; only a failure notifies (owner, 23 Nov 2026).
 - Answered on a notification, the ask lands in the thread as its item in its state, then his answer as his question in
   the card's words with the bell and the time (owner, 23 Nov 2026).

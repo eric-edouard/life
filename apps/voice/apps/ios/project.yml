@@ -263,6 +263,7 @@ targets:
       - NotificationContent
       - Life/DesignSystem/LifeWords.swift
       - Life/DesignSystem/SelectableText.swift
+      - Life/DesignSystem/CardBlocks.swift
       - Life/DesignSystem/DraftBlock.swift
       - Life/DesignSystem/Glass.swift
       - Life/DesignSystem/Glyphs.swift
