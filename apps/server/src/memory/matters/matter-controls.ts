@@ -10,6 +10,7 @@ import {
   findMatter,
   isMatterVersionDeleted,
   matterVersionBefore,
+  withoutDroppedOf,
 } from "./matter-store";
 import type { IsStoreBack } from "./move-ended";
 
@@ -127,9 +128,15 @@ export function matterBeforeTapOf(
   rev: number,
   file = MATTER_VERSIONS
 ) {
-  const before = matterVersionBefore(matterId, rev, file);
+  const raw = matterVersionBefore(matterId, rev, file);
+  const d = deletionsNow();
+  // As reads show it: a version a deletion kept reading on without a source is put back without it.
+  const before =
+    raw && !isMatterVersionDeleted(raw, d)
+      ? withoutDroppedOf(raw, d)
+      : undefined;
   const live = findMatter(matterId, file);
-  if (!(before && live) || isMatterVersionDeleted(before, deletionsNow())) {
+  if (!(before && live)) {
     return;
   }
   if (live.rev === rev) {
@@ -140,15 +147,15 @@ export function matterBeforeTapOf(
     : undefined;
 }
 
+/** Whether the store can still go back to before his tap's version `rev` of `matter` (`matterBeforeTapOf`). */
+export const isStoreBack: IsStoreBack = (matter, rev) =>
+  Boolean(matterBeforeTapOf(matter, rev));
+
 /**
  * His Undo of his Mark as done or Drop on a step of `matterId`: the version before the one his tap wrote (`rev`) written
  * again as the newest, so what that tap changed (its steps' endings, a close, its holder and wait cleared) is back as
  * it was (`matterBeforeTapOf`); the live version when it already is. Undefined when it can't be.
  */
-/** Whether the store can still go back to before his tap's version `rev` of `matter` (`matterBeforeTapOf`). */
-export const isStoreBack: IsStoreBack = (matter, rev) =>
-  Boolean(matterBeforeTapOf(matter, rev));
-
 export function restoreMatterBefore(
   matterId: string,
   rev: number,

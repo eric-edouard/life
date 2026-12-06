@@ -13,12 +13,13 @@ export type IsStoreBack = (matter: string, rev: number) => boolean;
  * His latest Mark as done or Drop on your move card `ref` (`move-ended`) while his Undo may still take it back: none once
  * a later word of his on one of its steps settled it again (a Reopen: his Undo, or his Reopen of the matter; an
  * `outdated`: lifting it would undo that word too), or once the matter store moved past his tap's version
- * (`isStoreBack`). Its to-do items are checked by the writer, on his list as the ledger reads it.
+ * (`isStoreBack`), or once a deletion reached its card, its matter or a step (`gone`). Its to-do items are checked by the writer, on his list as the ledger reads it.
  */
 export function moveEndToUndoOf(
   corrections: readonly Correction[],
   ref: string,
-  isStoreBack: IsStoreBack
+  isStoreBack: IsStoreBack,
+  gone: ReadonlySet<string>
 ): MoveEnded | undefined {
   const i = corrections.findLastIndex(
     (c) => c.kind === "move-ended" && c.ref === ref
@@ -36,6 +37,7 @@ export function moveEndToUndoOf(
         (c.kind === "outdated" && c.observations.some((o) => steps.has(o)))
     );
   return isSettledSince ||
+    [end.ref, end.matter, ...end.steps].some((r) => gone.has(r)) ||
     (end.matterRev !== undefined && !isStoreBack(end.matter, end.matterRev))
     ? undefined
     : end;
@@ -46,7 +48,7 @@ export const MOVE_UNDO_SHOWN_MS = HOUR;
 
 /**
  * His your move cards he ended within `MOVE_UNDO_SHOWN_MS` of `now` that his Undo may still take back
- * (`moveEndToUndoOf`), none a deletion reached (`gone`: the card, its matter or a step), oldest first: the settled rows
+ * (`moveEndToUndoOf`), oldest first: the settled rows
  * his opening screen keeps.
  */
 export const shownMoveEndsOf = (
@@ -59,6 +61,5 @@ export const shownMoveEndsOf = (
     (c): c is MoveEnded =>
       c.kind === "move-ended" &&
       now.getTime() - Date.parse(c.at) < MOVE_UNDO_SHOWN_MS &&
-      ![c.ref, c.matter, ...c.steps].some((r) => gone.has(r)) &&
-      moveEndToUndoOf(corrections, c.ref, isStoreBack) === c
+      moveEndToUndoOf(corrections, c.ref, isStoreBack, gone) === c
   );

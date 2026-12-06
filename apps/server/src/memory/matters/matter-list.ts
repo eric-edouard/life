@@ -635,7 +635,12 @@ function stepsWithUndoOf(v: MatterView, people: People) {
     ...s,
     ...(s.with ? { with: people.partyOf(s.with) } : {}),
     ...(hasEnds &&
-    moveEndToUndoOf(corrections, `move:${v.id}/${s.ref}`, isStoreBack)
+    moveEndToUndoOf(
+      corrections,
+      `move:${v.id}/${s.ref}`,
+      isStoreBack,
+      deletionsNow().refs
+    )
       ? { undo: { line: null } }
       : {}),
   }));

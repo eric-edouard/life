@@ -22,6 +22,7 @@ import { findMatter } from "../memory/matters/matter-store";
 import { type MatterView, readMatterBook } from "../memory/matters/matters";
 import { type MoveEnded, moveEndToUndoOf } from "../memory/matters/move-ended";
 import {
+  deletionsNow,
   readCorrections,
   readLedger,
   recordCorrection,
@@ -31,7 +32,10 @@ import { dayNow } from "../memory/zones";
 import { isoDateTime } from "../records/fields";
 import { type Matter, MatterFeedback } from "../records/matter-version";
 import { Correction } from "../records/observation";
-import { todoItemsOf } from "../todo-list/todo-items-from-ledger";
+import {
+  isOpenTodoItem,
+  todoItemsOf,
+} from "../todo-list/todo-items-from-ledger";
 import {
   canRestoreTodoItems,
   changeMatterTodoItems,
@@ -216,7 +220,7 @@ export async function endByHisWord(
         })
       : undefined;
   // His tap on a your move card: what it closed, for his Undo (`moveEndToUndoOf`).
-  // ponytail: a failure after the store or `outdated` write and before this line leaves that tap with no Undo; his
+  // ponytail (#2479): a failure after the store or `outdated` write and before this line leaves that tap with no Undo; his
   // Reopen still opens the matter. Write this first, with the store's version reserved, if it ever shows up.
   // A Drop of items his list app can't put back (Google Tasks) has no Undo: none is offered.
   const isUndoable = !(isDropped && items.length > 0 && !canRestoreTodoItems());
@@ -271,7 +275,12 @@ function storedEndOf(
  * skipped, so a retry after a failure finishes it.
  */
 export async function undoMoveEnd(ref: string) {
-  const end = moveEndToUndoOf(readCorrections(), ref, isStoreBack);
+  const end = moveEndToUndoOf(
+    readCorrections(),
+    ref,
+    isStoreBack,
+    deletionsNow().refs
+  );
   if (!end) {
     return;
   }
@@ -313,7 +322,7 @@ function itemsToReopenOf(end: MoveEnded) {
   return end.items.filter((key) => {
     const it = items.find((x) => x.key === key);
     const f = it?.fields;
-    if (f && !f.deleted && !f.lost && (end.dropped || !f.completed)) {
+    if (it && isOpenTodoItem(it)) {
       return false;
     }
     const isAsLeft =
