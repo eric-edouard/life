@@ -1,11 +1,12 @@
 // Proof of concept: not part of Life (README.md). The watcher's decisions without the connector or T3.
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Refused } from "./asks";
 import { pollsOf } from "./event-routes";
-import { isDue, type State } from "./poc";
+import { isDue, type State, untilNews } from "./poc";
 import { holdChangesOf, readHisMessages } from "./step-ins";
 import { summaryOf, unwokenOf, type Wake, wakesOfDay } from "./wakes";
 
@@ -187,4 +188,45 @@ test("an event already woken for a thread is never sent to it again (a crash bef
   ];
   expect(unwokenOf(wakes, "t1", ["e1", "e2"])).toEqual(["e2"]);
   expect(unwokenOf(wakes, "t2", ["e1"])).toEqual(["e1"]);
+});
+
+// long-poll-wait (6 Dec 2026): the watcher slept 5 s between ticks, polling every stream each time. It now waits on held
+// polls: the first answer ends the wait and ends the others; one Life refuses never does.
+test("long-poll-wait: the wait ends on the first held poll's answer, aborting the rest; a refused one never ends it", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "waits-"));
+  const aborted: boolean[] = [];
+  const held = (signal: AbortSignal) =>
+    new Promise((_, fail) =>
+      signal.addEventListener("abort", () => {
+        aborted.push(true);
+        fail(new Error("aborted"));
+      })
+    );
+  const refused = () =>
+    Promise.reject(new Refused("events/poll: no such person"));
+  expect(
+    await untilNews(
+      [held, refused, () => Bun.sleep(50).then(() => ({ events: [] }))],
+      5000,
+      folder
+    )
+  ).toBe("news");
+  expect(aborted).toEqual([true]);
+  // Only refused: the deadline ends it.
+  const started = Date.now();
+  expect(await untilNews([refused], 200, folder)).toBe("due");
+  expect(Date.now() - started).toBeGreaterThanOrEqual(190);
+  // Life down: at once (the watcher's own pace keeps ticks apart).
+  expect(
+    await untilNews(
+      [() => Promise.reject(new Error("fetch failed"))],
+      5000,
+      folder
+    )
+  ).toBe("down");
+  // A wait saved meanwhile.
+  const saving = untilNews([held], 5000, folder);
+  await Bun.sleep(100);
+  writeFileSync(join(folder, "thread.json"), "{}");
+  expect(await saving).toBe("saved");
 });

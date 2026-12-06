@@ -12,6 +12,8 @@ import { DECISIONS, DECISIONS_VERSION, Line } from "../memory/decision-lines";
 import { answerDecision, withdrawDeletedCards } from "../memory/decisions";
 import { askFilePathOf } from "./ask-files";
 import { pollEvents, pollEventsHeld } from "./event-poll";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as events from "./events";
 
 // `ask.received`: every ask of his still waiting (asked within 30 min), on every poll, for the answerer alone, each with
 // his words, the talk and cards just before, and his screen. A made-up thread.
@@ -338,4 +340,39 @@ test("long-poll-wait: a held decisions poll answers when his answer's line is wr
   const r = await answer;
   expect(r.events.map((e) => e.name)).toEqual(["decision.answered"]);
   expect(performance.now() - started).toBeLessThan(1500);
+});
+
+test("long-poll-wait: a hold's reads never overlap; its deadline during a read answers that read", async () => {
+  let busy = 0;
+  let most = 0;
+  const slow = spyOn(events, "pollMessagesReceived").mockImplementation(
+    async () => {
+      busy += 1;
+      most = Math.max(most, busy);
+      await Bun.sleep(400);
+      busy -= 1;
+      return {
+        cursor: "c1",
+        events: [],
+        hasMore: false,
+        nextPollMs: 1000,
+        resultType: "complete",
+        truncated: false,
+      } as never;
+    }
+  );
+  try {
+    const started = performance.now();
+    const r = await pollEventsHeld(
+      { arguments: {}, cursor: null, name: "message.received", wait: 300 },
+      "t3-test",
+      new AbortController().signal
+    );
+    expect(r.cursor).toBe("c1");
+    expect(performance.now() - started).toBeLessThan(700);
+    expect(slow).toHaveBeenCalledTimes(1);
+    expect(most).toBe(1);
+  } finally {
+    slow.mockRestore();
+  }
 });

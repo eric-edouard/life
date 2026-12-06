@@ -257,8 +257,18 @@ export async function pollEventsHeld(
   const { wait } = p;
   // Asks' cursor is the caller's (the newest it has); every other's moves with each re-poll.
   let { cursor } = p;
-  const repoll = () =>
-    pollEvents(p.name === ASK_RECEIVED ? p : { ...p, cursor }, agent, reader);
+  /** The read under way: reads of one hold never overlap, and the hold's end answers it rather than read again. */
+  let reading: Promise<Poll> | undefined;
+  const read = () => {
+    reading ??= pollEvents(
+      p.name === ASK_RECEIVED ? p : { ...p, cursor },
+      agent,
+      reader
+    ).finally(() => {
+      reading = undefined;
+    });
+    return reading;
+  };
   return await new Promise<Poll>((answer, fail) => {
     let isOver = false;
     const end = (last: () => Promise<Poll> | Poll) => {
@@ -272,11 +282,11 @@ export async function pollEventsHeld(
       Promise.resolve().then(last).then(answer, fail);
     };
     const run = async () => {
-      if (isOver) {
+      if (isOver || reading) {
         return;
       }
       try {
-        const r = await repoll();
+        const r = await read();
         cursor = r.cursor || cursor;
         if (isNewsOf(p, r)) {
           end(() => r);
@@ -285,7 +295,7 @@ export async function pollEventsHeld(
         end(() => Promise.reject(e));
       }
     };
-    const atEnd = () => end(repoll);
+    const atEnd = () => end(() => reading ?? read());
     const deadline = setTimeout(atEnd, abort.aborted ? 0 : wait);
     abort.addEventListener("abort", atEnd);
     const file = signalOf(p.name);

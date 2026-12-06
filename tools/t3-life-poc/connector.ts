@@ -214,9 +214,6 @@ export interface Polled {
   }[];
   hasMore: boolean;
 }
-/** How long a held poll waits for news at most (Life's cap). */
-export const HOLD_MS = 50_000;
-
 /** One poll past `cursor`; with `hold`, Life holds it until news, `hold.wait` ms, or `hold.signal` aborts. */
 export const poll = (
   name: string,

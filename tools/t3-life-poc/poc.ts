@@ -14,10 +14,9 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { answerArgsOf, Refused, watchAsks } from "./asks";
+import { answerArgsOf, HOLD_MS, Refused, watchAsks } from "./asks";
 import {
   DIR,
-  HOLD_MS,
   isLifeUp,
   type Polled,
   pair,
@@ -51,7 +50,10 @@ const T3_HOME = process.env.T3CODE_HOME ?? join(HOME, ".t3");
 const T3_STORE = join(T3_HOME, "userdata/statev2.sqlite");
 const LABEL = "com.t3-life-poc.watcher";
 const PLIST = join(HOME, "Library/LaunchAgents", `${LABEL}.plist`);
-/** The least time between two ticks, and the wait after an outage: an agent of his waking within 15 s is soon enough (the owner, 6 Dec 2026). */
+/**
+ * The least time between two ticks: a Life down, or one that holds no poll, never spins the watcher; an agent of his
+ * waking within 15 s is soon enough (the owner, 6 Dec 2026).
+ */
 const TICK_MS = 15_000;
 const MATTERS_EVERY_MS = 60_000;
 /** How often the matters its waits watch are read for his hold: no event names a hold change, and it only feeds the step-ins log. */
@@ -290,39 +292,44 @@ const streamsOf = (
 ];
 
 /**
- * Until the next tick: a held poll of each stream answers (news, or its deadline), a wait is saved, `untilMs` passes (a
- * deadline, the minute's reads) or `TICK_MS` after an outage. The polls are signals only: the tick reads past its
- * cursors. A stream Life refuses never ends the wait (its wait's session heard it).
+ * Until the next tick: one of `holds` answers (a held poll: news, its deadline, or Life down), `folder` changes (a wait
+ * saved), or `untilMs` passes (a deadline, the minute's reads); what ended it. The holds are signals only: the tick
+ * reads past its cursors. One Life refuses never ends it (its wait's session heard it). The watcher keeps ticks
+ * `TICK_MS` apart, so a Life down or one that holds nothing never spins it.
  */
-async function untilNews(
-  streams: ReturnType<typeof streamsOf>,
-  untilMs: number
+export async function untilNews(
+  holds: ((signal: AbortSignal) => Promise<unknown>)[],
+  untilMs: number,
+  folder: string
 ) {
   const stop = new AbortController();
-  const saved = new Promise<"news">((done) => {
-    const folder = existsSync(WAITS)
-      ? watchFolder(WAITS, () => done("news"))
-      : undefined;
-    stop.signal.addEventListener("abort", () => folder?.close());
+  const saved = new Promise<"saved">((done) => {
+    try {
+      const watcher = watchFolder(folder, () => done("saved"));
+      stop.signal.addEventListener("abort", () => watcher.close());
+    } catch {
+      // No folder yet, or no watch: the deadline and the minute still come.
+    }
   });
-  const held = streams.map(({ args, cursor, name }) =>
-    poll(name, args, cursor, { signal: stop.signal, wait: HOLD_MS }).then(
-      () => "news" as const,
-      (e) =>
-        e instanceof Refused
-          ? new Promise<never>(() => undefined)
-          : ("down" as const)
-    )
-  );
+  let due: ReturnType<typeof setTimeout> | undefined;
   const ended = await Promise.race([
-    ...held,
+    ...holds.map((hold) =>
+      hold(stop.signal).then(
+        () => "news" as const,
+        (e) =>
+          e instanceof Refused
+            ? new Promise<never>(() => undefined)
+            : ("down" as const)
+      )
+    ),
     saved,
-    Bun.sleep(Math.max(0, untilMs)).then(() => "due" as const),
+    new Promise<"due">((done) => {
+      due = setTimeout(() => done("due"), Math.max(0, untilMs));
+    }),
   ]);
+  clearTimeout(due);
   stop.abort();
-  if (ended === "down") {
-    await Bun.sleep(TICK_MS);
-  }
+  return ended;
 }
 
 /** A wait past its deadline wakes its thread once per deadline. */
@@ -459,12 +466,10 @@ async function tick(state: State, readMatters: boolean) {
   }
   const main = readMain()?.thread;
   await wakeOnDecisions(state, main, woken);
-  if (readMatters) {
-    // Refused while this agent doesn't answer his asks or the desk is off: noted, the matters still read.
-    await wakeOnArrivals(state, main, woken).catch((e: Error) =>
-      console.error(new Date().toISOString(), "arrivals:", e.message)
-    );
-  }
+  // Refused while this agent doesn't answer his asks or the desk is off: noted, the matters still read.
+  await wakeOnArrivals(state, main, woken).catch((e: Error) =>
+    console.error(new Date().toISOString(), "arrivals:", e.message)
+  );
   try {
     await logHisSteps(state, waits, readMatters);
   } catch (e) {
@@ -478,7 +483,8 @@ async function watch() {
     call: tool,
     dir: DIR,
     main: () => readMain()?.thread,
-    poll: (cursor, wait) => poll("ask.received", {}, cursor, { wait }),
+    poll: (cursor, wait, signal) =>
+      poll("ask.received", {}, cursor, { signal, wait }),
     send,
     store: T3_STORE,
   });
@@ -507,8 +513,13 @@ async function watch() {
     // At least `TICK_MS` apart, whatever woke it.
     await Bun.sleep(Math.max(0, TICK_MS - (Date.now() - started)));
     await untilNews(
-      streamsOf(state, waits, readMain()?.thread),
-      Math.min(lastMatters + MATTERS_EVERY_MS, ...deadlines) - Date.now()
+      streamsOf(state, waits, readMain()?.thread).map(
+        ({ args, cursor, name }) =>
+          (signal) =>
+            poll(name, args, cursor, { signal, wait: HOLD_MS })
+      ),
+      Math.min(lastMatters + MATTERS_EVERY_MS, ...deadlines) - Date.now(),
+      WAITS
     );
   }
 }
