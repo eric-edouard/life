@@ -215,7 +215,7 @@ describe("attentionBookOf", () => {
     expect(ended?.hasOwnOpenStep).toBe(false);
   });
 
-  test("maps done, dismissed, and probably_done states cleanly", () => {
+  test("maps done, dismissed, probably_done and every step ended cleanly (case matter-open-after-steps-ended)", () => {
     const done = baseAttention({
       closedAt: "2026-12-02T08:00:00.000Z",
       id: "matter_222222222222",
@@ -227,32 +227,37 @@ describe("attentionBookOf", () => {
       id: "matter_333333333333",
       state: "ending_unconfirmed",
     });
-    const book = attentionBookOf([done, prob], baseRecords(), "2026-12-02");
+    // matter-open-after-steps-ended: a matter whose every step ended reads closed before its next look.
+    const stepsEnded = (id: string, ending: "done" | "ending_unconfirmed") =>
+      baseAttention({
+        id,
+        steps: [{ ending, kind: "to_do", ref: "msg:whatsapp|m1" }],
+      });
+    const book = attentionBookOf(
+      [
+        done,
+        prob,
+        stepsEnded("matter_444444444444", "done"),
+        stepsEnded("matter_666666666666", "ending_unconfirmed"),
+      ],
+      baseRecords(),
+      "2026-12-02"
+    );
     const byId = new Map(book.map((v) => [v.id, v]));
+    expect(
+      [byId.get("matter_444444444444"), byId.get("matter_666666666666")].map(
+        (v) => [v?.open, v?.status, v?.openSteps.length]
+      )
+    ).toEqual([
+      [false, "done", 0],
+      [false, "probably_done", 0],
+    ]);
     expect(byId.get("matter_222222222222")?.open).toBe(false);
     expect(byId.get("matter_222222222222")?.status).toBe("done");
     expect(byId.get("matter_333333333333")?.open).toBe(false);
     expect(byId.get("matter_333333333333")?.status).toBe("probably_done");
     expect(byId.get("matter_333333333333")?.endingRecords).toEqual([
       "msg:whatsapp|m2",
-    ]);
-  });
-
-  test("matter-open-after-steps-ended: a matter whose every step ended reads closed before its next look", () => {
-    const steps = (ending: "done" | "ending_unconfirmed") => [
-      { ending, kind: "to_do" as const, ref: "msg:whatsapp|m1" },
-    ];
-    const done = baseAttention({ steps: steps("done") });
-    const held = baseAttention({
-      id: "matter_444444444444",
-      steps: steps("ending_unconfirmed"),
-    });
-    const book = attentionBookOf([done, held], baseRecords(), "2026-12-02");
-    expect(
-      book.map((v) => [v.id, v.open, v.status, v.openSteps.length])
-    ).toEqual([
-      ["matter_111111111111", false, "done", 0],
-      ["matter_444444444444", false, "probably_done", 0],
     ]);
   });
 
