@@ -68,7 +68,7 @@ function storedMatter(title: string, extra: Record<string, unknown> = {}) {
 /** `storedMatter`, then Life's close of it on `close` alone. */
 function closedOnGone(
   title: string,
-  close: Record<string, string> = { sourceRef: CLOSE }
+  close: { channel?: string; sourceRef: string } = { sourceRef: CLOSE }
 ) {
   const stored = storedMatter(title);
   const closed = applyResolve(
@@ -88,7 +88,7 @@ function closedOnGone(
       at: "2026-12-01T12:00:00Z",
       policyHash: "abcdef0123456789",
       readInRun: new Map([
-        [close.sourceRef ?? CLOSE, { text: "All done, roof fixed." }],
+        [close.sourceRef, { text: "All done, roof fixed." }],
       ]),
     }
   );
