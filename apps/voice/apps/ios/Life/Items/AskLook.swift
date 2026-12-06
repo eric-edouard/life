@@ -164,7 +164,9 @@ private struct AskBody: View {
             if let identity = check.networkIdentity { NetworkIdentityRow(identity: identity) }
             if let said = check.said { SaidMessage(text: said.text, line: said.line().nilIfEmpty) }
         case .newMatter:
-            if let goal = check.goal { AskSentence(markdown: goal) }
+            if let goal = check.goal?.trimmingCharacters(in: .whitespacesAndNewlines), !goal.isEmpty {
+                MarkdownView(text: goal, paragraph: .body15, tone: Palette.fg)
+            }
         case .ending:
             if let since = check.since {
                 AskSentence(

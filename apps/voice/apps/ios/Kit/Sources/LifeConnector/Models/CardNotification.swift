@@ -122,10 +122,11 @@ public struct CardNotification: Sendable, Equatable {
         try? LibraryStore.feedDecoder.decode(Check.self, from: Data(card.utf8))
     }
 
-    /// Eligible notification action pairs (`id`, `option`) in the card's display order: one source of truth for
-    /// `mainButton` and `actions`.
+    /// Eligible non-put-off notification action pairs (`id`, `option`) in the card's display order: one source of truth
+    /// for `mainButton` and `actions`.
     private static func eligibleActions(_ check: Check) -> [(id: String, option: Check.Option)] {
         check.optionsInOrder.compactMap { opt in
+            guard !opt.isPutOff else { return nil }
             if isOneTap(opt, of: check) {
                 return ("\(optionPrefix)\(opt.id)", opt)
             }
@@ -187,10 +188,11 @@ public struct CardNotification: Sendable, Equatable {
     }
 
     /// Use the same main option as the open card. If it needs input, never promote a different action to its place.
-    private static func mainButton(_ check: Check) -> (id: String, option: Check.Option)? {
-        let targetId = check.recommended ?? check.filled?.id
-        guard let targetId else { return nil }
-        return eligibleActions(check).first { $0.option.id == targetId && !$0.option.isPutOff }
+    private static func mainButton(
+        _ check: Check, among eligible: [(id: String, option: Check.Option)]? = nil
+    ) -> (id: String, option: Check.Option)? {
+        guard let targetId = check.recommended ?? check.filled?.id else { return nil }
+        return (eligible ?? eligibleActions(check)).first { $0.option.id == targetId }
     }
 
     /// Up to 4 smart actions for the expanded notification: the recommended/main option first, then other eligible
@@ -201,8 +203,8 @@ public struct CardNotification: Sendable, Equatable {
             check.takesOwnWords ? [replyAction, laterAction] : [laterAction]
         let optionSlots = max(0, maxActions - trailing.count)
 
-        let eligible = eligibleActions(check).filter { !$0.option.isPutOff }
-        let main = mainButton(check)
+        let eligible = eligibleActions(check)
+        let main = mainButton(check, among: eligible)
         let ordered =
             (main.map { [$0] } ?? [])
             + eligible.filter { item in main.map { $0.id != item.id } ?? true }
