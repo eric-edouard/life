@@ -1020,13 +1020,13 @@
         },
         {
           "id": "media",
-          "label": "TV or video",
+          "label": "TV, video or music",
           "takes": null
         },
         {
           "icon": "hide",
           "id": "not-relevant",
-          "label": "Don't name",
+          "label": "Background voice",
           "takes": null
         }
       ],
@@ -1069,5 +1069,5 @@
   "deadlinesToday": 0,
   "now": 5,
   "total": 11,
-  "version": "1a2d43afd6df8221"
+  "version": "ce8836e051bd15bc"
 }

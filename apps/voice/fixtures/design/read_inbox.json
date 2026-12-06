@@ -991,8 +991,12 @@
           "icon": "person"
         },
         {
+          "id": "media",
+          "label": "TV, video or music"
+        },
+        {
           "id": "not-relevant",
-          "label": "Don't name",
+          "label": "Background voice",
           "icon": "hide"
         }
       ],
@@ -1078,8 +1082,12 @@
           "icon": "person"
         },
         {
+          "id": "media",
+          "label": "TV, video or music"
+        },
+        {
           "id": "not-relevant",
-          "label": "Don't name",
+          "label": "Background voice",
           "icon": "hide"
         }
       ],
@@ -1289,8 +1297,12 @@
           "icon": "person"
         },
         {
+          "id": "media",
+          "label": "TV, video or music"
+        },
+        {
           "id": "not-relevant",
-          "label": "Don't name",
+          "label": "Background voice",
           "icon": "hide"
         }
       ],
