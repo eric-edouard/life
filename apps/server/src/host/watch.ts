@@ -556,6 +556,9 @@ export async function watch(): Promise<number> {
   const running = readRunning(LIFE_CODE_DIR);
   await hold("watch");
   const started = clock();
+  // Before the first minute: a watched list is read by its trigger alone.
+  const todoFiles = isOn("todoList") ? backend().watched : undefined;
+  isTodoReadEachMinute = !todoFiles;
   minute();
   embedEvery();
   describeEvery();
@@ -570,8 +573,6 @@ export async function watch(): Promise<number> {
     setInterval(picturesEvery, HOUR),
     setInterval(appointmentsEvery, APPOINTMENTS_EVERY),
   ];
-  const todoFiles = isOn("todoList") ? backend().watched : undefined;
-  isTodoReadEachMinute = !todoFiles;
   const stops = [
     // A new decision pushes at once; the minute look also opens a card waiting past `CONTEST_WAIT`, which writes no line.
     onFileChange({

@@ -75,6 +75,8 @@ export function onFileChange(t: FileTrigger): () => void {
   let later: ReturnType<typeof setTimeout> | undefined;
   let running = false;
   let again = false;
+  /** Whether the run queued behind the current one is the fallback's alone (no change heard for it). */
+  let againByFallback = false;
   let watcher: FSWatcher | undefined;
   let stopped = false;
 
@@ -83,6 +85,7 @@ export function onFileChange(t: FileTrigger): () => void {
       return;
     }
     if (running) {
+      againByFallback = again ? againByFallback && byFallback : byFallback;
       again = true;
       return;
     }
@@ -103,13 +106,14 @@ export function onFileChange(t: FileTrigger): () => void {
       running = false;
       if (again) {
         again = false;
-        runNow();
+        runNow(againByFallback);
       }
     }
   };
   const onEvent = () => {
     heard = readStamps(t);
     unheard = undefined;
+    againByFallback = false;
     if (!(timer || stopped)) {
       timer = setTimeout(() => runNow(), t.debounceMs);
     }
@@ -167,8 +171,9 @@ export function onFileChange(t: FileTrigger): () => void {
     }
     judge();
     lastLook = realTime();
-    // Always runs (or once the current run ends): the fallback never waits on the watch.
-    runNow(true);
+    // Always runs (or once the current run ends): the fallback never waits on the watch. A change still settling was
+    // heard: this run is not the fallback's find.
+    runNow(!timer);
   };
   /** Read by stat: a change is heard as a watch event would be. */
   const look = () => {

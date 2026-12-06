@@ -142,10 +142,11 @@ test("a watch that errors is armed again by the fallback", async () => {
   expect((runs[ran] ?? Number.POSITIVE_INFINITY) - at).toBeLessThan(150);
 });
 
-test("a fallback during a run is kept: it runs once that run ends", async () => {
+test("a fallback during a run is kept: it runs once that run ends, still the fallback's", async () => {
   const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
   writeFileSync(path, "");
   let runs = 0;
+  const byFallbacks: boolean[] = [];
   let release: () => void = () => undefined;
   stops.push(
     onFileChange({
@@ -153,21 +154,47 @@ test("a fallback during a run is kept: it runs once that run ends", async () => 
       fallbackMs: 100,
       job: "test.job",
       ...fileAt(path),
-      run: async () => {
+      run: async (byFallback) => {
         runs += 1;
+        byFallbacks.push(byFallback);
         if (runs === 1) {
           await new Promise<void>((done) => {
             release = done;
           });
         }
       },
+      // No watch: a late event for the file's creation would rightly make the next run a heard one.
+      statEveryMs: 60_000,
     })
   );
   // The run at start holds past a fallback.
   await Bun.sleep(150);
   expect(runs).toBe(1);
   release();
-  expect(await until(() => runs === 2, 50)).toBe(true);
+  expect(await until(() => runs === 2)).toBe(true);
+  expect(byFallbacks.slice(0, 2)).toEqual([false, true]);
+});
+
+test("a fallback while a heard change settles runs it as heard, not as the fallback's find", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
+  writeFileSync(path, "");
+  const byFallbacks: boolean[] = [];
+  stops.push(
+    onFileChange({
+      debounceMs: 5000,
+      fallbackMs: 800,
+      job: "test.job",
+      ...fileAt(path),
+      run: (byFallback) => {
+        byFallbacks.push(byFallback);
+      },
+    })
+  );
+  await Bun.sleep(150);
+  appendFileSync(path, "{}\n");
+  // The change settles for 5 s; the fallback at 0.8 s runs it first.
+  expect(await until(() => byFallbacks.length === 2)).toBe(true);
+  expect(byFallbacks).toEqual([false, false]);
 });
 
 test("a change a deaf watch missed during a long run is still counted missed once the run ends", async () => {
