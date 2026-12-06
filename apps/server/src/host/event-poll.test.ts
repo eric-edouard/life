@@ -1,7 +1,9 @@
 import { Database } from "bun:sqlite";
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as fileTrigger from "../core/file-trigger";
 import { appendJsonl } from "../core/files";
 import { DESK_STORE, DESK_WRITTEN } from "../core/paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -23,8 +25,22 @@ import * as events from "./events";
 // his words, the talk and cards just before, and his screen. A made-up thread.
 
 const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+const realOnFileChange = fileTrigger.onFileChange;
+/** Every held poll's file-trigger run, `byFallback` each. Its fallback is 10 min off: a hold answered before its deadline was answered by its watch. */
+let triggerRuns: boolean[] = [];
+const watchOnly = spyOn(fileTrigger, "onFileChange").mockImplementation((t) =>
+  realOnFileChange({
+    ...t,
+    fallbackMs: 10 * 60_000,
+    run: (byFallback) => {
+      triggerRuns.push(byFallback);
+      return t.run(byFallback);
+    },
+  })
+);
 let db: Database;
 beforeEach(() => {
+  triggerRuns = [];
   setSettings({ desk: { asksAnsweredBy: "t3-test", runtimes: {} } });
   rmSync(DECISIONS, { force: true });
   rmSync(dirname(DESK_STORE), { force: true, recursive: true });
@@ -39,6 +55,7 @@ beforeEach(() => {
 });
 afterAll(() => {
   own.mockRestore();
+  watchOnly.mockRestore();
   setSettings({ desk: null });
 });
 
@@ -247,8 +264,18 @@ test("arrival.confirmed: the answerer alone, from its cursor; a first poll reads
 // Regression (long-poll-wait, 6 Dec 2026): his T3 trial polled every second (273k polls a day, 0.06% with an event).
 // A held poll answers when the desk writes its signal, at its deadline, or when the caller goes.
 const entryOf = (e: { data: unknown }) => (e.data as { entry: number }).entry;
-/** A hold long past any answer its signal brings: answered before it, the signal (or its 10 s re-poll) answered, never the deadline. */
-const LONG_HOLD_MS = 25_000;
+/** A hold long past any answer its watch brings, even under load: answered before it, the watch answered (the fallback is off). */
+const LONG_HOLD_MS = 60_000;
+/** Touches `file` every 200 ms until `answer` settles: a fresh watch misses a change made before it is live. */
+const signalUntil = async (file: string, answer: Promise<unknown>) => {
+  const touch = () => {
+    const now = new Date();
+    utimesSync(file, now, now);
+  };
+  touch();
+  const every = setInterval(touch, 200);
+  await answer.catch(() => undefined).finally(() => clearInterval(every));
+};
 const held = (
   cursor: string | null,
   wait: number,
@@ -269,11 +296,13 @@ test(
     await Bun.sleep(200);
     const id = entry("Held?");
     writeFileSync(DESK_WRITTEN, "");
+    await signalUntil(DESK_WRITTEN, answer);
     const r = await answer;
     const took = performance.now() - started;
     expect(r.events.map(entryOf)).toEqual([id]);
     expect(took).toBeGreaterThan(190);
     expect(took).toBeLessThan(LONG_HOLD_MS);
+    expect(triggerRuns).not.toContain(true);
   },
   2 * LONG_HOLD_MS
 );
@@ -291,7 +320,10 @@ test(
     await Bun.sleep(100);
     const fresh = entry("New");
     writeFileSync(DESK_WRITTEN, "");
+    await signalUntil(DESK_WRITTEN, answer);
     expect((await answer).events.map(entryOf)).toEqual([old, fresh]);
+    expect(performance.now() - started).toBeLessThan(LONG_HOLD_MS + 300);
+    expect(triggerRuns).not.toContain(true);
   },
   2 * LONG_HOLD_MS
 );
@@ -361,9 +393,11 @@ test(
     );
     await Bun.sleep(200);
     await answerDecision(id, ["yes"], undefined, { via: "connector" });
+    await signalUntil(DECISIONS, answer);
     const r = await answer;
     expect(r.events.map((e) => e.name)).toEqual(["decision.answered"]);
     expect(performance.now() - started).toBeLessThan(LONG_HOLD_MS);
+    expect(triggerRuns).not.toContain(true);
   },
   2 * LONG_HOLD_MS
 );
