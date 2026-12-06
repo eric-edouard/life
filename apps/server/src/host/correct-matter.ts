@@ -146,6 +146,12 @@ export async function recordHisCorrection(
   said: unknown,
   reads: SharedReads = readsOnce()
 ) {
+  // His older "I don't care" on a name is only read until its migration: his "I don't care" now is a `check-dismissed`.
+  if ((said as { kind?: unknown } | null)?.kind === "not-worth-naming") {
+    throw new Error(
+      "Not done: `not-worth-naming` is no longer written; use `check-dismissed` on the question's ref."
+    );
+  }
   // Its kind, fields and caps first, so no link is opened for a line that would be refused; `recordCorrection` stamps it again.
   const parsed = Correction.parse({
     ...(said as object),
