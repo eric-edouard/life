@@ -211,7 +211,7 @@ struct PairingCard: View {
                         text: "1. Open Life on your computer.\n2. Scan the code on its last step with the Camera.")
                     if isScanning {
                         InlineQRPreview(isActive: true, onCode: scanned)
-                            .frame(height: 240).clipShape(.rect(cornerRadius: Metrics.Radius.block))
+                            .aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: Metrics.Radius.block))
                     } else {
                         Button("Scan QR code") { Task { await startScanning() } }.buttonStyle(.pill(.filled))
                     }
