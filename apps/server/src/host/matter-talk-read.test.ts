@@ -244,6 +244,7 @@ test("matter-wire-v2: a matter the log holds reads from the log: its ask's goal,
       kind: "watch",
       matterId: id,
       watch: {
+        ends: false,
         expects: "The shop's quote",
         triggers: [{ person: "person:test-shop" }],
         until: "2026-12-06T09:00:00Z",
