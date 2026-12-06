@@ -156,7 +156,7 @@ export function touchOf(
     ])
   );
   const itemWords = items.map((i) => new Set(i.text.toLowerCase().match(WORD)));
-  const people = new Set(items.flatMap((i) => i.people.map(refOf)));
+  const people = new Set(items.flatMap((i) => i.people.map((p) => refOf(p))));
   return (m) => {
     const keyWords = m.matterKey.toLowerCase().match(WORD) ?? [];
     if (
