@@ -468,13 +468,14 @@ test("messages-arrived-stamp: a message archived starts draft withdrawal and tod
     expect(
       registered.map((t) => [
         t.job,
+        t.debounceMs,
         t.fallbackMs,
         t.dir,
         t.named(basename(MESSAGES_ARRIVED)),
       ])
     ).toEqual([
-      ["watch.withdraw", 30_000, dirname(MESSAGES_ARRIVED), true],
-      ["watch.today", 5 * MIN, dirname(MESSAGES_ARRIVED), true],
+      ["watch.withdraw", 1000, 30_000, dirname(MESSAGES_ARRIVED), true],
+      ["watch.today", 5000, 5 * MIN, dirname(MESSAGES_ARRIVED), true],
     ]);
     await registered[0]?.run(false);
     expect(withdrawn).toHaveBeenCalledTimes(1);
