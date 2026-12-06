@@ -639,10 +639,12 @@ export async function checksAndKeyNow(
   const holders = held?.cardHolders?.(decisions) ?? {};
   const key = checksKeyOf(held, voices, decisions, holders, fixes);
   const isLockedNow = isLocked();
-  const isFresh = isLockedNow
-    ? Date.now() - (last?.lockedAt ?? 0) < LOCKED_READ_MS
-    : last?.key === key;
-  if (!isFresh) {
+  if (
+    !last ||
+    (isLockedNow
+      ? Date.now() - (last.lockedAt ?? 0) >= LOCKED_READ_MS
+      : last.key !== key)
+  ) {
     const list = readChecks(
       held,
       voices,
