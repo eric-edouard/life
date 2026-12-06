@@ -281,3 +281,74 @@ test("matter-wire-v2: a matter the log holds reads from the log: its ask's goal,
     rmSync(MATTER_INDEX, { force: true });
   }
 });
+
+// matter-readers-on-log (#2443, E2b-1): `read_matter`'s old fields come from the log alone, no legacy store.
+test("readMatterTalk gives the old fields (hold, wait, next look, deadline, sources, unknowns) from the matter log alone", () => {
+  const id = "matter_00000000aa06";
+  const source = {
+    at: "2026-12-03T09:30:00Z",
+    channel: "whatsapp",
+    quote: "Service takes 5 days.",
+    ref: "msg:whatsapp|w9",
+  };
+  const write = (e: Record<string, unknown>) =>
+    appendMatterEvent({ by: "code", matterId: id, ...e } as Parameters<
+      typeof appendMatterEvent
+    >[0]);
+  try {
+    write({
+      at: "2026-12-03T10:00:00Z",
+      deadline: "2026-12-06T18:00:00Z",
+      goal: "Watch serviced and picked up",
+      kind: "opened",
+      origin: "inferred",
+      people: [],
+      primary: source,
+      projects: [],
+    });
+    write({
+      at: "2026-12-03T10:30:00Z",
+      kind: "revised",
+      refs: [source],
+      unknowns: ["Whether the original crystal is still sealed"],
+    });
+    write({
+      at: "2026-12-03T11:00:00Z",
+      kind: "watch",
+      watch: {
+        expects: "Quote and pickup day from the shop",
+        triggers: [{ from_me: false, person: "person:test-sam" }],
+        until: "2026-12-05T09:00:00Z",
+      },
+    });
+    write({
+      action: "take",
+      at: "2026-12-03T12:00:00Z",
+      by: "owner",
+      kind: "control",
+    });
+    const talk = readMatterTalk(id);
+    expect(talk).toMatchObject({
+      control: "owner",
+      deadline: "2026-12-06T18:00:00Z",
+      nextLook: "2026-12-05T09:00:00Z",
+      ownerHoldsSince: "2026-12-03T12:00:00Z",
+      unknowns: ["Whether the original crystal is still sealed"],
+      wait: {
+        expects: "Quote and pickup day from the shop",
+        since: "2026-12-03T11:00:00Z",
+      },
+    });
+    expect(talk.sources).toEqual([
+      {
+        at: source.at,
+        channel: "whatsapp",
+        quote: source.quote,
+        sourceRef: source.ref,
+      },
+    ]);
+  } finally {
+    rmSync(MATTER_LOG, { force: true });
+    rmSync(MATTER_INDEX, { force: true });
+  }
+});

@@ -1,8 +1,14 @@
 import { z } from "zod";
 import { isoDate, isoDateTime, PersonRef, slug } from "./fields";
-import { GoalText, MatterId } from "./matter";
+import { GoalText, MatterId, NextStep } from "./matter";
 import { MatterIconKey } from "./matter-icon";
-import { LIFE_LINK } from "./matter-version";
+import {
+  LIFE_LINK,
+  MatterDelivery,
+  MatterEvidence,
+  MatterImpact,
+  MatterStepKind,
+} from "./matter-version";
 import { EventFilter } from "./registered-agent";
 
 // A matter as its events (docs/SCHEMA.md, `matter-log.jsonl`; #2443): one narrow, append-only line per change, folded
@@ -40,10 +46,15 @@ export type MatterClosureProof = MatterEventBy | "legacy";
 /** Why a matter exists: his ask (goal verbatim), an agent on his words, or an obligation inferred from raw evidence. */
 export const MatterOrigin = z.enum(["ask", "agent", "inferred"]);
 
-/** A raw record cited with its instant: a message, a voice turn, a payment, a to-do key (never Life's reading). */
+/**
+ * A record cited with its instant: a message, a voice turn, a payment, a to-do key; on a step or a reading, also Life's
+ * (an observation, an episode). With its channel, and someone's own words from it (`quote`, verified when written).
+ */
 export const RawRef = z
   .object({
     at: isoDateTime,
+    channel: z.string().min(1).optional(),
+    quote: z.string().min(1).max(300).optional(),
     ref: z
       .string()
       .min(1)
@@ -54,6 +65,18 @@ export const RawRef = z
 export type RawRef = z.infer<typeof RawRef>;
 
 const refs = z.array(RawRef).max(6).default([]);
+
+/**
+ * How Life reads a matter beside its goal (#2443, E2b-1): its name, how strong its evidence is, how much it matters,
+ * whether it may be offered, its deadline. On its opening and on each `revised`; absent on lines before them.
+ */
+const READING = {
+  deadline: isoDateTime.nullable().optional(),
+  delivery: MatterDelivery.optional(),
+  evidence: MatterEvidence.optional(),
+  impact: MatterImpact.optional(),
+  title: text(160).optional(),
+};
 
 /** The event channels a watch is never matched on (`host/matter-waits.ts` reads messages and payments only). */
 const UNWATCHED_CHANNELS = ["places"];
@@ -140,6 +163,7 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
       people: z.array(PersonRef).default([]),
       primary: RawRef,
       projects: z.array(slug).default([]),
+      ...READING,
     })
     .strict(),
   z
@@ -149,7 +173,22 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
       kind: z.literal("step"),
       owes: z.enum(["owner", "life"]),
       refs,
+      /** What it is (a to-do, a promise, a to-do item…); absent on lines before E2b-1, read as a to-do. */
+      stepKind: MatterStepKind.optional(),
       text: text(200),
+    })
+    .strict(),
+  // Life's newer reading of the matter (`READING`, its areas, next step and open premises) and the records it rests on
+  // (`refs`, its sources): each field given replaces the one before.
+  z
+    .object({
+      ...head,
+      areas: z.array(slug).optional(),
+      kind: z.literal("revised"),
+      nextStep: NextStep.optional(),
+      refs: z.array(RawRef).min(1).max(6),
+      unknowns: z.array(text(500)).max(8).optional(),
+      ...READING,
     })
     .strict(),
   z
@@ -206,7 +245,14 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
 ]);
 
 /** Kinds whose `refs` are their proof: Life's (a model's, code's) needs at least one; his word is its own. */
-const CITING = new Set(["step", "step_ended", "closing", "closed", "reopened"]);
+const CITING = new Set([
+  "step",
+  "step_ended",
+  "closing",
+  "closed",
+  "reopened",
+  "revised",
+]);
 
 /** One line of `memory/matter-log.jsonl`. */
 export const MatterEvent = MatterEventKinds.refine(
@@ -237,6 +283,8 @@ export interface MatterNowStep {
   id: string;
   /** A legacy step ended on an indirect clue, unconfirmed: owed by no one while it waits on his word. */
   isClosing?: boolean;
+  /** What it is; absent on a step written before E2b-1 (a to-do). */
+  kind?: MatterStepKind;
   owes: "owner" | "life";
   refs: RawRef[];
   /** Its words; absent on a legacy step, whose words are its ref's record. */
@@ -245,17 +293,26 @@ export interface MatterNowStep {
 
 /** A matter as its events read now (`projectMatterEvents`; today also `matterNowOfLegacy`): the one view readers use. */
 export interface MatterNow {
+  areas?: string[];
   closed?: {
     at: string;
     ending: MatterEnding;
     proof: MatterClosureProof;
     refs: RawRef[];
   };
+  /** The records its `closing` rests on, while it is closing. */
+  closingRefs?: RawRef[];
   control: MatterControlAxis;
+  deadline?: string | null;
   deferredAt?: string;
+  delivery?: MatterDelivery;
+  evidence?: MatterEvidence;
   goal: string;
+  /** Since when he holds it (`control` his), from his take. */
+  heldSince?: string;
   icon?: MatterIconKey | null;
   id: string;
+  impact?: MatterImpact;
   important?: boolean;
   /** Its newest accepted event's instant. */
   lastEventAt: string;
@@ -265,12 +322,19 @@ export interface MatterNow {
   mergedInto?: string;
   /** His mode on this matter when he set one; absent: his instructions' (`modeOf`). */
   mode?: MatterMode;
+  nextStep?: NextStep;
+  /** Its opening's instant; absent on a legacy version read as one. */
+  openedAt?: string;
   origin: z.infer<typeof MatterOrigin>;
   people: string[];
   primary: RawRef;
   projects: string[];
   snoozedUntil?: string;
+  /** The records its latest reading rests on (`revised`); absent before one. */
+  sources?: RawRef[];
   splitInto: string[];
   steps: MatterNowStep[];
+  title?: string;
+  unknowns?: string[];
   watch?: MatterWatch & { since: string };
 }

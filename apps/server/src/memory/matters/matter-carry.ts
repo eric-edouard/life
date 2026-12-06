@@ -15,11 +15,11 @@ import { isDerivedRefOf } from "../refs";
 import {
   appendCarriedEvents,
   isEventDeleted,
-  matterNowOfLegacy,
   projectMatterEvents,
   readMatterLog,
   uncarriedOpenMattersOf,
 } from "./matter-events";
+import { matterNowOfLegacy, rawRefOfLegacy } from "./matter-legacy";
 
 // The legacy store carried into the matter log (#2443, E1): a `matter-versions.jsonl` version as the narrow events that
 // bring the log's matter to it (`legacyEventsOf`), written for every version the legacy writers append
@@ -76,12 +76,9 @@ interface Carry {
 const isSamePin = (m: MatterNow, p: MatterPin) =>
   Bun.deepEquals(m[p.field] ?? null, p.value ?? null);
 
-/** `m`'s refs with their instants: from its sources, else when it was written. */
+/** `m`'s refs with their instants, channels and quotes: from its sources, else when it was written. */
 const refsAtOf = (m: Matter, refs: readonly string[]) =>
-  refs.map((ref) => ({
-    at: m.sources.find((s) => s.sourceRef === ref)?.at ?? m.at,
-    ref,
-  }));
+  refs.map((ref) => rawRefOfLegacy(m, ref));
 
 /** `m` as `MatterNow`, raised by its earliest raw source when its own primary is Life's reading (an opening rests on a raw ref). */
 const withRawPrimaryOf = (m: Matter): MatterNow => {
@@ -104,6 +101,24 @@ type Add = (
   by: CarriedBy,
   e: Record<string, unknown>
 ) => MatterEvent | undefined;
+
+/** An `Add` for version `m`'s events, at its instant, into `out`. */
+const adderOf =
+  (m: Matter, out: MatterEvent[]): Add =>
+  (by, e) => {
+    const parsed = MatterEvent.safeParse({
+      at: m.at,
+      by,
+      id: newId("mev"),
+      matterId: m.id,
+      ...e,
+    });
+    if (!parsed.success) {
+      return;
+    }
+    out.push(parsed.data);
+    return parsed.data;
+  };
 
 /** Each step he owes the log lacks (by its ref), resting on the raising line too, and each ending it lacks. */
 function addSteps(
@@ -128,11 +143,58 @@ function addSteps(
         refs,
         text: s.id.slice(0, 200),
         ...(s.due && { due: s.due }),
+        ...(s.kind && { stepKind: s.kind }),
       });
     if (step && s.ending && !had?.ending) {
       add(by, { ending: s.ending, kind: "step_ended", refs, step: step.id });
     }
   }
+}
+
+/** What a `revised` event holds of a matter, as `MatterNow` reads it. */
+const READING_KEYS = [
+  "areas",
+  "deadline",
+  "delivery",
+  "evidence",
+  "impact",
+  "nextStep",
+  "sources",
+  "title",
+  "unknowns",
+] as const;
+
+/** `m`'s reading, absent fields as null, its raw sources first (six at most: a `revised` holds six). Pure. */
+const readingOf = (m: MatterNow | undefined) => ({
+  ...(Object.fromEntries(READING_KEYS.map((k) => [k, m?.[k] ?? null])) as {
+    [K in (typeof READING_KEYS)[number]]: MatterNow[K] | null;
+  }),
+  sources: m?.sources
+    ? [
+        ...m.sources.filter((r) => !isDerivedRefOf(r.ref)),
+        ...m.sources.filter((r) => isDerivedRefOf(r.ref)),
+      ].slice(0, 6)
+    : null,
+});
+
+/** Life's reading of it (`revised`), when the log's differs: its sources as its refs. */
+function addReading(
+  legacy: MatterNow,
+  logged: MatterNow | undefined,
+  add: Add,
+  by: CarriedBy
+) {
+  const next = readingOf(legacy);
+  if (Bun.deepEquals(next, readingOf(logged))) {
+    return;
+  }
+  const { sources, ...read } = next;
+  add(by === "owner" ? "code" : by, {
+    kind: "revised",
+    refs: sources,
+    ...Object.fromEntries(Object.entries(read).filter(([, v]) => v !== null)),
+    deadline: read.deadline,
+  });
 }
 
 /** Its watch, when the log has none or the legacy one is newer: a desk wait (`watch`) first, never on a closed matter. */
@@ -227,7 +289,7 @@ function addLifecycle(
 
 /**
  * The events that bring the log's matter (`logged`, none yet) to legacy version `m` as it reads (`matterNowOfLegacy`):
- * its opening (with the `legacy` version it came from), each step he owes, its watch, his pins and controls, and its
+ * its opening (with the `legacy` version it came from), Life's reading (`revised`), each step he owes, its watch, his pins and controls, and its
  * lifecycle. His pins and controls are his events; the rest are Life's (`by`, code's when he wrote the version). Each
  * is checked by the log's fold when written (`appendCarriedEvents`). Its ids minted here.
  */
@@ -238,31 +300,24 @@ export function legacyEventsOf(
 ): MatterEvent[] {
   const legacy = withRawPrimaryOf(m);
   const out: MatterEvent[] = [];
-  const add: Add = (by, e) => {
-    const parsed = MatterEvent.safeParse({
-      at: m.at,
-      by,
-      id: newId("mev"),
-      matterId: m.id,
-      ...e,
-    });
-    if (!parsed.success) {
-      return;
-    }
-    out.push(parsed.data);
-    return parsed.data;
-  };
+  const add = adderOf(m, out);
   if (!logged) {
     add(o.by === "owner" ? "code" : o.by, {
+      deadline: legacy.deadline,
+      delivery: legacy.delivery,
+      evidence: legacy.evidence,
       goal: legacy.goal,
+      impact: legacy.impact,
       kind: "opened",
       origin: "inferred",
       people: legacy.people,
       primary: legacy.primary,
       projects: legacy.projects,
+      title: legacy.title,
     });
     add("code", { file: "matter-versions.jsonl", kind: "legacy", rev: m.rev });
   }
+  addReading(legacy, logged, add, o.by);
   addSteps(legacy, logged, add, o.by);
   addWatch(legacy, logged, o, add);
   addHis(legacy, logged, o, add);
@@ -328,6 +383,28 @@ export function carryLegacyMatter(
   }
   const written = appendCarriedEvents(existing, carried, file);
   return { events: written, outcome: written.length ? "written" : "unchanged" };
+}
+
+/**
+ * Legacy version `m`'s reading carried onto the log's matter when the log holds it with none yet (taken before E2b-1,
+ * `enrichMatterLog`): one `revised` (`addReading`), nothing else. The events written.
+ */
+export function carryLegacyReading(
+  m: Matter,
+  o: { d?: Deletions; file?: string } = {}
+) {
+  const file = o.file ?? MATTER_LOG;
+  const d = o.d ?? deletionsNow();
+  const existing = readMatterLog(file).filter(
+    (e) => e.matterId === m.id && !isEventDeleted(e, d)
+  );
+  const [logged] = projectMatterEvents(existing, () => undefined).matters;
+  if (!logged || logged.sources) {
+    return [];
+  }
+  const out: MatterEvent[] = [];
+  addReading(withRawPrimaryOf(m), logged, adderOf(m, out), "model");
+  return appendCarriedEvents(existing, out, file);
 }
 
 /** Every line of `file` that parses as JSON, in order; none when it is missing. */

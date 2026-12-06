@@ -32,7 +32,7 @@ import {
   waitingIdsOf,
 } from "../matters/matter-list";
 import { isAwaitingHisWord, matterFinderOf } from "../matters/matter-steps";
-import { readMattersForGate } from "../matters/matter-store";
+import { readMattersForGateNow } from "../matters/matter-store";
 import {
   MATTER_BOOK_READS,
   matterBookOf,
@@ -691,7 +691,7 @@ async function readChecks(
     pagedNow(people),
   ]);
   const today = dayNow();
-  const storedMatters = readMattersForGate(deletionsNow(), people.refOf);
+  const storedMatters = readMattersForGateNow(deletionsNow(), people.refOf);
   const matters = matterBookOf(storedMatters, records, today);
   const ownerSteps = ownerStepsAgain(records, matters, today);
   const isParked = isParkedMatterOf(people.truth);

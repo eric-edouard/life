@@ -27,6 +27,7 @@ import {
   FACT_CHECKS,
   INFERRED,
   LEDGER,
+  MATTER_LOG,
   MATTER_VERSIONS,
   OBSERVATIONS,
   observationStatusOf,
@@ -68,9 +69,9 @@ import {
   rolesOf,
   statusOf,
 } from "./matter-steps";
-import { readMatters } from "./matter-store";
+import { readMattersNow } from "./matter-store";
 
-// The one matter book (`matterBookOf`): `memory/matter-versions.jsonl` read through the records as they stand
+// The one matter book (`matterBookOf`): the matter log (`readMattersNow`) read through the records as they stand
 // (`matter-steps.ts`), with his pins (`matter-direction`, `matter-important`, `matter-icon`, `matter-project`,
 // `deferred`), for every `readMatterBook` reader (the desk, decisions, situations, icons, thread views). The steps he
 // owes that no matter holds are his owner steps (`ownerStepsOf`), read beside it, never in it.
@@ -440,6 +441,7 @@ const uniq = <T>(list: readonly T[]) => [...new Set(list)];
 
 /** Every file the matter book is read from, units aside (for change-stamp invalidation). */
 export const MATTER_BOOK_READS = [
+  MATTER_LOG,
   MATTER_VERSIONS,
   CONTACT_PEOPLE,
   CORRECTIONS,
@@ -455,9 +457,9 @@ export const MATTER_BOOK_READS = [
   UNRESOLVED,
 ];
 
-/** The live matter book: `matter-versions.jsonl` projected with his pins and the records. */
+/** The live matter book: the matter log (`readMattersNow`) projected with his pins and the records. */
 export const liveMatterBook = (records: MatterRecords, today: string) =>
-  matterBookOf(readMatters(deletionsNow(), records.refOf), records, today);
+  matterBookOf(readMattersNow(deletionsNow(), records.refOf), records, today);
 
 /** Each matter's move gate by id (`matterGateOf`), for `decisions.ts` and `matter-list.ts` (one gate, no split-brain). */
 export function matterGatesOf(

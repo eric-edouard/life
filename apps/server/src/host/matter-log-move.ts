@@ -7,11 +7,11 @@ import type { CarryOutcome } from "../memory/matters/matter-carry";
 import { watchOfWait } from "../memory/matters/matter-carry";
 import {
   isEventDeleted,
-  matterNowOfLegacy,
   projectMatterLog,
   readMatterLog,
   uncarriedOpenMattersOf,
 } from "../memory/matters/matter-events";
+import { matterNowOfLegacy } from "../memory/matters/matter-legacy";
 import { isDerivedRefOf } from "../memory/refs";
 import type { MatterWatch } from "../records/matter-event";
 import type { Matter } from "../records/matter-version";

@@ -767,6 +767,8 @@ test("his-control-in-the-log: his take, hand-back, Later and Mark as done on a m
     expect(findMatter(matter.id)?.state).toBe("done");
     expect(events()).toEqual([
       { action: "take", by: "owner", kind: "control" },
+      // The legacy store's reading (title, evidence…) carried once onto the matter the log opened without one.
+      { by: "code", kind: "revised" },
       { action: "hand_back", by: "owner", kind: "control" },
       { action: "defer", by: "owner", kind: "control" },
       { by: "owner", ending: "done", kind: "closed" },

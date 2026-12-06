@@ -3,17 +3,13 @@ import { newId } from "../../core/hash";
 import {
   type MatterClosureProof,
   MatterEvent,
-  type MatterLifecycle,
   type MatterNow,
   type MatterNowStep,
 } from "../../records/matter-event";
-import type { Matter, StoredMatterState } from "../../records/matter-version";
 import { type Deletions, type HoldsDeleted, isCut, isGone } from "../deletions";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
 import { unsupportedNumbersOf } from "../quote-check";
 import { isDerivedRefOf } from "../refs";
-import { isEveryStepEnded } from "./matter-state";
-import { isActionable } from "./matter-steps";
 import { type FreshRead, isRawReadOf } from "./matter-support";
 
 // A matter's events folded into `MatterNow` (#2443): the combining rule, the safe reopen, the display status and the
@@ -76,6 +72,7 @@ const VALID: { [K in Kind]: (m: MatterNow, e: EventOf<K>) => boolean } = {
   pin: () => true,
   // A merged matter stays where it went: its holder carries it.
   reopened: (m) => m.lifecycle !== "open" && !m.mergedInto,
+  revised: () => true,
   split: () => true,
   step: (m) => m.lifecycle !== "closed",
   step_ended: (m, e) =>
@@ -98,15 +95,25 @@ const APPLY: {
   [K in Exclude<Kind, "opened">]: (m: MatterNow, e: EventOf<K>) => MatterNow;
 } = {
   closed: (m, e) => ({
-    ...without(m, "deferredAt", "snoozedUntil", "watch"),
+    ...without(
+      m,
+      "closingRefs",
+      "deferredAt",
+      "heldSince",
+      "snoozedUntil",
+      "watch"
+    ),
     closed: { at: e.at, ending: e.ending, proof: e.by, refs: e.refs },
     control: "life",
     lifecycle: "closed",
   }),
-  closing: (m) => ({ ...m, lifecycle: "closing" }),
+  closing: (m, e) => ({ ...m, closingRefs: e.refs, lifecycle: "closing" }),
   control: (m, e) => {
-    if (e.action === "take" || e.action === "hand_back") {
-      return { ...m, control: e.action === "take" ? "owner" : "life" };
+    if (e.action === "take") {
+      return { ...m, control: "owner", heldSince: e.at };
+    }
+    if (e.action === "hand_back") {
+      return { ...without(m, "heldSince"), control: "life" };
     }
     if (e.action === "mode") {
       return { ...m, mode: e.mode };
@@ -132,7 +139,14 @@ const APPLY: {
       ? { ...m, projects: pin.value }
       : { ...m, icon: pin.value };
   },
-  reopened: (m) => ({ ...without(m, "closed"), lifecycle: "open" }),
+  reopened: (m) => ({
+    ...without(m, "closed", "closingRefs"),
+    lifecycle: "open",
+  }),
+  revised: (
+    m,
+    { at: _a, by: _b, id: _i, kind: _k, matterId: _m, refs, said: _s, ...read }
+  ) => ({ ...m, ...read, sources: refs }),
   split: (m, e) => ({
     ...m,
     splitInto: [...new Set([...m.splitInto, ...e.into])],
@@ -147,6 +161,7 @@ const APPLY: {
         refs: e.refs,
         text: e.text,
         ...(e.due && { due: e.due }),
+        ...(e.stepKind && { kind: e.stepKind }),
       },
     ],
   }),
@@ -159,16 +174,21 @@ const APPLY: {
   watch: (m, e) => ({ ...m, watch: { ...e.watch, since: e.at } }),
 };
 
-const openedOf = (e: EventOf<"opened">): MatterNow => ({
+const openedOf = ({
+  at,
+  by: _b,
+  id: _i,
+  kind: _k,
+  matterId,
+  said: _s,
+  ...e
+}: EventOf<"opened">): MatterNow => ({
+  ...e,
   control: "life",
-  goal: e.goal,
-  id: e.matterId,
-  lastEventAt: e.at,
+  id: matterId,
+  lastEventAt: at,
   lifecycle: "open",
-  origin: e.origin,
-  people: e.people,
-  primary: e.primary,
-  projects: e.projects,
+  openedAt: at,
   splitInto: [],
   steps: [],
 });
@@ -355,100 +375,6 @@ export const uncarriedOpenMattersOf = (
       !hasLiveLease(m.id)
   );
 
-// The adapter over `matter-versions.jsonl` (the carry, his controls, `read_matter` for a matter the log lacks): deleted
-// with that store's writers.
-
-const LIFECYCLE_OF: Record<StoredMatterState, MatterLifecycle> = {
-  dismissed: "closed",
-  done: "closed",
-  ending_unconfirmed: "closing",
-  offered: "open",
-  open: "open",
-};
-
-/**
- * The lifecycle the old reader (`matterPhaseOf`) gives `m`: its state's, except an open one whose actionable steps
- * all ended, `closing` while one ended on an unconfirmed clue, else closed. Pure.
- */
-function legacyLifecycleOf(m: Matter): MatterLifecycle {
-  if (LIFECYCLE_OF[m.state] !== "open" || !isEveryStepEnded(m)) {
-    return LIFECYCLE_OF[m.state];
-  }
-  return m.steps.some((s) => s.ending === "ending_unconfirmed")
-    ? "closing"
-    : "closed";
-}
-
-/** Legacy step `s` as a step he owes, its ending kept: an unconfirmed one closing, never owed again. */
-const legacyStepOf = (
-  s: Matter["steps"][number],
-  at: string
-): MatterNowStep => ({
-  id: s.ref,
-  owes: "owner",
-  refs: [{ at, ref: s.ref }],
-  ...(s.due && { due: s.due }),
-  ...(s.ending === "ending_unconfirmed" && { isClosing: true }),
-  ...(s.ending === "done" && { endedBy: "legacy", ending: "done" }),
-  ...(s.ending === "dismissed" && { endedBy: "legacy", ending: "dropped" }),
-});
-
-/**
- * Legacy version `m` as `MatterNow`: its lifecycle as the old reader gives it, its close's proof `legacy` (a version
- * can't establish who closed it: `closedBy` marks only some of Life's closes), a step keeping its ref as its id with no words of its own, its wait a wake-only watch (a stored `ends` is not proof
- * enough) with its next look as `until`. Pure.
- */
-export function matterNowOfLegacy(m: Matter): MatterNow {
-  const primaryRef = m.primarySource ?? m.sources[0]?.sourceRef ?? m.id;
-  const atOf = (ref: string, at: string) =>
-    m.sources.find((s) => s.sourceRef === ref)?.at ?? at;
-  const closedAt = m.closedAt ?? m.at;
-  const lifecycle = legacyLifecycleOf(m);
-  const isStored = LIFECYCLE_OF[m.state] === "closed";
-  const isDropped = isStored
-    ? m.state === "dismissed"
-    : m.steps.every((s) => !isActionable(s.kind) || s.ending === "dismissed");
-  return {
-    control: m.ownerHoldsSince ? "owner" : "life",
-    goal: m.goal,
-    id: m.id,
-    lastEventAt: m.at,
-    legacy: { file: "matter-versions.jsonl", rev: m.rev },
-    lifecycle,
-    origin: "inferred",
-    people: m.people,
-    primary: { at: atOf(primaryRef, m.at), ref: primaryRef },
-    projects: m.projects,
-    splitInto: [],
-    steps: m.steps
-      .filter((s) => isActionable(s.kind) && s.kind !== "waiting_on_someone")
-      .map((s) => legacyStepOf(s, atOf(s.ref, m.at))),
-    ...(lifecycle === "closed" && {
-      closed: {
-        at: closedAt,
-        ending: isDropped ? "dropped" : "done",
-        proof: "legacy",
-        refs: (m.closingRefs ?? []).map((ref) => ({
-          at: atOf(ref, closedAt),
-          ref,
-        })),
-      },
-    }),
-    ...(m.deferredAt && { deferredAt: m.deferredAt }),
-    ...(m.foldedInto && { mergedInto: m.foldedInto }),
-    ...(m.snoozedUntil && { snoozedUntil: m.snoozedUntil }),
-    ...(m.wait && {
-      watch: {
-        ends: false,
-        expects: m.wait.expects,
-        since: m.wait.since,
-        triggers: m.wait.events,
-        ...(m.nextLook && { until: m.nextLook }),
-      },
-    }),
-  };
-}
-
 /** The log's events in order, each line parsed once per process (`readAppended`). */
 export const readMatterLog = (file = MATTER_LOG) =>
   readAppended(
@@ -470,11 +396,22 @@ const citedOf = (e: MatterEvent) => {
 
 /** The words event `e` writes (a goal, a step, a watch), never his `said`. */
 function wordsOf(e: MatterEvent): string[] {
-  if (e.kind === "opened" || (e.kind === "pin" && e.pin.field === "goal")) {
-    return [e.kind === "opened" ? e.goal : String(e.pin.value)];
+  if (e.kind === "opened") {
+    return [e.goal, e.title ?? ""].filter(Boolean);
+  }
+  if (e.kind === "pin" && e.pin.field === "goal") {
+    return [String(e.pin.value)];
   }
   if (e.kind === "step") {
     return [e.text];
+  }
+  if (e.kind === "revised") {
+    const n = e.nextStep;
+    return [
+      e.title ?? "",
+      ...(n ? [n.text, n.waitsOn ?? "", n.context ?? ""] : []),
+      ...(e.unknowns ?? []),
+    ].filter(Boolean);
   }
   if (e.kind !== "watch") {
     return [];
@@ -567,7 +504,12 @@ function unsupportedEventOf(
     return "derived_only";
   }
   const known = m
-    ? [m.goal, m.watch?.expects ?? "", ...m.steps.map((s) => s.text ?? "")]
+    ? [
+        m.goal,
+        m.title ?? "",
+        m.watch?.expects ?? "",
+        ...m.steps.map((s) => s.text ?? ""),
+      ]
     : [];
   const numbers = unsupportedNumbersOf(
     wordsOf(e),

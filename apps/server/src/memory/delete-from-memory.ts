@@ -38,7 +38,7 @@ import {
   keptMatterVersionsOf,
   matterDeletionLayers,
   matterShownLayers,
-  readMatters,
+  readMattersNow,
 } from "./matters/matter-store";
 import {
   deletionsNow,
@@ -340,10 +340,10 @@ async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
   }
 }
 
-/** Matter `id`'s title in the legacy store, else its goal in the log (a matter only the log holds). */
+/** Matter `id`'s title as its readers read it (`readMattersNow`), else its goal in the log (a merged one). */
 function matterTitleOf(id: string) {
   const title =
-    readMatters().find((m) => m.id === id)?.title ??
+    readMattersNow().find((m) => m.id === id)?.title ??
     readMatterByIdIndexed(id)?.goal;
   if (title === undefined) {
     throw new Error(`Not done: no matter ${id}.`);

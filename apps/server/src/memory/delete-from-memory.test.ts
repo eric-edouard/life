@@ -544,8 +544,9 @@ test("deleteFromMemory resolves matter-only matters by id and previews/hides the
       said: "delete studio deposit matter",
     };
     const preview = await deleteFromMemory(askById);
+    // The log's matter is what readers read: his opening's goal, no reading of Life's on it.
     expect("confirm" in preview && preview.refs[0]?.line).toBe(
-      "Studio deposit"
+      "Pay studio deposit"
     );
     const confirm = "confirm" in preview ? preview.confirm : "";
     await deleteFromMemory({ ...askById, confirm });

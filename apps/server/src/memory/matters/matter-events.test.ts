@@ -9,11 +9,11 @@ import { recordMatterControl } from "./matter-controls";
 import {
   appendMatterEvent,
   displayStatusOf,
-  matterNowOfLegacy,
   projectMatterEvents,
   projectMatterLog,
   uncarriedOpenMattersOf,
 } from "./matter-events";
+import { matterNowOfLegacy } from "./matter-legacy";
 import type { MatterStepNow } from "./matter-steps";
 import { appendMatter, findMatter } from "./matter-store";
 import { matterPhaseOf } from "./matters";
@@ -592,25 +592,35 @@ test("matter-event-legacy-reopen-opens-what-reads-closed: his reopen opens a sto
 });
 
 test("the adapter reads a legacy version as MatterNow; his controls on the legacy store carry into the log", () => {
+  const primary = { at: "2026-12-01T08:00:00Z", channel: "whatsapp", ref: RAW };
   expect(matterNowOfLegacy(legacy)).toEqual({
+    areas: [],
     control: "life",
+    deadline: null,
+    delivery: "offer",
+    evidence: "strong",
     goal: "Get the deposit back from the landlord",
     id: ID,
+    impact: "high",
     lastEventAt: "2026-12-01T09:00:00Z",
     legacy: { file: "matter-versions.jsonl", rev: 1 },
     lifecycle: "open",
     origin: "inferred",
     people: ["person:landlord-one"],
-    primary: { at: "2026-12-01T08:00:00Z", ref: RAW },
+    primary,
     projects: [],
+    sources: [primary],
     splitInto: [],
     steps: [
       {
         id: READING,
+        kind: "promise",
         owes: "owner",
         refs: [{ at: "2026-12-01T09:00:00Z", ref: READING }],
       },
     ],
+    title: "Deposit back",
+    unknowns: [],
   });
 
   const dir = mkdtempSync(join(tmpdir(), "life-matter-events-"));
