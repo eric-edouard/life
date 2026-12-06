@@ -93,7 +93,7 @@ const fakeReaders = (
     request: req,
     status: "ok",
   }),
-  projectSituations: async (ids) => ids.map(() => ""),
+  projects: async () => [],
   search: async (req) => ({
     fresh: {},
     payload: "",
@@ -646,9 +646,9 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
   expect(sameTurn.applied[1]?.state).toBe("dismissed");
 });
 
-test("memory-matter-observer.v9 prompt JSON examples validate against strict Zod schemas", () => {
+test("memory-matter-observer.v10 prompt JSON examples validate against strict Zod schemas", () => {
   const prompt = readFileSync(
-    join(LIFE_CODE_DIR, "prompts", "memory-matter-observer.v9.md"),
+    join(LIFE_CODE_DIR, "prompts", "memory-matter-observer.v10.md"),
     "utf8"
   );
   const blocks = [...prompt.matchAll(/```json\n([\s\S]*?)```/g)].map(
@@ -663,6 +663,23 @@ test("memory-matter-observer.v9 prompt JSON examples validate against strict Zod
   expect(mutations.resolves).toHaveLength(1);
   expect(() => MatterUpsert.parse(mutations.upserts[0])).not.toThrow();
   expect(() => MatterResolve.parse(mutations.resolves[0])).not.toThrow();
+});
+
+test("the observer writes only owed steps: an episode or news step is dropped, its upsert kept (case observer-steps-owed-only)", () => {
+  const upsert = MatterUpsert.parse({
+    evidence: "strong",
+    goal: "The plumber has come",
+    impact: "low",
+    matterKey: "plumber",
+    sources: [{ at: "2026-12-02T08:00:00Z", sourceRef: "msg:whatsapp|1" }],
+    steps: [
+      { kind: "episode", ref: "ep_1" },
+      { kind: "news", ref: "obs_aaaaaaaaaaaa" },
+      { kind: "promise", ref: "obs_bbbbbbbbbbbb" },
+    ],
+    title: "Plumber visit",
+  });
+  expect(upsert.steps).toEqual([{ kind: "promise", ref: "obs_bbbbbbbbbbbb" }]);
 });
 
 test("a matter made before 3 Dec (no primarySource) matches by its first source, never any primary", async () => {

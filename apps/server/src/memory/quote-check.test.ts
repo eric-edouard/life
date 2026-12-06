@@ -658,6 +658,37 @@ test("about and modality are kept when valid; a replacement stands only for a pr
   }
 });
 
+// obs_cb24e4cece4d, agent-report-closes-only: an agent's report became a preference of his; it may only close a prior
+// to-do it shows done (his answer 2).
+test("case agent-report-closes-only: an agent's line is kept only as news closing a prior fact (obs_cb24e4cece4d)", () => {
+  const reported: Source = {
+    ...source,
+    lines: source.lines.map((l, i) =>
+      i === 0 ? { ...l, speaker: "agent:Helper" } : l
+    ),
+  };
+  const asked = { at: "2026-10-08T10:00:00.000Z", id: "obs_00000000000a" };
+  const { observations, rejects } = parseObservations(
+    {
+      observations: [
+        obs({ about: "person:me", type: "preference" }),
+        obs({ type: "news" }),
+        obs({ replaces: ["obs_00000000000a"], type: "news" }),
+      ],
+    },
+    {
+      ...ctx,
+      prior: new Map([[asked.id, asked as Observation]]),
+      sources: new Map([[reported.unit.id, reported]]),
+    }
+  );
+  expect(rejects.map((r) => r.reason)).toEqual([
+    "agent-not-closing",
+    "agent-not-closing",
+  ]);
+  expect(observations.map((o) => o.type)).toEqual(["news"]);
+});
+
 test("the observation schema refuses records a later reader could not trust", () => {
   const [good] = parseObservations(
     { observations: [obs({})] },

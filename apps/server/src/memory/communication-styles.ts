@@ -35,7 +35,7 @@ import { localTime } from "./zones";
 // mails (the night's `readWithPeople`, never older), both ways, and writes the style whole when those changed and it is a
 // week old. Nothing is sent.
 
-const COMMUNICATION_STYLE_PROMPT = "memory-communication-style.v2";
+const COMMUNICATION_STYLE_PROMPT = "memory-communication-style.v3";
 /** The newest messages a style reads, per kind: enough to hear how each writes, whatever the years behind them. */
 const SAMPLE = { chat: 120, mail: 30 } as const;
 /** The most of one message shown: a mail's text can run on into quoted history. */
@@ -144,7 +144,7 @@ export const inputOf = (
     at: localTime(m.at),
     source: m.source,
     text: m.text,
-    who: m.fromMe ? "him" : "them",
+    who: m.fromMe ? "me" : "them",
   });
   return {
     chat: sample.chat.map(shown),

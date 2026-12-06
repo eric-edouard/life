@@ -7,7 +7,7 @@ import { MemoryType } from "../records/unit";
 import { othersIn } from "./read-truth";
 import { kindOf } from "./sources";
 import { areaOf } from "./tags";
-import { clip, normalize, UNKNOWN } from "./units";
+import { AGENT, clip, normalize, UNKNOWN } from "./units";
 import { localDate, zoneAt } from "./zones";
 
 // The pure parts of extraction (docs/architecture.md, "The pipeline"): what the extractor may return, the quote check, entity
@@ -182,7 +182,8 @@ export interface Reject {
     | "unknown-unit"
     | "quote-not-found"
     | "duplicate"
-    | "entity-not-candidate";
+    | "entity-not-candidate"
+    | "agent-not-closing";
   text?: string;
   unit?: string;
   value?: string;
@@ -380,6 +381,19 @@ export function parseObservations(
       continue;
     }
     const { found, o } = c;
+    // An agent's report is what it says it did, no one's words: it only closes a prior to-do it shows done (his answer 2).
+    if (
+      c.line.speaker.startsWith(AGENT) &&
+      !(o.type === "news" && (o.replaces ?? []).some((x) => ctx.prior?.has(x)))
+    ) {
+      rejects.push({
+        quote: o.quote,
+        reason: "agent-not-closing",
+        text: o.text,
+        unit: o.unit,
+      });
+      continue;
+    }
     const id = observationId(o.unit, o.type, found.verbatim, o.text);
     if (observations.some((x) => x.id === id)) {
       rejects.push({ reason: "duplicate", unit: o.unit });

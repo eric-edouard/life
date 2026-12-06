@@ -24,7 +24,6 @@ const checkedAppointments = (
 ) => projectAppointments(appointmentReadingsOf(answer, inputs), inputs);
 
 const UNIT = "unit_000000000001";
-const NEW_ID = /^apt_[0-9a-f]{12}$/;
 const fact = (id: string, over: Partial<Observation> = {}) =>
   ({
     date: "2026-11-08",
@@ -101,11 +100,13 @@ const reply = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-test("a reply keeps only appointments on facts it was shown, with a held id or a new one from their facts", () => {
+// night-never-creates, apt_2100fb185ed0, apt_dc2b894196be (his answer 4): the night keeps or moves an appointment Life
+// holds or found from messages; a reading of facts alone (a conditional plan, a week) makes none, and no time is guessed.
+test("case night-never-creates: a reply keeps only appointments on facts it was shown with a held id; a new reading goes", () => {
   const { appointments, invalid } = checkedAppointments(
     {
       appointments: [
-        reply({}),
+        reply({ timeGuessed: true }),
         reply({
           allDay: true,
           end: "2026-11-19",
@@ -124,24 +125,16 @@ test("a reply keeps only appointments on facts it was shown, with a held id or a
     ctx
   );
   expect(invalid).toBe(5);
-  expect(appointments.map((a) => a.id)).toEqual([
-    "apt_000000000001",
-    expect.stringMatching(NEW_ID),
+  expect(appointments).toEqual([
+    expect.objectContaining({ id: "apt_000000000001", timeGuessed: false }),
   ]);
-  // A new id is its facts': the same reading gives the same id.
-  const again = checkedAppointments(
-    { appointments: [reply({ facts: ["obs_000000000002"] })] },
-    ctx
-  );
-  expect(again.appointments[0]?.id).toBe(appointments[1]?.id as string);
-  expect(appointments[1]).toMatchObject({
-    allDay: true,
-    observations: ["obs_000000000002"],
-    place: "The clinic",
-  });
+  expect(
+    checkedAppointments({ appointments: [reply({})] }, { ...ctx, held: [] })
+      .appointments
+  ).toEqual([]);
 });
 
-test("code keeps the ids: a held one goes to the reading most like it, once; a reading of the same facts twice counts once", () => {
+test("code keeps the ids: a held one goes to the reading most like it, once; the others go", () => {
   const { appointments, invalid } = checkedAppointments(
     {
       appointments: [
@@ -149,54 +142,22 @@ test("code keeps the ids: a held one goes to the reading most like it, once; a r
           facts: ["obs_000000000001", "obs_000000000002"],
           title: "Trip",
         }),
-        reply({}),
-        reply({ title: "Again" }),
         // A place written empty is no place, never a file that no longer reads.
-        reply({ facts: ["obs_000000000002"], place: "" }),
+        reply({ place: "" }),
+        // The same facts twice count once.
+        reply({ title: "Again" }),
       ],
     },
     ctx
   );
   expect(invalid).toBe(1);
-  expect(
-    appointments.map((a) => [a.title, a.id === "apt_000000000001"])
-  ).toEqual([
-    ["Trip", false],
-    ["Session at the clinic", true],
-    ["Session at the clinic", false],
+  expect(appointments.map((a) => [a.title, a.id])).toEqual([
+    ["Session at the clinic", "apt_000000000001"],
   ]);
-  expect(appointments[2]?.place).toBeNull();
+  expect(appointments[0]?.place).toBeNull();
   expect(() =>
     Appointments.shape.appointments.parse(appointments)
   ).not.toThrow();
-});
-
-test("a new reading never takes an id another appointment has: a held one first read from its facts keeps it", () => {
-  const first = checkedAppointments(
-    { appointments: [reply({})] },
-    { ...ctx, held: [] }
-  ).appointments[0] as Appointment;
-  const grown = {
-    ...first,
-    observations: ["obs_000000000001", "obs_000000000002"],
-  };
-  const { appointments } = checkedAppointments(
-    {
-      appointments: [
-        reply({
-          facts: ["obs_000000000001", "obs_000000000002"],
-          title: "Trip",
-        }),
-        reply({ title: "Inside it" }),
-      ],
-    },
-    { ...ctx, held: [grown] }
-  );
-  expect(appointments.map((a) => [a.title, a.id === first.id])).toEqual([
-    ["Trip", true],
-    ["Inside it", false],
-  ]);
-  expect(new Set(appointments.map((a) => a.id)).size).toBe(2);
 });
 
 test("a held appointment whose fact a newer one replaced keeps its id on a reading of the newer", () => {
@@ -309,11 +270,9 @@ test("a held arrival can change start on its own fact while another fact cites t
       hasEvent: (id) => id === held.id,
     }
   );
-  expect(appointments[0]?.id).not.toBe(held.id);
-  expect(appointments[1]).toMatchObject({
-    id: held.id,
-    start: "2026-11-11 15:00",
-  });
+  expect(appointments).toEqual([
+    expect.objectContaining({ id: held.id, start: "2026-11-11 15:00" }),
+  ]);
 });
 
 test("when a held arrival's facts split between readings, its start distinguishes them", () => {
@@ -337,7 +296,9 @@ test("when a held arrival's facts split between readings, its start distinguishe
       held: [held],
     }
   );
-  expect(appointments[1]?.id).toBe(held.id);
+  expect(appointments.map((a) => [a.id, a.start])).toEqual([
+    [held.id, "2026-11-11 16:00"],
+  ]);
 });
 
 test("on a tie with a held appointment, the reading keeps the held id, whose event is there", () => {

@@ -130,10 +130,7 @@ test("a quote stays only as that writer's own chat words; a source not shown or 
 
 test("the call is shown who wrote each message", () => {
   const sample = styleSampleOf([msg(1, true), msg(2, false)]);
-  expect(inputOf("Ana", sample).chat.map((m) => m.who)).toEqual([
-    "him",
-    "them",
-  ]);
+  expect(inputOf("Ana", sample).chat.map((m) => m.who)).toEqual(["me", "them"]);
 });
 
 test("a file of the 6 Nov shape reads as none; one of this shape is read and shown in `now`", async () => {

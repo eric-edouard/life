@@ -27,7 +27,6 @@ export function readMatterTalk(id: string) {
     ...(stored?.wait
       ? {
           wait: {
-            ends: stored.wait.ends,
             expects: stored.wait.expects,
             since: stored.wait.since,
           },

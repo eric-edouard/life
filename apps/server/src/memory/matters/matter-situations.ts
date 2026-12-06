@@ -32,6 +32,10 @@ import {
 const NIGHT_CHARS = 120_000;
 const SHOWN_STEPS = 12;
 const SHOWN_CHARS = 200;
+/** A step's own words (`quote`: what someone said or wrote), shown beside its text when they differ: a step made from
+ * its source alone carries the matter's goal as its text, and the call would see the goal once per step (prompts audit). */
+const wordsOf = (s: { quote: string; text: string }) =>
+  s.quote && s.quote !== s.text ? { words: clip(s.quote, SHOWN_CHARS) } : {};
 
 const matterShownOf = (
   v: MatterView,
@@ -66,6 +70,7 @@ const matterShownOf = (
     ...(s.when ? { due: s.when } : {}),
     kind: s.kind,
     text: clip(s.text, SHOWN_CHARS),
+    ...wordsOf(s),
   })),
   people: matterPeopleOf(v).map(nameOf),
   projects: v.projects,
@@ -74,6 +79,7 @@ const matterShownOf = (
     day: s.day,
     kind: s.kind,
     text: clip(s.text, SHOWN_CHARS),
+    ...wordsOf(s),
     ...(s.ending ? { ended: true } : {}),
   })),
   today,

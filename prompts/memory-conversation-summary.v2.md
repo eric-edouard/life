@@ -33,7 +33,7 @@ A voice's name can be wrong (a waiter carrying someone's name). Where the words 
 }
 ```
 
-- `summary`: plain {{language}} prose, in the order things came: every subject that took real space, each with what each person said about it and where it was left.<!-- part:relationships --> Then one short paragraph on how it went between them: who led, how each sounded toward the other, any disagreement and how it ended (or that it did not), anything said that changes how things stand between them.<!-- /part --> Arrangements (where to eat, who pays, the way home) get a clause at most. Only what the lines show. At most `words` words. No quotation marks inside it.
+- `summary`: plain {{language}} prose, in the order things came: every subject that took real space, each with what each person said about it and where it was left.<!-- part:relationships --> Then one short paragraph on how it went between them: who led, how each sounded toward the other, any disagreement and how it ended (or that it did not), anything said that changes how things stand between them.<!-- /part --> Arrangements (where to eat, who pays, the way home) get a clause at most. Only what the lines show. At most `words` words. No quotation marks inside it. Name {{owner}} where a sentence needs a subject, not in every clause: most sentences open on what was said or who else spoke; never a pronoun for {{owner}}.
 - `subjects`: a short label for each subject in the summary, in order, and `line`, the number of the line where it begins.
 - `quotes`: 1 to 3 short passages copied exactly from one line, with that line's number.
-- `doubts`: one entry per voice whose shown name looks wrong, with the line numbers that show it (empty when none).
+- `doubts`: only a voice shown with a name that its words contradict, with the line numbers that show it. A voice shown with no name (`V1`, `V2`) is never a doubt. Empty otherwise.

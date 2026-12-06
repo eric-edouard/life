@@ -156,7 +156,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
         engine: "allmodels",
         model: "x/y@refuseless,hopper",
       },
-      prompt: "eval-judge.v3",
+      prompt: "eval-judge.v4",
       reads: { memory: 1 } as CallReads,
       run: "r",
     });
@@ -263,7 +263,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
           model:
             "a/b@deepinfra/fp8,morph/fp8=medium allmodels:x/y@refuseless=high",
         },
-        prompt: "eval-judge.v3",
+        prompt: "eval-judge.v4",
         reads: { memory: 1 } as CallReads,
         run: "r",
       });
@@ -304,7 +304,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
         dir: mkdtempSync(join(tmpdir(), "life-chat-")),
         input: {},
         llm: { engine: "openrouter", model: "a/b@deepinfra/fp8" },
-        prompt: "eval-judge.v3",
+        prompt: "eval-judge.v4",
         reads: { memory: 1 } as CallReads,
         run: "r",
       })
@@ -315,7 +315,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
         dir: mkdtempSync(join(tmpdir(), "life-chat-")),
         input: {},
         llm: { engine: "allmodels", model: "x/y@" },
-        prompt: "eval-judge.v3",
+        prompt: "eval-judge.v4",
         reads: { memory: 1 } as CallReads,
         run: "r",
       })
@@ -327,7 +327,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
         dir: mkdtempSync(join(tmpdir(), "life-chat-")),
         input: {},
         llm: { engine: "allmodels", model: "x/y@refuseless" },
-        prompt: "eval-judge.v3",
+        prompt: "eval-judge.v4",
         reads: { memory: 0 } as CallReads,
         run: "r",
       })
@@ -357,7 +357,7 @@ test.each([
           dir: mkdtempSync(join(tmpdir(), "life-cli-")),
           input: {},
           llm: { engine: "claude", model: "m" },
-          prompt: "eval-judge.v3",
+          prompt: "eval-judge.v4",
           reads: { memory: 1 } as CallReads,
           run: "r",
         })
@@ -428,7 +428,7 @@ async function spawnBoth() {
         dir: mkdtempSync(join(tmpdir(), "life-flags-")),
         input: { a: 1 },
         llm: { engine, model: "m" },
-        prompt: "eval-judge.v3",
+        prompt: "eval-judge.v4",
         reads: { memory: 1 } as CallReads,
         run: "r",
       });

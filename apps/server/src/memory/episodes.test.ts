@@ -122,6 +122,10 @@ test("a day's reply is checked: verdicts and episodes for its own units only, pe
     ).verdicts.map((x) => x.importance);
   expect(weighed(0)).toEqual([2]);
   expect(weighed(3)).toEqual([3]);
+  // Case nothing-is-zero: a verdict of nothing weighs 0, whatever the model said.
+  expect(
+    parseDay({ verdicts: [{ ...v, id: U1, type: "nothing" }] }, ctx).verdicts
+  ).toEqual([expect.objectContaining({ importance: 0, type: "nothing" })]);
   expect(day.invalid).toBe(3);
   expect(day.episodes).toHaveLength(3);
   const [first, twin, again] = day.episodes;

@@ -187,8 +187,9 @@ events with `lifeEpisode` are Life's output and must be dropped.
 His request of 8 Nov 2026: what he is due at, from any channel, in his own calendar before his agents plan his day or
 week. Each night `appointments` (`apps/server/src/memory/appointments.ts`) reads his active facts ahead (plans and
 bookings, never a hypothesis; recent undated plans too) with the appointments held, and writes `memory/appointments.json`: a trip and the dinner in it are two;
-a later message (his tickets) moves the same appointment, which keeps its id by the facts it shares; a guessed time
-says so. By day, an appointment agreed in new lines (his word of 21 Nov 2026: the arrival reader's `arrival_appointment`
+a later message (his tickets) moves the same appointment, which keeps its id by the facts it shares. The night never
+creates one (his answer of 6 Dec 2026): a reading that is neither held nor found from messages goes, and no time is
+guessed (a day alone is a whole day). By day, an appointment agreed in new lines (his word of 21 Nov 2026: the arrival reader's `arrival_appointment`
 read, `memory/arrival-appointments.ts`) joins them within minutes; the night takes over its id when its facts cite the
 same messages. `syncAppointments`
 (`apps/server/src/host/appointments-calendar.ts`, the `appointmentsCalendar` setting: account and calendar), run only by

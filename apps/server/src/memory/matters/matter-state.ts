@@ -326,7 +326,7 @@ function waitOf(
   if (!upsert.wait) {
     return held;
   }
-  const { since: _s, ...heldFields } = held ?? {};
+  const { ends: _e, since: _s, ...heldFields } = held ?? {};
   const isSame =
     held !== undefined &&
     JSON.stringify(heldFields) === JSON.stringify(upsert.wait);
@@ -597,33 +597,18 @@ export function applyResolve(
 }
 
 /**
- * The version when event `source` matches `current`'s wait (`host/matter-waits.ts` matched it): closed, strong, on it
- * when the wait `ends` the matter; else due now, so the observer rereads the evidence and resumes only if work remains.
- * None when the matter is not open, has no wait, or he rejected closing on it (that the event came at or after the wait
- * began is `matchesOf`'s test, by day for a payment booked without an instant). No model call. Pure.
+ * The version when an event matches `current`'s wait (`host/matter-waits.ts` matched it): due now, so the observer
+ * rereads the evidence and resumes only if work remains. None when the matter is not open, has no wait, or is already
+ * due (that the event came at or after the wait began is `matchesOf`'s test). No model call. Pure.
  */
-export function onWaitMatched(
-  current: Matter,
-  source: MatterSource,
-  opts: { at: string; policyHash: string }
-): Matter | undefined {
-  const { wait } = current;
+export function onWaitMatched(current: Matter, at: string): Matter | undefined {
   if (
-    !(isOpen(current) && wait) ||
-    current.rejectedClosures?.includes(source.sourceRef)
+    !(isOpen(current) && current.wait) ||
+    (current.nextLook !== null && current.nextLook <= at)
   ) {
     return;
   }
-  if (wait.ends) {
-    return closedVersionOf(current, [source], {
-      at: opts.at,
-      ending: "done",
-      policyHash: opts.policyHash,
-    });
-  }
-  return current.nextLook !== null && current.nextLook <= opts.at
-    ? undefined
-    : { ...current, at: opts.at, nextLook: opts.at, rev: current.rev + 1 };
+  return { ...current, at, nextLook: at, rev: current.rev + 1 };
 }
 
 /** Pure reducer applying an owner control (`handled`, `dismiss`, `snooze`, `defer`, `take`, `hand_back`, `feedback`, `reopen`); `take`, `hand_back`, `feedback` and `reopen` return `current` itself when they change nothing. */

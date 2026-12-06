@@ -6,7 +6,8 @@ import { lastUpdate, tasksOf } from "./memory-files";
 import { localTime } from "./zones";
 
 // The agent's tasks closed done (apps/server/src/host/agent.ts), each one event: its outcome with the words he asked in. The agent's own report,
-// not checked by Life and not his words: extraction may read it as evidence of what was done (decision 14, 21 Oct).
+// not checked by Life and not his words: extraction reads it only to close a prior to-do it shows done, never as a fact
+// about anyone (`agent-not-closing`, his answer, prompts audit 2026-12-06).
 
 /** How much of his ask a task's event shows (a spoken ask's quote can hold a whole conversation). */
 const ASK_MAX = 1500;

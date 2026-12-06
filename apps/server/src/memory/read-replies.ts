@@ -4,7 +4,7 @@ import { clock, DAY, iso } from "../core/clock";
 import { appendJsonl, readAppended } from "../core/files";
 import { digest } from "../core/hash";
 import type { CallReads } from "../models/model-call";
-import { isPromptVersion, MAY_KEEP, promptText } from "../models/prompt-parts";
+import { isPromptFamily, MAY_KEEP, promptText } from "../models/prompt-parts";
 import {
   ARRIVAL_CONFIRM_READ,
   type AskedRead,
@@ -22,10 +22,10 @@ import { inBatches, type Step } from "./run";
 
 /** The prompt of each read; the mentions read's moves are `MentionsMove`, `memory/moves.ts`, the summary's is `memory/conversation-summaries.ts`, the voice naming's `memory/voice-naming.ts`. */
 export const READS = {
-  arrival_appointment: { prompt: "memory-arrival-appointment.v1" },
-  conversation_summary: { prompt: "memory-conversation-summary.v1" },
-  day_record: { prompt: "memory-day-record.v1" },
-  mentions: { prompt: "memory-mentions.v1" },
+  arrival_appointment: { prompt: "memory-arrival-appointment.v2" },
+  conversation_summary: { prompt: "memory-conversation-summary.v2" },
+  day_record: { prompt: "memory-day-record.v2" },
+  mentions: { prompt: "memory-mentions.v2" },
   voice_naming: { prompt: "memory-voice-naming.v4" },
 } satisfies Record<AskedRead, { prompt: string }>;
 const isAsked = (read: ReadName): read is AskedRead => read in READS;
@@ -206,7 +206,7 @@ export function readReplyIndex(where = READ_REPLIES) {
     const { read } = line;
     if (
       isAsked(read) &&
-      isPromptVersion(line.madeBy.prompt, READS[read].prompt)
+      isPromptFamily(line.madeBy.prompt, READS[read].prompt)
     ) {
       const answered = answeredStartsOf(line.reply);
       for (const [i, start] of line.starts.entries()) {

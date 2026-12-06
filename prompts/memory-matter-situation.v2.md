@@ -15,9 +15,11 @@ The user message is one JSON object, `matter`:
 
 - `name`, `people` (who it is with), `projects`.
 - `goal`: where it is going, when known (`by`: `owner` when {{owner}} said it, else Life's draft).
-- `steps`: its newest steps, oldest first, each `{id, day, kind, text, ended?}` (`promise`, `to_do`,
+- `steps`: its newest steps, oldest first, each `{id, day, kind, text, words?, ended?}` (`promise`, `to_do`,
   `waiting_on_someone`, an `episode` of {{owner}}'s day, a `todo_item` of {{owner}}'s list, a fact; `ended` once over).
-- `open`: what is still to do or awaited, each `{id, kind, text, due?}`.
+  `words` are the step's own words as someone said or wrote them; `text` is Life's line for it, sometimes only the
+  matter's goal. Read what happened from `words` when given: they are the evidence, `text` is not.
+- `open`: what is still to do or awaited, each `{id, kind, text, words?, due?}`.
 - `later`: the newest records about its people from outside the matter, each `{id, day, kind, text, said_by}` (`me`:
   {{owner}}). They may be about something else: use one only when its words are plainly about this matter.
 - `units` (mails, chats and recordings) and `payments` found near its words, each with its `id`, not read by anyone:

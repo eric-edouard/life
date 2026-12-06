@@ -19,6 +19,8 @@ of then. For each fact, decide what the claims, read together, assert about it:
     on both: when the claims state one and not the other, it is `absent`. "{{owner}} bought a ladder for Karim,
     a neighbour" is `absent` against a claim that {{owner}} bought a ladder for Karim. A time, within the hour as above, is
     not a second thing.
+  - your `why` decides: when it notes a person, a date, a place or a part of the fact the claims leave out or get
+    wrong, and the fact's point needs it, the grade is not `stated`.
 - `contradicted`: a claim asserts something incompatible with the fact: another day, another person, another place,
   another outcome, or a plan where the fact says it was only conditional.
 - `absent`: neither.

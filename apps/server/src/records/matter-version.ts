@@ -67,6 +67,14 @@ const ObservedStep = MatterStep.extend({ text: z.string().optional() })
   .strict()
   .transform(({ text: _shown, ...step }): MatterStep => step);
 
+/** The steps the observer writes: only what is owed; an episode or a news fact (kinds older versions stored) is dropped, never the upsert (case observer-steps-owed-only). */
+const ObservedSteps = z
+  .array(ObservedStep)
+  .default([])
+  .transform((steps) =>
+    steps.filter((s) => s.kind !== "episode" && s.kind !== "news")
+  );
+
 /** A card's link prefix (`life:<ref>`). */
 export const LIFE_LINK = /^life:/;
 
@@ -103,40 +111,38 @@ export const MatterSources = z
 /** The event channels a matter's wait is never matched on (`host/matter-waits.ts` reads messages and payments only). */
 const UNWATCHED_CHANNELS = ["places"];
 
-/** Whether `f` names who or what alone can supply the ending: a person or a chat, or a payment's amount within bounds. */
-const isNarrowFilter = (f: EventFilter) =>
-  Boolean(f.person || f.chat) ||
-  (Boolean(f.channels?.includes("payments")) &&
-    Boolean(f.quantity) &&
-    f.above !== undefined &&
-    f.below !== undefined);
-
 /**
- * What a matter waits for (docs/glossary.md, "matter wait"), as the observer sets it: the expected fact in words, who or
- * what can supply it (the agent wait's own filters, run by `matcherOf`), and whether a match is the ending itself
- * (`ends`: code closes the matter with no model call) or only a reason to look again (the observer rereads).
+ * What a matter waits for (docs/glossary.md, "matter wait"), as the observer sets it: the expected fact in words and
+ * who or what can supply it (the agent wait's own filters, run by `matcherOf`). A match only makes the matter due: the
+ * observer rereads it.
  */
 const MatterWaitFields = z
   .object({
-    ends: z.boolean().default(false),
     events: z.array(EventFilter).min(1).max(5),
     expects: text(200),
   })
   .strict();
-export const MatterWait = MatterWaitFields.refine(
-  (w) =>
-    w.events.every(
-      (f) => !f.channels?.some((c) => UNWATCHED_CHANNELS.includes(c))
-    ),
-  "a matter's wait reads messages and payments only"
-).refine(
-  (w) => !w.ends || w.events.every(isNarrowFilter),
-  "`ends: true` needs each filter to name a person or chat, or a payment's amount with `above` and `below`"
-);
+export const MatterWait = MatterWaitFields.extend({
+  /** Before observer v10 the model could mark a match as the ending; dropped. */
+  ends: z.unknown().optional(),
+})
+  .strict()
+  .transform(({ ends: _dropped, ...wait }) => wait)
+  .refine(
+    (w) =>
+      w.events.every(
+        (f) => !f.channels?.some((c) => UNWATCHED_CHANNELS.includes(c))
+      ),
+    "a matter's wait reads messages and payments only"
+  );
 export type MatterWait = z.infer<typeof MatterWait>;
 
 /** A matter's wait as stored: since when it holds, so only an event at or after it can match. */
-export const StoredMatterWait = MatterWaitFields.extend({ since: isoDateTime });
+export const StoredMatterWait = MatterWaitFields.extend({
+  /** Kept on versions written before observer v10, read and ignored. */
+  ends: z.boolean().optional(),
+  since: isoDateTime,
+});
 export type StoredMatterWait = z.infer<typeof StoredMatterWait>;
 
 /** One stored version in `memory/matter-versions.jsonl` (latest non-deleted version per `id` wins). Legacy: `MatterEvent`. */
@@ -219,7 +225,7 @@ export const MatterUpsert = z
     primary: z.string().min(1).max(400).optional(),
     projects: z.array(slug).default([]),
     sources: MatterSources,
-    steps: z.array(ObservedStep).default([]),
+    steps: ObservedSteps,
     title: text(160),
     unknowns: z.array(text(500)).max(8).default([]),
     wait: MatterWait.optional(),

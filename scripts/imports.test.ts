@@ -408,3 +408,42 @@ test("the push relay's modules import only what its container carries", () => {
     )
   ).toEqual([]);
 });
+
+// Data cascades from raw to Life's readings, never back (prompts audit R4): a day-time matter writer never imports a
+// reader of what the night summarizes from its own output (situations, pages, personas, histories, day records). The
+// observer is shown his `truth/` project entries, never the project situation it feeds.
+const SUMMARY_READERS = [
+  "communication-styles",
+  "conversation-summaries",
+  "day-records",
+  "histories",
+  "matter-situations",
+  "pages",
+  "personas",
+  "project-situations",
+  "read-area-page",
+  "read-person-page",
+  "situation-parts",
+  "situations",
+];
+const DAY_WRITERS = [
+  "attention-arrival",
+  "attention-catch",
+  "attention-filter",
+  "attention-lone",
+  "attention-observer",
+  "attention-reread",
+  "attention-sweep",
+];
+test("case observer-reads-project-entry: no day-time matter writer imports a reader of the night's summaries", () => {
+  const all = texts();
+  expect(
+    DAY_WRITERS.flatMap((w) => {
+      const text = all.get(`apps/server/src/memory/${w}.ts`) ?? "";
+      return [...text.matchAll(FROM)]
+        .map((m) => basename(m[1] ?? ""))
+        .filter((to) => SUMMARY_READERS.includes(to))
+        .map((to) => `${w} imports ${to}`);
+    })
+  ).toEqual([]);
+});

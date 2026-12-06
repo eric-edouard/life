@@ -18,13 +18,8 @@ import {
   unpackAt,
 } from "./replay";
 
-/** A matter's wait in the checks table: whether a match ends it, resumes it, or none is set. */
-const waitLabelOf = (w?: { ends: boolean } | null) => {
-  if (!w) {
-    return "-";
-  }
-  return w.ends ? "ends" : "resume";
-};
+/** A matter's wait in the checks table: a match resumes it, or none is set. */
+const waitLabelOf = (w?: object | null) => (w ? "resume" : "-");
 
 /**
  * A copy of his Life at the window's last nightly commit, the rows' open

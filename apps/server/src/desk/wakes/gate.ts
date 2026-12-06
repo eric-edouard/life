@@ -43,7 +43,7 @@ type Instruction = ReturnType<typeof instructionsFor>[number];
 // code alone turns them into deliver, hold or send back, inside fixed limits (`gateVerdictOf`). Those limits, and a
 // failed call delivering with no push, are the safety: a model can't talk a card past them, nor its failure push one.
 
-export const GATE_PROMPT = "desk-gate.v2";
+export const GATE_PROMPT = "desk-gate.v3";
 /** A call that takes longer delivers the card with no push; each call's time is on its `desk.gate` line (`ms`). */
 const GATE_WITHIN_MS = 5000;
 /** The longest hold, and how near its deadline a card is never held. */

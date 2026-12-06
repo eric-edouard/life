@@ -74,6 +74,7 @@ Plain {{language}}; names as the page and the context give them.
 
 One JSON object and nothing else. `parts` in reading order, each a piece of Markdown (a paragraph or a list) and
 `cites`, the refs it rests on: episode `id`s, the page's `ref`, or the story's `ref`, at least one, only refs you were
-given.
+given. A number (an amount, a date, a count) only with a cite whose shown text holds it: code drops a part whose
+figure its cites don't hold.
 
 {"parts":[{"markdown":"…","cites":["ep_…"]}]}

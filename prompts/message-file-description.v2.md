@@ -22,8 +22,10 @@ For each file, one entry:
 - `description`: one sentence in {{language}}: what it is and what it shows, with the names, places, dates and amounts that can be
   read on it. "French national identity card of Marie Dupont, born 3 May 1998.", "Screenshot of an airline
   booking: Lisbon to Oslo, 4 Mar 2031, 2 passengers.", "Photo of a wooden fence being painted." Say only what
-  you see; never guess who sent it or why.
-- `text`: the words on it, verbatim and in their own language, the most useful first, at most about 800 characters.
+  you see; never guess who sent it or why. A name as printed, never completed: an initial stays an initial. A Thai
+  date's year 25xx (or a 2-digit 6x or 7x on a Thai receipt) is the Buddhist era: give the Gregorian year (minus 543)
+  here, never a year before 2000 for a recent receipt.
+- `text`: the words on it, verbatim and in their own language, the most useful first, at most 800 characters, dates as printed.
   Leave out document numbers, card and account numbers, codes and machine-readable lines (MRZ, barcodes). An empty
   string when there are no words worth keeping (a plain photo).
 

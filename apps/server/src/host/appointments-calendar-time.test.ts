@@ -179,6 +179,20 @@ test.each([
       original.props.lifeConfirmed = "yes";
       expect(original.from).toBe(`${day}T08:00:00.000Z`);
       noteZones([{ from: NOW.toISOString(), tz: "Asia/Tokyo" }]);
+      // The night never creates one (his answer 4): the Tokyo meeting is one Life holds.
+      await writeNightAppointments([
+        {
+          allDay: false,
+          end: `${day} 10:00`,
+          id: "apt_2e0b15099191",
+          observations: [tokyo],
+          place: null,
+          start: `${day} 09:00`,
+          timeGuessed: false,
+          title: tokyoZone ?? "Tokyo",
+          zone: tokyoZone ?? null,
+        },
+      ]);
       const night = await readNightAppointments(
         nightAt,
         (
@@ -414,6 +428,20 @@ test.each(["unlisted", "refused", "recent refusal"] as const)(
         expect(readAppointments()?.inputs).toBe("i");
         expect(events.size).toBe(1);
       }
+      // The night never creates one (his answer 4): the Lagos meeting is one Life holds.
+      await writeNightAppointments([
+        {
+          allDay: false,
+          end: `${day} 10:00`,
+          id: "apt_00000000001a",
+          observations: ["obs_000000000000"],
+          place: null,
+          start: `${day} 09:00`,
+          timeGuessed: false,
+          title: "Lagos",
+          zone: null,
+        },
+      ]);
       lookup.mockClear();
       const night = await readNightAppointments(later, readings);
       const sync = await syncAppointments(later);

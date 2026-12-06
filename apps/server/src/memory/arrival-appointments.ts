@@ -2,7 +2,7 @@ import { z } from "zod";
 import { DAY, daysBefore, HOUR, iso, MIN } from "../core/clock";
 import { digest } from "../core/hash";
 import { isTimeZone } from "../core/time-zone";
-import { isPromptVersion } from "../models/prompt-parts";
+import { isPromptFamily } from "../models/prompt-parts";
 import type { Appointment } from "../records/appointment";
 import {
   ARRIVAL_APPOINTMENT_READ,
@@ -330,7 +330,7 @@ export function arrivalAppointmentsOf(lines: ReadReply[]) {
       !(
         l.read === ARRIVAL_APPOINTMENT_READ &&
         l.reply.agreed &&
-        isPromptVersion(l.madeBy.prompt, READS.arrival_appointment.prompt)
+        isPromptFamily(l.madeBy.prompt, READS.arrival_appointment.prompt)
       )
     ) {
       return [];

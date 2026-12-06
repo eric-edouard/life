@@ -49,7 +49,7 @@ import { readPeople } from "./who";
 // persona and the prompt's variant, never the story (another summary) or today's date (.claude/rules/memory.md, "A summary is redone only when…"). One
 // with nothing new costs no call, ever. Nothing is sent.
 
-const SITUATION_PROMPT = "memory-situation.v4";
+const SITUATION_PROMPT = "memory-situation.v5";
 /** Days of episodes a situation reads, ending at the newest; older ones live on in the page and the story. */
 const DAYS = 30;
 

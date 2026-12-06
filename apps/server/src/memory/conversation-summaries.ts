@@ -4,7 +4,7 @@ import { newestWithin } from "../core/lists";
 import type { Engine } from "../core/names";
 import { CONVERSATION_ENDS_AFTER } from "../core/quiet";
 import { redact } from "../core/redact";
-import { isPromptVersion } from "../models/prompt-parts";
+import { isPromptFamily } from "../models/prompt-parts";
 import type { ReadReply } from "../records/read-reply";
 import { SUMMARY_READ } from "../records/read-reply";
 import {
@@ -183,7 +183,7 @@ async function heldSummaries(open = openStore, where = READ_REPLIES) {
     .flat()
     .filter(
       (l): l is SummaryLine =>
-        l.read === SUMMARY_READ && isPromptVersion(l.madeBy.prompt, PROMPT)
+        l.read === SUMMARY_READ && isPromptFamily(l.madeBy.prompt, PROMPT)
     );
   if (lines.length === 0) {
     return { current: [], stale: new Set<string>() };

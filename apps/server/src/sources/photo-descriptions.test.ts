@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, DAY } from "../core/clock";
 import {
-  PHOTO_DESCRIPTION_PROMPT,
   readDescriptions,
   readHandled,
   writeDescriptions,
@@ -77,11 +76,18 @@ test("a photo is settled when described, failed less than a day ago, or without 
   expect(readHandled(path)).toEqual(new Set(["done", "fresh", "none"]));
 });
 
-test("rows of another prompt are not read", () => {
+// bump-keeps-stored-replies: a photo described under an older version still shows and is not described again.
+test("case bump-keeps-stored-replies: rows of any version of the prompt are read and settled; another prompt's are not", () => {
   const path = store();
-  writeDescriptions([row("A")], path);
+  writeDescriptions([row("A"), row("B")], path);
   const db = new Database(path);
-  db.run(`update descriptions set prompt = '${PHOTO_DESCRIPTION_PROMPT}.old'`);
+  db.run(
+    "update descriptions set prompt = 'photo-description.v0' where uuid = 'A'"
+  );
+  db.run(
+    "update descriptions set prompt = 'other-description.v1' where uuid = 'B'"
+  );
   db.close();
-  expect(readDescriptions(["A"], path).size).toBe(0);
+  expect([...readDescriptions(["A", "B"], path).keys()]).toEqual(["A"]);
+  expect([...readHandled(path)]).toEqual(["A"]);
 });

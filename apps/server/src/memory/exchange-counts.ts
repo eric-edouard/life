@@ -89,9 +89,9 @@ export interface PairCounts {
   got: number;
   gotDeleted: number;
   /** Median minutes from the other's message to an answer inside one exchange, each way; null when none. */
-  heAnswersIn: number | null;
-  /** Who opened an exchange (`exchangesOf`). */
-  heOpened: number;
+  meAnswersIn: number | null;
+  /** Who opened an exchange (`exchangesOf`); `me` is him, as the persona's lines label him. */
+  meOpened: number;
   sent: number;
   sentDeleted: number;
   theyAnswerIn: number | null;
@@ -114,7 +114,7 @@ export function pairCountsOf(rows: ExchangeCounts[]): PairCounts {
   const c = {
     got: sum(rows, (r) => r.got),
     gotDeleted: sum(rows, (r) => r.gotDeleted),
-    heOpened: sum(rows, (r) => Number(r.heOpened)),
+    meOpened: sum(rows, (r) => Number(r.heOpened)),
     sent: sum(rows, (r) => r.sent),
     sentDeleted: sum(rows, (r) => r.sentDeleted),
     theyOpened: sum(rows, (r) => Number(!r.heOpened)),
@@ -122,7 +122,7 @@ export function pairCountsOf(rows: ExchangeCounts[]): PairCounts {
   return {
     ...c,
     days: new Set(rows.flatMap((r) => r.days)).size,
-    heAnswersIn: median(rows.flatMap((r) => r.hisWaits)),
+    meAnswersIn: median(rows.flatMap((r) => r.hisWaits)),
     theyAnswerIn: median(rows.flatMap((r) => r.theirWaits)),
   };
 }
