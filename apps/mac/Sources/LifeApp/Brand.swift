@@ -39,7 +39,7 @@ enum Brand {
   /// A block in a screen.
   static let block: CGFloat = 18
 
-  /// SF Pro for legible reading/UI text (`< 24 pt`); DM Sans (`apps/mac/Fonts`, `ATSApplicationFontsPath`) for large
+  /// SF Pro for legible reading/UI text (`< 24 pt`); DM Sans (`assets/fonts`, the helper's resources, `ATSApplicationFontsPath`) for large
   /// display titles (`>= 24 pt`) with real `wght` and `opsz` axes.
   static func sans(_ size: CGFloat, _ weight: CGFloat = 450) -> Font {
     if size >= 24 {

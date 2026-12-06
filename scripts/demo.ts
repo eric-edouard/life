@@ -3,12 +3,9 @@ import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { clock, daysBefore } from "@life/server/src/core/clock";
+import { pathInside } from "@life/server/src/core/path-inside";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
-import {
-  APP_FOLDERS,
-  MACHINE_DIR,
-  pathInside,
-} from "@life/server/src/core/platform";
+import { APP_FOLDERS, MACHINE_DIR } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
 import { subjectOfMatter } from "@life/server/src/memory/attention-filter";
 import { withNextCheck } from "@life/server/src/memory/attention-state";

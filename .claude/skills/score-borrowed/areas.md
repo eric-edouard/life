@@ -1,7 +1,7 @@
 # Areas to score
 
 Each section is one reviewer's brief, appended to the shared brief in `SKILL.md`. Life paths are under
-`$LIFE/apps/server/src/` unless stated. The original borrowing lists are `docs/plans/2026-11-25-overhaul/nod.md`
+`$LIFE/apps/server/src/` unless stated. The original borrowing lists are `nod.md` (beside this file)
 and the 1 Dec comparison of Life, Nod and Cindy (summarized in `docs/research/2026-12-03-borrowed-features/report.md`).
 
 ## 1. When to tell the owner something (Nod)

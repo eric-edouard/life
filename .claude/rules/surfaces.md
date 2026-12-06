@@ -12,7 +12,7 @@ paths:
 # What he sees: product, brand, designs
 
 Start from `.claude/skills/life-design/SKILL.md`; `docs/design/sources-of-truth.md` is the lookup.
-When designing, animating, or refining iOS/macOS SwiftUI interfaces (Liquid Glass, springs, transitions, layout patterns), also read the scoped skills in `apps/voice/apps/ios/.skills/`: `apple-motion-feel/SKILL.md`, `liquid-glass/SKILL.md`, `liquid-glass-motion/SKILL.md`, and `swiftui-ui-patterns/SKILL.md`.
+When designing, animating, or refining iOS/macOS SwiftUI interfaces (Liquid Glass, springs, transitions, layout patterns), also read their skills in `.claude/skills/`: `apple-motion-feel/SKILL.md`, `liquid-glass/SKILL.md`, `liquid-glass-motion/SKILL.md`, and `swiftui-ui-patterns/SKILL.md`.
 
 - Nightly mail's exception is in the brief; the report implementation is documented in `docs/operations.md`,
   "The nightly report".
@@ -21,7 +21,7 @@ When designing, animating, or refining iOS/macOS SwiftUI interfaces (Liquid Glas
 - The Mac serves designs from the live checkout, fast-forwarded to main every minute. Catalog the dated file and
   give its link: `https://designs.ericedouard.com/#/<path under docs/design>`.
 
-- Every answer block is its own SwiftUI view drawn with Life's tokens (owner, 5 Dec 2026); the app has no A2UI renderer. Swift token discipline is enforced by `scripts/design-system.test.ts`. The legacy `docs/design/system/` HTML mirror is archived for history only.
+- Every answer block is its own SwiftUI view drawn with Life's tokens (owner's pick); the app has no A2UI renderer. Swift token discipline is enforced by `scripts/design-system.test.ts`. The legacy `docs/design/system/` HTML mirror is archived for history only.
 - The overlay boundary in the brief is enforced by `scripts/thread-covers.test.ts`, at
   `apps/voice/apps/ios/Life/Root/OutsideThread.swift`.
 - Use the existing live-proof procedure in the brief for implemented changes; the PR records the actual request,

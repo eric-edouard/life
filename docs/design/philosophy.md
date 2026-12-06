@@ -833,7 +833,7 @@ Reversed later:
 [settings]: 2026-11-23-chat-first/2026-11-25-settings-board.html
 [v5]: 2026-11-23-chat-first/2026-11-27-v5-turns-proposal.md
 [heylife]: 2026-11-23-chat-first/2026-11-27-hey-life-turns.html
-[turns]: ../handoff/2026-11-27-turn-by-turn.md
+[turns]: https://github.com/eric-edouard/life/blob/ea855cf85add842c68dd7b85737e858619877d18/docs/handoff/2026-11-27-turn-by-turn.md
 [realflow]: 2026-11-28-turn-by-turn-v3/2026-11-28-real-flow.md
 [tbt]: https://github.com/eric-edouard/life/blob/040db13018a0272148422c3a6de4d35aea305fa7/docs/design/2026-11-27-turn-by-turn-v2/index.html
 [mini]: 2026-11-28-mini-projects/index.html

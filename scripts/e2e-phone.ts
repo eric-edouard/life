@@ -27,13 +27,14 @@ const t0 = performance.now();
 const lap = (what: string) =>
   console.log(`${((performance.now() - t0) / 1000).toFixed(0)}s  ${what}`);
 
-// Build when a Swift, project or fixture file is newer than the last build.
+// Build when a Swift, project, fixture or font file (Life's fonts live in `assets/fonts`) is newer than the last build.
 const stale = () =>
   !existsSync(STAMP) ||
   run([
     "find",
     ".",
     "../../fixtures/wire",
+    "../../../../assets/fonts",
     "-newer",
     STAMP,
     "(",
@@ -45,6 +46,9 @@ const stale = () =>
     "-o",
     "-name",
     "*.json",
+    "-o",
+    "-name",
+    "*.ttf",
     ")",
     "-not",
     "-path",

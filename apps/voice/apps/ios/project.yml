@@ -39,6 +39,9 @@ targetTemplates:
           - Info.plist
           - Life.entitlements
       - Shared
+      # Life's type, one copy for every app (`assets/fonts`).
+      - ../../../../assets/fonts/DMSans.ttf
+      - ../../../../assets/fonts/DMSans-Italic.ttf
     dependencies:
       - package: LifeKit
         product: Capture
@@ -266,8 +269,9 @@ targets:
       - Life/DesignSystem/Typography.swift
       - Life/DesignSystem/UICopy.swift
       - Life/Items/Face.swift
-      - Life/DesignSystem/Fonts/DMSans.ttf
-      - Life/DesignSystem/Fonts/DMSans-Italic.ttf
+      # Life's type, one copy for every app (`assets/fonts`).
+      - ../../../../assets/fonts/DMSans.ttf
+      - ../../../../assets/fonts/DMSans-Italic.ttf
       - Shared/Palette.swift
       - Shared/Metrics.swift
       # His Face ID setting (`AppGroup.asksFaceIDToSend`).

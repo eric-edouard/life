@@ -19,11 +19,13 @@ import { execOk } from "@life/server/src/core/proc";
 /**
  * A release secret: the environment's `name` on GitHub's runner (the workflow's secrets), else the field `ref` of
  * 1Password's Agents vault on the maintainer's Mac. GitHub sets an unset secret to an empty string, so an empty value
- * falls through to `op`, which fails on it. Never printed.
+ * falls through to `op`; either missing fails naming `name`. Never printed.
  */
 const secret = async (name: string, ref: string) =>
   process.env[name] ||
-  (await execOk(["op", "read", "-n", `op://Agents/${ref}`]));
+  (await execOk(["op", "read", "-n", `op://Agents/${ref}`]).catch(() => {
+    throw new Error(`missing secret ${name}`);
+  }));
 
 const ROOT = join(import.meta.dir, "..");
 const out = join(ROOT, "dist");

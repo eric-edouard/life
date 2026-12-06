@@ -1,6 +1,6 @@
 # Life v4: what to take from Nod
 
-Reference: every part of Nod worth weighing for Life, with its verdict for [the v4 plan](README.md): now (and in
+Reference: every part of Nod worth weighing for Life, with its verdict for the v4 plan: now (and in
 which PR), later, or no. Read from Nod's source at `b51f38d` (github.com/n8n-io/nod, 25 Nov 2026) by three reading
 passes over `src/` and a fourth over its memory, not from the research page alone. Nod's code was read, never run. Line numbers were not kept
 where the pass gave only a range; check the file before relying on one.
@@ -68,7 +68,7 @@ row of its own (`tasks.ts:770`).
 It is built for hundreds of notes from one source, not ten years from many, so it gives no reason to move Life's
 memory out of append-only files in a local git repository. What it does well, Life already does: an entry cites
 its source message with a quote that is checked, and only the owner's own words make a stated fact. The verdict on
-git is in [`positions.md`](positions.md), "Memory in git".
+git is in the v4 plan's `positions.md` (git history), "Memory in git".
 
 ## Later
 
@@ -98,4 +98,4 @@ git is in [`positions.md`](positions.md), "Memory in git".
 | Status lines that name the model, a list of recent steps, a task list with states | They show the insides |
 | Nod's memory | Life's is deeper |
 
-Next: [the plan](README.md).
+Next: [the plan](https://github.com/eric-edouard/life/blob/ea855cf85add842c68dd7b85737e858619877d18/docs/plans/2026-11-25-overhaul/README.md).

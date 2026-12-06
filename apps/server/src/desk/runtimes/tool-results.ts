@@ -5,10 +5,11 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import { join, resolve } from "node:path";
 import { DAY } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { CHARS_PER_TOKEN } from "../../core/names";
+import { pathInside } from "../../core/path-inside";
 import { READS_SERVER } from "./contract";
 
 // What a tool's result becomes before the model reads it, on every runtime (after Nod's `untrusted.ts` and
@@ -86,7 +87,7 @@ export interface ToolCallResult {
 const isReadBack = ({ path, toolName }: ToolCallResult, dir: string) =>
   PAGED_TOOLS.has(toolName) &&
   path !== undefined &&
-  resolve(path).startsWith(resolve(dir) + sep);
+  Boolean(pathInside(resolve(dir), resolve(path)));
 
 /**
  * `call`'s text as the model reads it, or none when it stays as it is. A long result (but a file reader's, which pages itself)

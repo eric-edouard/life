@@ -60,7 +60,7 @@ The design data (`apps/voice/fixtures/design/`, one JSON file per connector read
   `life-dev://` scheme, Debug, served on `:8444`). Both archive the current working tree, export an Ad Hoc `.ipa`, and
   serve it via `tailscale serve` so the phone installs away from the Mac.
 - **Write SwiftUI** after reading Xcode's own `swiftui-whats-new-27` and `swiftui-specialist` skills, in
-  `/Applications/Xcode.app/Contents/PlugIns/IDEIntelligenceChat.framework/Versions/A/Resources/`, and the scoped iOS UI & motion skills in `apps/voice/apps/ios/.skills/` (`apple-motion-feel`, `liquid-glass`, `liquid-glass-motion`, `swiftui-ui-patterns`) when designing or animating interfaces.
+  `/Applications/Xcode.app/Contents/PlugIns/IDEIntelligenceChat.framework/Versions/A/Resources/`, and the iOS UI & motion skills in `.claude/skills/` (`apple-motion-feel`, `liquid-glass`, `liquid-glass-motion`, `swiftui-ui-patterns`) when designing or animating interfaces.
 
 ## Worth knowing
 

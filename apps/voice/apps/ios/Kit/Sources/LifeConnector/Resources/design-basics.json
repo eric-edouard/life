@@ -6,7 +6,7 @@
     "max": 96
   },
   "greeting.weight": {
-    "description": "Opening greeting and level-one answer heading Manrope weight",
+    "description": "Opening greeting and level-one answer heading DM Sans weight",
     "default": "600",
     "min": 200,
     "max": 800
@@ -24,7 +24,7 @@
     "max": 96
   },
   "answer.heading2.weight": {
-    "description": "Level-two answer heading Manrope weight",
+    "description": "Level-two answer heading DM Sans weight",
     "default": "600",
     "min": 200,
     "max": 800
@@ -42,7 +42,7 @@
     "max": 96
   },
   "answer.heading3.weight": {
-    "description": "Level-three and deeper answer heading Manrope weight",
+    "description": "Level-three and deeper answer heading DM Sans weight",
     "default": "600",
     "min": 200,
     "max": 800
@@ -60,7 +60,7 @@
     "max": 96
   },
   "answer.body.weight": {
-    "description": "Answer reading text Manrope weight",
+    "description": "Answer reading text DM Sans weight",
     "default": "450",
     "min": 200,
     "max": 800
@@ -78,7 +78,7 @@
     "max": 96
   },
   "answer.strong.weight": {
-    "description": "Bold answer text Manrope weight",
+    "description": "Bold answer text DM Sans weight",
     "default": "600",
     "min": 200,
     "max": 800
@@ -96,7 +96,7 @@
     "max": 96
   },
   "thread.secondary.weight": {
-    "description": "Secondary conversation text Manrope weight",
+    "description": "Secondary conversation text DM Sans weight",
     "default": "450",
     "min": 200,
     "max": 800
@@ -114,7 +114,7 @@
     "max": 96
   },
   "thread.caption.weight": {
-    "description": "Conversation captions Manrope weight",
+    "description": "Conversation captions DM Sans weight",
     "default": "450",
     "min": 200,
     "max": 800
@@ -132,7 +132,7 @@
     "max": 96
   },
   "owner.message.weight": {
-    "description": "Your message text Manrope weight",
+    "description": "Your message text DM Sans weight",
     "default": "450",
     "min": 200,
     "max": 800
@@ -150,7 +150,7 @@
     "max": 96
   },
   "answer.code.weight": {
-    "description": "Answer code block Manrope weight",
+    "description": "Answer code block DM Sans weight",
     "default": "450",
     "min": 200,
     "max": 800

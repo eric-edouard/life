@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { pathInside } from "../core/path-inside";
 import { DESK_WORKTREES, LIFE_STATE_DIR, real } from "../core/paths";
-import { pathInside } from "../core/platform";
 import { git, gitOut } from "../core/proc";
 import { settings } from "../core/settings";
 import type { AgentRow } from "../host/desk-read";

@@ -7,7 +7,7 @@ slices are still the build order. The mock is [`2026-11-27-v5-turns.html`](2026-
 screens are untouched.
 
 Update, 27 Nov 2026: the owner chose this direction later the same day. Where it stands, "hey Life" in it and what is
-still open: [the hand-over](../../handoff/2026-11-27-turn-by-turn.md).
+still open: [the hand-over](https://github.com/eric-edouard/life/blob/ea855cf85add842c68dd7b85737e858619877d18/docs/handoff/2026-11-27-turn-by-turn.md).
 
 ![The five states side by side](2026-11-27-screens-v5-turns/0-all-side-by-side.png)
 

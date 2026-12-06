@@ -85,6 +85,7 @@ test("a login goes step by step: his answers to each field, a code shown, until 
       seen.push({ body: await req.text(), path: new URL(req.url).pathname });
       return Response.json(steps[seen.length - 1]);
     },
+    hostname: "127.0.0.1",
     port: 0,
   });
   const dir = join(BRIDGES, "testnet");
@@ -169,6 +170,7 @@ function fakeHomeserver(
         event_id: events[Math.min(puts, events.length) - 1],
       });
     },
+    hostname: "127.0.0.1",
     port: 0,
   });
   return { seen, server };
@@ -309,6 +311,7 @@ function fakeProvisioning() {
         { status: pathname.includes("create_dm") ? 201 : 200 }
       );
     },
+    hostname: "127.0.0.1",
     port: 0,
   });
   mkdirSync(join(BRIDGES, "provnet"), { recursive: true });
