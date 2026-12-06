@@ -33,6 +33,7 @@ import { gather } from "./gather";
 import { reindex } from "./index-writer";
 import { instructionsHolding } from "./instructions";
 import { matterEventsReachedOf } from "./matters/matter-events";
+import { readMatterByIdIndexed } from "./matters/matter-index";
 import {
   keptMatterVersionsOf,
   matterDeletionLayers,
@@ -324,11 +325,14 @@ async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
       return named("file", file.description ?? file.text ?? ref.file);
     }
     case "matter": {
-      const stored = readMatters().find((m) => m.id === id);
-      if (!stored) {
+      // The legacy store's title, else the log's goal (a matter only the log holds).
+      const title =
+        readMatters().find((m) => m.id === id)?.title ??
+        readMatterByIdIndexed(id)?.goal;
+      if (title === undefined) {
         throw new Error(`Not done: no matter ${id}.`);
       }
-      return named("matter", stored.title);
+      return named("matter", title);
     }
     case "decision": {
       const card = agentQuestionsNow().find((d) => d.id === id);

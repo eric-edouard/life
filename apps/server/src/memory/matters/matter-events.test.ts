@@ -672,3 +672,51 @@ test("the adapter reads a legacy version as MatterNow and writes his controls th
     )
   ).toEqual({ refused: "no_such_matter" });
 });
+
+test("matter-event-raising-line-plus-reading: Life's close citing the raising line beside its own reading is refused", () => {
+  const onRaisingAndReading = (kind: "closed" | "closing") =>
+    ev({
+      at: "2026-12-03T10:00:00Z",
+      kind,
+      ...(kind === "closed" && { ending: "done" }),
+      refs: [
+        { at: "2026-12-01T08:00:00Z", ref: RAW },
+        { at: "2026-12-02T08:00:00Z", ref: READING },
+      ],
+    });
+  const closing = onRaisingAndReading("closing");
+  const closed = onRaisingAndReading("closed");
+  const { m, refused } = fold([opened(), closing, closed]);
+  expect(refused).toEqual([closing.id, closed.id]);
+  expect(m?.lifecycle).toBe("open");
+  // Another raw line beside them proves it.
+  const proved = ev({
+    at: "2026-12-03T10:00:00Z",
+    ending: "done",
+    kind: "closed",
+    refs: [
+      { at: "2026-12-01T08:00:00Z", ref: RAW },
+      { at: "2026-12-02T08:00:00Z", ref: RAW_MID },
+    ],
+  });
+  expect(fold([opened(), proved]).m?.lifecycle).toBe("closed");
+});
+
+test("matter-event-log-live-switch: once live, readMattersNow reads the log alone", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-matter-events-"));
+  dirs.push(dir);
+  const file = join(dir, "matter-versions.jsonl");
+  const logFile = join(dir, "matter-log.jsonl");
+  appendMatter(legacy, file);
+  const { id: _id, ...draft } = opened();
+  appendMatterEvent(
+    { ...draft, matterId: "matter_00000000000d" },
+    { file: logFile, legacyFile: file }
+  );
+  expect(readMattersNow(NO_DELETIONS, file, logFile).map((m) => m.id)).toEqual([
+    ID,
+  ]);
+  expect(
+    readMattersNow(NO_DELETIONS, file, logFile, true).map((m) => m.id)
+  ).toEqual(["matter_00000000000d"]);
+});

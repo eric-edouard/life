@@ -189,7 +189,7 @@ const hasRawRef = (e: MatterEvent) => {
 };
 
 /** A source record's own instant, read by the caller from the record (never the instant an event claims for it). */
-type InstantOf = (ref: string) => string | undefined;
+export type InstantOf = (ref: string) => string | undefined;
 
 /**
  * Whether Life's event `e` passes his hold on its field (`hold`, his last event on it): never, but a close or closing
@@ -204,12 +204,13 @@ const isPastHold = (e: MatterEvent, hold: MatterEvent, instantOf: InstantOf) =>
   });
 
 /**
- * Whether Life's close or closing of `m` rests only on the line that raised it (3A, root cause 1): any other line may
- * prove it, its instant shared too (a recording's turns can share one); a drop needs no new line.
+ * Whether Life's close or closing of `m` rests only on the line that raised it (3A, root cause 1), Life's own readings
+ * beside it proving nothing: any other raw line may prove it, its instant shared too (a recording's turns can share
+ * one); a drop needs no new line.
  */
 const isOnRaisingLineOnly = (m: MatterNow, e: MatterEvent) =>
   (e.kind === "closing" || (e.kind === "closed" && e.ending === "done")) &&
-  e.refs.every((r) => r.ref === m.primary.ref);
+  e.refs.every((r) => isDerivedRefOf(r.ref) || r.ref === m.primary.ref);
 
 /** Whether `e` applies to `m` (none yet: only an `opened`), given his holds on its fields. */
 function isAcceptedOf(
@@ -230,22 +231,34 @@ function isAcceptedOf(
   );
 }
 
+/** A fold of the log so far: each matter as it stands, his holds by matter and field (`fieldsOf`), the events refused. */
+export interface MatterFold {
+  byId: Map<string, MatterNow>;
+  /** His last event on a field, keyed `<matter id> <field>`. */
+  holds: Map<string, MatterEvent>;
+  refused: string[];
+}
+
+export const emptyMatterFold = (): MatterFold => ({
+  byId: new Map(),
+  holds: new Map(),
+  refused: [],
+});
+
 /**
- * The matters `events` (in log order) make, and the ids of the events refused. The combining rule: his event on a
- * field (his opening holds its goal and projects) beats every later event of Life's (a model's, code's) on it until his
- * next one on it (his hand-back gives control back), and his ending corrects Life's; Life's events rest on raw
- * evidence (an opening's primary too), a close or closing on another line than the one that raised it; after his
- * reopen, a close of Life's needs a record newer than it by `instantOf`, the record's own instant; a merged matter is
- * never reopened; an event that changes nothing valid is refused. Pure.
+ * `events` (in log order) folded into `fold`, in place, and returned. The combining rule: his event on a field (his
+ * opening holds its goal and projects) beats every later event of Life's (a model's, code's) on it until his next one
+ * on it (his hand-back gives control back), and his ending corrects Life's; Life's events rest on raw evidence (an
+ * opening's primary too), a close or closing on another line than the one that raised it; after his reopen, a close of
+ * Life's needs a record newer than it by `instantOf`, the record's own instant; a merged matter is never reopened; an
+ * event that changes nothing valid is refused. Resumable: the open-matter index (`matter-index.ts`) folds only new lines.
  */
-export function projectMatterEvents(
+export function foldMatterEvents(
+  fold: MatterFold,
   events: readonly MatterEvent[],
   instantOf: InstantOf
 ) {
-  const byId = new Map<string, MatterNow>();
-  /** His holds, by matter and field (`fieldsOf`): his last event on it. */
-  const holds = new Map<string, MatterEvent>();
-  const refused: string[] = [];
+  const { byId, holds, refused } = fold;
   for (const e of events) {
     const m = byId.get(e.matterId);
     const keys = fieldsOf(e).map((f) => `${e.matterId} ${f}`);
@@ -273,6 +286,19 @@ export function projectMatterEvents(
       }
     }
   }
+  return fold;
+}
+
+/** The matters `events` (in log order) make, and the ids of the events refused (`foldMatterEvents`). Pure. */
+export function projectMatterEvents(
+  events: readonly MatterEvent[],
+  instantOf: InstantOf
+) {
+  const { byId, refused } = foldMatterEvents(
+    emptyMatterFold(),
+    events,
+    instantOf
+  );
   return { matters: [...byId.values()], refused };
 }
 
@@ -462,15 +488,23 @@ export function shadowMismatchesOf(
   });
 }
 
+/** Whether the log is the matters' store: off (shadow mode) until the migration (#2443, E1) flips it with its run. */
+const IS_MATTER_LOG_LIVE = false;
+
 /**
- * Every live matter as `MatterNow`, read from `matter-versions.jsonl` (`readMatters`) until the migration, compared
- * with the log's (`matter.shadow_mismatch`, `shadowMismatchesOf`).
+ * Every live matter as `MatterNow`: once the log is live (`isLogLive`), the log's (`projectMatterLog`); until then
+ * read from `matter-versions.jsonl` (`readMatters`), compared with the log's (`matter.shadow_mismatch`,
+ * `shadowMismatchesOf`).
  */
 export function readMattersNow(
   d = deletionsNow(),
   file = MATTER_VERSIONS,
-  logFile = MATTER_LOG
+  logFile = MATTER_LOG,
+  isLogLive = IS_MATTER_LOG_LIVE
 ) {
+  if (isLogLive) {
+    return projectMatterLog(d, undefined, logFile).matters;
+  }
   const legacy = readMatters(d, undefined, file).map(matterNowOfLegacy);
   const mismatches = shadowMismatchesOf(
     legacy,
@@ -523,7 +557,7 @@ function wordsOf(e: MatterEvent): string[] {
  * Whether a deletion takes event `e`: its id (`matterEventsReachedOf`) or its matter deleted, or a record it cites
  * deleted or cut. Only that event goes: a matter whose opening goes goes whole, as nothing after it applies.
  */
-const isEventDeleted = (e: MatterEvent, d: Deletions) =>
+export const isEventDeleted = (e: MatterEvent, d: Deletions) =>
   isGone(e.id, d) ||
   isGone(e.matterId, d) ||
   citedOf(e).some((r) => isGone(r, d) || isCut(r, d));
@@ -535,7 +569,8 @@ const NO_INSTANTS: InstantOf = () => undefined;
  * (`projectMatterEvents`), with each record's own instant from `instantOf` (none known: Life never closes past his
  * reopen). The writer checks against this same read.
  */
-// ponytail: folds the whole log per read (parsed once); the open-matter index (#2443, A2) bounds it.
+// ponytail: folds the whole log per read (parsed once per process); reads of open matters go through the open-matter
+// index (`matter-index.ts`), which folds only new lines.
 export const projectMatterLog = (
   d: Deletions = deletionsNow(),
   instantOf: InstantOf = NO_INSTANTS,
