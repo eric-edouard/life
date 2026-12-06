@@ -77,7 +77,8 @@ private let options =
         CardNotification.card(in: [
             "card": check(pushId: "0123456789abcdef").replacingOccurrences(of: #""options":[]"#, with: options)
         ]))
-    #expect(CardNotification.buttons(check).map(\.label) == ["Not yet"])
+    // Send is offered only under a draft; put-offs ("Not yet") collapse into Later; options taking a person open the card.
+    #expect(CardNotification.actions(check).map(\.identifier) == [CardNotification.reply, CardNotification.later])
     #expect(
         CardNotification.answer("option:later", typed: nil, to: check, in: CardNotification.category, asksFaceID: false)
             == AnswerRequest(ref: check.ref, options: ["later"]))
@@ -128,7 +129,9 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
 
 @Test func aDraftsCardOffersSendUnderItsDraftUnlessItAsksWhoItGoesTo() throws {
     let card = try #require(CardNotification.card(in: ["card": drafted]))
-    #expect(CardNotification.buttons(card).map(\.label) == ["Send", "Not yet"])
+    #expect(
+        CardNotification.actions(card).map(\.identifier)
+            == [CardNotification.send, CardNotification.reply, CardNotification.later])
     #expect(
         CardNotification.answer(
             CardNotification.send, typed: nil, to: card, in: CardNotification.category, asksFaceID: false)
@@ -140,7 +143,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     let asking = drafted.replacingOccurrences(
         of: #""draft":"#, with: #""confirm":[\#(check(pushId: "fedcba9876543210"))],"draft":"#)
     let unsure = try #require(CardNotification.card(in: ["card": asking]))
-    #expect(CardNotification.buttons(unsure).map(\.label) == ["Not yet"])
+    #expect(CardNotification.actions(unsure).map(\.identifier) == [CardNotification.reply, CardNotification.later])
     #expect(
         CardNotification.answer(
             CardNotification.send, typed: nil, to: unsure, in: CardNotification.category, asksFaceID: false) == nil)

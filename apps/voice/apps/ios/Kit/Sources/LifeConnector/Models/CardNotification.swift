@@ -123,7 +123,7 @@ public struct CardNotification: Sendable, Equatable {
     }
 
     /// Eligible notification action pairs (`id`, `option`) in the card's display order: one source of truth for
-    /// `buttons`, `mainButton`, and `actions`.
+    /// `mainButton` and `actions`.
     private static func eligibleActions(_ check: Check) -> [(id: String, option: Check.Option)] {
         check.optionsInOrder.compactMap { opt in
             if isOneTap(opt, of: check) {
@@ -134,12 +134,6 @@ public struct CardNotification: Sendable, Equatable {
             }
             return nil
         }
-    }
-
-    /// The card's answers that take one tap, as its notification's buttons (action id, his button's words): its one-tap
-    /// options and its Send. One that needs a person, a name or his words opens the card instead.
-    public static func buttons(_ check: Check) -> [(id: String, label: String)] {
-        eligibleActions(check).map { ($0.id, $0.option.label) }
     }
 
     /// Needs nothing more than the tap, and acts on nothing outward.

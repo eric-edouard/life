@@ -152,15 +152,21 @@ extension Check {
         public let fields: [Field]
     }
 
-    /// Its mail sheet; nil for a chat's draft. The thread's line is `recent`'s, else the stamped quote; `To` keeps the
-    /// "~" of a recipient Life only guesses; `Cc` shows only when set.
+    /// Its mail sheet; nil for a chat's draft. Prefers the full stamped quote when present (preserving the recent
+    /// message's timestamp and time zone), else falls back to `recent`'s preview; `To` keeps the "~" of a recipient
+    /// Life only guesses; `Cc` shows only when set.
     public var mailSheet: MailSheet? {
         guard let draft, draft.isMail else { return nil }
-        let thread =
-            draft.recent?.last.map {
-                MailSheet.Thread(sender: $0.sender.name, at: $0.at, timeZone: $0.timeZone, text: $0.text ?? "")
+        let lastRecent = draft.recent?.last
+        let thread: MailSheet.Thread? =
+            if let quoted = draft.quoted {
+                MailSheet.Thread(
+                    sender: quoted.sender, at: lastRecent?.at, timeZone: lastRecent?.timeZone, text: quoted.text)
+            } else {
+                lastRecent.map {
+                    MailSheet.Thread(sender: $0.sender.name, at: $0.at, timeZone: $0.timeZone, text: $0.text ?? "")
+                }
             }
-            ?? draft.quoted.map { MailSheet.Thread(sender: $0.sender, at: nil, text: $0.text) }
         let fields: [(String, String?, Bool)] = [
             ("From", draft.from, false), ("To", (isRecipientGuessed ? "~ " : "") + draft.to, false),
             ("Cc", draft.cc, false), ("Subject", draft.subject, true),

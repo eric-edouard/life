@@ -175,3 +175,20 @@ private var utc: Calendar {
     #expect(lines.map(\.timeZone) == ["Asia/Bangkok", "Europe/Paris", "Asia/Bangkok"])
     #expect(lines.map { $0.newDay != nil } == [false, false, true])
 }
+
+@Test func mailSheetPrefersFullStampedQuoteOverShortRecentPreviewWhileKeepingTimestamp() throws {
+    let raw = #"""
+        {"ref":"dec_mail_quote","group":"decision","title":"Contract","question":"Send reply?","asker":"desk",
+         "options":[],"clips":[],"likelyPeople":[],"links":[],
+         "draft":{"to":"helene@example.test","channel":"mail","from":"me@example.test","subject":"Re: Contract","text":"Agreed.",
+           "quoted":{"sender":"Helene","subject":"Contract","text":"First line of quote\nSecond line with terms"},
+           "recent":[{"at":"2026-12-06T09:15:00.000Z","timeZone":"Europe/Paris",
+             "sender":{"kind":"person","name":"Helene","ref":"person:helene"},"text":"First line of quote"}]}}
+        """#
+    let card = try LibraryStore.feedDecoder.decode(Check.self, from: Data(raw.utf8))
+    let sheet = try #require(card.mailSheet)
+    #expect(sheet.thread?.sender == "Helene")
+    #expect(sheet.thread?.text == "First line of quote\nSecond line with terms")
+    #expect(sheet.thread?.at != nil)
+    #expect(sheet.thread?.timeZone == "Europe/Paris")
+}
