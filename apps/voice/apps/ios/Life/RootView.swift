@@ -126,7 +126,7 @@ struct RootView: View {
         // Sync draft hand-edit mode into the single persistent AskField.
         .onChange(of: life.asks.draftEdit) { old, edit in
             if let edit {
-                text = edit.originalText
+                if case .byHand(let originalText) = edit.kind { text = originalText } else { text = "" }
                 isAsking = true
             } else if old != nil {
                 text = ""
