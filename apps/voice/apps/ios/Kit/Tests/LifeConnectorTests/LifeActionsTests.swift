@@ -71,7 +71,8 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readFile(_ id: String) async throws -> Data { Data() }
 
     func answerCheck(
-        _ answer: AnswerRequest, answerKey: String, at origin: URL, onProgress: @escaping @Sendable (Data) -> Void
+        _ answer: AnswerRequest, answerKey: String, at origin: URL, clientID: String?,
+        onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String {
         keys.withLock { $0.append(answerKey) }
         requests.withLock { $0.append(answer) }

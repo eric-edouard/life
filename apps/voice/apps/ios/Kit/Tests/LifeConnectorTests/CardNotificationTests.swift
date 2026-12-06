@@ -1034,5 +1034,24 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     await #expect(throws: MCPError.notPaired) {
         _ = try await sharedAPI.readMatter("matter_lease", at: sharedOrigin, clientID: "client-a")
     }
+    // Same-origin client switch right before `answer_check` transport selection refuses with `.notPaired` and sends
+    // zero answer requests to the new client.
+    let runner = LifeActions(api: sharedAPI, now: { epoch })
+    let answerState = Mutex<ActionState<ActionProof>>(.idle)
+    await runner.answer(
+        AnswerRequest(ref: "dec_1", options: ["yes"]), key: "tap-1", at: sharedOrigin, clientID: "client-a",
+        whilePaired: { true }, emit: { event in answerState.withLock { $0.apply(event) } })
+    let finalAnswerState = answerState.withLock { $0 }
+    if case .failed(let failure, _) = finalAnswerState {
+        #expect(failure.reason == MCPError.notPaired.reason)
+    } else {
+        Issue.record("Expected .failed(.notPaired), got \(finalAnswerState)")
+    }
     #expect(!Stub.requested(sharedHost))
+
+    // Uncached notification tap uses `missingCardResolution(after:)`: offline -> `.unreachable` (retries on
+    // reconnect), connector refusal -> `.failed(reason)`, and only authoritative `.succeeded` -> `.notFound`.
+    #expect(LifeLinkRead.missingCardResolution(after: .unreachable) == .unreachable)
+    #expect(LifeLinkRead.missingCardResolution(after: .failed("Refused")) == .failed("Refused"))
+    #expect(LifeLinkRead.missingCardResolution(after: .succeeded) == .notFound)
 }

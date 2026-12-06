@@ -44,7 +44,7 @@ public struct LifeActions: Sendable {
     /// try goes to `origin`, the Life it was decided for, and only while `isPaired` says its pairing holds (a Life
     /// paired again at the same address has another bearer), or nowhere.
     public func answer(
-        _ request: AnswerRequest, key: String, at origin: URL,
+        _ request: AnswerRequest, key: String, at origin: URL, clientID: String? = nil,
         whilePaired isPaired: @escaping @MainActor @Sendable () -> Bool = { true }, emit: @escaping Emit
     ) async {
         emit(.started)
@@ -58,7 +58,8 @@ public struct LifeActions: Sendable {
             }
             guard await isPaired() else { return emit(.failed(ActionFailure(.notPaired))) }
             do {
-                let text = try await api.answerCheck(request, answerKey: key, at: origin, onProgress: progress(emit))
+                let text = try await api.answerCheck(
+                    request, answerKey: key, at: origin, clientID: clientID, onProgress: progress(emit))
                 guard let result = decode(AnswerResult.self, text) else {
                     return emit(.failed(Self.unreadable))
                 }

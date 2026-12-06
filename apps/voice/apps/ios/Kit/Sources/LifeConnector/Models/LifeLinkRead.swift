@@ -201,6 +201,17 @@ public enum LifeLinkRead: Sendable, Equatable {
         case stalePairing
     }
 
+    /// Maps a missing card's thread-read `ReadOutcome` to its overlay `Resolution` so both `.ref` card links and
+    /// uncached `.notification` taps share one authoritative offline/failure/not-found contract.
+    public static func missingCardResolution(after outcome: ReadOutcome) -> Resolution {
+        switch outcome {
+        case .succeeded: .notFound
+        case .unreachable: .unreachable
+        case .failed(let message): .failed(message)
+        case .stalePairing: .stalePairing
+        }
+    }
+
     /// Resolves `ref` for a full-screen overlay: checks issuing `origin` and `pairing` before and after every `await`,
     /// skips inbox refresh for known evidence, never fetches a missing card (`dec_…`), preserves the pass's exact
     /// failure reason (`.unreachable` vs `.failed(reason)`) instead of falsely claiming "Already handled", and never
@@ -231,14 +242,7 @@ public enum LifeLinkRead: Sendable, Equatable {
             return .notFound
         }
         if hasAsk(ref) { return .ask(ref) }
-        if ref.hasPrefix("dec_") {
-            switch outcome {
-            case .succeeded: return .notFound
-            case .unreachable: return .unreachable
-            case .failed(let message): return .failed(message)
-            case .stalePairing: return .stalePairing
-            }
-        }
+        if ref.hasPrefix("dec_") { return missingCardResolution(after: outcome) }
         let kept = await fetch(ref)
         guard !Task.isCancelled, pairing() == startPairing else { return .stalePairing }
         return kept ? .fetched : .notFound

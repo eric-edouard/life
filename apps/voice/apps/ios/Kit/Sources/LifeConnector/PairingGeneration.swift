@@ -28,9 +28,10 @@ public final class PairingGeneration {
 /// send carries it as it was.
 public struct PairedLife: Sendable, Equatable {
     public let origin: URL
+    public let clientID: String?
     public let generation: Int
 
-    public init(origin: URL, generation: Int) {
-        (self.origin, self.generation) = (origin, generation)
+    public init(origin: URL, clientID: String? = nil, generation: Int) {
+        (self.origin, self.clientID, self.generation) = (origin, clientID, generation)
     }
 }

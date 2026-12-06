@@ -76,9 +76,10 @@ public protocol LifeAPI: Sendable {
     /// What he can turn on and where each stands (`read_integrations`), for the onboarding.
     func readIntegrations() async throws -> String
 
-    /// His answer, to the Life it was decided for (`origin`, a `PairedLife`'s) and no other.
+    /// His answer, to the Life it was decided for (`origin`, `clientID`, a `PairedLife`'s) and no other.
     func answerCheck(
-        _ answer: AnswerRequest, answerKey: String, at origin: URL, onProgress: @escaping @Sendable (Data) -> Void
+        _ answer: AnswerRequest, answerKey: String, at origin: URL, clientID: String?,
+        onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String
     /// An appointment Life added to his calendar, by its push's `pushId` or its own id (one of the two), from the Life at
     /// `origin` (nil: the one paired now).
@@ -154,9 +155,11 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func answerCheck(
-        _ answer: AnswerRequest, answerKey: String, at origin: URL, onProgress: @escaping @Sendable (Data) -> Void
+        _ answer: AnswerRequest, answerKey: String, at origin: URL, clientID: String? = nil,
+        onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String {
-        try await client.call("answer_check", answer, answerKey: answerKey, at: origin, onProgress: onProgress)
+        try await client.call(
+            "answer_check", answer, answerKey: answerKey, at: origin, clientID: clientID, onProgress: onProgress)
     }
 
     public func readAppointment(_ key: AppointmentKey, at origin: URL?) async throws -> String {

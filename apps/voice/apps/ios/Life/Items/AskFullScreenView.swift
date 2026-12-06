@@ -329,42 +329,44 @@ struct AskFullScreenView: View {
                     return fetchedLink.value != nil || fetchedLink.hasFailed
                 }
             )
-            switch result {
-            case .ask(let found):
-                open(found)
-                isUnreachable = false
-                resolveError = nil
-                isNotFound = false
-            case .fetched:
-                isUnreachable = false
-                resolveError = nil
-                isNotFound = false
-            case .unreachable:
-                isUnreachable = true
-                resolveError = nil
-                isNotFound = false
-            case .failed(let message):
-                isUnreachable = false
-                resolveError = message
-                isNotFound = false
-            case .notFound:
-                isUnreachable = false
-                resolveError = nil
-                isNotFound = true
-            case .stalePairing:
-                break
-            }
+            applyResolution(result)
             isLoading = false
         case .notification(let pushId, let kept, let origin, let client):
             isLoading = resolvedRef == nil
-            if let ref = await life.resolveNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client) {
-                open(ref)
-                isNotFound = false
-            } else if resolvedRef == nil {
-                isNotFound = true
+            let result = await life.resolveNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client)
+            if resolvedRef == nil || { if case .ask = result { return true } else { return false } }() {
+                applyResolution(result)
             }
             isLoading = false
         case .voices, .people:
+            break
+        }
+    }
+
+    private func applyResolution(_ result: LifeLinkRead.Resolution) {
+        switch result {
+        case .ask(let found):
+            open(found)
+            isUnreachable = false
+            resolveError = nil
+            isNotFound = false
+        case .fetched:
+            isUnreachable = false
+            resolveError = nil
+            isNotFound = false
+        case .unreachable:
+            isUnreachable = true
+            resolveError = nil
+            isNotFound = false
+        case .failed(let message):
+            isUnreachable = false
+            resolveError = message
+            isNotFound = false
+        case .notFound:
+            isUnreachable = false
+            resolveError = nil
+            isNotFound = true
+        case .stalePairing:
             break
         }
     }

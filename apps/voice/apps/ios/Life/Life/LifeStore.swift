@@ -518,22 +518,31 @@ final class LifeStore {
             pairedWith: pairedOrigin, clientID: pairedClientID, at: now())
     }
 
-    /// Resolves a notification card from Life when not yet cached, refreshing the inbox and falling back to direct fetch.
-    func resolveNotifiedAsk(pushId: String, kept: String?, origin: String?, client: String? = nil) async -> String? {
+    /// Resolves a notification card from Life when not yet cached, refreshing the inbox and falling back to direct
+    /// fetch. Preserves the read's `ReadOutcome` via `LifeLinkRead.missingCardResolution(after:)` so an offline tap
+    /// shows unreachable and retries on reconnect instead of falsely claiming "Already handled".
+    func resolveNotifiedAsk(
+        pushId: String, kept: String?, origin: String?, client: String? = nil
+    ) async -> LifeLinkRead.Resolution {
         let at = now()
+        let startPairing = asks.pairing
         // The card's own read (one card) and the whole thread's go side by side: the card shows as soon as its read lands.
-        let whole = Task { await refreshItems() }
+        let whole = Task { await refreshItemsChecked() }
         if let result = await notifiedCard(pushId: pushId, kept: kept, life: origin, client: client),
             result.life.generation == parties.generation.current
         {
             asks.hold(ThreadAsk(check: result.check), at: at)
-            return result.check.ref
+            return .ask(result.check.ref)
         }
-        await whole.value
+        let outcome = await whole.value
+        guard asks.pairing == startPairing else { return .stalePairing }
         if let ref = asks.items.value?.asks.first(where: { $0.check?.pushId == pushId })?.ref {
-            return ref
+            return .ask(ref)
         }
-        return cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client)?.ref
+        if let cached = cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client)?.ref {
+            return .ask(cached)
+        }
+        return LifeLinkRead.missingCardResolution(after: outcome)
     }
 
     // MARK: Actions
@@ -637,7 +646,7 @@ final class LifeStore {
 
     /// The Life the phone is paired with now, as an answer decided now captures it (`PairedLife`).
     var pairedLife: PairedLife? {
-        pairedOrigin.map { PairedLife(origin: $0, generation: parties.generation.current) }
+        pairedOrigin.map { PairedLife(origin: $0, clientID: pairedClientID, generation: parties.generation.current) }
     }
 
     /// The answer's call alone, until Life's answer to it, to the Life it was decided for (`life`) and no other: one
@@ -649,7 +658,8 @@ final class LifeStore {
         let (tap, generation) = (asks.taps.key(for: request), parties.generation)
         let isSilenced = await perform(key, tap: tap) { [runner] in
             await runner.answer(
-                request, key: tap, at: life.origin, whilePaired: { generation.current == life.generation }, emit: $0)
+                request, key: tap, at: life.origin, clientID: life.clientID,
+                whilePaired: { generation.current == life.generation }, emit: $0)
         }
         // Silenced, its tap's key stays: the same tap may already run again with it.
         if !isSilenced, life.generation == actions.pairing, let ended = actions[key] {
@@ -670,13 +680,13 @@ final class LifeStore {
     /// Back in reach, his answers taken meanwhile go (`ThreadAsks.flush`), then the asks are read again.
     func flushQueued() async {
         guard !isOutOfReach, let origin = pairedOrigin, !asks.queued.entries.isEmpty else { return }
-        let generation = parties.generation
+        let (generation, clientID) = (parties.generation, pairedClientID)
         await asks.flush(origin: origin) { entry in
             let key = ActionKey.answer(ref: entry.request.ref)
-            let life = PairedLife(origin: entry.origin, generation: generation.current)
+            let life = PairedLife(origin: entry.origin, clientID: clientID, generation: generation.current)
             await perform(key, tap: entry.key) { [runner] in
                 await runner.answer(
-                    entry.request, key: entry.key, at: life.origin,
+                    entry.request, key: entry.key, at: life.origin, clientID: life.clientID,
                     whilePaired: { generation.current == life.generation }, emit: $0)
             }
             return state(of: key)
