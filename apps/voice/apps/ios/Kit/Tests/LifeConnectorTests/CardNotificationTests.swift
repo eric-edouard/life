@@ -384,9 +384,11 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(payment.needsFoot == "Seen 240 EUR to Studio Nord on 5 Dec")
     #expect(payment.options[1].isPutOff)
     #expect(!payment.options[0].isPutOff)
+    // Payment verification (`looks`) stays in the app so a stale notification never confirms a newly matched transfer.
+    #expect(CardNotification.actions(payment).map(\.identifier) == [CardNotification.reply, CardNotification.later])
     #expect(
-        CardNotification.actions(payment).map(\.identifier)
-            == ["option:paid", CardNotification.reply, CardNotification.later])
+        CardNotification.answer(
+            "option:paid", typed: nil, to: payment, in: CardNotification.category, asksFaceID: false) == nil)
 
     // Voice cards require audio playback in the app; never offer blind classification buttons from a notification.
     let voiceJson = check(pushId: "0123456789abcdef")

@@ -36,6 +36,15 @@ struct NotificationCardView: View {
     @ViewBuilder private func cardContent(_ check: Check) -> some View {
         header(for: check)
 
+        let title = check.title.withoutRawDate
+        let question = check.question.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !question.isEmpty, question != title {
+            Text(question)
+                .font(.body15)
+                .foregroundStyle(Palette.fg)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
         if check.draft != nil {
             if let why = shortContext(for: check) {
                 Text(why)
@@ -96,15 +105,6 @@ struct NotificationCardView: View {
     }
 
     @ViewBuilder private func nonDraftBody(_ check: Check) -> some View {
-        let title = check.title.withoutRawDate
-        let question = check.question.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !question.isEmpty, question != title {
-            Text(question)
-                .font(.body15)
-                .foregroundStyle(Palette.fg)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-
         cardExtras(check)
 
         let hasRichBody =
