@@ -53,6 +53,8 @@ interface Kept {
   id: string;
   /** It answers him (`talk`, `keep`): opened at an ask's effort; a desk turn's is not. */
   isAsk: boolean;
+  /** Life's own compaction run on it (`compact`), never one that answers: closed once it ends. */
+  isCompact: boolean;
   isPrompting: boolean;
   /** The agent's model and effort it was opened with: a change (`change_model`) opens it again. */
   model: string;
@@ -254,6 +256,8 @@ export function turnSlot<T extends ActiveTurnBase>(
 /** What the one runtime reads of a runtime's host row: whether it can run, a session's state when no run of the desk holds it, its link, its open on his Mac, its listing in his app. */
 export interface SessionRow {
   block: () => Promise<string | undefined>;
+  /** The prompt that compacts a session (Claude's `/compact`); none: the runtime has no `compact`. */
+  compactPrompt?: string;
   continueOnMac?: (a: Agent, ref: string) => Promise<void>;
   link: (ref: string) => string;
   listInApp?: (a: Agent, ref: string) => Promise<void>;
@@ -265,13 +269,14 @@ export interface SessionRow {
 /**
  * Opens a process on session `resume` (none: a new one) for agent `a`; `opening.kill` kills it while it opens. `isAsk`:
  * it answers the owner (`talk`), so it thinks at an ask's effort when the agent names none, and re-renders standing
- * instructions fresh on every open.
+ * instructions fresh on every open. `isCompact`: it runs only Life's own compaction (`SessionRow.compactPrompt`).
  */
 export type Open = (
   a: Agent,
   resume: string | undefined,
   opening: Opening,
-  isAsk?: boolean
+  isAsk?: boolean,
+  isCompact?: boolean
 ) => Promise<Connection>;
 
 /** `message` as the session is sent it: on a runtime that adds `Agent.inForce` to every request itself, as it is; else after it. */
@@ -398,9 +403,15 @@ export function sessionRuntime(
     ref: string | null,
     {
       isAsk,
+      isCompact = false,
       isNew = false,
       signal,
-    }: { isAsk: boolean; isNew?: boolean; signal?: AbortSignal }
+    }: {
+      isAsk: boolean;
+      isCompact?: boolean;
+      isNew?: boolean;
+      signal?: AbortSignal;
+    }
   ) {
     if (signal?.aborted) {
       throw new PrePromptCancelled("cancelled");
@@ -411,6 +422,7 @@ export function sessionRuntime(
       !isNew &&
       (ref === null || k.ref === ref) &&
       k.isAsk === isAsk &&
+      k.isCompact === isCompact &&
       k.model === modelKeyOf(a)
     ) {
       await awaitReady(k.ready, signal);
@@ -428,6 +440,7 @@ export function sessionRuntime(
       agentToList: ref === null ? a : undefined,
       id: a.id,
       isAsk,
+      isCompact,
       isPrompting: false,
       model: modelKeyOf(a),
       opening: openingOf(),
@@ -441,7 +454,7 @@ export function sessionRuntime(
       if (ref && (await row.readSessionState(ref)) === "running") {
         throw new SessionLive(`session ${ref} is running`);
       }
-      const c = await open(a, ref ?? undefined, made.opening, isAsk);
+      const c = await open(a, ref ?? undefined, made.opening, isAsk, isCompact);
       made.c = c;
       made.ref = c.ref;
       if (kept.get(a.id) !== made) {
@@ -505,6 +518,27 @@ export function sessionRuntime(
     async cancel(ref) {
       await answeringOn(ref)?.c?.stop();
     },
+    compact:
+      row.compactPrompt === undefined
+        ? undefined
+        : async (a, ref) => {
+            const prompt = row.compactPrompt as string;
+            // An idle kept process on it is let go first; one answering refuses (`keptOf`).
+            const k = await keptOf(a, ref, { isAsk: true, isCompact: true });
+            try {
+              // Its standing instructions ride on the session's own prompt: nothing goes before the command.
+              const end = await promptOn(
+                k,
+                { ...a, inForce: undefined },
+                prompt
+              ).ended;
+              if (!end.ok) {
+                throw new Error(end.why ?? "it did not compact");
+              }
+            } finally {
+              await closeKept(k);
+            }
+          },
     continueOnMac:
       row.continueOnMac &&
       (async (a, ref) => {

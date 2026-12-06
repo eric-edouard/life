@@ -228,6 +228,8 @@ export async function claudeQueryOptionsOf(
   a: Agent,
   opts: {
     isAsk?: boolean;
+    /** Life's own compaction run (`Runtime.compact`): the one process that may run a slash command, `/compact`. */
+    isCompact?: boolean;
     isOwn: boolean;
     program: string;
     ref: string;
@@ -238,7 +240,8 @@ export async function claudeQueryOptionsOf(
     windowOf?: () => Promise<number | undefined>;
   }
 ): Promise<Options> {
-  const { isAsk, isOwn, program, ref, resume, turnHooks, windowOf } = opts;
+  const { isAsk, isCompact, isOwn, program, ref, resume, turnHooks, windowOf } =
+    opts;
   const reads = hostReadsOf(a, isOwn);
   const allowedPrefixes = isOwn
     ? undefined
@@ -254,7 +257,10 @@ export async function claudeQueryOptionsOf(
     env: await claudeEnvOf(a, isOwn),
     extraArgs: {
       name: a.title,
-      ...(isOwn && a.isMainSession ? { "disable-slash-commands": null } : {}),
+      // His words never run a command; only Life's own compaction prompts `/compact`.
+      ...(isOwn && a.isMainSession && !isCompact
+        ? { "disable-slash-commands": null }
+        : {}),
     },
     hooks: {
       PostToolUse: [

@@ -1,4 +1,4 @@
-import { clock } from "../../core/clock";
+import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { asksAnswererOf } from "../../core/settings";
@@ -27,7 +27,14 @@ import {
 import { runnableAgentOf } from "../runtime-fallback";
 import { PrePromptCancelled } from "../runtimes/contract";
 import type { Desk } from "../store/desk-store";
-import { carriedOf, freshenSession, isOutgrown } from "./main-session-fresh";
+import {
+  carriedOf,
+  compactSession,
+  freshenSession,
+  isCompactable,
+  isCompacting,
+  isOutgrown,
+} from "./main-session-fresh";
 import { hearAnswer } from "./main-session-lines";
 import { answerOutside } from "./main-session-outside";
 import {
@@ -138,8 +145,11 @@ export async function keepMainSession(desk: Desk) {
       ? MOVE_REASONS.blocked(a.runtime)
       : "Life's main session opens on your first words.";
   }
-  // An outgrown session is not warmed: the next ask replaces it.
-  if (isOutgrown(desk.db, a.id, a.session)) {
+  // An outgrown session is not warmed: the next ask replaces it. One compacting is left to finish.
+  if (
+    isCompacting(desk.db, a.session) ||
+    isOutgrown(desk.db, a.id, a.session)
+  ) {
     return;
   }
   try {
@@ -153,6 +163,54 @@ export async function keepMainSession(desk: Desk) {
     });
     return errorOf(error).error;
   }
+}
+
+/** How long a background compaction may run before it is stopped (one took 5 s at 30k, 6 Dec 2026): a stalled one never holds the session. */
+const MAIN_COMPACT_LIMIT = 3 * MIN;
+
+/**
+ * Compacts the main session in the background (`isCompactable`: big, quiet, none tried since), on a runtime that can;
+ * nothing waits on it (`tick`), and past `limit` it is stopped. A failure is logged, and the next ask's `isOutgrown`
+ * decides as if none ran.
+ */
+export function compactMainSession(desk: Desk, limit = MAIN_COMPACT_LIMIT) {
+  const a = asksAnswererOf() ? undefined : standingAgentOf(desk.db, "main");
+  const runtime = a && desk.runtimes[a.runtime];
+  const compact = runtime?.compact;
+  if (
+    !(
+      a?.status === "active" &&
+      a.session &&
+      compact &&
+      isCompactable(desk.db, a.id, a.session)
+    )
+  ) {
+    return;
+  }
+  const at = performance.now();
+  const { session } = a;
+  const deadline = setTimeout(
+    () => runtime?.stop(session).catch(() => undefined),
+    limit
+  );
+  compactSession(desk.db, () => compact(mainAgentOf(a), session), session)
+    .finally(() => clearTimeout(deadline))
+    .then(() =>
+      log("desk.runtime", {
+        agent: a.id,
+        ms: Math.round(performance.now() - at),
+        ok: true,
+        what: "compact",
+      })
+    )
+    .catch((error: unknown) =>
+      log("desk.runtime", {
+        agent: a.id,
+        ...errorOf(error),
+        ok: false,
+        what: "compact",
+      })
+    );
 }
 
 /**

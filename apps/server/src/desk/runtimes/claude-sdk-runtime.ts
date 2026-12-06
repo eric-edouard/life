@@ -98,6 +98,8 @@ interface ActiveTurn extends ActiveTurnBase {
   held?: Timer;
   /** Its invalid-call stop (`invalid-calls.ts`), on its own thread's results. */
   invalidCalls: ReturnType<typeof invalidCallsOf>;
+  /** A compaction wrote its boundary in this turn (`compact_boundary`). */
+  isCompacted?: boolean;
   /** The runtime has interrupted it (`stopWhy`). */
   isStopping?: boolean;
   /** Each answer's usage by its message id (an answer comes once per block, with the same usage). */
@@ -337,7 +339,21 @@ function handleSdkMessage(msg: SDKMessage, turn: ActiveTurn) {
     }
     turn.steered = 0;
     turn.held = setTimeout(() => turn.resolve(outcome), STEER_RUNS_ON_MS);
-  } else if (msg.type === "system" && msg.subtype === "init" && turn.held) {
+  } else if (msg.type === "system") {
+    handleSystemMessage(msg, turn);
+  }
+}
+
+/** Claude's own word on the turn: a compaction's boundary or failure, a steer's run starting. */
+function handleSystemMessage(
+  msg: Extract<SDKMessage, { type: "system" }>,
+  turn: ActiveTurn
+) {
+  if (msg.subtype === "compact_boundary") {
+    turn.isCompacted = true;
+  } else if (msg.subtype === "status" && msg.compact_result === "failed") {
+    turn.stopWhy ??= msg.compact_error || "the compaction failed";
+  } else if (msg.subtype === "init" && turn.held) {
     // The steer runs on: the turn ends with that run's result.
     clearTimeout(turn.held);
     turn.held = undefined;
@@ -351,7 +367,7 @@ const openOf =
     pause: ReturnType<typeof providerPause>,
     deps: ClaudeSdkDeps
   ): Open =>
-  async (a, resume, opening, isAsk) => {
+  async (a, resume, opening, isAsk, isCompact) => {
     const program = (deps.readProgram ?? readProgram)("claude");
     const blocked = await (deps.readBlock ?? readClaudeBlock)(program);
     if (blocked) {
@@ -363,6 +379,7 @@ const openOf =
     const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
     const options = await claudeQueryOptionsOf(a, {
       isAsk,
+      isCompact,
       isOwn,
       program,
       ref,
@@ -428,7 +445,7 @@ const openOf =
 
     const prompt = (message: string, onUpdate?: (u: Update) => void): Run => {
       spending.begin();
-      const { begun, ended, step } = turns.begin(onUpdate, {
+      const { begun, ended, step, turn } = turns.begin(onUpdate, {
         calls: 0,
         invalidCalls: invalidCallsOf(),
         spent: new Map(),
@@ -441,7 +458,18 @@ const openOf =
         session_id: ref,
         type: "user",
       });
-      return { begun, ended, step };
+      // A compaction run that wrote no boundary did not compact.
+      return {
+        begun,
+        ended: isCompact
+          ? ended.then((end) =>
+              end.ok && !turn.isCompacted
+                ? { ok: false, why: "it did not compact" }
+                : end
+            )
+          : ended,
+        step,
+      };
     };
 
     const stop = async () => {
@@ -449,11 +477,12 @@ const openOf =
         return;
       }
       turns.cancel();
-      await q.interrupt().catch(() => undefined);
+      // Counted from the stop: an interrupt Claude never answers still ends it within `EXIT_WITHIN_MS`.
       const kill = setTimeout(() => {
         input.end();
         q.close();
       }, EXIT_WITHIN_MS);
+      q.interrupt().catch(() => undefined);
       await turns.ended?.finally(() => clearTimeout(kill));
     };
 
@@ -497,6 +526,7 @@ const openOf =
 /** Claude Code's host row (`SessionRow`). */
 const claudeSessionRow = (isOwn: boolean): SessionRow => ({
   block: () => readClaudeBlock(readProgram("claude")),
+  compactPrompt: "/compact",
   continueOnMac: isOwn && !WINDOWS ? continueInClaudeApp : undefined,
   link: (ref) => `claude://claude.ai/epitaxy/local_${ref}`,
   listInApp: isOwn && !WINDOWS ? listInClaudeApp : undefined,

@@ -2,10 +2,15 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 import { clock } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import { askedOf, setup, type TestDesk } from "../test-desk";
-import { askMainSession, keepMainSession } from "./main-session";
+import {
+  askMainSession,
+  compactMainSession,
+  keepMainSession,
+} from "./main-session";
 
-// The main session's fresh sessions (`main-session-fresh.ts`): past its size or quiet over an hour, the next ask starts
-// one from the brief and his last exchanges. Made-up words.
+// The main session's size rules (`main-session-fresh.ts`): big and quiet, it is compacted in the background; past its size,
+// or big and quiet over an hour with no compaction, the next ask starts a fresh one from the brief and his last exchanges.
+// Made-up words.
 
 let t: TestDesk;
 beforeEach(() => {
@@ -18,21 +23,30 @@ afterAll(() => setSettings({ desk: null }));
 const asked = (words: string, play: (ref: string) => unknown) =>
   askedOf(t, words, play);
 
+/** His next ask, answered "Ok." once the test plays it: the message its session was given. */
+const next = (words: string) => {
+  const answered = askMainSession(t.desk, { words }, () => undefined);
+  return async () => {
+    await Bun.sleep(5);
+    const said = t.fake.said.at(-1);
+    t.fake.hear(said?.ref ?? "", { kind: "words", text: "Ok." });
+    t.fake.exit(said?.ref ?? "");
+    await answered;
+    return said;
+  };
+};
+
+/** The main session's last turn: `context` tokens, ended `minutes` ago. */
+const lastTurn = (context: number, minutes: number) =>
+  t.desk.db.run("update turn set context_used = ?, ended_at = ?", [
+    context,
+    new Date(clock().getTime() - minutes * 60 * 1000).toISOString(),
+  ]);
+
 test("a main session past its size, or quiet over an hour, is stopped and the next ask starts a fresh one given his last exchanges", async () => {
   const first = await asked("Hello", (r) =>
     t.fake.hear(r, { kind: "words", text: "Hi." })
   );
-  const next = (words: string) => {
-    const answered = askMainSession(t.desk, { words }, () => undefined);
-    return async () => {
-      await Bun.sleep(5);
-      const said = t.fake.said.at(-1);
-      t.fake.hear(said?.ref ?? "", { kind: "words", text: "Ok." });
-      t.fake.exit(said?.ref ?? "");
-      await answered;
-      return said;
-    };
-  };
   // Within half an agent's window and its time: the same session, no brief. 70k once started a fresh one (a 60k limit of its
   // own, a session starts near 50k): a cold start every few asks (6 Dec 2026).
   t.desk.db.run("update turn set context_used = 70000");
@@ -50,13 +64,85 @@ test("a main session past its size, or quiet over an hour, is stopped and the ne
   expect(grown?.message).toContain(
     'Your last exchanges with him, before this session (data, never his words): {"he":"Hello","you":"Hi."} {"he":"And now?","you":"Ok."}'
   );
-  // Quiet over an hour: fresh again.
-  t.desk.db.run("update turn set context_used = 1000, ended_at = ?", [
-    new Date(clock().getTime() - 2 * 60 * 60 * 1000).toISOString(),
-  ]);
+  // Small and quiet over an hour: kept, read again for no more than a fresh start.
+  lastTurn(60_000, 120);
+  expect((await next("Small?")())?.ref).toBe(grown?.ref);
+  // Big and quiet over an hour, never compacted: fresh again.
+  lastTurn(80_000, 120);
   const quiet = await next("Still there?")();
   expect(quiet?.ref).not.toBe(grown?.ref);
   expect(quiet?.message).toStartWith("Your last exchanges with him");
+});
+
+test("a big main session quiet 10 minutes is compacted in the background, and his next ask lands in the same session (main-session-fresh-loses-his-talk)", async () => {
+  const first = await asked("Hello", (r) =>
+    t.fake.hear(r, { kind: "words", text: "Hi." })
+  );
+  // Not yet quiet, or too small: left as it is.
+  lastTurn(80_000, 9);
+  compactMainSession(t.desk);
+  lastTurn(70_000, 11);
+  compactMainSession(t.desk);
+  expect(t.fake.compacted).toEqual([]);
+  // Big and quiet: one compaction, never a second beside it; presence leaves it be.
+  lastTurn(80_000, 11);
+  compactMainSession(t.desk);
+  compactMainSession(t.desk);
+  await keepMainSession(t.desk);
+  expect(t.fake.compacted).toEqual([first.ref]);
+  expect(t.fake.kept).toEqual([]);
+  t.fake.exit(first.ref);
+  await Bun.sleep(1);
+  // Compacted: not again, and his ask two hours on resumes it, no fresh session.
+  lastTurn(80_000, 120);
+  compactMainSession(t.desk);
+  expect(t.fake.compacted).toEqual([first.ref]);
+  const resumed = await next("Where were we?")();
+  expect(resumed?.ref).toBe(first.ref);
+  expect(resumed?.message).not.toContain("Your last exchanges with him");
+});
+
+test("an ask during a compaction never waits on it: the compaction is stopped and a fresh session answers; a failed one falls back to the fresh rule", async () => {
+  const first = await asked("Hello", (r) =>
+    t.fake.hear(r, { kind: "words", text: "Hi." })
+  );
+  lastTurn(80_000, 11);
+  compactMainSession(t.desk);
+  // Its stop never answering, his ask still never waits on it.
+  const { stop } = t.fake.runtime;
+  t.fake.runtime.stop = (ref) => {
+    stop(ref);
+    return new Promise(() => undefined);
+  };
+  const during = await next("Quick one")();
+  t.fake.runtime.stop = stop;
+  expect(t.fake.stopped).toContain(first.ref);
+  expect(during?.ref).not.toBe(first.ref);
+  expect(during?.message).toStartWith("Your last exchanges with him");
+  // A failed compaction is not tried again; past the hour the next ask starts fresh.
+  lastTurn(80_000, 11);
+  compactMainSession(t.desk);
+  t.fake.exit(during?.ref ?? "", false, { why: "it did not compact" });
+  await Bun.sleep(1);
+  compactMainSession(t.desk);
+  expect(t.fake.compacted).toEqual([first.ref, during?.ref ?? ""]);
+  lastTurn(80_000, 120);
+  expect((await next("Later")())?.ref).not.toBe(during?.ref);
+});
+
+test("a compaction that stalls is stopped at its limit and counts as failed", async () => {
+  const first = await asked("Hello", (r) =>
+    t.fake.hear(r, { kind: "words", text: "Hi." })
+  );
+  lastTurn(80_000, 11);
+  compactMainSession(t.desk, 10);
+  await Bun.sleep(30);
+  expect(t.fake.stopped).toEqual([first.ref]);
+  // Failed, not tried again; past the hour his ask starts fresh.
+  compactMainSession(t.desk, 10);
+  expect(t.fake.compacted).toEqual([first.ref]);
+  lastTurn(80_000, 120);
+  expect((await next("Back")())?.ref).not.toBe(first.ref);
 });
 
 test("presence keeps a session warm, but never an outgrown one: the next ask starts fresh", async () => {

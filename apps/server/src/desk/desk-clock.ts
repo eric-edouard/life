@@ -74,6 +74,7 @@ import {
   writeRuntimeBlocks,
 } from "./door/agent-moves";
 import { eventLineOf, STARTS_PER_TICK } from "./door/agent-wait";
+import { compactMainSession } from "./main-session/main-session";
 import { readMainBrief } from "./main-session/main-session-prompt";
 import { receiveSpokenAsks } from "./main-session/spoken-ask-intake";
 import { blankDeletedThreadEntries } from "./main-session/thread-deletions";
@@ -689,6 +690,8 @@ export async function tick(desk: Desk, isPollDue = true) {
   standUp(desk, "caretaker", caretakerBriefOf());
   // Ask Life may come at any moment: the main session is taken back from his Mac whenever he left it, no wake needed.
   await takeBackMainIfLeft(desk);
+  // A big, quiet main session shrinks while he is away; nothing waits on it.
+  compactMainSession(desk);
   await receiveComplaints(desk);
   await receivePausedImports(desk);
   const people = readPeopleOnce();

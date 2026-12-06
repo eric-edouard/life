@@ -17,7 +17,12 @@ type SDKUserMessage =
 /** Fake SDK Query that consumes streaming user messages and emits synthetic SDKMessages. */
 export function fakeQueryFactory(
   captured: Options[],
-  stats: { interrupts: number; seen?: SDKUserMessage[] } = { interrupts: 0 }
+  stats: {
+    interrupts: number;
+    /** Its interrupt never answers, as a Claude that hangs. */
+    isInterruptHung?: boolean;
+    seen?: SDKUserMessage[];
+  } = { interrupts: 0 }
 ) {
   return (params: {
     options?: Options;
@@ -254,6 +259,19 @@ export function fakeQueryFactory(
           } as unknown as SDKMessage);
           continue;
         }
+        // `/compact` compacts, as Claude Code does, unless slash commands are off (`disable-slash-commands`).
+        if (
+          text === "/compact" &&
+          !("disable-slash-commands" in (params.options?.extraArgs ?? {}))
+        ) {
+          emit({
+            compact_metadata: { pre_tokens: 80_000, trigger: "manual" },
+            session_id: next.value.session_id,
+            subtype: "compact_boundary",
+            type: "system",
+            uuid: "00000000-0000-0000-0000-000000000005",
+          } as unknown as SDKMessage);
+        }
         emit({
           event: {
             delta: { text: `echo:${text}`, type: "text_delta" },
@@ -328,6 +346,9 @@ export function fakeQueryFactory(
         Promise.resolve({ mcp_servers_applied: true } as never),
       interrupt: () => {
         stats.interrupts += 1;
+        if (stats.isInterruptHung) {
+          return new Promise(() => undefined);
+        }
         pendingCancel?.();
         return Promise.resolve(undefined);
       },

@@ -77,3 +77,32 @@ test("a warm process is opened again once its agent's model or effort changed", 
   expect(opens).toEqual([undefined, one.ref]);
   await rt.stop(one.ref);
 });
+
+test("a stop lets the session go at the call: a new session opens at once, though its process never ends (Runtime.stop)", async () => {
+  const opens: (string | undefined)[] = [];
+  const rt = sessionRuntime(
+    {
+      block: () => Promise.resolve(undefined),
+      link: (ref) => `test://${ref}`,
+      readExchanges: () => Promise.resolve([]),
+      readSessionState: () => Promise.resolve("idle"),
+    },
+    (_, resume) => {
+      opens.push(resume);
+      const never = new Promise<never>(() => undefined);
+      return Promise.resolve({
+        close: () => never,
+        exited: never,
+        prompt: () => ({ begun: Promise.resolve(), ended: never }),
+        ref: resume ?? "sess_new",
+        steer: () => Promise.resolve(false),
+        stop: () => never,
+      } satisfies Connection);
+    }
+  );
+  await rt.talk(agent, "sess_old", "Hello", () => undefined);
+  rt.stop("sess_old");
+  const fresh = await rt.talk(agent, null, "Fresh", () => undefined);
+  expect(fresh.ref).toBe("sess_new");
+  expect(opens).toEqual(["sess_old", undefined]);
+});
