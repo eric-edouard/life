@@ -46,6 +46,7 @@ import {
 } from "../../memory/decisions/decision-request";
 import { isPending } from "../../memory/draft-contest";
 import { lifeVoice } from "../../memory/instructions";
+import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { readPacketMatter } from "../../memory/matters/matter-list";
 import {
   loadTruth,
@@ -57,7 +58,8 @@ import {
 import { clip } from "../../memory/units";
 import { readPeople } from "../../memory/who";
 import { briefText } from "../../models/prompt-parts";
-import type { OpenedBy } from "../../records/registered-agent";
+import { MatterWatch } from "../../records/matter-event";
+import type { AgentWait, OpenedBy } from "../../records/registered-agent";
 import { caretakerBriefOf } from "../caretaker/caretaker-brief";
 import { firstTurnOf } from "../first-turns";
 import { isSecondLifeReading } from "../runtimes/connector-reads";
@@ -303,9 +305,39 @@ function heard(
   );
 }
 
+/** Writes the matter's `watch` event in `matter-log.jsonl` when `set_wait` sets valid message/payment triggers on a matter assignment. */
+function writeMatterWatch(s: AssignmentRow, wait: AgentWait, at: Date) {
+  if (!s.matter_id) {
+    return;
+  }
+  const triggers = wait.events
+    .filter((f) => !f.channels?.includes("places"))
+    .slice(0, 5);
+  if (triggers.length === 0) {
+    return;
+  }
+  const parsed = MatterWatch.safeParse({
+    ends: false,
+    expects: wait.reason,
+    triggers,
+    until: wait.until,
+  });
+  if (!parsed.success) {
+    return;
+  }
+  appendMatterEvent({
+    at: at.toISOString(),
+    by: "code",
+    kind: "watch",
+    matterId: s.matter_id,
+    watch: parsed.data,
+  });
+}
+
 /**
  * `set_wait`: assignment `s`'s new wait, or why it is refused (the old wait then stands): a channel unknown, off or that
  * cannot be read, keys a filter's channels cannot answer, a person who is no one Life knows, or an account not his.
+ * On a matter assignment with message/payment triggers, also records the matter's `watch` event in `matter-log.jsonl`.
  */
 export async function setWait(
   desk: Desk,
@@ -335,12 +367,15 @@ export async function setWait(
   if (unknown) {
     return { error: unknown };
   }
+  let committed = s;
   desk.db.transaction(() => {
     const cur = beforeCommit ? beforeCommit() : s;
+    committed = cur;
     writeWait(desk.db, cur.id, wait, false);
     heard(desk, cur, "waited");
     afterCommit?.(cur);
   })();
+  writeMatterWatch(committed, wait, at);
   return r;
 }
 

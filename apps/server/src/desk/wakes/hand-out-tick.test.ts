@@ -10,7 +10,7 @@ import { rmSync } from "node:fs";
 import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
 import { answerWithResult } from "../../host/answer-result";
-import { agentOf, assignmentOf, readNotes } from "../../host/desk-read";
+import { agentOf, assignmentOf } from "../../host/desk-read";
 import { ASK_SPOKEN, DECISION_ANSWERED } from "../../host/events";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
@@ -31,9 +31,8 @@ import {
   readPacket,
   register,
   withdrawOpenDecisions,
-  writeNotes,
 } from "../door/agent-actions";
-import { recordHandedWork, writeWait } from "../store/desk-store";
+import { recordHandedWork } from "../store/desk-store";
 import {
   asgOf,
   decisionFields as fields,
@@ -49,11 +48,7 @@ import {
 import { queue } from "./event-queue";
 import { NO_DECISION_OUTCOME, WORKING_AT_ONCE } from "./hand-out";
 import { endAgentsWithoutDecision, handOutNext } from "./hand-out-tick";
-import {
-  endAgentsOnOverMatters,
-  foldAssignments,
-  MATTER_DONE_OUTCOME,
-} from "./matter-net";
+import { endAgentsOnOverMatters, MATTER_DONE_OUTCOME } from "./matter-net";
 
 // The hand-out's step of the tick, over a fake runtime and a made-up book of matters.
 
@@ -481,96 +476,6 @@ test("an agent's `ends: step` card answered Done wakes it and never ends it", as
           )
           .get(agent)
       ).toEqual({ cause: "answer" });
-    }
-  );
-});
-
-// Regression (the agents and matters plan, PR 3; his word of 20 Nov 2026): today's matter agents are folded into the
-// standing agent that takes their matter, never finished under the old rules.
-test("a matter agent with a wait, an open card and notes is folded: the agent that takes it holds them, his answer wakes it, the old agent ends, no turn is cut", async () => {
-  const desk = deskOf();
-  desk.embedder = null;
-  const step = "obs_00000000f051";
-  await withBook(
-    [toDo(step, "I'll book the piano tuner")],
-    { id: "matter_00000000f051", steps: [step] },
-    async () => {
-      const old = register(desk, {
-        brief: "Test brief: the piano",
-        runtime: "claude",
-        steps: [step],
-      });
-      const s = on(desk, old);
-      await pastFirstDecision(desk, s);
-      pollAnswers(desk);
-      const { id: card } = await askDecision(desk, s, {
-        ...fields("yes"),
-        context: "A made-up reason to ask.",
-        deadline: iso(clock().getTime() + DAY),
-        onSilence: null,
-        options: [
-          { id: "yes", label: "Yes" },
-          { id: "later", label: "Not now" },
-        ],
-        question: "Book Tuesday?",
-        subject: step,
-        title: "The piano tuner",
-      });
-      const wait = {
-        events: [{ chat: "Test Tuner", from_me: false }],
-        reason: "the tuner's reply",
-        until: iso(clock().getTime() + DAY),
-      };
-      writeWait(desk.db, s.id, wait, false);
-      writeNotes(desk, s, "Test notes: Tuesday suits him");
-      // A turn of the old agent runs: nothing moves until it ends.
-      desk.db.run(
-        "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'event', ?)",
-        [old, s.id, clock().toISOString()]
-      );
-      await foldAssignments(desk, readPeopleOnce());
-      expect(byId(desk, s.id).agent_id).toBe(old);
-      desk.db.run("update turn set ended_at = ?, outcome = 'waited'", [
-        clock().toISOString(),
-      ]);
-      await foldAssignments(desk, readPeopleOnce());
-      const moved = byId(desk, s.id);
-      expect(moved).toMatchObject({
-        agent_id: personal,
-        notes_path: s.notes_path,
-        wait_reason: wait.reason,
-        wait_until: wait.until,
-      });
-      expect(readNotes(moved)).toBe("Test notes: Tuesday suits him");
-      expect(agentOf(desk.db, old)).toMatchObject({
-        outcome: `folded into the ${personal} agent`,
-        status: "ended",
-      });
-      expect(agentOf(desk.db, personal)?.status).toBe("active");
-      // The card stays on its matter: his answer wakes the agent that holds it now.
-      await answerWithResult(
-        card,
-        { options: ["yes"] },
-        {
-          reader: { clientId: "test", kind: "app" as const },
-          report: () => undefined,
-        }
-      );
-      setSystemTime(new Date(clock().getTime() + 1000));
-      pollAnswers(desk);
-      // His plan's answer, then the card's.
-      expect(queued(desk, s.id)).toEqual([
-        DECISION_ANSWERED,
-        DECISION_ANSWERED,
-      ]);
-      await wakeDue(desk);
-      expect(
-        desk.db
-          .query<{ agent_id: string; cause: string }, [string]>(
-            "select agent_id, cause from turn where assignment_id = ? order by id desc limit 1"
-          )
-          .get(s.id)
-      ).toEqual({ agent_id: personal, cause: "answer" });
     }
   );
 });

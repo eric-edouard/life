@@ -154,12 +154,6 @@ export function similarityOf(a: ArrayLike<number>, b: ArrayLike<number>) {
   return dot / Math.sqrt(aa * bb);
 }
 
-/** How close `vector` is to the nearest of `vectors`: the best similarity, -1 when there are none. */
-export const closestOf = (
-  vectors: ArrayLike<number>[],
-  vector: ArrayLike<number>
-) => Math.max(-1, ...vectors.map((x) => similarityOf(x, vector)));
-
 /** Nearest ids per section: score a shared vector once, retaining at most CANDIDATES per section. */
 export function nearestGroups(
   query: readonly number[],
