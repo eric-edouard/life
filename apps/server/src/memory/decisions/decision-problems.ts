@@ -4,7 +4,7 @@ import { clock, DAY, HOUR } from "../../core/clock";
 import { isOn } from "../../core/outputs";
 import { permissionsHelperPath } from "../../core/platform";
 import { isLifeActIcon } from "../../records/answer-icon";
-import type { MatterSource } from "../../records/matter-version";
+import { type MatterSource, replyChatsOf } from "../../records/matter-version";
 import type { StoredDraft } from "../draft";
 import { effectOf, instructionsFor, modeOf } from "../instructions";
 import { subjectOfMatter } from "../matters/matter-filter";
@@ -445,6 +445,20 @@ const draftsProblemOf = (
   effectOf(inForce, "drafts", "no-drafts") === false &&
   "he asked Life to draft no replies here: ask what you need without a `draft`, or leave the reply to him";
 
+/** What refuses a draft on a reply he owes (`replyChatsOf`) to any chat but its own: a draft never strays to another person. */
+const replyChatProblemOf = (
+  ask: Pick<z.infer<typeof Ask>, "draft">,
+  matter: Parameters<typeof replyChatsOf>[0] | undefined
+) => {
+  const chats = matter ? replyChatsOf(matter) : [];
+  return (
+    ask.draft !== undefined &&
+    chats.length > 0 &&
+    !chats.includes(ask.draft.to) &&
+    `this matter is a reply he owes in its own chat: draft it with \`to\` its chat key (${chats.join(", ")})`
+  );
+};
+
 /**
  * What refuses a card where his mode on it (`modeOf`) says Life does less: under `out` any card he did not ask for
  * (`isAsked`: his Start, his words), under `tell` a draft; false otherwise.
@@ -523,6 +537,7 @@ export function agentDecisionOf(
     problem:
       askFieldsProblemOf(ask) ||
       draftsProblemOf(ask, inForce) ||
+      replyChatProblemOf(ask, matter) ||
       modeProblemOf(ask, inForce, Boolean(on.isAsked)) ||
       repeatProblemOf(ask, earlier, on.matter, sources),
     sourceVersions: sources && sourceVersionsOf(sources),

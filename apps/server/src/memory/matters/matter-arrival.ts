@@ -28,6 +28,7 @@ import type { SourceLine } from "../quote-check";
 import { type Asked, makeReplies } from "../read-replies";
 import { OWNER, type Truth } from "../read-truth";
 import { begin, readsOf } from "../run";
+import { kindOf } from "../sources";
 import type { Built, Resolve } from "../units";
 import { chatLines, messageLine, turnLines } from "../words";
 import { dayNow, localDate, time, zoneNow } from "../zones";
@@ -154,6 +155,7 @@ export function chatItemOf(
   return {
     at: l.at,
     channel: source,
+    ...(kindOf(source) === "chat" && { chat: b.unit.key }),
     people: [
       ...new Set(
         [l.speaker, ...b.unit.people]

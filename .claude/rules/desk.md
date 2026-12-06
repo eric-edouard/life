@@ -81,7 +81,8 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   first).
 - An agent gets a matter on his Start, or from the hand-out, only one of his (`isOneOfHis`, `handOutOf`,
   `desk/wakes/hand-out.ts`), while fewer than `WORKING_AT_ONCE` handed-out assignments still work and within
-  the month's amount; no pace setting (#2038). His own new matter gets no Start card; another's waits for
+  the month's amount; no pace setting (#2038). A reply he owes in a chat he wrote in is his and handed out for a
+  draft by default, quiet or not, unless his `no-drafts` holds (`matterGatesOf`, his yes of 6 Dec 2026). His own new matter gets no Start card; another's waits for
   his Start. A matter waiting on its expected fact (its `wait`, before its next look) is not handed out.
 - Who moves next (plan step 6): a matter he holds (`ownerHoldsSince`: his "I'm handling it", `matter-holder`
   on `correct_memory`, or his own send) is never handed out, offered or interrupted about, and its agent wakes only on

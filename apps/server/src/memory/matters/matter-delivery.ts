@@ -24,7 +24,7 @@ type Gated = Shown &
  * How `m`'s move is gated: `hidden` (matter page only) while he snoozed it or deferred it by his Later and nothing about
  * it changed since (`hasChangedSinceShown`, whoever is told of the change); `quiet` (in his inbox, at its bottom, never
  * blocking, offered or handed out: his inbox is his to clean, his rule of 6 Dec 2026) when private, uncertain or low
- * impact; else none.
+ * impact; else none. A reply he owes is lifted from `quiet` by `matterGatesOf` alone (his yes of 6 Dec 2026).
  */
 export function matterGateOf(
   m: Gated,

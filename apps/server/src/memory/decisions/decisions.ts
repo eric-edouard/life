@@ -704,7 +704,7 @@ async function readChecks(
   const owned = ownerHeldIdsOf(storedMatters);
   const forHandOut = new Set(
     settings().desk
-      ? matters.filter((v) => isOneOfHis(v, people)).map((v) => v.id)
+      ? matters.filter(isOneOfHis(people, storedMatters)).map((v) => v.id)
       : []
   );
   const lines = records.observations;

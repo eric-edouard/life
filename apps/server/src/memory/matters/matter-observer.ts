@@ -55,7 +55,7 @@ import { readMatterBook } from "./matters";
 // `fetchOf`, `search`, `payments`, local `readAppointments`, `matter` over the whole matter store) and
 // validates every mutation through `matter-state.ts`.
 
-export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v9";
+export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v10";
 export const MAX_OBSERVER_ROUNDS = 3;
 /** Reads one run may make across its rounds (Nod's `readLimit`). */
 export const MAX_READS = 12;
@@ -294,7 +294,10 @@ function seedFreshReads(
   readInRun: Map<string, FreshRead>
 ) {
   for (const item of items) {
-    const entry: FreshRead = { text: item.text };
+    const entry: FreshRead = {
+      ...(item.chat && { chat: item.chat }),
+      text: item.text,
+    };
     readInRun.set(item.sourceRef, entry);
     const canonical = sourceRefOf(item.channel, item.sourceRef);
     if (canonical.length > 0) {

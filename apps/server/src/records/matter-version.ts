@@ -138,6 +138,21 @@ export type MatterWait = z.infer<typeof MatterWait>;
 export const StoredMatterWait = MatterWaitFields.extend({ since: isoDateTime });
 export type StoredMatterWait = z.infer<typeof StoredMatterWait>;
 
+/**
+ * The chats of a reply he owes (docs/glossary.md, "reply owed"): a wait that ends on his own message in a chat, every
+ * filter `{ chat, from_me: true }`; none for any other matter. Pure.
+ */
+export const replyChatsOf = (m: {
+  wait?: Pick<MatterWait, "ends" | "events">;
+}) =>
+  m.wait?.ends && m.wait.events.every((f) => f.chat && f.from_me === true)
+    ? m.wait.events.flatMap((f) => (f.chat ? [f.chat] : []))
+    : [];
+
+/** Whether a matter is a reply he owes (`replyChatsOf`). Pure. */
+export const isReplyOwedOf = (m: Parameters<typeof replyChatsOf>[0]) =>
+  replyChatsOf(m).length > 0;
+
 /** One stored version in `memory/matter-versions.jsonl` (latest non-deleted version per `id` wins). */
 export const Matter = z
   .object({

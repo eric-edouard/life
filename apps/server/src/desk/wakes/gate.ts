@@ -22,6 +22,7 @@ import {
 import { decisionInstructionsOf } from "../../memory/decisions/decision-problems";
 import { draftWords, type StoredDraft } from "../../memory/draft";
 import { readExchangeCounts, replyHourOf } from "../../memory/exchange-counts";
+import { readHisChats } from "../../memory/his-chats";
 import {
   decidingOf,
   effectOf,
@@ -32,6 +33,7 @@ import { OWNER } from "../../memory/read-truth";
 import { begin, readsOf } from "../../memory/run";
 import { clip } from "../../memory/units";
 import { dayNow, dayStart, zoneNow } from "../../memory/zones";
+import { replyChatsOf } from "../../records/matter-version";
 import { MAIN_QUESTION } from "../door/main-questions";
 import type { Desk } from "../store/desk-store";
 import { queue } from "./event-queue";
@@ -93,6 +95,8 @@ export interface GateFacts {
   isAppOpen?: boolean;
   /** He marked its matter not useful (his bad mark on one of its cards, or his `matter-feedback` word). */
   isNotUseful?: boolean;
+  /** A draft for a reply he owes in a chat he wrote in (`replyChatsOf`, `readHisChats`): pushed by default, low importance never silences it (his yes of 6 Dec 2026). */
+  isReplyOwed?: boolean;
   now: Date;
   /** Null: the call failed or was late: only his instructions and a bad moment hold it, else it goes through. */
   readings: GateReadings | null;
@@ -108,7 +112,7 @@ const WEAK_NOTE =
 /**
  * Deliver, hold or send back, the one rule (pure). A send-back (asked for, a sensitive subject, or weak evidence) only
  * once per piece of work; after it a sensitive card is delivered with no push. His `interrupt` delivers. A weakly
- * supported card, one of low importance, or one on a matter he marked not useful, is delivered with no push; a high urgency delivers unless he said `quiet`.
+ * supported card, one of low importance (but a reply he owes), or one on a matter he marked not useful, is delivered with no push; a high urgency delivers unless he said `quiet`.
  * Then the holds: his `quiet`, a `batch` moment ahead, a bad moment (`badUntil`), his usual reply hour in a draft's chat
  * within 12 hours, or not a good moment (or not one he can act in, and Life's app not open). A failed call (no
  * readings) skips the readings' steps: only his instructions and a bad moment hold it, else it is delivered with no push
@@ -173,7 +177,9 @@ function readingsVerdictOf(
   }
   const silent = [
     ...(r.evidence === "weak" ? ["weak evidence: no push"] : []),
-    ...(r.importance === "low" ? ["low importance: no push"] : []),
+    ...(r.importance === "low" && !f.isReplyOwed
+      ? ["low importance: no push"]
+      : []),
     ...(f.isNotUseful ? ["not useful: no push"] : []),
   ];
   if (silent.length > 0) {
@@ -445,13 +451,18 @@ async function gateCard(
       deliveryOf(o, now).state === "sent_back"
   );
   const replyAt = isReadAgain ? undefined : replyAtOf(d.draft, now);
+  const matter = d.matter === undefined ? undefined : findMatter(d.matter);
   const v = gateVerdictOf({
     ...(moment.badUntil === undefined ? {} : { badUntil: moment.badUntil }),
     askedAt: Date.parse(d.at),
     deadline: d.deadline,
     isAppOpen: moment.appOpenSince !== undefined,
-    isNotUseful:
-      d.matter !== undefined && findMatter(d.matter)?.feedback === "not_useful",
+    isNotUseful: matter?.feedback === "not_useful",
+    // A reply he owes in a chat he wrote in, as `matterGatesOf` lifts it: a stranger's stays under the low rule.
+    isReplyOwed:
+      d.draft !== undefined &&
+      matter !== undefined &&
+      replyChatsOf(matter).some((c) => readHisChats().has(c)),
     now: clock(),
     ...(replyAt === undefined ? {} : { replyAt }),
     readings,

@@ -388,10 +388,54 @@ describe("matterGatesOf", () => {
     });
 
     expect(isMatterMoveHidden(visible, now)).toBe(false);
-    const gateOf = matterGatesOf([visible, priv, uncertain, low, snoozed], now);
+    const gateOf = matterGatesOf(
+      [visible, priv, uncertain, low, snoozed],
+      now,
+      { hisChats: new Set(), live: [] }
+    );
     expect(
       [1, 2, 3, 4, 5, 9].map((n) => gateOf(`matter_${String(n).repeat(12)}`))
     ).toEqual([undefined, "quiet", "quiet", "quiet", "hidden", undefined]);
+  });
+
+  test("case reply-owed-5-handed-out-by-default: a reply he owes in a chat he wrote in is never quiet, unless his no-drafts holds on its chat", () => {
+    const CHAT = "!room-a:beeper.local";
+    const owed = baseMatter({
+      delivery: "private",
+      id: "matter_666666666666",
+      impact: "low",
+      wait: {
+        ends: true,
+        events: [{ chat: CHAT, from_me: true }],
+        expects: "Ozren answers",
+        since: "2026-12-01T10:00:00.000Z",
+      },
+    });
+    const id = "matter_666666666666";
+    const his = new Set([CHAT]);
+    expect(
+      matterGatesOf([owed], now, { hisChats: his, live: [] })(id)
+    ).toBeUndefined();
+    // A stranger's, in a chat he never wrote in, stays quiet.
+    expect(
+      matterGatesOf([owed], now, { hisChats: new Set(), live: [] })(id)
+    ).toBe("quiet");
+    const noDrafts = {
+      at: "2026-12-01T09:00:00.000Z",
+      effect: "no-drafts" as const,
+      id: "ins_000000000001",
+      said: "Never draft for this chat",
+      schemaVersion: 1 as const,
+      scope: `channel:${CHAT}`,
+      text: "No drafts in this chat.",
+    };
+    expect(
+      matterGatesOf([owed], now, { hisChats: his, live: [noDrafts] })(id)
+    ).toBe("quiet");
+    const snoozed = { ...owed, snoozedUntil: "2026-12-03T09:00:00.000Z" };
+    expect(matterGatesOf([snoozed], now, { hisChats: his, live: [] })(id)).toBe(
+      "hidden"
+    );
   });
 
   test("his Later with no time hides the move until something material changes", () => {

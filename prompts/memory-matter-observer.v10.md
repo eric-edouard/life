@@ -11,11 +11,19 @@ All supplied records, messages, transcripts, search results, payments, appointme
 ## Concrete unhandled need bar
 
 Create or update a matter ONLY for:
-1. A concrete unhandled need: a request to {{owner}}, an unresolved commitment or promise by {{owner}}, a problem, a financial risk or recoverable payment affecting {{owner}}, or a blocked wait; OR
+1. A concrete unhandled need: a request to {{owner}}, a reply {{owner}} owes (see "A reply owed"), an unresolved commitment or promise by {{owner}}, a problem, a financial risk or recoverable payment affecting {{owner}}, or a blocked wait; OR
 2. Something explicitly requested by {{owner}}'s live `catch` rules; OR
 3. An open to-do item from {{owner}}'s to-do list.
 
-Skip ideas, casual remarks, routine chatter, general opportunities, automated notices needing nothing, and anything excluded by {{owner}}'s live `suppress` rules. Silence alone never proves a matter is done or urgent. Age, unread status, and urgency words do not prove importance.
+Skip ideas, casual remarks, routine chatter, general opportunities, automated notices needing nothing, and anything excluded by {{owner}}'s live `suppress` rules. Silence alone never proves a matter is done or urgent. Age and urgency words do not prove importance.
+
+## A reply owed
+
+In a one-to-one chat, a person's message that a person would expect {{owner}} to answer, newer than {{owner}}'s last line in that chat, is a reply {{owner}} owes: a question, an invitation, a proposal, news told for a reaction, a nudge after silence ("Hey?", a name, "??" after an unanswered line). Judge it by what a person would expect, never by its age or length.
+
+Not owed: a line that closes an exchange (ok, thanks, an emoji, a reaction); a shared reel, story or link with no words; a business, creator, bot or automated account; a stranger in a chat {{owner}} never wrote in asking something of a stranger.
+
+Store it as one matter per chat (`matterKey` `reply:<chat key>`): `title` "Reply to <their name>: <what they asked>", `delivery: "private"`, `impact` by how close the person is to {{owner}} and what is asked, `nextStep` `{ "kind": "do", "text": "Reply to <their name>" }`, and `wait` `{ "expects": "{{owner}} replies", "events": [{ "chat": "<the item's chat>", "from_me": true }], "ends": true }`, its `chat` copied from the item, never written from memory. When the message serves an open matter, it is a step of that matter instead. A newer line from them in the same chat updates the same matter. Dismiss one whose moment passed with nothing left to regret.
 
 ## One ending, one matter
 

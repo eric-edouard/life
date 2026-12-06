@@ -280,6 +280,24 @@ test("a card on a matter he marked not useful is delivered with no push, even an
   ).toMatchObject({ rules: ["interrupt"], verdict: "deliver" });
 });
 
+test("case reply-owed-5-handed-out-by-default: a reply he owes pushes though low; weak evidence still goes back once, his quiet still holds", () => {
+  const owed = {
+    deadline: at(48),
+    isReplyOwed: true,
+    now,
+    readings: { ...fine, importance: "low" as const },
+    wasSentBack: false,
+  };
+  expect(gateVerdictOf(owed)).toMatchObject({ verdict: "deliver" });
+  expect(gateVerdictOf(owed)).not.toHaveProperty("silent");
+  expect(
+    gateVerdictOf({ ...owed, readings: { ...owed.readings, evidence: "weak" } })
+  ).toMatchObject({ verdict: "send_back" });
+  expect(gateVerdictOf({ ...owed, effect: "quiet" })).toMatchObject({
+    verdict: "hold",
+  });
+});
+
 test("low importance and weak evidence never push; weak evidence is sent back once first; his interrupt still pushes a low one", () => {
   expect(
     gateVerdictOf({
