@@ -62,6 +62,12 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
         /// Its answer icon (`answerIconOf`, `records/answer-icon.ts`): Life's act where Life acts, else the asker's pick.
         public let icon: AnswerIcon?
 
+        /// What its button says once Life has done it: "Sent" for a send, "Dropped" for a drop, else "Done".
+        public var doneLabel: String {
+            if outgoing == true { return "Sent" }
+            return icon == .drop ? "Dropped" : "Done"
+        }
+
         public enum Role: String, UnknownTolerant, Sendable {
             case start, decline
             case unknown
