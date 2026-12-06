@@ -41,7 +41,7 @@ public struct LiveWord: Equatable, Sendable {
 }
 
 /// Instant dictation: while his `dictationHeard` switch is `instant`, the 16 kHz microphone stream goes to ElevenLabs'
-/// realtime Scribe over one socket per run (a fresh single-use token each time), its words show in the field as they
+/// realtime Scribe (v3 Live: first word ~0.9 s after speech, against ~1.2-2.2 s on v2 Realtime) over one socket per run (a fresh single-use token each time), its words show in the field as they
 /// come, and at the pause they are the ones that land (`finish`). Any failure stops it; the Mac then hears the run's
 /// recording, today's path. One microphone at a time, so one stream.
 @MainActor @Observable
@@ -335,7 +335,7 @@ public final class LiveWords {
     private func connect(token: String, generation mine: Int) -> LiveWordsSocket? {
         var parts = URLComponents(string: "wss://api.elevenlabs.io/v1/speech-to-text/realtime")
         parts?.queryItems = [
-            .init(name: "token", value: token), .init(name: "model_id", value: "scribe_v2_realtime"),
+            .init(name: "token", value: token), .init(name: "model_id", value: "scribe_v3_live"),
             .init(name: "audio_format", value: "pcm_16000"), .init(name: "commit_strategy", value: "vad"),
         ]
         guard let url = parts?.url, mine == generation else { return nil }

@@ -22,6 +22,8 @@ final class DictationCapture {
     /// closes by `opened + cap` on the monotonic clock, both taken once the microphone is allowed, before the stretch.
     private let start: CaptureInstant
     private let opened: ContinuousClock.Instant
+    /// When he pressed the microphone: the events time the opening and the first live word from it.
+    private let tapped: Date
     private let mic: MicCapture
     private var lease: AudioSessionOwner.Lease?
     private var deadline: Task<Void, Never>?
@@ -34,11 +36,13 @@ final class DictationCapture {
 
     private init(
         library: LibraryStore, sync: SyncStore?, mic: MicCapture, start: CaptureInstant,
-        opened: ContinuousClock.Instant, ended: @escaping @MainActor () -> Void
+        opened: ContinuousClock.Instant, tapped: Date, ended: @escaping @MainActor () -> Void
     ) {
-        (self.library, self.sync, self.mic, self.start, self.opened, self.ended) =
-            (library, sync, mic, start, opened, ended)
+        (self.library, self.sync, self.mic, self.start, self.opened, self.tapped, self.ended) =
+            (library, sync, mic, start, opened, tapped, ended)
     }
+
+    private static func ms(from start: Date, to end: Date = .now) -> Int { Int(end.timeIntervalSince(start) * 1000) }
 
     /// Closes the dictations a crash left open, once per launch, before any of this launch opens.
     static func recover(library: LibraryStore?) async {
@@ -60,6 +64,7 @@ final class DictationCapture {
     static func begin(
         library: LibraryStore?, sync: SyncStore?, ended: @escaping @MainActor () -> Void
     ) async throws -> DictationCapture {
+        let tapped = Date.now
         // Another run's words never show in this field while it opens.
         LiveWords.shared.clear()
         guard await AVAudioApplication.requestRecordPermission() else { throw Failure.denied }
@@ -82,7 +87,8 @@ final class DictationCapture {
         do {
             await recover(library: library)
             capture = DictationCapture(
-                library: library, sync: sync, mic: try MicCapture(), start: start, opened: opened, ended: ended)
+                library: library, sync: sync, mic: try MicCapture(), start: start, opened: opened, tapped: tapped,
+                ended: ended)
             try await library.setQuiet(
                 .dictation, capture.stretch(until: start.advanced(by: DictationRecording.capMillis)), open: true)
         } catch {
@@ -105,7 +111,7 @@ final class DictationCapture {
             try? await Task.sleep(until: opened + cap, clock: .continuous)
             if !Task.isCancelled { capture?.stopOnItsOwn() }
         }
-        appEvent("dictation.opened")
+        appEvent("dictation.opened", ["ms": "\(Self.ms(from: tapped))"])
         return capture
     }
 
@@ -162,6 +168,8 @@ final class DictationCapture {
 
     private func close() async throws -> Data {
         deadline?.cancel()
+        // Read before any await: once his words land, the field clears them.
+        let firstWord = liveRun == nil ? nil : LiveWords.shared.words.first.map { Self.ms(from: tapped, to: $0.at) }
         let heard: Result<Data, any Error>
         do { heard = .success(try await mic.stop()) } catch { heard = .failure(error) }
         // After the microphone's last samples have gone to the socket; it runs to its end even when nobody waits.
@@ -185,7 +193,9 @@ final class DictationCapture {
             // The open stretch stays capped, and the next launch closes and queues it: more left out, never less.
             _ = report(error)
         }
-        appEvent("dictation.closed", ["seconds": "\(elapsed.components.seconds)"])
+        appEvent(
+            "dictation.closed",
+            ["seconds": "\(elapsed.components.seconds)", "firstWordMs": firstWord.map(String.init) ?? "none"])
         return try heard.get()
     }
 
