@@ -23,15 +23,14 @@ export type MainSessionScreen = z.infer<typeof MainSessionScreen>;
 
 /**
  * His own words of an ask: what he typed, without the "About <title>: " his phone puts before them when he tells Life
- * about the open thing (`screen.title`; his pick of 30 Nov 2026), so the title never passes as his words (#2329). A
- * phone too old to send the title, telling Life about an open thing, gives none: its title can't be told apart.
+ * about the open thing (`screen.title`; his pick of 30 Nov 2026), so the title never passes as his words (#2329). With
+ * no title, his words as sent: an ask of his own may start with "About" while a card is open.
  */
 export function hisOwnWordsOf(ask: Pick<MainSessionAsk, "screen" | "words">) {
   const words = ask.words ?? "";
   const about = ask.screen?.title && `About ${ask.screen.title}`;
   if (!about) {
-    // ponytail: phones before screen.title; delete once his phone runs a build that sends it.
-    return ask.screen?.open && words.startsWith("About ") ? "" : words;
+    return words;
   }
   if (words === about) {
     return "";

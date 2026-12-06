@@ -117,8 +117,7 @@ function wordsLineOf(ask: Ask) {
   if (ask.spoken) {
     return `His words, spoken to Life ("hey Life"${ask.spoken.conversation ? `, turn ${ask.spoken.turn} of conversation \`${ask.spoken.conversation}\`` : ""}): ${JSON.stringify(ask.words)}`;
   }
-  // A phone too old to send the title: its words as sent (the gate still takes none of them, `hisOwnWordsOf`).
-  const words = ask.screen?.title ? hisOwnWordsOf(ask) : (ask.words ?? "");
+  const words = hisOwnWordsOf(ask);
   const about = ask.screen?.title
     ? `, about ${JSON.stringify(ask.screen.title)} (open on his screen; its title, never his words)`
     : "";

@@ -12,6 +12,7 @@ import { join } from "node:path";
 import * as platform from "../core/platform";
 import { setSettings, settings } from "../core/settings";
 import { agentInRole } from "../host/desk-read";
+import { hisOwnWordsOf } from "../records/main-session-wire";
 import { register } from "./agent-actions";
 import { openDesk } from "./desk-store";
 import { handLifeWork, readLifeWork } from "./life-work";
@@ -199,23 +200,14 @@ test("told about a card, its title never passes as his words; his own words do",
       expect(await call("not now")).toContain("t-ui");
       t.fake.hear(ref, { kind: "words", text: "Sent." });
     });
-    // A phone too old to send the title: nothing of its "About" ask passes as his words.
-    const legacy = {
-      screen: { open: "dec_000000000002", tab: "thread" },
-      words: `About ${title}: go ahead`,
-    };
-    await askedOf(t, legacy, async (ref) => {
-      const main = agentInRole(t.desk.db, "main")?.id ?? "";
-      const refused = await Promise.all(
-        ["Rebuild the export screen", "go ahead"].map((said) =>
-          callDoorOf(t, main, "hand_life_work", { brief: "b", said, to: "ui" })
-        )
-      );
-      for (const r of refused) {
-        expect(r).toContain("must be his own words");
-      }
-      t.fake.hear(ref, { kind: "words", text: "Not sent." });
-    });
+    // With no title (his own ask while a card is open), his words as sent, "About" and all.
+    const hisAsk = "About the dinner Friday: book 8pm";
+    expect(
+      hisOwnWordsOf({
+        screen: { open: "dec_000000000002", tab: "thread" },
+        words: hisAsk,
+      })
+    ).toBe(hisAsk);
   } finally {
     own.mockRestore();
     process.env.PATH = was.path;
