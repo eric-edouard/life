@@ -31,7 +31,7 @@ enum ComposerOwner: Equatable {
             if life.asks.isOpenedAskSettled(id: presentation.id) { return .settled(presentation.id) }
             return .ask(presentation.id, ref: life.asks.openedAsk(for: presentation.id))
         case .matter(let presentation):
-            return .matter(presentation.id, resolved: life.resolvedMatters.contains(presentation.matterId))
+            return .matter(presentation.id, resolved: life.resolvedMatterPresentations.contains(presentation.id))
         case .profile(let presentation):
             return .profile(presentation.id, resolved: life.person[presentation.ref]?.value != nil)
         default: return .thread

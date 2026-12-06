@@ -135,8 +135,9 @@ public final class ThreadAsks {
     /// Who moves next on a matter, he (`true`) or Life: whether Life wrote it (`LifeStore.holdMatter`).
     @ObservationIgnored public var holdMatter: (String, Bool) async -> Bool = { _, _ in false }
 
-    @ObservationIgnored private var draftEditTake: (pairing: Int, task: Task<Bool, Never>)?
-    @ObservationIgnored private var pendingMatterTake: (pairing: Int, matter: String, task: Task<Bool, Never>)?
+    @ObservationIgnored private var draftEditTake: (token: UUID, pairing: Int, task: Task<Bool, Never>)?
+    @ObservationIgnored private var pendingMatterTake:
+        (token: UUID, pairing: Int, matter: String, task: Task<Bool, Never>)?
     private var pushedCards = PushedCards()
     /// The asks he answered, as he left them: Life's own checks leave its read once answered, and a row keeps its place
     /// settled, like an agent's card Life still lists.
@@ -451,15 +452,20 @@ public final class ThreadAsks {
             return
         }
         if let existing = pendingMatterTake, existing.pairing == startPairing, existing.matter == matter {
-            draftEditTake = (startPairing, existing.task)
+            draftEditTake = (existing.token, startPairing, existing.task)
             return
         }
-        let task = Task {
-            guard startPairing == self.pairing else { return false }
-            return await holdMatter(matter, true)
+        let token = UUID()
+        let task = Task { [weak self] in
+            guard let self, startPairing == self.pairing else { return false }
+            let held = await self.holdMatter(matter, true)
+            if !held, self.pendingMatterTake?.token == token {
+                self.pendingMatterTake = nil
+            }
+            return held
         }
-        draftEditTake = (startPairing, task)
-        pendingMatterTake = (startPairing, matter, task)
+        draftEditTake = (token, startPairing, task)
+        pendingMatterTake = (token, startPairing, matter, task)
     }
 
     /// Leaves his edit: a matter its opening held goes back to Life, only if the pairing that acquired it is still
@@ -470,7 +476,7 @@ public final class ThreadAsks {
         guard let matter, let take else { return }
         Task {
             guard await take.task.value, take.pairing == self.pairing, self.draftEdit?.matter != matter else { return }
-            if pendingMatterTake?.matter == matter { pendingMatterTake = nil }
+            if pendingMatterTake?.token == take.token { pendingMatterTake = nil }
             _ = await holdMatter(matter, false)
         }
     }
@@ -484,6 +490,9 @@ public final class ThreadAsks {
         guard trimmed != edit.originalText else {
             cancelDraftEdit()
             return nil
+        }
+        if let token = draftEditTake?.token, pendingMatterTake?.token == token {
+            pendingMatterTake = nil
         }
         (draftEdit, draftEditTake) = (nil, nil)
         return .editing(edit.ref, to: trimmed)

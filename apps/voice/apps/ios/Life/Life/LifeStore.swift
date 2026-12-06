@@ -23,9 +23,17 @@ final class LifeStore {
     private(set) var people = ReadState<PeopleList>()
     /// What Life reads and what it can connect (`read_integrations`): the onboarding asks its steps from it.
     private(set) var integrations = ReadState<IntegrationList>()
-    /// Matter IDs that have resolved under the current pairing, so `RootView` only targets resolved matters in the
-    /// composer.
-    private(set) var resolvedMatters: Set<String> = []
+    /// Mounted `MatterPresentation` IDs whose own read has resolved with a `Matter`, so `RootView` and `AskField`
+    /// only target a matter screen that actually loaded.
+    private(set) var resolvedMatterPresentations: Set<UUID> = []
+
+    func setMatterResolved(_ presentationID: UUID, _ isResolved: Bool) {
+        if isResolved {
+            resolvedMatterPresentations.insert(presentationID)
+        } else {
+            resolvedMatterPresentations.remove(presentationID)
+        }
+    }
     /// Everyone the reads name, and their pictures.
     let parties: PartyBook
 
@@ -285,7 +293,6 @@ final class LifeStore {
                 let matter = try Matter.parsed(text)
                 guard pairing == parties.generation.current else { return nil }
                 parties.remember(matter.parties, at: asked, pairing: pairing)
-                resolvedMatters.insert(id)
                 event = .succeeded(matter, asked)
             } catch {
                 guard pairing == parties.generation.current else { return nil }
@@ -836,7 +843,9 @@ final class LifeStore {
         thread.startOver()
         asks.startOver()
         dropFiles(except: [])
-        (designRead, person, resolvedMatters, people, integrations) = (ReadState(), [:], [], ReadState(), ReadState())
+        (designRead, person, resolvedMatterPresentations, people, integrations) = (
+            ReadState(), [:], [], ReadState(), ReadState()
+        )
         (connection, lost, lostSince) = (LifeConnection(), nil, nil)
         parties.startOver()
         actions.startOver(pairing: parties.generation.current)

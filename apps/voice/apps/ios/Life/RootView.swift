@@ -280,7 +280,7 @@ struct RootView: View {
                 prompt: prompt
             )
         case .matter(let presentation):
-            guard life.resolvedMatters.contains(presentation.matterId) else { return nil }
+            guard life.resolvedMatterPresentations.contains(presentation.id) else { return nil }
             let title = presentation.title ?? "this matter"
             return OverlayContext(
                 ref: presentation.matterId,

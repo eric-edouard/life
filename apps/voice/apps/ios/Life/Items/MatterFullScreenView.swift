@@ -68,6 +68,12 @@ struct MatterFullScreenView: View {
         .onChange(of: life.asks.items.value?.version) {
             Task { await reread() }
         }
+        .onChange(of: read.value != nil, initial: true) { _, isResolved in
+            life.setMatterResolved(presentation.id, isResolved)
+        }
+        .onDisappear {
+            life.setMatterResolved(presentation.id, false)
+        }
     }
 
     /// Who moves next on it, and his "I'm handling it" or hand-back.

@@ -66,6 +66,42 @@ private func cache() -> ReadCache {
     asks.beginDraftEdit(edit)
     #expect(asks.commitDraftEdit("See you at 9") == .editing("dec_1", to: "See you at 9"))
     #expect(asks.draftEdit == nil)
+    for _ in 0..<50 where holds.calls.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(holds.calls == ["m_1:true", "m_1:false", "m_1:true"])
+    // Editing the same matter again after a committed edit acquires a fresh hold rather than reusing the old one.
+    asks.beginDraftEdit(edit)
+    for _ in 0..<50 where holds.calls.count < 4 { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(holds.calls == ["m_1:true", "m_1:false", "m_1:true", "m_1:true"])
+    asks.cancelDraftEdit()
+    for _ in 0..<50 where holds.calls.count < 5 { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(holds.calls == ["m_1:true", "m_1:false", "m_1:true", "m_1:true", "m_1:false"])
+}
+
+/// A failed draft hold (Mac unreachable) clears its cached task so cancelling, reconnecting, and editing again asks
+/// the Mac to hold the matter fresh.
+@MainActor @Test func aFailedDraftHoldRetriesAfterReconnect() async throws {
+    let asks = ThreadAsks(cache: nil)
+    let holds = Holds()
+    var reachable = false
+    asks.holdMatter = { matter, isHis in
+        holds.calls.append("\(matter):\(isHis)")
+        return reachable
+    }
+    let edit = ThreadAsks.DraftEdit(ref: "dec_1", title: "Reply", matter: "m_1", originalText: "See you at 8")
+    asks.beginDraftEdit(edit)
+    for _ in 0..<50 where holds.calls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+    try await Task.sleep(for: .milliseconds(20))
+    asks.cancelDraftEdit()
+    try await Task.sleep(for: .milliseconds(20))
+    #expect(holds.calls == ["m_1:true"])
+
+    reachable = true
+    asks.beginDraftEdit(edit)
+    for _ in 0..<50 where holds.calls.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(holds.calls == ["m_1:true", "m_1:true"])
+    asks.cancelDraftEdit()
+    for _ in 0..<50 where holds.calls.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(holds.calls == ["m_1:true", "m_1:true", "m_1:false"])
 }
 
 @MainActor private final class Holds {
