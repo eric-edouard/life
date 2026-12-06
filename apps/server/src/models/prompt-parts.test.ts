@@ -12,6 +12,7 @@ import { LIFE_CODE_DIR } from "../core/paths";
 import { setSettings, settings } from "../core/settings";
 import { stamp } from "./llm";
 import {
+  briefText,
   IN_PERSON,
   isPromptVersion,
   MAY_KEEP,
@@ -57,11 +58,27 @@ test("with every part on, each prompt keeps its own name", () => {
 
 // About to be deleted with their reads; left as they are.
 const UNTOUCHED = new Set(["memory-conflict.v2", "memory-connection.v3"]);
+/** Agents' standing texts (`briefText`): no owner rule; the two whole briefs open with their own line of who {{owner}} is. */
+const BRIEFS = new Set([
+  "caretaker-brief.v1",
+  "caretaker-first-turn.v1",
+  "desk-brief.v2",
+  "first-turn.v1",
+  "life-work-opening.v1",
+  "main-session-steer.v1",
+  "main-session.v2",
+  "personal-brief.v1",
+  "setup-interview.v1",
+  "spending-stop.v1",
+  "t3-thread-opening.v1",
+]);
 /** Double-quoted text: examples and words cited, where any pronoun may stand. */
 const QUOTED = /"[^"\n]*"|“[^”\n]*”/g;
 const MD = /\.md$/;
 const PRONOUN = /\b(he|him|his|himself)\b/i;
 const THE_OWNER = /the owner\b/i;
+/** A reflexive rewritten word for word ("he opened himself" into "{{owner}} opened {{owner}},"). */
+const REFLEXIVE = /\{\{owner\}\} \w+ \{\{owner\}\}[,.;:]/;
 
 test("no prompt names the owner by a pronoun or as the owner: {{owner}} is his name", () => {
   const prompts = readdirSync(join(LIFE_CODE_DIR, "prompts"))
@@ -71,6 +88,10 @@ test("no prompt names the owner by a pronoun or as the owner: {{owner}} is his n
     const prose = file(prompt).replace(QUOTED, "");
     expect([prompt, prose.match(PRONOUN)?.[0]]).toEqual([prompt, undefined]);
     expect([prompt, THE_OWNER.test(prose)]).toEqual([prompt, false]);
+    expect([prompt, prose.match(REFLEXIVE)?.[0]]).toEqual([prompt, undefined]);
+    if (BRIEFS.has(prompt)) {
+      continue;
+    }
     const text = promptText(prompt);
     expect(text).not.toContain("{{");
     expect(text).toStartWith("Test is the person whose memory this is");
@@ -252,4 +273,17 @@ test("extract-3-pledge-not-promise: the facts prompt keeps a pledge about his be
   } finally {
     setSettings({ personal: was ?? null });
   }
+});
+
+test("a desk brief starts with who {{owner}} is and names him, filled", () => {
+  const brief = briefText("main-session.v2", [], {
+    answerFirst: "",
+    blockGuide: "",
+    designHelper: "",
+    recipientRule: "",
+  });
+  expect(brief).toStartWith(
+    "Test is the person whose memory this is: `me` in lines, `person:me` in refs. You are Life's main session, Test's own assistant"
+  );
+  expect(brief).not.toContain("{{");
 });

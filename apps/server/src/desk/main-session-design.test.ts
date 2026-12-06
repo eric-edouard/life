@@ -6,10 +6,10 @@ import { LIFE_CODE_DIR, LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { setSettings } from "../core/settings";
 import { designCatalogAt } from "../host/design-catalog-store";
 import { agentInRole } from "../host/desk-read";
-import { MAIN_BRIEF } from "./main-session-prompt";
+import { readMainBrief } from "./main-session-prompt";
 import { askedOf, callDoorOf, setup } from "./test-desk";
 
-const COMMAND = /\(not shell syntax\): (.+?)\. On his words/;
+const COMMAND = /\(not shell syntax\): (.+?)\. On Test's words/;
 
 test("Ask Life reads the catalog with the helper and changes it only on his words", async () => {
   const t = setup();
@@ -81,7 +81,7 @@ test("the installed helper reads the catalog under pi's Bun environment", () => 
       { env: { ...process.env, NODE_ENV: "development" } }
     );
     expect(built.exitCode, built.stderr.toString()).toBe(0);
-    const command = JSON.parse(MAIN_BRIEF.match(COMMAND)?.[1] ?? "");
+    const command = JSON.parse(readMainBrief().match(COMMAND)?.[1] ?? "");
     const result = Bun.spawnSync([helper, ...command.argv.slice(-2)], {
       env: {
         ...process.env,

@@ -26,7 +26,7 @@ import type { Desk } from "./desk-store";
 import { matterOrPersonalOf, queue, type ReadPeople } from "./event-queue";
 import { netsOf } from "./matter-net";
 import {
-  PERSONAL_BRIEF,
+  readPersonalBrief,
   roleAssignmentOf,
   roleStartBlockOf,
   standingAgentOf,
@@ -355,7 +355,12 @@ export async function pollArrivals(
   try {
     let personalQueued = false;
     desk.db.transaction(() => {
-      const place = roleAssignmentOf(desk, "personal", PERSONAL_BRIEF, blocked);
+      const place = roleAssignmentOf(
+        desk,
+        "personal",
+        readPersonalBrief(),
+        blocked
+      );
       if ("assignment" in place) {
         queue(
           desk.db,

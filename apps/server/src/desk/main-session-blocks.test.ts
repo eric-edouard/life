@@ -12,7 +12,7 @@ import { readCorrections } from "../memory/memory-files";
 import * as openByIdModule from "../memory/open-by-id";
 import { BLOCKS, blockGuideOf } from "../records/answer-blocks";
 import { openAssignment, register } from "./agent-actions";
-import { MAIN_BRIEF } from "./main-session-prompt";
+import { readMainBrief } from "./main-session-prompt";
 import { ownAssignmentOf } from "./role-agents";
 import { askedOf, callDoorOf, setup, type TestDesk } from "./test-desk";
 
@@ -29,7 +29,7 @@ afterAll(() => setSettings({ desk: null }));
 
 test("the main session receives the gallery's exact text for every answer block", () => {
   for (const [kind, block] of Object.entries(BLOCKS)) {
-    expect(MAIN_BRIEF).toContain(blockGuideOf(kind, block));
+    expect(readMainBrief()).toContain(blockGuideOf(kind, block));
   }
 });
 

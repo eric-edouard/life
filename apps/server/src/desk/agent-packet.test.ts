@@ -100,7 +100,7 @@ test("read_packet includes the agent's rules (for sessions outside the desk); a 
     })
   );
   expect(await readPacket(desk, s, true)).toContain(
-    "Test brief\n\nYou are agt_"
+    "Test brief\n\nTest is the person whose memory this is: `me` in lines, `person:me` in refs. You are agt_"
   );
   const text = await readPacket(desk, s, true, 1);
   expect(text).not.toContain("Test brief");

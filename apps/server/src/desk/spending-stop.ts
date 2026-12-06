@@ -18,6 +18,7 @@ import { readMatterBook } from "../memory/matters";
 import { spendOfTurn, type TurnSpent } from "../memory/spends";
 import { readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
+import { briefText } from "../models/prompt-parts";
 import type { Desk } from "./desk-store";
 
 // Per-assignment spending-stop evaluation and wait binding (`spending_stop_card`): holds non-answer wakes only while
@@ -153,7 +154,13 @@ export async function spendingStopNow(
   return usd < stop
     ? null
     : {
-        line: `This work has used ${usd.toFixed(2)} dollars (billed, or at list price on a plan), past its spending stop of ${stop.toFixed(2)}. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options, labelled in his language: id \`${KEEP_GOING}\`, keep going up to ${(stop + step).toFixed(2)} dollars, and id \`${STOP_HERE}\`, stop here; what was spent and that new stop as its context's last line. Until it is answered, nothing wakes you but the answer. If he picks \`${STOP_HERE}\`, \`finish\` with what you have.`,
+        line: briefText("spending-stop.v1", [], {
+          keepGoing: KEEP_GOING,
+          next: (stop + step).toFixed(2),
+          stop: stop.toFixed(2),
+          stopHere: STOP_HERE,
+          usd: usd.toFixed(2),
+        }),
       };
 }
 

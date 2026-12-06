@@ -40,7 +40,7 @@ import { matterOrPersonalOf, queue } from "./event-queue";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matterNet from "./matter-net";
 import {
-  PERSONAL_BRIEF,
+  readPersonalBrief,
   roleAssignmentOf,
   standingAgentOf,
 } from "./role-agents";
@@ -199,7 +199,7 @@ test("the first arrival no matter's agent takes, with no agent at all, starts th
     await poll("whatsapp:1");
     await poll("whatsapp:2");
     const personal = standingAgentOf(s.desk.db, "personal");
-    expect(personal?.brief).toBe(PERSONAL_BRIEF);
+    expect(personal?.brief).toBe(readPersonalBrief());
     const asg = asgOf(s.desk, personal?.id ?? "");
     expect(
       queuedEvents(s.desk.db, asg)
@@ -228,7 +228,7 @@ test("the first arrival no matter's agent takes, with no agent at all, starts th
 test("no Personal agent is registered while the start is blocked or the desk is full", () => {
   const s = setup();
   const place = (blocked?: string) =>
-    roleAssignmentOf(s.desk, "personal", PERSONAL_BRIEF, blocked);
+    roleAssignmentOf(s.desk, "personal", readPersonalBrief(), blocked);
   expect(place("the runtime is signed out")).toEqual({
     why: "the runtime is signed out",
   });
@@ -690,7 +690,7 @@ test("a stopped agent holds no news: with the Personal agent stopped, an arrival
   });
   try {
     const { id: personal } = insertAgent(s.desk.db, {
-      brief: PERSONAL_BRIEF,
+      brief: readPersonalBrief(),
       role: "personal",
       runtime: "claude",
     });

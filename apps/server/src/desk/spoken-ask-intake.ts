@@ -20,7 +20,7 @@ import {
 import { queue } from "./event-queue";
 import { askMainSession, isAsking } from "./main-session";
 import {
-  PERSONAL_BRIEF,
+  readPersonalBrief,
   roleAssignmentOf,
   roleStartBlockOf,
 } from "./role-agents";
@@ -213,7 +213,7 @@ export async function receiveSpokenAsks(desk: Desk) {
         const place = roleAssignmentOf(
           desk,
           "personal",
-          PERSONAL_BRIEF,
+          readPersonalBrief(),
           blocked
         );
         if ("assignment" in place) {

@@ -89,7 +89,7 @@ import {
   handOutNext,
   openIntentions,
 } from "./hand-out-tick";
-import { MAIN_BRIEF } from "./main-session-prompt";
+import { readMainBrief } from "./main-session-prompt";
 import {
   endAgentsOnOverMatters,
   foldAssignments,
@@ -680,7 +680,7 @@ export async function wakeDue(desk: Desk) {
 export async function tick(desk: Desk, isPollDue = true) {
   await applyAgentChanges(desk);
   await advanceMoves(desk);
-  standUp(desk, "main", MAIN_BRIEF);
+  standUp(desk, "main", readMainBrief());
   standUp(desk, "caretaker", caretakerBriefOf());
   // Ask Life may come at any moment: the main session is taken back from his Mac whenever he left it, no wake needed.
   await takeBackMainIfLeft(desk);

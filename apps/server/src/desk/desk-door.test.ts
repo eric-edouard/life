@@ -264,12 +264,12 @@ test("the contract: his own Life's agent is told the Mac is its own; a second Li
   const second = await readPacket(desk, on(desk, id), false);
   expect(own).toContain("this Mac is yours");
   expect(own).toContain("1Password");
-  expect(own).toContain("Reaching him");
+  expect(own).toContain("Reaching Test");
   for (const text of [second]) {
     expect(text).toContain("You have your door's tools only.");
     expect(text).not.toContain("this Mac is yours");
     expect(text).not.toContain("1Password");
-    expect(text).not.toContain("Reaching him");
+    expect(text).not.toContain("Reaching Test");
   }
   process.env.LIFE_NOW = "2026-03-01T09:30:00.000Z";
   try {
@@ -283,21 +283,21 @@ test("the contract: his own Life's agent is told the Mac is its own; a second Li
   for (const text of [own, second]) {
     expect(text).toContain("The one gate");
     // No plan card (his yes of 25 Nov 2026): work first, ask only what is his; Life's voice on every card.
-    expect(text).toContain("Ask him only what is his");
+    expect(text).toContain("Ask Test only what is Test's");
     expect(text).toContain("a finish with no card sends nothing");
     expect(text).toContain(
       "write it in Life's voice: Life's voice, in every answer"
     );
     expect(text).toContain("name the matter before you act");
     expect(text).toContain("never with a Monitor");
-    expect(text).toContain("he is here, so answer and ask him in the chat");
-    expect(text).toContain("never by his yes in the chat");
+    expect(text).toContain("Test is here, so answer and ask Test in the chat");
+    expect(text).toContain("never by Test's yes in the chat");
     expect(text).toContain(
-      "every question or decision that needs his answer goes as a card"
+      "every question or decision that needs Test's answer goes as a card"
     );
     expect(text).toContain("never a question left in the chat");
     expect(text).toContain("An `arrival.confirmed` event");
-    expect(text).toContain("his own commitment");
+    expect(text).toContain("Test's own commitment");
     expect(text).toContain(
       "Write a card's `context` in Markdown: why you ask, why this draft, what you tried"
     );
@@ -391,7 +391,7 @@ test("a project's cap is its latest budget: at it the line offers one more step;
     // Its cap, not 2% of the month's 100 dollars.
     expect(await spent(4)).toBeNull();
     expect(await spent(6)).toContain(
-      'past its spending stop of 5.00. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options, labelled in his language: id `keep_going`, keep going up to 10.00 dollars, and id `stop_here`, stop here'
+      'past its spending stop of 5.00. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options, labelled in Test\'s language: id `keep_going`, keep going up to 10.00 dollars, and id `stop_here`, stop here'
     );
     // spending-card-option-by-id (#2167): his "keep going" is known by its id, whatever the labels' language or order.
     const card = (
