@@ -39,12 +39,16 @@ private func cache() -> ReadCache {
     asks.items.apply(.succeeded(read, at))
     asks.queue(AnswerRequest(ref: "a", options: ["done"]), origin: lifeA, at: at)
     (asks.naming, asks.namingWords, asks.openedAskRef) = ("a", "Cla", "a")
-    asks.beginDraftEdit(.init(ref: "a", title: "Reply", matter: nil, originalText: "Hi"))
+    asks.beginDraftEdit(.init(ref: "a", title: "Reply", matter: nil, kind: .byWords))
+    _ = asks.commitDraftEdit("Shorter")
+    #expect(asks.sentChange != nil)
+    asks.beginDraftEdit(.init(ref: "a", title: "Reply", matter: nil, kind: .byHand(originalText: "Hi")))
     asks.show("a", row: UUID(), isShown: true)
     asks.startOver()
     #expect(asks.threadScreen.visible == nil)
     #expect(asks.items.value == nil && asks.queued.entries.isEmpty && asks.caughtUp == nil)
     #expect(asks.naming == nil && asks.namingWords.isEmpty && asks.openedAskRef == nil && asks.draftEdit == nil)
+    #expect(asks.sentChange == nil)
     #expect(read.asks.allSatisfy { asks.ask($0.ref) == nil })
 }
 
@@ -57,7 +61,7 @@ private func cache() -> ReadCache {
         holds.calls.append("\(matter):\(isHis)")
         return true
     }
-    let edit = ThreadAsks.DraftEdit(ref: "dec_1", title: "Reply", matter: "m_1", originalText: "See you at 8")
+    let edit = ThreadAsks.DraftEdit(ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
     asks.beginDraftEdit(edit)
     #expect(asks.commitDraftEdit("  ") == nil && asks.draftEdit == edit)
     #expect(asks.commitDraftEdit("See you at 8 ") == nil && asks.draftEdit == nil)
@@ -128,4 +132,21 @@ private func cache() -> ReadCache {
     asks.show("card/0", row: rows[0], isShown: false)
     #expect(asks.threadScreen.visible?.last == "card/0")
     #expect(asks.threadScreen.tab == "thread")
+}
+
+/// "Change something…" goes through the Ask Life field: no matter held, his words go as `revise` and stay shown as on
+/// their way until Life answers.
+@MainActor @Test func aChangeByWordsGoesThroughTheFieldAsARevise() {
+    let asks = ThreadAsks(cache: nil)
+    var held: [String] = []
+    asks.holdMatter = { matter, _ in
+        held.append(matter)
+        return true
+    }
+    asks.beginDraftEdit(.init(ref: "dec_1", title: "Reply", matter: "m_1", kind: .byWords))
+    #expect(asks.commitDraftEdit(" ") == nil && asks.draftEdit != nil)
+    #expect(asks.commitDraftEdit("Make it warmer") == .revising("dec_1", "Make it warmer"))
+    #expect(asks.draftEdit == nil && asks.sentChange == .init(ref: "dec_1", words: "Make it warmer"))
+    asks.changeSettled("dec_1")
+    #expect(asks.sentChange == nil && held.isEmpty)
 }

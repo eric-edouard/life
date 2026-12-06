@@ -48,8 +48,6 @@ struct AskFullScreenView: View {
     @State private var earlierDraft: String?
     @State private var keptCheck: Decision?
     @State private var keptTo: String?
-    /// His "Change something…" on its way, until Life's card carries it as `revision`.
-    @State private var sentChange: String?
     @State private var quickEdits = DraftChangeSection.QuickEdits()
     /// Going through guessed people: where he is in the list he opened.
     @State private var walk: PeopleWalk?
@@ -103,7 +101,7 @@ struct AskFullScreenView: View {
                     try? await Task.sleep(for: .seconds(1))
                     guard !Task.isCancelled, !isConfirmingUndo, !isEditingThisDraft else { return }
                     if let next = walk?.next(isOpen: isOpen) {
-                        (walk, tapped, sentChange) = (next, nil, nil)
+                        (walk, tapped) = (next, nil)
                         Motion.animate { open(next.ref) }
                     } else {
                         dismiss()
@@ -111,7 +109,7 @@ struct AskFullScreenView: View {
                 }
                 .onChange(of: activeRef.map(life.asks.latestRef(from:)), initial: true) { _, latest in
                     guard let latest, latest != resolvedRef else { return }
-                    (tapped, sentChange) = (nil, nil)
+                    tapped = nil
                     open(latest)
                 }
                 // A new draft on the same card or on the card that replaced it: the one before stays above it.
@@ -264,7 +262,7 @@ struct AskFullScreenView: View {
             if let check, check.draft != nil {
                 DraftChangeSection(
                     ask: ask, check: check, action: action, isEditingThisDraft: isEditingThisDraft,
-                    isAnswered: isAnswered, sentChange: $sentChange, tapped: $tapped, quickEdits: $quickEdits)
+                    isAnswered: isAnswered, tapped: $tapped, quickEdits: $quickEdits)
                 if isShown {
                     askExtras(ask: ask, check: check, look: look)
                         .disabled(isAnswered || action.isRunning)
@@ -288,7 +286,7 @@ struct AskFullScreenView: View {
                 // Keyed by the card: going through people, the next one starts fresh (no Later menu left open).
                 AskActionsSection(
                     ask: ask, check: check ?? keptCheck, action: action, tapped: tapped, words: words,
-                    isRedoing: (check ?? keptCheck)?.change(sent: sentChange)?.state == .redoing,
+                    isRedoing: (check ?? keptCheck)?.change(sent: life.asks.sentChange(ask.ref))?.state == .redoing,
                     isEditingThisDraft: isEditingThisDraft, isConfirmingUndo: $isConfirmingUndo,
                     answer: { id in answer(id, ask: ask) },
                     later: { until in later(ask, until: until) },

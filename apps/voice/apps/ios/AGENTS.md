@@ -15,8 +15,8 @@ Asks, Matters and Profiles are pushed on it (`OutsideThreadDoor.overlayPath`, `O
 Everything over the thread (pushed Asks/Matters/Profiles, native `SettingsScreen` sheet, Pendant and its sheets, confirmations, Files picker) is a case of `Root/OutsideThread.swift`, opened through `OutsideThreadDoor` and presented there alone. The thread and every pushed page stay mounted together, so a screen-wide event (the keyboard opening) acts only where `\.isTopLayer` is true. Rows like `ItemRow` draw in both; a thread-only effect checks `\.isInThread`, and new `ThreadAsks` state resets in `startOver()`.
 
 Sending in `AskField` while an Ask, Matter or Profile is open goes through `LifeThread.tell` (that matter's worker when
-it has one, else Ask Life with the item), then `door.closeOverlays()`. A draft's Edit chip uses the same field
-(`ThreadAsks.draftEdit`, `answer_decision` `edit`). Its words and keys are `AskComposer` (`DesignSystem/AskComposer.swift`); which
+it has one, else Ask Life with the item), then `door.closeOverlays()`. A draft's Edit and "Change something…" chips use the same field, the app's
+one text input (`ThreadAsks.draftEdit`: `answer_decision` `edit`, or `revise` under "What do you want to change?"). Its words and keys are `AskComposer` (`DesignSystem/AskComposer.swift`); which
 key shows and when the words take their own row are Kit's (`Composer`). Each attachment uploads to Life's `POST /files`
 the moment he picks it (`AskAttachment`: photos as JPEG 0.8, long edge at most 3072 px); the phone's copy
 (`LifeStore.keptFile`) goes once no entry of `read_thread` shows it.

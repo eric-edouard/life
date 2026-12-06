@@ -557,9 +557,11 @@ final class LifeStore {
         await answerNaming(check, request, who: who)
     }
 
-    /// His edited draft sent: Life replaces the card with his exact text.
+    /// His change of a draft sent: by hand, Life replaces the card with his exact text; by words, its agent redoes it.
     func commitDraftEdit(_ text: String) async {
-        if let request = asks.commitDraftEdit(text) { await answer(request) }
+        guard let request = asks.commitDraftEdit(text) else { return }
+        await answer(request)
+        asks.changeSettled(request.ref)
     }
 
     /// His Later on an ask: until his own time, or (none) Life picks until when.

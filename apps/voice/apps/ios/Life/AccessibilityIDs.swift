@@ -19,6 +19,7 @@ enum AID {
     static func askFailure(_ ref: String) -> String { "ask.failure.\(ref)" }
     static func askUndo(_ ref: String) -> String { "ask.undo.\(ref)" }
     static func askHandEdit(_ ref: String) -> String { "ask.handEdit.\(ref)" }
+    static func askChange(_ ref: String) -> String { "ask.change.\(ref)" }
     static func matterHold(_ id: String) -> String { "matter.hold.\(id)" }
     // The folded voices row and its card (`VoicesRow`)
     static let voicesRow = "voices.row"

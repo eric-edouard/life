@@ -27,9 +27,12 @@ public final class ThreadAsks {
     public var namingWords = ""
     /// The voice he named last: the line above the next one ("Clara Hart: named · Undo").
     public private(set) var namedVoice: NamedVoice?
-    /// The draft he is editing in the Ask Life field: opening holds its matter so Life stops redrafting; leaving it
-    /// unchanged hands it back; sending replaces the card with his exact text (`answer_decision` `edit`).
+    /// The draft he is changing in the Ask Life field, the one text input: by hand (opening holds its matter so Life
+    /// stops redrafting; leaving it unchanged hands it back; sending replaces the card with his exact text,
+    /// `answer_decision` `edit`), or by saying what to change (`revise`: the card's agent redoes it in place).
     public private(set) var draftEdit: DraftEdit?
+    /// His words on what to change, on their way, until Life's card carries them as `revision`.
+    public private(set) var sentChange: SentChange?
     /// Who moves next on a matter, he (`true`) or Life: whether Life wrote it (`LifeStore.holdMatter`).
     @ObservationIgnored public var holdMatter: (String, Bool) async -> Bool = { _, _ in false }
 
@@ -58,11 +61,23 @@ public final class ThreadAsks {
         public let ref: String
         public let title: String
         public let matter: String?
-        public let originalText: String
+        public let kind: Kind
 
-        public init(ref: String, title: String, matter: String?, originalText: String) {
-            (self.ref, self.title, self.matter, self.originalText) = (ref, title, matter, originalText)
+        public enum Kind: Equatable, Sendable {
+            /// He rewrites the draft himself, starting from its text.
+            case byHand(originalText: String)
+            /// He says what to change; Life redrafts.
+            case byWords
         }
+
+        public init(ref: String, title: String, matter: String?, kind: Kind) {
+            (self.ref, self.title, self.matter, self.kind) = (ref, title, matter, kind)
+        }
+    }
+
+    public struct SentChange: Equatable, Sendable {
+        public let ref: String
+        public let words: String
     }
 
     /// `cache` keeps `queued` across launches.
@@ -83,7 +98,7 @@ public final class ThreadAsks {
         (items, queued, caughtUp, taps, pushedCards, answeredAsks) = (
             ReadState(), QueuedAnswers(), nil, AnswerTaps(), PushedCards(), [:]
         )
-        (openedAskRef, naming, namingWords, namedVoice, draftEdit) = (nil, nil, "", nil, nil)
+        (openedAskRef, naming, namingWords, namedVoice, draftEdit, sentChange) = (nil, nil, "", nil, nil, nil)
         shownRows = []
     }
 
@@ -267,10 +282,11 @@ public final class ThreadAsks {
 
     // MARK: Draft edit
 
-    /// Opens his edit of a draft: its matter, if any, is held for him (`holdMatter`) while he edits.
+    /// Opens his change of a draft: by hand, its matter, if any, is held for him (`holdMatter`) while he edits.
     public func beginDraftEdit(_ edit: DraftEdit) {
+        cancelDraftEdit()
         draftEdit = edit
-        draftEditTake?.cancel()
+        guard case .byHand = edit.kind else { return }
         draftEditTake = edit.matter.map { matter in Task { await holdMatter(matter, true) } }
     }
 
@@ -282,17 +298,31 @@ public final class ThreadAsks {
         Task { if await take.value { _ = await holdMatter(matter, false) } }
     }
 
-    /// His edited text sent: the answer replacing the card with it; nil when empty (the edit stays open) or unchanged
-    /// (handed back, as Cancel).
+    /// His text sent: by hand, the answer replacing the card with it; by words, what to change, kept as `sentChange`
+    /// until `changeSettled`. Nil when empty (the edit stays open) or a hand edit unchanged (handed back, as Cancel).
     public func commitDraftEdit(_ text: String) -> AnswerRequest? {
         guard let edit = draftEdit else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        guard trimmed != edit.originalText else {
-            cancelDraftEdit()
-            return nil
+        switch edit.kind {
+        case .byHand(let originalText):
+            guard trimmed != originalText else {
+                cancelDraftEdit()
+                return nil
+            }
+            (draftEdit, draftEditTake) = (nil, nil)
+            return .editing(edit.ref, to: trimmed)
+        case .byWords:
+            (draftEdit, sentChange) = (nil, SentChange(ref: edit.ref, words: trimmed))
+            return .revising(edit.ref, trimmed)
         }
-        (draftEdit, draftEditTake) = (nil, nil)
-        return .editing(edit.ref, to: trimmed)
+    }
+
+    /// His words on what to change in the card `ref`, while on their way.
+    public func sentChange(_ ref: String) -> String? { sentChange?.ref == ref ? sentChange?.words : nil }
+
+    /// Life answered his change: the card now carries it, or says why not.
+    public func changeSettled(_ ref: String) {
+        if sentChange?.ref == ref { sentChange = nil }
     }
 }

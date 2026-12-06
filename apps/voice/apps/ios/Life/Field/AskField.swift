@@ -40,7 +40,11 @@ struct AskField: View {
     private var hasBar: Bool { draftEdit != nil }
 
     private var prompt: String {
-        if draftEdit != nil { return "Your message" }
+        switch draftEdit?.kind {
+        case .byHand: return "Your message"
+        case .byWords: return "What do you want to change?"
+        case nil: break
+        }
         return contextPrompt ?? "Ask Life or hold to talk"
     }
 
@@ -58,7 +62,7 @@ struct AskField: View {
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching),
                 send: send, stop: stop, listening: $isSpeaking, plus: isAttaching ? attachMenu : nil
             )
-            .identified(draftEdit.map { AID.askHandEdit($0.ref) })
+            .identified(draftEdit.map { edit in edit.kind == .byWords ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) })
             .font(.ownerMessage).foregroundStyle(Palette.fg)
             .padding(.leading, isAttaching ? Metrics.Spacing.xs : Metrics.Spacing.l)
             .padding(.trailing, Metrics.Spacing.xs)
@@ -170,7 +174,8 @@ struct AskField: View {
     private func editBar(_ edit: ThreadAsks.DraftEdit) -> some View {
         HStack(spacing: Metrics.Spacing.m) {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Editing draft").font(.metaStrong).foregroundStyle(Palette.muted)
+                Text(edit.kind == .byWords ? "Changing draft" : "Editing draft").font(.metaStrong)
+                    .foregroundStyle(Palette.muted)
                 Text(edit.title).font(.bodyStrong).lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -180,7 +185,7 @@ struct AskField: View {
                 )
                 .background(Palette.tint, in: .circle)
             }
-            .buttonStyle(.plain).accessibilityLabel("Cancel edit")
+            .buttonStyle(.plain).accessibilityLabel(edit.kind == .byWords ? "Cancel change" : "Cancel edit")
         }
         .padding(.leading, Metrics.Spacing.l).padding(.trailing, Metrics.Spacing.s).padding(
             .vertical, Metrics.Spacing.s
