@@ -89,6 +89,7 @@ struct RootView: View {
                         ThreadView(thread: thread, isInterviewShown: $isInterviewShown)
                             .id(life.parties.generation.current)
                             .environment(\.isTopLayer, door.shown.isEmpty)
+                            .environment(\.isInThread, true)
 
                         InChatOverlayStack(door: door)
                     }

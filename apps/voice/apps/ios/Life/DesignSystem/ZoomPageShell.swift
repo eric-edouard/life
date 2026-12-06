@@ -88,6 +88,8 @@ extension EnvironmentValues {
     /// Whether this layer (the thread, or one in-chat overlay) is the one on top: the thread and every overlay stay
     /// mounted together, so a screen-wide event acts only on the top one.
     @Entry var isTopLayer = true
+    /// Whether this view is drawn in the thread itself, not in an overlay over it.
+    @Entry var isInThread = false
 }
 
 extension View {

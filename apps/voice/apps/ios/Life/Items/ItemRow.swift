@@ -11,6 +11,8 @@ struct ItemRow: View {
     var isBrought = false
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(\.isInThread) private var isInThread
+    @State private var row = UUID()
 
     private var look: AskLook? { ask.check.map(AskLook.init) }
 
@@ -57,9 +59,10 @@ struct ItemRow: View {
             .accessibilityValue(life.asks.isQueued(ask.ref) ? UICopy.queued : ask.state == .settled ? "Settled" : "")
             .contextMenu { menu }
         }
-        // On screen, its ref goes with his next words, so Life knows which card he means.
-        .onScrollVisibilityChange(threshold: 0.5) { life.asks.show(ask.ref, isShown: $0) }
-        .onDisappear { life.asks.show(ask.ref, isShown: false) }
+        // In the thread and on screen, its ref goes with his next words, so Life knows which card he means; an overlay's
+        // rows never count.
+        .onScrollVisibilityChange(threshold: 0.5) { if isInThread { life.asks.show(ask.ref, row: row, isShown: $0) } }
+        .onDisappear { if isInThread { life.asks.show(ask.ref, row: row, isShown: false) } }
         .id(ask.ref)
     }
 }

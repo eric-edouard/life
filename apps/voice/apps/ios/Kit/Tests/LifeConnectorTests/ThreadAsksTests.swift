@@ -40,7 +40,9 @@ private func cache() -> ReadCache {
     asks.queue(AnswerRequest(ref: "a", options: ["done"]), origin: lifeA, at: at)
     (asks.naming, asks.namingWords, asks.openedAskRef) = ("a", "Cla", "a")
     asks.beginDraftEdit(.init(ref: "a", title: "Reply", matter: nil, originalText: "Hi"))
+    asks.show("a", row: UUID(), isShown: true)
     asks.startOver()
+    #expect(asks.threadScreen.visible == nil)
     #expect(asks.items.value == nil && asks.queued.entries.isEmpty && asks.caughtUp == nil)
     #expect(asks.naming == nil && asks.namingWords.isEmpty && asks.openedAskRef == nil && asks.draftEdit == nil)
     #expect(read.asks.allSatisfy { asks.ask($0.ref) == nil })
@@ -111,13 +113,19 @@ private func cache() -> ReadCache {
 }
 
 /// His words from the thread carry the asks on screen (at most 20, the latest seen kept), so Life knows which card he
-/// means; a row that left is not sent.
+/// means; a row that left is not sent, unless another row of the same ask is still on screen.
 @MainActor @Test func theThreadScreenNamesTheAsksOnScreen() {
     let asks = ThreadAsks(cache: cache())
     #expect(asks.threadScreen.visible == nil)
-    for i in 0..<22 { asks.show("card/\(i)", isShown: true) }
-    asks.show("card/21", isShown: false)
-    asks.show("card/0", isShown: true)
+    let rows = (0..<22).map { _ in UUID() }
+    for i in 0..<22 { asks.show("card/\(i)", row: rows[i], isShown: true) }
+    asks.show("card/21", row: rows[21], isShown: false)
+    asks.show("card/0", row: rows[0], isShown: true)
     #expect(asks.threadScreen.visible == (2..<21).map { "card/\($0)" } + ["card/0"])
+    // The same ask shown twice: one row leaving keeps it while the other stays.
+    let twice = UUID()
+    asks.show("card/0", row: twice, isShown: true)
+    asks.show("card/0", row: rows[0], isShown: false)
+    #expect(asks.threadScreen.visible?.last == "card/0")
     #expect(asks.threadScreen.tab == "thread")
 }
