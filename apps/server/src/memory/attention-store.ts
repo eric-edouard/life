@@ -167,7 +167,9 @@ export function withoutDroppedOf(
     primarySource:
       primarySource && isKept(primarySource) ? primarySource : first.sourceRef,
     ...(rejectedClosures && {
-      rejectedClosures: rejectedClosures.filter(isKept),
+      rejectedClosures: rejectedClosures.filter((r) =>
+        namedRefsOf(m, [r]).every(isKept)
+      ),
     }),
     sources,
     steps: m.steps.filter((step) => isKept(step.ref)),
@@ -346,17 +348,29 @@ export function markOfferedForInbox(
   return count;
 }
 
+/** `refs` as a deletion may name them: each as written, and channel-qualified when it is one of `m`'s sources. */
+const namedRefsOf = (m: AttentionMatter, refs: readonly string[]) => [
+  ...refs,
+  ...m.sources.filter((s) => refs.includes(s.sourceRef)).flatMap(sourceRefsOf),
+];
+
+/** Every ref version `m` cites: its steps, its sources, and the closures it rests on or refused. */
 const versionRefsOf = (m: AttentionMatter) => [
   ...new Set([
     ...m.steps.map((s) => s.ref),
     ...m.sources.flatMap(sourceRefsOf),
+    ...namedRefsOf(m, [
+      ...(m.closingRefs ?? []),
+      ...(m.rejectedClosures ?? []),
+    ]),
   ]),
 ];
 
 /**
  * The matter versions a deletion reaching `reached` (their `shownKeyOf.attention` keys) keeps, each with the refs it
  * reads on without: every one still shown, unless what it is about goes (its id, its primary source, a lone step's
- * step) or its own words (written lines, `matterKey`) hold the deleted words (`holdsWords`). Those stay hidden whole.
+ * step, a closure it rests on, each as written or channel-qualified) or its own words (written lines, `matterKey`, its
+ * wait's text matches) hold the deleted words (`holdsWords`). Those stay hidden whole.
  */
 export function keptMatterVersionsOf(
   reached: readonly string[],
@@ -374,25 +388,29 @@ export function keptMatterVersionsOf(
     const primary = primaryOfMatter(m);
     const about = [
       m.id,
-      ...m.sources.filter((s) => s.sourceRef === primary).flatMap(sourceRefsOf),
-      ...(primary ? [primary] : []),
       // A closure on a source that goes: the version before it reads instead.
-      ...(m.closingRefs ?? []),
+      ...namedRefsOf(m, [
+        ...(primary ? [primary] : []),
+        ...(m.closingRefs ?? []),
+      ]),
       ...m.steps
         .filter((s) => m.matterKey === loneStepKeyOf(s.ref))
         .map((s) => s.ref),
     ];
     if (
       about.some(isReached) ||
-      holdsWords([...writtenLinesOf(m), m.matterKey], [])
+      holdsWords(
+        [
+          ...writtenLinesOf(m),
+          m.matterKey,
+          ...(m.wait?.events.flatMap((e) => e.text_matches ?? []) ?? []),
+        ],
+        []
+      )
     ) {
       return [];
     }
-    const dropped = [
-      ...new Set(
-        [...versionRefsOf(m), ...(m.rejectedClosures ?? [])].filter(isReached)
-      ),
-    ];
+    const dropped = [...new Set(versionRefsOf(m).filter(isReached))];
     return dropped.length > 0 ? [{ dropped, key }] : [];
   });
 }

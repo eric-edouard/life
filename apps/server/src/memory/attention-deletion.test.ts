@@ -65,8 +65,11 @@ function storedMatter(title: string, extra: Record<string, unknown> = {}) {
   return { file, matter: made.matter };
 }
 
-/** `storedMatter`, then Life's close of it on `GONE` alone. */
-function closedOnGone(title: string) {
+/** `storedMatter`, then Life's close of it on `close` alone. */
+function closedOnGone(
+  title: string,
+  close: Record<string, string> = { sourceRef: CLOSE }
+) {
   const stored = storedMatter(title);
   const closed = applyResolve(
     stored.matter,
@@ -77,14 +80,16 @@ function closedOnGone(title: string) {
         {
           at: "2026-12-01T11:00:00Z",
           quote: "All done, roof fixed",
-          sourceRef: CLOSE,
+          ...close,
         },
       ],
     }),
     {
       at: "2026-12-01T12:00:00Z",
       policyHash: "abcdef0123456789",
-      readInRun: new Map([[CLOSE, { text: "All done, roof fixed." }]]),
+      readInRun: new Map([
+        [close.sourceRef ?? CLOSE, { text: "All done, roof fixed." }],
+      ]),
     }
   );
   if (!closed.ok) {
@@ -204,6 +209,36 @@ test("case wait-holds-deleted-words-hidden: a matter whose wait expects the dele
   expect(
     readAttentionMatters(
       deletionOf(file, ["confirm Monday's start"], true),
+      undefined,
+      file
+    )
+  ).toEqual([]);
+});
+
+test("case deleted-closing-source-by-channel-reopens: a close on a source named by its channel and id is hidden when that message goes", () => {
+  const { file, matter } = closedOnGone("Fix the roof", {
+    channel: "whatsapp",
+    sourceRef: "w-done",
+  });
+  const [read] = readAttentionMatters(
+    deletionOf(file, ["All done, roof fixed"], true, [CLOSE]),
+    undefined,
+    file
+  );
+  expect(read?.rev).toBe(matter.rev);
+  expect(read?.closingRefs).toBeUndefined();
+});
+
+test("case wait-match-holds-deleted-words-hidden: a matter whose wait matches on the deleted words stays hidden whole", () => {
+  const { file } = storedMatter("Fix the roof", {
+    wait: {
+      events: [{ person: "person:p-roofer", text_matches: "start on Monday" }],
+      expects: "the roofer to confirm",
+    },
+  });
+  expect(
+    readAttentionMatters(
+      deletionOf(file, ["start on Monday"], true),
       undefined,
       file
     )
