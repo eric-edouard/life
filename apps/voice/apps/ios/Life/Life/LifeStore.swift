@@ -76,6 +76,7 @@ final class LifeStore {
     private var lost: MCPError?
     /// One read of each kind at a time, plus one more pass.
     @ObservationIgnored private let flights: ReadFlights
+    @ObservationIgnored private let linkFetches: ReadFanout<LifeLinkRead>
     @ObservationIgnored private var hasReadSinceLaunch = false
 
     init(
@@ -95,6 +96,7 @@ final class LifeStore {
         self.api = api
         parties = PartyBook(pictures: PictureCache(directory: pictures, api: api), generation: PairingGeneration())
         flights = ReadFlights(generation: parties.generation)
+        linkFetches = ReadFanout(flights: flights, generation: parties.generation)
         runner = LifeActions(api: api, now: now)
         thread = LifeThread(
             api: api,
@@ -264,19 +266,18 @@ final class LifeStore {
         }
     }
 
-    /// A `life:` link's page (`fetch`): read when opened, serialized per ref and pairing via `flights`, and updating
-    /// shared connection bookkeeping (`recordConnection`) so an unreachable evidence fetch flips `isOutOfReach`.
+    /// A `life:` link's page (`fetch`): serialized and coalesced per ref and pairing via `linkFetches` so every waiting
+    /// view receives the result, while updating shared connection bookkeeping (`recordConnection`).
     func fetch(_ ref: String, _ update: @escaping (ReadState<LifeLinkRead>.Event) -> Void) async {
-        await flights.run("fetch-\(ref)") { [self] in
+        await linkFetches.run("fetch-\(ref)", deliver: update) { [self] in
             let asked = now()
             recordConnection(.started as ReadState<LifeLinkRead>.Event, asked: asked)
-            update(.started)
             guard let event = await LifeLinkRead.read(ref, api: api, generation: parties.generation, now: now) else {
-                return
+                return nil
             }
             if case .failed(.notPaired) = event { forgetPairing() }
             recordConnection(event, asked: asked)
-            update(event)
+            return event
         }
     }
 

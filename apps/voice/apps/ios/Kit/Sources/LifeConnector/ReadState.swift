@@ -169,6 +169,42 @@ public final class ReadFlights {
     }
 }
 
+/// Serializes and coalesces `ReadState<Value>.Event` reads per `(key, pairing)` on top of `ReadFlights` and delivers
+/// each pass's events to every caller that started or joined that pass, so no view is left spinning.
+@MainActor
+public final class ReadFanout<Value: Sendable> {
+    private struct Flight: Hashable {
+        let key: String
+        let pairing: Int
+    }
+    private let flights: ReadFlights
+    private let generation: PairingGeneration
+    private var queuedWaiters: [Flight: [(ReadState<Value>.Event) -> Void]] = [:]
+
+    public init(flights: ReadFlights, generation: PairingGeneration) {
+        self.flights = flights
+        self.generation = generation
+    }
+
+    public func run(
+        _ key: String,
+        deliver: @escaping (ReadState<Value>.Event) -> Void,
+        read: @escaping @MainActor () async -> ReadState<Value>.Event?
+    ) async {
+        let current = generation.current
+        queuedWaiters = queuedWaiters.filter { $0.key.pairing == current }
+        let flight = Flight(key: key, pairing: current)
+        queuedWaiters[flight, default: []].append(deliver)
+        await flights.run(key) { [self] in
+            let waiters = queuedWaiters.removeValue(forKey: flight) ?? []
+            guard !waiters.isEmpty else { return }
+            for waiter in waiters { waiter(.started) }
+            guard let event = await read() else { return }
+            for waiter in waiters { waiter(event) }
+        }
+    }
+}
+
 /// The wait before retry number `attempt` (from 0) of a first read: 1, 2, 4, 8, 16 seconds, then every 30.
 public func firstReadRetryDelay(attempt: Int) -> Duration {
     .seconds(attempt < 5 ? 1 << attempt : 30)

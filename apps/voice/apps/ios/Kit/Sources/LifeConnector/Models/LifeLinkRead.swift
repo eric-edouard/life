@@ -42,7 +42,7 @@ public enum LifeLinkRead: Sendable, Equatable {
         }
     }
 
-    public init(_ text: String, ref: String? = nil) {
+    public init(_ text: String, ref: String? = nil, timeZone: TimeZone = .current) {
         if let person = try? JSONDecoder().decode(Person.self, from: Data(text.utf8)) {
             self = .person(name: person.name, line: person.line)
             return
@@ -74,8 +74,9 @@ public enum LifeLinkRead: Sendable, Equatable {
             return
         }
         if let latest = try? LatestPage.parsed(text) {
+            let dayFormat = Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day().dateSeparator(.dash)
             var lines = latest.latest.compactMap { item -> String? in
-                let day = item.at.formatted(.iso8601.year().month().day().dateSeparator(.dash))
+                let day = item.at.formatted(dayFormat)
                 let head = "**\(day) · \(item.channel)**"
                 let body: String
                 if let summary = item.summary?.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty {
@@ -95,13 +96,12 @@ public enum LifeLinkRead: Sendable, Equatable {
                 return "\(head)\n\(body)"
             }
             if lines.isEmpty { lines.append("No exchanges recorded yet.") }
-            if let nextBefore = latest.nextBefore, !nextBefore.isEmpty {
-                let base = ref?.components(separatedBy: "/latest").first
-                if let base, !base.isEmpty {
-                    lines.append("[Earlier](life:\(base)/latest/before/\(nextBefore))")
-                } else {
-                    lines.append("Earlier exchanges before \(nextBefore).")
-                }
+            if let base = ref?.components(separatedBy: "/latest").first, !base.isEmpty,
+                let nextRef = latest.earlier(of: base)
+            {
+                lines.append("[Earlier](life:\(nextRef))")
+            } else if let nextBefore = latest.nextBefore, !nextBefore.isEmpty {
+                lines.append("Earlier exchanges before \(nextBefore).")
             }
             self = .text(lines.joined(separator: "\n\n"))
             return
