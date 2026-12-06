@@ -20,7 +20,7 @@ private func idris(_ name: String, picture: String? = nil) -> Party {
 }
 
 /// A gate a test opens once: whoever waits on it goes on.
-private func gate() -> (wait: @Sendable () async -> Void, open: () -> Void) {
+func gate() -> (wait: @Sendable () async -> Void, open: () -> Void) {
     let (stream, continuation) = AsyncStream<Void>.makeStream()
     return ({ for await _ in stream { return } }, { continuation.yield() })
 }

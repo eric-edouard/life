@@ -173,7 +173,19 @@ struct AskFullScreenView: View {
             sourceID: presentation.sourceID,
             trailingLabel: topRightMeta
         ) {
-            if let ask {
+            if !isOriginAllowed {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    NoticeBlock(
+                        title: "Already handled",
+                        message: "This ask is no longer waiting on you.",
+                        isSettled: true,
+                        mark: .tick
+                    )
+                    Button("Back to chat") { closeOverlay() }
+                        .buttonStyle(.pill(.quiet))
+                }
+                .padding(.top, Metrics.Spacing.xl)
+            } else if let ask {
                 askBody(ask)
             } else if let fetched = fetchedLink.value {
                 FetchedLinkBody(read: fetched, paragraph: .threadBody)
@@ -186,6 +198,7 @@ struct AskFullScreenView: View {
                     )
                     Button("Try again") { Task { await resolveIfNeeded() } }
                         .buttonStyle(.pill(.quiet))
+                        .disabled(isLoading)
                 }
                 .padding(.top, Metrics.Spacing.xl)
             } else if case .failed(let message) = fetchedLink.phase {
@@ -196,9 +209,10 @@ struct AskFullScreenView: View {
                     )
                     Button("Try again") { Task { await resolveIfNeeded() } }
                         .buttonStyle(.pill(.quiet))
+                        .disabled(isLoading)
                 }
                 .padding(.top, Metrics.Spacing.xl)
-            } else if isNotFound || !isOriginAllowed {
+            } else if isNotFound {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     NoticeBlock(
                         title: "Already handled",

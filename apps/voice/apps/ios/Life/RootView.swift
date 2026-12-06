@@ -170,8 +170,11 @@ struct RootView: View {
         // flash of chat and zero keyboard autofocus.
         .onChange(of: capture.cardPushes) { Task { await life.refreshItems() } }
         .onChange(of: keptFileIDs, initial: true) { _, ids in life.dropFiles(except: ids) }
-        // Another Life: the tray's files are the last one's.
-        .onChange(of: life.pairedOrigin) { attachments = [] }
+        // Another Life: the tray's files and any open overlays belong to the last one.
+        .onChange(of: life.pairedOrigin) {
+            attachments = []
+            door.closeOverlays(animated: false)
+        }
         .onChange(of: capture.routeToOpen, initial: true) {
             guard let route = capture.routeToOpen else { return }
             capture.routeToOpen = nil

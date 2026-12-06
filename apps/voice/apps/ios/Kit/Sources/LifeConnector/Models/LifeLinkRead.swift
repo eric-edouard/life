@@ -24,6 +24,8 @@ public enum LifeLinkRead: Sendable, Equatable {
             let currency: String?
             let start: String?
         }
+        let matter: String?
+        let nextBefore: String?
         let thread: [Entry]
     }
 
@@ -34,19 +36,19 @@ public enum LifeLinkRead: Sendable, Equatable {
     ) async -> ReadState<LifeLinkRead>.Event? {
         guard let answer = await generation.answer({ try await api.fetch(ref) }) else { return nil }
         do {
-            return .succeeded(LifeLinkRead(try answer.get()), now())
+            return .succeeded(LifeLinkRead(try answer.get(), ref: ref), now())
         } catch {
             return .failed(Task.isCancelled ? .cancelled : error as? MCPError ?? .failed("Life didn't open it."))
         }
     }
 
-    public init(_ text: String) {
+    public init(_ text: String, ref: String? = nil) {
         if let person = try? JSONDecoder().decode(Person.self, from: Data(text.utf8)) {
             self = .person(name: person.name, line: person.line)
             return
         }
         if let matter = try? JSONDecoder().decode(MatterThread.self, from: Data(text.utf8)) {
-            let lines = matter.thread.compactMap { entry -> String? in
+            var lines = matter.thread.compactMap { entry -> String? in
                 let words = entry.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 let money: String? = entry.amount.map { amount in
                     if let currency = entry.currency { return Check.amountWords(amount, currency: currency) }
@@ -59,11 +61,20 @@ public enum LifeLinkRead: Sendable, Equatable {
                 let head = [entry.start ?? entry.day, entry.speaker?.name].compactMap { $0 }.joined(separator: " · ")
                 return head.isEmpty ? detail : "**\(head)**\n\(detail)"
             }
+            if lines.isEmpty { lines.append("Nothing recorded here yet.") }
+            if let nextBefore = matter.nextBefore, !nextBefore.isEmpty {
+                let base = matter.matter ?? ref?.components(separatedBy: "/thread").first
+                if let base, !base.isEmpty {
+                    lines.append("[Earlier](life:\(base)/thread/before/\(nextBefore))")
+                } else {
+                    lines.append("Earlier entries before \(nextBefore).")
+                }
+            }
             self = .text(lines.joined(separator: "\n\n"))
             return
         }
         if let latest = try? LatestPage.parsed(text) {
-            let lines = latest.latest.compactMap { item -> String? in
+            var lines = latest.latest.compactMap { item -> String? in
                 let day = item.at.formatted(.iso8601.year().month().day().dateSeparator(.dash))
                 let head = "**\(day) · \(item.channel)**"
                 let body: String
@@ -83,11 +94,20 @@ public enum LifeLinkRead: Sendable, Equatable {
                 }
                 return "\(head)\n\(body)"
             }
+            if lines.isEmpty { lines.append("No exchanges recorded yet.") }
+            if let nextBefore = latest.nextBefore, !nextBefore.isEmpty {
+                let base = ref?.components(separatedBy: "/latest").first
+                if let base, !base.isEmpty {
+                    lines.append("[Earlier](life:\(base)/latest/before/\(nextBefore))")
+                } else {
+                    lines.append("Earlier exchanges before \(nextBefore).")
+                }
+            }
             self = .text(lines.joined(separator: "\n\n"))
             return
         }
         if let page = try? ReachPage.parsed(text) {
-            let lines = page.reach.compactMap { channel -> String? in
+            var lines = page.reach.compactMap { channel -> String? in
                 let accounts = channel.accounts.map { account -> String in
                     if let title = account.title, !title.isEmpty, title != account.handle {
                         return "\(title) (\(account.handle))"
@@ -96,6 +116,10 @@ public enum LifeLinkRead: Sendable, Equatable {
                 }
                 guard !accounts.isEmpty else { return nil }
                 return "**\(channel.label)**\n" + accounts.joined(separator: "\n")
+            }
+            if lines.isEmpty { lines.append("No accounts listed.") }
+            if let next = page.next, !next.isEmpty {
+                lines.append("[More accounts](life:\(next))")
             }
             self = .text(lines.joined(separator: "\n\n"))
             return

@@ -264,18 +264,20 @@ final class LifeStore {
         }
     }
 
-    /// A `life:` link's page (`fetch`): read when opened, kept by the page that shows it. Updates shared connection
-    /// bookkeeping (`recordConnection`) so an unreachable evidence fetch flips `isOutOfReach` and retries on reconnect.
-    func fetch(_ ref: String, _ update: (ReadState<LifeLinkRead>.Event) -> Void) async {
-        let asked = now()
-        recordConnection(.started as ReadState<LifeLinkRead>.Event, asked: asked)
-        update(.started)
-        guard let event = await LifeLinkRead.read(ref, api: api, generation: parties.generation, now: now) else {
-            return
+    /// A `life:` link's page (`fetch`): read when opened, serialized per ref and pairing via `flights`, and updating
+    /// shared connection bookkeeping (`recordConnection`) so an unreachable evidence fetch flips `isOutOfReach`.
+    func fetch(_ ref: String, _ update: @escaping (ReadState<LifeLinkRead>.Event) -> Void) async {
+        await flights.run("fetch-\(ref)") { [self] in
+            let asked = now()
+            recordConnection(.started as ReadState<LifeLinkRead>.Event, asked: asked)
+            update(.started)
+            guard let event = await LifeLinkRead.read(ref, api: api, generation: parties.generation, now: now) else {
+                return
+            }
+            if case .failed(.notPaired) = event { forgetPairing() }
+            recordConnection(event, asked: asked)
+            update(event)
         }
-        if case .failed(.notPaired) = event { forgetPairing() }
-        recordConnection(event, asked: asked)
-        update(event)
     }
 
     private func recordConnection<V: Sendable>(_ event: ReadState<V>.Event, asked: Date) {
