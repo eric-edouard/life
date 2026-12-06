@@ -4,11 +4,21 @@ import { HOUR, MIN } from "../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as proc from "../core/proc";
 import { setSettings, settings } from "../core/settings";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as gatherModule from "../memory/gather";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as searchIndex from "../memory/index-writer";
 import { LEDGER, tasksOf } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryLock from "../memory/memory-lock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as messageFiles from "../memory/message-files";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as unitWriter from "../memory/unit-writer";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as vectors from "../memory/vectors";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as who from "../memory/who";
 import {
   turnFixture as fed,
   pageFixture,
@@ -26,6 +36,7 @@ import {
   holdFor,
   mailStuckLock,
   type Pending,
+  publishToday,
   resumed,
   startFileDescriptions,
   syncMeasurements,
@@ -313,5 +324,53 @@ test("voice-off-staleness-reindex: publishToday reindexes whole when voice is of
     listenSpy.mockRestore();
     staleSpy.mockRestore();
     reindexSpy.mockRestore();
+  }
+});
+
+// Regression (embed-after-reindex, 6 Dec 2026): a message found by its words in minutes waited up to 10 more for search
+// by meaning (the embed ran on its own timer only). A reindex that wrote units embeds them at once.
+test("embed-after-reindex: today's sync that wrote units embeds them at once; one that wrote none doesn't", async () => {
+  const gathered = spyOn(gatherModule, "gather").mockResolvedValue({} as never);
+  const people = spyOn(who, "readPeople").mockResolvedValue({} as never);
+  const published = spyOn(unitWriter, "publishTodayUnits");
+  const indexed = spyOn(searchIndex, "reindexUnits").mockResolvedValue(
+    undefined as never
+  );
+  const whole = spyOn(searchIndex, "reindex").mockResolvedValue(
+    undefined as never
+  );
+  const embedder = spyOn(vectors, "embedderNow").mockReturnValue({} as never);
+  const embedded = spyOn(vectors, "embedNew").mockResolvedValue(
+    undefined as never
+  );
+  try {
+    // The first reindex is whole (owed at start); then only what a sync wrote.
+    published.mockResolvedValue({ hasGoneOrBack: false, written: [] } as never);
+    await publishToday();
+    await Bun.sleep(10);
+    const first = embedded.mock.calls.length;
+    await publishToday();
+    await Bun.sleep(10);
+    expect(embedded.mock.calls.length).toBe(first);
+    published.mockResolvedValue({
+      hasGoneOrBack: false,
+      written: [{ id: "unit_made_up" }],
+    } as never);
+    await publishToday();
+    await Bun.sleep(10);
+    expect(indexed).toHaveBeenCalled();
+    expect(embedded.mock.calls.length).toBe(first + 1);
+  } finally {
+    for (const s of [
+      gathered,
+      people,
+      published,
+      indexed,
+      whole,
+      embedder,
+      embedded,
+    ]) {
+      s.mockRestore();
+    }
   }
 });

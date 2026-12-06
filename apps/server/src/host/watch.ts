@@ -121,12 +121,20 @@ export async function syncMeasurements(
   }
 }
 let embedding = false;
-/** How often the texts search ranks by meaning are embedded: what is new waits at most this for search by meaning. */
+let isEmbedOwed = false;
+/** The fallback: how often the texts search ranks by meaning are embedded besides after each reindex that wrote any. */
 const EMBED_EVERY = 10 * MIN;
-/** On its own timer, one at a time, beside the loop: the texts search ranks by meaning with no vector yet (`embedNew`). */
+/**
+ * The texts search ranks by meaning with no vector yet (`embedNew`), right after a reindex wrote any (`reindexFor`) and
+ * on its own timer, one at a time beside the loop: one asked during a run runs once after it.
+ */
 async function embedSearched() {
   const embedder = embedderNow();
-  if (embedding || !embedder) {
+  if (!embedder) {
+    return;
+  }
+  if (embedding) {
+    isEmbedOwed = true;
     return;
   }
   embedding = true;
@@ -134,6 +142,10 @@ async function embedSearched() {
     await embedNew(embedder, readSearchedTexts);
   } finally {
     embedding = false;
+    if (isEmbedOwed) {
+      isEmbedOwed = false;
+      embedEvery();
+    }
   }
 }
 
@@ -329,6 +341,10 @@ async function reindexFor(
     await reindexUnits(built.written);
   }
   isIndexOwed = false;
+  // What it wrote is searchable by meaning within the embed's run, not the next timer's (not awaited: beside the lock).
+  if (isWhole || built?.written.length) {
+    embedEvery();
+  }
 }
 
 let syncing = false;
