@@ -220,4 +220,26 @@ private var utc: Calendar {
     let legacySheet = try #require(legacyCard.mailSheet)
     #expect(legacySheet.thread?.sender == "helene@example.test")
     #expect(legacySheet.thread?.text == "The lease terms are acceptable.")
+
+    // 4. Gmail reply with `Re:` in both `quoted.subject` and `quoted.text` strips the repeated subject line.
+    let gmailRaw = #"""
+        {"ref":"dec_mail_gmail","group":"decision","title":"Invoice","question":"Send reply?","asker":"desk",
+         "options":[],"clips":[],"likelyPeople":[],"links":[],
+         "draft":{"to":"helene@example.test","channel":"gmail","from":"me@example.test","subject":"Re: The invoice","text":"Thanks.",
+           "quoted":{"sender":"helene@example.test","subject":"Re: The invoice","text":"Re: The invoice\nDone."}}}
+        """#
+    let gmailCard = try LibraryStore.feedDecoder.decode(Check.self, from: Data(gmailRaw.utf8))
+    let gmailSheet = try #require(gmailCard.mailSheet)
+    #expect(gmailSheet.thread?.text == "Done.")
+
+    // 5. Short legacy reply that is a prefix of the subject (under 300 UTF-16 units) is preserved intact.
+    let shortReplyRaw = #"""
+        {"ref":"dec_mail_short","group":"decision","title":"Budget","question":"Send reply?","asker":"desk",
+         "options":[],"clips":[],"likelyPeople":[],"links":[],
+         "draft":{"to":"helene@example.test","channel":"mail","from":"me@example.test","subject":"Re: Approved budget","text":"Great.",
+           "quoted":{"sender":"helene@example.test","subject":"Approved budget","text":"Approved"}}}
+        """#
+    let shortReplyCard = try LibraryStore.feedDecoder.decode(Check.self, from: Data(shortReplyRaw.utf8))
+    let shortReplySheet = try #require(shortReplyCard.mailSheet)
+    #expect(shortReplySheet.thread?.text == "Approved")
 }

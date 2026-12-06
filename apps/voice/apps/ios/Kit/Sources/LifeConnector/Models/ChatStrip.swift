@@ -182,9 +182,8 @@ extension Check {
             })
     }
 
-    /// Drops a leading subject line (with optional `Re:` / `Fwd:` prefix, or a single-line quote cut mid-subject at
-    /// the server's 300-character boundary) while preserving legacy body-only quotes even when the body mentions the
-    /// subject word mid-sentence.
+    /// Drops a leading subject line (matching raw or `Re:`/`Fwd:`-stripped subject, or a single-line quote cut
+    /// mid-subject at the server's 300 UTF-16-unit boundary) while preserving short legacy body-only quotes.
     private static func mailQuoteBody(_ text: String, subject: String?) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let subject = subject?.trimmingCharacters(in: .whitespacesAndNewlines), !subject.isEmpty else {
@@ -192,17 +191,22 @@ extension Check {
         }
         let lines = trimmed.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         guard let first = lines.first else { return "" }
-        let stripped =
-            first
-            .trimmingCharacters(in: .whitespaces)
-            .replacingOccurrences(
-                of: #"^(?:(?:re|fwd|fw)\s*:\s*)+"#, with: "", options: [.regularExpression, .caseInsensitive])
-        let clipped = stripped.trimmingCharacters(in: CharacterSet(charactersIn: "…"))
+        let firstTrimmed = first.trimmingCharacters(in: .whitespaces)
+        let strippedFirst = stripReplyPrefix(firstTrimmed)
+        let strippedSubject = stripReplyPrefix(subject)
+        let clipped = strippedFirst.trimmingCharacters(in: CharacterSet(charactersIn: "…"))
+        let isClippedAtServerCutoff = lines.count == 1 && trimmed.utf16.count >= 300
         let isSubjectLine =
-            stripped == subject
-            || (lines.count == 1 && !clipped.isEmpty && subject.hasPrefix(clipped))
+            firstTrimmed == subject
+            || strippedFirst == strippedSubject
+            || (isClippedAtServerCutoff && !clipped.isEmpty && strippedSubject.hasPrefix(clipped))
         guard isSubjectLine else { return trimmed }
         return lines.dropFirst().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func stripReplyPrefix(_ line: String) -> String {
+        line.replacingOccurrences(
+            of: #"^(?:(?:re|fwd|fw)\s*:\s*)+"#, with: "", options: [.regularExpression, .caseInsensitive])
     }
 }
 
