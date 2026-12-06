@@ -94,8 +94,21 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
     // Life's closed copy alone, once the card is gone: its options and his answer still say Dropped.
     let closed = try ask(
         "settled",
-        card: #"{"options":[{"id":"done","label":"Mark as done"},{"id":"drop","label":"Drop","icon":"drop"}],"answer":{"options":["drop"]},"undo":{"line":null}}"#)
+        card:
+            #"{"options":[{"id":"done","label":"Mark as done"},{"id":"drop","label":"Drop","icon":"drop"}],"answer":{"options":["drop"]},"undo":{"line":null}}"#
+    )
     #expect(closed.ended(now: now)?.label == "Dropped" && closed.undoLine == "")
+    // What raised it comes with Life's closed copy, so a page opened later still says why.
+    let withWhy = try ask(
+        "settled",
+        card:
+            #"{"title":"Call the bank","question":"Confirm your new card","context":"Call the bank\n\n> Can you call before Friday?\n\n*Ben, 17 Nov*","answer":{"options":["done"]}}"#
+    )
+    #expect(
+        Decision.context(withWhy.closed?.context, beyond: [withWhy.title, withWhy.question])
+            == "> Can you call before Friday?\n\n*Ben, 17 Nov*")
+    #expect(
+        step.answered(AnswerRequest(ref: step.ref, options: ["done"]), at: now).closed?.context == step.check?.context)
 }
 
 @Test func aCardsContextLeavesOutWhatTheScreenAlreadySays() throws {

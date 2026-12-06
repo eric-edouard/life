@@ -43,6 +43,8 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         public let title: String?
         public let ask: String?
         public let question: String?
+        /// What raised it, as he saw it when he tapped (nil once a deletion reached its words).
+        public let context: String?
         /// The card's options as offered (with their icon, so a Drop reads Dropped once the card itself is gone).
         public let options: [Decision.Option]?
         public let answer: Answer?
@@ -95,7 +97,7 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         ask.closed =
             closed
             ?? Closed(
-                title: title, ask: nil, question: question, options: check?.options,
+                title: title, ask: nil, question: question, context: check?.context, options: check?.options,
                 answer: .init(at: at, note: request.note, options: request.options),
                 rate: nil,
                 sent: check?.options.contains { $0.outgoing == true && request.options.contains($0.id) } == true
