@@ -430,7 +430,7 @@ const DAY_WRITERS = [
   "matter-arrival",
   "matter-catch",
   "matter-filter",
-  "matter-lone",
+  "matter-candidates",
   "matter-observer",
   "matter-reread",
   "matter-sweep",

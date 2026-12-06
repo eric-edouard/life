@@ -36,7 +36,6 @@ import { gather } from "../memory/gather";
 import { reindex } from "../memory/index-writer";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
 import { pickMatterIcons } from "../memory/matters/matter-icons";
-import { seedLoneSteps } from "../memory/matters/matter-lone";
 import { matterSituations } from "../memory/matters/matter-situations";
 import { markOfferedForInbox } from "../memory/matters/matter-store";
 import { sweepMatters } from "../memory/matters/matter-sweep";
@@ -231,7 +230,7 @@ export async function archiveLine(since: string) {
 }
 
 /** Days before today the night screens what the day held: within the seen file's retention. */
-const HELD_DAYS = 3;
+const HELD_DAYS = 30;
 /** Arrival passes one night runs at most (each up to `MAX_CHUNKS_PER_TICK` chunks). */
 const HELD_PASSES = 25;
 
@@ -266,10 +265,6 @@ async function screenHeldArrivals(now: Date) {
 async function runNightlyMatterSweep(now: Date) {
   await screenHeldArrivals(now).catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "matter.held" })
-  );
-  // The lone steps he owes first, so the sweep reads them like any matter (case look-2-lone-step-never-read).
-  await seedLoneSteps(now).catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "matter.seed" })
   );
   await sweepMatters({ now }).catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "matter.sweep" })

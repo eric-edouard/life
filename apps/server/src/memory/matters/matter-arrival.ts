@@ -31,11 +31,11 @@ import { begin, readsOf } from "../run";
 import type { Built, Resolve } from "../units";
 import { chatLines, messageLine, turnLines } from "../words";
 import { dayNow, localDate, time, zoneNow } from "../zones";
+import { openIndexOf } from "./matter-candidates";
 import {
   type FilterAsk,
   filterMatterBatch,
   type MatterBatchItem,
-  openIndexOf,
   relevantMattersOf,
 } from "./matter-filter";
 import {
@@ -51,7 +51,7 @@ import { appendAllUnlessMoved, readMatters } from "./matter-store";
 // (`relevantMattersOf`), persists validated versions via single-line `appendAllUnlessMoved`
 // (never holding `memory-lock.ts`), and preserves real-time `arrival_appointment` calendar sync.
 
-const SEEN_RETENTION_MS = 7 * DAY;
+const SEEN_RETENTION_MS = 32 * DAY;
 const DEFAULT_SEEN_PATH = join(LIFE_STATE_DIR, "watch", "matter-seen.json");
 
 /** Items one call reads, and their words' total (Nod reads at most 96,000 characters per check; the matters share it). */
@@ -154,6 +154,7 @@ export function chatItemOf(
   return {
     at: l.at,
     channel: source,
+    chat: b.unit.key,
     people: [
       ...new Set(
         [l.speaker, ...b.unit.people]

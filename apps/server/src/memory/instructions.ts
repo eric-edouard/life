@@ -149,7 +149,7 @@ export const instructionsHolding = (holds: HoldsDeleted, now = clock()) =>
 /** His `suppress` and `catch` attention rules in force now, oldest first. */
 export const matterRulesNow = (now = clock()) =>
   instructionsNow(now).filter(
-    (i) => i.effect === "suppress" || i.effect === "catch"
+    (i) => i.effect === "suppress" || i.effect === "catch" || i.effect === "out"
   );
 
 /** Per-subject 16-hex SHA-256 over the live `suppress`/`catch` rules matching `subject` (`instructionsOn`). Pure when `rules` is given. */

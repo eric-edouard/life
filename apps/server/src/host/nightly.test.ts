@@ -330,7 +330,7 @@ test("a night with no source runs clean", () => {
   }
 }, 60_000);
 
-test("case night-order: held arrivals and the sweep run after extract and before the matters are read, the lock let go meanwhile", async () => {
+test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep run after extract and before the matters are read, the lock let go meanwhile", async () => {
   const [lock, mods] = [
     await import("../memory/memory-lock"),
     {
@@ -340,7 +340,6 @@ test("case night-order: held arrivals and the sweep run after extract and before
       extract: await import("../memory/extract"),
       gather: await import("../memory/gather"),
       icons: await import("../memory/matters/matter-icons"),
-      lone: await import("../memory/matters/matter-lone"),
       matterSituations: await import("../memory/matters/matter-situations"),
       matters: await import("../memory/matters/matters"),
       models: await import("../models/llm"),
@@ -373,9 +372,10 @@ test("case night-order: held arrivals and the sweep run after extract and before
     spyOn(mods.arrival, "runMatterArrival").mockImplementation(() =>
       at("held")
     ),
-    spyOn(mods.lone, "seedLoneSteps").mockImplementation(() => at("seed")),
     spyOn(mods.sweep, "sweepMatters").mockImplementation(() => at("sweep")),
-    spyOn(mods.matters, "readMatterRecords").mockResolvedValue({} as never),
+    spyOn(mods.matters, "readMatterRecords").mockImplementation(() =>
+      at("read records")
+    ),
     spyOn(mods.icons, "pickMatterIcons").mockImplementation(() => at("icons")),
     spyOn(mods.matterSituations, "matterSituations").mockImplementation(() =>
       at("situations")
@@ -395,8 +395,9 @@ test("case night-order: held arrivals and the sweep run after extract and before
       "episodes:locked",
       "extract:locked",
       "held:free",
-      "seed:free",
       "sweep:free",
+      "read records:locked",
+      "read records:locked",
       "icons:locked",
       "situations:locked",
     ]);

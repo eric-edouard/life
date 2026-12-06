@@ -115,7 +115,7 @@ export async function applyRuleToOpenMatters(
     refOf?: (ref: string) => string;
   } = {}
 ) {
-  if (line.effect !== "suppress") {
+  if (line.effect !== "suppress" && line.effect !== "out") {
     return [];
   }
   const fold = refOf ?? (await readPeople()).refOf;

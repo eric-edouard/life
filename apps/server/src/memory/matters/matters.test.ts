@@ -6,7 +6,6 @@ import { Correction, type Observation } from "../../records/observation";
 import { CORRECTIONS } from "../memory-files";
 import { OWNER } from "../read-truth";
 import { isMatterMoveHidden } from "./matter-delivery";
-import { loneStepMatterOf } from "./matter-lone";
 import { sourceVersionsOf } from "./matter-state";
 import {
   isRunning,
@@ -480,10 +479,8 @@ const line = {
   steps: [{ ref: promise.id }],
 };
 /** `o` as the stored matter `id` holding it alone. */
-const storedOf = (o: Observation, id: string) => ({
-  ...loneStepMatterOf(o, () => "0000000000000000"),
-  id,
-});
+const storedOf = (o: Observation, id: string) =>
+  baseMatter({ id, projects: [], steps: [{ kind: "promise", ref: o.id }] });
 const pin = (day: string, important: boolean) => ({
   at: `2026-10-${day}T09:00:00.000Z`,
   important,

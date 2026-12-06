@@ -22,9 +22,8 @@ import { DAYS, gather, hearChatVoiceNotes } from "../memory/gather";
 import { collectHistorical } from "../memory/historical-collection";
 import { reindex } from "../memory/index-writer";
 import { OwnerInstruction } from "../memory/instructions";
-import { lookAt } from "../memory/matters/matter-lone";
 import { matterSituations } from "../memory/matters/matter-situations";
-import { writeWaitChecks } from "../memory/matters/matter-sweep";
+import { lookAt, writeWaitChecks } from "../memory/matters/matter-sweep";
 import { locked } from "../memory/memory-lock";
 import { readMentions } from "../memory/mentions";
 import { openById } from "../memory/open-by-id";
@@ -345,7 +344,7 @@ const HANDLERS: Record<string, Handler> = {
     await reindex();
     return 0;
   },
-  /** `look-at <matter ids…> | --moves [--limit n] [--parallel n]`: the lone steps seeded, then the observer looks now (`lookAt`), as the night would. */
+  /** `look-at <matter ids…> | --moves [--limit n] [--parallel n]`: the observer looks now (`lookAt`), as the night would. */
   "look-at": (values, rest) =>
     rest.length > 0 || values.moves
       ? json(

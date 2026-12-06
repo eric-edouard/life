@@ -55,37 +55,42 @@ const rule = (effect: OwnerInstruction["effect"]): OwnerInstruction => ({
   text: "The shop's supplier orders are Noa's",
 });
 
-test("a suppress closes the matters it covers, citing itself; the others stay; his Undo holds against it", async () => {
-  const file = tempFile();
-  const [order1, rent, order2] = [
-    matterOf(1, "Order tea from the supplier"),
-    matterOf(2, "Pay the shop's rent"),
-    matterOf(3, "Restock cups from the supplier"),
-  ];
-  for (const m of [order1, rent, order2]) {
-    appendMatter(m, file);
-  }
-  const match = (_r: unknown, live: readonly { id: string }[]) =>
-    Promise.resolve(live.filter((m) => m.id !== rent.id) as (typeof order1)[]);
-  const closed = await applyRuleToOpenMatters(rule("suppress"), {
-    file,
-    match,
-  });
-  expect(closed.map((c) => c.id).toSorted()).toEqual(
-    [order1.id, order2.id].toSorted()
-  );
-  const after = new Map(
-    readMatters(NO_DELETIONS, undefined, file).map((m) => [m.id, m])
-  );
-  expect(after.get(order1.id)?.state).toBe("dismissed");
-  expect(after.get(order1.id)?.closingRefs).toEqual(["ins_00000000000a"]);
-  expect(after.get(rent.id)?.state).toBe("open");
+test.each(["suppress", "out"] as const)(
+  "supplier-suppression-replay: %s closes matching matters with its citation and respects Undo",
+  async (effect) => {
+    const file = tempFile();
+    const [order1, rent, order2] = [
+      matterOf(1, "Order tea from the supplier"),
+      matterOf(2, "Pay the shop's rent"),
+      matterOf(3, "Restock cups from the supplier"),
+    ];
+    for (const m of [order1, rent, order2]) {
+      appendMatter(m, file);
+    }
+    const match = (_r: unknown, live: readonly { id: string }[]) =>
+      Promise.resolve(
+        live.filter((m) => m.id !== rent.id) as (typeof order1)[]
+      );
+    const closed = await applyRuleToOpenMatters(rule(effect), {
+      file,
+      match,
+    });
+    expect(closed.map((c) => c.id).toSorted()).toEqual(
+      [order1.id, order2.id].toSorted()
+    );
+    const after = new Map(
+      readMatters(NO_DELETIONS, undefined, file).map((m) => [m.id, m])
+    );
+    expect(after.get(order1.id)?.state).toBe("dismissed");
+    expect(after.get(order1.id)?.closingRefs).toEqual(["ins_00000000000a"]);
+    expect(after.get(rent.id)?.state).toBe("open");
 
-  // His Undo: the reopened matter is never closed by that rule again.
-  reopenMatterVersion(order1.id, { file });
-  const again = await applyRuleToOpenMatters(rule("suppress"), { file, match });
-  expect(again).toEqual([]);
-});
+    // His Undo: the reopened matter is never closed by that rule again.
+    reopenMatterVersion(order1.id, { file });
+    const again = await applyRuleToOpenMatters(rule(effect), { file, match });
+    expect(again).toEqual([]);
+  }
+);
 
 test("only a suppress closes anything", async () => {
   const file = tempFile();

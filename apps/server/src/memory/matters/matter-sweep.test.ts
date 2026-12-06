@@ -14,7 +14,12 @@ import { subjectOfMatter } from "./matter-filter";
 import type { ObserverReaders } from "./matter-observer";
 import { recheckOf } from "./matter-state";
 import { appendMatter, readMatters } from "./matter-store";
-import { dueAtOf, dueMatters, sweepMatters } from "./matter-sweep";
+import {
+  dueAtOf,
+  dueMatters,
+  SWEEP_NIGHTS,
+  sweepMatters,
+} from "./matter-sweep";
 
 const dirs: string[] = [];
 const tempFile = () => {
@@ -88,7 +93,7 @@ test("a held matter is due like an open one, after the open ones; a closed one i
     closedAt: "2026-12-01T11:00:00.000Z",
     closedBy: "life" as const,
     id: "matter_000000000002",
-    nextLook: "2026-11-20T08:00:00.000Z",
+    nextLook: "2026-11-30T08:00:00.000Z",
     state: "ending_unconfirmed" as const,
   };
   const lapsed = {
@@ -144,7 +149,7 @@ test("look-1-asked-before-looked: the observer looks the night before his step a
   const routine = Array.from({ length: 3 }, (_, i) => ({
     ...dueMatter(),
     id: `matter_00000000000${i}`,
-    nextLook: "2026-11-25T08:00:00.000Z",
+    nextLook: "2026-11-30T08:00:00.000Z",
   }));
   const tonight = dueMatters([...routine, owed], {
     cap: 1,
@@ -169,7 +174,54 @@ test("look-1-asked-before-looked: the observer looks the night before his step a
   expect(new Date(dueAtOf(ended)).toISOString()).toBe(owed.nextLook);
 });
 
+// Regression case sweep-cap-drains-queue: the cap was recomputed each night from the queue left, so 206 matters due
+// together, no arrivals, got 182 looks in 7 nights at most; the rest waited on. A matter due 6 days ago is owed tonight.
+test("sweep-cap-drains-queue: 206 due at once are all looked at within SWEEP_NIGHTS", () => {
+  const start = Date.parse("2026-12-06T02:00:00.000Z");
+  let pool = Array.from({ length: 206 }, (_, i) => ({
+    ...dueMatter(),
+    id: `matter_${String(i).padStart(12, "0")}`,
+    nextLook: new Date(start).toISOString(),
+  }));
+  const looked = new Set<string>();
+  for (let night = 0; night < SWEEP_NIGHTS; night += 1) {
+    const now = new Date(start + night * DAY);
+    const tonight = new Set(
+      dueMatters(pool, { now, policyHashFor: (m) => m.policyHash }).map(
+        (m) => m.id
+      )
+    );
+    for (const id of tonight) {
+      looked.add(id);
+    }
+    // A look moves its next look past the window.
+    pool = pool.map((m) =>
+      tonight.has(m.id)
+        ? { ...m, at: now.toISOString(), nextLook: "2027-01-01T00:00:00.000Z" }
+        : m
+    );
+  }
+  expect(looked.size).toBe(206);
+});
+
 describe("sweepMatters (#1951)", () => {
+  test("sweep-cap-drains-queue: a look that throws waits a day, never the first slot every night", async () => {
+    const file = tempFile();
+    const now = new Date("2026-12-02T12:00:00.000Z");
+    appendMatter(dueMatter(), file);
+    const res = await sweepMatters({
+      ask: () => Promise.reject(new Error("provider down")),
+      file,
+      now,
+      readers: stubReaders,
+      refOf: (r) => r,
+    });
+    expect(res.failed).toEqual(["matter_111111111111"]);
+    expect(res.applied.map((m) => m.nextLook)).toEqual([
+      new Date(now.getTime() + DAY).toISOString(),
+    ]);
+  });
+
   test("a look asked by hand (look-at) never brings back a matter he snoozed before his snooze ends", async () => {
     const file = tempFile();
     const snoozedUntil = "2026-12-09T08:00:00.000Z";
@@ -299,6 +351,10 @@ describe("sweepMatters (#1951)", () => {
               matterKey: second.matterKey,
               sources: second.sources,
               title: "Second parcel, chased",
+              wait: {
+                events: [{ person: "person:p-one" }],
+                expects: "Confirmation from the other party",
+              },
             },
           ],
         });
@@ -331,6 +387,10 @@ describe("sweepMatters (#1951)", () => {
               matterKey: m.matterKey,
               sources: m.sources,
               title: "Parcel delivery, chased",
+              wait: {
+                events: [{ person: "person:p-one" }],
+                expects: "Confirmation from the other party",
+              },
             },
           ],
         });
@@ -365,6 +425,10 @@ describe("sweepMatters (#1951)", () => {
               matterKey: m.matterKey,
               sources: m.sources,
               title: "Parcel delivery, chased",
+              wait: {
+                events: [{ person: "person:p-one" }],
+                expects: "Confirmation from the other party",
+              },
             },
           ],
         });

@@ -29,13 +29,14 @@ import {
 
 // Nightly / periodic matter sweep: selects open/offered matters, then held (`ending_unconfirmed`) ones, due (`dueAtOf`)
 // or whose scoped `policyHash` is stale within the 14-day lookback window, oldest due first, with a per-night cap
-// set from the due count and per-matter error isolation, so every due matter is looked at within `SWEEP_NIGHTS`.
+// set from the due count, never under the matters that must be looked at tonight (`isOwedTonight`), and per-matter error
+// isolation, so every due matter is looked at within `SWEEP_NIGHTS`.
 
 /** The fewest matters one night looks at. */
 export const MIN_SWEEP_MATTERS = 25;
 /** Nights within which every matter due tonight is looked at: the cap grows with the due count to keep it. */
 export const SWEEP_NIGHTS = 7;
-/** How far a rejected inspection pushes the matter's next look. */
+/** How far a rejected or failed inspection pushes the matter's next look. */
 const RETRY_AFTER = DAY;
 
 /**
@@ -65,11 +66,12 @@ export const dueAtOf = (m: Matter) =>
 /**
  * Pure selector of due watched matters (`isWatched`):
  * - Includes matters with `dueAtOf(m) <= now` OR `isPolicyStale`.
- * - Orders deterministically: a look before a step asks him first (`askLookOf`, never starved by the cap), then the
- *   open ones before the held ones, then due `nextLook` matters, oldest due first (a look moves a matter's next look
- *   on, a rejected one by `RETRY_AFTER`, so none starves), then policy-stale matters (oldest `at` first). A look that
- *   throws moves nothing: that matter keeps its place and its one slot.
- * - Caps output at `cap`, by default the due count over `SWEEP_NIGHTS`, never under `MIN_SWEEP_MATTERS`.
+ * - Orders deterministically: the matters owed a look tonight first, a look before a step asks him (`askLookOf`) or
+ *   one due `SWEEP_NIGHTS - 1` days ago; then the open ones before the held ones, then due `nextLook` matters, oldest
+ *   due first (a look moves a matter's next look on, a rejected or failed one by `RETRY_AFTER`, so none starves), then
+ *   policy-stale matters (oldest `at` first).
+ * - Caps output at `cap`, by default the due count over `SWEEP_NIGHTS`, never under `MIN_SWEEP_MATTERS` nor the matters
+ *   owed tonight: a queue recomputed each night still drains within `SWEEP_NIGHTS` (case sweep-cap-drains-queue).
  */
 export function dueMatters(
   matters: readonly Matter[],
@@ -80,10 +82,11 @@ export function dueMatters(
   }
 ): Matter[] {
   const nowMs = opts.now.getTime();
+  const owedBefore = nowMs - (SWEEP_NIGHTS - 1) * DAY;
   const due: {
     atMs: number;
-    isAskLook: boolean;
     isNextLook: boolean;
+    isOwedTonight: boolean;
     m: Matter;
   }[] = [];
 
@@ -96,8 +99,10 @@ export function dueMatters(
     if (isNextLook || isPolicyStale(m, opts.now, opts.policyHashFor)) {
       due.push({
         atMs: isNextLook ? dueAt : Date.parse(m.at),
-        isAskLook: (askLookOf(m) ?? Number.POSITIVE_INFINITY) <= nowMs,
         isNextLook,
+        isOwedTonight:
+          (askLookOf(m) ?? Number.POSITIVE_INFINITY) <= nowMs ||
+          dueAt <= owedBefore,
         m,
       });
     }
@@ -105,11 +110,15 @@ export function dueMatters(
 
   const cap =
     opts.cap ??
-    Math.max(MIN_SWEEP_MATTERS, Math.ceil(due.length / SWEEP_NIGHTS));
+    Math.max(
+      MIN_SWEEP_MATTERS,
+      Math.ceil(due.length / SWEEP_NIGHTS),
+      due.filter((x) => x.isOwedTonight).length
+    );
   return due
     .toSorted(
       (a, b) =>
-        Number(b.isAskLook) - Number(a.isAskLook) ||
+        Number(b.isOwedTonight) - Number(a.isOwedTonight) ||
         Number(a.m.state === "ending_unconfirmed") -
           Number(b.m.state === "ending_unconfirmed") ||
         Number(b.isNextLook) - Number(a.isNextLook) ||
@@ -220,44 +229,46 @@ export async function sweepMatters(
 
   // One set of readers for the sweep: the matter book is read once, not once per matter.
   const readers = opts.readers ?? defaultObserverReaders(now);
-  for (const queued of due) {
-    const m = pool.get(queued.id) ?? queued;
-    const lookedAt = only ? { ...m, nextLook: now.toISOString() } : m;
-    if (m.rev !== queued.rev) {
-      continue; // revised earlier in this sweep: its next look waits for its new nextLook
-    }
+  // One look, isolated so one failure never starves the rest; what came of it, for its log line.
+  const lookOnce = async (m: Matter, lookedAt: Matter) => {
     try {
-      // biome-ignore lint/performance/noAwaitInLoops: isolated per-matter sweep so one failure never starves the rest
       const res: ObserveResult = await observeMatter(
         { items: [], lookup: [...pool.values()], matters: [lookedAt] },
-        {
-          ask: opts.ask,
-          engine: opts.engine,
-          now,
-          readers,
-        }
+        { ask: opts.ask, engine: opts.engine, now, readers }
       );
       inspected.add(m.id);
       record(res.applied);
-      if (res.applied.length === 0) {
-        const advanced = inspectedVersionOf(
-          lookedAt,
-          policyHashFor(m),
-          now,
-          res.rejected.length > 0
-        );
-        if (advanced) {
-          record([advanced]);
-        }
+      if (res.applied.length > 0) {
+        return;
+      }
+      const isRejected = res.rejected.length > 0;
+      const advanced = inspectedVersionOf(
+        lookedAt,
+        policyHashFor(m),
+        now,
+        isRejected
+      );
+      if (advanced) {
+        record([advanced]);
       }
     } catch (e) {
       failed.push(m.id);
-      log("run.error", {
-        ...errorOf(e),
-        matter: m.id,
-        step: "matter.sweep",
-      });
+      log("run.error", { ...errorOf(e), matter: m.id, step: "matter.sweep" });
+      // A look that keeps throwing waits `RETRY_AFTER`, never taking the first slot every night.
+      const backedOff = inspectedVersionOf(lookedAt, m.policyHash, now, true);
+      if (backedOff) {
+        record([backedOff]);
+      }
     }
+  };
+  for (const queued of due) {
+    const m = pool.get(queued.id) ?? queued;
+    if (m.rev !== queued.rev) {
+      continue; // revised earlier in this sweep: its next look waits for its new nextLook
+    }
+    const lookedAt = only ? { ...m, nextLook: now.toISOString() } : m;
+    // biome-ignore lint/performance/noAwaitInLoops: one look at a time, each seeing what the ones before it wrote
+    await lookOnce(m, lookedAt);
   }
 
   // One line on success too, so a quiet night and a missing sweep differ.
@@ -312,4 +323,35 @@ export async function writeWaitChecks(
     openWithoutNextLook: open.filter((m) => m.nextLook === null).length,
   });
   return { failed: res.failed.length };
+}
+
+/** Look now at the requested matters, or all open owner steps including quiet ones. */
+export async function lookAt(
+  ids: readonly string[],
+  opts: { limit?: number; moves?: boolean; parallel?: number } = {}
+) {
+  const picked = opts.moves
+    ? readMatters(deletionsNow(), (await readPeople()).refOf)
+        .filter(
+          (m) =>
+            (m.state === "open" || m.state === "offered") &&
+            m.steps.some((s) => isOwedByHim(s.kind) && !s.ending)
+        )
+        .map((m) => m.id)
+    : ids;
+  const only = picked.slice(0, opts.limit ?? picked.length);
+  const lanes = Math.min(Math.max(1, opts.parallel ?? 4), only.length);
+  const results = await Promise.all(
+    Array.from({ length: lanes }, (_, lane) =>
+      sweepMatters({
+        only: only.filter((_id, i) => i % lanes === lane),
+      })
+    )
+  );
+  const applied = results.flatMap((r) => r.applied);
+  return {
+    closed: [...new Set(applied.filter((m) => m.closedAt).map((m) => m.id))],
+    failed: results.flatMap((r) => r.failed),
+    lookedAt: only.length,
+  };
 }

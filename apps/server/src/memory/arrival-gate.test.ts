@@ -124,6 +124,23 @@ test("mail is due at once whoever sent it, a stranger's chat too; an automated m
   ).toEqual(["due"]);
 });
 
+test("case reply-owed-2-nudge-too-short: a short nudge in a direct chat is due; in a group, or his own, it stays dropped", () => {
+  const asked = msg({
+    at: ago(3 * 24 * 60),
+    text: "I have a question for you",
+  });
+  const read = reads({ read: new Set([eventKey(asked)]) });
+  // Days apart: two units, the question already read, the nudge alone.
+  expect(gate([asked, msg({ at: ago(5), text: "Ozren?" })], read)).toEqual([
+    "nothing-new",
+    "due",
+  ]);
+  expect(
+    gate([msg({ chat: GROUP, chatName: "Climbing", text: "Ozren?" })])
+  ).toEqual(["dropped"]);
+  expect(gate([msg({ fromMe: true, text: "ok" })])).toEqual(["dropped"]);
+});
+
 /** The texts the gate lets a read show, for the one unit of `events`. */
 const freshTexts = (events: SourceEvent[]) =>
   arrivalsDue(

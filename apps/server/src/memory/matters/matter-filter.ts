@@ -1,10 +1,15 @@
 import { z } from "zod";
 import { clock, DAY } from "../../core/clock";
 import { type Engine, SourceName } from "../../core/names";
-import type { Matter } from "../../records/matter-version";
-import { sourceRefOf } from "../deletions";
+import type { Matter, MatterUpsert } from "../../records/matter-version";
 import { type InstructionSubject, matterRulesNow } from "../instructions";
 import { begin, readsOf } from "../run";
+import {
+  type MatterBatchItem,
+  openIndexOf,
+  readMatterCandidates,
+  touchOf,
+} from "./matter-candidates";
 import { isWatched } from "./matter-state";
 
 // Stage 1 cross-platform matter filter (replaces macOS-only life-foundation-model
@@ -16,21 +21,20 @@ export const MATTER_FILTER_PROMPT = "memory-matter-filter.v1";
 /** Maximum lookback window (in days) for re-evaluating matters on a policyHash change. */
 export const POLICY_LOOKBACK_DAYS = 14;
 
-/** One new or changed record entering Stage 1 / Stage 2. */
-export interface MatterBatchItem {
-  at: string;
-  channel: string;
-  people: string[];
-  /** Canonical ref (`msg:<source>|<id>`, voice turn `job:turn@at`, payment id, or to-do key). */
-  sourceRef: string;
-  text: string;
-  unitId?: string;
-}
-
+export type { MatterBatchItem } from "./matter-candidates";
 /** Shared subject builder for per-matter scoped policy hashing (`instructionsOn`). */
-export const subjectOfMatter = (m: Matter): InstructionSubject => ({
+export const subjectOfMatter = (
+  m: Pick<MatterUpsert, "sources" | "wait" | "people" | "projects"> & {
+    id: string;
+  }
+): InstructionSubject => ({
   channels: [
-    ...new Set(m.sources.flatMap((s) => (s.channel ? [s.channel] : []))),
+    ...new Set([
+      ...m.sources.flatMap((s) => (s.channel ? [s.channel] : [])),
+      ...(m.wait?.events.flatMap((e) =>
+        e.from_me && e.chat ? [e.chat] : []
+      ) ?? []),
+    ]),
   ],
   matter: m.id,
   people: m.people,
@@ -55,33 +59,6 @@ export function isPolicyStale(
     return false;
   }
   return m.policyHash !== policyHashFor(m);
-}
-
-/**
- * How a batch touches a matter: `ref` when the matter's sources or steps cite an item or its unit, `person` when
- * they share someone (people folded through `refOf`), else undefined. The one test of "the items touch this matter".
- */
-export function touchOf(
-  items: readonly MatterBatchItem[],
-  refOf: (ref: string) => string = (r) => r
-): (m: Matter) => "person" | "ref" | undefined {
-  const refs = new Set(
-    items.flatMap((i) => [
-      i.sourceRef,
-      sourceRefOf(i.channel, i.sourceRef),
-      ...(i.unitId ? [i.unitId] : []),
-    ])
-  );
-  const people = new Set(items.flatMap((i) => i.people.map(refOf)));
-  return (m) => {
-    if (
-      m.sources.some((s) => refs.has(s.sourceRef)) ||
-      m.steps.some((s) => refs.has(s.ref))
-    ) {
-      return "ref";
-    }
-    return m.people.some((p) => people.has(refOf(p))) ? "person" : undefined;
-  };
 }
 
 /** Matters one call sees at most: the safety net, not the rule (the owner's choice of 3 Dec 2026). */
@@ -154,20 +131,6 @@ export function shouldBypassFilter(
   return openMatters.some((m) => isWatched(m) && touches(m) !== undefined);
 }
 
-/** Open matters indexed at most, newest first: enough to know a reply to one when it lands. */
-const MAX_OPEN_INDEX = 200;
-
-/**
- * The index of watched matters (`isWatched`: open or held) both stages see beside the batch: id, key and title only, newest first, at most
- * `MAX_OPEN_INDEX`. How a receipt or a reply reaches a matter it doesn't cite or share a person with.
- */
-export const openIndexOf = (matters: readonly Matter[]) =>
-  matters
-    .filter(isWatched)
-    .toSorted((a, b) => b.at.localeCompare(a.at))
-    .slice(0, MAX_OPEN_INDEX)
-    .map((m) => ({ id: m.id, matterKey: m.matterKey, title: m.title }));
-
 const FilterReply = z.object({ review: z.boolean() }).strict();
 
 export type FilterAsk = (input: unknown) => Promise<unknown>;
@@ -193,6 +156,7 @@ export async function filterMatterBatch(
   opts: {
     ask?: FilterAsk;
     engine?: Engine;
+    timeoutMs?: number;
     now?: Date;
     refOf?: (ref: string) => string;
   } = {}
@@ -209,12 +173,13 @@ export async function filterMatterBatch(
     items: items.map((i) => ({
       at: i.at,
       channel: i.channel,
+      chat: i.chat,
       people: i.people,
       sourceRef: i.sourceRef,
       text: i.text,
     })),
     now: now.toISOString(),
-    openMatters: openIndexOf(openMatters),
+    openMatters: openIndexOf(await readMatterCandidates(items, openMatters)),
     rules: rules.map((r) => ({
       effect: r.effect,
       scope: r.scope,
@@ -243,6 +208,7 @@ export async function filterMatterBatch(
               unit: i.unitId ?? i.sourceRef,
             }))
           ),
+          timeoutMs: opts.timeoutMs,
         });
         step.end({ ok: 1 });
       } catch (e) {
@@ -255,7 +221,14 @@ export async function filterMatterBatch(
       return { failedOpen: true, review: true };
     }
     return { review: parsed.data.review };
-  } catch {
+  } catch (error) {
+    if (
+      opts.timeoutMs &&
+      error instanceof Error &&
+      error.name === "timed_out"
+    ) {
+      throw error;
+    }
     return { failedOpen: true, review: true };
   }
 }

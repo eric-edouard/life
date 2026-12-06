@@ -15,8 +15,8 @@ import { settings } from "../core/settings";
 import type { IntegrationTerms } from "../records/integration";
 import {
   type Answer,
+  type AskOnceOptions,
   add,
-  type CallReads,
   extractJson,
   failureOf,
   imageBlock,
@@ -278,23 +278,30 @@ const modelEnv = (extra: Record<string, string> = {}) => ({
 async function cli(
   name: string,
   args: (cwd: string) => string[],
-  o: { env: Record<string, string>; stdin: string }
+  o: { env: Record<string, string>; stdin: string; timeoutMs?: number }
 ) {
   const cwd = await mkdtemp(join(tmpdir(), "life-llm-"));
-  const { code, killed, stderr, stdout, timedOut } = await exec(args(cwd), {
+  const timeout = o.timeoutMs ?? MODEL_TIMEOUT_MS;
+  const started = performance.now();
+  const result = await exec(args(cwd), {
     cwd,
     env: o.env,
     stdin: o.stdin,
-    timeout: MODEL_TIMEOUT_MS,
+    timeout,
   }).finally(() => rm(cwd, { force: true, recursive: true }));
+  const { code, killed, stdout, stderr } = result;
   if (code !== 0) {
+    // A CLI wrapper can translate the timeout signal into an ordinary exit 143.
+    const timedOut =
+      result.timedOut ||
+      (code === 143 && performance.now() - started >= timeout);
     // claude reports its errors on stdout, codex on stderr: keep the tail of both.
     const detail = [stderr, stdout]
       .map((t) => t.trim().slice(-300))
       .filter(Boolean)
       .join(" | ");
     const how = timedOut
-      ? `timed out after ${MODEL_TIMEOUT_MS / 1000} s`
+      ? `timed out after ${timeout / 1000} s`
       : `exited ${killed ?? code}`;
     throw failureOf(
       timedOut ? "timed_out" : "cli_error",
@@ -304,7 +311,8 @@ async function cli(
   return stdout;
 }
 
-async function askClaude({ dir, images, input, llm, system }: ModelCall) {
+async function askClaude(call: ModelCall) {
+  const { dir, images, input, llm, system, timeoutMs } = call;
   const stdout = await cli(
     "claude",
     () => [
@@ -326,6 +334,7 @@ async function askClaude({ dir, images, input, llm, system }: ModelCall) {
         },
         type: "user",
       }),
+      timeoutMs,
     }
   );
   await Bun.write(join(dir, "claude.jsonl"), stdout);
@@ -349,7 +358,8 @@ async function askClaude({ dir, images, input, llm, system }: ModelCall) {
   };
 }
 
-async function askCodex({ dir, images, input, llm, system }: ModelCall) {
+async function askCodex(call: ModelCall) {
+  const { dir, images, input, llm, system, timeoutMs } = call;
   if (!(await Bun.file(join(CODEX_HOME, "auth.json")).exists())) {
     // codex refuses a CODEX_HOME that doesn't exist, even to log in.
     await mkdir(CODEX_HOME, { recursive: true });
@@ -378,7 +388,7 @@ async function askCodex({ dir, images, input, llm, system }: ModelCall) {
       ...["--json", "-o", reply],
       ...images.map((i) => `--image=${i}`),
     ],
-    { env: modelEnv({ CODEX_HOME }), stdin: JSON.stringify(input) }
+    { env: modelEnv({ CODEX_HOME }), stdin: JSON.stringify(input), timeoutMs }
   );
   return {
     fields: {
@@ -718,19 +728,10 @@ export const hasQuota = (engine?: Engine) =>
  * not, is one `model.run` line, with what it read (`reads`, by source: a call that names none is refused before it is
  * made) and, through a router, what each router it tried took (`spentByRouter`: dollars, tokens, whether every try was priced).
  */
-export async function askOnce(opts: {
-  context?: unknown;
-  dir: string;
-  images?: string[];
-  input: unknown;
-  llm: Llm;
-  /** The call parts it has on (`models/prompt-parts.ts`): their paragraphs are shown and its name says so. */
-  callParts?: readonly string[];
-  prompt: string;
-  /** The units it is shown, counted by source (`readsOf`, memory/run.ts). */
-  reads: CallReads;
-  run: string;
-}) {
+export async function askOnce(
+  opts: AskOnceOptions,
+  retried = false
+): Promise<unknown> {
   const { dir, llm, reads } = opts;
   if (!Object.values(reads).some((n) => (n ?? 0) > 0)) {
     throw new Error(
@@ -759,6 +760,7 @@ export async function askOnce(opts: {
       input: opts.input,
       llm,
       system,
+      timeoutMs: opts.timeoutMs,
     });
     ({ fields } = answer);
     if (answer.refusal) {
@@ -777,6 +779,14 @@ export async function askOnce(opts: {
       ok: false,
     });
     // Marked, so every catch above logs it by its type too (a thrown string becomes such an error).
+    if (
+      opts.timeoutMs &&
+      e instanceof Error &&
+      e.name === "timed_out" &&
+      !retried
+    ) {
+      return askOnce(opts, true);
+    }
     throw fromModel(e);
   }
 }

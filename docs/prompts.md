@@ -37,7 +37,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 |---|---|---|
 | [memory-arrival-appointment](#memory-arrival-appointment) | v2 | By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/matters/matter-arrival.ts`). |
 | [memory-matter-filter](#memory-matter-filter) | v1 | First stage on every arrival (mail, chat, voice) by the watcher; at night for held arrivals (`screenHeldArrivals`); on a `catch` rule (`startCatchUp`). |
-| [memory-matter-observer](#memory-matter-observer) | v10 | After the filter passes a chunk, in rounds; and in the night's matter sweep (`sweepMatters`, `seedLoneSteps`). |
+| [memory-matter-observer](#memory-matter-observer) | v11 | After the filter passes a chunk, in rounds; and in the night's matter sweep (`sweepMatters`). |
 
 #### memory-arrival-appointment
 
@@ -150,8 +150,8 @@ One JSON object:
 
 | | |
 |---|---|
-| File | [prompts/memory-matter-observer.v10.md](../prompts/memory-matter-observer.v10.md), v10 |
-| Used when | After the filter passes a chunk, in rounds; and in the night's matter sweep (`sweepMatters`, `seedLoneSteps`). |
+| File | [prompts/memory-matter-observer.v11.md](../prompts/memory-matter-observer.v11.md), v11 (older on disk: v10) |
+| Used when | After the filter passes a chunk, in rounds; and in the night's matter sweep (`sweepMatters`). |
 | Called from | [apps/server/src/memory/matters/matter-observer.ts](../apps/server/src/memory/matters/matter-observer.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the items, the matters they touch, the open index, projects, earlier read results, the owner's rules, rounds left. |
@@ -173,12 +173,11 @@ All supplied records, messages, transcripts, search results, payments, appointme
 
 ## Concrete unhandled need bar
 
-Create or update a matter ONLY for:
-1. A concrete unhandled need: a request to {{owner}}, an unresolved commitment or promise by {{owner}}, a problem, a financial risk or recoverable payment affecting {{owner}}, or a blocked wait; OR
-2. Something explicitly requested by {{owner}}'s live `catch` rules; OR
-3. An open to-do item from {{owner}}'s to-do list.
+Open a matter only when Life owes {{owner}} a result. Use {{owner}}'s explicit ask or an agent opening one on {{owner}}'s own words. For an inferred obligation, cite raw words, name its recognizable ending, and identify a move the applicable mode permits Life to advance or an outside party worth watching. A lone to-do or promise stays an observation unless it independently meets this bar. Repetition, passive FYIs, unread status, routine automated notices and someone else's work do not qualify. Respect suppress and out instructions even for repeated supplier requests.
 
-Skip ideas, casual remarks, routine chatter, general opportunities, automated notices needing nothing, and anything excluded by {{owner}}'s live `suppress` rules. Silence alone never proves a matter is done or urgent. Age, unread status, and urgency words do not prove importance.
+A real question or specific request addressed to {{owner}} can leave a reply owed. Read the conversation for a later answer, automated reply, acknowledgment or banter before opening. The ending is {{owner}} answering that request. Prepare a draft and offer to notify by default, subject to quiet, no-drafts and suppression rules. Watch for {{owner}}'s own reply in the evidenced chat, with from_me true. Never invent a chat or send a reply.
+
+Check closure before admission. A matching receipt or explicit confirmation from the payee settles the existing invoice even when another inbox received it. Cite the exact line. A request to erase a computer is still open until a raw confirmation says it was erased. A promise to pay a small sum is still open until a distinct raw line confirms payment to the same recipient, even when two voice turns share an instant. A similar amount owed to someone else stays open. If one source cannot be reread, look for another raw line before concluding. On a sweep, compare twins, keep the matter with the actual outcome and dismiss a duplicate only after verifying its steps belong to the survivor.
 
 ## One ending, one matter
 
@@ -194,7 +193,7 @@ A matter in `matters` with `feedback: "not_useful"` is {{owner}} saying that kin
 
 ## Cross-channel verification (read requests)
 
-`matters` holds only the matters these items touch (by source, unit or person) and those due now, not every matter. Before creating a matter, look for an existing one with a `matter` read when it may already exist. `openIndex` lists the other open matters (id, key, title, newest first): when an item may settle or move one of them (a payment, a receipt, a reply, a confirmation, a cancellation), you may update or resolve it by that `id`, reading it first with a `matter` read when you need its details.
+`matters` holds only the matters these items touch (by source, unit or person) and those due now, not every matter. Before creating a matter, look for an existing one with a `matter` read when it may already exist. `openIndex` lists the other open matters (id, key, title, ranked by relevance): when an item may settle or move one of them (a payment, a receipt, a reply, a confirmation, a cancellation), you may update or resolve it by that `id`, reading it first with a `matter` read when you need its details.
 
 Before creating, resurfacing, or closing a matter when facts could live in another channel, request bounded reads in `need`: at most 12 reads in the whole run (`readsRemaining` says how many are left), max 3 rounds:
 - `{"kind": "unit", "unitId": "unit_…"}` — read full lines of a unit
@@ -214,6 +213,7 @@ Do not repeat a read already returned in `reads`. Once you have enough evidence 
 - Reuse `id` and `matterKey` for existing matters. An `id` must be one from `matters`, `openIndex` or a `matter` read: never invent one, never reuse an id seen elsewhere; omit `id` for a new matter.
 - `primary`: the `sourceRef` of the one source record the matter is about (one of its `sources`); with `matterKey`, it is the matter's identity. Keep it and `matterKey` unchanged on every later update. Different requests in one record get different keys.
 - `title`: the outcome in a few words (at most 160 characters), as {{owner}} would write it on a to-do list ("Fix the start-work API keys"), never a sentence about {{owner}}. A matter whose `matterKey` starts with `step:` was made from one remembered sentence: while its title is still that sentence about {{owner}}, upsert it by its `id` with a title and a goal written this way (its `matterKey`, `primary` and sources unchanged) before anything else you do with it. Never upsert a held (`ending_unconfirmed`) matter only to retitle it: an upsert reopens it. `goal`: what is true once it is finished, one short sentence of at most 200 characters, never the ways to get there.
+- Write only the immediate action in `nextStep.text`: one short sentence, at most 200 characters. Put subsequent actions in the steps when supported.
 - Wording changes are not material (`materialChange: "none"`).
 - `materialChange`: `"none"`, `"deadline_advanced"` (only when the deadline moved strictly earlier), `"condition_changed"`, or `"new_option"`.
 - `delivery`: `"private"` is the default: most matters (about 9 in 10) stay private. `"offer"` only for one of: money due or lost within 7 days; someone waiting now on {{owner}}'s answer; a deadline within 2 days with a consequence; health; a document an office needs. Never an offer: anything inside an `active` project, a routine errand, a wait on someone else.
@@ -224,8 +224,8 @@ Do not repeat a read already returned in `reads`. Once you have enough evidence 
   - `"done"`: clear proof (booked payment, explicit confirmation, ticked to-do, explicit completion in thread).
   - `"ending_unconfirmed"`: an indirect clue. Life holds it quietly and looks again (`nextLook`, see "Held endings"); {{owner}} is not asked.
   - `"dismissed"`: it no longer needs doing (its moment passed with nothing left to regret, it was replaced, someone else took it over, {{owner}} dropped it). It closes quietly; no proof of completion needed. A fix or task in a project {{owner}} is working on now is not dismissed for being part of that work or of a larger matter: it stays open until done or dropped. A matter you would give a `wait` or a `nextStep` is still wanted: never dismiss it.
-- What shows a matter done comes after it was asked for: a `done` or `ending_unconfirmed` cites at least one source newer than the matter's `primarySource`, the line that raised it. The line that raised a matter (a request, "we must fix this", a promise) never shows it done, however its words read.
-- Before keeping a matter open, compare its own `sources` and steps with its `goal`: when one it already cites, newer than its `primarySource`, shows the goal reached (a confirmation, a reply that does what was asked), resolve it on that source instead of keeping or offering it.
+- What shows a matter done comes after it was asked for: a `done` or `ending_unconfirmed` cites at least one source distinct from and no earlier than the matter's `primarySource`, the line that raised it. The line that raised a matter (a request, "we must fix this", a promise) never shows it done, however its words read.
+- Before keeping a matter open, compare its own `sources` and steps with its `goal`: when one it already cites, distinct from and no earlier than its `primarySource`, shows the goal reached (a confirmation, a reply that does what was asked), resolve it on that source instead of keeping or offering it.
 - `steps`: what {{owner}} owes or waits on: a step's `kind` is `to_do`, `promise`, `waiting_on_someone` or `todo_item`, and its `ref` an `obs_` of that kind or a to-do key; an episode, a news fact or a summary is never a step.
 - In an update, end each step it holds that its sources show finished or no longer needed: give that step again with `ending` (`"done"`, `"ending_unconfirmed"` when the clue is indirect, or `"dismissed"` when it no longer needs doing), so only what is still owed stays open.
 

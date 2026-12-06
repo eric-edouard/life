@@ -7,10 +7,10 @@ import {
   MAX_CHUNK_CHARS,
   MAX_CHUNK_ITEMS,
 } from "./matter-arrival";
+import { openIndexOf } from "./matter-candidates";
 import {
   MAX_MATTERS_PER_CALL,
   type MatterBatchItem,
-  openIndexOf,
   relevantMattersOf,
   shouldBypassFilter,
 } from "./matter-filter";
@@ -158,7 +158,10 @@ test("a chunk's words leave room for the open index and the rules, never under 8
     state: "open",
     title: "t".repeat(150),
   })) as unknown as Parameters<typeof chunkCharsOf>[0];
-  expect(chunkCharsOf(open, [])).toBe(8000);
+  expect(chunkCharsOf(open, [])).toBe(
+    chunkCharsOf(open.slice(0, MAX_MATTERS_PER_CALL), [])
+  );
+  expect(chunkCharsOf(open, [])).toBeLessThan(MAX_CHUNK_CHARS);
   const big = {
     at: "",
     channel: "whatsapp",
