@@ -8,17 +8,33 @@ struct QuestionBlock: View {
     var recommended: String?
     var say: (String) -> Void = { _ in }
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.sendFlight) private var flight
+    /// Each answer's place on screen, kept out of SwiftUI's state so scrolling redraws nothing.
+    @State private var frames = Frames()
 
     var body: some View {
         let ordered = answers.filter { $0 != recommended } + answers.filter { $0 == recommended }
         PairsOrStack(spacing: Metrics.Spacing.s, isStacked: size.isAccessibilitySize) {
             ForEach(ordered, id: \.self) { answer in
-                Button(answer) { say(answer) }
-                    .buttonStyle(PillStyle(kind: answer == recommended ? .filled : .quiet, size: .row))
+                Button(answer) {
+                    if let flight {
+                        flight.leaving(from: frames.byAnswer[answer]) { say(answer) }
+                    } else {
+                        say(answer)
+                    }
+                }
+                .buttonStyle(PillStyle(kind: answer == recommended ? .filled : .quiet, size: .row))
+                .onGeometryChange(for: CGRect.self) {
+                    $0.frame(in: .global)
+                } action: {
+                    frames.byAnswer[answer] = $0
+                }
             }
         }
     }
 }
+
+private final class Frames { var byAnswer: [String: CGRect] = [:] }
 
 /// Pills two to a line at equal width, an odd last one the full width; all stacked full width when any one would not
 /// fit its half on one line.

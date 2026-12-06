@@ -3,9 +3,9 @@ import Capture
 import Incidents
 import LifeConnector
 import MacLink
+import PendantProtocol
 import ServerAPI
 import SwiftUI
-import UIKit
 
 /// Single continuous cinematic onboarding stage outside the chat thread:
 /// Pair with Mac -> Notifications -> Your pendant -> Location -> Microphone -> Apple Health -> You're all set -> Thread.
