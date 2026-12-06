@@ -3,8 +3,9 @@ import { isoDate, isoDateTime, MadeBy, PersonRef, slug } from "./fields";
 import { GoalText, MatterId, NextStep } from "./matter";
 import { EventFilter } from "./registered-agent";
 
-// Unified matters (memory/matter-versions.jsonl, docs/SCHEMA.md):
-// append-only versions of concrete unhandled obligations and owner-requested watches,
+// Legacy (#2443): matters as snapshots (memory/matter-versions.jsonl, docs/SCHEMA.md), replaced by their events
+// (`records/matter-event.ts`); read as `MatterNow` through `matterNowOfLegacy` until the matter log lands.
+// Append-only versions of concrete unhandled obligations and owner-requested watches,
 // anchored to stable event keys (never mutable unit ids or hashes) and step-compatible
 // with MatterView, Desk anchors, and Apple Reminders / Google Tasks sync.
 
@@ -102,8 +103,12 @@ export const MatterSources = z
 /** The event channels a matter's wait is never matched on (`host/matter-waits.ts` reads messages and payments only). */
 const UNWATCHED_CHANNELS = ["places"];
 
+/** Whether `host/matter-waits.ts` reads `f`'s channels (messages and payments, never `UNWATCHED_CHANNELS`). */
+export const isReadByWaits = (f: EventFilter) =>
+  !f.channels?.some((c) => UNWATCHED_CHANNELS.includes(c));
+
 /** Whether `f` names who or what alone can supply the ending: a person or a chat, or a payment's amount within bounds. */
-const isNarrowFilter = (f: EventFilter) =>
+export const isNarrowFilter = (f: EventFilter) =>
   Boolean(f.person || f.chat) ||
   (Boolean(f.channels?.includes("payments")) &&
     Boolean(f.quantity) &&
@@ -123,10 +128,7 @@ const MatterWaitFields = z
   })
   .strict();
 export const MatterWait = MatterWaitFields.refine(
-  (w) =>
-    w.events.every(
-      (f) => !f.channels?.some((c) => UNWATCHED_CHANNELS.includes(c))
-    ),
+  (w) => w.events.every(isReadByWaits),
   "a matter's wait reads messages and payments only"
 ).refine(
   (w) => !w.ends || w.events.every(isNarrowFilter),
@@ -138,7 +140,7 @@ export type MatterWait = z.infer<typeof MatterWait>;
 export const StoredMatterWait = MatterWaitFields.extend({ since: isoDateTime });
 export type StoredMatterWait = z.infer<typeof StoredMatterWait>;
 
-/** One stored version in `memory/matter-versions.jsonl` (latest non-deleted version per `id` wins). */
+/** One stored version in `memory/matter-versions.jsonl` (latest non-deleted version per `id` wins). Legacy: `MatterEvent`. */
 export const Matter = z
   .object({
     areas: z.array(slug),

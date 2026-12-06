@@ -157,6 +157,18 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   again (`endTurnsCutByRestart`). An agent ends with its last open assignment.
 - An agent is known by its pairing or its door key, never by what it says. Nothing branches on an agent's name.
 
+## Approved, landing with #2443 (the owner's yes of 6 Dec 2026)
+
+- Registered agents become runtime profiles (runtime, model, permissions, brief): no `agent.project`, no Personal
+  fallback, no fold. A matter step's need picks its worker (a coding step: a coding-capable agent in a worktree of the
+  repo; else the default agent; his pick wins); the desk keeps one `matter_work` row per matter (worker, session,
+  lease, last result).
+- `open_matter` on the desk door replaces `promote` and one-off projects: an agent opens a matter from his ask, goal
+  his words verbatim (`said`); it never writes `truth/` and starts no agent.
+- One wake loop: `host/matter-waits.ts` alone tests open matters' watches (`EventFilter`): a narrow ending match closes
+  by code; any other match or a watch's `until` emits one facts-only `matter.woke` (its leased worker, else the
+  observer). `set_wait` writes the matter's `watch`; `desk/wakes/matter-net.ts` only finds candidates, never wakes.
+
 ## Every spoken ask ends with something he sees
 
 his thread entry, one push that Life heard (replaced by its outcome, no words), then the answer or why
