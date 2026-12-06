@@ -255,7 +255,7 @@ enabled source is available and the passages' collected windows are complete.
   (`closed`); never a timing rule of Life's. Only an ask whose wake has no speaker yet waits longer (`NAMING_MS`,
   40 s) for the voice server to name the owner; a `low` ask stays low. A turn with no speaker yet that holds the misheard wake
   becomes an ask only once the voice server names the owner.
-- The to-do list read (`tick`, `watch.ts`) runs beside the hearing loop, never awaited by it (a voice server outage never
+- The to-do list read (`host/todo-list-read.ts`) runs beside the hearing loop, never awaited by it (a voice server outage never
   stops it): Reminders read back when their store's stat changes (checked every 5 s; remindd holds it open, so no watch
   hears it), hourly besides, and again once Life's own write leaves its 30 s lag; Google Tasks each minute. The read
   takes about 10 s (`sync.pull` in the log, with the lines it recorded); the hourly read that finds his change logs

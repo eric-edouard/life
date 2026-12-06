@@ -175,28 +175,6 @@ test("a fallback during a run is kept: it runs once that run ends, still the fal
   expect(byFallbacks.slice(0, 2)).toEqual([false, true]);
 });
 
-test("a fallback while a heard change settles runs it as heard, not as the fallback's find", async () => {
-  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
-  writeFileSync(path, "");
-  const byFallbacks: boolean[] = [];
-  stops.push(
-    onFileChange({
-      debounceMs: 5000,
-      fallbackMs: 800,
-      job: "test.job",
-      ...fileAt(path),
-      run: (byFallback) => {
-        byFallbacks.push(byFallback);
-      },
-    })
-  );
-  await Bun.sleep(150);
-  appendFileSync(path, "{}\n");
-  // The change settles for 5 s; the fallback at 0.8 s runs it first.
-  expect(await until(() => byFallbacks.length === 2)).toBe(true);
-  expect(byFallbacks).toEqual([false, false]);
-});
-
 test("a change a deaf watch missed during a long run is still counted missed once the run ends", async () => {
   const log = spyOn(logs, "log");
   const deaf = spyOn(fs, "watch").mockImplementation(
@@ -502,7 +480,7 @@ test("a store read by stat, changed just before a fallback that comes first: hea
   const byFallbacks: boolean[] = [];
   stops.push(
     onFileChange({
-      debounceMs: 5000,
+      debounceMs: 2000,
       dir,
       fallbackMs: 800,
       job: "test.store",
@@ -515,10 +493,37 @@ test("a store read by stat, changed just before a fallback that comes first: hea
     })
   );
   await Bun.sleep(150);
+  const at = Date.now();
   appendFileSync(join(dir, "Data-1.sqlite"), "x");
-  expect(await until(() => byFallbacks.length === 2)).toBe(true);
-  expect(byFallbacks).toEqual([false, false]);
+  expect(await until(() => byFallbacks.length === 2, 4000)).toBe(true);
+  expect(Date.now() - at).toBeGreaterThanOrEqual(1900);
+  expect(byFallbacks.slice(0, 2)).toEqual([false, false]);
   expect(log.mock.calls.filter(([kind]) => kind === "trigger.missed")).toEqual(
     []
   );
+});
+
+test("a fallback before a run asked for later leaves it its wait: the later run comes on time, not the fallback's", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
+  writeFileSync(path, "");
+  const runs: [number, boolean][] = [];
+  const at = Date.now();
+  stops.push(
+    onFileChange({
+      debounceMs: 20,
+      fallbackMs: 500,
+      job: "test.job",
+      ...fileAt(path),
+      run: (byFallback) => {
+        runs.push([Date.now() - at, byFallback]);
+        return runs.length === 1 ? { againInMs: 1500 } : undefined;
+      },
+      // No watch: a late event for the file's creation would run it early.
+      statEveryMs: 60_000,
+    })
+  );
+  // A fallback may land with it (both at 1.5 s): it runs right after, as its own.
+  expect(await until(() => runs.length >= 2)).toBe(true);
+  expect(runs[1]?.[1]).toBe(false);
+  expect(runs[1]?.[0]).toBeGreaterThanOrEqual(1400);
 });

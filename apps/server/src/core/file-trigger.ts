@@ -175,9 +175,11 @@ export function onFileChange(t: FileTrigger): () => void {
     }
     judge();
     lastLook = realTime();
-    // Always runs (or once the current run ends): the fallback never waits on the watch. A change still settling was
-    // heard: this run is not the fallback's find.
-    runNow(!timer);
+    // A run already due (a heard change settling, or one the job asked for later) covers the fallback: it keeps its
+    // wait. Otherwise it always runs (or once the current run ends): the fallback never waits on the watch.
+    if (!(timer || later)) {
+      runNow(true);
+    }
   };
   /** Read by stat: a change is heard as a watch event would be. */
   const look = () => {
