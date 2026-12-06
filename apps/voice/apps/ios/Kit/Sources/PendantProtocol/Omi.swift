@@ -163,6 +163,9 @@ public struct OmiRecord: Equatable, Sendable {
 
     /// Epoch seconds; `nil` when the record carries uptime, not UTC.
     public var timestampSeconds: UInt32?
+    /// The stamp without its flag: epoch seconds, or seconds since boot when the clock was unset (3.0.24 after a
+    /// reboot). A valid record either way.
+    public var clockSeconds: UInt32
     /// 20 ms Opus frames, in order.
     public var frames: [Data]
 
@@ -171,6 +174,7 @@ public struct OmiRecord: Equatable, Sendable {
         let bytes = [UInt8](data)
         let stamp = bytes[0..<4].reduce(0) { $0 << 8 | UInt32($1) }
         timestampSeconds = stamp & Self.uptimeFlag == 0 ? stamp : nil
+        clockSeconds = stamp & ~Self.uptimeFlag
         // A zero byte is padding. The firmware may end a record with a length whose frame went to the next record;
         // whatever follows it is stale (`ring_protocol.dart` `parseAudioPayload`).
         var frames: [Data] = []

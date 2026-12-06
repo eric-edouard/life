@@ -180,6 +180,77 @@ private struct OmiHarness {
         #expect(await harness.fake.ring.isEmpty)
     }
 
+    @Test func onCustodyFirmwareTheLinkWaitsForTheAdvancesAnswer() async throws {
+        // 3.0.24 queues ADVANCE_ID and drops it on disconnect: a phone letting go once the write returned would free
+        // nothing. It waits for the ACK.
+        let harness = OmiHarness(custody: true)
+        await harness.fake.record(30)
+        await harness.fake.delayAdvances(byYields: 200)
+        await harness.run {
+            #expect(await harness.rested())
+        }
+        #expect(await harness.fake.ring.isEmpty)
+        #expect(await harness.coordinator.status.lastAcknowledgedIndex == 29)
+    }
+
+    @Test func onCustodyFirmwareARefusedAdvanceIsARingChange() async throws {
+        // The ring is cleared between the read and its ADVANCE_ID: status 11, nothing freed or counted as ACKed. The
+        // next sync's INFO names the new ring, which gets a flash life of its own.
+        let harness = OmiHarness(custody: true)
+        await harness.fake.record(10)
+        await harness.fake.clearBeforeNextAdvance()
+        await harness.run {
+            #expect(await harness.rested())
+            #expect(await harness.coordinator.status.lastAcknowledgedIndex == nil)
+            await harness.fake.record(4)
+            await harness.coordinator.syncNow()
+            #expect(await eventually { await harness.sink.lives.count == 2 })
+            #expect(await eventually { await harness.stored == Array(0..<4) })
+            #expect(await harness.rested())
+        }
+        #expect(await harness.sink.pages.count == 14)
+        #expect(await harness.fake.ring.isEmpty)
+    }
+
+    @Test func onCustodyFirmwareUptimeStampedRecordsStoreAndAdvance() async throws {
+        // A reboot leaves the clock unset: 3.0.24 stamps seconds since boot. Those records are audio like any other,
+        // so they must not hold the ACK back.
+        let harness = OmiHarness(custody: true)
+        await harness.fake.record(5)
+        await harness.fake.record(5, uptimeStamped: true)
+        await harness.fake.record(5)
+        await harness.run {
+            #expect(await harness.rested())
+        }
+        #expect(await harness.stored == Array(0..<15))
+        #expect(await harness.advances.last == 15)
+        #expect(await harness.fake.ring.isEmpty)
+        #expect(try await harness.sink.store.incidents().isEmpty)
+    }
+
+    @Test func theAckNamesTheRingTheReadCameFrom() throws {
+        // A status refresh mid-drain may report another ring: the ACK still names the one the records came from, so a
+        // cleared ring refuses it instead of freeing records the phone never read.
+        var codec = OmiCodec()
+        func info(_ ringID: UInt64) -> Data {
+            OmiNotification.info(
+                OmiRingInfo(read: 0, write: 9, capacity: 99, custody: OmiCustody(caps: 0x0F, version: 1, ringID: ringID))
+            ).encoded
+        }
+        _ = codec.encode(.getDeviceStatus)
+        _ = try codec.decode(info(1))
+        _ = codec.encode(.setDownloadMode(.download))
+        _ = codec.encode(.getDeviceStatus)
+        _ = try codec.decode(info(2))
+        let encoded = codec.encode(.acknowledge(throughIndex: 4))
+        let ack = try #require(encoded)
+        #expect(ack.writes.map(\.1) == [OmiCommand.advanceID(ringID: 1, to: 5).bytes])
+        #expect(codec.awaitsAcknowledgeReply)
+        let answer = try codec.decode(OmiNotification.ack(status: 11).encoded)
+        #expect(answer.first?.response?.requestID == ack.requestID)
+        #expect(answer.first?.response?.failure != nil)
+    }
+
     @Test func neverAdvancesPastWhatIsNotStored() async throws {
         let harness = OmiHarness(freesOnDelivery: false, ackBatchSize: 1)
         await harness.fake.record(20)

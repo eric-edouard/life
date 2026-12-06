@@ -9,6 +9,9 @@ protocol DeviceCodec: Sendable {
     mutating func encode(_ command: PendantCommand) -> (writes: [(WriteTarget, Data)], requestID: Int64)?
     /// The messages one notification completes; none while a message is still partial. Throws on a malformed one.
     mutating func decode(_ notification: Data) throws -> [PendantMessage]
+    /// Whether the last `.acknowledge` frees only once the device answers it: a reply carrying its request id says
+    /// whether it did, and the link must stay up until then.
+    var awaitsAcknowledgeReply: Bool { get }
 }
 
 extension DeviceKind {
@@ -43,6 +46,7 @@ extension DeviceKind {
 struct LimitlessCodec: DeviceCodec {
     private var encoder = CommandEncoder()
     private var reassembler = Reassembler()
+    let awaitsAcknowledgeReply = false
 
     mutating func encode(_ command: PendantCommand) -> (writes: [(WriteTarget, Data)], requestID: Int64)? {
         let (bytes, requestID) = encoder.encode(command)
@@ -63,7 +67,14 @@ struct OmiCodec: DeviceCodec {
     /// INFO answers the newest; an older one times out.
     private var asked: (requestID: Int64, identity: Bool)?
     private var ring: OmiRingInfo?
+    /// The ring id of the read under way: its records are the ones an ACK frees, whatever a later INFO says.
+    private var readRingID: UInt64?
+    /// ADVANCE_IDs not answered yet, oldest first: the firmware runs ring commands in order and ACKs each.
+    private var advancesInFlight: [Int64] = []
     private var records = OmiRecordStream()
+
+    /// Custody firmware (3.0.24) queues ADVANCE_ID and drops it on disconnect: only its ACK says it freed.
+    var awaitsAcknowledgeReply: Bool { readRingID != nil }
 
     mutating func encode(_ command: PendantCommand) -> (writes: [(WriteTarget, Data)], requestID: Int64)? {
         let requestID = nextRequestID
@@ -74,11 +85,14 @@ struct OmiCodec: DeviceCodec {
             asked = (requestID, command == .getDeviceInfo)
             write = (.control, OmiCommand.info.bytes)
         // From the ring's oldest record, by the last INFO: the drain asked for it just before.
-        case .setDownloadMode(.download): write = (.control, OmiCommand.read(from: ring?.read ?? 0).bytes)
+        case .setDownloadMode(.download):
+            readRingID = ring?.ringID
+            write = (.control, OmiCommand.read(from: ring?.read ?? 0).bytes)
         case .setDownloadMode: write = (.control, OmiCommand.stop.bytes)
         // Custody firmware frees only if the ring is still the one INFO named; a cleared ring refuses (status 11).
         case .acknowledge(let index):
-            let advance = ring?.ringID.map { OmiCommand.advanceID(ringID: $0, to: index + 1) } ?? .advance(to: index + 1)
+            if readRingID != nil { advancesInFlight.append(requestID) }
+            let advance = readRingID.map { OmiCommand.advanceID(ringID: $0, to: index + 1) } ?? .advance(to: index + 1)
             write = (.control, advance.bytes)
         case .startRecording, .stopRecording, .setLEDBrightness: return nil
         }
@@ -111,8 +125,15 @@ struct OmiCodec: DeviceCodec {
             return records.append(bytes).map {
                 PendantMessage(content: .storageBuffer(StorageBuffer(index: $0.seq, raw: $0.record)))
             }
-        // A read ends at the ring's write number, which the drain already knows; an ADVANCE that fails frees nothing.
-        case .ack, .done: return []
+        // The oldest ADVANCE_ID's answer: 0 freed, 11 the ring is no longer the one read (cleared since), anything else
+        // freed nothing. A legacy ADVANCE's ACK says nothing the drain needs.
+        case .ack(let status):
+            guard !advancesInFlight.isEmpty else { return [] }
+            let failure = status == 0 ? nil : CommandResponse.Failure.otherCategory(UInt64(status), message: "ring ACK")
+            let response = CommandResponse(requestID: advancesInFlight.removeFirst(), failure: failure)
+            return [PendantMessage(response: response, content: .other)]
+        // A read ends at the ring's write number, which the drain already knows.
+        case .done: return []
         }
     }
 }

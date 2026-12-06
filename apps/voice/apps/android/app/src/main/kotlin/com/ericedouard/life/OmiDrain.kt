@@ -91,8 +91,9 @@ class OmiDrain(private val context: Context, private val store: Store, private v
             // Custody firmware frees only if the ring is still the one INFO named; a cleared ring refuses (status 11).
             val ringId = info.ringId
             read.advanceTo?.let { to ->
-                val advance = if (ringId != null) OmiCommand.AdvanceId(ringId, to) else OmiCommand.Advance(to)
-                write(gatt, control, advance.bytes)
+                if (ringId == null) return@let write(gatt, control, OmiCommand.Advance(to).bytes)
+                write(gatt, control, OmiCommand.AdvanceId(ringId, to).bytes)
+                advanceIdFreed { next() }
             }
             return read.stored
         } finally {

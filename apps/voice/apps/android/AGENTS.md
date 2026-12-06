@@ -46,7 +46,7 @@ The SDK is found through `ANDROID_HOME`, else `~/Library/Android/sdk`; the gate 
   a new life (`Store.newLife`).
 - A drain reads from the ring's oldest record, never past it, and ADVANCE (the ACK) goes only to
   `DrainedRun.advanceTo`: one past the run of records the outbox fsync'd from the read's start, never across a hole,
-  as ADVANCE_ID with the ring's id when INFO names one. CLEAR is not representable. Firmware before 3.0.24 frees
+  as ADVANCE_ID with the ring's id when INFO names one, and the link stays up until its ACK (`advanceIdFreed`). CLEAR is not representable. Firmware before 3.0.24 frees
   records on delivery anyway; the owner accepted that risk.
 - The outbox is one file per drain; a file goes once the server answered 200 for its last batch. Cycles never overlap,
   even across a service stopped and started again (`SyncService.cycleLock`).
@@ -56,7 +56,9 @@ The SDK is found through `ANDROID_HOME`, else `~/Library/Android/sdk`; the gate 
   the server accepts once, so nothing is stored or paid for twice. The owner chose this on 22 Oct 2026.
   It holds on custody firmware too: unlike the iPhone, which clashes mid-drain while the ring still holds the record
   and so reads again on custody firmware (`DeviceKind.carriesDrainIntoNewLife`), Android clashes at upload, after the
-  ADVANCE, when the outbox is the only copy. Custody firmware's ring id makes the clash rare: only a reinstall.
+  ADVANCE, when the outbox is the only copy. Custody firmware's ring id makes the clash rare: only a reinstall. A
+  re-band takes a fresh band (`Bands`); it moves the active life only when the clash is in it, so an older ring's
+  pages never detach the active ring from its id.
 - Sync starts again after a reboot only if the owner left it on (`Store.isSyncOn`, `BootReceiver`) and Nearby devices
   is still granted.
 - The service connects only to drain, every 5 minutes: an Omi drops its audio while a phone holds the link without

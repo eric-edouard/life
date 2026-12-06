@@ -18,10 +18,13 @@ older Omi's user to update in the Omi app. Checked at that tag (6 Dec 2026):
   idempotent ADVANCE 0x04, ring id 0x08), the contract version (u8, 1) and `ring_id` (u64, big-endian), a random id
   the ring takes anew whenever it is cleared. Both phones decode either length.
 - **ADVANCE_ID** (0x15): `[0x15, ring_id u64, seq u64]` frees below `seq` only if the ring is still `ring_id`, else
-  ACK status 11 and nothing is freed. Both phones send it instead of ADVANCE whenever INFO carries a ring id.
+  ACK status 11 and nothing is freed. Both phones send it instead of ADVANCE whenever INFO carries a ring id, naming
+  the ring the read came from, and keep the link until its ACK: the firmware queues ring commands and drops them on
+  disconnect. Status 11 means the ring was cleared since the read; the next INFO's new id starts a new flash life.
 - **Not used.** `CUSTODY_ENABLE` (0x14) grants only live persist (live audio kept in the ring while streaming, with
   LIVE_MARK notifications, 0x06): the phones never stream live, so they don't send it and never get a LIVE_MARK.
-  A record stamped while the clock was unset carries uptime (bit 31), which `OmiRecord` already reads as no time.
+  A record stamped while the clock was unset (after a reboot) carries uptime (bit 31): it is stored and ACKed like
+  any other, with no instant on the timeline.
 
 ## Verdict
 

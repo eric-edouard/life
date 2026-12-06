@@ -164,6 +164,24 @@ class OmiRecordStream {
     }
 }
 
+/**
+ * Waits for an ADVANCE_ID's ACK among the notifications `next` gives: custody firmware queues ring commands and drops
+ * them on disconnect, so the link stays up until it answers. True when it freed, false when the ring is no longer the
+ * one named (status 11: cleared since the read; the next INFO's new id starts a new life). Throws on any other refusal.
+ */
+inline fun advanceIdFreed(next: () -> OmiNotification): Boolean {
+    while (true) {
+        val ack = next() as? OmiNotification.Ack ?: continue
+        return when (ack.status) {
+            0 -> true
+            RING_ID_MISMATCH -> false
+            else -> throw ProtocolException("ADVANCE_ID refused: ${ack.status}")
+        }
+    }
+}
+
+const val RING_ID_MISMATCH = 11
+
 class ProtocolException(message: String) : Exception(message)
 
 internal fun bigEndian(value: Long) = ByteArray(8) { (value shr (56 - 8 * it)).toByte() }

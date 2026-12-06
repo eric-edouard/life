@@ -148,6 +148,11 @@ public actor DrainCoordinator {
         /// The standard battery level (0x2A19) answered on this connection, so it wins over status messages.
         var hasBatteryLevel = false
         var drain: Drain?
+        /// ACKs the device answers before they free (`DeviceCodec.awaitsAcknowledgeReply`), by request id: the index
+        /// each frees through. The link stays up until each is answered or times out.
+        var acksInFlight: [Int64: UInt64] = [:]
+        /// A let-go waiting for `acksInFlight` to empty.
+        var isLetGoWaiting = false
     }
 
     private let transport: any PendantTransport
@@ -373,6 +378,12 @@ public actor DrainCoordinator {
             id == session?.controlRequest
         {
             await applyRecording(.commandRejected(String(describing: failure), at: now()), generation)
+        }
+        if let id = message.response?.requestID, let target = session?.acksInFlight.removeValue(forKey: id) {
+            // Refused (an Omi's ring cleared since the read, status 11): nothing was freed. Its records stay in this
+            // flash life; the next connection's INFO names the new ring, which starts a new one.
+            if message.response?.failure == nil { status.lastAcknowledgedIndex = target }
+            await letGoIfWaiting(generation)
         }
         switch message.content {
         case .storageBuffer(let page):
@@ -947,8 +958,34 @@ public actor DrainCoordinator {
         let target = min(authorized - current.base, settled)
         guard target >= current.oldest, current.acked.map({ target > $0 }) ?? true else { return }
         status.sync = .acking(throughIndex: target)
-        guard await send(.acknowledge(throughIndex: target), generation) != nil else { return }
-        if updateDrain(generation, id, { $0.acked = target }) != nil { status.lastAcknowledgedIndex = target }
+        guard let requestID = await send(.acknowledge(throughIndex: target), generation) else { return }
+        guard updateDrain(generation, id, { $0.acked = target }) != nil else { return }
+        guard session?.codec.awaitsAcknowledgeReply == true else {
+            status.lastAcknowledgedIndex = target
+            return
+        }
+        session?.acksInFlight[requestID] = target
+        let timeout = configuration.replyTimeout
+        Task {
+            try? await clock.sleep(for: timeout)
+            await self.acknowledgeTimedOut(requestID, generation)
+        }
+    }
+
+    /// An ACK never answered freed nothing as far as the phone knows; a ring that never answers must not keep the link.
+    private func acknowledgeTimedOut(_ requestID: Int64, _ generation: UInt64) async {
+        guard session?.generation == generation, session?.acksInFlight.removeValue(forKey: requestID) != nil else {
+            return
+        }
+        await letGoIfWaiting(generation)
+    }
+
+    private func letGoIfWaiting(_ generation: UInt64) async {
+        guard let current = session, current.generation == generation, current.isLetGoWaiting,
+            current.acksInFlight.isEmpty
+        else { return }
+        session?.isLetGoWaiting = false
+        await letGo(generation)
     }
 
     private func finish(_ generation: UInt64, _ id: UInt64) async {
@@ -1006,9 +1043,14 @@ public actor DrainCoordinator {
     }
 
     /// An Omi drops its audio while a phone is connected (`DeviceKind.holdsLink`): once a drain settles, let go until
-    /// the next sync connects again.
+    /// the next sync connects again. Not before its ACKs are answered: custody firmware drops queued commands on
+    /// disconnect, so a write that went through has freed nothing yet.
     private func letGo(_ generation: UInt64) async {
         guard let current = session, current.generation == generation, !current.kind.holdsLink else { return }
+        guard current.acksInFlight.isEmpty else {
+            session?.isLetGoWaiting = true
+            return
+        }
         await apply(connection.handle(.release(current.peripheral)))
     }
 

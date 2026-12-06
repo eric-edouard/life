@@ -22,8 +22,8 @@ class Uploader(
     pairing: Pairing,
     private val outbox: Outbox,
     private val scratch: File,
-    /** Moves the phone to a new band and returns its base (`Store.nextBand`). */
-    private val nextBand: () -> Long,
+    /** A fresh band for the pages from a 409 at the given page on, and its base (`Store.rebandFrom`). */
+    private val rebandFrom: (Long) -> Long,
 ) {
     private val api = DefaultApi(pairing.server.trimEnd('/')).also { ApiClient.accessToken = pairing.token }
 
@@ -46,7 +46,7 @@ class Uploader(
                 // outbox is their only copy: re-band them, never read again (`docs/research/omi.md`, "Flash lives").
                 // Nothing of the batch was kept; the pages before the conflict go again as they are, accepted once, so
                 // nothing is stored or paid for twice.
-                val band = nextBand()
+                val band = rebandFrom(e.page)
                 outbox.renumber { rebanded(it, e.page, band) }
             }
         }

@@ -72,24 +72,34 @@ class Store(context: Context) : TokenStore, AnswerKeys {
         get() = prefs.getLong("lastSeq", -1)
         set(value) = prefs.edit(commit = true) { putLong("lastSeq", value) }
 
-    val lifeBase: Long get() = Band.base(prefs.getLong("life", 0))
+    val lifeBase: Long get() = Band.base(bands.life)
+
+    private var bands: Bands
+        get() = prefs.getLong("life", 0).let { Bands(it, maxOf(it, prefs.getLong("bands", 0))) }
+        set(value) = prefs.edit(commit = true) {
+            putLong("life", value.life)
+            putLong("bands", value.highest)
+        }
 
     /** The ring id the flash life holds records of, on custody firmware (3.0.24); null before. */
     val ringId: Long? get() = if (prefs.contains("ringId")) prefs.getLong("ringId", 0) else null
 
     /** A cleared ring restarts its numbers at 0 (and, on custody firmware, takes a new `ringId`): its records go into
      * the next band, so no index is reused. */
-    fun newLife(ringId: Long?) = prefs.edit(commit = true) {
-        putLong("life", prefs.getLong("life", 0) + 1)
-        putLong("lastSeq", -1)
-        if (ringId != null) putLong("ringId", ringId) else remove("ringId")
+    fun newLife(ringId: Long?) {
+        val next = bands.newLife()
+        prefs.edit(commit = true) {
+            putLong("life", next.life)
+            putLong("bands", next.highest)
+            putLong("lastSeq", -1)
+            if (ringId != null) putLong("ringId", ringId) else remove("ringId")
+        }
     }
 
-    /** Moves to the next band and returns its base. The ring's numbering goes on: a cleared ring found only by a page
-     * conflict (`Uploader`) keeps its records' numbers in the new band. */
-    fun nextBand(): Long {
-        prefs.edit(commit = true) { putLong("life", prefs.getLong("life", 0) + 1) }
-        return lifeBase
+    /** A fresh band for the pages from a 409 at `conflict` on, and its base (`Bands.rebanded`). */
+    fun rebandFrom(conflict: Long): Long = bands.rebanded(conflict).let { (next, base) ->
+        bands = next
+        base
     }
 
     var lastUpload: Long
@@ -126,14 +136,3 @@ data class Status(
     val uploadError: String? = null,
     val queued: Long = 0,
 )
-
-/** Page indices are a band, the flash life, times 2^40 plus the ring number, as on the iPhone (`SourceStore`). */
-object Band {
-    private const val BITS = 40
-
-    fun base(life: Long) = life shl BITS
-
-    fun of(page: Long) = page shr BITS
-
-    fun seq(page: Long) = page and (1L shl BITS) - 1
-}
