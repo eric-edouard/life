@@ -56,7 +56,7 @@ import { readMatterNow } from "./matter-folds";
 import {
   episodeAt,
   type Finder,
-  type Found,
+  type FoundMatter,
   isActionable,
   isOpenStep,
   type MatterReading,
@@ -289,7 +289,7 @@ export async function readMatterBookAndRecords(people: People, today: string) {
 /** His owner steps on `today` beside `book` (`ownerStepsOf`), from records already read. */
 export const ownerStepsAgain = (
   records: MatterRecords,
-  book: readonly Found[],
+  book: readonly FoundMatter[],
   today: string
 ) =>
   ownerStepsOf(
@@ -326,7 +326,7 @@ export const offerEndOf = (v: { steps: readonly { day: string }[] }) => {
  * Each matter's goal and next step from his pins (`directionsOf`): a pin belongs to the matter its steps find
  * (`matterFinderOf`), so a re-group keeps it. His latest goal and his latest next step win. Pure.
  */
-export function directionsOf<V extends Found>(
+export function directionsOf<V extends FoundMatter>(
   find: Finder<V>,
   pins: readonly DirectionPin[]
 ) {
@@ -396,7 +396,7 @@ export function nextStepNow(
  * matter holds is left out. Pure.
  */
 export function pinnedOf<
-  V extends Found,
+  V extends FoundMatter,
   P extends { at: string; matter?: string; steps: readonly string[] },
 >(find: Finder<V>, pins: readonly P[]) {
   return pins
@@ -408,7 +408,7 @@ export function pinnedOf<
 }
 
 /** The ids of the matters `find` finds that his marks hold important (`pinnedOf`): the latest for a matter wins. Pure. */
-export function importantIdsOf<V extends Found>(
+export function importantIdsOf<V extends FoundMatter>(
   find: Finder<V>,
   pins: readonly ImportantPin[]
 ) {
@@ -419,20 +419,20 @@ export function importantIdsOf<V extends Found>(
 }
 
 /** His project for each matter `find` finds (`pinnedOf`), by id: the latest pin for a matter wins. Pure. */
-export const chosenProjectsOf = <V extends Found>(
+export const chosenProjectsOf = <V extends FoundMatter>(
   find: Finder<V>,
   pins: readonly ProjectPin[]
 ) => new Map(pinnedOf(find, pins).map(([v, p]) => [v.id, p.project]));
 
 /** His icon for each matter `find` finds (`pinnedOf`), by id: the latest pin for a matter wins; null gives it back to Life. Pure. */
-export const chosenIconsOf = <V extends Found>(
+export const chosenIconsOf = <V extends FoundMatter>(
   find: Finder<V>,
   pins: readonly IconPin[]
 ) => new Map(pinnedOf(find, pins).map(([v, p]) => [v.id, p.icon]));
 
 /** The ids of the matters he dismissed as new matter checks, each found (`find`, over the whole book, so the hand-out, the new matter check and the report agree) by the steps it was pinned to (`pins`). Pure. */
 export const dismissedIdsOf = (
-  find: Finder<Found>,
+  find: Finder<FoundMatter>,
   pins: readonly (readonly string[])[]
 ) => new Set(pins.flatMap((p) => find(p)?.id ?? []));
 

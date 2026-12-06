@@ -285,11 +285,17 @@ export function yourMoveDecisionsOf(
   offered: ReadonlyMap<string, unknown>
 ) {
   const moves = yourMovesOf(c);
-  const dismissed = dismissedIdsOf(matterFinderOf(c.matters), c.dismissed);
-  const ownerSteps = new Set(c.ownerSteps?.map((v) => v.id));
-  return [...c.matters, ...(c.ownerSteps ?? [])].flatMap((v) => {
+  const ownerSteps = c.ownerSteps ?? [];
+  // No Start on an owner step's card either: no matter to start on.
+  const noStart = new Set([
+    ...dismissedIdsOf(matterFinderOf(c.matters), c.dismissed),
+    ...ownerSteps.map((v) => v.id),
+  ]);
+  return [
+    ...c.matters.map((v) => ({ matterIds: [v.id], v })),
     // An owner step rides on no matter.
-    const matterIds = ownerSteps.has(v.id) ? [] : [v.id];
+    ...ownerSteps.map((v) => ({ matterIds: [], v })),
+  ].flatMap(({ matterIds, v }) => {
     const move = moves.get(v.id);
     if (!move || offered.has(v.id)) {
       return [];
@@ -302,11 +308,10 @@ export function yourMoveDecisionsOf(
     const urls = place ? mapUrlsOf({ name: place }) : undefined;
     // The hand-out takes only a running matter of his: a dormant one keeps its Start.
     const canStart =
-      matterIds.length > 0 &&
       !(isMoveHidden || isQuiet) &&
       c.heldByAgents !== null &&
       !held &&
-      !dismissed.has(v.id) &&
+      !noStart.has(v.id) &&
       !(c.isForHandOut(v.id) && isRunning(v));
     const check: Omit<Decision, "confirm" | "lifeLinks" | "matter"> = {
       about: [],

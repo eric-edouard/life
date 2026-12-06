@@ -13,9 +13,19 @@ import { answerWithResult } from "./answer-result";
 // His answer to a decision's `ends` option, with its proof (`answerWithResult`). Made-up matters and steps throughout.
 
 let listed: ReturnType<typeof spyOn>;
+// `closingOf` reads the book with his owner steps: it reads each test's `readMatterBook` spy, no owner step.
+let bookAndSteps: ReturnType<typeof spyOn>;
 // The made-up steps a card links open nothing here: whether its links open is `find-refs.test.ts`'s.
 let refs: ReturnType<typeof spyOn>;
 beforeEach(async () => {
+  const matters = await import("../memory/matters/matters");
+  bookAndSteps = spyOn(matters, "readMatterBookAndRecords").mockImplementation(
+    async (...a) =>
+      ({
+        book: await matters.readMatterBook(...a),
+        ownerSteps: [],
+      }) as never
+  );
   refs = spyOn(
     await import("../memory/find-refs"),
     "decisionRefsProblemOf"
@@ -44,6 +54,7 @@ beforeEach(async () => {
 afterEach(() => {
   listed.mockRestore();
   refs.mockRestore();
+  bookAndSteps.mockRestore();
 });
 afterAll(() => {
   rmSync(DECISIONS, { force: true });

@@ -329,6 +329,7 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
     );
     const now = new Date();
     const deadline = new Date(now.getTime() + 2 * 3_600_000).toISOString();
+    // Each card rests on its message by a link: a fact no matter holds is his owner step, no card's subject (case owner-step-not-a-matter).
     const waCard = await requestDecision(
       "agent-a",
       {
@@ -340,7 +341,6 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
           { id: "no", label: "Skip" },
         ],
         question: "Keep WhatsApp beacon?",
-        subject: waObs.id,
         title: "WhatsApp beacon",
       },
       now
@@ -356,7 +356,6 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
           { id: "no", label: "Skip" },
         ],
         question: "Keep iMessage beacon?",
-        subject: imObs.id,
         title: "iMessage beacon",
       },
       now

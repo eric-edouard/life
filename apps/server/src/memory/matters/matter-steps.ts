@@ -502,7 +502,7 @@ const isOpenKind = (o: StepObservation) =>
     (o.type === "waiting_on_someone" && o.importance === TOP_AT));
 
 /** A matter as its finder and a pin find it: its id and its steps. */
-export interface Found {
+export interface FoundMatter {
   id: string;
   steps: readonly { ref: string }[];
 }
@@ -520,7 +520,7 @@ export type Finder<V> = (
  * the matter id a pin or an assignment (`matter_id`) was given, breaks only a tie of the most held, before the size
  * rule. Pure; built once for many lookups.
  */
-export function matterFinderOf<V extends Found>(book: readonly V[]) {
+export function matterFinderOf<V extends FoundMatter>(book: readonly V[]) {
   const holders = new Map<string, V[]>();
   for (const v of book) {
     for (const ref of new Set([v.id, ...v.steps.map((s) => s.ref)])) {
@@ -555,7 +555,7 @@ export function matterFinderOf<V extends Found>(book: readonly V[]) {
 }
 
 /** The matter `refs` name (`matterFinderOf`, `prefer` its tie-breaker), for one lookup. */
-export const matterOfSteps = <V extends Found>(
+export const matterOfSteps = <V extends FoundMatter>(
   book: readonly V[],
   refs: readonly string[],
   prefer?: string

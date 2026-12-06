@@ -382,7 +382,11 @@ test("a card goes on any matter its agent holds, filed under the assignment hold
       toDo(c, "I'll renew the insurance"),
       toDo(d, "I'll water the plants"),
     ],
-    { id: "matter_00000000f0aa", steps: [a] },
+    // Each step on its own matter: a step he owes on none is an owner step, no agent's (case owner-step-not-a-matter).
+    [a, b, c, d].map((step) => ({
+      id: `matter_${step.slice(4)}`,
+      steps: [step],
+    })),
     async () => {
       const personal = standing(desk, { role: "personal" });
       const own = openAssignments(desk.db).find((s) => s.agent_id === personal);
