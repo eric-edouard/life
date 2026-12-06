@@ -34,11 +34,12 @@ public struct CardNotification: Sendable, Equatable {
     private enum InboxLookup {
         case found(check: Check, card: String)
         case notFound
+        case unreadableCard(String)
         case unreadable(String)
     }
 
     /// Distinguishes an authoritative absence (valid `checks` array without `pushId`) from an unreadable inbox reply
-    /// or a matching card this build cannot decode.
+    /// or a positively matched card this build cannot decode.
     private static func find(pushId: String, in inbox: String) -> InboxLookup {
         guard
             let read = try? JSONSerialization.jsonObject(with: Data(inbox.utf8)) as? [String: Any],
@@ -54,7 +55,7 @@ public struct CardNotification: Sendable, Equatable {
             let check = try LibraryStore.feedDecoder.decode(Check.self, from: data)
             return .found(check: check, card: String(decoding: data, as: UTF8.self))
         } catch {
-            return .unreadable("Couldn’t read this card.")
+            return .unreadableCard("Couldn’t read this card.")
         }
     }
 
@@ -133,6 +134,8 @@ public struct CardNotification: Sendable, Equatable {
     public enum Lookup: Sendable, Equatable {
         case found(Check)
         case notFound
+        /// The inbox positively contained `pushId`, but this build could not decode its `Check` payload.
+        case unreadableCard(String)
         case unreachable
         case failed(String)
     }
@@ -157,6 +160,7 @@ public struct CardNotification: Sendable, Equatable {
             switch find(pushId: pushId, in: read) {
             case .found(let check, _): return .found(check)
             case .notFound: return .notFound
+            case .unreadableCard(let message): return .unreadableCard(message)
             case .unreadable(let message): return .failed(message)
             }
         } catch {

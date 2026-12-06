@@ -287,7 +287,7 @@ struct AskFullScreenView: View {
             if !isOriginAllowed {
                 isNotFound = true
                 life.asks.clearOpenedAsk(id: presentation.id)
-            } else {
+            } else if life.asks.ask(life.asks.latestRef(from: ref)) != nil {
                 open(ref)
             }
         case .evidence(_, _, _):

@@ -203,7 +203,9 @@ public enum LifeLinkRead: Sendable, Equatable {
 
     /// Finalizes a notification resolution after the targeted push lookup did not return an open card and the parallel
     /// thread refresh completed: honors an authoritative targeted `.notFound` before consulting stale cached state,
-    /// accepts a thread ref only when the thread refresh succeeded, and falls back to `combineNotificationMiss`.
+    /// preserves a positively matched undecodable card (`.unreadableCard`) even when the thread read succeeded while
+    /// dropping that card, accepts a thread ref only when the thread refresh succeeded, and falls back to
+    /// `combineNotificationMiss`.
     public static func finalizeNotificationMiss(
         targeted: CardNotification.Lookup,
         thread: ReadOutcome,
@@ -213,16 +215,18 @@ public enum LifeLinkRead: Sendable, Equatable {
         if case .stalePairing = thread { return .stalePairing }
         if case .notFound = targeted { return .notFound }
         if case .succeeded = thread, let threadRef { return .ask(threadRef) }
+        if case .unreadableCard(let message) = targeted { return .failed(message) }
         if case .succeeded = thread { return .notFound }
         if let cachedRef { return .ask(cachedRef) }
         return combineNotificationMiss(targeted: targeted, thread: thread)
     }
 
     /// Combines the targeted push lookup's outcome and the parallel whole-thread read's outcome when neither found an
-    /// open card: if either read succeeded authoritatively, the card is confirmed `.notFound` (never promising reconnect
-    /// for a card the Mac already confirmed is gone); otherwise preserves `.unreachable` or `.failed(reason)`.
+    /// open card: preserves a positively matched undecodable card (`.unreadableCard`), confirms `.notFound` if either
+    /// read succeeded authoritatively without a positive match, otherwise preserves `.unreachable` or `.failed(reason)`.
     public static func combineNotificationMiss(targeted: CardNotification.Lookup, thread: ReadOutcome) -> Resolution {
         if case .notFound = targeted { return .notFound }
+        if case .unreadableCard(let message) = targeted { return .failed(message) }
         if case .succeeded = thread { return .notFound }
         if case .stalePairing = thread { return .stalePairing }
         if case .unreachable = targeted { return .unreachable }

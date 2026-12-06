@@ -1070,18 +1070,23 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(offlineLookup == .unreachable)
     #expect(LifeLinkRead.combineNotificationMiss(targeted: offlineLookup, thread: .unreachable) == .unreachable)
 
-    // Decoding failures (an undecodable matching card or malformed inbox JSON) return `.failed`, never `.notFound`,
-    // so a failing parallel thread read does not misreport "Already handled".
+    // Decoding failures (an undecodable matching card or malformed inbox JSON) never report `.notFound`; a positively
+    // matched undecodable card preserves `.unreadableCard` even when the parallel thread read succeeded while dropping
+    // that undecodable card.
     let undecodableCard = await CardNotification.lookup(
         pushId: "push-future", kept: nil, life: nil, client: nil,
         pairedWith: sharedOrigin, clientID: "client-b",
         readPush: { _ in #"{"checks":[{"pushId":"push-future","unexpected":true}]}"# })
-    if case .failed = undecodableCard {
+    if case .unreadableCard = undecodableCard {
         #expect(
             LifeLinkRead.combineNotificationMiss(targeted: undecodableCard, thread: .failed("Thread failed"))
                 == .failed("Couldn’t read this card."))
+        #expect(
+            LifeLinkRead.finalizeNotificationMiss(
+                targeted: undecodableCard, thread: .succeeded, threadRef: nil, cachedRef: nil)
+                == .failed("Couldn’t read this card."))
     } else {
-        Issue.record("Expected .failed for undecodable matching card, got \(undecodableCard)")
+        Issue.record("Expected .unreadableCard for undecodable matching card, got \(undecodableCard)")
     }
     let malformedInbox = await CardNotification.lookup(
         pushId: "push-future", kept: nil, life: nil, client: nil,

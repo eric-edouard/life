@@ -76,13 +76,25 @@ struct AskField: View {
         .motion(Motion.standard, value: isSpeaking)
     }
 
+    /// Live composer target read from reference-type `life` and `door` state (never a stale view struct snapshot).
+    private var liveContextTarget: String? {
+        if let naming = life.asks.naming { return "naming:\(naming)" }
+        guard let top = door.topOverlay else { return nil }
+        switch top {
+        case .ask(let presentation): return life.asks.openedAsk(for: presentation.id)
+        case .matter(let presentation): return presentation.matterId
+        case .profile(let presentation): return presentation.ref
+        default: return nil
+        }
+    }
+
     /// The plus before the words: the system's menu of where a photo or file comes from (the camera, the screen he is on,
     /// his photos, his files), each with its mark.
     private var attachMenu: some View {
         Menu {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button {
-                    let (startPairing, startContext, target) = (life.asks.pairing, contextTarget, life.pairedLife)
+                    let (startPairing, startContext, target) = (life.asks.pairing, liveContextTarget, life.pairedLife)
                     door.open(
                         .camera { image in
                             add(
@@ -98,7 +110,7 @@ struct AskField: View {
                 }
             }
             Button {
-                let (startPairing, startContext, target) = (life.asks.pairing, contextTarget, life.pairedLife)
+                let (startPairing, startContext, target) = (life.asks.pairing, liveContextTarget, life.pairedLife)
                 // The menu closes first, so the picture is the screen he was on, not the menu.
                 Task {
                     try? await Task.sleep(for: .milliseconds(400))
@@ -114,7 +126,7 @@ struct AskField: View {
                 }
             }
             Button {
-                let (startPairing, startContext, target) = (life.asks.pairing, contextTarget, life.pairedLife)
+                let (startPairing, startContext, target) = (life.asks.pairing, liveContextTarget, life.pairedLife)
                 door.open(
                     .photos(limit: AskAttachment.most - attachments.count) { items in
                         Task {
@@ -131,7 +143,7 @@ struct AskField: View {
                 }
             }
             Button {
-                let (startPairing, startContext, target) = (life.asks.pairing, contextTarget, life.pairedLife)
+                let (startPairing, startContext, target) = (life.asks.pairing, liveContextTarget, life.pairedLife)
                 door.open(
                     .filesPicker(types: [.item]) { result in
                         add(
@@ -156,10 +168,10 @@ struct AskField: View {
     }
 
     /// Takes what he picked, up to the most an ask carries, and starts each upload at once — dropping completions whose
-    /// captured pairing or composer target has already expired so an earlier pairing's or closed card's photo never
+    /// captured pairing or live composer target has already expired so an earlier pairing's or closed card's photo never
     /// lands in the main chat tray or uploads to a new Mac.
     private func add(_ picked: [AskAttachment], pairing: Int, context: String?, target: PairedLife?) {
-        guard pairing == life.asks.pairing, context == contextTarget else { return }
+        guard pairing == life.asks.pairing, context == liveContextTarget else { return }
         let taken = picked.prefix(AskAttachment.most - attachments.count)
         attachments.append(contentsOf: taken)
         taken.forEach { upload($0.id, target: target) }

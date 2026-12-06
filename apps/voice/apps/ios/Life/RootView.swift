@@ -240,10 +240,6 @@ struct RootView: View {
                 let activeAskRef: String? =
                     if case .ask(let presentation) = door.topOverlay {
                         life.asks.openedAsk(for: presentation.id)
-                            ?? {
-                                if case .ref(let id, _, _) = presentation.kind { return id }
-                                return nil
-                            }()
                     } else {
                         nil
                     }
@@ -272,13 +268,7 @@ struct RootView: View {
         switch top {
         case .ask(let presentation):
             if life.asks.isOpenedAskSettled(id: presentation.id) { return nil }
-            let ref: String? =
-                life.asks.openedAsk(for: presentation.id)
-                ?? {
-                    if case .ref(let id, _, _) = presentation.kind { return id }
-                    return nil
-                }()
-            guard let ref else { return nil }
+            guard let ref = life.asks.openedAsk(for: presentation.id) else { return nil }
             let ask = life.asks.ask(ref)
             let check = ask?.check
             let title = check.map { AskLook(check: $0).title(fallback: ask?.title ?? "") } ?? ask?.title ?? "this ask"
