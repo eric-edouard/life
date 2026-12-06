@@ -1,15 +1,18 @@
-import { type FSWatcher, statSync, watch } from "node:fs";
+import { type FSWatcher, watch } from "node:fs";
 import { basename, dirname } from "node:path";
 import { realTime } from "./clock";
+import { readFileStamp } from "./files";
 import { log } from "./log";
 import { errorOf } from "./log-line";
 
 // The one way a job runs when a file changes (a trigger), never a fast poll: a watch on the file's folder (a file
 // replaced by an atomic rename keeps its name there, where a watch on the file itself goes deaf on macOS), its bursts
 // run once after `debounceMs`, and a slower fallback run every `fallbackMs` that covers a watch that died or a Mac that
-// slept; it also runs once at start. A fallback that finds the file changed since the last run with no watch event for
-// it logs `trigger.missed` (the job's name only) and arms the watch again. Runs never overlap: a change during one runs
-// it once more after; none runs after its stop.
+// slept; it also runs once at start. Runs never overlap: a change during one runs it once more after; none runs after
+// its stop.
+// Misses are counted apart from runs: the file as the watch last heard it (`heard`, read at each event) against the
+// file now, at each fallback. A difference still there at a later fallback (and at least `GRACE_MS` old) is a change
+// no watch event reported: one `trigger.missed` (the job's name only), and the watch is armed again.
 // A watch hears a writer that opens and closes the file (appendFileSync, a rename), never one writing through a
 // descriptor it keeps open (SQLite's WAL in a long-lived process: measured, no event until it closes): such a store
 // needs a stamp file its writer touches, or only the fallback ever runs.
@@ -23,37 +26,23 @@ interface FileTrigger {
   run: () => Promise<unknown> | unknown;
 }
 
-/** The file as a stat sees it: its stamp (changed when it differs) and its age. Stats only; an unreadable one is "none". */
-const statOf = (path: string) => {
-  try {
-    const s = statSync(path, { throwIfNoEntry: false });
-    return s
-      ? { mtimeMs: s.mtimeMs, stamp: `${s.mtimeMs}:${s.size}:${s.ino}` }
-      : { mtimeMs: 0, stamp: "none" };
-  } catch {
-    return { mtimeMs: 0, stamp: "none" };
-  }
-};
-
-/** How long a change may take through the watch: a fallback that finds a younger one counts it missed only if no watch event follows by the next. */
+/** How long a change may take through the watch before a fallback calls it missed. */
 const GRACE_MS = 1000;
 
 /** Starts `job`'s trigger; returns its stop. */
 export function onFileChange(t: FileTrigger): () => void {
   const name = basename(t.path);
-  let ranAt = statOf(t.path).stamp;
+  /** The file as the watch last heard it (or as it was at start). */
+  let heard = readFileStamp(t.path);
+  /** A change no event reported yet: its stamp and when a fallback first found it. */
+  let unheard: { since: number; stamp: string } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running = false;
   let again = false;
   let watcher: FSWatcher | undefined;
   let stopped = false;
-  /** A fallback that came during a run: it judges the file once the run ends. */
-  let fallbackDue = false;
-  /** A change a fallback found too young to call missed: the watch's event for it clears it, else the next fallback counts it. */
-  let unheard = false;
 
-  /** `seen`: the stamp a fallback just judged, so a change after it is never taken by this run unjudged. */
-  const runNow = async (seen?: string) => {
+  const runNow = async () => {
     clearTimeout(timer);
     timer = undefined;
     if (stopped) {
@@ -65,28 +54,22 @@ export function onFileChange(t: FileTrigger): () => void {
     }
     running = true;
     try {
-      // Read before the run: a change during it differs, and runs it again.
-      ranAt = seen ?? statOf(t.path).stamp;
       await t.run();
     } catch (e) {
       log("run.error", { ...errorOf(e), step: t.job });
     } finally {
       running = false;
-      // A change the watch heard meanwhile runs again (nothing missed); else a fallback that came judges the file.
       if (again) {
         again = false;
-        fallbackDue = false;
         runNow();
-      } else if (fallbackDue) {
-        fallbackDue = false;
-        fallback();
       }
     }
   };
-  const soon = () => {
-    unheard = false;
+  const onEvent = () => {
+    heard = readFileStamp(t.path);
+    unheard = undefined;
     if (!(timer || stopped)) {
-      timer = setTimeout(() => runNow(), t.debounceMs);
+      timer = setTimeout(runNow, t.debounceMs);
     }
   };
   const arm = () => {
@@ -99,7 +82,7 @@ export function onFileChange(t: FileTrigger): () => void {
       watcher = watch(dirname(t.path), (_, file) => {
         // No name (some platforms): any change in the folder may be this file's.
         if (!file || file === name) {
-          soon();
+          onEvent();
         }
       });
       // A watch that fails is armed again by the next fallback.
@@ -111,38 +94,36 @@ export function onFileChange(t: FileTrigger): () => void {
       watcher = undefined;
     }
   };
-  const missed = () => {
-    log("trigger.missed", { job: t.job, watching: watcher !== undefined });
-    arm();
+  const judge = () => {
+    const now = readFileStamp(t.path);
+    if (now === heard) {
+      unheard = undefined;
+      return;
+    }
+    if (!unheard || unheard.stamp !== now) {
+      // First seen (or changed again unheard): its next fallback tells, its own grace first.
+      unheard = { since: unheard?.since ?? realTime(), stamp: now };
+    }
+    if (realTime() - unheard.since >= GRACE_MS && unheard.since <= lastLook) {
+      log("trigger.missed", { job: t.job, watching: watcher !== undefined });
+      heard = now;
+      unheard = undefined;
+      arm();
+    }
   };
+  /** When the previous fallback ran: a change it found and no event has reported since is judged now. */
+  let lastLook = Number.NEGATIVE_INFINITY;
   const fallback = () => {
     if (stopped) {
       return;
     }
-    if (unheard) {
-      unheard = false;
-      missed();
-    } else if (!watcher) {
+    if (!watcher) {
       arm();
     }
-    if (timer) {
-      return;
-    }
-    if (running) {
-      // Kept, not dropped: it judges and runs once the current run ends.
-      fallbackDue = true;
-      return;
-    }
-    const now = statOf(t.path);
-    if (now.stamp !== ranAt) {
-      if (realTime() - now.mtimeMs < GRACE_MS) {
-        unheard = true;
-      } else {
-        missed();
-      }
-    }
-    // Always runs: the fallback never waits on the watch.
-    runNow(now.stamp);
+    judge();
+    lastLook = realTime();
+    // Always runs (or once the current run ends): the fallback never waits on the watch.
+    runNow();
   };
 
   arm();

@@ -91,8 +91,8 @@ test("a deaf watch (dead, or a Mac asleep) is caught by the next fallback at onc
   expect(runs).toHaveLength(1);
   // The next fallback runs it, however young the change.
   expect(await until(() => runs.length === 2, 1500)).toBe(true);
-  // No watch event came for it by the fallback after: missed, once.
-  expect(await until(() => missesIn(log).length === 1, 2000)).toBe(true);
+  // No watch event came for it by a later fallback, past its grace: missed, once.
+  expect(await until(() => missesIn(log).length === 1, 3000)).toBe(true);
   expect(missesIn(log)).toEqual([
     ["trigger.missed", { job: "test.job", watching: true }],
   ]);
@@ -232,6 +232,72 @@ test("a change a live watch heard during a long run is no miss, though a fallbac
   release();
   await Bun.sleep(300);
   expect(runs).toBe(1);
+  expect(missesIn(log)).toHaveLength(0);
+  log.mockRestore();
+});
+
+test("a change heard during a run, then one a watch gone deaf missed, is counted missed once", async () => {
+  const log = spyOn(logs, "log");
+  const real = fs.watch;
+  const made: fs.FSWatcher[] = [];
+  const watches = spyOn(fs, "watch").mockImplementation(((
+    ...args: Parameters<typeof fs.watch>
+  ) => {
+    const w = real(...args);
+    made.push(w);
+    return w;
+  }) as typeof fs.watch);
+  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
+  writeFileSync(path, "");
+  let release: () => void = () => undefined;
+  stops.push(
+    onFileChange({
+      debounceMs: 20,
+      fallbackMs: 100,
+      job: "test.job",
+      path,
+      run: () =>
+        new Promise<void>((done) => {
+          release = done;
+        }),
+    })
+  );
+  await Bun.sleep(150);
+  appendFileSync(path, "{}\n");
+  await Bun.sleep(150);
+  // Deaf without an error: the next change is heard by nothing.
+  made[0]?.close();
+  appendFileSync(path, "{}\n");
+  expect(await until(() => missesIn(log).length === 1, 3000)).toBe(true);
+  release();
+  watches.mockRestore();
+  log.mockRestore();
+});
+
+test("a change found by a fallback is never counted missed after its stop", async () => {
+  const log = spyOn(logs, "log");
+  const deaf = spyOn(fs, "watch").mockImplementation(
+    () => Object.assign(new EventEmitter(), { close: () => undefined }) as never
+  );
+  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
+  writeFileSync(path, "");
+  let runs = 0;
+  const stop = onFileChange({
+    debounceMs: 20,
+    fallbackMs: 300,
+    job: "test.job",
+    path,
+    run: () => {
+      runs += 1;
+    },
+  });
+  deaf.mockRestore();
+  appendFileSync(path, "{}\n");
+  // Found (and run) by the first fallback; stopped before the one that would count it.
+  expect(await until(() => runs === 2, 1000)).toBe(true);
+  stop();
+  await Bun.sleep(1500);
+  expect(runs).toBe(2);
   expect(missesIn(log)).toHaveLength(0);
   log.mockRestore();
 });
