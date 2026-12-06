@@ -773,6 +773,8 @@ test("a quiet matter's recheck backs off: 14 days, 30 once quiet a month, 90 for
           ...made.matter,
           id,
           sources: made.matter.sources.map((s) => ({ ...s, at })),
+          // No step he owes: an open one keeps it within 14 days (case quiet-step-never-looked-at).
+          steps: [],
         };
         const resolve = MatterResolve.parse({
           ending: "ending_unconfirmed",

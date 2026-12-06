@@ -46,6 +46,13 @@ export function loneStepMatterOf(
     },
   ];
   const id = matterIdOf(matterKey, sourceRef);
+  const steps: Matter["steps"] = [
+    {
+      kind: o.type === "promise" ? "promise" : "to_do",
+      ref: o.id,
+      ...(o.when ? { due: o.when } : {}),
+    },
+  ];
   const subjects = [...o.subjects, o.speaker];
   const m: Matter = {
     areas: o.area ? [o.area] : [],
@@ -59,7 +66,7 @@ export function loneStepMatterOf(
     impact: "medium",
     materialChange: "none",
     matterKey,
-    nextLook: recheckOf({ at: o.at, id, sources }),
+    nextLook: recheckOf({ at: o.at, id, sources, steps }),
     notifiedAt: o.at,
     notifiedDeadline: null,
     notifiedVersions: sourceVersionsOf(sources),
@@ -81,13 +88,7 @@ export function loneStepMatterOf(
     snoozedUntil: null,
     sources,
     state: "offered",
-    steps: [
-      {
-        kind: o.type === "promise" ? "promise" : "to_do",
-        ref: o.id,
-        ...(o.when ? { due: o.when } : {}),
-      },
-    ],
+    steps,
     title: o.text.slice(0, 160),
     unknowns: [],
   };

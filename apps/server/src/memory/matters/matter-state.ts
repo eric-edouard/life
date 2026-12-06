@@ -16,7 +16,8 @@ import {
   type Unsupported,
   unsupportedOf,
 } from "./matter-support";
-import { isActionable } from "./matter-view";
+
+import { isActionable, isOwedByHim } from "./matter-view";
 
 // Pure state machine and server-enforced guards for matters (no disk, network or model): delivery, freshness,
 // closure, safe reopen, snooze, deadline/nextLook clamping, and dynamic person folding.
@@ -28,7 +29,7 @@ const HORIZON_MS = 30 * DAY;
 /** Lead time before a deadline when an unnotified matter auto-schedules its check. */
 const DEADLINE_LEAD_MS = 24 * HOUR;
 /** What a matter's private recheck reads (`recheckOf`). */
-type Recheckable = Pick<Matter, "at" | "id" | "sources">;
+type Recheckable = Pick<Matter, "at" | "id" | "sources" | "steps">;
 
 export const isOpen = (m: Pick<Matter, "state">) =>
   m.state === "open" || m.state === "offered";
@@ -58,12 +59,17 @@ export const hisCloseOf = (m: Matter) => {
 /**
  * The private recheck of a matter given no check of its own: 1 to 14 days after its version, 30 once nothing new came
  * for 30 days, 90 for 90 (fewer looks a night as quiet matters add up), the day fixed by its id so they spread over the
- * nights. Never itself a reason to interrupt. Pure.
+ * nights. A matter with an open step he owes stays within 14 days however quiet: its card is on his home, and the
+ * quietest are the likeliest done or past (case quiet-step-never-looked-at). Never itself a reason to interrupt. Pure.
  */
 export function recheckOf(m: Recheckable): string {
   const atMs = Date.parse(m.at);
   const quietMs = atMs - Math.max(...m.sources.map((s) => Date.parse(s.at)), 0);
-  const spread = [90, 30].find((days) => quietMs >= days * DAY) ?? 14;
+  const isHisStepOpen = m.steps.some((s) => isOwedByHim(s.kind) && !s.ending);
+  const spread =
+    (isHisStepOpen
+      ? undefined
+      : [90, 30].find((days) => quietMs >= days * DAY)) ?? 14;
   const offset = 1 + (Number.parseInt(digest("sha256", m.id, 8), 16) % spread);
   return iso(atMs + offset * DAY);
 }
@@ -413,7 +419,7 @@ export type ResolveResult =
         | "already_closed"
         | "closure_rejected"
         | Unsupported["reason"]
-        | "no_newer_evidence"
+        | "only_raising_line"
         | "unverified_sources";
     };
 
@@ -498,14 +504,14 @@ function closedVersionOf(
   };
 }
 
-/** Whether `closing` holds a source newer than the line that raised `m` (true when its instant is unknown). Pure. */
-const isNewerThanRaised = (m: Matter, closing: readonly MatterSource[]) => {
+/**
+ * Whether `closing` holds a source other than the line that raised `m`: that line (a request, a promise) never shows
+ * it done, while any other raw line may, old or new, the same instant included (case done-on-a-line-of-its-day: a day's
+ * lines all stamped its midnight). Pure.
+ */
+const isBeyondRaised = (m: Matter, closing: readonly MatterSource[]) => {
   const primary = primaryOfMatter(m);
-  const raised = m.sources.find((s) => s.sourceRef === primary)?.at;
-  return (
-    raised === undefined ||
-    closing.some((s) => Date.parse(s.at) > Date.parse(raised))
-  );
+  return closing.some((s) => s.sourceRef !== primary);
 };
 
 /** A held matter held again: never re-closed; new sources kept, next look moved, `endingAskedAt` set on `ask`. Pure. */
@@ -534,8 +540,8 @@ const heldAgainOf = (
 
 /**
  * Pure reducer applying an Observer `resolve` with fresh-read verification (every closing source read in this run, a
- * cited one read again), pair-scoped rejection check, a `done` or `ending_unconfirmed` resting on something newer than the
- * line that raised it (`isNewerThanRaised`), then a close (`closedVersionOf`) or, on a held matter, a hold
+ * cited one read again), pair-scoped rejection check, a `done` or `ending_unconfirmed` resting on a line other than the
+ * one that raised it (`isBeyondRaised`), then a close (`closedVersionOf`) or, on a held matter, a hold
  * (`heldAgainOf`): his word is asked only on a look after the one that held it.
  */
 export function applyResolve(
@@ -577,8 +583,8 @@ export function applyResolve(
       )
     ),
   ];
-  if (resolve.ending !== "dismissed" && !isNewerThanRaised(current, closing)) {
-    return { ok: false, reason: "no_newer_evidence" };
+  if (resolve.ending !== "dismissed" && !isBeyondRaised(current, closing)) {
+    return { ok: false, reason: "only_raising_line" };
   }
   const held = "ending_unconfirmed";
   if (current.state === held && resolve.ending === held) {
