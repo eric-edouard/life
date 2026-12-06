@@ -7,7 +7,7 @@ import { readImportedConversation } from "../sources/assistants";
 import type { Descriptor } from "../sources/contract";
 import { openStore, turnPlace, withStore } from "../sources/voice-server";
 import { askPageOf, noAskPageOf } from "./card-request";
-import { isPaidCardOf, readAll } from "./decision-fold";
+import { isPaidCardOf, readAll } from "./decision-state";
 import { isDeleted } from "./deletions";
 import { matterOfSteps } from "./matter-read";
 import { readMatterBook } from "./matters";

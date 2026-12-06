@@ -13,7 +13,6 @@ import {
 } from "./card-problems";
 import { Ask, Keep, Withdrawal } from "./card-request";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
-import { isRevisingOf, readAll } from "./decision-fold";
 import {
   Added,
   Answered,
@@ -35,6 +34,8 @@ import {
   type Act,
   actDueOf,
   actOfOption,
+  isRevisingOf,
+  readAll,
   stateOf,
   withOutcomeOf,
 } from "./decision-state";

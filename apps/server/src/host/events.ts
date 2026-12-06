@@ -14,14 +14,17 @@ import {
   type Source,
 } from "../memory/changes";
 import { directChats } from "../memory/closeness";
-import { isPaidCardOf } from "../memory/decision-fold";
 import {
   answerRevisionOf,
   type Decision,
   eventIdsOf,
   sentIdsOf,
 } from "../memory/decision-lines";
-import { settledAtOf, settledBetween } from "../memory/decision-state";
+import {
+  isPaidCardOf,
+  settledAtOf,
+  settledBetween,
+} from "../memory/decision-state";
 import { decisionsNow } from "../memory/decisions";
 import { cardsHearingOf } from "../memory/draft-contest";
 import { hearVoiceNotes, readFiles, showFiles } from "../memory/message-files";

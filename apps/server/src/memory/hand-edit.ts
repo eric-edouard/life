@@ -4,7 +4,6 @@ import { newId } from "../core/hash";
 import { log } from "../core/log";
 import { mentionsAt } from "../sources/matrix-content";
 import { recordAttentionControl } from "./attention-controls";
-import { readAll } from "./decision-fold";
 import {
   Asked,
   DECISIONS,
@@ -12,6 +11,7 @@ import {
   Line,
   withdrawnOf,
 } from "./decision-lines";
+import { readAll } from "./decision-state";
 import { decisionsNow } from "./decisions";
 import { StoredDraft } from "./draft";
 

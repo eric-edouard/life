@@ -3,7 +3,6 @@ import { appendJsonl } from "../core/files";
 import { log } from "../core/log";
 import { OWNER_ASKER } from "../core/names";
 import { recordAttentionControl } from "./attention-controls";
-import { readAll } from "./decision-fold";
 import {
   AnswerWithdrawn,
   DECISIONS,
@@ -12,7 +11,7 @@ import {
   type MARKS,
   Rated,
 } from "./decision-lines";
-import { actDueOf, actOutcomeOf } from "./decision-state";
+import { actDueOf, actOutcomeOf, readAll } from "./decision-state";
 import { readMatterNow } from "./matter-folds";
 import { localDate } from "./zones";
 

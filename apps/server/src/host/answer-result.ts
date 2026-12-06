@@ -494,9 +494,7 @@ async function answer(ref: string, a: CheckAnswer, call: ToolCall) {
   }
   // One press is its key when his app gives one (a fresh press on a card that came back is a new answer), else what it says.
   const tapKey = `${ref}|${answerKey ?? saidOf(a)}`;
-  const failedKey = `${ref}|${answerKey}`;
-  const remembered =
-    rememberedTap(tapKey) ?? (answerKey ? rememberedTap(failedKey) : undefined);
+  const remembered = rememberedTap(tapKey);
   if (remembered) {
     return remembered;
   }
@@ -610,10 +608,11 @@ async function answer(ref: string, a: CheckAnswer, call: ToolCall) {
   // A fresh answer ends the earlier ones' memory (A, B, A is three answers). A Start the desk did not start stays
   // open for his next tap, which starts again; only the same tap's retry (same key) gets this result.
   forgetTaps(ref);
-  if ((start as { state?: string } | null)?.state !== "not_started") {
+  if (
+    answerKey ||
+    (start as { state?: string } | null)?.state !== "not_started"
+  ) {
     rememberTap(tapKey, result);
-  } else if (answerKey) {
-    rememberTap(failedKey, result);
   }
   return result;
 }

@@ -53,13 +53,13 @@ import {
 import { pagedNow } from "./closeness";
 import { fixingOf, withComplaintFields } from "./complaint-checks";
 import { notSentOf } from "./decision-after-answer";
-import { isRevisingOf, readAll } from "./decision-fold";
 import {
   DECISIONS,
   type Decision,
   doneSeenByOf,
   doneSeenShownOf,
 } from "./decision-lines";
+import { isRevisingOf, readAll } from "./decision-state";
 import { decisionsNow, isOnMatter } from "./decisions";
 import { guessedOf, plain } from "./doubts";
 import { withDraftConfirms } from "./draft-send";

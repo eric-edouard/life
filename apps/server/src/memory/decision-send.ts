@@ -16,7 +16,7 @@ import type { sendDraft } from "./draft-send";
 
 // The send of a decision's draft on his answer (`answerDecision`, which hands it `sendDraft`, the one send): once, with
 // every check of its own, one `sent` or `send-failed` line. Nothing sends twice: only a `not sent:` (nothing went) opens
-// the card again (`decision-fold.ts`); one that sent anything, or may have, stays answered.
+// the card again (`decision-state.ts`); one that sent anything, or may have, stays answered.
 
 type Send = NonNullable<Decision["send"]>;
 type OnStep = (step: string, detail?: Record<string, unknown>) => void;
@@ -24,6 +24,10 @@ type OnStep = (step: string, detail?: Record<string, unknown>) => void;
 /** "Someone wrote since" counts from his last attempt that went nowhere, else from the card. */
 export const sinceOf = (d: Pick<Decision, "at" | "notSent">) =>
   new Date(d.notSent?.at ?? d.at);
+
+/** Whether nothing went (`not sent:`): his answer is voided and the card open again; once it went, or may have, it stays answered. */
+export const isNothingSentOf = (l: Send): l is SendFailed =>
+  l.kind === "send-failed" && l.error.startsWith("not sent:");
 
 /** Card `id`'s send line once its send never ended (a crash): it may have gone, so nothing is sent twice. */
 export const sendNeverEndedOf = (id: string, at: string): Send => ({
