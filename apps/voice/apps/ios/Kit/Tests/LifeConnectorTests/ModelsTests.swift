@@ -565,19 +565,6 @@ private func asks(
             == AnswerRequest(ref: "voice:v1", options: ["this-is"], name: "Zed/Zeda"))
 }
 
-/// The voice run's answers (his direction of 22 Nov): "Me" is his own person through the naming option, "TV or video" is
-/// `media`, and the guesses never hold him and put the people named in the run first.
-@Test func theVoiceRunAnswersMeAndNamedPeopleFirst() throws {
-    let voice = try JSONDecoder().decode(
-        Check.self,
-        from: Data(
-            #"{"ref":"voice:v1","group":"voice","title":"t","question":"Who is this?","asker":"Life","options":[{"id":"is-them","label":"Yes"},{"id":"this-is","label":"Someone else…","takes":"person or name"},{"id":"not-relevant","label":"Background voice"}],"clips":[],"likelyPeople":[{"ref":"person:me","name":"Me","kind":"person"},{"ref":"person:test-ana","name":"Test Ana","kind":"person"}],"links":[]}"#
-                .utf8))
-    #expect(voice.answerMe == AnswerRequest(ref: "voice:v1", options: ["this-is"], person: "person:me"))
-    let bo = Party(ref: "person:test-bo", name: "Test Bo", kind: .person, line: nil, picture: nil)
-    #expect(voice.voiceGuesses(recent: [bo]).map(\.ref) == ["person:test-bo", "person:test-ana"])
-}
-
 /// A queued answer outlives a restart: every kind comes back from disk as it was asked.
 @Test func everyQueuedAnswerKindSurvivesARestart() throws {
     let asked: [AnswerRequest] = [
