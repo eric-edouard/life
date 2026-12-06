@@ -3,15 +3,18 @@ import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock } from "../core/clock";
 import { appendJsonl } from "../core/files";
+import { NO_DELETIONS } from "../memory/deletions";
 import {
   isStoreBack,
   recordMatterControl,
 } from "../memory/matters/matter-controls";
+import { projectMatterLog } from "../memory/matters/matter-events";
 import { appendMatter, findMatter } from "../memory/matters/matter-store";
 import { moveEndToUndoOf } from "../memory/matters/move-ended";
 import {
   CORRECTIONS,
   LEDGER,
+  MATTER_LOG,
   MATTER_VERSIONS,
   readCorrections,
   recordCorrection,
@@ -116,7 +119,7 @@ const tap = () =>
 
 let tick: ReturnType<typeof spyOn>;
 const clear = () => {
-  for (const f of [CORRECTIONS, LEDGER, MATTER_VERSIONS]) {
+  for (const f of [CORRECTIONS, LEDGER, MATTER_LOG, MATTER_VERSIONS]) {
     rmSync(f, { force: true });
   }
 };
@@ -129,6 +132,25 @@ beforeEach(() => {
 afterEach(() => {
   tick.mockRestore();
   clear();
+});
+
+// Regression undo-reopens-matter-log (#2482): his Undo of Mark as done opened the matter in the legacy store only; the
+// matter log kept it closed.
+test("undo-reopens-matter-log: his Undo of Mark as done opens the matter in the matter log too, as his word", async () => {
+  ledger({ completed: true });
+  await tap();
+  const logged = () =>
+    projectMatterLog(NO_DELETIONS, undefined, MATTER_LOG).matters.find(
+      (m) => m.id === M
+    );
+  expect(logged()).toMatchObject({
+    closed: { ending: "done", proof: "owner" },
+    lifecycle: "closed",
+  });
+  await undoAnswer(REF);
+  expect(findMatter(M)).toMatchObject({ state: "open" });
+  expect(logged()).toMatchObject({ lifecycle: "open" });
+  expect(logged()?.closed).toBeUndefined();
 });
 
 test("undo-step-done: his Undo of Mark as done unticks its item, puts the matter back as it was and lifts his outdated", async () => {

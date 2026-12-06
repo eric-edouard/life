@@ -35,14 +35,15 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   new matter on those with those people within 30 days reads `private`, unless strong, high impact and with a deadline.
   (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are retired; only the replay's past
   step reads the first three, `scripts/replay-matters-migrate.ts`, deleted once the replay window starts after 4 Dec 2026.)
-- `matter-log.jsonl` (#2443): `appendMatterEvent` (`memory/matters/matter-events.ts`) alone, single-line
-  synchronous appends of narrow `MatterEvent`s, read by `projectMatterLog` (folded by `projectMatterEvents`: his event
-  on a field beats Life's later ones on it; Life never closes on the raising line alone; after his reopen, a close of
-  Life's needs a raw ref newer than it), which the writer checks against too, so a race settles at read. A model's
-  event rests on its run's reads (`evidence`: a raw read, no made-up long number). Shadow mode until the migration
-  (E1): `readMattersNow` reads `matter-versions.jsonl` and logs where the log differs (`matter.shadow_mismatch`); his
-  control goes to both, and to that file alone for a matter the log doesn't hold. After the migration that file is
-  read-only history. A matter is admitted only when Life owes a result (his ask, an
+- `matter-log.jsonl` (#2443): `appendMatterEvent` (`memory/matters/matter-events.ts`), and `appendCarriedEvents` for
+  the carry (`carryLegacyMatter`, `matter-carry.ts`: every `appendMatter` version, as the narrow events that bring the
+  log's matter to it, his controls as his), single-line synchronous appends of narrow `MatterEvent`s, read by
+  `projectMatterLog` (folded by `projectMatterEvents`: his event on a field beats Life's later ones on it; Life never
+  closes on the raising line alone; after his reopen, a close of Life's needs a raw ref newer than it), which both
+  writers check against too, so a race settles at read. A model's event rests on its run's reads (`evidence`: a raw
+  read, no made-up long number). The migration (`migrateMatterLog`, E1) moved every matter in once; since, his control
+  goes to the log first, and to `matter-versions.jsonl` (carried back) for a matter the log doesn't hold. That file is
+  read-only history once its writers go (E2). A matter is admitted only when Life owes a result (his ask, an
   agent on his words, or an obligation inferred from raw evidence with an identifiable ending); an owed observation
   alone stays his step. Every open matter carries a watch, a step he owes, or a live lease (`uncarriedOpenMattersOf`).
   Readers of open matters read the open-matter index (`readOpenMattersIndexed`, `matter-index.ts`), never the whole log.

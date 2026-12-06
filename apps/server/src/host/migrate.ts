@@ -22,9 +22,13 @@ import {
 import { exec } from "../core/proc";
 import { stopRunning } from "../core/service";
 import { isObject, Settings, writeSettings } from "../core/settings";
-import { commitMemory } from "../memory/memory-files";
+import { carryLegacyMatters } from "../memory/matters/matter-carry";
+import { readMatterLog } from "../memory/matters/matter-events";
+import { readMatters } from "../memory/matters/matter-store";
+import { commitMemory, deletionsNow } from "../memory/memory-files";
 import { LOCK } from "../memory/memory-lock";
 import { nameKey } from "../memory/units";
+import { matterLogMoveOf, readDeskWork } from "./matter-log-move";
 
 // This release's steps (.claude/rules/memory.md, "A rename or a new field backfills"), run on every start before any command reads
 // the settings or the corrections (`cli.ts`): the settings lose `agents` (spoken asks PR 3, Direction's OK of 21 Nov
@@ -32,7 +36,8 @@ import { nameKey } from "../memory/units";
 // into `voice` (life#709); his "I don't care" on a name (`not-worth-naming`, by name) becomes his dismissal of that
 // name's question (`decision-dismissed`, by its ref, 6 Dec 2026); a held matter's stored `probably_done` (its state, a step's
 // ending) becomes `ending_unconfirmed`, apart from the read status "probably done" (his yes of 6 Dec 2026); voice's disk folders and watch store move from `lifelog*` to `Life/voice*` and
-// `watch/voice.sqlite` (life#709 B4). Delete each once it has run on his install.
+// `watch/voice.sqlite` (life#709 B4); matters move into the matter log (#2443, E1, `migrateMatterLog`). Delete each once
+// it has run on his install.
 
 /** The settings' keys this release drops. */
 const GONE = ["agents", "lifelog", "notifications"];
@@ -443,6 +448,69 @@ export const migrateDraftFiles = (dir: string) =>
     what: "his cards hold a draft's single `file`",
   });
 
+/**
+ * Matters move into the matter log (#2443, E1; his yes of 6 Dec 2026): every live matter of `matter-versions.jsonl`
+ * that passes the admission bar or that he touched, carrying a watch, a step he owes or a live lease
+ * (`carryLegacyMatters`), with his pins and the desk's open waits as watches; the rest stays read-only history, that
+ * file never rewritten. Once (due while the log holds no `legacy` event), under memory's lock, committed before (the
+ * backup) and after; only the app does it on his own data. What it did, in counts, or undefined when not due.
+ */
+// ponytail: a memory none of whose matters moves stays due, a cheap no-op each start; mark it done if that ever costs.
+export async function migrateMatterLog(dir: string, state = LIFE_STATE_DIR) {
+  const memory = join(dir, "memory");
+  const file = join(memory, "matter-log.jsonl");
+  const legacyFile = join(memory, "matter-versions.jsonl");
+  const isDue = () =>
+    existsSync(legacyFile) &&
+    !(existsSync(file) && readMatterLog(file).some((e) => e.kind === "legacy"));
+  if (!isDue()) {
+    return;
+  }
+  if (existsSync(join(LIFE_CODE_DIR, ".git")) && isOwnLife(dir)) {
+    throw new Error(
+      `his matters move into the matter log: only the new Life.app moves them (.claude/rules/memory.md, "A rename or a new field backfills")`
+    );
+  }
+  const isRepo = existsSync(join(dir, ".git"));
+  const owner = waitFor(LOCK, "matter-log.jsonl");
+  try {
+    if (!isDue()) {
+      return;
+    }
+    if (isRepo) {
+      await commitMemory(
+        ["memory"],
+        "Memory: before matters move into the matter log",
+        dir
+      );
+    }
+    const corrections = join(memory, "corrections.jsonl");
+    const d = deletionsNow(corrections);
+    const matters = readMatters(d, undefined, legacyFile);
+    const desk = readDeskWork(state);
+    const outcomes = carryLegacyMatters({
+      corrections,
+      d,
+      decisions: join(memory, "decisions.jsonl"),
+      desk,
+      file,
+      matters,
+    });
+    if (isRepo) {
+      await commitMemory(
+        ["memory"],
+        "Memory: matters moved into the matter log",
+        dir
+      );
+    }
+    const done = matterLogMoveOf(matters, outcomes, desk.leases, file, d);
+    log("run.end", { step: "memory.migrate.matter_log", ...done });
+    return done;
+  } finally {
+    releasePath(LOCK, owner);
+  }
+}
+
 // Voice disk layout (life#709 B4): moves `APP_DATA/lifelog` -> `APP_MACHINE_DIR/voice`, `APP_DATA/lifelog-quiet` ->
 // `APP_MACHINE_DIR/voice-quiet`, and `watch/lifelog.sqlite` -> `watch/voice.sqlite` via atomic same-volume renames.
 // Never copies-then-deletes, never overwrites an existing target, and refuses while LifelogHost is running.
@@ -623,6 +691,7 @@ export async function migrateSettings(
   await migrateStepKinds(dir);
   await migrateDecisionNames(dir, state);
   await migrateDraftFiles(dir);
+  await migrateMatterLog(dir, state);
   const moved = await migrateVoiceDisk({
     canMoveFolders: isAppOnOwnLife(dir),
     state,

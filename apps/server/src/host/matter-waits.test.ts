@@ -305,7 +305,7 @@ test("one-watch-narrow-code-close: narrow ends:true watch closes by code with ra
       primary: { at: SINCE, ref: "msg:whatsapp|ask1" },
       projects: [],
     },
-    { file: logFile, legacyFile }
+    { file: logFile }
   );
   appendMatterEvent(
     {
@@ -319,7 +319,7 @@ test("one-watch-narrow-code-close: narrow ends:true watch closes by code with ra
         triggers: DEPOSIT,
       },
     },
-    { file: logFile, legacyFile }
+    { file: logFile }
   );
   appendMatter(
     {
@@ -521,7 +521,7 @@ test("lookForMatterWaits persists facts-only wakes for until expiry and reads th
       primary: { at: SINCE, ref: "msg:whatsapp|p0" },
       projects: [],
     },
-    { file: logFile, legacyFile }
+    { file: logFile }
   );
   appendMatterEvent(
     {
@@ -536,7 +536,7 @@ test("lookForMatterWaits persists facts-only wakes for until expiry and reads th
         until,
       },
     },
-    { file: logFile, legacyFile }
+    { file: logFile }
   );
   const now = new Date("2026-11-28T13:00:00.000Z");
   const first = await lookForMatterWaits(now, {

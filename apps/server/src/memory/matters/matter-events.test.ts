@@ -5,16 +5,17 @@ import { join } from "node:path";
 import { MatterEvent } from "../../records/matter-event";
 import { Matter } from "../../records/matter-version";
 import { NO_DELETIONS } from "../deletions";
+import { recordMatterControl } from "./matter-controls";
 import {
   appendMatterEvent,
   displayStatusOf,
   matterNowOfLegacy,
   projectMatterEvents,
-  readMattersNow,
+  projectMatterLog,
   uncarriedOpenMattersOf,
 } from "./matter-events";
 import type { MatterStepNow } from "./matter-steps";
-import { appendMatter } from "./matter-store";
+import { appendMatter, findMatter } from "./matter-store";
 import { matterPhaseOf } from "./matters";
 
 const ID = "matter_00000000000a";
@@ -553,7 +554,7 @@ test("matter-event-legacy-adapter-reads-as-old-reader: an unconfirmed ending is 
   });
 });
 
-test("matter-event-legacy-reopen-opens-what-reads-closed: his reopen opens a stored-open matter the adapter reads closed or closing", () => {
+test("matter-event-legacy-reopen-opens-what-reads-closed: his reopen opens a stored-open matter the adapter reads closed or closing, in the log too", () => {
   for (const [ending, before] of [
     ["done", "closed"],
     ["ending_unconfirmed", "closing"],
@@ -561,6 +562,7 @@ test("matter-event-legacy-reopen-opens-what-reads-closed: his reopen opens a sto
     const dir = mkdtempSync(join(tmpdir(), "life-matter-events-"));
     dirs.push(dir);
     const file = join(dir, "matter-versions.jsonl");
+    const logFile = join(dir, "matter-log.jsonl");
     appendMatter(
       Matter.parse({
         ...legacy,
@@ -568,28 +570,28 @@ test("matter-event-legacy-reopen-opens-what-reads-closed: his reopen opens a sto
       }),
       file
     );
-    expect(readMattersNow(NO_DELETIONS, file)[0]?.lifecycle).toBe(before);
-    const reopen = appendMatterEvent(
-      {
-        at: "2026-12-06T09:00:00Z",
-        by: "owner",
-        kind: "reopened",
-        matterId: ID,
-        refs: [],
-      },
-      { file: join(dir, "matter-log.jsonl"), legacyFile: file }
+    expect(matterNowOfLegacy(findMatter(ID, file) as Matter).lifecycle).toBe(
+      before
     );
-    expect(reopen).toMatchObject({
-      isWritten: true,
-      matter: { lifecycle: "open" },
-    });
-    const [now] = readMattersNow(NO_DELETIONS, file);
-    expect(now?.lifecycle).toBe("open");
-    expect(now?.steps[0]?.ending).toBeUndefined();
+    // Nothing he touched, nothing it waits on: it stays history until his word.
+    expect(projectMatterLog(NO_DELETIONS, undefined, logFile).matters).toEqual(
+      []
+    );
+    recordMatterControl(
+      ID,
+      { kind: "reopen" },
+      { file, now: new Date("2026-12-06T09:00:00Z") }
+    );
+    const now = matterNowOfLegacy(findMatter(ID, file) as Matter);
+    expect(now.lifecycle).toBe("open");
+    expect(now.steps[0]?.ending).toBeUndefined();
+    const [logged] = projectMatterLog(NO_DELETIONS, undefined, logFile).matters;
+    expect(logged).toMatchObject({ id: ID, lifecycle: "open" });
+    expect(logged?.steps[0]?.ending).toBeUndefined();
   }
 });
 
-test("the adapter reads a legacy version as MatterNow and writes his controls through today's store", () => {
+test("the adapter reads a legacy version as MatterNow; his controls on the legacy store carry into the log", () => {
   expect(matterNowOfLegacy(legacy)).toEqual({
     control: "life",
     goal: "Get the deposit back from the landlord",
@@ -615,50 +617,26 @@ test("the adapter reads a legacy version as MatterNow and writes his controls th
   dirs.push(dir);
   const file = join(dir, "matter-versions.jsonl");
   appendMatter(legacy, file);
-  const opts = { file: join(dir, "matter-log.jsonl"), legacyFile: file };
+  const opts = { file: join(dir, "matter-log.jsonl") };
+  const logged = () =>
+    projectMatterLog(NO_DELETIONS, undefined, opts.file).matters[0];
 
-  const take = appendMatterEvent(
-    {
-      action: "take",
-      at: "2026-12-02T09:00:00Z",
-      by: "owner",
-      kind: "control",
-      matterId: ID,
-    },
-    opts
+  recordMatterControl(
+    ID,
+    { kind: "take" },
+    { file, now: new Date("2026-12-02T09:00:00Z") }
   );
-  expect(take).toMatchObject({ isWritten: true, matter: { control: "owner" } });
-  const done = appendMatterEvent(
-    {
-      at: "2026-12-06T09:00:00Z",
-      by: "owner",
-      ending: "done",
-      kind: "closed",
-      matterId: ID,
-      refs: [],
-    },
-    opts
+  expect(logged()).toMatchObject({ control: "owner", lifecycle: "open" });
+  recordMatterControl(
+    ID,
+    { kind: "handled" },
+    { file, now: new Date("2026-12-06T09:00:00Z") }
   );
-  expect(done).toMatchObject({
-    matter: {
-      closed: { ending: "done", proof: "legacy" },
-      lifecycle: "closed",
-    },
+  expect(logged()).toMatchObject({
+    closed: { ending: "done", proof: "owner" },
+    lifecycle: "closed",
   });
-  expect(readMattersNow(NO_DELETIONS, file)[0]?.lifecycle).toBe("closed");
 
-  expect(
-    appendMatterEvent(
-      {
-        at: "2026-12-03T10:00:00Z",
-        by: "model",
-        kind: "closing",
-        matterId: ID,
-        refs: [{ at: "2026-12-03T08:00:00Z", ref: RAW_LATER }],
-      },
-      opts
-    )
-  ).toEqual({ refused: "no_such_matter" });
   expect(
     appendMatterEvent(
       {
@@ -700,23 +678,4 @@ test("matter-event-raising-line-plus-reading: Life's close citing the raising li
     ],
   });
   expect(fold([opened(), proved]).m?.lifecycle).toBe("closed");
-});
-
-test("matter-event-log-live-switch: once live, readMattersNow reads the log alone", () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-matter-events-"));
-  dirs.push(dir);
-  const file = join(dir, "matter-versions.jsonl");
-  const logFile = join(dir, "matter-log.jsonl");
-  appendMatter(legacy, file);
-  const { id: _id, ...draft } = opened();
-  appendMatterEvent(
-    { ...draft, matterId: "matter_00000000000d" },
-    { file: logFile, legacyFile: file }
-  );
-  expect(readMattersNow(NO_DELETIONS, file, logFile).map((m) => m.id)).toEqual([
-    ID,
-  ]);
-  expect(
-    readMattersNow(NO_DELETIONS, file, logFile, true).map((m) => m.id)
-  ).toEqual(["matter_00000000000d"]);
 });

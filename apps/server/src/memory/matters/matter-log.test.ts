@@ -10,13 +10,12 @@ import {
   matterEventsReachedOf,
   projectMatterLog,
   readMatterLog,
-  readMattersNow,
-  shadowMismatchesOf,
 } from "./matter-events";
 import { appendMatter } from "./matter-store";
 import type { FreshRead } from "./matter-support";
 
-// The matter log (`memory/matter-log.jsonl`): its writer, its incremental read, deletions per event, and shadow mode.
+// The matter log (`memory/matter-log.jsonl`): its writer, its incremental read, deletions per event, and the legacy
+// store's versions carried into it.
 
 const ID = "matter_00000000000a";
 const RAISED = "msg:whatsapp|w1";
@@ -60,7 +59,6 @@ function openedLog() {
     evidence,
     file: join(dir, "matter-log.jsonl"),
     instantOf,
-    legacyFile: join(dir, "matter-versions.jsonl"),
   };
   const opened = appendMatterEvent(
     {
@@ -78,7 +76,7 @@ function openedLog() {
     opts
   );
   expect(opened).toMatchObject({ matter: { lifecycle: "open" } });
-  return { dir, opts };
+  return { dir, legacyFile: join(dir, "matter-versions.jsonl"), opts };
 }
 
 const step = (at: string, ref: string, text = "Pay Ana back") => ({
@@ -231,8 +229,8 @@ test("matter-log-deletion-drops-one-event: a deleted record takes only the event
   ).toHaveLength(1);
 });
 
-test("matter-log-shadow: his control reaches both stores, and the reads are compared", () => {
-  const { opts } = openedLog();
+test("matter-log-carry: a legacy version of a matter the log holds carries in; his control on the legacy store too", () => {
+  const { legacyFile, opts } = openedLog();
   const legacy = Matter.parse({
     areas: [],
     at: "2026-12-01T09:00:00Z",
@@ -255,7 +253,10 @@ test("matter-log-shadow: his control reaches both stores, and the reads are comp
     steps: [{ kind: "promise", ref: RAISED }],
     title: "Pay Ana back",
   });
-  appendMatter(legacy, opts.legacyFile);
+  appendMatter(legacy, legacyFile);
+  const logged = () =>
+    projectMatterLog(NO_DELETIONS, instantOf, opts.file).matters[0];
+  expect(logged()?.steps.map((s) => s.refs[0]?.ref)).toEqual([RAISED]);
   const take = appendMatterEvent(
     {
       action: "take",
@@ -267,26 +268,18 @@ test("matter-log-shadow: his control reaches both stores, and the reads are comp
     opts
   );
   expect(take).toMatchObject({ matter: { control: "owner" } });
-  const legacyNow = () =>
-    readMattersNow(NO_DELETIONS, opts.legacyFile, opts.file);
-  const logged = projectMatterLog(NO_DELETIONS, instantOf, opts.file).matters;
-  expect(legacyNow()[0]?.control).toBe("owner");
-  expect(shadowMismatchesOf(legacyNow(), logged)).toEqual([]);
 
   recordMatterControl(
     ID,
     { kind: "defer" },
     {
-      file: opts.legacyFile,
+      file: legacyFile,
       now: new Date("2026-12-03T09:00:00Z"),
     }
   );
-  expect(shadowMismatchesOf(legacyNow(), logged)).toEqual([
-    {
-      field: "deferredAt",
-      id: ID,
-      legacy: "2026-12-03T09:00:00.000Z",
-      log: undefined,
-    },
-  ]);
+  expect(logged()?.deferredAt).toBe("2026-12-03T09:00:00.000Z");
+  // A legacy version carried again writes nothing new.
+  const lines = readFileSync(opts.file, "utf8").split("\n").length;
+  appendMatter({ ...legacy, rev: 3 }, legacyFile);
+  expect(readFileSync(opts.file, "utf8").split("\n").length).toBe(lines);
 });

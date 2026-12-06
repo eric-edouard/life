@@ -433,7 +433,7 @@ export const readCorrections = (): Correction[] => [
 /** Every deletion as the reads apply them, worked out once per process and again only once corrections.jsonl changed. */
 const deletionsIn = (path: string) => deletionsOf(rowsOf(path, Correction));
 const keptDeletions = keptReader(deletionsIn);
-export const deletionsNow = (): Deletions => keptDeletions(CORRECTIONS);
+export const deletionsNow = (path = CORRECTIONS) => keptDeletions(path);
 
 /** The ledgers that decide where an observation stands: the owner's corrections, each unit's standing readings, the supersessions. */
 export interface ObservationStatusInputs {
