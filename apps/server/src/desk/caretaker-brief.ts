@@ -6,7 +6,7 @@ import { readLifeWork } from "./life-work";
  * 2026). His rulings of 22 Nov 2026: it is in the end user's hands, so it says nothing technical and fixes what it can
  * itself; what lies in Life's code it audits from Life's public source, anonymized, and offers to send as feedback, a
  * mail to `DEVELOPER_CONTACT` sent only on his Send. On the Life of the one who builds it, with his Life work threads set
- * (`work`, his word of 5 Dec 2026), that cause goes to them instead (`send_life_work`). Read fresh for every session
+ * (`work`, his word of 5 Dec 2026), that cause goes to them instead (`hand_life_work`). Read fresh for every session
  * (`rulesOf`), so the setting holds for a caretaker registered before it.
  */
 export const caretakerBriefOf = (work = readLifeWork()) =>
@@ -17,4 +17,4 @@ const AUDIT_CAUSE = `When its cause is in Life's code or design, read Life's pub
 
 /** A cause in Life's code, on his own Life with Life work threads: sent to them, once per complaint. */
 const LIFE_WORK_CAUSE =
-  "When its cause is in Life's code or design, send it to Life's own work threads with `send_life_work`, once per complaint: `said` the words of the complaint it is about, verbatim; `to` `ui` when only a look or a screen changes, else `core`; `brief` his words of the complaint verbatim, the card or refs on his screen, and what you found and where (the thread cannot read complaints). Then finish it: it needs no card.";
+  "When its cause is in Life's code or design, send it to Life's own work threads with `hand_life_work`, once per complaint: `said` the words of the complaint it is about, verbatim; `to` `ui` when only a look or a screen changes, else `core`; `brief` his words of the complaint verbatim, the card or refs on his screen, and what you found and where (the thread cannot read complaints). Then finish it: it needs no card.";

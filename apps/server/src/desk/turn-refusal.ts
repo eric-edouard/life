@@ -68,9 +68,9 @@ export function admitAssignmentCall(
   return cur;
 }
 
-/** Whether `name` is one of the caretaker's acts beside the ordinary door, on his complaint's words: `correct_memory`, and `send_life_work` while offered. */
+/** Whether `name` is one of the caretaker's acts beside the ordinary door, on his complaint's words: `correct_memory`, and `hand_life_work` while offered. */
 export const isCaretakerFix = (name: string, a: AgentRow | null) =>
-  (name === "correct_memory" || name === "send_life_work") &&
+  (name === "correct_memory" || name === "hand_life_work") &&
   a?.role === "caretaker";
 
 /** The door's tools only the main session has, on a turn of his words: its reads of the desk and its acts. */
@@ -86,7 +86,7 @@ const MAIN_TOOLS = new Set([
   "delete_from_memory",
   "read_assignment",
   "record_instruction",
-  "send_life_work",
+  "hand_life_work",
   "tell_agent",
   "tell_life",
 ]);

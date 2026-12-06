@@ -12,7 +12,10 @@ import { ATTENTION_MATTERS, CORRECTIONS } from "../memory/memory-files";
 import { OWNER } from "../memory/read-truth";
 import { dayNow } from "../memory/zones";
 import { AttentionMatter } from "../records/attention";
-import type { MainSessionLine } from "../records/main-session-wire";
+import type {
+  MainSessionAsk,
+  MainSessionLine,
+} from "../records/main-session-wire";
 import type { Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { TOP_AT } from "../records/unit";
@@ -328,15 +331,19 @@ export async function withBook(
   }
 }
 
-/** On desk `t`, asks the main session `words`, then plays the session: `play` (its updates) and its run's end. */
+/** On desk `t`, asks the main session `words` (or a whole ask), then plays the session: `play` (its updates) and its run's end. */
 export async function askedOf(
   t: ReturnType<typeof setup>,
-  words: string,
+  words: string | MainSessionAsk,
   play: (ref: string) => unknown,
   key?: string
 ) {
   const lines: MainSessionLine[] = [];
-  const answer = askMainSession(t.desk, { key, words }, (l) => lines.push(l));
+  const answer = askMainSession(
+    t.desk,
+    typeof words === "string" ? { key, words } : words,
+    (l) => lines.push(l)
+  );
   // Let the ask reach the runtime.
   for (let i = 0; i < 20 && !t.fake.said.length; i += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: a poll

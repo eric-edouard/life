@@ -6,10 +6,11 @@ import { askFilesOf } from "../host/ask-files";
 import { agentOf, assignmentOf, MAIN_ASK, openTurn } from "../host/desk-read";
 import { MOVE_REASONS } from "../host/move-read";
 import { lifeRefsOf } from "../memory/refs";
-import type {
-  AskFile,
-  MainSessionAnswer,
-  MainSessionLine,
+import {
+  type AskFile,
+  hisOwnWordsOf,
+  type MainSessionAnswer,
+  type MainSessionLine,
 } from "../records/main-session-wire";
 import { runAgentTurn } from "./agent-turns/run-agent-turn";
 import { sessionAgentOf } from "./agent-turns/settle-agent-turn";
@@ -334,7 +335,7 @@ async function answerNow(
     entry,
     isTap: ask.tap === true,
     say,
-    words: [{ isSpoken: ask.spoken !== undefined, text: ask.words ?? "" }],
+    words: [{ isSpoken: ask.spoken !== undefined, text: hisOwnWordsOf(ask) }],
   };
   const heard = hearAnswer(desk, entry, ask.catalog, say, (emoji) =>
     lifeReacts(desk, entry, emoji, say)
@@ -375,7 +376,7 @@ async function answerNow(
           // His words of the steered ask count as this ask's (`hisWordsIn`) from before the turn can act on them.
           const words = {
             isSpoken: next.spoken !== undefined,
-            text: next.words ?? "",
+            text: hisOwnWordsOf(next),
           };
           state.words.push(words);
           const isTaken = await runtime

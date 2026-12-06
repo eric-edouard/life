@@ -7,15 +7,35 @@ import { MatterId } from "./matter";
 // back and the answer it ends on: Markdown with Life's own blocks (`answer-blocks.ts`). Read by the desk
 // (`desk/main-session.ts`) and the connector alike.
 
-/** What is on his screen, as refs only (never text or pixels): the tab, the thing open, up to 20 refs in view. */
+/**
+ * What is on his screen, as refs (never pixels): the tab, the thing open, up to 20 refs in view, and the open thing's
+ * title when he told Life about it (`title`: his words then read "About <title>: …", the title never his words).
+ */
 export const MainSessionScreen = z
   .object({
     open: z.string().min(1).max(200).optional(),
     tab: z.string().min(1).max(40).optional(),
+    title: z.string().min(1).max(500).optional(),
     visible: z.array(z.string().min(1).max(200)).max(20).optional(),
   })
   .strict();
 export type MainSessionScreen = z.infer<typeof MainSessionScreen>;
+
+/**
+ * His own words of an ask: what he typed, without the "About <title>: " his phone puts before them when he tells Life
+ * about the open thing (`screen.title`; his pick of 30 Nov 2026), so the title never passes as his words (#2329).
+ */
+export function hisOwnWordsOf(ask: Pick<MainSessionAsk, "screen" | "words">) {
+  const words = ask.words ?? "";
+  const about = ask.screen?.title && `About ${ask.screen.title}`;
+  if (!about) {
+    return words;
+  }
+  if (words === about) {
+    return "";
+  }
+  return words.startsWith(`${about}: `) ? words.slice(about.length + 2) : words;
+}
 
 /**
  * The settings he changes from his phone's settings block, each with every value it takes: kept on the phone

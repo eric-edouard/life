@@ -69,7 +69,7 @@ own Keychain secrets are not handed to it. A pi agent whose folder is one of his
 the exact thing. One part of that gate is enforced, sending (his word of 20 Nov 2026, "yes you can add it"): Life's send
 guard (`desk/send-guard.ts`, its rules in `SEND_RULES`) runs before every tool call of an agent of his own Life —
 on Claude via the SDK's `hooks.PreToolUse` callback (never `canUseTool`, which `bypassPermissions` skips), on Codex via a startup `-c hooks=...` command hook trusted by hash (`readCodexHooksTrust`), and on pi inside its extension (nothing written into his `~/.claude` or `~/.codex`) — and refuses: a connector's send,
-reply or forward (mail, Beeper; never the door's Life work hand-off, `send_life_work`, to his own T3 thread), an answer to an invitation, an event with attendees other than him (a connector's or `gog calendar`'s), `gog gmail`'s
+reply or forward (mail, Beeper; no tool of the door, a test proves each passes), an answer to an invitation, an event with attendees other than him (a connector's or `gog calendar`'s), `gog gmail`'s
 send, reply or forward, `imsg send`, `osascript` telling Messages or Mail to send, `resend` to anyone but his own addresses, a browser or computer
 use on a messaging site or app, and a `gh` post (an issue, a comment, a review) except on the repos he listed
 (`desk.agentPostRepos`, his word of 20 Nov 2026) with the body ending with `AGENT_POST_SIGNATURE`: there an agent's
@@ -92,7 +92,7 @@ only a complaint its own assignment received, as data; the complaint is never li
 by another agent, and his tick on the anonymized report only asks the caretaker for a card with its exact text.
 It corrects Life's memory itself (`correct_memory`), only with `said` found in the words of a complaint at work on its
 assignment: recorded text it reads can supply none (his ruling of 22 Nov 2026). On his own Life with Life work set, it sends
-a cause it finds in Life's code to his Life work threads (`send_life_work`), on the same complaint's words, instead of
+a cause it finds in Life's code to his Life work threads (`hand_life_work`), on the same complaint's words, instead of
 a mail to the developer.
 Besides the desk, Life starts no agent. A developer's question cases (`scripts/question-cases.ts`) run a desk of their
 own, on a frozen copy of his Life as a second Life: its agent reads that copy, its model requests go through a proxy

@@ -295,6 +295,13 @@ create table if not exists t3_thread (
   taken_at text,
   seen text not null default ''
 );
+-- Life work's one hand-off per ask (\`desk/life-work.ts\`): its thread; \`error\` until T3 confirms it took it.
+create table if not exists life_work_handoff (
+  key text primary key,
+  thread text not null,
+  handed_at text not null,
+  error text
+);
 ${MOVE_TABLES}`;
 
 /** The desk: its store, the runtimes it drives by name, and the message sources it polls (all that are on, unless a test gives its own). */
