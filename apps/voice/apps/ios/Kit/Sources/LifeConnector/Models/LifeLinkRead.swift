@@ -170,6 +170,18 @@ public enum LifeLinkRead: Sendable, Equatable {
             self = .entries([], empty: refused.refused, next: nil)
             return
         }
+        if let appointment = try? Appointment.parsed(text) {
+            let detail = [appointment.when(in: timeZone), appointment.where]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .joined(separator: "\n")
+            self = .entries(
+                [Entry(heading: appointment.title, body: detail.isEmpty ? appointment.startsAt : detail)],
+                empty: "Nothing here.",
+                next: nil
+            )
+            return
+        }
         let stripped = text.hasPrefix(Self.heading) ? String(text.dropFirst(Self.heading.count)) : text
         let body = stripped.trimmingCharacters(in: .whitespacesAndNewlines)
         if ref?.hasPrefix("msg:") == true || ref?.hasPrefix("file:") == true {
@@ -184,14 +196,15 @@ public enum LifeLinkRead: Sendable, Equatable {
         case ask(String)
         case fetched
         case unreachable
+        case failed(String)
         case notFound
         case stalePairing
     }
 
     /// Resolves `ref` for a full-screen overlay: checks issuing `origin` and `pairing` before and after every `await`,
-    /// skips inbox refresh for known evidence, never fetches a missing card (`dec_…`), returns `.unreachable` when a
-    /// card lookup's thread read failed (instead of falsely claiming "Already handled"), and never sends a fetch to a
-    /// newer pairing.
+    /// skips inbox refresh for known evidence, never fetches a missing card (`dec_…`), preserves the pass's exact
+    /// failure reason (`.unreachable` vs `.failed(reason)`) instead of falsely claiming "Already handled", and never
+    /// sends a fetch to a newer pairing.
     @MainActor public static func resolve(
         ref: String,
         isEvidence: Bool,
@@ -199,7 +212,7 @@ public enum LifeLinkRead: Sendable, Equatable {
         pairedOrigin: () -> URL?,
         pairing: () -> Int,
         hasAsk: (String) -> Bool,
-        refresh: () async -> Bool,
+        refresh: () async -> ReadOutcome,
         fetch: (String) async -> Bool
     ) async -> Resolution {
         if let origin, !CardNotification.isOf(life: origin, pairedWith: pairedOrigin()) {
@@ -212,13 +225,20 @@ public enum LifeLinkRead: Sendable, Equatable {
             return kept ? .fetched : .notFound
         }
         if hasAsk(ref) { return .ask(ref) }
-        let refreshed = await refresh()
+        let outcome = await refresh()
         guard !Task.isCancelled, pairing() == startPairing else { return .stalePairing }
         if let origin, !CardNotification.isOf(life: origin, pairedWith: pairedOrigin()) {
             return .notFound
         }
         if hasAsk(ref) { return .ask(ref) }
-        if ref.hasPrefix("dec_") { return refreshed ? .notFound : .unreachable }
+        if ref.hasPrefix("dec_") {
+            switch outcome {
+            case .succeeded: return .notFound
+            case .unreachable: return .unreachable
+            case .failed(let message): return .failed(message)
+            case .stalePairing: return .stalePairing
+            }
+        }
         let kept = await fetch(ref)
         guard !Task.isCancelled, pairing() == startPairing else { return .stalePairing }
         return kept ? .fetched : .notFound

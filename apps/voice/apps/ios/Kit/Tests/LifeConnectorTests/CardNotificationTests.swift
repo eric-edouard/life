@@ -579,6 +579,17 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
                 next: nil
             ))
 
+    // Appointment evidence decodes with `Appointment.parsed` (title, formatted time, location), never raw JSON.
+    let appointmentRead = try LifeLinkRead(
+        wireText("life/read_appointments.json"), ref: "appt_1", timeZone: .gmt)
+    if case .entries(let entries, _, _) = appointmentRead {
+        let entry = try #require(entries.first)
+        #expect(entry.heading?.isEmpty == false)
+        #expect(!entry.body.contains("\"startsAt\""))
+    } else {
+        Issue.record("Expected structured appointment entry, got \(appointmentRead)")
+    }
+
     // Payment-slip responses decode empty `why` and populated slips without leaking raw JSON.
     let emptySlip = LifeLinkRead(#"{"slips":[],"why":"the Photos source is off"}"#, ref: "payment-slip:dec_1")
     #expect(emptySlip == .entries([], empty: "the Photos source is off", next: nil))
@@ -776,7 +787,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
             refresh: {
                 refreshEntered.withLock { $0 = true }
                 await waitRefresh()
-                return true
+                return .succeeded
             },
             fetch: { target in
                 _ = await LifeLinkRead.read(target, api: life, generation: generation, now: { Date() })
@@ -796,8 +807,9 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(LifeRefPage.opensFullScreenFromAnswer("dec_0123456789abcdef", hasHeldAsk: false))
     #expect(!LifeRefPage.opensFullScreenFromAnswer("msg:1", hasHeldAsk: false))
 
-    // An offline thread read returns `.unreachable` (retryable on reconnect) instead of falsely claiming "Already handled";
-    // an authoritative thread read where the card is absent returns `.notFound` without calling `fetch`.
+    // An offline thread read returns `.unreachable` (retryable on reconnect), a connector refusal or unreadable
+    // response preserves `.failed(reason)` instead of promising reconnect, and an authoritative thread read where
+    // the card is absent returns `.notFound` without calling `fetch`.
     let offlineCard = await LifeLinkRead.resolve(
         ref: "dec_0123456789abcdef",
         isEvidence: false,
@@ -805,13 +817,29 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         pairedOrigin: { sameOrigin },
         pairing: { asks.pairing },
         hasAsk: { _ in false },
-        refresh: { false },
+        refresh: { .unreachable },
         fetch: { target in
             _ = await LifeLinkRead.read(target, api: life, generation: generation, now: { Date() })
             return true
         }
     )
     #expect(offlineCard == .unreachable)
+    #expect(fetchCount.withLock { $0 } == 0)
+
+    let failedCard = await LifeLinkRead.resolve(
+        ref: "dec_0123456789abcdef",
+        isEvidence: false,
+        origin: nil,
+        pairedOrigin: { sameOrigin },
+        pairing: { asks.pairing },
+        hasAsk: { _ in false },
+        refresh: { .failed("Life refused the read.") },
+        fetch: { target in
+            _ = await LifeLinkRead.read(target, api: life, generation: generation, now: { Date() })
+            return true
+        }
+    )
+    #expect(failedCard == .failed("Life refused the read."))
     #expect(fetchCount.withLock { $0 } == 0)
 
     let missingCard = await LifeLinkRead.resolve(
@@ -821,7 +849,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         pairedOrigin: { sameOrigin },
         pairing: { asks.pairing },
         hasAsk: { _ in false },
-        refresh: { true },
+        refresh: { .succeeded },
         fetch: { target in
             _ = await LifeLinkRead.read(target, api: life, generation: generation, now: { Date() })
             return true
@@ -846,7 +874,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         hasAsk: { _ in false },
         refresh: {
             refreshCalls += 1
-            return true
+            return .succeeded
         },
         fetch: { target in
             _ = await LifeLinkRead.read(target, at: sameOrigin, api: life, generation: generation, now: { Date() })
@@ -859,7 +887,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(life.fetchedOrigins.last == sameOrigin)
 
     // Overlapping thread reads with different outcomes: a foreground pass succeeds while a queued card-lookup pass
-    // fails offline; the queued caller receives its own pass's `false` outcome and resolves to `.unreachable`.
+    // fails offline; the queued caller receives its own pass's `.unreachable` outcome and resolves to `.unreachable`.
     let readFlights = ReadFlights(generation: generation)
     let (waitForeground, releaseForeground) = gate()
     let foregroundEntered = Mutex(false)
@@ -867,7 +895,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         await readFlights.runChecked("read_thread") {
             foregroundEntered.withLock { $0 = true }
             await waitForeground()
-            return true
+            return .succeeded
         }
     }
     while !foregroundEntered.withLock({ $0 }) { await Task.yield() }
@@ -880,14 +908,14 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
             pairing: { asks.pairing },
             hasAsk: { _ in false },
             refresh: {
-                await readFlights.runChecked("read_thread") { false }
+                await readFlights.runChecked("read_thread") { .unreachable }
             },
             fetch: { _ in true }
         )
     }
     await Task.yield()
     releaseForeground()
-    #expect(await foregroundPass.value == true)
+    #expect(await foregroundPass.value == .succeeded)
     #expect(await queuedOfflineCard.value == .unreachable)
 
     // Transport-level origin binding: if pairing switches to host B before `fetch(ref, at: originA)` selects a

@@ -53,6 +53,7 @@ struct AskFullScreenView: View {
     @State private var isLoading = false
     @State private var isNotFound = false
     @State private var isUnreachable = false
+    @State private var resolveError: String?
     /// Evidence read (`life.fetch(ref)`) when a `life:` link (e.g. a message or episode from a notification) is not an
     /// inbox ask.
     @State private var fetchedLink = ReadState<LifeLinkRead>()
@@ -221,6 +222,17 @@ struct AskFullScreenView: View {
                         .disabled(isLoading)
                 }
                 .padding(.top, Metrics.Spacing.xl)
+            } else if let resolveError {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    NoticeBlock(
+                        title: "Couldn’t open",
+                        message: resolveError
+                    )
+                    Button("Try again") { Task { await resolveIfNeeded() } }
+                        .buttonStyle(.pill(.quiet))
+                        .disabled(isLoading)
+                }
+                .padding(.top, Metrics.Spacing.xl)
             } else if isNotFound {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     NoticeBlock(
@@ -258,9 +270,11 @@ struct AskFullScreenView: View {
             } else {
                 open(ref)
             }
-        case .evidence(_, let origin):
+        case .evidence(let ref, let origin):
             if let origin, !CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
                 isNotFound = true
+            } else {
+                life.asks.setOpenedAsk(id: presentation.id, ref: ref)
             }
         case .notification(let pushId, let kept, let origin):
             if let cached = life.cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin) {
@@ -304,15 +318,23 @@ struct AskFullScreenView: View {
             case .ask(let found):
                 open(found)
                 isUnreachable = false
+                resolveError = nil
                 isNotFound = false
             case .fetched:
                 isUnreachable = false
+                resolveError = nil
                 isNotFound = false
             case .unreachable:
                 isUnreachable = true
+                resolveError = nil
+                isNotFound = false
+            case .failed(let message):
+                isUnreachable = false
+                resolveError = message
                 isNotFound = false
             case .notFound:
                 isUnreachable = false
+                resolveError = nil
                 isNotFound = true
             case .stalePairing:
                 break

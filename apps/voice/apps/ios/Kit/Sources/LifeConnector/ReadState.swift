@@ -132,6 +132,14 @@ extension ReadState.Shown {
     }
 }
 
+/// Outcome of one serialized read pass in `ReadFlights.runChecked`.
+public enum ReadOutcome: Sendable, Equatable {
+    case succeeded
+    case unreachable
+    case failed(String)
+    case stalePairing
+}
+
 /// One read of each kind at a time, plus one more pass: a read asked while one of its kind runs never runs beside it
 /// (the later of two would not always land last, and an older read would win). It joins the pass queued after the
 /// running one, or queues it, and returns once that pass ended: several asks during one read make one more pass.
@@ -144,15 +152,15 @@ public final class ReadFlights {
         let pairing: Int
     }
     private let generation: PairingGeneration
-    /// Each kind's last pass in a pairing, running or queued, returning whether that pass succeeded.
-    private var last: [Flight: Task<Bool, Never>] = [:]
+    /// Each kind's last pass in a pairing, running or queued, returning that pass's outcome.
+    private var last: [Flight: Task<ReadOutcome, Never>] = [:]
     /// The kinds whose last pass has not started yet.
     private var queued: Set<Flight> = []
 
     public init(generation: PairingGeneration) { self.generation = generation }
 
     @discardableResult
-    public func runChecked(_ key: String, _ read: @escaping @MainActor () async -> Bool) async -> Bool {
+    public func runChecked(_ key: String, _ read: @escaping @MainActor () async -> ReadOutcome) async -> ReadOutcome {
         let flight = Flight(key: key, pairing: generation.current)
         if queued.contains(flight), let pass = last[flight] { return await pass.value }
         let before = last[flight]
@@ -161,19 +169,19 @@ public final class ReadFlights {
         let pass = Task { [generation] in
             _ = await before?.value
             queued.remove(flight)
-            guard generation.current == flight.pairing else { return false }
+            guard generation.current == flight.pairing else { return ReadOutcome.stalePairing }
             return await read()
         }
         last[flight] = pass
-        let ok = await pass.value
+        let outcome = await pass.value
         if last[flight] == pass { last[flight] = nil }
-        return ok
+        return outcome
     }
 
     public func run(_ key: String, _ read: @escaping @MainActor () async -> Void) async {
         _ = await runChecked(key) {
             await read()
-            return true
+            return .succeeded
         }
     }
 }
