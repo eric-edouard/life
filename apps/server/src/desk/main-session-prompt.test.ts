@@ -80,7 +80,7 @@ test("a reaction is one per person: a new one replaces it, null takes it off, Li
   expect(react(db, 99, "owner", null)).toBe("missing");
 });
 
-test("thread-card-above-ask: what Life posted since his last ask reaches his next one, the card just above his words last; none from before, none hidden from his thread", async () => {
+test("thread-card-above-ask: what Life posted since his last ask reaches his next one, as it reached him, newest last; none from before, none hidden from his thread", async () => {
   const db = openDesk(
     join(mkdtempSync(join(tmpdir(), "life-prompt-")), "d.sqlite")
   );
@@ -130,7 +130,7 @@ test("thread-card-above-ask: what Life posted since his last ask reaches his nex
       "2026-12-02T08:00:00.000Z",
       "Two things."
     );
-    // Asked before the reply, held until after it: his thread shows it above the reply.
+    // Asked before the reply, held until after it: it reached him after the reply.
     const above = await card(
       "2026-12-02T08:05:00.000Z",
       "Water the test plants",
@@ -176,14 +176,10 @@ test("thread-card-above-ask: what Life posted since his last ask reaches his nex
     expect(posted).toContain(held);
     expect(posted).not.toContain(old);
     expect(posted).not.toContain("gone note");
-    // In his thread's order: the held card above the reply, the nudge the last thing above his words.
-    expect(posted).toContain(above);
-    expect(posted.indexOf(above)).toBeLessThan(posted.indexOf("late reply"));
-    expect(posted).toContain('"isJustAboveHisWords":true');
-    expect(posted.indexOf('"isJustAboveHisWords":true')).toBeGreaterThan(
-      posted.indexOf(nudge)
-    );
-    expect(posted.indexOf("late reply")).toBeLessThan(posted.indexOf(nudge));
+    // As each reached him: the held card after the reply, the nudge last.
+    expect(posted.indexOf("late reply")).toBeGreaterThan(-1);
+    expect(posted.indexOf(above)).toBeGreaterThan(posted.indexOf("late reply"));
+    expect(posted.indexOf(nudge)).toBeGreaterThan(posted.indexOf(above));
     // Words he sends while a turn runs get the same, from their own entry.
     const steered = steeredOf(db, { words: "Remind me tomorrow" }, 4);
     expect(steered).toContain(posted);
@@ -194,49 +190,6 @@ test("thread-card-above-ask: what Life posted since his last ask reaches his nex
     expect(lines.indexOf(posted)).toBeLessThan(
       lines.findIndex((l) => l.startsWith("His words"))
     );
-  } finally {
-    setSystemTime();
-  }
-});
-
-test("thread-card-above-ask: a held card that is the only new thing is not called the one right above his words", async () => {
-  const db = openDesk(
-    join(mkdtempSync(join(tmpdir(), "life-prompt-")), "d.sqlite")
-  );
-  try {
-    setSystemTime(new Date("2026-12-03T07:55:00.000Z"));
-    const { id } = await requestDecision("planner", {
-      context: "A made-up nudge.",
-      deadline: "2026-12-04T07:55:00.000Z",
-      onSilence: "wait",
-      options: [
-        { id: "ok", label: "Nudge them" },
-        { id: "wait", label: "Wait" },
-      ],
-      question: "Call the test dentist?",
-      title: "Call the test dentist",
-    });
-    recordDelivered(
-      id,
-      { rules: ["test"], verdict: "deliver" },
-      new Date("2026-12-03T08:20:00.000Z")
-    );
-    for (const [words, at] of [
-      ["Anything new?", "2026-12-03T08:00:00.000Z"],
-      ["Remind me later", "2026-12-03T09:00:00.000Z"],
-    ]) {
-      db.run(
-        "insert into thread_entry (asked_at, words, answer, reactions) values (?, ?, '', '[]')",
-        [at ?? "", words ?? ""]
-      );
-    }
-    setSystemTime(new Date("2026-12-03T09:00:00.000Z"));
-    const posted =
-      messageOf(db, { words: "Remind me later" }, 2)
-        .split("\n")
-        .find((l) => l.startsWith("Life posted")) ?? "";
-    expect(posted).toContain(id);
-    expect(posted).not.toContain('"isJustAboveHisWords":true');
   } finally {
     setSystemTime();
   }
