@@ -152,21 +152,24 @@ extension Check {
         public let fields: [Field]
     }
 
-    /// Its mail sheet; nil for a chat's draft. Prefers the stored quote excerpt (`draft.quoted`) when present
-    /// (preserving the recent message's timestamp and time zone), else falls back to `recent`'s preview; `To` keeps
-    /// the "~" of a recipient Life only guesses; `Cc` shows only when set.
+    /// Its mail sheet; nil for a chat's draft. Strips a repeated subject prefix from `draft.quoted` and keeps
+    /// whichever of the stored quote body or `recent` preview carries more body text (preserving `recent`'s timestamp
+    /// and time zone); `To` keeps the "~" of a recipient Life only guesses; `Cc` shows only when set.
     public var mailSheet: MailSheet? {
         guard let draft, draft.isMail else { return nil }
         let lastRecent = draft.recent?.last
-        let thread: MailSheet.Thread? =
-            if let quoted = draft.quoted {
-                MailSheet.Thread(
-                    sender: quoted.sender, at: lastRecent?.at, timeZone: lastRecent?.timeZone, text: quoted.text)
-            } else {
-                lastRecent.map {
-                    MailSheet.Thread(sender: $0.sender.name, at: $0.at, timeZone: $0.timeZone, text: $0.text ?? "")
-                }
+        let thread: MailSheet.Thread?
+        if let quoted = draft.quoted {
+            let quotedBody = Self.withoutSubjectPrefix(quoted.text, subject: quoted.subject)
+            let recentBody = lastRecent?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let text = quotedBody.count >= recentBody.count ? quotedBody : recentBody
+            thread = MailSheet.Thread(
+                sender: quoted.sender, at: lastRecent?.at, timeZone: lastRecent?.timeZone, text: text)
+        } else {
+            thread = lastRecent.map {
+                MailSheet.Thread(sender: $0.sender.name, at: $0.at, timeZone: $0.timeZone, text: $0.text ?? "")
             }
+        }
         let fields: [(String, String?, Bool)] = [
             ("From", draft.from, false), ("To", (isRecipientGuessed ? "~ " : "") + draft.to, false),
             ("Cc", draft.cc, false), ("Subject", draft.subject, true),
@@ -176,6 +179,14 @@ extension Check {
             fields: fields.compactMap { label, value, isBold in
                 value.map { MailSheet.Field(label: label, value: $0, isBold: isBold) }
             })
+    }
+
+    private static func withoutSubjectPrefix(_ text: String, subject: String?) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let subject = subject?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !subject.isEmpty, trimmed.hasPrefix(subject)
+        else { return trimmed }
+        return String(trimmed.dropFirst(subject.count)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 

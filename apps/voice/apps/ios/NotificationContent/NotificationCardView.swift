@@ -36,7 +36,7 @@ struct NotificationCardView: View {
     @ViewBuilder private func cardContent(_ check: Check) -> some View {
         header(for: check)
 
-        let title = check.title.withoutRawDate
+        let title = check.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let question = check.question.trimmingCharacters(in: .whitespacesAndNewlines)
         if !question.isEmpty, question != title {
             Text(question)
@@ -97,7 +97,7 @@ struct NotificationCardView: View {
                         .lineLimit(1)
                 }
             }
-            Text(check.title.withoutRawDate)
+            Text(check.title)
                 .font(.header)
                 .foregroundStyle(Palette.fg)
                 .fixedSize(horizontal: false, vertical: true)

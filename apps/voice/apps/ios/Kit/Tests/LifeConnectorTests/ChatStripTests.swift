@@ -176,12 +176,12 @@ private var utc: Calendar {
     #expect(lines.map { $0.newDay != nil } == [false, false, true])
 }
 
-@Test func mailSheetPrefersFullStampedQuoteOverShortRecentPreviewWhileKeepingTimestamp() throws {
+@Test func mailSheetStripsSubjectPrefixAndKeepsRicherBodyTextWhileKeepingTimestamp() throws {
     let raw = #"""
         {"ref":"dec_mail_quote","group":"decision","title":"Contract","question":"Send reply?","asker":"desk",
          "options":[],"clips":[],"likelyPeople":[],"links":[],
          "draft":{"to":"helene@example.test","channel":"mail","from":"me@example.test","subject":"Re: Contract","text":"Agreed.",
-           "quoted":{"sender":"Helene","subject":"Contract","text":"First line of quote\nSecond line with terms"},
+           "quoted":{"sender":"Helene","subject":"Contract","text":"Contract\n\nFirst line of quote\nSecond line with terms"},
            "recent":[{"at":"2026-12-06T09:15:00.000Z","timeZone":"Europe/Paris",
              "sender":{"kind":"person","name":"Helene","ref":"person:helene"},"text":"First line of quote"}]}}
         """#
@@ -191,4 +191,17 @@ private var utc: Calendar {
     #expect(sheet.thread?.text == "First line of quote\nSecond line with terms")
     #expect(sheet.thread?.at != nil)
     #expect(sheet.thread?.timeZone == "Europe/Paris")
+
+    // When a long subject eats most of the 300-char quote, keep the richer body preview from `recent`.
+    let longSubjectRaw = #"""
+        {"ref":"dec_mail_long","group":"decision","title":"Update","question":"Send reply?","asker":"desk",
+         "options":[],"clips":[],"likelyPeople":[],"links":[],
+         "draft":{"to":"helene@example.test","channel":"mail","from":"me@example.test","subject":"Re: Long subject","text":"Got it.",
+           "quoted":{"sender":"Helene","subject":"Very long email subject line","text":"Very long email subject line\n\nHi"},
+           "recent":[{"at":"2026-12-06T09:15:00.000Z","timeZone":"Europe/Paris",
+             "sender":{"kind":"person","name":"Helene","ref":"person:helene"},"text":"Hi, please confirm the revised delivery schedule for Tuesday."}]}}
+        """#
+    let longSubjectCard = try LibraryStore.feedDecoder.decode(Check.self, from: Data(longSubjectRaw.utf8))
+    let longSheet = try #require(longSubjectCard.mailSheet)
+    #expect(longSheet.thread?.text == "Hi, please confirm the revised delivery schedule for Tuesday.")
 }
