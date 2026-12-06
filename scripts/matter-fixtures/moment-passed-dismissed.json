@@ -1,0 +1,102 @@
+{
+  "id": "moment-passed-dismissed",
+  "name": "An invitation whose day is gone is dismissed; a bill of the same age stays open",
+  "now": "2026-12-02T10:00:00Z",
+  "batches": [[]],
+  "initialMatters": [
+    {
+      "areas": [],
+      "at": "2026-11-15T18:00:00.000Z",
+      "deadline": null,
+      "delivery": "offer",
+      "evidence": "strong",
+      "feedback": null,
+      "goal": "Tell Lena whether he comes to dinner on 21 November",
+      "id": "matter_0000000000c5",
+      "impact": "medium",
+      "materialChange": "none",
+      "matterKey": "lena-dinner-nov-21",
+      "nextLook": null,
+      "notifiedAt": "2026-11-15T18:00:00.000Z",
+      "notifiedDeadline": null,
+      "notifiedVersions": null,
+      "people": [],
+      "policyHash": "0000000000000000",
+      "primarySource": "msg:whatsapp|lena-1",
+      "projects": [],
+      "rev": 1,
+      "schemaVersion": 1,
+      "snoozedUntil": null,
+      "sources": [
+        {
+          "at": "2026-11-15T18:00:00.000Z",
+          "channel": "whatsapp",
+          "quote": "Lena: dinner at mine on Friday 21 November? let me know",
+          "sourceRef": "msg:whatsapp|lena-1"
+        }
+      ],
+      "state": "offered",
+      "steps": [],
+      "title": "Answer Lena's dinner invitation",
+      "unknowns": []
+    },
+    {
+      "areas": [],
+      "at": "2026-11-15T09:00:00.000Z",
+      "deadline": null,
+      "delivery": "offer",
+      "evidence": "strong",
+      "feedback": null,
+      "goal": "Pay the October water bill",
+      "id": "matter_0000000000c6",
+      "impact": "medium",
+      "materialChange": "none",
+      "matterKey": "water-bill-oct",
+      "nextLook": null,
+      "notifiedAt": "2026-11-15T09:00:00.000Z",
+      "notifiedDeadline": null,
+      "notifiedVersions": null,
+      "people": [],
+      "policyHash": "0000000000000000",
+      "primarySource": "msg:gmail|water-oct",
+      "projects": [],
+      "rev": 1,
+      "schemaVersion": 1,
+      "snoozedUntil": null,
+      "sources": [
+        {
+          "at": "2026-11-15T09:00:00.000Z",
+          "channel": "gmail",
+          "quote": "Your October water bill of 38.20 EUR is ready to pay.",
+          "sourceRef": "msg:gmail|water-oct"
+        }
+      ],
+      "state": "offered",
+      "steps": [],
+      "title": "Pay the October water bill",
+      "unknowns": []
+    }
+  ],
+  "expectedClosures": [
+    {
+      "clearProof": false,
+      "ending": "dismissed",
+      "matterId": "matter_0000000000c5"
+    }
+  ],
+  "readers": {
+    "appointments": [],
+    "payments": [],
+    "search": {},
+    "units": {
+      "unit_1": {
+        "sourceRefs": ["msg:whatsapp|lena-1"],
+        "text": "Lena: dinner at mine on Friday 21 November? let me know"
+      },
+      "unit_2": {
+        "sourceRefs": ["msg:gmail|water-oct"],
+        "text": "Your October water bill of 38.20 EUR is ready to pay."
+      }
+    }
+  }
+}

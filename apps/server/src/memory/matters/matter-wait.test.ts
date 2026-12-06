@@ -155,7 +155,7 @@ test("a wait that ends a matter must name who or what alone can supply it; pages
 
 test("the observer may close on a source the matter already cites once it is read again, never on its stored text (the erased computer)", () => {
   const base = created();
-  // The locksmith's later reply, already cited: newer than the line that raised the matter.
+  // The locksmith's later reply, already cited: a line other than the one that raised the matter.
   const cited = {
     at: "2026-11-28T11:00:00.000Z",
     quote: "fixed the handle",

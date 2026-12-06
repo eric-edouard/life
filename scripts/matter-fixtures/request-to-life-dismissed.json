@@ -1,0 +1,62 @@
+{
+  "id": "request-to-life-dismissed",
+  "name": "A request he made to Life is Life's work, not his step: dismissed at a look",
+  "now": "2026-12-02T10:00:00Z",
+  "batches": [[]],
+  "initialMatters": [
+    {
+      "areas": [],
+      "at": "2026-11-25T10:00:00.000Z",
+      "deadline": null,
+      "delivery": "offer",
+      "evidence": "strong",
+      "feedback": null,
+      "goal": "Have Life summarize the trip notes",
+      "id": "matter_0000000000c4",
+      "impact": "medium",
+      "materialChange": "none",
+      "matterKey": "life-summarize-trip",
+      "nextLook": null,
+      "notifiedAt": "2026-11-25T10:00:00.000Z",
+      "notifiedDeadline": null,
+      "notifiedVersions": null,
+      "people": [],
+      "policyHash": "0000000000000000",
+      "primarySource": "job_9:12@2026-11-25T10:00:00Z",
+      "projects": [],
+      "rev": 1,
+      "schemaVersion": 1,
+      "snoozedUntil": null,
+      "sources": [
+        {
+          "at": "2026-11-25T10:00:00.000Z",
+          "channel": "voice",
+          "quote": "Life, can you summarize my trip notes for me?",
+          "sourceRef": "job_9:12@2026-11-25T10:00:00Z"
+        }
+      ],
+      "state": "offered",
+      "steps": [],
+      "title": "Summarize the trip notes",
+      "unknowns": []
+    }
+  ],
+  "expectedClosures": [
+    {
+      "clearProof": false,
+      "ending": "dismissed",
+      "matterId": "matter_0000000000c4"
+    }
+  ],
+  "readers": {
+    "appointments": [],
+    "payments": [],
+    "search": {},
+    "units": {
+      "unit_1": {
+        "sourceRefs": ["job_9:12@2026-11-25T10:00:00Z"],
+        "text": "Life, can you summarize my trip notes for me?"
+      }
+    }
+  }
+}

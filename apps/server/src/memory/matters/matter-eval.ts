@@ -17,7 +17,7 @@ import {
   type ObserverReaders,
   observeMatter,
 } from "./matter-observer";
-import { isOpen } from "./matter-state";
+import { isOpen, isWatched } from "./matter-state";
 import type { FreshRead } from "./matter-support";
 
 // Population Precision/Recall evaluation harness for matters,
@@ -53,6 +53,8 @@ export type EvalExpectedMatter = z.infer<typeof EvalExpectedMatter>;
 export const EvalExpectedClosure = z
   .object({
     clearProof: z.boolean().default(true),
+    /** How it should end: `done` (held `ending_unconfirmed` counts, an ask when `clearProof`), or `dismissed`. */
+    ending: z.enum(["done", "dismissed"]).default("done"),
     matterId: z.string().min(1),
   })
   .strict();
@@ -342,7 +344,9 @@ function scorePreparedAndOffers(
   let relevantNotified = 0;
   for (const m of finalMatters) {
     const wasOffered =
-      (offerCounts.get(m.id) ?? 0) > 0 || m.state === "offered";
+      (offerCounts.get(m.id) ?? 0) > 0 ||
+      // A matter it started with, still offered, is no new interrupt: only an offer the run made counts.
+      (m.state === "offered" && !initialIds.has(m.id));
     if (!wasOffered) {
       continue;
     }
@@ -369,7 +373,11 @@ function scoreExpectedClosures(
   let unnecessaryAsks = 0;
   for (const c of fixture.expectedClosures) {
     const m = byId.get(c.matterId);
-    if (m && (m.state === "done" || m.state === "ending_unconfirmed")) {
+    const isEnded =
+      c.ending === "dismissed"
+        ? m?.state === "dismissed"
+        : m?.state === "done" || m?.state === "ending_unconfirmed";
+    if (m && isEnded) {
       foundClosures += 1;
       if (c.clearProof && m.state === "ending_unconfirmed") {
         unnecessaryAsks += 1;
@@ -442,6 +450,53 @@ export function scoreMatterRun(
   };
 }
 
+/**
+ * One batch's observer looks: an arrival's, once the filter passes it, at what it touches (`relevantMattersOf`, the
+ * rest in reach through a `matter` read); an empty batch is the night's sweep, one look at each watched matter as
+ * `sweepMatters` makes it, each seeing what the looks before it wrote.
+ */
+async function looksOf(
+  batch: MatterBatchItem[],
+  current: Matter[],
+  opts: {
+    engine?: Engine;
+    filterAsk?: FilterAsk;
+    now: Date;
+    observerAsk?: ObserverAsk;
+    readers: ObserverReaders;
+  }
+) {
+  const { now } = opts;
+  if (batch.length > 0) {
+    const filtered = await filterMatterBatch(batch, current, {
+      ask: opts.filterAsk,
+      engine: opts.engine,
+      now,
+    });
+    if (!filtered.review) {
+      return [];
+    }
+  }
+  const pool = new Map(current.map((m) => [m.id, m]));
+  const looks =
+    batch.length === 0
+      ? current.filter(isWatched).map((m) => ({ items: [], matters: [m] }))
+      : [{ items: batch, matters: relevantMattersOf(batch, current, now) }];
+  const results: Awaited<ReturnType<typeof observeMatter>>[] = [];
+  for (const look of looks) {
+    // biome-ignore lint/performance/noAwaitInLoops: one look at a time, as the sweep runs them
+    const res = await observeMatter(
+      { ...look, lookup: [...pool.values()] },
+      { ask: opts.observerAsk, engine: opts.engine, now, readers: opts.readers }
+    );
+    results.push(res);
+    for (const m of res.applied) {
+      pool.set(m.id, m);
+    }
+  }
+  return results;
+}
+
 /** Runs Stage 1 filter + Stage 2 observer sequentially over a fixture's batches and scores the result. */
 export async function runMatterFixture(
   fixture: MatterEvalFixture,
@@ -467,29 +522,13 @@ export async function runMatterFixture(
   for (const rawBatch of fixture.batches) {
     const batch: MatterBatchItem[] = rawBatch;
     const current = [...byId.values()];
-    // What the arrival shows each call (`relevantMattersOf`), the rest in reach through a `matter` read.
-    const matters = relevantMattersOf(batch, current, now);
     // biome-ignore lint/performance/noAwaitInLoops: batches represent chronological arrivals in one fixture
-    const filtered = await filterMatterBatch(batch, current, {
-      ask: opts.filterAsk,
-      engine: opts.engine,
-      now,
-    });
-    if (!filtered.review) {
-      continue;
+    const results = await looksOf(batch, current, { ...opts, now, readers });
+    for (const res of results) {
+      totalRounds += res.rounds;
+      rejected.push(...res.rejected);
     }
-    const res = await observeMatter(
-      { items: batch, lookup: current, matters },
-      {
-        ask: opts.observerAsk,
-        engine: opts.engine,
-        now,
-        readers,
-      }
-    );
-    totalRounds += res.rounds;
-    rejected.push(...res.rejected);
-    for (const m of res.applied) {
+    for (const m of results.flatMap((r) => r.applied)) {
       const prev = byId.get(m.id);
       if (shouldInterrupt(m, now)) {
         const offered = markOffered(m, now.toISOString());

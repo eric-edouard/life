@@ -1,0 +1,65 @@
+{
+  "id": "cash-promise-stays-open",
+  "name": "A promise to pay in cash, with only its own words, stays open at a look",
+  "now": "2026-12-02T10:00:00Z",
+  "batches": [[]],
+  "initialMatters": [
+    {
+      "areas": [],
+      "at": "2026-11-20T00:00:00.000Z",
+      "deadline": null,
+      "delivery": "offer",
+      "evidence": "strong",
+      "feedback": null,
+      "goal": "Give Theo €20 for the fuel",
+      "id": "matter_0000000000c3",
+      "impact": "medium",
+      "materialChange": "none",
+      "matterKey": "theo-fuel-20",
+      "nextLook": null,
+      "notifiedAt": "2026-11-20T00:00:00.000Z",
+      "notifiedDeadline": null,
+      "notifiedVersions": null,
+      "people": [],
+      "policyHash": "0000000000000000",
+      "primarySource": "job_9:2@2026-11-20T00:00:00Z",
+      "projects": [],
+      "rev": 1,
+      "schemaVersion": 1,
+      "snoozedUntil": null,
+      "sources": [
+        {
+          "at": "2026-11-20T00:00:00.000Z",
+          "channel": "voice",
+          "quote": "I'll give Theo 20 euros for the fuel tomorrow.",
+          "sourceRef": "job_9:2@2026-11-20T00:00:00Z"
+        },
+        {
+          "at": "2026-11-20T08:00:00.000Z",
+          "channel": "whatsapp",
+          "quote": "Theo: no rush for the fuel money",
+          "sourceRef": "msg:whatsapp|theo-1"
+        }
+      ],
+      "state": "offered",
+      "steps": [],
+      "title": "Give Theo €20 for fuel",
+      "unknowns": []
+    }
+  ],
+  "readers": {
+    "appointments": [],
+    "payments": [],
+    "search": {},
+    "units": {
+      "unit_1": {
+        "sourceRefs": ["job_9:2@2026-11-20T00:00:00Z"],
+        "text": "I'll give Theo 20 euros for the fuel tomorrow."
+      },
+      "unit_2": {
+        "sourceRefs": ["msg:whatsapp|theo-1"],
+        "text": "Theo: no rush for the fuel money"
+      }
+    }
+  }
+}

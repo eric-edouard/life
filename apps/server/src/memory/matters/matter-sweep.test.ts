@@ -390,7 +390,7 @@ describe("sweepMatters (#1951)", () => {
   // Regression case attention-closure-on-stored-text: a closure rested on a cited source's stored quote.
   test("a closure on a source the matter cites reads it again first, and is refused when it no longer reads", async () => {
     const now = new Date("2026-12-02T12:00:00.000Z");
-    // The courier's later line, already cited: newer than the line that raised the matter.
+    // The courier's later line, already cited: a line other than the one that raised the matter.
     const delivered = {
       at: "2026-12-01T18:00:00.000Z",
       channel: "whatsapp",

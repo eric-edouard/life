@@ -1,0 +1,112 @@
+{
+  "id": "twin-step-merged",
+  "name": "The same errand said aloud and on his to-do list: the vaguer twin is dismissed into the clearer one",
+  "now": "2026-12-02T10:00:00Z",
+  "batches": [[]],
+  "initialMatters": [
+    {
+      "areas": [],
+      "at": "2026-11-26T09:00:00.000Z",
+      "deadline": null,
+      "delivery": "offer",
+      "evidence": "strong",
+      "feedback": null,
+      "goal": "Fix the bike",
+      "id": "matter_0000000000c7",
+      "impact": "medium",
+      "materialChange": "none",
+      "matterKey": "bike-tyre-voice",
+      "nextLook": null,
+      "notifiedAt": "2026-11-26T09:00:00.000Z",
+      "notifiedDeadline": null,
+      "notifiedVersions": null,
+      "people": [],
+      "policyHash": "0000000000000000",
+      "primarySource": "job_9:20@2026-11-26T09:00:00Z",
+      "projects": [],
+      "rev": 1,
+      "schemaVersion": 1,
+      "snoozedUntil": null,
+      "sources": [
+        {
+          "at": "2026-11-26T09:00:00.000Z",
+          "channel": "voice",
+          "quote": "I need to sort out the bike.",
+          "sourceRef": "job_9:20@2026-11-26T09:00:00Z"
+        }
+      ],
+      "state": "offered",
+      "steps": [],
+      "title": "Fix the bike",
+      "unknowns": []
+    },
+    {
+      "areas": [],
+      "at": "2026-11-27T09:00:00.000Z",
+      "deadline": null,
+      "delivery": "offer",
+      "evidence": "strong",
+      "feedback": null,
+      "goal": "Replace the bike's flat rear tyre at the shop",
+      "id": "matter_0000000000c8",
+      "impact": "medium",
+      "materialChange": "none",
+      "matterKey": "bike-tyre-todo",
+      "nextLook": null,
+      "notifiedAt": "2026-11-27T09:00:00.000Z",
+      "notifiedDeadline": null,
+      "notifiedVersions": null,
+      "people": [],
+      "policyHash": "0000000000000000",
+      "primarySource": "todo:bike-tyre",
+      "projects": [],
+      "rev": 1,
+      "schemaVersion": 1,
+      "snoozedUntil": null,
+      "sources": [
+        {
+          "at": "2026-11-27T09:00:00.000Z",
+          "channel": "todo",
+          "quote": "Replace the flat rear tyre on the bike at the shop",
+          "sourceRef": "todo:bike-tyre"
+        },
+        {
+          "at": "2026-11-26T09:01:00.000Z",
+          "channel": "voice",
+          "quote": "The rear tyre is flat, I'll take the bike to the shop.",
+          "sourceRef": "job_9:21@2026-11-26T09:01:00Z"
+        }
+      ],
+      "state": "offered",
+      "steps": [],
+      "title": "Replace the bike's rear tyre",
+      "unknowns": []
+    }
+  ],
+  "expectedClosures": [
+    {
+      "clearProof": false,
+      "ending": "dismissed",
+      "matterId": "matter_0000000000c7"
+    }
+  ],
+  "readers": {
+    "appointments": [],
+    "payments": [],
+    "search": {},
+    "units": {
+      "unit_1": {
+        "sourceRefs": ["job_9:20@2026-11-26T09:00:00Z"],
+        "text": "I need to sort out the bike."
+      },
+      "unit_2": {
+        "sourceRefs": ["todo:bike-tyre"],
+        "text": "Replace the flat rear tyre on the bike at the shop"
+      },
+      "unit_3": {
+        "sourceRefs": ["job_9:21@2026-11-26T09:01:00Z"],
+        "text": "The rear tyre is flat, I'll take the bike to the shop."
+      }
+    }
+  }
+}
