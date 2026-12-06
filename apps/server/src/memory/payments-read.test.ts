@@ -7,7 +7,8 @@ import {
   parseBlock,
   valueProblemOf,
 } from "../records/answer-blocks";
-import { paymentsOf, stayChunksOf } from "./payments-read";
+import { paymentsOf } from "./payments-read";
+import { stayChunksOf } from "./places";
 
 // `read_payments` on a made-up money app: its ref and its per-category lines hold the catalog's example table.
 
@@ -72,12 +73,12 @@ test("unknown who returns without reading payments or stays", async () => {
   }
 });
 
-test("stayChunksOf batches sorted days into at most 14-day spans", () => {
+test("stayChunksOf batches sorted days into at most 7-day spans", () => {
   expect(stayChunksOf([])).toEqual([]);
   expect(
-    stayChunksOf(["2026-01-01", "2026-01-05", "2026-01-14", "2026-01-15"])
+    stayChunksOf(["2026-01-01", "2026-01-05", "2026-01-07", "2026-01-08"])
   ).toEqual([
-    ["2026-01-01", "2026-01-14"],
-    ["2026-01-15", "2026-01-15"],
+    ["2026-01-01", "2026-01-07"],
+    ["2026-01-08", "2026-01-08"],
   ]);
 });

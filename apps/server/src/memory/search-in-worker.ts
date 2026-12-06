@@ -67,9 +67,9 @@ function pickSlot(): Slot {
 }
 
 /**
- * Search's synchronous SQLite work must not occupy the gateway's event loop. A small pool of workers shares read
- * caches while letting parallel searches run concurrently; each reader crosses as data, and what it may not see
- * (`hiddenFor`) is read there when the search ranks.
+ * Search's synchronous SQLite work must not occupy the gateway's event loop. A small pool of workers lets parallel
+ * searches run concurrently (each worker keeps its own read caches); each reader crosses as data, and what it may
+ * not see (`hiddenFor`) is read there when the search ranks.
  */
 export function searchInWorker(words: string, range: DayRange, reader: Reader) {
   const slot = pickSlot();

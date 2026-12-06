@@ -1,7 +1,6 @@
-import { readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
 import { z } from "zod";
 import { DAY } from "../core/clock";
+import { readChangeStamp } from "../core/files";
 import { newestWithin } from "../core/lists";
 import type { Engine } from "../core/names";
 import { CONVERSATION_ENDS_AFTER } from "../core/quiet";
@@ -176,27 +175,6 @@ function talkTaintedOf(
   return tainted;
 }
 
-const fileStampOf = (path: string) => {
-  try {
-    const s = statSync(path);
-    return `${s.size}:${s.mtimeMs}`;
-  } catch {
-    return "-";
-  }
-};
-
-const dirStampOf = (dir: string) => {
-  try {
-    return readdirSync(dir)
-      .filter((f) => f.endsWith(".jsonl"))
-      .sort()
-      .map((f) => `${f}=${fileStampOf(join(dir, f))}`)
-      .join("|");
-  } catch {
-    return "-";
-  }
-};
-
 let heldCache:
   | {
       key: string;
@@ -209,13 +187,7 @@ function heldCacheKeyOf(open: typeof openStore, where: string) {
     return;
   }
   const voiceFile = storeFiles().file;
-  return [
-    where,
-    dirStampOf(where),
-    fileStampOf(voiceFile),
-    fileStampOf(`${voiceFile}-wal`),
-    fileStampOf(CORRECTIONS),
-  ].join("\n");
+  return `${where}\n${readChangeStamp([where, voiceFile, `${voiceFile}-wal`, CORRECTIONS])}`;
 }
 
 /**

@@ -118,7 +118,7 @@ export async function placedOn(
   from: string,
   to: string,
   episodes: Episode[],
-  stays: Stay[] | ((days: string[]) => Promise<Stay[]>),
+  stays: (days: string[]) => Promise<Stay[]>,
   spans?: ReadonlyMap<Episode, EpisodeSpan>
 ): Promise<{ error?: string; list: Placed[] }> {
   const backend = payments();
@@ -138,7 +138,7 @@ export async function placedOn(
       timedDays.length > 0
         ? [
             spans ?? readEpisodeSpans(episodes, from, to),
-            typeof stays === "function" ? await stays(timedDays) : stays,
+            await stays(timedDays),
           ]
         : [new Map<Episode, EpisodeSpan>(), []];
     return { list: place(inside, windows, resolvedStays) };

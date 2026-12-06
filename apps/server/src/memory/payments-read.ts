@@ -1,46 +1,21 @@
 import { daysBefore } from "../core/clock";
 import type { Episode } from "../records/episode";
-import { visits } from "../sources/voice-server";
 import { voiceServerMissing } from "../sources/voice-server-call";
 import { episodesWhere } from "./memory-files";
 import { byTime, euros, paid, paymentLine, placedOn } from "./payments";
+import { staysOnDays } from "./places";
 import { meant, who as named, nameRefusalOf, readPeople } from "./who";
 import { asData } from "./words";
-import { dayRanges, inDays } from "./zones";
+import { inDays } from "./zones";
 
 // `read_payments`, and the payments ref `fetch` opens (`payments-days:<from>/<to>`): his payments placed in his days
 // (`payments.ts`), summed per category, per episode and per person he was with.
 
-/** Maximum calendar days per voice-server `visits` request (stays well below its 200-stay cap). */
-const STAY_CHUNK_DAYS = 14;
-
-/** Groups sorted local days into `[from, to]` chunks spanning at most `STAY_CHUNK_DAYS` days each. */
-export function stayChunksOf(days: readonly string[]): [string, string][] {
-  const chunks: [string, string][] = [];
-  for (const day of days) {
-    const last = chunks.at(-1);
-    if (last && day <= daysBefore(last[0], -(STAY_CHUNK_DAYS - 1))) {
-      last[1] = day;
-    } else {
-      chunks.push([day, day]);
-    }
-  }
-  return chunks;
-}
-
-/** His stays on the given sorted days (none without the voice server, or when it cannot be read). */
-async function staysOn(days: readonly string[]) {
-  if (days.length === 0 || voiceServerMissing()) {
-    return [];
-  }
-  const ranges = stayChunksOf(days).flatMap(([from, to]) =>
-    dayRanges(from, to)
-  );
-  const each = await Promise.all(
-    ranges.map((range) => visits({ ...range }).catch(() => []))
-  );
-  return each.flat();
-}
+/** His stays on the given days (none without the voice server, or when it cannot be read). */
+const staysOn = (days: readonly string[]) =>
+  days.length === 0 || voiceServerMissing()
+    ? Promise.resolve([])
+    : staysOnDays(days).catch(() => []);
 
 /**
  * `read_payments`: his payments placed in his days, what was paid per category, what each episode cost him, and the

@@ -5,7 +5,6 @@ import { clock, DAY, iso, MIN } from "../core/clock";
 import { CANDIDATES, EMBEDDER_MODEL, textHashOf } from "../core/embedder";
 import { openReadOnly, openWritable } from "../core/sqlite";
 import { chatGroups, eventKey, type SourceEvent } from "../records/source";
-import { parseTurnRef } from "../sources/voice-server";
 import { type Deletions, deletedEventsOf, isGone } from "./deletions";
 import { deletionsNow, PASSAGES } from "./memory-files";
 import {
@@ -411,17 +410,17 @@ function filterOf(range: DayRange, mail?: boolean) {
          where e.value ->> 'at' >= r.value ->> 0 and e.value ->> 'at' < r.value ->> 1
        ))`
     : "";
+  const sources = enabledSources()
+    .filter((s) => mail === undefined || (s.kind === "mail") === mail)
+    .map((s) => s.name);
   return {
     args: [
       JSON.stringify(ranges.map(({ from, to }) => [from ?? "", to])),
-      JSON.stringify(
-        enabledSources()
-          .filter((s) => mail === undefined || (s.kind === "mail") === mail)
-          .map((s) => s.name)
-      ),
+      JSON.stringify(sources),
     ],
     bounded,
     ranges,
+    sources,
     sql: `exists (select 1 from json_each(?) r where end >= r.value ->> 0 and start < r.value ->> 1 ${hasMessage}) and source in (select value from json_each(?))`,
   };
 }
@@ -444,7 +443,7 @@ function visiblePassageOf(
 }
 
 const NON_MESSAGE_REF =
-  /^(?:ep_|obs_|unit_|matter_|apt_|dec_|file:|person:|project:|org:)/;
+  /^(?:ep_|obs_|unit_|matter_|apt_|dec_|file:|person:|project:|org:|[0-9a-f-]+:\d+$)/i;
 
 /** Whether `d` holds any message-level deletion or cut that could touch one of `sources`. */
 function hasMessageDeletionFor(sources: readonly string[], d: Deletions) {
@@ -454,7 +453,7 @@ function hasMessageDeletionFor(sources: readonly string[], d: Deletions) {
       const bar = ref.indexOf("|", 4);
       return bar > 4 && sourceSet.has(ref.slice(4, bar));
     }
-    return !(NON_MESSAGE_REF.test(ref) || parseTurnRef(ref));
+    return !NON_MESSAGE_REF.test(ref);
   };
   for (const ref of d.refs) {
     if (touches(ref)) {
@@ -480,8 +479,7 @@ function filteredPassageCandidates(
   hasVector: boolean,
   d: Deletions
 ) {
-  const sources = JSON.parse(f.args[1] ?? "[]") as string[];
-  const needsEvents = hasMessageDeletionFor(sources, d);
+  const needsEvents = hasMessageDeletionFor(f.sources, d);
   const matching = needsEvents
     ? db
         .query<

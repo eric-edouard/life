@@ -1,4 +1,4 @@
-import { clock } from "../core/clock";
+import { clock, daysBefore } from "../core/clock";
 import { redact } from "../core/redact";
 import {
   openStore,
@@ -18,6 +18,7 @@ import { dayRanges, isDay, localTime, time } from "./zones";
 // Coordinates come from the asker: Life does no geocoding.
 
 const MAX = 200;
+const STAY_CHUNK_DAYS = 7;
 const TITLES = 5;
 
 export interface PlacesQuery {
@@ -48,6 +49,75 @@ export function stayOf(from: string, to: string, stays: Stay[]) {
   );
 }
 
+function normalizeStays(stays: Stay[]) {
+  const now = clock().toISOString();
+  return [...new Map(stays.map((s) => [JSON.stringify(s), s])).values()]
+    .filter((s) => s.arrivedAt <= now)
+    .map((s) => (s.leftAt && s.leftAt > now ? { ...s, leftAt: null } : s))
+    .sort((a, b) => b.arrivedAt.localeCompare(a.arrivedAt));
+}
+
+/** Groups local days into `[from, to]` chunks spanning at most `maxDays` calendar days each. */
+export function stayChunksOf(
+  days: readonly string[],
+  maxDays = STAY_CHUNK_DAYS
+): [string, string][] {
+  const chunks: [string, string][] = [];
+  for (const day of [...new Set(days)].sort()) {
+    const last = chunks.at(-1);
+    if (last && day <= daysBefore(last[0], -(maxDays - 1))) {
+      last[1] = day;
+    } else {
+      chunks.push([day, day]);
+    }
+  }
+  return chunks;
+}
+
+async function readStayChunk(
+  days: readonly string[],
+  read: typeof visits
+): Promise<Stay[]> {
+  const [from] = days;
+  const to = days.at(-1);
+  if (!(from && to)) {
+    return [];
+  }
+  const ranges = dayRanges(from, to);
+  const perRange = await Promise.all(ranges.map((range) => read({ ...range })));
+  if (days.length > 1 && perRange.some((list) => list.length >= MAX)) {
+    const mid = Math.ceil(days.length / 2);
+    const [left, right] = await Promise.all([
+      readStayChunk(days.slice(0, mid), read),
+      readStayChunk(days.slice(mid), read),
+    ]);
+    return [...left, ...right];
+  }
+  return perRange.flat();
+}
+
+/**
+ * Stays across a set of local days, chunked into 7-day calendar spans (splitting further if a chunk hits the
+ * voice server's 200-stay cap), normalized by `staysOf`'s rules (deduped, clipped to now, open `leftAt` cleared).
+ */
+export async function staysOnDays(
+  days: readonly string[],
+  read = visits
+): Promise<Stay[]> {
+  const sorted = [...new Set(days)].sort();
+  if (sorted.length === 0) {
+    return [];
+  }
+  const chunks = stayChunksOf(sorted);
+  const groups = chunks.map(([from, to]) =>
+    sorted.filter((d) => d >= from && d <= to)
+  );
+  const found = await Promise.all(
+    groups.map((group) => readStayChunk(group, read))
+  );
+  return normalizeStays(found.flat());
+}
+
 /** The stays for a question, newest first, cut at now (a stay not left by then is open); null when it names nothing to look for. */
 export async function staysOf(
   q: PlacesQuery,
@@ -60,7 +130,6 @@ export async function staysOf(
   // A date is a day of his, bounded where he was then (Life's zones): the voice server only takes instants.
   const day = q.at && isDay(q.at) ? q.at : undefined;
   const ranges = day ? dayRanges(day, day) : dayRanges(q.from, q.to);
-  const now = clock().toISOString();
   const stays =
     q.at && !day
       ? await read.where(q.at)
@@ -77,11 +146,7 @@ export async function staysOf(
             )
           )
         ).flat();
-  return [...new Map(stays.map((s) => [JSON.stringify(s), s])).values()]
-    .filter((s) => s.arrivedAt <= now)
-    .map((s) => (s.leftAt && s.leftAt > now ? { ...s, leftAt: null } : s))
-    .sort((a, b) => b.arrivedAt.localeCompare(a.arrivedAt))
-    .slice(0, MAX);
+  return normalizeStays(stays).slice(0, MAX);
 }
 
 /** The stays for a question as `read_places_visited` lists them, each with the conversations recorded during it. */
