@@ -187,7 +187,7 @@ type HisControl =
  * The matter as it now stands and whether this wrote it (`isWritten`; a control the log refuses wrote nothing), or
  * undefined when Life works on no such matter.
  */
-export function controlByHisWord(id: string, c: HisControl, said?: string) {
+function controlByHisWord(id: string, c: HisControl, said?: string) {
   const words = said?.trim();
   const done = appendMatterEvent({
     at: clock().toISOString(),

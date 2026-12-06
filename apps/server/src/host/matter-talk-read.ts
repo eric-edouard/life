@@ -138,7 +138,7 @@ export function historyOf(m: MatterNow): HistoryLine[] {
  * on), `control`, `mode` (his on it, else his instructions'), `watch` (what it waits for, from whom, until when), `work`
  * and `history`. Added beside the old fields, none removed until the phone ships. Pure.
  */
-export const matterWireOf = (
+const matterWireOf = (
   m: MatterNow,
   mode: MatterMode,
   work: MatterWork
