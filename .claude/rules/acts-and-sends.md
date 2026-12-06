@@ -25,11 +25,6 @@ first, one change at a time across processes (`oneAtATimeAcross`). Its doors:
   (`addDirectoryEntryByHisWord`, life#721), and his Yes on an at organization card
   (`addOrganizationPersonByHisWord`, life#874)
 - the main session's `change_directory_entry`, `said` found in his words of that ask (`hisWordsIn`)
-- an agent's `promote` of an ask into a one-off project (`desk/one-off-projects.ts`): its goal and `said`
-  are his words the main session told it (`read_spoken_ask`), only while his thread entry holds them, never the
-  agent's text; the agent gives only name, id and area (none: a plain Personal area). The goal is his ask word for word.
-  Approved (#2443): `open_matter` on the desk door replaces it, opening a matter from his ask and never writing
-  `truth/`; this door then goes.
 - `bun life change-directory-entry '<json>'`, run by his own sessions on his words, never by another desk agent (a
   rule of the brief, not the send guard).
 

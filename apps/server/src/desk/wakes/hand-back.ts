@@ -19,7 +19,7 @@ import { queue } from "./event-queue";
 
 // His hand-back wakes the matter's agent at once (plan step 6, #2065, #2443): only his hand-back returns a matter he
 // held, and the agent goes on from his state. Combines log (`control === "owner"`) and legacy (`ownerHoldsSince`)
-// holders so both stores stay consistent until the legacy store goes (E2); facts only.
+// holders so both stores stay consistent until the legacy store goes, once every reader reads the log (#2443); facts only.
 
 const CURSOR = "held_matters";
 

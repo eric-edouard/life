@@ -189,7 +189,7 @@ type HisControl =
   | { ending: "done" | "dropped"; kind: "closed"; refs: [] }
   | { kind: "reopened"; refs: [] };
 
-/** His control as the legacy store takes it (`recordMatterControl`), while its readers still read it (#2443, E2). */
+/** His control as the legacy store takes it (`recordMatterControl`), while its readers still read it (#2443). */
 const legacyControlOf = (c: HisControl): MatterControl => {
   if (c.kind === "closed") {
     return { kind: c.ending === "done" ? "handled" : "dismiss" };

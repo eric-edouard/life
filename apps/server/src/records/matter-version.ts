@@ -304,5 +304,5 @@ export const writtenLinesOf = (
     m.wait?.expects,
   ].filter((l): l is string => l !== undefined);
 
-/** The `matterKey` of a lone step's one-step matter: the step's ref (`seedLoneSteps`). */
+/** The `matterKey` of a lone step's one-step matter, as the night seeded them before #2443: the step's ref. */
 export const loneStepKeyOf = (ref: string) => `step:${ref}`;
