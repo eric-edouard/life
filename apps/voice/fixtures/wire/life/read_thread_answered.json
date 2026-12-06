@@ -14,12 +14,10 @@
         "ask": "Pick a day for the plumber",
         "options": [
           {
-            "icon": null,
             "id": "tue",
             "label": "Tuesday"
           },
           {
-            "icon": null,
             "id": "wed",
             "label": "Wednesday"
           }
