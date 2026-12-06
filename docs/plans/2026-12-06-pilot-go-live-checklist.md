@@ -33,7 +33,33 @@ Update checkboxes here as each item lands. Nothing personal (names, emails, hand
 
 ## 1. Code & Compliance Blockers (Before Cutting `v0.1.0`)
 
-### 1.1 iOS TestFlight / App Store Compliance — O4a (`#1952`, P1)
+**Order (confirmed 6 Dec 2026):** Ship plugin-isolation & onboarding blockers (**P1 `#2381` → P2 `#2382` + P3 `#2383`**) **first**, then TestFlight compliance (**O4a `#1952`**).
+Full golden-rule reviewed plan: [2026-12-06-plugin-isolation-and-onboarding.md](2026-12-06-plugin-isolation-and-onboarding.md).
+
+### 1.1 Plugin-Isolation & Onboarding Blockers (First — 3 Batched PRs)
+
+- [ ] **P1 (`#2381`, Strict) — Server plugin isolation & setup backend** *(closes `#1949`)*:
+  - Gmail-only backfill crash (`historical-zones.ts:199-209`: `s.name === "mail"`).
+  - One-place `connect-google` defaults in `cli.ts:315` (`gmail` + `appointmentsCalendar`; `todoList` gated on owner yes) + delete `setup.js:584` copy.
+  - Voice-off live reindexing in `watch.ts:386-396` (`!listening() && readStaleness() !== null`).
+  - Per-source carry-over in `person-pictures.ts:94-138` (never wipe saved avatars on transient error).
+  - Apple Contacts snapshot guard (`snapshot.ts:65, 196-206`) & `naming-day.ts` Screen Time guard.
+  - WhatsApp `never-linked` bridge not marked broken (`#1949`); `holdingOf` no 60-min `null` cache + omit `"Everything"` while `earliest` is unknown; OpenRouter `zero` vs `unknown` credits + cache bypass + `"Both"` mode Claude check in `integrations.ts`.
+- [ ] **P2 (`#2382`, Default) — Mac setup dead-end fixes** *(needs P1; keeps `SetupWindow.swift` ≤ 1068 lines)*:
+  - Step 5 Sources dead end (allow Continue on `.connecting`/`.waitingOnUser`, allow unticking unfinished sources, hide unimported `claude`/`chatgpt` rows).
+  - Step 5 Google dead end (editable Google email input before first connect, always show `rowWhy`, drop duplicated `appointmentsCalendar` patch).
+  - Step 4 Voice / No-pendant Skip on 16 GB+ Macs + loading spinner during `startVoice()`.
+  - Reset `askedFullDiskAccess` on `.messaging` transition.
+- [ ] **P3 (`#2383`, Default) — iOS onboarding dead ends & non-pendant UX** *(closes `#1685`, `#1944`; parallel with P1/P2; keeps `OnboardingFlowView.swift` ≤ 1090 lines)*:
+  - Pairing timeout reusing `dialFor` + Cancel button during `.pairing`.
+  - Pendant Bluetooth-denied dead end (`isNoPendantSelected` before `needsSettings`; `hasNone` before `bluetooth == .off`).
+  - Premature onboarding teardown fix (`hasCompletedFlow`), `.half` Location polish, `"One thing"` pluralization.
+  - Mask `127.0.0.1:46200` on iroh links, rebind `MacLinkDialer` endpoint on relay change, inline QR scan in `Settings -> Pair`.
+  - Non-pendant top-bar Settings entry & hide Pendant controls / `"Server is not paired"` nag.
+  - Multi-device pendant filter (`Omi` vs `Limitless Pendant`).
+- [ ] **In-flight PRs & triage:** Land `#2364`, `#2366`, `#2367`; triage `#2138` (Gmail older mail gap / Send-As), `#2269` (broken source alert), `#1661` (duplicate Mail+Gmail), `#2159`/`#2160` (LINE).
+
+### 1.2 iOS TestFlight / App Store Compliance — O4a (`#1952`, P1 — After P1–P3)
 Confirmed 2 Dec 2026 as required before pilot Internal TestFlight; verified still missing on `main` (6 Dec):
 - [ ] Add `PrivacyInfo.xcprivacy` to all 6 iOS/watchOS targets in `apps/voice/apps/ios/project.yml` (`Life`, `LifeWidgets`, `LifeNotificationService`, `LifeNotificationContent`, `LifeWatch`, `LifeWatchWidgets`) declaring `UserDefaults` (`CA92.1`, `1C8F.1`), `SystemBootTime` (`35F9.1`), `DiskSpace` (`E174.1`), `FileTimestamp` (`C617.1`), and audit `IrohLib`.
 - [ ] Remove `sysctlbyname("kern.boottime", ...)` and `"bootedAt"` telemetry from `apps/voice/apps/ios/Life/LifeApp.swift`.
@@ -42,39 +68,7 @@ Confirmed 2 Dec 2026 as required before pilot Internal TestFlight; verified stil
 - [ ] Remove unused `NSPhotoLibraryUsageDescription` / `NSPhotoLibraryAddUsageDescription` keys from `project.yml` / `Info.plist`.
 - [ ] Update `INFOPLIST_KEY_NSHealthShareUsageDescription` and `PhoneAccess.health.why` to explicitly disclose that sleep/workout summaries go to the user's computer and chosen AI provider.
 - [ ] Add visible **Privacy Policy** link (`https://hostedbyme.app/privacy`) in iOS Settings / Pairing and verify no Windows/Android mentions or external credit purchase links appear in iOS strings.
-- [ ] Verify `INFocusStatusCenter` builds and uploads cleanly without `ITMS-90894` (or gate/remove until verified).
-
-### 1.2 Pilot-Critical Bugs & Plugin-Isolation Gaps (6 Dec Full Audit)
-
-Every source/integration must work cleanly on its own (e.g. `gog` Gmail/Calendar/Tasks without Apple Mail/Reminders, WhatsApp without iMessage or send bridge, text-only without pendant/voice, OpenRouter-only without Claude). Verified gaps on `main`:
-
-**Mac Setup & Host Onboarding (`apps/mac/`, `apps/server/src/host/`):**
-- [ ] **[Blocker] Step 5 Sources dead end (`SetupWindow.swift:654-657, 672-680`):** `sourcesAnswer` returns `nil` (hides Continue) whenever any enabled source is `.connecting` ("nothing yet" on a fresh Mac mini) or `.waitingOnUser` (FDA skipped or unimported `claude`/`chatgpt` export), and enabled sources cannot be unticked.
-- [ ] **[Blocker] Step 5 Google dead end (`SetupWindow.swift:196, 372, 705-715`, `SetupSteps.swift:211`, `SetupParts.swift:505`):** Blank or `@icloud.com` email from Step 2 locks out `.you` after `init`, shows no email input on Step 5 before Google connects, and `SourceRow` hides `rowWhy` unless `state == .broken`.
-- [ ] **[High] Step 7 "How far back" disables backfill (`integrations.ts:355-362, 449`, `backfill.ts:217-222`):** Freshly connected Gmail/WhatsApp has no archive yet and `holdingOf` caches `null` for 60 min → all 3 ranges show `$0 / ready tonight`, and picking "Read everything" writes `backfillFrom = today` (zero historical backfill ever runs).
-- [ ] **[High] Step 6 WhatsApp cancelled QR (`#1949`):** Cancelling optional WhatsApp send-bridge QR leaves WhatsApp permanently `broken` (`network-sign-in.ts:292-296`, `bridge-check.ts:33-39`).
-- [ ] **[High] Step 3 AI verification holes (`integrations.ts:139-140`, `llm.ts:600-633, 667-691`):** OpenRouter `credits === null` counts as `done: true`; "A first word with DeepSeek" only runs `HEAD https://openrouter.ai`; "Both" mode never checks Claude Code health; 60 s cache lags credit detection.
-- [ ] **[High] Step 4 Voice / No-pendant coupling (`SetupSteps.swift:113-114`, `SetupWindow.swift:578-586`, `vectors.ts:24-35`):** 16 GB+ Macs have no "Skip / No pendant" option (starts 4 launchd jobs + forever-idle Pendant row in MenuBar); skipping voice disables `voice-embedder` and degrades search to keyword-only; `startVoice()` blocks up to 60 s with no spinner.
-- [ ] **[High] Google Tasks (`todoList`) & CLI `connect-google` (`connect-google.ts:74`, `SetupWindow.swift:725-732`, `cli.ts:315-329`):** OAuth enforces `tasks` scope, yet setup never sets `todoList: { backend: "google", account }` (and CLI `connect-google` writes nothing to `settings.json`).
-
-**Server Pipeline & Plugin Isolation (`apps/server/src/`):**
-- [ ] **[Blocker] Historical backfill crashes on Gmail-only installs (`historical-zones.ts:199-209`):** Checks `s.kind === "mail"` (true for `gmail`) and unconditionally opens Apple Mail's `Envelope Index`, throwing when Apple Mail is off.
-- [ ] **[High] Voice-off skips live reindexing (`watch.ts:314-360, 386-396`):** `readStaleness()` only runs inside `listen()`, so corrections, deletions, and `truth/` edits stay stale in search up to 24 h when `voice` is off.
-- [ ] **[High] `writePersonPictures()` crashes hourly without FDA or with unstarted WhatsApp bridge (`person-pictures.ts:94-106`, `contacts.ts:303-329`, `whatsapp.ts:265-275`):** Unisolated per-source errors abort all avatar writes every hour.
-- [ ] **[Medium] Cross-plugin leaks & gaps:** Short-circuit `readMailAccountsOrNone()` when `mail` is off (`sources/mail.ts:115-147`); avoid spurious Apple Contacts errors every 10 min (`snapshot.ts:65, 196-206`); guard `naming-day.ts` Screen Time read on `screen` being enabled; hide `web_search` on `pi` when no search key is set (`web-tools.ts:50-62`); support Gmail attachment bytes in `message-files.ts`.
-
-**iOS Onboarding & Post-Pairing (`apps/voice/apps/ios/`):**
-- [ ] **[Blocker] Pairing infinite spinner (`#1685`, `MacLinkURLProtocol.swift:296-306, 361-372`, `OnboardingFlowView.swift:512-518`):** `MacLinkDialer.prove()` has no overall timeout and `.pairing` hides Cancel.
-- [ ] **[Blocker] Pendant step Bluetooth-denied dead end (`OnboardingFlowView.swift:668-695`, `Onboarding.swift:198-202`):** Denied Bluetooth ignores `"I don't have one"` and traps the user on `"Open Settings"`.
-- [ ] **[High] Premature onboarding teardown (`OnboardingStore.swift:52-54`, `RootView.swift:69-71`):** Answering/skipping last permission unmounts `OnboardingFlowView` before `"You're all set"` and leaves `hasCompletedFlow == false`.
-- [ ] **[High] TestFlight APNs entitlement (`project.yml:155`, `Life.entitlements:5-6`):** `aps-environment` is hardcoded to `development` instead of `production` for Release/TestFlight.
-- [ ] **[High] Non-pendant UX (`RootView.swift:429-453`, `LiveSettingsBlock.swift:77, 149`):** Top-bar button is an unlabeled Pendant circle with Settings buried inside; Pendant controls and `"Server is not paired"` nag show even when user has no pendant.
-- [ ] **[High] iroh pairing polish (`OnboardingFlowView.swift:309-326`, `MacLinkURLProtocol.swift:346-359`):** Pairing confirmation and Connection page show raw `127.0.0.1:46200`; re-pairing across relays fails until force-quit.
-- [ ] **[High] Multi-device pendant pairing (`#1944`, `ConnectionMachine.swift:105-110`):** Ignores Omi vs Limitless pick and auto-connects to first BLE pendant seen *(required if pilots use pendants)*.
-
-**In-Flight PRs & Triage:**
-- [ ] Land in-flight desk & push safety PRs (`#2364` instant card push trigger, `#2366` desk send guards + Matrix resend after Undo, `#2367` instant desk tick triggers).
-- [ ] Triage Gmail-first & health-alert edge cases before pilots: `#2138` (Gmail older mail gap / Send-As accounts), `#2269` (broken source alert lost in mail), `#1661` (duplicate mail if both Mail and Gmail enabled), `#2159`/`#2160` (LINE sign-back-in, if any pilot uses LINE).
+- [ ] Verify `INFocusStatusCenter` builds and uploads cleanly without `ITMS-90894` (or gate/remove until verified), and verify signed TestFlight `aps-environment: production` + server `APNS_ENVIRONMENT` (`apns.ts:42`, `push-relay.ts:6`).
 
 ---
 
@@ -137,6 +131,7 @@ Each pilot runs a dedicated Apple Silicon Mac mini as an always-on home server:
 ## 5. Fast Follow-Ups (Post-Pilot Day 1 → Wider Beta & Public App Store)
 
 - [ ] **O3 (`#1953`)** — History export drop zone & file picker in Mac/Windows setup (WhatsApp `.txt`, Instagram, ChatGPT, Claude).
+- [ ] **Text-only semantic search (`#2384`)** — Decouple local embedder from the `voice` source so pendant-free installs also get vector search.
 - [ ] **O5 (`#1954`)** — Post-onboarding Ask Life / Mac menu bar doors (`todoList` switcher, `pastCalendar`, `voiceNaming`, personal add-ons, backup recovery key re-show, export/restore, Mac Contacts/Calendars/Automation prompts, pendant first-sentence quote box `#1676`).
 - [ ] **Hostedbyme Web Relay (`#1747`: `#1743`, `#1744`, `#1745`, `#1746`)** — Automatic `<name>.hostedbyme.app` public HTTPS origin via iroh + App Attest; required for remote Claude.ai / ChatGPT web MCP connectors and Windows QR pairing.
 - [ ] **Reliability & privacy P1s:**
