@@ -391,6 +391,53 @@ private func cache() -> ReadCache {
     #expect(events.calls == ["m_1:true"])
 }
 
+/// Switching between two drafts (A -> B -> A) while A's hold is still in flight preserves A's pending acquisition so
+/// reopening A reuses its token and cancels A's release instead of handing A back while A is still open.
+@MainActor @Test func switchingDraftsABAThenResumingHoldKeepsMatterAHeld() async throws {
+    let asks = ThreadAsks(cache: nil)
+    let events = Holds()
+    var holdAPaused: CheckedContinuation<Bool, Never>?
+    var holdAStarted = false
+    asks.holdMatter = { matter, isHis in
+        events.calls.append("\(matter):\(isHis)")
+        if matter == "m_a", isHis, !holdAStarted {
+            holdAStarted = true
+            return await withCheckedContinuation { holdAPaused = $0 }
+        }
+        return true
+    }
+    let editA = ThreadAsks.DraftEdit(
+        ref: "dec_a", title: "Reply A", matter: "m_a", kind: .byHand(originalText: "Text A"))
+    let editB = ThreadAsks.DraftEdit(
+        ref: "dec_b", title: "Reply B", matter: "m_b", kind: .byHand(originalText: "Text B"))
+
+    asks.beginDraftEdit(editA)
+    for _ in 0..<50 where !holdAStarted { try await Task.sleep(for: .milliseconds(10)) }
+    // Switch to B, then back to A while A's initial hold is still paused.
+    asks.beginDraftEdit(editB)
+    for _ in 0..<50 where !events.calls.contains("m_b:true") { try await Task.sleep(for: .milliseconds(10)) }
+    asks.beginDraftEdit(editA)
+
+    holdAPaused?.resume(returning: true)
+    for _ in 0..<50 where !events.calls.contains("m_b:false") { try await Task.sleep(for: .milliseconds(10)) }
+    try await Task.sleep(for: .milliseconds(30))
+    // B was held and released; A was held once and NEVER released while open.
+    #expect(events.calls.contains("m_a:true"))
+    #expect(!events.calls.contains("m_a:false"))
+    #expect(events.calls.contains("m_b:true"))
+    #expect(events.calls.contains("m_b:false"))
+}
+
+/// A queued answer whose card is currently busy (another action running on that card) is retained in the queue for
+/// retry rather than dropped.
+@MainActor @Test func flushRetainsQueuedEntryWhenCardIsBusy() async {
+    let asks = ThreadAsks(cache: nil)
+    asks.queue(AnswerRequest(ref: "busy_card", options: ["send"]), origin: lifeA, clientID: "client-a", at: at)
+    await asks.flush(origin: lifeA, clientID: "client-a") { _ in .running(steps: [], limit: nil) }
+    #expect(asks.queued.entries.count == 1 && asks.queued.entries[0].request.ref == "busy_card")
+    #expect(asks.caughtUp == nil)
+}
+
 /// "Change something…" goes through the Ask Life field: no matter held, his words go as `revise` and stay shown as on
 /// their way until Life answers.
 @MainActor @Test func aChangeByWordsGoesThroughTheFieldAsARevise() {

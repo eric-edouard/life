@@ -139,10 +139,12 @@ public final class ThreadAsks {
     @ObservationIgnored public var holdMatter: (String, Bool) async -> Bool = { _, _ in false }
 
     @ObservationIgnored private var draftEditTake: (token: UUID, pairing: Int, task: Task<Bool, Never>)?
-    @ObservationIgnored private var pendingMatterTake:
-        (token: UUID, pairing: Int, matter: String, task: Task<Bool, Never>)?
+    @ObservationIgnored private var pendingMatterTakes: [String: (token: UUID, pairing: Int, task: Task<Bool, Never>)] =
+        [:]
     @ObservationIgnored private var pendingRelease: [String: (token: UUID, task: Task<Void, Never>)] = [:]
-    @ObservationIgnored private var inFlightHandBack: [String: (token: UUID, task: Task<Void, Never>)] = [:]
+    @ObservationIgnored private var inFlightHandBacks:
+        [String: (token: UUID, waiters: [CheckedContinuation<Void, Never>])] =
+            [:]
     private var pushedCards = PushedCards()
     /// The asks he answered, as he left them: Life's own decisions leave its read once answered, and a row keeps its place
     /// settled, like an agent's card Life still lists.
@@ -201,12 +203,13 @@ public final class ThreadAsks {
         pairing += 1
         draftEditTake?.task.cancel()
         draftEditTake = nil
-        pendingMatterTake?.task.cancel()
-        pendingMatterTake = nil
+        pendingMatterTakes.values.forEach { $0.task.cancel() }
+        pendingMatterTakes.removeAll()
         pendingRelease.values.forEach { $0.task.cancel() }
         pendingRelease.removeAll()
-        inFlightHandBack.values.forEach { $0.task.cancel() }
-        inFlightHandBack.removeAll()
+        let pendingWaiters = inFlightHandBacks.values.flatMap(\.waiters)
+        inFlightHandBacks.removeAll()
+        for waiter in pendingWaiters { waiter.resume() }
         (items, queued, caughtUp, taps, pushedCards, answeredAsks) = (
             ReadState(), QueuedAnswers(), nil, AnswerTaps(), PushedCards(), [:]
         )
@@ -399,6 +402,7 @@ public final class ThreadAsks {
             }
             switch state {
             case .succeeded: sent += 1
+            case .running: continue
             case .failed(let failure, _) where failure.retry == .allowed && failure.mayHaveHappened == false: continue
             default: dropped += 1
             }
@@ -477,31 +481,33 @@ public final class ThreadAsks {
             draftEditTake = nil
             return
         }
-        if let existing = pendingMatterTake, existing.pairing == startPairing, existing.matter == matter {
+        if let existing = pendingMatterTakes[matter], existing.pairing == startPairing {
             pendingRelease[matter]?.task.cancel()
             pendingRelease[matter] = nil
             draftEditTake = (existing.token, startPairing, existing.task)
             return
         }
-        let priorHandBack = inFlightHandBack[matter]?.task
+        let hasInFlightHandBack = inFlightHandBacks[matter] != nil
         let token = UUID()
         let task = Task { [weak self] in
-            if let priorHandBack {
-                await priorHandBack.value
+            if hasInFlightHandBack {
+                await self?.waitForMatterHandBack(matter)
                 guard let self, startPairing == self.pairing, self.draftEditTake?.token == token else {
-                    if let self, self.pendingMatterTake?.token == token { self.pendingMatterTake = nil }
+                    if let self, self.pendingMatterTakes[matter]?.token == token {
+                        self.pendingMatterTakes[matter] = nil
+                    }
                     return false
                 }
             }
             guard let self, startPairing == self.pairing else { return false }
             let held = await self.holdMatter(matter, true)
-            if !held, self.pendingMatterTake?.token == token {
-                self.pendingMatterTake = nil
+            if !held, self.pendingMatterTakes[matter]?.token == token {
+                self.pendingMatterTakes[matter] = nil
             }
             return held
         }
         draftEditTake = (token, startPairing, task)
-        pendingMatterTake = (token, startPairing, matter, task)
+        pendingMatterTakes[matter] = (token, startPairing, task)
     }
 
     /// Leaves his edit: a matter its opening held goes back to Life, only if the pairing that acquired it is still
@@ -513,32 +519,25 @@ public final class ThreadAsks {
         let releaseToken = UUID()
         let release = Task { [weak self] in
             guard let self else { return }
-            defer {
-                if self.pendingRelease[matter]?.token == releaseToken {
-                    self.pendingRelease[matter] = nil
-                }
+            let acquired = await take.task.value
+            if self.pendingRelease[matter]?.token == releaseToken {
+                self.pendingRelease[matter] = nil
             }
-            guard await take.task.value, !Task.isCancelled, take.pairing == self.pairing,
+            guard acquired, !Task.isCancelled, take.pairing == self.pairing,
                 self.draftEditTake?.token != take.token
             else {
                 return
             }
-            if self.pendingMatterTake?.token == take.token { self.pendingMatterTake = nil }
-            let prior = self.inFlightHandBack[matter]?.task
+            if self.pendingMatterTakes[matter]?.token == take.token { self.pendingMatterTakes[matter] = nil }
             let handBackToken = UUID()
-            let handBack = Task { [weak self] in
-                await prior?.value
-                guard let self else { return }
-                defer {
-                    if self.inFlightHandBack[matter]?.token == handBackToken {
-                        self.inFlightHandBack[matter] = nil
-                    }
+            self.inFlightHandBacks[matter] = (handBackToken, [])
+            defer {
+                if let entry = self.inFlightHandBacks[matter], entry.token == handBackToken {
+                    self.inFlightHandBacks[matter] = nil
+                    for waiter in entry.waiters { waiter.resume() }
                 }
-                guard !Task.isCancelled, take.pairing == self.pairing else { return }
-                _ = await self.holdMatter(matter, false)
             }
-            self.inFlightHandBack[matter] = (handBackToken, handBack)
-            await handBack.value
+            _ = await self.holdMatter(matter, false)
         }
         pendingRelease[matter] = (releaseToken, release)
     }
@@ -555,8 +554,10 @@ public final class ThreadAsks {
                 cancelDraftEdit()
                 return nil
             }
-            if let token = draftEditTake?.token, pendingMatterTake?.token == token {
-                pendingMatterTake = nil
+            if let matter = edit.matter, let token = draftEditTake?.token,
+                pendingMatterTakes[matter]?.token == token
+            {
+                pendingMatterTakes[matter] = nil
             }
             (draftEdit, draftEditTake) = (nil, nil)
             return .editing(edit.ref, to: trimmed)
@@ -569,8 +570,10 @@ public final class ThreadAsks {
     /// Waits for any in-flight matter hand-back (`holdMatter(matter, false)`) to finish before submitting a committed
     /// draft edit so the Mac never applies the hand-back after the edit.
     public func waitForMatterHandBack(_ matter: String?) async {
-        guard let matter else { return }
-        await inFlightHandBack[matter]?.task.value
+        guard let matter, inFlightHandBacks[matter] != nil else { return }
+        await withCheckedContinuation { continuation in
+            inFlightHandBacks[matter]?.waiters.append(continuation)
+        }
     }
 
     /// His words on what to change in the card `ref`, while on their way.

@@ -823,6 +823,8 @@ final class LifeStore {
         let generation = parties.generation
         await asks.flush(origin: origin, clientID: clientID) { entry in
             let key = ActionKey.answer(ref: entry.request.ref)
+            // Never overwrite an already-running answer's ownership token; return `.running` so `flush` retains it.
+            if state(of: key).isRunning { return state(of: key) }
             let life = PairedLife(origin: entry.origin, clientID: entry.clientID, generation: generation.current)
             let runToken = UUID()
             runningAnswers[entry.request.ref] = (runToken, entry.request)
