@@ -1,5 +1,6 @@
 import Library
 import LifeConnector
+import MacLink
 import ServerAPI
 import SwiftUI
 import Upload
@@ -33,6 +34,9 @@ struct ConnectionPage: View {
                 RowGroup(surface: .sheet) {
                     Row(title: "Address") {
                         Text(address?.addressWords ?? "").font(.line).foregroundStyle(Palette.muted)
+                    }
+                    if connection == .server, let mac = DeviceToken.macLink {
+                        Row(title: "Link") { Text(mac.fingerprint).font(.line).foregroundStyle(Palette.muted) }
                     }
                 }
                 if connection == .server { waiting }

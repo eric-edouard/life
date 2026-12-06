@@ -48,7 +48,8 @@ struct OnboardingView: View {
     /// Rows visible in the setup card during this sitting: pending rows + anything completed in this sitting.
     private var displayedPendingAccesses: [PhoneAccess] {
         OnboardingStore.activeAccesses.filter {
-            PhoneAccess.isPending(onboarding.status($0))
+            // Location's iOS-provisional Always (`half`) is enough for a first look: no card right after the flow.
+            (PhoneAccess.isPending(onboarding.status($0)) && !($0 == .location && onboarding.status($0) == .half))
                 || completedThisSitting.contains($0)
                 || inFlight.contains($0)
         }

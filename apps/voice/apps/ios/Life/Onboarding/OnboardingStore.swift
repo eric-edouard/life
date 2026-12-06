@@ -50,7 +50,7 @@ final class OnboardingStore {
     /// Whether the dedicated screen-by-screen onboarding flow should show after a first pairing.
     /// Existing users who already answered steps before `hasCompletedFlow` existed stay on the thread.
     var shouldShowFlow: Bool {
-        record.isBegun && !record.hasCompletedFlow && record.answered.isEmpty && !pendingAccesses.isEmpty
+        record.showsFlow
     }
 
     /// Marks the dedicated screen-by-screen onboarding flow complete so the user lands cleanly in the thread.

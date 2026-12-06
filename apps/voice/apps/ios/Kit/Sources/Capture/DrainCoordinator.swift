@@ -152,6 +152,7 @@ public actor DrainCoordinator {
 
     private let transport: any PendantTransport
     private let sink: any PageSink
+    private var scanKind: DeviceKind?
     private let deviceIDs: @Sendable (DeviceKind) -> String
     /// The connected pendant's slot in the store. Settling a page uses its drain's kind instead.
     private var deviceID: String { deviceIDs(session?.kind ?? status.deviceKind ?? .limitless) }
@@ -268,15 +269,14 @@ public actor DrainCoordinator {
     /// The fastest status cadence the app ever asks for, only while a screen watches.
     public static let liveRefresh: Duration = .seconds(5)
 
-    /// Owner-initiated retry after `busyElsewhere` or a pairing problem, or a pending connect to a newly paired
-    /// Pendant (`device`).
-    public func reconnect(to device: UUID? = nil) async {
+    /// Owner retry or a connect to a newly paired Pendant (`device`); `kind` narrows the scan to the model he picked.
+    public func reconnect(to device: UUID? = nil, scanning kind: DeviceKind? = nil) async {
+        scanKind = kind
         await apply(connection.handle(device.map { .start(knownDevice: $0) } ?? .discover))
     }
 
-    /// The owner replaces the Pendant: ends its session, cancels its link, drops what this phone knew of it (its
-    /// battery, storage and report), and scans for another. Only the phone's memory goes: the Pendant keeps its own
-    /// pairing and its audio, and what was saved stays saved.
+    /// The owner replaces the Pendant: ends its session and link, drops what this phone knew of it (battery, storage,
+    /// report), and scans for another. Only the phone's memory goes: its pairing and audio stay, and so does what was saved.
     public func forget() async {
         await apply(connection.handle(.forget))
         var fresh = CaptureStatus()
@@ -318,7 +318,7 @@ public actor DrainCoordinator {
         status.connection = connection.state
         for effect in effects {
             switch effect {
-            case .scan: await transport.scan()
+            case .scan: await transport.scan(for: scanKind)
             case .stopScan: await transport.stopScan()
             case .connect(let id): await transport.connect(id)
             case .disconnect: await transport.disconnect()

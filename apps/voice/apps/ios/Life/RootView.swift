@@ -424,7 +424,7 @@ struct RootView: View {
             if isOverlayOpen {
                 door.requestCloseTopOverlay()
             } else {
-                door.open(.pendant)
+                door.open(hasOnlyPhone ? .settings(.needs) : .pendant)
             }
         } label: {
             ZStack {
@@ -433,14 +433,18 @@ struct RootView: View {
                         .foregroundStyle(Palette.fg)
                         .transition(.scale.combined(with: .opacity))
                 } else {
-                    pendantMark
-                        .transition(.scale.combined(with: .opacity))
+                    Group {
+                        if hasOnlyPhone { Glyph(.settings, size: 24).foregroundStyle(Palette.fg) } else { pendantMark }
+                    }
+                    .transition(.scale.combined(with: .opacity))
                 }
             }
             .motion(Motion.standard, value: isOverlayOpen)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(isOverlayOpen ? "Back" : (isRecording ? "Pendant, recording" : "Pendant, not recording"))
+        .accessibilityLabel(
+            isOverlayOpen
+                ? "Back" : hasOnlyPhone ? "Settings" : (isRecording ? "Pendant, recording" : "Pendant, not recording"))
     }
 
     /// The iPhone Duo's vertical system rail: one stable `ToolbarItem` that morphs smoothly in place between the
@@ -490,6 +494,9 @@ struct RootView: View {
             .accessibilityLabel("Component gallery")
         }
     #endif
+
+    /// He has no pendant: the top button opens Settings, never a Pendant screen with nothing on it.
+    private var hasOnlyPhone: Bool { !capture.hasKnownPendant && onboarding.record.hasNoPendant }
 
     private var pendantMark: some View {
         Group {

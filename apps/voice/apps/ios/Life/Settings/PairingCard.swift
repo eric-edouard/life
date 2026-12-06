@@ -1,3 +1,4 @@
+import AVFoundation
 import LifeConnector
 import MacLink
 import ServerAPI
@@ -23,6 +24,8 @@ import SwiftUI
     var phase = Phase.confirming
     var runs: [Connection: Run] = [:]
     var attempt = PairAttemptState()
+    /// The run under way, so Cancel can end it.
+    private(set) var task: Task<Void, Never>?
     let link: PairLink
     var server: Pairing? { link.server }
     var life: LifePairing? { link.life }
@@ -74,6 +77,19 @@ import SwiftUI
             isRunning: phase == .pairing && (!run.isKept || run.failedAt != nil))
     }
 
+    /// Starts `run` as a task Cancel can end; a second start while one runs does nothing.
+    @MainActor func start(life: LifeStore, sync: SyncStore, onboarding: OnboardingStore) {
+        guard phase != .pairing else { return }
+        task = Task { await run(life: life, sync: sync, onboarding: onboarding) }
+    }
+
+    /// Ends the run under way and drops the offer's phase back to confirming: a stalled Mac never traps the owner.
+    @MainActor func cancel() {
+        task?.cancel()
+        task = nil
+        phase = .confirming
+    }
+
     /// Runs the pairing handshake across every pending connection in the link: one source of truth shared by
     /// `PairingCard` and `OnboardingFlowView`.
     @MainActor func run(life: LifeStore, sync: SyncStore, onboarding: OnboardingStore) async {
@@ -101,6 +117,7 @@ import SwiftUI
             proof = .success(true)
         }
         for connection in connections {
+            guard !Task.isCancelled else { return }
             let half = half(for: connection)
             guard pending.contains(half) else {
                 // Life was already kept, but if its inbox check failed last time, re-check it without re-pairing.
@@ -137,6 +154,7 @@ import SwiftUI
                 runs[connection]?.reason = failure.reason
             }
         }
+        guard !Task.isCancelled else { return }
         phase = .done
     }
 
@@ -162,11 +180,6 @@ import SwiftUI
 /// that code, so neither half of the link is asked anything.
 struct MacDidNotPairThisPhone: Error {}
 
-extension URL {
-    /// A server as the owner reads it: its host, and its port when it isn't the usual one.
-    var addressWords: String { [host(), port.map(String.init)].compactMap(\.self).joined(separator: ":") }
-}
-
 /// The pairing turn's card (the design's "Pairing screen" and "Pair sheet"): before a link, how to get one (the Camera,
 /// iOS's own, opens the code on the Mac; or a paste); with one (`LifeStore.pairOffer`), what it names, then its checks as
 /// plan steps that tick in place, then Paired, or Not paired with the reason. A server's token is checked before it is
@@ -175,7 +188,9 @@ struct PairingCard: View {
     @Environment(SyncStore.self) private var sync
     @Environment(LifeStore.self) private var life
     @Environment(OnboardingStore.self) private var onboarding
+    @Environment(\.openURL) private var openURL
     @State private var refusal: String?
+    @State private var isScanning = false
 
     private var phase: PairOffer.Phase { life.pairOffer?.phase ?? .confirming }
     private var runs: [Connection: PairOffer.Run] { life.pairOffer?.runs ?? [:] }
@@ -194,12 +209,35 @@ struct PairingCard: View {
                 } else {
                     MarkdownView(
                         text: "1. Open Life on your computer.\n2. Scan the code on its last step with the Camera.")
+                    if isScanning {
+                        InlineQRPreview(isActive: true, onCode: scanned)
+                            .frame(height: 240).clipShape(.rect(cornerRadius: Metrics.Radius.block))
+                    } else {
+                        Button("Scan QR code") { Task { await startScanning() } }.buttonStyle(.pill(.filled))
+                    }
                     PairLinkPaste(refusal: $refusal)
                     if let refusal { Text(refusal).font(.line).foregroundStyle(Palette.muted) }
                 }
             }
             .faces(life.pairOffer == nil ? 0 : phase == .confirming ? 1 : 2)
         }
+    }
+
+    private func startScanning() async {
+        let isAllowed = await AVCaptureDevice.requestAccess(for: .video)
+        if isAllowed { isScanning = true } else { refusal = "Allow the camera in iOS Settings to scan." }
+    }
+
+    /// Only a pairing link goes on, to `RootView`, which asks before it applies (the same way a paste does).
+    private func scanned(_ raw: String) {
+        guard let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)), PairOffer(link: url) != nil
+        else {
+            refusal = "That isn’t a Life pairing code."
+            return
+        }
+        isScanning = false
+        refusal = nil
+        openURL(url)
     }
 
     private var isAllKept: Bool {
@@ -252,16 +290,17 @@ struct PairingCard: View {
     @ViewBuilder private func buttons(_ offer: PairOffer) -> some View {
         switch phase {
         case .confirming:
-            Button("Pair this phone") { Task { await offer.run(life: life, sync: sync, onboarding: onboarding) } }
+            Button("Pair this phone") { offer.start(life: life, sync: sync, onboarding: onboarding) }
                 .buttonStyle(.pill(.filled))
                 .accessibilityIdentifier(AID.pairConfirm)
             Button("Cancel") { life.pairOffer = nil }.buttonStyle(.pill(.quiet))
         case .pairing:
             Button("Pairing…") {}.buttonStyle(.pill(.filled, isBusy: true))
+            Button("Cancel") { offer.cancel() }.buttonStyle(.pill(.quiet)).accessibilityIdentifier(AID.pairCancel)
         case .done where isAllKept:
             Button("Done") { life.pairOffer = nil }.buttonStyle(.pill(.filled)).accessibilityIdentifier(AID.pairDone)
         case .done:
-            Button("Try again") { Task { await offer.run(life: life, sync: sync, onboarding: onboarding) } }
+            Button("Try again") { offer.start(life: life, sync: sync, onboarding: onboarding) }
                 .buttonStyle(.pill(.filled))
                 .accessibilityIdentifier(AID.pairRetry)
             Button("Cancel") { life.pairOffer = nil }.buttonStyle(.pill(.quiet)).accessibilityIdentifier(

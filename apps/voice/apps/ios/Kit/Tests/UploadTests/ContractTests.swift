@@ -120,13 +120,16 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
     #expect(try quoted("memory/decisions/life-decisions.ts", /takes: ([^;]*);/) == client(Check.Option.Takes.self))
     #expect(try quoted("memory/opening-part.ts", /export type OpeningPart = ([^;]*);/) == client(OpeningPart.self))
     #expect(
-        try quoted("memory/decisions/decisions.ts", /isRevisingOf\(d, clock\(\)\) \? ([^,]*),/) == client(Check.Revision.State.self))
+        try quoted("memory/decisions/decisions.ts", /isRevisingOf\(d, clock\(\)\) \? ([^,]*),/)
+            == client(Check.Revision.State.self))
     // A recent message's file: `KINDS`' kinds, else a document.
     #expect(
         try quoted("memory/message-files.ts", /const KINDS([^;]*);/).union(["document"]) == client(FileKind.self))
     // On Life's own checks and on a decision's options alike.
     #expect(try quoted("memory/decisions/life-decisions.ts", /ends\?: ([^;]*);/) == client(Check.Option.Ends.self))
-    #expect(try quoted("memory/decisions/decision-request.ts", /ends: z\.enum\(\[([^\]]*)\]/) == client(Check.Option.Ends.self))
+    #expect(
+        try quoted("memory/decisions/decision-request.ts", /ends: z\.enum\(\[([^\]]*)\]/)
+            == client(Check.Option.Ends.self))
     // The answer icons: Life's acts and the rest, one set.
     #expect(
         try quoted("records/answer-icon.ts", /(?s)LIFE_ACT_ICONS = \[(.*?)\] as const/)

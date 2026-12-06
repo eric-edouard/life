@@ -247,8 +247,8 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
     /// The pendant's row: paired, Bluetooth refused, skipped, or not asked yet.
     public static func pendant(hasPendant: Bool, bluetooth: Status, hasNone: Bool) -> Status {
         if hasPendant { return .allowed }
-        if bluetooth == .off { return .off }
-        return hasNone ? .skipped : .notAsked
+        if hasNone { return .skipped }
+        return bluetooth == .off ? .off : .notAsked
     }
 }
 
@@ -309,6 +309,10 @@ public struct Onboarding: Codable, Equatable, Sendable {
         defaults.set(data, forKey: Self.key)
     }
 
+    /// The screen-by-screen flow shows from the first pairing until it says "You’re all set" (`hasCompletedFlow`), never
+    /// unmounted earlier by what the permissions say. Existing users who answered steps before it existed stay on the thread.
+    public var showsFlow: Bool { isBegun && !hasCompletedFlow && answered.isEmpty }
+
     /// A first pairing began it.
     public mutating func begin() { isBegun = true }
 
@@ -366,7 +370,7 @@ public struct Onboarding: Codable, Equatable, Sendable {
         spell.numberStyle = .spellOut
         spell.locale = Locale(identifier: "en")
         let word = (spell.string(from: count as NSNumber) ?? "\(count)").capitalized
-        return "\(word) things so I can help; leave any of them."
+        return "\(word) \(count == 1 ? "thing" : "things") so I can help; leave any of them."
     }
     public static let setUpPhone = "Set up your phone"
     public static let allOnPhone = "That’s all I need on your phone."

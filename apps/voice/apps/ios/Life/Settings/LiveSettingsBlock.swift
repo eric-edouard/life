@@ -79,7 +79,7 @@ struct LiveSettingsBlock: View {
             }
         case .key(.needs): needsYou
         case .key(.dictation): section("Dictation") { dictation }
-        case .key(.pendant): section("Pendant") { pendant }
+        case .key(.pendant): if !hasOnlyPhone { section("Pendant") { pendant } }
         case .key(.allows): section("This phone allows") { rows { allows } }
         case .key(.help): section("Help") { help }
         case .key(.connection):
@@ -151,6 +151,7 @@ struct LiveSettingsBlock: View {
             case .works, .checking: EmptyView()
             }
             switch sync.link {
+            case .notPaired where hasOnlyPhone: EmptyView()
             case .notPaired:
                 Row(title: "Server is not paired", icon: "cloud", detail: "Recording goes on; nothing is sent.") {
                     RowButton(title: "Pair") { openDestination(.pair) }
@@ -186,6 +187,9 @@ struct LiveSettingsBlock: View {
     }
 
     /// What decides the rows of "Needs you", so each one that comes or goes animates.
+    /// He has no pendant and none paired: nothing of the Pendant shows, and the server's nag stays away.
+    private var hasOnlyPhone: Bool { !capture.hasKnownPendant && onboarding.record.hasNoPendant }
+
     private var needsYouRows: [String] {
         let waiting = TranscriptionFacts(sync).waiting
         return [

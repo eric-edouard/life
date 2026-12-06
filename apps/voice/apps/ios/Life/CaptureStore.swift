@@ -244,10 +244,11 @@ final class CaptureStore {
 
     /// Starts Bluetooth discovery to pair a pendant: asks iOS for Bluetooth if skipped earlier, then scans.
     /// Shared by onboarding and the later "Pair a pendant" sheet so both take the exact same Bluetooth path.
-    func discoverPendant(beforeScan: () -> Void = {}) async {
+    /// `kind`: the model he picked, so the scan finds that one alone (nil: any).
+    func discoverPendant(kind: DeviceKind? = nil, beforeScan: () -> Void = {}) async {
         await askBluetooth()
         beforeScan()
-        await reconnect()
+        await coordinator?.reconnect(scanning: kind)
     }
     enum ReplaceOutcome: Equatable {
         case replaced
