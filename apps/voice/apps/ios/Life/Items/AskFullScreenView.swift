@@ -5,7 +5,7 @@ import UIKit
 /// What opens inside the full-screen Ask view (`OutsideThread.ask`).
 struct AskPresentation: Identifiable {
     enum Kind {
-        case ref(String)
+        case ref(String, origin: String? = nil)
         case notification(pushId: String, kept: String?, origin: String?)
         case voices(selectedRef: String?)
         /// Guessed people, one card after the other: an answer moves on to the next still open.
@@ -18,8 +18,8 @@ struct AskPresentation: Identifiable {
     /// Nil when opened from a push notification (opens immediately with zero chat flash).
     let sourceID: String?
 
-    static func ref(_ ref: String, sourceID: String? = nil) -> Self {
-        Self(kind: .ref(ref), sourceID: sourceID)
+    static func ref(_ ref: String, origin: String? = nil, sourceID: String? = nil) -> Self {
+        Self(kind: .ref(ref, origin: origin), sourceID: sourceID)
     }
 
     static func notification(pushId: String, kept: String?, origin: String?) -> Self {
@@ -73,7 +73,7 @@ struct AskFullScreenView: View {
 
     private var activeRef: String? {
         if let resolvedRef { return resolvedRef }
-        if case .ref(let ref) = presentation.kind { return ref }
+        if case .ref(let ref, _) = presentation.kind { return ref }
         return nil
     }
 
@@ -141,7 +141,7 @@ struct AskFullScreenView: View {
                     await resolveIfNeeded()
                 }
                 .onChange(of: life.isOutOfReach) { wasOut, isOut in
-                    if wasOut && !isOut && fetchedLink.phase == .unreachable {
+                    if wasOut && !isOut && fetchedLink.hasFailed {
                         Task { await resolveIfNeeded() }
                     }
                 }
@@ -218,7 +218,7 @@ struct AskFullScreenView: View {
 
     private func seedInitialAsk() {
         switch presentation.kind {
-        case .ref(let ref):
+        case .ref(let ref, _):
             open(ref)
         case .notification(let pushId, let kept, let origin):
             if let cached = life.cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin) {
@@ -240,13 +240,15 @@ struct AskFullScreenView: View {
 
     private func resolveIfNeeded() async {
         switch presentation.kind {
-        case .ref(let ref):
+        case .ref(let ref, let origin):
             open(ref)
             if life.asks.ask(ref) == nil {
                 isLoading = true
                 await life.refreshItems()
                 if life.asks.ask(ref) != nil {
                     open(ref)
+                } else if let origin, !CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
+                    isNotFound = true
                 } else {
                     await life.fetch(ref) { fetchedLink.apply($0) }
                     isNotFound = fetchedLink.value == nil && !fetchedLink.hasFailed

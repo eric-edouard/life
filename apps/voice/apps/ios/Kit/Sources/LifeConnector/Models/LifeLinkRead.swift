@@ -20,6 +20,9 @@ public enum LifeLinkRead: Sendable, Equatable {
             let day: String?
             let speaker: Speaker?
             let text: String?
+            let amount: Double?
+            let currency: String?
+            let start: String?
         }
         let thread: [Entry]
     }
@@ -45,9 +48,16 @@ public enum LifeLinkRead: Sendable, Equatable {
         if let matter = try? JSONDecoder().decode(MatterThread.self, from: Data(text.utf8)) {
             let lines = matter.thread.compactMap { entry -> String? in
                 let words = entry.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                guard !words.isEmpty else { return nil }
-                let head = [entry.day, entry.speaker?.name].compactMap { $0 }.joined(separator: " · ")
-                return head.isEmpty ? words : "**\(head)**\n\(words)"
+                let money: String? = entry.amount.map { amount in
+                    let figure =
+                        amount.truncatingRemainder(dividingBy: 1) == 0
+                        ? String(Int(amount)) : String(amount)
+                    return [figure, entry.currency].compactMap { $0 }.joined(separator: " ")
+                }
+                let detail = [words.isEmpty ? nil : words, money].compactMap { $0 }.joined(separator: " · ")
+                guard !detail.isEmpty else { return nil }
+                let head = [entry.start ?? entry.day, entry.speaker?.name].compactMap { $0 }.joined(separator: " · ")
+                return head.isEmpty ? detail : "**\(head)**\n\(detail)"
             }
             self = .text(lines.joined(separator: "\n\n"))
             return

@@ -481,11 +481,13 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(LifeRefPage("person:test-ana/year/2024", kind: "person") == .ask)
     #expect(LifeRefPage("person:test-ana/year/2024") == .ask)
 
-    // Structured matter-thread wire response decodes into readable entries (never raw JSON).
+    // Structured matter-thread wire response decodes into readable entries including payment amounts and event starts.
     let threadRead = try LifeLinkRead(wireText("life/fetch_matter_thread.json"))
     if case .text(let formatted) = threadRead {
         #expect(formatted.contains("2026-10-03 · Gran"))
         #expect(formatted.contains("The watch is ready"))
+        #expect(formatted.contains("Watch Shop · -45 EUR"))
+        #expect(formatted.contains("2026-10-09 10:00"))
         #expect(!formatted.contains("\"thread\""))
     } else {
         Issue.record("Expected formatted thread text, got \(threadRead)")

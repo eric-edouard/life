@@ -210,7 +210,7 @@ struct RootView: View {
                 if life.isPaired { door.open(.settings(.pair)) }
             case .open(let ref, let origin, let kind):
                 if origin == nil || CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
-                    open(ref, kind: kind)
+                    open(ref, origin: origin, kind: kind)
                 }
             case .ignore: break
             }
@@ -247,7 +247,7 @@ struct RootView: View {
             let ref: String? =
                 life.asks.openedAskRef
                 ?? {
-                    if case .ref(let id) = presentation.kind { return id }
+                    if case .ref(let id, _) = presentation.kind { return id }
                     return nil
                 }()
             let ask = ref.flatMap { life.asks.ask($0) }
@@ -328,12 +328,12 @@ struct RootView: View {
     }
 
     /// Opens any `life:` ref in its full-screen view (Matter, Person profile, or Ask).
-    private func open(_ ref: String, name: String? = nil, kind: String? = nil) {
+    private func open(_ ref: String, name: String? = nil, origin: String? = nil, kind: String? = nil) {
         dismissKeyboard()
         switch LifeRefPage(ref, kind: kind) {
         case .matter: door.open(.matter(MatterPresentation(matterId: ref, title: name, sourceID: nil)))
         case .profile: door.open(.profile(ProfilePresentation(ref: ref, name: name, sourceID: nil)))
-        case .ask: door.open(.ask(.ref(ref, sourceID: nil)))
+        case .ask: door.open(.ask(.ref(ref, origin: origin, sourceID: nil)))
         }
     }
 
