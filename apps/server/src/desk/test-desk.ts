@@ -1,7 +1,7 @@
 import { expect, onTestFinished, setSystemTime, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { clock, DAY, HOUR, iso } from "../core/clock";
 import {
   agentOf,
@@ -11,9 +11,10 @@ import {
 } from "../host/desk-read";
 import type { Messaging } from "../host/events";
 import { answerAgentQuestion } from "../memory/decisions/agent-questions";
+import { seedMatters } from "../memory/matters/test-matters";
 // biome-ignore lint/performance/noNamespaceImport: a helper spies on its functions
 import * as memoryFiles from "../memory/memory-files";
-import { CORRECTIONS, MATTER_VERSIONS } from "../memory/memory-files";
+import { CORRECTIONS, MATTER_LOG } from "../memory/memory-files";
 import { OWNER } from "../memory/read-truth";
 import { dayNow } from "../memory/zones";
 import type {
@@ -359,37 +360,29 @@ export async function withBook(
   lines: BookLine | BookLine[] | null,
   f: () => Promise<void>
 ) {
-  mkdirSync(dirname(MATTER_VERSIONS), { recursive: true });
   const at = clock().toISOString();
-  writeFileSync(
-    MATTER_VERSIONS,
-    [lines ?? []]
-      .flat()
-      .map(
-        (line) =>
-          `${JSON.stringify(
-            Matter.parse({
-              areas: [],
-              at,
-              delivery: "offer",
-              evidence: "strong",
-              goal: "The plumber is paid",
-              id: line.id,
-              impact: "medium",
-              matterKey: "pay-the-plumber",
-              people: [],
-              policyHash: "0000000000000000",
-              projects: line.projects ?? [],
-              rev: 1,
-              schemaVersion: 1,
-              sources: [{ at, sourceRef: "msg:test|plumber" }],
-              state: "open",
-              steps: line.steps.map((ref) => ({ kind: "to_do", ref })),
-              title: "Pay the plumber",
-            })
-          )}\n`
-      )
-      .join("")
+  seedMatters(
+    [lines ?? []].flat().map((line) =>
+      Matter.parse({
+        areas: [],
+        at,
+        delivery: "offer",
+        evidence: "strong",
+        goal: "The plumber is paid",
+        id: line.id,
+        impact: "medium",
+        matterKey: "pay-the-plumber",
+        people: [],
+        policyHash: "0000000000000000",
+        projects: line.projects ?? [],
+        rev: 1,
+        schemaVersion: 1,
+        sources: [{ at, sourceRef: "msg:whatsapp|plumber" }],
+        state: "open",
+        steps: line.steps.map((ref) => ({ kind: "to_do", ref })),
+        title: "Pay the plumber",
+      })
+    )
   );
   const read = spyOn(memoryFiles, "readObservations").mockResolvedValue(
     observations
@@ -402,7 +395,7 @@ export async function withBook(
   } finally {
     read.mockRestore();
     live.mockRestore();
-    rmSync(MATTER_VERSIONS, { force: true });
+    rmSync(MATTER_LOG, { force: true });
     rmSync(CORRECTIONS, { force: true });
   }
 }

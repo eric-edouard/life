@@ -15,8 +15,9 @@ import { deliveryOf } from "../memory/decisions/decision-delivery";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "../memory/draft-send";
 import { EDITED_BY_HAND, editDraftByHand } from "../memory/hand-edit";
-import { appendMatter, findMatter } from "../memory/matters/matter-store";
-import { MATTER_VERSIONS } from "../memory/memory-files";
+import { findMatter } from "../memory/matters/matter-store";
+import { seedMatters } from "../memory/matters/test-matters";
+import { MATTER_LOG } from "../memory/memory-files";
 import type { MainSessionLine } from "../records/main-session-wire";
 import type { Matter } from "../records/matter-version";
 import type { Descriptor } from "../sources/contract";
@@ -125,7 +126,7 @@ const draftCard = (to: string, text: string) => ({
 });
 
 afterEach(() => {
-  rmSync(MATTER_VERSIONS, { force: true });
+  rmSync(MATTER_LOG, { force: true });
   rmSync(DECISIONS, { force: true });
   setSystemTime();
   setSettings({ desk: null });
@@ -144,7 +145,7 @@ async function dispute() {
     clock().toISOString(),
     id,
   ]);
-  appendMatter(matter());
+  seedMatters([matter()]);
   const resolved = spyOn(draftSend, "resolveDraft").mockImplementation(
     (d) => Promise.resolve({ ...d, chat: CHATS[d.to ?? ""] }) as never
   );
@@ -329,7 +330,7 @@ test("his words on a matter no agent works on are an ask about it, answered with
   const t = setup();
   t.desk.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
-  appendMatter(matter());
+  seedMatters([matter()]);
   const ask = { key: "k9", matter: MATTER, words: "Done" };
   const lines: MainSessionLine[] = [];
   const answer = tellMatter(t.desk, ask, (l) => lines.push(l));

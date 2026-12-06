@@ -23,8 +23,8 @@ import { exec } from "../core/proc";
 import { stopRunning } from "../core/service";
 import { isObject, Settings, writeSettings } from "../core/settings";
 import {
+  carryLegacyMarks,
   carryLegacyMatters,
-  carryLegacyReading,
 } from "../memory/matters/matter-carry";
 import {
   projectMatterLog,
@@ -43,7 +43,7 @@ import { matterLogMoveOf, readDeskWork } from "./matter-log-move";
 // name's question (`decision-dismissed`, by its ref, 6 Dec 2026); a held matter's stored `probably_done` (its state, a step's
 // ending) becomes `ending_unconfirmed`, apart from the read status "probably done" (his yes of 6 Dec 2026); voice's disk folders and watch store move from `lifelog*` to `Life/voice*` and
 // `watch/voice.sqlite` (life#709 B4); matters move into the matter log (#2443, E1, `migrateMatterLog`), and the ones moved
-// before it held their reading take it (E2b-1, `enrichMatterLog`). Delete each once
+// before it held their reading and marks take them (E2b-1, E2b-2, `enrichMatterLog`). Delete each once
 // it has run on his install.
 
 /** The settings' keys this release drops. */
@@ -535,7 +535,7 @@ export function migrateMatterLog(dir: string, state = LIFE_STATE_DIR) {
   );
 }
 
-/** The ids of the log's matters with no reading yet (taken before E2b-1) that `matter-versions.jsonl` holds. */
+/** The ids of the log's matters with no full reading yet (no key: moved before E2b-2) that `matter-versions.jsonl` holds. */
 function unreadMatterIdsOf(memory: string) {
   const file = join(memory, "matter-log.jsonl");
   const legacyFile = join(memory, "matter-versions.jsonl");
@@ -548,15 +548,17 @@ function unreadMatterIdsOf(memory: string) {
   );
   return new Set(
     projectMatterLog(d, undefined, file)
-      .matters.filter((m) => !m.sources && legacy.has(m.id))
+      .matters.filter((m) => !m.matterKey && legacy.has(m.id))
       .map((m) => m.id)
   );
 }
 
 /**
- * The log's matters moved in before it held a matter's reading (#2443, E2b-1) read it from their latest legacy
- * version: one `revised` each (`carryLegacyReading`: its title, evidence, impact, delivery, deadline, areas, next step,
- * open premises and sources with their quotes), no opening written again. Due while one lacks it. The count written.
+ * The log's matters moved in before it held a matter's whole reading and marks (#2443, E2b-1, E2b-2) take them from
+ * their latest legacy version (`carryLegacyMarks`): one `revised` (its title, evidence, impact, delivery, deadline,
+ * areas, next step, open premises, sources with their quotes, key, rules and material change), when it was last shown
+ * (`notified`), his feedback and the closures he rejected; no opening written again. Due while one lacks its key. The
+ * count of events written.
  */
 // ponytail: a matter whose version cites no raw record takes no `revised` and keeps it due, a cheap no-op each start.
 export function enrichMatterLog(dir: string) {
@@ -579,7 +581,7 @@ export function enrichMatterLog(dir: string) {
         join(memory, "matter-versions.jsonl")
       )
         .filter((m) => ids.has(m.id))
-        .flatMap((m) => carryLegacyReading(m, { d, file }));
+        .flatMap((m) => carryLegacyMarks(m, { d, file }));
       const done = { matters: ids.size, revised: written.length };
       log("run.end", { step: "memory.migrate.matter_reading", ...done });
       return done;

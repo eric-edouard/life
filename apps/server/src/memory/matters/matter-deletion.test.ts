@@ -2,13 +2,17 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MatterResolve, MatterUpsert } from "../../records/matter-version";
+import { appendJsonl } from "../../core/files";
+import {
+  Matter,
+  MatterResolve,
+  MatterUpsert,
+} from "../../records/matter-version";
 import type { Correction } from "../../records/observation";
 import { copyMatchOf } from "../delete-from-memory";
 import { deletionsOf, NO_DELETIONS, refKeyOf } from "../deletions";
-import { applyControl, applyResolve, applyUpsert } from "./matter-state";
+import { applyResolve, applyUpsert } from "./matter-state";
 import {
-  appendMatter,
   keptMatterVersionsOf,
   matterShownLayers,
   readMatters,
@@ -61,7 +65,7 @@ function storedMatter(title: string, extra: Record<string, unknown> = {}) {
   if (!made.ok) {
     throw new Error("expected a matter");
   }
-  appendMatter(made.matter, file);
+  appendJsonl(file, Matter, [made.matter]);
   return { file, matter: made.matter };
 }
 
@@ -95,7 +99,7 @@ function closedOnGone(
   if (!closed.ok) {
     throw new Error(`expected a close: ${closed.reason}`);
   }
-  appendMatter(closed.matter, stored.file);
+  appendJsonl(stored.file, Matter, [closed.matter]);
   return stored;
 }
 
@@ -250,14 +254,18 @@ test("case deleted-rejected-closure-dropped: his reopen reads on, the refusal of
   if (!closed) {
     throw new Error("expected the closed matter");
   }
-  appendMatter(
-    applyControl(
-      closed,
-      { kind: "reopen" },
-      { at: "2026-12-01T13:00:00Z", policyHash: "abcdef0123456789" }
-    ),
-    file
-  );
+  // His reopen as its version was stored: open again, its closure refused.
+  const { closedAt: _c, closingRefs, ...open } = closed;
+  appendJsonl(file, Matter, [
+    {
+      ...open,
+      at: "2026-12-01T13:00:00Z",
+      rejectedClosures: closingRefs,
+      rev: closed.rev + 1,
+      state: "open",
+      steps: closed.steps.map(({ ending: _e, ...st }) => st),
+    },
+  ]);
   const [read] = readMatters(
     deletionOf(file, ["All done, roof fixed"], true, [CLOSE]),
     undefined,

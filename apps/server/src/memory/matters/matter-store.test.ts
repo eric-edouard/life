@@ -14,7 +14,6 @@ import {
   NO_DELETIONS,
   shownKeyOf,
 } from "../deletions";
-import { matterPolicyHash } from "../instructions";
 import { CORRECTIONS } from "../memory-files";
 import { isInboxDecision } from "../opening-part";
 import {
@@ -25,23 +24,31 @@ import {
 import { shouldInterrupt } from "./matter-delivery";
 import { applyUpsert } from "./matter-state";
 import {
-  appendAllUnlessMoved,
   appendMatter,
+  appendMatters,
   findMatter,
   markOfferedForInbox,
   matterDeletionLayers,
   matterShownLayers,
   readMatters,
-  readMattersForGate,
+  readMattersForGateNow,
 } from "./matter-store";
 import { matterBookOf } from "./matters";
+import { seedMatters } from "./test-matters";
 
 const dirs: string[] = [];
-const tempFile = () => {
+const tempDir = () => {
   const dir = mkdtempSync(join(tmpdir(), "life-matter-store-"));
   dirs.push(dir);
-  return join(dir, "matter-versions.jsonl");
+  return dir;
 };
+/** A fresh `matter-versions.jsonl`: read-only history, written here by hand as the migration reads it. */
+const tempFile = () => join(tempDir(), "matter-versions.jsonl");
+/** A fresh matter log. */
+const tempLog = () => join(tempDir(), "matter-log.jsonl");
+/** `versions` stored in the history file at `file`, as its old writer left them. */
+const writeVersions = (file: string, ...versions: Matter[]) =>
+  appendJsonl(file, Matter, versions);
 
 afterEach(() => {
   for (const d of dirs.splice(0)) {
@@ -51,7 +58,7 @@ afterEach(() => {
 
 const POLICY = "abcdef0123456789";
 
-test("appendMatter + readMatters projects latest unaffected version and hides deleted/cut sources", () => {
+test("readMatters projects the history's latest unaffected version and hides deleted/cut sources", () => {
   const file = tempFile();
   const rev1Res = applyUpsert(
     undefined,
@@ -79,7 +86,7 @@ test("appendMatter + readMatters projects latest unaffected version and hides de
     throw new Error("expected rev1");
   }
   const rev1 = rev1Res.matter;
-  appendMatter(rev1, file);
+  writeVersions(file, rev1);
 
   const rev2Res = applyUpsert(
     rev1,
@@ -108,7 +115,7 @@ test("appendMatter + readMatters projects latest unaffected version and hides de
     throw new Error("expected rev2");
   }
   const rev2 = rev2Res.matter;
-  appendMatter(rev2, file);
+  writeVersions(file, rev2);
 
   // Without deletions: rev2 is live, and refOf dynamically folds person:inf_111.
   const live = readMatters(
@@ -178,8 +185,10 @@ test("appendMatter + readMatters projects latest unaffected version and hides de
   ]);
   expect(readMatters(matterGone, undefined, file)).toEqual([]);
 
-  // Deletion layers include both step refs and source refs for planDeletion cascade.
-  const layers = matterDeletionLayers(NO_DELETIONS, file);
+  // Deletion layers (the log's) include both step refs and source refs for planDeletion cascade.
+  const log = tempLog();
+  seedMatters([rev2], log);
+  const layers = matterDeletionLayers(NO_DELETIONS, log);
   expect(layers).toEqual([
     {
       id: rev1.id,
@@ -193,45 +202,8 @@ test("appendMatter + readMatters projects latest unaffected version and hides de
   ]);
 });
 
-test("matterPolicyHash is scoped per subject so unrelated rules do not invalidate other matters", () => {
-  const rules = [
-    {
-      effect: "suppress" as const,
-      id: "ins_000000000001",
-      scope: "all",
-      text: "Skip solo coding tasks",
-    },
-    {
-      effect: "catch" as const,
-      id: "ins_000000000002",
-      scope: "person:p-one",
-      text: "Always catch messages from Person One",
-    },
-  ];
-  const one1 = matterPolicyHash({ people: ["person:p-one"] }, rules);
-  const two1 = matterPolicyHash({ people: ["person:p-two"] }, rules);
-  expect(one1).not.toBe(two1);
-
-  // Adding a rule scoped to person:p-one changes their hash but leaves person:p-two untouched.
-  const withMoreOne = [
-    ...rules,
-    {
-      effect: "suppress" as const,
-      id: "ins_000000000003",
-      scope: "person:p-one",
-      text: "Ignore forwarded newsletters from Person One",
-    },
-  ];
-  expect(matterPolicyHash({ people: ["person:p-one"] }, withMoreOne)).not.toBe(
-    one1
-  );
-  expect(matterPolicyHash({ people: ["person:p-two"] }, withMoreOne)).toBe(
-    two1
-  );
-});
-
 test("endMatterSteps closes only named steps on multi-step matters and reopenMatterVersion rejects all closingRefs", () => {
-  const file = tempFile();
+  const file = tempLog();
   const baseUpsert = MatterUpsert.parse({
     delivery: "offer",
     evidence: "strong",
@@ -260,7 +232,7 @@ test("endMatterSteps closes only named steps on multi-step matters and reopenMat
     throw new Error("expected upsert ok");
   }
   const multi = created.matter;
-  appendMatter(multi, file);
+  seedMatters([multi], file);
 
   const partial = endMatterSteps(multi.id, ["msg:whatsapp|w1"], false, {
     file,
@@ -285,9 +257,18 @@ test("endMatterSteps closes only named steps on multi-step matters and reopenMat
     closedAt: "2026-12-02T11:00:00.000Z",
     closingRefs: ["msg:whatsapp|c1", "msg:whatsapp|c2"],
     id: "matter_444444444444",
+    sources: [
+      ...multi.sources,
+      ...["c1", "c2"].map((c) => ({
+        at: "2026-12-02T10:30:00.000Z",
+        channel: "whatsapp",
+        quote: "All done",
+        sourceRef: `msg:whatsapp|${c}`,
+      })),
+    ],
     state: "ending_unconfirmed" as const,
   };
-  appendMatter(prob, file);
+  seedMatters([prob], file);
   const reopened = reopenMatterVersion(prob.id, {
     file,
     now: new Date("2026-12-02T11:10:00.000Z"),
@@ -350,11 +331,10 @@ function deletedSecondVersion(file: string) {
   if (!rev2.ok) {
     throw new Error("expected ok");
   }
-  appendMatter(rev1.matter, file);
-  appendMatter(rev2.matter, file);
+  writeVersions(file, rev1.matter, rev2.matter);
   const reached = dependentsOf(["unit_000000000099"], {
     cards: [],
-    matters: matterDeletionLayers(NO_DELETIONS, file),
+    matters: [],
     observations: [
       {
         id: "obs_000000000099",
@@ -397,24 +377,35 @@ test("unit-deletion shown key hides only citing matter versions and falls back t
 });
 
 // Regression case attention-deletion-freezes-matter: the next write took the hidden rev's number, so his Done stayed hidden.
-test("his Done after a deletion reads done: its version is numbered past every stored one, never the hidden key", () => {
-  const file = tempFile();
-  const { deletion, rev1 } = deletedSecondVersion(file);
-  appendJsonl(CORRECTIONS, Correction, [deletion]);
+// In the log a deletion takes the events citing what goes; what is written after, and his Done, read on.
+test("his Done after a deletion reads done: the log's revision counts what the deletion left", () => {
+  const file = tempLog();
+  const versions = tempFile();
+  const { deletion, rev1, rev2 } = deletedSecondVersion(versions);
+  seedMatters([rev1], file);
+  const [before] = seedMatters([{ ...rev2, rev: 2 }], file);
+  appendJsonl(CORRECTIONS, Correction, [
+    { ...deletion, refs: ["obs_000000000099"], shown: [] },
+  ]);
   try {
     const live = findMatter(rev1.id, file) as Matter;
-    expect(live.rev).toBe(rev1.rev);
-    // A run's two versions worked out from the live rev 1 while rev 2 is hidden: stored past it, the second carried along.
-    const written = appendAllUnlessMoved(
+    expect(live.rev).toBeLessThan(before?.rev ?? 0);
+    expect(live.goal).toBe("Send contract");
+    // A run's two versions worked out from the live one: the second carried along from where the first left it.
+    const { stale, written } = appendMatters(
       [
-        { ...live, rev: 2, title: "Contract, again" },
-        { ...live, rev: 3, title: "Contract, settled" },
+        { ...live, rev: live.rev + 1, title: "Contract, again" },
+        { ...live, rev: live.rev + 2, title: "Contract, settled" },
       ],
       file
     );
-    expect(written.map((m) => m.rev)).toEqual([3, 4]);
+    expect(stale.size).toBe(0);
+    expect(written.map((m) => m.title)).toEqual([
+      "Contract, again",
+      "Contract, settled",
+    ]);
     const done = recordMatterControl(rev1.id, { kind: "handled" }, { file });
-    expect(done?.matter.rev).toBe(5);
+    expect(done?.isWritten).toBe(true);
     expect(findMatter(rev1.id, file)?.state).toBe("done");
   } finally {
     rmSync(CORRECTIONS, { force: true });
@@ -437,7 +428,7 @@ test("a version written after the deletion under the hidden key (a matter frozen
 });
 
 test("markOfferedForInbox advances state and notifiedAt when Desk is off (#1980)", () => {
-  const file = tempFile();
+  const file = tempLog();
   const created = applyUpsert(
     undefined,
     MatterUpsert.parse({
@@ -462,20 +453,20 @@ test("markOfferedForInbox advances state and notifiedAt when Desk is off (#1980)
   if (!created.ok) {
     throw new Error("expected ok");
   }
-  appendMatter(created.matter, file);
+  seedMatters([created.matter], file);
   const now = new Date("2026-12-01T08:05:00.000Z");
   expect(markOfferedForInbox(now, file)).toBe(1);
   // Second pass does not re-offer the same unchanged version.
   expect(markOfferedForInbox(now, file)).toBe(0);
-  const [live] = readMatters(NO_DELETIONS, undefined, file);
+  const live = findMatter(created.matter.id, file);
   expect(live?.state).toBe("offered");
   expect(live?.notifiedAt).toBe(now.toISOString());
 });
 
 test("markOfferedForInbox drops a mark on a matter he moved since it was read: his Dismiss stands", () => {
-  const file = tempFile();
-  const { rev1 } = deletedSecondVersion(file);
-  const read = readMatters(NO_DELETIONS, undefined, file).map((m) => ({
+  const file = tempLog();
+  const { rev1 } = deletedSecondVersion(tempFile());
+  const read = seedMatters([rev1], file).map((m) => ({
     ...m,
     delivery: "offer" as const,
     impact: "high" as const,
@@ -484,8 +475,7 @@ test("markOfferedForInbox drops a mark on a matter he moved since it was read: h
   expect(
     markOfferedForInbox(new Date("2026-12-01T12:00:00.000Z"), file, read)
   ).toBe(0);
-  const [live] = readMatters(NO_DELETIONS, undefined, file);
-  expect(live?.state).toBe("dismissed");
+  expect(findMatter(rev1.id, file)?.state).toBe("dismissed");
 });
 
 const threadMatterOf = (ref: string, at: string, people: string[]) => {
@@ -510,17 +500,42 @@ const threadMatterOf = (ref: string, at: string, people: string[]) => {
   return res.matter;
 };
 
+/** Life's close of `m` on a newer line `ref` of its thread (never its raising line alone), as `state`. */
+const closedByLifeOf = (
+  m: Matter,
+  ref: string,
+  state: "dismissed" | "done"
+): Matter => ({
+  ...m,
+  at: "2026-12-01T09:00:00.000Z",
+  closedAt: "2026-12-01T09:00:00.000Z",
+  closedBy: "life",
+  closingRefs: [ref],
+  nextLook: null,
+  rev: m.rev + 1,
+  sources: [
+    ...m.sources,
+    {
+      at: "2026-12-01T08:30:00.000Z",
+      channel: "whatsapp",
+      quote: "Sorted",
+      sourceRef: ref,
+    },
+  ],
+  state,
+});
+
 // Regression case attention-hidden-close-pings-again: deleting a closed matter's first source hid it whole, and the
 // next message on its thread made a new matter that was pushed again.
 test("a matter he closed, hidden whole by a deletion, keeps a new matter on its thread with its people quiet: it shows, never pushed", () => {
-  const file = tempFile();
+  const file = tempLog();
   const people = ["person:ana-test"];
   const first = threadMatterOf(
     "msg:whatsapp|w1",
     "2026-12-01T08:00:00.000Z",
     people
   );
-  appendMatter(first, file);
+  seedMatters([first], file);
   recordMatterControl(
     first.id,
     { kind: "handled" },
@@ -547,13 +562,13 @@ test("a matter he closed, hidden whole by a deletion, keeps a new matter on its 
     "2026-12-03T08:00:00.000Z",
     people
   );
-  appendMatter(again, file);
+  seedMatters([again], file);
   const other = threadMatterOf("msg:whatsapp|w3", "2026-12-03T08:00:00.000Z", [
     "person:bo-test",
   ]);
-  appendMatter(other, file);
+  seedMatters([other], file);
   const now = new Date("2026-12-03T08:05:00.000Z");
-  const live = readMattersForGate(d, undefined, file);
+  const live = readMattersForGateNow(d, undefined, file);
   expect(live.map((m) => m.id).toSorted()).toEqual(
     [again.id, other.id].toSorted()
   );
@@ -570,8 +585,8 @@ test("a matter he closed, hidden whole by a deletion, keeps a new matter on its 
     "2027-01-15T08:00:00.000Z",
     people
   );
-  appendMatter(late, file);
-  const lateRead = readMattersForGate(d, undefined, file).find(
+  seedMatters([late], file);
+  const lateRead = readMattersForGateNow(d, undefined, file).find(
     (m) => m.id === late.id
   ) as Matter;
   expect(shouldInterrupt(lateRead, now)).toBe(true);
@@ -580,7 +595,7 @@ test("a matter he closed, hidden whole by a deletion, keeps a new matter on its 
 // hidden-closure-narrower (round 5, gap 2): only his own closure quiets the next matter, and never a strong, high-impact
 // one with a deadline.
 test("a hidden closure the model made quiets nothing; an urgent matter after his closure still pushes", () => {
-  const file = tempFile();
+  const file = tempLog();
   const ana = ["person:ana-test"];
   const cy = ["person:cy-test"];
   const his = threadMatterOf(
@@ -588,7 +603,7 @@ test("a hidden closure the model made quiets nothing; an urgent matter after his
     "2026-12-01T08:00:00.000Z",
     ana
   );
-  appendMatter(his, file);
+  seedMatters([his], file);
   recordMatterControl(
     his.id,
     { kind: "handled" },
@@ -599,27 +614,21 @@ test("a hidden closure the model made quiets nothing; an urgent matter after his
     "2026-12-01T08:00:00.000Z",
     cy
   );
-  appendMatter(model, file);
+  const [modelLive] = seedMatters([model], file);
   // The model's close: fresh closing refs from its read (`closedVersionOf`).
-  appendMatter(
-    {
-      ...model,
-      at: "2026-12-01T09:00:00.000Z",
-      closedAt: "2026-12-01T09:00:00.000Z",
-      closingRefs: ["msg:whatsapp|m1"],
-      nextLook: null,
-      rev: 2,
-      state: "done",
-    },
-    file
-  );
+  expect(
+    appendMatter(
+      closedByLifeOf(modelLive as Matter, "msg:whatsapp|m1b", "done"),
+      file
+    )
+  ).toBeDefined();
   const d = deletionsOf([
     {
       at: "2026-12-02T08:00:00.000Z",
       cuts: [],
       kind: "deleted",
       oldHashes: [],
-      refs: ["msg:whatsapp|h1", "msg:whatsapp|m1"],
+      refs: ["msg:whatsapp|h1", "msg:whatsapp|m1", "msg:whatsapp|m1b"],
       said: "delete those",
       schemaVersion: 1,
       shown: [],
@@ -633,13 +642,13 @@ test("a hidden closure the model made quiets nothing; an urgent matter after his
     deadline: "2026-12-05T08:00:00.000Z",
   };
   const afterModel = threadMatterOf("msg:whatsapp|m2", at, cy);
-  for (const m of [quiet, urgent, afterModel]) {
-    appendMatter(m, file);
-  }
+  seedMatters([quiet, urgent, afterModel], file);
   const now = new Date("2026-12-03T08:05:00.000Z");
   const pushes = (id: string) =>
     shouldInterrupt(
-      readMattersForGate(d, undefined, file).find((m) => m.id === id) as Matter,
+      readMattersForGateNow(d, undefined, file).find(
+        (m) => m.id === id
+      ) as Matter,
       now
     );
   expect(pushes(quiet.id)).toBe(false);
@@ -649,33 +658,27 @@ test("a hidden closure the model made quiets nothing; an urgent matter after his
 
 // ending-asked-on-own-line: Life's lapse (`dismissed`, `closedBy`) is never his closure, so it quiets nothing.
 test("a matter Life let lapse, hidden whole by a deletion, quiets nothing", () => {
-  const file = tempFile();
+  const file = tempLog();
   const ana = ["person:ana-test"];
   const lapsed = threadMatterOf(
     "msg:whatsapp|l1",
     "2026-12-01T08:00:00.000Z",
     ana
   );
-  appendMatter(lapsed, file);
-  appendMatter(
-    {
-      ...lapsed,
-      at: "2026-12-01T09:00:00.000Z",
-      closedAt: "2026-12-01T09:00:00.000Z",
-      closedBy: "life",
-      closingRefs: ["msg:whatsapp|l1"],
-      rev: 2,
-      state: "dismissed",
-    },
-    file
-  );
+  const [lapsedLive] = seedMatters([lapsed], file);
+  expect(
+    appendMatter(
+      closedByLifeOf(lapsedLive as Matter, "msg:whatsapp|l1b", "dismissed"),
+      file
+    )
+  ).toBeDefined();
   const d = deletionsOf([
     {
       at: "2026-12-02T08:00:00.000Z",
       cuts: [],
       kind: "deleted",
       oldHashes: [],
-      refs: ["msg:whatsapp|l1"],
+      refs: ["msg:whatsapp|l1", "msg:whatsapp|l1b"],
       said: "delete that",
       schemaVersion: 1,
       shown: [],
@@ -687,8 +690,8 @@ test("a matter Life let lapse, hidden whole by a deletion, quiets nothing", () =
     "2026-12-03T08:00:00.000Z",
     ana
   );
-  appendMatter(next, file);
-  const read = readMattersForGate(d, undefined, file).find(
+  seedMatters([next], file);
+  const read = readMattersForGateNow(d, undefined, file).find(
     (m) => m.id === next.id
   ) as Matter;
   expect(shouldInterrupt(read, new Date("2026-12-03T08:05:00.000Z"))).toBe(

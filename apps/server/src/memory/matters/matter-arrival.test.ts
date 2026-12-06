@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MatterUpsert } from "../../records/matter-version";
+import { type Matter, MatterUpsert } from "../../records/matter-version";
 import { deletionsOf, NO_DELETIONS } from "../deletions";
 import type { Built } from "../units";
 import {
@@ -20,7 +20,8 @@ import {
 import { recordMatterControl } from "./matter-controls";
 import type { ObserverReaders } from "./matter-observer";
 import { applyUpsert } from "./matter-state";
-import { appendMatter, readMatters } from "./matter-store";
+import { readMattersNow } from "./matter-store";
+import { seedMatters } from "./test-matters";
 
 const dirs: string[] = [];
 const tempDir = () => {
@@ -85,7 +86,7 @@ const people = {
 describe("runMatterArrival", () => {
   test("runs filter -> observer, persists matter, and skips seen items on next tick", async () => {
     const dir = tempDir();
-    const file = join(dir, "matter-versions.jsonl");
+    const file = join(dir, "matter-log.jsonl");
     const seenPath = join(dir, "matter-seen.json");
     const now = new Date("2026-12-02T10:20:00.000Z");
 
@@ -109,6 +110,7 @@ describe("runMatterArrival", () => {
               materialChange: "none",
               matterKey: "contract:p-one",
               nextLook: null,
+              nextStep: { kind: "do", text: "Send the signed contract" },
               people: ["person:p-one"],
               projects: [],
               sources: [
@@ -138,7 +140,7 @@ describe("runMatterArrival", () => {
       reviewed: true,
     });
     expect(existsSync(seenPath)).toBe(true);
-    const stored = readMatters(deletionsOf([]), undefined, file);
+    const stored = readMattersNow(deletionsOf([]), undefined, file);
     expect(stored).toHaveLength(1);
     expect(stored[0]?.title).toBe("Signed contract");
 
@@ -167,7 +169,7 @@ describe("runMatterArrival", () => {
 
   test("does not persist seen keys when offline or observer throws", async () => {
     const dir = tempDir();
-    const file = join(dir, "matter-versions.jsonl");
+    const file = join(dir, "matter-log.jsonl");
     const seenPath = join(dir, "matter-seen.json");
     const now = new Date("2026-12-02T10:20:00.000Z");
 
@@ -200,7 +202,7 @@ describe("runMatterArrival", () => {
 
   test("his Dismiss during the observer's call wins: the chunk stays unseen, and its re-screen writes only the dropped matter", async () => {
     const dir = tempDir();
-    const file = join(dir, "matter-versions.jsonl");
+    const file = join(dir, "matter-log.jsonl");
     const seenPath = join(dir, "matter-seen.json");
     const now = new Date("2026-12-02T10:20:00.000Z");
     const upsertOf = (matterKey: string, id?: string) => ({
@@ -210,6 +212,7 @@ describe("runMatterArrival", () => {
       ...(id ? { id } : {}),
       impact: "medium",
       matterKey,
+      nextStep: { kind: "do", text: `Settle ${matterKey}` },
       sources: [
         {
           at: "2026-12-02T10:00:00.000Z",
@@ -228,7 +231,7 @@ describe("runMatterArrival", () => {
     if (!made.ok) {
       throw new Error("expected ok");
     }
-    const old = appendMatter(made.matter, file);
+    const [old] = seedMatters([made.matter], file) as [Matter];
     let observed = 0;
     const run = () =>
       runMatterArrival(
@@ -244,7 +247,7 @@ describe("runMatterArrival", () => {
             if (observed === 1) {
               recordMatterControl(old.id, { kind: "dismiss" }, { file, now });
             }
-            const created = readMatters(NO_DELETIONS, undefined, file).find(
+            const created = readMattersNow(NO_DELETIONS, undefined, file).find(
               (m) => m.matterKey === "new"
             );
             return Promise.resolve({
@@ -268,14 +271,14 @@ describe("runMatterArrival", () => {
     await run();
     expect(observed).toBe(2);
     expect(versionsOf("new")).toBe(1);
-    const live = readMatters(NO_DELETIONS, undefined, file);
+    const live = readMattersNow(NO_DELETIONS, undefined, file);
     expect(live.find((m) => m.id === old.id)?.state).toBe("dismissed");
     expect((await run()).items).toBe(0);
   });
 
   test("an all-rejected chunk runs again up to MAX_REJECTED_TRIES, then its items are seen", async () => {
     const dir = tempDir();
-    const file = join(dir, "matter-versions.jsonl");
+    const file = join(dir, "matter-log.jsonl");
     const seenPath = join(dir, "matter-seen.json");
     const now = new Date("2026-12-02T10:20:00.000Z");
     let observed = 0;
@@ -320,7 +323,7 @@ describe("runMatterArrival", () => {
         people,
         {
           appointments: false,
-          file: join(dir, "matter-versions.jsonl"),
+          file: join(dir, "matter-log.jsonl"),
           filterAsk: async () => ({ review: false }),
           now,
           online: async () => true,
@@ -361,7 +364,7 @@ describe("runMatterArrival", () => {
             read.push(ready.length);
             return Promise.resolve({ failed: [], stored: ready.length });
           },
-          file: join(dir, "matter-versions.jsonl"),
+          file: join(dir, "matter-log.jsonl"),
           filterAsk: async () => ({ review: false }),
           now: new Date("2026-12-02T10:20:00.000Z"),
           online: async () => true,
@@ -408,7 +411,7 @@ describe("runMatterArrival", () => {
                 : { failed: [], stored: ready.length }
             );
           },
-          file: join(dir, "matter-versions.jsonl"),
+          file: join(dir, "matter-log.jsonl"),
           filterAsk: async () => ({ review: false }),
           now: new Date("2026-12-02T10:20:00.000Z"),
           online: async () => true,
@@ -448,7 +451,7 @@ describe("runMatterArrival", () => {
         people,
         {
           appointments: false,
-          file: join(dir, "matter-versions.jsonl"),
+          file: join(dir, "matter-log.jsonl"),
           filterAsk: async () => ({ review: false }),
           now: new Date("2026-12-02T10:20:00.000Z"),
           online: async () => true,
@@ -488,7 +491,7 @@ describe("runMatterArrival", () => {
         people,
         {
           appointments: false,
-          file: join(dir, "matter-versions.jsonl"),
+          file: join(dir, "matter-log.jsonl"),
           filterAsk: (input) => {
             const n = (input as { items: unknown[] }).items.length;
             sizes.push(n);
@@ -536,7 +539,7 @@ describe("runMatterArrival", () => {
         people,
         {
           appointments: false,
-          file: join(dir, "matter-versions.jsonl"),
+          file: join(dir, "matter-log.jsonl"),
           filterAsk: () => {
             screened += 1;
             return Promise.resolve({ review: false });

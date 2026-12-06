@@ -7,7 +7,6 @@ import {
   CORRECTIONS,
   LEDGER,
   MATTER_LOG,
-  MATTER_VERSIONS,
   MEMORY,
 } from "../memory/memory-files";
 
@@ -17,14 +16,9 @@ import {
  * waits for the fallback.
  */
 const DESK_INPUTS = new Set(
-  [
-    MATTER_LOG,
-    MATTER_VERSIONS,
-    CORRECTIONS,
-    DECISIONS,
-    INSTRUCTIONS,
-    LEDGER,
-  ].map((p) => basename(p))
+  [MATTER_LOG, CORRECTIONS, DECISIONS, INSTRUCTIONS, LEDGER].map((p) =>
+    basename(p)
+  )
 );
 
 /** How often: the fallback tick, the messages' poll, and how long a write settles before its tick (also the least time between a tick and the next a write starts; a fallback tick for a missed write runs at once). */

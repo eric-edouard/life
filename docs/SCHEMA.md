@@ -339,29 +339,30 @@ append-only, single-line synchronous appends by `appendMatterEvent`, and by the 
 `by` (`owner` | `model` | `code`), `said` (his words verbatim, on his events only) and its `kind`'s fields: `opened`
 (`goal`, `primary` raw ref, `origin` `ask` | `agent` | `inferred`, `projects`, `people`, and Life's reading: `title`,
 `evidence`, `impact`, `delivery`, `deadline`), `revised` (Life's newer reading: any of `title`, `evidence`, `impact`,
-`delivery`, `deadline`, `areas`, `nextStep`, `unknowns`, each replacing the one before, and `refs`, its 1–6 sources),
-`step` (`text`, `owes` `owner` | `life`, `refs`, `due`, `stepKind`: a `MatterStepKind`, read as `to_do` when absent), `step_ended` (`step`, its `step` event's id; `ending`), `watch` (`watch`: `expects`,
+`delivery`, `deadline`, `areas`, `nextStep`, `unknowns`, `materialChange`, `matterKey`, `policyHash`, `nextLook` (the
+sweep's private recheck, never a reason to tell him), each replacing the one before, and `refs`, its 1–6 sources),
+`step` (`text`, `owes` `owner` | `life`, `refs`, `due`, `stepKind`: a `MatterStepKind`, read as `to_do` when absent), `step_ended` (`step`, its `step` event's id; `ending`), `step_reopened` (`step`; his reopen reopens every ended step), `notified` (code's mark that he was shown it: `deadline`, `versions`), `watch` (`watch`: `expects`,
 `who`, `triggers` (1–5 `EventFilter`s, messages and payments only), `until`, `ends`: only ending triggers, a payment's amount within `above` and `below` or a person's or chat's `text_matches`; any other match wakes a reread), `closing`
 (`refs`), `closed` (`ending` `done` | `dropped`, `refs`; its proof is its `by`; `legacy` on a migrated close whose prover is unknown), `reopened` (`refs`), `control`
 (`action` `take` | `hand_back` | `snooze` (`until`) | `defer` | `mode` (`mode`)), `pin` (`pin`: `field` `goal` |
-`important` | `projects` | `icon` and its `value`), `merged_into` (`into`), `split` (`into`), `legacy` (`file`, `rev`:
+`important` | `projects` | `icon` | `feedback` | `rejectedClosures` and its `value`), `merged_into` (`into`), `split` (`into`), `legacy` (`file`, `rev`:
 the `matter-versions.jsonl` version it came from). A raw ref is `{ref, at, channel?, quote?}`: a source ref, its
 instant, its channel and someone's own words from it; Life's `step`, `step_ended`, `closing`, `closed`, `reopened` and
-`revised` cite at least one. Every reader of matters reads this file (`readMattersNow`, `memory/matters/matter-store.ts`;
-`matter-versions.jsonl` only on an install the migration hasn't moved); a log moved in before E2b-1 took each matter's
-reading once from its latest version (`enrichMatterLog`). Read by `projectMatterLog`
+`revised` cite at least one. Matters' one live store (#2443, E2b-2): every writer (`appendMatterEvent`; `appendMatter`
+and `appendMatters` for the observer, the sweep and an offer mark; his controls) and every reader (`readMattersNow`,
+`memory/matters/matter-store.ts`) use it alone; a log moved in before E2b-2 takes each matter's full reading and marks
+once from its latest version (`enrichMatterLog`). Read by `projectMatterLog`
 (`memory/matters/matter-events.ts`; folded by `projectMatterEvents`), which the writer checks against too: his event
 on a field beats Life's later ones on it until his next; Life never closes on the raising line alone; after his
 `reopened`, a close of Life's needs a raw ref newer than it. A deletion takes one event (one citing what goes, or
-named by id in the deletion's refs), never its matter, unless that event is its opening. Delivery marks (offered,
-notified), his feedback and the closures he rejected are not here: readers take them from the matter's latest
-version until they move out (#2443, E2b-2).
+named by id in the deletion's refs), never its matter, unless that event is its opening.
 
 ## matter-versions.jsonl
 
-Legacy since the migration (#2443, E1): never rewritten; each version its writers still append is carried into the
-matter log (`carryLegacyMatter`) until they go (E2). Read as `MatterNow` by `matterNowOfLegacy`; its readers read the
-log since E2b-1 (`readMattersNow`), only its writers and the delivery marks still read it.
+Read-only history since #2443 (E2b-2): never written again, never rewritten, not created by `init`. Only the migration
+reads it (`readMatters` for `migrateMatterLog` and `enrichMatterLog`, `host/migrate.ts`), and a deletion's preview
+(`matterShownLayers`, `keptMatterVersionsOf`) so a deletion also hides the history the migration may still read. What
+follows is the shape its lines have.
 Unified matters (`records/matter-version.ts`, `memory/matters/matter-state.ts`, `memory/matters/matter-store.ts`), one
 `Matter` version per line, append-only outside `memory-lock.ts`: `id` (`matter_` and 12 hex, preserved across
 migration), `rev`, `matterKey`, `title`, `goal`, `nextStep`, `people` (folded dynamically via `people.refOf` at read

@@ -21,33 +21,27 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 - `complaints.jsonl`: `recordComplaints`, run by the desk; it may drop only a torn last line.
 - `publications.jsonl`: `publishUnits`.
 - `matter-icons.jsonl`: `pickMatterIcons`. His `matter-icon` or `matter-direction` correction wins.
-- `matter-versions.jsonl`: `appendMatter` (`memory/matters/matter-store.ts`; it stores every open version with a
-  next look, `withNextLook`, numbered past every stored version of its matter, so a deletion's hidden key, read by
-  time, never catches a later write): his controls directly; every other writer (the arrival's observer, the night's
-  sweep, an offer mark, and a matter watch's match, `host/matter-waits.ts`, which only runs the observer's filter)
-  through `appendUnlessMoved` (a batch: `appendAllUnlessMoved`, which also drops the later versions of a stale id), which
-  drops a stale write so his controls always win; single-line synchronous appends
-  outside `memory-lock.ts`; `readMatters` projects the latest version per id
-  not citing a deleted/cut source, a folded matter gone while its holder holds it (`foldedInto`, `readMatterNow`), each
-  as stored: every writer reads that. Only the gate's read (`readMattersForGate`: the push, the inbox mark,
-  decisions, matter reads) adds the hidden closure's mark, never written back: a matter he closed himself or marked not
-  useful that a deletion hid whole leaves ids only (`HiddenClosure`: its channels and people, never `matterKey`), so a
-  new matter on those with those people within 30 days reads `private`, unless strong, high impact and with a deadline.
-  (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are retired; only the replay's past
-  step reads the first three, `scripts/replay-matters-migrate.ts`, deleted once the replay window starts after 4 Dec 2026.)
-- `matter-log.jsonl` (#2443): `appendMatterEvent` (`memory/matters/matter-events.ts`), and `appendCarriedEvents` for
-  the carry (`carryLegacyMatter`, `matter-carry.ts`: every `appendMatter` version, as the narrow events that bring the
-  log's matter to it, his controls as his), single-line synchronous appends of narrow `MatterEvent`s, read by
+- `matter-versions.jsonl`: read-only history since #2443 (E2b-2): nothing writes it, `init` makes none. Read only by
+  the migration (`readMatters`: `migrateMatterLog`, `enrichMatterLog`) and a deletion's preview (`matterShownLayers`,
+  `keptMatterVersionsOf`). (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are
+  retired; only the replay's past step reads the first three, `scripts/replay-matters-migrate.ts`, deleted once the
+  replay window starts after 4 Dec 2026.)
+- `matter-log.jsonl` (#2443), matters' one live store: `appendMatterEvent` (`memory/matters/matter-events.ts`), his
+  controls (`recordMatterControl`), and `appendMatter`/`appendMatters` (`matter-store.ts`: the observer, the night's
+  sweep, an offer mark), which write a version as the narrow events that bring the log's matter to it
+  (`appendMatterAsEvents`, `matter-carry.ts`) and drop a stale one (its `rev`, the log's revision, moved since it was
+  read) so his controls always win; single-line synchronous appends of narrow `MatterEvent`s, read by
   `projectMatterLog` (folded by `projectMatterEvents`: his event on a field beats Life's later ones on it; Life never
   closes on the raising line alone; after his reopen, a close of Life's needs a raw ref newer than it), which both
   writers check against too, so a race settles at read. A model's event rests on its run's reads (`evidence`: a raw
-  read, no made-up long number). The migration (`migrateMatterLog`, E1) moved every matter in once; since, his control
-  goes to the log first, and to `matter-versions.jsonl` (carried back) for a matter the log doesn't hold. That file is
-  read-only history once its writers go: every reader reads the log since E2b-1 (`readMattersNow`,
-  `readMattersForGateNow`: the book, the matter reads, decisions, the hand-out, extraction, standing rules, deletion
-  previews), the versions only on an install not moved yet and for the marks the log doesn't hold (delivery, his
-  feedback, the closures he rejected), which must move before the writers go. Life's reading (title, evidence, impact,
-  delivery, deadline, areas, next step, unknowns, sources with quotes) is the `opened` and `revised` events'. A matter
+  read, no made-up long number). The migration (`migrateMatterLog`, E1) moved every matter in once, and
+  `enrichMatterLog` gives a matter moved before E2b-2 its full reading and marks once. Every reader reads the log
+  (`readMattersNow`). Only the gate's read (`readMattersForGateNow`: the push, the inbox mark, decisions, matter reads)
+  adds the hidden closure's mark, never written back: a matter he closed himself or marked not useful that a deletion
+  took whole leaves ids only (`HiddenClosure`: its channels and people, never `matterKey`), so a new matter on those
+  with those people within 30 days reads `private`, unless strong, high impact and with a deadline. Life's reading (title, evidence, impact,
+  delivery, deadline, areas, next step, unknowns, sources with quotes, key, policy, next look) is the `opened` and
+  `revised` events'; delivery marks are `notified` events, his feedback and rejected closures his pins. A matter
   is admitted only when Life owes a result (his ask, an agent on his words, or an obligation inferred from raw evidence with an identifiable ending); an owed observation
   alone stays his step. Every open matter carries a watch, a step he owes, or a live lease (`uncarriedOpenMattersOf`).
   Readers of open matters read the open-matter index (`readOpenMattersIndexed`, `matter-index.ts`), never the whole log.
@@ -108,7 +102,7 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 
 Everything that writes `memory/` holds `locked` (`memory-lock.ts`), except single-line synchronous appends: his
 corrections, `told-life.jsonl`, `instructions.jsonl`,
-`complaints.jsonl`, `decisions.jsonl`, `matter-versions.jsonl`, `matter-log.jsonl`, `files.jsonl`, the by-day `read-replies/` lines, `ledger.jsonl`'s writers, the
+`complaints.jsonl`, `decisions.jsonl`, `matter-log.jsonl`, `files.jsonl`, the by-day `read-replies/` lines, `ledger.jsonl`'s writers, the
 watcher's `matter-icons.jsonl` lines (skipped while the lock is held) and `appointment-events.jsonl` (one chain across
 processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the watcher and the desk each hold a lock in
 `MACHINE_DIR` (`docs/operations.md`); the desk never takes the memory lock.

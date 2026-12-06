@@ -13,8 +13,9 @@ import {
 } from "./decisions/agent-questions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "./draft-send";
-import { appendMatter, findMatter } from "./matters/matter-store";
-import { MATTER_VERSIONS } from "./memory-files";
+import { findMatter } from "./matters/matter-store";
+import { seedMatters } from "./matters/test-matters";
+import { MATTER_LOG } from "./memory-files";
 
 // His own send answers a card (`answered-himself.ts`): his message in its draft's chat, or his mail to its recipients,
 // withdraws it by code, and its matter becomes his. Made-up chats, mail and people.
@@ -101,7 +102,7 @@ const mailCard = (over = {}) =>
 
 beforeEach(() => {
   rmSync(DECISIONS, { force: true });
-  rmSync(MATTER_VERSIONS, { force: true });
+  rmSync(MATTER_LOG, { force: true });
 });
 afterEach(() => setSystemTime());
 
@@ -219,34 +220,36 @@ test("a card with no draft is untouched, and the same asker's second draft into 
 
 test("his own mail to a mail draft's recipient after the ask withdraws the card, and his send makes its matter his", async () => {
   const matterId = "matter_00000000a601";
-  appendMatter({
-    areas: [],
-    at: NOW.toISOString(),
-    deadline: null,
-    delivery: "offer",
-    evidence: "strong",
-    feedback: null,
-    goal: "The boiler is fixed",
-    id: matterId,
-    impact: "medium",
-    materialChange: "none",
-    matterKey: matterId,
-    nextLook: null,
-    notifiedAt: null,
-    notifiedDeadline: null,
-    notifiedVersions: null,
-    people: [],
-    policyHash: "0123456789abcdef",
-    projects: [],
-    rev: 1,
-    schemaVersion: 1,
-    snoozedUntil: null,
-    sources: [{ at: NOW.toISOString(), sourceRef: "msg:gmail|a601" }],
-    state: "open",
-    steps: [],
-    title: "Boiler",
-    unknowns: [],
-  });
+  seedMatters([
+    {
+      areas: [],
+      at: NOW.toISOString(),
+      deadline: null,
+      delivery: "offer",
+      evidence: "strong",
+      feedback: null,
+      goal: "The boiler is fixed",
+      id: matterId,
+      impact: "medium",
+      materialChange: "none",
+      matterKey: matterId,
+      nextLook: null,
+      notifiedAt: null,
+      notifiedDeadline: null,
+      notifiedVersions: null,
+      people: [],
+      policyHash: "0123456789abcdef",
+      projects: [],
+      rev: 1,
+      schemaVersion: 1,
+      snoozedUntil: null,
+      sources: [{ at: NOW.toISOString(), sourceRef: "msg:gmail|a601" }],
+      state: "open",
+      steps: [],
+      title: "Boiler",
+      unknowns: [],
+    },
+  ]);
   const { id } = await mailCard({ subject: matterId });
   const none = () => [];
   const mailAt = (min: number) => () => [

@@ -21,14 +21,16 @@ import {
 } from "./matter-events";
 import { matterNowOfLegacy, rawRefOfLegacy } from "./matter-legacy";
 
-// The legacy store carried into the matter log (#2443, E1): a `matter-versions.jsonl` version as the narrow events that
-// bring the log's matter to it (`legacyEventsOf`), written for every version the legacy writers append
-// (`appendMatter`) and, once, for every matter the migration moves (`carryLegacyMatters`, `host/migrate.ts`). Only a
+// A matter worked out whole (`Matter`, the snapshot shape) written into the matter log as the narrow events that bring
+// the log's matter to it (`legacyEventsOf`, `appendMatterAsEvents`): for every matter Life's writers work out (the
+// observer, the sweep, a watch's match, an offer mark: `appendMatter`, `matter-store.ts`) and, once, for every matter
+// the migration moves from the read-only `matter-versions.jsonl` (`carryLegacyMatters`, `host/migrate.ts`). Only a
 // matter the log holds, one he touched, or one passing the admission bar (`isAdmittedOf`) enters it, and only carrying
-// a watch, a step he owes or a live lease. Deleted with the legacy writers, once every reader reads the log (#2443).
+// a watch, a step he owes or a live lease. His controls and marks are his events only from the migration
+// (`isFromHistory`): live, he writes them himself (`matter-controls.ts`).
 
-/** Who wrote a legacy version: his control, a model's reading (the observer, the sweep, the arrival), or code. */
-export type CarriedBy = MatterEvent["by"];
+/** Who worked a matter out: a model's reading (the observer, the sweep, the arrival), or code (a watch's match, a mark). */
+export type CarriedBy = Exclude<MatterEvent["by"], "owner">;
 
 /** His pin on a matter's field, as the log's `pin` event holds it. */
 export type MatterPin = Extract<MatterEvent, { kind: "pin" }>["pin"];
@@ -66,9 +68,14 @@ export const isAdmittedOf = (m: Matter) =>
 const rawOf = (refs: readonly RawRef[]) =>
   refs.filter((r) => !isDerivedRefOf(r.ref)).slice(0, 6);
 
-/** What a carry is given beside the version: who wrote it, his pins, a desk wait standing for its watch. */
+/**
+ * What a carry is given beside the version: who wrote it, whether it is read from `matter-versions.jsonl` (the
+ * migration: its controls and marks carried as his events, its `legacy` line), his pins, a desk wait standing for its
+ * watch.
+ */
 interface Carry {
   by: CarriedBy;
+  isFromHistory?: boolean;
   pins?: readonly MatterPin[];
   watch?: MatterWatch;
 }
@@ -98,7 +105,7 @@ const withRawPrimaryOf = (m: Matter): MatterNow => {
 
 /** Adds one event of the matter being carried, by `by`, unless it doesn't parse; returns it. */
 type Add = (
-  by: CarriedBy,
+  by: MatterEvent["by"],
   e: Record<string, unknown>
 ) => MatterEvent | undefined;
 
@@ -127,17 +134,18 @@ function addSteps(
   add: Add,
   by: CarriedBy
 ) {
-  const life = by === "owner" ? "code" : by;
   const raising = rawOf([legacy.primary]);
   for (const s of legacy.steps) {
-    const had = logged?.steps.find((x) => x.refs[0]?.ref === s.id);
+    const had = logged?.steps.find(
+      (x) => x.id === s.id || x.refs[0]?.ref === s.id
+    );
     const refs = [...s.refs, ...raising.filter((r) => r.ref !== s.id)].slice(
       0,
       6
     );
     const step =
       had ??
-      add(life, {
+      add(by, {
         kind: "step",
         owes: "owner",
         refs,
@@ -158,7 +166,11 @@ const READING_KEYS = [
   "delivery",
   "evidence",
   "impact",
+  "materialChange",
+  "matterKey",
+  "nextLook",
   "nextStep",
+  "policyHash",
   "sources",
   "title",
   "unknowns",
@@ -189,11 +201,12 @@ function addReading(
     return;
   }
   const { sources, ...read } = next;
-  add(by === "owner" ? "code" : by, {
+  add(by, {
     kind: "revised",
     refs: sources,
     ...Object.fromEntries(Object.entries(read).filter(([, v]) => v !== null)),
     deadline: read.deadline,
+    nextLook: read.nextLook,
   });
 }
 
@@ -212,29 +225,45 @@ function addWatch(
       since !== undefined &&
       Date.parse(since) > Date.parse(logged.watch.since));
   if (watch && isNewer && legacy.lifecycle !== "closed") {
-    add(o.by === "owner" ? "code" : o.by, { kind: "watch", watch });
+    add(o.by, { kind: "watch", watch });
   }
 }
 
-/** His pins and controls the log lacks: his own events (a hand-back only when he wrote the version). */
+/** His marks the version holds as his pins: his feedback, the closures his reopen rejected. Pure. */
+const marksOf = (legacy: MatterNow): MatterPin[] => [
+  ...(legacy.feedback
+    ? [{ field: "feedback" as const, value: legacy.feedback }]
+    : []),
+  ...(legacy.rejectedClosures
+    ? [{ field: "rejectedClosures" as const, value: legacy.rejectedClosures }]
+    : []),
+];
+
+/** Each of `pins` the log's matter doesn't hold already, as his. */
+function addPins(
+  pins: readonly MatterPin[],
+  logged: MatterNow | undefined,
+  add: Add
+) {
+  for (const pin of pins) {
+    // On a matter new to the log, every pin of his: it holds its field against Life's later events.
+    if (!(logged && isSamePin(logged, pin))) {
+      add("owner", { kind: "pin", pin });
+    }
+  }
+}
+
+/** His pins, marks and controls the log lacks, as his own events (the migration's carry). */
 function addHis(
   legacy: MatterNow,
   logged: MatterNow | undefined,
   o: Carry,
   add: Add
 ) {
-  for (const pin of o.pins ?? []) {
-    // On a matter new to the log, every pin of his: it holds its field against Life's later events.
-    if (!(logged && isSamePin(logged, pin))) {
-      add("owner", { kind: "pin", pin });
-    }
-  }
+  addPins([...(o.pins ?? []), ...marksOf(legacy)], logged, add);
   const control = logged?.control ?? "life";
   if (legacy.control === "owner" && control === "life") {
     add("owner", { action: "take", kind: "control" });
-  }
-  if (legacy.control === "life" && control === "owner" && o.by === "owner") {
-    add("owner", { action: "hand_back", kind: "control" });
   }
   if (legacy.snoozedUntil && legacy.snoozedUntil !== logged?.snoozedUntil) {
     add("owner", {
@@ -248,6 +277,31 @@ function addHis(
   }
 }
 
+/**
+ * When it was last shown to him, where the log's is older: at that instant (so it spends only a snooze or Later
+ * that ended before it), never on a closed matter.
+ */
+function addNotified(
+  legacy: MatterNow,
+  logged: MatterNow | undefined,
+  add: Add
+) {
+  const shown = legacy.notified;
+  const lastAt = logged?.notified?.at;
+  if (
+    shown &&
+    legacy.lifecycle !== "closed" &&
+    Date.parse(shown.at) > (lastAt ? Date.parse(lastAt) : -1)
+  ) {
+    add("code", {
+      at: shown.at,
+      deadline: shown.deadline,
+      kind: "notified",
+      versions: shown.versions,
+    });
+  }
+}
+
 /** Its lifecycle where the log's differs: merged, closed (on its raw closing refs), closing, or reopened. */
 function addLifecycle(
   m: Matter,
@@ -256,10 +310,9 @@ function addLifecycle(
   add: Add,
   by: CarriedBy
 ) {
-  const life = by === "owner" ? "code" : by;
   const lifecycle = logged?.lifecycle ?? "open";
   if (legacy.mergedInto && !logged?.mergedInto) {
-    add(life, { into: legacy.mergedInto, kind: "merged_into" });
+    add(by, { into: legacy.mergedInto, kind: "merged_into" });
   } else if (legacy.closed && lifecycle !== "closed") {
     add(by, {
       ending: legacy.closed.ending,
@@ -267,7 +320,7 @@ function addLifecycle(
       refs: rawOf(legacy.closed.refs),
     });
   } else if (legacy.lifecycle === "closing" && lifecycle === "open") {
-    add(life, {
+    add(by, {
       kind: "closing",
       refs: rawOf(refsAtOf(m, m.closingRefs ?? [])),
     });
@@ -289,8 +342,9 @@ function addLifecycle(
 
 /**
  * The events that bring the log's matter (`logged`, none yet) to legacy version `m` as it reads (`matterNowOfLegacy`):
- * its opening (with the `legacy` version it came from), Life's reading (`revised`), each step he owes, its watch, his pins and controls, and its
- * lifecycle. His pins and controls are his events; the rest are Life's (`by`, code's when he wrote the version). Each
+ * its opening (with the `legacy` version it came from, from history), Life's reading (`revised`), each step he owes,
+ * its watch, his pins and controls (from history), its lifecycle, and when it was last shown to him. His pins and
+ * controls are his events; the rest are Life's (`by`). Each
  * is checked by the log's fold when written (`appendCarriedEvents`). Its ids minted here.
  */
 export function legacyEventsOf(
@@ -302,7 +356,7 @@ export function legacyEventsOf(
   const out: MatterEvent[] = [];
   const add = adderOf(m, out);
   if (!logged) {
-    add(o.by === "owner" ? "code" : o.by, {
+    add(o.by, {
       deadline: legacy.deadline,
       delivery: legacy.delivery,
       evidence: legacy.evidence,
@@ -315,13 +369,22 @@ export function legacyEventsOf(
       projects: legacy.projects,
       title: legacy.title,
     });
-    add("code", { file: "matter-versions.jsonl", kind: "legacy", rev: m.rev });
+    if (o.isFromHistory) {
+      add("code", {
+        file: "matter-versions.jsonl",
+        kind: "legacy",
+        rev: m.rev,
+      });
+    }
   }
   addReading(legacy, logged, add, o.by);
   addSteps(legacy, logged, add, o.by);
   addWatch(legacy, logged, o, add);
-  addHis(legacy, logged, o, add);
+  if (o.isFromHistory) {
+    addHis(legacy, logged, o, add);
+  }
   addLifecycle(m, legacy, logged, add, o.by);
+  addNotified(legacy, logged, add);
   return out;
 }
 
@@ -336,12 +399,12 @@ export type CarryOutcome =
   | "uncarried";
 
 /**
- * Legacy version `m`, just written by `by` (or moved by the migration), carried into the log at `file`
- * (`legacyEventsOf`). A matter the log doesn't hold enters it only on his control, his touch (`isTouched`) or the
- * admission bar (`isAdmittedOf`), and only whole: its opening accepted (raw), a close the log accepts as such, and
- * open only carrying a watch, a step he owes or a live lease (`hasLease`). Else it stays read-only history.
+ * Matter `m`, worked out by `by` (or moved by the migration), written into the log at `file` (`legacyEventsOf`). A
+ * matter the log doesn't hold enters it only on his touch (`isTouched`) or the admission bar (`isAdmittedOf`), and
+ * only whole: its opening accepted (raw), a close the log accepts as such, and open only carrying a watch, a step he
+ * owes or a live lease (`hasLease`). Else it is not written (and, moved by the migration, stays read-only history).
  */
-export function carryLegacyMatter(
+export function appendMatterAsEvents(
   m: Matter,
   o: Carry & {
     d?: Deletions;
@@ -355,8 +418,7 @@ export function carryLegacyMatter(
   const nowOf = (events: readonly MatterEvent[]) =>
     projectMatterEvents(events, () => undefined).matters[0];
   const logged = nowOf(existing);
-  const isHis = o.by === "owner" || o.isTouched === true;
-  if (!(logged || isHis || isAdmittedOf(m))) {
+  if (!(logged || o.isTouched || isAdmittedOf(m))) {
     return {
       events: [],
       outcome: m.matterKey.startsWith(loneStepKeyOf(""))
@@ -387,21 +449,26 @@ const loggedEventsOf = (id: string, file: string, d: Deletions) =>
   readMatterLog(file).filter((e) => e.matterId === id && !isEventDeleted(e, d));
 
 /**
- * Legacy version `m`'s reading carried onto the log's matter when the log holds it with none yet (taken before E2b-1,
- * `enrichMatterLog`): one `revised` (`addReading`), nothing else. The events written.
+ * Legacy version `m`'s reading, marks and his marks carried onto the log's matter moved in before the log held them
+ * (taken before E2b-2, `enrichMatterLog`): a `revised` when the reading differs (its key, rules and change too), when
+ * it was last shown (`notified`), his feedback and rejected closures (his pins); nothing else. The events written.
  */
-export function carryLegacyReading(
+export function carryLegacyMarks(
   m: Matter,
   o: { d?: Deletions; file?: string } = {}
 ) {
   const file = o.file ?? MATTER_LOG;
   const existing = loggedEventsOf(m.id, file, o.d ?? deletionsNow());
   const [logged] = projectMatterEvents(existing, () => undefined).matters;
-  if (!logged || logged.sources) {
+  if (!logged) {
     return [];
   }
+  const legacy = withRawPrimaryOf(m);
   const out: MatterEvent[] = [];
-  addReading(withRawPrimaryOf(m), logged, adderOf(m, out), "model");
+  const add = adderOf(m, out);
+  addReading(legacy, logged, add, "model");
+  addPins(marksOf(legacy), logged, add);
+  addNotified(legacy, logged, add);
   return appendCarriedEvents(existing, out, file);
 }
 
@@ -452,7 +519,7 @@ export interface CarryInputs {
 }
 
 /**
- * Every live legacy matter carried into the log at `file` once (`carryLegacyMatter`): touched when his corrections or
+ * Every live legacy matter carried into the log at `file` once (`appendMatterAsEvents`): touched when his corrections or
  * decisions name it, he holds, snoozed, deferred or marked it, or the desk works on it; his latest pin per field
  * (`matter-direction`'s goal, `matter-important`, `matter-icon`, `matter-project`); an open assignment's wait as its
  * watch. Idempotent: what the log already reads is never written again. The outcome per matter id.
@@ -485,11 +552,12 @@ export function carryLegacyMatters(o: CarryInputs) {
         decisions.some((x) => x.matter === m.id) ||
         corrections.some((x) => isOf(x, m));
       const watch = o.desk.waits.get(m.id);
-      const done = carryLegacyMatter(m, {
+      const done = appendMatterAsEvents(m, {
         by: "model",
         d,
         file: o.file,
         hasLease: (id) => o.desk.leases.has(id),
+        isFromHistory: true,
         isTouched,
         pins: [...pins.values()],
         ...(watch && { watch }),

@@ -1,24 +1,21 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NO_DELETIONS } from "../memory/deletions";
-import { recordMatterControl } from "../memory/matters/matter-controls";
 import {
   appendMatterEvent,
   projectMatterLog,
 } from "../memory/matters/matter-events";
-import { appendMatter, readMatters } from "../memory/matters/matter-store";
-import type { MatterNow } from "../records/matter-event";
-import type { Matter } from "../records/matter-version";
+import type { MatterNow, MatterWatch } from "../records/matter-event";
 import {
   expiredWatchesOf,
   lookForMatterWaits,
   matchesOf,
+  openWatchesOf,
   readMatterWakes,
   recordWaitMatches,
   seenKeyOf,
-  waitingOf,
 } from "./matter-waits";
 
 // The one watch loop (#2443, C2): made-up chats, messages, and amounts.
@@ -27,16 +24,17 @@ const SINCE = "2026-11-28T10:00:00.000Z";
 
 const matter = (
   id: string,
-  events: NonNullable<Matter["wait"]>["events"],
+  triggers: MatterWatch["triggers"],
   ends = false,
-  over: Partial<Matter> = {}
+  over: Partial<MatterNow> = {}
 ) =>
   ({
+    control: "life",
     id,
-    state: "open",
-    wait: { ends, events, expects: "a fact", since: SINCE },
+    lifecycle: "open",
+    watch: { ends, expects: "a fact", since: SINCE, triggers },
     ...over,
-  }) as unknown as Matter;
+  }) as unknown as MatterNow;
 
 const message = (
   chat: string,
@@ -72,7 +70,7 @@ const DEPOSIT = [
 ];
 
 test("a matter's watch matches the first event from its chat at or after its since, never an earlier one or another chat", () => {
-  const waiting = waitingOf([
+  const waiting = openWatchesOf([
     matter("matter_000000000001", [{ chat: "chat-locksmith", from_me: false }]),
   ]);
   const found = matchesOf(waiting, [
@@ -85,7 +83,7 @@ test("a matter's watch matches the first event from its chat at or after its sin
 });
 
 test("a matter watch omitting `from_me` stays incoming-only so his own follow-up never closes it", () => {
-  const waiting = waitingOf([
+  const waiting = openWatchesOf([
     matter("matter_000000000099", [{ chat: "chat-locksmith" }], true),
   ]);
   const own = {
@@ -111,7 +109,7 @@ test("a matter watch omitting `from_me` stays incoming-only so his own follow-up
 });
 
 test("silence matches nothing; a payment by its amount settles one matter only, and never one already claimed", () => {
-  const waiting = waitingOf([
+  const waiting = openWatchesOf([
     matter("matter_000000000002", DEPOSIT, true),
     matter("matter_000000000003", DEPOSIT, true),
   ]);
@@ -129,14 +127,14 @@ test("silence matches nothing; a payment by its amount settles one matter only, 
 });
 
 test("one message answers every matter waiting on its chat; a closed matter waits for nothing", () => {
-  const waiting = waitingOf([
+  const waiting = openWatchesOf([
     matter("matter_000000000004", [{ chat: "chat-locksmith", from_me: false }]),
     matter("matter_000000000005", [{ chat: "chat-locksmith", from_me: false }]),
     {
       ...matter("matter_000000000006", [
         { chat: "chat-locksmith", from_me: false },
       ]),
-      state: "done" as const,
+      lifecycle: "closed" as const,
     },
   ]);
   const found = matchesOf(waiting, [
@@ -149,7 +147,7 @@ test("one message answers every matter waiting on its chat; a closed matter wait
 });
 
 test("a payment booked without an instant matches a watch begun the same day, by day; never one begun after it", () => {
-  const waiting = waitingOf([matter("matter_000000000007", DEPOSIT, true)]);
+  const waiting = openWatchesOf([matter("matter_000000000007", DEPOSIT, true)]);
   const dateOnly = (day: string) => ({
     ...payment(250, `d-${day}`),
     source: { at: `${day}T00:00:00.000Z`, sourceRef: `payments:d-${day}` },
@@ -163,7 +161,7 @@ test("a payment booked without an instant matches a watch begun the same day, by
 });
 
 test("a watch that does not end its matter never matches the same payment twice, yet still hears an earlier one booked late", () => {
-  const waiting = waitingOf([matter("matter_000000000008", DEPOSIT)]);
+  const waiting = openWatchesOf([matter("matter_000000000008", DEPOSIT)]);
   const late = {
     ...payment(250, "p0"),
     source: { at: "2026-11-28T11:00:00.000Z", sourceRef: "payments:p0" },
@@ -181,93 +179,22 @@ test("a watch that does not end its matter never matches the same payment twice,
   ).toBe("payments:p0");
 });
 
-test("a match on a matter he moved since it was read is dropped and stays unseen; else it makes the matter due, emits a facts-only wake, and is seen", () => {
-  const waited: Matter = {
-    areas: [],
-    at: SINCE,
-    deadline: null,
-    delivery: "offer",
-    evidence: "strong",
-    feedback: null,
-    goal: "Hear back from the locksmith",
-    id: "matter_000000000010",
-    impact: "medium",
-    materialChange: "none",
-    matterKey: "locksmith",
-    nextLook: null,
-    notifiedAt: null,
-    notifiedDeadline: null,
-    notifiedVersions: null,
-    people: [],
-    policyHash: "0000000000000000",
-    projects: [],
-    rev: 1,
-    schemaVersion: 1,
-    snoozedUntil: null,
-    sources: [
-      {
-        at: SINCE,
-        channel: "whatsapp",
-        quote: "I'll send the locksmith",
-        sourceRef: "msg:whatsapp|w0",
-      },
-    ],
-    state: "open",
-    steps: [{ kind: "waiting_on_someone", ref: "msg:whatsapp|w0" }],
-    title: "Locksmith",
-    unknowns: [],
-    wait: {
-      events: [{ chat: "chat-locksmith", from_me: false }],
-      expects: "a fact",
-      since: SINCE,
-    },
-  };
+test("a match emits a facts-only wake, is seen, and writes nothing", () => {
+  const dir = mkdtempSync(join(tmpdir(), "matter-waits-"));
+  const logFile = join(dir, "matter-log.jsonl");
+  const waited = matter("matter_000000000010", [
+    { chat: "chat-locksmith", from_me: false },
+  ]);
   const now = new Date("2026-11-28T13:00:00.000Z");
-  const run = (isMoved: boolean) => {
-    const dir = mkdtempSync(join(tmpdir(), "matter-waits-"));
-    const legacyFile = join(dir, "a.jsonl");
-    const logFile = join(dir, "log.jsonl");
-    appendMatter(waited, legacyFile);
-    if (isMoved) {
-      recordMatterControl(
-        waited.id,
-        { kind: "dismiss" },
-        { file: legacyFile, now }
-      );
-    }
-    const waiting = waitingOf([waited]);
-    const matched = matchesOf(waiting, [
-      message(
-        "chat-locksmith",
-        "2026-11-28T12:00:00.000Z",
-        "r1",
-        "secret words"
-      ),
-    ]);
-    const seen: Record<string, string> = {};
-    const res = recordWaitMatches(matched, waiting, seen, now, {
-      legacyFile,
-      logFile,
-    });
-    const [live] = readMatters(NO_DELETIONS, undefined, legacyFile);
-    return {
-      isStale: res.isStale,
-      seen: Object.keys(seen),
-      state: live?.state,
-      wakes: res.wakes,
-    };
-  };
-  expect(run(true)).toEqual({
-    isStale: true,
-    seen: [],
-    state: "dismissed",
-    wakes: [],
-  });
-  const fresh = run(false);
-  expect(fresh.isStale).toBe(false);
-  expect(fresh.seen).toEqual([seenKeyOf(waited.id, "msg:whatsapp|r1")]);
-  expect(fresh.state).toBe("open");
-  expect(fresh.wakes).toEqual([
+  const waiting = openWatchesOf([waited]);
+  const matched = matchesOf(waiting, [
+    message("chat-locksmith", "2026-11-28T12:00:00.000Z", "r1", "secret words"),
+  ]);
+  const seen: Record<string, string> = {};
+  const res = recordWaitMatches(matched, waiting, seen, now, logFile);
+  expect(Object.keys(seen)).toEqual([seenKeyOf(waited.id, "msg:whatsapp|r1")]);
+  expect(existsSync(logFile)).toBe(false);
+  expect(res.wakes).toEqual([
     {
       at: now.toISOString(),
       eventId: `${waited.id}:watch:msg:whatsapp|r1`,
@@ -280,19 +207,18 @@ test("a match on a matter he moved since it was read is dropped and stays unseen
       why: "watch",
     },
   ]);
-  expect(JSON.stringify(fresh.wakes)).not.toContain("secret words");
+  expect(JSON.stringify(res.wakes)).not.toContain("secret words");
 });
 
 // Regression case: one-watch-narrow-code-close
-test("one-watch-narrow-code-close: narrow ends:true watch closes by code with raw ref in log and legacy store; broad filter only emits matter.woke", () => {
+test("one-watch-narrow-code-close: narrow ends:true watch closes by code with raw ref in the log; broad filter only emits matter.woke", () => {
   const dir = mkdtempSync(join(tmpdir(), "matter-waits-code-close-"));
   const logFile = join(dir, "matter-log.jsonl");
-  const legacyFile = join(dir, "matter-versions.jsonl");
   const narrowId = "matter_00000000c201";
   const broadId = "matter_00000000c202";
   const now = new Date("2026-11-29T10:00:00.000Z");
 
-  // Open narrow-watch matter in both log and legacy (shadow mode).
+  // An open matter with a narrow watch.
   appendMatterEvent(
     {
       at: SINCE,
@@ -321,88 +247,15 @@ test("one-watch-narrow-code-close: narrow ends:true watch closes by code with ra
     },
     { file: logFile }
   );
-  appendMatter(
-    {
-      areas: [],
-      at: SINCE,
-      deadline: null,
-      delivery: "offer",
-      evidence: "strong",
-      feedback: null,
-      goal: "Deposit of 250 EUR is paid",
-      id: narrowId,
-      impact: "medium",
-      materialChange: "none",
-      matterKey: "deposit-250",
-      nextLook: null,
-      notifiedAt: null,
-      notifiedDeadline: null,
-      notifiedVersions: null,
-      people: [],
-      policyHash: "0000000000000000",
-      projects: [],
-      rev: 1,
-      schemaVersion: 1,
-      snoozedUntil: null,
-      sources: [
-        { at: SINCE, channel: "whatsapp", sourceRef: "msg:whatsapp|ask1" },
-      ],
-      state: "open",
-      steps: [{ kind: "to_do", ref: "msg:whatsapp|ask1" }],
-      title: "Deposit",
-      unknowns: [],
-      wait: {
-        ends: true,
-        events: DEPOSIT,
-        expects: "250 EUR deposit booked",
-        since: SINCE,
-      },
-    },
-    legacyFile
+  // A broad watch with ends:true (no text_matches!) must NOT close by code.
+  const broad = matter(
+    broadId,
+    [{ chat: "chat-locksmith", from_me: false }],
+    true
   );
 
-  // Broad legacy watch with ends:true (no text_matches!) must NOT close by code.
-  const broadLegacy: Matter = {
-    areas: [],
-    at: SINCE,
-    deadline: null,
-    delivery: "offer",
-    evidence: "strong",
-    feedback: null,
-    goal: "Hear from locksmith",
-    id: broadId,
-    impact: "medium",
-    materialChange: "none",
-    matterKey: "locksmith-broad",
-    nextLook: null,
-    notifiedAt: null,
-    notifiedDeadline: null,
-    notifiedVersions: null,
-    people: [],
-    policyHash: "0000000000000000",
-    projects: [],
-    rev: 1,
-    schemaVersion: 1,
-    snoozedUntil: null,
-    sources: [
-      { at: SINCE, channel: "whatsapp", sourceRef: "msg:whatsapp|ask2" },
-    ],
-    state: "open",
-    steps: [{ kind: "waiting_on_someone", ref: "msg:whatsapp|ask2" }],
-    title: "Locksmith broad",
-    unknowns: [],
-    wait: {
-      ends: true,
-      events: [{ chat: "chat-locksmith", from_me: false }],
-      expects: "any reply",
-      since: SINCE,
-    },
-  };
-  appendMatter(broadLegacy, legacyFile);
-
   const logMatters = projectMatterLog(NO_DELETIONS, undefined, logFile).matters;
-  const legacyMatters = readMatters(NO_DELETIONS, undefined, legacyFile);
-  const waiting = waitingOf([...legacyMatters, ...logMatters]);
+  const waiting = openWatchesOf([...logMatters, broad]);
   expect(waiting.find((w) => w.id === narrowId)?.canCloseByCode).toBe(true);
   expect(waiting.find((w) => w.id === broadId)?.canCloseByCode).toBe(false);
 
@@ -416,10 +269,7 @@ test("one-watch-narrow-code-close: narrow ends:true watch closes by code with ra
     ),
   ]);
   const seen: Record<string, string> = {};
-  const res = recordWaitMatches(matched, waiting, seen, now, {
-    legacyFile,
-    logFile,
-  });
+  const res = recordWaitMatches(matched, waiting, seen, now, logFile);
 
   expect(res.closed).toEqual([narrowId]);
   expect(res.claimedPayments).toEqual(["payments:p-deposit"]);
@@ -455,11 +305,6 @@ test("one-watch-narrow-code-close: narrow ends:true watch closes by code with ra
       },
     ],
   });
-  const closedLegacy = readMatters(NO_DELETIONS, undefined, legacyFile).find(
-    (m) => m.id === narrowId
-  );
-  expect(closedLegacy?.state).toBe("done");
-  expect(closedLegacy?.closingRefs).toEqual(["payments:p-deposit"]);
 });
 
 // Regression case: one-watch-owner-hold-until-hand-back (watch evaluator side)
@@ -476,6 +321,7 @@ test("ownerHoldsSince / control:owner blocks non-ending watch matches and until-
     people: [],
     primary: { at: SINCE, ref: "msg:whatsapp|h1" },
     projects: [],
+    revision: 1,
     splitInto: [],
     steps: [],
     watch: {
@@ -491,7 +337,7 @@ test("ownerHoldsSince / control:owner blocks non-ending watch matches and until-
     control: "life",
     id: "matter_00000000c211",
   };
-  const waiting = waitingOf([heldLog, openLog]);
+  const waiting = openWatchesOf([heldLog, openLog]);
   const matched = matchesOf(waiting, [
     message("chat-locksmith", "2026-11-28T11:00:00.000Z", "m1"),
   ]);
@@ -510,7 +356,6 @@ test("ownerHoldsSince / control:owner blocks non-ending watch matches and until-
 test("lookForMatterWaits persists facts-only wakes for until expiry and reads them via readMatterWakes", async () => {
   const dir = mkdtempSync(join(tmpdir(), "matter-waits-loop-"));
   const logFile = join(dir, "matter-log.jsonl");
-  const legacyFile = join(dir, "matter-versions.jsonl");
   const indexFile = join(dir, "matter-index.json");
   const cursorFile = join(dir, "matter-waits.json");
   const id = "matter_00000000c220";
@@ -549,7 +394,6 @@ test("lookForMatterWaits persists facts-only wakes for until expiry and reads th
     channels: [],
     cursorFile,
     indexFile,
-    legacyFile,
     logFile,
     sources: [],
   });
@@ -568,7 +412,6 @@ test("lookForMatterWaits persists facts-only wakes for until expiry and reads th
     channels: [],
     cursorFile,
     indexFile,
-    legacyFile,
     logFile,
     sources: [],
   });

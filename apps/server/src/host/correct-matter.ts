@@ -14,7 +14,6 @@ import {
   restoreMatterBefore,
 } from "../memory/matters/matter-controls";
 import { appendMatterEvent } from "../memory/matters/matter-events";
-import { matterNowOfLegacy } from "../memory/matters/matter-legacy";
 import {
   type MatterStepNow,
   matterOfSteps,
@@ -187,8 +186,8 @@ type HisControl =
   | { ending: "done" | "dropped"; kind: "closed"; refs: [] }
   | { kind: "reopened"; refs: [] };
 
-/** His control as the legacy store takes it (`recordMatterControl`), while its readers still read it (#2443). */
-const legacyControlOf = (c: HisControl): MatterControl => {
+/** His control as `recordMatterControl` takes it. */
+const matterControlOf = (c: HisControl): MatterControl => {
   if (c.kind === "closed") {
     return { kind: c.ending === "done" ? "handled" : "dismiss" };
   }
@@ -201,34 +200,13 @@ const legacyControlOf = (c: HisControl): MatterControl => {
 };
 
 /**
- * His control `c` on matter `id`, by his words `said` when he gave some: one event of the matter log
- * (`appendMatterEvent`), then the same control in `matter-versions.jsonl` while that store holds the matter (its
- * readers still read it; its version carries into the log, `carryLegacyMatter`, bringing in a matter the log didn't
- * hold yet). The matter as it now stands and whether this wrote it (`isWritten`; a control the log refuses wrote
- * nothing), or undefined when Life works on no such matter.
+ * His control `c` on matter `id`, by his words `said` when he gave some: his events in the matter log
+ * (`recordMatterControl`). The matter as the log now reads it and whether this wrote it (`isWritten`; a control the
+ * log refuses wrote nothing), or undefined when Life works on no such matter.
  */
 function controlByHisWord(id: string, c: HisControl, said?: string) {
-  const words = said?.trim();
-  const at = clock().toISOString();
-  const done = appendMatterEvent({
-    at,
-    by: "owner",
-    matterId: id,
-    ...c,
-    ...(words && words.length <= 2000 ? { said: words } : {}),
-  } as Parameters<typeof appendMatterEvent>[0]);
-  if ("refused" in done && done.refused !== "no_such_matter") {
-    return { isWritten: false };
-  }
-  const stored =
-    findMatter(id) &&
-    recordMatterControl(id, legacyControlOf(c), { now: new Date(at) });
-  if (!("refused" in done)) {
-    return { isWritten: done.isWritten, matter: done.matter };
-  }
-  return stored
-    ? { isWritten: stored.isWritten, matter: matterNowOfLegacy(stored.matter) }
-    : undefined;
+  const done = recordMatterControl(id, matterControlOf(c), { said });
+  return done && { isWritten: done.isWritten, matter: done.now };
 }
 
 /** The action step of one to-do item closed by his word: ticked, or removed on his Drop. */
@@ -319,13 +297,11 @@ function storedEndOf(
       isDropped
     );
   }
-  // Through the matter log; the store's version it wrote is what his Undo puts back from.
-  const control = controlByHisWord(matterId, {
-    ending: isDropped ? "dropped" : "done",
-    kind: "closed",
-    refs: [],
+  // His close in the matter log; the revision it left is what his Undo checks against.
+  const control = recordMatterControl(matterId, {
+    kind: isDropped ? "dismiss" : "handled",
   });
-  return control?.isWritten ? findMatter(matterId) : undefined;
+  return control?.isWritten ? control.matter : undefined;
 }
 
 /**
@@ -348,11 +324,11 @@ export async function undoMoveEnd(ref: string) {
     return;
   }
   const toChange = itemsToReopenOf(end);
-  // The store first: a sync append, refused (nothing written) when the matter moved since; a retry finds it back.
+  // The log first: his reopens, refused (nothing written) when the matter moved since; a retry finds them written.
   const restored =
     end.matterRev === undefined
       ? undefined
-      : restoreMatterBefore(end.matter, end.matterRev);
+      : restoreMatterBefore(end.matter, end.matterRev, end.steps);
   if (end.matterRev !== undefined && !restored) {
     throw new Error(
       "Not done: Life changed this matter since; nothing was undone."
@@ -364,14 +340,6 @@ export async function undoMoveEnd(ref: string) {
     note,
     end.dropped ? "restore" : "undone"
   );
-  // The matter log too (#2482): his reopen, refused (nothing written) where the store's version carried it already.
-  appendMatterEvent({
-    at: clock().toISOString(),
-    by: "owner",
-    kind: "reopened",
-    matterId: end.matter,
-    refs: [],
-  });
   const reopened = await recordCorrection({
     kind: "matter-reopened",
     matter: end.matter,

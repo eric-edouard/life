@@ -4,8 +4,10 @@ import { GoalText, MatterId, NextStep } from "./matter";
 import { MatterIconKey } from "./matter-icon";
 import {
   LIFE_LINK,
+  MaterialChange,
   MatterDelivery,
   MatterEvidence,
+  MatterFeedback,
   MatterImpact,
   MatterStepKind,
 } from "./matter-version";
@@ -66,15 +68,25 @@ export type RawRef = z.infer<typeof RawRef>;
 
 const refs = z.array(RawRef).max(6).default([]);
 
+/** A 16-hex digest: the rules a reading was made under (`policyHash`), the source versions shown (`versions`). */
+const digest16 = z.string().regex(/^[0-9a-f]{16}$/);
+
 /**
  * How Life reads a matter beside its goal (#2443, E2b-1): its name, how strong its evidence is, how much it matters,
- * whether it may be offered, its deadline. On its opening and on each `revised`; absent on lines before them.
+ * whether it may be offered, its deadline; since E2b-2 also its key (with its primary, its identity), what changed
+ * since the reading before (`materialChange`), the rules it was read under (`policyHash`) and its next look. On its opening and on
+ * each `revised`; absent on lines before them.
  */
 const READING = {
   deadline: isoDateTime.nullable().optional(),
   delivery: MatterDelivery.optional(),
   evidence: MatterEvidence.optional(),
   impact: MatterImpact.optional(),
+  materialChange: MaterialChange.optional(),
+  matterKey: text(200).optional(),
+  /** When the night's sweep next looks at it, privately (`dueAtOf`): its recheck, never a reason to tell him. */
+  nextLook: isoDateTime.nullable().optional(),
+  policyHash: digest16.optional(),
   title: text(160).optional(),
 };
 
@@ -143,13 +155,25 @@ const head = {
   said: text(2000).optional(),
 };
 
-/** His pin on one field: it beats every later model event on that field. */
+/**
+ * His pin on one field: it beats every later model event on that field. His mark on whether it was worth his time
+ * (`feedback`, null: taken back) and the closing refs his reopen rejected for good (`rejectedClosures`) are his too.
+ */
 const Pin = z.discriminatedUnion("field", [
+  z
+    .object({ field: z.literal("feedback"), value: MatterFeedback.nullable() })
+    .strict(),
   z.object({ field: z.literal("goal"), value: GoalText }).strict(),
   z.object({ field: z.literal("important"), value: z.boolean() }).strict(),
   z.object({ field: z.literal("projects"), value: z.array(slug) }).strict(),
   z
     .object({ field: z.literal("icon"), value: MatterIconKey.nullable() })
+    .strict(),
+  z
+    .object({
+      field: z.literal("rejectedClosures"),
+      value: z.array(z.string().min(1).max(400)).max(50),
+    })
     .strict(),
 ]);
 
@@ -200,7 +224,21 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
       step: MatterEventId,
     })
     .strict(),
+  // His Undo of his own step ending: the step owed again.
+  z
+    .object({ ...head, kind: z.literal("step_reopened"), step: MatterEventId })
+    .strict(),
   z.object({ ...head, kind: z.literal("watch"), watch: MatterWatch }).strict(),
+  // Code's mark that it was shown to him (offered, pushed, or deferred by him): the deadline and the source versions
+  // shown, so only a change since interrupts again (`hasChangedSinceShown`).
+  z
+    .object({
+      ...head,
+      deadline: isoDateTime.nullable(),
+      kind: z.literal("notified"),
+      versions: digest16,
+    })
+    .strict(),
   z.object({ ...head, kind: z.literal("closing"), refs }).strict(),
   z
     .object({ ...head, ending: MatterEnding, kind: z.literal("closed"), refs })
@@ -307,6 +345,8 @@ export interface MatterNow {
   deferredAt?: string;
   delivery?: MatterDelivery;
   evidence?: MatterEvidence;
+  /** His mark on whether it was worth his time. */
+  feedback?: MatterFeedback | null;
   goal: string;
   /** Since when he holds it (`control` his), from his take. */
   heldSince?: string;
@@ -319,16 +359,26 @@ export interface MatterNow {
   /** The `matter-versions.jsonl` version it was read from or migrated from. */
   legacy?: { file: "matter-versions.jsonl"; rev: number };
   lifecycle: MatterLifecycle;
+  materialChange?: MaterialChange;
+  matterKey?: string;
   mergedInto?: string;
   /** His mode on this matter when he set one; absent: his instructions' (`modeOf`). */
   mode?: MatterMode;
+  nextLook?: string | null;
   nextStep?: NextStep;
+  /** When it was last shown to him, with the deadline and source versions shown (`notified`); none since a reopen. */
+  notified?: { at: string; deadline: string | null; versions: string };
   /** Its opening's instant; absent on a legacy version read as one. */
   openedAt?: string;
   origin: z.infer<typeof MatterOrigin>;
   people: string[];
+  policyHash?: string;
   primary: RawRef;
   projects: string[];
+  /** The closing refs his reopen rejected for good: none of them closes it again. */
+  rejectedClosures?: string[];
+  /** How many of its events were accepted: a writer working from an older count is stale (`appendMatter`). */
+  revision: number;
   snoozedUntil?: string;
   /** The records its latest reading rests on (`revised`); absent before one. */
   sources?: RawRef[];

@@ -636,17 +636,6 @@ export function readStartFacts(
   };
 }
 
-/** His changes the desk refused since `since` (`change_registered_agent`), newest first: one past the connector's wait shows here. */
-export const refusedSince = (db: Database, since: string) =>
-  db
-    .query<
-      { agent: string | null; applied_at: string; ask: string; error: string },
-      [string, number]
-    >(
-      "select ask, agent_id as agent, error, applied_at from agent_change where error is not null and applied_at >= ? order by applied_at desc limit ?"
-    )
-    .all(since, MAX_ACTIVE);
-
 /** The runtime a start names, else its role's in the desk's settings (`roleRuntimes`), else the desk's default, else pi (`BUILT_IN_RUNTIME`). */
 export const runtimeOf = (
   c: Pick<AgentChange, "runtime"> & { role?: AgentRole | null }

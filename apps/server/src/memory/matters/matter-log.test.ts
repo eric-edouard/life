@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Matter } from "../../records/matter-version";
 import { type HoldsDeleted, NO_DELETIONS } from "../deletions";
+import { appendMatterAsEvents } from "./matter-carry";
 import { recordMatterControl } from "./matter-controls";
 import {
   appendMatterEvent,
@@ -11,7 +12,6 @@ import {
   projectMatterLog,
   readMatterLog,
 } from "./matter-events";
-import { appendMatter } from "./matter-store";
 import type { FreshRead } from "./matter-support";
 
 // The matter log (`memory/matter-log.jsonl`): its writer, its incremental read, deletions per event, and the legacy
@@ -76,7 +76,7 @@ function openedLog() {
     opts
   );
   expect(opened).toMatchObject({ matter: { lifecycle: "open" } });
-  return { dir, legacyFile: join(dir, "matter-versions.jsonl"), opts };
+  return { dir, opts };
 }
 
 const step = (at: string, ref: string, text = "Pay Ana back") => ({
@@ -229,8 +229,10 @@ test("matter-log-deletion-drops-one-event: a deleted record takes only the event
   ).toHaveLength(1);
 });
 
-test("matter-log-carry: a legacy version of a matter the log holds carries in; his control on the legacy store too", () => {
-  const { legacyFile, opts } = openedLog();
+test("matter-log-carry: a version of a matter the log holds carries in as narrow events; his control is his event", () => {
+  const { opts } = openedLog();
+  const carry = (m: Matter) =>
+    appendMatterAsEvents(m, { by: "model", file: opts.file });
   const legacy = Matter.parse({
     areas: [],
     at: "2026-12-01T09:00:00Z",
@@ -253,7 +255,7 @@ test("matter-log-carry: a legacy version of a matter the log holds carries in; h
     steps: [{ kind: "promise", ref: RAISED }],
     title: "Pay Ana back",
   });
-  appendMatter(legacy, legacyFile);
+  carry(legacy);
   const logged = () =>
     projectMatterLog(NO_DELETIONS, instantOf, opts.file).matters[0];
   expect(logged()?.steps.map((s) => s.refs[0]?.ref)).toEqual([RAISED]);
@@ -273,13 +275,13 @@ test("matter-log-carry: a legacy version of a matter the log holds carries in; h
     ID,
     { kind: "defer" },
     {
-      file: legacyFile,
+      file: opts.file,
       now: new Date("2026-12-03T09:00:00Z"),
     }
   );
   expect(logged()?.deferredAt).toBe("2026-12-03T09:00:00.000Z");
-  // A legacy version carried again writes nothing new.
+  // The same version carried again writes nothing new.
   const lines = readFileSync(opts.file, "utf8").split("\n").length;
-  appendMatter({ ...legacy, rev: 3 }, legacyFile);
+  carry({ ...legacy, rev: 3 });
   expect(readFileSync(opts.file, "utf8").split("\n").length).toBe(lines);
 });

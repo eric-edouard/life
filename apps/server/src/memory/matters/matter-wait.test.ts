@@ -6,14 +6,13 @@ import {
 } from "../../records/matter-version";
 import { markOffered, shouldInterrupt } from "./matter-delivery";
 import {
-  applyControl,
   applyResolve,
   applyUpsert,
-  onWaitMatched,
   recheckOf,
   sourcesCheckedOf,
   withNextLook,
 } from "./matter-state";
+import { afterHisControl } from "./test-matters";
 
 // A matter's wait and its evidence checks (plan step 3): made-up people, chats and amounts.
 
@@ -60,9 +59,7 @@ test("every open matter is stored with a next look: its own, else a private rech
   const m = created();
   expect(m.nextLook).toBe(recheckOf(m));
   expect(Date.parse(m.nextLook ?? "")).toBeGreaterThan(Date.parse(T0));
-  const done = withNextLook(
-    applyControl(m, { kind: "handled" }, { at: T1, policyHash: POLICY })
-  );
+  const done = withNextLook(afterHisControl(m, { kind: "handled" }, T1));
   expect(done.nextLook).toBeNull();
 });
 
@@ -81,27 +78,14 @@ test("a wait holds since it was first given; the same wait given again keeps its
   expect(changed.ok && changed.matter.wait?.since).toBe(T1);
 });
 
-test("the awaited reply makes the repair due now, no model call; silence leaves it to its due review", () => {
-  const m = created(REPLY);
-  // Silence: nothing matched, nothing written; it waits for its next look.
-  expect(Date.parse(m.nextLook ?? "")).toBeGreaterThan(Date.parse(T1));
-  // The reply: due now, still open, so the observer rereads and resumes only if work remains.
-  const due = onWaitMatched(m, T1);
-  expect(due?.state).toBe("open");
-  expect(due?.nextLook).toBe(T1);
-  // Already due: nothing more to write.
-  expect(due && onWaitMatched(due, T1)).toBeUndefined();
-});
-
-test("a wait never closes its matter: the model's `ends` is dropped, a match only makes it due; a closed matter keeps no wait (case observer-wait-only-due)", () => {
+test("a wait never closes its matter: the model's `ends` is dropped; a closed matter keeps no wait (case observer-wait-only-due)", () => {
   const parsed = MatterWait.parse({ ...REPLY, ends: true });
   expect(parsed).not.toHaveProperty("ends");
   const m = created(parsed);
-  expect(onWaitMatched(m, T1)?.state).toBe("open");
+  expect(m.state).toBe("open");
   const handled = withNextLook({ ...m, deferredAt: T1, state: "done" });
   expect(handled.wait).toBeUndefined();
   expect(handled.deferredAt).toBeUndefined();
-  expect(onWaitMatched(handled, T2)).toBeUndefined();
 });
 
 test("pages and places are not read for a matter", () => {
@@ -174,9 +158,7 @@ test("the observer may close on a source the matter already cites once it is rea
 test("Not now with no date defers: no lapse brings it back, only new evidence that changed something; offering ends the deferral", () => {
   const m = created();
   expect(shouldInterrupt(m, new Date(T0))).toBe(true);
-  const deferred = withNextLook(
-    applyControl(m, { kind: "defer" }, { at: T1, policyHash: POLICY })
-  );
+  const deferred = withNextLook(afterHisControl(m, { kind: "defer" }, T1));
   expect(deferred.deferredAt).toBe(T1);
   expect(shouldInterrupt(deferred, new Date(T1))).toBe(false);
   // Its private recheck comes and goes: still quiet.

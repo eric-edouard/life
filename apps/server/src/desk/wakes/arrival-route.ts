@@ -23,15 +23,18 @@ import {
   markOffered,
   shouldInterrupt,
 } from "../../memory/matters/matter-delivery";
-import { readMatterNow } from "../../memory/matters/matter-folds";
+import {
+  readIsOwnerHolding,
+  readMatterNow,
+} from "../../memory/matters/matter-folds";
 import { isOutOf } from "../../memory/matters/matter-list";
 import {
-  appendUnlessMoved,
-  readMattersForGate,
+  appendMatter,
+  readMattersForGateNow,
 } from "../../memory/matters/matter-store";
 import {
   deletionsNow,
-  MATTER_VERSIONS,
+  MATTER_LOG,
   readUnitsOf,
 } from "../../memory/memory-files";
 import { localDate } from "../../memory/zones";
@@ -41,7 +44,6 @@ import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/contract";
 import { type Desk, markDeskWritten } from "../store/desk-store";
 import { queue, type ReadPeople } from "./event-queue";
-import { readIsOwnerHoldingNow } from "./hand-back";
 
 // Unified matter wake router (#2443, C2): routes facts-only `matter.woke` wakes from the single watch loop
 // (`host/matter-waits.ts`: non-ending watch match or `until` expiry) and from observer-attached news to the worker
@@ -181,7 +183,7 @@ export function routeMatterWakes(
     matterNow?: (id: string) => string;
   } = {}
 ) {
-  const isOwnerHolding = opts.isOwnerHolding ?? readIsOwnerHoldingNow();
+  const isOwnerHolding = opts.isOwnerHolding ?? readIsOwnerHolding();
   const matterNow = opts.matterNow ?? readMatterNow();
   const queued: MatterWake[] = [];
   const unleased: MatterWake[] = [];
@@ -269,9 +271,9 @@ function loadArrivalNews(
     localDate(now.toISOString()),
   ];
   const unitList = o.units ?? readUnitsOf([...new Set(days)]);
-  const file = o.matterFile ?? MATTER_VERSIONS;
+  const file = o.matterFile ?? MATTER_LOG;
   const offerable = (
-    o.storedMatters ?? readMattersForGate(deletionsNow(), refOf, file)
+    o.storedMatters ?? readMattersForGateNow(deletionsNow(), refOf, file)
   ).filter((m) => shouldInterrupt(m, now));
   const isOut = isOutOf(
     instructionsNow(now),
@@ -390,7 +392,7 @@ export async function pollMatterWakes(
   } = {}
 ) {
   const now = o.now ?? clock();
-  const isOwnerHolding = o.isOwnerHolding ?? readIsOwnerHoldingNow();
+  const isOwnerHolding = o.isOwnerHolding ?? readIsOwnerHolding();
   const matterNow = o.matterNow ?? readMatterNow();
   const watchWakes = o.wakes ?? readMatterWakes(o.waitsCursorFile, now);
   if (watchWakes.length > 0) {
@@ -400,9 +402,9 @@ export async function pollMatterWakes(
   const since = new Date(now.getTime() - LOOK_BACK).toISOString();
   const people = await readPeopleNow();
   const { items, out } = loadArrivalNews(o, since, now, people.refOf);
-  const matterFile = o.matterFile ?? MATTER_VERSIONS;
+  const matterFile = o.matterFile ?? MATTER_LOG;
   const markMatterOffered = (m: Matter) =>
-    appendUnlessMoved(markOffered(m, now.toISOString()), matterFile, "code");
+    appendMatter(markOffered(m, now.toISOString()), matterFile, "code");
 
   for (const m of out) {
     markMatterOffered(m);

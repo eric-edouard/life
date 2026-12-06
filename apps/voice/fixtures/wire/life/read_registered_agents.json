@@ -166,6 +166,5 @@
     "verdict": "broken",
     "why": ["No caretaker: your complaints have no one to fix them."]
   },
-  "helper": "running",
-  "refused": []
+  "helper": "running"
 }

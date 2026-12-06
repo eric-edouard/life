@@ -13,8 +13,9 @@ import type {
 import { isEveryStepEnded } from "./matter-state";
 import { isActionable } from "./matter-steps";
 
-// The adapter over `matter-versions.jsonl` (the carry, his controls, `read_matter` for a matter the log lacks): deleted
-// with that store's writers.
+// The two shapes of a matter: a `matter-versions.jsonl` version as `MatterNow` (`matterNowOfLegacy`, for the
+// migration's carry and Life's writers, which still work out a matter whole), and a log matter in the shape those
+// writers and the older readers read (`matterOfNow`).
 
 const LIFECYCLE_OF: Record<StoredMatterState, MatterLifecycle> = {
   dismissed: "closed",
@@ -63,6 +64,23 @@ export function rawRefOfLegacy(m: Matter, ref: string, at = m.at): RawRef {
   };
 }
 
+/** Legacy version `m`'s marks as `MatterNow` holds them: his deferral, feedback and snooze, its fold, when it was shown. Pure. */
+const legacyMarksOf = (m: Matter): Partial<MatterNow> => ({
+  ...(m.deferredAt && { deferredAt: m.deferredAt }),
+  ...(m.feedback && { feedback: m.feedback }),
+  ...(m.foldedInto && { mergedInto: m.foldedInto }),
+  ...(m.notifiedAt &&
+    m.notifiedVersions && {
+      notified: {
+        at: m.notifiedAt,
+        deadline: m.notifiedDeadline,
+        versions: m.notifiedVersions,
+      },
+    }),
+  ...(m.rejectedClosures?.length && { rejectedClosures: m.rejectedClosures }),
+  ...(m.snoozedUntil && { snoozedUntil: m.snoozedUntil }),
+});
+
 /**
  * Legacy version `m` as `MatterNow`: its reading (title, evidence, impact, delivery, deadline, areas, next step, open
  * premises, its sources with their quotes), its lifecycle as the old reader gives it, its close's proof `legacy` (a version
@@ -92,10 +110,15 @@ export function matterNowOfLegacy(m: Matter): MatterNow {
     lastEventAt: m.at,
     legacy: { file: "matter-versions.jsonl", rev: m.rev },
     lifecycle,
+    materialChange: m.materialChange,
+    matterKey: m.matterKey,
+    nextLook: m.nextLook,
     origin: "inferred",
     people: m.people,
+    policyHash: m.policyHash,
     primary: rawRefOfLegacy(m, primaryRef),
     projects: m.projects,
+    revision: m.rev,
     sources: m.sources.map((x) => rawRefOfLegacy(m, x.sourceRef)),
     splitInto: [],
     steps: m.steps
@@ -114,9 +137,7 @@ export function matterNowOfLegacy(m: Matter): MatterNow {
         refs: closingRefs,
       },
     }),
-    ...(m.deferredAt && { deferredAt: m.deferredAt }),
-    ...(m.foldedInto && { mergedInto: m.foldedInto }),
-    ...(m.snoozedUntil && { snoozedUntil: m.snoozedUntil }),
+    ...legacyMarksOf(m),
     ...(m.wait && {
       watch: {
         ends: false,
@@ -152,21 +173,21 @@ const stepOf = (s: MatterNowStep): MatterStep => ({
   ...(s.ending && { ending: s.ending === "done" ? "done" : "dismissed" }),
 });
 
-/** `m`'s state as stored: its lifecycle's, a drop dismissed, an open one offered while its version says so. Pure. */
-function stateOf(m: MatterNow, version: Matter | undefined): StoredMatterState {
+/** `m`'s state as stored: its lifecycle's, a drop dismissed, an open one offered once shown to him. Pure. */
+function stateOf(m: MatterNow): StoredMatterState {
   if (m.lifecycle === "closed") {
     return m.closed?.ending === "dropped" ? "dismissed" : "done";
   }
-  return m.lifecycle === "open" && version?.state === "offered"
+  return m.lifecycle === "open" && m.notified
     ? "offered"
     : STATE_OF[m.lifecycle];
 }
 
-/** `life` when Life (a model or code) closed `m`, else what its version said. Pure. */
-const closedByOf = (m: MatterNow, version: Matter | undefined) =>
+/** `life` when Life (a model or code) closed `m`. Pure. */
+const closedByOf = (m: MatterNow) =>
   m.closed && m.closed.proof !== "owner" && m.closed.proof !== "legacy"
     ? ("life" as const)
-    : version?.closedBy;
+    : undefined;
 
 /** `m`'s sources: its latest reading's, its primary first when they lack it. Pure. */
 function sourcesOf(m: MatterNow) {
@@ -187,60 +208,64 @@ const readingOf = (m: MatterNow) => ({
   unknowns: m.unknowns ?? [],
 });
 
+/** `m`'s key, policy, next look and marks (shown, his feedback) as the legacy shape stores them. Pure. */
+const marksOf = (m: MatterNow) => ({
+  feedback: m.feedback ?? null,
+  materialChange: m.materialChange ?? "none",
+  matterKey: m.matterKey ?? `matter:${m.id}`,
+  nextLook: m.nextLook ?? m.watch?.until ?? null,
+  notifiedAt: m.notified?.at ?? null,
+  notifiedDeadline: m.notified?.deadline ?? null,
+  notifiedVersions: m.notified?.versions ?? null,
+  policyHash: m.policyHash ?? "0".repeat(16),
+});
+
 /** The refs that closed `m`, or that a pending close cites. Pure. */
 function closingRefsOf(m: MatterNow) {
   const closing = m.closed?.refs ?? m.closingRefs ?? [];
   return closing.length > 0 ? closing.map((r) => r.ref) : undefined;
 }
 
-/** Since when he holds `m`: his take's instant, else his version's, else its last event. Pure. */
-const holdSinceOf = (m: MatterNow, version: Matter | undefined) =>
-  m.control === "owner"
-    ? (m.heldSince ?? version?.ownerHoldsSince ?? m.lastEventAt)
-    : undefined;
-
 /**
- * Matter `m` of the log in the shape its readers read (`Matter`, the legacy snapshot's; #2443, E2b-1): everything
- * from its events; the marks the log doesn't hold yet (delivery: `notifiedAt`, `notifiedVersions`, `offered`; his
- * feedback; the closures he rejected; its key) from `version`, its latest legacy one, until they move out of the matter
- * (#2443, ruling 6, E2b-2), else none. A matter with no reading yet reads its goal as its title, its primary as its
- * source, strong unless inferred. The inverse of `matterNowOfLegacy`. Pure.
+ * Matter `m` of the log in the shape Life's writers and the older readers read (`Matter`, the legacy snapshot's;
+ * #2443): everything from its events, its marks too (shown: `notified`; his feedback and rejected closures: his pins),
+ * its `rev` its accepted events' count (`revision`), which a writer counts from (`appendMatter`); a closing is asked of
+ * him at once (`endingAskedAt`). A matter with no
+ * reading yet reads its goal as its title, its primary as its source, strong unless inferred. Pure.
  */
-export function matterOfNow(m: MatterNow, version?: Matter): Matter {
+export function matterOfNow(m: MatterNow): Matter {
   return {
-    feedback: null,
-    materialChange: "none",
-    matterKey: `matter:${m.id}`,
-    notifiedAt: null,
-    notifiedDeadline: null,
-    notifiedVersions: null,
-    policyHash: "0".repeat(16),
-    rev: m.legacy?.rev ?? 1,
-    ...version,
     ...readingOf(m),
     at: m.lastEventAt,
     closedAt: m.closed?.at,
-    closedBy: closedByOf(m, version),
+    closedBy: closedByOf(m),
     closingRefs: closingRefsOf(m),
     deferredAt: m.deferredAt,
+    // The log surfaces a closing to him at once: its ending check shows (#2443).
+    ...(m.lifecycle === "closing" && { endingAskedAt: m.lastEventAt }),
+    ...marksOf(m),
     foldedInto: m.mergedInto,
     goal: m.goal,
     id: m.id,
-    nextLook: m.watch?.until ?? null,
     nextStep: m.nextStep,
-    ownerHoldsSince: holdSinceOf(m, version),
+    ownerHoldsSince:
+      m.control === "owner" ? (m.heldSince ?? m.lastEventAt) : undefined,
     people: m.people,
     primarySource: m.primary.ref,
     projects: m.projects,
+    rev: m.revision,
     schemaVersion: 1,
     snoozedUntil: m.snoozedUntil ?? null,
     sources: sourcesOf(m),
-    state: stateOf(m, version),
+    state: stateOf(m),
     steps: m.steps.map(stepOf),
     wait: m.watch && {
       events: m.watch.triggers,
       expects: m.watch.expects,
       since: m.watch.since,
     },
+    ...(m.rejectedClosures?.length && {
+      rejectedClosures: m.rejectedClosures,
+    }),
   };
 }

@@ -13,7 +13,9 @@ import { NO_DELETIONS, sourceRefOf } from "../../memory/deletions";
 import { INSTRUCTIONS, recordInstruction } from "../../memory/instructions";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
-import { appendMatter, readMatters } from "../../memory/matters/matter-store";
+import { readOpenMatterHolders } from "../../memory/matters/matter-folds";
+import { readMattersNow } from "../../memory/matters/matter-store";
+import { seedMatters } from "../../memory/matters/test-matters";
 import { MATTER_LOG } from "../../memory/memory-files";
 import type { Matter } from "../../records/matter-version";
 import type { Unit } from "../../records/unit";
@@ -31,7 +33,7 @@ import {
   routeMatterWakes,
 } from "./arrival-route";
 import { queue } from "./event-queue";
-import { pollHandBacks, readOpenMatterHoldersNow } from "./hand-back";
+import { pollHandBacks } from "./hand-back";
 
 // Unified `matter.woke` routing (#2443, C2): watch matches, `until` expiries, and observer news route facts-only wakes
 // to the worker holding the matter's `matter_work` lease, respecting `ownerHoldsSince` / `control === "owner"`.
@@ -285,7 +287,7 @@ test("one-watch-owner-hold-until-hand-back: ownerHoldsSince / control:owner bloc
   });
 
   // Record initial held state in pollHandBacks.
-  pollHandBacks(s.desk, readOpenMatterHoldersNow(ARRIVAL_FILE));
+  pollHandBacks(s.desk, readOpenMatterHolders());
   expect(queuedEvents(s.desk.db, asg)).toEqual([]);
 
   // While owner holds the matter, autonomous watch wake is blocked.
@@ -312,7 +314,7 @@ test("one-watch-owner-hold-until-hand-back: ownerHoldsSince / control:owner bloc
     kind: "control",
     matterId,
   });
-  pollHandBacks(s.desk, readOpenMatterHoldersNow(ARRIVAL_FILE));
+  pollHandBacks(s.desk, readOpenMatterHolders());
   expect(queuedEvents(s.desk.db, asg).map((e) => e.name)).toEqual([
     MATTER_HANDED_BACK,
   ]);
@@ -335,10 +337,10 @@ test("observer news wakes the leased worker with facts-only matter.woke; unlease
     ],
     [unitOf()]
   );
-  for (const m of arrivals.storedMatters) {
-    appendMatter(m, ARRIVAL_FILE);
-  }
-  await pollMatterWakes(s.desk, readPeopleOnce(), arrivals);
+  await pollMatterWakes(s.desk, readPeopleOnce(), {
+    ...arrivals,
+    storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE),
+  });
   const woken = queuedEvents(s.desk.db, leasedAsg);
   expect(woken.map((e) => [e.name, e.event_id])).toEqual([
     [MATTER_WOKE, `${leasedId}:news:whatsapp:1`],
@@ -355,7 +357,7 @@ test("observer news wakes the leased worker with facts-only matter.woke; unlease
   });
   expect(standingAgentOf(s.desk.db, "personal")).toBeUndefined();
   expect(
-    readMatters(NO_DELETIONS, undefined, ARRIVAL_FILE).map((m) => m.state)
+    readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((m) => m.state)
   ).toEqual(["offered", "offered"]);
 });
 
@@ -367,17 +369,17 @@ test("a mark of a matter he moved since the poll read it is dropped: his Dismiss
     [["whatsapp|whatsapp:9", ["person:ana"], clock().toISOString()]],
     [unitOf()]
   );
-  const m = arrivals.storedMatters[0] as Matter;
-  appendMatter(m, ARRIVAL_FILE);
+  const [m] = seedMatters(arrivals.storedMatters, ARRIVAL_FILE) as [Matter];
+  const seeded = { ...arrivals, storedMatters: [m] };
   queue(s.desk.db, "message.received", [
     { assignment: asgOf(s.desk, agent), eventId: "whatsapp:9", payload: {} },
   ]);
   const states = () =>
-    readMatters(NO_DELETIONS, undefined, ARRIVAL_FILE).map((x) => x.state);
-  await pollMatterWakes(s.desk, readPeopleOnce(), arrivals);
+    readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((x) => x.state);
+  await pollMatterWakes(s.desk, readPeopleOnce(), seeded);
   expect(states()).toEqual(["offered"]);
   recordMatterControl(m.id, { kind: "dismiss" }, { file: ARRIVAL_FILE });
-  await pollMatterWakes(s.desk, readPeopleOnce(), arrivals);
+  await pollMatterWakes(s.desk, readPeopleOnce(), seeded);
   expect(states()).toEqual(["dismissed"]);
 });
 
@@ -401,11 +403,13 @@ test("an arrival about someone under his out mode wakes no worker and is marked 
     [["whatsapp|whatsapp:11", ["person:test-kit"], at, kitId]],
     [unitOf()]
   );
-  appendMatter(arrivals.storedMatters[0] as Matter, ARRIVAL_FILE);
-  await pollMatterWakes(s.desk, readPeopleOnce(), arrivals);
+  await pollMatterWakes(s.desk, readPeopleOnce(), {
+    ...arrivals,
+    storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE),
+  });
   expect(queuedEvents(s.desk.db, kitAsg)).toEqual([]);
   expect(
-    readMatters(NO_DELETIONS, undefined, ARRIVAL_FILE).map((x) => x.state)
+    readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((x) => x.state)
   ).toEqual(["offered"]);
 });
 
@@ -552,9 +556,12 @@ test("a stopped agent holds no news: unleased news goes to the answerer once, it
       [unitOf()]
     );
     rmSync(ARRIVAL_FILE, { force: true });
-    appendMatter(arrivals.storedMatters[0] as Matter, ARRIVAL_FILE);
-    await pollMatterWakes(s.desk, readPeopleOnce(), arrivals);
-    await pollMatterWakes(s.desk, readPeopleOnce(), arrivals);
+    const seeded = {
+      ...arrivals,
+      storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE),
+    };
+    await pollMatterWakes(s.desk, readPeopleOnce(), seeded);
+    await pollMatterWakes(s.desk, readPeopleOnce(), seeded);
     expect(
       s.desk.db
         .query<{ event_id: string; name: string }, []>(
@@ -564,7 +571,7 @@ test("a stopped agent holds no news: unleased news goes to the answerer once, it
     ).toEqual([{ event_id: "whatsapp:21", name: ARRIVAL_CONFIRMED }]);
     expect(s.desk.db.query("select 1 from event").all()).toEqual([]);
     expect(
-      readMatters(NO_DELETIONS, undefined, ARRIVAL_FILE).map((m) => m.state)
+      readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((m) => m.state)
     ).toEqual(["offered"]);
   } finally {
     own.mockRestore();

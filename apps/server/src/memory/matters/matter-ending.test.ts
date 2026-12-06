@@ -4,12 +4,8 @@ import {
   MatterResolve,
   MatterUpsert,
 } from "../../records/matter-version";
-import {
-  applyControl,
-  applyResolve,
-  applyUpsert,
-  recheckOf,
-} from "./matter-state";
+import { applyResolve, applyUpsert, recheckOf } from "./matter-state";
+import { afterHisControl } from "./test-matters";
 
 // How Life ends a matter it watches: a close rests on something newer than what raised it; a matter it holds
 // "probably done" is asked about only on a later look; his own word drops Life's marks.
@@ -111,19 +107,19 @@ test("ending-asked-on-own-line: a close needs a newer line, a held matter is ask
   expect(asked.matter.nextLook).not.toBeNull();
 
   // His Done drops Life's marks.
-  const his = applyControl(
+  const his = afterHisControl(
     asked.matter,
     MatterControl.parse({ kind: "handled" }),
-    { at: "2026-12-04T09:00:00.000Z", policyHash: POLICY }
+    "2026-12-04T09:00:00.000Z"
   );
   expect(his.state).toBe("done");
   expect(his.closedBy).toBeUndefined();
   expect(his.endingAskedAt).toBeUndefined();
   // His Reopen of a held matter drops Life's marks too.
-  const reopened = applyControl(
+  const reopened = afterHisControl(
     asked.matter,
     MatterControl.parse({ kind: "reopen" }),
-    { at: "2026-12-04T09:00:00.000Z", policyHash: POLICY }
+    "2026-12-04T09:00:00.000Z"
   );
   expect(reopened.state).toBe("open");
   expect(reopened.closedBy).toBeUndefined();

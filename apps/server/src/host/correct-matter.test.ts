@@ -9,6 +9,7 @@ import {
   importantIdsOf,
   readMatterPins,
 } from "../memory/matters/matters";
+import { seedMatters } from "../memory/matters/test-matters";
 import { CORRECTIONS, readCorrections } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as todo from "./change-todo-item";
@@ -495,103 +496,104 @@ test("a closed matter reopened by its id: its ticked to-do items unticked, then 
 // Who moves next (plan step 6, 3 Dec 2026): his "I'm handling it" holds an open matter of the matter store, his
 // hand-back frees it; the same word twice writes nothing more; a bad holder, an agent or a closed matter is refused.
 test("his matter-holder word holds and hands back a matter Life works on; nothing is written twice; a bad holder, an agent or a closed matter is refused", async () => {
-  const { appendMatter, findMatter } = await import(
-    "../memory/matters/matter-store"
-  );
-  const { MATTER_VERSIONS } = await import("../memory/memory-files");
+  const { findMatter } = await import("../memory/matters/matter-store");
+  const { MATTER_LOG } = await import("../memory/memory-files");
   const { readFileSync } = await import("node:fs");
-  rmSync(MATTER_VERSIONS, { force: true });
+  rmSync(MATTER_LOG, { force: true });
   const at = "2026-11-18T10:00:00.000Z";
-  appendMatter({
-    areas: [],
-    at,
-    deadline: null,
-    delivery: "offer",
-    evidence: "strong",
-    feedback: null,
-    goal: "The boiler works",
-    id: matter.id,
-    impact: "medium",
-    materialChange: "none",
-    matterKey: matter.id,
-    nextLook: null,
-    notifiedAt: null,
-    notifiedDeadline: null,
-    notifiedVersions: null,
-    people: [],
-    policyHash: "0123456789abcdef",
-    projects: [],
-    rev: 1,
-    schemaVersion: 1,
-    snoozedUntil: null,
-    sources: [{ at, sourceRef: "msg:gmail|c002" }],
-    state: "open",
-    steps: [],
-    title: "Boiler",
-    unknowns: [],
-  });
+  seedMatters([
+    {
+      areas: [],
+      at,
+      deadline: null,
+      delivery: "offer",
+      evidence: "strong",
+      feedback: null,
+      goal: "The boiler works",
+      id: matter.id,
+      impact: "medium",
+      materialChange: "none",
+      matterKey: matter.id,
+      nextLook: null,
+      notifiedAt: null,
+      notifiedDeadline: null,
+      notifiedVersions: null,
+      people: [],
+      policyHash: "0123456789abcdef",
+      projects: [],
+      rev: 1,
+      schemaVersion: 1,
+      snoozedUntil: null,
+      sources: [{ at, sourceRef: "msg:gmail|c002" }],
+      state: "open",
+      steps: [],
+      title: "Boiler",
+      unknowns: [],
+    },
+  ]);
   const word = (holder: string) => ({
     correction: { holder, kind: "matter-holder", matter: matter.id },
     kind: "memory" as const,
   });
   const lines = () =>
-    readFileSync(MATTER_VERSIONS, "utf8").trimEnd().split("\n").length;
+    readFileSync(MATTER_LOG, "utf8").trimEnd().split("\n").length;
+  const seeded = lines();
   try {
     expect(await correct(word("owner"))).toMatchObject({ done: [{}] });
     expect(findMatter(matter.id)?.ownerHoldsSince).toBeDefined();
     // Already his: nothing written, and the answer says so (his app's edit field hands back only what it took).
     expect(await correct(word("owner"))).toEqual({ done: [] });
-    expect(lines()).toBe(2);
+    expect(lines()).toBe(seeded + 1);
     await correct(word("life"));
     expect(findMatter(matter.id)?.ownerHoldsSince).toBeUndefined();
-    expect(lines()).toBe(3);
+    expect(lines()).toBe(seeded + 2);
     await expect(correct(word("someone"))).rejects.toThrow("`owner` or `life`");
     await expect(correct(word("owner"), "agt_000000000001")).rejects.toThrow(
       "an agent's words are not his"
     );
     book.mockResolvedValue([{ ...matter, open: false }] as never);
     await expect(correct(word("owner"))).rejects.toThrow("is closed");
-    expect(lines()).toBe(3);
+    expect(lines()).toBe(seeded + 2);
   } finally {
-    rmSync(MATTER_VERSIONS, { force: true });
+    rmSync(MATTER_LOG, { force: true });
   }
 });
 
 test("his matter-feedback word marks a matter useful or not, or takes the mark back; nothing is written twice; a bad mark is refused", async () => {
-  const { appendMatter, findMatter } = await import(
-    "../memory/matters/matter-store"
-  );
-  const { MATTER_VERSIONS } = await import("../memory/memory-files");
-  rmSync(MATTER_VERSIONS, { force: true });
+  const { findMatter } = await import("../memory/matters/matter-store");
+  const { MATTER_LOG } = await import("../memory/memory-files");
+  rmSync(MATTER_LOG, { force: true });
   const at = "2026-11-18T10:00:00.000Z";
-  appendMatter({
-    areas: [],
-    at,
-    deadline: null,
-    delivery: "offer",
-    evidence: "strong",
-    feedback: null,
-    goal: "The boiler works",
-    id: matter.id,
-    impact: "medium",
-    materialChange: "none",
-    matterKey: matter.id,
-    nextLook: null,
-    notifiedAt: null,
-    notifiedDeadline: null,
-    notifiedVersions: null,
-    people: [],
-    policyHash: "0123456789abcdef",
-    projects: [],
-    rev: 1,
-    schemaVersion: 1,
-    snoozedUntil: null,
-    sources: [{ at, sourceRef: "msg:gmail|c002" }],
-    state: "open",
-    steps: [],
-    title: "Boiler",
-    unknowns: [],
-  });
+  seedMatters([
+    {
+      areas: [],
+      at,
+      deadline: null,
+      delivery: "offer",
+      evidence: "strong",
+      feedback: null,
+      goal: "The boiler works",
+      id: matter.id,
+      impact: "medium",
+      materialChange: "none",
+      matterKey: matter.id,
+      nextLook: null,
+      notifiedAt: null,
+      notifiedDeadline: null,
+      notifiedVersions: null,
+      people: [],
+      policyHash: "0123456789abcdef",
+      projects: [],
+      rev: 1,
+      schemaVersion: 1,
+      snoozedUntil: null,
+      sources: [{ at, sourceRef: "msg:gmail|c002" }],
+      state: "open",
+      steps: [],
+      title: "Boiler",
+      unknowns: [],
+    },
+  ]);
   const word = (feedback: unknown) => ({
     correction: { feedback, kind: "matter-feedback", matter: matter.id },
     kind: "memory" as const,
@@ -604,50 +606,50 @@ test("his matter-feedback word marks a matter useful or not, or takes the mark b
     expect(findMatter(matter.id)?.feedback).toBeNull();
     await expect(correct(word("great"))).rejects.toThrow("`useful`");
   } finally {
-    rmSync(MATTER_VERSIONS, { force: true });
+    rmSync(MATTER_LOG, { force: true });
   }
 });
 
 // His Later on a whole matter (4 Dec 2026): with a time, off his list until then; without, until something changes;
 // its your move card hidden meanwhile. A past time, an agent or a closed matter is refused.
 test("his matter-later word snoozes a matter to his time or defers it until something changes, hiding its move; a past or unreadable time, an agent or a closed matter is refused", async () => {
-  const { appendMatter, findMatter } = await import(
-    "../memory/matters/matter-store"
-  );
+  const { findMatter } = await import("../memory/matters/matter-store");
   const { isMatterMoveHidden } = await import(
     "../memory/matters/matter-delivery"
   );
-  const { MATTER_VERSIONS } = await import("../memory/memory-files");
-  rmSync(MATTER_VERSIONS, { force: true });
+  const { MATTER_LOG } = await import("../memory/memory-files");
+  rmSync(MATTER_LOG, { force: true });
   const at = "2026-11-18T10:00:00.000Z";
-  appendMatter({
-    areas: [],
-    at,
-    deadline: null,
-    delivery: "offer",
-    evidence: "strong",
-    feedback: null,
-    goal: "The boiler works",
-    id: matter.id,
-    impact: "medium",
-    materialChange: "none",
-    matterKey: matter.id,
-    nextLook: null,
-    notifiedAt: null,
-    notifiedDeadline: null,
-    notifiedVersions: null,
-    people: [],
-    policyHash: "0123456789abcdef",
-    projects: [],
-    rev: 1,
-    schemaVersion: 1,
-    snoozedUntil: null,
-    sources: [{ at, sourceRef: "msg:gmail|c002" }],
-    state: "open",
-    steps: [],
-    title: "Boiler",
-    unknowns: [],
-  });
+  seedMatters([
+    {
+      areas: [],
+      at,
+      deadline: null,
+      delivery: "offer",
+      evidence: "strong",
+      feedback: null,
+      goal: "The boiler works",
+      id: matter.id,
+      impact: "medium",
+      materialChange: "none",
+      matterKey: matter.id,
+      nextLook: null,
+      notifiedAt: null,
+      notifiedDeadline: null,
+      notifiedVersions: null,
+      people: [],
+      policyHash: "0123456789abcdef",
+      projects: [],
+      rev: 1,
+      schemaVersion: 1,
+      snoozedUntil: null,
+      sources: [{ at, sourceRef: "msg:gmail|c002" }],
+      state: "open",
+      steps: [],
+      title: "Boiler",
+      unknowns: [],
+    },
+  ]);
   const later = (until?: string) => ({
     correction: { kind: "matter-later", matter: matter.id, until },
     kind: "memory" as const,
@@ -677,56 +679,21 @@ test("his matter-later word snoozes a matter to his time or defers it until some
     book.mockResolvedValue([{ ...matter, open: false }] as never);
     await expect(correct(later())).rejects.toThrow("is closed");
   } finally {
-    rmSync(MATTER_VERSIONS, { force: true });
+    rmSync(MATTER_LOG, { force: true });
   }
 });
 
 // his-control-in-the-log (#2443, D2): his word on a matter through `correct_memory` is one event of the matter log
-// (`appendMatterEvent`), written to the legacy store too while it holds the matter (shadow mode): the two never part.
-test("his-control-in-the-log: his take, hand-back, Later and Mark as done on a matter the log holds are owner events there and in the legacy store; his take of what he holds writes nothing", async () => {
-  const { appendMatter, findMatter } = await import(
-    "../memory/matters/matter-store"
-  );
+// (`appendMatterEvent`), its one store since E2b-2.
+test("his-control-in-the-log: his take, hand-back, Later and Mark as done on a matter the log holds are owner events there; his take of what he holds writes nothing", async () => {
+  const { findMatter } = await import("../memory/matters/matter-store");
   const { appendMatterEvent, readMatterLog } = await import(
     "../memory/matters/matter-events"
   );
-  const { MATTER_LOG, MATTER_VERSIONS } = await import(
-    "../memory/memory-files"
-  );
-  const clear = () => {
-    rmSync(MATTER_VERSIONS, { force: true });
-    rmSync(MATTER_LOG, { force: true });
-  };
+  const { MATTER_LOG } = await import("../memory/memory-files");
+  const clear = () => rmSync(MATTER_LOG, { force: true });
   clear();
   const at = "2026-11-18T10:00:00.000Z";
-  appendMatter({
-    areas: [],
-    at,
-    deadline: null,
-    delivery: "offer",
-    evidence: "strong",
-    feedback: null,
-    goal: "The boiler works",
-    id: matter.id,
-    impact: "medium",
-    materialChange: "none",
-    matterKey: matter.id,
-    nextLook: null,
-    notifiedAt: null,
-    notifiedDeadline: null,
-    notifiedVersions: null,
-    people: [],
-    policyHash: "0123456789abcdef",
-    projects: [],
-    rev: 1,
-    schemaVersion: 1,
-    snoozedUntil: null,
-    sources: [{ at, sourceRef: "msg:gmail|c002" }],
-    state: "open",
-    steps: [],
-    title: "Boiler",
-    unknowns: [],
-  });
   appendMatterEvent({
     at,
     by: "owner",
@@ -767,9 +734,9 @@ test("his-control-in-the-log: his take, hand-back, Later and Mark as done on a m
     expect(findMatter(matter.id)?.state).toBe("done");
     expect(events()).toEqual([
       { action: "take", by: "owner", kind: "control" },
-      // The legacy store's reading (title, evidence…) carried once onto the matter the log opened without one.
-      { by: "code", kind: "revised" },
       { action: "hand_back", by: "owner", kind: "control" },
+      // His Later marks what he was shown, so a change since brings it back.
+      { by: "code", kind: "notified" },
       { action: "defer", by: "owner", kind: "control" },
       { by: "owner", ending: "done", kind: "closed" },
     ]);
