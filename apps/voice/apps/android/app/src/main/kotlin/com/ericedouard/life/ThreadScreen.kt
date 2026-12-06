@@ -1,0 +1,307 @@
+package com.ericedouard.life
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ericedouard.life.connector.AskResult
+import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.MainSessionLine
+import com.ericedouard.life.connector.ThreadItem
+import com.ericedouard.life.connector.ThreadPage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+/**
+ * His one thread with Life: what the screen holds and the three things it does (read, ask, answer). A tap's answer key
+ * is made once and kept until Life answers it, so a retry after a dropped call is the same tap, which Life answers once.
+ */
+class ThreadModel(private val api: () -> LifeAPI?, private val scope: CoroutineScope) {
+    var page by mutableStateOf<ThreadPage?>(null)
+        private set
+    var problem by mutableStateOf<String?>(null)
+        private set
+    var asking by mutableStateOf<Asking?>(null)
+        private set
+    val answering = mutableStateMapOf<String, Answering>()
+    private val keys = mutableMapOf<Pair<String, String>, String>()
+
+    /** His words on their way: Life's latest line about them, or why they did not go. */
+    data class Asking(val words: String, val key: String, val line: String, val failure: String? = null)
+
+    sealed interface Answering {
+        data object Sending : Answering
+        data class Failed(val reason: String) : Answering
+    }
+
+    suspend fun refresh() {
+        val api = api() ?: return run { page = null }
+        try {
+            page = api.readThread()
+            problem = null
+        } catch (e: LifeError) {
+            problem = e.reason
+        }
+    }
+
+    fun ask(words: String) {
+        val api = api() ?: return
+        // His words again after a failure are the same ask: the same key.
+        val key = asking?.takeIf { it.words == words }?.key ?: UUID.randomUUID().toString()
+        asking = Asking(words, key, "Sending…")
+        scope.launch {
+            val failure = try {
+                when (val result = api.askMainSession(words, key) { line -> asking = asking?.copy(line = lineOf(line)) }) {
+                    is AskResult.Error -> result.what
+                    else -> null
+                }
+            } catch (e: LifeError) {
+                e.reason
+            }
+            asking = if (failure == null) null else asking?.copy(failure = failure)
+            refresh()
+        }
+    }
+
+    fun answer(ref: String, option: String) {
+        val api = api() ?: return
+        if (answering[ref] == Answering.Sending) return
+        val key = keys.getOrPut(ref to option) { UUID.randomUUID().toString() }
+        answering[ref] = Answering.Sending
+        scope.launch {
+            try {
+                val failure = api.answerCheck(ref, option, key).failure
+                keys.remove(ref to option)
+                if (failure == null) answering.remove(ref) else answering[ref] = Answering.Failed(failure)
+            } catch (e: LifeError) {
+                // Not answered for sure: kept with its key, so trying again cannot answer twice.
+                answering[ref] = Answering.Failed(
+                    if (e is LifeError.StreamDropped) "May have gone. ${e.reason}" else e.reason,
+                )
+            }
+            refresh()
+        }
+    }
+
+    private fun lineOf(line: MainSessionLine) = when (line) {
+        is MainSessionLine.Status -> if (line.state == "queued") "Waiting for your last ask…" else "Life has it…"
+        MainSessionLine.Thinking -> "Thinking…"
+        is MainSessionLine.Step -> "${line.verb} ${line.what}…"
+        is MainSessionLine.Words -> (asking?.line?.takeIf { !it.endsWith("…") } ?: "") + line.text
+    }
+}
+
+/** The thread, newest at the bottom, with the ask field under it. Not paired with Life: one line and the way to pair. */
+@Composable
+fun ThreadScreen(model: ThreadModel, isPaired: Boolean, openPairing: () -> Unit, modifier: Modifier = Modifier) {
+    val brand = Brand.current
+    Column(modifier) {
+        if (!isPaired) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            ) {
+                BasicText("Pair this phone with Life to see your thread.", style = body(brand.ink))
+                Pill("Pair with Life", primary = true, Modifier.fillMaxWidth(), onClick = openPairing)
+            }
+            return
+        }
+        val items = model.page?.items.orEmpty().sortedBy { it.at }
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            reverseLayout = true,
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            model.asking?.let { asking -> item(key = "asking") { Asking(asking) } }
+            items(items.reversed(), key = { it.key }) { item ->
+                when (item) {
+                    is ThreadItem.Entry -> Entry(item)
+                    is ThreadItem.Ask -> AskCard(item, model.answering[item.ref]) { model.answer(item.ref, it) }
+                }
+            }
+            model.page?.opening?.greeting?.takeIf { it.isNotEmpty() }?.let { greeting ->
+                item(key = "greeting") { BasicText(greeting, style = title(brand.ink)) }
+            }
+        }
+        model.problem?.let { BasicText(it, Modifier.padding(horizontal = 20.dp), style = small(brand.flag)) }
+        AskField(enabled = model.asking.let { it == null || it.failure != null }, onSend = model::ask)
+    }
+}
+
+private val ThreadItem.key: String
+    get() = when (this) {
+        is ThreadItem.Entry -> "entry-$id"
+        is ThreadItem.Ask -> "ask-$ref"
+    }
+
+/** His words in a quiet bubble on the right; Life's answer plain on the left. */
+@Composable
+private fun Entry(entry: ThreadItem.Entry) {
+    val brand = Brand.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        entry.words?.let { Bubble(it) }
+        when {
+            entry.answer != null -> BasicText(entry.answer, style = body(brand.ink))
+            entry.error != null -> BasicText(entry.error, style = body(brand.flag))
+            else -> BasicText("Life is on it…", style = body(brand.muted))
+        }
+    }
+}
+
+@Composable
+private fun Asking(asking: ThreadModel.Asking) {
+    val brand = Brand.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Bubble(asking.words)
+        BasicText(asking.failure ?: asking.line, style = body(if (asking.failure != null) brand.flag else brand.muted))
+    }
+}
+
+@Composable
+private fun Bubble(words: String) {
+    val brand = Brand.current
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        BasicText(
+            words,
+            Modifier.widthIn(max = 300.dp).background(brand.tint, RoundedCornerShape(Brand.block)).padding(12.dp),
+            style = body(brand.ink),
+        )
+    }
+}
+
+/**
+ * A card Life asks him: its title, why, the draft exactly as it would go (in its dashed outline), and its one-tap
+ * answers, the recommended one full width. Answers that take more (a time, a name) stay on the iPhone and the Mac.
+ */
+@Composable
+private fun AskCard(ask: ThreadItem.Ask, answering: ThreadModel.Answering?, answer: (String) -> Unit) {
+    val brand = Brand.current
+    val card = ask.card
+    Column(
+        Modifier.fillMaxWidth().background(brand.card, RoundedCornerShape(Brand.block)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        BasicText(card?.title ?: card?.question ?: ask.ref, style = heading(brand.ink))
+        card?.question?.takeIf { it != card.title }?.let { BasicText(it, style = body(brand.ink)) }
+        card?.context?.let { BasicText(it, style = body(brand.muted)) }
+        card?.draft?.let { draft ->
+            Column(
+                Modifier.fillMaxWidth().dashedOutline(brand.muted).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOfNotNull(draft.to, draft.channel).takeIf { it.isNotEmpty() }?.let {
+                    BasicText(it.joinToString(" · "), style = small(brand.muted))
+                }
+                BasicText(draft.text, style = body(brand.ink))
+            }
+        }
+        if (!ask.isAnswerable || card == null) {
+            BasicText(stateWords(ask.state), style = small(brand.muted))
+            return@Column
+        }
+        when (answering) {
+            ThreadModel.Answering.Sending -> BasicText("Sending…", style = small(brand.muted))
+            is ThreadModel.Answering.Failed -> BasicText(answering.reason, style = small(brand.flag))
+            null -> {}
+        }
+        val options = card.options.filter { it.isOneTap }
+        val recommended = options.firstOrNull { it.id == card.recommended } ?: options.firstOrNull()
+        recommended?.let { Pill(it.label, primary = true, Modifier.fillMaxWidth()) { answer(it.id) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.filter { it != recommended }.forEach {
+                Pill(it.label, primary = false, modifier = Modifier.weight(1f)) { answer(it.id) }
+            }
+        }
+    }
+}
+
+private fun stateWords(state: String) = when (state) {
+    "later" -> "Later"
+    "answered" -> "Answered"
+    "outdated" -> "No longer needed"
+    "needs_you" -> "Open on your iPhone or Mac"
+    else -> state.replace('_', ' ').replaceFirstChar(Char::uppercase)
+}
+
+/** The draft's dashed outline: the one outline Life draws. */
+private fun Modifier.dashedOutline(color: Color) = drawBehind {
+    drawRoundRect(
+        color, cornerRadius = CornerRadius(Brand.control.toPx()),
+        style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))),
+    )
+}
+
+/** The ask field: his words to Life, sent with the button or not at all. */
+@Composable
+private fun AskField(enabled: Boolean, onSend: (String) -> Unit) {
+    val brand = Brand.current
+    var words by remember { mutableStateOf("") }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+            .background(brand.tint, RoundedCornerShape(50)).padding(start = 18.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
+            if (words.isEmpty()) BasicText("Ask Life", style = body(brand.muted))
+            BasicTextField(words, { words = it }, Modifier.fillMaxWidth(), textStyle = body(brand.ink), cursorBrush = SolidColor(brand.ink))
+        }
+        if (words.isNotBlank() && enabled) {
+            Pill("Send", primary = true) {
+                onSend(words.trim())
+                words = ""
+            }
+        }
+    }
+}
+
+/** A full pill: the primary one filled with ink, the others quiet. Labels of three words at most. */
+@Composable
+fun Pill(text: String, primary: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val brand = Brand.current
+    Box(
+        modifier
+            .background(if (primary) brand.ink else brand.tint, RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(text, style = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = if (primary) brand.page else brand.ink))
+    }
+}
+
+fun body(color: Color) = TextStyle(fontFamily = Brand.sans, fontSize = 17.sp, lineHeight = 24.sp, color = color)
+fun small(color: Color) = TextStyle(fontFamily = Brand.sans, fontSize = 14.sp, lineHeight = 20.sp, color = color)
+fun heading(color: Color) = TextStyle(fontFamily = Brand.sans, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = color)
+fun title(color: Color) = TextStyle(fontFamily = Brand.sans, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, color = color)

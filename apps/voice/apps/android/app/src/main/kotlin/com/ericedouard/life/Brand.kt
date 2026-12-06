@@ -1,40 +1,35 @@
 package com.ericedouard.life
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.Composable
 
 /**
- * Life's brand (eric-edouard/life, `docs/brand.md` and `assets/brand/tokens.css`): a serif to read, mono to count,
- * monochrome, colour for status only, as a dot beside a word. Light and its derived dark, copied from the tokens.
+ * Life's brand, copied from `assets/brand/tokens.css` (eric-edouard/life, `docs/brand.md`): mostly black and cream,
+ * colour only where it means something (`flag` needs him, `ai` is Life's or a link, `ok` worked). The system sans
+ * reads; IBM Plex Mono counts. No borders: fills only.
  */
 class Brand(dark: Boolean) {
-    val page = Color(if (dark) 0xFF181818 else 0xFFFFFFFF)
-    val surface = Color(if (dark) 0xFF242424 else 0xFFF3F3F3)
-    val rule = Color(if (dark) 0xFF333333 else 0xFFE4E4E4)
-    val ink = Color(if (dark) 0xFFFFFFFF else 0xFF181818)
-    val muted = Color(if (dark) 0xFFA3A3A3 else 0xFF707070)
+    val page = Color(if (dark) 0xFF000000 else 0xFFF3F4F5)
+    val card = Color(if (dark) 0xFF0B0C0E else 0xFFE8E9EB)
+    val ink = Color(if (dark) 0xFFFFF8EA else 0xFF0D0E11)
+    val muted = Color(if (dark) 0xFF8A867E else 0xFF57544F)
+    val flag = Color(if (dark) 0xFFF0896F else 0xFFB3412B)
+    val ai = Color(if (dark) 0xFF9AA8EC else 0xFF33468F)
+    val ok = Color(if (dark) 0xFF78B88A else 0xFF2C7A4B)
+
+    /** Cream at a strength: his bubble and quiet pills (`--tint`). */
+    val tint = ink.copy(alpha = 0.10f)
 
     companion object {
-        val synced = Color(0xFF22C55E)
-        val open = Color(0xFFF59E0B)
-        val error = Color(0xFFEF4444)
-        val unknown = Color(0xFF8B8F97)
         val control = 12.dp
-        val panel = 18.dp
-
-        @OptIn(ExperimentalTextApi::class)
-        val serif = FontFamily(
-            listOf(FontWeight.Normal, FontWeight.SemiBold).map {
-                Font(R.font.source_serif_4, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight)))
-            },
-        )
+        val block = 18.dp
+        val panel = 22.dp
+        val sans = FontFamily.Default
         val mono = FontFamily(
             Font(R.font.ibm_plex_mono_regular, FontWeight.Normal),
             Font(R.font.ibm_plex_mono_medium, FontWeight.Medium),
