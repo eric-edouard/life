@@ -236,7 +236,7 @@ test("every prompt says to name a person by their name or who they are to the ow
 
 // The prompt's line for case extract-3-pledge-not-promise (graded on the model by its trial, `bun scripts/eval.ts`): a
 // pledge about his own conduct or habits, even for a set time ("I won't use it this week"), is no promise Life tracks.
-test("the facts prompt keeps a pledge about his behaviour out of `promise`; only with relationships on is it how things are between them", () => {
+test("extract-3-pledge-not-promise: the facts prompt keeps a pledge about his behaviour out of `promise`; only with relationships on is it how things are between them", () => {
   const was = settings().personal;
   const row = () =>
     promptText("memory-extract.v10")
