@@ -120,13 +120,13 @@ export const isSpokenAsk = (a: LedgerEntry) =>
 
 /**
  * What his complaint names besides his words (`after.complaint`): the card on his screen, its `ref` (empty when none),
- * the card as Life read it then (`card`; null when none or it had left) and its own `cause` (none on his words alone);
+ * the decision as Life read it then (`decision`; null when none or it had left) and its own `cause` (none on his words alone);
  * his tick on "Send an anonymized report to the developer" (`report`). Lines from before 22 Nov 2026, his press of
  * "Wrong…" on the phone, also hold the card he saw (`shown`, a digest) and whether Life's read was it (`isAsShown`).
  */
 export interface Complaint {
-  card: unknown;
   cause?: string;
+  decision: unknown;
   isAsShown?: boolean;
   /** The card's kind, the stage that made it and that stage's prompt, frozen when he complained (`stageOf`). */
   kind: string;

@@ -31,7 +31,7 @@ import {
   shortNameOf,
   unfinishedMoves,
 } from "../../host/move-read";
-import { decisionsNow } from "../../memory/decisions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { oneMatter } from "../../memory/matters/matter-list";
 import { isAwaitingHisWord } from "../../memory/matters/matter-view";
 import { readMatterBook } from "../../memory/matters/matters";
@@ -227,7 +227,7 @@ function commitMatterMove(
   if (!m.to_agent && runtimeBlocksOf(db)[m.to_runtime ?? ""]) {
     return fail(db, m, "target_blocked");
   }
-  const decisions = decisionsNow();
+  const decisions = agentQuestionsNow();
   db.transaction(() => {
     const to =
       m.to_agent ??
@@ -338,7 +338,7 @@ async function advanceCommit(desk: Desk, m: MoveRow) {
 /** Moves `m` back, in one transaction: the matter to its old holder (an agent made for the move ended), or the agent's old runtime, model, effort and session; due now for the old holder. */
 function rollback(desk: Desk, m: MoveRow, failure: MoveFailure) {
   const { db } = desk;
-  const decisions = decisionsNow();
+  const decisions = agentQuestionsNow();
   db.transaction(() => {
     if (m.assignment_id) {
       moveAssignment(db, m.assignment_id, m.agent_id, decisions);

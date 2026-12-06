@@ -32,7 +32,7 @@ No area reached 9. The plan landed what it promised except A2 (feedback and "cat
    (`memory/rule-matches.ts:80`). A2 never landed.
 6. **An unpriced model is free and never stopped** (`desk/runtimes/spending-in-turn.ts:97`, `core/prices.ts:41`); the
    main session has no stop at all (`desk/wakes/spending-stop.ts:214`).
-7. **The gate and push ignore person and project instructions** (`desk/wakes/gate.ts:387`, `host/card-push.ts:159` use
+7. **The gate and push ignore person and project instructions** (`desk/wakes/gate.ts:387`, `host/decision-push.ts:159` use
    `cardInstructionsOf`, which drops `subjectOfMatter`), while the card door counts them.
 8. **Switching a coding agent off pi leaves its worktree** (`desk/t3/coding-worktree.ts:14,47` branch on `"pi"`): the
    new runtime edits his live checkout.

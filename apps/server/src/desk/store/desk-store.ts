@@ -9,7 +9,7 @@ import { DESK_STORE, DESK_WRITTEN } from "../../core/paths";
 import { openWritable } from "../../core/sqlite";
 import {
   type AgentRow,
-  assignmentOfCard,
+  assignmentOfDecision,
   handedCountOf,
   readCursor,
 } from "../../host/desk-read";
@@ -22,7 +22,7 @@ import {
   COMPLAINT_RECEIVED,
   IMPORT_PAUSED,
 } from "../../host/events";
-import type { Decision } from "../../memory/decision-lines";
+import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import { askPlaceOf } from "../../memory/memory-files";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import type { AgentWait, QuietLine } from "../../records/registered-agent";
@@ -111,6 +111,20 @@ create index if not exists agent_by_status on agent (status, ended_at);
  * once settled: an event's rows are how many turns it was handed (`handedCountOf`), a step's what the assignment was
  * shown (`handedSteps`).
  */
+/** Who asked each decision, and the spending stops' decisions (`stepDecisionTables` moved them from `card`). */
+export const DECISION_TABLES = `create table if not exists decision_owner (
+  decision_id text primary key,
+  assignment_id text not null
+);
+create table if not exists spending_stop_decision (
+  decision_id text primary key,
+  assignment_id text not null,
+  turn_id integer not null,
+  approve_option text not null,
+  asked_at text not null
+);
+create index if not exists spending_stop_decision_by_assignment on spending_stop_decision (assignment_id, turn_id);`;
+
 export const TURN_INPUT_TABLE = `create table if not exists turn_input (
   turn_id integer not null,
   source text not null check (source in ('event', 'step')),
@@ -218,18 +232,7 @@ create table if not exists agent_change (
   applied_at text not null
 );
 create index if not exists agent_change_by_applied on agent_change (applied_at);
-create table if not exists card (
-  decision_id text primary key,
-  assignment_id text not null
-);
-create table if not exists spending_stop_card (
-  decision_id text primary key,
-  assignment_id text not null,
-  turn_id integer not null,
-  approve_option text not null,
-  asked_at text not null
-);
-create index if not exists spending_stop_card_by_assignment on spending_stop_card (assignment_id, turn_id);
+${DECISION_TABLES}
 create table if not exists main_question (
   id text primary key,
   assignment_id text not null,
@@ -552,7 +555,7 @@ export function closeAssignmentRow(
 
 /**
  * Moves open assignment `id` to agent `to`, with its anchors, wait, times, events, notes file and cards: both agents'
- * cards asked before the desk kept owners are pinned to their owners first (`assignmentOfCard` over `decisions`), since
+ * cards asked before the desk kept owners are pinned to their owners first (`assignmentOfDecision` over `decisions`), since
  * a move changes which assignment is either agent's first. What the old agent's sessions were shown of it is shown
  * again to the new one (`forgetShownSteps`). The agent it leaves is the caller's to end (`endWhenIdle`). In the caller's
  * transaction. The agent it left, or null when nothing moved.
@@ -561,7 +564,7 @@ export function moveAssignment(
   db: Database,
   id: string,
   to: string,
-  decisions: readonly Pick<Decision, "agent" | "id">[]
+  decisions: readonly Pick<AgentQuestion, "agent" | "id">[]
 ) {
   const from = db
     .query<{ agent_id: string }, [string]>(
@@ -573,10 +576,10 @@ export function moveAssignment(
   }
   for (const d of decisions) {
     const owner =
-      (d.agent === from || d.agent === to) && assignmentOfCard(db, d);
+      (d.agent === from || d.agent === to) && assignmentOfDecision(db, d);
     if (owner) {
       db.run(
-        "insert or ignore into card (decision_id, assignment_id) values (?, ?)",
+        "insert or ignore into decision_owner (decision_id, assignment_id) values (?, ?)",
         [d.id, owner]
       );
     }

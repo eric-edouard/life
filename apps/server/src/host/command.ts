@@ -1,10 +1,8 @@
 import { parseArgs } from "node:util";
 import { addOnOf } from "../core/add-ons";
 import { clock, isMeasuredCopy } from "../core/clock";
-import { answerCheck } from "../memory/answer-check";
 import { appointments } from "../memory/appointments";
 import { changeFeed, readObservation } from "../memory/changes";
-import { checksText } from "../memory/checks-text";
 import { closeness, readWithPeople } from "../memory/closeness";
 import { communicationStyles } from "../memory/communication-styles";
 import { writeContactPeople } from "../memory/contact-people";
@@ -13,6 +11,8 @@ import {
   NIGHT_CALLS,
   readConversationSummaryWork,
 } from "../memory/conversation-summaries";
+import { answerDecision } from "../memory/decisions/answer-decision";
+import { decisionsText } from "../memory/decisions/decisions-text";
 import { episodesStep } from "../memory/episodes";
 import { writeExchangeCounts } from "../memory/exchange-counts";
 import { exchangeReads, readExchangeReadWork } from "../memory/exchange-reads";
@@ -54,7 +54,7 @@ import { personaReadingsOf, personas } from "../personal/personas";
 import { readPublishedMeeting } from "./appointments-calendar";
 import { recordHisCorrection } from "./correct-matter";
 import { deleteFromMemoryAndTodoItems } from "./deletion-door";
-import { openCheckOf, openChecksNow } from "./inbox";
+import { openDecisionOf, openDecisionsNow } from "./inbox";
 import { readPeopleAndOrganizations } from "./matter-rows";
 import { nightly } from "./nightly";
 import { lifeStatus } from "./status/life";
@@ -169,13 +169,13 @@ const count = (n?: string) => (n === undefined ? undefined : Number(n));
 const MAX_SOURCE_USE_DAYS = 90;
 
 const HANDLERS: Record<string, Handler> = {
-  /** `answer-check <ref> <option> [note] [--person person:<id>]`: his answer to an open check (`answerCheck`), through its kind's writer. */
-  "answer-check": (values, [ref = "", option = "", ...note]) =>
+  /** `answer-decision <ref> <option> [note] [--person person:<id>]`: his answer to an open check (`answerDecision`), through its kind's writer. */
+  "answer-decision": (values, [ref = "", option = "", ...note]) =>
     ref && option
       ? json(
-          openCheckOf(ref)
+          openDecisionOf(ref)
             .then((check) =>
-              answerCheck(
+              answerDecision(
                 check,
                 {
                   note: words(note) || undefined,
@@ -199,11 +199,6 @@ const HANDLERS: Record<string, Handler> = {
       })
     ),
   chats: (values) => printed(chatsOf(values)),
-  /** `checks`: everything Life would like him to verify (`openChecksNow`), counted by kind and by what rides on it, then every row. Read-only. */
-  async checks() {
-    console.log(checksText(await openChecksNow()));
-    return 0;
-  },
   closeness: step(async () => closeness(await readWithPeople())),
   "communication-styles": step(async () =>
     communicationStyles(await readWithPeople(new Date(0)))
@@ -240,6 +235,11 @@ const HANDLERS: Record<string, Handler> = {
     }
   },
   day: (_values, [date = ""]) => printed(isDay(date) ? day(date) : null),
+  /** `decisions`: everything waiting on his word (`openDecisionsNow`), counted by kind and by what rides on it, then every row. Read-only. */
+  async decisions() {
+    console.log(decisionsText(await openDecisionsNow()));
+    return 0;
+  },
   /**
    * `delete '<json>' [--dry]`: what a deletion of those refs, cuts or `about` would lose, and with `--dry` nothing more;
    * else, with the preview's `confirm` in the JSON, the deletion itself (`deleteFromMemory`).
@@ -462,7 +462,7 @@ const HANDLERS: Record<string, Handler> = {
 
 function usage() {
   console.error(
-    "usage: bun life memory episodes [--days 7 | --from d [--to d]] | extract [--days 7 | --from d [--to d]] | appointments | historical-units [--from d --to d] | hear-voice-notes --from d [--to d] | passages [--from d --to d] | closeness | communication-styles | contact-people | exchange-counts | exchange-reads [--days 7] [--force] | conversation-summaries [--from d] [--force] | voice-naming [--from d] [--force] [--again] | mentions | recorded-days | histories [--from YYYY-MM] [--force] | personas | pages [--only <id>] [--rebuild] | nightly [--force] | index | correct '<json>' | delete '<json>' [--dry] | answer-check <ref> <option> [why] [--person person:<id>] | search <words> [--from d] [--to d] | fetch <id> [--from-turn n] [--limit n] [--at instant] [--until instant] | day <YYYY-MM-DD> | person [name] [--before d] [--part now|latest|reach|page|persona|story|year|month|evidence] [--span YYYY[-MM] | <accounts to skip, for reach>] | places --at <instant|date> | --place <name> | --latitude n --longitude n [--radius m] [--from d] [--to d] | area <id> | chats --who <name|handle> | --chat <id> [--from d] [--to d] [--before instant] | topics [tag] [--person <id>] | checks | status | runs [--steps a,b] [--cursor c] [--limit n] | source-use [--days 7] [--json] | changes [--types a,b] [--about ref] [--run r] [--since iso] [--cursor c] [--limit n] | observation <obs_id> | look-at <matter ids…> | --moves [--limit n] [--parallel n]"
+    "usage: bun life memory episodes [--days 7 | --from d [--to d]] | extract [--days 7 | --from d [--to d]] | appointments | historical-units [--from d --to d] | hear-voice-notes --from d [--to d] | passages [--from d --to d] | closeness | communication-styles | contact-people | exchange-counts | exchange-reads [--days 7] [--force] | conversation-summaries [--from d] [--force] | voice-naming [--from d] [--force] [--again] | mentions | recorded-days | histories [--from YYYY-MM] [--force] | personas | pages [--only <id>] [--rebuild] | nightly [--force] | index | correct '<json>' | delete '<json>' [--dry] | answer-decision <ref> <option> [why] [--person person:<id>] | search <words> [--from d] [--to d] | fetch <id> [--from-turn n] [--limit n] [--at instant] [--until instant] | day <YYYY-MM-DD> | person [name] [--before d] [--part now|latest|reach|page|persona|story|year|month|evidence] [--span YYYY[-MM] | <accounts to skip, for reach>] | places --at <instant|date> | --place <name> | --latitude n --longitude n [--radius m] [--from d] [--to d] | area <id> | chats --who <name|handle> | --chat <id> [--from d] [--to d] [--before instant] | topics [tag] [--person <id>] | decisions | status | runs [--steps a,b] [--cursor c] [--limit n] | source-use [--days 7] [--json] | changes [--types a,b] [--about ref] [--run r] [--since iso] [--cursor c] [--limit n] | observation <obs_id> | look-at <matter ids…> | --moves [--limit n] [--parallel n]"
   );
   return Promise.resolve(2);
 }

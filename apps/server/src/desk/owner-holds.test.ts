@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { clock, DAY, HOUR, MIN } from "../core/clock";
 import { ASK_SPOKEN } from "../host/events";
-import { decisionsNow } from "../memory/decisions";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { shouldInterrupt } from "../memory/matters/matter-delivery";
 import { readIsOwnerHolding } from "../memory/matters/matter-folds";
 import { applyControl } from "../memory/matters/matter-state";
@@ -20,7 +20,7 @@ import {
   advance,
   asgOf,
   atDoor,
-  cardFields,
+  decisionFields,
   finishAtDoor,
   markHanded,
   matterView,
@@ -132,7 +132,7 @@ test("a worker never asks or finishes while his words wait unread; withdraw stay
   });
   await wakeDue(desk);
   const card = {
-    ...cardFields("yes"),
+    ...decisionFields("yes"),
     context: "A made-up card.",
     deadline: new Date(clock().getTime() + DAY).toISOString(),
     options: [
@@ -183,7 +183,7 @@ test("his ask for a change withdraws the matter's pending card at once: the old 
   const view = matterView("mat_b602", ["obs_00000000b602"]);
   const { id: card } = await withMatters([view], () =>
     askDecision(desk, on(desk, id), {
-      ...cardFields("yes"),
+      ...decisionFields("yes"),
       context: "A made-up card.",
       deadline: new Date(clock().getTime() + DAY).toISOString(),
       options: [
@@ -197,7 +197,7 @@ test("his ask for a change withdraws the matter's pending card at once: the old 
   await withMatters([view], () =>
     tellAgent(desk, id, "Make it shorter", undefined, s.id, "redraft")
   );
-  expect(decisionsNow().find((d) => d.id === card)?.withdrawn?.why).toBe(
+  expect(agentQuestionsNow().find((d) => d.id === card)?.withdrawn?.why).toBe(
     CHANGE_ASKED
   );
 });

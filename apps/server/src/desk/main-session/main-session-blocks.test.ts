@@ -157,9 +157,9 @@ test("“I paid the lawyer” closes the matter's open steps with his words; “
 
 // Owner-reported (26 Nov 2026): "what's waiting on me?" lost its items, a fix ask's ref being no card, matter or step.
 test("an items block citing an open ask by its inbox ref is drawn; one citing an ask not open is dropped", async () => {
-  const open = spyOn(inbox, "openChecksNow").mockResolvedValue([
+  const open = spyOn(inbox, "openDecisionsNow").mockResolvedValue([
     { ref: "fix:signed-out/line" },
-  ] as Awaited<ReturnType<typeof inbox.openChecksNow>>);
+  ] as Awaited<ReturnType<typeof inbox.openDecisionsNow>>);
   try {
     const { answer } = await asked("What's waiting on me?", (r) =>
       t.fake.hear(r, {
@@ -178,10 +178,10 @@ test("an items block citing an open ask by its inbox ref is drawn; one citing an
 
 // Owner-reported (30 Nov 2026): one stale ref (a matter closed earlier) dropped a whole 8-ref items block.
 test("an items block with one ref that opens nothing among open ones is drawn with the open ones", async () => {
-  const open = spyOn(inbox, "openChecksNow").mockResolvedValue([
+  const open = spyOn(inbox, "openDecisionsNow").mockResolvedValue([
     { ref: "fix:signed-out/line" },
     { ref: "fix:signed-out/mail" },
-  ] as Awaited<ReturnType<typeof inbox.openChecksNow>>);
+  ] as Awaited<ReturnType<typeof inbox.openDecisionsNow>>);
   try {
     const { answer } = await asked("What's waiting on me?", (r) =>
       t.fake.hear(r, {

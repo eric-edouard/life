@@ -1,17 +1,17 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { writeWhole } from "../core/files";
-import type { CheckInputs } from "./check-context";
-import { checksOf, checksOnMatterOf } from "./checks";
-import { holdOn, inputs, line } from "./checks-test-inputs";
-import type { Check } from "./life-checks";
+import type { DecisionInputs } from "./decisions/decision-context";
+import { decisionsOf, decisionsOnMatterOf } from "./decisions/decisions";
+import { holdOn, inputs, line } from "./decisions/decisions-test-inputs";
+import type { Decision } from "./decisions/life-decisions";
 import { ZONES } from "./memory-files";
 import { Need, needsShownOf, parseAmount } from "./needs";
 import {
   HOW_ASKED,
   inboxOf,
   inboxOrderOf,
-  isInboxCheck,
+  isInboxDecision,
   nowCountOf,
   openingPartOf,
 } from "./opening-part";
@@ -64,9 +64,9 @@ const MATTER = {
   with: [],
 };
 const base = inputs([], { matters: [MATTER] });
-const moves = (over: Partial<CheckInputs> = {}) =>
-  checksOf({ ...base, ...over }).filter((c) => c.group === "your move");
-const idsOf = (c?: Check) => c?.options.map((o) => o.id);
+const moves = (over: Partial<DecisionInputs> = {}) =>
+  decisionsOf({ ...base, ...over }).filter((c) => c.group === "your move");
+const idsOf = (c?: Decision) => c?.options.map((o) => o.id);
 
 test("a dormant matter whose open step is his shows one your move card: his step, Done, Hand over, Not now, Drop", () => {
   const [card, ...more] = moves();
@@ -101,10 +101,14 @@ test("a dormant matter whose open step is his shows one your move card: his step
   // One card per matter: while it is offered as a new matter, that card asks first; once the offer ends, his move.
   const running = { matters: [{ ...MATTER, status: "moving" as const }] };
   expect(
-    checksOf({ ...base, ...running, today: "2026-10-22" }).map((c) => c.group)
+    decisionsOf({ ...base, ...running, today: "2026-10-22" }).map(
+      (c) => c.group
+    )
   ).toEqual(["new matter"]);
   expect(
-    checksOf({ ...base, ...running, today: "2026-10-30" }).map((c) => c.group)
+    decisionsOf({ ...base, ...running, today: "2026-10-30" }).map(
+      (c) => c.group
+    )
   ).toEqual(["your move"]);
 });
 
@@ -121,7 +125,7 @@ test("a pure wait on someone, a closed matter, a parked project or an open decis
           links: [],
           options: [],
           subject: OWN.ref,
-        } as unknown as CheckInputs["decisions"][number],
+        } as unknown as DecisionInputs["decisions"][number],
       ],
     }),
   ]) {
@@ -155,7 +159,7 @@ test("wait-shown-as-his-move: a matter waiting on an event never asks him; its c
     isBlocking: false,
     isMoveHidden: true,
   });
-  expect(waiting.filter(isInboxCheck)).toEqual([]);
+  expect(waiting.filter(isInboxDecision)).toEqual([]);
   expect(waiting.map(openingPartOf)).toEqual([null]);
   // The hand-out reads the same rule: no Start offered on a card that is not asked.
   expect(
@@ -290,8 +294,8 @@ test("card sort: a matter-hidden matter is on its matter's page only, with no St
   expect(card?.[HOW_ASKED]?.isMoveHidden).toBe(true);
   // Never on the wire: `openingPart` says where it stands.
   expect(JSON.stringify(card)).not.toContain("isMoveHidden");
-  expect(isInboxCheck(card as Check)).toBe(false);
-  expect(checksOnMatterOf([card as Check], MATTER.id)).toHaveLength(1);
+  expect(isInboxDecision(card as Decision)).toBe(false);
+  expect(decisionsOnMatterOf([card as Decision], MATTER.id)).toHaveLength(1);
   expect(idsOf(card)).toEqual(["done", "not-now", "drop"]);
   // Not hidden: asked as before.
   expect(moves(solo)[0]?.[HOW_ASKED]?.isMoveHidden).toBe(false);
@@ -305,15 +309,15 @@ test("private-matter-never-in-inbox: a quiet matter's card is in his inbox, afte
   };
   const [quiet] = moves({ ...solo, matterGateOf: () => "quiet" });
   const [loud] = moves(solo);
-  expect(isInboxCheck(quiet as Check)).toBe(true);
+  expect(isInboxDecision(quiet as Decision)).toBe(true);
   // Due tomorrow, yet never in his `now` part nor the badge: done or still on.
-  expect(openingPartOf(quiet as Check)).toBe("done");
-  expect(openingPartOf(loud as Check)).toBe("now");
+  expect(openingPartOf(quiet as Decision)).toBe("done");
+  expect(openingPartOf(loud as Decision)).toBe("now");
   expect(idsOf(quiet)).toEqual(["done", "not-now", "drop"]);
   // After every other card, however long it waited.
   const order = inboxOrderOf([
-    { ...(quiet as Check), day: "2026-01-01", ref: "quiet" },
-    { ...(loud as Check), day: "2026-11-01", ref: "loud" },
+    { ...(quiet as Decision), day: "2026-01-01", ref: "quiet" },
+    { ...(loud as Decision), day: "2026-11-01", ref: "loud" },
   ]);
   expect(order.map((c) => c.ref)).toEqual(["loud", "quiet"]);
   // Under "Still yours to do?", the matter's latest evidence, linked: newer than the step it asks.
@@ -359,7 +363,7 @@ test("a card due today counts in deadlinesToday on its day", () => {
     const [card] = moves({
       matters: [{ ...MATTER, openSteps: [{ ...OWN, when: "2026-11-18" }] }],
     });
-    expect(inboxOf([card as Check]).deadlinesToday).toBe(1);
+    expect(inboxOf([card as Decision]).deadlinesToday).toBe(1);
   } finally {
     setSystemTime();
   }
@@ -378,7 +382,7 @@ test("a card's due day and the inbox count use the new zone before the historica
       today: "2026-11-30",
     });
     expect(card?.deadline).toBe("2026-12-01T07:59:59.999Z");
-    expect(inboxOf([card as Check], now).deadlinesToday).toBe(1);
+    expect(inboxOf([card as Decision], now).deadlinesToday).toBe(1);
   } finally {
     writeWhole(ZONES, saved);
   }
@@ -415,7 +419,7 @@ test("your move takes its place among every ask by deadline, then importance, th
   setSystemTime(new Date("2026-11-28T05:00:00.000Z"));
   const card = (
     ref: string,
-    group: Check["group"],
+    group: Decision["group"],
     over: {
       day?: string;
       deadline?: string | null;
@@ -535,7 +539,7 @@ const PAY = {
 };
 const INVOICE_LINE =
   "Invoice attached\n[pdf invoice-12.pdf, described by Life: an invoice from Acme Glass | text: Total 88,00 EUR. Pay to IBAN FR76 3000 6000 0112 3456 7890 189 by 1 Dec]";
-const payMoves = (over: Partial<CheckInputs> = {}) =>
+const payMoves = (over: Partial<DecisionInputs> = {}) =>
   moves({
     matters: [{ ...MATTER, openSteps: [PAY], steps: [PAY] }],
     payWith: [

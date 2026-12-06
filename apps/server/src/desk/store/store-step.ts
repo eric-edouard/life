@@ -11,6 +11,7 @@ import {
   GITHUB_WAIT_ROWS,
   hasColumn,
   isBeforeAssignments,
+  isBeforeDecisionTables,
   isBeforeFallbackModel,
   isBeforeFollowsAndStops,
   isBeforeGithubWaits,
@@ -27,6 +28,7 @@ import type { EventFilter } from "../../records/registered-agent";
 import {
   AGENT_INDEXES,
   AGENT_TABLE,
+  DECISION_TABLES,
   MOVE_TABLES,
   ONE_AGENT_PER_ROLE,
   SCHEMA,
@@ -385,3 +387,26 @@ export const stepTurnInput = (path = DESK_STORE, state = LIFE_STATE_DIR) =>
     }
     db.run("alter table event drop column handed");
   });
+
+/**
+ * Names an agent's decisions as decisions (his yes of 6 Dec 2026, `stepDecisionTables`): `card` becomes
+ * `decision_owner` and `spending_stop_card` `spending_stop_decision`, every row copied, then the old tables and index go.
+ * Copied, never renamed: a reader may already have made the new, empty tables from `SCHEMA`.
+ */
+export const stepDecisionTables = (path = DESK_STORE, state = LIFE_STATE_DIR) =>
+  stepOnce(
+    path,
+    state,
+    isBeforeDecisionTables,
+    "desk-before-decision-tables-",
+    (db) => {
+      db.run(DECISION_TABLES);
+      db.run(
+        "insert or ignore into decision_owner (decision_id, assignment_id) select decision_id, assignment_id from card"
+      );
+      db.run(`insert or ignore into spending_stop_decision (decision_id, assignment_id, turn_id, approve_option, asked_at)
+      select decision_id, assignment_id, turn_id, approve_option, asked_at from spending_stop_card`);
+      db.run("drop table card");
+      db.run("drop table if exists spending_stop_card");
+    }
+  );

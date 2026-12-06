@@ -3,7 +3,7 @@ import { appendFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { MIN } from "../core/clock";
-import { DECISIONS } from "../memory/decision-lines";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { tickOnWrites } from "./desk-ticks";
 
 // Regression case: desk-ticks-on-his-answer. His answer started its turn only at the clock's next tick (p50 4 s).

@@ -5,11 +5,11 @@ import type { Episode } from "../records/episode";
 import { SubjectRef } from "../records/fields";
 import { speakers, withStore } from "../sources/voice-server";
 import { conversationsWith } from "../sources/voice-server-conversations";
-import { noMatterChecksByPartyOf } from "./checks";
 import { levelsWith, pagedNow } from "./closeness";
 import { readCommunicationStyle } from "./communication-styles";
 import { conversationSummaryPart } from "./conversation-summaries";
 import { notCapturedOf, readCoverage } from "./coverage";
+import { noMatterDecisionsByPartyOf } from "./decisions/decisions";
 import { detailRefOf, detailsOf, readCardsOf } from "./details";
 import { lastExchangeAtOf, readExchangeCounts } from "./exchange-counts";
 import {
@@ -385,7 +385,8 @@ function nowGathered(
 ) {
   const { truth } = people;
   const asks =
-    noMatterChecksByPartyOf(checks, people.canon).get(people.canon(ref)) ?? [];
+    noMatterDecisionsByPartyOf(checks, people.canon).get(people.canon(ref)) ??
+    [];
   const row = rowOf(
     people.partyOf(ref),
     standingOf(levelsWith(people), readExchangeCounts()),
@@ -488,7 +489,7 @@ async function peopleList(
     ].filter(isOnTheList)
   );
   const standing = standingOf(levelsWith(people), readExchangeCounts());
-  const asks = noMatterChecksByPartyOf(checks, canon);
+  const asks = noMatterDecisionsByPartyOf(checks, canon);
   const rowsOf = (list: Iterable<string>) =>
     peopleListOf(
       [...list].map((ref) =>

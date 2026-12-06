@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 import { SECOND } from "../core/clock";
 import { onFileChange } from "../core/file-trigger";
-import { DECISIONS } from "../memory/decision-lines";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { INSTRUCTIONS } from "../memory/instructions";
 import {
   CORRECTIONS,

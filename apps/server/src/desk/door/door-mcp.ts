@@ -44,9 +44,12 @@ import {
   WRITES,
 } from "../../host/http/mcp-tool";
 import { shortNameOf } from "../../host/move-read";
-import { CardPreview } from "../../memory/card-preview";
-import { CARD, DecisionRequest } from "../../memory/card-request";
-import { requestDecision } from "../../memory/decisions";
+import { requestDecision } from "../../memory/decisions/agent-questions";
+import { DecisionPreview } from "../../memory/decisions/decision-preview";
+import {
+  DECISION_RULES,
+  DecisionRequest,
+} from "../../memory/decisions/decision-request";
 import { DeletionRequest } from "../../memory/delete-from-memory";
 import {
   InstructionRequest,
@@ -100,14 +103,14 @@ import { codeInT3, readT3ThreadOf } from "../t3/t3-thread";
 import {
   askDecision,
   finish,
-  pendingCardsOf,
+  pendingDecisionsOf,
   readCard,
   readPacket,
   setWait,
   writeNotes,
 } from "./agent-actions";
-import { answerQuestion, readQuestion } from "./agent-questions";
 import { readApifyRun } from "./apify-reads";
+import { answerQuestion, readQuestion } from "./main-questions";
 import {
   admitAssignmentCall,
   isCaretakerFix,
@@ -128,7 +131,7 @@ const QUIET_LINE =
 /** One open assignment as a line: its id, its matter, its wait and its open card. */
 const assignmentLineOf = (desk: Desk, s: AssignmentRow) =>
   `- \`${s.id}\`: ${s.matter_id ? `matter ${s.matter_id}` : "your project"}; waits until ${s.wait_until ?? "nothing"} (${s.wait_reason ?? "no reason"}); open cards: ${
-    pendingCardsOf(desk.db, s)
+    pendingDecisionsOf(desk.db, s)
       .map((d) => d.id)
       .join(", ") || "none"
   }`;
@@ -177,7 +180,7 @@ const isDataRead = (name: string) =>
 
 /** What on a matter is his word alone, never the caretaker's fix: the correction kind and what it decides. */
 const HIS_WORD_ALONE: Record<string, string> = {
-  "check-dismissed": "a question not worth asking",
+  "decision-dismissed": "a question not worth asking",
   deferred: "a Later on his inbox",
   "matter-feedback": "whether a matter was worth it",
   "matter-holder": "who moves next on a matter",
@@ -304,7 +307,7 @@ export function doorServer(desk: Desk, id: string) {
   );
   door(
     "request_decision",
-    `Ask the owner one decision (one open at a time per matter). ${CARD} A card first comes back as its preview, as his phone shows it, and nothing is asked: read it as he will, run the self-check, then repeat it unchanged with \`previewed\` to ask it, or change it (the main session skips \`previewed\` and gets \`shown\` in the response). The subject may be any matter you hold, or one of its steps (none given: this turn's matter's id, so for \`ends: "step"\` name the open step): a card on another assignment's matter is filed under it, and his answer wakes that one; a matter you do not hold is refused. Or \`withdraw\` (the id of a card of this turn's assignment; one filed under another is withdrawn from its turn) with \`why\`. His answer wakes you. A draft into a chat another agent's open card holds waits on it (the result's \`waits\`): its holder yields, merges or keeps; silent 10 minutes, yours is asked, replacing that card, and his Send withdraws it. \`draft.contested\` wakes you when another agent's card waits on yours: read it (\`read_card\`), then yield (\`withdraw\` yours), merge (one card for both: \`merges\` its id; yours is withdrawn and its agent hears his answer too) or keep (\`keep\` its id, with \`why\`: it waits until yours settles, and its agent reads why). \`draft.kept\`: the holder kept its card against yours: read why (\`read_card\` yours), then withdraw yours or let it wait.`,
+    `Ask the owner one decision (one open at a time per matter). ${DECISION_RULES} A card first comes back as its preview, as his phone shows it, and nothing is asked: read it as he will, run the self-check, then repeat it unchanged with \`previewed\` to ask it, or change it (the main session skips \`previewed\` and gets \`shown\` in the response). The subject may be any matter you hold, or one of its steps (none given: this turn's matter's id, so for \`ends: "step"\` name the open step): a card on another assignment's matter is filed under it, and his answer wakes that one; a matter you do not hold is refused. Or \`withdraw\` (the id of a card of this turn's assignment; one filed under another is withdrawn from its turn) with \`why\`. His answer wakes you. A draft into a chat another agent's open card holds waits on it (the result's \`waits\`): its holder yields, merges or keeps; silent 10 minutes, yours is asked, replacing that card, and his Send withdraws it. \`draft.contested\` wakes you when another agent's card waits on yours: read it (\`read_card\`), then yield (\`withdraw\` yours), merge (one card for both: \`merges\` its id; yours is withdrawn and its agent hears his answer too) or keep (\`keep\` its id, with \`why\`: it waits until yours settles, and its agent reads why). \`draft.kept\`: the holder kept its card against yours: read why (\`read_card\` yours), then withdraw yours or let it wait.`,
     DecisionRequest.extend({
       previewed: z
         .string()
@@ -323,7 +326,7 @@ export function doorServer(desk: Desk, id: string) {
       if (agentOf(desk.db, id)?.role !== "main") {
         // Every card is previewed first: the agent reads it as he will, then asks it (his word of 22 Nov 2026).
         return askDecision(desk, s, ask, previewed ?? null).catch((e) => {
-          if (e instanceof CardPreview) {
+          if (e instanceof DecisionPreview) {
             return { asked: false, preview: e.preview, previewed: e.digest };
           }
           throw e;
@@ -395,7 +398,7 @@ export function doorServer(desk: Desk, id: string) {
   );
   door(
     "correct_memory",
-    "The main session, on his words (`said`, his own words of this ask, verbatim), or the caretaker, on his complaint's (`said`, the words of a complaint it is fixing, verbatim): one correction to Life's memory, as the connector's `correct_memory` takes it for `memory` (`correction`: a fact wrong, kind `wrong`, or no longer true or done, kind `outdated`, with its obs_ ids; on a whole matter, `matter` its id: kind `outdated` (he says it is done: its open steps close, its to-do items ticked, his words its note; with `outcome` `dropped`, he drops it: its to-do items removed, not ticked), `matter-reopened` (he reopens a closed matter: its ticked to-do items unticked, its facts open again, his words its note), `matter-holder` (`holder` `owner`: his \"I'm handling it\", Life starts nothing on it; `life`: he hands it back), `matter-later` (his Later: `until` an ISO time to come, or none: until something changes; off his list meanwhile), `matter-feedback` (`feedback` `useful` or `not_useful`: whether it was worth his attention, as he said; null takes his mark back), `matter-direction` (`goal`, `nextStep`), `matter-important`, `matter-project`, `matter-icon`; his Later on a card or question of his inbox, kind `deferred` with its `ref` (`until` an ISO time to come, or none: Life's time), when his words put it off; or, when his words dismiss one of Life's own questions about who someone is (\"I don't care\", \"doesn't matter\", \"skip\"), kind `check-dismissed` with its `ref`: never asked again. Never tell him to tap Later). Returns the lines written.",
+    "The main session, on his words (`said`, his own words of this ask, verbatim), or the caretaker, on his complaint's (`said`, the words of a complaint it is fixing, verbatim): one correction to Life's memory, as the connector's `correct_memory` takes it for `memory` (`correction`: a fact wrong, kind `wrong`, or no longer true or done, kind `outdated`, with its obs_ ids; on a whole matter, `matter` its id: kind `outdated` (he says it is done: its open steps close, its to-do items ticked, his words its note; with `outcome` `dropped`, he drops it: its to-do items removed, not ticked), `matter-reopened` (he reopens a closed matter: its ticked to-do items unticked, its facts open again, his words its note), `matter-holder` (`holder` `owner`: his \"I'm handling it\", Life starts nothing on it; `life`: he hands it back), `matter-later` (his Later: `until` an ISO time to come, or none: until something changes; off his list meanwhile), `matter-feedback` (`feedback` `useful` or `not_useful`: whether it was worth his attention, as he said; null takes his mark back), `matter-direction` (`goal`, `nextStep`), `matter-important`, `matter-project`, `matter-icon`; his Later on a card or question of his inbox, kind `deferred` with its `ref` (`until` an ISO time to come, or none: Life's time), when his words put it off; or, when his words dismiss one of Life's own questions about who someone is (\"I don't care\", \"doesn't matter\", \"skip\"), kind `decision-dismissed` with its `ref`: never asked again. Never tell him to tap Later). Returns the lines written.",
     z.object({
       correction: z.record(z.string(), z.unknown()),
       said: z.string().min(1).max(8000),

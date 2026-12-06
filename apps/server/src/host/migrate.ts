@@ -30,7 +30,7 @@ import { nameKey } from "../memory/units";
 // the settings or the corrections (`cli.ts`): the settings lose `agents` (spoken asks PR 3, Direction's OK of 21 Nov
 // 2026) and `notifications` (Life's own checks stop pushing, his yes of 25 Nov 2026, question 18), and fold `lifelog`
 // into `voice` (life#709); his "I don't care" on a name (`not-worth-naming`, by name) becomes his dismissal of that
-// name's question (`check-dismissed`, by its ref, 6 Dec 2026); a held matter's stored `probably_done` (its state, a step's
+// name's question (`decision-dismissed`, by its ref, 6 Dec 2026); a held matter's stored `probably_done` (its state, a step's
 // ending) becomes `ending_unconfirmed`, apart from the read status "probably done" (his yes of 6 Dec 2026); voice's disk folders and watch store move from `lifelog*` to `Life/voice*` and
 // `watch/voice.sqlite` (life#709 B4). Delete each once it has run on his install.
 
@@ -111,7 +111,7 @@ const isOldCorrection = (line: string) =>
 
 /**
  * One corrections line as it reads now: his "I don't care" on a name (`nameOrHandle`) becomes his dismissal of that
- * name's question, `name:<nameKey>` (`checks.ts`), its time and note kept. Any other line comes back byte for byte. Pure.
+ * name's question, `name:<nameKey>` (`decisions.ts`), its time and note kept. Any other line comes back byte for byte. Pure.
  */
 export function correctionLineOf(line: string) {
   if (!isOldCorrection(line)) {
@@ -122,7 +122,7 @@ export function correctionLineOf(line: string) {
   };
   return JSON.stringify({
     ...rest,
-    kind: "check-dismissed",
+    kind: "decision-dismissed",
     ref: `name:${nameKey(nameOrHandle) || nameOrHandle}`,
   });
 }
@@ -300,6 +300,64 @@ export async function migrateMatterNames(dir: string, state?: string) {
   ) {
     renameSync(seen, seenTo);
   }
+}
+
+/** A JSON object with key `from` renamed `to`, in its place: every other key, and their order, kept. Pure. */
+const renamedKeyOf = (o: Record<string, unknown>, from: string, to: string) =>
+  Object.fromEntries(
+    Object.entries(o).map(([k, v]) => [k === from ? to : k, v])
+  );
+
+/** One corrections line as it reads now: his dismissal of one of Life's questions is kind `decision-dismissed` (was `check-dismissed`), by its parsed kind alone. Pure. */
+export function dismissedLineOf(line: string) {
+  if (!line.includes('"check-dismissed"')) {
+    return line;
+  }
+  const c = JSON.parse(line) as { kind: string };
+  return c.kind === "check-dismissed"
+    ? JSON.stringify({ ...c, kind: "decision-dismissed" })
+    : line;
+}
+
+/** One ledger line as it reads now: his complaint's `decision` (was `card`), the decision on his screen when he complained, in its place. Pure. */
+export function complaintLineOf(line: string) {
+  if (!line.includes('"complaint"')) {
+    return line;
+  }
+  const a = JSON.parse(line) as {
+    after?: { complaint?: Record<string, unknown> };
+  };
+  const c = a.after?.complaint;
+  return c && "card" in c
+    ? JSON.stringify({
+        ...a,
+        after: { ...a.after, complaint: renamedKeyOf(c, "card", "decision") },
+      })
+    : line;
+}
+
+/**
+ * A check and a card are a decision (his yes of 6 Dec 2026): his dismissals of Life's questions read
+ * `decision-dismissed` (`dismissedLineOf`) and his complaints' `card` reads `decision` (`complaintLineOf`). Line for
+ * line, under memory's lock, committed before (the backup) and after.
+ */
+export async function migrateDecisionNames(dir: string) {
+  await rewriteMemoryLines(dir, {
+    after: "Memory: a dismissed question is a dismissed decision",
+    before: "Memory: before check-dismissed becomes decision-dismissed",
+    file: "corrections.jsonl",
+    isOld: (l) => dismissedLineOf(l) !== l,
+    lineOf: dismissedLineOf,
+    what: "his corrections hold `check-dismissed`",
+  });
+  await rewriteMemoryLines(dir, {
+    after: "Memory: a complaint's card is its decision",
+    before: "Memory: before a complaint's card becomes its decision",
+    file: "ledger.jsonl",
+    isOld: (l) => complaintLineOf(l) !== l,
+    lineOf: complaintLineOf,
+    what: "his complaints hold `card`",
+  });
 }
 
 /** One matter line as it reads now: a held state or ending `ending_unconfirmed` (ran 5 Dec 2026, kept for the replay's older copies), each step of kind `fact` kind `news` (the only `"kind":"fact"` a line holds). Pure. */
@@ -540,6 +598,7 @@ export async function migrateSettings(
   await migrateCorrections(dir);
   await migrateMatterNames(dir, state);
   await migrateStepKinds(dir);
+  await migrateDecisionNames(dir);
   await migrateDraftFiles(dir);
   const moved = await migrateVoiceDisk({
     canMoveFolders: isAppOnOwnLife(dir),

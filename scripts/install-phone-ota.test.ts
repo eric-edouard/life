@@ -146,13 +146,13 @@ test("otaLandingHtml embeds install link, metadata, hint, and escapes notes", ()
     installUrl:
       "itms-services://?action=download-manifest&url=https%3A%2F%2Fmac.example.test%2Fm.plist",
     ipaBytes: 12 * 1024 * 1024,
-    notes: "Check <header> & footer",
+    notes: "Decision <header> & footer",
     title: "Life",
   });
   expect(html).toContain("Install Life");
   expect(html).toContain("abc1234+");
   expect(html).toContain("12.0 MB");
-  expect(html).toContain("Check &lt;header&gt; &amp; footer");
+  expect(html).toContain("Decision &lt;header&gt; &amp; footer");
   expect(html).toContain("Full app (Bluetooth, Watch, Widgets).");
 });
 

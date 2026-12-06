@@ -10,8 +10,8 @@ import { rotateProcessLogs } from "../core/service";
 import { readSettings, setSettings, settings } from "../core/settings";
 import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { type RecentVoice, readRecentVoice } from "../memory/arrival-intake";
-import { DECISIONS } from "../memory/decision-lines";
-import { recordSignIns } from "../memory/fix-checks";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
+import { recordSignIns } from "../memory/decisions/fix-decisions";
 import { gather } from "../memory/gather";
 import {
   readSearchedTexts,
@@ -46,7 +46,7 @@ import { lastSeen, openStore, poll, type Store } from "../sources/voice-server";
 import { voiceServerMissing } from "../sources/voice-server-call";
 import { syncAppointments } from "./appointments-calendar";
 import { afterLinked } from "./bridges";
-import { pushNewCardsIfChanged } from "./card-push";
+import { pushNewDecisionsIfChanged } from "./decision-push";
 import { describePhotos } from "./describe-photos";
 import { lookForAccessDone, lookForPaymentsDone } from "./done-seen";
 import { HEALTH, type Health, polling, readHealth } from "./health";
@@ -570,7 +570,7 @@ export async function watch(): Promise<number> {
       ...fileAt(DECISIONS),
       fallbackMs: MIN,
       job: "watch.cards",
-      run: pushNewCardsIfChanged,
+      run: pushNewDecisionsIfChanged,
     }),
     stopTodoListRead,
     ...watchMessagesArrived(),

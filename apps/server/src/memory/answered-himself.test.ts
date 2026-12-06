@@ -4,9 +4,13 @@ import { DAY, MIN } from "../core/clock";
 import type { SourceEvent } from "../records/source";
 import type { Descriptor } from "../sources/contract";
 import { withdrawDraftsAnsweredInChat } from "./answered-himself";
-import { DECISIONS } from "./decision-lines";
-import { settledBetween } from "./decision-state";
-import { answerDecision, decisionsNow, requestDecision } from "./decisions";
+import { DECISIONS } from "./decisions/agent-question-lines";
+import { settledBetween } from "./decisions/agent-question-state";
+import {
+  agentQuestionsNow,
+  answerAgentQuestion,
+  requestDecision,
+} from "./decisions/agent-questions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "./draft-send";
 import { appendMatter, findMatter } from "./matters/matter-store";
@@ -41,7 +45,7 @@ const readChat = () =>
     to: "Kit Moreau",
   });
 const stateOf = (id: string, at = NOW) =>
-  decisionsNow(at).find((d) => d.id === id)?.state;
+  agentQuestionsNow(at).find((d) => d.id === id)?.state;
 /** A card whose draft Life resolved to a made-up chat, its sending option first. */
 const draftCard = (over = {}) =>
   requestDecision(
@@ -104,7 +108,7 @@ test("his own message in a draft's chat after the ask withdraws the card, by cod
   const { id } = await draftCard();
   const chat = kitChat([{ fromMe: true, min: 5 }]);
   expect(withdrawAt(6, chat)).toEqual([id]);
-  const [d] = decisionsNow(later(6 * MIN));
+  const [d] = agentQuestionsNow(later(6 * MIN));
   expect(d?.state).toBe("withdrawn");
   expect(d?.withdrawn).toMatchObject({
     answeredInChatAt: later(5 * MIN).toISOString(),
@@ -113,13 +117,13 @@ test("his own message in a draft's chat after the ask withdraws the card, by cod
   });
   expect(withdrawAt(7, chat)).toEqual([]);
   // Settled when withdrawn, not at his message: a poll whose window passed 09:05 still hears it, once.
-  const list = decisionsNow(later(DAY));
+  const list = agentQuestionsNow(later(DAY));
   expect(settledBetween(list, NOW, later(5 * MIN))).toEqual([]);
   expect(settledBetween(list, later(5 * MIN), later(DAY))).toMatchObject([
     { id },
   ]);
   await expect(
-    answerDecision(id, ["send"], undefined, {
+    answerAgentQuestion(id, ["send"], undefined, {
       now: later(8 * MIN),
       via: "connector",
     })
@@ -136,7 +140,7 @@ test("someone else's message leaves the card open and his tap's send refused; hi
   expect(withdrawAt(5, kitChat([{ fromMe: false, min: 3 }]))).toEqual([]);
   expect(stateOf(id, later(5 * MIN))).toBe("open");
   setSystemTime(later(6 * MIN));
-  const [, outcome] = await answerDecision(id, ["send"], undefined, {
+  const [, outcome] = await answerAgentQuestion(id, ["send"], undefined, {
     deliver: (d, txn, steps) => draftSend.sendDraft(d, txn, steps, [chat]),
     now: later(6 * MIN),
     via: "connector",
@@ -223,7 +227,7 @@ test("his own mail to a mail draft's recipient after the ask withdraws the card,
   expect(withdrawDraftsAnsweredInChat(later(6 * MIN), none, mailAt(5))).toEqual(
     [id]
   );
-  expect(decisionsNow(later(6 * MIN))[0]?.withdrawn).toMatchObject({
+  expect(agentQuestionsNow(later(6 * MIN))[0]?.withdrawn).toMatchObject({
     answeredInChatAt: later(5 * MIN).toISOString(),
   });
   expect(findMatter(matterId)?.ownerHoldsSince).toBe(

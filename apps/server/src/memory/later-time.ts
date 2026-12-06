@@ -1,14 +1,14 @@
 import { clock, daysBefore } from "../core/clock";
 import { HOME_LATER_FOR, isHomeLaterOf } from "./arrival-home";
-import { cardInstructionsOf } from "./card-problems";
-import { decisionsNow } from "./decisions";
+import { agentQuestionsNow } from "./decisions/agent-questions";
+import { decisionInstructionsOf } from "./decisions/decision-problems";
+import type { Decision } from "./decisions/life-decisions";
 import type { StoredDraft } from "./draft";
 import { decidingOf } from "./instructions";
-import type { Check } from "./life-checks";
 import { dayStart, wall, zoneNow } from "./zones";
 
 // When his Later on a check ends (`laterOf`): the time his `later` instruction names, read on the same instructions the
-// gate reads (`cardInstructionsOf`), else Life's own time.
+// gate reads (`decisionInstructionsOf`), else Life's own time.
 
 /** The times of day a `later` instruction may name in words, as HH:MM. */
 const TIMES_OF_DAY: readonly [RegExp, string][] = [
@@ -35,31 +35,31 @@ export function laterTimeOf(text: string) {
 }
 
 /** What his Later's timing reads of a check: its deadline, matter, draft and asking agent's project. */
-export type LaterOn = Pick<Check, "deadline"> & {
+export type LaterOn = Pick<Decision, "deadline"> & {
   draft?: StoredDraft | null;
   matter: { id: string } | null;
   project?: string | null;
 };
 
 /** Check `c` as his Later reads it: its matter (a new matter's is its ref), its draft, its decision's agent's project. */
-export const laterOnOf = (c: Check): LaterOn => ({
+export const laterOnOf = (c: Decision): LaterOn => ({
   deadline: c.deadline,
   draft: c.draft,
   matter: c.matter ?? (c.group === "new matter" ? { id: c.ref } : null),
   project:
     c.kind === "decision"
-      ? decisionsNow().find((d) => d.id === c.ref)?.project
+      ? agentQuestionsNow().find((d) => d.id === c.ref)?.project
       : undefined,
 });
 
 /**
  * His `later` instruction in force on check `c` (`decidingOf`), its words, read as the gate reads his instructions
- * (`cardInstructionsOf`: its matter's people and projects, its draft's chat and person, its agent's project): the
+ * (`decisionInstructionsOf`: its matter's people and projects, its draft's chat and person, its agent's project): the
  * narrower one when both it and an older or newer one on everything stand.
  */
 export function laterInstructionOf(c: LaterOn, now = clock()) {
   const lines = decidingOf(
-    cardInstructionsOf(
+    decisionInstructionsOf(
       { draft: c.draft, matter: c.matter?.id, project: c.project },
       now
     ),

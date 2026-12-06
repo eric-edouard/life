@@ -5,7 +5,7 @@ import { stageOf } from "../memory/complaint-record";
 import type { Complaint } from "../records/ledger-entry";
 import { ask } from "./asks";
 import { agentInRole, complaintReceiptOf, readDesk } from "./desk-read";
-import { openChecksNow } from "./inbox";
+import { openDecisionsNow } from "./inbox";
 
 // His complaint: his words through Ask Life (the main session's `complain`), one ask of the desk in the ledger per
 // ask key, answered at once: the desk (woken by its ledger line, `tickOnWrites`) writes its complaint record row and its receipt
@@ -59,18 +59,18 @@ export async function complainThroughAskLife(
   if (why) {
     throw new Error(`Not done: ${why}`);
   }
-  const card = ref
-    ? ((await openChecksNow()).find((c) => c.ref === ref) ?? null)
+  const decision = ref
+    ? ((await openDecisionsNow()).find((c) => c.ref === ref) ?? null)
     : null;
   const asked = ask(
     { at: clock().toISOString(), quote: said, ref: `complaint:${key}` },
     {
       agent: DESK_AGENT,
       complaint: {
-        card,
+        decision,
         // The card's own cause as Life reads it now, so it shows as being fixed; none on his words alone.
-        ...(card?.misread ? { cause: card.misread.cause } : {}),
-        ...stageOf(card),
+        ...(decision?.misread ? { cause: decision.misread.cause } : {}),
+        ...stageOf(decision),
         ref: ref ?? "",
         report,
       } satisfies Complaint,

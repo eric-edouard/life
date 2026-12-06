@@ -8,8 +8,11 @@ import { MatterUpsert } from "../records/matter-version";
 import { Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { Unit } from "../records/unit";
-import { DECISIONS } from "./decision-lines";
-import { decisionsNow, requestDecision } from "./decisions";
+import { DECISIONS } from "./decisions/agent-question-lines";
+import {
+  agentQuestionsNow,
+  requestDecision,
+} from "./decisions/agent-questions";
 import {
   cutInLine,
   DeletionRequest,
@@ -327,7 +330,7 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
     const waCard = await requestDecision(
       "agent-a",
       {
-        context: "Check [message](life:msg:whatsapp|m2).",
+        context: "Decision [message](life:msg:whatsapp|m2).",
         deadline,
         onSilence: null,
         options: [
@@ -343,7 +346,7 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
     const imCard = await requestDecision(
       "agent-a",
       {
-        context: "Check [message](life:msg:imessage|m2).",
+        context: "Decision [message](life:msg:imessage|m2).",
         deadline,
         onSilence: null,
         options: [
@@ -396,10 +399,10 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
     expect(readCorrections().filter((c) => c.kind === "deleted")).toHaveLength(
       1
     );
-    expect(decisionsNow(now).find((d) => d.id === waCard.id)?.state).toBe(
+    expect(agentQuestionsNow(now).find((d) => d.id === waCard.id)?.state).toBe(
       "withdrawn"
     );
-    expect(decisionsNow(now).find((d) => d.id === imCard.id)?.state).toBe(
+    expect(agentQuestionsNow(now).find((d) => d.id === imCard.id)?.state).toBe(
       "open"
     );
 

@@ -12,11 +12,10 @@ import { setSettings, settings } from "../../core/settings";
 import { answerWithResult } from "../../host/answer-result";
 import { agentOf, assignmentOf, readNotes } from "../../host/desk-read";
 import { ASK_SPOKEN, DECISION_ANSWERED } from "../../host/events";
-
+import { DECISIONS } from "../../memory/decisions/agent-question-lines";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as checks from "../../memory/checks";
-import { DECISIONS } from "../../memory/decision-lines";
-import { decisionsNow } from "../../memory/decisions";
+import * as checks from "../../memory/decisions/decisions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as findRefs from "../../memory/find-refs";
 import {
@@ -31,25 +30,25 @@ import {
   openAssignment,
   readPacket,
   register,
-  withdrawOpenCards,
+  withdrawOpenDecisions,
   writeNotes,
 } from "../door/agent-actions";
 import { recordHandedWork, writeWait } from "../store/desk-store";
 import {
   asgOf,
-  cardFields as fields,
+  decisionFields as fields,
   markAllHanded,
   matterView,
   on,
-  pastFirstCard,
+  pastFirstDecision,
   setup,
   toDo,
   withBook,
   withMatters,
 } from "../test-desk";
 import { queue } from "./event-queue";
-import { NO_CARD_OUTCOME, WORKING_AT_ONCE } from "./hand-out";
-import { endAgentsWithoutCard, handOutNext } from "./hand-out-tick";
+import { NO_DECISION_OUTCOME, WORKING_AT_ONCE } from "./hand-out";
+import { endAgentsWithoutDecision, handOutNext } from "./hand-out-tick";
 import {
   endAgentsOnOverMatters,
   foldAssignments,
@@ -68,8 +67,8 @@ beforeEach(() => {
   });
   hidden = new Set();
   // His inbox, made up: the open decisions it shows, as the desk asked them.
-  inbox = spyOn(checks, "checksNow").mockImplementation(async () =>
-    decisionsNow()
+  inbox = spyOn(checks, "decisionsNow").mockImplementation(async () =>
+    agentQuestionsNow()
       .filter((d) => d.state === "open" && !hidden.has(d.id))
       .map(
         (d) =>
@@ -307,7 +306,7 @@ test("Done on an `ends: matter` card closes the matter: off the matters to do; i
   const step = "obs_00000000f001";
   const matterId = "matter_00000000f001";
   // The made-up step a card links opens nothing here: whether its links open is `find-refs.test.ts`'s.
-  const refs = spyOn(findRefs, "cardRefsProblemOf").mockResolvedValue(
+  const refs = spyOn(findRefs, "decisionRefsProblemOf").mockResolvedValue(
     undefined
   );
   await withBook(
@@ -381,8 +380,8 @@ test("a card on a step another agent holds stays with its asker: its slot, and h
         runtime: "claude",
         steps: [theirs],
       });
-      await pastFirstCard(desk, on(desk, asker));
-      await pastFirstCard(desk, on(desk, holder));
+      await pastFirstDecision(desk, on(desk, asker));
+      await pastFirstDecision(desk, on(desk, holder));
       pollAnswers(desk);
       const card = (agent: string, title: string) =>
         askDecision(desk, on(desk, agent), {
@@ -419,7 +418,11 @@ test("a card on a step another agent holds stays with its asker: its slot, and h
         DECISION_ANSWERED,
       ]);
       expect(queued(desk, asgOf(desk, holder))).toEqual([DECISION_ANSWERED]);
-      await withdrawOpenCards(desk.db, on(desk, holder), `test over ${own}`);
+      await withdrawOpenDecisions(
+        desk.db,
+        on(desk, holder),
+        `test over ${own}`
+      );
     }
   );
 });
@@ -456,7 +459,7 @@ test("a project agent's `ends: step` card answered Done wakes it and never ends 
         project: "test-bakery",
         runtime: "claude",
       });
-      await pastFirstCard(desk, on(desk, agent));
+      await pastFirstDecision(desk, on(desk, agent));
       pollAnswers(desk);
       const { id } = await askDecision(desk, on(desk, agent), {
         ...fields("done"),
@@ -511,7 +514,7 @@ test("a matter agent with a wait, an open card and notes is folded: the agent th
         steps: [step],
       });
       const s = on(desk, old);
-      await pastFirstCard(desk, s);
+      await pastFirstDecision(desk, s);
       pollAnswers(desk);
       const { id: card } = await askDecision(desk, s, {
         ...fields("yes"),
@@ -641,13 +644,13 @@ test("a card asked in time keeps the assignment; none at 2 hours closes it with 
   // Its first turn began on the agent's session.
   expect(countOf(desk, `turn where assignment_id = '${silent}'`)).toBe(1);
   setSystemTime(new Date(clock().getTime() + 2 * HOUR));
-  await endAgentsWithoutCard(desk);
+  await endAgentsWithoutDecision(desk);
   expect(byId(desk, asked).closed_at).toBeNull();
-  expect(byId(desk, silent).outcome).toBe(NO_CARD_OUTCOME);
+  expect(byId(desk, silent).outcome).toBe(NO_DECISION_OUTCOME);
   const a = agentOf(desk.db, personal);
   expect(a?.status).toBe("active");
   expect(t.fake.stopped).toEqual([a?.session ?? ""]);
-  await withdrawOpenCards(desk.db, byId(desk, asked), "test over");
+  await withdrawOpenDecisions(desk.db, byId(desk, asked), "test over");
 });
 
 test("an agent he started himself is never ended for asking no card", async () => {
@@ -659,7 +662,7 @@ test("an agent he started himself is never ended for asking no card", async () =
     id,
   ]);
   setSystemTime(new Date(clock().getTime() + 3 * HOUR));
-  await endAgentsWithoutCard(desk);
+  await endAgentsWithoutDecision(desk);
   expect(agentOf(desk.db, id)?.status).toBe("active");
 });
 
@@ -697,11 +700,11 @@ test("the 2 hours run from the first turn's beginning, not the agent's creation"
     id,
   ]);
   setSystemTime(new Date(clock().getTime() + HOUR + 30 * MIN));
-  await endAgentsWithoutCard(desk);
+  await endAgentsWithoutDecision(desk);
   expect(byId(desk, id).closed_at).toBeNull();
   setSystemTime(new Date(clock().getTime() + 31 * MIN));
-  await endAgentsWithoutCard(desk);
-  expect(byId(desk, id).outcome).toBe(NO_CARD_OUTCOME);
+  await endAgentsWithoutDecision(desk);
+  expect(byId(desk, id).outcome).toBe(NO_DECISION_OUTCOME);
   expect(agentOf(desk.db, personal)?.status).toBe("active");
 });
 
@@ -715,7 +718,7 @@ test("regression case timed-close-swallows-his-words: no tick close while his wo
   ]);
   markAllHanded(desk, id);
   setSystemTime(new Date(clock().getTime() + 3 * HOUR));
-  await endAgentsWithoutCard(desk);
+  await endAgentsWithoutDecision(desk);
   expect(byId(desk, id).closed_at).toBeNull();
   // A turn read them and ended; then the main session handed it more work, not queued yet.
   desk.db.run("update event set consumed_at = ?1 where assignment_id = ?2", [
@@ -728,7 +731,7 @@ test("regression case timed-close-swallows-his-words: no tick close while his wo
   );
   setSystemTime(new Date(clock().getTime() + MIN));
   recordHandedWork(desk.db, 1, id, "research", clock().toISOString());
-  await endAgentsWithoutCard(desk);
+  await endAgentsWithoutDecision(desk);
   expect(byId(desk, id).closed_at).toBeNull();
   // A turn after it ended: nothing of his waits, so the close goes.
   setSystemTime(new Date(clock().getTime() + MIN));
@@ -736,8 +739,8 @@ test("regression case timed-close-swallows-his-words: no tick close while his wo
     "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, outcome) values (?1, ?2, 'answer', ?3, ?3, 'waited')",
     [personal, id, clock().toISOString()]
   );
-  await endAgentsWithoutCard(desk);
-  expect(byId(desk, id).outcome).toBe(NO_CARD_OUTCOME);
+  await endAgentsWithoutDecision(desk);
+  expect(byId(desk, id).outcome).toBe(NO_DECISION_OUTCOME);
 });
 
 test("a worker whose retries are spent holds no close for his words: the close goes", async () => {
@@ -759,6 +762,6 @@ test("a worker whose retries are spent holds no close for his words: the close g
       [personal, id, clock().toISOString()]
     );
   }
-  await endAgentsWithoutCard(desk);
-  expect(byId(desk, id).outcome).toBe(NO_CARD_OUTCOME);
+  await endAgentsWithoutDecision(desk);
+  expect(byId(desk, id).outcome).toBe(NO_DECISION_OUTCOME);
 });

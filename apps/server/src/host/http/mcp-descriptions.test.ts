@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Tool } from "@modelcontextprotocol/server";
 import { setSettings, settings } from "../../core/settings";
-import { askPageOf } from "../../memory/card-request";
+import { askPageOf } from "../../memory/decisions/decision-request";
 import { buildServer, peopleAndOrganizationsPage } from "./mcp";
 import { rpc, token } from "./mcp-test-harness";
 import { toolPageOf } from "./mcp-tool";
