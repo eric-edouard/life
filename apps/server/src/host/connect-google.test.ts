@@ -9,7 +9,7 @@ import {
   readGoogleConsentRevision,
 } from "../core/gog";
 import { SECRETS } from "../core/secret";
-import { connectGoogle } from "./connect-google";
+import { applyGoogleConnectDefaults, connectGoogle } from "./connect-google";
 
 const ANA = "ana@example.test";
 /** A 32-byte secret in base64url: how the keyring password is made. */
@@ -166,4 +166,37 @@ test("an address that isn't one is refused before gog runs", async () => {
   );
   expect(g.calls).toEqual([]);
   expect(gogKeyringPassword()).toBeUndefined();
+});
+
+test("applyGoogleConnectDefaults enables gmail, primary appointmentsCalendar and Google Tasks when unset, and preserves existing choices", async () => {
+  const { setSettings, settings } = await import("../core/settings");
+  const before = settings();
+  try {
+    setSettings({
+      appointmentsCalendar: undefined,
+      sources: [],
+      todoList: undefined,
+    });
+    applyGoogleConnectDefaults(ANA);
+    expect(settings().sources).toContain("gmail");
+    expect(settings().appointmentsCalendar).toEqual({
+      account: ANA,
+      calendar: "primary",
+    });
+    expect(settings().todoList).toEqual({
+      account: ANA,
+      backend: "google",
+    });
+
+    // Existing calendar and to-do backend are not overwritten on a second account.
+    applyGoogleConnectDefaults("other@example.com");
+    expect(settings().appointmentsCalendar?.account).toBe(ANA);
+    expect(settings().todoList).toEqual({ account: ANA, backend: "google" });
+  } finally {
+    setSettings({
+      appointmentsCalendar: before.appointmentsCalendar,
+      sources: before.sources,
+      todoList: before.todoList,
+    });
+  }
 });

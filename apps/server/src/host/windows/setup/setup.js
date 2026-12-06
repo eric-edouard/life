@@ -554,7 +554,6 @@ function toggleSource(id) {
 async function connectAll() {
   const on = sources().filter((x) => S.picked[x.id] && x.state === "off");
   const added = [];
-  let googleAccount = "";
   for (const x of on) {
     if (x.id === "google") {
       const email = S.email.trim();
@@ -568,7 +567,6 @@ async function connectAll() {
         continue;
       }
       S.rowWhy.google = undefined;
-      googleAccount = email;
       added.push("gmail");
     } else if (x.id.startsWith("source:")) {
       added.push(x.id.slice("source:".length));
@@ -581,12 +579,6 @@ async function connectAll() {
         ...added.filter((a) => !(S.settings.sources ?? []).includes(a)),
       ],
     };
-    if (googleAccount && !S.settings.appointmentsCalendar) {
-      patch.appointmentsCalendar = {
-        account: googleAccount,
-        calendar: "primary",
-      };
-    }
     await writeSettings(patch);
   }
   await readState();

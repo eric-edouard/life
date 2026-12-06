@@ -21,6 +21,7 @@ import {
   readIntegrationReads,
   readPayments,
 } from "../integrations";
+import { readFullDiskAccess } from "../mac-access";
 import { EMAIL_STEP, mailedTo } from "../report";
 import { type Card, firstOf } from "./card";
 import { crashCard } from "./crash-card";
@@ -62,7 +63,11 @@ async function reads(now: Date) {
       cached("mac", 15_000, () => macState()),
       cached("left", MIN, checksLeft),
       cached("truth", MIN, () => truthState()),
-      cached("contacts", 10 * MIN, () => safe(() => readContacts().size)),
+      cached("contacts", 10 * MIN, () =>
+        readFullDiskAccess() === "done"
+          ? safe(() => readContacts().size)
+          : undefined
+      ),
       readLedger(),
       cached("actionChecks", MIN, checks),
     ]),
@@ -193,17 +198,21 @@ function sourceCards(r: Reads): Card[] {
         ? [pendantCard(r, d, h), voiceServerCard(r)]
         : [sourceCard(d, h)];
     }),
-    {
-      ...(r.contacts.ok
-        ? { tone: "ok", word: "readable" }
-        : { tone: "bad", word: "unreadable" }),
-      group: "sources",
-      headline: r.contacts.ok
-        ? "readable"
-        : clip(String(r.contacts.error), 200),
-      id: "contacts",
-      name: "Contacts",
-    },
+    ...(r.contacts
+      ? [
+          {
+            ...(r.contacts.ok
+              ? { tone: "ok" as const, word: "readable" }
+              : { tone: "bad" as const, word: "unreadable" }),
+            group: "sources" as const,
+            headline: r.contacts.ok
+              ? "readable"
+              : clip(String(r.contacts.error), 200),
+            id: "contacts",
+            name: "Contacts",
+          },
+        ]
+      : []),
   ];
 }
 

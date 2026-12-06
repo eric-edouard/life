@@ -29,7 +29,7 @@ import {
   scheduledOf,
 } from "./naming-context";
 import { chunks } from "./run";
-import { kindOf } from "./sources";
+import { enabledSources, kindOf } from "./sources";
 import type { SpokenPart } from "./spoken-conversations";
 import { callWindowsOf, isAnsweredCall } from "./units";
 import { observationsNow, type People } from "./who";
@@ -113,7 +113,7 @@ async function readStaysForDays(dates: string[]): Promise<Stay[]> {
  * Bounded Screen Time stints over `[from, to]` for pending parts' span. Read-only; returns empty on error.
  */
 function readScreenForSpan(span?: [string, string]): SourceEvent[] {
-  if (!span) {
+  if (!(span && enabledSources().some((s) => s.name === "screen"))) {
     return [];
   }
   try {

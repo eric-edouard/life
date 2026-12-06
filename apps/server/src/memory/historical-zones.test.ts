@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeWhole } from "../core/files";
@@ -344,4 +344,26 @@ test("a day a record cites keeps its zone, and so its units", async () => {
 
 test("a source that is not ready gives no evidence, and its store is not read", () => {
   expect(readEvidence()).toEqual({ mail: [], photos: [] });
+});
+
+test("gmail-only-historical-zones: gmail ready without Apple mail does not open Apple Mail's Envelope Index", async () => {
+  const { setSettings, settings } = await import("../core/settings");
+  const sourcesMod = await import("./sources");
+  const mailMod = await import("../sources/mail");
+  const gmail = sourcesMod.SOURCES.find((s) => s.name === "gmail");
+  if (!gmail) {
+    throw new Error("missing gmail descriptor");
+  }
+  const before = settings().sources;
+  const readySpy = spyOn(sourcesMod, "readySources").mockReturnValue([gmail]);
+  const mailSpy = spyOn(mailMod, "readSentMailDates");
+  try {
+    setSettings({ sources: ["gmail"] });
+    expect(readEvidence()).toEqual({ mail: [], photos: [] });
+    expect(mailSpy).not.toHaveBeenCalled();
+  } finally {
+    readySpy.mockRestore();
+    mailSpy.mockRestore();
+    setSettings({ sources: before });
+  }
 });

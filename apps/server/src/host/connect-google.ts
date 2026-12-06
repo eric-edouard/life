@@ -13,11 +13,13 @@ import {
 } from "../core/gog";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { writeSecret } from "../core/secret";
+import { setSettings, settings } from "../core/settings";
 import { isMailAddress } from "../sources/gmail";
 
 // Connect Google: one of the owner's Google accounts signed in through gog, so Life can read Gmail, his Google
-// calendar and his Google Contacts, and send mail from that address (`bun life connect-google <address>`). It is not
-// the `gmail` source, which reads and sends, nor a setting: who is signed in is gog's own list (`readGoogleAccounts`).
+// calendar, Google Tasks and his Google Contacts, and send mail from that address (`bun life connect-google <address>`).
+// `connectGoogle` itself only performs the OAuth sign-in; `cli.ts`'s `connect-google` command calls
+// `applyGoogleConnectDefaults` to wire `gmail`, `appointmentsCalendar` and `todoList` when unset.
 // Privacy: the sign-in goes between this computer and Google; the tokens stay in gog's file keyring on this computer,
 // never at Life's developer, and what Life reads with them reaches only the AI he chose (SECURITY.md).
 
@@ -86,5 +88,29 @@ export async function connectGoogle(
     throw new Error(
       `Google didn't grant everything for ${address} (${refused.join(", ")}): run this again and tick every box.`
     );
+  }
+}
+
+/**
+ * Turns on Google's defaults after `connectGoogle` succeeds (owner's ruling, 6 Dec 2026): adds `"gmail"` to `sources`
+ * if absent, and seeds `appointmentsCalendar` and `todoList` (Google Tasks) on `address` when unset.
+ */
+export function applyGoogleConnectDefaults(address: string): void {
+  const cur = settings();
+  const sources = cur.sources.includes("gmail")
+    ? undefined
+    : [...cur.sources, "gmail" as const];
+  const appointmentsCalendar = cur.appointmentsCalendar
+    ? undefined
+    : { account: address, calendar: "primary" };
+  const todoList = cur.todoList
+    ? undefined
+    : ({ account: address, backend: "google" } as const);
+  if (sources || appointmentsCalendar || todoList) {
+    setSettings({
+      ...(appointmentsCalendar ? { appointmentsCalendar } : {}),
+      ...(sources ? { sources } : {}),
+      ...(todoList ? { todoList } : {}),
+    });
   }
 }

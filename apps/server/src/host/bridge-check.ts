@@ -21,6 +21,7 @@ interface BridgeCheck {
   command?: string;
   needsKeys?: true;
   needsSignIn?: true;
+  neverLinked?: true;
   ok: boolean;
   signedIn?: boolean;
   text: string;
@@ -30,12 +31,18 @@ interface BridgeCheck {
  * Whether a network's bridge can read now: none needed for a network its own app is read from, its keys first when it
  * has app keys pending, then its bridge's live login check.
  */
-async function readBridgeCheck(n: Network): Promise<BridgeCheck | undefined> {
-  // A network its own app is read from (WhatsApp) has a bridge only for sending: no bridge is no problem.
+export async function readBridgeCheck(
+  n: Network
+): Promise<BridgeCheck | undefined> {
+  // A network its own app is read from (WhatsApp) has a bridge only for sending: no bridge or never linked is no problem.
   if (n.readByItsApp && !isBridgeAdded(n.name)) {
     return;
   }
-  return await bridgeStateOf(n);
+  const check = await bridgeStateOf(n);
+  if (n.readByItsApp && check.neverLinked) {
+    return;
+  }
+  return check;
 }
 
 /** What a network's bridge says now; the CLI's words go to `command`, alone. */
@@ -61,11 +68,13 @@ async function bridgeStateOf(n: Network): Promise<BridgeCheck> {
   }
   try {
     const logins = await readLogins(n.name);
-    const needsSignIn = signInOf(logins) !== undefined;
+    const signIn = signInOf(logins);
+    const needsSignIn = signIn !== undefined;
     const why = blockOf(n.name, logins);
     return why
       ? {
           ...(needsSignIn ? { needsSignIn: true as const } : {}),
+          ...(signIn === "never-linked" ? { neverLinked: true as const } : {}),
           ok: false,
           signedIn: logins.length > 0 && !needsSignIn,
           text: why,

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { Engine } from "../core/names";
 import { SOURCES } from "../memory/sources";
 import { providerOf } from "../models/llm";
@@ -370,4 +370,77 @@ test("retired sources (git, github) are marked retired so new installs never see
   expect(sourceOf("git").retired).toBe(true);
   expect(sourceOf("github").retired).toBe(true);
   expect(sourceOf("imessage").retired).toBeUndefined();
+});
+
+test("fresh-source-omits-everything-range: howFarBackOf omits Everything when no source has an earliest date yet", () => {
+  const howFarBack = howFarBackOf({
+    engine: "openrouter",
+    picked: undefined,
+    sources: [{ holding: null, name: "gmail" }],
+    today: "2026-12-06",
+  });
+  expect(howFarBack.choices.map((c) => c.label)).toEqual([
+    "The last 3 months",
+    "The last year",
+  ]);
+  expect(howFarBack.choices.some((c) => c.from === "2026-12-06")).toBe(false);
+});
+
+test("openrouter-zero-vs-unknown-credits: unset key or online null/zero credits are not done, while offline with key set stays done", () => {
+  const openrouterKey = (set: boolean) => [
+    {
+      name: "OPENROUTER_API_KEY",
+      opens: "https://openrouter.ai",
+      set,
+    },
+  ];
+  const check = (o: {
+    credits: number | null;
+    keySet: boolean;
+    online: boolean;
+  }) =>
+    aiFactsOf(
+      {
+        claudeFound: true,
+        claudeSignedIn: true,
+        credits: o.credits,
+        host: "openrouter.ai",
+        keys: openrouterKey(o.keySet),
+        online: o.online,
+      },
+      providerOf("openrouter").integration
+    ).requirements.find((r) => r.kind === "credits")?.done;
+
+  expect(check({ credits: null, keySet: false, online: true })).toBe(false);
+  expect(check({ credits: 0, keySet: true, online: true })).toBe(false);
+  expect(check({ credits: null, keySet: true, online: true })).toBe(false);
+  expect(check({ credits: null, keySet: true, online: false })).toBe(true);
+  expect(check({ credits: 10, keySet: true, online: true })).toBe(true);
+});
+
+test("whatsapp-never-linked-not-broken: a readByItsApp network with an unlinked bridge is not reported broken (#1949)", async () => {
+  const { readBridgeCheck } = await import("./bridge-check");
+  const matrixMod = await import("../sources/matrix");
+  const wa = NETWORKS.find((n) => n.name === "whatsapp");
+  if (!wa) {
+    throw new Error("missing whatsapp network");
+  }
+  const addedSpy = spyOn(matrixMod, "isBridgeAdded").mockReturnValue(true);
+  const linkedSpy = spyOn(matrixMod, "isBridgeLinked").mockReturnValue(false);
+  const loginsSpy = spyOn(matrixMod, "readLogins").mockResolvedValue([]);
+  try {
+    expect(await readBridgeCheck(wa)).toBeUndefined();
+    // Once a login exists and is signed out, it IS reported broken.
+    loginsSpy.mockResolvedValue([
+      { state: { message: "logged out", state_event: "LOGGED_OUT" } },
+    ]);
+    expect(await readBridgeCheck(wa)).toMatchObject({
+      needsSignIn: true,
+      ok: false,
+    });
+  } finally {
+    addedSpy.mockRestore();
+    linkedSpy.mockRestore();
+    loginsSpy.mockRestore();
+  }
 });
