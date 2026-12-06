@@ -49,7 +49,8 @@ const T3_HOME = process.env.T3CODE_HOME ?? join(HOME, ".t3");
 const T3_STORE = join(T3_HOME, "userdata/statev2.sqlite");
 const LABEL = "com.t3-life-poc.watcher";
 const PLIST = join(HOME, "Library/LaunchAgents", `${LABEL}.plist`);
-const TICK_MS = 5000;
+/** How often waits are polled: an agent of his waking within 15 s is soon enough (the owner, 6 Dec 2026). */
+const TICK_MS = 15_000;
 const MATTERS_EVERY_MS = 60_000;
 const SPACES = /\s+/;
 const DECISION_EVENTS = [
@@ -138,6 +139,9 @@ async function wake(w: Omit<Wake, "at" | "delivery">, message: string) {
   );
 }
 
+/** The matters last read (`logHisSteps`), and `read_matters`'s version then. */
+let mattersRead: { owned: string; version: string } | undefined;
+
 async function logHisSteps(
   state: State,
   waits: ReturnType<typeof readWaits>,
@@ -153,6 +157,18 @@ async function logHisSteps(
     return;
   }
   const owned = [...new Set(waits.flatMap((w) => w.wait.matters ?? []))];
+  if (owned.length === 0) {
+    return;
+  }
+  // His hold lives in the matters' file, which moves `read_matters`'s version: the matters are read again only once it
+  // moved, or a wait names other matters.
+  const matters = (await tool("read_matters", {
+    ifNot: mattersRead?.version,
+    state: "open",
+  })) as { unchanged?: true; version: string };
+  if (matters.unchanged && mattersRead?.owned === owned.join()) {
+    return;
+  }
   const now: Record<string, string | undefined> = {};
   for (const id of owned) {
     // A matter a re-group retired ("No matter …") is skipped alone; the session's own wake tells it nothing new.
@@ -164,6 +180,7 @@ async function logHisSteps(
       now[id] = m.ownerHoldsSince;
     }
   }
+  mattersRead = { owned: owned.join(), version: matters.version };
   logStepIns(
     DIR,
     holdChangesOf(

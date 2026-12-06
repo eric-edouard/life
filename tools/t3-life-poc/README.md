@@ -19,7 +19,7 @@ asks read the same rules as the main session's.
   approved by a 2-minute `t3 auth session issue`; the token in `t3-mcp.json`, 0600, renewed before its 30 days end).
   `wakes.jsonl` logs each wake's `delivery`: a thread T3 is still preparing can come back `queued`, the one case it
   can't steer.
-- **Watcher** (`poc.ts watch`, no model, a LaunchAgent): every 5 s polls the connector's `events/poll` past each
+- **Watcher** (`poc.ts watch`, no model, a LaunchAgent): every 15 s polls the connector's `events/poll` past each
   wait's own cursor and wakes the session on a match (`t3-send.ts`, facts only: who, where, when, event id); wakes
   a session once when its deadline passes (a filter on a chat or person also polls `call.ended`, one on `payments` or
   `places` alone `payment.booked` or `stay.arrived`, once a minute: `event-routes.ts`); routes his answers to the cards this POC asked back to the session that
@@ -46,7 +46,7 @@ asks read the same rules as the main session's.
 - **Where he steps in** (`step-ins.jsonl`, also in `poc.ts summary`): his own messages in the sessions (`typed`: T3's
   `createdBy` user, read-only from T3's store as Life's T3 seat does; the first run logs the ones before it), every
   card event (`decision.answered`, `.lapsed`, `.withdrawn`; `thread` when this POC asked it), and his "I'm handling
-  it" on a matter a session owns (`took`, `handed_back`, from `read_matter`'s `ownerHoldsSince`).
+  it" on a matter a session owns (`took`, `handed_back`, from `read_matter`'s `ownerHoldsSince`, read only once `read_matters`'s version moved).
 
 Everything it keeps (token, cursors, waits, logs) is in `~/Library/Application Support/t3-life-poc/`
 (`T3_LIFE_POC_DIR` to move it), outside the repo.
