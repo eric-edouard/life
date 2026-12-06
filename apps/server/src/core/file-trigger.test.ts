@@ -30,7 +30,8 @@ async function started(fallbackMs = 60_000) {
   const runs: number[] = [];
   stops.push(
     onFileChange({
-      debounceMs: 50,
+      // FSEvents may split a burst's events up to ~50 ms apart.
+      debounceMs: 100,
       fallbackMs,
       job: "test.job",
       path,
@@ -74,7 +75,10 @@ test("a file replaced by an atomic rename still triggers, then and after", async
   expect(await until(() => runs.length === before + 2)).toBe(true);
 });
 
-test("a deaf watch (dead, or a Mac asleep) is caught by the fallback, counted as missed, and armed again", async () => {
+const missesIn = (log: { mock: { calls: unknown[][] } }) =>
+  log.mock.calls.filter(([kind]) => kind === "trigger.missed");
+
+test("a deaf watch (dead, or a Mac asleep) is caught by the next fallback at once, counted as missed, and armed again", async () => {
   const log = spyOn(logs, "log");
   const deaf = spyOn(fs, "watch").mockImplementation(
     () => Object.assign(new EventEmitter(), { close: () => undefined }) as never
@@ -82,18 +86,82 @@ test("a deaf watch (dead, or a Mac asleep) is caught by the fallback, counted as
   const { path, runs } = await started(300);
   deaf.mockRestore();
   appendFileSync(path, "{}\n");
-  await Bun.sleep(200);
-  // Nothing heard it, and a change under a second old is left to the watch.
+  await Bun.sleep(100);
+  // Nothing heard it.
   expect(runs).toHaveLength(1);
-  expect(await until(() => runs.length === 2, 3000)).toBe(true);
-  expect(log.mock.calls.filter(([kind]) => kind === "trigger.missed")).toEqual([
+  // The next fallback runs it, however young the change.
+  expect(await until(() => runs.length === 2, 500)).toBe(true);
+  // No watch event came for it by the fallback after: missed, once.
+  expect(await until(() => missesIn(log).length === 1, 1000)).toBe(true);
+  expect(missesIn(log)).toEqual([
     ["trigger.missed", { job: "test.job", watching: true }],
   ]);
   // Armed again: the next change runs at once, not on the fallback.
   await Bun.sleep(50);
+  const ran = runs.length;
   const at = Date.now();
   appendFileSync(path, "{}\n");
-  expect(await until(() => runs.length === 3)).toBe(true);
-  expect((runs[2] ?? Number.POSITIVE_INFINITY) - at).toBeLessThan(250);
+  expect(await until(() => runs.length === ran + 1)).toBe(true);
+  expect((runs[ran] ?? Number.POSITIVE_INFINITY) - at).toBeLessThan(250);
+  expect(missesIn(log)).toHaveLength(1);
   log.mockRestore();
+});
+
+test("a watch that errors is armed again by the fallback", async () => {
+  let failing: EventEmitter | undefined;
+  const real = fs.watch;
+  const once = spyOn(fs, "watch").mockImplementationOnce(((
+    ...args: Parameters<typeof fs.watch>
+  ) => {
+    const w = real(...args);
+    failing = w;
+    return w;
+  }) as typeof fs.watch);
+  const { path, runs } = await started(200);
+  once.mockRestore();
+  failing?.emit("error", new Error("made-up"));
+  await Bun.sleep(300);
+  const ran = runs.length;
+  const at = Date.now();
+  appendFileSync(path, "{}\n");
+  expect(await until(() => runs.length === ran + 1)).toBe(true);
+  expect((runs[ran] ?? Number.POSITIVE_INFINITY) - at).toBeLessThan(150);
+});
+
+test("runs never overlap, a change during one runs it once more, and none runs after its stop", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
+  writeFileSync(path, "");
+  let busy = 0;
+  let most = 0;
+  let runs = 0;
+  let release: () => void = () => undefined;
+  const stop = onFileChange({
+    debounceMs: 20,
+    fallbackMs: 60_000,
+    job: "test.job",
+    path,
+    run: async () => {
+      runs += 1;
+      busy += 1;
+      most = Math.max(most, busy);
+      await new Promise<void>((done) => {
+        release = done;
+      });
+      busy -= 1;
+    },
+  });
+  // The run at start holds; two changes meanwhile, far enough apart to be two timers.
+  await Bun.sleep(50);
+  appendFileSync(path, "{}\n");
+  await Bun.sleep(80);
+  appendFileSync(path, "{}\n");
+  await Bun.sleep(80);
+  expect(runs).toBe(1);
+  release();
+  expect(await until(() => runs === 2)).toBe(true);
+  stop();
+  release();
+  await Bun.sleep(150);
+  expect(runs).toBe(2);
+  expect(most).toBe(1);
 });
