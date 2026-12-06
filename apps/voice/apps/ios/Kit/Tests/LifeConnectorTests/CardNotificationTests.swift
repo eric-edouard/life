@@ -398,4 +398,18 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         )
     let voice = try #require(CardNotification.card(in: ["card": voiceJson]))
     #expect(CardNotification.actions(voice).map(\.identifier) == [CardNotification.later])
+
+    // Name card Organization requires the create sheet in the app; never offer or dispatch from a notification.
+    let nameJson = check(pushId: "0123456789abcdef")
+        .replacingOccurrences(of: #""group":"decision""#, with: #""group":"name""#)
+        .replacingOccurrences(
+            of: #""options":[]"#,
+            with:
+                #""options":[{"id":"who","label":"Name","takes":"person or name"},{"id":"organization","label":"Organization"}]"#
+        )
+    let nameCard = try #require(CardNotification.card(in: ["card": nameJson]))
+    #expect(CardNotification.actions(nameCard).map(\.identifier) == [CardNotification.later])
+    #expect(
+        CardNotification.answer(
+            "option:organization", typed: nil, to: nameCard, in: CardNotification.category, asksFaceID: false) == nil)
 }

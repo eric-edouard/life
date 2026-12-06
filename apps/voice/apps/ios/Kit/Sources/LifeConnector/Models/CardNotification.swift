@@ -138,10 +138,11 @@ public struct CardNotification: Sendable, Equatable {
 
     /// Needs nothing more than the tap, and acts on nothing outward.
     /// A tap that is his word a step is done waits for Undo in the app, a hand-over to an agent hands the goal only
-    /// the card shows, and a voice card needs its audio clips in the app: never a notification's button.
+    /// the card shows, a voice card needs its audio clips, and a name card's Organization opens the create sheet:
+    /// never a notification's button.
     public static func isOneTap(_ option: Check.Option, of check: Check) -> Bool {
         check.group != .voice && option.takes == nil && option.outgoing != true && option.ends == nil
-            && !check.isHandOver(option)
+            && !check.isHandOver(option) && !check.createsOrganizationBySheet(option)
     }
 
     /// Sends the card's draft, shown whole above it; never on a card that asks who its recipient is (`confirm`) or
