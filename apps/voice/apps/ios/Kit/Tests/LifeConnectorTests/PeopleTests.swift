@@ -244,7 +244,7 @@ private func row(_ name: String, _ level: String?, kind: String = "person", need
 }
 
 @Test func allOpenMattersReadsThemWholeWhenNowLeftSomeOut() throws {
-    let matters = try decoded(MatterList.self, wireText("life/read_matters.json")).matters
+    let matters = try decoded(MatterRows.self, wireText("life/read_matters.json")).matters
     let rows = try String(
         decoding: JSONSerialization.data(
             withJSONObject: (JSONSerialization.jsonObject(with: Data(wireText("life/read_matters.json").utf8))

@@ -105,13 +105,8 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     public let health: AgentHealth?
     /// Its current session's model spending (`read_registered_agents` only); nil when the desk can't be read.
     public let spending: AgentSpending?
-    /// Its name ("Halden house agent") and short name (`read_registered_agents` only; an older Life sends neither).
+    /// Its name ("Halden house agent"; `read_registered_agents` only, an older Life sends none).
     public let name: String?
-    public let short: String?
-    /// The runtime it can switch to, or why not now; its newest runtime switch (`read_registered_agents` only).
-    public let moveTo: String?
-    public let moveBlocked: MoveBlocked?
-    public let `switch`: AgentMove?
 
     public var runtimeName: RuntimeName { RuntimeName(rawValue: runtime) ?? .unknown }
     /// Ended or handed over: it holds nothing, and its matter can start another.
@@ -131,13 +126,6 @@ public struct RegisteredAgents: Decodable, Sendable, Equatable {
         case unknown
     }
 
-    /// His change the desk refused before it wrote anything (in the last day): its ask's id, and the desk's words.
-    public struct Refusal: Decodable, Sendable, Equatable {
-        public let ask: String
-        public let agent: String?
-        public let error: String
-    }
-
     public let agents: [RegisteredAgent]
     public let desk: Desk
     /// The desk's own health (`deskHealthOf`): on, its helper, the main session and the caretaker standing, the Life
@@ -145,8 +133,6 @@ public struct RegisteredAgents: Decodable, Sendable, Equatable {
     public let health: AgentHealth?
     public let helper: Helper
     public let why: String?
-    /// None from an older Life.
-    public let refused: [Refusal]?
 }
 
 /// Whether an agent, or the desk, does its job (`host/agent-health.ts`): fine, needs attention, or broken, with why in

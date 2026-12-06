@@ -72,7 +72,6 @@ private struct Unchanged: Decodable {
 }
 
 extension Inbox: ParsedRead, VersionedRead {}
-extension MatterList: ParsedRead, VersionedRead {}
 extension Matter: ParsedRead {}
 extension RegisteredAgents: ParsedRead {}
 extension PeopleList: ParsedRead {}
@@ -92,10 +91,6 @@ extension MatterRow: NamesParties {
     public var parties: [Party] {
         [people?.owedTo, people?.waitingOn, people?.with, people?.told].flatMap { $0 ?? [] }
     }
-}
-
-extension MatterList: NamesParties {
-    public var parties: [Party] { matters.flatMap(\.parties) }
 }
 
 extension Matter: NamesParties {

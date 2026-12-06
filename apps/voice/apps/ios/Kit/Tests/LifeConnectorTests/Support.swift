@@ -149,3 +149,8 @@ func designText(_ name: String) throws -> String {
     try String(contentsOf: fixtures.appending(path: "design/\(name).json"), encoding: .utf8)
         .replacing(/(T\d\d:\d\d:\d\d)"/) { "\($0.1)Z\"" }
 }
+
+/// `read_matters`' rows: the app reads none of the list's other keys.
+struct MatterRows: Decodable {
+    let matters: [MatterRow]
+}
