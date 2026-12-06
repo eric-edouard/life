@@ -410,8 +410,8 @@ first.
   a batch at a time; then the quiet between messages by band. With people named, one table for each one's
   one-to-one chats and mail, in the order given. Counts only, by code, no model; it reads the sources as the night
   does and writes nothing of his. Run it before sizing a read of his history.
-- **The memory rework's pilot:** `bun scripts/memory-pilot.ts <read> --set <name> [--run] [--engine <engine>] [--model <m>] [--effort <e>] [--label <l>]`
-  tries one of the reads (`READS` names each one's prompt) on a saved
+- **The memory rework's pilot:** `bun scripts/memory-pilot.ts --set <name> [--run] [--engine <engine>] [--model <m>] [--effort <e>] [--label <l>]`
+  tries the mentions read, the one exchange read, on a saved
   test set (`pilot-set.ts`, which picks batches from the replies memory stores, or `pilot-voice-set.ts` for recorded
   conversations), so a wording is tried in minutes; `--model`, `--effort` and `--label` name another model of the
   engine and the trial folder its replies are kept in. `pilot-agree.ts <label> <label> [--set <name>]` prints how

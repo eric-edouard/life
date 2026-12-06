@@ -1,5 +1,5 @@
-// `bun scripts/memory-pilot.ts <read> --set <name> [--run] [--engine <engine>] [--label <label>] [--model <model>]
-// [--effort <effort>]`: the memory rework's pilot (docs/operations.md, "Measuring"): a read tried on a saved test set
+// `bun scripts/memory-pilot.ts --set <name> [--run] [--engine <engine>] [--label <label>] [--model <model>]
+// [--effort <effort>]`: the memory rework's pilot (docs/operations.md, "Measuring"): the mentions read, its one exchange read, tried on a saved test set
 // (`pilot-set.ts`, `pilot-voice-set.ts`), its replies kept in a trial folder of their own by read, label and prompt digest,
 // never in `memory/`. Calls, storing and "already read" are the exchange reads' (`memory/exchange-reads.ts`). Without
 // `--run` it only counts what it would ask. Prints counts, never a word or a name.
@@ -24,10 +24,7 @@ import { begin } from "@life/server/src/memory/run";
 import { spareQuota } from "@life/server/src/memory/schedule";
 import { askOnce, llmFor, llmSpec } from "@life/server/src/models/llm";
 import { promptText } from "@life/server/src/models/prompt-parts";
-import {
-  type AskedRead,
-  MENTIONS_READ,
-} from "@life/server/src/records/read-reply";
+import { MENTIONS_READ } from "@life/server/src/records/read-reply";
 import { eventKey, type SourceEvent } from "@life/server/src/records/source";
 
 /** Where the pilot keeps its files: his data, outside `memory/`, so no lock and no nightly step reads it. */
@@ -48,23 +45,18 @@ export const readSet = (name: string) => {
 };
 
 /** The trial folder of a read tried by `label` with this wording: a reworded prompt of the same name is a new folder, so it is asked again. */
-export const trialDir = (read: AskedRead, label: string, wording: string) =>
-  join(KEPT, read, `${label}-${promptDigestOf(wording)}`);
+const trialDir = (label: string, wording: string) =>
+  join(KEPT, MENTIONS_READ, `${label}-${promptDigestOf(wording)}`);
 
 /** What a trial of the mentions read stored under `label` with this wording, checked: `checkedOf` over its folder. */
 export const readKept = (
   label: string,
   events: Map<string, SourceEvent>,
   wording: string
-) =>
-  checkedOf(
-    readReplies(trialDir(MENTIONS_READ, label, wording)).flat(),
-    events
-  );
+) => checkedOf(readReplies(trialDir(label, wording)).flat(), events);
 
 if (import.meta.main) {
-  const { positionals, values } = parseArgs({
-    allowPositionals: true,
+  const { values } = parseArgs({
     options: {
       effort: { type: "string" },
       engine: { type: "string" },
@@ -74,11 +66,11 @@ if (import.meta.main) {
       set: { type: "string" },
     },
   });
-  const name = positionals[0] as AskedRead;
-  const read: { prompt: string } | undefined = READS[name];
-  if (!(read && values.set)) {
+  const name = MENTIONS_READ;
+  const read = READS[name];
+  if (!values.set) {
     throw new Error(
-      `usage: bun scripts/memory-pilot.ts <${Object.keys(READS).join("|")}> --set <name> [--run] [--engine <engine>] [--label <label>] [--model <model>] [--effort <effort>]`
+      "usage: bun scripts/memory-pilot.ts --set <name> [--run] [--engine <engine>] [--label <label>] [--model <model>] [--effort <effort>]"
     );
   }
   const engine = Engine.optional().parse(values.engine);
@@ -92,7 +84,7 @@ if (import.meta.main) {
   };
   console.log(`${name} on ${llmSpec(llm)}`);
   const wording = promptText(read.prompt);
-  const trial = trialDir(name, values.label ?? llm.engine, wording);
+  const trial = trialDir(values.label ?? llm.engine, wording);
   const index = readReplyIndex(trial);
   const toAsk = readSet(values.set).filter(
     (s) => !s.batch.every((x) => replyOf(x.map(eventKey), name, index))
