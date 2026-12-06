@@ -305,6 +305,7 @@ struct AskFullScreenView: View {
                 open(walk.ref)
             } else {
                 isNotFound = true
+                life.asks.clearOpenedAsk(id: presentation.id)
             }
         case .voices:
             break
@@ -360,12 +361,14 @@ struct AskFullScreenView: View {
             resolveError = nil
             isNotFound = false
         case .fetched:
-            if fetchedLink.value != nil {
+            if let fetched = fetchedLink.value, !fetched.isMissing {
                 if case .ref(let ref, _, _) = presentation.kind {
                     life.asks.markOpenedAsEvidence(id: presentation.id, ref: ref)
                 } else if case .evidence(let ref, _, _) = presentation.kind {
                     life.asks.markOpenedAsEvidence(id: presentation.id, ref: ref)
                 }
+            } else if fetchedLink.value?.isMissing == true {
+                life.asks.clearOpenedAsk(id: presentation.id)
             } else {
                 life.asks.unresolveOpenedAsk(id: presentation.id)
             }

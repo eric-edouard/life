@@ -1426,6 +1426,15 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     namingAsks.markOpenedAsEvidence(id: obsOverlayID, ref: "obs_1")
     #expect(namingAsks.openedAsk(for: obsOverlayID) == "obs_1" && !namingAsks.isOpenedAskSettled(id: obsOverlayID))
 
+    // Server `openById` missing-message reply (`(no message with id ...)`) is detected as `isMissing`, whereas a real
+    // message reply is not, so missing evidence clears the overlay target instead of attaching a deleted ref to Send.
+    let missingMsg = LifeLinkRead(
+        "\(LifeLinkRead.heading)\n\n(no message with id msg:deleted)", ref: "msg:deleted")
+    #expect(missingMsg.isMissing)
+    let foundMsg = LifeLinkRead(
+        "\(LifeLinkRead.heading)\n\nMessage msg:1 in Family\n2026-12-06 Alice: See you at 8", ref: "msg:1")
+    #expect(!foundMsg.isMissing)
+
     // Capturing `PairedLife` synchronously at tap time and re-pairing to another client at the same origin before the
     // scheduled task executes refuses the answer with `.notPaired` and sends zero requests to the new Mac.
     let gen = PairingGeneration()

@@ -136,7 +136,11 @@ struct VoicesFullScreenContent: View {
         }
         .onAppear {
             life.asks.registerOpenedAsk(id: presentationID)
-            if let ref = current?.ref { life.asks.setOpenedAsk(id: presentationID, ref: ref) }
+            if let ref = current?.ref {
+                life.asks.setOpenedAsk(id: presentationID, ref: ref)
+            } else {
+                life.asks.clearOpenedAsk(id: presentationID)
+            }
         }
         .onChange(of: current?.ref) { _, ref in
             if let ref {

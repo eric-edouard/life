@@ -191,6 +191,25 @@ public enum LifeLinkRead: Sendable, Equatable {
         self = .text(body)
     }
 
+    /// True when the server's `openById` returned a single-line parenthesized lookup miss (`(${found.why})`, e.g. a
+    /// deleted message or missing observation), so the overlay displays the reason without targeting the missing ref
+    /// in the composer.
+    public var isMissing: Bool {
+        switch self {
+        case .text(let body):
+            Self.isMissingReply(body)
+        case .entries(let entries, _, _):
+            entries.count == 1 && entries[0].heading == nil && Self.isMissingReply(entries[0].body)
+        case .person:
+            false
+        }
+    }
+
+    private static func isMissingReply(_ body: String) -> Bool {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.hasPrefix("(") && trimmed.hasSuffix(")") && !trimmed.contains("\n")
+    }
+
     /// Result of resolving a full-screen `.ref` or `.evidence` presentation.
     public enum Resolution: Sendable, Equatable {
         case ask(String)
