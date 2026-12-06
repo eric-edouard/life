@@ -177,11 +177,12 @@ private var utc: Calendar {
 }
 
 @Test func mailSheetStripsSubjectPrefixAndKeepsRicherBodyTextWhileKeepingTimestamp() throws {
+    // 1. Apple Mail `Re: Devis` subject line + distinct resolved sender display name (`Helene` vs raw address).
     let raw = #"""
-        {"ref":"dec_mail_quote","group":"decision","title":"Contract","question":"Send reply?","asker":"desk",
+        {"ref":"dec_mail_quote","group":"decision","title":"Devis","question":"Send reply?","asker":"desk",
          "options":[],"clips":[],"likelyPeople":[],"links":[],
-         "draft":{"to":"helene@example.test","channel":"mail","from":"me@example.test","subject":"Re: Contract","text":"Agreed.",
-           "quoted":{"sender":"Helene","subject":"Contract","text":"Contract\n\nFirst line of quote\nSecond line with terms"},
+         "draft":{"to":"helene@example.test","channel":"mail","from":"me@example.test","subject":"Re: Devis","text":"Agreed.",
+           "quoted":{"sender":"helene@example.test","subject":"Devis","text":"Re: Devis\n\nFirst line of quote\nSecond line with terms"},
            "recent":[{"at":"2026-12-06T09:15:00.000Z","timeZone":"Europe/Paris",
              "sender":{"kind":"person","name":"Helene","ref":"person:helene"},"text":"First line of quote"}]}}
         """#
@@ -192,16 +193,29 @@ private var utc: Calendar {
     #expect(sheet.thread?.at != nil)
     #expect(sheet.thread?.timeZone == "Europe/Paris")
 
-    // When a long subject eats most of the 300-char quote, keep the richer body preview from `recent`.
-    let longSubjectRaw = #"""
+    // 2. Quote clipped inside a long subject falls back to the richer body preview from `recent`.
+    let clippedSubjectRaw = #"""
         {"ref":"dec_mail_long","group":"decision","title":"Update","question":"Send reply?","asker":"desk",
          "options":[],"clips":[],"likelyPeople":[],"links":[],
          "draft":{"to":"helene@example.test","channel":"mail","from":"me@example.test","subject":"Re: Long subject","text":"Got it.",
-           "quoted":{"sender":"Helene","subject":"Very long email subject line","text":"Very long email subject line\n\nHi"},
+           "quoted":{"sender":"helene@example.test","subject":"Very long email subject line that keeps going past the preview window","text":"Very long email subject line that keeps going…"},
            "recent":[{"at":"2026-12-06T09:15:00.000Z","timeZone":"Europe/Paris",
              "sender":{"kind":"person","name":"Helene","ref":"person:helene"},"text":"Hi, please confirm the revised delivery schedule for Tuesday."}]}}
         """#
-    let longSubjectCard = try LibraryStore.feedDecoder.decode(Check.self, from: Data(longSubjectRaw.utf8))
-    let longSheet = try #require(longSubjectCard.mailSheet)
-    #expect(longSheet.thread?.text == "Hi, please confirm the revised delivery schedule for Tuesday.")
+    let clippedCard = try LibraryStore.feedDecoder.decode(Check.self, from: Data(clippedSubjectRaw.utf8))
+    let clippedSheet = try #require(clippedCard.mailSheet)
+    #expect(clippedSheet.thread?.sender == "Helene")
+    #expect(clippedSheet.thread?.text == "Hi, please confirm the revised delivery schedule for Tuesday.")
+
+    // 3. Legacy body-only quote (no subject line in `quoted.text`) is preserved intact.
+    let legacyRaw = #"""
+        {"ref":"dec_mail_legacy","group":"decision","title":"Lease","question":"Send reply?","asker":"desk",
+         "options":[],"clips":[],"likelyPeople":[],"links":[],
+         "draft":{"to":"helene@example.test","channel":"mail","from":"me@example.test","subject":"Re: Lease","text":"Signed.",
+           "quoted":{"sender":"helene@example.test","subject":"Lease","text":"Can you send it back by Friday?"}}}
+        """#
+    let legacyCard = try LibraryStore.feedDecoder.decode(Check.self, from: Data(legacyRaw.utf8))
+    let legacySheet = try #require(legacyCard.mailSheet)
+    #expect(legacySheet.thread?.sender == "helene@example.test")
+    #expect(legacySheet.thread?.text == "Can you send it back by Friday?")
 }

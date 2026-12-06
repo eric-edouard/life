@@ -160,11 +160,12 @@ extension Check {
         let lastRecent = draft.recent?.last
         let thread: MailSheet.Thread?
         if let quoted = draft.quoted {
-            let quotedBody = Self.withoutSubjectPrefix(quoted.text, subject: quoted.subject)
+            let quotedBody = Self.mailQuoteBody(quoted.text, subject: quoted.subject)
             let recentBody = lastRecent?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let text = quotedBody.count >= recentBody.count ? quotedBody : recentBody
             thread = MailSheet.Thread(
-                sender: quoted.sender, at: lastRecent?.at, timeZone: lastRecent?.timeZone, text: text)
+                sender: lastRecent?.sender.name ?? quoted.sender,
+                at: lastRecent?.at, timeZone: lastRecent?.timeZone, text: text)
         } else {
             thread = lastRecent.map {
                 MailSheet.Thread(sender: $0.sender.name, at: $0.at, timeZone: $0.timeZone, text: $0.text ?? "")
@@ -181,12 +182,22 @@ extension Check {
             })
     }
 
-    private static func withoutSubjectPrefix(_ text: String, subject: String?) -> String {
+    /// Mirrors server `bodyOf` (`draft-send.ts`): drops a leading subject line (including `Re: <subject>` or a quote
+    /// cut inside a long subject) while preserving legacy body-only quotes.
+    private static func mailQuoteBody(_ text: String, subject: String?) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let subject = subject?.trimmingCharacters(in: .whitespacesAndNewlines),
-            !subject.isEmpty, trimmed.hasPrefix(subject)
-        else { return trimmed }
-        return String(trimmed.dropFirst(subject.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let subject = subject?.trimmingCharacters(in: .whitespacesAndNewlines), !subject.isEmpty else {
+            return trimmed
+        }
+        let lines = trimmed.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        guard let first = lines.first else { return "" }
+        let firstTrimmed = first.trimmingCharacters(in: .whitespaces)
+        let clippedFirst = firstTrimmed.trimmingCharacters(in: CharacterSet(charactersIn: "…"))
+        let isSubjectLine =
+            firstTrimmed.contains(subject)
+            || (lines.count == 1 && !clippedFirst.isEmpty && subject.contains(clippedFirst))
+        guard isSubjectLine else { return trimmed }
+        return lines.dropFirst().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
