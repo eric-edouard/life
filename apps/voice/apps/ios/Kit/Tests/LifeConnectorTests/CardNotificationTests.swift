@@ -468,18 +468,23 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(decodedLife == originA)
     #expect(CardNotification.isOf(life: decodedLife, pairedWith: URL(string: originA)))
     #expect(!CardNotification.isOf(life: decodedLife, pairedWith: URL(string: "https://b.invalid")))
-    #expect(LifeRefPage(decodedRef) == .ask)
+    #expect(LifeRefPage(decodedRef) == .evidence)
     #expect(LifeRefPage("person:maya") == .profile)
     #expect(LifeRefPage("matter_lease") == .matter)
+    // Slash-containing server ask refs stay `.ask`, while paginated evidence paths route directly to `.evidence`.
+    #expect(LifeRefPage("fix:signed-out/line") == .ask)
+    #expect(LifeRefPage("move:matter_lease/step_1") == .ask)
     let obsMatter = try #require(CardNotification.deepLink(ref: "obs_0123456789ab", life: originA, kind: "matter"))
     let obsKind = URLComponents(url: obsMatter, resolvingAgainstBaseURL: false)?.queryItems?
         .first(where: { $0.name == "kind" })?.value
     #expect(obsKind == "matter")
     #expect(LifeRefPage("obs_0123456789ab", kind: obsKind) == .matter)
-    // Subpath refs (matter /thread, person /year/2024) open directly via fetch (.evidence), never read_matter or inbox refresh.
+    // Subpath refs (matter /thread, person /year/2024, paginated /before/) open directly via fetch (.evidence).
     #expect(LifeRefPage("matter_lease/thread", kind: "matter") == .evidence)
+    #expect(LifeRefPage("matter_lease/thread/before/2026-10-01", kind: "matter") == .evidence)
     #expect(LifeRefPage("obs_0123456789ab/thread?page=2", kind: "matter") == .evidence)
     #expect(LifeRefPage("person:test-ana/year/2024", kind: "person") == .evidence)
+    #expect(LifeRefPage("person:test-ana/latest/before/2026-12-05") == .evidence)
     #expect(LifeRefPage("person:test-ana/year/2024") == .evidence)
 
     // Structured matter-thread wire response decodes into literal entries using Check.amountWords for money.
@@ -609,13 +614,12 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
             await LifeLinkRead.read("msg:1", api: life, generation: generation, now: { now })
         }
     }
-    await Task.yield()
     let reconnectViewB = Task {
         await fanout.run("fetch-msg:1", deliver: { thirdView.apply($0) }) {
             await LifeLinkRead.read("msg:1", api: life, generation: generation, now: { now })
         }
     }
-    await Task.yield()
+    while fanout.queuedCount("fetch-msg:1") < 2 { await Task.yield() }
     releaseFirst()
     await manualRetry.value
     await reconnectViewA.value
@@ -649,7 +653,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
             await LifeLinkRead.read("msg:1", api: life, generation: generation, now: { now })
         }
     }
-    while !fanout.hasQueued("fetch-msg:1") { await Task.yield() }
+    while fanout.queuedCount("fetch-msg:1") < 1 { await Task.yield() }
     generation.next()
     releaseThird()
     await beforeSwitch.value

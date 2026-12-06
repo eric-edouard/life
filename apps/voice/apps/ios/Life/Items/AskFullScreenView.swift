@@ -247,7 +247,7 @@ struct AskFullScreenView: View {
         case .ref(let ref, let origin):
             if let origin, !CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
                 isNotFound = true
-            } else if LifeRefPage(ref) != .evidence {
+            } else if life.asks.ask(ref) != nil || LifeRefPage(ref) != .evidence {
                 open(ref)
             }
         case .notification(let pushId, let kept, let origin):
@@ -276,7 +276,7 @@ struct AskFullScreenView: View {
                 return
             }
             let startPairing = life.asks.pairing
-            if LifeRefPage(ref) == .evidence {
+            if life.asks.ask(ref) == nil && LifeRefPage(ref) == .evidence {
                 isLoading = true
                 await life.fetch(ref) { fetchedLink.apply($0) }
                 guard !Task.isCancelled, life.asks.pairing == startPairing else {

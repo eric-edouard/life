@@ -295,21 +295,37 @@ extension AnswerRequest: Decodable {
 }
 
 /// The full-screen page a `life:` ref opens, by its explicit `kind` when carried (e.g. an observation ref labeled
-/// `matter` in `check.lifeLinks`), else by its prefix: subpath refs (such as `matter_…/thread` or
-/// `person:ana/year/2024`) open `.evidence` directly via `fetch`, whole matters open `.matter`, whole people open
-/// `.profile`, and everything else opens `.ask`.
+/// `matter` in `check.lifeLinks`), else by its server grammar (`refs.ts`): evidence paths (`/thread`, `person:<id>/…`,
+/// `msg:`, `file:`, `payments-days:`, `payment-slip:`) open `.evidence` directly via `fetch`, whole matters open
+/// `.matter`, whole people open `.profile`, and everything else (including slash-containing ask refs like `fix:…/…`
+/// and `move:…/…`) opens `.ask`.
 public enum LifeRefPage: Sendable, Equatable {
     case matter, profile, ask, evidence
 
     public init(_ ref: String, kind: String? = nil) {
-        if ref.contains("/") {
+        if Self.isEvidencePath(ref) {
             self = .evidence
-        } else if kind == "matter" || ref.hasPrefix("matter_") {
+        } else if !ref.contains("/"), kind == "matter" || ref.hasPrefix("matter_") {
             self = .matter
-        } else if kind == "person" || ref.hasPrefix("person:") {
+        } else if !ref.contains("/"), kind == "person" || ref.hasPrefix("person:") {
             self = .profile
         } else {
             self = .ask
         }
+    }
+
+    private static func isEvidencePath(_ ref: String) -> Bool {
+        if ref.hasPrefix("msg:") || ref.hasPrefix("file:") || ref.hasPrefix("payments-days:")
+            || ref.hasPrefix("payment-slip:")
+        {
+            return true
+        }
+        guard let slash = ref.firstIndex(of: "/") else { return false }
+        let head = ref[..<slash]
+        let tail = ref[ref.index(after: slash)...]
+        if tail == "thread" || tail.hasPrefix("thread/") || tail.hasPrefix("thread?") {
+            return true
+        }
+        return head.hasPrefix("person:") || head.hasPrefix("org:")
     }
 }

@@ -40,9 +40,14 @@ struct AnswerView: View {
             openURL(url)
             return .handled
         }
-        // An ask opens only when Life holds it; known evidence and unknown refs unfold inline.
+        // A held ask always opens full-screen (even slash-containing refs like `fix:` or `move:`);
+        // whole matters and profiles open full-screen; evidence and unknown refs unfold inline.
+        if life?.asks.ask(ref) != nil {
+            openURL(url)
+            return .handled
+        }
         let page = LifeRefPage(ref)
-        if page == .matter || page == .profile || (page == .ask && life?.asks.ask(ref) != nil) {
+        if page == .matter || page == .profile {
             openURL(url)
             return .handled
         }
