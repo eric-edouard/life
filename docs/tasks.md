@@ -314,7 +314,7 @@ reads the rest of its settings. How the report and the alerts go out:
 - Each new voice ask: a push to his phone, `thread.heard`, which its outcome replaces under the same `pushId`
   (`thread.answered` or `thread.failed`; `notifyPhone`, through the voice server), so a missing one tells him at once
   it was not heard. Never his words. Voice asks come only from the voice server, so without it there is none to push.
-- Each agent's card the gate delivers: its own push, `card.new` with its `pushId` (`pushNewDecisions`, `host/decision-push.ts`);
+- Each agent's card the gate delivers: its own push, `decision.new` with its `pushId` (`pushNewDecisions`, `host/decision-push.ts`);
   Life's own decisions wait in the inbox and push nothing. Each kind's level is his `notifications` setting (off sends
   nothing), and no push carries a badge: the app counts its own inbox. The first run pushes nothing. Never a title,
   name, question or ref: his phone reads the card and writes the notification's text.

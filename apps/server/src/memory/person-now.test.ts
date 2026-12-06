@@ -121,8 +121,8 @@ test("a row: the closer of its two levels, its last exchange, and needsYou from 
 test("`now` holds under PART_CHARS with hundreds of open matters, the top-ranked first, and counts the rest", () => {
   const matters = Array.from({ length: 300 }, (_, i) => matter(i));
   const now = personNowOf({
-    decisions: [],
     communicationStyle: [],
+    decisions: [],
     details: [
       { from: "truth", kind: "birthday", text: "--03-12" },
       { from: "truth", kind: "handles", text: "+33600000001" },
@@ -655,8 +655,8 @@ test("reach keeps to its room with long Contacts labels; every account it has no
     seen: [],
   });
   const now = personNowOf({
-    decisions: [],
     communicationStyle: [],
+    decisions: [],
     details: [],
     episodes: [],
     knows: [],
@@ -707,8 +707,8 @@ test("an organization's 120 addresses: following `moreReach` and each `next` thr
   const [{ accounts }] = reach as [Reach];
   (accounts[0] as { title?: string }).title = "Label 😀 ".repeat(800);
   const now = personNowOf({
-    decisions: [],
     communicationStyle: [],
+    decisions: [],
     details: [],
     episodes: [],
     knows: [],

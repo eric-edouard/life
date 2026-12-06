@@ -87,7 +87,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aSentAnswerSucceedsWithItsStepsAsTheyStreamed() async throws {
     let life = FakeLife()
-    let sent = try wireText("life/answer_check_sent.json")
+    let sent = try wireText("life/answer_decision_sent.json")
     life.answers = [
         { report in
             report(progress(#"{"plan":["recorded","handed","confirmed"],"limitSeconds":45}"#))
@@ -124,7 +124,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aNotSentAnswerFailsAndItsNextTapIsAFreshOne() async throws {
     let life = FakeLife()
-    let text = try wireText("life/answer_check_not_sent.json")
+    let text = try wireText("life/answer_decision_not_sent.json")
     life.answers = [{ _ in text }]
     let state = await run { await LifeActions(api: life).answer(request, key: "tap-1", at: lifeA, emit: $0) }
     guard case .failed(let failure, _) = state else {
@@ -140,7 +140,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aNotSentBecauseSomeoneWroteCarriesTheMessageLifeNamed() async throws {
     let life = FakeLife()
-    let text = try wireText("life/answer_check_not_sent.json").replacingOccurrences(
+    let text = try wireText("life/answer_decision_not_sent.json").replacingOccurrences(
         of: #""wrote": null"#,
         with: #""wrote": {"at": "2026-11-18T09:52:00.000Z", "by": "Kit Moreau", "text": "Can you post it instead?"}"#)
     life.answers = [{ _ in text }]
@@ -155,7 +155,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aSendThatMayHaveGoneIsNeverRetried() async throws {
     let life = FakeLife()
-    let text = try wireText("life/answer_check_sent.json")
+    let text = try wireText("life/answer_decision_sent.json")
         .replacingOccurrences(of: #""state": "sent""#, with: #""state": "may_have_gone""#)
     life.answers = [{ _ in text }]
     let state = await run { await LifeActions(api: life).answer(request, key: "k", at: lifeA, emit: $0) }
@@ -169,7 +169,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aSendStateThisAppDoesNotKnowIsNeverShownAsSuccess() async throws {
     let life = FakeLife()
-    let text = try wireText("life/answer_check_sent.json")
+    let text = try wireText("life/answer_decision_sent.json")
         .replacingOccurrences(of: #""state": "sent""#, with: #""state": "a_new_state""#)
     life.answers = [{ _ in text }]
     let state = await run { await LifeActions(api: life).answer(request, key: "k", at: lifeA, emit: $0) }
@@ -182,7 +182,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aDroppedStreamIsRepeatedWithTheSameKeyAndSucceeds() async throws {
     let life = FakeLife()
-    let sent = try wireText("life/answer_check_sent.json")
+    let sent = try wireText("life/answer_decision_sent.json")
     life.answers = [{ _ in throw MCPError.streamDropped }, { _ in throw MCPError.unreachable }, { _ in sent }]
     let state = await run {
         await LifeActions(api: life, pause: noPause).answer(request, key: "tap-9", at: lifeA, emit: $0)
@@ -197,7 +197,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 // 19 Nov 2026: a send went out, the phone showed it failed, and the second tap was refused.
 @Test func aRepeatOfAnAnsweredCardGetsItsStoredSentResultAsASuccess() async throws {
     let life = FakeLife()
-    let sent = try wireText("life/answer_check_sent.json")
+    let sent = try wireText("life/answer_decision_sent.json")
     life.answers = [{ _ in throw MCPError.streamDropped }, { _ in sent }]
     let state = await run {
         await LifeActions(api: life, pause: noPause).answer(request, key: "tap-1", at: lifeA, emit: $0)
@@ -211,7 +211,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aDroppedStreamThenSuccessShowsAConnectionRetryStepAndKeepsTheKey() async throws {
     let life = FakeLife()
-    let sent = try wireText("life/answer_check_sent.json")
+    let sent = try wireText("life/answer_decision_sent.json")
     life.answers = [{ _ in throw MCPError.streamDropped }, { _ in sent }]
     let state = await run {
         await LifeActions(api: life, pause: noPause).answer(request, key: "tap-5", at: lifeA, emit: $0)

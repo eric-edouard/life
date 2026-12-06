@@ -760,8 +760,8 @@ export async function deleteFromMemory(
           .filter((s): s is string => Boolean(s))
           .join("; ") || undefined;
   log("memory.deleted", {
-    decisions: withdrawn.length,
     days: plan.days.length,
+    decisions: withdrawn.length,
     refs: request.refs.length,
     reindexed: rebuild?.reindexed ?? false,
   });

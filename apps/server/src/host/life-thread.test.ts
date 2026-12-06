@@ -471,7 +471,7 @@ test("an old open card shows only on the first page; after it closes it belongs 
   ).mockResolvedValue([
     {
       at: asked.toISOString(),
-      group: "decision",
+      group: "agent question",
       matter: null,
       onMatters: [],
       ref: id,

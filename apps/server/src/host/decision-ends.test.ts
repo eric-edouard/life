@@ -33,7 +33,7 @@ beforeEach(async () => {
           ({
             about: [],
             deadline: d.deadline,
-            group: "decision",
+            group: "agent question",
             matter: null,
             pushId: "",
             ref: d.id,

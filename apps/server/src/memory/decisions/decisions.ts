@@ -167,7 +167,7 @@ const revisedWordsOf = (d: Pick<AgentQuestion, "revises">) => {
 /** Each kind of check, from what is stored. A new kind (a voice, a tie, an appointment, a line with a doubt of its own) is one more entry. */
 const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
   /** Every open decision, but one he deleted what it rests on (`deletionsOf`: its own ref or its step); one on a matter step leaves once the matters holding it have all ended (a step no matter holds now, after a re-group, keeps it). */
-  decision: (c) => {
+  "agent question": (c) => {
     const access = readAccessStatuses();
     return c.decisions
       .filter(
@@ -189,13 +189,13 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
           deadline: d.deadline,
           draft: d.draft ?? null,
           goal: null,
-          group: "decision",
+          group: "agent question",
           // The gate's reading of what is at stake orders it (`inboxOrderOf`): only high moves it.
           ...(d.delivered?.readings?.importance === "high"
             ? { importance: "high" as const }
             : {}),
           isPlan: d.plan !== undefined,
-          kind: "decision",
+          kind: "agent question",
           likelyPeople: [],
           links: d.links,
           ...sessionOf(d),

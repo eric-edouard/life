@@ -120,19 +120,19 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
 }
 
 @Test func theActionsResultsDecode() throws {
-    let sent = try decoded(AnswerResult.self, wireText("life/answer_check_sent.json"))
+    let sent = try decoded(AnswerResult.self, wireText("life/answer_decision_sent.json"))
     #expect(sent.send?.state == .sent)
     #expect(sent.send?.to == "Kit Moreau")
     #expect(sent.asker?.told == "on_its_next_poll")
-    let notSent = try decoded(AnswerResult.self, wireText("life/answer_check_not_sent.json"))
+    let notSent = try decoded(AnswerResult.self, wireText("life/answer_decision_not_sent.json"))
     #expect(notSent.send?.state == .notSent)
     #expect(notSent.send?.canRetry == true)
-    let found = try decoded(AnswerResult.self, wireText("life/answer_check_new_matter_started.json"))
+    let found = try decoded(AnswerResult.self, wireText("life/answer_decision_new_matter_started.json"))
     #expect(found.start?.state == .started)
     #expect(found.start?.stages?.count == 3)
     // "I've paid": Life's look, seen or not found yet, beside the answer.
     let looks: [(String, Check.DoneSeen.State)] = [
-        ("answer_check_done_seen", .seen), ("answer_check_not_found", .notFound),
+        ("answer_decision_done_seen", .seen), ("answer_decision_not_found", .notFound),
     ]
     for (file, state) in looks {
         let text = try wireText("life/\(file).json")
@@ -144,7 +144,7 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
         let answered = ActionState<ActionProof>.succeeded(.answered(try decoded(AnswerResult.self, text)), steps: [])
         #expect(answered.isConfirmed(isSend: false) == (state == .seen))
     }
-    let edited = try decoded(AnswerResult.self, wireText("life/answer_check_new_matter_goal_edited.json"))
+    let edited = try decoded(AnswerResult.self, wireText("life/answer_decision_new_matter_goal_edited.json"))
     #expect(edited.start == nil)
     let started = try decoded(AgentChangeResult.self, wireText("life/change_registered_agent_started.json"))
     #expect(started.state == .started)
@@ -210,7 +210,7 @@ private func everyKindOfCheck() throws -> [Check] {
         + decoded(Matter.self, wireText("life/read_matter.json")).checks.filter { $0.group == .ending }
 }
 
-/// Every kind Life sends answers with its own options, as `answer_check` takes them: one tap for an option that takes
+/// Every kind Life sends answers with its own options, as `answer_decision` takes them: one tap for an option that takes
 /// nothing more, the person or the name for one that names someone, his words for one that takes a note, and his own
 /// words only where an agent reads them (a decision). Read from the server's own inbox, never a hand-made one.
 @Test func everyKindOfCardAnswersAsLifeTakesIt() throws {

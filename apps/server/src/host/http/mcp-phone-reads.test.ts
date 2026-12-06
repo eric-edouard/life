@@ -396,9 +396,11 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       shown.find((c) => c.group === "contacts card")?.contactsCard
     ).toEqual({ handles: ["+33600000009"], name: "Lou" });
     expect(
-      shown.find((c) => c.kind === "decision" && c.draft)?.networkIdentity
+      shown.find((c) => c.kind === "agent question" && c.draft)?.networkIdentity
     ).toMatchObject({ network: "WhatsApp", newest: null, shownName: "Kit" });
-    expect(shown.find((c) => c.kind === "decision" && c.draft)?.head).toEqual({
+    expect(
+      shown.find((c) => c.kind === "agent question" && c.draft)?.head
+    ).toEqual({
       name: "Kit",
       network: "WhatsApp",
     });

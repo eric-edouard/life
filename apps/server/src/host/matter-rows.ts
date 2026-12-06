@@ -93,5 +93,8 @@ export const readPeopleAndOrganizations = (
 ) =>
   readPerson(name, o, async () => {
     const { checks, rows } = await readRowsAndChecksNow();
-    return { decisions: checks.map(checkWithEventZones), matters: rows.matters };
+    return {
+      decisions: checks.map(checkWithEventZones),
+      matters: rows.matters,
+    };
   });

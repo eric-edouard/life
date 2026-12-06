@@ -47,7 +47,7 @@ public struct CardNotification: Sendable, Equatable {
             title: clipped(check.title, to: titleLimit),
             subtitle: clipped(subtitle, to: subtitleLimit),
             body: check.draft.map(drafted) ?? clipped(check.question, to: bodyLimit),
-            thread: check.matter?.id ?? "life-cards",
+            thread: check.matter?.id ?? "life-decisions",
             card: card,
             category: mainButton(check)?.id == send && !asksFaceID ? sendCategory : category)
     }
@@ -55,9 +55,9 @@ public struct CardNotification: Sendable, Equatable {
     // MARK: Answering from the notification
 
     /// The category every card's push names (`ALERTS`, lifelog's `apns-request.ts`).
-    public static let category = "life.card"
+    public static let category = "life.decision"
     /// A card it can send from: its category's actions, which the Watch shows, are Send and Reply….
-    public static let sendCategory = "life.card.send"
+    public static let sendCategory = "life.decision.send"
     /// The action that sends the card's draft.
     public static let send = "send"
     /// The action that answers in his own words, typed or dictated (a decision's, `Check.takesOwnWords`).

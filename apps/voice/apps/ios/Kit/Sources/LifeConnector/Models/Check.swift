@@ -344,7 +344,7 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
         case unknown
     }
 
-    /// His "Change something…" being answered (`answer_check` `revise`): his words and where it stands; nil when none.
+    /// His "Change something…" being answered (`answer_decision` `revise`): his words and where it stands; nil when none.
     public let revision: Revision?
     /// On the new card that answered his change: his words; nil on any other.
     public let revised: Revised?
@@ -382,7 +382,7 @@ public struct Check: Decodable, Sendable, Equatable, Identifiable {
         return revised.map { DraftChange(words: $0.words, state: .changed) }
     }
 
-    /// Whether he can ask for this card's draft redone (`answer_check` `revise`): an agent's card with a draft, not
+    /// Whether he can ask for this card's draft redone (`answer_decision` `revise`): an agent's card with a draft, not
     /// while it is being redone.
     public var canRevise: Bool { draft != nil && !isLifesOwn && revision?.state != .redoing }
     /// While its draft is redone, Send waits (Life refuses it too).
@@ -452,7 +452,7 @@ extension Check {
         agent == nil && ["life", "owner"].contains { asker.caseInsensitiveCompare($0) == .orderedSame }
     }
 
-    /// Whether he can write its draft himself (`answer_check` `edit`): one text draft, no file or reaction.
+    /// Whether he can write its draft himself (`answer_decision` `edit`): one text draft, no file or reaction.
     public var canHandEdit: Bool { draft.map { $0.text != nil && $0.files == nil && $0.reaction == nil } ?? false }
 
     /// The matter whose conversation his words on it go to: an agent's card on a matter (its worker hears them); nil on

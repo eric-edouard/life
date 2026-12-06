@@ -28,10 +28,10 @@ export const COMPLAINTS = join(MEMORY, "complaints.jsonl");
 /** The stage that makes each kind of Life's card, and its prompt when a model's: where a complaint about it points. */
 const STAGES: Record<DecisionGroup, { prompt: string | null; stage: string }> =
   {
+    // An agent question takes no complaint; a row of one would be a bug's.
+    "agent question": { prompt: null, stage: "unknown" },
     "at organization": { prompt: null, stage: "organizations" },
     "contacts card": { prompt: null, stage: "contacts" },
-    // An agent's card takes no complaint; a row of one would be a bug's.
-    decision: { prompt: null, stage: "unknown" },
     ending: { prompt: MATTER_OBSERVER_PROMPT, stage: "matter-observer" },
     // Written by code from a fixed list (`fix-decisions.ts`), no model.
     fix: { prompt: null, stage: "fixes" },

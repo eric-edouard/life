@@ -652,7 +652,7 @@ export async function answerDecision(
       ref,
     };
   }
-  if (check.group === "decision") {
+  if (check.group === "agent question") {
     return {
       answer: a,
       check,
@@ -671,7 +671,7 @@ export async function answerDecision(
     };
   }
   const writers: Partial<Record<string, Writer>> =
-    WRITERS[check.group as Exclude<DecisionGroup, "decision">];
+    WRITERS[check.group as Exclude<DecisionGroup, "agent question">];
   const [option = "", ...more] = a.options;
   const write = Object.hasOwn(writers, option) ? writers[option] : undefined;
   if (!write || more.length > 0) {

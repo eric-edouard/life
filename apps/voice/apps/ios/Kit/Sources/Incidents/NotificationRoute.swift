@@ -4,7 +4,7 @@ import Foundation
 /// notifications go. One mapping for every kind Life sends (`core/push.ts`): its cards, the appointments it added, and
 /// the spoken asks it heard, answered or could not do, and the phone's own Pendant alerts.
 public enum NotificationRoute: Sendable, Equatable {
-    /// A new card in Life's inbox (`kind` `card.new`): its `pushId`, beside `aps` (the server's `card-push`), and the
+    /// A new card in Life's inbox (`kind` `decision.new`): its `pushId`, beside `aps` (the server's `card-push`), and the
     /// card as the service extension kept it (JSON, under `card`: `CardNotification.userInfoKey`) with the Life it was
     /// read from (`cardLife`, `CardNotification.lifeKey`), so a tap shows it before any read.
     case card(String, card: String?, life: String?)
@@ -18,7 +18,7 @@ public enum NotificationRoute: Sendable, Equatable {
     /// `thread.failed`), whose one id makes each replace the last.
     case inbox
     /// Cards that left Life's inbox (answered anywhere, withdrawn, lapsed): their `pushId`s, a background push never
-    /// shown, so never tapped (`kind` `cards.removed`). Their notifications are removed.
+    /// shown, so never tapped (`kind` `decisions.removed`). Their notifications are removed.
     case removed(Set<String>)
 
     /// The `route` of the phone's own Pendant alerts.

@@ -308,7 +308,7 @@ test("a decision goes to answerAgentQuestion", async () => {
     question: "Book Kit?",
     title: "Cheapest.",
   });
-  await answerCheck(check(id, "decision"), { options: ["yes"] });
+  await answerCheck(check(id, "agent question"), { options: ["yes"] });
   expect(agentQuestionsNow().find((d) => d.id === id)?.answer?.options).toEqual(
     ["yes"]
   );

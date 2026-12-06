@@ -409,8 +409,8 @@ function nowGathered(
     personNowOf(
       {
         ...more,
-        decisions: asks,
         communicationStyle: readCommunicationStyle(ref),
+        decisions: asks,
         details,
         matters: theirs,
         pictures: people.pictureChoicesOf(row.ref),

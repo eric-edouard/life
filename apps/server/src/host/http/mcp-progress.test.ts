@@ -45,7 +45,7 @@ test("answer_decision streams its plan and steps on a progress token, and a repe
           ({
             about: [],
             deadline: d.deadline,
-            group: "decision",
+            group: "agent question",
             ref: d.id,
           }) as never
       )
@@ -98,7 +98,7 @@ test("answer_decision streams its plan and steps on a progress token, and a repe
     const result = JSON.parse(events.at(-1).result.content[0].text);
     expect(result).toMatchObject({
       changed: { state: "answered" },
-      kind: "decision",
+      kind: "agent question",
       send: null,
     });
     // The same tap again, with no token: one JSON body, the same answer line, nothing new written.

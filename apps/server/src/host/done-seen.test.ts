@@ -96,7 +96,7 @@ beforeEach(async () => {
           ({
             about: [],
             deadline: d.deadline,
-            group: "decision",
+            group: "agent question",
             matter: null,
             pushId: "",
             ref: d.id,
@@ -137,7 +137,7 @@ test("his I've paid finds the payment: Life looks, the card ends, the asker hear
   const from = new Date(Date.now() - 1000);
   const { id } = await transfer();
   const { r, steps } = await answer(id, ["paid"]);
-  expectWire("answer_check_done_seen", r, true);
+  expectWire("answer_decision_done_seen", r, true);
   expect(steps.map((s) => s.plan ?? s.step)).toEqual([
     ["recorded", "looking", "done_seen"],
     "recorded",
@@ -191,7 +191,7 @@ test("not found: the card is open again saying so; the watcher's look later sees
   const from = new Date(Date.now() - 1000);
   const { id } = await transfer();
   const { r } = await answer(id, ["paid"]);
-  expectWire("answer_check_not_found", r, true);
+  expectWire("answer_decision_not_found", r, true);
   expect(r).toMatchObject({
     asker: { told: "not_told" },
     changed: { state: "open" },

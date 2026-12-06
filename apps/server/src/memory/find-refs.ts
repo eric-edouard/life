@@ -141,7 +141,9 @@ export async function findRef(
     case "slip":
       return findSlip(ref.card);
     case "decision":
-      return miss(`a decision (${ref.id}) is his to answer in Life, not to fetch`);
+      return miss(
+        `a decision (${ref.id}) is his to answer in Life, not to fetch`
+      );
     case "episode":
       return miss(`an episode (${ref.id}) is read through its day's units`);
     case "file": {

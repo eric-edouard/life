@@ -176,12 +176,12 @@ export const LIFE_DECISIONS = {
     title: "Your move",
   },
 } as const satisfies Record<
-  Exclude<DecisionGroup, "decision">,
+  Exclude<DecisionGroup, "agent question">,
   { context: string | null; options: DecisionOption[]; title: string }
 >;
 
 export type DecisionKind =
-  | "decision"
+  | "agent question"
   | "ending"
   | "fix"
   | "new matter"

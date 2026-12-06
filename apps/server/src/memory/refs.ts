@@ -54,7 +54,13 @@ const isRealDay = (d: string) => {
 /** The kinds told by their id's form alone. */
 const BY_FORM: {
   is: (id: string) => boolean;
-  kind: "appointment" | "decision" | "episode" | "matter" | "observation" | "unit";
+  kind:
+    | "appointment"
+    | "decision"
+    | "episode"
+    | "matter"
+    | "observation"
+    | "unit";
 }[] = [
   { is: (id) => AppointmentId.safeParse(id).success, kind: "appointment" },
   { is: (id) => AgentQuestionId.safeParse(id).success, kind: "decision" },

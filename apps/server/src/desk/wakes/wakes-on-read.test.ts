@@ -161,10 +161,10 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
       kind: "message",
     },
     {
-      decision: card.id,
-      question: "Send Ben the quote?",
       deadline,
+      decision: card.id,
       kind: "answer",
+      question: "Send Ben the quote?",
     },
     { kind: "wide_net" },
   ]);

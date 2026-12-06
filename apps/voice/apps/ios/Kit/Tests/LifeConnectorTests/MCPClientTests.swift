@@ -54,7 +54,7 @@ private func progress(_ token: String, _ message: String) -> String {
         sent.withLock { $0 = request }
         return .json(resultMessage("ok"))
     }
-    _ = try await mcp.call("answer_check", ["ref": "dec_1"], answerKey: "tap-key") { _ in }
+    _ = try await mcp.call("answer_decision", ["ref": "dec_1"], answerKey: "tap-key") { _ in }
     let params = try #require(sent.withLock { $0 }?.json["params"] as? [String: Any])
     let meta = try #require(params["_meta"] as? [String: Any])
     #expect(meta["life/answerKey"] as? String == "tap-key")
@@ -81,15 +81,15 @@ private func progress(_ token: String, _ message: String) -> String {
 @Test func aStreamThatEndsWithNoResultIsDropped() async throws {
     let host = newHost()
     let mcp = client(host: host) { _ in .stream(progress("x", "one")) }
-    await #expect(throws: MCPError.streamDropped) { try await mcp.call("answer_check") { _ in } }
+    await #expect(throws: MCPError.streamDropped) { try await mcp.call("answer_decision") { _ in } }
     // Cut mid-event, or by the connection.
     let cut = client(host: newHost()) { _ in .stream("data: {\"jsonrpc\"", failure: .networkConnectionLost) }
-    await #expect(throws: MCPError.streamDropped) { try await cut.call("answer_check") { _ in } }
+    await #expect(throws: MCPError.streamDropped) { try await cut.call("answer_decision") { _ in } }
 }
 
 @Test func aResultFlaggedAsAnErrorIsRefusedWithItsText() async throws {
     let mcp = client(host: newHost()) { _ in .json(resultMessage("not sent: no chat", isError: true)) }
-    await #expect(throws: MCPError.refused("not sent: no chat")) { try await mcp.call("answer_check") }
+    await #expect(throws: MCPError.refused("not sent: no chat")) { try await mcp.call("answer_decision") }
 }
 
 @Test func aServerErrorOrAJSONRPCErrorFails() async throws {
@@ -196,7 +196,7 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     let life = LifeSession(store: store, oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
     let mcp = MCPClient(session: life, urlSession: session)
     _ = try await mcp.call("read_inbox")
-    _ = try await mcp.call("answer_check", ["ref": "dec_1"], answerKey: "k") { _ in }
+    _ = try await mcp.call("answer_decision", ["ref": "dec_1"], answerKey: "k") { _ in }
     #expect(seen.withLock { $0["/auth/oauth2/token"] } == MCPClient.readTimeoutSeconds)
     #expect(seen.withLock { $0["/mcp"] } == MCPClient.actionIdleTimeoutSeconds)
 }

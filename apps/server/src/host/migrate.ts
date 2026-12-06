@@ -319,7 +319,7 @@ export function dismissedLineOf(line: string) {
     : line;
 }
 
-/** One ledger line as it reads now: his complaint's `decision` (was `card`), the decision on his screen when he complained, in its place. Pure. */
+/** One ledger line as it reads now: his complaint's `decision` (was `card`), the decision on his screen when he complained, in its place, and a complaint about an agent's question of kind `agent question` (was `decision`). Pure. */
 export function complaintLineOf(line: string) {
   if (!line.includes('"complaint"')) {
     return line;
@@ -328,20 +328,30 @@ export function complaintLineOf(line: string) {
     after?: { complaint?: Record<string, unknown> };
   };
   const c = a.after?.complaint;
-  return c && "card" in c
-    ? JSON.stringify({
-        ...a,
-        after: { ...a.after, complaint: renamedKeyOf(c, "card", "decision") },
-      })
-    : line;
+  if (!(c && ("card" in c || c.kind === "decision"))) {
+    return line;
+  }
+  const named = renamedKeyOf(c, "card", "decision");
+  return JSON.stringify({
+    ...a,
+    after: {
+      ...a.after,
+      complaint:
+        named.kind === "decision"
+          ? { ...named, kind: "agent question" }
+          : named,
+    },
+  });
 }
 
 /**
  * A check and a card are a decision (his yes of 6 Dec 2026): his dismissals of Life's questions read
- * `decision-dismissed` (`dismissedLineOf`) and his complaints' `card` reads `decision` (`complaintLineOf`). Line for
- * line, under memory's lock, committed before (the backup) and after.
+ * `decision-dismissed` (`dismissedLineOf`), his complaints' `card` reads `decision` and a complaint about an agent's
+ * question is kind `agent question` (`complaintLineOf`). Line for line, under memory's lock, committed before (the
+ * backup) and after. Life's state `watch/seen-cards.json` becomes `watch/seen-decisions.json` (`state`, absent for a
+ * replayed copy).
  */
-export async function migrateDecisionNames(dir: string) {
+export async function migrateDecisionNames(dir: string, state?: string) {
   await rewriteMemoryLines(dir, {
     after: "Memory: a dismissed question is a dismissed decision",
     before: "Memory: before check-dismissed becomes decision-dismissed",
@@ -351,13 +361,26 @@ export async function migrateDecisionNames(dir: string) {
     what: "his corrections hold `check-dismissed`",
   });
   await rewriteMemoryLines(dir, {
-    after: "Memory: a complaint's card is its decision",
-    before: "Memory: before a complaint's card becomes its decision",
+    after: "Memory: a complaint names its decision and an agent question",
+    before:
+      "Memory: before a complaint names its decision and an agent question",
     file: "ledger.jsonl",
     isOld: (l) => complaintLineOf(l) !== l,
     lineOf: complaintLineOf,
-    what: "his complaints hold `card`",
+    what: "his complaints hold `card` or kind `decision`",
   });
+  // Life's own marks of what it pushed: the app's alone, and a newer `seen-decisions.json` wins over an old one left.
+  const seen = state && join(state, "watch", "seen-cards.json");
+  const seenTo = state && join(state, "watch", "seen-decisions.json");
+  if (
+    seen &&
+    seenTo &&
+    isAppOnOwnLife(dir) &&
+    existsSync(seen) &&
+    !existsSync(seenTo)
+  ) {
+    renameSync(seen, seenTo);
+  }
 }
 
 /** One matter line as it reads now: a held state or ending `ending_unconfirmed` (ran 5 Dec 2026, kept for the replay's older copies), each step of kind `fact` kind `news` (the only `"kind":"fact"` a line holds). Pure. */
@@ -598,7 +621,7 @@ export async function migrateSettings(
   await migrateCorrections(dir);
   await migrateMatterNames(dir, state);
   await migrateStepKinds(dir);
-  await migrateDecisionNames(dir);
+  await migrateDecisionNames(dir, state);
   await migrateDraftFiles(dir);
   const moved = await migrateVoiceDisk({
     canMoveFolders: isAppOnOwnLife(dir),

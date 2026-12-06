@@ -196,14 +196,14 @@ test("the decision names step: a dismissed check reads decision-dismissed and a 
     '{"after":{"title":"the card"},"at":"2026-11-15T09:00:00.000Z","kind":"ask"}';
   writeFileSync(
     ledger,
-    `{"after":{"agent":"desk","complaint":{"card":{"ref":"name:dre"},"kind":"name","ref":"name:dre","report":false}},"at":"2026-11-15T09:00:00.000Z","kind":"ask"}\n${other}\n`
+    `{"after":{"agent":"desk","complaint":{"card":{"ref":"name:dre"},"kind":"name","ref":"name:dre","report":false}},"at":"2026-11-15T09:00:00.000Z","kind":"ask"}\n${other}\n{"after":{"complaint":{"decision":{"ref":"dec_000000000001"},"kind":"decision","ref":"dec_000000000001"}},"at":"2026-11-15T09:00:00.000Z","kind":"ask"}\n`
   );
   await migrateDecisionNames(dir);
   expect(readFileSync(corrections, "utf8")).toBe(
     `{"at":"2026-11-15T09:00:00.000Z","kind":"decision-dismissed","note":"no","ref":"name:dre"}\n${quoting}\n`
   );
   expect(readFileSync(ledger, "utf8")).toBe(
-    `{"after":{"agent":"desk","complaint":{"decision":{"ref":"name:dre"},"kind":"name","ref":"name:dre","report":false}},"at":"2026-11-15T09:00:00.000Z","kind":"ask"}\n${other}\n`
+    `{"after":{"agent":"desk","complaint":{"decision":{"ref":"name:dre"},"kind":"name","ref":"name:dre","report":false}},"at":"2026-11-15T09:00:00.000Z","kind":"ask"}\n${other}\n{"after":{"complaint":{"decision":{"ref":"dec_000000000001"},"kind":"agent question","ref":"dec_000000000001"}},"at":"2026-11-15T09:00:00.000Z","kind":"ask"}\n`
   );
   const before =
     readFileSync(ledger, "utf8") + readFileSync(corrections, "utf8");

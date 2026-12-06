@@ -28,7 +28,7 @@ public final class ThreadAsks {
     /// The voice he named last: the line above the next one ("Clara Hart: named · Undo").
     public private(set) var namedVoice: NamedVoice?
     /// The draft he is editing in the Ask Life field: opening holds its matter so Life stops redrafting; leaving it
-    /// unchanged hands it back; sending replaces the card with his exact text (`answer_check` `edit`).
+    /// unchanged hands it back; sending replaces the card with his exact text (`answer_decision` `edit`).
     public private(set) var draftEdit: DraftEdit?
     /// Who moves next on a matter, he (`true`) or Life: whether Life wrote it (`LifeStore.holdMatter`).
     @ObservationIgnored public var holdMatter: (String, Bool) async -> Bool = { _, _ in false }

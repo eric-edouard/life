@@ -50,7 +50,7 @@ private func check(
             pushId: "0123456789abcdef", inbox: inbox([check(pushId: "0123456789abcdef", asker: "life")]),
             asksFaceID: false))
     #expect(note.subtitle == "Life")
-    #expect(note.thread == "life-cards")
+    #expect(note.thread == "life-decisions")
 }
 
 @Test func aCardNoLongerOpenOrAnUnreadableReplyGivesNone() {

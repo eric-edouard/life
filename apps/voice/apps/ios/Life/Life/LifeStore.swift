@@ -565,7 +565,7 @@ final class LifeStore {
     /// His Later on an ask: until his own time, or (none) Life picks until when.
     func later(_ ref: String, until: Date? = nil) async { await answer(.later(ref, until: until)) }
 
-    /// His Undo of an answer or a send (`answer_check`'s `undo`): an attempt; the ask says how it went.
+    /// His Undo of an answer or a send (`answer_decision`'s `undo`): an attempt; the ask says how it went.
     func undo(_ ref: String) async { await answer(.undoing(ref)) }
 
     /// The Life the phone is paired with now, as an answer decided now captures it (`PairedLife`).

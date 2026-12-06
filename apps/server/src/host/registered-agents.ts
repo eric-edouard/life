@@ -102,10 +102,10 @@ interface ListenLine {
 
 /** His answer to the agent's open decision, or its deadline (always set). */
 interface AnswerLine {
-  decision: string;
-  question: string;
   deadline: string;
+  decision: string;
   kind: "answer";
+  question: string;
 }
 
 export type WakeLine = AnswerLine | ListenLine;
@@ -224,10 +224,10 @@ export function wakesOnOf(
   return [
     ...lines,
     ...cards.map((card) => ({
-      decision: card.decision,
-      question: card.question,
       deadline: card.deadline,
+      decision: card.decision,
       kind: "answer" as const,
+      question: card.question,
     })),
     ...(hasNet ? [{ kind: "wide_net" }] : []),
   ];
@@ -264,8 +264,8 @@ function withWakesOn(
         a.status === "waiting"
           ? wakesOnOf(filters, {
               cards: cards.map((d) => ({
-                decision: d.id,
                 deadline: d.deadline,
+                decision: d.id,
                 question: d.question,
               })),
               channels: EVENT_CHANNELS,

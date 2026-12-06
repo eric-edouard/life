@@ -19,7 +19,7 @@ import { notifyPhone, pushIdOf } from "../sources/voice-server-push";
 import { inboxDecisionsNow } from "./inbox";
 
 // A push for each agent's card the gate delivers, once, the only push of cards (the v4 plan, bundle E; Life's own checks
-// wait in the list and push nothing, his yes of 25 Nov 2026, question 18): its kind (`card.new`), its level
+// wait in the list and push nothing, his yes of 25 Nov 2026, question 18): its kind (`decision.new`), its level
 // (`pushLevelOf`) and its `pushId` (an HMAC of its ref under a key that never leaves the Mac). Never a word, a title, a
 // question, a name, a count or a ref: it goes through Apple (SECURITY.md). The
 // phone reads the card from `read_inbox` and writes the notification's text. A card that left his inbox (answered
@@ -27,7 +27,7 @@ import { inboxDecisionsNow } from "./inbox";
 // was seen is a small state file of the watcher's, outside `memory/`. A card notifies once per subject (`decisionSubjectOf`):
 // one whose ref changes with its question (a voice card's suggested person) is new to the inbox, never to his phone.
 
-export const SEEN = join(WATCH, "seen-cards.json");
+export const SEEN = join(WATCH, "seen-decisions.json");
 /** A card not open for this many days is forgotten, so one that returns is new again. */
 const FORGET_DAYS = 30;
 /** How near its deadline a card's push is time-sensitive (iOS lets one through a Focus): the only time it is. */
@@ -49,7 +49,7 @@ type Open = Pick<InboxDecision, "deadline" | "group" | "pushId" | "ref"> & {
 };
 
 /** The one push a card has: its kind and its id, never a word of it. */
-type CardPush = Extract<Push, { kind: "card.new" }>;
+type CardPush = Extract<Push, { kind: "decision.new" }>;
 
 /** The id a card's subject is seen under: its `pushId` when the subject is its ref. */
 const subjectIdOf = (c: Open) => {
@@ -138,16 +138,16 @@ async function pushNew(open: Open[], whole: boolean, now = clock()) {
   // ponytail: past REMOVED_MAX at once, the phone's next whole read of the inbox removes the rest.
   if (removed.length > 0) {
     await notifyPhone({
-      kind: "cards.removed",
+      kind: "decisions.removed",
       removed: removed.slice(0, REMOVED_MAX),
     });
   }
   const pushes: CardPush[] = open.flatMap((c) =>
-    c.group !== "decision" || isSeen(c, before.seen) || silent.has(c.ref)
+    c.group !== "agent question" || isSeen(c, before.seen) || silent.has(c.ref)
       ? []
       : [
           {
-            kind: "card.new" as const,
+            kind: "decision.new" as const,
             level: pushLevelOf(
               c,
               decisionInstructionsOf({
@@ -193,7 +193,7 @@ const pushNewAgentQuestions = () =>
       .map((d) => ({
         deadline: d.deadline,
         draft: d.draft,
-        group: "decision" as const,
+        group: "agent question" as const,
         matter: d.matter ? { id: d.matter } : null,
         pushId: pushIdOf(d.id),
         ref: d.id,

@@ -21,14 +21,14 @@
       "options": [
         "send"
       ],
-      "then": "wire/life/answer_check_not_sent.json"
+      "then": "wire/life/answer_decision_not_sent.json"
     },
     {
       "ref": "dec_000000000001",
       "options": [
         "send"
       ],
-      "then": "wire/life/answer_check_sent.json",
+      "then": "wire/life/answer_decision_sent.json",
       "advance": true
     }
   ],

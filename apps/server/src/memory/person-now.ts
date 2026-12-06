@@ -190,9 +190,9 @@ export interface Member {
 
 /** What `personNowOf` is made from, read by `person()`. */
 export interface NowInputs {
+  communicationStyle: CommunicationStyleLine[];
   /** His open checks about them on no matter (`noMatterDecisionsByPartyOf`), as `read_inbox` gives them, in its order. */
   decisions: InboxDecision[];
-  communicationStyle: CommunicationStyleLine[];
   details: DetailLine[];
   episodes: { month: string; titles: string[] }[];
   knows: KnownPart[];
@@ -255,8 +255,8 @@ export function personNowOf(i: NowInputs, chars = PART_CHARS) {
   );
   const full = {
     ...i.row,
-    decisions: i.decisions,
     communicationStyle: i.communicationStyle,
+    decisions: i.decisions,
     details,
     episodes: i.episodes,
     knows: i.knows,

@@ -729,13 +729,13 @@
     "phone change: appearance": {},
     "phone change: face_id_before_send": {},
     "phone change: opened": {},
-    "push kind: card.new": {},
+    "push kind: decision.new": {},
     "push kind: calendar.added": {},
     "push kind: thread.heard": {},
     "push kind: thread.answered": {},
     "push kind: thread.failed": {},
     "push kind: voice.waiting": {},
-    "push kind: cards.removed": {},
+    "push kind: decisions.removed": {},
     "push kind: voice.ready": {},
     "setting change: aura": {
       "states": [
