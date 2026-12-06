@@ -234,7 +234,8 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     reply = { ...reply, garbled: [], provider: "Experiential Labs" };
     await expect(ask()).rejects.toThrow("served by Experiential Labs");
     // Refused, yet spent: its tokens are in the log, its words never (a model's error keeps its type).
-    expect(lastLine()).toContain('"error":"Error"');
+    // Regression case run-error-names-its-kind: a failed run logged only "Error", so no one could tell a missing key from a refusal.
+    expect(lastLine()).toContain('"error":"wrong_host"');
     expect(lastLine()).not.toContain("served by");
     expect(lastLine()).toContain('"input":30');
     // What another host would answer the same way is final.
@@ -244,6 +245,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     expect(hostsAsked()).toEqual(["refuseless"]);
     reply = { ...reply, status: 401 };
     await expect(ask()).rejects.toThrow("allmodels 401");
+    expect(lastLine()).toContain('"errorType":"http_401"');
     expect(hostsAsked()).toEqual(["refuseless"]);
     reply = { ...reply, status: 429 };
     await expect(ask()).rejects.toThrow("hopper: allmodels 429");
@@ -294,6 +296,18 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     delete process.env.OPENROUTER_API_KEY;
     reply = { finish: "stop", provider: "", status: 200 };
     await expect(ask()).rejects.toThrow("served by an unnamed host");
+    // No key on the only router: named so, never a bare "Error".
+    await expect(
+      askOnce({
+        dir: mkdtempSync(join(tmpdir(), "life-chat-")),
+        input: {},
+        llm: { engine: "openrouter", model: "a/b@deepinfra/fp8" },
+        prompt: "eval-judge.v3",
+        reads: { memory: 1 } as CallReads,
+        run: "r",
+      })
+    ).rejects.toThrow("openrouter needs OPENROUTER_API_KEY");
+    expect(lastLine()).toContain('"errorType":"no_key"');
     await expect(
       askOnce({
         dir: mkdtempSync(join(tmpdir(), "life-chat-")),

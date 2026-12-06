@@ -86,6 +86,8 @@ export interface ModelCall {
  * answer is not used (still logged with what it cost).
  */
 export interface Answer {
+  /** The refusal's kind (`no_key`, `not_json`, `wrong_host`, `stopped`, `http_401`…): its error's name, all the log keeps of it. */
+  failure?: string;
   fields?: Record<string, unknown>;
   refusal?: string;
   text: string;

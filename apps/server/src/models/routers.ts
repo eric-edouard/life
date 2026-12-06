@@ -173,13 +173,16 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
         JSON.stringify(reply)
       );
       answer = answerOf(route, reply);
-      const garbled = answer.refusal ? undefined : notJson(router, answer.text);
-      answer.refusal ??= garbled;
       // A stream that ends unfinished, with an error, or not JSON: another host may do better.
       isForAnother =
-        [undefined, "error"].includes(reply.finish) || garbled !== undefined;
+        [undefined, "error"].includes(reply.finish) ||
+        answer.failure === "not_json";
     } catch (e) {
-      answer = { refusal: (e as Error).message, text: "" };
+      answer = {
+        failure: (e as Error).name,
+        refusal: (e as Error).message,
+        text: "",
+      };
       isForAnother = (e as { isForAnother?: boolean }).isForAnother === true;
     }
     const { costUsd, ...fields } = answer.fields ?? {};
@@ -251,9 +254,13 @@ async function* sseData(body: ReadableStream<Uint8Array>) {
   }
 }
 
+/** A failure named by its kind (`Answer.failure`): what the log keeps of it, never its words. */
+const failureOf = (failure: string, message: string) =>
+  Object.assign(new Error(message), { name: failure });
+
 /** An error another host may not have: a stall, a cut connection, a 429 or a 5xx. */
-const forAnother = (message: string) =>
-  Object.assign(new Error(message), { isForAnother: true });
+const forAnother = (failure: string, message: string) =>
+  Object.assign(failureOf(failure, message), { isForAnother: true });
 
 /**
  * One host's streamed reply, put together. Throws `forAnother` on a stall, a network error, a 429 or a 5xx, anything
@@ -267,24 +274,26 @@ async function askHost(
   const { key, url } = ROUTERS[router];
   const secret = process.env[key];
   if (!secret) {
-    throw new Error(`${router} needs ${key}`);
+    throw failureOf("no_key", `${router} needs ${key}`);
   }
   const stalled = new AbortController();
   const timer = setTimeout(() => stalled.abort(), STALL_MS);
   const failure = (e: unknown) => {
     if (deadline.aborted) {
-      return new Error(
+      return failureOf(
+        "timed_out",
         `${router}: the call's ${MODEL_TIMEOUT_MS / MIN} min ran out on ${host}`
       );
     }
     if (stalled.signal.aborted) {
       return forAnother(
+        "stalled",
         `${router}: ${host} sent nothing for ${STALL_MS / MIN} min`
       );
     }
     return e instanceof SyntaxError || e instanceof z.ZodError
       ? e
-      : forAnother((e as Error).message);
+      : forAnother("network", (e as Error).message);
   };
   try {
     const res = await fetch(url, {
@@ -307,8 +316,8 @@ async function askHost(
     if (!(res.ok && res.body)) {
       const message = `${router} ${res.status}: ${(await res.text()).slice(-300)}`;
       throw res.status >= 500 || res.status === 429
-        ? forAnother(message)
-        : new Error(message);
+        ? forAnother(`http_${res.status}`, message)
+        : failureOf(`http_${res.status}`, message);
     }
     const reply: ChatReply = { text: "" };
     try {
@@ -339,7 +348,7 @@ function notJson(router: Router, text: string) {
   }
 }
 
-/** A host's reply as a runner's answer: refused when a host not among the routes served it, or it stopped without text. */
+/** A host's reply as a runner's answer: refused when a host not among the routes served it, it stopped without text, or its text is not JSON. */
 function answerOf({ host, router }: Route, reply: ChatReply): Answer {
   const u = reply.usage;
   const served = reply.provider ?? "";
@@ -347,7 +356,24 @@ function answerOf({ host, router }: Route, reply: ChatReply): Answer {
     reply.finish === "stop" && reply.text
       ? undefined
       : `${router}: stopped (${reply.finish ?? "cut before it finished"})`;
+  const isServedAsAsked =
+    served && slug(host.split("/")[0] ?? "") === slug(served);
+  // The first that applies, by its kind (`Answer.failure`).
+  const [failure, refusal] =
+    (
+      [
+        [
+          "wrong_host",
+          isServedAsAsked
+            ? undefined
+            : `${router}: served by ${served || "an unnamed host"}, not ${host}`,
+        ],
+        ["stopped", stopped],
+        ["not_json", notJson(router, reply.text)],
+      ] as const
+    ).find(([, why]) => why) ?? [];
   return {
+    ...(refusal && { failure, refusal }),
     fields: {
       costUsd: u?.cost ?? undefined,
       host: served,
@@ -357,10 +383,6 @@ function answerOf({ host, router }: Route, reply: ChatReply): Answer {
         output: u.completion_tokens,
       },
     },
-    refusal:
-      served && slug(host.split("/")[0] ?? "") === slug(served)
-        ? stopped
-        : `${router}: served by ${served || "an unnamed host"}, not ${host}`,
     text: reply.text,
   };
 }

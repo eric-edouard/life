@@ -336,9 +336,10 @@ async function askClaude({ dir, images, input, llm, system }: ModelCall) {
   };
   return {
     fields,
-    refusal: res.is_error
-      ? `claude reported an error: ${res.result.slice(-300)}`
-      : undefined,
+    ...(res.is_error && {
+      failure: "cli_error",
+      refusal: `claude reported an error: ${res.result.slice(-300)}`,
+    }),
     text: res.result,
   };
 }
@@ -756,7 +757,9 @@ export async function askOnce(opts: {
     });
     ({ fields } = answer);
     if (answer.refusal) {
-      throw new Error(answer.refusal);
+      throw Object.assign(new Error(answer.refusal), {
+        name: answer.failure ?? "refused",
+      });
     }
     const json = extractJson(answer.text);
     log("model.run", { ...made, ...fields, ms: ms(), ok: true });
