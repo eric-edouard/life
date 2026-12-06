@@ -241,10 +241,8 @@ struct RootView: View {
                     if case .ask(let presentation) = door.topOverlay {
                         life.asks.openedAsk(for: presentation.id)
                             ?? {
-                                switch presentation.kind {
-                                case .ref(let id, _, _), .evidence(let id, _, _): id
-                                default: nil
-                                }
+                                if case .ref(let id, _, _) = presentation.kind { return id }
+                                return nil
                             }()
                     } else {
                         nil
@@ -277,10 +275,8 @@ struct RootView: View {
             let ref: String? =
                 life.asks.openedAsk(for: presentation.id)
                 ?? {
-                    switch presentation.kind {
-                    case .ref(let id, _, _), .evidence(let id, _, _): id
-                    default: nil
-                    }
+                    if case .ref(let id, _, _) = presentation.kind { return id }
+                    return nil
                 }()
             guard let ref else { return nil }
             let ask = life.asks.ask(ref)

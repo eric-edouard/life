@@ -290,12 +290,10 @@ struct AskFullScreenView: View {
             } else {
                 open(ref)
             }
-        case .evidence(let ref, _, _):
+        case .evidence(_, _, _):
             if !isOriginAllowed {
                 isNotFound = true
                 life.asks.clearOpenedAsk(id: presentation.id)
-            } else {
-                life.asks.setOpenedAsk(id: presentation.id, ref: ref)
             }
         case .notification(let pushId, let kept, let origin, let client):
             if let cached = life.cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client) {

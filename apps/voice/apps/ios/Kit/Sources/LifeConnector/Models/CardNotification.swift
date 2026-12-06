@@ -392,6 +392,9 @@ public struct PushedCards {
     /// authoritative thread read asked at or after `at` already reconciled without `ask.ref`.
     @discardableResult
     public mutating func hold(_ ask: ThreadAsk, at: Date) -> Bool {
+        if let existing = held.first(where: { $0.ask.ref == ask.ref }), at < existing.at {
+            return true
+        }
         if let lastReconciled, !(lastReconciled.asked < at), !lastReconciled.refs.contains(ask.ref) {
             withdrawn.insert(ask.ref)
             return false

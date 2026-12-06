@@ -82,10 +82,12 @@ struct AskField: View {
         Menu {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button {
-                    let (startPairing, target) = (life.asks.pairing, life.pairedLife)
+                    let (startPairing, startContext, target) = (life.asks.pairing, contextTarget, life.pairedLife)
                     door.open(
                         .camera { image in
-                            add([AskAttachment.photo(image)].compactMap { $0 }, pairing: startPairing, target: target)
+                            add(
+                                [AskAttachment.photo(image)].compactMap { $0 }, pairing: startPairing,
+                                context: startContext, target: target)
                         })
                 } label: {
                     Label {
@@ -96,11 +98,13 @@ struct AskField: View {
                 }
             }
             Button {
-                let (startPairing, target) = (life.asks.pairing, life.pairedLife)
+                let (startPairing, startContext, target) = (life.asks.pairing, contextTarget, life.pairedLife)
                 // The menu closes first, so the picture is the screen he was on, not the menu.
                 Task {
                     try? await Task.sleep(for: .milliseconds(400))
-                    add([AskAttachment.currentScreen()].compactMap { $0 }, pairing: startPairing, target: target)
+                    add(
+                        [AskAttachment.currentScreen()].compactMap { $0 }, pairing: startPairing,
+                        context: startContext, target: target)
                 }
             } label: {
                 Label {
@@ -110,10 +114,14 @@ struct AskField: View {
                 }
             }
             Button {
-                let (startPairing, target) = (life.asks.pairing, life.pairedLife)
+                let (startPairing, startContext, target) = (life.asks.pairing, contextTarget, life.pairedLife)
                 door.open(
                     .photos(limit: AskAttachment.most - attachments.count) { items in
-                        Task { add(await AskAttachment.photos(items), pairing: startPairing, target: target) }
+                        Task {
+                            add(
+                                await AskAttachment.photos(items), pairing: startPairing, context: startContext,
+                                target: target)
+                        }
                     })
             } label: {
                 Label {
@@ -123,12 +131,12 @@ struct AskField: View {
                 }
             }
             Button {
-                let (startPairing, target) = (life.asks.pairing, life.pairedLife)
+                let (startPairing, startContext, target) = (life.asks.pairing, contextTarget, life.pairedLife)
                 door.open(
                     .filesPicker(types: [.item]) { result in
                         add(
                             ((try? result.get()) ?? []).compactMap(AskAttachment.file(at:)), pairing: startPairing,
-                            target: target)
+                            context: startContext, target: target)
                     })
             } label: {
                 Label {
@@ -148,9 +156,10 @@ struct AskField: View {
     }
 
     /// Takes what he picked, up to the most an ask carries, and starts each upload at once — dropping completions whose
-    /// captured pairing has already expired so an earlier pairing's photo or file never uploads to a new Mac.
-    private func add(_ picked: [AskAttachment], pairing: Int, target: PairedLife?) {
-        guard pairing == life.asks.pairing else { return }
+    /// captured pairing or composer target has already expired so an earlier pairing's or closed card's photo never
+    /// lands in the main chat tray or uploads to a new Mac.
+    private func add(_ picked: [AskAttachment], pairing: Int, context: String?, target: PairedLife?) {
+        guard pairing == life.asks.pairing, context == contextTarget else { return }
         let taken = picked.prefix(AskAttachment.most - attachments.count)
         attachments.append(contentsOf: taken)
         taken.forEach { upload($0.id, target: target) }

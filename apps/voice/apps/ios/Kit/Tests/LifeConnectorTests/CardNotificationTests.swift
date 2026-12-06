@@ -1167,6 +1167,15 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(raceAsks.ask("dec_live") == nil)
     #expect(raceAsks.isWithdrawn("dec_live"))
 
+    // Two taps with an absent thread read between them: once the newer lookup holds the card (`t = 3`), releasing the
+    // older lookup (`t = 1`) must NOT mark the ref withdrawn or displace the newer hold.
+    let twoTapAsks = ThreadAsks(cache: nil)
+    twoTapAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
+    twoTapAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2), scroll: &scroll)
+    #expect(twoTapAsks.hold(ThreadAsk(check: lateCheck), at: epoch.addingTimeInterval(3)))
+    #expect(twoTapAsks.hold(ThreadAsk(check: lateCheck), at: epoch.addingTimeInterval(1)))
+    #expect(twoTapAsks.ask("dec_live") != nil && !twoTapAsks.isWithdrawn("dec_live"))
+
     // Clearing a settled overlay drops the composer's matter context even if an old cached card remains in `items`,
     // and closing an evidence overlay (`isCard: false`) never pollutes `withdrawn`.
     let settledOverlayID = UUID()
