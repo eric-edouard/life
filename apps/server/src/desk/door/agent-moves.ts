@@ -265,20 +265,26 @@ function commitSwitch(
       [a.runtime, a.model, a.effort, a.session, a.link, now(), m.ask]
     );
     switchRuntime(db, a.id, toRuntime, reusable);
+    db.run("update matter_work set session = ? where agent_id = ?", [
+      reusable?.ref ?? null,
+      a.id,
+    ]);
     dueNow(db, currentAssignmentOf(db, a.id)?.id ?? "", "its runtime changed");
   })();
 }
 
-/** The matter's name, for its new agent: the open matter its anchors find (the one he chose taking a tie), else its first step. */
+/** The matter's name, for its new agent: direct `matter_id` lookup first, else legacy anchors. */
 async function matterNameOf(db: Desk["db"], assignment: string) {
+  const matterId = assignmentOf(db, assignment)?.matter_id ?? undefined;
   const steps = anchorsOf(db, assignment);
-  const prefer = assignmentOf(db, assignment)?.matter_id ?? undefined;
-  // The open matters, as the move found its assignment (`assignmentOnMatter`).
   const book = (await readMatterBook(await readPeople(), dayNow())).filter(
     isAwaitingHisWord
   );
+  const direct = matterId ? book.find((v) => v.id === matterId) : undefined;
   return (
-    (await oneMatter(steps, { book, prefer }))?.name ??
+    direct?.name ??
+    (await oneMatter(steps, { book, prefer: matterId }))?.name ??
+    matterId ??
     steps[0] ??
     "moved matter"
   );
@@ -358,6 +364,10 @@ function rollback(desk: Desk, m: MoveRow, failure: MoveFailure) {
           m.agent_id,
         ]
       );
+      db.run("update matter_work set session = ? where agent_id = ?", [
+        m.from_session,
+        m.agent_id,
+      ]);
       db.run(
         "update session set ended_at = ?, why_ended = case when started_at < ? or exists (select 1 from turn where agent_id = session.agent_id and session = session.ref and (move is null or move <> ?)) then 'runtime' else 'rolled back' end where agent_id = ? and ended_at is null",
         [now(), m.moved_at, m.ask, m.agent_id]
@@ -392,6 +402,7 @@ async function startFresh(desk: Desk, m: MoveRow, a: AgentRow) {
       [now(), a.id, a.session]
     );
     setRuntime(db, a.id, a.runtime);
+    db.run("update matter_work set session = null where agent_id = ?", [a.id]);
     dueNow(db, currentAssignmentOf(db, a.id)?.id ?? "", "its runtime changed");
   })();
   log("desk.move", { ask: m.ask, ok: false, what: "resume" });

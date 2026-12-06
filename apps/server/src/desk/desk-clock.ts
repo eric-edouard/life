@@ -81,13 +81,16 @@ import { compactMainSession } from "./main-session/main-session";
 import { readMainBrief } from "./main-session/main-session-prompt";
 import { receiveSpokenAsks } from "./main-session/spoken-ask-intake";
 import { blankDeletedThreadEntries } from "./main-session/thread-deletions";
-import { openOneOffProjects } from "./one-off-projects";
 import { standUp } from "./role-agents";
 import { blockOf, runnableAgentOf } from "./runtime-fallback";
 import { PrePromptCancelled } from "./runtimes/contract";
 import { type Desk, saveCursor } from "./store/desk-store";
 import { resumedRecordOf } from "./store/packet-records";
-import { codingFolderOf, isSessionElsewhere } from "./t3/coding-worktree";
+import {
+  codingFolderOf,
+  isSessionElsewhere,
+  matterCodingRepoOf,
+} from "./t3/coding-worktree";
 import { pollT3Threads } from "./t3/t3-thread";
 import { pollArrivals } from "./wakes/arrival-route";
 import {
@@ -110,7 +113,6 @@ import {
 } from "./wakes/hand-out-tick";
 import {
   endAgentsOnOverMatters,
-  foldAssignments,
   MATTER_RELATED,
   netsOf,
   pollRecordings,
@@ -572,7 +574,7 @@ async function dispatchWake(
   if (!runtime) {
     throw new Error(`no runtime ${a.runtime}`);
   }
-  const isOwn = anchorsOf(db, s.id).length === 0;
+  const isOwn = !s.matter_id && anchorsOf(db, s.id).length === 0;
   const since =
     isOwn && cause === "deadline"
       ? (lastTurns(db, s.id).find(
@@ -581,8 +583,13 @@ async function dispatchWake(
         )?.ended_at ?? undefined)
       : undefined;
   const { session } = a;
+  const repoPath = await matterCodingRepoOf(s.matter_id);
+  const workFolder = codingFolderOf(a, undefined, {
+    matterId: s.matter_id,
+    repoPath,
+  });
   const isElsewhere =
-    session !== null && isSessionElsewhere(runtime, session, codingFolderOf(a));
+    session !== null && isSessionElsewhere(runtime, session, workFolder);
   if (isElsewhere) {
     log("desk.turn", { agent: a.id, turn, what: "fresh.session_elsewhere" });
   }
@@ -600,6 +607,7 @@ async function dispatchWake(
   const agent = sessionAgentFor(db, a, {
     assignmentId: s.id,
     cause,
+    folder: workFolder,
     session: isFresh ? null : session,
   });
   if (isFresh) {
@@ -703,11 +711,6 @@ export async function tick(desk: Desk, isPollDue = true) {
     log("desk.asks", { ...errorOf(error), ok: false })
   );
   await openIntentions(desk);
-  if (isPollDue) {
-    await openOneOffProjects(desk).catch((error: unknown) =>
-      log("desk.one_off_project", { ...errorOf(error), ok: false })
-    );
-  }
   await handOutNext(desk);
   blankDeletedThreadEntries(desk.db);
   if (isPollDue) {
@@ -738,7 +741,6 @@ export async function tick(desk: Desk, isPollDue = true) {
       log("desk.t3", { ...errorOf(error), ok: false })
     );
     await endAgentsOnOverMatters(desk, people);
-    await foldAssignments(desk, people);
     await endAgentsWithoutDecision(desk);
     await endLostTurns(desk);
     // What the polls brought for a running turn reaches it this tick.

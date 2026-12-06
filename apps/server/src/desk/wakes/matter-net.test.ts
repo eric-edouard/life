@@ -72,6 +72,7 @@ const matter = {
     text: "Ask the shop for the pickup day of the beads",
   },
   owedTo: ["person:ana"],
+  projects: [],
   steps: [
     {
       day: "2026-11-16",
@@ -148,6 +149,7 @@ afterEach(() => {
 async function mocked(status = "moving") {
   const matters = await import("../../memory/matters/matters");
   const who = await import("../../memory/who");
+  const basePeople = await who.readPeople();
   spies.push(
     spyOn(matters, "readMatterBookAndRecords").mockResolvedValue({
       book: [
@@ -157,14 +159,24 @@ async function mocked(status = "moving") {
           status,
         },
       ],
-      records: {},
+      records: {
+        corrections: [],
+        directions: [],
+        observations: [],
+        refOf: (s: string) => s,
+      },
     } as never),
     spyOn(who, "readPeople").mockResolvedValue({
+      ...basePeople,
       // One voice was folded into Ana since it was heard.
       refOf: (s: string) =>
         s.startsWith("person:") ? s.replace("-voice", "") : null,
       resolve: (s: string) => (s === "Test Ana" ? "person:ana" : null),
-      truth: { people: [], projects: [] },
+      truth: {
+        ...basePeople.truth,
+        people: [],
+        projects: [],
+      },
     } as never)
   );
 }
@@ -428,6 +440,8 @@ test("a poll with nothing changed does not read the matter book again", async ()
     new Date(T0 + DAY).toISOString(),
     agent,
   ]);
+  // Hand-out already looked at T0 so this test isolates the net poll's book cache.
+  saveCursor(desk.db, "hand_out", new Date(T0).toISOString());
   const [book] = spies;
   // Two polls a minute apart, every reader of the nets included (messages, recordings, done matters): one read.
   await tick(desk);

@@ -3,7 +3,8 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { readSettings, setSettings } from "../core/settings";
 import { changeRegisteredAgent } from "../host/change-registered-agent";
-import { agentOf } from "../host/desk-read";
+import { agentOf, openAssignmentOfMatter } from "../host/desk-read";
+import { matterWorkOf } from "../host/move-read";
 import { register } from "./door/agent-actions";
 import { on, waitAssignments } from "./test-desk";
 import { NO_ONE, setupOversight } from "./test-oversight";
@@ -109,19 +110,22 @@ test("change_registered_agent records his word and answers with what the desk di
       agent: personal,
       state: "started",
     });
-    const anchorsOn = (step: string) =>
+    // Bound directly by matter_id + matter_work (no step anchor rows for new matter work).
+    expect(
+      openAssignmentOfMatter(desk.db, "matter_00000000a002")?.agent_id
+    ).toBe(personal);
+    expect(matterWorkOf(desk.db, "matter_00000000a002")?.agent_id).toBe(
+      personal
+    );
+    expect(
       desk.db
-        .query<{ step: string }, [string]>(
-          "select step from anchor where assignment_id = (select assignment_id from anchor where step = ?) order by rowid"
+        .query<{ n: number }, [string]>(
+          "select count(*) as n from anchor where assignment_id = ?"
         )
-        .all(step)
-        .map((s) => s.step);
-    // Anchored on the step he named first, then the rest of its matter.
-    expect(anchorsOn("obs_00000000a202")).toEqual([
-      "obs_00000000a202",
-      "obs_00000000a201",
-    ]);
-    // A matter of a project with an agent goes to that agent, his words kept on its assignment.
+        .get(openAssignmentOfMatter(desk.db, "matter_00000000a002")?.id ?? "")
+        ?.n
+    ).toBe(0);
+    // A matter tagged with a project goes to the capable registered agent (no agent.project ownership), his words kept.
     const sign = (
       await changeRegisteredAgent({
         action: "start",
@@ -129,7 +133,10 @@ test("change_registered_agent records his word and answers with what the desk di
         step: "matter_00000000a003",
       })
     ).agent;
-    expect(agentOf(desk.db, sign ?? "")?.project).toBe("test-shop");
+    expect(agentOf(desk.db, sign ?? "")?.project).toBeNull();
+    expect(matterWorkOf(desk.db, "matter_00000000a003")?.agent_id).toBe(
+      sign ?? ""
+    );
     expect(
       desk.db
         .query<{ said: string }, []>(
@@ -137,7 +144,7 @@ test("change_registered_agent records his word and answers with what the desk di
         )
         .get()
     ).toBeTruthy();
-    // A project with no folder named: its repo too.
+    // Starting a runtime profile with a project context uses its repo folder when none is named, keeping project null.
     const shop = (
       await changeRegisteredAgent({
         action: "start",
@@ -147,6 +154,7 @@ test("change_registered_agent records his word and answers with what the desk di
       })
     ).agent;
     expect(agentOf(desk.db, shop ?? "")?.folder).toBe(repo);
+    expect(agentOf(desk.db, shop ?? "")?.project).toBeNull();
     // The same start again (a retried call): the same agent, not a second one on the project.
     const again = await changeRegisteredAgent({
       action: "start",

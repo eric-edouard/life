@@ -33,8 +33,8 @@ import type { Runtime } from "../runtimes/contract";
 // `clock()` (`agent-wait.ts`); nothing about an agent is kept in memory between ticks. Readers are bounded: active
 // agents, or one agent's rows. The Life thread's entries are here too (`thread_entry`: one per ask of his to the main
 // session, its words and answer blankable in place, the row, its time and `deleted_at` kept), with the work each handed
-// on (`handed_work`) and each one-off project's handoff (`project_handoff`: the claim on its id, his entry, the notes, the agent that took it): never `memory/`, since Life's own words are never read back as his life. A new table needs no
-// store step: `SCHEMA` makes it on open (as `card` was, #749).
+// on (`handed_work`): never `memory/`, since Life's own words are never read back as his life. Per-matter worker state
+// lives in `matter_work` (one row per leased `matter_id`). A new table needs no store step: `SCHEMA` makes it on open.
 
 /** At most one active or stopped agent of each role: the fresh schema's, `stepRoles`' and `stepRoleCheck`'s. */
 export const ONE_AGENT_PER_ROLE =
@@ -134,6 +134,17 @@ export const TURN_INPUT_TABLE = `create table if not exists turn_input (
   primary key (turn_id, source, ref)
 );
 create index if not exists turn_input_by_ref on turn_input (source, ref);`;
+
+/** Per-matter desk work (`#2443`, `stepMatterWork`): binds live worker state directly by `matter_id`. */
+export const MATTER_WORK_TABLE = `create table if not exists matter_work (
+  matter_id text primary key,
+  agent_id text not null,
+  session text,
+  lease text not null default 'idle' check (lease in ('idle', 'running', 'parked')),
+  last_result text,
+  last_turn_at text
+);
+create index if not exists matter_work_by_agent on matter_work (agent_id, lease);`;
 
 export const SCHEMA = `
 ${AGENT_TABLE}
@@ -288,13 +299,7 @@ create table if not exists quiet_line (
   at text not null,
   rev text not null
 );
-create table if not exists project_handoff (
-  project text primary key,
-  ask text not null unique,
-  entry_id integer not null,
-  notes text,
-  agent_id text
-);
+${MATTER_WORK_TABLE}
 -- A matter's coding step in T3 Code (\`desk/t3/t3-thread.ts\`): its one thread, Life's last send, and what Life last saw of it.
 create table if not exists t3_thread (
   assignment_id text primary key,
@@ -502,27 +507,84 @@ export function recordToldWork(db: Database, a: LedgerEntry) {
   }
 }
 
-/** One-off project `project`'s handoff (`project_handoff`): made of ask `ask` (an ask of the desk's id, or the main session's act's ref) from his thread entry `entry_id`, the old agent's `notes`, `agent_id` the agent its entry was handed to. The row is the claim on the project's id: one ask per project. */
-export interface ProjectHandoff {
-  agent_id: string | null;
-  ask: string;
-  entry_id: number;
-  notes: string | null;
-  project: string;
-}
+/** Binds `matterId` to `agentId` in `matter_work`, preserving `last_result`/`last_turn_at` across updates. */
+export const upsertMatterWork = (
+  db: Database,
+  w: {
+    agentId: string;
+    lease?: "idle" | "parked" | "running";
+    matterId: string;
+    session?: string | null;
+  }
+) =>
+  db.run(
+    `insert into matter_work (matter_id, agent_id, session, lease)
+      values (?, ?, ?, ?)
+      on conflict (matter_id) do update set
+        agent_id = excluded.agent_id,
+        session = coalesce(excluded.session, matter_work.session),
+        lease = excluded.lease`,
+    [w.matterId, w.agentId, w.session ?? null, w.lease ?? "idle"]
+  );
 
-/** Project `project`'s handoff, if it was made of an ask. */
-export const handoffOf = (db: Database, project: string) =>
-  db
-    .query<ProjectHandoff, [string]>(
-      "select * from project_handoff where project = ?"
-    )
-    .get(project) ?? undefined;
+/** Updates the lease (and optionally session) of `matterId` in `matter_work`. */
+export const setMatterWorkLease = (
+  db: Database,
+  matterId: string,
+  lease: "idle" | "parked" | "running",
+  session?: string | null
+) =>
+  db.run(
+    "update matter_work set lease = ?, session = coalesce(?, session) where matter_id = ?",
+    [lease, session ?? null, matterId]
+  );
+
+/** Records a completed turn's outcome and instant on `matterId` in `matter_work`. */
+export const recordMatterWorkTurn = (
+  db: Database,
+  matterId: string,
+  t: {
+    lastResult: string | null;
+    lastTurnAt: string;
+    lease: "idle" | "parked";
+    session?: string | null;
+  }
+) =>
+  db.run(
+    "update matter_work set lease = ?, last_result = ?, last_turn_at = ?, session = coalesce(?, session) where matter_id = ?",
+    [t.lease, t.lastResult, t.lastTurnAt, t.session ?? null, matterId]
+  );
+
+/** Releases `matterId`'s active lease from `matter_work` (when closed); optionally scoped to `agentId`. */
+export const releaseMatterWork = (
+  db: Database,
+  matterId: string,
+  agentId?: string
+) =>
+  agentId
+    ? db.run("delete from matter_work where matter_id = ? and agent_id = ?", [
+        matterId,
+        agentId,
+      ])
+    : db.run("delete from matter_work where matter_id = ?", [matterId]);
+
+/** Parks every `matter_work` lease held by `agentId` when that agent stops. */
+export const parkAgentMatterWork = (db: Database, agentId: string) =>
+  db.run("update matter_work set lease = 'parked' where agent_id = ?", [
+    agentId,
+  ]);
+
+/** Resumes every parked `matter_work` lease held by `agentId` when that agent resumes. */
+export const unparkAgentMatterWork = (db: Database, agentId: string) =>
+  db.run(
+    "update matter_work set lease = 'idle' where agent_id = ? and lease = 'parked'",
+    [agentId]
+  );
 
 /**
- * Closes assignment `id` once (`outcome`, or `whyNotStarted` for one whose first turn never began), gives back the
- * complaints and spoken asks it never handed (`giveBack`), and ends its agent when it holds no open assignment after: the one
- * way anything closes, in the caller's transaction. Its agent must be
+ * Closes assignment `id` once (`outcome`, or `whyNotStarted` for one whose first turn never began), releases its
+ * `matter_work` lease, gives back the complaints and spoken asks it never handed (`giveBack`), and ends its agent when
+ * it holds no open assignment after: the one way anything closes, in the caller's transaction. Its agent must be
  * active, or, for a stopped agent he replaced by a new start (`replaced`), stopped: it then ends `handed_over`.
  * Whether it closed.
  */
@@ -532,8 +594,8 @@ export function closeAssignmentRow(
   end: { outcome: string | null; replaced?: true; whyNotStarted?: string }
 ) {
   const s = db
-    .query<{ agent_id: string }, [string, string]>(
-      "select agent_id from assignment where id = ? and closed_at is null and (select status from agent where agent.id = assignment.agent_id) = ?"
+    .query<{ agent_id: string; matter_id: string | null }, [string, string]>(
+      "select agent_id, matter_id from assignment where id = ? and closed_at is null and (select status from agent where agent.id = assignment.agent_id) = ?"
     )
     .get(id, end.replaced ? "stopped" : "active");
   if (!s) {
@@ -543,6 +605,9 @@ export function closeAssignmentRow(
     "update assignment set closed_at = ?, outcome = ?, why_not_started = ? where id = ?",
     [clock().toISOString(), end.outcome, end.whyNotStarted ?? null, id]
   );
+  if (s.matter_id) {
+    releaseMatterWork(db, s.matter_id, s.agent_id);
+  }
   giveBack(db, id);
   endWhenIdle(
     db,
@@ -554,7 +619,7 @@ export function closeAssignmentRow(
 }
 
 /**
- * Moves open assignment `id` to agent `to`, with its anchors, wait, times, events, notes file and cards: both agents'
+ * Moves open assignment `id` to agent `to`, rebinding `matter_work`, with its wait, times, events, notes file and cards: both agents'
  * cards asked before the desk kept owners are pinned to their owners first (`assignmentOfDecision` over `decisions`), since
  * a move changes which assignment is either agent's first. What the old agent's sessions were shown of it is shown
  * again to the new one (`forgetShownSteps`). The agent it leaves is the caller's to end (`endWhenIdle`). In the caller's
@@ -566,11 +631,12 @@ export function moveAssignment(
   to: string,
   decisions: readonly Pick<AgentQuestion, "agent" | "id">[]
 ) {
-  const from = db
-    .query<{ agent_id: string }, [string]>(
-      "select agent_id from assignment where id = ? and closed_at is null"
+  const row = db
+    .query<{ agent_id: string; matter_id: string | null }, [string]>(
+      "select agent_id, matter_id from assignment where id = ? and closed_at is null"
     )
-    .get(id)?.agent_id;
+    .get(id);
+  const from = row?.agent_id;
   if (!from || from === to) {
     return null;
   }
@@ -585,6 +651,20 @@ export function moveAssignment(
     }
   }
   db.run("update assignment set agent_id = ? where id = ?", [to, id]);
+  if (row.matter_id) {
+    const toSession =
+      db
+        .query<{ session: string | null }, [string]>(
+          "select session from agent where id = ?"
+        )
+        .get(to)?.session ?? null;
+    upsertMatterWork(db, {
+      agentId: to,
+      lease: "idle",
+      matterId: row.matter_id,
+      session: toSession,
+    });
+  }
   forgetShownSteps(db, id);
   return from;
 }
@@ -633,6 +713,10 @@ export function recordSession(
         a.id,
       ]);
       db.run("update turn set session = ? where id = ?", [started.ref, turn]);
+      db.run("update matter_work set session = ? where agent_id = ?", [
+        started.ref,
+        a.id,
+      ]);
     })();
     writeDoorFile(a.id, started.ref);
   } catch (error) {

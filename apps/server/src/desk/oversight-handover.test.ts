@@ -1,14 +1,12 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { clock } from "../core/clock";
-import { agentsNow, agentsOnProjects } from "../host/agents-now";
+import { agentsNow } from "../host/agents-now";
 import { RegisteredAgentChange } from "../host/change-registered-agent";
 import { agentOf } from "../host/desk-read";
 import type { AgentChange } from "../records/registered-agent";
-import { readPeopleOnce } from "./desk-clock";
 import { register } from "./door/agent-actions";
 import { matterView, toDo, withBook, withMatters } from "./test-desk";
 import { setupOversight } from "./test-oversight";
-import { foldAssignments } from "./wakes/matter-net";
 
 const { applied, desk, folder, nextWords } = setupOversight();
 const personal = register(desk, {
@@ -33,24 +31,17 @@ const stopped = async (id: string) => {
   return agentOf(desk.db, id);
 };
 
-test("he stops an agent, then starts another on its project or matter: it is handed over at once", async () => {
+test("stopping a legacy project agent keeps it stopped when another profile starts; a stopped agent on a matter is handed over when he starts that matter", async () => {
   const a = await startedOn({ project: "test-hand" });
+  desk.db.run("update agent set project = 'test-hand' where id = ?", [a]);
   expect((await stopped(a))?.stopped_at).toBe(clock().toISOString());
   const b = await startedOn({ project: "test-hand" });
-  expect(agentOf(desk.db, a)).toMatchObject({
-    outcome: `replaced by ${b}`,
-    status: "handed_over",
-    stopped_at: null,
-  });
-  expect(agentsNow(desk.db, clock().getTime()).map((x) => x.id)).not.toContain(
-    a
-  );
-  expect(
-    agentsOnProjects(desk.db, ["test-hand"], clock().getTime()).map((x) => x.id)
-  ).toEqual([b]);
+  // Existing stopped project agents stay stopped (C1 invariant: no project-agent replacement).
+  expect(agentOf(desk.db, a)?.status).toBe("stopped");
+  expect(agentOf(desk.db, b)?.project).toBeNull();
   // A stopped agent on a matter is handed over to the agent his Start gives the matter to.
   const step = "obs_00000000a2a1";
-  const m = await startedOn({ project: "test-matter" });
+  const m = await startedOn({});
   await applied({ action: "re_point", agent: m, steps: [step] });
   await stopped(m);
   await withMatters([matterView("matter_00000000a2a1", [step])], async () => {
@@ -115,7 +106,7 @@ test("a start that returns the existing agent (active, same words) hands nothing
 
 // His word of 21 Nov 2026: an agent he started himself becomes the Personal agent through his word, never an edit of the store.
 // Regression: the boolean `personal` (a cached schema sent "true"); the role is a string, as the store holds it.
-test("re_point with role personal marks an existing agent as the Personal agent, a second refused, the old boolean refused; the fold then gives it the matters of no project", async () => {
+test("re_point with role personal marks an existing agent as the Personal agent, a second refused, the old boolean refused", async () => {
   desk.embedder = null;
   // This file's Personal agent is ended for the test, so none holds the role.
   desk.db.run("update agent set status = 'ended' where id = ?", [personal]);
@@ -125,27 +116,12 @@ test("re_point with role personal marks an existing agent as the Personal agent,
       [toDo(step, "I'll call the tuner")],
       { id: "matter_00000000a3c1", steps: [step] },
       async () => {
-        // An agent he started on a matter of its own (the store step's shape): its one assignment is that matter's.
         const own = "obs_00000000a3c2";
         const mine = register(desk, {
           brief: "Test brief: the piano",
           runtime: "claude",
           steps: [own],
         });
-        const old = register(desk, {
-          brief: "Test brief: the tuner",
-          runtime: "claude",
-          steps: [step],
-        });
-        await foldAssignments(desk, readPeopleOnce());
-        const holderOf = () =>
-          desk.db
-            .query<{ agent_id: string }, [string]>(
-              "select s.agent_id from assignment s join anchor n on n.assignment_id = s.id where n.step = ?"
-            )
-            .get(step)?.agent_id;
-        // No Personal agent yet: nothing takes the matter.
-        expect(holderOf()).toBe(old);
         // The old boolean and the string a cached schema sent: refused by the connector; by the desk in words he acts on.
         const oldFlag = (flag: unknown) => ({
           action: "re_point",
@@ -175,7 +151,7 @@ test("re_point with role personal marks an existing agent as the Personal agent,
           role: "personal",
           status: "active",
         });
-        // It now has its own assignment beside its matter's, so it stands when its matters move.
+        // It now has its own assignment beside its matter's.
         const assignmentsOf = (id: string) =>
           desk.db
             .query<{ steps: number }, [string]>(
@@ -185,7 +161,7 @@ test("re_point with role personal marks an existing agent as the Personal agent,
             .map((r) => r.steps)
             .toSorted();
         expect(assignmentsOf(mine)).toEqual([0, 1]);
-        const other = await startedOn({ project: "test-other-mine" });
+        const other = await startedOn({});
         expect(
           (
             await applied({
@@ -195,13 +171,6 @@ test("re_point with role personal marks an existing agent as the Personal agent,
             })
           )?.error
         ).toBe(`the Personal agent is ${mine} (active)`);
-        await foldAssignments(desk, readPeopleOnce());
-        expect(holderOf()).toBe(mine);
-        expect(assignmentsOf(mine)).toEqual([0, 1, 1]);
-        expect(agentOf(desk.db, old)).toMatchObject({
-          outcome: `folded into the ${mine} agent`,
-          status: "ended",
-        });
         desk.db.run("update agent set status = 'ended' where id = ?", [mine]);
       }
     );

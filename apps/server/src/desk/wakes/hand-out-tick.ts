@@ -6,6 +6,7 @@ import {
   readCursor,
   standingAgents,
 } from "../../host/desk-read";
+import { hasLiveMatterLease } from "../../host/move-read";
 import { monthBudgetOf } from "../../host/spending";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { intentionsNow } from "../../memory/instructions";
@@ -119,13 +120,12 @@ export async function handOutNext(
     room: WORKING_AT_ONCE - working,
   }).flatMap((matter) => {
     const agent = agentFor(matter);
-    if (!agent) {
+    if (!agent || hasLiveMatterLease(db, matter.id)) {
       return [];
     }
     const assignment = openAssignment(desk, agent, {
       matter: matter.id,
       openedBy: "desk",
-      steps: matter.steps.map((s) => s.ref),
     });
     log("desk.hand_out", { agent, assignment, matter: matter.id });
     return [assignment];

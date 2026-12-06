@@ -7,16 +7,15 @@ import { setSettings } from "../core/settings";
 import { asksFor } from "../host/asks";
 import { changeRegisteredAgent } from "../host/change-registered-agent";
 import { agentOf, openAssignmentOfMatter } from "../host/desk-read";
+import { matterWorkOf } from "../host/move-read";
 import { readRegisteredAgents } from "../host/registered-agents";
 import { CORRECTIONS } from "../memory/memory-files";
-import { readPeopleOnce } from "./desk-clock";
 import { register } from "./door/agent-actions";
 import { start } from "./door/agent-changes";
 import { fakeRuntime } from "./runtimes/fake-runtime";
 import { type Desk, openDesk, saveCursor } from "./store/desk-store";
 import { matterView, on, waitAssignments, withMatters } from "./test-desk";
 import { ticking } from "./test-ticker";
-import { foldAssignments } from "./wakes/matter-net";
 
 // The matter he chose (life#826), kept on its assignment (`matter_id`): a made-up store at the desk's own path, where
 // the connector reads it, and two made-up matters sharing one step.
@@ -47,9 +46,9 @@ afterAll(() => {
   setSettings({ desk: null });
 });
 
-// Regression (life#826): the desk found the matter again from its steps alone, so a Start on a matter sharing its one
-// step with another went to the other matter's agent, and the fold moved it there again.
-test("a Start on a matter sharing its step with another reaches its own project's agent, keeps that matter, and stays there through the fold", async () => {
+// Regression (life#826 + #2443): matter work binds directly by matter_id + matter_work (no step-anchor collision, no
+// agent.project ownership); his explicit agent pick wins.
+test("a Start on a matter sharing its step with another binds directly by matter_id to his chosen agent and never collides on the shared step", async () => {
   const projectOf = (id: string, name: string) => ({
     chats: [],
     deadlines: [],
@@ -57,7 +56,6 @@ test("a Start on a matter sharing its step with another reaches its own project'
     name,
     notes: "",
     people: [],
-    // A project's agent takes its matters only while the project has a repo.
     repos: [`${id}-app`],
     status: "active",
   });
@@ -71,18 +69,18 @@ test("a Start on a matter sharing its step with another reaches its own project'
       projectOf("test-bakery", "Test bakery"),
     ],
   } as never);
-  const garden = register(desk, {
-    brief: "Test brief: the garden",
-    project: "test-garden",
+  const first = register(desk, {
+    brief: "Test brief: first worker",
+    name: "First",
     runtime: "claude",
   });
-  const bakery = register(desk, {
-    brief: "Test brief: the bakery",
-    project: "test-bakery",
+  const second = register(desk, {
+    brief: "Test brief: second worker",
+    name: "Second",
     runtime: "claude",
   });
-  // The standing project assignments are waiting. Only the requested matter needs a turn.
-  waitAssignments(desk, on(desk, garden).id, on(desk, bakery).id);
+  // Both runtime profiles are idle on their own assignments. Only the requested matter needs a turn.
+  waitAssignments(desk, on(desk, first).id, on(desk, second).id);
   const shared = "obs_00000000b826";
   const views = [
     {
@@ -99,36 +97,39 @@ test("a Start on a matter sharing its step with another reaches its own project'
       const stopTicking = ticking(desk);
       const done = await changeRegisteredAgent({
         action: "start",
+        agent: second,
         said: "Test: the bakery's oven",
         step: "matter_00000000b826",
       }).finally(stopTicking);
-      expect(done).toMatchObject({ agent: bakery, state: "started" });
+      expect(done).toMatchObject({ agent: second, state: "started" });
       const s = openAssignmentOfMatter(desk.db, "matter_00000000b826");
-      expect(s?.agent_id).toBe(bakery);
-      // His agent list, while it works on that assignment, shows the matter he chose, not the other holder of its step.
+      expect(s?.agent_id).toBe(second);
+      expect(matterWorkOf(desk.db, "matter_00000000b826")?.agent_id).toBe(
+        second
+      );
+      // His agent list shows the matter he chose, not the other matter sharing its step.
       expect(
-        (await readRegisteredAgents()).agents.find((a) => a.id === bakery)
+        (await readRegisteredAgents()).agents.find((a) => a.id === second)
           ?.matter?.id
       ).toBe("matter_00000000b826");
 
       expect(
         readFileSync(CORRECTIONS, "utf8").trim().split("\n").at(-1)
       ).toContain('"matter":"matter_00000000b826"');
-      await foldAssignments(desk, readPeopleOnce());
-      expect(
-        openAssignmentOfMatter(desk.db, "matter_00000000b826")
-      ).toMatchObject({ agent_id: bakery, id: s?.id });
-      expect(agentOf(desk.db, garden)?.status).toBe("active");
-      // Holding stays step-level (`holderOf`): the bakery's agent holds the shared step, so a Start on the other matter
-      // answers with it, never a second agent on that step.
+      expect(agentOf(desk.db, first)?.status).toBe("active");
+      expect(agentOf(desk.db, second)?.project).toBeNull();
+      // Holding is by matter_id: a Start on the other matter sharing `shared` goes to `first` cleanly, never colliding.
       expect(
         start(
           desk,
           { action: "start", matter: "matter_00000000a826", steps: [shared] },
           "Test: the garden's hedge",
-          { taker: garden }
+          { taker: first }
         )
-      ).toEqual({ id: bakery });
+      ).toEqual({ id: first });
+      expect(matterWorkOf(desk.db, "matter_00000000a826")?.agent_id).toBe(
+        first
+      );
     });
   } finally {
     truth.mockRestore();

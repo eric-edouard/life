@@ -59,17 +59,21 @@ export const activeOnIdleMatterOf = (
       : [];
   });
 
-/** Each matter held by two agents or more, active or stopped (`holds`: a project's agent holds none). */
+/** Each matter held by two agents or more, active or stopped (`holds`: keyed by `matterId`, legacy `step` fallback). */
 export function heldByTwoOf(
-  book: readonly Pick<MatterView, "name" | "steps">[],
+  book: readonly Pick<MatterView, "id" | "name" | "steps">[],
   holds: readonly AgentHold[]
 ) {
-  const live = holds.filter((h) => h.closedAt === null && h.step !== null);
+  const live = holds.filter((h) => h.closedAt === null);
   return book.flatMap((v) => {
     const refs = new Set(v.steps.map((s) => s.ref));
     const agents = [
       ...new Set(
-        live.filter((h) => refs.has(h.step ?? "")).map((h) => h.agent)
+        live
+          .filter((h) =>
+            h.matterId ? h.matterId === v.id : refs.has(h.step ?? "")
+          )
+          .map((h) => h.agent)
       ),
     ];
     return agents.length > 1
@@ -138,7 +142,7 @@ const REASONS: readonly [HandOutGate | null, string][] = [
   ["owner_holds", "he holds it: Life starts nothing until he hands it back"],
   ["waiting", "waits on its expected fact until its next look"],
   ["not_his", "not one of his"],
-  ["no_agent", "no agent takes it: no agent of its project, no Personal agent"],
+  ["no_agent", "no active registered agent takes it"],
   [null, "ready: the hand-out takes it once fewer are at work"],
 ];
 

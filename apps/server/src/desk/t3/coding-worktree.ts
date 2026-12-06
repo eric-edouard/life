@@ -4,7 +4,10 @@ import { pathInside } from "../../core/path-inside";
 import { DESK_WORKTREES, LIFE_STATE_DIR, real } from "../../core/paths";
 import { git, gitOut } from "../../core/proc";
 import { settings } from "../../core/settings";
+import { readRepoFolder } from "../../host/change-registered-agent";
 import type { AgentRow } from "../../host/desk-read";
+import { findMatter } from "../../memory/matters/matter-store";
+import { loadTruth } from "../../memory/read-truth";
 import type { Runtime } from "../runtimes/contract";
 
 // A matter's coding step (plan step 6, #2065): an agent on any runtime whose folder is one of his repos (a project's, or
@@ -46,27 +49,52 @@ function repoOf(folder: string) {
 export const codingRepoOf = (a: Pick<AgentRow, "folder" | "role">) =>
   isCodingAgent(a) ? repoOf(a.folder) : undefined;
 
+/** Local repo path for matter `matterId`, if one of its projects in `truth/` names a repo cloned on this Mac. */
+export async function matterCodingRepoOf(
+  matterId: string | null | undefined
+): Promise<string | undefined> {
+  if (!matterId) {
+    return;
+  }
+  const m = findMatter(matterId);
+  if (!m || m.projects.length === 0) {
+    return;
+  }
+  const { projects } = await loadTruth();
+  for (const id of m.projects) {
+    const p = projects.find((x) => x.id === id);
+    const folder = p ? readRepoFolder(p) : undefined;
+    if (folder) {
+      return folder;
+    }
+  }
+}
+
 /**
- * Where a session of agent `a` runs: an agent with no standing role whose folder is in a git repo outside Life's own
- * folders and his agents repo runs in its own worktree (`<root>/<agent id>`, branch `life/<agent id>`, from `origin/HEAD`, else `HEAD`); any other,
- * in its folder. Throws when the worktree can't be made: never the checkout instead.
+ * Where a session of agent `a` runs: for a coding step on a matter whose project has a local repo (`work.repoPath`),
+ * its own per-matter git worktree (`<root>/<matterId>`, branch `life/<matterId>`); else, for an agent with no standing
+ * role whose folder is in a git repo outside Life's own folders and his agents repo, its own worktree (`<root>/<agent id>`,
+ * branch `life/<agent id>`); any other, in its folder. Throws when the worktree can't be made: never the checkout instead.
  */
 export function codingFolderOf(
   a: Pick<AgentRow, "folder" | "id" | "role">,
-  root = DESK_WORKTREES
+  root = DESK_WORKTREES,
+  work?: { matterId?: string | null; repoPath?: string }
 ) {
-  const tree = join(root, a.id);
-  if (!isCodingAgent(a)) {
+  const isMatterCoding = Boolean(work?.repoPath && !a.role);
+  if (!(isMatterCoding || isCodingAgent(a))) {
     return a.folder;
   }
+  const key = isMatterCoding && work?.matterId ? work.matterId : a.id;
+  const tree = join(root, key);
   if (existsSync(tree)) {
     return tree;
   }
-  const repo = repoOf(a.folder);
+  const repo = repoOf(isMatterCoding ? (work?.repoPath as string) : a.folder);
   if (!repo) {
     return a.folder;
   }
-  const branch = `life/${a.id}`;
+  const branch = `life/${key}`;
   const hasBranch =
     git(repo, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])
       .exitCode === 0;

@@ -65,6 +65,8 @@ import {
   closeAssignmentRow,
   type Desk,
   forgetShownSteps,
+  releaseMatterWork,
+  upsertMatterWork,
   writeWait,
 } from "../store/desk-store";
 import {
@@ -121,8 +123,9 @@ const notesPathOf = (id: string) =>
   resolveNotesPath(`assignments/${id}/NOTES.md`);
 
 /**
- * Writes assignment `assignment`'s subject, replacing the old one (his re-point): its anchors (a matter's steps, in
- * order), and its agent's project, or that it is the Personal agent. Nothing of the old subject counts as shown on the new (`forgetShownSteps`).
+ * Writes assignment `assignment`'s subject, replacing the old one (his re-point): binds directly by `matter` in
+ * `assignment.matter_id` and `matter_work` (legacy `steps` anchors only when no `matter` is given), and clears
+ * `agent.project` ownership. Nothing of the old subject counts as shown on the new (`forgetShownSteps`).
  */
 export function writeSubject(
   { db }: Desk,
@@ -131,26 +134,41 @@ export function writeSubject(
   s: { matter?: string; project?: string; role?: "personal"; steps?: string[] }
 ) {
   const now = clock().toISOString();
-  db.run("update assignment set matter_id = ? where id = ?", [
-    s.matter ?? null,
-    assignment,
-  ]);
-  db.run("delete from anchor where assignment_id = ?", [assignment]);
-  forgetShownSteps(db, assignment);
-  for (const step of s.steps ?? []) {
-    db.run(
-      "insert or ignore into anchor (assignment_id, step, added_at) values (?, ?, ?)",
-      [assignment, step, now]
-    );
+  const prev = assignment ? assignmentOf(db, assignment) : null;
+  if (prev?.matter_id && prev.matter_id !== s.matter) {
+    releaseMatterWork(db, prev.matter_id, agent);
   }
-  db.run("update agent set project = ?, role = ? where id = ?", [
-    s.project ?? null,
+  if (assignment) {
+    db.run("update assignment set matter_id = ? where id = ?", [
+      s.matter ?? null,
+      assignment,
+    ]);
+    db.run("delete from anchor where assignment_id = ?", [assignment]);
+    forgetShownSteps(db, assignment);
+    if (s.matter) {
+      const a = agentOf(db, agent);
+      upsertMatterWork(db, {
+        agentId: agent,
+        lease: a?.status === "stopped" ? "parked" : "idle",
+        matterId: s.matter,
+        session: a?.session ?? null,
+      });
+    } else {
+      for (const step of s.steps ?? []) {
+        db.run(
+          "insert or ignore into anchor (assignment_id, step, added_at) values (?, ?, ?)",
+          [assignment, step, now]
+        );
+      }
+    }
+  }
+  db.run("update agent set project = null, role = ? where id = ?", [
     s.role ?? null,
     agent,
   ]);
 }
 
-/** Opens an assignment for agent `agent` on a matter's steps (none: its own) and the matter chosen (`matter`: its id), opened by him (`said`: his words, when he gave any) or the desk: its first turn due now. Its agent's project is its own (`register`, `writeSubject`). Its id. */
+/** Opens an assignment for agent `agent` bound directly by `matter` (creating its `matter_work` lease; legacy `steps` anchors only when no `matter` is given, e.g. intentions). Its id. */
 export function openAssignment(
   { db }: Desk,
   agent: string,
@@ -159,17 +177,26 @@ export function openAssignment(
   const id = newId("asg");
   const now = clock().toISOString();
   const { matter = null, openedBy, said = null } = a;
-  // One write: an assignment is never open without its anchors.
   db.transaction(() => {
     db.run(
       "insert into assignment (id, agent_id, opened_at, opened_by, said, wait_until, wait_reason, notes_path, matter_id) values (?1, ?2, ?3, ?4, ?5, ?3, ?8, ?6, ?7)",
       [id, agent, now, openedBy, said, notesPathOf(id), matter, FIRST_TURN_WAIT]
     );
-    for (const step of a.steps ?? []) {
-      db.run(
-        "insert or ignore into anchor (assignment_id, step, added_at) values (?, ?, ?)",
-        [id, step, now]
-      );
+    if (matter) {
+      const row = agentOf(db, agent);
+      upsertMatterWork(db, {
+        agentId: agent,
+        lease: row?.status === "stopped" ? "parked" : "idle",
+        matterId: matter,
+        session: row?.session ?? null,
+      });
+    } else {
+      for (const step of a.steps ?? []) {
+        db.run(
+          "insert or ignore into anchor (assignment_id, step, added_at) values (?, ?, ?)",
+          [id, step, now]
+        );
+      }
     }
   })();
   return id;
@@ -182,7 +209,7 @@ const personalHome = () =>
 const PERSONAL_RULES_PLACEHOLDER =
   "The rules of this agent are being written.\n";
 
-/** Writes a new active agent's row, in `folder`, else a folder of its own (`DESK_AGENT_FOLDERS`), made: the one insert of an agent (`register`, a move's new agent). Its id and folder. */
+/** Writes a new active registered agent runtime profile (`project` is always null: no project ownership). Its id and folder. */
 export function insertAgent(
   db: Desk["db"],
   a: {
@@ -199,7 +226,7 @@ export function insertAgent(
   const id = newId("agt");
   const folder = a.folder ?? join(DESK_AGENT_FOLDERS, id);
   db.run(
-    "insert into agent (id, brief, runtime, folder, model, effort, project, name, role, status, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)",
+    "insert into agent (id, brief, runtime, folder, model, effort, project, name, role, status, created_at) values (?, ?, ?, ?, ?, ?, null, ?, ?, 'active', ?)",
     [
       id,
       a.brief,
@@ -207,7 +234,6 @@ export function insertAgent(
       folder,
       a.model ?? null,
       a.effort ?? null,
-      a.project ?? null,
       a.name ?? null,
       a.role ?? null,
       clock().toISOString(),
@@ -475,7 +501,7 @@ export async function askDecision(
         `Not done: ${id} already asks ${open.id} on this matter; withdraw it or wait for his answer.`
       );
     }
-    const sibling = on && siblingOn(db, home, on);
+    const sibling = on && siblingOn(db, home, on, onMatter);
     if (sibling) {
       throw new Error(
         `Not done: ${on} is ${sibling}'s, another assignment of yours: ask on it from its own turn.`
@@ -489,7 +515,7 @@ export async function askDecision(
       if ("options" in ask) {
         recordSpendingStopDecision(db, decision, home, ask);
       }
-      if (steps.length > 0 && on) {
+      if (!home.matter_id && steps.length > 0 && on) {
         db.run(
           "insert or ignore into anchor (assignment_id, step, added_at) values (?, ?, ?)",
           [home.id, on, clock().toISOString()]
@@ -665,9 +691,8 @@ export async function readPacket(
   }
   const held = agentWaitOf(a, s);
   const events = (selectedEvents ?? queuedEvents(db, s.id)).map(eventLineOf);
-  const steps = anchorsOf(db, s.id);
-  // An agent's own assignment is its project; any other, the matter its anchors find, its agent's project as context.
-  const isOnProject = steps.length === 0 && a.project !== null;
+  const steps = s.matter_id ? [s.matter_id] : anchorsOf(db, s.id);
+  const isOnProject = !s.matter_id && steps.length === 0 && a.project !== null;
   const truth = await loadTruth();
   const { book, ids, matter, situations } = await readPacketMatter(
     steps,
@@ -698,7 +723,7 @@ export async function readPacket(
     // Every desk runtime pins `rulesOf` natively (`turn !== undefined`); keep it in `read_packet` (`turn === undefined`)
     // for sessions opened outside the desk (`apps/claude-plugin/hooks/life.ts`).
     ...(turn === undefined ? [rulesOf(a, isOwn)] : []),
-    firstTurnOf(db, a, s, truth.projects).trim(),
+    firstTurnOf(a, s).trim(),
     `Your notes:\n${readNotes(s) || "(none yet)"}`,
     ...(held
       ? [

@@ -59,6 +59,36 @@ export function intentionLineOf(steps: readonly string[]) {
  * agent's own project), for a packet, read-only: each one's subject, newest plan's steps and last note line.
  * Never their sessions.
  */
+/** Formats one sibling open assignment under `ids` as a read-only packet line, or null if unrelated. */
+function otherProjectLineOf(
+  db: Desk["db"],
+  o: AssignmentRow,
+  ids: readonly string[],
+  book: readonly MatterView[],
+  list: ReturnType<typeof agentQuestionsNow>
+) {
+  const a = agentOf(db, o.agent_id);
+  if (!a || a.role === "main" || a.role === "caretaker") {
+    return null;
+  }
+  const steps = anchorsOf(db, o.id);
+  const v =
+    (o.matter_id ? book.find((x) => x.id === o.matter_id) : undefined) ??
+    (steps.length > 0
+      ? matterOfSteps(book, steps, o.matter_id ?? undefined)
+      : undefined);
+  const projects =
+    v?.projects ?? (steps.length === 0 && a.project ? [a.project] : []);
+  if (!projects.some((p) => ids.includes(p))) {
+    return null;
+  }
+  const plan =
+    list.findLast((d) => d.plan && assignmentOfDecision(db, d) === o.id)
+      ?.plan ?? [];
+  const last = readNotes(o).trim().split("\n").at(-1) ?? "";
+  return `- \`${o.id}\` on ${v ? `${v.name} (${v.id})` : `project ${a.project}`}; its plan: ${plan.map((x) => x.text).join("; ") || "none"}; its last note: ${clip(last, OTHER_NOTE_CHARS) || "none"}`;
+}
+
 export function othersOnProjectsOf(
   db: Desk["db"],
   s: Pick<AssignmentRow, "id">,
@@ -70,27 +100,9 @@ export function othersOnProjectsOf(
   }
   const list = agentQuestionsNow();
   return openAssignments(db).flatMap((o) => {
-    const a = o.id === s.id ? null : agentOf(db, o.agent_id);
-    if (!a || a.role === "main" || a.role === "caretaker") {
-      return [];
-    }
-    const steps = anchorsOf(db, o.id);
-    const v =
-      steps.length > 0
-        ? matterOfSteps(book, steps, o.matter_id ?? undefined)
-        : undefined;
-    const projects =
-      v?.projects ?? (steps.length === 0 && a.project ? [a.project] : []);
-    if (!projects.some((p) => ids.includes(p))) {
-      return [];
-    }
-    const plan =
-      list.findLast((d) => d.plan && assignmentOfDecision(db, d) === o.id)
-        ?.plan ?? [];
-    const last = readNotes(o).trim().split("\n").at(-1) ?? "";
-    return [
-      `- \`${o.id}\` on ${v ? `${v.name} (${v.id})` : `project ${a.project}`}; its plan: ${plan.map((x) => x.text).join("; ") || "none"}; its last note: ${clip(last, OTHER_NOTE_CHARS) || "none"}`,
-    ];
+    const line =
+      o.id === s.id ? null : otherProjectLineOf(db, o, ids, book, list);
+    return line ? [line] : [];
   });
 }
 
@@ -120,7 +132,8 @@ async function matterRecordOf({ db }: Desk, s: AssignmentRow, turn: number) {
   if (intention) {
     return `${intention}\n${notesBlockOf(s, "Your notes on it")}`;
   }
-  const m = await oneMatter(anchors, { prefer: s.matter_id ?? undefined });
+  const refs = s.matter_id ? [s.matter_id, ...anchors] : anchors;
+  const m = await oneMatter(refs, { prefer: s.matter_id ?? undefined });
   const handed = handedSteps(db, s.id);
   const fresh = (m?.steps ?? []).filter((x) => !handed.has(x.ref));
   const shown = fresh.slice(-RECORD_STEPS);
@@ -229,7 +242,7 @@ export async function resumedRecordOf(
   }
   return [
     await matterRecordOf(desk, s, turn),
-    ...(prevTurns.length > 0 ? [] : [firstTurnOf(desk.db, a, s).trim()]),
+    ...(prevTurns.length > 0 ? [] : [firstTurnOf(a, s).trim()]),
     ...marks,
   ].join("\n");
 }

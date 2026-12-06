@@ -158,14 +158,19 @@ test("a look gives the top matters to the agent that takes them, as assignments 
   const { read, reads } = book();
   const ids = await handOutNext(desk, read);
   expect(handedOf(desk)).toEqual(ids.map((id) => ({ agent_id: personal, id })));
-  const anchored = (id: string) =>
-    desk.db
-      .query<{ step: string }, [string]>(
-        "select step from anchor where assignment_id = ?"
-      )
-      .all(id)
-      .map((r) => r.step);
-  expect(ids.map(anchored)).toEqual([["obs_a1"], ["obs_b1"]]);
+  expect(ids.map((id) => byId(desk, id).matter_id)).toEqual(["mat_a", "mat_b"]);
+  expect(
+    ids.map((id) =>
+      desk.db
+        .query<{ agent_id: string; lease: string }, [string]>(
+          "select agent_id, lease from matter_work where matter_id = ?"
+        )
+        .get(byId(desk, id).matter_id ?? "")
+    )
+  ).toEqual([
+    { agent_id: personal, lease: "idle" },
+    { agent_id: personal, lease: "idle" },
+  ]);
   setSystemTime(new Date(clock().getTime() + 9 * MIN));
   expect(await handOutNext(desk, read)).toEqual([]);
   expect(reads.n).toBe(1);
@@ -427,36 +432,18 @@ test("a card on a step another agent holds stays with its asker: its slot, and h
   );
 });
 
-test("a project agent's `ends: step` card answered Done wakes it and never ends it", async () => {
+test("an agent's `ends: step` card answered Done wakes it and never ends it", async () => {
   const desk = deskOf();
   const step = "obs_00000000f031";
   await withBook(
     [toDo(step, "I'll send the invoice")],
     { id: "matter_00000000f031", projects: ["test-bakery"], steps: [step] },
     async () => {
-      // Its project's matter: the agent takes it, so its own assignment asks on it.
-      const readTruth = await import("../../memory/read-truth");
-      const made = await readTruth.loadTruth();
-      using _truth = spyOn(readTruth, "loadTruth").mockResolvedValue({
-        ...made,
-        projects: [
-          ...made.projects,
-          {
-            chats: [],
-            deadlines: [],
-            id: "test-bakery",
-            name: "Test bakery",
-            notes: "",
-            people: [],
-            // A project's agent takes its matters only while it has a repo.
-            repos: ["test-bakery-app"],
-            status: "active",
-          },
-        ],
-      } as never);
+      desk.db.run("update agent set status = 'stopped' where id = ?", [
+        personal,
+      ]);
       const agent = register(desk, {
         brief: "Test brief: the bakery",
-        project: "test-bakery",
         runtime: "claude",
       });
       await pastFirstDecision(desk, on(desk, agent));
@@ -679,15 +666,50 @@ test("a hand-out whose first turn never began is not picked again", async () => 
   setSystemTime(new Date(clock().getTime() + 11 * MIN));
   const [second = "", ...more] = await handOutNext(desk, read);
   expect(more).toEqual([]);
-  const steps = (id: string) =>
-    desk.db
-      .query<{ step: string }, [string]>(
-        "select step from anchor where assignment_id = ?"
-      )
-      .all(id)
-      .map((r) => r.step);
-  expect(steps(first)).toEqual(["obs_a1"]);
-  expect(steps(second)).toEqual(["obs_b1"]);
+  expect(byId(desk, first).matter_id).toBe("mat_a");
+  expect(byId(desk, second).matter_id).toBe("mat_b");
+});
+
+// Regression (c1-reply-owed-default-agent, #2443): with zero Personal agent and stopped legacy project agents left
+// stopped, reply-owed matters still hand out to the default registered agent with a live matter_work lease.
+test("c1-reply-owed-default-agent: with zero Personal agent, reply-owed matters hand out to the default registered agent while stopped legacy project agents stay stopped", async () => {
+  const desk = deskOf();
+  desk.db.run("update agent set status = 'ended' where id = ?", [personal]);
+  const stoppedLegacy = register(desk, { brief: "Legacy", runtime: "claude" });
+  desk.db.run(
+    "update agent set project = 'test-legacy', status = 'stopped' where id = ?",
+    [stoppedLegacy]
+  );
+  const defaultAgent = register(desk, {
+    brief: "Default registered agent",
+    name: "Default",
+    runtime: "claude",
+  });
+  MATTERS = [
+    {
+      ...matterOf("mat_reply_owed"),
+      // Reply-owed matter (no project): routes to default registered agent even with zero Personal agent.
+      projects: [],
+    },
+  ];
+  try {
+    const ids = await handOutNext(desk, book().read);
+    expect(ids).toHaveLength(1);
+    expect(byId(desk, ids[0] ?? "")).toMatchObject({
+      agent_id: defaultAgent,
+      matter_id: "mat_reply_owed",
+    });
+    expect(
+      desk.db
+        .query<{ agent_id: string; lease: string }, [string]>(
+          "select agent_id, lease from matter_work where matter_id = ?"
+        )
+        .get("mat_reply_owed")
+    ).toEqual({ agent_id: defaultAgent, lease: "idle" });
+    expect(agentOf(desk.db, stoppedLegacy)?.status).toBe("stopped");
+  } finally {
+    MATTERS = [matterOf("mat_a"), matterOf("mat_b")];
+  }
 });
 
 test("the 2 hours run from the first turn's beginning, not the agent's creation", async () => {

@@ -12,7 +12,6 @@ import {
   restoreAppointment,
 } from "../../host/appointments-calendar";
 import {
-  addedIdOf,
   changeDirectoryEntry,
   DirectoryEntryChange,
 } from "../../host/change-directory-entry";
@@ -61,7 +60,7 @@ import { isToldLife } from "../../memory/sources";
 import { recordToldLife, TellLife } from "../../memory/told-life";
 import { AppointmentId } from "../../records/appointment";
 import { DesignChange } from "../../records/design-basics";
-import { slug } from "../../records/fields";
+import { PersonRef, slug } from "../../records/fields";
 import { entryLine } from "../../records/ledger-entry";
 import {
   type MainSessionAct,
@@ -74,24 +73,18 @@ import { complaintWordsIn, readComplaint } from "../caretaker/complaint-intake";
 import {
   askAgent,
   assignmentRecordOf,
+  readHandedConversation,
   tellAgent,
 } from "../main-session/main-session-handed-work";
 import {
   askLifeRefOf,
   changedOn,
-  entryOfTurn,
-  eyesOn,
   hisAskRefOf,
   hisWordsIn,
   isSpokenWords,
   keepAct,
 } from "../main-session/main-session-turn-state";
 import { readSpokenAsk } from "../main-session/spoken-ask-intake";
-import {
-  promote,
-  readHandedConversation,
-  writeOneOffProject,
-} from "../one-off-projects";
 import {
   type Desk,
   inQuietLineOrder,
@@ -111,6 +104,7 @@ import {
 } from "./agent-actions";
 import { readApifyRun } from "./apify-reads";
 import { answerQuestion, readQuestion } from "./main-questions";
+import { openMatter } from "./open-matter";
 import {
   admitAssignmentCall,
   isCaretakerFix,
@@ -576,58 +570,32 @@ export function doorServer(desk: Desk, id: string) {
   );
   door(
     "change_directory_entry",
-    "The main session only, on his words (`said`, his own words of this ask, verbatim): one change to his directory (his people, organizations, projects, areas, goals and what Life may keep), as the connector's `change_directory_entry` takes it (`kind`, `action` add or edit, `id`, and the entry's fields). Checked on a copy first: refused, changing nothing, when his directory would not stay consistent. Returns what changed.",
+    "The main session only, on his words (`said`, his own words of this ask, verbatim): one change to his directory (his people, organizations, projects, areas, goals and what Life may keep), as the connector's `change_directory_entry` takes it (`kind`, `action` add or edit, `id`, and the entry's fields). Projects are pure context (they start no agent). Checked on a copy first: refused, changing nothing, when his directory would not stay consistent. Returns what changed.",
     DirectoryEntryChange,
     async ({ said, ...change }, _, turn) => {
       const words = hisWordsOf(turn, said);
-      if (change.action === "edit" && change.goal) {
-        // A goal is his ask as he made it (`handedProjectOf` checks it against his entry): a new goal is a new project.
-        throw new Error(
-          "Not done: a project's goal is never edited: write a new project."
-        );
-      }
-      // A new one-off project of his ask: claimed, written, then its agent (`writeOneOffProject`).
-      const entry = turn ? entryOfTurn(desk, turn.id) : undefined;
-      if (
-        turn &&
-        typeof entry === "number" &&
-        change.action === "add" &&
-        change.kind === "project" &&
-        change.goal
-      ) {
-        const made = await writeOneOffProject(
-          desk,
-          askLifeRefOf(desk, turn.id, "change_directory_entry", {
-            project: addedIdOf(change),
-          }),
-          entry,
-          { ...change, goal: change.goal, said: words }
-        );
-        eyesOn(desk, turn.id);
-        acted(
-          turn,
-          "agent" in made
-            ? { agent: agentNameOf(made.agent), kind: "agent", told: words }
-            : { kind: "done" }
-        );
-        return made;
-      }
       const done = await changeDirectoryEntry({ ...change, said: words });
       acted(turn, { kind: "done" });
       return done;
     }
   );
   door(
-    "promote",
-    'Not the main session. The work of an ask you were told (`ask`, its `ask.spoken` event\'s id) is a project: a result to shape, that he should see before it is done, or a change to many of his things; never an errand (a reply, a lookup, a booking). Life writes the project from his own words of that ask (never yours), with `name` (short, plain: "Photo library cleanup") under `area` (the closest of his areas; none fits: leave it out), its id `project` when its name gives none (a plain slug), and gives it to a new agent of its own, with your `notes` on that ask. Never ask him first. Then drop that ask: its agent takes it from here.',
+    "open_matter",
+    "Open a durable matter directly from the owner's verbatim words (replaces `promote`; never writes `truth/` and never starts an agent). On a worker turn, pass `ask` (its `ask.spoken` event id); on the main session's turn, pass `said` (his own words of this ask, verbatim). Optionally pass `name` (short plain title), `projects` (existing project slugs as context), and `people` (`person:<id>` refs). Idempotent per ask.",
     z.object({
-      area: z.string().min(1).max(100).optional(),
-      ask: z.string().min(1),
-      name: z.string().min(1).max(60),
-      notes: z.string().min(1).max(8000).optional(),
-      project: slug.optional(),
+      ask: z.string().min(1).optional(),
+      name: z.string().min(1).max(160).optional(),
+      people: z.array(PersonRef).max(12).optional(),
+      projects: z.array(slug).max(6).optional(),
+      said: z.string().min(1).max(8000).optional(),
     }),
-    (o, s) => promote(desk, s, o)
+    async (o, s, turn) => {
+      const opened = await openMatter(desk, s, turn, o);
+      if (!("error" in opened)) {
+        acted(turn, { kind: "done", matter: opened.id });
+      }
+      return opened;
+    }
   );
   door(
     "read_handed_conversation",

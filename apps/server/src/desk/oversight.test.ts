@@ -89,7 +89,7 @@ test("his word on a matter gives it to the agent that takes it; a bad start is r
         steps: [STEP],
       })
     )?.error
-  ).toStartWith("name exactly one subject");
+  ).toStartWith("name at most one subject");
   expect(
     (await applied({ action: "start", folder: "/nowhere", project: "test-x" }))
       ?.error
@@ -147,7 +147,7 @@ test("his word stops, resumes, re-points, renames and changes the model of an ag
     clock().toISOString(),
   ]);
   await applied({ action: "re_point", agent, project: "test-shop" });
-  expect(agentOf(desk.db, agent)?.project).toBe("test-shop");
+  expect(agentOf(desk.db, agent)?.project).toBeNull();
   await applied({ action: "resume", agent });
   expect(agentOf(desk.db, agent)?.status).toBe("active");
   // Re-pointed as the Personal agent while one is: refused.
@@ -247,7 +247,7 @@ test("what his agents are doing: each with its matter, status, wait, link and am
     expect(r.agents.find((a) => a.id === project)).toMatchObject({
       amber: ["default wait"],
       link: "fake://p",
-      project: "test-shop",
+      project: null,
     });
 
     expect(
@@ -256,9 +256,8 @@ test("what his agents are doing: each with its matter, status, wait, link and am
       id: onMatter?.id,
       status: "waiting",
     });
-    expect(agentLinesOnProjects(["test-shop"])[0]).toContain(
-      "amber: default wait"
-    );
+    // Legacy project rows in desk.sqlite still show on agentLinesOnProjects; new profiles have project = null.
+    expect(agentLinesOnProjects(["test-shop"])).toEqual([]);
     // A matter's agent is the one an open assignment anchors on it; a project's agent holds only what is assigned to it.
     expect(readActiveAgentOf()([STEP])).toBe(onMatter?.id);
     expect(readActiveAgentOf()(["obs_00000000a999"])).toBeUndefined();

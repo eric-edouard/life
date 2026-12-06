@@ -27,6 +27,7 @@ import {
   standingAgents,
 } from "./desk-read";
 import type { ToolCall } from "./http/mcp-tool";
+import { holderOfMatter } from "./move-read";
 
 // His word about a registered agent, from a chat (`change_registered_agent`): one ask of the desk (`DESK_AGENT`) in
 // the ledger, with the change it names (`after.agentChange`). The connector starts nothing: the desk applies it within a
@@ -39,10 +40,10 @@ export const RegisteredAgentChange = AgentChange.omit({
   steps: true,
 }).extend({
   action: AgentChange.shape.action.describe(
-    "start (on `step`: the matter goes to the agent that takes it, its project's, else the Personal agent; on `project`: a new agent, in `folder`, else its project's repo, else its own; or `role` `personal`: the Personal agent, in its home), stop, resume, re_point (a new `step`, `project` or `role` `personal`), rename (`name`), change_model, hand_over (a move: `step` with `runtime`, the matter to a new agent of its own there, told what its old session did since its notes; `step` with `agent`, the matter to that agent; or `agent` with `runtime`, the whole agent to that runtime; answered at once with the move's id, its phase then on `read_matter`'s `move` or the agent's `switch`), continue_on_mac (his app only: opens the `agent`'s session on his Mac, pi in Terminal, Claude in his Claude app; refused while a turn runs; while open there its wakes wait, and resume once he closes it)"
+    "start (on `step`: the matter goes to a capable registered agent profile; with no subject: registers a new runtime-profile registered agent; legacy `project` or `role` `personal` still accepted), stop, resume, re_point (a new `step` or runtime profile), rename (`name`), change_model, hand_over (a move: `step` with `runtime`, the matter to a new agent on that runtime; `step` with `agent`, the matter to that agent; or `agent` with `runtime`, the whole agent to that runtime; answered at once with the move's id, its phase then on `read_matter`'s `move` or the agent's `switch`), continue_on_mac (his app only: opens the `agent`'s session on his Mac, pi in Terminal, Claude in his Claude app; refused while a turn runs; while open there its wakes wait, and resume once he closes it)"
   ),
   agent: AgentChange.shape.agent.describe(
-    "The agent (agt_…), all but start; with hand_over and a `step`, the agent the matter moves to"
+    "The agent (agt_…), all but start; with hand_over and a `step`, the agent the matter moves to; with start and a `step`, his explicit pick of registered agent"
   ),
   effort: AgentChange.shape.effort.describe(
     "Its effort, when its runtime takes one (start, change_model); none: the desk's default"
@@ -138,7 +139,9 @@ function listRepos(): { key: string; path: string }[] {
  * his directory's `repos:` only (never Life's guessed repos: an agent runs where he said the project lives), by its key
  * as the repo list reads it (`owner/name` is on GitHub only); none: the desk makes a folder of its own for it.
  */
-function readRepoFolder(project: Truth["projects"][number]) {
+export function readRepoFolder(
+  project: Pick<Truth["projects"][number], "repos">
+) {
   const here = new Map(listRepos().map((r) => [r.key, r.path]));
   return project.repos.map((repo) => here.get(repo)).find(Boolean);
 }
@@ -266,6 +269,21 @@ function startResult(
   };
 }
 
+function isSubjectHeldOf(
+  db: Parameters<typeof holderOf>[0],
+  change: AgentChange
+) {
+  if (change.matter) {
+    return holderOfMatter(db, change.matter) !== null;
+  }
+  if (change.steps) {
+    return holderOf(db, change.steps, change.matter) !== null;
+  }
+  return standingAgents(db).some((a) =>
+    change.role ? a.role === change.role : true
+  );
+}
+
 /** A start: reports each stage once as its fact appears, ends at the last, a refusal, or the limit. */
 async function waitForStart(
   line: { id: string },
@@ -277,13 +295,7 @@ async function waitForStart(
   for (let waited = 0; ; waited += POLL_MS) {
     const read = readDesk(
       (db) => ({
-        isSubjectHeld: change.steps
-          ? holderOf(db, change.steps) !== null
-          : standingAgents(db).some((a) =>
-              change.role
-                ? a.role === change.role
-                : a.project === change.project
-            ),
+        isSubjectHeld: isSubjectHeldOf(db, change),
         s: readStartFacts(db, line.id, change),
       }),
       null

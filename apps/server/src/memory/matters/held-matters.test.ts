@@ -4,6 +4,7 @@ import {
   agentForOf,
   isHeldOf,
   MATTER_OVER_OUTCOME,
+  selectWorkerOf,
 } from "./held-matters";
 import { agentForMatterOf } from "./matter-list";
 
@@ -68,37 +69,72 @@ test("the rule returns the hold that holds, with its agent and status, or undefi
   ).toBe(undefined);
 });
 
-test("a matter goes to the oldest agent of its project, else the Personal agent, else none", () => {
-  const agent = (id: string, project: string | null, isPersonal = false) => ({
-    id,
-    name: null,
-    project,
-    role: isPersonal ? ("personal" as const) : null,
-  });
-  const standing = [
-    agent("agt_000000000001", null, true),
-    agent("agt_000000000002", "test-shop"),
-    agent("agt_000000000003", "test-shop"),
-  ];
-  const take = agentForOf(standing);
-  expect(take("test-shop")?.id).toBe("agt_000000000002");
-  expect(take("test-farm")?.id).toBe("agt_000000000001");
-  expect(take(undefined)?.id).toBe("agt_000000000001");
-  expect(agentForOf(standing.slice(1))("test-farm")).toBeUndefined();
+test("direct matter_id hold matches by matter id without anchors and ignores other matters", () => {
+  const h = hold({ closedAt: null, matterId: "matter_a", step: null });
+  expect(
+    isHeldOf([h])({ id: "matter_a", steps: [{ at: AFTER, ref: "obs_other" }] })
+  ).toBe(h);
+  expect(
+    isHeldOf([h])({ id: "matter_b", steps: [{ at: AFTER, ref: "obs_h1" }] })
+  ).toBeUndefined();
 });
 
-// A project is context, never agents (his yes of 25 Nov 2026, question 6): its agent takes its matters only while the
-// project has a repo; else the Personal agent does, the project still its context.
-test("a project's agent takes its matters only when the project has a repo; else the Personal agent", () => {
+test("selectWorkerOf picks by step capability and owner pick, never agent.project, excluding system roles", () => {
   const standing = [
     {
-      id: "agt_000000000001",
-      name: null,
+      id: "agt_000000000000",
+      name: "Main",
       project: null,
-      role: "personal" as const,
+      role: "main" as const,
     },
-    { id: "agt_000000000002", name: null, project: "test-shop", role: null },
-    { id: "agt_000000000003", name: null, project: "test-farm", role: null },
+    {
+      canCode: false,
+      id: "agt_000000000001",
+      name: "General",
+      project: null,
+      role: null,
+    },
+    {
+      canCode: true,
+      id: "agt_000000000002",
+      name: "Coder",
+      project: null,
+      role: null,
+    },
+  ];
+  const pick = selectWorkerOf(standing);
+  expect(pick({ needsCoding: false })?.id).toBe("agt_000000000001");
+  expect(pick({ needsCoding: true })?.id).toBe("agt_000000000002");
+  expect(pick({ needsCoding: false, ownerPick: "agt_000000000002" })?.id).toBe(
+    "agt_000000000002"
+  );
+  // Owner pick of a system role is ignored.
+  expect(pick({ needsCoding: false, ownerPick: "agt_000000000000" })?.id).toBe(
+    "agt_000000000001"
+  );
+  expect(
+    selectWorkerOf(standing.slice(0, 1))({ needsCoding: false })
+  ).toBeUndefined();
+});
+
+// Regression (c1-reply-owed-default-agent, #2443): with zero Personal agent, reply-owed and non-coding matters still
+// route cleanly to the default registered agent (never no_agent), while coding steps route to a coding-capable profile.
+test("c1-reply-owed-default-agent: with zero Personal agent, reply-owed matters route to the default registered agent and coding projects pick a coding-capable profile", () => {
+  const standing = [
+    {
+      canCode: false,
+      id: "agt_000000000001",
+      name: "Default",
+      project: null,
+      role: null,
+    },
+    {
+      canCode: true,
+      id: "agt_000000000002",
+      name: "Coder",
+      project: null,
+      role: null,
+    },
   ];
   const project = (id: string, repos: string[]) =>
     ({ id, repos, status: "active" }) as never;
@@ -108,7 +144,17 @@ test("a project's agent takes its matters only when the project has a repo; else
       project("test-farm", []),
     ],
   });
-  expect(take({ projects: ["test-shop"] })).toBe("agt_000000000002");
-  expect(take({ projects: ["test-farm"] })).toBe("agt_000000000001");
+  // No Personal agent exists; reply-owed matter with no project still gets a drafter (the default registered agent).
   expect(take({ projects: [] })).toBe("agt_000000000001");
+  // Non-repo project context also goes to the default registered agent.
+  expect(take({ projects: ["test-farm"] })).toBe("agt_000000000001");
+  // Repo-backed project routes to a coding-capable registered agent.
+  expect(take({ projects: ["test-shop"] })).toBe("agt_000000000002");
+  // agentForOf drops agent.project ownership and respects ownerPick.
+  const takeByNeed = agentForOf(standing);
+  expect(takeByNeed(undefined)?.id).toBe("agt_000000000001");
+  expect(takeByNeed("test-shop")?.id).toBe("agt_000000000002");
+  expect(takeByNeed(undefined, "agt_000000000002")?.id).toBe(
+    "agt_000000000002"
+  );
 });
