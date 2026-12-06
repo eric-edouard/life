@@ -776,3 +776,41 @@ test("a quiet matter's private recheck backs off: within 14 days, 30 once quiet 
   expect(latestOffset(100)).toBeGreaterThan(30);
   expect(latestOffset(100)).toBeLessThanOrEqual(90);
 });
+
+test("a held matter's next look counts from the source that held it, never only the ones before (case held-check-from-new-source)", () => {
+  const created = applyUpsert(undefined, baseUpsert(), {
+    at: T0,
+    policyHash: POLICY,
+  });
+  if (!created.ok) {
+    throw new Error("expected ok");
+  }
+  const old = "2026-08-01T10:00:00.000Z";
+  const offsets = Array.from({ length: 20 }, (_, i) => {
+    const m = {
+      ...created.matter,
+      id: `matter_${String(i).padStart(12, "0")}`,
+      sources: created.matter.sources.map((s) => ({ ...s, at: old })),
+    };
+    const held = applyResolve(
+      m,
+      AttentionResolve.parse({
+        ending: "ending_unconfirmed",
+        id: m.id,
+        sources: [{ at: T1, sourceRef: "pay_001" }],
+      }),
+      {
+        at: T1,
+        policyHash: POLICY,
+        readInRun: new Map([["pay_001", { verifiedRecord: true }]]),
+      }
+    );
+    if (!held.ok) {
+      throw new Error("expected ok");
+    }
+    return (
+      (Date.parse(held.matter.nextCheck ?? "") - Date.parse(T1)) / 86_400_000
+    );
+  });
+  expect(Math.max(...offsets)).toBeLessThanOrEqual(14);
+});

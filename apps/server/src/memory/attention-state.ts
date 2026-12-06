@@ -482,6 +482,7 @@ function closedVersionOf(
   }
 ): AttentionMatter {
   const { ending } = opts;
+  const merged = sourcesMergedOf(current.sources, sources);
   return {
     ...hisCloseOf(current),
     at: opts.at,
@@ -492,12 +493,15 @@ function closedVersionOf(
     ...(opts.madeBy ? { madeBy: opts.madeBy } : {}),
     nextCheck:
       ending === "ending_unconfirmed"
-        ? heldCheckOf({ ...current, at: opts.at }, opts.nextCheck)
+        ? heldCheckOf(
+            { ...current, at: opts.at, sources: merged },
+            opts.nextCheck
+          )
         : null,
     policyHash: opts.policyHash,
     rev: current.rev + 1,
     snoozedUntil: null,
-    sources: sourcesMergedOf(current.sources, sources),
+    sources: merged,
     state: ending,
     steps: current.steps.map((step) => ({ ...step, ending })),
   };
@@ -524,15 +528,19 @@ const heldAgainOf = (
   opts: { at: string; madeBy?: MadeBy; policyHash: string }
 ): AttentionMatter => {
   const askedAt = current.endingAskedAt ?? (resolve.ask ? opts.at : undefined);
+  const merged = sourcesMergedOf(current.sources, sources);
   return {
     ...current,
     at: opts.at,
     ...(askedAt ? { endingAskedAt: askedAt } : {}),
     ...(opts.madeBy ? { madeBy: opts.madeBy } : {}),
-    nextCheck: heldCheckOf({ ...current, at: opts.at }, resolve.nextCheck),
+    nextCheck: heldCheckOf(
+      { ...current, at: opts.at, sources: merged },
+      resolve.nextCheck
+    ),
     policyHash: opts.policyHash,
     rev: current.rev + 1,
-    sources: sourcesMergedOf(current.sources, sources),
+    sources: merged,
   };
 };
 
