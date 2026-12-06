@@ -90,17 +90,11 @@ struct RootView: View {
                             .environment(\.isInThread, true)
                     }
                     .safeAreaBar(edge: .top, spacing: 0) { topControls }
+                    .safeAreaBar(edge: .bottom, spacing: 0) { askField }
                     .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
+                        // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
                         OverlayPage(door: door, page: page)
-                    }
-                    .environment(\.hasTrailingSideBar, sideBar == .trailing)
-                    .environment(\.fillAsk, FillAsk(fill: fillAsk))
-                    .selectionMenu { words in
-                        [
-                            UIAction(title: "Ask Life about this") { _ in
-                                fillAsk("> " + words.replacingOccurrences(of: "\n", with: "\n> ") + "\n\n")
-                            }
-                        ]
+                            .safeAreaBar(edge: .bottom, spacing: 0) { askField }
                     }
                     .modifier(SideBarReader(edge: $sideBar))
                     .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
@@ -108,7 +102,16 @@ struct RootView: View {
                         if hasControlsInSystemBar { rightControls.prefersVerticalRail() }
                     }
                 }
-                .safeAreaBar(edge: .bottom, spacing: 0) { askField }
+                // On the stack, so the thread and every pushed page take them.
+                .environment(\.hasTrailingSideBar, sideBar == .trailing)
+                .environment(\.fillAsk, FillAsk(fill: fillAsk))
+                .selectionMenu { words in
+                    [
+                        UIAction(title: "Ask Life about this") { _ in
+                            fillAsk("> " + words.replacingOccurrences(of: "\n", with: "\n> ") + "\n\n")
+                        }
+                    ]
+                }
                 .transition(.opacity)
             }
 

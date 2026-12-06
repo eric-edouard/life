@@ -68,7 +68,6 @@ enum OutsideThread {
     struct Shown: Identifiable, Hashable {
         let id = UUID()
         let what: OutsideThread
-        let animated: Bool
         /// Called once it has gone, however it went.
         let closed: (() -> Void)?
 
@@ -100,39 +99,11 @@ enum OutsideThread {
         }
     }
 
-    /// Opens `what` over whatever is open; its id closes it. Pass `animated: false` for instant notification launches.
-    @discardableResult func open(
-        _ what: OutsideThread, animated: Bool = true, closed: (() -> Void)? = nil
-    ) -> UUID {
-        let new = Shown(what: what, animated: animated, closed: closed)
-        if animated {
-            shown.append(new)
-        } else {
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) { shown.append(new) }
-        }
-        return new.id
-    }
-
-    /// Closes `id` (a page alone, never one pushed above it; a modal with those above it).
-    func close(_ id: UUID) {
-        guard let idx = shown.firstIndex(where: { $0.id == id }) else { return }
-        let item = shown[idx]
-        if item.what.isOverlay {
-            shown.remove(at: idx)
-            item.closed?()
-            return
-        }
-        let toRemove = shown[idx...].filter { !$0.what.isOverlay }
-        let removeIDs = Set(toRemove.map(\.id))
-        shown.removeAll { removeIDs.contains($0.id) }
-        toRemove.reversed().forEach { $0.closed?() }
-    }
-
-    /// Pops the top page.
-    func closeTopOverlay() {
-        if let top = overlays.last { close(top.id) }
+    /// Opens `what` over whatever is open. Pass `animated: false` for instant notification launches.
+    func open(_ what: OutsideThread, animated: Bool = true, closed: (() -> Void)? = nil) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = !animated
+        withTransaction(transaction) { shown.append(Shown(what: what, closed: closed)) }
     }
 
     /// Pops every page, back to the thread.
