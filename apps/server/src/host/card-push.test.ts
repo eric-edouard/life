@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY } from "../core/clock";
+import { onFileChange } from "../core/file-trigger";
 import { appendAttentionMatter } from "../memory/attention-store";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../memory/checks";
@@ -17,7 +18,6 @@ import {
   pushLevelOf,
   pushNewCards,
   pushNewCardsIfChanged,
-  pushNewDecisionsAtOnce,
   SEEN,
 } from "./card-push";
 
@@ -284,26 +284,41 @@ test("a look while a run holds the lock removes nothing and keeps what the last 
   ]);
 });
 
-test("a new decision pushes on the seconds' look, once", async () => {
+test("a new decision line pushes at once through its trigger, once", async () => {
   open = cards(1);
   await pushNewCardsIfChanged();
-  open = cards(2);
-  await requestDecision("owner", {
-    context: "A made-up reason to ask.",
-    deadline: later(1).toISOString(),
-    options: [
-      { id: "yes", label: "Send it" },
-      { id: "no", label: "Not now" },
-    ],
-    question: "Send Kit the quote?",
-    title: "He asked for it.",
+  const stop = onFileChange({
+    debounceMs: 50,
+    fallbackMs: 60_000,
+    job: "watch.cards",
+    path: DECISIONS,
+    run: pushNewCardsIfChanged,
   });
-  pushNewDecisionsAtOnce();
-  await Bun.sleep(0);
-  expect(push).toHaveBeenCalledTimes(1);
-  pushNewDecisionsAtOnce();
-  await Bun.sleep(0);
-  expect(push).toHaveBeenCalledTimes(1);
+  try {
+    await Bun.sleep(150);
+    push.mockClear();
+    open = cards(2);
+    await requestDecision("owner", {
+      context: "A made-up reason to ask.",
+      deadline: later(1).toISOString(),
+      options: [
+        { id: "yes", label: "Send it" },
+        { id: "no", label: "Not now" },
+      ],
+      question: "Send Kit the quote?",
+      title: "He asked for it.",
+    });
+    const end = Date.now() + 1000;
+    while (push.mock.calls.length === 0 && Date.now() < end) {
+      // biome-ignore lint/performance/noAwaitInLoops: waiting on a real watch
+      await Bun.sleep(10);
+    }
+    expect(push).toHaveBeenCalledTimes(1);
+    await Bun.sleep(200);
+    expect(push).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+  }
 });
 
 test("an agent's card pushes once the gate delivered it, never before, and never when delivered silent", async () => {
