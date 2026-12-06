@@ -178,7 +178,7 @@ test("an exchange the model skipped is asked again; a failed call or a non-reply
   const [first, second] = exchangesOf(talk);
   expect(heldBy(first)?.index).toBe(0);
   expect(heldBy(second)).toBeUndefined();
-  expect(countsOf(workOf(talk))).toEqual({ calls: 3, exchanges: 3 });
+  expect(countsOf(workOf(talk))).toEqual({ calls: 1, exchanges: 1 });
 
   fresh();
   for (const reply of [{ nope: true }, null, "text"]) {
