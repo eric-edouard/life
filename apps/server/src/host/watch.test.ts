@@ -339,6 +339,8 @@ test("embed-after-reindex: today's sync that wrote units embeds them at once; on
   const whole = spyOn(searchIndex, "reindex").mockResolvedValue(
     undefined as never
   );
+  // Nothing gone stale: only what a sync wrote reindexes (`readStaleness`).
+  const fresh = spyOn(searchIndex, "readStaleness").mockReturnValue(null);
   const embedder = spyOn(vectors, "embedderNow").mockReturnValue({} as never);
   const embedded = spyOn(vectors, "embedNew").mockResolvedValue(
     undefined as never
@@ -398,6 +400,7 @@ test("embed-after-reindex: today's sync that wrote units embeds them at once; on
       published,
       indexed,
       whole,
+      fresh,
       embedder,
       embedded,
     ]) {
