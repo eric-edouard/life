@@ -84,14 +84,12 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
       },
     ],
     kept: new Set(["obs_000000000009"]),
-    lines: [
-      {
-        ...madeUpInbox.lines[0],
-        id: "obs_000000000009",
-        subjects: [ANA],
-        text: "Ana runs the bakery now",
-      },
-    ],
+    lines: madeUpInbox.lines.slice(0, 1).map((l) => ({
+      ...l,
+      id: "obs_000000000009",
+      subjects: [ANA],
+      text: "Ana runs the bakery now",
+    })),
     // Named as test-data's directory names them.
     people: {
       ...madeUpInbox.people,
