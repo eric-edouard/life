@@ -177,8 +177,8 @@ merges, without asking him).
 - A branch and a PR per change, small commits. Prefer deleting code to adding it; one way to do each thing
   (`.claude/rules/one-way.md`); docs stay short and written for humans.
 - Every PR follows the `golden-rule` skill where available: a debt plan before code, the debt verdict before merge.
-- Open `debt` issues stay at 80 or fewer; above that, the next round is a burndown before any new feature (`tools/sweep.sh` prints the count).
   Builders read `docs/builders.md` first.
+- Open `debt` issues stay at 80 or fewer; above that, the next round is a burndown before any new feature (`tools/sweep.sh` prints the count).
 - Design lane (owner's ruling): a designs-only PR (`docs/design/`, brand tokens and images; not `apps/design`)
   runs the design checks alone and merges on them, with no verdict (paths: `scripts/check-scope.ts`, `.work-on-code.json`).
 - **Strict paths** (never fast, always plan review): `apps/server/src/desk/`,

@@ -21,7 +21,8 @@ let state = "LOGGED_OUT";
 let refuseStep = false;
 let unreadableWhoami = false;
 let whoamiWithoutList = false;
-let release: (() => void) | undefined;
+/** The bridge's held display wait: its release, once the request has reached the bridge. */
+const held = Promise.withResolvers<() => void>();
 
 const bridge = Bun.serve({
   async fetch(req) {
@@ -77,7 +78,7 @@ const bridge = Bun.serve({
       });
     }
     await new Promise<void>((done) => {
-      release = done;
+      held.resolve(done);
     });
     return Response.json({
       complete: { user_login_id: "u1" },
@@ -86,6 +87,7 @@ const bridge = Bun.serve({
       type: "complete",
     });
   },
+  hostname: "127.0.0.1",
   port: 0,
 });
 
@@ -99,6 +101,7 @@ const tgKept = existsSync(tgConfig)
   : undefined;
 const { sources } = readSettings();
 const hold = { ...HOLD };
+const WIDE_HOLD_MS = 60_000;
 
 beforeAll(() => {
   mkdirSync(dir, { recursive: true });
@@ -112,7 +115,8 @@ beforeAll(() => {
     `appservice:\n  port: ${bridge.port}\nprovisioning:\n  shared_secret: s3cret\n`
   );
   setSettings({ sources: sources.filter((s) => s !== "line") });
-  HOLD.ms = 100;
+  // Load-proof: a hold that must end before the bridge answers is 0 (the bridge holds until `release`); every other wide.
+  HOLD.ms = WIDE_HOLD_MS;
 });
 
 afterAll(() => {
@@ -303,23 +307,25 @@ test("signed out: loginFlow starts, display_and_wait holds across polls, then do
     stepId: "s2",
     type: "display_and_wait" as const,
   };
+  HOLD.ms = 0;
   expect(await signInToNetwork(waitStep)).toEqual({
     loginId: "L1",
     status: "waiting",
     stepId: "s2",
   });
   expect((await signInToNetwork(waitStep)).status).toBe("waiting");
+  HOLD.ms = WIDE_HOLD_MS;
+  const release = await held.promise;
   expect(
     seen.filter((s) => s.path === "login/step/L1/s2/display_and_wait").length
   ).toBe(1);
 
-  release?.();
-  await Bun.sleep(50);
-  expect(readSettings().sources).toContain("line");
+  release();
   expect(await signInToNetwork(waitStep)).toEqual({
     network: "line",
     status: "done",
   });
+  expect(readSettings().sources).toContain("line");
   // Back after wait dropped, linked meanwhile: done.
   state = "CONNECTED";
   expect(await signInToNetwork(waitStep)).toEqual({
