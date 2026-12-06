@@ -363,18 +363,26 @@ export type Settings = z.infer<typeof Settings>;
  * hand-out's pace, `desk.handOut` (4 Dec 2026: the desk on is the hand-out on), and the connection and conflict reads'
  * add-on, `personal.relationshipReads` (6 Dec 2026: both reads deleted).
  */
-const withoutRetiredOf = (raw: {
-  desk?: { handOut?: unknown };
-  personal?: { relationshipReads?: unknown };
-}) => {
-  const { handOut: _hand, ...desk } = raw.desk ?? {};
-  const { relationshipReads: _reads, ...personal } = raw.personal ?? {};
-  return {
-    ...raw,
-    ...(raw.desk && { desk }),
-    ...(raw.personal && { personal }),
-  };
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+/** `v` without `key` when it is an object; anything else as it was, for the schema to refuse. */
+const withoutKeyOf = (v: unknown, key: string) => {
+  if (!isObject(v)) {
+    return v;
+  }
+  const { [key]: _retired, ...rest } = v;
+  return rest;
 };
+const withoutRetiredOf = (raw: unknown) =>
+  isObject(raw)
+    ? {
+        ...raw,
+        ...("desk" in raw && { desk: withoutKeyOf(raw.desk, "handOut") }),
+        ...("personal" in raw && {
+          personal: withoutKeyOf(raw.personal, "relationshipReads"),
+        }),
+      }
+    : raw;
 
 /** The settings in `path`; a missing file is every default, a corrupt one throws (never a silent switch of engine). */
 export function readSettings(path = SETTINGS): Settings {

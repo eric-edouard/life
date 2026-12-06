@@ -98,6 +98,15 @@ test("a settings file that still holds a retired key (the hand-out pace, the rel
   expect(read.personal).toEqual({ personas: {} });
 });
 
+test("dropping retired keys never mends a malformed file: a non-object part is still refused", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-settings-"));
+  for (const [i, bad] of [{ desk: true }, { personal: [] }, []].entries()) {
+    const path = join(dir, `${i}.json`);
+    writeFileSync(path, JSON.stringify(bad));
+    expect(() => readSettings(path)).toThrow();
+  }
+});
+
 test("his change_setting writes the monthly amount and keeps every other part; nothing else, and no amount of zero, is taken", () => {
   const before = readSettings();
   try {
