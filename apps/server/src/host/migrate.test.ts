@@ -272,9 +272,9 @@ test("a memory rewrite keeps a crash's unterminated tail: a whole row rewritten 
   const tornDir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
   mkdirSync(join(tornDir, "memory"));
   const torn = Buffer.from([0x7b, 0x22, 0xe0, 0xb8]);
-  const tornPath = join(dir, "memory", "complaints.jsonl");
+  const tornPath = join(tornDir, "memory", "complaints.jsonl");
   writeFileSync(
-    path,
+    tornPath,
     Buffer.concat([Buffer.from(`${row("decision")}\n`), torn])
   );
   await migrateDecisionNames(tornDir);
