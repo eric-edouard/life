@@ -13,10 +13,13 @@ extension ActionState where Proof == ActionProof {
         }
     }
 
+    /// Reason string used when a different answer (e.g. Later) is already running for the same card.
+    public static let anotherAnswerRunningReason = "Another answer is still running for this card."
+
     /// Returned when a different answer (e.g. Later) is already running for the same card so an incoming Send never
     /// reports "Sending…" when Send never started.
     public static var anotherAnswerRunning: Self {
-        .failed(ActionFailure(reason: "Another answer is still running for this card.", retry: .allowed), steps: [])
+        .failed(ActionFailure(reason: anotherAnswerRunningReason, retry: .allowed), steps: [])
     }
 
     /// Headline and detail for a notification banner after answering `check` with `request`: outgoing sends use

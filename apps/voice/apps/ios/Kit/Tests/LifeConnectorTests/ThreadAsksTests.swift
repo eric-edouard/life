@@ -438,6 +438,20 @@ private func cache() -> ReadCache {
     #expect(asks.caughtUp == nil)
 }
 
+/// Submitting a hand edit while another answer (e.g., a foreground notification Later) is already running on the card
+/// leaves the edit open and returns nil so the owner's edited text is never discarded.
+@MainActor @Test func committingDraftEditWhileAnotherAnswerRunsKeepsEditOpen() {
+    let asks = ThreadAsks(cache: nil)
+    let edit = ThreadAsks.DraftEdit(
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+    asks.beginDraftEdit(edit)
+    #expect(asks.commitDraftEdit("See you at 9", isCardBusy: true) == nil)
+    #expect(asks.draftEdit == edit)
+    // Once the competing answer finishes, the same text commits cleanly.
+    #expect(asks.commitDraftEdit("See you at 9", isCardBusy: false) == .editing("dec_1", to: "See you at 9"))
+    #expect(asks.draftEdit == nil)
+}
+
 /// "Change something…" goes through the Ask Life field: no matter held, his words go as `revise` and stay shown as on
 /// their way until Life answers.
 @MainActor @Test func aChangeByWordsGoesThroughTheFieldAsARevise() {

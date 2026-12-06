@@ -97,6 +97,11 @@ struct AskField: View {
 
     private var owner: ComposerOwner { ComposerOwner.current(door: door, life: life) }
 
+    private var isDraftEditBusy: Bool {
+        guard let ref = draftEdit?.ref else { return false }
+        return life.state(of: .answer(ref: ref)).isRunning
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if let draftEdit { editBar(draftEdit) }
@@ -107,8 +112,9 @@ struct AskField: View {
             AskComposer(
                 prompt: prompt, text: $text, focused: isFocused,
                 keys: Composer.keys(
-                    isWorking: isWorking, isEditingDraft: draftEdit != nil, text: text,
-                    filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching, canSend: owner.canSend),
+                    isWorking: isWorking, isEditingDraft: draftEdit != nil && !isDraftEditBusy, text: text,
+                    filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching,
+                    canSend: owner.canSend && !isDraftEditBusy),
                 send: send, stop: stop, listening: $isSpeaking, plus: isAttaching ? attachMenu : nil,
                 resetKey: "\(life.asks.pairing):\(draftEdit?.ref ?? ""):\(dictationResetToken)"
             )
@@ -272,8 +278,13 @@ struct AskField: View {
     private func editBar(_ edit: ThreadAsks.DraftEdit) -> some View {
         HStack(spacing: Metrics.Spacing.m) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(edit.kind == .byWords ? "Changing draft" : "Editing draft").font(.metaStrong)
-                    .foregroundStyle(Palette.muted)
+                Text(
+                    isDraftEditBusy
+                        ? "Another answer is running…"
+                        : edit.kind == .byWords ? "Changing draft" : "Editing draft"
+                )
+                .font(.metaStrong)
+                .foregroundStyle(isDraftEditBusy ? Palette.flag : Palette.muted)
                 Text(edit.title).font(.bodyStrong).lineLimit(1)
             }
             Spacer(minLength: 0)

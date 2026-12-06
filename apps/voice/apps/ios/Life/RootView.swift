@@ -385,13 +385,22 @@ struct RootView: View {
 
     private func send() {
         // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask.
-        if life.asks.draftEdit != nil {
+        if let edit = life.asks.draftEdit {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return }
+            guard !trimmed.isEmpty, !life.state(of: .answer(ref: edit.ref)).isRunning else { return }
             isAsking = false
+            let submitted = text
+            let startPairing = life.asks.pairing
             text = ""
             let target = life.pairedLife
-            Task { await life.commitDraftEdit(trimmed, for: target) }
+            Task {
+                if await !life.commitDraftEdit(trimmed, for: target),
+                    startPairing == life.asks.pairing, text.isEmpty, life.asks.draftEdit == nil
+                {
+                    life.asks.beginDraftEdit(edit)
+                    text = submitted
+                }
+            }
             return
         }
         // Wait until an opening Ask, Matter, or Profile overlay resolves before routing Send so words never leak into

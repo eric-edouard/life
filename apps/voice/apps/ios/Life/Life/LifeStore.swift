@@ -755,15 +755,27 @@ final class LifeStore {
     }
 
     /// His change of a draft sent: by hand, Life replaces the card with his exact text (ordered after any in-flight
-    /// matter hand-back); by words, its agent redoes it.
-    func commitDraftEdit(_ text: String, for target: PairedLife? = nil) async {
-        let matter = asks.draftEdit?.matter
-        guard let request = asks.commitDraftEdit(text) else { return }
+    /// matter hand-back); by words, its agent redoes it. Returns `false` when refused because another answer is
+    /// already running on the card so the caller keeps his edited text recoverable.
+    @discardableResult
+    func commitDraftEdit(_ text: String, for target: PairedLife? = nil) async -> Bool {
+        guard let edit = asks.draftEdit else { return false }
+        let isBusy = state(of: .answer(ref: edit.ref)).isRunning
+        guard !isBusy else { return false }
+        let matter = edit.matter
+        guard let request = asks.commitDraftEdit(text, isCardBusy: isBusy) else { return true }
         if request.edit != nil {
             await asks.waitForMatterHandBack(matter)
         }
-        await answer(request, for: target, queueIfOutOfReach: true)
+        guard !state(of: .answer(ref: request.ref)).isRunning else { return false }
+        let outcome = await answer(request, for: target, queueIfOutOfReach: true)
         asks.changeSettled(request.ref)
+        if case .failed(let failure, _) = outcome,
+            failure.reason == ActionState<ActionProof>.anotherAnswerRunningReason
+        {
+            return false
+        }
+        return true
     }
 
     /// His Later on an ask: until his own time, or (none) Life picks until when.

@@ -543,9 +543,10 @@ public final class ThreadAsks {
     }
 
     /// His text sent: by hand, the answer replacing the card with it; by words, what to change, kept as `sentChange`
-    /// until `changeSettled`. Nil when empty (the edit stays open) or a hand edit unchanged (handed back, as Cancel).
-    public func commitDraftEdit(_ text: String) -> AnswerRequest? {
-        guard let edit = draftEdit else { return nil }
+    /// until `changeSettled`. Nil when empty, when another answer is already running on the card (`isCardBusy`, leaving
+    /// the edit open so his text is preserved), or when a hand edit is unchanged (handed back, as Cancel).
+    public func commitDraftEdit(_ text: String, isCardBusy: Bool = false) -> AnswerRequest? {
+        guard !isCardBusy, let edit = draftEdit else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         switch edit.kind {
