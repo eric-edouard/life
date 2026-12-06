@@ -453,8 +453,11 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         CardNotification.actions(mixed).map(\.identifier)
             == [CardNotification.send, CardNotification.reply, CardNotification.later])
 
-    // `deepLink(ref:life:)` encodes refs (including `#` in message IDs) and binds the link to the issuing Life origin.
+    // `deepLink(ref:life:kind:)` requires an issuing Life origin, encodes `#`-bearing refs, and preserves `kind` so
+    // standalone observation refs labeled `matter` route to the matter page.
     let originA = "https://a.invalid"
+    #expect(CardNotification.deepLink(ref: "msg:chat#42", life: nil) == nil)
+    #expect(CardNotification.deepLink(ref: "msg:chat#42", life: "") == nil)
     let translated = try #require(CardNotification.deepLink(ref: "msg:chat#42", life: originA))
     #expect(translated.scheme == "life" && translated.host == "open")
     let items = URLComponents(url: translated, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -467,7 +470,12 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(LifeRefPage(decodedRef) == .ask)
     #expect(LifeRefPage("person:maya") == .profile)
     #expect(LifeRefPage("matter_lease") == .matter)
-    #expect(CardNotification.deepLink(ref: "") == nil)
+    let obsMatter = try #require(CardNotification.deepLink(ref: "obs_0123456789ab", life: originA, kind: "matter"))
+    let obsKind = URLComponents(url: obsMatter, resolvingAgainstBaseURL: false)?.queryItems?
+        .first(where: { $0.name == "kind" })?.value
+    #expect(obsKind == "matter")
+    #expect(LifeRefPage("obs_0123456789ab", kind: obsKind) == .matter)
+    #expect(CardNotification.deepLink(ref: "", life: originA) == nil)
 
     // New-matter card preserves both its goal and its distinct next-step context.
     let newMatterJson = check(

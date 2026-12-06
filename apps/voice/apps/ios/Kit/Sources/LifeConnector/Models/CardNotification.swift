@@ -258,16 +258,20 @@ public struct CardNotification: Sendable, Equatable {
             .compactMap(\.self).joined(separator: "\n")
     }
 
-    /// Builds the app's registered `life://open?ref=<ref>&life=<origin>` deep link for a decoded `life:` ref so tapping
-    /// a person, matter, or evidence link inside an expanded notification stays bound to the Life that issued it.
-    public static func deepLink(ref: String, life: String? = nil) -> URL? {
-        guard !ref.isEmpty else { return nil }
+    /// Builds the app's registered `life://open?ref=<ref>&life=<origin>[&kind=<kind>]` deep link for a decoded `life:`
+    /// ref. Requires the issuing notification's `life` origin so an older notification without `cardLife` never routes
+    /// its ref into a different paired Life.
+    public static func deepLink(ref: String, life: String?, kind: String? = nil) -> URL? {
+        guard !ref.isEmpty, let life, !life.isEmpty else { return nil }
         var components = URLComponents()
         components.scheme = "life"
         components.host = "open"
-        var items = [URLQueryItem(name: "ref", value: ref)]
-        if let life, !life.isEmpty {
-            items.append(URLQueryItem(name: "life", value: life))
+        var items = [
+            URLQueryItem(name: "ref", value: ref),
+            URLQueryItem(name: "life", value: life),
+        ]
+        if let kind, !kind.isEmpty {
+            items.append(URLQueryItem(name: "kind", value: kind))
         }
         components.queryItems = items
         return components.url

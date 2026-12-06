@@ -4,7 +4,7 @@ import Foundation
 /// else, or a pairing link while one is in flight (one pairing at a time), does nothing.
 public enum LinkAction: Equatable, Sendable {
     case pair
-    case open(String, life: String? = nil)
+    case open(String, life: String? = nil, kind: String? = nil)
     case ignore
 
     /// `isPairLink`: the link names a server or a Life to pair with (the app parses it); `isPairing`: a pairing is
@@ -17,7 +17,8 @@ public enum LinkAction: Equatable, Sendable {
             let ref = items.first(where: { $0.name == "ref" })?.value, !ref.isEmpty
         {
             let life = items.first(where: { $0.name == "life" })?.value.flatMap { $0.isEmpty ? nil : $0 }
-            self = .open(ref, life: life)
+            let kind = items.first(where: { $0.name == "kind" })?.value.flatMap { $0.isEmpty ? nil : $0 }
+            self = .open(ref, life: life, kind: kind)
         } else {
             self = .ignore
         }
