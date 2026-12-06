@@ -211,13 +211,14 @@ private extension OpeningScreen {
 }
 
 // Regression case relaunch-five-minute-rule (6 Dec 2026): across a launch, only a sitting left within 5 minutes
-// survives; at or past 5 minutes, or with no recorded leave, the screen opens clean.
+// survives; at or past 5 minutes, or with no recorded leave, the screen opens clean with the same greeting history.
 @Test func acrossLaunchRespectsTheFiveMinuteBoundary() throws {
     var o = OpeningScreen()
     o.came(at: t0)
     o.take(try read([("d1", "decision")], opening: ["d1"]), at: t0)
-    // No recorded leave (first launch or crash): opens clean.
-    #expect(o.acrossLaunch(at: t0 + minute) == OpeningScreen())
+    // No recorded leave (first launch or crash): opens clean while keeping earlier greeting history.
+    let unrecorded = o.acrossLaunch(at: t0 + minute)
+    #expect(unrecorded.at == nil && unrecorded.parts.isEmpty && unrecorded.earlierGreetings == [t0])
 
     let left = t0 + 2 * minute
     o.left(at: left)
@@ -229,16 +230,35 @@ private extension OpeningScreen {
     let withinClean = within.came(at: left + OpeningScreen.cleanAfter - 1)
     #expect(!withinClean && within.at == t0 && within.leftAt == nil && within.rows(.now).top == ["d1"])
 
-    // At the exact 5-minute boundary (300s) and past it: opens clean.
-    var atBoundary = decoded.acrossLaunch(at: left + OpeningScreen.cleanAfter)
-    #expect(atBoundary == OpeningScreen())
-    let boundaryClean = atBoundary.came(at: left + OpeningScreen.cleanAfter)
-    #expect(boundaryClean && atBoundary.at == left + OpeningScreen.cleanAfter)
+    // At the exact 5-minute boundary (300s): relaunch and in-process resume produce the exact same clean state.
+    let atFive = left + OpeningScreen.cleanAfter
+    var inProcess = o
+    let inProcessClean = inProcess.came(at: atFive)
+    var relaunched = decoded.acrossLaunch(at: atFive)
+    #expect(relaunched.at == nil && relaunched.earlierGreetings == [t0])
+    let relaunchedClean = relaunched.came(at: atFive)
+    #expect(inProcessClean && relaunchedClean && relaunched == inProcess)
 
-    // Woken in the background within 5 minutes, then opened in the foreground past 5 minutes: still opens clean.
+    // Woken in the background within 5 minutes, then opened in the foreground past 5 minutes: same clean state.
     var wokeEarlyOpenedLate = decoded.acrossLaunch(at: left + minute)
-    let lateClean = wokeEarlyOpenedLate.came(at: left + OpeningScreen.cleanAfter)
-    #expect(lateClean && wokeEarlyOpenedLate.at == left + OpeningScreen.cleanAfter)
+    let lateClean = wokeEarlyOpenedLate.came(at: atFive)
+    #expect(lateClean && wokeEarlyOpenedLate == inProcess)
+
+    // Revealed history after tapping Show earlier is identical whether the process stayed alive or relaunched.
+    let calendar = Calendar(identifier: .gregorian)
+    let entries = [
+        ThreadEntry(id: UUID(), at: t0 - 10 * minute, words: "Earlier", key: "", phase: .answered),
+        ThreadEntry(id: UUID(), at: t0 + minute, words: "In sitting", key: "", phase: .answered),
+    ]
+    let dates = entries.map { ($0.at, $0.timeZone) }
+    inProcess.showEarlier(of: dates, calendar: calendar)
+    relaunched.showEarlier(of: dates, calendar: calendar)
+    let liveTimeline = ThreadTimeline(
+        entries: entries, lateReplies: { _ in [] }, opening: inProcess, calendar: calendar)
+    let relaunchedTimeline = ThreadTimeline(
+        entries: entries, lateReplies: { _ in [] }, opening: relaunched, calendar: calendar)
+    #expect(relaunchedTimeline.lines == liveTimeline.lines)
+    #expect(relaunchedTimeline.lines.contains(.mark(.clock(t0))))
 }
 
 @MainActor @Test func relaunchFollowsTheFiveMinuteBoundaryAcrossPersistedCache() throws {

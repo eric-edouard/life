@@ -22,6 +22,7 @@ extension Calendar {
 public struct OpeningScreen: Codable, Equatable, Sendable {
     public static let cleanAfter: TimeInterval = 5 * 60
     public static let cap = 3
+    private static let keptGreetings = 100
 
     /// One part of this opening as Life says it: its line, its first `cap` rows and the rest behind the pill.
     public struct Part: Codable, Equatable, Sendable {
@@ -61,10 +62,18 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
         leftAt.map { now.timeIntervalSince($0) < Self.cleanAfter } ?? false
     }
 
-    /// What survives a launch at `now`: only a sitting with a recorded time he left within `cleanAfter`. Anything older
-    /// (or with no recorded leave, such as a first launch or crash) starts fresh so the old sitting never flashes.
+    /// Clears the current sitting while preserving earlier greeting timestamps so Show earlier renders the same
+    /// timeline whether iOS kept the process alive or relaunched it.
+    private func cleaned() -> OpeningScreen {
+        var next = OpeningScreen()
+        next.earlierGreetings = Array((earlierGreetings + (at.map { [$0] } ?? [])).suffix(Self.keptGreetings))
+        return next
+    }
+
+    /// What survives a launch at `now`: a sitting left within `cleanAfter` stays whole; anything older (or with no
+    /// recorded leave, such as a first launch or crash) starts clean while preserving earlier greeting timestamps.
     public func acrossLaunch(at now: Date) -> OpeningScreen {
-        isWithinCleanWindow(at: now) ? self : OpeningScreen()
+        isWithinCleanWindow(at: now) ? self : cleaned()
     }
 
     /// The app left the foreground; keeps the first timestamp until `came(at:)` clears it so consecutive
@@ -83,9 +92,8 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
     public mutating func came(at now: Date) -> Bool {
         defer { leftAt = nil }
         if at != nil, leftAt == nil || isWithinCleanWindow(at: now) { return false }
-        if let at { earlierGreetings.append(at) }
-        (at, shownFrom, hasRows) = (now, now, false)
-        (greeting, parts, showsMore, brought) = (nil, [], [], [])
+        self = cleaned()
+        (at, shownFrom) = (now, now)
         return true
     }
 
