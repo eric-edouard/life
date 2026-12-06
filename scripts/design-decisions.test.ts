@@ -258,6 +258,9 @@ const checks: Record<string, () => void> = {
       );
     }
   },
+  "plain-bullets": () => {
+    expect(app("DesignSystem/ChatLinkRow")).not.toContain("Palette.flag");
+  },
   "sage-brand-green": () => {
     expect(read("assets/brand/tokens.css")).toContain(
       "--ok: light-dark(#2c7a4b, #78b88a)"
@@ -336,9 +339,6 @@ const checks: Record<string, () => void> = {
     expect(read("docs/design/system/system.css")).toContain(
       "margin:0 0 var(--thread-speaker-gap)"
     );
-  },
-  "plain-bullets": () => {
-    expect(app("DesignSystem/ChatLinkRow")).not.toContain("Palette.flag");
   },
   "zoom-from-row": () => {
     // A page opened from a row grows from it: the system's zoom, never a drawn one.
