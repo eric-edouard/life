@@ -7,6 +7,7 @@ import { openReadOnly, openWritable } from "../core/sqlite";
 import { chatGroups, eventKey, type SourceEvent } from "../records/source";
 import { type Deletions, deletedEventsOf, isGone } from "./deletions";
 import { deletionsNow, PASSAGES } from "./memory-files";
+import { parseRef } from "./refs";
 import {
   enabledSources,
   isSearched,
@@ -442,18 +443,15 @@ function visiblePassageOf(
   return { changed, events, text };
 }
 
-const NON_MESSAGE_REF =
-  /^(?:ep_|obs_|unit_|matter_|apt_|dec_|file:|person:|project:|org:|[0-9a-f-]+:\d+$)/i;
-
 /** Whether `d` holds any message-level deletion or cut that could touch one of `sources`. */
 function hasMessageDeletionFor(sources: readonly string[], d: Deletions) {
   const sourceSet = new Set(sources);
   const touches = (ref: string) => {
-    if (ref.startsWith("msg:")) {
-      const bar = ref.indexOf("|", 4);
-      return bar > 4 && sourceSet.has(ref.slice(4, bar));
+    const parsed = parseRef(ref);
+    if ("error" in parsed || parsed.kind === "conversation") {
+      return true;
     }
-    return !NON_MESSAGE_REF.test(ref);
+    return parsed.kind === "message" && sourceSet.has(parsed.source);
   };
   for (const ref of d.refs) {
     if (touches(ref)) {
