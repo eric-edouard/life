@@ -178,4 +178,47 @@ public enum LifeLinkRead: Sendable, Equatable {
         }
         self = .text(body)
     }
+
+    /// Result of resolving a full-screen `.ref` or `.evidence` presentation.
+    public enum Resolution: Sendable, Equatable {
+        case ask(String)
+        case fetched
+        case notFound
+        case stalePairing
+    }
+
+    /// Resolves `ref` for a full-screen overlay: checks issuing `origin` and `pairing` before and after every `await`,
+    /// skips inbox refresh for known evidence, never fetches a missing card (`dec_…`), and never sends a fetch to a
+    /// newer pairing.
+    @MainActor public static func resolve(
+        ref: String,
+        isEvidence: Bool,
+        origin: String?,
+        pairedOrigin: () -> URL?,
+        pairing: () -> Int,
+        hasAsk: (String) -> Bool,
+        refresh: () async -> Void,
+        fetch: (String) async -> Bool
+    ) async -> Resolution {
+        if let origin, !CardNotification.isOf(life: origin, pairedWith: pairedOrigin()) {
+            return .notFound
+        }
+        let startPairing = pairing()
+        if isEvidence {
+            let kept = await fetch(ref)
+            guard !Task.isCancelled, pairing() == startPairing else { return .stalePairing }
+            return kept ? .fetched : .notFound
+        }
+        if hasAsk(ref) { return .ask(ref) }
+        await refresh()
+        guard !Task.isCancelled, pairing() == startPairing else { return .stalePairing }
+        if let origin, !CardNotification.isOf(life: origin, pairedWith: pairedOrigin()) {
+            return .notFound
+        }
+        if hasAsk(ref) { return .ask(ref) }
+        if ref.hasPrefix("dec_") { return .notFound }
+        let kept = await fetch(ref)
+        guard !Task.isCancelled, pairing() == startPairing else { return .stalePairing }
+        return kept ? .fetched : .notFound
+    }
 }

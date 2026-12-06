@@ -6,6 +6,7 @@ import UIKit
 struct AskPresentation: Identifiable {
     enum Kind {
         case ref(String, origin: String? = nil)
+        case evidence(String, origin: String? = nil)
         case notification(pushId: String, kept: String?, origin: String?)
         case voices(selectedRef: String?)
         /// Guessed people, one card after the other: an answer moves on to the next still open.
@@ -20,6 +21,10 @@ struct AskPresentation: Identifiable {
 
     static func ref(_ ref: String, origin: String? = nil, sourceID: String? = nil) -> Self {
         Self(kind: .ref(ref, origin: origin), sourceID: sourceID)
+    }
+
+    static func evidence(_ ref: String, origin: String? = nil, sourceID: String? = nil) -> Self {
+        Self(kind: .evidence(ref, origin: origin), sourceID: sourceID)
     }
 
     static func notification(pushId: String, kept: String?, origin: String?) -> Self {
@@ -72,8 +77,10 @@ struct AskFullScreenView: View {
     }
 
     private var notificationOrigin: String? {
-        if case .ref(_, let origin) = presentation.kind { return origin }
-        return nil
+        switch presentation.kind {
+        case .ref(_, let origin), .evidence(_, let origin): origin
+        default: nil
+        }
     }
 
     private var isOriginAllowed: Bool {
@@ -111,7 +118,7 @@ struct AskFullScreenView: View {
                 VoicesFullScreenContent(initialRef: selectedRef)
             }
             .onAppear { resignKeyboard() }
-        case .ref, .notification, .people:
+        case .ref, .evidence, .notification, .people:
             askShell
                 .onAppear {
                     resignKeyboard()
@@ -247,8 +254,12 @@ struct AskFullScreenView: View {
         case .ref(let ref, let origin):
             if let origin, !CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
                 isNotFound = true
-            } else if life.asks.ask(ref) != nil || LifeRefPage(ref) != .evidence {
+            } else {
                 open(ref)
+            }
+        case .evidence(_, let origin):
+            if let origin, !CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
+                isNotFound = true
             }
         case .notification(let pushId, let kept, let origin):
             if let cached = life.cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin) {
@@ -270,45 +281,35 @@ struct AskFullScreenView: View {
 
     private func resolveIfNeeded() async {
         switch presentation.kind {
-        case .ref(let ref, let origin):
-            if let origin, !CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
+        case .ref(let ref, let origin), .evidence(let ref, let origin):
+            let isEvidence: Bool
+            if case .evidence = presentation.kind { isEvidence = true } else { isEvidence = false }
+            isLoading = true
+            let result = await LifeLinkRead.resolve(
+                ref: ref,
+                isEvidence: isEvidence,
+                origin: origin,
+                pairedOrigin: { life.pairedOrigin },
+                pairing: { life.asks.pairing },
+                hasAsk: { life.asks.ask($0) != nil },
+                refresh: { await life.refreshItems() },
+                fetch: { target in
+                    await life.fetch(target) { fetchedLink.apply($0) }
+                    return fetchedLink.value != nil || fetchedLink.hasFailed
+                }
+            )
+            switch result {
+            case .ask(let found):
+                open(found)
+                isNotFound = false
+            case .fetched:
+                isNotFound = false
+            case .notFound:
                 isNotFound = true
-                return
+            case .stalePairing:
+                break
             }
-            let startPairing = life.asks.pairing
-            if life.asks.ask(ref) == nil && LifeRefPage(ref) == .evidence {
-                isLoading = true
-                await life.fetch(ref) { fetchedLink.apply($0) }
-                guard !Task.isCancelled, life.asks.pairing == startPairing else {
-                    isLoading = false
-                    return
-                }
-                isNotFound = fetchedLink.value == nil && !fetchedLink.hasFailed
-                isLoading = false
-                return
-            }
-            open(ref)
-            if life.asks.ask(ref) == nil {
-                isLoading = true
-                await life.refreshItems()
-                guard !Task.isCancelled, life.asks.pairing == startPairing else {
-                    isLoading = false
-                    return
-                }
-                if let origin, !CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
-                    isNotFound = true
-                } else if life.asks.ask(ref) != nil {
-                    open(ref)
-                } else {
-                    await life.fetch(ref) { fetchedLink.apply($0) }
-                    guard !Task.isCancelled, life.asks.pairing == startPairing else {
-                        isLoading = false
-                        return
-                    }
-                    isNotFound = fetchedLink.value == nil && !fetchedLink.hasFailed
-                }
-                isLoading = false
-            }
+            isLoading = false
         case .notification(let pushId, let kept, let origin):
             isLoading = resolvedRef == nil
             if let ref = await life.resolveNotifiedAsk(pushId: pushId, kept: kept, origin: origin) {

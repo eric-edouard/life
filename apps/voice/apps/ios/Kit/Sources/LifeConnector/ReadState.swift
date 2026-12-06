@@ -202,9 +202,9 @@ public final class ReadFanout<Value: Sendable> {
         queuedWaiters[flight, default: []].append(deliver)
         await flights.run(key) { [self] in
             let waiters = queuedWaiters.removeValue(forKey: flight) ?? []
-            guard !waiters.isEmpty else { return }
+            guard !waiters.isEmpty, generation.current == current else { return }
             for waiter in waiters { waiter(.started) }
-            guard let event = await read() else { return }
+            guard let event = await read(), generation.current == current else { return }
             for waiter in waiters { waiter(event) }
         }
         // If `flights.run` skipped the pass (pairing changed before it started), drop stale waiters immediately

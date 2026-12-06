@@ -270,9 +270,11 @@ final class LifeStore {
     /// view receives the result, while updating shared connection bookkeeping (`recordConnection`).
     func fetch(_ ref: String, _ update: @escaping (ReadState<LifeLinkRead>.Event) -> Void) async {
         await linkFetches.run("fetch-\(ref)", deliver: update) { [self] in
-            let asked = now()
+            let (asked, pairing) = (now(), parties.generation.current)
             recordConnection(.started as ReadState<LifeLinkRead>.Event, asked: asked)
-            guard let event = await LifeLinkRead.read(ref, api: api, generation: parties.generation, now: now) else {
+            guard let event = await LifeLinkRead.read(ref, api: api, generation: parties.generation, now: now),
+                pairing == parties.generation.current
+            else {
                 return nil
             }
             if case .failed(.notPaired) = event { forgetPairing() }

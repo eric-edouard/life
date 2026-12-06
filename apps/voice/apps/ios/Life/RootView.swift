@@ -138,7 +138,7 @@ struct RootView: View {
             if case .ask(let presentation) = door.topOverlay {
                 let topRef: String? =
                     switch presentation.kind {
-                    case .ref(let id, _): id
+                    case .ref(let id, _), .evidence(let id, _): id
                     default: life.asks.openedAsk(for: presentation.id) ?? life.asks.openedAskRef
                     }
                 if topRef == edit.ref { return }
@@ -227,8 +227,10 @@ struct RootView: View {
                     if case .ask(let presentation) = door.topOverlay {
                         life.asks.openedAsk(for: presentation.id)
                             ?? {
-                                if case .ref(let id, _) = presentation.kind { return id }
-                                return nil
+                                switch presentation.kind {
+                                case .ref(let id, _), .evidence(let id, _): id
+                                default: nil
+                                }
                             }()
                     } else {
                         nil
@@ -260,8 +262,10 @@ struct RootView: View {
             let ref: String? =
                 life.asks.openedAsk(for: presentation.id)
                 ?? {
-                    if case .ref(let id, _) = presentation.kind { return id }
-                    return nil
+                    switch presentation.kind {
+                    case .ref(let id, _), .evidence(let id, _): id
+                    default: nil
+                    }
                 }()
             let ask = ref.flatMap { life.asks.ask($0) }
             let check = ask?.check
@@ -346,7 +350,8 @@ struct RootView: View {
         switch LifeRefPage(ref, kind: kind, hasHeldAsk: life.asks.ask(ref) != nil) {
         case .matter: door.open(.matter(MatterPresentation(matterId: ref, title: name, sourceID: nil)))
         case .profile: door.open(.profile(ProfilePresentation(ref: ref, name: name, sourceID: nil)))
-        case .ask, .evidence: door.open(.ask(.ref(ref, origin: origin, sourceID: nil)))
+        case .ask: door.open(.ask(.ref(ref, origin: origin, sourceID: nil)))
+        case .evidence: door.open(.ask(.evidence(ref, origin: origin, sourceID: nil)))
         }
     }
 
