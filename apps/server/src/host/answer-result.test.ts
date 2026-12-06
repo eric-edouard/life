@@ -788,11 +788,12 @@ test("your move: Mark as done ends its step alone; Drop ends another's the same 
     await call(move.ref, ["not-now"], "tap-1").result;
     await call(move.ref, ["not-now"], "tap-1").result;
     await call(move.ref, ["not-now"], "tap-2").result;
-    expect(
-      readCorrections().map((c) =>
-        c.kind === "outdated" ? [...c.observations, c.outcome] : c.kind
-      )
-    ).toEqual([[paint.ref, undefined], [sell.ref, "dropped"], nn, nn]);
+    const lines = readCorrections().map((c) =>
+      c.kind === "outdated" ? [...c.observations, c.outcome] : c.kind
+    );
+    const a = [paint.ref, undefined];
+    const b = [sell.ref, "dropped"];
+    expect(lines).toEqual([a, "move-ended", b, "move-ended", nn, nn]);
   } finally {
     restoreBook();
   }
