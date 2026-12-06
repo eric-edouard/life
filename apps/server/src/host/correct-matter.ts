@@ -10,9 +10,9 @@ import {
   endMatterSteps,
   isStoreBack,
   recordMatterControl,
-  reopenMatterVersion,
   restoreMatterBefore,
 } from "../memory/matters/matter-controls";
+import { appendMatterEvent } from "../memory/matters/matter-events";
 import {
   type MatterStepNow,
   matterOfSteps,
@@ -174,6 +174,34 @@ export async function recordHisCorrection(
   return recordCorrection(said);
 }
 
+/** His control on a matter as the matter log takes it: its kind and fields, Life stamping who, when and which matter. */
+type HisControl =
+  | { action: "take" | "hand_back" | "defer"; kind: "control" }
+  | { action: "snooze"; kind: "control"; until: string }
+  | { ending: "done" | "dropped"; kind: "closed"; refs: [] }
+  | { kind: "reopened"; refs: [] };
+
+/**
+ * His control `c` on matter `id`, by his words `said` when he gave some: one event of the matter log
+ * (`appendMatterEvent`, which writes it to `matter-versions.jsonl` too while that store holds the matter, shadow mode).
+ * The matter as it now stands and whether this wrote it (`isWritten`; a control the log refuses wrote nothing), or
+ * undefined when Life works on no such matter.
+ */
+export function controlByHisWord(id: string, c: HisControl, said?: string) {
+  const words = said?.trim();
+  const done = appendMatterEvent({
+    at: clock().toISOString(),
+    by: "owner",
+    matterId: id,
+    ...c,
+    ...(words && words.length <= 2000 ? { said: words } : {}),
+  } as Parameters<typeof appendMatterEvent>[0]);
+  if (!("refused" in done)) {
+    return { isWritten: done.isWritten, matter: done.matter };
+  }
+  return done.refused === "no_such_matter" ? undefined : { isWritten: false };
+}
+
 /** The action step of one to-do item closed by his word: ticked, or removed on his Drop. */
 export const closedStepOf = (isDropped: boolean) =>
   isDropped ? "todo_items_removed" : "todo_items_ticked";
@@ -260,10 +288,13 @@ function storedEndOf(
       isDropped
     );
   }
-  const control = recordMatterControl(matterId, {
-    kind: isDropped ? "dismiss" : "handled",
+  // Through the matter log; the store's version it wrote (shadow mode) is what his Undo puts back from.
+  const control = controlByHisWord(matterId, {
+    ending: isDropped ? "dropped" : "done",
+    kind: "closed",
+    refs: [],
   });
-  return control?.isWritten ? control.matter : undefined;
+  return control?.isWritten ? findMatter(matterId) : undefined;
 }
 
 /**
@@ -351,13 +382,14 @@ function holdByHisWord(id: string, holder: unknown) {
   if (holder !== "owner" && holder !== "life") {
     throw new Error("Not done: `holder` is `owner` or `life`.");
   }
-  const held = recordMatterControl(id, {
-    kind: holder === "owner" ? "take" : "hand_back",
+  const held = controlByHisWord(id, {
+    action: holder === "owner" ? "take" : "hand_back",
+    kind: "control",
   });
   if (!held) {
     throw new Error(`Not done: ${id} is not a matter Life works on.`);
   }
-  return held.isWritten ? [held.matter] : [];
+  return held.isWritten && held.matter ? [held.matter] : [];
 }
 
 /**
@@ -401,16 +433,16 @@ function laterByHisWord(v: MatterView, until: unknown) {
   ) {
     throw new Error("Not done: `until` is a time to come (ISO), or left out.");
   }
-  const later = recordMatterControl(
+  const later = controlByHisWord(
     v.id,
     until === undefined
-      ? { kind: "defer" }
-      : { kind: "snooze", until: String(until) }
+      ? { action: "defer", kind: "control" }
+      : { action: "snooze", kind: "control", until: String(until) }
   );
   if (!later) {
     throw new Error(`Not done: ${v.id} is not a matter Life works on.`);
   }
-  return [later.matter];
+  return later.matter ? [later.matter] : [];
 }
 
 /**
@@ -461,7 +493,8 @@ async function reopenMatter(
     limitSeconds: Math.ceil((ticked.length * TICK_LIMIT_MS + QUICK_MS) / 1000),
     plan: [...(ticked.length > 0 ? ["todo_items_reopened"] : []), "recorded"],
   });
-  const note = typeof said.note === "string" ? said.note : "Reopened.";
+  const hisNote = typeof said.note === "string" ? said.note : undefined;
+  const note = hisNote ?? "Reopened.";
   const undone = await changeMatterTodoItems(
     ticked,
     note,
@@ -469,9 +502,15 @@ async function reopenMatter(
     (done, of, key) => report({ done, key, of, step: "todo_items_reopened" })
   );
   const written = await recordCorrection(line);
-  const reopened = isStoredMatter ? reopenMatterVersion(v.id) : undefined;
+  const reopened = isStoredMatter
+    ? controlByHisWord(v.id, { kind: "reopened", refs: [] }, hisNote)
+    : undefined;
   report({ step: "recorded" });
-  return [...undone, written, ...(reopened ? [reopened] : [])];
+  return [
+    ...undone,
+    written,
+    ...(reopened?.isWritten && reopened.matter ? [reopened.matter] : []),
+  ];
 }
 
 /**

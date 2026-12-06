@@ -680,3 +680,98 @@ test("his matter-later word snoozes a matter to his time or defers it until some
     rmSync(MATTER_VERSIONS, { force: true });
   }
 });
+
+// his-control-in-the-log (#2443, D2): his word on a matter through `correct_memory` is one event of the matter log
+// (`appendMatterEvent`), written to the legacy store too while it holds the matter (shadow mode): the two never part.
+test("his-control-in-the-log: his take, hand-back, Later and Mark as done on a matter the log holds are owner events there and in the legacy store; his take of what he holds writes nothing", async () => {
+  const { appendMatter, findMatter } = await import(
+    "../memory/matters/matter-store"
+  );
+  const { appendMatterEvent, readMatterLog } = await import(
+    "../memory/matters/matter-events"
+  );
+  const { MATTER_LOG, MATTER_VERSIONS } = await import(
+    "../memory/memory-files"
+  );
+  const clear = () => {
+    rmSync(MATTER_VERSIONS, { force: true });
+    rmSync(MATTER_LOG, { force: true });
+  };
+  clear();
+  const at = "2026-11-18T10:00:00.000Z";
+  appendMatter({
+    areas: [],
+    at,
+    deadline: null,
+    delivery: "offer",
+    evidence: "strong",
+    feedback: null,
+    goal: "The boiler works",
+    id: matter.id,
+    impact: "medium",
+    materialChange: "none",
+    matterKey: matter.id,
+    nextLook: null,
+    notifiedAt: null,
+    notifiedDeadline: null,
+    notifiedVersions: null,
+    people: [],
+    policyHash: "0123456789abcdef",
+    projects: [],
+    rev: 1,
+    schemaVersion: 1,
+    snoozedUntil: null,
+    sources: [{ at, sourceRef: "msg:gmail|c002" }],
+    state: "open",
+    steps: [],
+    title: "Boiler",
+    unknowns: [],
+  });
+  appendMatterEvent({
+    at,
+    by: "owner",
+    goal: "The boiler works",
+    kind: "opened",
+    matterId: matter.id,
+    origin: "ask",
+    people: [],
+    primary: { at, ref: "msg:gmail|c002" },
+    projects: [],
+  });
+  const word = (correction: Record<string, unknown>) => ({
+    correction: { ...correction, matter: matter.id },
+    kind: "memory" as const,
+  });
+  const events = () =>
+    readMatterLog(MATTER_LOG)
+      .filter((e) => e.kind !== "opened")
+      .map((e) => ({
+        by: e.by,
+        kind: e.kind,
+        ...("action" in e && { action: e.action }),
+        ...("ending" in e && { ending: e.ending }),
+      }));
+  try {
+    expect(
+      await correct(word({ holder: "owner", kind: "matter-holder" }))
+    ).toMatchObject({ done: [{ control: "owner", lifecycle: "open" }] });
+    expect(findMatter(matter.id)?.ownerHoldsSince).toBeDefined();
+    expect(
+      await correct(word({ holder: "owner", kind: "matter-holder" }))
+    ).toEqual({ done: [] });
+    await correct(word({ holder: "life", kind: "matter-holder" }));
+    expect(findMatter(matter.id)?.ownerHoldsSince).toBeUndefined();
+    await correct(word({ kind: "matter-later" }));
+    expect(findMatter(matter.id)?.deferredAt).toBeDefined();
+    await correct(word({ kind: "outdated" }));
+    expect(findMatter(matter.id)?.state).toBe("done");
+    expect(events()).toEqual([
+      { action: "take", by: "owner", kind: "control" },
+      { action: "hand_back", by: "owner", kind: "control" },
+      { action: "defer", by: "owner", kind: "control" },
+      { by: "owner", ending: "done", kind: "closed" },
+    ]);
+  } finally {
+    clear();
+  }
+});
