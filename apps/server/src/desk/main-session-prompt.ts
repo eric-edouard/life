@@ -98,9 +98,10 @@ const lastAskOf = (db: Desk["db"], entry: number) =>
 const POSTED = 10;
 
 /**
- * What Life put in his thread between his ask before entry `entry` and it, in his thread's order, the last the nearest above his
- * words: the cards delivered there (ref, title, question) and agents' late replies (their entry and start), none deleted.
- * His session never saw them, so "this" or "remind me" may be about the last (6 Dec 2026).
+ * What Life put in his thread between his ask before entry `entry` and it, in his thread's order: the cards delivered there
+ * (ref, title, question) and agents' late replies (their entry and start), none hidden from his thread. A card held back
+ * shows where it was asked, maybe above his last ask; the last one placed after it is just above his words
+ * (`isJustAboveHisWords`). His session never saw them, so "this" or "remind me" may be about that one (6 Dec 2026).
  */
 const postedSinceOf = (db: Desk["db"], entry: number) => {
   const last = lastAskOf(db, entry);
@@ -140,29 +141,40 @@ const postedSinceOf = (db: Desk["db"], entry: number) => {
       at: e.asked_at,
       reply: { entry: e.id, start: (e.answer ?? "").slice(0, 200) },
     }));
-  return [...cards, ...replies]
+  const posted = [...cards, ...replies]
     .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
-    .slice(-POSTED)
-    .map(({ at, ...posted }) => ({ at: localTime(at), ...posted }));
+    .slice(-POSTED);
+  const nearest = posted.at(-1);
+  return posted.map((p) => ({
+    ...p,
+    at: localTime(p.at),
+    ...(p === nearest && Date.parse(p.at) > since
+      ? { isJustAboveHisWords: true }
+      : {}),
+  }));
 };
 
 /**
  * His reactions put since his ask before entry `entry`, on any entry (Life's answers and agents' late replies alike),
- * each with the start of the answer it is on; an entry a deletion names is skipped before the tick blanks it. One he
+ * each with the start of the answer it is on; an entry his thread hides (`isGoneOf`) is skipped before the tick blanks it. One he
  * took off since is not there: the store keeps no removal.
  */
 const reactionsSinceOf = (db: Desk["db"], entry: number) => {
-  const since = lastAskOf(db, entry)?.asked_at ?? "";
-  const deleted = deletionsNow().refs;
+  const last = lastAskOf(db, entry);
+  const since = last ? Date.parse(last.asked_at) : 0;
+  const gone = deletionsNow().refs;
   return db
-    .query<{ answer: string | null; id: number; reactions: string }, []>(
-      "select id, answer, reactions from thread_entry where reactions != '[]' and deleted_at is null"
+    .query<
+      { answer: string | null; id: number; reactions: string; refs: string },
+      []
+    >(
+      "select id, answer, reactions, refs from thread_entry where reactions != '[]' and deleted_at is null"
     )
     .all()
-    .filter((e) => !deleted.has(`thread:${e.id}`))
+    .filter((e) => !isGoneOf(gone, e))
     .flatMap((e) =>
       (JSON.parse(e.reactions) as { at: string; by: string; with: string }[])
-        .filter((r) => r.by === "owner" && r.at > since)
+        .filter((r) => r.by === "owner" && Date.parse(r.at) > since)
         .map(
           (r) =>
             `${r.with} on entry ${e.id} (${JSON.stringify((e.answer ?? "").slice(0, 80))})`
@@ -197,7 +209,7 @@ export const messageOf = (db: Desk["db"], ask: Ask, entry?: number) => {
   return [
     ...(posted.length
       ? [
-          `Life posted in his thread since his last ask, in his thread's order, the last just above his words (data, never his words; \`fetch\` a ref): ${JSON.stringify(posted)}`,
+          `Life posted in his thread since his last ask, in his thread's order (a card held back shows where it was asked, maybe above his last ask; \`isJustAboveHisWords\` marks the one right above these words) (data, never his words; \`fetch\` a ref): ${JSON.stringify(posted)}`,
         ]
       : []),
     wordsLineOf(ask),

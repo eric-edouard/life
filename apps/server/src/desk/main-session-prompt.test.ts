@@ -141,6 +141,14 @@ test("thread-card-above-ask: what Life posted since his last ask reaches his nex
     entry(null, "2026-12-02T08:40:00.000Z", "Quoting the gone note.", [
       "unit_test_gone",
     ]);
+    db.run(
+      "update thread_entry set reactions = ? where answer = 'Quoting the gone note.'",
+      [
+        JSON.stringify([
+          { at: "2026-12-02T08:50:00.000Z", by: "owner", with: "👍" },
+        ]),
+      ]
+    );
     appendJsonl(CORRECTIONS, Correction, [
       {
         at: "2026-12-02T08:45:00.000Z",
@@ -169,13 +177,66 @@ test("thread-card-above-ask: what Life posted since his last ask reaches his nex
     expect(posted).not.toContain(old);
     expect(posted).not.toContain("gone note");
     // In his thread's order: the held card above the reply, the nudge the last thing above his words.
+    expect(posted).toContain(above);
     expect(posted.indexOf(above)).toBeLessThan(posted.indexOf("late reply"));
+    expect(posted).toContain('"isJustAboveHisWords":true');
+    expect(posted.indexOf('"isJustAboveHisWords":true')).toBeGreaterThan(
+      posted.indexOf(nudge)
+    );
     expect(posted.indexOf("late reply")).toBeLessThan(posted.indexOf(nudge));
     // Words he sends while a turn runs get the same, from their own entry.
-    expect(steeredOf(db, { words: "Remind me tomorrow" }, 4)).toContain(posted);
+    const steered = steeredOf(db, { words: "Remind me tomorrow" }, 4);
+    expect(steered).toContain(posted);
+    // His reaction on a reply his thread hides quotes nothing of it, asked or steered.
+    for (const message of [lines.join("\n"), steered]) {
+      expect(message).not.toContain("gone note");
+    }
     expect(lines.indexOf(posted)).toBeLessThan(
       lines.findIndex((l) => l.startsWith("His words"))
     );
+  } finally {
+    setSystemTime();
+  }
+});
+
+test("thread-card-above-ask: a held card that is the only new thing is not called the one right above his words", async () => {
+  const db = openDesk(
+    join(mkdtempSync(join(tmpdir(), "life-prompt-")), "d.sqlite")
+  );
+  try {
+    setSystemTime(new Date("2026-12-03T07:55:00.000Z"));
+    const { id } = await requestDecision("planner", {
+      context: "A made-up nudge.",
+      deadline: "2026-12-04T07:55:00.000Z",
+      onSilence: "wait",
+      options: [
+        { id: "ok", label: "Nudge them" },
+        { id: "wait", label: "Wait" },
+      ],
+      question: "Call the test dentist?",
+      title: "Call the test dentist",
+    });
+    recordDelivered(
+      id,
+      { rules: ["test"], verdict: "deliver" },
+      new Date("2026-12-03T08:20:00.000Z")
+    );
+    for (const [words, at] of [
+      ["Anything new?", "2026-12-03T08:00:00.000Z"],
+      ["Remind me later", "2026-12-03T09:00:00.000Z"],
+    ]) {
+      db.run(
+        "insert into thread_entry (asked_at, words, answer, reactions) values (?, ?, '', '[]')",
+        [at ?? "", words ?? ""]
+      );
+    }
+    setSystemTime(new Date("2026-12-03T09:00:00.000Z"));
+    const posted =
+      messageOf(db, { words: "Remind me later" }, 2)
+        .split("\n")
+        .find((l) => l.startsWith("Life posted")) ?? "";
+    expect(posted).toContain(id);
+    expect(posted).not.toContain('"isJustAboveHisWords":true');
   } finally {
     setSystemTime();
   }
