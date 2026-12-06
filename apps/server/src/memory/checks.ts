@@ -222,7 +222,7 @@ const BUILDERS: Record<CheckKind, (c: Ctx) => Ranked[]> = {
   },
   /** Every held (`probably_done`) attention matter whose observer judged his word worth asking (`endingAskedAt`). */
   ending: (c) => [
-    ...(c.probablyDoneAttention ?? []).flatMap((m) => {
+    ...(c.heldAttention ?? []).flatMap((m) => {
       const closingRef = m.closingRefs?.[0];
       if (!(closingRef && m.endingAskedAt) || c.deleted.has(m.id)) {
         return [];
@@ -718,6 +718,10 @@ async function readChecks(
     dismissedChecks: readDismissedChecks(),
     fixes,
     fixing: fixingOf(held?.complaints?.(all) ?? []),
+    heldAttention: attentionMatters.filter(
+      (m) =>
+        m.state === "ending_unconfirmed" && (m.closingRefs?.length ?? 0) > 0
+    ),
     heldByAgents: held?.read() ?? null,
     isAttentionHidden: ask.isAttentionHidden,
     isForHandOut: (id) => forHandOut.has(id),
@@ -745,10 +749,6 @@ async function readChecks(
     payWith: settings().payments?.payWith,
     people,
     places: readPlaces(),
-    probablyDoneAttention: attentionMatters.filter(
-      (m) =>
-        m.state === "ending_unconfirmed" && (m.closingRefs?.length ?? 0) > 0
-    ),
     samePersons: samePersonPairsOf(people),
     titles,
     today,

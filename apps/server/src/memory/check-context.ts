@@ -61,6 +61,8 @@ export interface CheckInputs {
   fixes?: readonly Fix[];
   /** His complaints at work with the caretaker, by the cause each names (`causeOf`): that card shows it being fixed. */
   fixing?: ReadonlyMap<string, BeingFixed>;
+  /** Held (`probably_done`) attention matters: those the observer asks him about (`endingAskedAt`) surface as `"ending"` checks until confirmed or rejected. */
+  heldAttention?: readonly AttentionMatter[];
   /** Every registered agent's anchors as facts (host's `heldByAgents`), for the hold rule (`isHeldOf`); null while the desk is off or unreadable: then no new matter is offered. */
   heldByAgents: readonly AgentHold[] | null;
   /** Unified attention-store move-hiding gate (`attentionMoveHiddenOf`). */
@@ -128,8 +130,6 @@ export interface CheckInputs {
     >[];
   };
   places?: YourMoveInputs["places"];
-  /** Held (`probably_done`) attention matters: those the observer asks him about (`endingAskedAt`) surface as `"ending"` checks until confirmed or rejected. */
-  probablyDoneAttention?: readonly AttentionMatter[];
   /** The guesses that may be someone else (`samePersonPairsOf`), worked out once by the reader. */
   samePersons: ReturnType<typeof samePersonPairsOf>;
   /** The chat or thread a unit is in, by unit id: where a step was said (`to`); only the units the steps of endings and new matters are in. */

@@ -52,7 +52,7 @@ export function recheckOf(m: Pick<AttentionMatter, "at" | "id">): string {
 
 /**
  * `m` as stored: an open matter always carries its next check (`recheckOf` when none was set), a held one
- * (`probably_done`) too, a closed one none; Life's close marks (`closedBy`, `endingAskedAt`) only where they hold. Pure.
+ * (`ending_unconfirmed`) too, a closed one none; Life's close marks (`closedBy`, `endingAskedAt`) only where they hold. Pure.
  */
 export function withNextCheck(m: AttentionMatter): AttentionMatter {
   const { closedBy, endingAskedAt, ...rest } = m;
@@ -538,7 +538,7 @@ const CLOSING_EVIDENCE: Partial<Record<string, AttentionMatter["evidence"]>> = {
   ending_unconfirmed: "uncertain",
 };
 
-/** Life's one closing version of `current` on `sources`: `done`, `probably_done` (held, next check) or `dismissed`. Pure. */
+/** Life's one closing version of `current` on `sources`: `done`, `ending_unconfirmed` (held, next check) or `dismissed`. Pure. */
 function closedVersionOf(
   current: AttentionMatter,
   sources: readonly AttentionSource[],
@@ -607,7 +607,7 @@ const heldAgainOf = (
 
 /**
  * Pure reducer applying an Observer `resolve` with fresh-read verification (every closing source read in this run, a
- * cited one read again), pair-scoped rejection check, a `done` or `probably_done` resting on something newer than the
+ * cited one read again), pair-scoped rejection check, a `done` or `ending_unconfirmed` resting on something newer than the
  * line that raised it (`isNewerThanRaised`), then a close (`closedVersionOf`) or, on a held matter, a hold
  * (`heldAgainOf`): his word is asked only on a look after the one that held it.
  */

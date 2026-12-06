@@ -226,7 +226,7 @@ test("resolve requires fresh-read verification, enforces two-tier closure, and s
   });
   expect(badQuote.ok).toBe(false);
 
-  // Uncertain evidence with verified structured record -> probably_done.
+  // Uncertain evidence with verified structured record -> ending_unconfirmed.
   const uncertain = applyResolve(
     m,
     AttentionResolve.parse({

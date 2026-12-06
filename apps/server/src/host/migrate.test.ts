@@ -87,12 +87,12 @@ test("the settings step folds `lifelog.url` into `voice.url` and drops `lifelog`
   expect(settingsOf(done)).toBe(done);
 });
 
-test("the corrections step: his I don't care on a name becomes that name's question dismissed, line for line; every other line stays byte for byte", async () => {
+test("the corrections step: his I don't care on a name becomes that name's question dismissed, line for line; every other line stays byte for byte, a note quoting the old kind included", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
   mkdirSync(join(dir, "memory"));
   const path = join(dir, "memory", "corrections.jsonl");
   const other =
-    '{"at":"2026-11-15T09:00:00.000Z","kind":"wrong","observations":["obs_000000000001"],"schemaVersion":1}';
+    '{"at":"2026-11-15T09:00:00.000Z","kind":"wrong","note":"not-worth-naming","observations":["obs_000000000001"],"schemaVersion":1}';
   const uncared = JSON.stringify({
     at: "2026-11-15T09:00:00.000Z",
     kind: "not-worth-naming",

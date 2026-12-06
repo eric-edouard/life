@@ -108,12 +108,16 @@ function migrateSettingsFile(state: string) {
 
 const OLD_KIND = '"not-worth-naming"';
 
+/** Whether a corrections line is his old "I don't care" on a name: by its parsed kind, never the words of a note. */
+const isOldCorrection = (line: string) =>
+  line.includes(OLD_KIND) && JSON.parse(line).kind === "not-worth-naming";
+
 /**
  * One corrections line as it reads now: his "I don't care" on a name (`nameOrHandle`) becomes his dismissal of that
  * name's question, `name:<nameKey>` (`checks.ts`), its time and note kept. Any other line comes back byte for byte. Pure.
  */
 export function correctionLineOf(line: string) {
-  if (!line.includes(OLD_KIND)) {
+  if (!isOldCorrection(line)) {
     return line;
   }
   const { nameOrHandle, ...rest } = JSON.parse(line) as {
@@ -178,7 +182,7 @@ export const migrateCorrections = (dir: string) =>
     after: "Memory: I don't care on a name became a dismissed question",
     before: "Memory: before dismissed questions replace names not worth naming",
     file: "corrections.jsonl",
-    isOld: (l) => l.includes(OLD_KIND),
+    isOld: isOldCorrection,
     lineOf: correctionLineOf,
     what: "his corrections hold `not-worth-naming`",
   });

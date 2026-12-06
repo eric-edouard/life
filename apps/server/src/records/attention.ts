@@ -153,7 +153,7 @@ export const AttentionMatter = z
     deferredAt: isoDateTime.optional(),
     delayCost: text(600).optional(),
     delivery: AttentionDelivery,
-    /** When the observer, looking again at a matter it holds `probably_done`, judged his word worth asking: its ending check shows from then. */
+    /** When the observer, looking again at a matter it holds `ending_unconfirmed`, judged his word worth asking: its ending check shows from then. */
     endingAskedAt: isoDateTime.optional(),
     evidence: AttentionEvidence,
     feedback: AttentionFeedback.nullable().default(null),
@@ -227,7 +227,7 @@ export const AttentionUpsert = z
 export type AttentionUpsert = z.infer<typeof AttentionUpsert>;
 
 /**
- * What Stage 2 Observer proposes to end an open, offered or held matter: `done` on clear proof, `probably_done` (held,
+ * What Stage 2 Observer proposes to end an open, offered or held matter: `done` on clear proof, `ending_unconfirmed` (held,
  * watched, asked only on `ask`) on an indirect clue, `dismissed` when it no longer needs doing; `nextCheck`, when a
  * held one is looked at again.
  */
