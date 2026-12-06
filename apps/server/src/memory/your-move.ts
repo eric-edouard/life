@@ -101,17 +101,28 @@ export const isMoveHiddenOf =
     return Boolean(move?.isMoveHidden || move?.isQuiet);
   };
 
-/** The steps the open matters' cards show (`yourMoveOf`): whose sentences the checks read. Pure. */
+/** A matter's newest step: the latest evidence it cites. Pure. */
+const newestStepOf = <S extends Pick<MatterStepNow, "at">>(
+  steps: readonly S[]
+) =>
+  steps.reduce<S | undefined>(
+    (a, s) => (a && Date.parse(a.at) >= Date.parse(s.at) ? a : s),
+    undefined
+  );
+
+/** The steps the open matters' cards show (`yourMoveOf`) and each one's newest step (`lastMentionedOf`): whose sentences the checks read. Pure. */
 export const yourMoveStepsOf = (
   matters: readonly (AskedMatter & {
     open: boolean;
     openSteps: Step[];
+    steps: readonly Pick<MatterStepNow, "at" | "ref">[];
   })[],
   c: MoveGate
 ) =>
-  matters.flatMap((v) =>
-    v.open ? (yourMoveOf(v, askOf(c, v))?.step.ref ?? []) : []
-  );
+  matters.flatMap((v) => {
+    const move = v.open ? yourMoveOf(v, askOf(c, v)) : undefined;
+    return move ? [move.step.ref, newestStepOf(v.steps)?.ref ?? []].flat() : [];
+  });
 
 /** The place each observation an appointment was read from is at, by the observation's id; one at two places has none. Pure. */
 export function placesOf(
@@ -203,12 +214,36 @@ const deadlineOf = (due?: string) =>
       ).toISOString()
     : null;
 
-/** What the card says beside its step: what the matter also waits on. Never the matter's next step: its title is his step, and memory's next step names him in the third person (his word, 4 Dec 2026). */
-function contextOf(next: { waitsOn?: string } | undefined) {
-  const base = LIFE_CHECKS["your move"].context;
-  return next?.waitsOn
-    ? `${base} Also waiting on: ${literalOf(next.waitsOn)}.`
-    : base;
+/** What the card says beside its step: what the matter also waits on, and when it was last mentioned. Never the matter's next step: its title is his step, and memory's next step names him in the third person (his word, 4 Dec 2026). */
+function contextOf(
+  next: { waitsOn?: string } | undefined,
+  last: string | null
+) {
+  return [
+    LIFE_CHECKS["your move"].context,
+    next?.waitsOn && `Also waiting on: ${literalOf(next.waitsOn)}.`,
+    last,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
+ * When the matter was last mentioned, linked to that line, when its newest step is newer than the one asked (the card
+ * quotes the asked one already): "Last mentioned 12 Oct, in your chat with Mia." Only what the matter cites. Pure.
+ */
+function lastMentionedOf(
+  asked: Pick<MatterStepNow, "at">,
+  newest: Pick<MatterStepNow, "at" | "day" | "ref"> | undefined,
+  line: SaidLine | undefined,
+  titles: ReadonlyMap<string, string>
+) {
+  if (!(newest && Date.parse(newest.at) > Date.parse(asked.at))) {
+    return null;
+  }
+  const chat = line && titles.get(line.unit);
+  const words = `${plain(newest.day)}${chat ? `, in your chat with ${literalOf(chat)}` : ""}`;
+  return `Last mentioned ${line ? `[${words}](life:${newest.ref})` : words}.`;
 }
 
 type SaidLine = Parameters<typeof saidOfLine>[0];
@@ -248,6 +283,7 @@ export function yourMoveChecksOf(
     }
     const { due, held, isBlocking, isMoveHidden, isQuiet, since, step } = move;
     const line = c.byId.get(step.ref);
+    const newest = newestStepOf(v.steps);
     // A place name `redact` would hide part of is not shown at all.
     const place = locationOf({ name: c.places?.get(step.ref) ?? null });
     const urls = place ? mapUrlsOf({ name: place }) : undefined;
@@ -263,7 +299,15 @@ export function yourMoveChecksOf(
       asker: LIFE_ASKER,
       at: null,
       clips: [],
-      context: contextOf(v.nextStep),
+      context: contextOf(
+        v.nextStep,
+        lastMentionedOf(
+          step,
+          newest,
+          newest && c.byId.get(newest.ref),
+          c.titles
+        )
+      ),
       deadline: deadlineOf(due),
       draft: null,
       goal: v.goal?.text ?? v.name,

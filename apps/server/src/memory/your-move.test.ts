@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { writeWhole } from "../core/files";
 import type { CheckInputs } from "./check-context";
 import { checksOf, checksOnMatterOf } from "./checks";
-import { holdOn, inputs } from "./checks-test-inputs";
+import { holdOn, inputs, line } from "./checks-test-inputs";
 import type { Check } from "./life-checks";
 import { ZONES } from "./memory-files";
 import { Need, needsShownOf, parseAmount } from "./needs";
@@ -316,6 +316,16 @@ test("private-matter-never-in-inbox: a quiet matter's card is in his inbox, afte
     { ...(loud as Check), day: "2026-11-01", ref: "loud" },
   ]);
   expect(order.map((c) => c.ref)).toEqual(["loud", "quiet"]);
+  // Under "Still yours to do?", the matter's latest evidence, linked: newer than the step it asks.
+  const [told] = moves({
+    ...solo,
+    attentionGateOf: () => "quiet",
+    lines: [line({ id: WAIT.ref, unit: "unit_000000000009" })],
+    titles: new Map([["unit_000000000009", "Noor"]]),
+  });
+  expect(told?.context).toContain(
+    `Last mentioned [21 Oct, in your chat with Noor](life:${WAIT.ref}).`
+  );
   // Never handed out.
   expect(
     isMoveHiddenOf({ attentionGateOf: () => "quiet", today: "2026-11-28" })(
