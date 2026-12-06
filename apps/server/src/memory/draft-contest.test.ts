@@ -296,14 +296,17 @@ test("thread-card-above-ask: the revision of a card that went ungated past its w
     const held = await ask(HOLDER, NOW, { ask: "Reply to the group" });
     setSystemTime(revisedAt);
     askRevision(held.id, "Warmer", revisedAt);
+    // Its draft read takes a minute: the line is written then, after the `now` it was asked with.
+    const writtenAt = new Date(revisedAt.getTime() + MIN);
+    setSystemTime(writtenAt);
     const revision = await ask(HOLDER, revisedAt, {
       ask: "Reply to the group",
       changed: ["edit:words"],
       revises: held.id,
     });
-    const d = of(revision.id, revisedAt);
+    const d = of(revision.id, writtenAt);
     expect(d?.at).toBe(NOW.toISOString());
-    expect(d && deliveredAtOf(d, revisedAt)).toBe(revisedAt.toISOString());
+    expect(d && deliveredAtOf(d, writtenAt)).toBe(writtenAt.toISOString());
   } finally {
     setSystemTime();
   }
