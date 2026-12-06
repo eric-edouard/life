@@ -67,6 +67,16 @@ extension ActionState where Proof == ActionProof {
                 return (delivery.word, detail)
             }
         }
+        let option = check.options.first { request.options.contains($0.id) }
+        if let outcome = AnswerOutcome.of(self, option: option, needs: check.needs) {
+            let word =
+                switch outcome.state {
+                case .settled: "Done"
+                case .running, .looking: "Under way"
+                case .waitingOnSomeone: "Still open"
+                }
+            return (word, outcome.line)
+        }
         if let said = heldAnswerWords(as: "Done") { return (said.isDone ? "Done" : "Not done", said.words) }
         return ("Not sure.", "Open Life to check \(check.title) before trying again.")
     }

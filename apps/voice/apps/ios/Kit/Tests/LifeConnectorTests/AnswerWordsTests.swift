@@ -120,4 +120,23 @@ import Testing
         .notificationOutcome(for: runCheck, request: AnswerRequest(ref: "dec_run", options: ["run"]))
     #expect(runOutcome.word == "Not done")
     #expect(runOutcome.line == "Your answer was recorded. Apify limit reached.")
+
+    // "I'm at my Mac" on an access card when permission is still missing (`doneSeen.state = "not_found"`): uses
+    // `AnswerOutcome.of` so the notification shows "Asked on your Mac" instead of "Done".
+    let accessCheck = try #require(
+        DecisionNotification.check(
+            """
+            {"ref":"dec_access","pushId":"0123456789abcdef","group":"fix","title":"Give Life Contacts access",\
+            "question":"At your Mac?","asker":"life","doneSeenBy":"access","clips":[],"likelyPeople":[],"links":[],\
+            "options":[{"id":"at-mac","label":"I'm at my Mac","looks":true}]}
+            """))
+    let accessPending = try JSONDecoder().decode(
+        AnswerResult.self,
+        from: Data(
+            #"{"ref":"dec_access","kind":"agent question","send":null,"start":null,"doneSeen":{"state":"not_found","line":"Asked on your Mac"}}"#
+                .utf8))
+    let accessOutcome = ActionState<ActionProof>.succeeded(.answered(accessPending), steps: [])
+        .notificationOutcome(for: accessCheck, request: AnswerRequest(ref: "dec_access", options: ["at-mac"]))
+    #expect(accessOutcome.word == "Still open")
+    #expect(accessOutcome.line == "Asked on your Mac")
 }
