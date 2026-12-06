@@ -297,8 +297,8 @@ const checks: Record<string, () => void> = {
     );
   },
   "send-flies-to-bubble": () => {
-    expect(app("RootView")).toContain(".sendFlightCopy(sendFlight)");
-    expect(app("DesignSystem/QuestionBlock")).toContain("flight?.leaveFrom(");
+    expect(app("RootView")).toContain("SendFlightCopy(flight: sendFlight)");
+    expect(app("DesignSystem/QuestionBlock")).toContain("flight.leaving(from:");
     expect(app("Thread/ThreadView")).toContain(
       "sendFlight?.launch(entryID: sent)"
     );

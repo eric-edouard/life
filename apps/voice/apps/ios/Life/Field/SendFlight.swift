@@ -29,8 +29,12 @@ final class SendFlight {
         if !frame.isEmpty { fieldFrame = frame }
     }
 
-    /// The next send leaves from this tapped control rather than the composer.
-    func leaveFrom(_ frame: CGRect) { tappedFrame = frame }
+    /// A send made in `send` leaves from this tapped control rather than the composer; after it, the composer again.
+    func leaving(from frame: CGRect?, _ send: () -> Void) {
+        tappedFrame = frame
+        defer { tappedFrame = nil }
+        send()
+    }
 
     /// Arms a flight for a newly appended thread entry, from the tapped control or else the composer.
     func launch(entryID: UUID) {
@@ -50,13 +54,14 @@ final class SendFlight {
     /// The bubble reports where it is; the first report starts the copy's flight.
     func land(_ entryID: UUID, at target: CGRect, words: String, files: [ThreadFile]) {
         guard var flight, flight.entryID == entryID, !target.isEmpty else { return }
+        guard Date.now.timeIntervalSince(launchedAt) < Self.ttl else { return }
         let isFirst = flight.target == nil
-        guard isFirst || Date.now.timeIntervalSince(launchedAt) < Self.ttl else { return }
         flight.target = target
         (flight.words, flight.files) = (words, files)
         self.flight = flight
         guard isFirst else { return }
         DispatchQueue.main.async {
+            guard self.flight?.entryID == entryID else { return }
             withAnimation(Motion.sendFlight) {
                 self.flight?.hasLeft = true
             } completion: {
@@ -84,11 +89,6 @@ extension View {
     func sendFlightLanding(id: UUID, words: String, files: [ThreadFile]) -> some View {
         modifier(SendFlightLanding(entryID: id, words: words, files: files))
     }
-
-    /// The copy of his bubble in flight, drawn over the whole screen.
-    func sendFlightCopy(_ flight: SendFlight) -> some View {
-        overlay(alignment: .topLeading) { SendFlightCopy(flight: flight) }
-    }
 }
 
 private struct SendFlightLanding: ViewModifier {
@@ -112,7 +112,8 @@ private struct SendFlightLanding: ViewModifier {
 
 /// The copy: his bubble's row at the thread's width, its trailing edge and middle starting on the control he sent from,
 /// scaled to that control's height, then springing to the bubble's place.
-private struct SendFlightCopy: View {
+/// Drawn by `RootView` over the whole screen, the composer included.
+struct SendFlightCopy: View {
     let flight: SendFlight
 
     var body: some View {

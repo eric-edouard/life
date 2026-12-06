@@ -17,8 +17,11 @@ struct QuestionBlock: View {
         PairsOrStack(spacing: Metrics.Spacing.s, isStacked: size.isAccessibilitySize) {
             ForEach(ordered, id: \.self) { answer in
                 Button(answer) {
-                    if let frame = frames.byAnswer[answer] { flight?.leaveFrom(frame) }
-                    say(answer)
+                    if let flight {
+                        flight.leaving(from: frames.byAnswer[answer]) { say(answer) }
+                    } else {
+                        say(answer)
+                    }
                 }
                 .buttonStyle(PillStyle(kind: answer == recommended ? .filled : .quiet, size: .row))
                 .onGeometryChange(for: CGRect.self) {
