@@ -312,7 +312,7 @@ describe("sweepMatters (#1951)", () => {
     expect(res.applied.map((m) => m.id)).toEqual([second.id]);
   });
 
-  // Regression case matter-stale-write-over-his-control: a 30-290 s look wrote back over his Dismiss.
+  // Regression case attention-stale-write-over-his-control: a 30-290 s look wrote back over his Dismiss.
   test("his Dismiss while the observer looks wins: the look's stale version is dropped", async () => {
     const file = tempFile();
     const now = new Date("2026-12-02T12:00:00.000Z");
@@ -387,7 +387,7 @@ describe("sweepMatters (#1951)", () => {
     expect(latest?.rev).toBe(2);
   });
 
-  // Regression case matter-closure-on-stored-text: a closure rested on a cited source's stored quote.
+  // Regression case attention-closure-on-stored-text: a closure rested on a cited source's stored quote.
   test("a closure on a source the matter cites reads it again first, and is refused when it no longer reads", async () => {
     const now = new Date("2026-12-02T12:00:00.000Z");
     // The courier's later line, already cited: newer than the line that raised the matter.
@@ -470,7 +470,7 @@ describe("sweepMatters (#1951)", () => {
   });
 });
 
-// Regression case matter-private-mark-stored (round 5, gap 1): the hidden closure's `private` is a read-time mark; the
+// Regression case attention-private-mark-stored (round 5, gap 1): the hidden closure's `private` is a read-time mark; the
 // sweep's re-check and his control copied it into the versions they stored, so the matter stayed silent for good.
 test("a hidden closure's private mark is never stored: the sweep's version and his control keep the model's delivery", async () => {
   const file = tempFile();

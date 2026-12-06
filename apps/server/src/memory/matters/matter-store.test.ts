@@ -396,7 +396,7 @@ test("unit-deletion shown key hides only citing matter versions and falls back t
   expect(live[0]?.goal).toBe("Send contract");
 });
 
-// Regression case matter-deletion-freezes-matter: the next write took the hidden rev's number, so his Done stayed hidden.
+// Regression case attention-deletion-freezes-matter: the next write took the hidden rev's number, so his Done stayed hidden.
 test("his Done after a deletion reads done: its version is numbered past every stored one, never the hidden key", () => {
   const file = tempFile();
   const { deletion, rev1 } = deletedSecondVersion(file);
@@ -510,7 +510,7 @@ const threadMatterOf = (ref: string, at: string, people: string[]) => {
   return res.matter;
 };
 
-// Regression case matter-hidden-close-pings-again: deleting a closed matter's first source hid it whole, and the
+// Regression case attention-hidden-close-pings-again: deleting a closed matter's first source hid it whole, and the
 // next message on its thread made a new matter that was pushed again.
 test("a matter he closed, hidden whole by a deletion, keeps a new matter on its thread with its people quiet: it shows, never pushed", () => {
   const file = tempFile();
