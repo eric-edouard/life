@@ -7,6 +7,7 @@ import { asksAnswererOf } from "../core/settings";
 import { decode, encode } from "../memory/changes";
 import { DECISIONS } from "../memory/decision-lines";
 import { hiddenFor, type Reader } from "../memory/visibility";
+import { MESSAGES_ARRIVED } from "../sources/archived";
 import { askFilePathOf, askFilesOf, isAskSqlOf } from "./ask-files";
 import {
   channelEventTypes,
@@ -19,6 +20,7 @@ import {
   type ArrivalFacts,
   DECISION_EVENTS,
   eventTypes,
+  MESSAGE_RECEIVED,
   type PollParams,
   pollDecisions,
   pollMessagesReceived,
@@ -214,13 +216,16 @@ export const pollEvents = async (
     : await pollMessagesReceived(p);
 };
 
-/** A held poll's look again whatever its signal, and the only one for events with no signal (messages, channels). */
+/** A held poll's look again whatever its signal: the only one for channels, and for messages iMessage and Apple Mail bring (never archived). */
 const HOLD_REPOLL_MS = 10_000;
 
-/** The file each held event is signalled by (written when it happens), if any. `decision.lapsed` happens by time: its re-poll finds it. */
+/** The file each held event is signalled by (written when it happens), if any. `decision.lapsed` happens by time: its re-poll finds it; so does a message no archive copied. */
 const signalOf = (name: string) => {
   if (DECISION_EVENTS.includes(name)) {
     return DECISIONS;
+  }
+  if (name === MESSAGE_RECEIVED) {
+    return MESSAGES_ARRIVED;
   }
   return name === ASK_RECEIVED || name === ARRIVAL_CONFIRMED
     ? DESK_WRITTEN

@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { clock, DAY, HOUR } from "../core/clock";
 import { hold } from "../core/lock";
@@ -13,7 +13,12 @@ import { ownerNamesOf } from "../memory/arrival-intake";
 import { loadTruth } from "../memory/read-truth";
 import { ARCHIVED, type Archived, keptStores } from "../memory/sources";
 import { wallClockAt } from "../memory/zones";
-import { ARCHIVE, archiveDb, matrixArchive } from "../sources/archived";
+import {
+  ARCHIVE,
+  archiveDb,
+  MESSAGES_ARRIVED,
+  matrixArchive,
+} from "../sources/archived";
 import { NETWORKS } from "../sources/networks";
 import { copyWhatsapp } from "../sources/whatsapp";
 import { importWhatsappExports } from "../sources/whatsapp-export";
@@ -162,6 +167,15 @@ export async function archiveFailing(now = clock().getTime()) {
   );
 }
 
+/** A failed stamp fails no copy: the readers' own timers still come. */
+function markMessagesArrived() {
+  try {
+    writeFileSync(MESSAGES_ARRIVED, "");
+  } catch (e) {
+    log("run.error", { ...errorOf(e), step: "archive.messages_arrived" });
+  }
+}
+
 /** The stores whose copy is still running (an async one, over the network): a pass skips them. */
 const copying = new Set<string>();
 
@@ -170,9 +184,12 @@ const copying = new Set<string>();
  * async one runs on without holding the others, and the next pass skips it until it ends. The promise ends with all.
  */
 export function copyAll(failing: Set<string>, stores = keptStores()) {
-  const ended = (name: string) => {
+  const ended = ({ kind, name }: Archived, copied: number) => {
     if (failing.delete(name)) {
       log("run.end", { step: `archive.${name}` });
+    }
+    if (copied > 0 && (kind === "chat" || kind === "mail")) {
+      markMessagesArrived();
     }
   };
   const failed = (name: string, error: unknown) => {
@@ -186,7 +203,8 @@ export function copyAll(failing: Set<string>, stores = keptStores()) {
     }
   };
   const running: Promise<void>[] = [];
-  for (const { name, store } of stores.filter((s) => !copying.has(s.name))) {
+  for (const s of stores.filter((x) => !copying.has(x.name))) {
+    const { name, store } = s;
     try {
       const copied = store.copy();
       if (copied instanceof Promise) {
@@ -194,13 +212,13 @@ export function copyAll(failing: Set<string>, stores = keptStores()) {
         running.push(
           copied
             .then(
-              () => ended(name),
+              (n) => ended(s, n),
               (e) => failed(name, e)
             )
             .finally(() => copying.delete(name))
         );
       } else {
-        ended(name);
+        ended(s, copied);
       }
     } catch (error) {
       failed(name, error);

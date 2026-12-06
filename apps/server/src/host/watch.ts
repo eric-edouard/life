@@ -40,6 +40,7 @@ import {
   hasUploadedAppleHealth,
   syncAppleHealth,
 } from "../sources/apple-health";
+import { MESSAGES_ARRIVED } from "../sources/archived";
 import { signBackIn } from "../sources/remembered-sign-in";
 import { lastSeen, openStore, poll, type Store } from "../sources/voice-server";
 import { voiceServerMissing } from "../sources/voice-server-call";
@@ -360,26 +361,21 @@ async function indexLocked<T extends Parameters<typeof reindexFor>[0]>(
   return done;
 }
 
-let syncing = false;
-/** How often today's units from every source but the voice server are built (`gather`), the first a tick after start: search finds a message by its words within this. */
+/** How often today's units from every source but the voice server are built (`gather`) without news: a message archived (`MESSAGES_ARRIVED`) builds them sooner. */
 const TODAY_EVERY = 5 * MIN;
+/** A burst of messages archived builds today's units once. */
+const TODAY_SETTLE_MS = 5000;
 /** How soon a new decision line runs the card push: its appends come in bursts. */
 const DECISIONS_SETTLE_MS = 200;
-/** How soon a draft card he answered in its chat himself is withdrawn: as fast as the desk sees messages. */
-const WITHDRAW_EVERY = 30_000;
-
 /**
- * Withdraws the draft cards he answered in their chat himself (`withdrawDraftsAnsweredInChat`); the card push's trigger then
- * takes them off his phone. ponytail: reads each channel holding an open draft card from its earliest card's asking,
- * every 30 s, 14 days at most (a card's deadline); a cursor per channel if a busy one ever costs.
+ * How often the draft cards he answered in their chat himself are looked for without news (iMessage and Apple Mail,
+ * never archived, have only this): a message archived (`MESSAGES_ARRIVED`) looks at once. The card push's trigger then
+ * takes them off his phone. ponytail: each look reads each channel holding an open draft card from its earliest card's
+ * asking, 14 days at most (a card's deadline); a cursor per channel if a busy one ever costs.
  */
-function withdrawAnsweredEvery() {
-  try {
-    withdrawDraftsAnsweredInChat();
-  } catch (e) {
-    log("run.error", { ...errorOf(e), step: "watch.withdraw" });
-  }
-}
+const WITHDRAW_EVERY = 30_000;
+/** A message archived looks for his answers after this: a burst, once. */
+const WITHDRAW_SETTLE_MS = 1000;
 /**
  * Today's units as the watcher keeps them: gathered from today's chats and mail, published and reindexed under memory's
  * lock. Its evidence and people, for the readers on arrival (and the replay's desk, `desk/replay-desk.ts`).
@@ -399,26 +395,45 @@ export async function publishToday() {
 }
 
 /**
- * On its own timer, one at a time: today's units read outside the lock, written (passages prepared) and indexed under it,
- * then the files that arrived described un-awaited (`startFileDescriptions`): the next tick shows them. When a run holds
- * the lock this turn is skipped; the other way round, a night that finds the lock held waits for the next tick.
+ * What a message the archive copied (`MESSAGES_ARRIVED`) starts, each on its own trigger (runs never overlap) with its
+ * old timer the fallback: draft cards he answered in the chat itself withdrawn, today's units built. Their stops.
+ */
+export const watchMessagesArrived = () => [
+  onFileChange({
+    debounceMs: WITHDRAW_SETTLE_MS,
+    fallbackMs: WITHDRAW_EVERY,
+    job: "watch.withdraw",
+    ...fileAt(MESSAGES_ARRIVED),
+    run: () => {
+      withdrawDraftsAnsweredInChat();
+    },
+  }),
+  onFileChange({
+    debounceMs: TODAY_SETTLE_MS,
+    fallbackMs: TODAY_EVERY,
+    job: "watch.today",
+    ...fileAt(MESSAGES_ARRIVED),
+    run: syncToday,
+  }),
+];
+
+/**
+ * When a message arrives (`watchMessagesArrived`), else on its timer, one at a time: today's units read outside the
+ * lock, written (passages prepared) and indexed under it, then the files that arrived described un-awaited
+ * (`startFileDescriptions`): the next run shows them. When a run holds the lock this one is skipped; the other way
+ * round, a night that finds the lock held waits for the next.
  */
 async function syncToday() {
   // While a run holds the lock its reads would be thrown away.
-  if (syncing || isLocked()) {
+  if (isLocked()) {
     return;
   }
-  syncing = true;
-  try {
-    const { evidence, people } = await publishToday();
-    startFileDescriptions(evidence.fileEvents);
-    const voice = voiceOnce(people.truth);
-    startArrivalReader(evidence, people, voice);
-    startVoiceNaming(people, voice);
-    startIconPicks(people);
-  } finally {
-    syncing = false;
-  }
+  const { evidence, people } = await publishToday();
+  startFileDescriptions(evidence.fileEvents);
+  const voice = voiceOnce(people.truth);
+  startArrivalReader(evidence, people, voice);
+  startVoiceNaming(people, voice);
+  startIconPicks(people);
 }
 
 /**
@@ -529,12 +544,6 @@ function startIconPicks(people: Awaited<ReturnType<typeof readPeople>>) {
     });
 }
 
-function todayEvery() {
-  syncToday().catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.today" })
-  );
-}
-
 export async function watch(): Promise<number> {
   // The code it runs, read before it may wait for another install: new code meanwhile restarts it on taking over.
   const running = readRunning(LIFE_CODE_DIR);
@@ -549,10 +558,8 @@ export async function watch(): Promise<number> {
   appointmentsEvery();
   const timers = [
     setInterval(minute, MIN),
-    setInterval(withdrawAnsweredEvery, WITHDRAW_EVERY),
     setInterval(embedEvery, EMBED_EVERY),
     setInterval(describeEvery, DESCRIBE_EVERY),
-    setInterval(todayEvery, TODAY_EVERY),
     setInterval(picturesEvery, HOUR),
     setInterval(appointmentsEvery, APPOINTMENTS_EVERY),
   ];
@@ -566,6 +573,7 @@ export async function watch(): Promise<number> {
       run: pushNewCardsIfChanged,
     }),
     stopTodoListRead,
+    ...watchMessagesArrived(),
   ];
   try {
     return await (listening() ? listen(running, started) : quiet(running));

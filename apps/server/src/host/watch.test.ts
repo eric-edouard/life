@@ -1,9 +1,14 @@
 import { expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { basename, dirname } from "node:path";
 import { HOUR, MIN } from "../core/clock";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as fileTrigger from "../core/file-trigger";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as proc from "../core/proc";
 import { setSettings, settings } from "../core/settings";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as answeredHimself from "../memory/answered-himself";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as gatherModule from "../memory/gather";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -21,6 +26,7 @@ import * as unitWriter from "../memory/unit-writer";
 import * as vectors from "../memory/vectors";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as who from "../memory/who";
+import { MESSAGES_ARRIVED } from "../sources/archived";
 import {
   turnFixture as fed,
   pageFixture,
@@ -43,6 +49,7 @@ import {
   startFileDescriptions,
   syncMeasurements,
   watch,
+  watchMessagesArrived,
 } from "./watch";
 
 const LOCK_KEY = /^lock\//;
@@ -197,13 +204,29 @@ test("lifelog down, the to-do minute still runs (1 Nov: 20 h of failed polls ran
   ];
   const timer = spyOn(globalThis, "setInterval");
   const cleared = spyOn(globalThis, "clearInterval");
+  // The file triggers it starts, and those it stops on its way out.
+  const started: string[] = [];
+  const stopped: string[] = [];
+  const triggers = spyOn(fileTrigger, "onFileChange").mockImplementation(
+    (t) => {
+      started.push(t.job);
+      return () => {
+        stopped.push(t.job);
+      };
+    }
+  );
   try {
     expect(await watch()).toBe(0);
     // Every minute on its own, until new code stops the watcher.
     expect(timer).toHaveBeenCalledWith(expect.any(Function), MIN);
     expect(cleared).toHaveBeenCalledWith(timer.mock.results[0]?.value);
+    // messages-arrived-stamp: a message archived starts withdrawal and today's units, stopped with the watcher.
+    expect(started).toEqual(
+      expect.arrayContaining(["watch.withdraw", "watch.today"])
+    );
+    expect(stopped).toEqual(expect.arrayContaining(started));
   } finally {
-    for (const s of [...spies, timer, cleared]) {
+    for (const s of [...spies, timer, cleared, triggers]) {
       s.mockRestore();
     }
     server.close();
@@ -422,5 +445,46 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
     ]) {
       s.mockRestore();
     }
+  }
+});
+
+// Regression (messages-arrived-stamp, 6 Dec 2026): a draft he answered in the chat itself waited up to 30 s to be
+// withdrawn, and today's units up to 5 min, though the archive knew at once that a message arrived.
+test("messages-arrived-stamp: a message archived starts draft withdrawal and today's units, their old timers the fallback", async () => {
+  const registered: Parameters<typeof fileTrigger.onFileChange>[0][] = [];
+  const trigger = spyOn(fileTrigger, "onFileChange").mockImplementation((t) => {
+    registered.push(t);
+    return () => undefined;
+  });
+  const withdrawn = spyOn(
+    answeredHimself,
+    "withdrawDraftsAnsweredInChat"
+  ).mockReturnValue([]);
+  const gathered = spyOn(gatherModule, "gather").mockRejectedValue(
+    new Error("today's gather reached")
+  );
+  try {
+    watchMessagesArrived();
+    expect(
+      registered.map((t) => [
+        t.job,
+        t.debounceMs,
+        t.fallbackMs,
+        t.dir,
+        t.named(basename(MESSAGES_ARRIVED)),
+      ])
+    ).toEqual([
+      ["watch.withdraw", 1000, 30_000, dirname(MESSAGES_ARRIVED), true],
+      ["watch.today", 5000, 5 * MIN, dirname(MESSAGES_ARRIVED), true],
+    ]);
+    await registered[0]?.run(false);
+    expect(withdrawn).toHaveBeenCalledTimes(1);
+    await expect(Promise.resolve(registered[1]?.run(false))).rejects.toThrow(
+      "today's gather reached"
+    );
+  } finally {
+    trigger.mockRestore();
+    withdrawn.mockRestore();
+    gathered.mockRestore();
   }
 });
