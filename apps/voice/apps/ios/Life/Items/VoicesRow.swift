@@ -16,8 +16,8 @@ struct VoicesRow: View {
                 title: title,
                 marker: .bullet,
                 accessibilityID: AID.voicesRow
-            ) { zoomID in
-                door?.open(.ask(.voices(selectedRef: asks.first?.ref, sourceID: zoomID)))
+            ) {
+                door?.open(.ask(.voices(selectedRef: asks.first?.ref)))
             }
         }
     }
@@ -35,8 +35,8 @@ struct PeopleRow: View {
             ChatLinkRow(
                 title: open.count == 1 ? "Confirm one person" : "Confirm \(open.count) people",
                 marker: .bullet, accessibilityID: AID.peopleRow
-            ) { zoomID in
-                door?.open(.ask(.people(open, sourceID: zoomID)))
+            ) {
+                door?.open(.ask(.people(open)))
             }
         }
     }
@@ -52,7 +52,7 @@ struct VoicesFullScreenContent: View {
     @State private var tapped: String?
     @Environment(LifeStore.self) private var life
     @Environment(\.calendar) private var calendar
-    @Environment(\.closeOverlay) private var closeOverlay
+    @Environment(\.dismiss) private var dismiss
 
     private var asks: [ThreadAsk] { life.asks.voiceAsks }
     private var current: Check? {
@@ -126,7 +126,7 @@ struct VoicesFullScreenContent: View {
                     isSettled: true,
                     mark: .tick
                 )
-                Button("Back to chat") { closeOverlay() }
+                Button("Back to chat") { dismiss() }
                     .buttonStyle(.pill(.quiet))
             }
             .padding(.top, Metrics.Spacing.l)

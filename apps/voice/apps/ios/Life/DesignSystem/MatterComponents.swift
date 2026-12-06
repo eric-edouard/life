@@ -16,16 +16,14 @@ struct MatterSectionHeading: View {
     }
 }
 
-/// Compact breadcrumb link at the top of a full-screen Ask view that zooms straight into its full-screen Matter view.
+/// Compact breadcrumb link at the top of a full-screen Ask view that opens its full-screen Matter view.
 struct MatterBreadcrumbLink: View {
     let title: String
-    let open: (_ zoomID: String) -> Void
-
-    @State private var zoomID = UUID().uuidString
+    let open: () -> Void
 
     var body: some View {
         Button {
-            open(zoomID)
+            open()
         } label: {
             HStack(spacing: Metrics.Spacing.xs) {
                 Text(title)
@@ -41,7 +39,6 @@ struct MatterBreadcrumbLink: View {
             .background(Palette.tint, in: .capsule)
         }
         .buttonStyle(.plain)
-        .zoomSource(zoomID)
         .accessibilityLabel("Open matter \(title)")
     }
 }
