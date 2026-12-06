@@ -58,7 +58,7 @@ export type CheckedExchange = ReturnType<
   typeof checkedMoves
 >["exchanges"][number];
 /** One exchange of a reply; its moves are checked one by one (`movesOf`). */
-const ExchangeEntry = z.object({
+export const ExchangeEntry = z.object({
   exchange: z.int().min(0),
   moves: z.array(z.unknown()),
 });

@@ -11,8 +11,12 @@ import { OUT } from "./memory-files";
 const LOCK_NAME = ".nightly.lock";
 /** In the data repo, not in derived/: every worktree shares one lock with production. */
 export const LOCK = join(OWNER_DATA_DIR, LOCK_NAME);
+/** The night's own lock beside memory's, held its whole run: `unlockedFor` lets memory's go, never this one. */
+const NIGHT_LOCK = `${LOCK}.night.lock`;
 /** When the run holding memory's lock took it, or null when none holds it. */
 export const lockedSince = () => held(LOCK)?.since ?? null;
+/** When the processing going on started: a night's, held across its sweep (`unlockedFor`), else memory's lock's; null when none runs. */
+export const processingSince = () => held(NIGHT_LOCK)?.since ?? lockedSince();
 /** True while a run holds the lock: the watcher then leaves memory/ and the index alone. */
 export const isLocked = () => lockedSince() !== null;
 /** Each `locked` run's own hold on the lock (`unlockedFor` lets it go and takes it back), never shared between runs. */
@@ -35,8 +39,6 @@ export async function locked<T>(run: () => Promise<T>) {
   }
 }
 
-/** The night's own lock beside memory's, held its whole run: `unlockedFor` lets memory's go, never this one. */
-const NIGHT_LOCK = `${LOCK}.night.lock`;
 /** Runs one night under both locks: a hand `--force` never starts a second night while the first's sweep runs unlocked. */
 export async function nightLocked<T>(run: () => Promise<T>) {
   const night = takeOwned(NIGHT_LOCK);

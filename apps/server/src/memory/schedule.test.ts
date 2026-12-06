@@ -41,6 +41,11 @@ test("the guard runs only after 05:00, once a day, three tries at most", () => {
   expect(decide(tick(7), st("failed", 2))).toBe("run");
   expect(decide(tick(8), st("failed", 3))).toBe("skip");
   expect(decide(tick(8), st("ok", 0, "2026-10-14"))).toBe("run");
+  // a try that ran two hours before it failed waits from its failure, not its start
+  const long = { ...st("failed", 1), failedAt: `${day}T07:00:00.000Z` };
+  expect(decide(tick(7, 30), long)).toBe("skip");
+  expect(decide(tick(8), long)).toBe("run");
+  expect(nextNight(tick(7, 30), long).earliest).toBe(`${day}T08:00:00.000Z`);
 });
 
 test("the backup is due once the night is done for the day or from 09:00, once a day, three tries at most", () => {

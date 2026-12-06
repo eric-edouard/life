@@ -21,6 +21,8 @@ export const isOutOfTries = (used: number) => used >= MAX_ATTEMPTS;
 export interface JobState {
   attempts: number;
   date: string;
+  /** When the last failed try ended: its wait counts from there, never from its start (a night may run for hours). */
+  failedAt?: string;
   /** The instant the job's tick started, for comparing its date in the host's current zone. */
   lastAt: string;
   /** When the last successful night ended: what the next report counts from. */
@@ -44,7 +46,7 @@ type ScheduleTime = ReturnType<typeof scheduleAt>;
  * temp folder gone, the network) no longer takes all three tries, a tick apart (1 Dec 2026).
  */
 const retryAt = (state: JobState) =>
-  Date.parse(state.lastAt) + state.attempts * HOUR;
+  Date.parse(state.failedAt ?? state.lastAt) + state.attempts * HOUR;
 const isTooSoon = (now: Date, state: JobState) =>
   now.getTime() < retryAt(state);
 
@@ -180,6 +182,7 @@ export function recordState(
   const state: JobState = {
     attempts: ok ? attempts : attempts + 1,
     date: tick.date,
+    failedAt: ok ? undefined : clock().toISOString(),
     lastAt: tick.now.toISOString(),
     okAt: ok ? clock().toISOString() : prev?.okAt,
     status: ok ? "ok" : "failed",

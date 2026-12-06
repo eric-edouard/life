@@ -189,7 +189,7 @@ test("a store holding a retired read's lines beside an asked read's still indexe
   ]);
 });
 
-test("case exchange-omitted-retried: an exchange a reply left out is asked again, until three replies left it out", () => {
+test("case exchange-omitted-retried: an exchange a reply left out, or gave no valid entry, is asked again, until three replies left it out", () => {
   const where = join(dir, "omitted");
   const keys = ["whatsapp|a", "whatsapp|b"];
   const store = (exchanges: unknown[], run: string) =>
@@ -216,7 +216,7 @@ test("case exchange-omitted-retried: an exchange a reply left out is asked again
   const read = (k: string[]) => replyOf(k, "mentions", readReplyIndex(where));
   expect(read(["whatsapp|a"])).toBeDefined();
   expect(read(["whatsapp|b"])).toBeUndefined();
-  store([{ exchange: 0, moves: [] }], "r2");
+  store([{ exchange: 0, moves: [] }, { exchange: 1 }], "r2");
   expect(read(["whatsapp|b"])).toBeUndefined();
   store([], "r3");
   expect(read(["whatsapp|b"])?.omitted).toBe(true);

@@ -13,6 +13,7 @@ import {
   ReadReply,
 } from "../records/read-reply";
 import { READ_REPLIES, readReplyPath } from "./memory-files";
+import { ExchangeEntry } from "./moves";
 import { inBatches, type Step } from "./run";
 
 // The store of a model's reads (docs/glossary.md, "read reply"): each reply kept as given (a voice naming's after `checkedVoices`) in
@@ -163,14 +164,18 @@ interface Held {
 export const OMITTED_TRIES = 3;
 
 /**
- * The exchanges an exchange-shaped reply (`{exchanges: [{exchange}]}`, numbered by their first line) answered; undefined
+ * The exchanges an exchange-shaped reply (`{exchanges: [{exchange}]}`, numbered by their first line) answered with an
+ * entry its reader takes (`ExchangeEntry`); undefined
  * for a reply of another shape, which answers all it was asked.
  */
 const answeredStartsOf = (reply: unknown) => {
   const list = (reply as { exchanges?: unknown } | null)?.exchanges;
   return Array.isArray(list)
     ? new Set(
-        list.map((x) => Number((x as { exchange?: unknown } | null)?.exchange))
+        list.flatMap((x) => {
+          const entry = ExchangeEntry.safeParse(x);
+          return entry.success ? [entry.data.exchange] : [];
+        })
       )
     : undefined;
 };

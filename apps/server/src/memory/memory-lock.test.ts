@@ -6,6 +6,7 @@ import {
   LOCK,
   locked,
   nightLocked,
+  processingSince,
   unlockedFor,
 } from "./memory-lock";
 
@@ -112,4 +113,17 @@ test("a second night never starts while the first's sweep has memory's lock let 
     "next night"
   );
   expect(isLocked()).toBe(false);
+});
+
+test("a night reads as processing from its start, through its unlocked sweep and after it takes memory's lock back", async () => {
+  rmSync(LOCK, { force: true });
+  const seen: (Date | null)[] = [];
+  await nightLocked(async () => {
+    seen.push(processingSince());
+    await unlockedFor(() => Promise.resolve(seen.push(processingSince())));
+    seen.push(processingSince());
+  });
+  expect(seen.every((d) => d?.getTime() === seen[0]?.getTime())).toBe(true);
+  expect(seen[0]).not.toBeNull();
+  expect(processingSince()).toBeNull();
 });
