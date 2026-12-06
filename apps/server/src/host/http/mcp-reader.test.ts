@@ -12,9 +12,14 @@ test("a call's reader: the agent its grant or door proved, else the app by its c
     id: "agt_one",
     kind: "agent",
   });
-  expect(readerOf(auth("reads:agt_two"))).toEqual({
+  expect(readerOf(auth("reads:agt_two", { readsFor: "agt_two" }))).toEqual({
     id: "agt_two",
     kind: "agent",
+  });
+  // A client id alone proves nothing.
+  expect(readerOf(auth("reads:agt_three"))).toEqual({
+    clientId: "reads:agt_three",
+    kind: "app",
   });
   expect(readerOf(auth("client_app"))).toEqual({
     clientId: "client_app",

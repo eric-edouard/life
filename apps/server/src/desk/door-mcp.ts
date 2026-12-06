@@ -342,7 +342,7 @@ export function doorServer(desk: Desk, id: string) {
       const words = hisWordsOf(turn, said);
       const done = await changeRegisteredAgent(
         { ...change, said: words },
-        undefined,
+        { reader: { id, kind: "agent" }, report: () => undefined },
         WAIT_MS,
         askLifeRefOf(desk, turn?.id, "change_registered_agent", {
           change,

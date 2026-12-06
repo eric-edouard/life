@@ -305,14 +305,14 @@ function textCandidates(
 }
 
 /**
- * `from`/`to` (local days, both included) bound every section. Each ranks by meaning and by words, fused (`fuse`). `d`
- * is what its reader may not see (`hiddenFor`): the observations and units ranked here take it; the other sections
- * still read the deletions themselves.
+ * `from`/`to` (local days, both included) bound every section. Each ranks by meaning and by words, fused (`fuse`).
+ * `hiddenOf` reads what its reader may not see (`hiddenFor`) as it ranks: the observations and units ranked here take
+ * it; the other sections still read the deletions themselves.
  */
 export async function search(
   words: string,
   asked: DayRange = {},
-  d: Deletions = deletionsNow()
+  hiddenOf: () => Deletions = deletionsNow
 ) {
   // A replayed copy's search ends at its clock's day, asked or not: nothing later is found.
   const today = dayNow();
@@ -330,6 +330,7 @@ export async function search(
   ]);
   const inside = all.filter(inDays(o));
   const spoken = summaries.filter((h) => daysMeet(o, localDate(h.at)));
+  const d = hiddenOf();
   const candidates = withIndex((db) => ({
     episodes: textCandidates(
       db,

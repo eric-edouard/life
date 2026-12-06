@@ -1,6 +1,6 @@
 import { Worker } from "node:worker_threads";
 import { IS_COMPILED_HELPER } from "../core/paths";
-import type { Deletions } from "./deletions";
+import type { Reader } from "./visibility";
 import type { DayRange } from "./zones";
 
 type Reply = { id: number; result: string } | { id: number; error: string };
@@ -13,14 +13,10 @@ const pending = new Map<
 >();
 
 /**
- * Search's synchronous SQLite work must not occupy the gateway's event loop. One worker shares its read caches; what its
- * reader may not see (`hiddenFor`) crosses as data, never reloaded there.
+ * Search's synchronous SQLite work must not occupy the gateway's event loop. One worker shares its read caches; its
+ * reader crosses as data, and what it may not see (`hiddenFor`) is read there when the search ranks.
  */
-export function searchInWorker(
-  words: string,
-  range: DayRange,
-  hidden: Deletions
-) {
+export function searchInWorker(words: string, range: DayRange, reader: Reader) {
   if (!worker) {
     // The executable's entrypoints share the server src root, unlike a source module's URL.
     const path = IS_COMPILED_HELPER
@@ -58,7 +54,7 @@ export function searchInWorker(
   return new Promise<string>((resolve, reject) => {
     pending.set(id, { reject, resolve });
     try {
-      active.postMessage({ hidden, id, range, words });
+      active.postMessage({ id, range, reader, words });
     } catch (e) {
       pending.delete(id);
       reject(e);

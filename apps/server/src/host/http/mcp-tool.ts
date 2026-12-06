@@ -176,25 +176,27 @@ export function boundedByClockOf(args: unknown, now: Date, today: string) {
   );
 }
 
-/** Who asked, on every `mcp.call` line: the OAuth client and its grant's agent claim. */
+/** Who asked, on every `mcp.call` line: the OAuth client, its grant's agent claim and the reader its answer went to. */
 export const callerOf = (auth?: AuthInfo) => ({
   agent: agentIn(auth),
   client: auth?.clientId,
+  reader: readerOf(auth),
 });
 export const agentIn = (auth?: AuthInfo) =>
   typeof auth?.extra?.agent === "string" ? auth.extra.agent : undefined;
-/** A reads door's client (`desk/desk-door.ts`): `reads:<agent id>`. */
-const READS_CLIENT = /^reads:(.+)$/;
 /**
  * Who a call's answer is handed to: the agent its grant claims or its door authenticated (a desk door's `extra.agent`,
- * a reads door's `reads:<agent id>` client), else the OAuth client's app. None is `owner` until pairing proves it.
+ * a reads door's `extra.readsFor`, which no guard reads), else the OAuth client's app. None is `owner` until pairing
+ * proves it.
  */
-export const readerOf = (auth?: AuthInfo): Reader => {
-  const agent = agentIn(auth) ?? READS_CLIENT.exec(auth?.clientId ?? "")?.[1];
+export function readerOf(auth?: AuthInfo): Reader {
+  const readsFor = auth?.extra?.readsFor;
+  const agent =
+    agentIn(auth) ?? (typeof readsFor === "string" ? readsFor : undefined);
   return agent
     ? { id: agent, kind: "agent" }
     : { clientId: auth?.clientId ?? "", kind: "app" };
-};
+}
 /** The schema clients see, but every call reaches `tool()`, which validates it: invalid arguments are logged like any call. */
 const unchecked = (s: z.ZodObject) => ({
   "~standard": { ...s["~standard"], validate: (value: unknown) => ({ value }) },

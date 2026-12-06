@@ -27,7 +27,6 @@ import { runs } from "../../memory/run-log";
 import { searchInWorker } from "../../memory/search-in-worker";
 import { isToldLife } from "../../memory/sources";
 import { recordToldLife, TellLife } from "../../memory/told-life";
-import { hiddenFor } from "../../memory/visibility";
 import { chatsOf } from "../../memory/words";
 import { payments } from "../../payments/backend";
 import { personalParts } from "../../personal/person-parts";
@@ -259,7 +258,7 @@ export function buildServer(readsOnly = false) {
     "Find anything by its words or topic (a message about a flat, a talk about a trip) in his memory (episodes; observations, each saying who spoke when not him; units), recorded words, chats and mail (no newsletters, the newest 5 thread-days; the last 90 days by default) and Apple Notes versions holding all the words (any age); `from`/`to` bound every section; one cut at 12 says so. Returns cited passages with ids; `fetch` one for more. How he or someone is: `read_people_and_organizations` first.",
     z.object({ query: z.string().min(2).max(500), ...range }),
     ({ query, ...rest }, _agent, call) =>
-      searchInWorker(query, rest, hiddenFor(call.reader))
+      searchInWorker(query, rest, call.reader)
   );
   tool(
     server,

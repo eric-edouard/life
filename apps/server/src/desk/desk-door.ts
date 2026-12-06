@@ -167,7 +167,12 @@ export function doorFetch(desk: Desk, readFacts = guardFacts) {
     if (path === "reads") {
       return isReadingThisLife()
         ? await createMcpHandler(() => buildServer(true), {}).fetch(req, {
-            authInfo: { clientId: `reads:${id}`, scopes: [], token: "" },
+            authInfo: {
+              clientId: `reads:${id}`,
+              extra: { readsFor: id },
+              scopes: [],
+              token: "",
+            },
           })
         : text("not found", 404);
     }

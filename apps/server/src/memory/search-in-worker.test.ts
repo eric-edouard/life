@@ -1,7 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
 import { Worker } from "node:worker_threads";
-import { NO_DELETIONS } from "./deletions";
 import { searchInWorker } from "./search-in-worker";
+
+const READER = { id: "agt_one", kind: "agent" as const };
 
 test("concurrent searches receive their own replies, and a stopped worker is replaced", async () => {
   const sent: { id: number; words: string; worker: Worker }[] = [];
@@ -11,23 +12,23 @@ test("concurrent searches receive their own replies, and a stopped worker is rep
     }
   );
   try {
-    const first = searchInWorker("first", {}, NO_DELETIONS);
-    const second = searchInWorker("second", {}, NO_DELETIONS);
+    const first = searchInWorker("first", {}, READER);
+    const second = searchInWorker("second", {}, READER);
     const [a, b] = sent;
     if (!(a && b)) {
       throw new Error("both searches must be sent");
     }
     expect(a.worker).toBe(b.worker);
     // What the reader may not see crosses with the words.
-    expect(post.mock.calls[0]?.[0]).toMatchObject({ hidden: NO_DELETIONS });
+    expect(post.mock.calls[0]?.[0]).toMatchObject({ reader: READER });
     // Replies can arrive in the opposite order to their requests.
     b.worker.emit("message", { id: b.id, result: b.words });
     a.worker.emit("message", { id: a.id, result: a.words });
     expect(await Promise.all([first, second])).toEqual(["first", "second"]);
 
     const failed = Promise.allSettled([
-      searchInWorker("third", {}, NO_DELETIONS),
-      searchInWorker("fourth", {}, NO_DELETIONS),
+      searchInWorker("third", {}, READER),
+      searchInWorker("fourth", {}, READER),
     ]);
     await a.worker.terminate();
     for (const reply of await failed) {
@@ -37,7 +38,7 @@ test("concurrent searches receive their own replies, and a stopped worker is rep
       });
     }
 
-    const recovered = searchInWorker("recovered", {}, NO_DELETIONS);
+    const recovered = searchInWorker("recovered", {}, READER);
     const c = sent.at(4);
     if (!c) {
       throw new Error("the recovered search must be sent");
