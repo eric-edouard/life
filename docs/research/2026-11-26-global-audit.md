@@ -101,8 +101,8 @@ purpose, with an issue), **no** (dropped on purpose).
 |---|---|---|
 | A model gives readings, code decides delivery (the gate) | built, unproven: 3 verdicts | `desk/wakes/gate.ts`, `prompts/desk-gate.v1.md` |
 | Hold at a bad moment, never past the deadline; what he is doing now | built, unproven | `host/owner-state.ts`, `desk/wakes/gate.ts` |
-| Ask again only on a real change | built | `memory/card-problems.ts` (`changed`) |
-| A failed read is never a fix ask; fix asks from a fixed list | built | `memory/fix-checks.ts` |
+| Ask again only on a real change | built | `memory/decisions/decision-problems.ts` (`changed`) |
+| A failed read is never a fix ask; fix asks from a fixed list | built | `memory/decisions/fix-decisions.ts` |
 | A refusal beats a grant (instruction precedence) | built, unused: no instruction recorded | `memory/instructions.ts` |
 | Large tool results kept outside the context | built | `desk/runtimes/pi-results.ts` |
 | Tool results wrapped as data | built | `pi-results.ts` (`life-data` tag) |
@@ -112,11 +112,11 @@ purpose, with an issue), **no** (dropped on purpose).
 | A turn stops after five failed calls of one tool | built, test owed | `pi-connection.ts:89` |
 | The guard reads every tool call | built | `pi-extension.ts`, `desk/door/send-guard.ts` |
 | Queue a second ask; Stop cancels | built | `main-session.ts:230`, `runtimes/contract.ts:86` |
-| `finish` refused while his words are unread | built | `desk/door/agent-questions.ts` (`main_question`) |
+| `finish` refused while his words are unread | built | `desk/door/main-questions.ts` (`main_question`) |
 | A spend stop per piece of work | built | `turn.stopped_spending`, `desk-clock.ts` |
 | Working line rules, reactions both ways | built server-side; the app shows reactions only in its catalog | parity plan |
 | Voice and style re-sent on every request | built | `inForceOf`, `agent-turns/settle-agent-turn.ts`, `pi-extension.ts:194` |
-| Suggested asks as his own words (`follow`) | built | `memory/card-request.ts` |
+| Suggested asks as his own words (`follow`) | built | `memory/decisions/decision-request.ts` |
 | Trust check for what gets past the send guard | later, no issue of its own found | `nod.md` "Later"; `SECURITY.md` |
 | Learned procedures (skills) | later | #1380 |
 | Browser and desktop control | later | #1381 |

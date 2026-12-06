@@ -10,7 +10,9 @@ import { agentHomeOf, filtersOf } from "../../host/desk-read";
 import {
   GITHUB_WAIT_ROWS,
   hasColumn,
+  hasTable,
   isBeforeAssignments,
+  isBeforeDecisionTables,
   isBeforeFallbackModel,
   isBeforeFollowsAndStops,
   isBeforeGithubWaits,
@@ -27,6 +29,8 @@ import type { EventFilter } from "../../records/registered-agent";
 import {
   AGENT_INDEXES,
   AGENT_TABLE,
+  DECISION_TABLES,
+  MATTER_WORK_TABLE,
   MOVE_TABLES,
   ONE_AGENT_PER_ROLE,
   SCHEMA,
@@ -385,3 +389,58 @@ export const stepTurnInput = (path = DESK_STORE, state = LIFE_STATE_DIR) =>
     }
     db.run("alter table event drop column handed");
   });
+
+/**
+ * Names an agent's decisions as decisions (his yes of 6 Dec 2026, `stepDecisionTables`): `card` becomes
+ * `decision_owner` and `spending_stop_card` `spending_stop_decision`, every row copied, then the old tables and index go.
+ * Copied, never renamed: a reader may already have made the new, empty tables from `SCHEMA`.
+ */
+export const stepDecisionTables = (path = DESK_STORE, state = LIFE_STATE_DIR) =>
+  stepOnce(
+    path,
+    state,
+    isBeforeDecisionTables,
+    "desk-before-decision-tables-",
+    (db) => {
+      db.run(DECISION_TABLES);
+      db.run(
+        "insert or ignore into decision_owner (decision_id, assignment_id) select decision_id, assignment_id from card"
+      );
+      db.run("drop table card");
+      // An older store has no spending stops yet (they came in #1994).
+      if (hasTable(db, "spending_stop_card")) {
+        db.run(`insert or ignore into spending_stop_decision (decision_id, assignment_id, turn_id, approve_option, asked_at)
+        select decision_id, assignment_id, turn_id, approve_option, asked_at from spending_stop_card`);
+        db.run("drop table spending_stop_card");
+      }
+    }
+  );
+
+/**
+ * Adds `matter_work` (`MATTER_WORK_TABLE`, #2443) and backfills one row per open matter assignment (`matter_id` set,
+ * agent active or stopped): `running` while a turn is open on it, `parked` when its agent is stopped, else `idle`,
+ * carrying its latest ended turn's outcome and instant.
+ */
+export const stepMatterWork = (path = DESK_STORE, state = LIFE_STATE_DIR) =>
+  stepOnce(
+    path,
+    state,
+    (db) => hasTable(db, "assignment") && !hasTable(db, "matter_work"),
+    "desk-before-matter-work-",
+    (db) => {
+      db.run(MATTER_WORK_TABLE);
+      db.run(`insert or ignore into matter_work (matter_id, agent_id, session, lease, last_result, last_turn_at)
+        select s.matter_id, s.agent_id,
+          coalesce(a.session, (select t.session from turn t where t.assignment_id = s.id and t.session is not null order by t.id desc limit 1)),
+          case
+            when exists (select 1 from turn t where t.assignment_id = s.id and t.ended_at is null) then 'running'
+            when a.status = 'stopped' then 'parked'
+            else 'idle'
+          end,
+          (select t.outcome from turn t where t.assignment_id = s.id and t.ended_at is not null order by t.id desc limit 1),
+          (select t.ended_at from turn t where t.assignment_id = s.id and t.ended_at is not null order by t.id desc limit 1)
+        from assignment s join agent a on a.id = s.agent_id
+        where s.matter_id is not null and s.closed_at is null and a.status in ('active', 'stopped')
+        order by a.status = 'active' desc, s.opened_at desc`);
+    }
+  );

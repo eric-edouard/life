@@ -17,7 +17,7 @@ import type {
 import { isMailAddress } from "../sources/gmail";
 import { messageIdOfMail } from "../sources/mail";
 import { directOf } from "./closeness";
-import { sentIdsOf } from "./decision-lines";
+import { sentIdsOf } from "./decisions/agent-question-lines";
 import {
   draftProblemOf,
   isOneEmoji,
@@ -33,7 +33,7 @@ import { oneLineOf, speakerOf } from "./units";
 import { type People, readPeople } from "./who";
 
 // A card's draft, sent (.claude/rules/acts-and-sends.md, "Life sends only…"): which chat a draft names and what of it the chat takes, checked
-// and stamped when the card is asked, and the send itself, on his answer to its outgoing option (`answerDecision`, the
+// and stamped when the card is asked, and the send itself, on his answer to its outgoing option (`answerAgentQuestion`, the
 // only caller of `sendDraft`). A source sends through its send path (`Descriptor.send`).
 
 /** How far back a draft's chat is looked for. ponytail: a chat silent for a year is unknown; widen it if one bites. */
@@ -431,23 +431,25 @@ export type HisMail = SentMail & { source: string };
 const HIS_MAIL_DAYS = 14;
 
 /**
- * His own mail to any of a mail draft's recipients (`to`, `cc`) in the last `HIS_MAIL_DAYS`, from every source that
- * reads his sent mail (`readSentTo`: Mail's every account, the Gmail archive's), newest first, at most 3; none for a
- * chat draft. Read before a card is asked, so he is never asked to send what he already sent from another inbox (the
- * shop report, 3 Dec 2026), and by the watcher to withdraw an open card he answered himself (`withdrawDraftsAnsweredInChat`). A source that can't read now says nothing.
+ * His own mail to any of a draft's mail addresses (`to`, `cc`) in the last `HIS_MAIL_DAYS`, from every source that
+ * reads his sent mail (`readSentTo`: Mail's every account, the Gmail archive's), whichever inbox the draft would go
+ * from, newest first, at most `most`; none for a chat draft (a mail draft has a `subject`). Read before a card is asked,
+ * so he is never asked to send what he already sent from another inbox (the shop report, 3 Dec 2026), and by the
+ * watcher to withdraw an open card he answered himself (`withdrawDraftsAnsweredInChat`). A source that can't read now
+ * says nothing.
  */
 export function readHisMailTo(
-  d: Pick<MessageDraft, "cc" | "channel" | "to"> | undefined,
+  d: Pick<MessageDraft, "cc" | "subject" | "to"> | undefined,
   now = clock(),
-  sources = enabledSources()
+  sources = enabledSources(),
+  most = 3
 ): HisMail[] {
-  const addresses =
-    d && sources.some((x) => x.name === d.channel && x.kind === "mail")
-      ? [d.to, d.cc ?? ""]
-          .flatMap((a) => a.split(","))
-          .map((a) => a.trim())
-          .filter(isMailAddress)
-      : [];
+  const addresses = d?.subject
+    ? [d.to, d.cc ?? ""]
+        .flatMap((a) => a.split(","))
+        .map((a) => a.trim())
+        .filter(isMailAddress)
+    : [];
   if (addresses.length === 0) {
     return [];
   }
@@ -472,7 +474,7 @@ export function readHisMailTo(
   ]
     .filter((m) => m.at <= end)
     .toSorted((a, b) => b.at.localeCompare(a.at))
-    .slice(0, 3);
+    .slice(0, most);
 }
 
 /**

@@ -5,14 +5,20 @@ import { dirname, join } from "node:path";
 import { DAY } from "../core/clock";
 import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
-import type { InboxCheck } from "../memory/checks";
-import { notSentOf } from "../memory/decision-after-answer";
-import type { Decision } from "../memory/decision-lines";
-import { DECISIONS } from "../memory/decision-lines";
-import { decisionsNow, requestDecision } from "../memory/decisions";
-import { type Check, LIFE_CHECKS } from "../memory/life-checks";
+import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
+import {
+  agentQuestionsNow,
+  requestDecision,
+} from "../memory/decisions/agent-questions";
+import { notSentOf } from "../memory/decisions/decision-after-answer";
+import type { InboxDecision } from "../memory/decisions/decisions";
+import {
+  type Decision,
+  LIFE_DECISIONS,
+} from "../memory/decisions/life-decisions";
 import { CORRECTIONS, readCorrections } from "../memory/memory-files";
-import { voiceCardRefOf } from "../memory/voice-guesses";
+import { voiceDecisionRefOf } from "../memory/voice-guesses";
 import type { NamingQueueItem } from "../sources/voice-speakers";
 import { answerWithResult } from "./answer-result";
 import { expectWire } from "./http/wire-fixture";
@@ -49,10 +55,10 @@ const card = (asker = "planner", agent?: string) =>
     readChat
   );
 
-const asCheck = (c: Partial<Check>) =>
-  ({ about: [], matter: null, pushId: "", ...c }) as InboxCheck;
+const asInbox = (c: Partial<Decision>) =>
+  ({ about: [], matter: null, pushId: "", ...c }) as InboxDecision;
 /** The inbox as it is: the open decisions, plus made-up guesses. */
-let guesses: InboxCheck[] = [];
+let guesses: InboxDecision[] = [];
 let listed: ReturnType<typeof spyOn>;
 let sends: ReturnType<typeof spyOn>;
 beforeEach(async () => {
@@ -60,13 +66,13 @@ beforeEach(async () => {
   rmSync(CORRECTIONS, { force: true });
   guesses = [];
   listed = spyOn(
-    await import("../memory/checks"),
-    "checksNow"
+    await import("../memory/decisions/decisions"),
+    "decisionsNow"
   ).mockImplementation(async () => [
-    ...decisionsNow()
+    ...agentQuestionsNow()
       .filter((d) => d.state === "open")
       .map((d) =>
-        asCheck({ deadline: d.deadline, group: "decision", ref: d.id })
+        asInbox({ deadline: d.deadline, group: "agent question", ref: d.id })
       ),
     ...guesses,
   ]);
@@ -101,15 +107,15 @@ const call = (
   return { result, steps };
 };
 
-/** `readPeople` and `readMatterBook` mocked, the book as `matters`; gives their restore. */
+/** `readPeople` and `readMatterBookAndRecords` mocked, the book as `matters`; gives their restore. */
 const withBook = async (matters: unknown[]) => {
   const people = spyOn(await import("../memory/who"), "readPeople");
   const book = spyOn(
     await import("../memory/matters/matters"),
-    "readMatterBook"
+    "readMatterBookAndRecords"
   );
   people.mockResolvedValue({} as never);
-  book.mockResolvedValue(matters as never);
+  book.mockResolvedValue({ book: matters, ownerSteps: [] } as never);
   return () => {
     book.mockRestore();
     people.mockRestore();
@@ -132,7 +138,7 @@ test("a send: the plan first, the steps in order, the lines written, the send an
   const { id } = await card();
   const { result, steps } = call(id, ["send"], "tap-1");
   const r = await result;
-  expectWire("answer_check_sent", r, true);
+  expectWire("answer_decision_sent", r, true);
   expect(steps.map((s) => s.plan ?? s.step)).toEqual([
     ["recorded", "chat_checked", "handed", "confirmed"],
     "recorded",
@@ -147,7 +153,7 @@ test("a send: the plan first, the steps in order, the lines written, the send an
   expect(r).toMatchObject({
     asker: { name: "planner", told: "on_its_next_poll" },
     changed: { decision: id, options: ["send"], state: "answered" },
-    kind: "decision",
+    kind: "agent question",
     ref: id,
     send: {
       channel: "whatsapp",
@@ -198,7 +204,7 @@ test("a not-sent outcome reopens the card: the result says so and whether to try
   );
   const { id } = await card();
   const first = await call(id, ["send"], "tap-1").result;
-  expectWire("answer_check_not_sent", first, true);
+  expectWire("answer_decision_not_sent", first, true);
   expect(first).toMatchObject({
     asker: { told: "not_told" },
     changed: { options: ["send"], state: "open" },
@@ -212,14 +218,14 @@ test("a not-sent outcome reopens the card: the result says so and whether to try
   const again = await call(id, ["send"], "tap-1").result;
   expect(again).toMatchObject({ send: { state: "not_sent" } });
   expect(sends).toHaveBeenCalledTimes(1);
-  expect(decisionsNow()[0]?.notSent).toBeDefined();
+  expect(agentQuestionsNow()[0]?.notSent).toBeDefined();
   // His new tap sends, with the attempt's instant as its baseline.
   sends.mockResolvedValueOnce(["$ev2"]);
   const second = await call(id, ["send"], "tap-2").result;
   expect(second).toMatchObject({ send: { eventId: "$ev2", state: "sent" } });
   expect(sends).toHaveBeenCalledTimes(2);
   expect(sends.mock.calls[1]?.[2]).toMatchObject({
-    since: new Date(decisionsNow()[0]?.notSent?.at ?? ""),
+    since: new Date(agentQuestionsNow()[0]?.notSent?.at ?? ""),
   });
   // And the same tap again after it sent: the stored sent, nothing more.
   const third = await call(id, ["send"], "tap-2").result;
@@ -253,9 +259,9 @@ test("an older not-sent tap replayed returns its own stored result and sends not
 
 test("a late not-sent, after the card's deadline, cannot be retried", async () => {
   const { id } = await card();
-  const d = decisionsNow().find((x) => x.id === id);
+  const d = agentQuestionsNow().find((x) => x.id === id) as AgentQuestion;
   expect(
-    notSentOf({ ...(d as Decision), deadline: "2020-01-01T00:00:00.000Z" }, {
+    notSentOf({ ...d, deadline: "2020-01-01T00:00:00.000Z" }, {
       at: "2026-01-01T00:00:00.000Z",
       error: "not sent: x",
     } as never)?.canRetry
@@ -314,7 +320,7 @@ test("two calls at once with different answers: the second is refused, keyed or 
 
 // PR 600's verdict: two "it is this person" answers at once naming different people: the second got the first's result.
 test("two calls at once naming different people, or a new person by another name: the second is refused", async () => {
-  guesses = [asCheck({ about: ["Sam"], group: "name", ref: "name:sam" })];
+  guesses = [asInbox({ about: ["Sam"], group: "name", ref: "name:sam" })];
   const first = call("name:sam", ["this-is"], undefined, {
     person: "person:gran",
   }).result;
@@ -349,7 +355,7 @@ test("a registered agent's asker: not yet without a desk, queued then woken as t
     "create table assignment (id text, agent_id text, closed_at text, opened_at text, matter_id text)"
   );
   db.run("create table anchor (assignment_id text, step text)");
-  db.run("create table card (decision_id text, assignment_id text)");
+  db.run("create table decision_owner (decision_id text, assignment_id text)");
   db.run(
     "insert into assignment values ('asg_test', 'agt_0123456789ab', null, '2026-11-18T08:00:00.000Z', null)"
   );
@@ -399,10 +405,10 @@ test("a registered agent's asker: not yet without a desk, queued then woken as t
     });
     // Folded or moved to another agent: the receipt names the agent holding its card now.
     const { id: id4 } = await card("desk", "agt_0123456789ab");
-    db.run("insert into card values (?, 'asg_test'), (?, 'asg_test')", [
-      id3,
-      id4,
-    ]);
+    db.run(
+      "insert into decision_owner values (?, 'asg_test'), (?, 'asg_test')",
+      [id3, id4]
+    );
     db.run("update assignment set agent_id = 'agt_00000000fe11'");
     // The one that woke on it stays the one told, after its card moved on.
     expect((await call(id3, ["wait"]).result).asker).toMatchObject({
@@ -441,19 +447,19 @@ test("each kind says what changed: an ending, a person (two parallel calls write
     ],
     words: 9,
   };
-  const voiceRef = voiceCardRefOf(NO_ONE, item);
+  const voiceRef = voiceDecisionRefOf(NO_ONE, item);
   guesses = [
-    asCheck({
+    asInbox({
       group: "ending",
       matter: { id: "matter_000000000001", name: "Boiler" },
       ref: "matter_000000000001",
     }),
-    asCheck({
+    asInbox({
       about: ["Kit", "+33600000001"],
       group: "guessed person",
       ref: "person:inf_kit",
     }),
-    asCheck({ group: "voice", ref: voiceRef }),
+    asInbox({ group: "voice", ref: voiceRef }),
   ];
   const queue = spyOn(
     await import("../sources/voice-speakers"),
@@ -515,7 +521,7 @@ test("each kind says what changed: an ending, a person (two parallel calls write
 
 test("a new matter: Start asks the desk with the goal he saw, reports its stages in one plan and returns the desk's result; Edit goal keeps the card", async () => {
   const steps = ["obs_000000000071", "unit_000000000072"];
-  const newMatter = asCheck({
+  const newMatter = asInbox({
     group: "new matter",
     matter: { id: "matter_000000000007", name: "Boiler service" },
     ref: "matter_000000000007",
@@ -553,7 +559,7 @@ test("a new matter: Start asks the desk with the goal he saw, reports its stages
     const edited = await call(newMatter.ref, ["edit-goal"], "tap-g", {
       note: "Serviced and the leak fixed",
     }).result;
-    expectWire("answer_check_new_matter_goal_edited", edited, true);
+    expectWire("answer_decision_new_matter_goal_edited", edited, true);
     expect(edited).toMatchObject({
       changed: { answer: "edit-goal", goal: "Serviced and the leak fixed" },
       start: null,
@@ -568,7 +574,7 @@ test("a new matter: Start asks the desk with the goal he saw, reports its stages
       }
     );
     const r = await result;
-    expectWire("answer_check_new_matter_started", r, true);
+    expectWire("answer_decision_new_matter_started", r, true);
     expect(reported.map((s) => s.plan ?? s.step)).toEqual([
       ["goal_saved", "desk_accepted", "session_open", "turn_begun", "recorded"],
       "goal_saved",
@@ -619,7 +625,7 @@ function readStarted(name = "started") {
 }
 
 test("a new matter's Start the desk did not start: the result says where it stopped, the card stays, and his next tap starts again", async () => {
-  const newMatter = asCheck({
+  const newMatter = asInbox({
     group: "new matter",
     matter: { id: "matter_000000000008", name: "Frame the photo" },
     ref: "matter_000000000008",
@@ -663,7 +669,7 @@ test("a new matter's Start the desk did not start: the result says where it stop
 });
 
 test("goal A, then B, then A again records three times: a fresh answer ends the memory of the earlier ones", async () => {
-  const newMatter = asCheck({
+  const newMatter = asInbox({
     group: "new matter",
     matter: { id: "matter_000000000009", name: "Paint the door" },
     ref: "matter_000000000009",
@@ -707,8 +713,8 @@ test("a voice card's tap: refused with no write once its group grew, accepted wh
     ],
     words: 9,
   };
-  const voiceRef = voiceCardRefOf(NO_ONE, shown);
-  guesses = [asCheck({ group: "voice", ref: voiceRef })];
+  const voiceRef = voiceDecisionRefOf(NO_ONE, shown);
+  guesses = [asInbox({ group: "voice", ref: voiceRef })];
   const grown = {
     ...shown,
     voices: [
@@ -758,10 +764,12 @@ test("your move: Mark as done ends its step alone; Drop ends another's the same 
     step("obs_000000000074", "Sell the old mower"),
   ];
   const moveCard = (matter: string, name: string, subject: string) =>
-    asCheck({
+    asInbox({
       group: "your move",
       matter: { id: matter, name },
-      options: LIFE_CHECKS["your move"].options.filter((o) => o.id !== "start"),
+      options: LIFE_DECISIONS["your move"].options.filter(
+        (o) => o.id !== "start"
+      ),
       ref: `move:${matter}/${subject}`,
       subject,
       title: subject,
@@ -780,11 +788,12 @@ test("your move: Mark as done ends its step alone; Drop ends another's the same 
     await call(move.ref, ["not-now"], "tap-1").result;
     await call(move.ref, ["not-now"], "tap-1").result;
     await call(move.ref, ["not-now"], "tap-2").result;
-    expect(
-      readCorrections().map((c) =>
-        c.kind === "outdated" ? [...c.observations, c.outcome] : c.kind
-      )
-    ).toEqual([[paint.ref, undefined], [sell.ref, "dropped"], nn, nn]);
+    const lines = readCorrections().map((c) =>
+      c.kind === "outdated" ? [...c.observations, c.outcome] : c.kind
+    );
+    const a = [paint.ref, undefined];
+    const b = [sell.ref, "dropped"];
+    expect(lines).toEqual([a, "move-ended", b, "move-ended", nn, nn]);
   } finally {
     restoreBook();
   }

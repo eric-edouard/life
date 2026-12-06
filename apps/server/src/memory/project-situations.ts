@@ -2,9 +2,14 @@ import { newestWithin } from "../core/lists";
 import type { Situation } from "../records/situation";
 import { isUnderway } from "../records/truth";
 import { shownKeyOf } from "./deletions";
-import { openDecisions } from "./matters/matter-list";
-import { isRunning, type MatterView, nextStepNow } from "./matters/matter-view";
-import { matterBookAgain, readMatterRecords } from "./matters/matters";
+import { openAgentQuestions } from "./matters/matter-list";
+import { isRunning } from "./matters/matter-steps";
+import {
+  type MatterView,
+  matterBookAgain,
+  nextStepNow,
+  readMatterRecords,
+} from "./matters/matters";
 import { meContext } from "./model-context";
 import { readMayKeep } from "./read-truth";
 import {
@@ -48,7 +53,7 @@ const SHOWN_CHARS = 200;
  */
 const shownOf = (
   v: MatterView,
-  decisions: ReturnType<typeof openDecisions>,
+  decisions: ReturnType<typeof openAgentQuestions>,
   withOf: (ref: string) => string
 ) => {
   const next = nextStepNow(v, decisions);
@@ -86,7 +91,7 @@ const shownStepsOf = (v: MatterView) => [
 export const projectTargetsOf = (
   book: readonly MatterView[],
   people: People,
-  decisions: ReturnType<typeof openDecisions>
+  decisions: ReturnType<typeof openAgentQuestions>
 ) => {
   const { truth } = people;
   const of = projectOf(truth);
@@ -119,7 +124,7 @@ type Target = ReturnType<typeof projectTargetsOf>[number];
 /** What a project's digest holds: its directory entry's facts and its matters' words by refs, never a name, a status or the clock. */
 export const projectInputOf = (
   t: Target,
-  decisions: ReturnType<typeof openDecisions>
+  decisions: ReturnType<typeof openAgentQuestions>
 ) => ({
   entry: {
     deadlines: t.project.deadlines,
@@ -137,7 +142,7 @@ export async function projectSituations(
 ) {
   const mayKeep = readMayKeep();
   const step = await begin("project-situation", "main", { prompt: PROMPT });
-  const decisions = openDecisions();
+  const decisions = openAgentQuestions();
   const targets = projectTargetsOf(
     matterBookAgain(records ?? (await readMatterRecords(people)), step.today),
     people,

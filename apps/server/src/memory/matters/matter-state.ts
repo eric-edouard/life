@@ -3,13 +3,13 @@ import { digest } from "../../core/hash";
 import type { MadeBy } from "../../records/fields";
 import type {
   Matter,
-  MatterControl,
   MatterResolve,
   MatterSource,
   MatterStep,
   MatterUpsert,
   StoredMatterWait,
 } from "../../records/matter-version";
+import { isActionable, isOwedByHim } from "./matter-steps";
 import {
   type FreshRead,
   isQuoteFound,
@@ -27,12 +27,18 @@ const HORIZON_MS = 30 * DAY;
 /** Lead time before a deadline when an unnotified matter auto-schedules its check. */
 const DEADLINE_LEAD_MS = 24 * HOUR;
 /** What a matter's private recheck reads (`recheckOf`). */
-type Recheckable = Pick<Matter, "at" | "id" | "sources">;
+type Recheckable = Pick<Matter, "at" | "id" | "sources" | "steps">;
 
 export const isOpen = (m: Pick<Matter, "state">) =>
   m.state === "open" || m.state === "offered";
 
 /** Open, or held `ending_unconfirmed`: what the sweep looks at, an arrival touching it skips the filter for, and the open index lists. */
+/** Whether every step of `m` that can be open has ended (none open): the old reader (`matterPhaseOf`) reads it closed. */
+export const isEveryStepEnded = (m: Pick<Matter, "steps">) => {
+  const actionable = m.steps.filter((s) => isActionable(s.kind));
+  return actionable.length > 0 && actionable.every((s) => s.ending);
+};
+
 export const isWatched = (m: Pick<Matter, "state">) =>
   isOpen(m) || m.state === "ending_unconfirmed";
 
@@ -51,12 +57,17 @@ export const hisCloseOf = (m: Matter) => {
 /**
  * The private recheck of a matter given no check of its own: 1 to 14 days after its version, 30 once nothing new came
  * for 30 days, 90 for 90 (fewer looks a night as quiet matters add up), the day fixed by its id so they spread over the
- * nights. Never itself a reason to interrupt. Pure.
+ * nights. A matter with an open step he owes stays within 14 days however quiet: its card is on his home, and the
+ * quietest are the likeliest done or past (case quiet-step-never-looked-at). Never itself a reason to interrupt. Pure.
  */
 export function recheckOf(m: Recheckable): string {
   const atMs = Date.parse(m.at);
   const quietMs = atMs - Math.max(...m.sources.map((s) => Date.parse(s.at)), 0);
-  const spread = [90, 30].find((days) => quietMs >= days * DAY) ?? 14;
+  const isHisStepOpen = m.steps.some((s) => isOwedByHim(s.kind) && !s.ending);
+  const spread =
+    (isHisStepOpen
+      ? undefined
+      : [90, 30].find((days) => quietMs >= days * DAY)) ?? 14;
   const offset = 1 + (Number.parseInt(digest("sha256", m.id, 8), 16) % spread);
   return iso(atMs + offset * DAY);
 }
@@ -319,7 +330,7 @@ function waitOf(
   if (!upsert.wait) {
     return held;
   }
-  const { since: _s, ...heldFields } = held ?? {};
+  const { ends: _e, since: _s, ...heldFields } = held ?? {};
   const isSame =
     held !== undefined &&
     JSON.stringify(heldFields) === JSON.stringify(upsert.wait);
@@ -406,7 +417,7 @@ export type ResolveResult =
         | "already_closed"
         | "closure_rejected"
         | Unsupported["reason"]
-        | "no_newer_evidence"
+        | "only_raising_line"
         | "unverified_sources";
     };
 
@@ -491,14 +502,14 @@ function closedVersionOf(
   };
 }
 
-/** Whether `closing` holds a source newer than the line that raised `m` (true when its instant is unknown). Pure. */
-const isNewerThanRaised = (m: Matter, closing: readonly MatterSource[]) => {
+/**
+ * Whether `closing` holds a source other than the line that raised `m`: that line (a request, a promise) never shows
+ * it done, while any other raw line may, old or new, the same instant included (case done-on-a-line-of-its-day: a day's
+ * lines all stamped its midnight). Pure.
+ */
+const isBeyondRaised = (m: Matter, closing: readonly MatterSource[]) => {
   const primary = primaryOfMatter(m);
-  const raised = m.sources.find((s) => s.sourceRef === primary)?.at;
-  return (
-    raised === undefined ||
-    closing.some((s) => Date.parse(s.at) > Date.parse(raised))
-  );
+  return closing.some((s) => s.sourceRef !== primary);
 };
 
 /** A held matter held again: never re-closed; new sources kept, next look moved, `endingAskedAt` set on `ask`. Pure. */
@@ -527,8 +538,8 @@ const heldAgainOf = (
 
 /**
  * Pure reducer applying an Observer `resolve` with fresh-read verification (every closing source read in this run, a
- * cited one read again), pair-scoped rejection check, a `done` or `ending_unconfirmed` resting on something newer than the
- * line that raised it (`isNewerThanRaised`), then a close (`closedVersionOf`) or, on a held matter, a hold
+ * cited one read again), pair-scoped rejection check, a `done` or `ending_unconfirmed` resting on a line other than the
+ * one that raised it (`isBeyondRaised`), then a close (`closedVersionOf`) or, on a held matter, a hold
  * (`heldAgainOf`): his word is asked only on a look after the one that held it.
  */
 export function applyResolve(
@@ -570,8 +581,8 @@ export function applyResolve(
       )
     ),
   ];
-  if (resolve.ending !== "dismissed" && !isNewerThanRaised(current, closing)) {
-    return { ok: false, reason: "no_newer_evidence" };
+  if (resolve.ending !== "dismissed" && !isBeyondRaised(current, closing)) {
+    return { ok: false, reason: "only_raising_line" };
   }
   const held = "ending_unconfirmed";
   if (current.state === held && resolve.ending === held) {
@@ -587,124 +598,6 @@ export function applyResolve(
     }),
     ok: true,
   };
-}
-
-/**
- * The version when event `source` matches `current`'s wait (`host/matter-waits.ts` matched it): closed, strong, on it
- * when the wait `ends` the matter; else due now, so the observer rereads the evidence and resumes only if work remains.
- * None when the matter is not open, has no wait, or he rejected closing on it (that the event came at or after the wait
- * began is `matchesOf`'s test, by day for a payment booked without an instant). No model call. Pure.
- */
-export function onWaitMatched(
-  current: Matter,
-  source: MatterSource,
-  opts: { at: string; policyHash: string }
-): Matter | undefined {
-  const { wait } = current;
-  if (
-    !(isOpen(current) && wait) ||
-    current.rejectedClosures?.includes(source.sourceRef)
-  ) {
-    return;
-  }
-  if (wait.ends) {
-    return closedVersionOf(current, [source], {
-      at: opts.at,
-      ending: "done",
-      policyHash: opts.policyHash,
-    });
-  }
-  return current.nextLook !== null && current.nextLook <= opts.at
-    ? undefined
-    : { ...current, at: opts.at, nextLook: opts.at, rev: current.rev + 1 };
-}
-
-/** Pure reducer applying an owner control (`handled`, `dismiss`, `snooze`, `defer`, `take`, `hand_back`, `feedback`, `reopen`); `take`, `hand_back`, `feedback` and `reopen` return `current` itself when they change nothing. */
-export function applyControl(
-  current: Matter,
-  control: MatterControl,
-  opts: { at: string; policyHash: string }
-): Matter {
-  const base = {
-    ...current,
-    at: opts.at,
-    policyHash: opts.policyHash,
-    rev: current.rev + 1,
-  };
-  switch (control.kind) {
-    case "handled":
-      return {
-        ...hisCloseOf(base),
-        closedAt: opts.at,
-        nextLook: null,
-        snoozedUntil: null,
-        state: "done",
-        steps: current.steps.map((s) => ({ ...s, ending: "done" })),
-      };
-    case "dismiss":
-      return {
-        ...hisCloseOf(base),
-        ...(control.by ? { closingRefs: [control.by] } : {}),
-        closedAt: opts.at,
-        nextLook: null,
-        snoozedUntil: null,
-        state: "dismissed",
-        steps: current.steps.map((s) => ({ ...s, ending: "dismissed" })),
-      };
-    case "snooze": {
-      const { deferredAt: _d, ...undeferred } = base;
-      return {
-        ...undeferred,
-        nextLook: control.until,
-        snoozedUntil: control.until,
-      };
-    }
-    case "defer":
-      return {
-        ...base,
-        deferredAt: opts.at,
-        nextLook: recheckOf(base),
-        // The deadline as he deferred it: one moved earlier after is a change that brings it back.
-        notifiedDeadline: current.deadline,
-        notifiedVersions: sourceVersionsOf(current.sources),
-        snoozedUntil: null,
-      };
-    case "take":
-      return current.ownerHoldsSince || !isOpen(current)
-        ? current
-        : { ...base, ownerHoldsSince: opts.at };
-    case "hand_back": {
-      const { ownerHoldsSince: _o, ...handed } = base;
-      return current.ownerHoldsSince ? handed : current;
-    }
-    case "feedback":
-      return current.feedback === control.feedback
-        ? current
-        : { ...base, feedback: control.feedback };
-    case "reopen": {
-      if (isOpen(current)) {
-        return current;
-      }
-      const { closedAt: _c, closingRefs: _k, ...openBase } = hisCloseOf(base);
-      const rejected = [
-        ...new Set([
-          ...(current.rejectedClosures ?? []),
-          ...(current.closingRefs ?? []),
-        ]),
-      ];
-      return {
-        ...openBase,
-        ...(rejected.length > 0 ? { rejectedClosures: rejected } : {}),
-        snoozedUntil: null,
-        state: "open",
-        steps: current.steps.map(({ ending: _e, ...s }) => s),
-      };
-    }
-    default: {
-      const exhaustive: never = control;
-      throw new Error(`unknown matter control: ${JSON.stringify(exhaustive)}`);
-    }
-  }
 }
 
 /** Dynamically folds `m.people` through `people.refOf` at read time (deduplicated). */

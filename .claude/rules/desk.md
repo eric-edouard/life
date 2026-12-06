@@ -38,17 +38,15 @@ The dated rulings below say what each step may and may not do.
 - A wake hands the event's facts (who, where, when; a payment's or an arrival's fields), never its
   words. One assignment of each agent per event (`routeOf`). On a matter it opens with Life's own record
   (`resumedRecordOf`), never the event's text.
-- Words choose a wake in three ways only; code only tests the text and queues the wake, never runs or hands it over:
+- Words choose a wake in two ways only; code only tests the text and queues the wake, never runs or hands it over:
   - the wait's pattern (`text_matches`; `EventFilter`, `matcherOf`, shared with the connector's poll) on a message as
     its readers see it, a payment's merchant, category and note, an arrival's line, or a closed recorded
     conversation's words (`conversation.recorded`, read on the Mac only for a filter whose other keys pass).
-  - closeness in meaning to its matter (`desk/wakes/matter-net.ts`, the Mac's embedder).
   - the matter pipeline's real-time arrival observer (`memory/matters/matter-arrival.ts`, `memory/matters/matter-observer.ts`,
-    `desk/wakes/arrival-route.ts`): an open matter with `shouldInterrupt: true` wakes one agent, chosen in code
-    (`matterOrPersonalOf`, `desk/wakes/event-queue.ts`); a message is queued for one agent at most, and for none once he wrote
-    in its chat after another person's lines, or while his mode on its matter is `out` (`isOutOf`, also the
-    hand-out's; the matter is marked offered). Under `out` a matter's news (`matter.related`) wakes only an assignment
-    he started, never one the desk opened (his yes).
+    `desk/wakes/arrival-route.ts`, `pollMatterWakes`): an open matter with `shouldInterrupt: true` wakes only the worker
+    holding its `matter_work` lease, as a facts-only `matter.woke`; an unleased one goes to the asks answerer when one is
+    named, else is marked offered for the hand-out. None once he wrote in its chat after another person's lines, while he
+    holds it, or while his mode on it is `out` (`isOutOf`, also the hand-out's).
 - His spoken ask (`wakeOf` high, `host/hear.ts`) wakes no agent: it is an ask of the main session, like Ask Life
   (`desk/main-session/spoken-ask-intake.ts`), which hands work on with `tell_agent` (`ask.spoken`: facts only).
 - His reaction on an agent's late reply (`reply.reacted`, `desk/main-session/thread-entries.ts`) wakes the agent whose desk turn wrote
@@ -126,7 +124,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   A frozen copy's agent (a question case's, `isSecondLifeReading`) also gets the connector's reads of that copy.
 - The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a decision. No plan
   card: an agent asks only what is his, and may `finish` or `set_wait` with none (`desk/first-turns.ts`).
-- A handed-out assignment that neither asked nor waits in two hours closes (`isCardOverdue`). A turn holding the main
+- A handed-out assignment that neither asked nor waits in two hours closes (`isDecisionOverdue`). A turn holding the main
   session's question ends only once it read his words (`main_question`).
 - The caretaker says nothing technical, fixes memory itself with `correct_memory` (`said` from the
   complaint, `complaintWordsIn`), and sends a fault in Life's code only as an anonymized card mailed to
@@ -156,6 +154,19 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
 - A first turn that never began closes its assignment (`why_not_started`), never retried; one cut by a restart is due
   again (`endTurnsCutByRestart`). An agent ends with its last open assignment.
 - An agent is known by its pairing or its door key, never by what it says. Nothing branches on an agent's name.
+
+## Matters' workers and wakes (#2443, the owner's yes of 6 Dec 2026)
+
+- Registered agents are runtime profiles (runtime, model, permissions, brief): no `agent.project`, no Personal
+  fallback for a matter, no fold. A matter step's need picks its worker (`selectWorkerOf`: his pick; a coding step, a
+  coding-capable agent in a worktree of the repo; else the default agent); the desk keeps one `matter_work` row per
+  matter (worker, session, lease, last result).
+- `open_matter` on the desk door replaced `promote` and one-off projects: an agent opens a matter from his ask, goal
+  his words verbatim (`said`); it never writes `truth/` and starts no agent.
+- One wake loop: `host/matter-waits.ts` alone tests open matters' watches (`EventFilter`): a narrow ending match closes
+  by code; any other match or a watch's `until` emits one facts-only `matter.woke` (its leased worker, else the
+  observer). `set_wait` writes the matter's `watch`. `desk/wakes/matter-net.ts` wakes nothing: it only closes an
+  assignment whose matter is over (`endAgentsOnOverMatters`); candidates by meaning are `matter-candidates.ts`'s.
 
 ## Every spoken ask ends with something he sees
 

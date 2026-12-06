@@ -22,7 +22,7 @@ import {
   dropOld,
   markedSince,
   nightly,
-  readChecksFor,
+  readDecisionsFor,
   readSpokenConversations,
   runNight,
 } from "./nightly";
@@ -197,11 +197,13 @@ test("the night skips publishUnits when a source failed and publishes before epi
 });
 
 test("checks that cannot be read are logged and the report has none: the night is not failed", async () => {
-  const mods = await import("../memory/checks");
-  const broke = spyOn(mods, "checksNow").mockRejectedValue(new Error("boom"));
+  const mods = await import("../memory/decisions/decisions");
+  const broke = spyOn(mods, "decisionsNow").mockRejectedValue(
+    new Error("boom")
+  );
   const errors: [string, unknown][] = [];
   try {
-    const list = await readChecksFor({
+    const list = await readDecisionsFor({
       error: (e: Error, extra?: unknown) => {
         errors.push([e.message, extra]);
       },
@@ -215,15 +217,15 @@ test("checks that cannot be read are logged and the report has none: the night i
 
 // His word of 16 Nov 2026: "is this done?" is load. The email never asks an ending check; every other check stays.
 test("the report's checks leave out the ending checks, keep every other one", async () => {
-  const mods = await import("../memory/checks");
+  const mods = await import("../memory/decisions/decisions");
   const of = (kind: "ending" | "person", ref: string) =>
     ({ group: kind, guess: ref, kind, ref }) as never;
-  const listed = spyOn(mods, "checksNow").mockResolvedValue([
+  const listed = spyOn(mods, "decisionsNow").mockResolvedValue([
     of("ending", "obs_000000000001"),
     of("person", "person:zed"),
   ]);
   try {
-    const list = await readChecksFor({ error: () => undefined } as never);
+    const list = await readDecisionsFor({ error: () => undefined } as never);
     expect(list.map((c) => c.ref)).toEqual(["person:zed"]);
   } finally {
     listed.mockRestore();
@@ -328,7 +330,7 @@ test("a night with no source runs clean", () => {
   }
 }, 60_000);
 
-test("case night-order: held arrivals and the sweep run after extract and before the matters are read, the lock let go meanwhile", async () => {
+test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep run after extract and before the matters are read, the lock let go meanwhile", async () => {
   const [lock, mods] = [
     await import("../memory/memory-lock"),
     {
@@ -338,7 +340,6 @@ test("case night-order: held arrivals and the sweep run after extract and before
       extract: await import("../memory/extract"),
       gather: await import("../memory/gather"),
       icons: await import("../memory/matters/matter-icons"),
-      lone: await import("../memory/matters/matter-lone"),
       matterSituations: await import("../memory/matters/matter-situations"),
       matters: await import("../memory/matters/matters"),
       models: await import("../models/llm"),
@@ -371,9 +372,10 @@ test("case night-order: held arrivals and the sweep run after extract and before
     spyOn(mods.arrival, "runMatterArrival").mockImplementation(() =>
       at("held")
     ),
-    spyOn(mods.lone, "seedLoneSteps").mockImplementation(() => at("seed")),
     spyOn(mods.sweep, "sweepMatters").mockImplementation(() => at("sweep")),
-    spyOn(mods.matters, "readMatterRecords").mockResolvedValue({} as never),
+    spyOn(mods.matters, "readMatterRecords").mockImplementation(() =>
+      at("read records")
+    ),
     spyOn(mods.icons, "pickMatterIcons").mockImplementation(() => at("icons")),
     spyOn(mods.matterSituations, "matterSituations").mockImplementation(() =>
       at("situations")
@@ -393,8 +395,9 @@ test("case night-order: held arrivals and the sweep run after extract and before
       "episodes:locked",
       "extract:locked",
       "held:free",
-      "seed:free",
       "sweep:free",
+      "read records:locked",
+      "read records:locked",
       "icons:locked",
       "situations:locked",
     ]);

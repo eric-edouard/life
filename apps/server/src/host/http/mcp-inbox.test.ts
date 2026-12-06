@@ -6,7 +6,7 @@ import { rpc, token } from "./mcp-test-harness";
 // `read_inbox` over made-up checks: its counts, its pages, its version and a push's one card.
 
 test("read_inbox: every open ask; counts by group, those that block, those due by the end of his day and the total", async () => {
-  const checks = await import("../../memory/checks");
+  const checks = await import("../../memory/decisions/decisions");
   const check = (
     ref: string,
     group: string,
@@ -14,16 +14,16 @@ test("read_inbox: every open ask; counts by group, those that block, those due b
   ) => ({
     deadline,
     group,
-    kind: group === "decision" ? "decision" : "person",
+    kind: group === "agent question" ? "agent question" : "person",
     likelyPeople: [],
     ref,
   });
   const now = clock().toISOString();
-  const spy = spyOn(checks, "checksAndKeyNow").mockResolvedValue({
+  const spy = spyOn(checks, "decisionsAndKeyNow").mockResolvedValue({
     checks: [
-      check("a", "decision", now),
+      check("a", "agent question", now),
       check("b", "guessed person"),
-      check("c", "decision", "2099-01-01T09:00:00.000Z"),
+      check("c", "agent question", "2099-01-01T09:00:00.000Z"),
     ],
     key: "three checks",
   } as never);
@@ -37,17 +37,20 @@ test("read_inbox: every open ask; counts by group, those that block, those due b
   try {
     const first = JSON.parse((await read({ limit: 2 })).content[0].text);
     expect(first).toEqual({
-      checks: [check("a", "decision", now), check("b", "guessed person")],
-      counts: { decision: 2, "guessed person": 1 },
+      counts: { "agent question": 2, "guessed person": 1 },
       deadlinesToday: 1,
+      decisions: [
+        check("a", "agent question", now),
+        check("b", "guessed person"),
+      ],
       now: 2,
       total: 3,
       version: expect.any(String),
     });
     // The next page, after the last card shown; one that left the inbox is refused (read from the start).
     const next = JSON.parse((await read({ after: "b" })).content[0].text);
-    expect(next.checks).toEqual([
-      check("c", "decision", "2099-01-01T09:00:00.000Z"),
+    expect(next.decisions).toEqual([
+      check("c", "agent question", "2099-01-01T09:00:00.000Z"),
     ]);
     expect((await read({ after: "gone" })).isError).toBe(true);
     // Nothing changed since his version: only that; another version: the inbox.
@@ -63,7 +66,7 @@ test("read_inbox: every open ask; counts by group, those that block, those due b
 });
 
 test("read_inbox with a pushId: that one card or none, the whole inbox's counts; a malformed id is refused", async () => {
-  const checks = await import("../../memory/checks");
+  const checks = await import("../../memory/decisions/decisions");
   const card = (ref: string, group: string) => ({
     deadline: null,
     group,
@@ -71,8 +74,8 @@ test("read_inbox with a pushId: that one card or none, the whole inbox's counts;
     ref,
   });
   const second = card("b", "guessed person");
-  const list = [card("a", "decision"), second];
-  const spy = spyOn(checks, "checksAndKeyNow").mockResolvedValue({
+  const list = [card("a", "agent question"), second];
+  const spy = spyOn(checks, "decisionsAndKeyNow").mockResolvedValue({
     checks: list,
     key: "two cards",
   } as never);
@@ -88,9 +91,9 @@ test("read_inbox with a pushId: that one card or none, the whole inbox's counts;
       (await read({ limit: 1, pushId: second.pushId })).content[0].text
     );
     expect(one).toEqual({
-      checks: [second],
-      counts: { decision: 1, "guessed person": 1 },
+      counts: { "agent question": 1, "guessed person": 1 },
       deadlinesToday: 0,
+      decisions: [second],
       now: 1,
       total: 2,
       version: expect.any(String),
@@ -98,7 +101,7 @@ test("read_inbox with a pushId: that one card or none, the whole inbox's counts;
     const none = JSON.parse(
       (await read({ pushId: "f".repeat(16) })).content[0].text
     );
-    expect(none.checks).toEqual([]);
+    expect(none.decisions).toEqual([]);
     expect(none.counts).toEqual(one.counts);
     expect(none.total).toBe(2);
     expect((await read({ pushId: "nope" })).isError).toBe(true);
@@ -110,14 +113,14 @@ test("read_inbox with a pushId: that one card or none, the whole inbox's counts;
 // life#779: while a run holds the memory lock a card can change under the same files' stamp, so the version is the
 // list's own: a version read before the change never answers "unchanged" after it.
 test("read_inbox's version is its list's: a card changed under the same key gets a new version", async () => {
-  const checks = await import("../../memory/checks");
+  const checks = await import("../../memory/decisions/decisions");
   const card = (text: string) => ({
     deadline: null,
     group: "name",
     ref: "a",
     text,
   });
-  const spy = spyOn(checks, "checksAndKeyNow").mockResolvedValue({
+  const spy = spyOn(checks, "decisionsAndKeyNow").mockResolvedValue({
     checks: [card("before")],
     key: "one stamp",
   } as never);

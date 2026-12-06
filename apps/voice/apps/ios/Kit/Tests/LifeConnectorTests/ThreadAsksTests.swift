@@ -39,12 +39,16 @@ private func cache() -> ReadCache {
     asks.items.apply(.succeeded(read, at))
     asks.queue(AnswerRequest(ref: "a", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
     (asks.naming, asks.namingWords, asks.openedAskRef) = ("a", "Cla", "a")
-    asks.beginDraftEdit(.init(ref: "a", title: "Reply", matter: nil, originalText: "Hi"))
+    asks.beginDraftEdit(.init(ref: "a", title: "Reply", matter: nil, kind: .byWords))
+    _ = asks.commitDraftEdit("Shorter")
+    #expect(asks.sentChange != nil)
+    asks.beginDraftEdit(.init(ref: "a", title: "Reply", matter: nil, kind: .byHand(originalText: "Hi")))
     asks.show("a", row: UUID(), isShown: true)
     asks.startOver()
     #expect(asks.threadScreen.visible == nil)
     #expect(asks.items.value == nil && asks.queued.entries.isEmpty && asks.caughtUp == nil)
     #expect(asks.naming == nil && asks.namingWords.isEmpty && asks.openedAskRef == nil && asks.draftEdit == nil)
+    #expect(asks.sentChange == nil)
     #expect(read.asks.allSatisfy { asks.ask($0.ref) == nil })
 }
 
@@ -57,7 +61,8 @@ private func cache() -> ReadCache {
         holds.calls.append("\(matter):\(isHis)")
         return true
     }
-    let edit = ThreadAsks.DraftEdit(ref: "dec_1", title: "Reply", matter: "m_1", originalText: "See you at 8")
+    let edit = ThreadAsks.DraftEdit(
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
     asks.beginDraftEdit(edit)
     #expect(asks.commitDraftEdit("  ") == nil && asks.draftEdit == edit)
     #expect(asks.commitDraftEdit("See you at 8 ") == nil && asks.draftEdit == nil)
@@ -87,7 +92,8 @@ private func cache() -> ReadCache {
         holds.calls.append("\(matter):\(isHis)")
         return reachable
     }
-    let edit = ThreadAsks.DraftEdit(ref: "dec_1", title: "Reply", matter: "m_1", originalText: "See you at 8")
+    let edit = ThreadAsks.DraftEdit(
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
     asks.beginDraftEdit(edit)
     for _ in 0..<50 where holds.calls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
     try await Task.sleep(for: .milliseconds(20))
@@ -142,9 +148,9 @@ private func cache() -> ReadCache {
     let pairing = asks.pairing
     asks.startOver()
     asks.items.apply(.succeeded(read, at))
-    asks.keepAnswered(shown, pairing: pairing)
+    asks.keepAnswered(shown, by: AnswerRequest(ref: shown.ref, options: ["a"]), at: at, pairing: pairing)
     #expect(asks.voiceAsks.contains { $0.ref == shown.ref })
-    asks.keepAnswered(shown, pairing: asks.pairing)
+    asks.keepAnswered(shown, by: AnswerRequest(ref: shown.ref, options: ["a"]), at: at, pairing: asks.pairing)
     #expect(!asks.voiceAsks.contains { $0.ref == shown.ref })
 }
 
@@ -218,4 +224,57 @@ private func cache() -> ReadCache {
         return .succeeded(.recorded, steps: [])
     }
     #expect(replayed == [laterRequest, reviseRequest])
+}
+
+/// Reopening Edit while the previous Cancel's hand-back is still in flight waits for the hand-back to finish before
+/// reacquiring the hold so Life never rejects the second hold or stays the holder while the owner edits.
+@MainActor @Test func reopeningDraftEditDuringHandBackWaitsThenReacquires() async throws {
+    let asks = ThreadAsks(cache: nil)
+    let holds = Holds()
+    var releasePaused: CheckedContinuation<Bool, Never>?
+    var handBackStarted = false
+    asks.holdMatter = { matter, isHis in
+        holds.calls.append("\(matter):\(isHis)")
+        if !isHis, !handBackStarted {
+            handBackStarted = true
+            return await withCheckedContinuation { releasePaused = $0 }
+        }
+        return true
+    }
+    let edit = ThreadAsks.DraftEdit(
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+    asks.beginDraftEdit(edit)
+    for _ in 0..<50 where holds.calls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(holds.calls == ["m_1:true"])
+
+    asks.cancelDraftEdit()
+    for _ in 0..<50 where !handBackStarted { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(holds.calls == ["m_1:true", "m_1:false"])
+
+    // Reopen Edit while hand-back is paused: must not fire a concurrent hold yet.
+    asks.beginDraftEdit(edit)
+    try await Task.sleep(for: .milliseconds(30))
+    #expect(holds.calls == ["m_1:true", "m_1:false"])
+
+    // Finish hand-back: the reopened Edit now acquires the hold cleanly.
+    releasePaused?.resume(returning: true)
+    for _ in 0..<50 where holds.calls.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(holds.calls == ["m_1:true", "m_1:false", "m_1:true"])
+}
+
+/// "Change something…" goes through the Ask Life field: no matter held, his words go as `revise` and stay shown as on
+/// their way until Life answers.
+@MainActor @Test func aChangeByWordsGoesThroughTheFieldAsARevise() {
+    let asks = ThreadAsks(cache: nil)
+    var held: [String] = []
+    asks.holdMatter = { matter, _ in
+        held.append(matter)
+        return true
+    }
+    asks.beginDraftEdit(.init(ref: "dec_1", title: "Reply", matter: "m_1", kind: .byWords))
+    #expect(asks.commitDraftEdit(" ") == nil && asks.draftEdit != nil)
+    #expect(asks.commitDraftEdit("Make it warmer") == .revising("dec_1", "Make it warmer"))
+    #expect(asks.draftEdit == nil && asks.sentChange == .init(ref: "dec_1", words: "Make it warmer"))
+    asks.changeSettled("dec_1")
+    #expect(asks.sentChange == nil && held.isEmpty)
 }

@@ -17,9 +17,9 @@ test("parseRef: one grammar, each kind from its ref", () => {
   expect(kind("file:whatsapp:120@g.us/S1")).toBe("file");
   expect(kind("job-1:3@2026-10-14T10:06:00.000Z")).toBe("turn");
   expect(kind("claude:w1")).toBe("conversation");
-  // What a deletion may name: an episode, a card.
+  // What a deletion may name: an episode, a decision.
   expect(kind("ep_0123456789ab")).toBe("episode");
-  expect(kind("dec_0123456789ab")).toBe("card");
+  expect(kind("dec_0123456789ab")).toBe("decision");
   expect(kind("person:test-ana")).toContain("not a read part ref");
   expect(kind("msg:nowhere|x")).toContain("not a message ref");
   expect(kind("msg:whatsapp|")).toContain("not a message ref");
@@ -89,11 +89,11 @@ test("lifeRefsOf: link destinations as Markdown reads them, never in code, perce
     "msg:github|github:acme/tools#12/c9",
     "obs_0123456789ab",
   ]);
-  // A lone observation's matter has its id: the phone is told it is a matter, as fetch opens it.
-  expect(lifeLinksOf(md, (id) => id === "obs_0123456789ab")).toEqual([
+  // An observation is one, an owner step's too: no matter has its id.
+  expect(lifeLinksOf(md)).toEqual([
     { kind: "unit", ref: "unit_0123456789ab" },
     { kind: "message", ref: "msg:github|github:acme/tools#12/c9" },
-    { kind: "matter", ref: "obs_0123456789ab" },
+    { kind: "observation", ref: "obs_0123456789ab" },
   ]);
   expect(lifeLinksOf(null)).toEqual([]);
   // An image's destination too: the phone opens it as a link.

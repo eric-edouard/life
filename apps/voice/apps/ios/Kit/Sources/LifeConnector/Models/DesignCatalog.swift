@@ -1,7 +1,7 @@
 import Foundation
 
 /// The served design catalog: the thread's basics and the components the phone draws, as data. Both the server and this
-/// decoder read the same bundled files, and `records/design-catalog.test.ts` checks the components one.
+/// decoder read the same bundled files, and `records/design-catalog.test.ts` decisions the components one.
 public struct DesignCatalog: Decodable, Equatable, Sendable, ParsedRead, NamesParties, VersionedRead {
     /// The building blocks this build draws (`records/design-catalog.ts`, `BLOCKS_VERSION = 2`, A2UI v1.0): a catalog
     /// that needs newer ones is refused whole, and the phone keeps its last good catalog.

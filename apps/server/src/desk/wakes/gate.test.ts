@@ -5,9 +5,18 @@ import { join } from "node:path";
 import { clock, HOUR, iso } from "../../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as deskRead from "../../host/desk-read";
-import { deliveryOf, recordDelivered } from "../../memory/decision-delivery";
-import { DECISIONS, DELIVERED_NOTE_MAX } from "../../memory/decision-lines";
-import { decisionsNow, requestDecision } from "../../memory/decisions";
+import {
+  DECISIONS,
+  DELIVERED_NOTE_MAX,
+} from "../../memory/decisions/agent-question-lines";
+import {
+  agentQuestionsNow,
+  requestDecision,
+} from "../../memory/decisions/agent-questions";
+import {
+  deliveryOf,
+  recordDelivered,
+} from "../../memory/decisions/decision-delivery";
 import { replyHourOf } from "../../memory/exchange-counts";
 import { INSTRUCTIONS, recordInstruction } from "../../memory/instructions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -16,7 +25,7 @@ import { openDesk } from "../store/desk-store";
 import {
   effectsOf,
   type GateReadings,
-  gateCards,
+  gateDecisions,
   gateVerdictOf,
   nextBatchAtOf,
   readGate,
@@ -376,7 +385,7 @@ test("a failing gate never keeps a card from him nor pushes it: a failed call de
   const [a, b] = [await ask(1), await ask(2)];
   const failing = spyOn(run, "begin").mockRejectedValue(new Error("down"));
   // The first card's assignment can't be read: its gating throws.
-  const card = spyOn(deskRead, "assignmentOfCard").mockImplementation(((
+  const card = spyOn(deskRead, "assignmentOfDecision").mockImplementation(((
     _db: unknown,
     d: { id: string }
   ) => (d.id === a.id ? "asg_broken" : undefined)) as never);
@@ -384,13 +393,15 @@ test("a failing gate never keeps a card from him nor pushes it: a failed call de
     throw new Error("a broken store");
   });
   try {
-    await gateCards(desk);
+    await gateDecisions(desk);
   } finally {
     failing.mockRestore();
     card.mockRestore();
     turns.mockRestore();
   }
-  const lines = decisionsNow().filter((d) => d.id === a.id || d.id === b.id);
+  const lines = agentQuestionsNow().filter(
+    (d) => d.id === a.id || d.id === b.id
+  );
   expect(lines.map((d) => [d.id, deliveryOf(d), d.delivered?.rules])).toEqual([
     [a.id, { silent: true, state: "delivered" }, ["gate failed"]],
     [b.id, { silent: true, state: "delivered" }, ["failed: no push"]],
@@ -421,13 +432,13 @@ test("a burst is gated in one tick: every pending card gets its verdict, none le
   );
   const failing = spyOn(run, "begin").mockRejectedValue(new Error("down"));
   try {
-    await gateCards(desk);
+    await gateDecisions(desk);
   } finally {
     failing.mockRestore();
   }
   const ids = new Set(cards.map((c) => c.id));
   expect(
-    decisionsNow().filter((d) => ids.has(d.id) && d.delivered).length
+    agentQuestionsNow().filter((d) => ids.has(d.id) && d.delivered).length
   ).toBe(15);
 });
 
@@ -458,12 +469,14 @@ test("a bad moment's hold that ended is read again in code, on its stored readin
   });
   const calls = spyOn(run, "begin");
   try {
-    await gateCards(desk);
+    await gateDecisions(desk);
     expect(calls).not.toHaveBeenCalled();
   } finally {
     calls.mockRestore();
   }
-  expect(decisionsNow().find((x) => x.id === d.id)?.delivered).toMatchObject({
+  expect(
+    agentQuestionsNow().find((x) => x.id === d.id)?.delivered
+  ).toMatchObject({
     rules: ["good moment"],
     verdict: "deliver",
   });
@@ -504,17 +517,19 @@ test("a batch hold that ended is read against the moment now only, never held ag
   const calls = spyOn(run, "begin");
   try {
     expect(
-      deliveryOf(decisionsNow().find((x) => x.id === d.id) as never)
+      deliveryOf(agentQuestionsNow().find((x) => x.id === d.id) as never)
     ).toEqual({
       state: "pending",
     });
-    await gateCards(desk);
+    await gateDecisions(desk);
     expect(calls).not.toHaveBeenCalled();
   } finally {
     calls.mockRestore();
     rmSync(INSTRUCTIONS, { force: true });
   }
-  expect(decisionsNow().find((x) => x.id === d.id)?.delivered).toMatchObject({
+  expect(
+    agentQuestionsNow().find((x) => x.id === d.id)?.delivered
+  ).toMatchObject({
     rules: ["good moment"],
     verdict: "deliver",
   });
@@ -550,8 +565,8 @@ test("gate-long-note: a send-back note too long is clipped, an empty one is none
     end: () => undefined,
   } as never);
   try {
-    await gateCards(desk);
-    const stored = decisionsNow().find((d) => d.id === long.id);
+    await gateDecisions(desk);
+    const stored = agentQuestionsNow().find((d) => d.id === long.id);
     expect(deliveryOf(stored as never).state).toBe("sent_back");
     expect(stored?.delivered?.verdict).toBe("send_back");
     const kept = stored?.delivered?.note ?? "";
@@ -565,8 +580,10 @@ test("gate-long-note: a send-back note too long is clipped, an empty one is none
       dir: "",
       end: () => undefined,
     } as never);
-    await gateCards(desk);
-    const delivered = decisionsNow().find((d) => d.id === blank.id)?.delivered;
+    await gateDecisions(desk);
+    const delivered = agentQuestionsNow().find(
+      (d) => d.id === blank.id
+    )?.delivered;
     expect(delivered?.readings).toMatchObject({ sendBack: null });
     expect(delivered?.rules).not.toContain("failed: no push");
   } finally {
@@ -594,7 +611,7 @@ test("the gate runs on the provider he chose: no engine pinned, so a Life with n
     expect(begin.mock.calls[0]).toEqual([
       "desk-gate",
       "instant",
-      { card: "dec_made_up" },
+      { decision: "dec_made_up" },
     ]);
   } finally {
     begin.mockRestore();
@@ -622,7 +639,7 @@ test("thread-card-above-ask: a follow-up card is delivered at the moment its lin
       recommended: "tue",
       title: "Book the plumber",
     });
-    const assignment = spyOn(deskRead, "assignmentOfCard").mockReturnValue(
+    const assignment = spyOn(deskRead, "assignmentOfDecision").mockReturnValue(
       "asg_x" as never
     );
     const turns = spyOn(deskRead, "lastTurns").mockReturnValue([
@@ -635,12 +652,12 @@ test("thread-card-above-ask: a follow-up card is delivered at the moment its lin
     // The tick began at `tickStart`; its line is written five minutes on.
     setSystemTime(new Date(tickStart.getTime() + 5 * 60_000));
     try {
-      await gateCards(desk, tickStart);
+      await gateDecisions(desk, tickStart);
     } finally {
       assignment.mockRestore();
       turns.mockRestore();
     }
-    const d = decisionsNow().find((x) => x.id === card.id);
+    const d = agentQuestionsNow().find((x) => x.id === card.id);
     expect(d?.delivered?.rules).toEqual(["follow-up"]);
     expect(d?.delivered?.at).toBe("2026-12-04T08:05:00.000Z");
   } finally {

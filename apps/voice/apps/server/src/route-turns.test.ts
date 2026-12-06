@@ -190,3 +190,27 @@ test("the transcript: the service's words outside routed turns, Scribe's inside,
     transcriptOf(heard([turn(0, 5, "0", null)], []), [], null).language_code
   ).toBe("und");
 });
+
+test("Scribe's words at or past the recording's last instant stay with the turn that ends there, the whole recording's stand-in included", () => {
+  // No speech service: the whole 5 s recording is the one turn Scribe hears (`hearFirst`'s stand-in).
+  const whole = turn(0, 5, "scribe", null);
+  const recording: Heard = {
+    durationSeconds: 5,
+    models: {},
+    turns: [whole],
+    words: [],
+  };
+  const raw = transcriptOf(recording, [whole], {
+    languageCode: "tha",
+    words: [scribeWord(4.6, "สวัส"), scribeWord(5, "ดี"), scribeWord(5.1, "ครับ")],
+  });
+  expect(textOf(parseTranscript(raw).transcript.words)).toBe("สวัสดีครับ");
+  // A routed turn that ends before the recording does keeps only what starts inside it.
+  const early = turn(0, 4, "7", "th");
+  const longer = { ...recording, turns: [early, turn(4, 5, "3", "en")] };
+  const cut = transcriptOf(longer, [early], {
+    languageCode: "tha",
+    words: [scribeWord(1, "สวัส"), scribeWord(5, "late")],
+  });
+  expect(textOf(parseTranscript(cut).transcript.words)).toBe("สวัส");
+});

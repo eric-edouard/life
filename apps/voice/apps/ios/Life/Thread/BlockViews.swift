@@ -52,7 +52,8 @@ struct BlockView: View {
                 QuestionBlock(answers: q.answers, recommended: q.recommended, say: { _ = say($0) })
             }
         case .whichPerson(let people):
-            if let say = actions.say { WhichPersonBlock(people: people, say: { _ = say($0) }) }
+            // Faces always draw: they say who the people are. Only the latest turn takes a tap.
+            WhichPersonBlock(people: people, say: { _ = actions.say?($0) }).disabled(actions.say == nil)
         case .settings(let names, let offer):
             // A key this phone doesn't have is left out.
             let keys = names.map { $0.compactMap(SettingsKey.init(rawValue:)) }

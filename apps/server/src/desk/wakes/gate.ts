@@ -3,13 +3,23 @@ import { clock, daysBefore, HOUR, iso } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { Level } from "../../core/names";
-import { assignmentOfCard, lastTurns, MAIN_ASK } from "../../host/desk-read";
+import {
+  assignmentOfDecision,
+  lastTurns,
+  MAIN_ASK,
+} from "../../host/desk-read";
 import { ownerMomentNow } from "../../host/owner-state";
 import { recordArrivalHome } from "../../memory/arrival-home";
-import { cardInstructionsOf } from "../../memory/card-problems";
-import { deliveryOf, recordDelivered } from "../../memory/decision-delivery";
-import { DELIVERED_NOTE_MAX, type Decision } from "../../memory/decision-lines";
-import { decisionsNow } from "../../memory/decisions";
+import {
+  type AgentQuestion,
+  DELIVERED_NOTE_MAX,
+} from "../../memory/decisions/agent-question-lines";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import {
+  deliveryOf,
+  recordDelivered,
+} from "../../memory/decisions/decision-delivery";
+import { decisionInstructionsOf } from "../../memory/decisions/decision-problems";
 import { draftWords, type StoredDraft } from "../../memory/draft";
 import { readExchangeCounts, replyHourOf } from "../../memory/exchange-counts";
 import {
@@ -22,7 +32,7 @@ import { OWNER } from "../../memory/read-truth";
 import { begin, readsOf } from "../../memory/run";
 import { clip } from "../../memory/units";
 import { dayNow, dayStart, zoneNow } from "../../memory/zones";
-import { MAIN_QUESTION } from "../door/agent-questions";
+import { MAIN_QUESTION } from "../door/main-questions";
 import type { Desk } from "../store/desk-store";
 import { queue } from "./event-queue";
 
@@ -33,7 +43,7 @@ type Instruction = ReturnType<typeof instructionsFor>[number];
 // code alone turns them into deliver, hold or send back, inside fixed limits (`gateVerdictOf`). Those limits, and a
 // failed call delivering with no push, are the safety: a model can't talk a card past them, nor its failure push one.
 
-export const GATE_PROMPT = "desk-gate.v2";
+export const GATE_PROMPT = "desk-gate.v3";
 /** A call that takes longer delivers the card with no push; each call's time is on its `desk.gate` line (`ms`). */
 const GATE_WITHIN_MS = 5000;
 /** The longest hold, and how near its deadline a card is never held. */
@@ -260,7 +270,7 @@ export function replyAtOf(
 }
 
 /** A card as the gate reads it: what his phone shows of it. */
-export interface GateCard {
+export interface GateDecision {
   ask?: string;
   context: string;
   deadline: string;
@@ -274,14 +284,14 @@ export interface GateCard {
 
 /** The five readings of `card` now, with what he is doing (`state`), or null when the call failed or took over 5 seconds. */
 export async function readGate(
-  card: GateCard,
+  card: GateDecision,
   instructions: readonly Instruction[],
   waiting: number,
   state: string
 ): Promise<GateReadings | null> {
   let step: Awaited<ReturnType<typeof begin>> | undefined;
   try {
-    step = await begin("desk-gate", "instant", { card: card.id });
+    step = await begin("desk-gate", "instant", { decision: card.id });
     const run = step;
     const input = {
       card: {
@@ -329,8 +339,8 @@ export const SENT_BACK = "decision.sent_back";
 const FOLLOW_UP_CAUSES = new Set(["answer", MAIN_QUESTION, MAIN_ASK]);
 
 /** Whether card `d` was asked in a turn that follows what he just did (its assignment's turn running when it was asked). */
-function isFollowUpOf(db: Desk["db"], d: Decision) {
-  const assignment = assignmentOfCard(db, d);
+function isFollowUpOf(db: Desk["db"], d: AgentQuestion) {
+  const assignment = assignmentOfDecision(db, d);
   const turn =
     assignment &&
     lastTurns(db, assignment, 20).find(
@@ -340,7 +350,7 @@ function isFollowUpOf(db: Desk["db"], d: Decision) {
 }
 
 /** The card as his phone shows it. */
-const gateCardOf = (d: Decision): GateCard => ({
+const gateCardOf = (d: AgentQuestion): GateDecision => ({
   ask: d.ask,
   context: d.context,
   deadline: d.deadline,
@@ -361,10 +371,10 @@ const gateCardOf = (d: Decision): GateCard => ({
  * agent (`SENT_BACK`, facts only). A hold ends by itself at its time (`deliveryOf`). Every pending card at once, each
  * call within 5 seconds, his moment read once: a burst is gated in one tick, never let through by `PENDING_FOR`.
  */
-export async function gateCards(desk: Desk, now = clock()) {
+export async function gateDecisions(desk: Desk, now = clock()) {
   // His Laters that wait for home end at his arrival there (`recordArrivalHome`, read by `laterUntilOf`).
   await recordArrivalHome(now);
-  const all = decisionsNow(now);
+  const all = agentQuestionsNow(now);
   const pending = all.filter(
     (d) => d.state === "open" && deliveryOf(d, now).state === "pending"
   );
@@ -380,7 +390,7 @@ export async function gateCards(desk: Desk, now = clock()) {
     pending.map((d) =>
       gateCard(desk, d, all, waiting, moment, now).catch((error: unknown) => {
         // One card that fails never holds the others, nor itself: it goes through, with no push.
-        log("desk.gate", { ...errorOf(error), card: d.id, ok: false });
+        log("desk.gate", { ...errorOf(error), decision: d.id, ok: false });
         recordDelivered(d.id, {
           rules: ["gate failed"],
           silent: true,
@@ -403,8 +413,8 @@ function momentReadAgainOf(stored: unknown): GateReadings | null {
 /** The gate on one pending card `d`: its verdict, one `delivered` line, and a send-back's wake. */
 async function gateCard(
   desk: Desk,
-  d: Decision,
-  all: readonly Decision[],
+  d: AgentQuestion,
+  all: readonly AgentQuestion[],
   waiting: number,
   moment: Awaited<ReturnType<typeof ownerMomentNow>>,
   now: Date
@@ -413,7 +423,7 @@ async function gateCard(
     recordDelivered(d.id, { rules: ["follow-up"], verdict: "deliver" });
     return;
   }
-  const instructions = cardInstructionsOf({
+  const instructions = decisionInstructionsOf({
     draft: d.draft,
     matter: d.matter,
     project: d.project,
@@ -426,12 +436,12 @@ async function gateCard(
     ? momentReadAgainOf(d.delivered?.readings)
     : await readGate(gateCardOf(d), instructions, waiting, moment.line);
   const ms = isReadAgain ? undefined : Math.round(performance.now() - asked);
-  const assignment = assignmentOfCard(desk.db, d);
+  const assignment = assignmentOfDecision(desk.db, d);
   const wasSentBack = all.some(
     (o) =>
       o.id !== d.id &&
       o.subject === d.subject &&
-      assignmentOfCard(desk.db, o) === assignment &&
+      assignmentOfDecision(desk.db, o) === assignment &&
       deliveryOf(o, now).state === "sent_back"
   );
   const replyAt = isReadAgain ? undefined : replyAtOf(d.draft, now);
@@ -455,7 +465,7 @@ async function gateCard(
     clock()
   );
   log("desk.gate", {
-    card: d.id,
+    decision: d.id,
     ...(ms === undefined ? {} : { ms }),
     rules: v.rules,
     verdict: v.verdict,

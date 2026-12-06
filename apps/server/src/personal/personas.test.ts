@@ -32,7 +32,7 @@ import {
   spokenOf,
 } from "./personas";
 
-const whoOf = (e: SourceEvent) => (e.fromMe ? "him" : "Dad");
+const whoOf = (e: SourceEvent) => (e.fromMe ? "me" : "Dad");
 
 // Noon UTC: the same local day in any zone a test runs in.
 const msg = (
@@ -84,7 +84,9 @@ test("a sample keeps the newest days, the eventful ones and some across the year
   );
 });
 
-test("a quote stays only as words in a chat message shown, a writing line's only from that writer, with the message's time", () => {
+// persona-line-needs-a-quote: a line no quote backs rested on the page or a model's summary alone; it goes, and how each
+// writes is the communication styles', never a persona line.
+test("case persona-line-needs-a-quote: a quote stays only as words in a chat message shown, with the message's time; a line with none, or a writing line, goes", () => {
   const days = [
     ...shownDaysOf(
       [
@@ -96,7 +98,7 @@ test("a quote stays only as words in a chat message shown, a writing line's only
       whoOf,
       () => "Dad"
     ),
-    // How he writes in a group is not how he writes to them: quotable, never a writing line's.
+    // A group's message is quotable too.
     ...shownDaysOf(
       [msg("2026-10-03", 0, true, "Salut la famille", { chat: "family" })],
       "group",
@@ -138,14 +140,6 @@ test("a quote stays only as words in a chat message shown, a writing line's only
       ],
       text: "He blames, then apologises.",
     },
-    {
-      facet: "writes",
-      kind: "chat",
-      quotes: [{ at: "2026-10-01T12:01:00.000Z", text: "Ok ça marche" }],
-      text: "Short, warm.",
-      writer: "owner",
-    },
-    { facet: "offers", quotes: [], text: "Gives time when asked." },
   ]);
   expect(personaLines("not json", days)).toEqual([]);
 });

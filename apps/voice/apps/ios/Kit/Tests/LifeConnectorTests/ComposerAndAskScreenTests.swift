@@ -21,13 +21,22 @@ import Testing
     #expect(keys("Look", files: [false]) == .send(isLit: false))
     // A send that takes no files (a matter's conversation) is lit by its words alone.
     #expect(keys("Look", files: [false], takes: false) == .send(isLit: true))
+    // An unresolved or offline overlay keeps Send unlit even with typed text or uploaded files, unless editing a draft.
+    #expect(
+        Composer.keys(
+            isWorking: false, isEditingDraft: false, text: "Look", filesUp: [true], takesFiles: true, canSend: false)
+            == .send(isLit: false))
+    #expect(
+        Composer.keys(
+            isWorking: false, isEditingDraft: true, text: "Look", filesUp: [], takesFiles: false, canSend: false)
+            == .send(isLit: true))
 }
 
-@Test func theWordsTakeTheirOwnRowOnceHeIsInTheFieldOrItHoldsWords() {
+@Test func theWordsTakeTheirOwnRowOnceHeIsInTheFieldHoldsWordsOrDictates() {
     #expect(!Composer.isStacked(isDictating: false, isFocused: false, text: ""))
     #expect(Composer.isStacked(isDictating: false, isFocused: true, text: ""))
     #expect(Composer.isStacked(isDictating: false, isFocused: false, text: "Hi"))
-    #expect(!Composer.isStacked(isDictating: true, isFocused: true, text: "Hi"))
+    #expect(Composer.isStacked(isDictating: true, isFocused: false, text: ""))
 }
 
 /// Regression case `people-walk-keeps-its-place`: going through guessed people, the card shown can be replaced by a
@@ -49,7 +58,7 @@ import Testing
 private func ask(_ state: String, card: String = "{}", at: String? = nil, later: String? = nil) throws -> ThreadAsk {
     var fields: [String: Any] = [
         "ref": "dec_a", "state": state, "isOpen": false,
-        "card": try JSONSerialization.jsonObject(with: Data(card.utf8)),
+        "decision": try JSONSerialization.jsonObject(with: Data(card.utf8)),
     ]
     fields["at"] = at
     fields["later"] = later
@@ -76,13 +85,49 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
     #expect(waiting.standingLine(now: now, recipient: nil, waitingOn: "Kit")?.hasPrefix("Waiting on Kit · ") == true)
 }
 
+/// A step he ended reads what he picked and when, until Life's read has it: Drop is never "Done".
+@Test func aStepHeEndedSaysWhatHePickedAndWhen() throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    let inbox = try decoder.decode(Inbox.self, from: Data(wireText("life/read_inbox.json").utf8))
+    let step = ThreadAsk(check: try #require(inbox.decisions.first { $0.group == .yourMove }))
+    let line = { (pick: String) in
+        step.answered(AnswerRequest(ref: step.ref, options: [pick]), at: now.addingTimeInterval(-60))
+            .standingLine(now: now, recipient: nil, waitingOn: nil) ?? ""
+    }
+    #expect(line("drop").hasPrefix("Dropped · "))
+    #expect(line("done").hasPrefix("Done · "))
+    #expect(step.answered(AnswerRequest(ref: step.ref, options: ["drop"]), at: now).ended(now: now)?.isDropped == true)
+    #expect(step.answered(AnswerRequest(ref: step.ref, options: ["drop"]), at: now).check == step.check)
+    // Life's closed copy alone, once the card is gone: its options and his answer still say Dropped.
+    let closed = try ask(
+        "settled",
+        card:
+            #"{"options":[{"id":"done","label":"Mark as done"},{"id":"drop","label":"Drop","icon":"drop"}],"answer":{"options":["drop"]},"undo":{"line":null}}"#
+    )
+    #expect(closed.ended(now: now)?.label == "Dropped" && closed.undoLine == "")
+    // What raised it comes with Life's closed copy, so a page opened later still says why.
+    let withWhy = try ask(
+        "settled",
+        card:
+            #"{"title":"Call the bank","question":"Confirm your new card","context":"Call the bank\n\n> Can you call before Friday?\n\n*Ben, 17 Nov*","answer":{"options":["done"]}}"#
+    )
+    #expect(
+        Decision.context(withWhy.closed?.context, beyond: [withWhy.title, withWhy.question])
+            == "> Can you call before Friday?\n\n*Ben, 17 Nov*")
+    #expect(
+        step.answered(AnswerRequest(ref: step.ref, options: ["done"]), at: now).closed?.context == step.check?.context)
+}
+
 @Test func aCardsContextLeavesOutWhatTheScreenAlreadySays() throws {
-    func check(context: String) throws -> Check {
+    func check(context: String) throws -> Decision {
         let fields: [String: Any] = [
-            "ref": "dec_1", "group": "decision", "title": "Book the movers", "question": "Book them?", "asker": "a",
+            "ref": "dec_1", "group": "agent question", "title": "Book the movers", "question": "Book them?",
+            "asker": "a",
             "options": [], "clips": [], "likelyPeople": [], "links": [], "context": context,
         ]
-        return try JSONDecoder().decode(Check.self, from: JSONSerialization.data(withJSONObject: fields))
+        return try JSONDecoder().decode(Decision.self, from: JSONSerialization.data(withJSONObject: fields))
     }
     let shown = ["Book the movers", "Book them?"]
     let context = try check(context: "\n Book the movers \n\nThey quoted 300.\n\nbook them?")

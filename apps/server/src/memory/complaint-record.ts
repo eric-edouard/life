@@ -10,7 +10,7 @@ import {
 import { join } from "node:path";
 import { z } from "zod";
 import { appendJsonl, readAppended } from "../core/files";
-import { CheckGroup } from "../core/names";
+import { DecisionGroup } from "../core/names";
 import { isoDateTime } from "../records/fields";
 import { complaintOf, type LedgerEntry } from "../records/ledger-entry";
 import { MATTER_OBSERVER_PROMPT } from "./matters/matter-observer";
@@ -26,35 +26,36 @@ import { MEMORY, readInferred } from "./memory-files";
 export const COMPLAINTS = join(MEMORY, "complaints.jsonl");
 
 /** The stage that makes each kind of Life's card, and its prompt when a model's: where a complaint about it points. */
-const STAGES: Record<CheckGroup, { prompt: string | null; stage: string }> = {
-  "at organization": { prompt: null, stage: "organizations" },
-  "contacts card": { prompt: null, stage: "contacts" },
-  // An agent's card takes no complaint; a row of one would be a bug's.
-  decision: { prompt: null, stage: "unknown" },
-  ending: { prompt: MATTER_OBSERVER_PROMPT, stage: "matter-observer" },
-  // Written by code from a fixed list (`fix-checks.ts`), no model.
-  fix: { prompt: null, stage: "fixes" },
-  // Its prompt is the guess's own (`guessPromptOf`), never the episodes prompt now.
-  "guessed person": { prompt: null, stage: "episodes" },
-  name: { prompt: null, stage: "names" },
-  "new matter": {
-    prompt: MATTER_OBSERVER_PROMPT,
-    stage: "matter-observer",
-  },
-  "same person": { prompt: null, stage: "names" },
-  voice: { prompt: null, stage: "voice naming" },
-  "your move": {
-    prompt: MATTER_OBSERVER_PROMPT,
-    stage: "matter-observer",
-  },
-};
+const STAGES: Record<DecisionGroup, { prompt: string | null; stage: string }> =
+  {
+    // An agent question takes no complaint; a row of one would be a bug's.
+    "agent question": { prompt: null, stage: "unknown" },
+    "at organization": { prompt: null, stage: "organizations" },
+    "contacts card": { prompt: null, stage: "contacts" },
+    ending: { prompt: MATTER_OBSERVER_PROMPT, stage: "matter-observer" },
+    // Written by code from a fixed list (`fix-decisions.ts`), no model.
+    fix: { prompt: null, stage: "fixes" },
+    // Its prompt is the guess's own (`guessPromptOf`), never the episodes prompt now.
+    "guessed person": { prompt: null, stage: "episodes" },
+    name: { prompt: null, stage: "names" },
+    "new matter": {
+      prompt: MATTER_OBSERVER_PROMPT,
+      stage: "matter-observer",
+    },
+    "same person": { prompt: null, stage: "names" },
+    voice: { prompt: null, stage: "voice naming" },
+    "your move": {
+      prompt: MATTER_OBSERVER_PROMPT,
+      stage: "matter-observer",
+    },
+  };
 
 export const ComplaintRow = z
   .object({
     ask: z.string(),
     at: isoDateTime,
     /** The card's kind; `unknown` when none, or it had left before his complaint. */
-    kind: z.union([CheckGroup, z.literal("unknown")]),
+    kind: z.union([DecisionGroup, z.literal("unknown")]),
     prompt: z.string().nullable(),
     schemaVersion: z.literal(1),
     stage: z.string(),
@@ -70,7 +71,7 @@ const guessPromptOf = (ref: unknown) =>
 /** Card `card`'s kind, the stage that made it and the prompt it was made with: frozen into his complaint when made. */
 export function stageOf(card: unknown) {
   const c = card as { group?: unknown; ref?: unknown } | null;
-  const group = CheckGroup.safeParse(c?.group);
+  const group = DecisionGroup.safeParse(c?.group);
   if (!group.success) {
     return { kind: "unknown" as const, prompt: null, stage: "unknown" };
   }
@@ -83,7 +84,7 @@ export function stageOf(card: unknown) {
 /** The row of complaint `a`, from what its ask froze. */
 function rowOf(a: LedgerEntry): ComplaintRow {
   const c = complaintOf(a);
-  const kind = CheckGroup.safeParse(c?.kind);
+  const kind = DecisionGroup.safeParse(c?.kind);
   return {
     ask: a.id,
     at: a.at,
@@ -143,6 +144,10 @@ function mendTail() {
  * read and its append; a bad row throws before anything is appended. The rows appended.
  */
 export function recordComplaints(asks: readonly LedgerEntry[]) {
+  // Read only for a complaint to record: a bad row then holds the complaints, never fails every tick.
+  if (asks.length === 0) {
+    return [];
+  }
   // Every whole row is read first (a bad one throws), so the tail is mended only behind rows that hold.
   readRecorded();
   mendTail();

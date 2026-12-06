@@ -10,6 +10,16 @@ import { execOk } from "@life/server/src/core/proc";
 // (`buildResources`).
 
 const ROOT = join(import.meta.dir, "..");
+/**
+ * How Life is compiled, the Mac's helper and Windows' `life.exe` alike: the binary reads no `.env` or `bunfig.toml`
+ * from the folder it starts in (an agent's, where the desk's sessions and hooks run it), only Life's own settings.
+ */
+export const COMPILE_FLAGS = [
+  "--compile",
+  "--minify",
+  "--no-compile-autoload-dotenv",
+  "--no-compile-autoload-bunfig",
+];
 const PI = join("node_modules", "@earendil-works", "pi-coding-agent");
 /** Life's own bundles the helper runs as separate processes: the send guard's hook, its pi extension and its Terminal launcher. */
 const BUNDLES = [
@@ -73,8 +83,7 @@ if (import.meta.main) {
     [
       "bun",
       "build",
-      "--compile",
-      "--minify",
+      ...COMPILE_FLAGS,
       join(ROOT, "apps", "server", "src", "desk", "life-entry.ts"),
       join(ROOT, "apps", "server", "src", "memory", "search-worker.ts"),
       "--outfile",

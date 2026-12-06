@@ -3,10 +3,14 @@ import { rmSync } from "node:fs";
 import { DAY } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { setSettings } from "../core/settings";
-import { decisionCardOf } from "../memory/checks";
-import { recordDelivered } from "../memory/decision-delivery";
-import { DECISIONS, Withdrawn, withdrawnOf } from "../memory/decision-lines";
-import { requestDecision } from "../memory/decisions";
+import {
+  DECISIONS,
+  Withdrawn,
+  withdrawnOf,
+} from "../memory/decisions/agent-question-lines";
+import { requestDecision } from "../memory/decisions/agent-questions";
+import { recordDelivered } from "../memory/decisions/decision-delivery";
+import { decisionOfAgentQuestion } from "../memory/decisions/decisions";
 import { withNetworkIdentity } from "../memory/network-identity";
 import { answerWithResult } from "./answer-result";
 import { expectWire } from "./http/wire-fixture";
@@ -72,7 +76,7 @@ const PEOPLE = {
 /** The ids of the cards the inbox holds open now. */
 let open: string[] = [];
 
-/** `read_thread` with the cards of `open` as the inbox holds them (`decisionCardOf`: the card's own part). */
+/** `read_thread` with the cards of `open` as the inbox holds them (`decisionOfAgentQuestion`: the card's own part). */
 const thread = async () => {
   const page = (await readThread()) as { items: unknown[] };
   return { ...page, version: "fixed" };
@@ -81,10 +85,12 @@ const thread = async () => {
 beforeEach(async () => {
   open = [];
   spies.push(
-    spyOn(await import("./inbox"), "openChecksNow").mockImplementation(
+    spyOn(await import("./inbox"), "openDecisionsNow").mockImplementation(
       async () => {
-        const { decisionsNow } = await import("../memory/decisions");
-        return decisionsNow()
+        const { agentQuestionsNow } = await import(
+          "../memory/decisions/agent-questions"
+        );
+        return agentQuestionsNow()
           .filter((d) => open.includes(d.id))
           .map((d) =>
             withNetworkIdentity(
@@ -97,14 +103,14 @@ beforeEach(async () => {
                 context: d.context || null,
                 deadline: d.deadline,
                 draft: d.draft ?? null,
-                group: "decision",
+                group: "agent question",
                 isPlan: false,
-                kind: "decision",
+                kind: "agent question",
                 likelyPeople: [],
                 links: [],
                 onMatters: [],
                 onSilence: d.onSilence,
-                ...decisionCardOf(d),
+                ...decisionOfAgentQuestion(d),
                 confirm: [],
                 openingPart: "now",
                 pushId: `push-${d.id}`,
@@ -128,7 +134,10 @@ beforeEach(async () => {
     spyOn(await import("../memory/draft-send"), "sendDraft").mockResolvedValue([
       "$ev1",
     ]),
-    spyOn(await import("../memory/checks"), "checksNow").mockResolvedValue([])
+    spyOn(
+      await import("../memory/decisions/decisions"),
+      "decisionsNow"
+    ).mockResolvedValue([])
   );
   rmSync(DECISIONS, { force: true });
   setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });

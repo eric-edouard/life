@@ -72,20 +72,19 @@ private struct Unchanged: Decodable {
 }
 
 extension Inbox: ParsedRead, VersionedRead {}
-extension MatterList: ParsedRead, VersionedRead {}
 extension Matter: ParsedRead {}
 extension RegisteredAgents: ParsedRead {}
 extension PeopleList: ParsedRead {}
 extension PersonNow: ParsedRead {}
 
-extension Check: NamesParties {
+extension Decision: NamesParties {
     public var parties: [Party] {
         namingSuggestions + [networkIdentity?.party].compactMap(\.self) + (confirm ?? []).flatMap(\.parties)
     }
 }
 
 extension Inbox: NamesParties {
-    public var parties: [Party] { checks.flatMap(\.parties) }
+    public var parties: [Party] { decisions.flatMap(\.parties) }
 }
 
 extension MatterRow: NamesParties {
@@ -94,13 +93,9 @@ extension MatterRow: NamesParties {
     }
 }
 
-extension MatterList: NamesParties {
-    public var parties: [Party] { matters.flatMap(\.parties) }
-}
-
 extension Matter: NamesParties {
     public var parties: [Party] {
-        row.parties + steps.compactMap(\.with) + checks.flatMap(\.parties) + agents.flatMap(\.parties)
+        row.parties + steps.compactMap(\.with) + decisions.flatMap(\.parties) + agents.flatMap(\.parties)
     }
 }
 

@@ -6,10 +6,10 @@ import type { FileEntry, Unit } from "../records/unit";
 import { readImportedConversation } from "../sources/assistants";
 import type { Descriptor } from "../sources/contract";
 import { openStore, turnPlace, withStore } from "../sources/voice-server";
-import { askPageOf, noAskPageOf } from "./card-request";
-import { isPaidCardOf, readAll } from "./decision-state";
+import { isPaidDecisionOf, readAll } from "./decisions/agent-question-state";
+import { askPageOf, noAskPageOf } from "./decisions/decision-request";
 import { isDeleted } from "./deletions";
-import { matterOfSteps } from "./matters/matter-view";
+import { matterOfSteps } from "./matters/matter-steps";
 import { readMatterBook } from "./matters/matters";
 import { deletionsNow, readIndex, readUnit } from "./memory-files";
 import { readFiles } from "./message-files";
@@ -84,7 +84,7 @@ const miss = (why: string): { found: false; why: string } => ({
 /** A paid payment card's slip: found when the card exists and he paid it, its images read only when opened. */
 function findSlip(card: string) {
   const d = readAll().get(card);
-  return d && isPaidCardOf(d)
+  return d && isPaidDecisionOf(d)
     ? hit({ card, kind: "slip" as const })
     : miss(`${card} is not a paid payment card`);
 }
@@ -140,8 +140,10 @@ export async function findRef(
         : miss("payments are off");
     case "slip":
       return findSlip(ref.card);
-    case "card":
-      return miss(`a card (${ref.id}) is his to answer in Life, not to fetch`);
+    case "decision":
+      return miss(
+        `a decision (${ref.id}) is his to answer in Life, not to fetch`
+      );
     case "episode":
       return miss(`an episode (${ref.id}) is read through its day's units`);
     case "file": {
@@ -227,7 +229,7 @@ async function findPerson(read: ReadPartRef, reads: SharedReads) {
     : miss(`no one is ${subject}`);
 }
 
-/** A matter from the book (a to-do item's key: the matter holding it, life#2087); an observation by its index row, or as its matter when a lone one's matter has its id. */
+/** A matter from the book (a to-do item's key: the matter holding it, life#2087); an observation by its index row (an owner step's, which no matter holds, too). */
 async function findMatterOrObservation(
   id: string,
   kind: "matter" | "observation",
@@ -339,7 +341,7 @@ export function contextProblemOf(context: string, reads: SharedReads) {
 }
 
 /** Why a card can't be asked for its refs: its `context`'s (`contextProblemOf`), then its needs' (a QR's message); none when all open. */
-export async function cardRefsProblemOf(
+export async function decisionRefsProblemOf(
   ask: { context: string; needs?: Need[] },
   reads: SharedReads
 ) {

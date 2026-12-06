@@ -99,7 +99,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the card (title, question, draft, options), the owner's instructions, now, its state and wait.",
     subgroup: "Cards",
-    when: "On the desk's tick, for each card an agent left pending, before it reaches the owner (`gateCards`, `desk/desk-clock.ts`).",
+    when: "On the desk's tick, for each card an agent left pending, before it reaches the owner (`gateDecisions`, `desk/desk-clock.ts`).",
   },
   "eval-judge": {
     input: "Input: the facts to judge and the memory's lines.",
@@ -217,11 +217,11 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the items, the matters they touch, the open index, projects, earlier read results, the owner's rules, rounds left.",
     subgroup: "Arrivals",
-    when: "After the filter passes a chunk, in rounds; and in the night's matter sweep (`sweepMatters`, `seedLoneSteps`).",
+    when: "After the filter passes a chunk, in rounds; and in the night's matter sweep (`sweepMatters`).",
   },
   "memory-matter-situation": {
     input:
-      "Input: the matter's steps, open cards, later observations. Context: the owner and their areas.",
+      "Input: the matter's steps and open cards, each with its own words, later observations. Context: the owner and their areas.",
     subgroup: "Matters",
     when: "Night step `matter situations`.",
   },

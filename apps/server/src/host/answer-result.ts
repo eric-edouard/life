@@ -1,42 +1,43 @@
 import { clock, MIN } from "../core/clock";
 import { LIFE_ASKER, OWNER_ASKER } from "../core/names";
-import {
-  answerCheck,
-  type CheckAnswer,
-  LATER,
-  type StartAgent,
-} from "../memory/answer-check";
 import { atOrganizationPairOf } from "../memory/at-organization";
-import { ADD_LIMIT_MS, RUN_LIMIT_MS } from "../memory/decision-add";
-import { notSentOf } from "../memory/decision-after-answer";
 import {
-  type Decision,
+  type AgentQuestion,
   doneSeenShownOf,
   eventIdsOf,
   sentIdsOf,
-} from "../memory/decision-lines";
+} from "../memory/decisions/agent-question-lines";
 import {
   actDueOf,
   actOf,
   actOutcomeOf,
   LOOK_LIMIT_MS,
-} from "../memory/decision-state";
-import { decisionsNow, type EndByHisWord } from "../memory/decisions";
+} from "../memory/decisions/agent-question-state";
+import {
+  agentQuestionsNow,
+  type EndByHisWord,
+} from "../memory/decisions/agent-questions";
+import {
+  answerDecision,
+  type DecisionAnswer,
+  LATER,
+  type StartAgent,
+} from "../memory/decisions/answer-decision";
+import { ADD_LIMIT_MS, RUN_LIMIT_MS } from "../memory/decisions/decision-add";
+import { notSentOf } from "../memory/decisions/decision-after-answer";
+import type { Decision } from "../memory/decisions/life-decisions";
 import type { StoredDraft } from "../memory/draft";
 import { sendLimitMs, sendStepsOf } from "../memory/draft-send";
-import type { Check } from "../memory/life-checks";
 import {
   isAwaitingHisWord,
   type MatterStepNow,
   matterOfSteps,
   openStepsOf,
-} from "../memory/matters/matter-view";
-import { readMatterBook } from "../memory/matters/matters";
+} from "../memory/matters/matter-steps";
+import { readMatterBookAndRecords } from "../memory/matters/matters";
 import { samePersonPairOf } from "../memory/same-person";
 import { readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
-import { runApifyByHisWord } from "./card-apify-run";
-import { addEventByHisWord } from "./card-event-calendar";
 import {
   addDirectoryEntryByHisWord,
   addOrganizationPersonByHisWord,
@@ -52,18 +53,20 @@ import {
   QUICK_MS,
   ticksLimitMsOf,
 } from "./correct-matter";
+import { runApifyByHisWord } from "./decision-apify-run";
+import { addEventByHisWord } from "./decision-event-calendar";
 import {
   assignmentOf,
-  assignmentOfCard,
+  assignmentOfDecision,
   eventHeard,
   readDesk,
 } from "./desk-read";
 import { lookForDone } from "./done-seen";
 import { decisionAnswerEventIdOf } from "./events";
 import type { ToolCall } from "./http/mcp-tool";
-import { openCheckOf } from "./inbox";
+import { openDecisionOf } from "./inbox";
 
-// His answer to a check, with proof (`answer_check`): what was written, what changed, what a send did, whether the
+// His answer to a check, with proof (`answer_decision`): what was written, what changed, what a send did, whether the
 // asker was told. Nothing is stored here: each fact is read again from the store that owns it (the decisions' lines,
 // the desk's event rows), so this only composes them. It returns once the answer line, and its act's outcome if any
 // (a send's, or an end's: an `ends` option picked alone closes its step or matter by his word, `endByHisWord`), is stored: nothing waits for the asker or the inbox (the app reads its inbox again after every answer). Steps go out
@@ -74,7 +77,7 @@ const POLL_MS = 500;
 const at = () => clock().toISOString();
 
 /** Whether the desk has the answer of decision `d` queued for its registered agent (one read, no wait), else why not. */
-function askerOf(d: Decision) {
+function askerOf(d: AgentQuestion) {
   // Not answered: a `not sent:` outcome reopened the card, and the asker hears only once it really settles.
   if (!d.answer) {
     return { name: d.asker, told: "not_told" };
@@ -93,7 +96,7 @@ function askerOf(d: Decision) {
   }
   const read = readDesk(
     (db) => {
-      const s = assignmentOf(db, assignmentOfCard(db, d) ?? "");
+      const s = assignmentOf(db, assignmentOfDecision(db, d) ?? "");
       const heard = eventHeard(db, s?.id ?? "", decisionAnswerEventIdOf(d));
       // Told to the agent whose turn took it, else the one holding its card now (after a fold or a move), whoever asked it.
       return { holder: heard.by ?? s?.agent_id ?? agent, told: heard.told };
@@ -120,7 +123,7 @@ function askerOf(d: Decision) {
 }
 
 /** The tap `key` made (the newest without a key): its answer, the outcome of its send or look, or the one that voided it. */
-function tapOf(d: Decision, key?: string) {
+function tapOf(d: AgentQuestion, key?: string) {
   if (d.answer && (!key || d.answer.answerKey === key)) {
     return {
       answer: d.answer,
@@ -141,7 +144,7 @@ function tapOf(d: Decision, key?: string) {
 }
 
 /** What a tap's send did, as the app shows it: none when it sends nothing. */
-function sendResultOf(d: Decision, tap: ReturnType<typeof tapOf>) {
+function sendResultOf(d: AgentQuestion, tap: ReturnType<typeof tapOf>) {
   if (tap.notSent) {
     return { send: { ...notSentOf(d, tap.notSent), state: "not_sent" } };
   }
@@ -152,7 +155,7 @@ function sendResultOf(d: Decision, tap: ReturnType<typeof tapOf>) {
 }
 
 /** A draft's send as the app shows it: sent, may have gone, or pending while it runs. */
-function draftSentOf(draft: StoredDraft, line?: Decision["send"]) {
+function draftSentOf(draft: StoredDraft, line?: AgentQuestion["send"]) {
   if (line?.kind === "sent") {
     return {
       at: line.at,
@@ -187,7 +190,7 @@ const shownOutcomeOf = <L extends { at: string; error?: string }>(
 
 /** The answer's proof for a decision, composed from what is stored. */
 async function decisionResult(ref: string, key?: string) {
-  let d = decisionsNow().find((x) => x.id === ref) as Decision;
+  let d = agentQuestionsNow().find((x) => x.id === ref) as AgentQuestion;
   // A repeat arrives while the first call's send still runs (a dropped stream): wait for its outcome, never send.
   const end = performance.now() + sendLimitMs(d.draft);
   while (
@@ -197,7 +200,7 @@ async function decisionResult(ref: string, key?: string) {
   ) {
     // biome-ignore lint/performance/noAwaitInLoops: polling the decisions' lines
     await Bun.sleep(POLL_MS);
-    d = decisionsNow().find((x) => x.id === ref) as Decision;
+    d = agentQuestionsNow().find((x) => x.id === ref) as AgentQuestion;
   }
   const tap = tapOf(d, key);
   // An end belongs to the answer that stands: one a `not sent:` outcome voided ended nothing.
@@ -224,7 +227,7 @@ async function decisionResult(ref: string, key?: string) {
       ran,
     ].filter(Boolean),
     doneSeen: doneSeenShownOf(tap.doneSeen, d.needs),
-    kind: "decision",
+    kind: "agent question",
     ref,
     ...sendResultOf(d, tap),
     start: null,
@@ -240,7 +243,7 @@ const VOICE_ANSWER: Record<string, string> = {
 };
 
 /** What each kind of check changed, from the check and his answer. */
-function changedOf(c: Check, a: CheckAnswer, done: unknown[]) {
+function changedOf(c: Decision, a: DecisionAnswer, done: unknown[]) {
   if (a.options[0] === LATER || a.options[0] === "not-now") {
     return {
       answer: LATER,
@@ -316,7 +319,7 @@ function rememberTap(key: string, result: Record<string, unknown>) {
 
 /** The steps an answer will report, in order: a decision's (and its send's, or its end's ticks), a new matter's Start (the desk's start stages), else Life's guesses' (a your move's ticks, or removals on Drop: `isDropped`). */
 function planOf(
-  known: Decision | undefined,
+  known: AgentQuestion | undefined,
   act: ReturnType<typeof actOf>,
   closing: readonly MatterStepNow[],
   starts: boolean,
@@ -363,7 +366,10 @@ async function closingOf(
   },
   option: string
 ) {
-  const book = await readMatterBook(await readPeople(), dayNow());
+  const { book, ownerSteps } = await readMatterBookAndRecords(
+    await readPeople(),
+    dayNow()
+  );
   const step = d.options.find((o) => o.id === option)?.ends === "step";
   // The matter it was asked on, found in the whole book first: one with no step left for his word closes nothing, never
   // another sharing its step; a card from before it was kept, or a matter re-grouped away, by its subject among the matters
@@ -379,8 +385,14 @@ async function closingOf(
             [d.subject],
             d.matter
           )));
-  const allOpen = v ? openStepsOf(v) : [];
-  const closing = v ? openStepsOf(v, step ? d.subject : undefined) : [];
+  // An owner step's card is on no matter: his word ends the step alone.
+  const own =
+    v || !d.subject
+      ? undefined
+      : ownerSteps.find((o) => o.steps.some((s) => s.ref === d.subject));
+  const of = v ?? own;
+  const allOpen = of ? openStepsOf(of) : [];
+  const closing = of ? openStepsOf(of, step ? d.subject : undefined) : [];
   const closeWhole =
     !step || (closing.length > 0 && closing.length === allOpen.length);
   const isEnded = book.some((m) =>
@@ -398,7 +410,7 @@ async function closingOf(
 }
 
 /** What a your move card's Mark as done or Drop closes: its step, and the matter with it when it was the last open one (`closingOf`). Its own function keeps `answer` under fallow's complexity limit. */
-const moveClosingOf = (c: Check, option: string | undefined) =>
+const moveClosingOf = (c: Decision, option: string | undefined) =>
   closingOf(
     {
       matter: c.matter?.id,
@@ -414,8 +426,8 @@ const moveClosingOf = (c: Check, option: string | undefined) =>
  * and the `end` that closes them by his word, with Life's words naming the card.
  */
 async function decisionActOf(
-  known: Decision | undefined,
-  a: CheckAnswer,
+  known: AgentQuestion | undefined,
+  a: DecisionAnswer,
   report: ToolCall["report"]
 ) {
   const act =
@@ -456,11 +468,11 @@ async function decisionActOf(
 }
 
 /** Whether an answer to `c` is the decision's own (its proof is the decision's), not his Later on it. */
-const isDecisionAct = (c: Check, a: CheckAnswer) =>
-  c.group === "decision" && a.options[0] !== LATER;
+const isDecisionAct = (c: Decision, a: DecisionAnswer) =>
+  c.group === "agent question" && a.options[0] !== LATER;
 
 /** What an answer says, to tell a repeat of it from another answer. */
-const saidOf = (a: CheckAnswer) =>
+const saidOf = (a: DecisionAnswer) =>
   JSON.stringify([
     a.options,
     a.note || null,
@@ -471,9 +483,9 @@ const saidOf = (a: CheckAnswer) =>
 
 /** The stored result of a repeat, or undefined: the same answer again to an answered decision (under any key: nothing written, nothing sent; another answer is refused as before), or a tap a `not sent:` outcome voided. */
 function repeatOf(
-  known: Decision | undefined,
+  known: AgentQuestion | undefined,
   ref: string,
-  a: CheckAnswer,
+  a: DecisionAnswer,
   answerKey?: string
 ) {
   if (known?.answer && saidOf(known.answer) === saidOf(a)) {
@@ -485,9 +497,9 @@ function repeatOf(
     : undefined;
 }
 
-async function answer(ref: string, a: CheckAnswer, call: ToolCall) {
+async function answer(ref: string, a: DecisionAnswer, call: ToolCall) {
   const { answerKey, report } = call;
-  const known = decisionsNow().find((x) => x.id === ref);
+  const known = agentQuestionsNow().find((x) => x.id === ref);
   const repeated = repeatOf(known, ref, a, answerKey);
   if (repeated) {
     return repeated;
@@ -498,7 +510,9 @@ async function answer(ref: string, a: CheckAnswer, call: ToolCall) {
   if (remembered) {
     return remembered;
   }
-  const open = await openCheckOf(ref);
+  // Before its words are read: a deletion from here on hides them on his settled card.
+  const wordsReadAt = at();
+  const open = await openDecisionOf(ref);
   const { act, closing, end, limitMs } = await decisionActOf(known, a, report);
   const starts =
     (open.group === "new matter" || open.group === "your move") &&
@@ -545,7 +559,7 @@ async function answer(ref: string, a: CheckAnswer, call: ToolCall) {
     done,
     item,
     recordedAs,
-  } = await answerCheck(open, a, "connector", {
+  } = await answerDecision(open, a, "connector", {
     add: addEventByHisWord,
     addDirectoryEntry: (kind, name, fields) =>
       addDirectoryEntryByHisWord(kind, name, `New ${kind}: ${name}`, fields),
@@ -576,7 +590,14 @@ async function answer(ref: string, a: CheckAnswer, call: ToolCall) {
           }),
         isDropped,
         open.matter?.id,
-        moveClosesWhole
+        moveClosesWhole,
+        {
+          context: open.context,
+          ref: open.ref,
+          said: open.said,
+          title: open.title,
+          wordsReadAt,
+        }
       );
     },
     look: lookForDone,
@@ -647,10 +668,13 @@ export function oneAnswerAtATime(
 }
 
 /**
- * Records his answer to the open check `ref` (`answerCheck`) and returns the proof: `done` (the lines written),
+ * Records his answer to the open check `ref` (`answerDecision`) and returns the proof: `done` (the lines written),
  * `changed`, `send`, `asker`. A repeat of an answered decision's answer, under any key, returns its first result and
  * writes and sends nothing (`call.answerKey` finds the tap of a send a `not sent:` outcome voided). A second call on the
  * same check while one runs is `oneAnswerAtATime`'s, whatever its key (none, or the same tap's).
  */
-export const answerWithResult = (ref: string, a: CheckAnswer, call: ToolCall) =>
-  oneAnswerAtATime(ref, saidOf(a), () => answer(ref, a, call));
+export const answerWithResult = (
+  ref: string,
+  a: DecisionAnswer,
+  call: ToolCall
+) => oneAnswerAtATime(ref, saidOf(a), () => answer(ref, a, call));

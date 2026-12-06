@@ -7,15 +7,19 @@ import { LIFE_CODE_DIR } from "./paths";
 import { repoFiles } from "./proc";
 
 const RAW_NOW = /new Date\(\)|Date\.now\(\)/;
+/** Code that may read now itself: the clock, and the install page's server, which runs alone under launchd and imports
+ * nothing of Life (`scripts/ota-server.ts`; its page's script runs in the phone's browser). */
+const OWN_CLOCK = new Set([
+  "apps/server/src/core/clock.ts",
+  "scripts/ota-server.ts",
+]);
 
 test("no code reads now but through clock()", async () => {
   const code = repoFiles(
     LIFE_CODE_DIR,
     ["apps/server/src", "scripts"],
     [".ts"]
-  ).filter(
-    (f) => !(f.endsWith(".test.ts") || f === "apps/server/src/core/clock.ts")
-  );
+  ).filter((f) => !(f.endsWith(".test.ts") || OWN_CLOCK.has(f)));
   const texts = await Promise.all(
     code.map((f) => Bun.file(join(LIFE_CODE_DIR, f)).text())
   );

@@ -1,15 +1,18 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CheckGroup } from "@life/server/src/core/names";
+import { DecisionGroup } from "@life/server/src/core/names";
 import { Push } from "@life/server/src/core/push";
 import { SettingChange } from "@life/server/src/core/settings";
 import { ITEM_STATES } from "@life/server/src/host/life-thread";
-import { CHANGES, Option } from "@life/server/src/memory/card-request";
 import {
   LINE_KINDS,
   Line,
   MARKS,
-} from "@life/server/src/memory/decision-lines";
+} from "@life/server/src/memory/decisions/agent-question-lines";
+import {
+  CHANGES,
+  Option,
+} from "@life/server/src/memory/decisions/decision-request";
 import { MessageDraft } from "@life/server/src/memory/draft";
 import { NEED_KINDS, Need } from "@life/server/src/memory/needs";
 import { BLOCKS } from "@life/server/src/records/answer-blocks";
@@ -30,7 +33,7 @@ import shownKindsFile from "../docs/design/shown-kinds.json";
 export const ASK_KINDS: Record<string, readonly string[]> = {
   "answer block": Object.keys(BLOCKS),
   "card change": CHANGES,
-  "check group": CheckGroup.options,
+  "decision group": DecisionGroup.options,
   "decision line": LINE_KINDS,
   "draft field": Object.keys(MessageDraft.shape),
   "item state": ITEM_STATES,
@@ -85,14 +88,14 @@ export const drawnAs: Record<string, RegExp> = {
   "card change: edit:tap": /\btap: true\b/,
   "card change: edit:words": /\blife\.asks\.threadScreen\b/,
   "card change: message": /\bDraftBlock\(/,
-  "check group: at organization": /\.atOrganization\b/,
-  "check group: contacts card": /case \.contactsCard\b/,
-  "check group: decision": /\bAskFullScreenView\(/,
-  "check group: ending": /case \.ending:/,
-  "check group: name": /\.personOrName\b/,
-  "check group: new matter": /case \.newMatter:/,
-  "check group: same person": /\.samePerson\b/,
-  "check group: voice": /case \.voice:/,
+  "decision group: agent question": /\bAskFullScreenView\(/,
+  "decision group: at organization": /\.atOrganization\b/,
+  "decision group: contacts card": /case \.contactsCard\b/,
+  "decision group: ending": /case \.ending:/,
+  "decision group: name": /\.personOrName\b/,
+  "decision group: new matter": /case \.newMatter:/,
+  "decision group: same person": /\.samePerson\b/,
+  "decision group: voice": /case \.voice:/,
   "decision line: sent": /\bSentLine\(/,
   "draft field: channel": /\bdraft\.channel\b/,
   "draft field: files": /\bdraft\.files\b/,
@@ -159,7 +162,7 @@ export const GROUP_OF: Record<string, string> = {
   "answer block": "Answers",
   "capture condition": "Connection",
   "card change": "Asks & cards",
-  "check group": "Asks & cards",
+  "decision group": "Asks & cards",
   "decision line": "The thread",
   "draft field": "Asks & cards",
   "edge state": "The edge",
@@ -197,7 +200,7 @@ const SCHEMA_OF: Record<string, (kind: string) => z.ZodType | undefined> = {
 /** The field of a fixture's object that names its kind, by list (else `kind`). */
 const KEY_OF: Record<string, string> = {
   "card change": "changed",
-  "check group": "group",
+  "decision group": "group",
   "item state": "state",
   "rating mark": "mark",
 };

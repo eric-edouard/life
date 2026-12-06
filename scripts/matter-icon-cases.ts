@@ -7,7 +7,7 @@ import {
   pickMatterIcons,
   readLifeIcons,
 } from "../apps/server/src/memory/matters/matter-icons";
-import type { MatterView } from "../apps/server/src/memory/matters/matter-view";
+import type { MatterView } from "../apps/server/src/memory/matters/matters";
 import type { MatterIconKey } from "../apps/server/src/records/matter-icon";
 
 type Case = [name: string, goal: string | undefined, right: MatterIconKey[]];
@@ -66,7 +66,7 @@ export const CASES: Case[] = [
   ["The thing with the neighbour", undefined, []],
   ["Sort it out", undefined, []],
   ["Le truc de mardi", undefined, []],
-  ["Check on that", "Done", []],
+  ["Decision on that", "Done", []],
 ];
 
 /** Right, wrong and none over the cases, given each case's pick (null for none). Pure. */

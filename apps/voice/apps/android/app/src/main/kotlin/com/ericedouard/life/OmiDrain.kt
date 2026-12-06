@@ -27,9 +27,11 @@ import kotlin.coroutines.resume
  * the outbox, ADVANCE past what is stored, and let go: an Omi drops its audio while a phone is connected without
  * streaming it live, so the phone connects only to drain.
  *
- * Firmware 3.0.21 frees a record as soon as Bluetooth delivered it (the owner accepted the risk, `docs/research/omi.md`,
- * "Custody risk"): the records are stored as they arrive, at most `FLUSH_MILLIS` after, and kept when the link drops.
- * Pages are `Store.lifeBase + seq`; a write number at or below what the phone holds is a cleared ring, a new life.
+ * Firmware before 3.0.24 frees a record as soon as Bluetooth delivered it (the owner accepted the risk,
+ * `docs/research/omi.md`, "Custody risk"): the records are stored as they arrive, at most `FLUSH_MILLIS` after, and
+ * kept when the link drops. Custody firmware (3.0.24) frees only on ADVANCE, sent as ADVANCE_ID with its ring's id.
+ * Pages are `Store.lifeBase + seq`; a new ring id, or a write number at or below what the phone holds, is a cleared
+ * ring, a new life.
  */
 @SuppressLint("MissingPermission") // The service runs only once BLUETOOTH_SCAN and BLUETOOTH_CONNECT are granted.
 class OmiDrain(private val context: Context, private val store: Store, private val outbox: Outbox) {
@@ -60,7 +62,7 @@ class OmiDrain(private val context: Context, private val store: Store, private v
             write(gatt, control, OmiCommand.Info.bytes)
             var info: OmiRingInfo? = null
             while (info == null) info = (next() as? OmiNotification.Info)?.info
-            if (info.write <= store.lastSeq) store.newLife()
+            if (info.startsNewLife(store.lastSeq, store.ringId)) store.newLife(info.ringId)
             // From the ring's oldest record, never past it: records skipped would be freed by the ADVANCE unread. One
             // the phone holds already comes again with the same bytes, which the server accepts.
             if (info.read >= info.write) return 0
@@ -86,7 +88,13 @@ class OmiDrain(private val context: Context, private val store: Store, private v
                 }
             }
             read.flush()
-            read.advanceTo?.let { write(gatt, control, OmiCommand.Advance(it).bytes) }
+            // Custody firmware frees only if the ring is still the one INFO named; a cleared ring refuses (status 11).
+            val ringId = info.ringId
+            read.advanceTo?.let { to ->
+                if (ringId == null) return@let write(gatt, control, OmiCommand.Advance(to).bytes)
+                write(gatt, control, OmiCommand.AdvanceId(ringId, to).bytes)
+                advanceIdFreed { next() }
+            }
             return read.stored
         } finally {
             // A link left open would keep the Omi from recording: closed even when the last flush fails.

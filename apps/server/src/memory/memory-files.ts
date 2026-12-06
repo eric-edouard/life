@@ -18,7 +18,7 @@ import { Episode } from "../records/episode";
 import {
   FactCheck,
   FactCheckAnswer,
-  isEndingCheck,
+  isEndingDecision,
 } from "../records/fact-check";
 import { type Instruction, LedgerEntry } from "../records/ledger-entry";
 import {
@@ -57,7 +57,6 @@ export const runAt = (run: string) => run.replace(RUN_TIME, "T$1:$2:$3");
 
 /** Runs and the search index: generated, rebuildable, not in git. */
 export const OUT = join(LIFE_STATE_DIR, "memory");
-
 export const UNITS = join(MEMORY, "units");
 export const OBSERVATIONS = join(MEMORY, "observations");
 export const PAGES = join(MEMORY, "pages");
@@ -81,8 +80,9 @@ export const personaPath = (ref: string) =>
 export const COMMUNICATION_STYLES = join(MEMORY, "communication-styles");
 export const communicationStylePath = (ref: string) =>
   join(COMMUNICATION_STYLES, `${ref.slice("person:".length)}.json`);
-/** The matters (`memory/matters/matter-store.ts`): one version per line, append-only, the latest live version per id winning. */
+/** The matters as versions (`matters/matter-store.ts`, latest live per id wins) and as events (`matters/matter-events.ts`, #2443). */
 export const MATTER_VERSIONS = join(MEMORY, "matter-versions.jsonl");
+export const MATTER_LOG = join(MEMORY, "matter-log.jsonl");
 /** Each person's past months with him, summarised once, and their story (`personal/histories.ts`), one file per person. */
 export const HISTORIES = join(MEMORY, "histories");
 export const historyPath = (ref: string) =>
@@ -424,7 +424,7 @@ export const readCorrections = (): Correction[] => [
     readFactCheckAnswers(),
     new Set(
       readFactChecks()
-        .filter(isEndingCheck)
+        .filter(isEndingDecision)
         .map((s) => s.ref)
     )
   ),
@@ -433,7 +433,7 @@ export const readCorrections = (): Correction[] => [
 /** Every deletion as the reads apply them, worked out once per process and again only once corrections.jsonl changed. */
 const deletionsIn = (path: string) => deletionsOf(rowsOf(path, Correction));
 const keptDeletions = keptReader(deletionsIn);
-export const deletionsNow = (): Deletions => keptDeletions(CORRECTIONS);
+export const deletionsNow = (path = CORRECTIONS) => keptDeletions(path);
 
 /** The ledgers that decide where an observation stands: the owner's corrections, each unit's standing readings, the supersessions. */
 export interface ObservationStatusInputs {
@@ -642,7 +642,7 @@ export const readFactChecks = () => rowsOf(FACT_CHECKS, FactCheck);
 export function answeredFactChecks() {
   const answers = readFactCheckAnswers();
   return readFactChecks().flatMap((s) => {
-    const answer = isEndingCheck(s) ? null : answers.get(s.ref)?.answer;
+    const answer = isEndingDecision(s) ? null : answers.get(s.ref)?.answer;
     const fact = answer ? ANSWERS[answer].fact : null;
     return answer && fact !== null
       ? [

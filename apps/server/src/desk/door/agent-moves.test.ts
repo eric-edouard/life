@@ -7,16 +7,20 @@ import { agentOf, assignmentOf, resolveNotesPath } from "../../host/desk-read";
 import { isOldShape } from "../../host/desk-shape";
 import {
   assignmentOnMatter,
+  latestMoveOf,
   MOVE_REASONS,
-  matterMoveReadOf,
-  moveTargetOf,
+  movedInOf,
+  movePhaseOf,
 } from "../../host/move-read";
-import { decisionsNow, recordDoneSeen } from "../../memory/decisions";
+import {
+  agentQuestionsNow,
+  recordDoneSeen,
+} from "../../memory/decisions/agent-questions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on which agent takes a matter
 import * as readMatters from "../../memory/matters/matter-list";
 import type { AgentChange } from "../../records/registered-agent";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
-import { readPeopleOnce, wakeDue } from "../desk-clock";
+import { wakeDue } from "../desk-clock";
 import { fakeRuntime } from "../runtimes/fake-runtime";
 import { type Desk, openDesk } from "../store/desk-store";
 import { stepMoves } from "../store/store-step";
@@ -31,14 +35,13 @@ import {
   withBook,
   withMatters,
 } from "../test-desk";
-import { foldAssignments } from "../wakes/matter-net";
 import {
   askDecision,
   hasAsked,
   openAssignment,
   register,
   setWait,
-  withdrawOpenCards,
+  withdrawOpenDecisions,
   writeNotes,
 } from "./agent-actions";
 import {
@@ -47,7 +50,7 @@ import {
   deltaTextOf,
   MOVE_DELTA_CHARS,
 } from "./agent-moves";
-import { cardHomeOf } from "./card-home";
+import { decisionHomeOf } from "./decision-home";
 
 // Moving a matter between runtimes (decision 78): the commit, the new agent's first turn told the move delta,
 // done or rolled back; never half-moved. Made-up agents and matters.
@@ -109,13 +112,20 @@ function move(
   })();
 }
 
-const phaseOf = (desk: Desk) =>
-  matterMoveReadOf(
-    desk.db,
-    { steps: [STEP] },
-    clock().getTime(),
-    () => undefined
-  );
+/** Who holds the matter now (with who he moved it from) and where its newest move stands, from the desk's rows. */
+function phaseOf(desk: Desk) {
+  const s = assignmentOnMatter(desk.db, { steps: [STEP] }, () => undefined);
+  const holder = s && agentOf(desk.db, s.agent_id);
+  const m = s && latestMoveOf(desk.db, { assignment: s.id });
+  return {
+    holder: holder && {
+      id: holder.id,
+      movedFrom: s && movedInOf(desk.db, s)?.from,
+      runtime: holder.runtime,
+    },
+    move: m ? movePhaseOf(desk.db, m) : undefined,
+  };
+}
 
 test("a matter moves: a new agent on the other runtime takes it, told its notes and what the old session did since them, and the old one ends at done", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
@@ -189,13 +199,6 @@ test("a move waits for the turn running on its matter to end, then commits", asy
     expect(assignmentOf(desk.db, assignment)?.agent_id).not.toBe(old);
     expect(fake.stopped).toHaveLength(0);
   });
-});
-
-test("the move offered goes to the desk's default runtime, and from it to the first other", () => {
-  expect(moveTargetOf("claude", "pi")).toBe("pi");
-  expect(moveTargetOf("codex", "pi")).toBe("pi");
-  expect(moveTargetOf("pi", "pi")).toBe("claude");
-  expect(moveTargetOf("claude", "claude")).toBe("codex");
 });
 
 test("a move to a runtime that can't run is refused, and nothing moves", async () => {
@@ -312,7 +315,7 @@ test("a move or a read of a matter never takes an assignment of another matter s
 
 test("a moved matter stays with its new agent: the fold leaves it, and its new holder asks its plan first", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
-    const { assignment, desk, dir, old } = await holding();
+    const { assignment, desk, old } = await holding();
     const s = on(desk, old);
     const card = await askDecision(desk, s, {
       ask: "Decide it",
@@ -335,15 +338,8 @@ test("a moved matter stays with its new agent: the fold leaves it, and its new h
     }
     // The inherited open card stands; once withdrawn, the new holder owes its own plan.
     expect(hasAsked(desk.db, moved)).toBe(true);
-    await withdrawOpenCards(desk.db, moved, `test over ${card.id}`);
+    await withdrawOpenDecisions(desk.db, moved, `test over ${card.id}`);
     expect(hasAsked(desk.db, moved)).toBe(false);
-    register(desk, {
-      brief: "Test brief: personal",
-      folder: dir,
-      role: "personal",
-      runtime: "fake",
-    });
-    await foldAssignments(desk, readPeopleOnce());
     expect(assignmentOf(desk.db, assignment)?.agent_id).toBe(moved.agent_id);
   });
 });
@@ -443,13 +439,13 @@ test("the old holder's cards on a matter moved away are refused, though its agen
       if (!s) {
         throw new Error("no own assignment");
       }
-      await expect(cardHomeOf(desk.db, s, STEP)).rejects.toThrow(
+      await expect(decisionHomeOf(desk.db, s, STEP)).rejects.toThrow(
         "not on a matter you hold"
       );
       // Its new holder stopped: still its alone.
       const to = assignmentOf(desk.db, assignment)?.agent_id ?? "";
       desk.db.run("update agent set status = 'stopped' where id = ?", [to]);
-      await expect(cardHomeOf(desk.db, s, STEP)).rejects.toThrow(
+      await expect(decisionHomeOf(desk.db, s, STEP)).rejects.toThrow(
         "not on a matter you hold"
       );
     } finally {
@@ -502,7 +498,9 @@ test("after a move, a card seen done before it does not count as asked, and a de
       recommended: "go",
       title: "Fix the boiler",
     });
-    expect(decisionsNow().find((d) => d.id === plan.id)?.plan).toBeDefined();
+    expect(
+      agentQuestionsNow().find((d) => d.id === plan.id)?.plan
+    ).toBeDefined();
     expect(hasAsked(desk.db, moved)).toBe(true);
   });
 });

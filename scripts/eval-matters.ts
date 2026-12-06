@@ -91,11 +91,17 @@ if (import.meta.main) {
         engine: opts.engine,
       });
       rows.push(metrics);
+      if (
+        opts.check &&
+        (metrics.criticalMissed || metrics.falseCloses || metrics.rejected)
+      ) {
+        console.error(
+          `matter eval ${fixture.id}: ${metrics.criticalMissed} critical misses, ${metrics.falseCloses} false closures, ${metrics.rejected} rejected changes`
+        );
+      }
     } catch (e) {
       skipped.push(fixture.id);
-      console.error(
-        `matter eval skipped ${fixture.id}: ${(e as Error).message}`
-      );
+      console.error(`matter eval skipped ${fixture.id}: ${(e as Error).name}`);
     }
   }
   const summary = summarizeMatterPopulation(rows);

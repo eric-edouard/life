@@ -9,18 +9,20 @@ public enum Composer {
     }
 
     /// `filesUp`: whether each attached file is up (its upload done); `takesFiles`: whether this send takes them (not his
-    /// hand-edit of a draft, nor his words into a matter's conversation).
+    /// hand-edit of a draft, nor his words into a matter's conversation); `canSend`: false while a loading or failed
+    /// overlay cannot receive a follow-up yet.
     public static func keys(
-        isWorking: Bool, isEditingDraft: Bool, text: String, filesUp: [Bool], takesFiles: Bool
+        isWorking: Bool, isEditingDraft: Bool, text: String, filesUp: [Bool], takesFiles: Bool, canSend: Bool = true
     ) -> Keys {
         if isWorking, !isEditingDraft, text.isEmpty, filesUp.isEmpty { return .stop }
+        guard canSend || isEditingDraft else { return .send(isLit: false) }
         if takesFiles, !filesUp.isEmpty { return .send(isLit: !filesUp.contains(false)) }
         return .send(isLit: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
-    /// Whether the words take their own full-width row over the + and the keys: once he is in the field, or it holds
-    /// words, and never while he dictates.
+    /// Whether the words take their own full-width row over the + and the keys: once he is in the field, holds words, or
+    /// dictates (the sound meter then takes the foot row's middle).
     public static func isStacked(isDictating: Bool, isFocused: Bool, text: String) -> Bool {
-        !isDictating && (isFocused || !text.isEmpty)
+        isDictating || isFocused || !text.isEmpty
     }
 }

@@ -13,8 +13,8 @@ import { DESK_WORKTREES, LIFE_STATE_DIR } from "../../core/paths";
 import { gitOut } from "../../core/proc";
 import { MATTER_HANDED_BACK } from "../../host/events";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
-import { appendMatter } from "../../memory/matters/matter-store";
-import { MATTER_VERSIONS } from "../../memory/memory-files";
+import { seedMatters } from "../../memory/matters/test-matters";
+import { MATTER_LOG } from "../../memory/memory-files";
 import type { Matter } from "../../records/matter-version";
 import { wakeDue } from "../desk-clock";
 import { register, setWait } from "../door/agent-actions";
@@ -76,7 +76,7 @@ function madeUpRepo() {
 }
 
 afterEach(() => {
-  rmSync(MATTER_VERSIONS, { force: true });
+  rmSync(MATTER_LOG, { force: true });
   rmSync(DESK_WORKTREES, { force: true, recursive: true });
   setSystemTime();
 });
@@ -152,7 +152,7 @@ test("take, edit in the worktree, hand back: the coding agent wakes at once in t
     MATTER,
     asgOf(desk, id),
   ]);
-  appendMatter(matter());
+  seedMatters([matter()]);
   await wakeDue(desk);
   const tree = join(DESK_WORKTREES, id);
   expect(folders).toEqual([tree]);

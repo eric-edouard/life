@@ -3,6 +3,8 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readChangeStamp, writeJson } from "../../core/files";
 import { setSettings } from "../../core/settings";
+import { seedMatters } from "../../memory/matters/test-matters";
+import { MATTER_LOG } from "../../memory/memory-files";
 import { withNetworkIdentity } from "../../memory/network-identity";
 import { PERSON_PICTURES, pictureFileOf } from "../../memory/party";
 import {
@@ -28,7 +30,7 @@ import { expectWire } from "./wire-fixture";
 // The phone's reads, as real answers (`wire-fixture.ts`).
 
 test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_agents and read_person_pictures answer what Kit's models decode", async () => {
-  const checks = await import("../../memory/checks");
+  const checks = await import("../../memory/decisions/decisions");
   const who = await import("../../memory/who");
   const book = await import("../../memory/matters/matters");
   const icons = await import("../../memory/matters/matter-icons");
@@ -114,10 +116,10 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
         near: { latitude: 10.5, longitude: 20.5, radius_m: 100 },
       },
       {
-        card: "Book the shop?",
-        check: "dec_000000000001",
         deadline: "2026-10-15T09:00:00.000Z",
+        decision: "dec_000000000001",
         kind: "answer",
+        question: "Book the shop?",
       },
       { kind: "wide_net" },
     ] as WakeLine[],
@@ -154,11 +156,11 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
     ...over,
   });
   const spies = [
-    // Every kind of check, as Life's own builders make them over made-up records (`checksOf`), never by hand.
-    spyOn(checks, "checksAndKeyNow").mockImplementation(async () => ({
-      // As the inbox shows them (`inboxChecksOf`: push ids, urgency), under a made-up key.
-      checks: checks.inboxChecksOf(
-        checks.checksOf(madeUpInbox).map((c) =>
+    // Every kind of check, as Life's own builders make them over made-up records (`decisionsOf`), never by hand.
+    spyOn(checks, "decisionsAndKeyNow").mockImplementation(async () => ({
+      // As the inbox shows them (`inboxDecisionsOf`: push ids, urgency), under a made-up key.
+      checks: checks.inboxDecisionsOf(
+        checks.decisionsOf(madeUpInbox).map((c) =>
           // Kit's guess, as its newest WhatsApp chat shows it (`networkIdentityOf` over a made-up chat-day).
           withNetworkIdentity(c, kitOnWhatsapp, {
             nameOf: () => "Dana",
@@ -332,7 +334,6 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
         why: ["No caretaker: your complaints have no one to fix them."],
       },
       helper: "running",
-      refused: [],
     }),
     spyOn(agents, "readActiveAgentOf").mockReturnValue(
       Object.assign(
@@ -385,20 +386,22 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       );
       expect(refreshed.version).not.toBe(JSON.parse(inbox).version);
       expect(
-        refreshed.checks.find((c: { group: string }) => c.group === "voice")
+        refreshed.decisions.find((c: { group: string }) => c.group === "voice")
           .clips[0].timeZone
       ).toBe("Asia/Bangkok");
     } finally {
       zone.mockRestore();
     }
-    const shown = JSON.parse(inbox).checks as Record<string, unknown>[];
+    const shown = JSON.parse(inbox).decisions as Record<string, unknown>[];
     expect(
       shown.find((c) => c.group === "contacts card")?.contactsCard
     ).toEqual({ handles: ["+33600000009"], name: "Lou" });
     expect(
-      shown.find((c) => c.kind === "decision" && c.draft)?.networkIdentity
+      shown.find((c) => c.kind === "agent question" && c.draft)?.networkIdentity
     ).toMatchObject({ network: "WhatsApp", newest: null, shownName: "Kit" });
-    expect(shown.find((c) => c.kind === "decision" && c.draft)?.head).toEqual({
+    expect(
+      shown.find((c) => c.kind === "agent question" && c.draft)?.head
+    ).toEqual({
       name: "Kit",
       network: "WhatsApp",
     });
@@ -528,10 +531,49 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       shown: [],
       subject: "matter_aaaaaaaaaaaa",
     });
+    // Stored, so its read carries the v2 fields too (#2443: `lifecycle`, `control`, `mode`, `watch`, `work`, `history`).
+    seedMatters([
+      {
+        areas: [],
+        at: "2026-10-12T10:00:00.000Z",
+        deadline: null,
+        delivery: "offer",
+        evidence: "strong",
+        feedback: null,
+        goal: "Gran has her watch back",
+        id: "matter_aaaaaaaaaaaa",
+        impact: "medium",
+        materialChange: "none",
+        matterKey: "matter_aaaaaaaaaaaa",
+        nextLook: "2026-10-17T09:00:00.000Z",
+        notifiedAt: null,
+        notifiedDeadline: null,
+        notifiedVersions: null,
+        people: [],
+        policyHash: "0123456789abcdef",
+        projects: [],
+        rev: 1,
+        schemaVersion: 1,
+        snoozedUntil: null,
+        sources: [
+          { at: "2026-10-02T10:00:00.000Z", sourceRef: "msg:whatsapp|g1" },
+        ],
+        state: "open",
+        steps: [],
+        title: "Mend Gran's watch",
+        unknowns: [],
+        wait: {
+          events: [{ from_me: false, person: "person:test-shop" }],
+          expects: "The shop's quote",
+          since: "2026-10-12T10:00:00.000Z",
+        },
+      },
+    ]);
     expectWire(
       "read_matter",
       await read("read_matter", { id: "matter_aaaaaaaaaaaa" })
     );
+    rmSync(MATTER_LOG, { force: true });
     rmSync(matterSituationPath("matter_aaaaaaaaaaaa"), { force: true });
     expectWire(
       "read_matter_found",
@@ -550,6 +592,7 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       })
     );
   } finally {
+    rmSync(MATTER_LOG, { force: true });
     setSettings({ payments: null });
     for (const spy of spies) {
       spy.mockRestore();

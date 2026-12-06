@@ -15,11 +15,12 @@ import { LIFE_STATE_DIR } from "./paths";
 export const LOG_DIR = join(LIFE_STATE_DIR, "log");
 
 type LogKind =
+  | "matter.carry"
   | "matter.catch"
   | "matter.stale_write"
   | "matter.sweep"
   | "calendar.write"
-  | "card.push_accepted"
+  | "decision.push_accepted"
   | "decision.answered"
   | "decision.asked"
   | "decision.withdrawn"

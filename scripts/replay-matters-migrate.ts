@@ -14,14 +14,14 @@ import {
   OwnerInstruction,
 } from "@life/server/src/memory/instructions";
 import { subjectOfMatter } from "@life/server/src/memory/matters/matter-filter";
+import { sourceVersionsOf } from "@life/server/src/memory/matters/matter-state";
+import { matterFinderOf } from "@life/server/src/memory/matters/matter-steps";
+import { readMatters } from "@life/server/src/memory/matters/matter-store";
 import {
   chosenProjectsOf,
   importantIdsOf,
   pinnedOf,
-} from "@life/server/src/memory/matters/matter-pins";
-import { sourceVersionsOf } from "@life/server/src/memory/matters/matter-state";
-import { readMatters } from "@life/server/src/memory/matters/matter-store";
-import { matterFinderOf } from "@life/server/src/memory/matters/matter-view";
+} from "@life/server/src/memory/matters/matters";
 import { OWNER } from "@life/server/src/memory/read-truth";
 import { outdatedBy, reopenedAtOf } from "@life/server/src/memory/retirements";
 import { clip } from "@life/server/src/memory/units";

@@ -26,13 +26,13 @@ final class IncidentNotifier: NSObject {
     var cardArrived: (() -> Void)?
     /// Answers a card from its notification, the way its screen does, and says how it went. Set by the app delegate.
     /// It goes to the Life the card was found in (`PairedLife`), captured with the card.
-    var answer: ((Check, AnswerRequest, PairedLife) async -> (word: String, line: String))?
+    var answer: ((Decision, AnswerRequest, PairedLife) async -> (word: String, line: String))?
     /// The card a notification names, as the Life paired now has it (`LifeStore.notifiedCard`), asked before any
     /// answer from it. Set by the app delegate.
     var card:
         (
             (_ pushId: String, _ kept: String?, _ life: String?, _ client: String?) async -> (
-                check: Check, life: PairedLife
+                check: Decision, life: PairedLife
             )?
         )?
     /// His Remove of an appointment Life added, from its notification, by its id and issuing pairing `(life, client)`:
@@ -45,13 +45,14 @@ final class IncidentNotifier: NSObject {
     /// Watch, a collapsed one); the expanded one adds the card's one-tap answers (`NotificationContent`). Every answer
     /// asks for an unlocked phone or Watch.
     private static let cardCategory = UNNotificationCategory(
-        identifier: CardNotification.category, actions: [CardNotification.replyAction, CardNotification.laterAction],
+        identifier: DecisionNotification.category,
+        actions: [DecisionNotification.replyAction, DecisionNotification.laterAction],
         intentIdentifiers: [],
         options: [.hiddenPreviewsShowTitle])
     /// A card it can send from, whole draft as its text (`NotificationService`): Send and Later, on the Watch too.
     private static let sendCategory = UNNotificationCategory(
-        identifier: CardNotification.sendCategory,
-        actions: [CardNotification.sendAction, CardNotification.laterAction],
+        identifier: DecisionNotification.sendCategory,
+        actions: [DecisionNotification.sendAction, DecisionNotification.laterAction],
         intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
 
     /// An appointment Life added: Remove (in the background) and Open in Calendar, under the expanded notification.
@@ -210,8 +211,12 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let request = response.notification.request
         let kept = (request.content.userInfo[CalendarNotification.appointmentKey] as? String)
             .flatMap { try? Appointment.parsed($0) }
-        let life = request.content.userInfo[CardNotification.lifeKey] as? String
-        let client = request.content.userInfo[CardNotification.pairingKey] as? String
+        let life =
+            request.content.userInfo[DecisionNotification.lifeKey] as? String
+            ?? request.content.userInfo["cardLife"] as? String
+        let client =
+            request.content.userInfo[DecisionNotification.pairingKey] as? String
+            ?? request.content.userInfo["cardClient"] as? String
         guard response.actionIdentifier == CalendarNotification.remove else {
             if canOpenAppointment?(life, client) == true, let url = kept?.calendarURL() {
                 await UIApplication.shared.open(url)
@@ -236,9 +241,9 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
     /// the notification is replaced by how it went, in the result screen's words.
     private func answer(_ response: UNNotificationResponse) async {
         let request = response.notification.request
-        // Never the kept card as it is: it may be another pairing's (`CardNotification.card`).
-        let found: (check: Check, life: PairedLife)? =
-            if case .card(let pushId, let kept, let life, let client)? = NotificationRoute(
+        // Never the kept card as it is: it may be another pairing's (`DecisionNotification.card`).
+        let found: (check: Decision, life: PairedLife)? =
+            if case .decision(let pushId, let kept, let life, let client)? = NotificationRoute(
                 userInfo: request.content.userInfo)
             {
                 await card?(pushId, kept, life, client)
@@ -246,24 +251,24 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let check = found?.check
         let typed = (response as? UNTextInputNotificationResponse)?.userText
         let awake = Awake()
-        awake.id = UIApplication.shared.beginBackgroundTask(withName: "card answer") { awake.end() }
+        awake.id = UIApplication.shared.beginBackgroundTask(withName: "decision answer") { awake.end() }
         defer { awake.end() }
         let result: (word: String, line: String)
         if let found, let check, let answer,
-            let answering = CardNotification.answer(
+            let answering = DecisionNotification.answer(
                 response.actionIdentifier, typed: typed, to: check, in: request.content.categoryIdentifier,
                 asksFaceID: AppGroup.asksFaceIDToSend)
         {
             result = await answer(check, answering, found.life)
         } else {
-            result = ("Open the card to answer.", "This answer can't be given from the notification.")
+            result = ("Open it to answer.", "This answer can't be given from the notification.")
         }
         let content = UNMutableNotificationContent()
         content.title = result.word
         content.subtitle = check?.title ?? ""
         content.body = result.line
         // Still opens its card when tapped; the card itself is not kept, so it offers no answers again.
-        content.userInfo = request.content.userInfo.filter { $0.key as? String != CardNotification.userInfoKey }
+        content.userInfo = request.content.userInfo.filter { $0.key as? String != DecisionNotification.userInfoKey }
             .merging([Self.resultKey: true]) { $1 }
         content.threadIdentifier = request.content.threadIdentifier
         content.interruptionLevel = .passive

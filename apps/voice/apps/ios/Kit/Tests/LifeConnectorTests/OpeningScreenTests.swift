@@ -13,7 +13,7 @@ private func read(
     state: (String) -> String = { _ in "needs_you" }
 ) throws -> ThreadRead {
     let items = refs.map { ref, group in
-        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state(ref))","isOpen":\#(state(ref) != "settled"),"card":{"ref":"\#(ref)","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
+        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state(ref))","isOpen":\#(state(ref) != "settled"),"decision":{"ref":"\#(ref)","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
     }
     func part(_ name: String, _ refs: [String]) -> String {
         #"{"part":"\#(name)","says":"\#(name)","refs":[\#(refs.map { #""\#($0)""# }.joined(separator: ","))]}"#
@@ -60,8 +60,8 @@ private extension OpeningScreen {
     o.came(at: t0)
     let page = try read(
         [
-            ("fix:a", "fix"), ("d1", "decision"), ("d2", "decision"), ("d3", "decision"),
-            ("d4", "decision"), ("d5", "decision"), ("d6", "decision"), ("g1", "guessed person"),
+            ("fix:a", "fix"), ("d1", "agent question"), ("d2", "agent question"), ("d3", "agent question"),
+            ("d4", "agent question"), ("d5", "agent question"), ("d6", "agent question"), ("g1", "guessed person"),
         ],
         opening: ["fix:a", "d5", "d1", "d6", "d2", "d3", "d4"], questions: ["g1"],
         state: { $0 == "d6" ? "later" : "needs_you" })
@@ -75,19 +75,21 @@ private extension OpeningScreen {
 @Test func rowsKeepTheirPlaceWhileHeAnswersAndANewFixShowsAtOnce() throws {
     var o = OpeningScreen()
     o.came(at: t0)
-    o.take(try read([("d1", "decision"), ("d2", "decision")], opening: ["d1", "d2"]), at: .now)
+    o.take(try read([("d1", "agent question"), ("d2", "agent question")], opening: ["d1", "d2"]), at: .now)
     // d1 answered: it leaves Life's opening, its row stays; LINE breaks meanwhile: its fix is brought, once.
     o.take(
-        try read([("fix:line", "fix"), ("d1", "decision"), ("d2", "decision")], opening: ["fix:line", "d2"]), at: t0)
+        try read(
+            [("fix:line", "fix"), ("d1", "agent question"), ("d2", "agent question")], opening: ["fix:line", "d2"]),
+        at: t0)
     #expect(o.rows(.now).top == ["d1", "d2"] && o.brought == [.init(ref: "fix:line", at: t0)])
     // A new ask: Life brings it to the bottom, once.
-    o.take(try read([("d2", "decision"), ("d3", "decision")], opening: ["d2", "d3"]), at: t0)
-    o.take(try read([("d2", "decision"), ("d3", "decision")], opening: ["d2", "d3"]), at: t0)
+    o.take(try read([("d2", "agent question"), ("d3", "agent question")], opening: ["d2", "d3"]), at: t0)
+    o.take(try read([("d2", "agent question"), ("d3", "agent question")], opening: ["d2", "d3"]), at: t0)
     #expect(o.brought.map(\.ref) == ["fix:line", "d3"])
     // The next opening starts over from Life's read.
     o.left(at: t0 + minute)
     o.came(at: t0 + 7 * minute)
-    o.take(try read([("d2", "decision")], opening: ["d2"]), at: .now)
+    o.take(try read([("d2", "agent question")], opening: ["d2"]), at: .now)
     #expect(o.rows(.now).top == ["d2"] && o.brought.isEmpty)
 }
 
@@ -95,11 +97,11 @@ private extension OpeningScreen {
 @Test func aYourMoveCardOpensTheScreenButIsNeverBrought() throws {
     var o = OpeningScreen()
     o.came(at: t0)
-    o.take(try read([("move:m1/step", "your move"), ("d1", "decision")], opening: ["move:m1/step"]), at: t0)
+    o.take(try read([("move:m1/step", "your move"), ("d1", "agent question")], opening: ["move:m1/step"]), at: t0)
     #expect(o.rows(.now).top == ["move:m1/step"])
     o.take(
         try read(
-            [("move:m1/step", "your move"), ("move:m2/step", "your move"), ("d1", "decision")],
+            [("move:m1/step", "your move"), ("move:m2/step", "your move"), ("d1", "agent question")],
             opening: ["move:m1/step", "move:m2/step", "d1"]), at: t0 + minute)
     #expect(o.brought.map(\.ref) == ["d1"])
 }
@@ -128,7 +130,7 @@ private extension OpeningScreen {
     o.came(at: t0)
     o.take(
         try read(
-            [("d1", "decision"), ("g1", "guessed person"), ("v1", "voice"), ("v2", "voice")], opening: ["d1"],
+            [("d1", "agent question"), ("g1", "guessed person"), ("v1", "voice"), ("v2", "voice")], opening: ["d1"],
             questions: ["g1", "v1", "v2"]), at: .now)
     #expect(o.rows(.now).top == ["d1"] && o.rows(.questions).top == ["g1", "voices"])
 
@@ -187,8 +189,8 @@ private extension OpeningScreen {
 @Test func theTimelineDrawsTheSittingAroundTheOpeningWithWhatLifeBroughtBetweenTurns() throws {
     var o = OpeningScreen()
     o.came(at: t0)
-    o.take(try read([("d1", "decision")], opening: ["d1"]), at: t0)
-    o.take(try read([("d1", "decision"), ("d2", "decision")], opening: ["d1", "d2"]), at: t0 + 2 * minute)
+    o.take(try read([("d1", "agent question")], opening: ["d1"]), at: t0)
+    o.take(try read([("d1", "agent question"), ("d2", "agent question")], opening: ["d1", "d2"]), at: t0 + 2 * minute)
     let before = ThreadEntry(id: UUID(), at: t0 - 60 * minute, words: "Before", key: "", phase: .answered)
     let first = ThreadEntry(id: UUID(), at: t0 + minute, words: "First", key: "", phase: .answered)
     let second = ThreadEntry(id: UUID(), at: t0 + 3 * minute, words: "Second", key: "", phase: .answered)
@@ -215,7 +217,7 @@ private extension OpeningScreen {
 @Test func acrossLaunchRespectsTheFiveMinuteBoundary() throws {
     var o = OpeningScreen()
     o.came(at: t0)
-    o.take(try read([("d1", "decision")], opening: ["d1"]), at: t0)
+    o.take(try read([("d1", "agent question")], opening: ["d1"]), at: t0)
     // No recorded leave (first launch or crash): opens clean while keeping earlier greeting history.
     let unrecorded = o.acrossLaunch(at: t0 + minute)
     #expect(unrecorded.at == nil && unrecorded.parts.isEmpty && unrecorded.earlierGreetings == [t0])
@@ -279,7 +281,7 @@ private extension OpeningScreen {
     // First launch: opens clean, takes opening rows, expands a section, and records a turn in this sitting.
     let first = LifeThread(api: life, cache: cache, now: now)
     #expect(first.came())
-    first.takeOpening(try read([("d1", "decision")], opening: ["d1"]), at: t0)
+    first.takeOpening(try read([("d1", "agent question")], opening: ["d1"]), at: t0)
     first.showMore(.now)
     clock.withLock { $0 = t0 + minute }
     first.adopt([wire])
@@ -297,7 +299,7 @@ private extension OpeningScreen {
     clock.withLock { $0 = soon }
     let resumed = LifeThread(api: life, cache: cache, now: now)
     #expect(!resumed.came())
-    let newerRead = try read([("d1", "decision"), ("d2", "decision")], opening: ["d1", "d2"])
+    let newerRead = try read([("d1", "agent question"), ("d2", "agent question")], opening: ["d1", "d2"])
     let bringAt = max(soon, resumed.entries.last?.at ?? .distantPast)
     resumed.takeOpening(newerRead, at: bringAt)
     resumed.takeOpening(newerRead, at: bringAt)

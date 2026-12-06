@@ -98,7 +98,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aSentAnswerSucceedsWithItsStepsAsTheyStreamed() async throws {
     let life = FakeLife()
-    let sent = try wireText("life/answer_check_sent.json")
+    let sent = try wireText("life/answer_decision_sent.json")
     life.answers = [
         { report in
             report(progress(#"{"plan":["recorded","handed","confirmed"],"limitSeconds":45}"#))
@@ -135,7 +135,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aNotSentAnswerFailsAndItsNextTapIsAFreshOne() async throws {
     let life = FakeLife()
-    let text = try wireText("life/answer_check_not_sent.json")
+    let text = try wireText("life/answer_decision_not_sent.json")
     life.answers = [{ _ in text }]
     let state = await run { await LifeActions(api: life).answer(request, key: "tap-1", at: lifeA, emit: $0) }
     guard case .failed(let failure, _) = state else {
@@ -151,7 +151,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aNotSentBecauseSomeoneWroteCarriesTheMessageLifeNamed() async throws {
     let life = FakeLife()
-    let text = try wireText("life/answer_check_not_sent.json").replacingOccurrences(
+    let text = try wireText("life/answer_decision_not_sent.json").replacingOccurrences(
         of: #""wrote": null"#,
         with: #""wrote": {"at": "2026-11-18T09:52:00.000Z", "by": "Kit Moreau", "text": "Can you post it instead?"}"#)
     life.answers = [{ _ in text }]
@@ -166,7 +166,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aSendThatMayHaveGoneIsNeverRetried() async throws {
     let life = FakeLife()
-    let text = try wireText("life/answer_check_sent.json")
+    let text = try wireText("life/answer_decision_sent.json")
         .replacingOccurrences(of: #""state": "sent""#, with: #""state": "may_have_gone""#)
     life.answers = [{ _ in text }]
     let state = await run { await LifeActions(api: life).answer(request, key: "k", at: lifeA, emit: $0) }
@@ -180,7 +180,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aSendStateThisAppDoesNotKnowIsNeverShownAsSuccess() async throws {
     let life = FakeLife()
-    let text = try wireText("life/answer_check_sent.json")
+    let text = try wireText("life/answer_decision_sent.json")
         .replacingOccurrences(of: #""state": "sent""#, with: #""state": "a_new_state""#)
     life.answers = [{ _ in text }]
     let state = await run { await LifeActions(api: life).answer(request, key: "k", at: lifeA, emit: $0) }
@@ -193,7 +193,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aDroppedStreamIsRepeatedWithTheSameKeyAndSucceeds() async throws {
     let life = FakeLife()
-    let sent = try wireText("life/answer_check_sent.json")
+    let sent = try wireText("life/answer_decision_sent.json")
     life.answers = [{ _ in throw MCPError.streamDropped }, { _ in throw MCPError.unreachable }, { _ in sent }]
     let state = await run {
         await LifeActions(api: life, pause: noPause).answer(request, key: "tap-9", at: lifeA, emit: $0)
@@ -208,7 +208,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 // 19 Nov 2026: a send went out, the phone showed it failed, and the second tap was refused.
 @Test func aRepeatOfAnAnsweredCardGetsItsStoredSentResultAsASuccess() async throws {
     let life = FakeLife()
-    let sent = try wireText("life/answer_check_sent.json")
+    let sent = try wireText("life/answer_decision_sent.json")
     life.answers = [{ _ in throw MCPError.streamDropped }, { _ in sent }]
     let state = await run {
         await LifeActions(api: life, pause: noPause).answer(request, key: "tap-1", at: lifeA, emit: $0)
@@ -222,7 +222,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aDroppedStreamThenSuccessShowsAConnectionRetryStepAndKeepsTheKey() async throws {
     let life = FakeLife()
-    let sent = try wireText("life/answer_check_sent.json")
+    let sent = try wireText("life/answer_decision_sent.json")
     life.answers = [{ _ in throw MCPError.streamDropped }, { _ in sent }]
     let state = await run {
         await LifeActions(api: life, pause: noPause).answer(request, key: "tap-5", at: lifeA, emit: $0)
@@ -404,7 +404,7 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
         try JSONDecoder().decode(
             ThreadAsk.self,
             from: Data(
-                #"{"ref":"dec_1","state":"settled","isOpen":false,"card":{"title":"T","question":"Q","undo":\#(undo)}}"#
+                #"{"ref":"dec_1","state":"settled","isOpen":false,"decision":{"title":"T","question":"Q","undo":\#(undo)}}"#
                     .utf8))
     }
     #expect(try ask(#"{"line":"It will be deleted"}"#).undoLine == "It will be deleted")
@@ -419,8 +419,8 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
         {"earlier":"2026-11-20","version":"v1","items":[
          {"kind":"entry","id":"e1","at":"2026-11-21T10:00:00Z","words":"hi"},
          {"kind":"ask","ref":"dec_1","at":"2026-11-21T10:00:00Z","state":"later","isOpen":true,"later":"2026-11-22T10:00:00Z",
-          "card":{"title":"T","question":"Q","undo":null}},
-         {"kind":"ask","ref":"dec_2","state":"from_the_future","isOpen":false,"card":{"title":"U"}},
+          "decision":{"title":"T","question":"Q","undo":null}},
+         {"kind":"ask","ref":"dec_2","state":"from_the_future","isOpen":false,"decision":{"title":"U"}},
          {"kind":"future"}]}
         """#)
     #expect(page.asks.map(\.ref) == ["dec_1", "dec_2"])
@@ -433,10 +433,10 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
 // his steps resolved from `opening.asks`, never the thread.
 @Test func whatWaitsOnHimIsTheNowPartStillOpen() throws {
     func card(_ ref: String, _ group: String, state: String = "needs_you") -> String {
-        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state)","isOpen":\#(state != "settled"),"card":{"ref":"\#(ref)","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
+        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state)","isOpen":\#(state != "settled"),"decision":{"ref":"\#(ref)","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
     }
     let page = try ThreadRead.parsed(
-        #"{"items":[\#(card("fix:signed-out/chat", "fix")),\#(card("dec_1", "decision", state: "settled"))],"#
+        #"{"items":[\#(card("fix:signed-out/chat", "fix")),\#(card("dec_1", "agent question", state: "settled"))],"#
             + #""opening":{"greeting":"Hi Kit!","asks":[\#(card("move:m1", "your move"))],"#
             + #""parts":[{"part":"now","says":"S","refs":["fix:signed-out/chat","dec_1","move:m1"]}]}}"#)
     #expect(page.asks.map(\.ref) == ["fix:signed-out/chat", "dec_1", "move:m1"])

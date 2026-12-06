@@ -206,7 +206,7 @@ test("a search opens with his situation when it names no one, then others' lines
       madeBy: {
         engine: "claude",
         model: "m",
-        prompt: promptNameOf("memory-situation.v4"),
+        prompt: promptNameOf("memory-situation.v5"),
         run: "r",
       },
       parts,

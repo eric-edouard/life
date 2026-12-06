@@ -15,8 +15,8 @@ import { forReaders } from "./status-inputs";
 import { observationsNow, type People, readPeople } from "./who";
 import { when } from "./zones";
 
-// What the memory holds in words (`memoryLinesNow`, which the eval judges too). Who he is asked about is `checksNow`'s
-// (`checks.ts`).
+// What the memory holds in words (`memoryLinesNow`, which the eval judges too). Who he is asked about is `decisionsNow`'s
+// (`decisions.ts`).
 
 /** A local `YYYY-MM-DD[ HH:MM]` as he'd say it: "7 Sep 23:00", with the year when it isn't this one. */
 export const plain = (t: string) =>

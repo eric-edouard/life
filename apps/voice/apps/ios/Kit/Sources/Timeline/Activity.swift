@@ -24,7 +24,7 @@ public struct ActivityWindow: Sendable, Equatable {
 }
 
 extension Array where Element == ActivityWindow {
-    /// Speech, by the one rule upload, segmentation and hint checks share. Where Silero ran, a second is speech when
+    /// Speech, by the one rule upload, segmentation and hint decisions share. Where Silero ran, a second is speech when
     /// Silero or the sound classifier says so (each catches speech the other misses); the energy detector and the
     /// `uncertain` labels don't count there: on a train they turned four hours of rumble into one conversation.
     /// Elsewhere (files analyzed before Silero ran) any analyzer's speech counts, and `uncertain` when `orUncertain`.

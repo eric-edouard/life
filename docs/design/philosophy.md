@@ -530,8 +530,19 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 
 ### 6 Dec 2026
 
+- **His words fly into his bubble:** on send, his bubble lifts from the composer, over its glass, and springs into its place in the thread; a tapped quick answer ("Yes") flies from its button the same way, its label becoming his bubble. Reduce Motion skips the flight ("proper animation from composer to bubble", owner, 6 Dec 2026). <!-- picks: send-flies-to-bubble -->
+- **Plain bullets:** an ask's or matter's dot is never coloured, whatever its day or kind ("no color on the bullet
+  points, they don't mean anything", owner, 6 Dec 2026); a settled row keeps its tick, a later one its clock. Supersedes
+  the coral dot for today, tonight and fixes. <!-- picks: plain-bullets -->
+- **Pages grow from what he tapped:** a page opened from a row (an ask, "Name N voices", a matter breadcrumb, a face,
+  a person's matter, a matter's draft) zooms out of it with the system's zoom and shrinks back into it on Back, a swipe
+  from the left edge or a drag down; a page opened from no row (a notification, a link inside Life's words) still
+  pushes. The system draws both ("the ones that grow from the item you press… natively handled by iOS", owner,
+  6 Dec 2026). Refines `native-push-pages`. <!-- picks: zoom-from-row -->
+- **Pages push natively:** an Ask, Matter or Person page opens with the system's push and closes with its back button or a swipe from the left (the edge or anywhere on the page), the composer staying put; no custom zoom, blur or drag. The thread keeps its own round glass buttons; a page has the system bar's round back button ("go back to fully native with side swipe to dismiss", owner, 6 Dec 2026). Supersedes the zoom, backdrop blur and custom swipe of 4 Dec. <!-- picks: native-push-pages -->
 - **Tappable chat things in indigo:** every row that opens something (an ask, "Name N voices", "Confirm N people") draws its title and chevron in the indigo accent (`ai`), and a person's name inside Life's words too, so they read as links; done and later rows stay muted, the dots keep their colours ("keep indigo for now", owner, 6 Dec 2026). <!-- picks: indigo-chat-links -->
 - **The third part is "Done, or still on?":** what Life has evidence is done first, then every other step of his, quiet and private matters included, each with Done, Not now and Drop; still 3 rows, outside the badge, no push. The app is his inbox and cleaning it is his (owner, 6 Dec 2026). Supersedes "a step not due never shows on home" (28 Nov 2026). <!-- picks: home-done-or-still-on -->
+- **Faces stay on older turns:** a `which_person` block keeps drawing its faces once he has answered or moved on, since they say who the people are; only the latest turn takes a tap, the others' tiles fade and the picked one stays lit. A past `question` block still draws nothing: its buttons carry nothing his next message doesn't ("still didn't show, fix plz", owner, 6 Dec 2026). <!-- picks: faces-stay -->
 
 ### 5 Dec 2026
 
@@ -597,10 +608,14 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | Decision ID | Status | Picked behavior | Scene |
 |---|---|---|---|
 | `later-asks-when` | approved | Later opens a when-menu (hour, evening, tomorrow 9:00, next week, something changes on a matter, Pick a time…); pending spinner, then "Back <when>" with Undo, the ask kept open. | [AskComponents](../../apps/voice/apps/ios/Life/DesignSystem/AskComponents.swift) |
-| `persistent-input-and-zoom-blur` | approved | In-chat `InChatOverlayStack` overlays with 120fps GPU `.thinMaterial` progressive backdrop blur & swipe-to-dismiss (zero clipping) beneath one persistent context-aware `AskField`, native Duo vertical rail / true circular `<` back button, inline Option A Ask actions, live send progress (`Sending…` / `Confirming…` → calm sage `✓ Sent` → 1 s auto-return, his 4 Dec 2026 pick; the row then stays settled in place), and truthful `Not sent:` / `May have gone` errors. | [OutsideThread](../../apps/voice/apps/ios/Life/Root/OutsideThread.swift) |
+| `send-flies-to-bubble` | approved | A copy of his bubble flies over the composer from where he sent (the composer, or the tapped quick answer) to its place in the thread; the bubble shows once it lands. | [SendFlight](../../apps/voice/apps/ios/Life/Field/SendFlight.swift) |
+| `persistent-input-and-zoom-blur` | approved | One persistent context-aware `AskField` over the thread and its pages (their zoom, blur and custom swipe superseded by `native-push-pages`), native Duo vertical rail, inline Option A Ask actions, live send progress (`Sending…` / `Confirming…` → calm sage `✓ Sent` → 1 s auto-return, his 4 Dec 2026 pick; the row then stays settled in place), and truthful `Not sent:` / `May have gone` errors. | [OutsideThread](../../apps/voice/apps/ios/Life/Root/OutsideThread.swift) |
 | `step-titled-asks-and-selection` | approved | A your move ask titled by its step (Mark as done ends that step; the whole matter closes on the Matter page), no who-moves-next bar on the Ask screen, Life's words selectable in place with native menus, Life's reaction on his bubble's corner. | [SelectableText](../../apps/voice/apps/ios/Life/DesignSystem/SelectableText.swift) |
 | `native-answer-blocks` | approved | Every answer block, place and question included, is its own SwiftUI view with Life's tokens; the app has no A2UI renderer. | [PlaceBlock](../../apps/voice/apps/ios/Life/DesignSystem/PlaceBlock.swift) |
 | `home-three-parts` | approved | Home greets him, then Life's parts in order (now, questions, done), each its sentence, at most 3 rows and an "N more" pill unfolding in place | [ThreadView](../../apps/voice/apps/ios/Life/Thread/ThreadView.swift) |
+| `native-push-pages` | approved | Ask, Matter and Person pages pushed on the root `NavigationStack` (system push, back button, swipe back), each with the `AskField` | [OutsideThread](../../apps/voice/apps/ios/Life/Root/OutsideThread.swift) |
+| `zoom-from-row` | approved | A page opened from a row grows from it and shrinks back into it: the system's zoom (`pageZoomSource`, `.navigationTransition(.zoom)`); Back, edge swipe and drag down | [OutsideThread](../../apps/voice/apps/ios/Life/Root/OutsideThread.swift) |
+| `plain-bullets` | approved | An open ask's or matter's row has one plain dot, never coloured; ticks and clocks stay muted | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
 | `indigo-chat-links` | approved | Rows that open something (asks, Name N voices, Confirm N people) and names in Life's words drawn in the indigo accent `ai`; done and later rows stay muted | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
 | `home-done-or-still-on` | approved | The third part is "Done, or still on?": what looks done, then every other step of his, quiet and private ones included, 3 rows and a pill, outside the badge | [life-thread](../../apps/server/src/host/life-thread.ts) |
 | `inline-chevron-rows` | approved | Greeting "Hi"; ask rows regular weight, no underline, chevron inline after the title, no preview; a muted "Show N more" pill, left, under each part | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
@@ -631,6 +646,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | `semantic-answers` | approved | The brief's answer kinds match the actual block registry. | [Answer components](2026-11-23-chat-first/2026-11-25-answer-components.html) |
 | `latest-suggestions` | approved | Follow-ups belong under the latest answer. Rotating suggestions in the empty field are superseded. The brief carries both parts. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
 | `rotating-field` | approved, pending | App v4 still rotates empty-field suggestions on a timer. Remove that rotation when the prototype adopts the 30 Nov decision. | [App v4][v4] |
+| `faces-stay` | approved | A `which_person` block draws its faces on every turn; only the latest takes a tap; earlier tiles fade but the picked one. | [WhichPersonBlock](../../apps/voice/apps/ios/Life/DesignSystem/WhichPersonBlock.swift) |
 | `brief-authority` | approved | The current brief governs new work; dated history records supersessions. | [Current brief](../../.claude/skills/life-design/SKILL.md) |
 
 ### 29 Nov 2026

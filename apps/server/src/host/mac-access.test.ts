@@ -15,10 +15,13 @@ import {
   type AccessStatuses,
   readAccessStatuses,
 } from "../memory/access";
-import type { InboxCheck } from "../memory/checks";
-import { decisionCardOf } from "../memory/checks";
-import { DECISIONS } from "../memory/decision-lines";
-import { decisionsNow, requestDecision } from "../memory/decisions";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
+import {
+  agentQuestionsNow,
+  requestDecision,
+} from "../memory/decisions/agent-questions";
+import type { InboxDecision } from "../memory/decisions/decisions";
+import { decisionOfAgentQuestion } from "../memory/decisions/decisions";
 import { answerWithResult } from "./answer-result";
 import { lookAtMac, lookForAccessDone } from "./done-seen";
 import { DECISION_ANSWERED, decisionCursorOf, pollDecisions } from "./events";
@@ -81,21 +84,21 @@ beforeEach(async () => {
   chmodSync(FAKE, 0o755);
   process.env.LIFE_EVENTKIT = FAKE;
   listed = spyOn(
-    await import("../memory/checks"),
-    "checksNow"
+    await import("../memory/decisions/decisions"),
+    "decisionsNow"
   ).mockImplementation(async () =>
-    decisionsNow()
+    agentQuestionsNow()
       .filter((d) => d.state === "open")
       .map(
         (d) =>
           ({
             about: [],
             deadline: d.deadline,
-            group: "decision",
+            group: "agent question",
             matter: null,
             pushId: "",
             ref: d.id,
-          }) as unknown as InboxCheck
+          }) as unknown as InboxDecision
       )
   );
 });
@@ -128,9 +131,9 @@ test("his I'm at my Mac: the missing step's prompt is shown there, his answer vo
   await untilAsked();
   expect(await Bun.file(ASKED).text()).toBe("--of=photos\n");
   // The statuses the look read are what the card shows: contacts ticked, photos still to do.
-  const card = decisionsNow().find((d) => d.id === id);
+  const card = agentQuestionsNow().find((d) => d.id === id);
   expect(card?.state).toBe("open");
-  const shown = card && decisionCardOf(card, readAccessStatuses());
+  const shown = card && decisionOfAgentQuestion(card, readAccessStatuses());
   expect(shown?.needs[0]).toMatchObject({
     line: "1. Allow Life to see your photos\n2. Allow Life to read your contacts (done)",
     steps: [
@@ -141,10 +144,10 @@ test("his I'm at my Mac: the missing step's prompt is shown there, his answer vo
   // He allows it on the Mac: the watcher's minute sees every step done, the card ends with no answer of his.
   // Not yet on: the watcher's minute writes nothing, the card stays asked.
   await lookForAccessDone();
-  expect(decisionsNow().find((d) => d.id === id)?.state).toBe("open");
+  expect(agentQuestionsNow().find((d) => d.id === id)?.state).toBe("open");
   helperSays(ALL_DONE);
   await lookForAccessDone();
-  expect(decisionsNow().find((d) => d.id === id)?.state).toBe("seen");
+  expect(agentQuestionsNow().find((d) => d.id === id)?.state).toBe("seen");
   await Bun.sleep(5);
   const [told] = pollDecisions(
     DECISION_ANSWERED,
@@ -157,7 +160,9 @@ test("his I'm at my Mac: the missing step's prompt is shown there, his answer vo
   // Seen once: a later minute reads nothing, the card being closed.
   await lookForAccessDone();
   expect(
-    decisionsNow().filter((d) => d.id === id && d.doneSeen?.state === "seen")
+    agentQuestionsNow().filter(
+      (d) => d.id === id && d.doneSeen?.state === "seen"
+    )
   ).toHaveLength(1);
 });
 

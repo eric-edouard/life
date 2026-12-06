@@ -18,15 +18,25 @@ import {
   pollDecisions,
 } from "../../host/events";
 import { readRegisteredAgents } from "../../host/registered-agents";
-import { DECISIONS } from "../../memory/decision-lines";
-import { answerDecision, requestDecision } from "../../memory/decisions";
+import { DECISIONS } from "../../memory/decisions/agent-question-lines";
+import {
+  answerAgentQuestion,
+  requestDecision,
+} from "../../memory/decisions/agent-questions";
 import { CONTEST_WAIT } from "../../memory/draft-contest";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for Life's reading of a draft's chat
 import * as draftSend from "../../memory/draft-send";
 import { pollAnswers } from "../desk-clock";
 import { askDecision, readCard } from "../door/agent-actions";
 import { nextWakeOf } from "../door/agent-wait";
-import { advance, ahead, asgOf, on, pastFirstCard, setup } from "../test-desk";
+import {
+  advance,
+  ahead,
+  asgOf,
+  on,
+  pastFirstDecision,
+  setup,
+} from "../test-desk";
 
 // The desk's side of a draft's contest, made up: two agents each draft into Noa's group chat.
 
@@ -121,7 +131,7 @@ test("a waiting card wakes its holder once, at once, with facts only; the holder
   // A keep is the holder's alone, through its own door.
   await expect(
     askDecision(desk, on(desk, asker), { keep: w.id, why: "mine" })
-  ).rejects.toThrow("waits on no card of");
+  ).rejects.toThrow("waits on no decision of");
   advance(MIN);
   await askDecision(desk, on(desk, holder), {
     keep: w.id,
@@ -141,7 +151,7 @@ test("a merged card's answer wakes both agents", async () => {
   const { desk, waiting } = setup();
   const holder = await waiting(DAY);
   const asker = await waiting(DAY);
-  await pastFirstCard(desk, on(desk, holder));
+  await pastFirstDecision(desk, on(desk, holder));
   pollAnswers(desk);
   await askDecision(desk, on(desk, holder), card(holder) as never);
   const w = await ask(asker);
@@ -167,9 +177,9 @@ test("a merged card's answer wakes both agents", async () => {
   expect(
     agents
       .find((a) => a.id === asker)
-      ?.wakesOn.flatMap((l) => ("check" in l ? [l.check] : []))
+      ?.wakesOn.flatMap((l) => ("decision" in l ? [l.decision] : []))
   ).toEqual([merged.id, later.id]);
-  await answerDecision(merged.id, ["skip"]);
+  await answerAgentQuestion(merged.id, ["skip"]);
   advance(MIN);
   pollAnswers(desk);
   const answered = `${merged.id}.answered`;
@@ -216,7 +226,7 @@ test("a paired holder's merge: his answer wakes the desk agent whose card it mer
   advance(MIN);
   const merged = await askPaired({ merges: w.id, onSilence: "skip" });
   advance(MIN);
-  await answerDecision(merged.id, ["skip"]);
+  await answerAgentQuestion(merged.id, ["skip"]);
   advance(MIN);
   pollAnswers(desk);
   pollAnswers(desk);
@@ -235,7 +245,7 @@ test("a desk holder's merge: the paired agent whose card it merged hears his ans
   );
   const { desk, waiting } = setup();
   const holder = await waiting(DAY);
-  const plan = await pastFirstCard(desk, on(desk, holder));
+  const plan = await pastFirstDecision(desk, on(desk, holder));
   pollAnswers(desk);
   const from = clock();
   await askDecision(desk, on(desk, holder), card(holder) as never);
@@ -247,7 +257,7 @@ test("a desk holder's merge: the paired agent whose card it merged hears his ans
     onSilence: "skip",
   } as never);
   advance(MIN);
-  await answerDecision(merged.id, ["skip"]);
+  await answerAgentQuestion(merged.id, ["skip"]);
   advance(MIN);
   pollAnswers(desk);
   const answered = `${merged.id}.answered`;

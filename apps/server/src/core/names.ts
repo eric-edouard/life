@@ -37,7 +37,7 @@ export const AGENT_POST_SIGNATURE =
  */
 export const CONNECTOR_WRITES = [
   "answer_ask",
-  "answer_check",
+  "answer_decision",
   "ask_main_session",
   "change_appointment",
   "change_directory_entry",
@@ -72,9 +72,9 @@ export const OWNER_ASKER = "owner";
 export const ROLE_ASKERS = [DESK_AGENT, OWNER_ASKER, LIFE_ASKER];
 
 /** What a check is, for counting: a decision, an ending, a new matter, a guessed person, a Contacts card Life cannot place (`contacts card`), a name it cannot place, a voice, a guess that may be someone else going by its whole name (`same person`), a matter's step that is his (`your move`), someone of his directory who may be at an organization of it (`at organization`). */
-export const CheckGroup = z.enum([
+export const DecisionGroup = z.enum([
   "fix",
-  "decision",
+  "agent question",
   "ending",
   "new matter",
   "guessed person",
@@ -85,7 +85,7 @@ export const CheckGroup = z.enum([
   "your move",
   "at organization",
 ]);
-export type CheckGroup = z.infer<typeof CheckGroup>;
+export type DecisionGroup = z.infer<typeof DecisionGroup>;
 
 /** A reading's level, in the same words wherever a model reads one: the gate's urgency and importance of an agent's card. */
 export const Level = z.enum(["low", "normal", "high"]);

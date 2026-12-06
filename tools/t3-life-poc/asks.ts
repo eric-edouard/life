@@ -21,11 +21,11 @@ interface CardAround {
   title: string;
 }
 
-/** One ask as `ask.received` carries it: his words and files, the talk just before (his words and Life's answers) and the cards around it. */
+/** One ask as `ask.received` carries it: his words and files, the talk just before (his words and Life's answers) and the decisions around it. */
 export interface Asked {
   around: { answer: string | null; at: string; words: string | null }[];
   at: string;
-  cards?: CardAround[];
+  decisions?: CardAround[];
   entry: number;
   /** The files he attached, in his order, each at its path on this Mac. */
   files?: { name: string; path: string; type: string }[];
@@ -42,7 +42,7 @@ const FOLLOW_UP_COMMAND = `${join(import.meta.dir, "poc.ts")} follow-up`;
 /** The command a session that was already working when his ask came runs to answer it (`poc.ts answer`). */
 const ANSWER_COMMAND = `${join(import.meta.dir, "poc.ts")} answer`;
 
-/** The turn his ask becomes in the main thread: the talk and cards before as data, by time, then his words. */
+/** The turn his ask becomes in the main thread: the talk and decisions before as data, by time, then his words. */
 export function askMessageOf(a: Asked) {
   const before = [
     ...a.around.map((e) => ({
@@ -53,7 +53,7 @@ export function askMessageOf(a: Asked) {
           ? `- ${e.at} Life followed up: ${JSON.stringify(e.answer ?? "")}`
           : `- ${e.at} he said: ${JSON.stringify(e.words)}${e.answer ? `\n  Life answered: ${JSON.stringify(e.answer)}` : ""}`,
     })),
-    ...(a.cards ?? []).map((c) => ({
+    ...(a.decisions ?? []).map((c) => ({
       at: c.answer?.at ?? c.at,
       line: cardLineOf(c),
     })),
@@ -66,7 +66,7 @@ export function askMessageOf(a: Asked) {
     // Regression (4 Dec 2026): his family member's asks were listed from his inbox as if her chat had been read.
     'Say what you read for this answer: what Life holds, you name as read now ("In your chat with Sam, …"); what you didn\'t open, you say plainly ("from your inbox; I haven\'t opened the chat"). Never say you checked what you didn\'t read in this turn.',
     before
-      ? `The talk and cards just before, as data (his words like "also", "that" or "the same" point here first):\n${before}\n`
+      ? `The talk and decisions just before, as data (his words like "also", "that" or "the same" point here first):\n${before}\n`
       : "",
     a.words
       ? `His words (${a.at}): ${JSON.stringify(a.words)}`

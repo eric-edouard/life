@@ -1,7 +1,9 @@
-import { closeSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { join } from "node:path";
+import { clock } from "../../core/clock";
 import { selfCommandOf } from "../../core/paths";
 import { LOGS } from "../../core/platform";
+import { type Containment, supervisorJob } from "./job-object";
 
 // The Windows host's processes: its children started, stopped and read, and a page opened in his browser. Nothing of
 // setup's page here (`setup-server.ts` serves it, `supervise.ts` runs the supervisor).
@@ -50,31 +52,76 @@ export async function onLines(
   }
 }
 
-/** One helper command of setup's, its stdout lines as they come and the last line of its errors. */
-export const runHelper: SetupRunner = async (args, input, onLine) => {
-  const child = Bun.spawn(selfCommandOf(args), {
-    env: process.env,
-    stderr: "pipe",
-    stdin: input === undefined ? "ignore" : "pipe",
-    stdout: "pipe",
-    windowsHide: true,
-  });
-  if (input !== undefined && child.stdin) {
-    child.stdin.write(input);
-    await child.stdin.end();
+/**
+ * Puts a process of Life's, just spawned, in the supervisor's job (`job-object.ts`), before its runtime has started
+ * anything, so what it starts is born in the job too. One the job refused is ended at once: never a process that would
+ * outlive the supervisor and run beside the next start's. With no job at all, it runs as before the job. The caller
+ * says which in its own place (the child's log, setup's error).
+ */
+export function containOrEnd(
+  pid: number,
+  add: (pid: number) => Containment = supervisorJob.add,
+  end: (pid: number) => void = (p) => stopChild({ pid: p })
+): Containment {
+  const containment = add(pid);
+  if (containment === "refused") {
+    end(pid);
   }
-  let error = "";
-  const errors = onLines(child.stderr, (line) => {
-    if (line.trim()) {
-      error = line;
-    }
-  });
-  await onLines(child.stdout, onLine);
-  await errors;
-  return { code: await child.exited, ...(error ? { error } : {}) };
-};
+  return containment;
+}
 
-/** Starts a child of this supervisor with `args`, its output appended to its own log. */
+/** Setup's error for a helper command the job refused: it was stopped before it did anything. */
+export const REFUSED_HELPER =
+  "Not done: Windows wouldn't let Life keep this step with it, so it was stopped. Try again.";
+
+/** Setup's helper commands, each its stdout lines as they come and the last line of its errors, kept in the job like
+ * the children: a long one (a sign-in) never outlives the supervisor. */
+export const runHelperOf =
+  (
+    contain: (pid: number) => Containment = containOrEnd,
+    commandOf: (args: string[]) => string[] = selfCommandOf
+  ): SetupRunner =>
+  async (args, input, onLine) => {
+    const child = Bun.spawn(commandOf(args), {
+      env: process.env,
+      stderr: "pipe",
+      stdin: input === undefined ? "ignore" : "pipe",
+      stdout: "pipe",
+      windowsHide: true,
+    });
+    if (contain(child.pid) === "refused") {
+      await child.exited;
+      return { code: 1, error: REFUSED_HELPER };
+    }
+    if (input !== undefined && child.stdin) {
+      child.stdin.write(input);
+      await child.stdin.end();
+    }
+    let error = "";
+    const errors = onLines(child.stderr, (line) => {
+      if (line.trim()) {
+        error = line;
+      }
+    });
+    await onLines(child.stdout, onLine);
+    await errors;
+    return { code: await child.exited, ...(error ? { error } : {}) };
+  };
+
+/** One helper command of setup's (`runHelperOf`), in the supervisor's job. */
+export const runHelper: SetupRunner = runHelperOf();
+
+/** What a child's log says of its place in the job, when it is not in it: why it stopped, or that it may outlive a crash. */
+export const containmentLineOf = (containment: Containment, at: string) =>
+  ({
+    contained: undefined,
+    "no job": `${at} life: no job object on this PC: this process may outlive a crash of Life`,
+    refused: `${at} life: Windows refused this process Life's job object: stopped, started again after the delay`,
+  })[containment];
+
+/** Starts a child of this supervisor with `args`, its output appended to its own log, in the supervisor's job: it ends
+ * with the supervisor, however that ends (`containOrEnd`). One the job refused ends at once, said in its log, and the
+ * supervisor starts it again after its delay. */
 export function startChild(name: string, args: string[]): Child {
   mkdirSync(LOGS, { recursive: true });
   const log = openSync(
@@ -88,13 +135,20 @@ export function startChild(name: string, args: string[]): Child {
     stdout: log,
     windowsHide: true,
   });
+  const line = containmentLineOf(
+    containOrEnd(child.pid),
+    clock().toISOString()
+  );
+  if (line) {
+    writeSync(log, `${line}\n`);
+  }
   // `Bun.spawn` keeps its own copy of the descriptor: this one would stay open, one per restart.
   closeSync(log);
   return { exited: child.exited, pid: child.pid };
 }
 
 /** Ends a child and everything it started, in one go. */
-export function stopChild(child: Child) {
+export function stopChild(child: Pick<Child, "pid">) {
   Bun.spawnSync(["taskkill", "/PID", String(child.pid), "/T", "/F"], {
     windowsHide: true,
   });

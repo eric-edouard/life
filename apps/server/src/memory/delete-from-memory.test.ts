@@ -8,8 +8,11 @@ import { MatterUpsert } from "../records/matter-version";
 import { Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { Unit } from "../records/unit";
-import { DECISIONS } from "./decision-lines";
-import { decisionsNow, requestDecision } from "./decisions";
+import { DECISIONS } from "./decisions/agent-question-lines";
+import {
+  agentQuestionsNow,
+  requestDecision,
+} from "./decisions/agent-questions";
 import {
   cutInLine,
   DeletionRequest,
@@ -18,12 +21,17 @@ import {
 } from "./delete-from-memory";
 import { cutOf, deletionDigestOf, dependentsOf, shownKeyOf } from "./deletions";
 import { buildIndex } from "./index-writer";
+import { appendMatterEvent, projectMatterLog } from "./matters/matter-events";
+import {
+  MATTER_INDEX,
+  readMatterByIdIndexed,
+  readOpenMattersIndexed,
+} from "./matters/matter-index";
 import { applyUpsert } from "./matters/matter-state";
-import { appendMatter, readMatters } from "./matters/matter-store";
 import {
   CORRECTIONS,
   INDEX,
-  MATTER_VERSIONS,
+  MATTER_LOG,
   OBSERVATIONS,
   PASSAGES,
   readCorrections,
@@ -324,10 +332,11 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
     );
     const now = new Date();
     const deadline = new Date(now.getTime() + 2 * 3_600_000).toISOString();
+    // Each card rests on its message by a link: a fact no matter holds is his owner step, no card's subject (case owner-step-not-a-matter).
     const waCard = await requestDecision(
       "agent-a",
       {
-        context: "Check [message](life:msg:whatsapp|m2).",
+        context: "Decision [message](life:msg:whatsapp|m2).",
         deadline,
         onSilence: null,
         options: [
@@ -335,7 +344,6 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
           { id: "no", label: "Skip" },
         ],
         question: "Keep WhatsApp beacon?",
-        subject: waObs.id,
         title: "WhatsApp beacon",
       },
       now
@@ -343,7 +351,7 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
     const imCard = await requestDecision(
       "agent-a",
       {
-        context: "Check [message](life:msg:imessage|m2).",
+        context: "Decision [message](life:msg:imessage|m2).",
         deadline,
         onSilence: null,
         options: [
@@ -351,7 +359,6 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
           { id: "no", label: "Skip" },
         ],
         question: "Keep iMessage beacon?",
-        subject: imObs.id,
         title: "iMessage beacon",
       },
       now
@@ -396,10 +403,10 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
     expect(readCorrections().filter((c) => c.kind === "deleted")).toHaveLength(
       1
     );
-    expect(decisionsNow(now).find((d) => d.id === waCard.id)?.state).toBe(
+    expect(agentQuestionsNow(now).find((d) => d.id === waCard.id)?.state).toBe(
       "withdrawn"
     );
-    expect(decisionsNow(now).find((d) => d.id === imCard.id)?.state).toBe(
+    expect(agentQuestionsNow(now).find((d) => d.id === imCard.id)?.state).toBe(
       "open"
     );
 
@@ -495,7 +502,26 @@ test("deleteFromMemory resolves matter-only matters by id and previews/hides the
   if (!created.ok) {
     throw new Error("expected matter");
   }
-  appendMatter(created.matter);
+  // In the matter log, his step cites the message: only that event goes with it.
+  const owner = { at: `${day}T10:06:00.000Z`, by: "owner" as const };
+  appendMatterEvent({
+    ...owner,
+    goal: "Pay studio deposit",
+    kind: "opened",
+    matterId: created.matter.id,
+    origin: "ask",
+    people: [],
+    primary: { at: ev.at, ref: "msg:whatsapp|att_m0" },
+    projects: [],
+  });
+  const step = appendMatterEvent({
+    ...owner,
+    kind: "step",
+    matterId: created.matter.id,
+    owes: "owner",
+    refs: [{ at: ev.at, ref: "msg:whatsapp|att_m1" }],
+    text: "Pay the deposit",
+  });
   try {
     // Preview by cited message ref reaches the matter via merged DeletionLayers.
     const byMsg = await deleteFromMemory({
@@ -505,6 +531,9 @@ test("deleteFromMemory resolves matter-only matters by id and previews/hides the
     expect("reaches" in byMsg && byMsg.reaches.matters).toEqual([
       created.matter.id,
     ]);
+    expect("matterEvents" in byMsg && byMsg.matterEvents).toEqual([
+      step.event?.id ?? "",
+    ]);
 
     // Preview + confirm by matter-only matter id resolves via resolvedTargetOf and hides it.
     const askById = {
@@ -512,17 +541,49 @@ test("deleteFromMemory resolves matter-only matters by id and previews/hides the
       said: "delete studio deposit matter",
     };
     const preview = await deleteFromMemory(askById);
+    // The log's matter is what readers read: his opening's goal, no reading of Life's on it.
     expect("confirm" in preview && preview.refs[0]?.line).toBe(
-      "Studio deposit"
+      "Pay studio deposit"
     );
     const confirm = "confirm" in preview ? preview.confirm : "";
     await deleteFromMemory({ ...askById, confirm });
-    expect(readMatters()).toEqual([]);
+    expect(projectMatterLog().matters).toEqual([]);
   } finally {
     waSource.messageAt = savedMessageAt;
     waSource.read = savedRead;
     setSettings({ sources: prevSources });
-    rmSync(MATTER_VERSIONS, { force: true });
+    rmSync(MATTER_LOG, { force: true });
+    rmSync(CORRECTIONS, { force: true });
+  }
+});
+
+test("matter-index-delete-log-only: a matter only the log holds is named by its goal, deleted by id, and leaves the index", async () => {
+  const id = "matter_00000000000e";
+  appendMatterEvent({
+    at: "2026-12-02T10:00:00.000Z",
+    by: "owner",
+    goal: "Renew the parking permit",
+    kind: "opened",
+    matterId: id,
+    origin: "ask",
+    people: [],
+    primary: { at: "2026-12-02T09:00:00.000Z", ref: "msg:whatsapp|lo_1" },
+    projects: [],
+  });
+  try {
+    expect(readOpenMattersIndexed().map((m) => m.id)).toEqual([id]);
+    const ask = { refs: [id], said: "delete the parking permit matter" };
+    const preview = await deleteFromMemory(ask);
+    expect("confirm" in preview && preview.refs[0]?.line).toBe(
+      "Renew the parking permit"
+    );
+    const confirm = "confirm" in preview ? preview.confirm : "";
+    await deleteFromMemory({ ...ask, confirm });
+    expect(readOpenMattersIndexed()).toEqual([]);
+    expect(readMatterByIdIndexed(id)).toBeUndefined();
+  } finally {
+    rmSync(MATTER_LOG, { force: true });
+    rmSync(MATTER_INDEX, { force: true });
     rmSync(CORRECTIONS, { force: true });
   }
 });

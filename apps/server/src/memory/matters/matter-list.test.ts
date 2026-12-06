@@ -19,8 +19,8 @@ import {
   openMatters,
   readMatterProjectIds,
 } from "./matter-list";
-import { dismissedIdsOf } from "./matter-pins";
-import { matterFinderOf } from "./matter-view";
+import { matterFinderOf } from "./matter-steps";
+import { dismissedIdsOf } from "./matters";
 
 /** A made-up party, named by its id. */
 const party = (ref: string) => ({
@@ -47,7 +47,6 @@ test("read_matters lists the open matters, of one project when asked; read_matte
   });
   const view = (over: object) => ({
     areas: [],
-    lone: false,
     open: true,
     openSteps: [],
     owedTo: [],
@@ -425,7 +424,6 @@ test("a matter he marked important comes first, with no open step too; its parke
   const view = (id: string, projects: string[], day: string) => ({
     areas: [],
     id,
-    lone: false,
     name: id,
     newestOpenStep: {
       at: `${day}T10:00:00.000Z`,

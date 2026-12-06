@@ -118,7 +118,7 @@ export async function placedOn(
   from: string,
   to: string,
   episodes: Episode[],
-  stays: Stay[],
+  readStaysOn: (days: string[]) => Promise<Stay[]>,
   spans?: ReadonlyMap<Episode, EpisodeSpan>
 ): Promise<{ error?: string; list: Placed[] }> {
   const backend = payments();
@@ -131,9 +131,16 @@ export async function placedOn(
       const day = paymentDayOf(p);
       return day >= from && day <= to;
     });
-    const windows = inside.some((p) => p.paidAt)
-      ? (spans ?? readEpisodeSpans(episodes, from, to))
-      : new Map<Episode, EpisodeSpan>();
+    const timedDays = [
+      ...new Set(inside.filter((p) => p.paidAt).map(paymentDayOf)),
+    ].sort();
+    const [windows, stays] =
+      timedDays.length > 0
+        ? [
+            spans ?? readEpisodeSpans(episodes, from, to),
+            await readStaysOn(timedDays),
+          ]
+        : [new Map<Episode, EpisodeSpan>(), []];
     return { list: place(inside, windows, stays) };
   } catch (e) {
     return { error: (e as Error).message, list: [] };

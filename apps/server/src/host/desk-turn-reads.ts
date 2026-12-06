@@ -87,7 +87,7 @@ export const HANDED_KINDS = [
   "reply",
   "research",
 ] as const;
-/** ... and a one-off project, handed to its own agent when its project is written (`one-off-projects.ts`), never by `tell_agent`. */
+/** ... and `project`, a retired one-off project's handed work (#2443), still read from older rows. */
 export type HandedKind = (typeof HANDED_KINDS)[number] | "project";
 
 /** Each kind's first guess of how long it takes, until it has run five times. */

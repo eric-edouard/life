@@ -9,9 +9,16 @@ import { DESK_STORE, DESK_WRITTEN } from "../core/paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../core/platform";
 import { setSettings } from "../core/settings";
-import { recordDelivered } from "../memory/decision-delivery";
-import { DECISIONS, DECISIONS_VERSION, Line } from "../memory/decision-lines";
-import { answerDecision, withdrawDeletedCards } from "../memory/decisions";
+import {
+  DECISIONS,
+  DECISIONS_VERSION,
+  Line,
+} from "../memory/decisions/agent-question-lines";
+import {
+  answerAgentQuestion,
+  withdrawDeletedDecisions,
+} from "../memory/decisions/agent-questions";
+import { recordDelivered } from "../memory/decisions/decision-delivery";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as visibility from "../memory/visibility";
 import { MESSAGES_ARRIVED } from "../sources/archived";
@@ -106,7 +113,7 @@ test("every ask still waiting, on every poll, with his words and the talk before
           expect.objectContaining({ answer: "Hello.", words: "Hi" }),
         ],
         at: expect.any(String),
-        cards: [],
+        decisions: [],
         entry: waiting,
         files: [],
         screen: null,
@@ -205,8 +212,8 @@ test("each ask carries the cards around it: what was asked, his answer and its d
   for (const c of [id, gone]) {
     recordDelivered(c, { rules: ["good moment"], verdict: "deliver" }, cardAt);
   }
-  await answerDecision(id, ["skip"], undefined, { via: "connector" });
-  withdrawDeletedCards([gone]);
+  await answerAgentQuestion(id, ["skip"], undefined, { via: "connector" });
+  withdrawDeletedDecisions([gone]);
   db.run(
     "insert into thread_entry (asked_at, words, screen) values (?, ?, ?)",
     [
@@ -217,7 +224,7 @@ test("each ask carries the cards around it: what was asked, his answer and its d
   );
   const [e] = (await poll()).events;
   expect(e?.data).toHaveProperty("screen", { open: id, tab: "thread" });
-  expect(e?.data).toHaveProperty("cards", [
+  expect(e?.data).toHaveProperty("decisions", [
     {
       answer: { at: expect.any(String), note: null, options: ["Skip"] },
       at: cardAt.toISOString(),
@@ -410,7 +417,7 @@ test(
       new AbortController().signal
     );
     await Bun.sleep(200);
-    await answerDecision(id, ["yes"], undefined, { via: "connector" });
+    await answerAgentQuestion(id, ["yes"], undefined, { via: "connector" });
     await signalUntil(DECISIONS, answer);
     const r = await answer;
     expect(r.events.map((e) => e.name)).toEqual(["decision.answered"]);

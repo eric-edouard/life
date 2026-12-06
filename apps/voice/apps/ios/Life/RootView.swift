@@ -4,7 +4,7 @@ import SwiftUI
 import UIKit
 
 /// The whole app: a clean chat-first thread with a bottom input bar, top-left Settings button, top-right Pendant dot,
-/// and native full-screen zoom views (`OutsideThread`) for Asks, Matters, and Profiles.
+/// and Asks, Matters, and Profiles pushed natively over it (`OutsideThread`).
 struct RootView: View {
     @Environment(SyncStore.self) private var sync
     @AppStorage(Appearance.key) private var appearance = Appearance.auto
@@ -16,10 +16,9 @@ struct RootView: View {
     @Environment(\.verticalSizeClass) private var heightClass
     /// What is open over the thread: only `OutsideThread`'s cases.
     @State private var door = OutsideThreadDoor()
-    /// Shared source-frame registry connecting chat link rows with in-chat zoom overlays.
-    @State private var zoomSources = ZoomSourceRegistry()
-    /// Shared namespace for native Liquid Glass morphing between the single Pendant button and Back button.
+    /// Shared namespace for the top bar's Liquid Glass buttons.
     @Namespace private var navGlass
+    @Namespace private var pageZoom
     /// A phrase is shown to someone (`PhraseShown`): the field and the top controls fade.
     @State private var isPhraseShown = false
     @State private var text = ""
@@ -83,32 +82,37 @@ struct RootView: View {
                 .id(splashReplayToken)
                 .transition(.opacity)
             } else {
-                NavigationStack {
+                NavigationStack(path: Bindable(door).overlayPath) {
                     ZStack {
                         Palette.bg.ignoresSafeArea()
                         ThreadView(thread: thread, isInterviewShown: $isInterviewShown)
                             .id(life.parties.generation.current)
                             .environment(\.isTopLayer, door.shown.isEmpty)
                             .environment(\.isInThread, true)
-
-                        InChatOverlayStack(door: door)
                     }
                     .safeAreaBar(edge: .top, spacing: 0) { topControls }
                     .safeAreaBar(edge: .bottom, spacing: 0) { askField }
-                    .environment(\.hasTrailingSideBar, sideBar == .trailing)
-                    .environment(\.fillAsk, FillAsk(fill: fillAsk))
-                    .selectionMenu { words in
-                        [
-                            UIAction(title: "Ask Life about this") { _ in
-                                fillAsk("> " + words.replacingOccurrences(of: "\n", with: "\n> ") + "\n\n")
-                            }
-                        ]
+                    .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
+                        // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
+                        OverlayPage(door: door, page: page)
+                            .safeAreaBar(edge: .bottom, spacing: 0) { askField }
                     }
                     .modifier(SideBarReader(edge: $sideBar))
                     .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
                     .toolbar {
                         if hasControlsInSystemBar { rightControls.prefersVerticalRail() }
                     }
+                }
+                // On the stack, so the thread and every pushed page take them.
+                .environment(\.hasTrailingSideBar, sideBar == .trailing)
+                .environment(\.fillAsk, FillAsk(fill: fillAsk))
+                .environment(\.pageZoom, pageZoom)
+                .selectionMenu { words in
+                    [
+                        UIAction(title: "Ask Life about this") { _ in
+                            fillAsk("> " + words.replacingOccurrences(of: "\n", with: "\n> ") + "\n\n")
+                        }
+                    ]
                 }
                 .transition(.opacity)
             }
@@ -124,7 +128,7 @@ struct RootView: View {
         // Sync draft hand-edit mode into the single persistent AskField.
         .onChange(of: life.asks.draftEdit) { old, edit in
             if let edit {
-                text = edit.originalText
+                if case .byHand(let originalText) = edit.kind { text = originalText } else { text = "" }
                 isAsking = true
             } else if old != nil {
                 text = ""
@@ -147,12 +151,13 @@ struct RootView: View {
         }
         // The ring is round the whole screen; a sheet covers it. Off until he turns it on.
         .overlay { if aura.isOn { halo } }
+        .overlay(alignment: .topLeading) { SendFlightCopy(flight: sendFlight) }
         .environment(\.designCatalog, life.designCatalog)
         .environment(\.sendFlight, sendFlight)
         #if DEV_VARIANT
             .environment(devVariants)
         #endif
-        .outsideThreadDoor(door, zoomSources: zoomSources)
+        .outsideThreadDoor(door)
         .onChange(of: thread.latestLandedAnswer) {
             Task { await life.refreshDesignCatalog() }
         }
@@ -183,12 +188,12 @@ struct RootView: View {
             guard let route = capture.routeToOpen else { return }
             capture.routeToOpen = nil
             dismissKeyboard()
-            if case .card(let pushId, let card, let origin, let client) = route {
+            if case .decision(let pushId, let card, let origin, let client) = route {
                 door.closeAll(animated: false)
                 door.open(
                     .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)), animated: false)
             } else if case .appointment(_, let kept, let origin, let client) = route,
-                CardNotification.isOf(
+                DecisionNotification.isOf(
                     life: origin, client: client, pairedWith: life.pairedOrigin, clientID: life.pairedClientID),
                 let url = kept.flatMap({ try? Appointment.parsed($0) })?.calendarURL()
             {
@@ -221,7 +226,7 @@ struct RootView: View {
             case .open(let ref, let origin, let client, let kind):
                 let isAllowed =
                     if origin != nil || client != nil {
-                        CardNotification.isOf(
+                        DecisionNotification.isOf(
                             life: origin, client: client, pairedWith: life.pairedOrigin, clientID: life.pairedClientID)
                     } else {
                         true
@@ -302,12 +307,7 @@ struct RootView: View {
         }
     }
 
-    private var isResolvingOverlay: Bool {
-        switch ComposerOwner.current(door: door, life: life) {
-        case .ask(_, ref: nil), .matter(_, resolved: false), .profile(_, resolved: false): true
-        default: false
-        }
-    }
+    private var isResolvingOverlay: Bool { !ComposerOwner.current(door: door, life: life).canSend }
 
     private var askField: some View {
         // While he names who an ask is about, the field searches his people and its Send names them (`nameTyped`).
@@ -372,15 +372,14 @@ struct RootView: View {
                         matterId: ref, title: name,
                         origin: origin ?? life.pairedOrigin?.absoluteString,
                         client: client ?? life.pairedClientID,
-                        pairing: life.asks.pairing, sourceID: nil)))
+                        pairing: life.asks.pairing)))
         case .profile:
             door.open(
                 .profile(
                     ProfilePresentation(
-                        ref: LifeRefPage.profileRef(of: ref), name: name, origin: origin, client: client, sourceID: nil)
-                ))
-        case .ask: door.open(.ask(.ref(ref, origin: origin, client: client, sourceID: nil)))
-        case .evidence: door.open(.ask(.evidence(ref, origin: origin, client: client, sourceID: nil)))
+                        ref: LifeRefPage.profileRef(of: ref), name: name, origin: origin, client: client)))
+        case .ask: door.open(.ask(.ref(ref, origin: origin, client: client)))
+        case .evidence: door.open(.ask(.evidence(ref, origin: origin, client: client)))
         }
     }
 
@@ -432,91 +431,62 @@ struct RootView: View {
         if case .recording = capture.status.recording { true } else { false }
     }
 
-    /// Unified Liquid Glass top bar on regular iPhones: one persistent round Liquid Glass button (Pendant with Settings
-    /// folded inside) inside `GlassEffectContainer` that glides and morphs smoothly into the circular `<` Back button
-    /// when an Ask, Matter, or Profile overlay opens.
+    /// The thread's top bar on regular iPhones: round Liquid Glass buttons, the Pendant (Settings folded inside) last.
+    /// A pushed page has the system's own bar and back button.
     private var buttons: some View {
-        let isOverlayOpen = door.topOverlay != nil
-        return GlassEffectContainer(spacing: Metrics.Spacing.xl) {
+        GlassEffectContainer(spacing: Metrics.Spacing.xl) {
             HStack(spacing: Metrics.Spacing.s) {
-                if !isOverlayOpen {
-                    if life.isOutOfReach {
-                        offlineButton
-                            .floatingTapTarget()
-                            .glassEffect(.regular.interactive(), in: .circle)
-                            .glassEffectID("offline", in: navGlass)
-                    }
-                    Spacer(minLength: 0)
-                    #if DEV_VARIANT
-                        DevVariantBarPill()
-                        Spacer(minLength: 0)
-                    #endif
-                    #if DEBUG
-                        galleryButton
-                            .floatingTapTarget()
-                            .glassEffect(.regular.interactive(), in: .circle)
-                            .glassEffectID("gallery", in: navGlass)
-                    #endif
+                if life.isOutOfReach {
+                    offlineButton
+                        .floatingTapTarget()
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .glassEffectID("offline", in: navGlass)
                 }
-                primaryNavButton
+                Spacer(minLength: 0)
+                #if DEV_VARIANT
+                    DevVariantBarPill()
+                    Spacer(minLength: 0)
+                #endif
+                #if DEBUG
+                    galleryButton
+                        .floatingTapTarget()
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .glassEffectID("gallery", in: navGlass)
+                #endif
+                pendantButton
                     .floatingTapTarget()
                     .glassEffect(.regular.interactive(), in: .circle)
                     .glassEffectID("primary-nav", in: navGlass)
-                if isOverlayOpen {
-                    Spacer(minLength: 0)
-                }
             }
             .padding(.horizontal, Metrics.Spacing.l)
             .padding(.vertical, Metrics.Spacing.xs)
         }
-        .motion(Motion.zoomOpen, value: isOverlayOpen)
     }
 
-    /// The one top button: the Pendant (Settings folded inside) on the chat, `<` Back while an overlay is open.
-    private var primaryNavButton: some View {
-        let isOverlayOpen = door.topOverlay != nil
-        return Button {
-            if isOverlayOpen {
-                door.requestCloseTopOverlay()
-            } else {
-                door.open(.pendant)
-            }
+    /// The Pendant, with Settings folded inside.
+    private var pendantButton: some View {
+        Button {
+            door.open(hasOnlyPhone ? .settings(.needs) : .pendant)
         } label: {
-            ZStack {
-                if isOverlayOpen {
-                    Glyph(.back, size: 24)
-                        .foregroundStyle(Palette.fg)
-                        .transition(.scale.combined(with: .opacity))
-                } else {
-                    pendantMark
-                        .transition(.scale.combined(with: .opacity))
-                }
-            }
-            .motion(Motion.standard, value: isOverlayOpen)
+            if hasOnlyPhone { Glyph(.settings, size: 24).foregroundStyle(Palette.fg) } else { pendantMark }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(isOverlayOpen ? "Back" : (isRecording ? "Pendant, recording" : "Pendant, not recording"))
+        .accessibilityLabel(hasOnlyPhone ? "Settings" : isRecording ? "Pendant, recording" : "Pendant, not recording")
     }
 
-    /// The iPhone Duo's vertical system rail: one stable `ToolbarItem` that morphs smoothly in place between the
-    /// single Pendant button (with Settings folded inside) and the `<` Back button without rebuilding the toolbar.
+    /// The iPhone Duo's vertical system rail, on the thread.
     @ToolbarContentBuilder private var rightControls: some ToolbarContent {
-        let isOverlayOpen = door.topOverlay != nil
         #if DEBUG
-            if !isOverlayOpen {
-                ToolbarItem(placement: .topBarTrailing) { galleryButton }
-            }
+            ToolbarItem(placement: .topBarTrailing) { galleryButton }
         #endif
-        if !isOverlayOpen, life.isOutOfReach {
+        if life.isOutOfReach {
             ToolbarItem(placement: .topBarTrailing) { offlineButton }
         }
-        ToolbarItem(placement: .topBarTrailing) { primaryNavButton }
+        ToolbarItem(placement: .topBarTrailing) { pendantButton }
         #if DEV_VARIANT
-            if !isOverlayOpen {
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    DevVariantRailButtons()
-                }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                DevVariantRailButtons()
             }
         #endif
     }
@@ -545,6 +515,9 @@ struct RootView: View {
             .accessibilityLabel("Component gallery")
         }
     #endif
+
+    /// He has no pendant: the top button opens Settings, never a Pendant screen with nothing on it.
+    private var hasOnlyPhone: Bool { onboarding.hasOnlyPhone(hasKnownPendant: capture.hasKnownPendant) }
 
     private var pendantMark: some View {
         Group {

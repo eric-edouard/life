@@ -3,14 +3,14 @@ import { rmSync } from "node:fs";
 import { Organization, Person } from "../records/truth";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as contacts from "../sources/contacts";
-import { answerCheck } from "./answer-check";
 import {
   atOrganizationPairOf,
   atOrganizationPairsOf,
   atOrganizationRefOf,
 } from "./at-organization";
-import { checksOf, type InboxCheck } from "./checks";
-import { about, inputs } from "./checks-test-inputs";
+import { answerDecision } from "./decisions/answer-decision";
+import { decisionsOf, type InboxDecision } from "./decisions/decisions";
+import { about, inputs } from "./decisions/decisions-test-inputs";
 import { CORRECTIONS, readCorrections } from "./memory-files";
 import { openingPartOf } from "./opening-part";
 import { said } from "./record-fixtures";
@@ -95,7 +95,7 @@ test("the card: asked while the person matters, with the role it writes; one of 
     person: "person:dana",
     role: "Mechanic",
   };
-  const asked = checksOf(
+  const asked = decisionsOf(
     inputs([about("person:dana")], { atOrganizations: [pair] })
   ).filter((x) => x.group === "at organization");
   expect(
@@ -115,9 +115,9 @@ test("the card: asked while the person matters, with the role it writes; one of 
   ]);
   expect(asked[0]?.context).toBe(pair.evidence);
   expect(
-    checksOf(inputs([about("person:x")], { atOrganizations: [pair] })).filter(
-      (x) => x.group === "at organization"
-    )
+    decisionsOf(
+      inputs([about("person:x")], { atOrganizations: [pair] })
+    ).filter((x) => x.group === "at organization")
   ).toEqual([]);
 });
 
@@ -132,7 +132,7 @@ const shown = (role: string) =>
       person: "person:me",
       role,
     }),
-  }) as unknown as InboxCheck;
+  }) as unknown as InboxDecision;
 const asked = shown("Owner");
 beforeEach(() => {
   rmSync(CORRECTIONS, { force: true });
@@ -146,19 +146,19 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(CORRECTIONS, { force: true }));
 
-test("Yes adds the link through his directory's door, only on his own answer_check; No is kept, so the pair is never asked again", async () => {
+test("Yes adds the link through his directory's door, only on his own answer_decision; No is kept, so the pair is never asked again", async () => {
   await expect(
-    answerCheck(asked, { options: ["yes"] }, "session")
-  ).rejects.toThrow("only through his own answer_check");
+    answerDecision(asked, { options: ["yes"] }, "session")
+  ).rejects.toThrow("only through his own answer_decision");
   const added: string[][] = [];
-  await answerCheck(asked, { options: ["yes"] }, "connector", {
+  await answerDecision(asked, { options: ["yes"] }, "connector", {
     addOrganizationPerson: (...a) => {
       added.push(a);
       return Promise.resolve("Done");
     },
   });
   expect(added).toEqual([["person:test-bakery", "person:me", "Owner"]]);
-  await answerCheck(asked, { options: ["not-at-organization"] }, "session");
+  await answerDecision(asked, { options: ["not-at-organization"] }, "session");
   expect(
     readCorrections().map(({ at: _a, schemaVersion: _v, ...c }) => c)
   ).toEqual([
@@ -169,14 +169,14 @@ test("Yes adds the link through his directory's door, only on his own answer_che
     },
   ]);
   await expect(
-    answerCheck(asked, { options: ["not-at-organization"] }, "session")
+    answerDecision(asked, { options: ["not-at-organization"] }, "session")
   ).rejects.toThrow("no longer open");
 });
 
 test("a Yes on a role he did not see (the card changed since it was shown) is refused, writing nothing", async () => {
   const added: string[][] = [];
   await expect(
-    answerCheck(shown("Baker"), { options: ["yes"] }, "connector", {
+    answerDecision(shown("Baker"), { options: ["yes"] }, "connector", {
       addOrganizationPerson: (...a) => {
         added.push(a);
         return Promise.resolve("Done");

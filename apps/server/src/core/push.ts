@@ -26,7 +26,7 @@ const alertSchemaOf = <Kind extends string>(kind: Kind) =>
     .strict();
 
 export const Push = z.discriminatedUnion("kind", [
-  alertSchemaOf("card.new"),
+  alertSchemaOf("decision.new"),
   alertSchemaOf("calendar.added"),
   alertSchemaOf("thread.heard"),
   alertSchemaOf("thread.answered"),
@@ -37,7 +37,7 @@ export const Push = z.discriminatedUnion("kind", [
   // holds a 4 KB payload, hence the cap on what one removal carries.
   z
     .object({
-      kind: z.literal("cards.removed"),
+      kind: z.literal("decisions.removed"),
       removed: z.array(pushId).min(1).max(100),
     })
     .strict(),

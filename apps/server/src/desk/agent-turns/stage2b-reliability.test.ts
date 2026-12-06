@@ -17,17 +17,17 @@ import {
   decisionCursorOf,
   pollDecisions,
 } from "../../host/events";
-import { withdrawAnswer } from "../../memory/decision-after-answer";
-import { recordDelivered } from "../../memory/decision-delivery";
-import { DECISIONS } from "../../memory/decision-lines";
+import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import {
-  answerDecision,
-  decisionsNow,
+  agentQuestionsNow,
+  answerAgentQuestion,
   recordDoneSeen,
-} from "../../memory/decisions";
+} from "../../memory/decisions/agent-questions";
+import { withdrawAnswer } from "../../memory/decisions/decision-after-answer";
+import { recordDelivered } from "../../memory/decisions/decision-delivery";
 import { pollAnswers, wakeDue } from "../desk-clock";
 import { askDecision, register, setWait } from "../door/agent-actions";
-import { askAssignment, readQuestion } from "../door/agent-questions";
+import { askAssignment, readQuestion } from "../door/main-questions";
 import { refusalOf } from "../door/turn-refusal";
 import { askMainSession } from "../main-session/main-session";
 import { tellAgent } from "../main-session/main-session-handed-work";
@@ -239,7 +239,7 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
 
   // Answer v0 ("keep"), then pollAnswers queues dec_...answered.
   advance(1000);
-  await answerDecision(card.id, ["keep_going"]);
+  await answerAgentQuestion(card.id, ["keep_going"]);
   advance(1000);
   pollAnswers(desk);
   const v0Row = desk.db
@@ -253,9 +253,9 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
   advance(1000);
   withdrawAnswer(card.id);
   advance(1000);
-  await answerDecision(card.id, ["keep_going"], "updated note");
+  await answerAgentQuestion(card.id, ["keep_going"], "updated note");
   advance(1000);
-  const d1 = decisionsNow().find((d) => d.id === card.id);
+  const d1 = agentQuestionsNow().find((d) => d.id === card.id);
   if (!d1) {
     throw new Error("Test: missing card");
   }
@@ -289,7 +289,7 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
   advance(1000);
   withdrawAnswer(card.id);
   advance(1000);
-  await answerDecision(card.id, ["stop_here"]);
+  await answerAgentQuestion(card.id, ["stop_here"]);
   advance(1000);
   await stopWithdrawn(desk);
   pollAnswers(desk);
@@ -408,7 +408,7 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
   expect(fake.said.length).toBe(saidBeforeWait);
 
   // Owner picks "stop" instead of "keep".
-  await answerDecision(declinedCard.id, ["stop_here"]);
+  await answerAgentQuestion(declinedCard.id, ["stop_here"]);
   const t3 = Number(
     desk.db.run(
       "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'answer', ?)",
@@ -433,7 +433,7 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
     spendingCardInput("Unrelated question")
   );
   recordDelivered(unrelatedCard.id, { rules: ["test"], verdict: "deliver" });
-  await answerDecision(unrelatedCard.id, ["keep_going"]);
+  await answerAgentQuestion(unrelatedCard.id, ["keep_going"]);
   expect(await spendingStopInTurn(desk, agent, 0.1)).toContain(
     "past its spending stop of 2.00"
   );
@@ -446,7 +446,7 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
   );
   recordDelivered(approvedCard.id, { rules: ["test"], verdict: "deliver" });
   await settleAgentTurn(desk, normalTurn, { ok: false });
-  await answerDecision(approvedCard.id, ["keep_going"]);
+  await answerAgentQuestion(approvedCard.id, ["keep_going"]);
   desk.db.run(
     "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'answer', ?)",
     [agent, s.id, clock().toISOString()]
@@ -545,7 +545,7 @@ test("stopWithdrawn preserves doneSeen (state === 'seen') delivery after a prior
 
   // Answer v0 then Undo.
   advance(1000);
-  await answerDecision(card.id, ["keep_going"]);
+  await answerAgentQuestion(card.id, ["keep_going"]);
   advance(1000);
   withdrawAnswer(card.id);
   // Life later sees the step done itself (state === "seen", answer === undefined, voided has undone).

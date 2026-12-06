@@ -5,7 +5,7 @@ import SwiftUI
 /// title, who it is about, which answers show and in what words, and its body. No agent word reaches him, and what
 /// the server sends no data for (a link's key fact) is left out, never invented.
 struct AskLook {
-    let check: Check
+    let check: Decision
 
     private func has(_ id: String) -> Bool { check.options.contains { $0.id == id } }
     /// A yes/no question to him (a guessed person, a done step, a new matter): its answers share one row. A voice card
@@ -35,7 +35,7 @@ struct AskLook {
 
     /// Who the ask is about, when its answer is a person: the guess leads, but never on a voice card, whose question is
     /// who it is (a guessed face before his answer reads as settled). A draft shows who it goes to; a payment only the
-    /// payee an account names (`Check.namedPayee`), never a guess.
+    /// payee an account names (`Decision.namedPayee`), never a guess.
     var face: ItemFace? {
         if let network = check.signInNetwork { return .network(network) }
         if check.group == .guessedPerson {
@@ -57,12 +57,12 @@ struct AskLook {
     /// beside an amount; else the one person it is about, when he is not one of them.
     private var forWhom: Party? {
         if isPayment { return check.namedPayee }
-        guard [.decision, .yourMove].contains(check.group), check.likelyPeople.count == 1 else { return nil }
+        guard [.agentQuestion, .yourMove].contains(check.group), check.likelyPeople.count == 1 else { return nil }
         return check.likelyPeople.first { !$0.isOwner }
     }
     /// "For you and Nora": an ask about him and others shows its mark, and who it is for under its title.
     private var forHimAndOthers: String? {
-        guard [.decision, .yourMove].contains(check.group), check.likelyPeople.contains(where: \.isOwner) else {
+        guard [.agentQuestion, .yourMove].contains(check.group), check.likelyPeople.contains(where: \.isOwner) else {
             return nil
         }
         let others = check.likelyPeople.filter { !$0.isOwner }.map { String($0.name.split(separator: " ").first ?? "") }
@@ -94,7 +94,7 @@ struct AskLook {
     }
 
     /// An answer in the words of the lab: plain, never "agent".
-    func label(_ option: Check.Option) -> String {
+    func label(_ option: Decision.Option) -> String {
         switch (check.group, option.id) {
         case (.voice, "is-them"): "Yes, that’s her"
         case (.newMatter, "start"): "Yes, start on it"
@@ -109,7 +109,7 @@ struct AskLook {
 
     /// Whether an answer shows: a goal's edit stays with Start. "I've paid" always shows: Life also watches his bank,
     /// but his tap makes it look at once.
-    func shows(_ option: Check.Option) -> Bool {
+    func shows(_ option: Decision.Option) -> Bool {
         if check.group == .newMatter, option.id == "edit-goal" { return false }
         // One quiet answer to a card: Later. A second put-off ("Not now", "Not yet", "Later") is never drawn.
         if option.isPutOff { return false }
@@ -119,7 +119,7 @@ struct AskLook {
     }
 
     /// The answers drawn as pills: no put-off (Later is a pill of its own) and no person the card picks.
-    var answers: [Check.Option] {
+    var answers: [Decision.Option] {
         check.options.filter { $0.takes != .person && shows($0) }
     }
 
@@ -132,7 +132,7 @@ struct AskLook {
 
 /// What a card holds beyond its answers: the words to read along, then its own part by kind.
 private struct AskBody: View {
-    let check: Check
+    let check: Decision
     let look: AskLook
     var pick: (Party) -> Void = { _ in }
 
@@ -195,7 +195,7 @@ private struct AskBody: View {
     }
 }
 
-/// The card's bank app (`Check.bankApp`) as a link card: his tap tries its links in turn, the App Store page last.
+/// The card's bank app (`Decision.bankApp`) as a link card: his tap tries its links in turn, the App Store page last.
 private struct BankAppCard: View {
     let app: BankApp
 

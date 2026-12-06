@@ -7,15 +7,16 @@ import {
 import { type Desk, saveCursor } from "../store/desk-store";
 import { queue } from "./event-queue";
 
-// His hand-back wakes the matter's agent at once (plan step 6, #2065): only his hand-back returns a matter he held, and
-// the agent goes on from his state. The desk compares the matters he holds with the last tick's; facts only.
+// His hand-back wakes the matter's agent at once (plan step 6, #2065, #2443): only his hand-back returns a matter he
+// held, and the agent goes on from his state (`control`, the matter log's); facts only.
 
 const CURSOR = "held_matters";
 
 /**
  * Queues `matter.handed_back` (the matter, since when he held it) on the open assignment of each matter he held at the
- * last tick that is still open and Life holds now (one naming a matter folded into it counts; one on no matter id, never). One closed or folded meanwhile wakes nothing; the first tick only
- * records what he holds. A matter handed back and taken again between two ticks wakes nothing: he holds it.
+ * last tick that is still open and Life holds now (one naming a matter folded into it counts; one on no matter id,
+ * never). One closed or folded meanwhile wakes nothing; the first tick only records what he holds. A matter handed back
+ * and taken again between two ticks wakes nothing: he holds it.
  */
 export function pollHandBacks(
   { db }: Desk,

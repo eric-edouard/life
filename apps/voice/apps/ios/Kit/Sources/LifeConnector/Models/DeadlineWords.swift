@@ -20,13 +20,11 @@ public enum DeadlineWords {
     }
 }
 
-extension Check {
-    /// Whether the card's deadline falls today or tonight (the shared urgency rule for thread markers and expanded
-    /// notification headers).
+extension Decision {
+    /// Whether the card's deadline falls today or tonight (the shared urgency rule for expanded notification headers).
     public func isDeadlineToday(now: Date = .now, calendar: Calendar = .current) -> Bool {
         deadline.map { ["today", "tonight"].contains(DeadlineWords.day($0, now: now, calendar: calendar)) } ?? false
     }
-
     /// The one line above an ask's answers: "Answer by Thu 18:00", or, when the agent goes on by itself with one of the
     /// answers, "After Thu 18:00 it goes ahead" (it is the filled one) or "it goes with <that answer>". Nil without a deadline. A draft never goes by itself.
     public func deadlineLine(locale: Locale = .current, timeZone: TimeZone = .current) -> String? {
@@ -57,7 +55,7 @@ extension DeadlineWords {
     }
 }
 
-extension Check {
+extension Decision {
     /// His own step to do, the prototype's `task` (a matter's step that is his, a payment he makes): the only rows
     /// that put themselves off with a Later pill.
     public var isTask: Bool {
@@ -65,7 +63,7 @@ extension Check {
             || needs?.contains { [.amount, .account, .qr].contains($0.kind) } == true
     }
 
-    /// The network a sign-in fix names (`fix:signed-out/<network>`, `fix:not-linked/<network>`, `memory/fix-checks.ts`):
+    /// The network a sign-in fix names (`fix:signed-out/<network>`, `fix:not-linked/<network>`, `memory/decisions/fix-decisions.ts`):
     /// its row shows that network's mark.
     public var signInNetwork: String? {
         ["fix:signed-out/", "fix:not-linked/"].first { ref.hasPrefix($0) }.map { String(ref.dropFirst($0.count)) }

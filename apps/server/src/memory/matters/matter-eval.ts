@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Engine } from "../../core/names";
 import { readOwnerName } from "../../models/prompt-parts";
 import { Matter, writtenLinesOf } from "../../records/matter-version";
-import { firstNameOf } from "../../records/truth";
+import { firstNameOf, Project, projectsShownOf } from "../../records/truth";
 import { markOffered, shouldInterrupt } from "./matter-delivery";
 import {
   type FilterAsk,
@@ -85,8 +85,8 @@ export const EvalReaderData = z
           .strict()
       )
       .default([]),
-    /** Where each project stands, by project id, as the observer reads it (`projectSituations`). */
-    projectSituations: z.record(z.string(), z.string()).default({}),
+    /** His `truth/` project entries the observer is shown (`projects`). */
+    projects: z.array(Project).default([]),
     search: z.record(z.string(), z.string()).default({}),
     units: z
       .record(
@@ -118,7 +118,7 @@ export const MatterEvalFixture = z
     readers: EvalReaderData.default({
       appointments: [],
       payments: [],
-      projectSituations: {},
+      projects: [],
       search: {},
       units: {},
     }),
@@ -205,8 +205,7 @@ export function readersFromFixture(data: EvalReaderData): ObserverReaders {
         status: "ok",
       });
     },
-    projectSituations: (ids) =>
-      Promise.resolve(ids.map((id) => data.projectSituations[id] ?? "")),
+    projects: (ids) => Promise.resolve(projectsShownOf(data.projects, ids)),
     search: (req) => {
       const q = req.query.toLowerCase();
       const hits = Object.entries(data.search)
@@ -474,6 +473,7 @@ export async function runMatterFixture(
       ask: opts.filterAsk,
       engine: opts.engine,
       now,
+      timeoutMs: 45_000,
     });
     if (!filtered.review) {
       continue;
@@ -485,6 +485,7 @@ export async function runMatterFixture(
         engine: opts.engine,
         now,
         readers,
+        timeoutMs: 45_000,
       }
     );
     totalRounds += res.rounds;

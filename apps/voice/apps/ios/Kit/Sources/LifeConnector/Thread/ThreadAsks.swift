@@ -129,17 +129,21 @@ public final class ThreadAsks {
     public var namingWords = ""
     /// The voice he named last: the line above the next one ("Clara Hart: named · Undo").
     public private(set) var namedVoice: NamedVoice?
-    /// The draft he is editing in the Ask Life field: opening holds its matter so Life stops redrafting; leaving it
-    /// unchanged hands it back; sending replaces the card with his exact text (`answer_check` `edit`).
+    /// The draft he is changing in the Ask Life field, the one text input: by hand (opening holds its matter so Life
+    /// stops redrafting; leaving it unchanged hands it back; sending replaces the card with his exact text,
+    /// `answer_decision` `edit`), or by saying what to change (`revise`: the card's agent redoes it in place).
     public private(set) var draftEdit: DraftEdit?
+    /// His words on what to change, on their way, until Life's card carries them as `revision`.
+    public private(set) var sentChange: SentChange?
     /// Who moves next on a matter, he (`true`) or Life: whether Life wrote it (`LifeStore.holdMatter`).
     @ObservationIgnored public var holdMatter: (String, Bool) async -> Bool = { _, _ in false }
 
     @ObservationIgnored private var draftEditTake: (token: UUID, pairing: Int, task: Task<Bool, Never>)?
     @ObservationIgnored private var pendingMatterTake:
         (token: UUID, pairing: Int, matter: String, task: Task<Bool, Never>)?
+    @ObservationIgnored private var matterHandBack: [String: (token: UUID, task: Task<Void, Never>)] = [:]
     private var pushedCards = PushedCards()
-    /// The asks he answered, as he left them: Life's own checks leave its read once answered, and a row keeps its place
+    /// The asks he answered, as he left them: Life's own decisions leave its read once answered, and a row keeps its place
     /// settled, like an agent's card Life still lists.
     private var answeredAsks: [String: ThreadAsk] = [:]
     private var isFlushing = false
@@ -162,11 +166,23 @@ public final class ThreadAsks {
         public let ref: String
         public let title: String
         public let matter: String?
-        public let originalText: String
+        public let kind: Kind
 
-        public init(ref: String, title: String, matter: String?, originalText: String) {
-            (self.ref, self.title, self.matter, self.originalText) = (ref, title, matter, originalText)
+        public enum Kind: Equatable, Sendable {
+            /// He rewrites the draft himself, starting from its text.
+            case byHand(originalText: String)
+            /// He says what to change; Life redrafts.
+            case byWords
         }
+
+        public init(ref: String, title: String, matter: String?, kind: Kind) {
+            (self.ref, self.title, self.matter, self.kind) = (ref, title, matter, kind)
+        }
+    }
+
+    public struct SentChange: Equatable, Sendable {
+        public let ref: String
+        public let words: String
     }
 
     /// `cache` keeps `queued` across launches.
@@ -186,10 +202,12 @@ public final class ThreadAsks {
         draftEditTake = nil
         pendingMatterTake?.task.cancel()
         pendingMatterTake = nil
+        matterHandBack.values.forEach { $0.task.cancel() }
+        matterHandBack.removeAll()
         (items, queued, caughtUp, taps, pushedCards, answeredAsks) = (
             ReadState(), QueuedAnswers(), nil, AnswerTaps(), PushedCards(), [:]
         )
-        (openedAskRef, naming, namingWords, namedVoice, draftEdit) = (nil, nil, "", nil, nil)
+        (openedAskRef, naming, namingWords, namedVoice, draftEdit, sentChange) = (nil, nil, "", nil, nil, nil)
         shownRows = []
     }
 
@@ -284,13 +302,14 @@ public final class ThreadAsks {
         pushId: String, kept: String?, origin: String?, client: String? = nil,
         pairedWith: URL?, clientID: String? = nil
     ) -> String? {
-        if CardNotification.isMismatchedStamp(life: origin, client: client, pairedWith: pairedWith, clientID: clientID)
+        if DecisionNotification.isMismatchedStamp(
+            life: origin, client: client, pairedWith: pairedWith, clientID: clientID)
         {
             return nil
         }
         if let cached = items.value?.asks.first(where: { $0.check?.pushId == pushId }) { return cached.ref }
         if let held = pushedCards.asks.first(where: { $0.check?.pushId == pushId }) { return held.ref }
-        return CardNotification.check(
+        return DecisionNotification.check(
             kept, pushId: pushId, life: origin, client: client, pairedWith: pairedWith, clientID: clientID)?.ref
     }
 
@@ -300,7 +319,8 @@ public final class ThreadAsks {
         pushId: String, kept: String?, origin: String?, client: String? = nil,
         pairedWith: URL?, clientID: String? = nil, at: Date, clearNaming: Bool = true
     ) -> ThreadAsk? {
-        if CardNotification.isMismatchedStamp(life: origin, client: client, pairedWith: pairedWith, clientID: clientID)
+        if DecisionNotification.isMismatchedStamp(
+            life: origin, client: client, pairedWith: pairedWith, clientID: clientID)
         {
             return nil
         }
@@ -311,7 +331,7 @@ public final class ThreadAsks {
         }
         if let held = pushedCards.asks.first(where: { $0.check?.pushId == pushId }) { return held }
         guard
-            let check = CardNotification.check(
+            let check = DecisionNotification.check(
                 kept, pushId: pushId, life: origin, client: client, pairedWith: pairedWith, clientID: clientID)
         else {
             return nil
@@ -331,10 +351,10 @@ public final class ThreadAsks {
         state.isConfirmed(isSend: false) && !request.leavesOpen && shown.check?.keepsOpen(after: request) != true
     }
 
-    /// `shown` as he left it, settled, until Life's read says otherwise.
-    public func keepAnswered(_ shown: ThreadAsk, pairing: Int) {
+    /// `shown` as he left it, settled by `request` at `at`, until Life's read says otherwise.
+    public func keepAnswered(_ shown: ThreadAsk, by request: AnswerRequest, at: Date, pairing: Int) {
         guard pairing == self.pairing else { return }
-        answeredAsks[shown.ref] = shown.answered
+        answeredAsks[shown.ref] = shown.answered(request, at: at)
     }
 
     /// His Undo: the ask is Life's again.
@@ -371,7 +391,9 @@ public final class ThreadAsks {
             let state = await send(entry)
             // Another Life, or none, since this one went: nothing of the old queue touches the new one.
             guard pairing == self.pairing else { return }
-            if let shown, Self.settles(shown, by: entry.request, as: state) { keepAnswered(shown, pairing: pairing) }
+            if let shown, Self.settles(shown, by: entry.request, as: state) {
+                keepAnswered(shown, by: entry.request, at: entry.at, pairing: pairing)
+            }
             switch state {
             case .succeeded: sent += 1
             case .failed(let failure, _) where failure.retry == .allowed && failure.mayHaveHappened == false: continue
@@ -392,14 +414,14 @@ public final class ThreadAsks {
     // MARK: Naming
 
     /// Starts naming who `check` is about: the Ask Life field becomes the search.
-    public func startNaming(_ check: Check) {
+    public func startNaming(_ check: Decision) {
         namingWords = ""
         naming = check.ref
     }
 
     /// His answer naming who `check` is about went: who it is (`who`; on a voice, for the line above the next one) or
     /// no one.
-    public func named(_ check: Check, who: String?) {
+    public func named(_ check: Decision, who: String?) {
         naming = nil
         namingWords = ""
         if let who, check.group == .voice { namedVoice = NamedVoice(ref: check.ref, who: who) }
@@ -408,7 +430,7 @@ public final class ThreadAsks {
     /// Who naming `check` may pick among `people`, narrowed by the words typed: Life's suggestions (its likely people),
     /// then everyone else he knows (`peopleToPick`), never him; and the words as a new person when no one listed has
     /// that name.
-    public func namingPeople(for check: Check, among people: PeopleList?) -> (
+    public func namingPeople(for check: Decision, among people: PeopleList?) -> (
         suggested: [Party], others: [Party], newName: String?
     ) {
         let words = namingWords.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -426,7 +448,7 @@ public final class ThreadAsks {
 
     /// The field's Send while naming: the one person whose name is the words, else a new person by that name; nil when
     /// nothing is being named.
-    public func typedName(among people: PeopleList?) -> (check: Check, answer: AnswerRequest?, who: String)? {
+    public func typedName(among people: PeopleList?) -> (check: Decision, answer: AnswerRequest?, who: String)? {
         guard let ref = naming, let check = ask(ref)?.check else { return nil }
         let (suggested, others, newName) = namingPeople(for: check, among: people)
         if let newName { return (check, check.answer(naming: .name(newName)), newName) }
@@ -441,13 +463,14 @@ public final class ThreadAsks {
 
     // MARK: Draft edit
 
-    /// Opens his edit of a draft: its matter, if any, is held for him (`holdMatter`) while he edits, only if the
-    /// pairing active when he opened the edit is still current when the task runs. Reuses an in-flight hold for the
-    /// same matter so `Edit -> Cancel -> Edit` never drops the active hold.
+    /// Opens his change of a draft: by hand, its matter, if any, is held for him (`holdMatter`) while he edits, only
+    /// if the pairing active when he opened the edit is still current when the task runs. Reuses an in-flight hold for
+    /// the same matter and waits for any in-flight hand-back on that matter before reacquiring.
     public func beginDraftEdit(_ edit: DraftEdit) {
+        cancelDraftEdit()
         draftEdit = edit
         let startPairing = pairing
-        guard let matter = edit.matter else {
+        guard case .byHand = edit.kind, let matter = edit.matter else {
             draftEditTake = nil
             return
         }
@@ -455,8 +478,16 @@ public final class ThreadAsks {
             draftEditTake = (existing.token, startPairing, existing.task)
             return
         }
+        let priorHandBack = matterHandBack[matter]?.task
         let token = UUID()
         let task = Task { [weak self] in
+            if let priorHandBack {
+                await priorHandBack.value
+                guard let self, startPairing == self.pairing, self.draftEdit?.matter == matter else {
+                    if let self, self.pendingMatterTake?.token == token { self.pendingMatterTake = nil }
+                    return false
+                }
+            }
             guard let self, startPairing == self.pairing else { return false }
             let held = await self.holdMatter(matter, true)
             if !held, self.pendingMatterTake?.token == token {
@@ -474,27 +505,49 @@ public final class ThreadAsks {
         let (matter, take) = (draftEdit?.matter, draftEditTake)
         (draftEdit, draftEditTake) = (nil, nil)
         guard let matter, let take else { return }
-        Task {
+        let releaseToken = UUID()
+        let release = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if self.matterHandBack[matter]?.token == releaseToken {
+                    self.matterHandBack[matter] = nil
+                }
+            }
             guard await take.task.value, take.pairing == self.pairing, self.draftEdit?.matter != matter else { return }
-            if pendingMatterTake?.token == take.token { pendingMatterTake = nil }
-            _ = await holdMatter(matter, false)
+            if self.pendingMatterTake?.token == take.token { self.pendingMatterTake = nil }
+            _ = await self.holdMatter(matter, false)
         }
+        matterHandBack[matter] = (releaseToken, release)
     }
 
-    /// His edited text sent: the answer replacing the card with it; nil when empty (the edit stays open) or unchanged
-    /// (handed back, as Cancel).
+    /// His text sent: by hand, the answer replacing the card with it; by words, what to change, kept as `sentChange`
+    /// until `changeSettled`. Nil when empty (the edit stays open) or a hand edit unchanged (handed back, as Cancel).
     public func commitDraftEdit(_ text: String) -> AnswerRequest? {
         guard let edit = draftEdit else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        guard trimmed != edit.originalText else {
-            cancelDraftEdit()
-            return nil
+        switch edit.kind {
+        case .byHand(let originalText):
+            guard trimmed != originalText else {
+                cancelDraftEdit()
+                return nil
+            }
+            if let token = draftEditTake?.token, pendingMatterTake?.token == token {
+                pendingMatterTake = nil
+            }
+            (draftEdit, draftEditTake) = (nil, nil)
+            return .editing(edit.ref, to: trimmed)
+        case .byWords:
+            (draftEdit, sentChange) = (nil, SentChange(ref: edit.ref, words: trimmed))
+            return .revising(edit.ref, trimmed)
         }
-        if let token = draftEditTake?.token, pendingMatterTake?.token == token {
-            pendingMatterTake = nil
-        }
-        (draftEdit, draftEditTake) = (nil, nil)
-        return .editing(edit.ref, to: trimmed)
+    }
+
+    /// His words on what to change in the card `ref`, while on their way.
+    public func sentChange(_ ref: String) -> String? { sentChange?.ref == ref ? sentChange?.words : nil }
+
+    /// Life answered his change: the card now carries it, or says why not.
+    public func changeSettled(_ ref: String) {
+        if sentChange?.ref == ref { sentChange = nil }
     }
 }

@@ -3,21 +3,38 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { SourceName } from "../../core/names";
 import { asksAnswererOf } from "../../core/settings";
+import {
+  type AssignmentRow,
+  agentOf,
+  openAssignmentOfMatter,
+  openAssignments,
+} from "../../host/desk-read";
 import { ARRIVAL_CONFIRMED, type ArrivalFacts } from "../../host/events";
+import {
+  MATTER_WOKE,
+  type MatterWake,
+  readMatterWakes,
+} from "../../host/matter-waits";
+import { matterWorkOf } from "../../host/move-read";
+import { sourceRefOf } from "../../memory/deletions";
 import { wroteSince } from "../../memory/draft-send";
 import { instructionsNow } from "../../memory/instructions";
 import {
   markOffered,
   shouldInterrupt,
 } from "../../memory/matters/matter-delivery";
+import {
+  readIsOwnerHolding,
+  readMatterNow,
+} from "../../memory/matters/matter-folds";
 import { isOutOf } from "../../memory/matters/matter-list";
 import {
-  appendUnlessMoved,
-  readMattersForGate,
+  appendMatter,
+  readMattersForGateNow,
 } from "../../memory/matters/matter-store";
 import {
   deletionsNow,
-  MATTER_VERSIONS,
+  MATTER_LOG,
   readUnitsOf,
 } from "../../memory/memory-files";
 import { localDate } from "../../memory/zones";
@@ -25,27 +42,21 @@ import type { Matter } from "../../records/matter-version";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/contract";
-import {
-  readPersonalBrief,
-  roleAssignmentOf,
-  roleStartBlockOf,
-  standingAgentOf,
-} from "../role-agents";
 import { type Desk, markDeskWritten } from "../store/desk-store";
-import { matterOrPersonalOf, queue, type ReadPeople } from "./event-queue";
-import { netsOf } from "./matter-net";
+import { queue, type ReadPeople } from "./event-queue";
 
-// A confirmed arrival's one wake (his yes of 20 Nov 2026): the arrival reader's confirmed answer (never Apple's alone)
-// chooses one agent, decided here once, beside the hand-out. The wake holds the event's facts, never its words.
+// Unified matter wake router (#2443, C2): routes facts-only `matter.woke` wakes from the single watch loop
+// (`host/matter-waits.ts`: non-ending watch match or `until` expiry) and from observer-attached news to the worker
+// holding that matter's `matter_work` lease. Respects `ownerHoldsSince` / `control === "owner"`, never emits message
+// words, and never auto-registers a Personal agent (unleased matters stay eligible for cheap re-read / `handOutNext`).
 
-/** How many days of units each poll reads to place an arrival's chat (its matter interrupts however old). */
+/** How many hours of units each poll reads to place an arrival's chat. */
 const LOOK_BACK = 12 * HOUR;
 
 /**
  * Whether he answered an arrival: he wrote in its chat after its newest line, another person's (`events`: what was
  * written there since before it, oldest first), so no agent wakes. His own newest line is a commitment, never answered
  * by his next one. Unseen newest line (older than the read): after the confirm. A mail arrival's chat is its thread.
- * ponytail: a mail with no conversation id is chatted by mailbox and subject, so his reply (in Sent) is never seen.
  */
 export function hasAnsweredOf(
   events: Pick<SourceEvent, "at" | "fromMe" | "id">[],
@@ -71,7 +82,17 @@ export const isOwnPromiseWaitingOf = (
   events.find((e) => e.id === f.id)?.fromMe === true &&
   now.getTime() < Date.parse(f.at) + OWN_PROMISE_WAIT;
 
-/** Facts-only arrival projection from an `Matter` (never passes message words into Desk wakes). */
+/** Extracts the raw message id from a canonical `msg:<source>|<id>` sourceRef (or returns the bare ref). */
+const rawMessageIdOf = (sourceRef: string | undefined) => {
+  if (!sourceRef) {
+    return;
+  }
+  const raw = sourceRef.startsWith("msg:") ? sourceRef.slice(4) : sourceRef;
+  const bar = raw.indexOf("|");
+  return bar >= 0 ? raw.slice(bar + 1) : raw;
+};
+
+/** Facts-only arrival projection from a `Matter` (never passes message words into Desk wakes). */
 export function matterArrivalFactsOf(
   m: Matter,
   units: readonly Unit[],
@@ -115,8 +136,88 @@ export function matterArrivalFactsOf(
 }
 
 /**
+ * The active open assignment holding `matterId`'s live `matter_work` lease (`lease !== "parked"`), or undefined when
+ * unleased or parked. Resolves folded matter ids through `matterNow`.
+ */
+export function leasedAssignmentOf(
+  db: Desk["db"],
+  matterId: string,
+  matterNow: (id: string) => string = (id) => id
+): AssignmentRow | undefined {
+  const canonical = matterNow(matterId);
+  const work = matterWorkOf(db, canonical) ?? matterWorkOf(db, matterId);
+  if (work?.lease === "parked") {
+    return;
+  }
+  const direct =
+    openAssignmentOfMatter(db, canonical) ??
+    openAssignments(db).find(
+      (s) => s.matter_id && matterNow(s.matter_id) === canonical
+    );
+  if (!direct) {
+    return;
+  }
+  return agentOf(db, direct.agent_id)?.status === "active" ? direct : undefined;
+}
+
+/** Whether `agentId` already received an event with `rawId` (e.g. `message.received`), preventing double-wakes. */
+const hasAgentEvent = (db: Desk["db"], agentId: string, rawId: string) =>
+  Boolean(
+    db
+      .query<{ n: number }, [string, string]>(
+        "select 1 as n from event e join assignment s on s.id = e.assignment_id where e.event_id = ?1 and s.agent_id = ?2 limit 1"
+      )
+      .get(rawId, agentId)
+  );
+
+/**
+ * Routes facts-only `MatterWake`s to the active worker holding each matter's `matter_work` lease (`matter.woke`):
+ * skips owner-held matters (`isOwnerHolding`), skips duplicate raw message ids already queued for that worker, and
+ * leaves unleased matters for cheap observer re-read / `handOutNext`.
+ */
+export function routeMatterWakes(
+  desk: Desk,
+  wakes: readonly MatterWake[],
+  opts: {
+    isOwnerHolding?: (id: string | null | undefined) => boolean;
+    matterNow?: (id: string) => string;
+  } = {}
+) {
+  const isOwnerHolding = opts.isOwnerHolding ?? readIsOwnerHolding();
+  const matterNow = opts.matterNow ?? readMatterNow();
+  const queued: MatterWake[] = [];
+  const unleased: MatterWake[] = [];
+  desk.db.transaction(() => {
+    const toQueue: {
+      assignment: string;
+      eventId: string;
+      payload: Omit<MatterWake, "eventId">;
+    }[] = [];
+    for (const w of wakes) {
+      if (isOwnerHolding(w.matter)) {
+        continue;
+      }
+      const s = leasedAssignmentOf(desk.db, w.matter, matterNow);
+      if (!s) {
+        unleased.push(w);
+        continue;
+      }
+      const rawId = rawMessageIdOf(w.source?.sourceRef);
+      if (rawId && hasAgentEvent(desk.db, s.agent_id, rawId)) {
+        continue;
+      }
+      const { eventId, ...payload } = w;
+      toQueue.push({ assignment: s.id, eventId, payload });
+      queued.push(w);
+    }
+    queue(desk.db, MATTER_WOKE, toQueue);
+  })();
+  return { queued, unleased };
+}
+
+/**
  * What was written in each arrival's chat from an hour before its confirm (its lines were read minutes before it), or
- * nothing when a source can't be read now: the arrival then wakes as before. Non-chat items (`chat === ""`) skip `wroteSince`.
+ * nothing when a source can't be read now. Non-chat items (`chat === ""`) skip `wroteSince`.
  */
 function answersOf(facts: ArrivalFacts[], sources?: Descriptor[]) {
   const chatIndices: number[] = [];
@@ -151,17 +252,8 @@ function answersOf(facts: ArrivalFacts[], sources?: Descriptor[]) {
   }
 }
 
-/** Of `nets`, the ones whose people wrote an arrival's lines, as `matterOrPersonalOf` ranks them. */
-export const arrivalNetsOf = (
-  facts: Pick<ArrivalFacts, "people">,
-  nets: { assignment: string; people: ReadonlySet<string> }[]
-) =>
-  nets
-    .filter((n) => facts.people.some((p) => n.people.has(p)))
-    .map((n) => ({ assignment: n.assignment, by: { why: "person" as const } }));
-
-/** Loads arrival facts from the open matters that interrupt (`matter-versions.jsonl`), and those under his `out` mode apart (`isOutOf`). */
-function loadArrivalFacts(
+/** Loads open matters with unoffered observer news (`shouldInterrupt`), separating those under his `out` mode (`isOutOf`). */
+function loadArrivalNews(
   o: {
     matterFile?: string;
     storedMatters?: Matter[];
@@ -179,19 +271,17 @@ function loadArrivalFacts(
     localDate(now.toISOString()),
   ];
   const unitList = o.units ?? readUnitsOf([...new Set(days)]);
-  const matterByEventId = new Map<string, Matter>();
-  const file = o.matterFile ?? MATTER_VERSIONS;
+  const file = o.matterFile ?? MATTER_LOG;
   const offerable = (
-    o.storedMatters ?? readMattersForGate(deletionsNow(), refOf, file)
+    o.storedMatters ?? readMattersForGateNow(deletionsNow(), refOf, file)
   ).filter((m) => shouldInterrupt(m, now));
-  // ponytail: its projects as the matter holds them, not the book's (no book read per poll); a `project:`
-  // scoped `out` on a project only the book gives it still wakes. Read the book here if that ever happens.
   const isOut = isOutOf(
     instructionsNow(now),
     new Map(offerable.map((m) => [m.id, m]))
   );
   const out: Matter[] = [];
-  const facts = offerable.flatMap((m) => {
+  const items: { facts: ArrivalFacts; matter: Matter }[] = [];
+  for (const m of offerable) {
     if (
       isOut({
         id: m.id,
@@ -202,21 +292,15 @@ function loadArrivalFacts(
       })
     ) {
       out.push(m);
-      return [];
+      continue;
     }
-    const f = matterArrivalFactsOf(m, unitList, refOf);
-    if (!f) {
-      return [];
+    const facts = matterArrivalFactsOf(m, unitList, refOf);
+    if (facts) {
+      items.push({ facts, matter: m });
     }
-    matterByEventId.set(f.id, m);
-    return [f];
-  });
-  return { facts, matterByEventId, out };
+  }
+  return { items, out };
 }
-
-/** Whether the Personal agent stands and is active: else no agent of Life takes an arrival no matter's agent took. */
-const isPersonalActive = (desk: Desk) =>
-  standingAgentOf(desk.db, "personal")?.status === "active";
 
 /** Hands `facts` to the agent that answers his asks (`answerer_event`, its `arrival.confirmed` poll), each once. */
 function handToAnswerer(desk: Desk, facts: ArrivalFacts[]) {
@@ -233,155 +317,138 @@ function handToAnswerer(desk: Desk, facts: ArrivalFacts[]) {
   log("desk.arrivals", { answerer: facts.map((f) => f.id) });
 }
 
+/** Splits unqueued observer news into leased `matter.woke` wakes, answerer hand-offs, and matters to mark offered. */
+function classifyArrivalNews(
+  desk: Desk,
+  fresh: readonly { facts: ArrivalFacts; matter: Matter }[],
+  wrote: Pick<SourceEvent, "at" | "fromMe" | "id">[][],
+  opts: {
+    isOwnerHolding: (id: string | null | undefined) => boolean;
+    matterNow: (id: string) => string;
+    now: Date;
+  }
+) {
+  const answererFacts: ArrivalFacts[] = [];
+  const toMarkOffered: Matter[] = [];
+  const newsWakes: MatterWake[] = [];
+  const answerer = asksAnswererOf();
+
+  for (const [i, { facts: f, matter: m }] of fresh.entries()) {
+    const events = wrote[i] ?? [];
+    if (hasAnsweredOf(events, f)) {
+      toMarkOffered.push(m);
+      continue;
+    }
+    if (
+      isOwnPromiseWaitingOf(events, f, opts.now) ||
+      opts.isOwnerHolding(m.id)
+    ) {
+      continue;
+    }
+    toMarkOffered.push(m);
+    if (leasedAssignmentOf(desk.db, m.id, opts.matterNow)) {
+      newsWakes.push({
+        at: f.at,
+        eventId: `${m.id}:news:${f.id}`,
+        matter: m.id,
+        source: {
+          at: f.at,
+          channel: f.source,
+          sourceRef: sourceRefOf(f.source, f.id),
+        },
+        why: "news",
+      });
+    } else if (answerer) {
+      answererFacts.push(f);
+    }
+  }
+  return { answererFacts, newsWakes, toMarkOffered };
+}
+
 /**
- * Queues `arrival.confirmed` for the open matters that interrupt, each to one assignment (`matterOrPersonalOf`: an
- * active matter agent's whose people wrote its lines, else the active Personal agent's own). A stopped agent holds no
- * news: with no active agent to take it, an arrival goes to the agent that answers his asks (`desk.asksAnsweredBy`,
- * `answerer_event`, read through the connector), else to a Personal agent the desk registers when none stands; only with
- * the Personal agent stopped or unable to start and no answerer does it wait for the next poll. One on his own promise
- * waits `OWN_PROMISE_WAIT`. An arrival whose message the desk already queued for any agent (its `message.received`, a
- * `matter.related`, or this event on an earlier poll) or handed to the answerer is never routed again, so no one is
- * woken twice and a restart, or a recipient that closed, routes nothing anew. Each routed matter is marked offered.
+ * The desk's single wake poll (`matter.woke`):
+ * 1. Routes watch wakes (`watch` matches and `until` expiries from `host/matter-waits.ts`) to each matter's leased
+ *    worker (`matter_work`).
+ * 2. Routes observer-attached news to leased workers as facts-only `matter.woke` (`why: "news"`), respecting
+ *    `ownerHoldsSince` / `control === "owner"`, `out` mode, chat replies, and `OWN_PROMISE_WAIT`.
+ * Unleased matters are never auto-assigned to a Personal agent: if `asksAnswererOf()` is set, unleased news goes to
+ * `answerer_event`; otherwise the matter is marked offered and stays eligible for `handOutNext` (`WORKING_AT_ONCE`).
  */
-export async function pollArrivals(
+export async function pollMatterWakes(
   desk: Desk,
   readPeopleNow: ReadPeople,
   o: {
+    isOwnerHolding?: (id: string | null | undefined) => boolean;
     matterFile?: string;
-    storedMatters?: Matter[];
+    matterNow?: (id: string) => string;
     now?: Date;
     /** The chat sources read for his answers (default: the enabled ones). */
     sources?: Descriptor[];
+    storedMatters?: Matter[];
     units?: Unit[];
+    waitsCursorFile?: string;
+    /** Explicit watch wakes (tests); default reads `host/matter-waits.ts`'s persisted wakes. */
+    wakes?: MatterWake[];
   } = {}
 ) {
   const now = o.now ?? clock();
+  const isOwnerHolding = o.isOwnerHolding ?? readIsOwnerHolding();
+  const matterNow = o.matterNow ?? readMatterNow();
+  const watchWakes = o.wakes ?? readMatterWakes(o.waitsCursorFile, now);
+  if (watchWakes.length > 0) {
+    routeMatterWakes(desk, watchWakes, { isOwnerHolding, matterNow });
+  }
+
   const since = new Date(now.getTime() - LOOK_BACK).toISOString();
   const people = await readPeopleNow();
-  const { facts, matterByEventId, out } = loadArrivalFacts(
-    o,
-    since,
-    now,
-    people.refOf
-  );
-  // Under his `out` mode (`isOutOf`) no agent wakes: the matter is marked offered, as one he answered himself, so lifting
-  // `out` later never wakes an agent on old news; the hand-out still offers it then.
+  const { items, out } = loadArrivalNews(o, since, now, people.refOf);
+  const matterFile = o.matterFile ?? MATTER_LOG;
+  const markMatterOffered = (m: Matter) =>
+    appendMatter(markOffered(m, now.toISOString()), matterFile, "code");
+
   for (const m of out) {
-    appendUnlessMoved(
-      markOffered(m, now.toISOString()),
-      o.matterFile ?? MATTER_VERSIONS
-    );
+    markMatterOffered(m);
   }
-  if (facts.length === 0) {
+  if (items.length === 0) {
     return;
   }
 
-  const markMatterOffered = (eventId: string) => {
-    const m = matterByEventId.get(eventId);
-    if (!m) {
-      return;
-    }
-    matterByEventId.delete(eventId);
-    // A stale mark (he acted meanwhile) is dropped; the next tick marks the matter again if it still interrupts.
-    appendUnlessMoved(
-      markOffered(m, now.toISOString()),
-      o.matterFile ?? MATTER_VERSIONS
-    );
-  };
-
-  const queued = new Set(
+  const alreadySeen = new Set(
     desk.db
       .query<{ event_id: string }, string[]>(
         "select event_id from event where event_id in (select value from json_each(?1)) union select event_id from answerer_event where event_id in (select value from json_each(?1))"
       )
-      .all(JSON.stringify(facts.map((f) => f.id)))
+      .all(JSON.stringify(items.map((x) => x.facts.id)))
       .map((r) => r.event_id)
   );
-  for (const id of queued) {
-    markMatterOffered(id);
-  }
-  const unqueued = facts.filter((f) => !queued.has(f.id));
-  if (unqueued.length === 0) {
-    return;
-  }
-  // ponytail: an answered arrival is never queued, so its source is read again on each poll, from an hour before its
-  // confirm, until it leaves the 12-hour look-back; store answered ids if that read shows up.
-  const wrote = answersOf(unqueued, o.sources);
-  const nets = await netsOf(desk, people);
-  const routed = unqueued.flatMap((f, i) => {
-    const events = wrote[i] ?? [];
-    if (hasAnsweredOf(events, f)) {
-      markMatterOffered(f.id);
-      return [];
+  const fresh = items.filter((item) => {
+    if (alreadySeen.has(item.facts.id)) {
+      markMatterOffered(item.matter);
+      return false;
     }
-    if (isOwnPromiseWaitingOf(events, f, now)) {
-      return [];
-    }
-    return [{ f, related: arrivalNetsOf(f, nets) }];
+    return true;
   });
-  const toMatters = routed.filter((r) => r.related.length > 0);
-  const toPersonal = routed.filter((r) => r.related.length === 0);
-  // A matter's arrivals first, alone: `queue` skips an assignment that closed meanwhile, left for the next poll.
-  const queuedMatterIds: string[] = [];
-  desk.db.transaction(() => {
-    const rows = toMatters.flatMap(({ f, related }) => {
-      const assignment = matterOrPersonalOf(related, undefined);
-      if (!assignment) {
-        return [];
-      }
-      queuedMatterIds.push(f.id);
-      return [{ assignment, eventId: f.id, payload: f }];
-    });
-    queue(desk.db, ARRIVAL_CONFIRMED, rows);
-  })();
-  for (const id of queuedMatterIds) {
-    markMatterOffered(id);
-  }
-  if (toPersonal.length === 0) {
+  if (fresh.length === 0) {
     return;
   }
-  const answerer = asksAnswererOf();
-  if (answerer && !isPersonalActive(desk)) {
-    handToAnswerer(
-      desk,
-      toPersonal.map((r) => r.f)
-    );
-    for (const { f } of toPersonal) {
-      markMatterOffered(f.id);
-    }
-    return;
+
+  const wrote = answersOf(
+    fresh.map((x) => x.facts),
+    o.sources
+  );
+  const { answererFacts, newsWakes, toMarkOffered } = classifyArrivalNews(
+    desk,
+    fresh,
+    wrote,
+    { isOwnerHolding, matterNow, now }
+  );
+  if (newsWakes.length > 0) {
+    routeMatterWakes(desk, newsWakes, { isOwnerHolding, matterNow });
   }
-  const newest = toPersonal.reduce((a, r) => (r.f.at > a ? r.f.at : a), "");
-  const blocked = await roleStartBlockOf(desk, "personal", () => newest);
-  try {
-    let personalQueued = false;
-    desk.db.transaction(() => {
-      const place = roleAssignmentOf(
-        desk,
-        "personal",
-        readPersonalBrief(),
-        blocked
-      );
-      if ("assignment" in place) {
-        queue(
-          desk.db,
-          ARRIVAL_CONFIRMED,
-          toPersonal.map(({ f }) => ({
-            assignment: place.assignment,
-            eventId: f.id,
-            payload: f,
-          }))
-        );
-        personalQueued = true;
-      }
-    })();
-    if (personalQueued) {
-      for (const { f } of toPersonal) {
-        markMatterOffered(f.id);
-      }
-    }
-  } catch (error) {
-    // Registering the Personal agent failed (its home not made): its arrivals wait for the next poll.
-    log("desk.arrivals", { ...errorOf(error), ok: false });
+  if (answererFacts.length > 0) {
+    handToAnswerer(desk, answererFacts);
+  }
+  for (const m of toMarkOffered) {
+    markMatterOffered(m);
   }
 }

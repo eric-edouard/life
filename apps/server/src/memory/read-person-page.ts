@@ -5,11 +5,11 @@ import type { Episode } from "../records/episode";
 import { SubjectRef } from "../records/fields";
 import { speakers, withStore } from "../sources/voice-server";
 import { conversationsWith } from "../sources/voice-server-conversations";
-import { noMatterChecksByPartyOf } from "./checks";
 import { levelsWith, pagedNow } from "./closeness";
 import { readCommunicationStyle } from "./communication-styles";
 import { conversationSummaryPart } from "./conversation-summaries";
 import { notCapturedOf, readCoverage } from "./coverage";
+import { noMatterDecisionsByPartyOf } from "./decisions/decisions";
 import { detailRefOf, detailsOf, readCardsOf } from "./details";
 import { lastExchangeAtOf, readExchangeCounts } from "./exchange-counts";
 import {
@@ -220,7 +220,7 @@ export async function person(
   } = {},
   personal: PersonalParts = {},
   open: () => Promise<OpenNow> = () =>
-    Promise.resolve({ checks: [], matters: [] })
+    Promise.resolve({ decisions: [], matters: [] })
 ): Promise<string | Record<string, unknown>> {
   if (!name) {
     return peopleList(await readPeople(), await open(), o.query);
@@ -380,12 +380,13 @@ const heldYearsOf = (db: Database, ref: string) =>
 function nowGathered(
   ref: string,
   people: People,
-  { checks, matters }: OpenNow,
+  { decisions: checks, matters }: OpenNow,
   standing: Parameters<typeof readSituationNow>[1]
 ) {
   const { truth } = people;
   const asks =
-    noMatterChecksByPartyOf(checks, people.canon).get(people.canon(ref)) ?? [];
+    noMatterDecisionsByPartyOf(checks, people.canon).get(people.canon(ref)) ??
+    [];
   const row = rowOf(
     people.partyOf(ref),
     standingOf(levelsWith(people), readExchangeCounts()),
@@ -408,8 +409,8 @@ function nowGathered(
     personNowOf(
       {
         ...more,
-        checks: asks,
         communicationStyle: readCommunicationStyle(ref),
+        decisions: asks,
         details,
         matters: theirs,
         pictures: people.pictureChoicesOf(row.ref),
@@ -476,7 +477,7 @@ const standingOf = (
  */
 async function peopleList(
   people: People,
-  { checks, matters }: OpenNow,
+  { decisions: checks, matters }: OpenNow,
   query?: string
 ) {
   const { canon, truth } = people;
@@ -488,7 +489,7 @@ async function peopleList(
     ].filter(isOnTheList)
   );
   const standing = standingOf(levelsWith(people), readExchangeCounts());
-  const asks = noMatterChecksByPartyOf(checks, canon);
+  const asks = noMatterDecisionsByPartyOf(checks, canon);
   const rowsOf = (list: Iterable<string>) =>
     peopleListOf(
       [...list].map((ref) =>

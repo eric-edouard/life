@@ -2,8 +2,11 @@ import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY } from "../core/clock";
 import { setSettings } from "../core/settings";
-import { DECISIONS } from "../memory/decision-lines";
-import { decisionsNow, requestDecision } from "../memory/decisions";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
+import {
+  agentQuestionsNow,
+  requestDecision,
+} from "../memory/decisions/agent-questions";
 import { CORRECTIONS } from "../memory/memory-files";
 import { answerWithResult } from "./answer-result";
 import { afterAnswer } from "./answer-undo";
@@ -15,17 +18,17 @@ beforeEach(async () => {
   rmSync(DECISIONS, { force: true });
   rmSync(CORRECTIONS, { force: true });
   listed = spyOn(
-    await import("../memory/checks"),
-    "checksNow"
+    await import("../memory/decisions/decisions"),
+    "decisionsNow"
   ).mockImplementation(async () =>
-    decisionsNow()
+    agentQuestionsNow()
       .filter((d) => d.state === "open")
       .map(
         (d) =>
           ({
             about: [],
             deadline: d.deadline,
-            group: "decision",
+            group: "agent question",
             matter: null,
             pushId: "",
             ref: d.id,
@@ -70,7 +73,7 @@ test("his `adds` pick writes the event once: the proof holds the added line", as
     appointmentsCalendar: { account: "me@example.com", calendar: "Life" },
   });
   const add = spyOn(
-    await import("./card-event-calendar"),
+    await import("./decision-event-calendar"),
     "addEventByHisWord"
   ).mockResolvedValue("evt_made_up");
   const { id } = await doing("adds", {
@@ -84,7 +87,7 @@ test("his `adds` pick writes the event once: the proof holds the added line", as
   add.mockRestore();
   setSettings({ appointmentsCalendar: null });
   expect(JSON.stringify(r.done)).toContain('"kind":"added"');
-  expectWire("answer_check_added", r, true);
+  expectWire("answer_decision_added", r, true);
 });
 
 test("his `runs` pick starts the run once: the proof holds the ran line", async () => {
@@ -93,7 +96,7 @@ test("his `runs` pick starts the run once: the proof holds the ran line", async 
     "apifyToken"
   ).mockReturnValue("made-up-token");
   const run = spyOn(
-    await import("./card-apify-run"),
+    await import("./decision-apify-run"),
     "runApifyByHisWord"
   ).mockResolvedValue("run_made_up");
   const { id } = await doing("runs", {
@@ -107,7 +110,7 @@ test("his `runs` pick starts the run once: the proof holds the ran line", async 
   const r = await call(id, ["go"], "tap-run");
   run.mockRestore();
   expect(JSON.stringify(r.done)).toContain('"kind":"ran"');
-  expectWire("answer_check_ran", r, true);
+  expectWire("answer_decision_ran", r, true);
 });
 
 test("his mark on an answered card is one rated line", async () => {
@@ -128,5 +131,5 @@ test("his mark on an answered card is one rated line", async () => {
     kind: "rated",
     mark: "good",
   });
-  expectWire("answer_check_rated", r, true);
+  expectWire("answer_decision_rated", r, true);
 });

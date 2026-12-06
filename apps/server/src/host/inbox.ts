@@ -1,25 +1,25 @@
 import type { Database } from "bun:sqlite";
 import { digest } from "../core/hash";
-import { NO_LONGER_OPEN } from "../memory/answer-check";
+import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
+import { NO_LONGER_OPEN } from "../memory/decisions/answer-decision";
 import {
   byAsked,
-  checksAndKeyNow,
-  checksNow,
-  checksOnMatterOf,
-} from "../memory/checks";
-import type { Decision } from "../memory/decision-lines";
+  decisionsAndKeyNow,
+  decisionsNow,
+  decisionsOnMatterOf,
+} from "../memory/decisions/decisions";
+import type { Decision, HeldRead } from "../memory/decisions/life-decisions";
 import { findMessage } from "../memory/find-refs";
-import type { Check, HeldRead } from "../memory/life-checks";
 import { readFiles, showFiles } from "../memory/message-files";
-import { inboxOf, isInboxCheck } from "../memory/opening-part";
+import { inboxOf, isInboxDecision } from "../memory/opening-part";
 import { readObservationSource } from "../memory/read-appointments";
 import { withPayeeAccountsOf } from "../memory/your-move";
 import { readEventZone } from "../memory/zones";
 import {
   agentOf,
   beingFixedOf,
-  cardOwnersOf,
   complaintsAtWork,
+  decisionOwnersOf,
   heldByAgents,
   heldStampOf,
   readDesk,
@@ -27,16 +27,16 @@ import {
 import { monthBudgetOf } from "./spending";
 
 // The open checks as every reader sees them (the connector, the app's answers, pushes, the nightly report, the status, the CLI):
-// `checksNow` over what registered agents hold, read from the desk's store, which memory cannot read: a cheap stamp for
+// `decisionsNow` over what registered agents hold, read from the desk's store, which memory cannot read: a cheap stamp for
 // its key, the facts only when the list is read again; and his complaints the caretaker holds (a few rows, in its key),
 // shown with the caretaker's open card among the decisions the list is read from.
 
 /** Each desk agent's open card as its holder's (its assignment's agent, else its asker): who, and that agent's session now, if any (never a link the card was asked with). */
-export const cardHoldersOf = (
+export const decisionHoldersOf = (
   db: Database,
-  open: readonly Pick<Decision, "agent" | "id">[]
+  open: readonly Pick<AgentQuestion, "agent" | "id">[]
 ) => {
-  const owners = cardOwnersOf(db, open);
+  const owners = decisionOwnersOf(db, open);
   return open.flatMap((d) => {
     const holder = owners[d.id]?.holder ?? d.agent;
     const agent = holder ? agentOf(db, holder) : null;
@@ -61,7 +61,7 @@ function readHeld(): HeldRead | null {
   const atWork = complaints.state === "ok" ? complaints.value : [];
   return {
     cardHolders: (open) => {
-      const r = readDesk((db) => cardHoldersOf(db, open), []);
+      const r = readDesk((db) => decisionHoldersOf(db, open), []);
       return Object.fromEntries(r.state === "ok" ? r.value : []);
     },
     // Over the decisions the list is read from, so a card answered since never shows; the desk unreadable then, the
@@ -85,20 +85,20 @@ function readHeld(): HeldRead | null {
   };
 }
 
-/** Every open check now (`checksNow`), of every kind: his inbox, in its order (`inboxOrderOf`). The status's `left` counts them; the badge, what blocks (`nowCountOf`). */
-export const openChecksNow = () => checksNow(readHeld(), monthBudgetOf());
+/** Every open check now (`decisionsNow`), of every kind: his inbox, in its order (`inboxOrderOf`). The status's `left` counts them; the badge, what blocks (`nowCountOf`). */
+export const openDecisionsNow = () => decisionsNow(readHeld(), monthBudgetOf());
 
-/** His inbox now: the open checks it shows (`isInboxCheck`: an ending check shows on its matter's page only). The badge, pushes, the status's `left`, the nightly and his phone's inbox read it. */
-export const inboxChecksNow = async () =>
-  (await openChecksNow()).filter(isInboxCheck);
+/** His inbox now: the open checks it shows (`isInboxDecision`: an ending check shows on its matter's page only). The badge, pushes, the status's `left`, the nightly and his phone's inbox read it. */
+export const inboxDecisionsNow = async () =>
+  (await openDecisionsNow()).filter(isInboxDecision);
 
-/** Every open check now with the key it was read from (`checksAndKeyNow`): for the connector's versioned reads. */
-export const openChecksAndKeyNow = () =>
-  checksAndKeyNow(readHeld(), monthBudgetOf());
+/** Every open check now with the key it was read from (`decisionsAndKeyNow`): for the connector's versioned reads. */
+export const openDecisionsAndKeyNow = () =>
+  decisionsAndKeyNow(readHeld(), monthBudgetOf());
 
 /** The open check `ref`; throws when none is open. */
-export async function openCheckOf(ref: string) {
-  const check = (await openChecksNow()).find((c) => c.ref === ref);
+export async function openDecisionOf(ref: string) {
+  const check = (await openDecisionsNow()).find((c) => c.ref === ref);
   if (!check) {
     throw new Error(NO_LONGER_OPEN);
   }
@@ -106,12 +106,12 @@ export async function openCheckOf(ref: string) {
 }
 
 /** Where a clip or quoted message was recorded. Only the read copy is enriched; the draft he approves stays as stamped. */
-export function checkWithEventZones<C extends Partial<Check>>(c: C): C {
+export function checkWithEventZones<C extends Partial<Decision>>(c: C): C {
   const stamped = <T extends { at: string | null }>(value: T) => {
     const timeZone = readEventZone(value.at);
     return timeZone ? { ...value, timeZone } : value;
   };
-  const draftOf = (draft: NonNullable<Check["draft"]>) =>
+  const draftOf = (draft: NonNullable<Decision["draft"]>) =>
     draft.recent ? { ...draft, recent: draft.recent.map(stamped) } : draft;
   return {
     ...c,
@@ -142,13 +142,13 @@ export async function readInbox(
   limit: number,
   o: { after?: string; his?: boolean; ifNot?: string; pushId?: string } = {}
 ) {
-  const shown = (await openChecksAndKeyNow()).checks
-    .filter(isInboxCheck)
+  const shown = (await openDecisionsAndKeyNow()).checks
+    .filter(isInboxDecision)
     .map(checkWithEventZones);
   const from = o.after ? shown.findIndex((c) => c.ref === o.after) + 1 : 0;
   if (from === 0 && o.after) {
     throw new Error(
-      `No open check ${o.after}: the inbox changed, read it from the start.`
+      `No open decision ${o.after}: the inbox changed, read it from the start.`
     );
   }
   // The answer's own version, never the key's: under the lock a card can change under the same files' stamp (life#779),
@@ -162,7 +162,7 @@ export async function readInbox(
     ? shown.filter((c) => c.pushId === o.pushId)
     : shown.slice(from, from + limit);
   return {
-    checks: hisChecksOf(checks, o.his),
+    decisions: hisDecisionsOf(checks, o.his),
     ...counts,
     version,
   };
@@ -179,7 +179,7 @@ function readStepSourceText(step: string) {
 }
 
 /** Checks as a reader sees them; `his` (his own app's read: `read_inbox`, `read_matter` on his token) adds the payee's IBAN to his payment cards (`withPayeeAccountsOf`). */
-export const hisChecksOf = <
+export const hisDecisionsOf = <
   C extends Parameters<typeof withPayeeAccountsOf>[0][number],
 >(
   checks: readonly C[],
@@ -187,8 +187,8 @@ export const hisChecksOf = <
 ) => (his ? withPayeeAccountsOf(checks, readStepSourceText) : checks);
 
 /** A matter's open asks as shown to this reader, oldest first. */
-export const matterChecksOf = (open: Check[], id: string, his: boolean) =>
-  hisChecksOf(
-    checksOnMatterOf(open, id).map(checkWithEventZones),
+export const matterDecisionsOf = (open: Decision[], id: string, his: boolean) =>
+  hisDecisionsOf(
+    decisionsOnMatterOf(open, id).map(checkWithEventZones),
     his
   ).toSorted(byAsked);

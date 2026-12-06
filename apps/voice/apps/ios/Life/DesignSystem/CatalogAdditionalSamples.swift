@@ -208,33 +208,31 @@
                         message: "End-to-end encrypted.\nYour data stays on your Mac."
                     )
                 },
-                Sample("ZoomPageShell") { ZoomPageShellSample() },
+                Sample("PageShell") { PageShellSample() },
                 Sample("ChatLinkRow") {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                        ChatLinkRow(
-                            title: "Reply to Sam about Saturday",
-                            marker: .urgent
-                        ) { _ in }
+                        ChatLinkRow(title: "Reply to Sam about Saturday") {}
                         ChatLinkRow(
                             title: "Lisbon trip",
                             marker: .bullet
-                        ) { _ in }
+                        ) {}
                         ChatLinkRow(
                             title: "Send invoice to Kit",
                             marker: .settled
-                        ) { _ in }
+                        ) {}
                         ChatLinkRow(
                             title: "Renew the passport",
                             marker: .later
-                        ) { _ in }
+                        ) {}
                     }
                 },
                 Sample("MatterSectionHeading") { MatterSectionHeading("Ending") },
-                Sample("MatterBreadcrumbLink") { MatterBreadcrumbLink(title: "Watch repair") { _ in } },
+                Sample("MatterBreadcrumbLink") { MatterBreadcrumbLink(title: "Watch repair") {} },
                 Sample("MatterControlBar") {
                     MatterControlBar(
                         matterId: "matter_demo",
                         mover: .life,
+                        detail: "Life prepares, you decide",
                         isOpen: true,
                         isBusy: false,
                         isDisabled: false,
@@ -244,9 +242,18 @@
                 Sample("MatterWaitStrip") {
                     MatterWaitStrip(
                         expects: "Confirmation of quote and pickup day.",
-                        closesOnMatch: true,
-                        nextCheckLine: "Next check Tomorrow 09:00"
+                        detail: "From the shop · Life looks again Tomorrow 09:00"
                     )
+                },
+                Sample("MatterProof") {
+                    if let closed = try? LibraryStore.feedDecoder.decode(
+                        Matter.Closed.self,
+                        from: Data(
+                            #"{"at":"2026-11-17T10:00:00Z","ending":"done","proof":"model","refs":[{"at":"2026-11-17T09:58:00Z","ref":"obs_demo"}]}"#
+                                .utf8))
+                    {
+                        MatterProof(closed: closed)
+                    }
                 },
                 Sample("MatterCodingStrip") {
                     if let agent = try? LibraryStore.feedDecoder.decode(
@@ -255,7 +262,9 @@
                             #"{"id":"agt_c1","title":"Export button fix","status":"running","runtime":"pi","notes":"Added regression test.","wakesOn":[],"amber":[]}"#
                                 .utf8))
                     {
-                        MatterCodingStrip(agent: agent, isOwnerHolding: false, openLink: nil)
+                        MatterCodingStrip(
+                            agent: agent, work: .init(agent: agent.id, lease: .running, lastResult: nil),
+                            isOwnerHolding: false, openLink: nil)
                     }
                 },
                 Sample("MatterConversationList") {
@@ -328,9 +337,9 @@
         }
     }
 
-    private struct ZoomPageShellSample: View {
+    private struct PageShellSample: View {
         var body: some View {
-            ZoomPageShell(sourceID: "sample") {
+            PageShell {
                 Text("Focus page content")
             }
             .frame(height: 200)

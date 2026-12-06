@@ -21,7 +21,7 @@ export interface Deletions {
   keptMatterVersions?: ReadonlyMap<string, ReadonlySet<string>>;
   /** A unit's hash as it stood before a deletion of its words: what was read under it is gone, never history. */
   oldHashes: ReadonlySet<string>;
-  /** The refs whose line is gone whole (a unit, a fact, an episode, a message, a turn, a file, a matter, a card). */
+  /** The refs whose line is gone whole (a unit, a fact, an episode, a message, a turn, a file, a matter or its event, a card). */
   refs: ReadonlySet<string>;
 }
 
@@ -363,7 +363,8 @@ export type HoldsDeleted = (
 
 /**
  * The digest of a plan's exact set: its refs, its cuts' places and digests, bound targets, each reached matter
- * version's fate (`matters`: kept with what it drops, or hidden), and `withSources`.
+ * version's fate and matter log event taken (`matters`: kept with what it drops, hidden, or a `mev_` id), and
+ * `withSources`.
  */
 export const deletionDigestOf = (p: {
   copies?: readonly { id: string }[];

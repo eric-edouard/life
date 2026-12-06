@@ -10,7 +10,6 @@ import { execOk } from "@life/server/src/core/proc";
 import { EPISODES_PROMPT } from "@life/server/src/memory/episodes";
 import { matterPolicyHash } from "@life/server/src/memory/instructions";
 import { subjectOfMatter } from "@life/server/src/memory/matters/matter-filter";
-import { withNextLook } from "@life/server/src/memory/matters/matter-state";
 import {
   layoutOf,
   type PageLine,
@@ -20,6 +19,7 @@ import {
 import { ownerHold } from "@life/server/src/memory/pages";
 import { readMe } from "@life/server/src/memory/read-truth";
 import { madeBy, unit } from "@life/server/src/memory/record-fixtures";
+import { MatterEvent } from "@life/server/src/records/matter-event";
 import { Matter } from "@life/server/src/records/matter-version";
 
 // A made-up Life for the README and docs/examples.md: `bun scripts/demo.ts <new folder>` writes `data/` and `state/` there (the tests'
@@ -360,7 +360,7 @@ const DEMO: Demo[] = [
   },
 ];
 
-const extract = { ...madeBy, prompt: "memory-extract.v10" };
+const extract = { ...madeBy, prompt: "memory-extract.v11" };
 const unitIdOf = (d: Demo) => `unit_${hex(d.ref, 12)}`;
 const observationIdOf = (d: Demo, [type, text, quote]: DemoObservation) =>
   `obs_${hex(unitIdOf(d) + type + quote + text, 12)}`;
@@ -477,10 +477,44 @@ const tapMatter = Matter.parse({
   })),
   title: "The leaking kitchen tap at the flat",
 });
-write(join(data, "memory/matter-versions.jsonl"), [
-  withNextLook({
-    ...tapMatter,
+// The matter log as the pipeline writes it: Life's opening on the raw messages, its reading, and his step.
+const tapRefs = TAP.observations.map((o) => ({
+  at: tapAt,
+  channel: TAP.source,
+  quote: o[2],
+  ref: `msg:${TAP.source}|${hex(observationIdOf(TAP, o), 12)}`,
+}));
+const tapEvent = (kind: string, fields: object) =>
+  MatterEvent.parse({
+    at: tapAt,
+    by: "model",
+    id: `mev_${hex(`${tapMatter.id}:${kind}`, 12)}`,
+    kind,
+    matterId: tapMatter.id,
+    ...fields,
+  });
+write(join(data, "memory/matter-log.jsonl"), [
+  tapEvent("opened", {
+    delivery: tapMatter.delivery,
+    evidence: tapMatter.evidence,
+    goal: tapMatter.goal,
+    impact: tapMatter.impact,
+    origin: "inferred",
+    people: tapMatter.people,
+    primary: tapRefs[0],
+    title: tapMatter.title,
+  }),
+  tapEvent("revised", {
+    matterKey: tapMatter.matterKey,
+    nextStep: tapMatter.nextStep,
     policyHash: matterPolicyHash(subjectOfMatter(tapMatter), []),
+    refs: tapRefs,
+  }),
+  tapEvent("step", {
+    owes: "owner",
+    refs: [tapRefs[1]],
+    stepKind: "to_do",
+    text: "Book Hans to fix the leaking kitchen tap",
   }),
 ]);
 // NODE_ENV=test (a `bun test` run) would point the CLI at the tests' own copy instead.

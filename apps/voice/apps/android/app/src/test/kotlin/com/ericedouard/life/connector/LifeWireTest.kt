@@ -1,0 +1,122 @@
+package com.ericedouard.life.connector
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** Life's real answers (`fixtures/wire/life/`, the iPhone's too): a drift in the wire fails here. */
+class LifeWireTest {
+    private fun fixture(name: String) = File("../../../fixtures/wire/life/$name").readText()
+
+    @Test fun readsEveryThreadFixture() {
+        val names = File("../../../fixtures/wire/life").list()!!.filter { it.startsWith("read_thread") }
+        assertTrue(names.size >= 8)
+        for (name in names) {
+            val page = LifeAPI.parseThread(fixture(name))
+            assertTrue(name, page.items.isNotEmpty())
+            assertTrue(name, page.opening!!.greeting.isNotEmpty())
+        }
+    }
+
+    @Test fun readsAnEntry() {
+        val entry = LifeAPI.parseThread(fixture("read_thread.json")).items.single() as ThreadItem.Entry
+        assertEquals(ThreadItem.Entry(2, "2026-11-18T10:00:00.000Z", "When is the dentist?", "An answer.", null), entry)
+    }
+
+    @Test fun readsADraftCard() {
+        val ask = LifeAPI.parseThread(fixture("read_thread_draft.json")).items.single() as ThreadItem.Ask
+        assertTrue(ask.isAnswerable)
+        val card = ask.card!!
+        assertEquals("Ask Kit", card.title)
+        val draft = card.draft!!
+        assertEquals(listOf("whatsapp", "Kit Moreau", "Can you come Friday?"), listOf(draft.channel, draft.to, draft.text))
+        assertTrue(draft.isShownWhole)
+        assertEquals(listOf("send", "wait"), card.oneTapOptions.map { it.id })
+        assertTrue(card.options.first().outgoing)
+        assertEquals("send", card.recommended)
+    }
+
+    @Test fun anAskLaterOrOutdatedIsNotAnswerable() {
+        for (name in listOf("read_thread_later.json", "read_thread_outdated.json", "read_thread_answered.json")) {
+            val ask = LifeAPI.parseThread(fixture(name)).items.single() as ThreadItem.Ask
+            assertTrue(name, !ask.isAnswerable)
+        }
+    }
+
+    @Test fun anItemOfAnotherKindIsLeftOut() {
+        val page = LifeAPI.parseThread("""{"items":[{"kind":"someday","at":"x"}],"opening":null}""")
+        assertTrue(page.items.isEmpty())
+    }
+
+    @Test fun readsEveryAnswer() {
+        val names = File("../../../fixtures/wire/life").list()!!.filter { it.startsWith("answer_decision") }
+        assertTrue(names.isNotEmpty())
+        for (name in names) assertTrue(name, LifeAPI.json.decodeFromString<AnswerResult>(fixture(name)).ref.isNotEmpty())
+        assertNull(LifeAPI.json.decodeFromString<AnswerResult>(fixture("answer_decision_sent.json")).failure)
+        assertEquals(
+            "not sent: someone wrote in Kit Moreau since this card was asked",
+            LifeAPI.json.decodeFromString<AnswerResult>(fixture("answer_decision_not_sent.json")).failure,
+        )
+    }
+
+    @Test fun readsTheAskLines() {
+        val lines = Json.parseToJsonElement(fixture("ask_main_session.json")).jsonArray.map { MainSessionLine.parse(it.toString()) }
+        assertEquals(MainSessionLine.Status("handed"), lines[0])
+        assertEquals(MainSessionLine.Thinking, lines[1])
+        assertEquals(MainSessionLine.Step("Opening", "the matter"), lines[2])
+        assertEquals(MainSessionLine.Words("Done. "), lines[3])
+        // A block or a reaction: not drawn here yet, and no error.
+        assertNull(lines[4])
+    }
+
+    @Test fun readsTheAskEnd() {
+        assertEquals(AskResult.Reply(3, "Hi"), AskResult.parse("""{"kind":"reply","entry":3,"text":"Hi","refs":[]}"""))
+        assertEquals(AskResult.Working, AskResult.parse("""{"entry":3}"""))
+        assertEquals(AskResult.Error("Desk is off"), AskResult.parse("""{"kind":"error","what":"Desk is off","code":"desk_off"}"""))
+    }
+
+    /** The card of `read_thread_draft.json` with its draft's fields replaced by `fields`. */
+    private fun cardWith(fields: String): Card {
+        val base = """"channel":"whatsapp","to":"Kit Moreau","chat":"155@s.whatsapp.net""""
+        return LifeAPI.json.decodeFromString(
+            """{"title":"Ask Kit","draft":{$base,$fields},"recommended":"send",
+            "options":[{"id":"send","label":"Send it","outgoing":true,"takes":null},{"id":"wait","label":"Wait","takes":null}]}""",
+        )
+    }
+
+    @Test fun aDraftNotShownWholeOffersNoSend() {
+        for (fields in listOf(
+            """"text":"Here","files":[{"mime":"image/png","name":"a.png","path":"/a.png","sha256":"${"0".repeat(64)}","size":1}]""",
+            """"text":"@Kit hi","mentions":[{"name":"Kit","sender":"kit"}]""",
+            """"text":"Yes","onMessage":"m1"""",
+            """"text":"Hi","sendBlocked":"WhatsApp isn't on this Mac"""",
+            """"text":"Hi","somethingNew":"x"""",
+        )) {
+            val card = cardWith(fields)
+            assertTrue(fields, !card.draft!!.isShownWhole)
+            assertEquals(fields, listOf("wait"), card.oneTapOptions.map { it.id })
+        }
+    }
+
+    @Test fun aMailDraftShowsEveryFieldThatGoes() {
+        val card = cardWith(
+            """"from":"me@example.com","cc":"ana@example.com","subject":"Friday","text":"Can you come?",
+            "onMessage":"m1","quoted":{"sender":"Kit","subject":"Plans","text":"Are you around?"},"translation":"Peux-tu venir ?"""",
+        )
+        val draft = card.draft!!
+        assertTrue(draft.isShownWhole)
+        assertEquals(listOf("me@example.com", "ana@example.com", "Friday"), listOf(draft.from, draft.cc, draft.subject))
+        assertEquals(Draft.Quoted("Kit", "Plans", "Are you around?"), draft.quoted)
+        assertEquals(listOf("send", "wait"), card.oneTapOptions.map { it.id })
+    }
+
+    @Test fun aReactionDraftHasNoText() {
+        val draft = cardWith(""""reaction":"👍","onMessage":"m1","quoted":{"sender":"Kit","text":"Done!"}""").draft!!
+        assertEquals(listOf(null, "👍"), listOf(draft.text, draft.reaction))
+        assertTrue(draft.isShownWhole)
+    }
+}

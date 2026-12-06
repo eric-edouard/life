@@ -6,8 +6,8 @@ import type { Matter } from "../records/matter-version";
 import { instructionsOn, type OwnerInstruction } from "./instructions";
 import { recordMatterControl } from "./matters/matter-controls";
 import { subjectOfMatter } from "./matters/matter-filter";
-import { readMatters } from "./matters/matter-store";
-import { deletionsNow, MATTER_VERSIONS } from "./memory-files";
+import { readMattersNow } from "./matters/matter-store";
+import { deletionsNow, MATTER_LOG } from "./memory-files";
 import { begin, readsOf } from "./run";
 import { clip } from "./units";
 import { readPeople } from "./who";
@@ -105,7 +105,7 @@ export async function matchesOfRule(
 export async function applyRuleToOpenMatters(
   line: OwnerInstruction,
   {
-    file = MATTER_VERSIONS,
+    file = MATTER_LOG,
     match = matchesOfRule,
     refOf,
   }: {
@@ -115,11 +115,11 @@ export async function applyRuleToOpenMatters(
     refOf?: (ref: string) => string;
   } = {}
 ) {
-  if (line.effect !== "suppress") {
+  if (line.effect !== "suppress" && line.effect !== "out") {
     return [];
   }
   const fold = refOf ?? (await readPeople()).refOf;
-  const live = readMatters(deletionsNow(), fold, file).filter(
+  const live = readMattersNow(deletionsNow(), fold, file).filter(
     (m) =>
       isOpen(m) &&
       !m.rejectedClosures?.includes(line.id) &&

@@ -1,46 +1,60 @@
 import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY } from "../core/clock";
-import type { InboxCheck } from "../memory/checks";
-import { DECISIONS } from "../memory/decision-lines";
-import { decisionsNow, requestDecision } from "../memory/decisions";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
+import {
+  agentQuestionsNow,
+  requestDecision,
+} from "../memory/decisions/agent-questions";
+import type { InboxDecision } from "../memory/decisions/decisions";
 import { CORRECTIONS, readCorrections } from "../memory/memory-files";
 import { answerWithResult } from "./answer-result";
 
 // His answer to a decision's `ends` option, with its proof (`answerWithResult`). Made-up matters and steps throughout.
 
 let listed: ReturnType<typeof spyOn>;
+// `closingOf` reads the book with his owner steps: it reads each test's `readMatterBook` spy, no owner step.
+let bookAndSteps: ReturnType<typeof spyOn>;
 // The made-up steps a card links open nothing here: whether its links open is `find-refs.test.ts`'s.
 let refs: ReturnType<typeof spyOn>;
 beforeEach(async () => {
+  const matters = await import("../memory/matters/matters");
+  bookAndSteps = spyOn(matters, "readMatterBookAndRecords").mockImplementation(
+    async (...a) =>
+      ({
+        book: await matters.readMatterBook(...a),
+        ownerSteps: [],
+      }) as never
+  );
   refs = spyOn(
     await import("../memory/find-refs"),
-    "cardRefsProblemOf"
+    "decisionRefsProblemOf"
   ).mockResolvedValue(undefined);
   rmSync(DECISIONS, { force: true });
   rmSync(CORRECTIONS, { force: true });
   listed = spyOn(
-    await import("../memory/checks"),
-    "checksNow"
+    await import("../memory/decisions/decisions"),
+    "decisionsNow"
   ).mockImplementation(async () =>
-    decisionsNow()
+    agentQuestionsNow()
       .filter((d) => d.state === "open")
       .map(
         (d) =>
           ({
             about: [],
             deadline: d.deadline,
-            group: "decision",
+            group: "agent question",
             matter: null,
             pushId: "",
             ref: d.id,
-          }) as unknown as InboxCheck
+          }) as unknown as InboxDecision
       )
   );
 });
 afterEach(() => {
   listed.mockRestore();
   refs.mockRestore();
+  bookAndSteps.mockRestore();
 });
 afterAll(() => {
   rmSync(DECISIONS, { force: true });
@@ -167,7 +181,7 @@ test("an `ends` card on a matter's id closes that matter only: not one sharing i
       subject: "matter_aaaaaaaaaaaa",
       title: "Mend the boiler",
     });
-    expect(decisionsNow().find((d) => d.id === id)?.subject).toBe(
+    expect(agentQuestionsNow().find((d) => d.id === id)?.subject).toBe(
       "obs_00000000000a"
     );
     await call(id, ["done"]).result;
@@ -258,7 +272,7 @@ test("an `ends` card on a matter sharing its newest step with another closes the
     expect(readCorrections()).toEqual([]);
     Object.assign(b, { open: true, status: "moving" });
     const { id } = await ask();
-    expect(decisionsNow().find((d) => d.id === id)).toMatchObject({
+    expect(agentQuestionsNow().find((d) => d.id === id)).toMatchObject({
       matter: "matter_bbbbbbbbbbbb",
       subject: shared.ref,
     });

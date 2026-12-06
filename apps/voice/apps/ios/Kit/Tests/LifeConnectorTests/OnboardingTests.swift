@@ -80,7 +80,7 @@ private func freshDefaults() -> UserDefaults {
     #expect(PhoneAccess.location.fix(.limited(.approximate)).last == "Turn on **Precise Location**")
     // The pendant: paired first, then Bluetooth refused, then no pendant.
     #expect(PhoneAccess.pendant(hasPendant: true, bluetooth: .off, hasNone: true) == .allowed)
-    #expect(PhoneAccess.pendant(hasPendant: false, bluetooth: .off, hasNone: true) == .off)
+    #expect(PhoneAccess.pendant(hasPendant: false, bluetooth: .off, hasNone: true) == .skipped)
     #expect(PhoneAccess.pendant(hasPendant: false, bluetooth: .notAsked, hasNone: true) == .skipped)
     #expect(PhoneAccess.pendant.choices?.options[PhoneAccess.noPendantIndex].title == PhoneAccess.noPendant)
     #expect(Onboarding.leaveAny(PhoneAccess.allCases.count) == "Five things so I can help; leave any of them.")
@@ -134,4 +134,38 @@ private func freshDefaults() -> UserDefaults {
     #expect(PhoneAccess.pendantName(pick: 1) == "Limitless")
     #expect(PhoneAccess.pendantName(pick: PhoneAccess.noPendantIndex) == "Omi")
     #expect(PhoneAccess.pendant.setupButton(pendant: "Limitless") == "Pair Limitless")
+}
+
+/// Regression case: ios-pendant-bluetooth-denied-skip
+@Test func noPendantSkipsEvenWithBluetoothRefused() {
+    #expect(PhoneAccess.pendant(hasPendant: false, bluetooth: .off, hasNone: true) == .skipped)
+    #expect(PhoneAccess.pendant(hasPendant: false, bluetooth: .off, hasNone: false) == .off)
+    #expect(PhoneAccess.pendant(hasPendant: true, bluetooth: .off, hasNone: true) == .allowed)
+}
+
+/// Regression case: ios-onboarding-completes-all-set
+@Test func flowStaysUntilItIsCompleted() {
+    var record = Onboarding()
+    #expect(!record.showsFlow)
+    record.begin()
+    #expect(record.showsFlow, "every permission already granted must not unmount it before You’re all set")
+    record.hasCompletedFlow = true
+    #expect(!record.showsFlow)
+}
+
+@Test func oneThingIsSingular() {
+    #expect(Onboarding.leaveAny(1) == "One thing so I can help; leave any of them.")
+}
+
+@Test func pendantPickMapsIndexWithoutStrings() {
+    #expect(PhoneAccess.pendantPick(0) == .omi)
+    #expect(PhoneAccess.pendantPick(1) == .limitless)
+    #expect(PhoneAccess.pendantPick(PhoneAccess.noPendantIndex) == nil)
+}
+
+@Test func locationHalfStaysOffPostFlowCard() {
+    #expect(PhoneAccess.isPending(.half))
+    #expect(!PhoneAccess.location.isShownInCard(.half))
+    #expect(PhoneAccess.location.isShownInCard(.notAsked))
+    #expect(PhoneAccess.notifications.isShownInCard(.half))
 }

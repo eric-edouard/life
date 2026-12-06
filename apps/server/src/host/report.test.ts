@@ -3,7 +3,7 @@ import { clock, MIN } from "../core/clock";
 import { writeJson } from "../core/files";
 import { AGENT_WORD } from "../core/names";
 import { notifyArgs, WINDOWS } from "../core/platform";
-import type { Check } from "../memory/life-checks";
+import type { Decision } from "../memory/decisions/life-decisions";
 import { action, madeBy } from "../memory/record-fixtures";
 import { entryLine, LedgerEntry } from "../records/ledger-entry";
 import { HEALTH } from "./health";
@@ -226,7 +226,7 @@ test("the Birthdays section comes first, each name with when; none when no birth
   expect(text.indexOf("Birthdays")).toBeLessThan(text.indexOf("What it found"));
 });
 
-const check = (guess: string, ridesOn: Check["ridesOn"]): Check => ({
+const check = (guess: string, ridesOn: Decision["ridesOn"]): Decision => ({
   about: ["+33600000001"],
   asker: "life",
   at: null,
@@ -289,7 +289,7 @@ test("Waiting on you comes first with every open decision; the Checks section ho
   expect(successReport("2026-10-15", 1000, n).text).not.toContain(
     "Waiting on you"
   );
-  const decision = (i: number): Check => ({
+  const decision = (i: number): Decision => ({
     about: [],
     asker: "planner",
     at: "2026-10-15T08:00:00.000Z",
@@ -299,8 +299,8 @@ test("Waiting on you comes first with every open decision; the Checks section ho
     deadline: "2026-10-16T08:00:00.000Z",
     draft: i === 0 ? { text: "Can you come Friday?", to: "Kit" } : null,
     goal: null,
-    group: "decision",
-    kind: "decision",
+    group: "agent question",
+    kind: "agent question",
     lifeLinks: [],
     likelyPeople: [],
     // The link it was asked with (the asker's old session); the email links its holder's now (`session`).

@@ -17,7 +17,7 @@ import {
   PACKAGE_ID,
 } from "@life/server/src/host/windows/update";
 import { buildServer } from "../apps/voice/apps/server/scripts/build-server";
-import { buildResources } from "./helper";
+import { buildResources, COMPILE_FLAGS } from "./helper";
 
 // The Windows package, built from the Mac or Linux (packaging bundle W): `life.exe` (the supervisor, the helper commands
 // and the desk in one Bun binary), the resources it reads beside it, its tools (`tools\bin`, MinGit's `tools\git\cmd`) and
@@ -125,8 +125,7 @@ async function build(version: string) {
     [
       "bun",
       "build",
-      "--compile",
-      "--minify",
+      ...COMPILE_FLAGS,
       join(ROOT, "apps", "server", "src", "desk", "life-entry.ts"),
       join(ROOT, "apps", "server", "src", "memory", "search-worker.ts"),
       "--outfile",

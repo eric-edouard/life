@@ -54,7 +54,7 @@ that safe.
    should decide more.
 6. Ask well, so as to ask less. One decision per card: what, why, and what each answer does. The likely answer
    ready to tap. Never ask what Life can read, never ask twice what was answered, and never remind someone of what they
-   already know. Code holds the card's part of this (`CARD_SELF_CHECK`, `memory/card-request.ts`).
+   already know. Code holds the card's part of this (`DECISION_SELF_CHECK`, `memory/decisions/decision-request.ts`).
    But an open step of the person's stays asked until it ended or their word, never hidden by its age, date, sender
    or a stopped agent (his rule of 27 Nov 2026; `open-steps-asked.test.ts` walks every path). Only their own words
    ("don't ask me about code work"), or its being someone else's or their own work done elsewhere, move it to its
@@ -108,7 +108,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   its failure in words, never a silent tap (his ask of 6 Dec 2026). Naming a voice moves to the next one as soon as
   Life took it, or as soon as it is kept for when Life is back.
 - A matter shows who moves next ("I'm handling it" / "Hand back") and closes or drops whole by his word; an ask's
-  Mark as done ends its step alone.
+  Mark as done ends its step alone. A step he ended keeps its page: a Done or Dropped block with when, then what it
+  was and the words that raised it (his ask of 7 Dec 2026), and Undo while Life offers one.
 - A card's buttons are its options. One that needs a person, a name or a note asks for it on tap; one this build
   doesn't know opens "Tell the agent…". Its context is one link that opens a sheet (a `life:` link inside it opens
   there, with Back; a web link opens in Safari's view). Its needs are rows; a link shows its full host and opens only on

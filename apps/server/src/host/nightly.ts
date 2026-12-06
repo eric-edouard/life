@@ -36,7 +36,6 @@ import { gather } from "../memory/gather";
 import { reindex } from "../memory/index-writer";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
 import { pickMatterIcons } from "../memory/matters/matter-icons";
-import { seedLoneSteps } from "../memory/matters/matter-lone";
 import { matterSituations } from "../memory/matters/matter-situations";
 import { markOfferedForInbox } from "../memory/matters/matter-store";
 import { sweepMatters } from "../memory/matters/matter-sweep";
@@ -109,7 +108,7 @@ import { backfill } from "./backfill";
 import { backup, backupLine } from "./backup";
 import { healBridges } from "./bridges";
 import { lastNeedsYouOf } from "./desk-health";
-import { inboxChecksNow } from "./inbox";
+import { inboxDecisionsNow } from "./inbox";
 import { syncPast } from "./past-calendar";
 import { readAgentSection } from "./registered-agents";
 import {
@@ -162,12 +161,12 @@ export async function readDoneFor(
 }
 
 /**
- * The report's Checks: his inbox (`inboxChecksNow`: no ending check, "is this done?" is load, his word of 16 Nov 2026: a
+ * The report's Checks: his inbox (`inboxDecisionsNow`: no ending check, "is this done?" is load, his word of 16 Nov 2026: a
  * found ending reads probably done where he looks). Never fails the night: a failure is logged and the report has none.
  */
-export async function readChecksFor(rec: Pick<RunRecorder, "error">) {
+export async function readDecisionsFor(rec: Pick<RunRecorder, "error">) {
   try {
-    return await inboxChecksNow();
+    return await inboxDecisionsNow();
   } catch (e) {
     rec.error(e, { step: "memory.nightly.checks" });
     return [];
@@ -231,7 +230,7 @@ export async function archiveLine(since: string) {
 }
 
 /** Days before today the night screens what the day held: within the seen file's retention. */
-const HELD_DAYS = 3;
+const HELD_DAYS = 30;
 /** Arrival passes one night runs at most (each up to `MAX_CHUNKS_PER_TICK` chunks). */
 const HELD_PASSES = 25;
 
@@ -266,10 +265,6 @@ async function screenHeldArrivals(now: Date) {
 async function runNightlyMatterSweep(now: Date) {
   await screenHeldArrivals(now).catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "matter.held" })
-  );
-  // The lone steps he owes first, so the sweep reads them like any matter (case look-2-lone-step-never-read).
-  await seedLoneSteps(now).catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "matter.seed" })
   );
   await sweepMatters({ now }).catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "matter.sweep" })
@@ -712,7 +707,7 @@ export async function runNight(
       birthdays: (await readBirthdaysNear(await readPeople(), dayNow())).map(
         (b) => ({ name: b.name, relation: b.text })
       ),
-      checks: await readChecksFor(rec),
+      checks: await readDecisionsFor(rec),
       done: await readDoneFor(rec, day),
       episodes: found,
       extracted,

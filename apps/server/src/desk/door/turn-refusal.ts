@@ -4,16 +4,16 @@ import {
   type AssignmentRow,
   agentOf,
   assignmentOf,
-  assignmentOfCard,
+  assignmentOfDecision,
   MAIN_ASK,
   openTurn,
   type TurnRow,
 } from "../../host/desk-read";
-import { decisionsNow } from "../../memory/decisions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { drivenTurnOf, refusedStepAt } from "../agent-turns/active-turns";
 import type { Desk } from "../store/desk-store";
-import { hasUnreadQuestion } from "./agent-questions";
 import { isHoldingHisWords } from "./agent-wait";
+import { hasUnreadQuestion } from "./main-questions";
 
 // What an agent's turn may call at the door (`door-mcp.ts` asks it before each tool): one rule, read-only, beside the
 // acts themselves (`agent-actions.ts`). A refusal for his steered words applies them (`applyRefusal`), at the door alone.
@@ -63,9 +63,11 @@ function roleRefusalOf(
   const cause = turn?.cause;
   if (cause === MAIN_ASK || a?.role === "main") {
     return cause === MAIN_ASK &&
-      (MAIN_TOOLS.has(name) || name === "request_decision")
+      (MAIN_TOOLS.has(name) ||
+        name === "request_decision" ||
+        name === "open_matter")
       ? null
-      : `Not done: the main session acts only on a turn of his words, through \`request_decision\` and its tools (${[...MAIN_TOOLS].join(", ")}).`;
+      : `Not done: the main session acts only on a turn of his words, through \`request_decision\`, \`open_matter\` and its tools (${[...MAIN_TOOLS].join(", ")}).`;
   }
   // The caretaker fixes Life's memory itself, on the words of the complaint it holds (his ruling of 22 Nov 2026).
   return MAIN_TOOLS.has(name) && !isCaretakerFix(name, a)
@@ -78,11 +80,11 @@ function hisWordsRefusalOf(desk: Desk, turn: TurnRow, s: AssignmentRow) {
   const { db } = desk;
   if (
     isHoldingHisWords(db, s, turn) ||
-    decisionsNow().some(
+    agentQuestionsNow().some(
       (d) =>
         d.changed?.includes("edit:hand") &&
         (d.delivered?.at ?? d.at) > turn.started_at &&
-        assignmentOfCard(db, d) === s.id
+        assignmentOfDecision(db, d) === s.id
     )
   ) {
     return "Not done: he said more since this turn began. End this turn with `set_wait`: his words wake your next one at once.";

@@ -14,6 +14,7 @@ import { stamp } from "./llm";
 import {
   briefText,
   IN_PERSON,
+  isPromptFamily,
   isPromptVersion,
   MAY_KEEP,
   partsIn,
@@ -25,15 +26,15 @@ import {
 
 // The prompts with add-on parts: with every part on, each keeps its own name, so its cached outputs stay.
 const WITH_PARTS = [
-  "memory-communication-style.v2",
-  "memory-conversation-summary.v1",
-  "memory-episodes.v10",
-  "memory-extract.v10",
+  "memory-communication-style.v3",
+  "memory-conversation-summary.v2",
+  "memory-episodes.v11",
+  "memory-extract.v11",
   "memory-history-month.v1",
-  "memory-mentions.v1",
+  "memory-mentions.v2",
   "memory-pages.v6",
-  "memory-persona.v2",
-  "message-file-description.v1",
+  "memory-persona.v3",
+  "message-file-description.v2",
 ];
 const file = (p: string) =>
   readFileSync(join(LIFE_CODE_DIR, "prompts", `${p}.md`), "utf8");
@@ -96,9 +97,9 @@ test("no prompt names the owner by a pronoun or as the owner: {{owner}} is his n
 
 /** The readings written for his own screen (.claude/rules/models-and-prompts.md: they address him as "you"); every other stored line keeps his name. */
 const TO_HIM = [
-  "memory-matter-situation.v1",
+  "memory-matter-situation.v2",
   "memory-project-situation.v2",
-  "memory-situation.v4",
+  "memory-situation.v5",
 ];
 const SAYS_YOU =
   /saying "you" and "your" for \{\{owner\}\},\s+never\s+\{\{owner\}\}'s name/;
@@ -113,9 +114,9 @@ test('only the readings for his own screen are written to him as "you", their pr
 test("{{language}} is the language his memory is written in", () => {
   const was = settings().memoryLanguage;
   try {
-    expect(promptText("memory-extract.v10")).toContain("in English");
+    expect(promptText("memory-extract.v11")).toContain("in English");
     setSettings({ memoryLanguage: "French" });
-    expect(promptText("memory-extract.v10")).toContain("in French");
+    expect(promptText("memory-extract.v11")).toContain("in French");
   } finally {
     setSettings({ memoryLanguage: was });
   }
@@ -135,13 +136,13 @@ test("a part that is off is cut out with its text and named in the prompt's name
       "memory-pages.v6-without-relationships"
     );
     setSettings({ personal: null });
-    expect(promptNameOf("memory-extract.v10")).toBe(
-      "memory-extract.v10-without-relationships"
+    expect(promptNameOf("memory-extract.v11")).toBe(
+      "memory-extract.v11-without-relationships"
     );
     expect(promptNameOf("memory-pages.v6")).toBe(
       "memory-pages.v6-without-aboutMe-relationships"
     );
-    expect(promptText("memory-extract.v10")).not.toContain(
+    expect(promptText("memory-extract.v11")).not.toContain(
       "Between Test and someone close"
     );
     // A prompt with no part keeps its name.
@@ -171,6 +172,35 @@ test("a stored name made under any variant of a prompt is its version", () => {
   expect(isPromptVersion("memory-pages.v60", "memory-pages.v6")).toBe(false);
 });
 
+// situation-says-you: the owner rule told the situations to name him while their own text said "you"; the rule now
+// gives way to a prompt that writes to him.
+test("case situation-says-you: the three situations write to the owner as you, and the owner rule gives way to them", () => {
+  for (const prompt of [
+    "memory-situation.v5",
+    "memory-project-situation.v2",
+    "memory-matter-situation.v2",
+  ]) {
+    const text = promptText(prompt);
+    expect(text).toContain('write to Test as "you": then always "you"');
+    expect(file(prompt)).toContain('"you"');
+  }
+});
+
+// bump-keeps-stored-replies: a read's bump applies to new input only; what an older version made still shows.
+test("case bump-keeps-stored-replies: a stored reply of any version of a read's prompt is of its family, never another prompt's", () => {
+  expect(isPromptFamily("memory-mentions.v1", "memory-mentions.v2")).toBe(true);
+  expect(
+    isPromptFamily(
+      "memory-day-record.v2-without-relationships",
+      "memory-day-record.v2"
+    )
+  ).toBe(true);
+  expect(isPromptFamily("memory-mentions.v1", "memory-mention.v2")).toBe(false);
+  expect(isPromptFamily("memory-mentions.v2-x", "memory-mentions.v2")).toBe(
+    false
+  );
+});
+
 test("his words on what Life may keep switch on one sentence per prompt, and a name that is still the prompt's version", () => {
   const was = settings().personal;
   try {
@@ -184,21 +214,21 @@ test("his words on what Life may keep switch on one sentence per prompt, and a n
       );
       expect(text).not.toContain("<!--");
     }
-    expect(promptNameOf("memory-extract.v10", [MAY_KEEP])).toBe(
-      "memory-extract.v10-with-mayKeep"
+    expect(promptNameOf("memory-extract.v11", [MAY_KEEP])).toBe(
+      "memory-extract.v11-with-mayKeep"
     );
     expect(
-      isPromptVersion("memory-extract.v10-with-mayKeep", "memory-extract.v10")
+      isPromptVersion("memory-extract.v11-with-mayKeep", "memory-extract.v11")
     ).toBe(true);
     expect(
       isPromptVersion(
-        "memory-extract.v10-without-relationships-with-mayKeep",
-        "memory-extract.v10"
+        "memory-extract.v11-without-relationships-with-mayKeep",
+        "memory-extract.v11"
       )
     ).toBe(true);
     setSettings({ personal: null });
-    expect(promptNameOf("memory-extract.v10", [MAY_KEEP])).toBe(
-      "memory-extract.v10-without-relationships-with-mayKeep"
+    expect(promptNameOf("memory-extract.v11", [MAY_KEEP])).toBe(
+      "memory-extract.v11-without-relationships-with-mayKeep"
     );
     expect(promptNameOf("memory-closeness.v1", [MAY_KEEP])).toBe(
       "memory-closeness.v1"
@@ -209,8 +239,8 @@ test("his words on what Life may keep switch on one sentence per prompt, and a n
 });
 
 test("the situation prompt has the mayKeep sentence only when it is given", () => {
-  expect(promptText("memory-situation.v4")).not.toContain("must not keep");
-  expect(promptText("memory-situation.v4", [MAY_KEEP])).toContain(
+  expect(promptText("memory-situation.v5")).not.toContain("must not keep");
+  expect(promptText("memory-situation.v5", [MAY_KEEP])).toContain(
     "must not keep"
   );
 });
@@ -220,7 +250,7 @@ test("a month's in-person paragraph shows only on a call that has it on: off, th
   const sha = (text: string) =>
     new Bun.CryptoHasher("sha256").update(text).digest("hex").slice(0, 16);
   // The render of a month with no conversation in person, pinned (it holds the owner rule).
-  expect(sha(promptText(month))).toBe("b0d88496de0671b3");
+  expect(sha(promptText(month))).toBe("01baacce62adb0d6");
   expect(promptText(month, [IN_PERSON])).toContain("## In person");
   expect(promptNameOf(month)).toBe(month);
   expect(promptNameOf(month, [MAY_KEEP, IN_PERSON])).toBe(
@@ -244,7 +274,7 @@ test("the owner is called by their `called`, else their name's first word", () =
 });
 
 test("every prompt says to name a person by their name or who they are to the owner, never a family word from his notes (his pass of 21 Nov 2026)", () => {
-  for (const prompt of ["memory-extract.v10", "memory-matter-observer.v9"]) {
+  for (const prompt of ["memory-extract.v11", "memory-matter-observer.v10"]) {
     expect(promptText(prompt)).toContain(
       'never by a family word copied from notes, to-dos, chats or a ref\'s id ("Mum", "Dad", "Grandpa", `person:dad`)'
     );
@@ -256,7 +286,7 @@ test("every prompt says to name a person by their name or who they are to the ow
 test("extract-3-pledge-not-promise: the facts prompt keeps a pledge about his behaviour out of `promise`; only with relationships on is it how things are between them", () => {
   const was = settings().personal;
   const row = () =>
-    promptText("memory-extract.v10")
+    promptText("memory-extract.v11")
       .split("\n")
       .find((l) => l.startsWith("| promise |")) ?? "";
   try {

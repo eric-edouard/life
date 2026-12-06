@@ -8,10 +8,12 @@ import { openReadOnly, openWritable } from "../core/sqlite";
 // Life's reading of each photo, one or two sentences (the glossary's description): written by the describer on the
 // Mac (`host/describe-photos.ts`) or imported from the one-off cloud run, read back into the photo-days (`readPhotos`).
 // Derived state, rebuildable at the cost of a model run, so not memory: a pass writes for hours outside the memory lock.
-// The prompt is part of a row's key: a new prompt describes every photo again.
+// The prompt is part of a row's key; a row of any version holds its photo, so a new version describes new photos only.
 
 /** The prompt the rows are written with: `prompts/<name>.md`. */
-export const PHOTO_DESCRIPTION_PROMPT = "photo-description.v1";
+export const PHOTO_DESCRIPTION_PROMPT = "photo-description.v2";
+/** Every version of it, as a `like` pattern: what was described under any version still shows. */
+const ANY_VERSION = "photo-description.v%";
 export const DESCRIPTIONS = join(
   LIFE_STATE_DIR,
   "memory",
@@ -58,9 +60,9 @@ export function readDescriptions(uuids: string[], path = DESCRIPTIONS) {
       new Map(
         db
           .query<{ text: string; uuid: string }, [string, string]>(
-            "select uuid, text from descriptions where prompt = ? and outcome = 'described' and uuid in (select value from json_each(?))"
+            "select uuid, text from descriptions where prompt like ? and outcome = 'described' and uuid in (select value from json_each(?))"
           )
-          .all(PHOTO_DESCRIPTION_PROMPT, JSON.stringify(uuids))
+          .all(ANY_VERSION, JSON.stringify(uuids))
           .map((r) => [r.uuid, r.text])
       ),
     new Map<string, string>(),
@@ -79,14 +81,10 @@ export function readHandled(path = DESCRIPTIONS) {
       new Set(
         db
           .query<{ uuid: string }, [string, string, string]>(
-            `select uuid from descriptions where prompt = ? and (outcome = 'described'
+            `select uuid from descriptions where prompt like ? and (outcome = 'described'
               or (outcome = 'failed' and at > ?) or (outcome = 'no-image' and at > ?))`
           )
-          .all(
-            PHOTO_DESCRIPTION_PROMPT,
-            since(RETRY_FAILED),
-            since(RETRY_NO_IMAGE)
-          )
+          .all(ANY_VERSION, since(RETRY_FAILED), since(RETRY_NO_IMAGE))
           .map((r) => r.uuid)
       ),
     new Set<string>(),

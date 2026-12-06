@@ -3,9 +3,9 @@ import Capture
 import Incidents
 import LifeConnector
 import MacLink
+import PendantProtocol
 import ServerAPI
 import SwiftUI
-import UIKit
 
 /// Single continuous cinematic onboarding stage outside the chat thread:
 /// Pair with Mac -> Notifications -> Your pendant -> Location -> Microphone -> Apple Health -> You're all set -> Thread.
@@ -368,27 +368,7 @@ struct OnboardingFlowView: View {
     }
 
     @ViewBuilder private var devPairBody: some View {
-        switch devPairPhase {
-        case .waiting:
-            EmptyView()
-        case .confirming:
-            OnboardingNoteCard(
-                icon: .shield,
-                title: "macbook-pro.local",
-                message: "End-to-end encrypted.\nYour data stays on your Mac."
-            )
-        case .pairing, .paired:
-            let lines = CheckLine.lines(
-                "dev-life",
-                ["The link is valid", "The Mac accepts this phone", "Your thread reads"],
-                passed: devPairPassedChecks,
-                failedAt: nil,
-                isRunning: devPairPhase == .pairing
-            )
-            CheckLines(lines: lines)
-                .padding(Metrics.Spacing.l)
-                .background(Palette.card, in: .rect(cornerRadius: Metrics.Radius.block))
-        }
+        DevPairBody(isConfirming: devPairPhase == .confirming, passed: devPairPassedChecks)
     }
 
     @ViewBuilder private func realOfferBody(_ offer: PairOffer) -> some View {
@@ -516,6 +496,8 @@ struct OnboardingFlowView: View {
                 approvedTitle: "Paired",
                 state: .loading
             ) {}
+            OnboardingQuietButton(title: "Cancel") { offer.cancel() }
+                .accessibilityIdentifier(AID.pairCancel)
         case .done where offer.isAllKept:
             OnboardingActionButton(
                 title: "Continue",
@@ -667,21 +649,19 @@ struct OnboardingFlowView: View {
     ) -> some View {
         let isNoPendantSelected = access == .pendant && pick(.pendant) == PhoneAccess.noPendantIndex
         VStack(spacing: Metrics.Spacing.xs) {
-            if needsSettings && state == .idle {
+            if isNoPendantSelected {
+                // Always a way out, even with Bluetooth refused or a scan under way.
+                OnboardingActionButton(title: "Continue without pendant", state: .idle) { skipAccess(access) }
+            } else if needsSettings && state == .idle {
                 OnboardingActionButton(title: "Open Settings", action: openIOSSettings)
             } else {
                 OnboardingActionButton(
-                    title: isNoPendantSelected
-                        ? "Continue without pendant" : access.setupButton(pendant: selectedPendantName),
+                    title: access.setupButton(pendant: selectedPendantName),
                     loadingTitle: access.setupBusy(pendant: selectedPendantName),
                     approvedTitle: access.setupDone(pendant: selectedPendantName),
                     state: state
                 ) {
-                    if isNoPendantSelected {
-                        skipAccess(access)
-                    } else {
-                        triggerAccess(access)
-                    }
+                    triggerAccess(access)
                 }
             }
 
@@ -944,7 +924,8 @@ struct OnboardingFlowView: View {
             if access == .pendant {
                 if onboarding.permissions.bluetooth != .off {
                     hasGivenUp = false
-                    await capture.discoverPendant { pairingSince = .now }
+                    let kind: DeviceKind = PhoneAccess.pendantPick(pick(.pendant)) == .omi ? .omi : .limitless
+                    await capture.discoverPendant(kind: kind) { pairingSince = .now }
                 } else {
                     inFlightAccesses.remove(access)
                     Motion.animate(Motion.standard) { stepStates[access] = .idle }
@@ -1024,7 +1005,8 @@ struct OnboardingFlowView: View {
     private func runRealPair(_ offer: PairOffer) async {
         guard offer.phase != .pairing else { return }
         Motion.animate(Motion.onboardingButton) { pairButtonState = .loading }
-        await offer.run(life: life, sync: sync, onboarding: onboarding)
+        offer.start(life: life, sync: sync, onboarding: onboarding)
+        await offer.task?.value
         if offer.isAllKept {
             Motion.animate(Motion.onboardingApproved) { pairButtonState = .approved }
             await onboarding.refresh()

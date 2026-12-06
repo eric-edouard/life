@@ -9,14 +9,17 @@ import {
   agentOf,
   anchorsOf,
   assignmentOf,
-  assignmentOfCard,
+  assignmentOfDecision,
   currentAssignmentOf,
   handedCountOf,
   handedSteps,
   openTurn,
   queuedEvents,
 } from "../host/desk-read";
-import { answerDecision, decisionsNow } from "../memory/decisions";
+import {
+  agentQuestionsNow,
+  answerAgentQuestion,
+} from "../memory/decisions/agent-questions";
 import type { EventFilter } from "../records/registered-agent";
 import { closeAssignment } from "./agent-turns/recover-agent-turns";
 import {
@@ -28,10 +31,10 @@ import {
 import {
   askDecision,
   openAssignment,
-  pendingCardsOf,
+  pendingDecisionsOf,
   register,
   setWait,
-  withdrawOpenCards,
+  withdrawOpenDecisions,
   writeNotes,
   writeSubject,
 } from "./door/agent-actions";
@@ -44,7 +47,7 @@ import {
   markHanded,
   matterView,
   on,
-  pastFirstCard,
+  pastFirstDecision,
   setup,
   started,
   withMatters,
@@ -276,18 +279,18 @@ test("a matter's card takes its matter as subject (stored as its newest step), r
     title: "a test",
     ...(subject ? { subject } : {}),
   });
-  await pastFirstCard(desk, row);
+  await pastFirstDecision(desk, row);
   await withMatters(MATTERS, async () => {
     await expect(askDecision(desk, row, card("obs_b1"))).rejects.toThrow(
       "is not on a matter you hold"
     );
     const { id: asked } = await askDecision(desk, row, card());
-    const d = decisionsNow().find((x) => x.id === asked);
+    const d = agentQuestionsNow().find((x) => x.id === asked);
     expect(d?.subject).toBe("obs_a2");
-    expect(assignmentOfCard(desk.db, d ?? { id: asked })).toBe(a);
+    expect(assignmentOfDecision(desk.db, d ?? { id: asked })).toBe(a);
     // The agent's own assignment has no card yet: its own first card is its own.
-    expect(pendingCardsOf(desk.db, on(desk, id))).toEqual([]);
-    await withdrawOpenCards(desk.db, row, "test over");
+    expect(pendingDecisionsOf(desk.db, on(desk, id))).toEqual([]);
+    await withdrawOpenDecisions(desk.db, row, "test over");
   });
 });
 
@@ -296,8 +299,8 @@ test("after a turn the desk commits the agent's home and the assignment's folder
   gitOut(repo, ["init", "-q"]);
   gitOut(repo, ["config", "user.email", "test@example.test"]);
   gitOut(repo, ["config", "user.name", "Test"]);
-  mkdirSync(join(repo, "project-test-bakery"));
-  writeFileSync(join(repo, "project-test-bakery", "AGENTS.md"), "Test rules");
+  mkdirSync(join(repo, "personal"));
+  writeFileSync(join(repo, "personal", "AGENTS.md"), "Test rules");
   writeFileSync(join(repo, "elsewhere.md"), "not the desk's");
   const was = settings().desk;
   setSettings({ desk: { agentsRepo: repo, runtimes: {} } });
@@ -305,7 +308,7 @@ test("after a turn the desk commits the agent's home and the assignment's folder
     const { desk, end } = setup();
     const id = register(desk, {
       brief: "Test brief",
-      project: "test-bakery",
+      role: "personal",
       runtime: "fake",
     });
     await wakeDue(desk);
@@ -323,7 +326,7 @@ test("after a turn the desk commits the agent's home and the assignment's folder
       gitOut(repo, ["show", "--name-only", "--format="]).split("\n").toSorted()
     ).toEqual([
       `assignments/${asgOf(desk, id)}/NOTES.md`,
-      "project-test-bakery/AGENTS.md",
+      "personal/AGENTS.md",
     ]);
   } finally {
     setSettings({ desk: was ?? null });
@@ -360,8 +363,8 @@ async function twoAssignments() {
   };
   const own = () => row(asgOf(t.desk, id));
   const planIds = [
-    await pastFirstCard(t.desk, own()),
-    await pastFirstCard(t.desk, row(a)),
+    await pastFirstDecision(t.desk, own()),
+    await pastFirstDecision(t.desk, row(a)),
   ];
   return { ...t, id, onA: () => row(a), own, planIds };
 }
@@ -374,8 +377,8 @@ test("a turn cannot withdraw the card of its agent's other assignment", async ()
     await expect(
       askDecision(desk, own(), { why: "test", withdraw: card })
     ).rejects.toThrow("is not a card of this turn's assignment");
-    expect(decisionsNow().find((d) => d.id === card)?.state).toBe("open");
-    await withdrawOpenCards(desk.db, onA(), "test over");
+    expect(agentQuestionsNow().find((d) => d.id === card)?.state).toBe("open");
+    await withdrawOpenDecisions(desk.db, onA(), "test over");
   });
 });
 
@@ -389,7 +392,7 @@ test("a card stays its asking assignment's when its subject is later anchored on
     throw new Error("no assignment on b");
   }
   const own = () => b;
-  planIds.push(await pastFirstCard(desk, b));
+  planIds.push(await pastFirstDecision(desk, b));
   await withMatters(MATTERS, async () => {
     pollAnswers(desk);
     const { id: card } = await askDecision(desk, own(), yesNo("obs_b1"));
@@ -401,7 +404,7 @@ test("a card stays its asking assignment's when its subject is later anchored on
       askDecision(desk, onA(), { why: "test", withdraw: card })
     ).rejects.toThrow("is not a card of this turn's assignment");
     advance(1000);
-    await answerDecision(card, ["yes"]);
+    await answerAgentQuestion(card, ["yes"]);
     advance(1000);
     pollAnswers(desk);
     const answered = (s: string) =>
@@ -411,7 +414,7 @@ test("a card stays its asking assignment's when its subject is later anchored on
     expect(answered(own().id)).toEqual([`${card}.answered`]);
     expect(answered(onA().id)).toEqual([]);
     // onA asked only its plan: the card stays the asker's.
-    expect(assignmentOfCard(desk.db, { agent: t.id, id: card })).toBe(b.id);
+    expect(assignmentOfDecision(desk.db, { agent: t.id, id: card })).toBe(b.id);
   });
 });
 
@@ -552,7 +555,7 @@ test("a turn ending after a re-point keeps nothing of the old subject: its ancho
 test("a card whose owner cannot be written is never written", async () => {
   const { desk, id, onA } = await twoAssignments();
   desk.db.run(
-    "create trigger test_no_card before insert on card begin select raise(abort, 'test: no write'); end"
+    "create trigger test_no_card before insert on decision_owner begin select raise(abort, 'test: no write'); end"
   );
   await withMatters(MATTERS, async () => {
     await expect(askDecision(desk, onA(), yesNo())).rejects.toThrow(
@@ -560,7 +563,7 @@ test("a card whose owner cannot be written is never written", async () => {
     );
   });
   expect(
-    decisionsNow().filter((d) => d.agent === id && d.title === "a test")
+    agentQuestionsNow().filter((d) => d.agent === id && d.title === "a test")
   ).toEqual([]);
 });
 
@@ -569,9 +572,11 @@ test("a card on a step another assignment of its agent is anchored on is filed u
   const { desk, id, onA, own } = await twoAssignments();
   await withMatters(MATTERS, async () => {
     const { id: card } = await askDecision(desk, own(), yesNo("obs_a1"));
-    expect(assignmentOfCard(desk.db, { agent: id, id: card })).toBe(onA().id);
-    expect(pendingCardsOf(desk.db, own())).toEqual([]);
-    await withdrawOpenCards(desk.db, onA(), "test over");
+    expect(assignmentOfDecision(desk.db, { agent: id, id: card })).toBe(
+      onA().id
+    );
+    expect(pendingDecisionsOf(desk.db, own())).toEqual([]);
+    await withdrawOpenDecisions(desk.db, onA(), "test over");
   });
 });
 
@@ -616,7 +621,7 @@ test("the desk's store syncs every commit to disk", () => {
 // Owner and anchor are now written together before the card: when either fails, nothing is.
 test("a card whose subject's anchor cannot be written is never written, and the step stays free", async () => {
   const { desk, id, onA, own } = await twoAssignments();
-  const plans = desk.db.query("select * from card").all();
+  const plans = desk.db.query("select * from decision_owner").all();
   desk.db.run(
     "create trigger test_no_anchor before insert on anchor begin select raise(abort, 'test: no anchor'); end"
   );
@@ -625,12 +630,14 @@ test("a card whose subject's anchor cannot be written is never written, and the 
       "test: no anchor"
     );
     expect(
-      decisionsNow().filter((d) => d.agent === id && d.title === "a test")
+      agentQuestionsNow().filter((d) => d.agent === id && d.title === "a test")
     ).toEqual([]);
-    expect(desk.db.query("select * from card").all()).toEqual(plans);
+    expect(desk.db.query("select * from decision_owner").all()).toEqual(plans);
     desk.db.run("drop trigger test_no_anchor");
     const { id: card } = await askDecision(desk, onA(), yesNo("obs_a2"));
-    expect(assignmentOfCard(desk.db, { agent: id, id: card })).toBe(onA().id);
+    expect(assignmentOfDecision(desk.db, { agent: id, id: card })).toBe(
+      onA().id
+    );
     expect(anchorsOf(desk.db, onA().id)).toContain("obs_a2");
     // Its own assignment's ask on that step is filed under the assignment holding it, which already asks.
     await expect(askDecision(desk, own(), yesNo("obs_a2"))).rejects.toThrow(
@@ -644,7 +651,7 @@ test("a card whose subject's anchor cannot be written is never written, and the 
 // with no card. Owner, anchor and card are now one transaction: a failed write takes back only its own rows, at once.
 test("a card whose write fails leaves neither its owner nor its anchor, and the next ask on that step holds it", async () => {
   const { desk, id, onA, own } = await twoAssignments();
-  const plans = desk.db.query("select * from card").all();
+  const plans = desk.db.query("select * from decision_owner").all();
   const files = await import("../core/files");
   const write = spyOn(files, "appendJsonl").mockImplementationOnce(() => {
     throw new Error("test: disk full");
@@ -654,10 +661,14 @@ test("a card whose write fails leaves neither its owner nor its anchor, and the 
       await expect(askDecision(desk, onA(), yesNo("obs_a2"))).rejects.toThrow(
         "test: disk full"
       );
-      expect(desk.db.query("select * from card").all()).toEqual(plans);
+      expect(desk.db.query("select * from decision_owner").all()).toEqual(
+        plans
+      );
       expect(anchorsOf(desk.db, onA().id)).not.toContain("obs_a2");
       const { id: card } = await askDecision(desk, onA(), yesNo("obs_a2"));
-      expect(assignmentOfCard(desk.db, { agent: id, id: card })).toBe(onA().id);
+      expect(assignmentOfDecision(desk.db, { agent: id, id: card })).toBe(
+        onA().id
+      );
       expect(anchorsOf(desk.db, onA().id)).toContain("obs_a2");
       // Its own assignment's ask on that step is filed under A, which holds it and already asks.
       await expect(askDecision(desk, own(), yesNo("obs_a2"))).rejects.toThrow(
@@ -680,8 +691,12 @@ test("a card on a step its assignment's matter shares with a smaller matter is f
   const matters = [...MATTERS, matterView("mat_small", ["obs_a2"])];
   await withMatters(matters, async () => {
     const { id: card } = await askDecision(desk, onA(), yesNo("obs_a2"));
-    expect(assignmentOfCard(desk.db, { agent: id, id: card })).toBe(onA().id);
-    expect(decisionsNow().find((d) => d.id === card)?.matter).toBe("mat_a");
+    expect(assignmentOfDecision(desk.db, { agent: id, id: card })).toBe(
+      onA().id
+    );
+    expect(agentQuestionsNow().find((d) => d.id === card)?.matter).toBe(
+      "mat_a"
+    );
   });
 });
 
@@ -692,21 +707,23 @@ test("a step goes to its sibling assignment while that one is open, and is free 
   desk.db.run("update agent set role = 'personal' where id = ?", [id]);
   await withMatters(MATTERS, async () => {
     const { id: first } = await askDecision(desk, own(), yesNo("obs_a1"));
-    expect(assignmentOfCard(desk.db, { agent: id, id: first })).toBe(onA().id);
+    expect(assignmentOfDecision(desk.db, { agent: id, id: first })).toBe(
+      onA().id
+    );
     // Its line names the assignment it is filed under, not the one that asked.
-    expect(decisionsNow().find((d) => d.id === first)?.assignment).toBe(
+    expect(agentQuestionsNow().find((d) => d.id === first)?.assignment).toBe(
       onA().id
     );
     await closeAssignment(desk, onA().id, "test: its matter is done");
     const { id: card } = await askDecision(desk, own(), yesNo("obs_a1"));
-    expect(pendingCardsOf(desk.db, own()).map((d) => d.id)).toEqual([card]);
+    expect(pendingDecisionsOf(desk.db, own()).map((d) => d.id)).toEqual([card]);
   });
 });
 
 // Regression: one open card per assignment was checked before the ask's reads, so two asks at once both got a card.
 test("two asks at once on one assignment give it exactly one card", async () => {
   const { desk, id, onA } = await twoAssignments();
-  const plans = desk.db.query("select * from card").all().length;
+  const plans = desk.db.query("select * from decision_owner").all().length;
   await withMatters(MATTERS, async () => {
     const asks = await Promise.allSettled([
       askDecision(desk, onA(), yesNo()),
@@ -715,9 +732,11 @@ test("two asks at once on one assignment give it exactly one card", async () => 
     expect(asks.map((a) => a.status).sort()).toEqual(["fulfilled", "rejected"]);
   });
   expect(
-    decisionsNow().filter((d) => d.agent === id && d.title === "a test")
+    agentQuestionsNow().filter((d) => d.agent === id && d.title === "a test")
   ).toHaveLength(1);
-  expect(desk.db.query("select * from card").all()).toHaveLength(plans + 1);
+  expect(desk.db.query("select * from decision_owner").all()).toHaveLength(
+    plans + 1
+  );
 });
 
 // Regression (28 Nov 2026): the tax card was withdrawn so a bill's could be asked, both on the agent's own assignment.
@@ -731,7 +750,7 @@ test("independent cards on one assignment are all asked; a second on the same ma
     });
     const bill = await askDecision(desk, own(), { ...yesNo(), title: "bill" });
     expect(
-      pendingCardsOf(desk.db, own())
+      pendingDecisionsOf(desk.db, own())
         .map((d) => d.id)
         .sort()
     ).toEqual([tax.id, bill.id].sort());
@@ -749,10 +768,10 @@ test("independent cards on one assignment are all asked; a second on the same ma
         ...yesNo(),
         changed: ["deadline"],
       });
-      expect(pendingCardsOf(desk.db, onA()).map((d) => d.id)).toEqual([
+      expect(pendingDecisionsOf(desk.db, onA()).map((d) => d.id)).toEqual([
         next.id,
       ]);
-      expect(decisionsNow().find((d) => d.id === first.id)?.state).toBe(
+      expect(agentQuestionsNow().find((d) => d.id === first.id)?.state).toBe(
         "lapsed"
       );
     } finally {

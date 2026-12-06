@@ -21,25 +21,35 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 - `complaints.jsonl`: `recordComplaints`, run by the desk; it may drop only a torn last line.
 - `publications.jsonl`: `publishUnits`.
 - `matter-icons.jsonl`: `pickMatterIcons`. His `matter-icon` or `matter-direction` correction wins.
-- `matter-versions.jsonl`: `appendMatter` (`memory/matters/matter-store.ts`; it stores every open version with a
-  next look, `withNextLook`, numbered past every stored version of its matter, so a deletion's hidden key, read by
-  time, never catches a later write): his controls directly; every other writer (the observer and the catch re-check, the
-  sweep, the night's seed of the lone steps he owes (`seedLoneSteps`), an offer mark, and a matter wait's match, `host/matter-waits.ts`, which only runs the observer's filter)
-  through `appendUnlessMoved` (a batch: `appendAllUnlessMoved`, which also drops the later versions of a stale id), which
-  drops a stale write so his controls always win; single-line synchronous appends
-  outside `memory-lock.ts`; `readMatters` projects the latest version per id
-  not citing a deleted/cut source, a folded matter gone while its holder holds it (`foldedInto`, `readMatterNow`), each
-  as stored: every writer reads that. Only the gate's read (`readMattersForGate`: the push, the inbox mark,
-  checks, matter reads) adds the hidden closure's mark, never written back: a matter he closed himself or marked not
-  useful that a deletion hid whole leaves ids only (`HiddenClosure`: its channels and people, never `matterKey`), so a
-  new matter on those with those people within 30 days reads `private`, unless strong, high impact and with a deadline.
-  (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are retired; only the replay's past
-  step reads the first three, `scripts/replay-matters-migrate.ts`, deleted once the replay window starts after 4 Dec 2026.)
+- `matter-versions.jsonl`: read-only history since #2443 (E2b-2): nothing writes it, `init` makes none. Read only by
+  the migration (`readMatters`: `migrateMatterLog`, `enrichMatterLog`) and a deletion's preview (`matterShownLayers`,
+  `keptMatterVersionsOf`). (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are
+  retired; only the replay's past step reads the first three, `scripts/replay-matters-migrate.ts`, deleted once the
+  replay window starts after 4 Dec 2026.)
+- `matter-log.jsonl` (#2443), matters' one live store: `appendMatterEvent` (`memory/matters/matter-events.ts`), his
+  controls (`recordMatterControl`), and `appendMatter`/`appendMatters` (`matter-store.ts`: the observer, the night's
+  sweep, an offer mark), which write a version as the narrow events that bring the log's matter to it
+  (`appendMatterAsEvents`, `matter-carry.ts`) and drop a stale one (its `rev`, the log's revision, moved since it was
+  read) so his controls always win; single-line synchronous appends of narrow `MatterEvent`s, read by
+  `projectMatterLog` (folded by `projectMatterEvents`: his event on a field beats Life's later ones on it; Life never
+  closes on the raising line alone; after his reopen, a close of Life's needs a raw ref newer than it), which both
+  writers check against too, so a race settles at read. A model's event rests on its run's reads (`evidence`: a raw
+  read, no made-up long number). The migration (`migrateMatterLog`, E1) moved every matter in once, and
+  `enrichMatterLog` gives a matter moved before E2b-2 its full reading and marks once. Every reader reads the log
+  (`readMattersNow`). Only the gate's read (`readMattersForGateNow`: the push, the inbox mark, decisions, matter reads)
+  adds the hidden closure's mark, never written back: a matter he closed himself or marked not useful that a deletion
+  took whole leaves ids only (`HiddenClosure`: its channels and people, never `matterKey`), so a new matter on those
+  with those people within 30 days reads `private`, unless strong, high impact and with a deadline. Life's reading (title, evidence, impact,
+  delivery, deadline, areas, next step, unknowns, sources with quotes, key, policy, next look) is the `opened` and
+  `revised` events'; delivery marks are `notified` events, his feedback and rejected closures his pins. A matter
+  is admitted only when Life owes a result (his ask, an agent on his words, or an obligation inferred from raw evidence with an identifiable ending); an owed observation
+  alone stays his step. Every open matter carries a watch, a step he owes, or a live lease (`uncarriedOpenMattersOf`).
+  Readers of open matters read the open-matter index (`readOpenMattersIndexed`, `matter-index.ts`), never the whole log.
 - `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, voice naming
   on arrival and appointment extraction.
-- `decisions.jsonl`: `requestDecision`, `answerDecision` (sends: `sendOnAnswer`, `memory/decision-send.ts`),
-  `withdrawDraftsAnsweredInChat` (`memory/answered-himself.ts`), `editDraftByHand` (`memory/hand-edit.ts`), `askRevision` (`memory/card-revision.ts`), `withdrawDeletedCards`, `recordDoneSeen`, the gate's `recordDelivered`,
-  `withdrawAnswer` and `rateDecision` (`memory/decision-after-answer.ts`; the rest `memory/decisions.ts`). Older schema
+- `decisions.jsonl`: `requestDecision`, `answerAgentQuestion` (sends: `sendOnAnswer`, `memory/decisions/decision-send.ts`),
+  `withdrawDraftsAnsweredInChat` (`memory/answered-himself.ts`), `editDraftByHand` (`memory/hand-edit.ts`), `askRevision` (`memory/decisions/decision-revision.ts`), `withdrawDeletedDecisions`, `recordDoneSeen`, the gate's `recordDelivered`,
+  `withdrawAnswer` and `rateDecision` (`memory/decisions/decision-after-answer.ts`; the rest `memory/decisions/agent-questions.ts`). Older schema
   versions' lines stay, skipped.
 
 Code rewrites only `units/`, `episodes/<day>.jsonl`, `situations/`, `project-situations/`, `matter-situations/`,
@@ -56,6 +66,8 @@ and `histories/` never remove a file.
 - A matter it reaches is decided at the door: it reads on without the sources and steps that go (`keptMatterVersions`,
   `keptMatterVersionsOf`), unless what it is about or its close rests on goes (its id, primary source, a lone step's step, `closingRefs`, as written or by channel) or its own
   words (its wait's text matches too) hold the deleted words or a fact's quote of them; then it is hidden whole. Deletions before 6 Dec 2026 keep hiding.
+  In the matter log a deletion takes single events, never a matter's snapshot: one citing what goes or holding the
+  deleted words, named by id among its refs (`matterEventsReachedOf`); an opening taken takes its matter.
 - Its one door is `deleteFromMemory` (his token, the main session on his words, `bun life memory delete`): a preview,
   then the write only on its digest.
 - Copies outside `memory/` are hidden at read: his instructions (`instructionsFor`) and the Life thread's entries
@@ -90,25 +102,25 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 
 Everything that writes `memory/` holds `locked` (`memory-lock.ts`), except single-line synchronous appends: his
 corrections, `told-life.jsonl`, `instructions.jsonl`,
-`complaints.jsonl`, `decisions.jsonl`, `matter-versions.jsonl`, `files.jsonl`, the by-day `read-replies/` lines, `ledger.jsonl`'s writers, the
+`complaints.jsonl`, `decisions.jsonl`, `matter-log.jsonl`, `files.jsonl`, the by-day `read-replies/` lines, `ledger.jsonl`'s writers, the
 watcher's `matter-icons.jsonl` lines (skipped while the lock is held) and `appointment-events.jsonl` (one chain across
 processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the watcher and the desk each hold a lock in
 `MACHINE_DIR` (`docs/operations.md`); the desk never takes the memory lock.
 
-## Checks and what blocks him
+## Decisions and what blocks him
 
 - What the memory holds, in words, is `memoryLinesNow` (`doubts.ts`); a line is doubtful only by `guessedOf`, never
-  stored. What he is asked comes only from `checksNow` (`checks.ts`), never stored: one check per guess, no limit.
+  stored. What he is asked comes only from `decisionsNow` (`decisions.ts`), never stored: one decision per guess, no limit.
 - An unplaced name is asked only while the person matters, never a description (`nameGroupsOf`, life#724). His "I
-  don't care", tapped or said, is one `check-dismissed` on that question's ref, never on a name. A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked;
+  don't care", tapped or said, is one `decision-dismissed` on that question's ref, never on a name. A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked;
   another guessed person only while an open matter rides on it (his choice), else Life goes by its guess.
 - What needs him comes only from `openingPartOf` (`opening-part.ts`; his three parts: `now`, `questions`,
   `done`, "Done, or still on?": ending checks, then every step of his not due). His inbox holds every open ask but an
-  ending check (`isInboxCheck`) and a your move card the matter gate hides (his snooze or Later); a quiet one
+  ending check (`isInboxDecision`) and a your move card the matter gate hides (his snooze or Later); a quiet one
   (private, uncertain, low impact: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
   says so). `askOfStep` is the one rule for his steps: it blocks when
   due within 3 days.
-- An agent's card pushes once, when the gate delivers it (`desk/wakes/gate.ts`); Life's own checks push nothing. Time-sensitive only within 3 hours of its deadline, else per his `interrupt` or `quiet` instruction
+- An agent's card pushes once, when the gate delivers it (`desk/wakes/gate.ts`); Life's own decisions push nothing. Time-sensitive only within 3 hours of its deadline, else per his `interrupt` or `quiet` instruction
   (`pushLevelOf`, by the one precedence `effectOf`: by time, a later narrower line replacing a broader one, a
   refusal beating a grant), never for a sensitive subject; low importance or weak evidence only under
   his `interrupt`. None of his words go through Apple.
@@ -143,5 +155,5 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
 - Model output is cached by unit hash and prompt version (`docs/architecture.md`). Bump a version only when its meaning
   changes; ask before re-running the archive. An add-on's prompt variant shares the base's cache (`isPromptVersion`,
   `models/prompt-parts.ts`).
-- `checksNow` and `fixesNow` only read, in every process that calls them: an act a fix ask needs (LINE's sign-back-in,
+- `decisionsNow` and `fixesNow` only read, in every process that calls them: an act a fix ask needs (LINE's sign-back-in,
   `signBackIn`) runs in the watcher alone and leaves its state in a file the readers read.

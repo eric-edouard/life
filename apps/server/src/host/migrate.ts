@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { linesOf, writeWhole } from "../core/files";
+import { linesAndTailOf, writeWhole } from "../core/files";
 import { releasePath, takeOwned } from "../core/lock";
 import { log } from "../core/log";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
@@ -22,17 +22,29 @@ import {
 import { exec } from "../core/proc";
 import { stopRunning } from "../core/service";
 import { isObject, Settings, writeSettings } from "../core/settings";
-import { commitMemory } from "../memory/memory-files";
+import {
+  carryLegacyMarks,
+  carryLegacyMatters,
+} from "../memory/matters/matter-carry";
+import {
+  projectMatterLog,
+  readMatterLog,
+} from "../memory/matters/matter-events";
+import { readMatters } from "../memory/matters/matter-store";
+import { commitMemory, deletionsNow } from "../memory/memory-files";
 import { LOCK } from "../memory/memory-lock";
 import { nameKey } from "../memory/units";
+import { matterLogMoveOf, readDeskWork } from "./matter-log-move";
 
 // This release's steps (.claude/rules/memory.md, "A rename or a new field backfills"), run on every start before any command reads
 // the settings or the corrections (`cli.ts`): the settings lose `agents` (spoken asks PR 3, Direction's OK of 21 Nov
 // 2026) and `notifications` (Life's own checks stop pushing, his yes of 25 Nov 2026, question 18), and fold `lifelog`
 // into `voice` (life#709); his "I don't care" on a name (`not-worth-naming`, by name) becomes his dismissal of that
-// name's question (`check-dismissed`, by its ref, 6 Dec 2026); a held matter's stored `probably_done` (its state, a step's
+// name's question (`decision-dismissed`, by its ref, 6 Dec 2026); a held matter's stored `probably_done` (its state, a step's
 // ending) becomes `ending_unconfirmed`, apart from the read status "probably done" (his yes of 6 Dec 2026); voice's disk folders and watch store move from `lifelog*` to `Life/voice*` and
-// `watch/voice.sqlite` (life#709 B4). Delete each once it has run on his install.
+// `watch/voice.sqlite` (life#709 B4); matters move into the matter log (#2443, E1, `migrateMatterLog`), and the ones moved
+// before it held their reading and marks take them (E2b-1, E2b-2, `enrichMatterLog`). Delete each once
+// it has run on his install.
 
 /** The settings' keys this release drops. */
 const GONE = ["agents", "lifelog", "notifications"];
@@ -111,7 +123,7 @@ const isOldCorrection = (line: string) =>
 
 /**
  * One corrections line as it reads now: his "I don't care" on a name (`nameOrHandle`) becomes his dismissal of that
- * name's question, `name:<nameKey>` (`checks.ts`), its time and note kept. Any other line comes back byte for byte. Pure.
+ * name's question, `name:<nameKey>` (`decisions.ts`), its time and note kept. Any other line comes back byte for byte. Pure.
  */
 export function correctionLineOf(line: string) {
   if (!isOldCorrection(line)) {
@@ -122,7 +134,7 @@ export function correctionLineOf(line: string) {
   };
   return JSON.stringify({
     ...rest,
-    kind: "check-dismissed",
+    kind: "decision-dismissed",
     ref: `name:${nameKey(nameOrHandle) || nameOrHandle}`,
   });
 }
@@ -151,7 +163,7 @@ async function rewriteMemoryLines(dir: string, step: MemoryStep) {
   const to = join(dir, "memory", step.to ?? step.file);
   const isDue = () =>
     existsSync(path) &&
-    (step.to !== undefined || linesOf(path).some(step.isOld));
+    (step.to !== undefined || linesAndTailOf(path).lines.some(step.isOld));
   if (!isDue()) {
     return;
   }
@@ -169,14 +181,18 @@ async function rewriteMemoryLines(dir: string, step: MemoryStep) {
     if (step.to && existsSync(to)) {
       throw new Error(`${step.what}: memory/${step.to} is already there`);
     }
-    const lines = linesOf(path);
+    const { lines, tail, wholeTail } = linesAndTailOf(path);
     if (isRepo) {
       await commitMemory(["memory"], step.before, dir);
     }
-    // Rewritten in place, then renamed at once: a stop between leaves one file, its lines read again the same.
+    // Rewritten in place, then renamed at once: a stop between leaves one file, its lines read again the same. An
+    // unterminated tail stays unterminated: a whole row rewritten like the others, a torn one byte for byte.
+    const out = lines.map(step.lineOf).join("\n");
     writeWhole(
       path,
-      lines.length ? `${lines.map(step.lineOf).join("\n")}\n` : ""
+      wholeTail
+        ? out
+        : Buffer.concat([Buffer.from(lines.length ? `${out}\n` : ""), tail])
     );
     if (step.to) {
       renameSync(path, to);
@@ -302,6 +318,101 @@ export async function migrateMatterNames(dir: string, state?: string) {
   }
 }
 
+/** A JSON object with key `from` renamed `to`, in its place: every other key, and their order, kept. Pure. */
+const renamedKeyOf = (o: Record<string, unknown>, from: string, to: string) =>
+  Object.fromEntries(
+    Object.entries(o).map(([k, v]) => [k === from ? to : k, v])
+  );
+
+/** One corrections line as it reads now: his dismissal of one of Life's questions is kind `decision-dismissed` (was `check-dismissed`), by its parsed kind alone. Pure. */
+export function dismissedLineOf(line: string) {
+  if (!line.includes('"check-dismissed"')) {
+    return line;
+  }
+  const c = JSON.parse(line) as { kind: string };
+  return c.kind === "check-dismissed"
+    ? JSON.stringify({ ...c, kind: "decision-dismissed" })
+    : line;
+}
+
+/** One ledger line as it reads now: his complaint's `decision` (was `card`), the decision on his screen when he complained, in its place, and a complaint about an agent's question of kind `agent question` (was `decision`). Pure. */
+export function complaintLineOf(line: string) {
+  if (!line.includes('"complaint"')) {
+    return line;
+  }
+  const a = JSON.parse(line) as {
+    after?: { complaint?: Record<string, unknown> };
+  };
+  const c = a.after?.complaint;
+  if (!(c && ("card" in c || c.kind === "decision"))) {
+    return line;
+  }
+  const named = renamedKeyOf(c, "card", "decision");
+  return JSON.stringify({
+    ...a,
+    after: {
+      ...a.after,
+      complaint:
+        named.kind === "decision"
+          ? { ...named, kind: "agent question" }
+          : named,
+    },
+  });
+}
+
+/** One complaint record row as it reads now: a complaint about an agent's question is kind `agent question` (was `decision`). Pure. */
+export const complaintRowLineOf = (line: string) =>
+  line.includes('"kind":"decision"')
+    ? JSON.stringify({ ...JSON.parse(line), kind: "agent question" })
+    : line;
+
+/**
+ * A check and a card are a decision (his yes of 6 Dec 2026): his dismissals of Life's questions read
+ * `decision-dismissed` (`dismissedLineOf`), his complaints' `card` reads `decision` and a complaint about an agent's
+ * question is kind `agent question` (`complaintLineOf`), in the complaint record too (`complaintRowLineOf`). Line for line, under memory's lock, committed before (the
+ * backup) and after. Life's state `watch/seen-cards.json` becomes `watch/seen-decisions.json` (`state`, absent for a
+ * replayed copy).
+ */
+export async function migrateDecisionNames(dir: string, state?: string) {
+  await rewriteMemoryLines(dir, {
+    after: "Memory: a dismissed question is a dismissed decision",
+    before: "Memory: before check-dismissed becomes decision-dismissed",
+    file: "corrections.jsonl",
+    isOld: (l) => dismissedLineOf(l) !== l,
+    lineOf: dismissedLineOf,
+    what: "his corrections hold `check-dismissed`",
+  });
+  await rewriteMemoryLines(dir, {
+    after: "Memory: a complaint names its decision and an agent question",
+    before:
+      "Memory: before a complaint names its decision and an agent question",
+    file: "ledger.jsonl",
+    isOld: (l) => complaintLineOf(l) !== l,
+    lineOf: complaintLineOf,
+    what: "his complaints hold `card` or kind `decision`",
+  });
+  await rewriteMemoryLines(dir, {
+    after: "Memory: a complaint row about an agent question says so",
+    before: "Memory: before a complaint row about an agent question says so",
+    file: "complaints.jsonl",
+    isOld: (l) => complaintRowLineOf(l) !== l,
+    lineOf: complaintRowLineOf,
+    what: "the complaint record holds kind `decision`",
+  });
+  if (state) {
+    moveSeenDecisions(state, isAppOnOwnLife(dir));
+  }
+}
+
+/** Life's own marks of what it pushed move to `seen-decisions.json`: the app's alone (`isApp`), and a newer one there wins over the old one left. */
+export function moveSeenDecisions(state: string, isApp: boolean) {
+  const seen = join(state, "watch", "seen-cards.json");
+  const seenTo = join(state, "watch", "seen-decisions.json");
+  if (isApp && existsSync(seen) && !existsSync(seenTo)) {
+    renameSync(seen, seenTo);
+  }
+}
+
 /** One matter line as it reads now: a held state or ending `ending_unconfirmed` (ran 5 Dec 2026, kept for the replay's older copies), each step of kind `fact` kind `news` (the only `"kind":"fact"` a line holds). Pure. */
 export const stepKindLineOf = (line: string) =>
   line
@@ -361,6 +472,140 @@ export const migrateDraftFiles = (dir: string) =>
     lineOf: draftFilesLineOf,
     what: "his cards hold a draft's single `file`",
   });
+
+/**
+ * Runs `step` on the memory at `dir` once `isDue`, under memory's lock (checked again inside it), committed before (the
+ * backup, `before`) and after (`after`); refused from a checkout on his own data: only the app does it there.
+ */
+async function onMemoryOnce<T>(
+  dir: string,
+  isDue: () => boolean,
+  what: { after: string; before: string; why: string },
+  step: () => T
+) {
+  if (!isDue()) {
+    return;
+  }
+  if (existsSync(join(LIFE_CODE_DIR, ".git")) && isOwnLife(dir)) {
+    throw new Error(
+      `${what.why}: only the new Life.app does it (.claude/rules/memory.md, "A rename or a new field backfills")`
+    );
+  }
+  const isRepo = existsSync(join(dir, ".git"));
+  const owner = waitFor(LOCK, "matter-log.jsonl");
+  try {
+    if (!isDue()) {
+      return;
+    }
+    if (isRepo) {
+      await commitMemory(["memory"], what.before, dir);
+    }
+    const done = step();
+    if (isRepo) {
+      await commitMemory(["memory"], what.after, dir);
+    }
+    return done;
+  } finally {
+    releasePath(LOCK, owner);
+  }
+}
+
+/**
+ * Matters move into the matter log (#2443, E1; his yes of 6 Dec 2026): every live matter of `matter-versions.jsonl`
+ * that passes the admission bar or that he touched, carrying a watch, a step he owes or a live lease
+ * (`carryLegacyMatters`), with his pins and the desk's open waits as watches; the rest stays read-only history, that
+ * file never rewritten. Once (due while the log holds no `legacy` event). What it did, in counts, or undefined when not due.
+ */
+// ponytail: a memory none of whose matters moves stays due, a cheap no-op each start; mark it done if that ever costs.
+export function migrateMatterLog(dir: string, state = LIFE_STATE_DIR) {
+  const memory = join(dir, "memory");
+  const file = join(memory, "matter-log.jsonl");
+  const legacyFile = join(memory, "matter-versions.jsonl");
+  return onMemoryOnce(
+    dir,
+    () =>
+      existsSync(legacyFile) &&
+      !(
+        existsSync(file) && readMatterLog(file).some((e) => e.kind === "legacy")
+      ),
+    {
+      after: "Memory: matters moved into the matter log",
+      before: "Memory: before matters move into the matter log",
+      why: "his matters move into the matter log",
+    },
+    () => {
+      const corrections = join(memory, "corrections.jsonl");
+      const d = deletionsNow(corrections);
+      const matters = readMatters(d, undefined, legacyFile);
+      const desk = readDeskWork(state);
+      const outcomes = carryLegacyMatters({
+        corrections,
+        d,
+        decisions: join(memory, "decisions.jsonl"),
+        desk,
+        file,
+        matters,
+      });
+      const done = matterLogMoveOf(matters, outcomes, desk.leases, file, d);
+      log("run.end", { step: "memory.migrate.matter_log", ...done });
+      return done;
+    }
+  );
+}
+
+/** The ids of the log's matters with no full reading yet (no key: moved before E2b-2) that `matter-versions.jsonl` holds. */
+function unreadMatterIdsOf(memory: string) {
+  const file = join(memory, "matter-log.jsonl");
+  const legacyFile = join(memory, "matter-versions.jsonl");
+  if (!(existsSync(file) && existsSync(legacyFile))) {
+    return new Set<string>();
+  }
+  const d = deletionsNow(join(memory, "corrections.jsonl"));
+  const legacy = new Set(
+    readMatters(d, undefined, legacyFile).map((m) => m.id)
+  );
+  return new Set(
+    projectMatterLog(d, undefined, file)
+      .matters.filter((m) => !m.matterKey && legacy.has(m.id))
+      .map((m) => m.id)
+  );
+}
+
+/**
+ * The log's matters moved in before it held a matter's whole reading and marks (#2443, E2b-1, E2b-2) take them from
+ * their latest legacy version (`carryLegacyMarks`): one `revised` (its title, evidence, impact, delivery, deadline,
+ * areas, next step, open premises, sources with their quotes, key, rules and material change), when it was last shown
+ * (`notified`), his feedback and the closures he rejected; no opening written again. Due while one lacks its key. The
+ * count of events written.
+ */
+// ponytail: a matter whose version cites no raw record takes no `revised` and keeps it due, a cheap no-op each start.
+export function enrichMatterLog(dir: string) {
+  const memory = join(dir, "memory");
+  return onMemoryOnce(
+    dir,
+    () => unreadMatterIdsOf(memory).size > 0,
+    {
+      after: "Memory: the matter log holds each matter's reading",
+      before: "Memory: before the matter log takes each matter's reading",
+      why: "the matter log takes each matter's reading",
+    },
+    () => {
+      const file = join(memory, "matter-log.jsonl");
+      const d = deletionsNow(join(memory, "corrections.jsonl"));
+      const ids = unreadMatterIdsOf(memory);
+      const written = readMatters(
+        d,
+        undefined,
+        join(memory, "matter-versions.jsonl")
+      )
+        .filter((m) => ids.has(m.id))
+        .flatMap((m) => carryLegacyMarks(m, { d, file }));
+      const done = { matters: ids.size, revised: written.length };
+      log("run.end", { step: "memory.migrate.matter_reading", ...done });
+      return done;
+    }
+  );
+}
 
 // Voice disk layout (life#709 B4): moves `APP_DATA/lifelog` -> `APP_MACHINE_DIR/voice`, `APP_DATA/lifelog-quiet` ->
 // `APP_MACHINE_DIR/voice-quiet`, and `watch/lifelog.sqlite` -> `watch/voice.sqlite` via atomic same-volume renames.
@@ -540,7 +785,10 @@ export async function migrateSettings(
   await migrateCorrections(dir);
   await migrateMatterNames(dir, state);
   await migrateStepKinds(dir);
+  await migrateDecisionNames(dir, state);
   await migrateDraftFiles(dir);
+  await migrateMatterLog(dir, state);
+  await enrichMatterLog(dir);
   const moved = await migrateVoiceDisk({
     canMoveFolders: isAppOnOwnLife(dir),
     state,

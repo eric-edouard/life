@@ -20,7 +20,7 @@ import {
   agentWaitOf,
   anchorsOf,
   assignmentOf,
-  assignmentOfCard,
+  assignmentOfDecision,
   type EventRow,
   isFull,
   openTurn,
@@ -34,15 +34,20 @@ import { unknownInFilterOf } from "../../host/event-match";
 import { waitChannelsOf } from "../../host/events";
 import { countsAsAskedOf } from "../../host/move-read";
 import { filterRefusalOf } from "../../host/wait-filters";
-import { agentCardOf } from "../../memory/card-problems";
+import { communicationStylesOf } from "../../memory/communication-styles";
+import {
+  agentQuestionsNow,
+  requestDecision,
+} from "../../memory/decisions/agent-questions";
+import { agentDecisionOf } from "../../memory/decisions/decision-problems";
 import {
   type DecisionRequest,
   RECIPIENT_RULE,
-} from "../../memory/card-request";
-import { communicationStylesOf } from "../../memory/communication-styles";
-import { decisionsNow, requestDecision } from "../../memory/decisions";
+} from "../../memory/decisions/decision-request";
 import { isPending } from "../../memory/draft-contest";
 import { lifeVoice } from "../../memory/instructions";
+import { watchOfWait } from "../../memory/matters/matter-carry";
+import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { readPacketMatter } from "../../memory/matters/matter-list";
 import {
   loadTruth,
@@ -54,7 +59,7 @@ import {
 import { clip } from "../../memory/units";
 import { readPeople } from "../../memory/who";
 import { briefText } from "../../models/prompt-parts";
-import type { OpenedBy } from "../../records/registered-agent";
+import type { AgentWait, OpenedBy } from "../../records/registered-agent";
 import { caretakerBriefOf } from "../caretaker/caretaker-brief";
 import { firstTurnOf } from "../first-turns";
 import { isSecondLifeReading } from "../runtimes/connector-reads";
@@ -62,6 +67,8 @@ import {
   closeAssignmentRow,
   type Desk,
   forgetShownSteps,
+  releaseMatterWork,
+  upsertMatterWork,
   writeWait,
 } from "../store/desk-store";
 import {
@@ -72,19 +79,19 @@ import {
 } from "../store/packet-records";
 import { readLifeWork } from "../t3/life-work";
 import { FIRST_TURN_WAIT } from "../wakes/hand-out";
-import { recordSpendingStopCard } from "../wakes/spending-stop";
+import { recordSpendingStopDecision } from "../wakes/spending-stop";
 import { eventLineOf, waitOf } from "./agent-wait";
-import { cardHomeOf } from "./card-home";
+import { decisionHomeOf } from "./decision-home";
 
 // What a registered agent does at the desk (the door's tools, `door-mcp.ts`, which checks it is active) and how one is
 // registered. Each writes its row
 // at once; a desk turn running notes that it was heard from (`heard_at`) and how it will end.
 
-/** The cards of assignment `s.id`, else of every assignment agent `s.agent_id` holds (`assignmentOfCard`): a card folded with its assignment is its new agent's. */
-export function cardsOf(
+/** The cards of assignment `s.id`, else of every assignment agent `s.agent_id` holds (`assignmentOfDecision`): a card folded with its assignment is its new agent's. */
+export function assignmentDecisionsOf(
   db: Desk["db"],
   s: { agent_id: string; id?: string },
-  list: ReturnType<typeof decisionsNow>
+  list: ReturnType<typeof agentQuestionsNow>
 ) {
   const mine = new Set(
     s.id
@@ -96,30 +103,31 @@ export function cardsOf(
           .all(s.agent_id)
           .map((r) => r.id)
   );
-  return list.filter((d) => mine.has(assignmentOfCard(db, d) ?? ""));
+  return list.filter((d) => mine.has(assignmentOfDecision(db, d) ?? ""));
 }
 
 /** Assignment `s`'s cards open or waiting on another (`isPending`): one at a time per matter, any number besides. */
-export const pendingCardsOf = (
+export const pendingDecisionsOf = (
   db: Desk["db"],
   s: Pick<AssignmentRow, "agent_id" | "id">,
-  list = decisionsNow()
-) => cardsOf(db, s, list).filter(isPending);
+  list = agentQuestionsNow()
+) => assignmentDecisionsOf(db, s, list).filter(isPending);
 
-/** Whether assignment `s` has a card he was asked (`countsAsAskedOf`): one handed out with neither card nor wait in time closes (`isCardOverdue`). */
+/** Whether assignment `s` has a card he was asked (`countsAsAskedOf`): one handed out with neither card nor wait in time closes (`isDecisionOverdue`). */
 export const hasAsked = (
   db: Desk["db"],
   s: Pick<AssignmentRow, "agent_id" | "id">,
-  list = decisionsNow()
-) => cardsOf(db, s, list).some(countsAsAskedOf(db, s));
+  list = agentQuestionsNow()
+) => assignmentDecisionsOf(db, s, list).some(countsAsAskedOf(db, s));
 
 /** Where a new assignment's notes file goes: in his agents repo (`desk.agentsRepo`), else under the desk's folders. */
 const notesPathOf = (id: string) =>
   resolveNotesPath(`assignments/${id}/NOTES.md`);
 
 /**
- * Writes assignment `assignment`'s subject, replacing the old one (his re-point): its anchors (a matter's steps, in
- * order), and its agent's project, or that it is the Personal agent. Nothing of the old subject counts as shown on the new (`forgetShownSteps`).
+ * Writes assignment `assignment`'s subject, replacing the old one (his re-point): binds directly by `matter` in
+ * `assignment.matter_id` and `matter_work` (legacy `steps` anchors only when no `matter` is given), and clears
+ * `agent.project` ownership. Nothing of the old subject counts as shown on the new (`forgetShownSteps`).
  */
 export function writeSubject(
   { db }: Desk,
@@ -128,26 +136,41 @@ export function writeSubject(
   s: { matter?: string; project?: string; role?: "personal"; steps?: string[] }
 ) {
   const now = clock().toISOString();
-  db.run("update assignment set matter_id = ? where id = ?", [
-    s.matter ?? null,
-    assignment,
-  ]);
-  db.run("delete from anchor where assignment_id = ?", [assignment]);
-  forgetShownSteps(db, assignment);
-  for (const step of s.steps ?? []) {
-    db.run(
-      "insert or ignore into anchor (assignment_id, step, added_at) values (?, ?, ?)",
-      [assignment, step, now]
-    );
+  const prev = assignment ? assignmentOf(db, assignment) : null;
+  if (prev?.matter_id && prev.matter_id !== s.matter) {
+    releaseMatterWork(db, prev.matter_id, agent);
   }
-  db.run("update agent set project = ?, role = ? where id = ?", [
-    s.project ?? null,
+  if (assignment) {
+    db.run("update assignment set matter_id = ? where id = ?", [
+      s.matter ?? null,
+      assignment,
+    ]);
+    db.run("delete from anchor where assignment_id = ?", [assignment]);
+    forgetShownSteps(db, assignment);
+    if (s.matter) {
+      const a = agentOf(db, agent);
+      upsertMatterWork(db, {
+        agentId: agent,
+        lease: a?.status === "stopped" ? "parked" : "idle",
+        matterId: s.matter,
+        session: a?.session ?? null,
+      });
+    } else {
+      for (const step of s.steps ?? []) {
+        db.run(
+          "insert or ignore into anchor (assignment_id, step, added_at) values (?, ?, ?)",
+          [assignment, step, now]
+        );
+      }
+    }
+  }
+  db.run("update agent set project = null, role = ? where id = ?", [
     s.role ?? null,
     agent,
   ]);
 }
 
-/** Opens an assignment for agent `agent` on a matter's steps (none: its own) and the matter chosen (`matter`: its id), opened by him (`said`: his words, when he gave any) or the desk: its first turn due now. Its agent's project is its own (`register`, `writeSubject`). Its id. */
+/** Opens an assignment for agent `agent` bound directly by `matter` (creating its `matter_work` lease; legacy `steps` anchors only when no `matter` is given, e.g. intentions). Its id. */
 export function openAssignment(
   { db }: Desk,
   agent: string,
@@ -156,17 +179,26 @@ export function openAssignment(
   const id = newId("asg");
   const now = clock().toISOString();
   const { matter = null, openedBy, said = null } = a;
-  // One write: an assignment is never open without its anchors.
   db.transaction(() => {
     db.run(
       "insert into assignment (id, agent_id, opened_at, opened_by, said, wait_until, wait_reason, notes_path, matter_id) values (?1, ?2, ?3, ?4, ?5, ?3, ?8, ?6, ?7)",
       [id, agent, now, openedBy, said, notesPathOf(id), matter, FIRST_TURN_WAIT]
     );
-    for (const step of a.steps ?? []) {
-      db.run(
-        "insert or ignore into anchor (assignment_id, step, added_at) values (?, ?, ?)",
-        [id, step, now]
-      );
+    if (matter) {
+      const row = agentOf(db, agent);
+      upsertMatterWork(db, {
+        agentId: agent,
+        lease: row?.status === "stopped" ? "parked" : "idle",
+        matterId: matter,
+        session: row?.session ?? null,
+      });
+    } else {
+      for (const step of a.steps ?? []) {
+        db.run(
+          "insert or ignore into anchor (assignment_id, step, added_at) values (?, ?, ?)",
+          [id, step, now]
+        );
+      }
     }
   })();
   return id;
@@ -179,7 +211,7 @@ const personalHome = () =>
 const PERSONAL_RULES_PLACEHOLDER =
   "The rules of this agent are being written.\n";
 
-/** Writes a new active agent's row, in `folder`, else a folder of its own (`DESK_AGENT_FOLDERS`), made: the one insert of an agent (`register`, a move's new agent). Its id and folder. */
+/** Writes a new active registered agent runtime profile (`project` is always null: no project ownership). Its id and folder. */
 export function insertAgent(
   db: Desk["db"],
   a: {
@@ -196,7 +228,7 @@ export function insertAgent(
   const id = newId("agt");
   const folder = a.folder ?? join(DESK_AGENT_FOLDERS, id);
   db.run(
-    "insert into agent (id, brief, runtime, folder, model, effort, project, name, role, status, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)",
+    "insert into agent (id, brief, runtime, folder, model, effort, project, name, role, status, created_at) values (?, ?, ?, ?, ?, ?, null, ?, ?, 'active', ?)",
     [
       id,
       a.brief,
@@ -204,7 +236,6 @@ export function insertAgent(
       folder,
       a.model ?? null,
       a.effort ?? null,
-      a.project ?? null,
       a.name ?? null,
       a.role ?? null,
       clock().toISOString(),
@@ -244,12 +275,12 @@ export function register(
 }
 
 /** Withdraws the open cards of assignment `s`, or of every assignment of its agent when `s` names none (the desk asked them, as `desk`): it closed or its agent stopped, so no answer could reach them. */
-export async function withdrawOpenCards(
+export async function withdrawOpenDecisions(
   db: Desk["db"],
   s: { agent_id: string; id?: string },
   why: string
 ) {
-  for (const d of cardsOf(db, s, decisionsNow())) {
+  for (const d of assignmentDecisionsOf(db, s, agentQuestionsNow())) {
     if (isPending(d)) {
       // As the agent that asked it, a folded card's included: the desk checked it is this assignment's.
       // biome-ignore lint/performance/noAwaitInLoops: one append at a time
@@ -274,9 +305,28 @@ function heard(
   );
 }
 
+/** Writes the matter's `watch` event in `matter-log.jsonl` when `set_wait` sets valid message/payment triggers on a matter assignment. */
+function writeMatterWatch(s: AssignmentRow, wait: AgentWait, at: Date) {
+  if (!s.matter_id) {
+    return;
+  }
+  const watch = watchOfWait(wait);
+  if (!watch) {
+    return;
+  }
+  appendMatterEvent({
+    at: at.toISOString(),
+    by: "code",
+    kind: "watch",
+    matterId: s.matter_id,
+    watch,
+  });
+}
+
 /**
  * `set_wait`: assignment `s`'s new wait, or why it is refused (the old wait then stands): a channel unknown, off or that
  * cannot be read, keys a filter's channels cannot answer, a person who is no one Life knows, or an account not his.
+ * On a matter assignment with message/payment triggers, also records the matter's `watch` event in `matter-log.jsonl`.
  */
 export async function setWait(
   desk: Desk,
@@ -306,12 +356,15 @@ export async function setWait(
   if (unknown) {
     return { error: unknown };
   }
+  let committed = s;
   desk.db.transaction(() => {
     const cur = beforeCommit ? beforeCommit() : s;
+    committed = cur;
     writeWait(desk.db, cur.id, wait, false);
     heard(desk, cur, "waited");
     afterCommit?.(cur);
   })();
+  writeMatterWatch(committed, wait, at);
   return r;
 }
 
@@ -325,7 +378,7 @@ export async function closeWithdrawing(
     closeAssignmentRow(desk.db, s.id, { outcome });
     heard(desk, s, "finished");
   })();
-  await withdrawOpenCards(desk.db, s, "its agent finished");
+  await withdrawOpenDecisions(desk.db, s, "its agent finished");
 }
 
 /** `finish`: assignment `s` is closed with its outcome; its turn ends by itself. The door refuses it while his words wait unread (`refusalOf`). */
@@ -391,10 +444,10 @@ export function writeNotes(desk: Desk, s: AssignmentRow, text: string) {
 
 /**
  * `request_decision`: asks him as the desk, stamped with the agent's id and its session's link first, one open card
- * per matter (cards on other matters, or on none, never wait on it), filed under the assignment holding its subject's matter (`cardHomeOf`, the woken one or another of its
+ * per matter (cards on other matters, or on none, never wait on it), filed under the assignment holding its subject's matter (`decisionHomeOf`, the woken one or another of its
  * agent's) and never on a step another assignment of its agent is anchored on (`siblingOn`); or withdraws one of this
  * assignment's own cards. `requestDecision` checks the rest, then hands the card's write to the desk's claim, which
- * writes it in one transaction with the row saying it is that assignment's (`card`, read by `assignmentOfCard`) and, on a
+ * writes it in one transaction with the row saying it is that assignment's (`card`, read by `assignmentOfDecision`) and, on a
  * matter, the anchor on the subject Life stores (a matter's id is stored as one of its steps): all or, when any fails,
  * none, so no other ask's anchor is ever taken back. The line names its assignment and matter, so a stop between the
  * line and the commit leaves the card its owner; never an anchor alone.
@@ -403,16 +456,20 @@ export async function askDecision(
   desk: Desk,
   s: AssignmentRow,
   { keep, withdraw, why, ...ask }: z.infer<typeof DecisionRequest>,
-  /** The door's: the preview's digest the agent saw, or null; the card is asked only on its match (`CardPreview`). */
+  /** The door's: the preview's digest the agent saw, or null; the card is asked only on its match (`DecisionPreview`). */
   seen?: string | null
 ) {
   const { db } = desk;
   const id = s.agent_id;
   heard(desk, s);
   const isMine = (card?: string, of = s) =>
-    cardsOf(db, of, decisionsNow()).some((d) => d.id === card);
+    assignmentDecisionsOf(db, of, agentQuestionsNow()).some(
+      (d) => d.id === card
+    );
   if (withdraw) {
-    const card = cardsOf(db, s, decisionsNow()).find((d) => d.id === withdraw);
+    const card = assignmentDecisionsOf(db, s, agentQuestionsNow()).find(
+      (d) => d.id === withdraw
+    );
     if (!card) {
       throw new Error(
         `Not done: ${withdraw} is not a card of this turn's assignment (${s.id}).`
@@ -421,19 +478,19 @@ export async function askDecision(
     return requestDecision(DESK_AGENT, { agent: card.agent, why, withdraw });
   }
   if (keep) {
-    const held = decisionsNow().find((d) => d.id === keep)?.contests;
+    const held = agentQuestionsNow().find((d) => d.id === keep)?.contests;
     if (!isMine(held)) {
-      throw new Error(`Not done: ${keep} waits on no card of ${s.id}.`);
+      throw new Error(`Not done: ${keep} waits on no decision of ${s.id}.`);
     }
     return requestDecision(DESK_AGENT, { agent: id, keep, why });
   }
-  const { home, matter, subject } = await cardHomeOf(db, s, ask.subject);
+  const { home, matter, subject } = await decisionHomeOf(db, s, ask.subject);
   const steps = anchorsOf(db, home.id);
   const { link, project } = agentOf(db, id) ?? {};
   // He never answered: any agent's card that lapsed, and this assignment's own it withdrew (one Life withdrew is not his silence).
-  const all = decisionsNow();
-  const own = new Set(cardsOf(db, home, all).map((d) => d.id));
-  const { instructions, problem, sourceVersions } = agentCardOf(
+  const all = agentQuestionsNow();
+  const own = new Set(assignmentDecisionsOf(db, home, all).map((d) => d.id));
+  const { instructions, problem, sourceVersions } = agentDecisionOf(
     ask,
     all.filter((d) => d.state === "lapsed" || own.has(d.id)),
     { isAsked: home.opened_by === "owner", matter, project }
@@ -449,7 +506,7 @@ export async function askDecision(
     write: (stamps: { assignment: string; sourceVersions?: string }) => void
   ) => {
     if (merging && !isMine(merging, home)) {
-      throw new Error(`Not done: ${merging} is no card of ${home.id}.`);
+      throw new Error(`Not done: ${merging} is no decision of ${home.id}.`);
     }
     // One card at a time per matter, checked after every await; a merge's own card goes with it. Independent work
     // never waits on another's card (the tax card withdrawn for a bill's, 28 Nov 2026). Its assignment may have closed
@@ -460,7 +517,7 @@ export async function askDecision(
     }
     const open =
       onMatter &&
-      pendingCardsOf(db, home).find(
+      pendingDecisionsOf(db, home).find(
         (d) => d.matter === onMatter && d.id !== merging
       );
     if (open) {
@@ -468,21 +525,21 @@ export async function askDecision(
         `Not done: ${id} already asks ${open.id} on this matter; withdraw it or wait for his answer.`
       );
     }
-    const sibling = on && siblingOn(db, home, on);
+    const sibling = on && siblingOn(db, home, on, onMatter);
     if (sibling) {
       throw new Error(
         `Not done: ${on} is ${sibling}'s, another assignment of yours: ask on it from its own turn.`
       );
     }
     db.transaction(() => {
-      db.run("insert into card (decision_id, assignment_id) values (?, ?)", [
-        decision,
-        home.id,
-      ]);
+      db.run(
+        "insert into decision_owner (decision_id, assignment_id) values (?, ?)",
+        [decision, home.id]
+      );
       if ("options" in ask) {
-        recordSpendingStopCard(db, decision, home, ask);
+        recordSpendingStopDecision(db, decision, home, ask);
       }
-      if (steps.length > 0 && on) {
+      if (!home.matter_id && steps.length > 0 && on) {
         db.run(
           "insert or ignore into anchor (assignment_id, step, added_at) values (?, ?, ?)",
           [home.id, on, clock().toISOString()]
@@ -506,15 +563,17 @@ export async function askDecision(
 }
 
 /**
- * `read_card`: a card in a contest with one of assignment `s`'s, as data: one waiting on its card (`draft.contested`),
+ * `read_decision`: a card in a contest with one of assignment `s`'s, as data: one waiting on its card (`draft.contested`),
  * or its own waiting card (`draft.kept`: the holder's why). Never one of another contest.
  */
 export function readCard({ db }: Desk, s: AssignmentRow, id: string) {
-  const all = decisionsNow();
-  const mine = new Set(cardsOf(db, s, all).map((x) => x.id));
+  const all = agentQuestionsNow();
+  const mine = new Set(assignmentDecisionsOf(db, s, all).map((x) => x.id));
   const d = all.find((x) => x.id === id);
   if (!(d && (mine.has(d.id) || mine.has(d.contests ?? "")))) {
-    throw new Error(`Not done: ${id} is in no contest with a card of ${s.id}.`);
+    throw new Error(
+      `Not done: ${id} is in no contest with a decision of ${s.id}.`
+    );
   }
   return {
     asker: d.agent ?? d.asker,
@@ -656,9 +715,8 @@ export async function readPacket(
   }
   const held = agentWaitOf(a, s);
   const events = (selectedEvents ?? queuedEvents(db, s.id)).map(eventLineOf);
-  const steps = anchorsOf(db, s.id);
-  // An agent's own assignment is its project; any other, the matter its anchors find, its agent's project as context.
-  const isOnProject = steps.length === 0 && a.project !== null;
+  const steps = s.matter_id ? [s.matter_id] : anchorsOf(db, s.id);
+  const isOnProject = !s.matter_id && steps.length === 0 && a.project !== null;
   const truth = await loadTruth();
   const { book, ids, matter, situations } = await readPacketMatter(
     steps,
@@ -689,7 +747,7 @@ export async function readPacket(
     // Every desk runtime pins `rulesOf` natively (`turn !== undefined`); keep it in `read_packet` (`turn === undefined`)
     // for sessions opened outside the desk (`apps/claude-plugin/hooks/life.ts`).
     ...(turn === undefined ? [rulesOf(a, isOwn)] : []),
-    firstTurnOf(db, a, s, truth.projects).trim(),
+    firstTurnOf(a, s).trim(),
     `Your notes:\n${readNotes(s) || "(none yet)"}`,
     ...(held
       ? [
@@ -698,7 +756,7 @@ export async function readPacket(
       : []),
     `Events waiting:\n${events.join("\n") || "(none)"}`,
     `Your open decisions: ${
-      pendingCardsOf(db, s)
+      pendingDecisionsOf(db, s)
         .map((d) => d.id)
         .join(", ") || "none"
     }`,

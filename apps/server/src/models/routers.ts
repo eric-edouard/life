@@ -145,7 +145,7 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
     stream: true,
     stream_options: { include_usage: true },
   };
-  const deadline = AbortSignal.timeout(MODEL_TIMEOUT_MS);
+  const deadline = AbortSignal.timeout(call.timeoutMs ?? MODEL_TIMEOUT_MS);
   const refusals: string[] = [];
   let tokens: Tokens | undefined;
   // What each router tried took, in the order tried: its hosts' dollars and tokens, and whether every try sent its cost
@@ -279,7 +279,7 @@ async function askHost(
     if (deadline.aborted) {
       return failureOf(
         "timed_out",
-        `${router}: the call's ${MODEL_TIMEOUT_MS / MIN} min ran out on ${host}`
+        `${router}: the call's time ran out on ${host}`
       );
     }
     if (stalled.signal.aborted) {

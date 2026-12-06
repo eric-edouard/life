@@ -16,7 +16,7 @@ import { execOk, untilAnswers } from "../core/proc";
 import { writeSecret } from "../core/secret";
 import { keepRunning } from "../core/service";
 import { readSettings, setSettings, settings } from "../core/settings";
-import { forgetSignIn } from "../memory/fix-checks";
+import { forgetSignIn } from "../memory/decisions/fix-decisions";
 import {
   BRIDGES,
   type CookieStep,
@@ -301,6 +301,16 @@ async function writeConfig(n: Network, bin: string, dir: string) {
   setRegistration(n.name, true);
 }
 
+/** Why a messaging network can't be added on Windows, the CLI's line and the sign-in's alike. */
+const NO_BRIDGES_ON_WINDOWS = "messaging bridges don't run on Windows yet";
+
+/** Refuses a bridge's sign-in or setup on Windows, in his words: no bridge folder can exist there yet. */
+export function refuseBridgesOn(isWindows: boolean) {
+  if (isWindows) {
+    throw new Error(`Not done: ${NO_BRIDGES_ON_WINDOWS}.`);
+  }
+}
+
 /**
  * Ensures the homeserver and `n`'s bundled bridge binary/config are installed and running, serialized across processes.
  * Returns whether the bridge still needs user-supplied app keys before it can answer `whoami`.
@@ -308,9 +318,7 @@ async function writeConfig(n: Network, bin: string, dir: string) {
 export async function ensureBridgeAdded(n: Network): Promise<{
   needsKeys: boolean;
 }> {
-  if (WINDOWS) {
-    throw new Error("Not done: messaging bridges run on macOS only.");
-  }
+  refuseBridgesOn(WINDOWS);
   return await inBridgeTurn(async () => {
     const built = bundledBridge(n.name);
     if (!(built && existsSync(built))) {
@@ -378,9 +386,7 @@ export async function saveAppKeys(
   n: Network,
   answers: Record<string, string>
 ): Promise<void> {
-  if (WINDOWS) {
-    throw new Error("Not done: messaging bridges run on macOS only.");
-  }
+  refuseBridgesOn(WINDOWS);
   await inBridgeTurn(async () => {
     const pending = await pendingAppKeys(n);
     if (pending.length === 0) {
@@ -591,7 +597,7 @@ async function remove(n: Network) {
 /** `bridge [status] | add <network> | link <network> [flow] | remove <network>`. */
 export async function bridgeCommand(args: string[]) {
   if (WINDOWS) {
-    console.error("the bridges run on macOS only");
+    console.error(NO_BRIDGES_ON_WINDOWS);
     return 2;
   }
   const [verb, name, flow] = args;

@@ -1,5 +1,5 @@
 import { clock, DAY } from "../../core/clock";
-import { appendJsonl, readAppended } from "../../core/files";
+import { readAppended } from "../../core/files";
 import { log } from "../../core/log";
 import {
   loneStepKeyOf,
@@ -12,12 +12,16 @@ import {
   isCut,
   isGone,
   isHiddenUntilRedone,
+  NO_DELETIONS,
   refKeyOf,
   shownKeyOf,
   sourceRefOf,
 } from "../deletions";
-import { deletionsNow, MATTER_VERSIONS } from "../memory-files";
+import { deletionsNow, MATTER_LOG, MATTER_VERSIONS } from "../memory-files";
+import { appendMatterAsEvents, type CarriedBy } from "./matter-carry";
 import { markOffered, shouldInterrupt } from "./matter-delivery";
+import { projectMatterLog } from "./matter-events";
+import { matterOfNow } from "./matter-legacy";
 import {
   primaryOfMatter,
   resolveMatterPeople,
@@ -25,70 +29,67 @@ import {
   withNextLook,
 } from "./matter-state";
 
-// Append-only store for unified matters (`memory/matter-versions.jsonl`):
-// single-line synchronous appends (never holding memory-lock across LLM calls),
-// and read-time projection that hides any version citing a deleted or cut source
-// so deleted words never leak through model-authored paraphrases.
+// The matters' one writer and reads over the matter log (`memory/matter-log.jsonl`, #2443, E2b-2): Life's writers
+// work a matter out whole (`Matter`) and append it as the narrow events that bring the log's matter to it
+// (`appendMatter`), never from a matter that moved since they read it; every reader folds the log (`readMattersNow`).
+// `matter-versions.jsonl` is read-only history: read whole only by the migration (`readMatters`), and by a deletion's
+// preview of the versions it reaches (`keptMatterVersionsOf`, `matterShownLayers`), so a not yet moved install's
+// migration reads it as he left it. Its versions' deletion hiding is kept for that read.
 
 /**
- * Single-line synchronous append of one validated `Matter` version, an open one with its next look
- * (`withNextLook`); returns it as stored. Its `rev` is past every stored version of the matter: a writer counts from
- * the live one, which a deletion may have taken back, and a repeated number would fall under that deletion's hidden key.
+ * Appends `next`, a matter Life (a model or code, `by`) worked out from the log's matter at revision `next.rev - 1`
+ * (none for a new matter), as narrow events (`appendMatterAsEvents`): only while that is still its revision, so a
+ * change written meanwhile (his Dismiss, Done, mark or Reopen during a 30-290 s model run) wins, and this stale write
+ * is dropped (`matter.stale_write`) for its writer's next pass to work out again from the matter as it now stands. A
+ * new matter enters only past the admission bar. Returns the matter as it now stands, or undefined when dropped or
+ * not admitted.
  */
-export function appendMatter(m: Matter, file = MATTER_VERSIONS) {
-  const stored = withNextLook({
-    ...m,
-    rev: readAllMatterVersions(file).reduce(
-      (rev, r) => (r.id === m.id ? Math.max(rev, r.rev + 1) : rev),
-      m.rev
-    ),
-  });
-  appendJsonl(file, Matter, [stored]);
-  return stored;
-}
-
-/**
- * Appends `next`, a version a model or code worked out from the matter's live version `next.rev - 1` (none for a new
- * matter), only while that is still the live one: a version written meanwhile (his Dismiss, Done, mark or Reopen during
- * a 30-290 s model run) wins, and this stale write is dropped (`matter.stale_write`) for its writer's next pass to
- * work out again from the matter as it now stands. His own controls append directly and always win. Returns it as
- * stored, or undefined when dropped.
- */
-export function appendUnlessMoved(
+export function appendMatter(
   next: Matter,
-  file = MATTER_VERSIONS
+  file = MATTER_LOG,
+  by: CarriedBy = "model"
 ): Matter | undefined {
   const live = findMatter(next.id, file)?.rev ?? 0;
   if (live !== next.rev - 1) {
     log("matter.stale_write", { live, matter: next.id, rev: next.rev });
     return;
   }
-  return appendMatter(next, file);
+  const { outcome } = appendMatterAsEvents(withNextLook(next), { by, file });
+  if (outcome !== "written" && outcome !== "unchanged") {
+    log("matter.carry", { matter: next.id, ok: false, outcome });
+    return;
+  }
+  return findMatter(next.id, file);
 }
 
 /**
- * One run's versions in order through `appendUnlessMoved`; once one of a matter is stale, every later one of that
- * matter is dropped too (an upsert then a resolve: the resolve would otherwise sit on his control). A later version
- * of a matter whose earlier one was stored renumbered moves by as much. The written ones, as stored.
+ * One run's matters in order through `appendMatter`; once one of a matter is stale, every later one of that matter is
+ * dropped too (an upsert then a resolve: the resolve would otherwise sit on his control). A later one of a matter
+ * whose earlier one was written counts from where that one left it. The written ones as they now stand, and the ids
+ * dropped as stale (`stale`; a new matter short of the admission bar is neither).
  */
-export function appendAllUnlessMoved(
+export function appendMatters(
   revs: readonly Matter[],
-  file = MATTER_VERSIONS
-): Matter[] {
+  file = MATTER_LOG
+): { stale: ReadonlySet<string>; written: Matter[] } {
   const stale = new Set<string>();
   const shift = new Map<string, number>();
-  return revs.flatMap((next) => {
-    const moved = shift.get(next.id) ?? 0;
-    const written =
-      !stale.has(next.id) &&
-      appendUnlessMoved({ ...next, rev: next.rev + moved }, file);
-    if (!written) {
-      stale.add(next.id);
+  const written = revs.flatMap((next) => {
+    if (stale.has(next.id)) {
       return [];
     }
-    shift.set(next.id, written.rev - next.rev);
-    return [written];
+    const rev = next.rev + (shift.get(next.id) ?? 0);
+    if ((findMatter(next.id, file)?.rev ?? 0) !== rev - 1) {
+      stale.add(next.id);
+    }
+    const done = !stale.has(next.id) && appendMatter({ ...next, rev }, file);
+    if (!done) {
+      return [];
+    }
+    shift.set(next.id, done.rev - next.rev);
+    return [done];
   });
+  return { stale, written };
 }
 
 const readAllMatterVersions = (file = MATTER_VERSIONS) =>
@@ -168,50 +169,19 @@ export function withoutDroppedOf(m: Matter, d: Deletions): Matter | undefined {
 }
 
 /**
- * Current matters projected from `file` (latest unaffected version per `id`):
- * any version citing a deleted/cut source is skipped, falling back to an earlier
- * unaffected version if one exists (and `id` itself is not deleted), else hidden whole.
- * A matter whose last version folds it into another (`foldedInto`) is hidden while that one is deleted or its live
- * version holds the fold (is as new as it); when a deletion takes the survivor back before its fold, the folded
- * matter reads again as it was. A later version of its own (the same arrival again) brings it back.
- * When `refOf` is provided, `people[]` are dynamically folded at read time. Each as stored: what every writer reads.
+ * The read-only history's matters (`matter-versions.jsonl`; latest unaffected version per `id`), for the migration
+ * alone: any version citing a deleted/cut source is skipped, falling back to an earlier unaffected version if one
+ * exists (and `id` itself is not deleted), else hidden whole. A matter whose last version folds it into another
+ * (`foldedInto`) is hidden while that one is deleted or its live version holds the fold (is as new as it); when a
+ * deletion takes the survivor back before its fold, the folded matter reads again as it was. When `refOf` is provided,
+ * `people[]` are dynamically folded at read time.
  */
-export const readMatters = (
-  d: Deletions = deletionsNow(),
-  refOf?: (ref: string) => string,
-  file = MATTER_VERSIONS
-): Matter[] => projectMatters(d, refOf, file).live;
-
-/**
- * `readMatters` as the gate reads them, never written back: a matter he closed himself (Done, dismiss) or
- * marked `not_useful` that a deletion hid whole leaves ids only (`HiddenClosure`); a new matter on one of its channels
- * with its people within `QUIET_AFTER_HIDDEN_CLOSE_MS` reads `private`, shown, never pushed, unless it is strong, high
- * impact and has a deadline (Nod's quiet-hours exception).
- */
-export function readMattersForGate(
+export function readMatters(
   d: Deletions = deletionsNow(),
   refOf?: (ref: string) => string,
   file = MATTER_VERSIONS
 ): Matter[] {
-  const { closures, firstAtOf, live } = projectMatters(d, refOf, file);
-  return live.map((m) =>
-    !isUrgent(m) && closures.some((k) => isEchoOf(m, k, firstAtOf(m)))
-      ? { ...m, delivery: "private" }
-      : m
-  );
-}
-
-function projectMatters(
-  d: Deletions,
-  refOf: ((ref: string) => string) | undefined,
-  file: string
-) {
-  const byId = new Map<string, Matter[]>();
-  for (const m of readAllMatterVersions(file)) {
-    const list = byId.get(m.id) ?? [];
-    list.push(m);
-    byId.set(m.id, list);
-  }
+  const byId = Map.groupBy(readAllMatterVersions(file), (m) => m.id);
   const latestOf = (revs: readonly Matter[] = []) => {
     for (const r of revs.toReversed()) {
       const shown = isMatterVersionDeleted(r, d)
@@ -222,9 +192,7 @@ function projectMatters(
       }
     }
   };
-  const fold = (m: Matter) => (refOf ? resolveMatterPeople(m, refOf) : m);
   const live: Matter[] = [];
-  const closures: HiddenClosure[] = [];
   for (const [id, revs] of byId) {
     if (isGone(id, d)) {
       continue;
@@ -235,17 +203,73 @@ function projectMatters(
     if (folded && (isGone(into, d) || (holder && holder.at >= folded.at))) {
       continue;
     }
-    const unfolded = revs.filter((r) => !r.foldedInto);
-    const rev = latestOf(unfolded);
-    const last = unfolded.at(-1);
+    const rev = latestOf(revs.filter((r) => !r.foldedInto));
     if (rev) {
-      live.push(fold(rev));
-    } else if (last && isHisClosure(unfolded)) {
-      closures.push(hiddenClosureOf(fold(last)));
+      live.push(refOf ? resolveMatterPeople(rev, refOf) : rev);
     }
   }
-  const firstAtOf = (m: Matter) => byId.get(m.id)?.[0]?.at ?? m.at;
-  return { closures, firstAtOf, live };
+  return live;
+}
+
+/** `live` with each echo of a hidden closure (`isEchoOf`) read `private`, unless urgent. Pure. */
+const gatedOf = (
+  live: readonly Matter[],
+  closures: readonly HiddenClosure[],
+  firstAtOf: (m: Matter) => string
+) =>
+  live.map((m) =>
+    !isUrgent(m) && closures.some((k) => isEchoOf(m, k, firstAtOf(m)))
+      ? { ...m, delivery: "private" as const }
+      : m
+  );
+
+/**
+ * The matters as their readers and Life's writers read them (#2443): the matter log at `file`, folded with `d` applied
+ * (`projectMatterLog`), each in the shape they read (`matterOfNow`), a merged one gone. People folded by `refOf`.
+ */
+// ponytail: folds the whole log per call (its lines parsed once per process), closed matters included, as `read_matters`
+// lists them; keep closed matters' last state in the open-matter index if a read ever costs.
+export function readMattersNow(
+  d: Deletions = deletionsNow(),
+  refOf?: (ref: string) => string,
+  file = MATTER_LOG
+): Matter[] {
+  return projectMatterLog(d, undefined, file)
+    .matters.filter((m) => !m.mergedInto)
+    .map((m) => {
+      const read = matterOfNow(m);
+      return refOf ? resolveMatterPeople(read, refOf) : read;
+    });
+}
+
+/**
+ * `readMattersNow` as the gate reads them (the push, the inbox mark, decisions, matter reads), never written back: a
+ * matter he closed himself (Done, dismiss) or marked `not_useful` that a deletion took whole (its opening deleted, its
+ * id not) leaves ids only (`HiddenClosure`); a new matter on one of its channels with its people within
+ * `QUIET_AFTER_HIDDEN_CLOSE_MS` reads `private`, shown, never pushed, unless it is strong, high impact and has a
+ * deadline (Nod's quiet-hours exception).
+ */
+export function readMattersForGateNow(
+  d: Deletions = deletionsNow(),
+  refOf?: (ref: string) => string,
+  file = MATTER_LOG
+): Matter[] {
+  const live = readMattersNow(d, refOf, file);
+  const shown = new Set(live.map((m) => m.id));
+  const closures = projectMatterLog(NO_DELETIONS, undefined, file)
+    .matters.filter(
+      (m) =>
+        !(shown.has(m.id) || isGone(m.id, d)) &&
+        (m.closed?.proof === "owner" || m.feedback === "not_useful")
+    )
+    .map((m) => {
+      const read = matterOfNow(m);
+      return hiddenClosureOf(refOf ? resolveMatterPeople(read, refOf) : read);
+    });
+  const opened = new Map(
+    projectMatterLog(d, undefined, file).matters.map((m) => [m.id, m.openedAt])
+  );
+  return gatedOf(live, closures, (m) => opened.get(m.id) ?? m.at);
 }
 
 /** How long a closed matter hidden whole by a deletion keeps a new one on its channels with its people quiet. */
@@ -261,37 +285,6 @@ interface HiddenClosure {
 /** Strong, high impact, with a deadline: pushed even after a hidden closure, as Nod pushes it in quiet hours. */
 const isUrgent = (m: Matter) =>
   m.evidence === "strong" && m.impact === "high" && m.deadline !== null;
-
-/**
- * Whether a matter's versions `revs` end closed by him: marked not useful (his alone), or closed and not by Life
- * (`closedBy`): dismissed, or done by his Done (`handled`, `endMatterSteps`). A close made before 5 Dec 2026 carries
- * no `closedBy`: his Done kept the version before's `closingRefs` and `evidence`, Life's close set fresh `closingRefs`
- * from open and `strong` evidence from `ending_unconfirmed` (they quiet only `QUIET_AFTER_HIDDEN_CLOSE_MS` after it). Pure.
- */
-function isHisClosure(revs: readonly Matter[]) {
-  const last = revs.at(-1);
-  if (last?.feedback === "not_useful") {
-    return true;
-  }
-  if (last?.closedBy === "life") {
-    return false;
-  }
-  if (last?.state === "dismissed") {
-    return true;
-  }
-  if (last?.state !== "done") {
-    return false;
-  }
-  // The version that closed it: the first of its last run of `done` ones.
-  const i = revs.findLastIndex((r) => r.state !== "done") + 1;
-  const [before, closing] = [revs[i - 1], revs[i]];
-  return Boolean(
-    before &&
-      closing &&
-      before.evidence === closing.evidence &&
-      String(before.closingRefs ?? []) === String(closing.closingRefs ?? [])
-  );
-}
 
 const hiddenClosureOf = (m: Matter): HiddenClosure => ({
   channels: new Set(m.sources.flatMap((s) => (s.channel ? [s.channel] : []))),
@@ -316,26 +309,19 @@ function isEchoOf(m: Matter, k: HiddenClosure, firstAt: string) {
 }
 
 /**
- * Advances `notifiedAt` / `notifiedVersions` / `state: "offered"` for offerable matters
- * when Desk is off, so inbox-only users do not re-trigger `shouldInterrupt` indefinitely. A mark on a matter moved since
- * `matters` was read is dropped (`appendUnlessMoved`).
+ * Marks offerable matters shown (`markOffered`: `notified`) when Desk is off, so inbox-only users do not re-trigger
+ * `shouldInterrupt` indefinitely. A mark on a matter moved since `matters` was read is dropped (`appendMatter`).
  */
 export function markOfferedForInbox(
   now: Date = clock(),
-  file = MATTER_VERSIONS,
-  matters = readMattersForGate(deletionsNow(), undefined, file)
+  file = MATTER_LOG,
+  matters = readMattersForGateNow(deletionsNow(), undefined, file)
 ): number {
-  let count = 0;
   const at = now.toISOString();
-  for (const m of matters) {
-    if (
-      shouldInterrupt(m, now) &&
-      appendUnlessMoved(markOffered(m, at), file)
-    ) {
-      count += 1;
-    }
-  }
-  return count;
+  return matters.filter(
+    (m) =>
+      shouldInterrupt(m, now) && appendMatter(markOffered(m, at), file, "code")
+  ).length;
 }
 
 /** `refs` as a deletion may name them: each as written, and channel-qualified when it is one of `m`'s sources. */
@@ -412,9 +398,9 @@ export function keptMatterVersionsOf(
  */
 export function matterDeletionLayers(
   d: Deletions = deletionsNow(),
-  file = MATTER_VERSIONS
+  file = MATTER_LOG
 ): { id: string; steps: string[] }[] {
-  return readMatters(d, undefined, file).map((m) => ({
+  return readMattersNow(d, undefined, file).map((m) => ({
     id: m.id,
     steps: versionRefsOf(m),
   }));
@@ -430,10 +416,9 @@ export const matterShownLayers = (file = MATTER_VERSIONS) =>
     units: [m.id, ...versionRefsOf(m)],
   }));
 
-/** Looks up one live `Matter` by `id` (or undefined if absent/deleted). */
-export function findMatter(
-  id: string,
-  file = MATTER_VERSIONS
-): Matter | undefined {
-  return readMatters(deletionsNow(), undefined, file).find((m) => m.id === id);
+/** Looks up one matter of the log by `id`, open or closed (undefined if absent, deleted or merged). */
+export function findMatter(id: string, file = MATTER_LOG): Matter | undefined {
+  return readMattersNow(deletionsNow(), undefined, file).find(
+    (m) => m.id === id
+  );
 }

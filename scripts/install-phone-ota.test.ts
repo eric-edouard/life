@@ -1,17 +1,26 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import project from "../apps/voice/apps/ios/project.yml";
 import {
   exportOptionsPlist,
   normalizeHexSerial,
   otaInstallLink,
-  otaLandingHtml,
   otaLaunchAgentPlist,
   otaManifestPlist,
-  otaServerScript,
   otaVariantOf,
+  parseChanges,
   parseCliArgs,
   parseTailscaleHost,
 } from "./install-phone-ota";
+import {
+  type OtaBuild,
+  type OtaEvent,
+  otaHandlerOf,
+  otaLandingHtml,
+  statusOf,
+} from "./ota-server";
 
 test("otaVariantOf defines full prod targets and slim dev target", () => {
   const prod = otaVariantOf("prod", "com.example.life");
@@ -136,24 +145,55 @@ test("otaInstallLink encodes the manifest URL inside itms-services", () => {
   );
 });
 
-test("otaLandingHtml embeds install link, metadata, hint, and escapes notes", () => {
-  const html = otaLandingHtml({
-    branch: "feat/fast-ui",
-    build: "20261202.0300",
-    builtAt: "2026-12-02 03:00 UTC",
-    commit: "abc1234+",
-    hint: "Tailscale-only Ad Hoc build. Full app (Bluetooth, Watch, Widgets).",
-    installUrl:
-      "itms-services://?action=download-manifest&url=https%3A%2F%2Fmac.example.test%2Fm.plist",
-    ipaBytes: 12 * 1024 * 1024,
-    notes: "Check <header> & footer",
-    title: "Life",
-  });
+test("otaLandingHtml reads status.json on every show and writes only text", () => {
+  const html = otaLandingHtml({ hint: "Tailscale <only>", title: "Life" });
   expect(html).toContain("Install Life");
-  expect(html).toContain("abc1234+");
-  expect(html).toContain("12.0 MB");
-  expect(html).toContain("Check &lt;header&gt; &amp; footer");
-  expect(html).toContain("Full app (Bluetooth, Watch, Widgets).");
+  expect(html).toContain("Tailscale &#60;only&#62;");
+  expect(html).toContain('fetch("/status.json"');
+  expect(html).toContain("visibilitychange");
+  expect(html).not.toContain("innerHTML");
+});
+
+test("parseChanges keeps tabs inside a subject", () => {
+  expect(
+    parseChanges("abc1234\t2026-12-06T10:00:00+07:00\tFix\tthe pad\n\n")
+  ).toEqual([
+    {
+      at: "2026-12-06T10:00:00+07:00",
+      sha: "abc1234",
+      subject: "Fix\tthe pad",
+    },
+  ]);
+});
+
+test("statusOf: installed is the last whole download; an install under way shows until done or stale", () => {
+  const latest = { build: "2" } as OtaBuild;
+  const now = Date.parse("2026-12-06T10:00:00Z");
+  const at = (min: number) => new Date(now - min * 60_000).toISOString();
+  const events: OtaEvent[] = [
+    { at: at(60), build: "1", commit: "a", kind: "downloaded" },
+    { at: at(1), build: "2", kind: "asked" },
+    { at: at(0.5), build: "2", kind: "downloading" },
+  ];
+  const sending = { sent: 5, total: 10 };
+  expect(statusOf(latest, events, now, sending)).toEqual({
+    installed: { at: at(60), build: "1", commit: "a" },
+    latest,
+    progress: { at: at(0.5), kind: "downloading", sent: 5, total: 10 },
+  });
+  expect(statusOf(latest, events, now + 10 * 60_000, null).progress).toBeNull();
+  const done: OtaEvent[] = [
+    ...events,
+    { at: at(0), build: "2", kind: "downloaded" },
+  ];
+  const status = statusOf(latest, done, now, null);
+  expect(status.installed?.build).toBe("2");
+  expect(status.progress).toBeNull();
+  expect(statusOf(null, [], now, null)).toEqual({
+    installed: null,
+    latest: null,
+    progress: null,
+  });
 });
 
 test("parseTailscaleHost strips trailing dot and rejects stopped or missing host", () => {
@@ -183,15 +223,6 @@ test("normalizeHexSerial strips leading zeroes and punctuation", () => {
   expect(normalizeHexSerial("08ECF3")).toBe("8ECF3");
 });
 
-test("otaServerScript restricts routes to allowlisted OTA files on loopback for the given prefix", () => {
-  const src = otaServerScript("/tmp/ota/public", 46_245, "Life");
-  expect(src).toContain('hostname: "127.0.0.1"');
-  expect(src).toContain("port: 46245");
-  expect(src).toContain("/^\\/Life-[0-9.]+\\.ipa$/");
-  expect(src).toContain("/manifest.plist");
-  expect(src).toContain("status: 404");
-});
-
 test("otaLaunchAgentPlist sets KeepAlive and RunAtLoad for the given label", () => {
   const plist = otaLaunchAgentPlist({
     bunPath: "/opt/homebrew/bin/bun",
@@ -202,4 +233,40 @@ test("otaLaunchAgentPlist sets KeepAlive and RunAtLoad for the given label", () 
   expect(plist).toContain("<string>com.example.life.ota</string>");
   expect(plist).toContain("<string>/tmp/serve.ts</string>");
   expect(plist).toContain("<key>KeepAlive</key>");
+});
+
+test("otaHandlerOf serves only its routes, logs a whole download, and leaves HEAD unlogged", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ota-"));
+  writeFileSync(join(dir, "manifest.plist"), "<plist/>");
+  writeFileSync(join(dir, "Life-1.2.ipa"), "x".repeat(1000));
+  writeFileSync(
+    join(dir, "build.json"),
+    JSON.stringify({ build: "1.2", commit: "abc" })
+  );
+  const eventsPath = join(dir, "events.jsonl");
+  const handle = otaHandlerOf({
+    eventsPath,
+    hint: "",
+    ipaPrefix: "Life",
+    port: 0,
+    publicDir: dir,
+    title: "Life",
+  });
+  const get = (path: string, method = "GET") =>
+    handle(new Request(`http://127.0.0.1${path}`, { method }));
+  expect((await get("/build.json")).status).toBe(404);
+  expect((await get("/Other-1.2.ipa")).status).toBe(404);
+  expect((await get("/../secret")).status).toBe(404);
+  await get("/manifest.plist", "HEAD");
+  await get("/Life-1.2.ipa", "HEAD");
+  await (await get("/manifest.plist")).text();
+  expect((await (await get("/Life-1.2.ipa")).text()).length).toBe(1000);
+  const kinds = readFileSync(eventsPath, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line).kind);
+  expect(kinds).toEqual(["asked", "downloading", "downloaded"]);
+  const status = await (await get("/status.json")).json();
+  expect(status.installed.build).toBe("1.2");
+  expect(status.progress).toBeNull();
 });

@@ -3,31 +3,36 @@ import SwiftUI
 
 /// The Ask screen's head: its matter's link, whom it is about, its title, and where it stands.
 struct AskHeader: View {
-    let check: Check?
+    let check: Decision?
     /// The card as last open, once Life's read no longer holds it.
-    let keptCheck: Check?
+    let keptCheck: Decision?
     let look: AskLook?
     let title: String
     let state: ItemState
     /// Where it stands (`AskFullScreenView.stateBadgeLine`); nil: nothing under the title.
     let line: String?
+    /// A step he ended (`ThreadAsk.ended`): drawn as its own settled block in place of `line`.
+    var ended: ThreadAsk.Ended?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(LifeStore.self) private var life
+    @State private var zoomScope = UUID()
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             // Easy one-tap jump from any Ask into its full-screen Matter view.
             if let matterId = check?.matterID ?? keptCheck?.matterID {
                 let matterName = check?.shownMatter?.name ?? keptCheck?.shownMatter?.name ?? "Matter"
-                MatterBreadcrumbLink(title: matterName) { zoomID in
+                MatterBreadcrumbLink(title: matterName) {
                     door?.open(
                         .matter(
                             MatterPresentation(
                                 matterId: matterId, title: matterName,
                                 origin: life.pairedOrigin?.absoluteString,
                                 client: life.pairedClientID,
-                                pairing: life.asks.pairing, sourceID: zoomID)))
+                                pairing: life.asks.pairing)),
+                        zoomFrom: zoomID(zoomScope))
                 }
+                .pageZoomSource(zoomID(zoomScope))
             }
 
             // Only show a real person's face or network mark when meaningful (never a generic icon disc).
@@ -51,7 +56,13 @@ struct AskHeader: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
 
-            if let line {
+            if let ended {
+                NoticeBlock(
+                    title: ended.label, message: ended.when.map { $0.prefix(1).uppercased() + $0.dropFirst() },
+                    mark: ended.isDropped ? .close : .tick
+                )
+                .padding(.top, Metrics.Spacing.s)
+            } else if let line {
                 HStack(spacing: Metrics.Spacing.xs) {
                     if state == .settled {
                         Glyph(.tick, size: 13)

@@ -3,7 +3,7 @@ import Foundation
 // Mirror of `apps/server/src/records/answer-blocks.ts` (catalog 2), the source of truth: change that file first, then this.
 
 /// One of Life's components in an answer: a fenced block, ```` ```life:<kind> ````, around its JSON
-/// (`records/answer-blocks.ts`, the one catalog). The server checks every block before the phone sees it; this reads the
+/// (`records/answer-blocks.ts`, the one catalog). The server decisions every block before the phone sees it; this reads the
 /// shapes it draws and drops any other: an unknown kind, a kind newer than `catalog`, bad JSON. Nothing in a block acts
 /// but Life's own items.
 public enum LifeBlock: Equatable, Sendable {
@@ -131,7 +131,7 @@ public enum AnswerPart: Equatable, Sendable {
     case block(LifeBlock)
 
     /// An answer's parts in order. A fence of any indent, with ``` or ~~~, whose first word is `life:<kind>`, is a block
-    /// (shown when it reads, dropped when it does not), never Markdown. Life checks every block of an answer before it
+    /// (shown when it reads, dropped when it does not), never Markdown. Life decisions every block of an answer before it
     /// sends it (`checkedBlockOf`), so each one that reads is drawn.
     public static func parts(of text: String) -> [AnswerPart] {
         scan(text).compactMap { piece in

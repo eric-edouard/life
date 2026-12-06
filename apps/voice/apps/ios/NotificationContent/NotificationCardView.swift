@@ -7,7 +7,7 @@ import SwiftUI
 /// The whole card scrolls when taller than the expanded viewport so long email drafts and attachments remain fully
 /// readable before Send.
 struct NotificationCardView: View {
-    let check: Check?
+    let check: Decision?
     let fallbackTitle: String
     let fallbackSubtitle: String
     let fallbackBody: String
@@ -34,7 +34,7 @@ struct NotificationCardView: View {
 
     // MARK: Card
 
-    @ViewBuilder private func cardContent(_ check: Check) -> some View {
+    @ViewBuilder private func cardContent(_ check: Decision) -> some View {
         header(for: check)
 
         let title = check.title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -63,7 +63,7 @@ struct NotificationCardView: View {
         }
     }
 
-    @ViewBuilder private func header(for check: Check) -> some View {
+    @ViewBuilder private func header(for check: Decision) -> some View {
         let who = check.agentName(runtime: nil) ?? "Life"
         let matter = check.shownMatter
         let lead = [who, matter?.name].compactMap { $0 }.joined(separator: " · ")
@@ -98,7 +98,7 @@ struct NotificationCardView: View {
         }
     }
 
-    @ViewBuilder private func cardExtras(_ check: Check) -> some View {
+    @ViewBuilder private func cardExtras(_ check: Decision) -> some View {
         if check.group == .newMatter, let goal = check.goal?.trimmingCharacters(in: .whitespacesAndNewlines),
             !goal.isEmpty
         {

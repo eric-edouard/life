@@ -3,9 +3,13 @@ import type { MatterIconKey } from "../../records/matter-icon";
 import type { Matter } from "../../records/matter-version";
 import { isUnderway, type Project } from "../../records/truth";
 import { communicationStylesOf } from "../communication-styles";
-import { decisionsNow } from "../decisions";
+import { agentQuestionsNow } from "../decisions/agent-questions";
 import { instructionsNow, instructionsOn, modeOf } from "../instructions";
-import { deletionsNow, readDismissedMatterPins } from "../memory-files";
+import {
+  deletionsNow,
+  readCorrections,
+  readDismissedMatterPins,
+} from "../memory-files";
 import type { Party } from "../party";
 import { rankContextOf, rankedMattersOf } from "../read-open-items";
 import { goalsOf } from "../read-truth";
@@ -26,24 +30,29 @@ import {
   isHeldOf,
   type StandingAgent,
 } from "./held-matters";
-import { matterGatesOf } from "./matter-book";
-import { matterEndOf } from "./matter-end";
+import { isStoreBack } from "./matter-controls";
 import { subjectOfMatter } from "./matter-filter";
 import { readOpenMatterHolders } from "./matter-folds";
 import { iconNow, readLifeIcons } from "./matter-icons";
-import { dismissedIdsOf } from "./matter-pins";
-import { readMattersForGate } from "./matter-store";
-import { dueAtOf } from "./matter-sweep";
 import {
   isRunning,
-  type MatterView,
+  matterEndOf,
   matterFinderOf,
   matterOfSteps,
   matterPeopleOf,
+} from "./matter-steps";
+import { readMattersForGateNow } from "./matter-store";
+import { dueAtOf } from "./matter-sweep";
+import {
+  dismissedIdsOf,
+  type MatterView,
+  matterGatesOf,
   nextStepNow,
   offerEndOf,
-} from "./matter-view";
-import { readMatterBook, readMatterBookAndRecords } from "./matters";
+  readMatterBook,
+  readMatterBookAndRecords,
+} from "./matters";
+import { moveEndToUndoOf } from "./move-ended";
 
 // The connector's reads of matters (`read_matters`, `read_matter`): the matters as `matterOf` reads them now, as data
 // (his phone app and the models read the same). Reads only.
@@ -101,8 +110,8 @@ export interface MatterRow {
 type MatterProject = Pick<Project, "id" | "name" | "status">;
 
 /** The decisions he has not answered yet, for `nextStepNow`. */
-export const openDecisions = () =>
-  decisionsNow().filter((d) => d.state === "open");
+export const openAgentQuestions = () =>
+  agentQuestionsNow().filter((d) => d.state === "open");
 
 /** `list`, or nothing when it is empty. */
 const some = <T>(list: T[]) => (list.length > 0 ? list : undefined);
@@ -114,7 +123,7 @@ const nameIn = (list: { id: string; name: string }[], id: string) =>
 function rowOf(
   v: MatterView,
   { partyOf, truth }: Pick<People, "partyOf" | "truth">,
-  decisions: ReturnType<typeof openDecisions>,
+  decisions: ReturnType<typeof openAgentQuestions>,
   picks: ReturnType<typeof readLifeIcons>
 ): MatterRow {
   const project = projectOf(truth)(v);
@@ -163,19 +172,19 @@ function rowOf(
 
 /**
  * Whether a matter needs him: its next step is his decision or something only he does (`wait_decision`, `wait_owner`; a
- * stuck matter is stuck whatever its next step says), a check about it is in his `now` part (`nowChecks`), or it holds his
+ * stuck matter is stuck whatever its next step says), a check about it is in his `now` part (`nowDecisions`), or it holds his
  * step (`isYourMove`: its your move card is open). The one rule,
  * for the row's flag dot and the Needs you filter on his phone, and for the night's count. Pure.
  */
 export const needsYouOf = (
   m: { nextStep?: { kind: string }; status: string },
-  nowChecks: number,
+  nowDecisions: number,
   isYourMove = false
 ) =>
   (m.status !== "stuck" &&
     (m.nextStep?.kind === "wait_decision" ||
       m.nextStep?.kind === "wait_owner")) ||
-  nowChecks > 0 ||
+  nowDecisions > 0 ||
   isYourMove;
 
 /** A matter's steps' ids: what an agent working on it is anchored on. */
@@ -257,7 +266,7 @@ export async function rankedMatters<R extends { book: MatterView[] }>(
       (!ref || ROLES.some((role) => v[role].includes(ref))) &&
       isIn(v)
   );
-  const decisions = openDecisions();
+  const decisions = openAgentQuestions();
   const base = { ...r, decisions, people, project };
   if (q.state === "closed") {
     const [at, id] = (q.before ?? "").split("|");
@@ -477,7 +486,10 @@ export const agentForMatterOf = (
  * read them already passes them.
  */
 export async function readHandOutMatters(
-  read = readMatterBookAndRecords,
+  read: (
+    people: People,
+    today: string
+  ) => Promise<{ book: MatterView[] }> = readMatterBookAndRecords,
   /** The people, when the caller read them already. */
   given?: People
 ) {
@@ -489,7 +501,7 @@ export async function readHandOutMatters(
   const isParked = isParkedMatterOf(people.truth);
   const his = ids(ranked.filter((v) => isOneOfHis(v, people)));
   const parked = ids(ranked.filter(isParked));
-  const stored = readMattersForGate(deletionsNow(), people.refOf);
+  const stored = readMattersForGateNow(deletionsNow(), people.refOf);
   const byId = new Map(stored.map((m) => [m.id, m]));
   const isOut = isOutOf(instructionsNow(), byId);
   const outIds = ids(ranked.filter(isOut));
@@ -593,7 +605,7 @@ export async function oneMatter<A, S = undefined>(
   if (!v) {
     return;
   }
-  const row = rowOf(v, people, openDecisions(), readLifeIcons());
+  const row = rowOf(v, people, openAgentQuestions(), readLifeIcons());
   // The next step's context (his or Life's), on one matter's read only (never in the list); none on a wait for his decision.
   const context =
     row.nextStep?.kind === "wait_decision" ? undefined : v.nextStep?.context;
@@ -609,10 +621,29 @@ export async function oneMatter<A, S = undefined>(
     ),
     situation: readMatterSituationNow(v.id),
     spending: spendingOf?.(find, v.id, [v.id, ...refsOf(v)]),
-    steps: v.steps.map((s) =>
-      s.with ? { ...s, with: people.partyOf(s.with) } : s
-    ),
+    steps: stepsWithUndoOf(v, people),
   };
+}
+
+/** A matter's steps as one matter's read gives them: who each is with as a party, and `undo` on one his Undo may still reopen (his Mark as done or Drop on its your move card, `moveEndToUndoOf`). */
+function stepsWithUndoOf(v: MatterView, people: People) {
+  const corrections = readCorrections();
+  const hasEnds = corrections.some(
+    (c) => c.kind === "move-ended" && c.matter === v.id
+  );
+  return v.steps.map((s) => ({
+    ...s,
+    ...(s.with ? { with: people.partyOf(s.with) } : {}),
+    ...(hasEnds &&
+    moveEndToUndoOf(
+      corrections,
+      `move:${v.id}/${s.ref}`,
+      isStoreBack,
+      deletionsNow().refs
+    )
+      ? { undo: { line: null } }
+      : {}),
+  }));
 }
 
 /**
@@ -646,10 +677,7 @@ export function newMatterOffersOf(
     isParked: (matter: string) => boolean;
     isWaiting?: (matter: string) => boolean;
     matters: readonly (HandOutMatter &
-      Pick<
-        MatterView,
-        "goal" | "lone" | "newestOpenStep" | "open" | "status"
-      > & {
+      Pick<MatterView, "goal" | "newestOpenStep" | "open" | "status"> & {
         important?: boolean;
         openSteps?: Parameters<
           ReturnType<typeof isMoveHiddenOf>
@@ -680,7 +708,6 @@ export function newMatterOffersOf(
         v.status !== "stuck" &&
         v.goal &&
         next &&
-        !v.lone &&
         isRunning(v) &&
         handOutGateOf(v, facts) === null &&
         !c.isForHandOut(v.id)

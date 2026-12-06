@@ -125,10 +125,10 @@
           }
         },
         {
-          "card": "Book the shop?",
-          "check": "dec_000000000001",
           "deadline": "2026-10-15T09:00:00.000Z",
-          "kind": "answer"
+          "decision": "dec_000000000001",
+          "kind": "answer",
+          "question": "Book the shop?"
         },
         {
           "kind": "wide_net"
@@ -149,10 +149,9 @@
   },
   "steps": [],
   "needsYou": false,
-  "nowChecks": 0,
-  "holder": null,
+  "nowDecisions": 0,
   "told": [],
-  "checks": [
+  "decisions": [
     {
       "said": {
         "at": "2026-10-12",

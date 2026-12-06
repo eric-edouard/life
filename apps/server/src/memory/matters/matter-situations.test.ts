@@ -7,7 +7,7 @@ import {
 } from "../situation-parts";
 import type { People } from "../who";
 import { matterSituationInputOf, matterSituations } from "./matter-situations";
-import type { MatterView } from "./matter-view";
+import type { MatterView } from "./matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "./matters";
 
@@ -93,4 +93,29 @@ test("a night writes the situation of a matter of two steps, never one of a sing
     bookOf.mockRestore();
     ask.mockRestore();
   }
+});
+
+test("case matter-situation-step-words: a step whose line is only the goal is shown with its own words", () => {
+  const goal = "Get the kitchen redone";
+  const { input } = matterSituationInputOf(
+    matter(TWO, {
+      openSteps: [
+        { ...step(S2, "2026-11-20", goal), quote: "Deal, start Monday" },
+      ],
+      steps: [
+        { ...step(S1, "2026-11-12", goal), quote: "Here is my quote" },
+        step(S2, "2026-11-20", "Ben sent the second quote."),
+      ],
+    } as Partial<MatterView>),
+    [],
+    "2026-11-21",
+    (r) => r
+  );
+  expect(input.steps.map((s) => ("words" in s ? s.words : null))).toEqual([
+    "Here is my quote",
+    null,
+  ]);
+  expect(input.open.map((s) => ("words" in s ? s.words : null))).toEqual([
+    "Deal, start Monday",
+  ]);
 });

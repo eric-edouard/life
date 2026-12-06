@@ -2,6 +2,7 @@ import { clock } from "../../core/clock";
 import { DESK_AGENT } from "../../core/names";
 import { ask as recordAsk } from "../../host/asks";
 import {
+  type AssignmentRow,
   agentOf,
   assignmentOf,
   openAssignmentOfMatter,
@@ -9,16 +10,17 @@ import {
   readNotes,
 } from "../../host/desk-read";
 import type { HandedKind } from "../../host/desk-turn-reads";
+import { conversationAroundOf } from "../../host/life-thread";
 import { shortNameOf } from "../../host/move-read";
-import { requestDecision } from "../../memory/decisions";
+import { requestDecision } from "../../memory/decisions/agent-questions";
 import { readMatterNow } from "../../memory/matters/matter-folds";
 import type {
   MainSessionAnswer,
   MainSessionAsk,
   MainSessionLine,
 } from "../../records/main-session-wire";
-import { pendingCardsOf } from "../door/agent-actions";
-import { askAssignment, QUESTION_WAIT } from "../door/agent-questions";
+import { pendingDecisionsOf } from "../door/agent-actions";
+import { askAssignment, QUESTION_WAIT } from "../door/main-questions";
 import { ownAssignmentOf } from "../role-agents";
 import { type Desk, recordToldWork } from "../store/desk-store";
 import { askMainSession, isAsking, storedAnswerOf } from "./main-session";
@@ -138,7 +140,7 @@ export async function tellMatter(
     return stored;
   }
   const entry = stored?.entry ?? openEntry(desk.db, ask);
-  const isDrafting = pendingCardsOf(desk.db, s).some(
+  const isDrafting = pendingDecisionsOf(desk.db, s).some(
     (d) => d.draft !== undefined
   );
   await handOn(desk, s.id, ask.words, isDrafting ? "redraft" : "other", {
@@ -170,9 +172,9 @@ async function withdrawStaleDrafts(desk: Desk, id: string) {
   if (!s?.matter_id) {
     return;
   }
-  // A card's matter is read where it is now (`decisionsNow`): the assignment's id too, so a fold keeps them equal.
+  // A card's matter is read where it is now (`agentQuestionsNow`): the assignment's id too, so a fold keeps them equal.
   const matter = readMatterNow()(s.matter_id);
-  for (const d of pendingCardsOf(desk.db, s)) {
+  for (const d of pendingDecisionsOf(desk.db, s)) {
     if (d.matter === matter) {
       // biome-ignore lint/performance/noAwaitInLoops: one append at a time
       await requestDecision(DESK_AGENT, {
@@ -233,10 +235,26 @@ export function assignmentRecordOf({ db }: Desk, id: string) {
   }
   return {
     agent: shortNameOf(a),
-    cards: pendingCardsOf(db, s).map((d) => d.id),
+    cards: pendingDecisionsOf(db, s).map((d) => d.id),
     closed: s.closed_at ? { at: s.closed_at, outcome: s.outcome } : null,
     matter: s.matter_id,
     notes: readNotes(s) || null,
     wait: { reason: s.wait_reason, until: s.wait_until },
   };
+}
+
+/** `read_handed_conversation`: the talk around his thread entry `entry` (`conversationAroundOf`), only when it was handed to one of this agent's assignments. Data, never his word for an act. */
+export function readHandedConversation(
+  { db }: Desk,
+  s: Pick<AssignmentRow, "agent_id">,
+  entry: number
+) {
+  const isHanded = db
+    .query(
+      "select 1 from handed_work h join assignment s on s.id = h.assignment_id where h.entry_id = ? and s.agent_id = ?"
+    )
+    .get(entry, s.agent_id);
+  return isHanded
+    ? { entries: conversationAroundOf(db, entry) }
+    : { error: `Not done: entry ${entry} was not handed to you.` };
 }

@@ -5,12 +5,7 @@ import { settings } from "../core/settings";
 import type { SourceEvent } from "../records/source";
 import { readCalendarEvents } from "../sources/google-calendar-events";
 import { readScreen } from "../sources/screen";
-import {
-  openStore,
-  type Stay,
-  visits,
-  withStore,
-} from "../sources/voice-server";
+import { openStore, type Stay, withStore } from "../sources/voice-server";
 import {
   type NamingQueueItem,
   ownAnswerOf,
@@ -28,6 +23,7 @@ import {
   HEARD_WITHIN,
   scheduledOf,
 } from "./naming-context";
+import { staysOnDays } from "./places";
 import { chunks } from "./run";
 import { enabledSources, kindOf } from "./sources";
 import type { SpokenPart } from "./spoken-conversations";
@@ -85,24 +81,12 @@ async function readCalendarDay(dates: string[]): Promise<DayEvent[]> {
 }
 
 /**
- * Bounded stays (`visits`) over `dates`, chunked into 7-day spans so multi-month runs never hit the 200-stay cap.
- * Read-only; returns empty on error so location outages never break voice naming.
+ * Bounded stays (`staysOnDays`) over `dates`, chunked into 7-day calendar spans so multi-month runs never hit the
+ * 200-stay cap. Read-only; returns empty on error so location outages never break voice naming.
  */
 async function readStaysForDays(dates: string[]): Promise<Stay[]> {
-  if (dates.length === 0) {
-    return [];
-  }
-  const sorted = [...new Set(dates)].sort();
   try {
-    const out: Stay[] = [];
-    for (const group of chunks(sorted, 7)) {
-      const from = dayStart(group[0] as string).toISOString();
-      const to = dayStart(daysBefore(group.at(-1) as string, -1)).toISOString();
-      // biome-ignore lint/performance/noAwaitInLoops: bounded 7-day chunks
-      const found = await visits({ from, to });
-      out.push(...found);
-    }
-    return [...new Map(out.map((s) => [JSON.stringify(s), s])).values()];
+    return await staysOnDays(dates);
   } catch (e) {
     log("run.error", { ...errorOf(e), step: "voice-naming.visits" });
     return [];

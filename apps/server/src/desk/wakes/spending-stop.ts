@@ -4,15 +4,15 @@ import {
   type AssignmentRow,
   agentOf,
   assignmentOf,
-  assignmentOfCard,
+  assignmentOfDecision,
   HIS_ASK_CAUSES,
   openTurn,
   SPENDING_STOP,
 } from "../../host/desk-read";
 import { assignmentTurnsOf } from "../../host/desk-turn-reads";
 import { budgetOf, monthBudgetOf, spendingStopOf } from "../../host/spending";
-import { deliveryOf } from "../../memory/decision-delivery";
-import { decisionsNow } from "../../memory/decisions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import { deliveryOf } from "../../memory/decisions/decision-delivery";
 import { readMatterNow } from "../../memory/matters/matter-folds";
 import { readMatterBook } from "../../memory/matters/matters";
 import { spendOfTurn, type TurnSpent } from "../../memory/spends";
@@ -21,7 +21,7 @@ import { dayNow } from "../../memory/zones";
 import { briefText } from "../../models/prompt-parts";
 import type { Desk } from "../store/desk-store";
 
-// Per-assignment spending-stop evaluation and wait binding (`spending_stop_card`): holds non-answer wakes only while
+// Per-assignment spending-stop evaluation and wait binding (`spending_stop_decision`): holds non-answer wakes only while
 // a visible approval card for this exact assignment is open, and raises the stop only on his visible approval of that
 // card's `approve_option` since the latest budget instruction.
 
@@ -35,11 +35,11 @@ const KEEP_GOING = "keep_going";
 const STOP_HERE = "stop_here";
 
 /**
- * Binds decision `decision` in `spending_stop_card`, its approve option `KEEP_GOING`, when `agentId`'s open turn on
+ * Binds decision `decision` in `spending_stop_decision`, its approve option `KEEP_GOING`, when `agentId`'s open turn on
  * `assignmentId` is at a spending stop (`SPENDING_STOP` or `stopped_spending`); refuses (throws) such a card whose
- * options lack it. Called inside `askDecision`'s card transaction so `spending_stop_card` has one module owner.
+ * options lack it. Called inside `askDecision`'s card transaction so `spending_stop_decision` has one module owner.
  */
-export function recordSpendingStopCard(
+export function recordSpendingStopDecision(
   db: Desk["db"],
   decision: string,
   home: { agent_id: string; id: string },
@@ -62,7 +62,7 @@ export function recordSpendingStopCard(
     );
   }
   db.run(
-    "insert or replace into spending_stop_card (decision_id, assignment_id, turn_id, approve_option, asked_at) values (?, ?, ?, ?, ?)",
+    "insert or replace into spending_stop_decision (decision_id, assignment_id, turn_id, approve_option, asked_at) values (?, ?, ?, ?, ?)",
     [decision, home.id, turn.id, KEEP_GOING, clock().toISOString()]
   );
 }
@@ -73,27 +73,27 @@ const turnUsdOf = (t: TurnSpent) =>
 
 /**
  * What assignment `id` cost across its turns (billed, else its models' list price), whether it currently awaits his answer on a visible
- * `spending_stop_card` owned by `id` (never a sent-back, withdrawn, lapsed, or missing card), and how many visible
- * `spending_stop_card`s of `id` he approved with their `approve_option` on or after `since` (a new budget instruction
+ * `spending_stop_decision` owned by `id` (never a sent-back, withdrawn, lapsed, or missing card), and how many visible
+ * `spending_stop_decision`s of `id` he approved with their `approve_option` on or after `since` (a new budget instruction
  * starts its own count).
  */
 function spentOf(db: Desk["db"], id: string, since = "") {
   const usd = assignmentTurnsOf(db, id).reduce((n, t) => n + turnUsdOf(t), 0);
   const bound = db
     .query<{ approve_option: string; decision_id: string }, [string]>(
-      "select decision_id, approve_option from spending_stop_card where assignment_id = ?"
+      "select decision_id, approve_option from spending_stop_decision where assignment_id = ?"
     )
     .all(id);
   if (bound.length === 0) {
     return { approvedStops: 0, isWaitingApproval: false, usd };
   }
   const now = clock();
-  const byId = new Map(decisionsNow(now).map((d) => [d.id, d]));
+  const byId = new Map(agentQuestionsNow(now).map((d) => [d.id, d]));
   let isWaitingApproval = false;
   let approvedStops = 0;
   for (const row of bound) {
     const d = byId.get(row.decision_id);
-    if (!d || assignmentOfCard(db, d) !== id) {
+    if (!d || assignmentOfDecision(db, d) !== id) {
       continue;
     }
     const delivery = deliveryOf(d, now).state;
@@ -170,7 +170,7 @@ export async function spendingStopNow(
  * for its notes and its card), when its assignment reached its stop; null otherwise, and for his own words (his asks,
  * `HIS_ASK_CAUSES`, and his answer to the main session: its background turns stop like any agent's), no turn, or a
  * turn already stopped for spending. The turn keeps its cause and records `stopped_spending = 1` so its
- * `request_decision` call binds its card in `spending_stop_card`.
+ * `request_decision` call binds its card in `spending_stop_decision`.
  */
 export async function spendingStopInTurn(
   { db }: Desk,

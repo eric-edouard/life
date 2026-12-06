@@ -27,67 +27,53 @@ const talk = [
 const replyOf = (moves: unknown[], exchange = 0) => ({
   exchanges: [{ exchange, moves }],
 });
-const INTENDS = {
-  code: "intends",
-  line: 2,
-  quote: "je vais lui demander de me prêter 200 euros",
-};
+const mention = (line: number, quote: string, who = "Marc") => ({
+  code: "mention",
+  line,
+  quote,
+  who,
+});
+const LEND = mention(2, "je vais lui demander de me prêter 200 euros", "lui");
 
 test("a move is kept with the words of its line, who wrote it and when; what is not in the words is dropped", () => {
   const { dropped, exchanges, missing, offLine } = checkedMoves(
     replyOf([
+      // An older reply's fields beyond the mention are read past.
+      { ...mention(0, "J'AI EU LE POSTE", "Lyon boss"), tone: "positive" },
+      // A quote too short for the quote check holds when it is on its short line, which is then quoted whole.
+      mention(1, "Bravo", "Ana"),
+      LEND,
+      // Dropped: words not in the exchange, words not on a short line, a self-report (no longer read), a line that is
+      // none, a mention with no one named.
+      mention(0, "merci beaucoup pour tout"),
+      mention(1, "well done"),
       {
         code: "feels",
         line: 0,
-        quote: "J'AI EU LE POSTE",
+        quote: "j'ai eu le poste",
         valence: "positive",
       },
-      // A quote too short for the quote check holds when it is on its short line, which is then quoted whole.
-      { code: "feels", line: 1, quote: "Bravo", valence: "positive" },
-      INTENDS,
-      // Dropped: words not in the exchange, words not on a short line, a code that is none, a line that is none.
-      { code: "wants", line: 0, quote: "merci beaucoup pour tout" },
-      { code: "wants", line: 1, quote: "well done" },
-      { code: "flatters", line: 0, quote: "j'ai eu le poste" },
-      { code: "wants", line: 9, quote: "bravo" },
-      { code: "believes", line: 2, quote: "je vais lui demander de me prêter" },
+      mention(9, "bravo"),
+      { code: "mention", line: 2, quote: "je vais lui demander" },
     ]),
     talk,
     [0]
   );
   expect(exchanges[0]?.moves as unknown).toEqual([
     {
+      ...mention(0, "j'ai eu le poste", "Lyon boss"),
       at: talk[0]?.at,
       by: "them",
-      code: "feels",
-      line: 0,
-      quote: "j'ai eu le poste",
-      valence: "positive",
     },
-    {
-      at: talk[1]?.at,
-      by: "me",
-      code: "feels",
-      line: 1,
-      quote: "bravo",
-      valence: "positive",
-    },
-    { ...INTENDS, at: talk[2]?.at, by: "me" },
-    // A second move on one line by one person is kept: every move counts.
-    {
-      at: talk[2]?.at,
-      by: "me",
-      code: "believes",
-      line: 2,
-      quote: "je vais lui demander de me prêter",
-    },
+    { ...mention(1, "bravo", "Ana"), at: talk[1]?.at, by: "me" },
+    { ...LEND, at: talk[2]?.at, by: "me" },
   ]);
-  expect([dropped, missing, offLine]).toEqual([4, 0, 0]);
+  expect([dropped, missing, offLine]).toEqual([5, 0, 0]);
 });
 
 test("a quote found on another line of its exchange moves there and is counted", () => {
   const { exchanges, offLine } = checkedMoves(
-    replyOf([{ ...INTENDS, line: 0, quote: "prêter 200 euros" }]),
+    replyOf([{ ...LEND, line: 0, quote: "prêter 200 euros" }]),
     talk,
     [0]
   );
@@ -106,21 +92,15 @@ test("a move stays inside its exchange; an exchange the batch does not hold is m
     {
       exchanges: [
         // Its quote is in the other exchange: dropped, not moved there.
-        { exchange: 0, moves: [{ ...INTENDS, line: 1 }] },
-        {
-          exchange: 2,
-          moves: [INTENDS, { code: "wants", line: 3, quote: "audio call" }],
-        },
+        { exchange: 0, moves: [{ ...LEND, line: 1 }] },
+        { exchange: 2, moves: [LEND, mention(3, "audio call")] },
         { exchange: 7, moves: [] },
       ],
     },
     batch,
     [0, 2]
   );
-  expect(exchanges.map((x) => x.moves.map((m) => m.code))).toEqual([
-    [],
-    ["intends"],
-  ]);
+  expect(exchanges.map((x) => x.moves.map((m) => m.line))).toEqual([[], [2]]);
   expect(missing).toBe(0);
   expect(checkedMoves(replyOf([], 7), batch, [0, 2]).missing).toBe(2);
   expect(() => checkedMoves({ moves: [] }, talk, [0])).toThrow();
@@ -128,19 +108,9 @@ test("a move stays inside its exchange; an exchange the batch does not hold is m
 
 test("two people talked about on one line are two mentions", () => {
   const line = [msg(0, false, "Marc et Julie ont annulé au dernier moment")];
-  const mention = (who: string) => ({
-    code: "mention",
-    kind: "fact",
-    line: 0,
-    purpose: "complains",
-    quote: "Marc et Julie ont annulé",
-    reported: false,
-    scope: "act",
-    tone: "negative",
-    who,
-  });
+  const said = (who: string) => mention(0, "Marc et Julie ont annulé", who);
   const { exchanges } = checkedMoves(
-    replyOf([mention("Marc"), mention("Julie"), mention("Marc")]),
+    replyOf([said("Marc"), said("Julie"), said("Marc")]),
     line,
     [0]
   );
@@ -162,7 +132,7 @@ test("a call shows the exchange as numbered lines; a stored reply is checked aga
       messages: call.keys,
       promptDigest: "a".repeat(16),
       read,
-      reply: replyOf([INTENDS]),
+      reply: replyOf([LEND]),
       schemaVersion: 1,
       starts: call.starts,
     });
@@ -175,8 +145,8 @@ test("a call shows the exchange as numbered lines; a stored reply is checked aga
   const events = new Map(talk.map((e) => [eventKey(e), e]));
   const checked = checkedOf([line], events);
   expect([...checked.keys()]).toEqual(["whatsapp|+1:0"]);
-  expect(checked.get("whatsapp|+1:0")?.moves.map((m) => m.code)).toEqual([
-    "intends",
+  expect(checked.get("whatsapp|+1:0")?.moves.map((m) => m.who)).toEqual([
+    "lui",
   ]);
   // A line that read a message no longer there is left out; a retired read's line is never read.
   expect(checkedOf([line], new Map()).size).toBe(0);

@@ -48,7 +48,7 @@ struct OnboardingView: View {
     /// Rows visible in the setup card during this sitting: pending rows + anything completed in this sitting.
     private var displayedPendingAccesses: [PhoneAccess] {
         OnboardingStore.activeAccesses.filter {
-            PhoneAccess.isPending(onboarding.status($0))
+            $0.isShownInCard(onboarding.status($0))
                 || completedThisSitting.contains($0)
                 || inFlight.contains($0)
         }

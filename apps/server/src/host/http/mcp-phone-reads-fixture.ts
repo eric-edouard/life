@@ -1,6 +1,6 @@
-import type { CheckInputs } from "../../memory/check-context";
-import { nameGroupsOf } from "../../memory/check-sentences";
-import { nameRow } from "../../memory/checks-test-inputs";
+import type { DecisionInputs } from "../../memory/decisions/decision-context";
+import { nameGroupsOf } from "../../memory/decisions/decision-sentences";
+import { nameRow } from "../../memory/decisions/decisions-test-inputs";
 import { networkIdentityOf } from "../../memory/network-identity";
 import { partyOf } from "../../memory/party";
 
@@ -104,7 +104,7 @@ export const kitOnWhatsapp = new Map([
   ],
 ]);
 /** One check of every kind: a decision with a draft to a guessed person, an ending, a new matter, a guessed person, a Contacts card, a name, a voice, a same person. */
-export const madeUpBase: Omit<CheckInputs, "nameGroups"> = {
+export const madeUpBase: Omit<DecisionInputs, "nameGroups"> = {
   atOrganizations: [
     {
       evidence: "Their Contacts card says “Owner, Test Bakery”.",
@@ -523,7 +523,7 @@ export const madeUpBase: Omit<CheckInputs, "nameGroups"> = {
     ],
   ]),
 };
-export const madeUpInbox: CheckInputs = {
+export const madeUpInbox: DecisionInputs = {
   ...madeUpBase,
   nameGroups: nameGroupsOf({
     ...madeUpBase,

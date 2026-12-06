@@ -1,11 +1,12 @@
-import { expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { expect, spyOn, test } from "bun:test";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { readOwnerName } from "../../models/prompt-parts";
 import { MatterUpsert } from "../../records/matter-version";
 import { firstNameOf } from "../../records/truth";
+import { readsOf } from "../run";
 import {
   MatterEvalFixture,
   matterEvalFailuresOf,
@@ -140,6 +141,10 @@ test("runMatterFixture scores recall, precision, closureRecall, and zero falseCl
               },
             ],
             title: "Send signed lease",
+            wait: {
+              events: [{ person: "person:p-one" }],
+              expects: "Confirmation from the other party",
+            },
           },
         ],
       });
@@ -341,6 +346,10 @@ test("runMatterFixture gates offers via shouldInterrupt/markOffered across batch
                 },
               ],
               title: "Sign lease",
+              wait: {
+                events: [{ person: "person:p-one" }],
+                expects: "Confirmation from the other party",
+              },
             },
             // Low-impact / uncertain offer: shouldInterrupt suppresses it -> must NOT count as notified/unwanted.
             {
@@ -358,6 +367,10 @@ test("runMatterFixture gates offers via shouldInterrupt/markOffered across batch
                 },
               ],
               title: "Read blog",
+              wait: {
+                events: [{ person: "person:p-one" }],
+                expects: "Confirmation from the other party",
+              },
             },
           ],
         });
@@ -385,6 +398,10 @@ test("runMatterFixture gates offers via shouldInterrupt/markOffered across batch
                 },
               ],
               title: "Sign lease today",
+              wait: {
+                events: [{ person: "person:p-one" }],
+                expects: "Confirmation from the other party",
+              },
             },
           ],
         });
@@ -424,6 +441,10 @@ test("runMatterFixture gates offers via shouldInterrupt/markOffered across batch
                   },
                 ],
                 title: "Sign lease today",
+                wait: {
+                  events: [{ person: "person:p-one" }],
+                  expects: "Confirmation from the other party",
+                },
               },
             ]
           : [],
@@ -542,4 +563,39 @@ test("readMatterFixture fills the owner's name and first name", () => {
   );
   const owner = readOwnerName();
   expect(readMatterFixture(file).name).toBe(`${owner} / ${firstNameOf(owner)}`);
+});
+
+test("matter-eval-call-timeout: a hung call is terminated and retried once", async () => {
+  const { askOnce } = await import("../../models/llm");
+  const durations: number[] = [];
+  const spawn = spyOn(Bun, "spawn").mockImplementation(((
+    _cmd: string[],
+    opts: { timeout: number }
+  ) => {
+    durations.push(opts.timeout);
+    return {
+      exited: Bun.sleep(opts.timeout + 2).then(() => 143),
+      signalCode: "SIGTERM",
+      stderr: new Response("").body,
+      stdout: new Response("").body,
+    };
+  }) as unknown as typeof Bun.spawn);
+  const dir = mkdtempSync(join(tmpdir(), "matter-eval-timeout-"));
+  try {
+    await expect(
+      askOnce({
+        dir,
+        input: {},
+        llm: { engine: "claude", model: "fixture" },
+        prompt: "memory-matter-observer.v11",
+        reads: readsOf([{ source: "memory", unit: "fixture" }]),
+        run: "fixture",
+        timeoutMs: 5,
+      })
+    ).rejects.toThrow("timed out");
+    expect(durations).toEqual([5, 5]);
+  } finally {
+    spawn.mockRestore();
+    rmSync(dir, { force: true, recursive: true });
+  }
 });

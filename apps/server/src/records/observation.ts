@@ -207,8 +207,8 @@ export type Cut = z.infer<typeof Cut>;
  * `matter-direction` is his goal or next step for a matter, pinned by its steps (all of them, as `read_matter` lists
  * them): his goal always wins over Life's draft, his next step until the matter gets a new step (`directionsOf`).
  * `new-matter-dismissed` is his Dismiss on a new matter check, pinned by its steps: that matter is never offered again.
- * `check-dismissed` is his word that one of Life's own questions (`DISMISSABLE_CHECKS`) is not worth asking, by its ref
- * (his "I don't care", tapped or said): it is never asked again (`checksNow`); his word only. A name's is `name:<nameKey>`.
+ * `decision-dismissed` is his word that one of Life's own questions (`DISMISSABLE_DECISIONS`) is not worth asking, by its ref
+ * (his "I don't care", tapped or said): it is never asked again (`decisionsNow`); his word only. A name's is `name:<nameKey>`.
  * `matter-important` is his one mark on a matter, on or off, pinned by its steps: the latest for a matter wins
  * (`importantIdsOf`); his word only, never Life's or an agent's. `matter-icon` is his pick of a matter's icon, pinned by
  * its steps: the latest for a matter wins, null gives it back to Life's pick (`chosenIconsOf`); his word only.
@@ -221,6 +221,8 @@ export type Cut = z.infer<typeof Cut>;
  * the one he picked. `deferred` is his Later on any check, by its `ref`: until `until` (an instant Life picked, or a
  * `later` instruction's; one naming home, 24 hours, ended when read once he arrived home), the latest for a ref wins (replaced `your-move-not-now` on 25 Nov 2026). `not-at-organization` is
  * his No on an at organization card: `person` is not at `organization`, and that pair is never asked again (life#874).
+ * `move-ended` is what his Mark as done or Drop on a your move card (`ref`) closed: its `steps`, their to-do `items`, and the
+ * matter log's revision it left (`matterRev`; lines before #2443's E2b-2 hold a version's `rev`); his Undo takes back exactly that (`moveEndToUndoOf`), never read as an ending.
  * `deleted` is his word that something goes from his memory: `refs` (units, facts, episodes, messages, turns, files, matters,
  * cards) whose line is gone, and `cuts` (words inside a line, by their places and a digest, never the words themselves).
  * `oldHashes` are the hashes of the units it changed, so a fact read from those words is deleted, not replaced; `shown`
@@ -301,7 +303,7 @@ export const Correction = z
     z
       .object({
         ...Correcting,
-        kind: z.literal("check-dismissed"),
+        kind: z.literal("decision-dismissed"),
         ref: z.string().min(1),
       })
       .strict(),
@@ -351,6 +353,37 @@ export const Correction = z
         ...Correcting,
         kind: z.literal("matter-reopened"),
         ...PINNED,
+      })
+      .strict(),
+    z
+      .object({
+        ...Correcting,
+        /** Its context and the line that raised it (`said`), as he saw them, for that row too. */
+        context: z.string().nullable().optional(),
+        dropped: z.literal(true).optional(),
+        /** Its to-do items (ledger keys): ticked, or removed on his Drop (`dropped`). */
+        items: z.array(z.string().min(1)),
+        kind: z.literal("move-ended"),
+        matter: z.string().min(1),
+        /** The matter store's version his tap wrote, when it wrote one: his Undo puts back the one before it. */
+        matterRev: z.number().int().optional(),
+        ref: z.string().startsWith("move:"),
+        said: z
+          .object({
+            at: z.string().nullable(),
+            by: z.string().nullable(),
+            channel: z.string().nullable(),
+            text: z.string(),
+            to: z.string().nullable(),
+          })
+          .strict()
+          .nullable()
+          .optional(),
+        steps: z.array(z.string().min(1)).min(1),
+        /** The card's title as he saw it (its step's words), for its settled row while his Undo shows. */
+        title: z.string(),
+        /** When its `context` and `said` were read for his tap: a deletion at or after it hides them. */
+        wordsReadAt: isoDateTime.optional(),
       })
       .strict(),
     z

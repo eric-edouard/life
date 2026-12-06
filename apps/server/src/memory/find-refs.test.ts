@@ -19,8 +19,8 @@ import {
   voiceStore,
 } from "../sources/store-fixtures";
 import { apply } from "../sources/voice-server";
-import { DECISIONS } from "./decision-lines";
-import { requestDecision } from "./decisions";
+import { DECISIONS } from "./decisions/agent-question-lines";
+import { requestDecision } from "./decisions/agent-questions";
 import {
   findMessageIn,
   findRef,
@@ -40,13 +40,11 @@ import * as sources from "./sources";
 afterEach(() => mock.restore());
 
 const MATTER = "matter_aaaaaaaaaaaa";
-const LONE = "obs_bbbbbbbbbbbb";
 const OBS = "obs_cccccccccccc";
 const reads: SharedReads = {
   book: () =>
     Promise.resolve([
       { id: MATTER, steps: [] },
-      { id: LONE, steps: [] },
       {
         id: "matter_eeeeeeeeeeee",
         steps: [{ kind: "todo_item", ref: "entry_eeeeeeeeeeee" }],
@@ -72,7 +70,7 @@ const found = async (id: string) => {
 };
 
 test("each kind: a live ref is found, a dead one says why", async () => {
-  expect(await found("ask/card")).toBe(true);
+  expect(await found("ask/decision")).toBe(true);
   expect(await found("ask/draft")).toBe(true);
   expect(await found("ask/nope")).toContain("no page ask/nope");
   expect(await found("person:test-ana/now")).toBe(true);
@@ -89,8 +87,6 @@ test("each kind: a live ref is found, a dead one says why", async () => {
   expect(await found("matter_dddddddddddd")).toBe(
     "no matter matter_dddddddddddd"
   );
-  // A lone observation's matter has its id: found as the matter.
-  expect(await found(LONE)).toBe(true);
   // A to-do item held in a larger matter opens that matter (life#2087: a card closing it links each open step).
   expect(await found("entry_eeeeeeeeeeee")).toBe(true);
   expect(await found("entry_ffffffffffff")).toBe(
@@ -202,7 +198,7 @@ test("fetch prints a miss as before", async () => {
     await openById("unit_000000000000", undefined, undefined, none)
   ).toContain("(no unit unit_000000000000)");
   expect(await openById("ask/nope", undefined, undefined, none)).toContain(
-    "(no page ask/nope: ask/card, ask/draft"
+    "(no page ask/nope: ask/decision, ask/draft"
   );
 });
 

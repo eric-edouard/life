@@ -1,9 +1,15 @@
 import { clock } from "../core/clock";
-import { withdrawnOf } from "./decision-lines";
-import { sinceOf } from "./decision-send";
-import { appendWithdrawals, decisionsNow } from "./decisions";
-import { readHisMailTo, wroteSince } from "./draft-send";
+import { withdrawnOf } from "./decisions/agent-question-lines";
+import {
+  agentQuestionsNow,
+  appendWithdrawals,
+} from "./decisions/agent-questions";
+import { sinceOf } from "./decisions/decision-send";
+import type { StoredDraft } from "./draft";
+import { type HisMail, readHisMailTo, wroteSince } from "./draft-send";
 import { recordMatterControl } from "./matters/matter-controls";
+import { OWNER } from "./read-truth";
+import { enabledSources } from "./sources";
 
 // His own send answers a card: in its draft's chat, or by mail to its recipients. Life withdraws it, by code, and the
 // matter becomes his to move (plan step 6, "Who acts next").
@@ -11,20 +17,63 @@ import { recordMatterControl } from "./matters/matter-controls";
 /** Why Life withdraws a card whose chat he answered himself, as its asker reads it. */
 const ANSWERED_IN_CHAT = "he answered in the chat himself";
 
+/** A mail subject's reply and forward prefixes, as mail apps write them. */
+const REPLY_PREFIXES = /^(\s*(re|fwd?|tr|aw|wg)\s*:)+/i;
+const SPACES = /\s+/g;
+/** A mail subject as one thread reads it in every inbox: its reply and forward prefixes, case and spacing aside. */
+const subjectKeyOf = (subject: string) =>
+  subject.replace(REPLY_PREFIXES, "").replace(SPACES, " ").trim().toLowerCase();
+
 /**
- * Withdraws each open card he answered himself since it was asked (`sinceOf`), by code: his message in its draft's chat
- * (only that he wrote acts, `fromMe`, never what; anyone else's leaves it open, its send refused), or his own mail to a
- * mail draft's recipients (`readHisMail`). His send is his act: the card's matter becomes his (`take`), Life starting
- * nothing on it until his hand-back. Its asker hears `decision.withdrawn`. Run by the watcher every 30 s. Returns the
- * ids withdrawn.
+ * The mail of his (`mails`, from every inbox, `readHisMailTo`) that answers mail draft `d` asked at `since`: any to its
+ * recipients after the ask (his send is his act), or one on its thread's subject sent before the ask but after the
+ * thread's last line from someone else (`d.recent`): his reply from another inbox, which the draft would only repeat
+ * (the shop report, 3 Dec 2026). None for a chat draft. Pure.
+ */
+export function hisAnswerMailOf(
+  d: Pick<StoredDraft, "recent" | "subject"> | undefined,
+  mails: readonly Pick<HisMail, "at" | "subject">[],
+  since: Date
+) {
+  if (!d?.subject) {
+    return;
+  }
+  const asked = since.getTime();
+  const theirs = (d.recent ?? [])
+    .filter((r) => r.sender.ref !== OWNER)
+    .map((r) => Date.parse(r.at));
+  const floor = theirs.length > 0 ? Math.max(...theirs) : asked;
+  const key = subjectKeyOf(d.subject);
+  return mails.find((m) => {
+    const at = Date.parse(m.at);
+    return (
+      at > asked ||
+      (at > floor && key !== "" && subjectKeyOf(m.subject) === key)
+    );
+  });
+}
+
+/** Every mail of his to a draft's recipients from every inbox Life reads (`readHisMailTo`, no cap): the watcher's read. */
+const readAllHisMailTo = (d: StoredDraft | undefined, now: Date) =>
+  readHisMailTo(d, now, enabledSources(), Number.POSITIVE_INFINITY);
+
+/**
+ * Withdraws each open card he answered himself, by code: his message in its draft's chat since it was asked
+ * (`sinceOf`; only that he wrote acts, `fromMe`, never what; anyone else's leaves it open, its send refused), or his
+ * own mail from any inbox answering a mail draft (`hisAnswerMailOf` over `readHisMail`). His send is his act: the
+ * card's matter becomes his (`take`), Life starting nothing on it until his hand-back. Its asker hears
+ * `decision.withdrawn`. Run by the watcher every 30 s. Returns the ids withdrawn.
  * ponytail: a new 1:1 chat by its number has no chat key, so it is never withdrawn.
  */
 export function withdrawDraftsAnsweredInChat(
   now = clock(),
   wrote = wroteSince,
-  readHisMail = readHisMailTo
+  readHisMail: (
+    d: StoredDraft | undefined,
+    now: Date
+  ) => HisMail[] = readAllHisMailTo
 ) {
-  const open = decisionsNow(now).filter((d) => d.state === "open");
+  const open = agentQuestionsNow(now).filter((d) => d.state === "open");
   const inChats = open.flatMap((d) =>
     d.draft?.chat ? [{ d, draft: d.draft }] : []
   );
@@ -39,10 +88,9 @@ export function withdrawDraftsAnsweredInChat(
     }
   });
   for (const d of open) {
-    const since = sinceOf(d).toISOString();
     const mail = his.has(d.id)
       ? undefined
-      : readHisMail(d.draft, now).find((m) => m.at > since);
+      : hisAnswerMailOf(d.draft, readHisMail(d.draft, now), sinceOf(d));
     if (mail) {
       his.set(d.id, mail.at);
     }

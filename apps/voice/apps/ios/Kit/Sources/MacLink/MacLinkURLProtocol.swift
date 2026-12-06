@@ -248,6 +248,7 @@ public actor MacLinkDialer {
     /// How a connection to a Mac is made: nil, by iroh from this process's endpoint (`shared`); a fake in tests.
     private let dialer: (@Sendable (MacLinkAddress) async throws -> any MacLinkConnection)?
     private var endpoint: Task<Endpoint, any Error>?
+    private var boundRelay: String?
     /// The dial each Mac's next request goes over. Behind a lock, not the actor: a request given up on lets its
     /// connection go from its cancellation handler, which cannot wait for the actor.
     private let connections = Mutex<[String: Dial]>([:])
@@ -297,12 +298,38 @@ public actor MacLinkDialer {
         let endpoint = try await bound(relay: address.relay).value
         let connection = try await Self.dial(address, alpn: Self.proveAlpn, from: endpoint)
         defer { try? connection.close(errorCode: 0, reason: Data()) }
-        let stream = try await connection.openBi()
-        let proof = ([code] + Self.ids).joined(separator: "\n")
-        try await stream.send().writeAll(buf: Data(proof.utf8))
-        try await stream.send().finish()
-        let answer = try await stream.recv().readToEnd(sizeLimit: 16)
-        return String(decoding: answer, as: UTF8.self).hasPrefix("ok")
+        // A Mac that took the dial but never answers must not hold the pairing: the stream calls are bounded too.
+        return try await Self.within(Self.dialFor) {
+            let stream = try await connection.openBi()
+            let proof = ([code] + Self.ids).joined(separator: "\n")
+            try await stream.send().writeAll(buf: Data(proof.utf8))
+            try await stream.send().finish()
+            let answer = try await stream.recv().readToEnd(sizeLimit: 16)
+            return String(decoding: answer, as: UTF8.self).hasPrefix("ok")
+        }
+    }
+
+    /// `work`, or `URLError.timedOut` once `limit` passes, or `CancellationError` on a cancel: iroh's calls never end on
+    /// one, so the race leaves the stalled call behind and returns at once. ponytail: repeated stalls leave uncancelled
+    /// iroh tasks alive until iroh returns; cancel them if iroh-ffi exposes cancellation (#2463).
+    nonisolated static func within<T: Sendable>(
+        _ limit: Duration, _ work: @escaping @Sendable () async throws -> T
+    ) async throws -> T {
+        let (results, sink) = AsyncThrowingStream<T, any Error>.makeStream()
+        Task {
+            do { sink.yield(try await work()) } catch { sink.finish(throwing: error) }
+            sink.finish()
+        }
+        Task {
+            try? await Task.sleep(for: limit)
+            sink.finish(throwing: URLError(.timedOut))
+        }
+        return try await withTaskCancellationHandler {
+            for try await value in results { return value }
+            throw CancellationError()
+        } onCancel: {
+            sink.finish(throwing: CancellationError())
+        }
     }
 
     /// A new stream: on the connection held, or a new one when it is gone.
@@ -343,10 +370,11 @@ public actor MacLinkDialer {
         "\(connection.closeReason() ?? "") \(error)".contains("not paired")
     }
 
-    // ponytail: the endpoint keeps the relay of the first Mac dialed; rebind when a phone pairs with a Mac on another relay.
+    /// The endpoint is bound to one relay: a Mac on another relay (a new pairing) gets a new endpoint.
     private func bound(relay: String) throws -> Task<Endpoint, any Error> {
         guard let keys = Self.keys() else { throw URLError(.cannotConnectToHost) }
-        if let endpoint { return endpoint }
+        if let endpoint, boundRelay == relay { return endpoint }
+        boundRelay = relay
         let bind = Task {
             let builder = EndpointBuilder()
             builder.applyMinimal()
@@ -364,7 +392,7 @@ public actor MacLinkDialer {
         let deadline = ContinuousClock.now + dialFor
         while true {
             do {
-                return try await endpoint.connect(addr: to, alpn: alpn)
+                return try await within(dialFor) { try await endpoint.connect(addr: to, alpn: alpn) }
             } catch  where ContinuousClock.now < deadline {
                 try await Task.sleep(for: .seconds(1))
             }

@@ -6,7 +6,7 @@ import Library
 // does (a reply, a reaction, mentions, a file) comes from the draft's own fields, which Life refused when its chat
 // can't take them: never from a list of networks.
 
-extension Check {
+extension Decision {
     /// A draft card's chat as the card heads it (`draftHeadOf`): the network in words, the chat's name.
     public struct Head: Decodable, Sendable, Equatable {
         public let network: String
@@ -20,7 +20,7 @@ public enum FileKind: String, UnknownTolerant, Sendable {
     case unknown
 }
 
-extension Check.Draft {
+extension Decision.Draft {
     /// One of the chat's last messages before the card was asked (`RecentMessage`, `memory/draft.ts`).
     public struct Recent: Decodable, Sendable, Equatable {
         public struct File: Decodable, Sendable, Equatable {
@@ -133,7 +133,7 @@ extension String.UTF16View {
     }
 }
 
-extension Check {
+extension Decision {
     /// A mail draft as its card shows it: the thread's message it answers on one line, then every field the send uses.
     public struct MailSheet: Sendable, Equatable {
         public struct Thread: Sendable, Equatable {
@@ -210,7 +210,7 @@ extension Check {
     }
 }
 
-extension Check.Draft.File {
+extension Decision.Draft.File {
     /// A photo shows as a picture, any other file as its name and size.
     public var isPhoto: Bool { mime?.hasPrefix("image/") ?? false }
 }

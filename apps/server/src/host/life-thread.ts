@@ -1,32 +1,42 @@
 import type { Database } from "bun:sqlite";
 import { clock, DAY } from "../core/clock";
 import { readChangeStamp } from "../core/files";
-import { rateOffersOf } from "../memory/decision-after-answer";
-import { deliveryOf } from "../memory/decision-delivery";
-import type { Decision } from "../memory/decision-lines";
-import { actOutcomeOf } from "../memory/decision-state";
-import { decisionsNow } from "../memory/decisions";
+import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
+import { actOutcomeOf } from "../memory/decisions/agent-question-state";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import { rateOffersOf } from "../memory/decisions/decision-after-answer";
+import { deliveryOf } from "../memory/decisions/decision-delivery";
+import {
+  type Decision,
+  LIFE_DECISIONS,
+} from "../memory/decisions/life-decisions";
 import type {
   DeletionCopy,
   ThreadEntriesHolding,
 } from "../memory/delete-from-memory";
-import type { Check } from "../memory/life-checks";
-import { MATTER_BOOK_READS } from "../memory/matters/matter-book";
+import { isStoreBack } from "../memory/matters/matter-controls";
 import {
   iconNow,
   MATTER_ICON_PICKS,
   readLifeIcons,
 } from "../memory/matters/matter-icons";
-import type { MatterView } from "../memory/matters/matter-view";
-import { readLaterUntil, readMatterBook } from "../memory/matters/matters";
-import { deletionsNow } from "../memory/memory-files";
 import {
-  isInboxCheck,
+  MATTER_BOOK_READS,
+  type MatterView,
+  readLaterUntil,
+  readMatterBook,
+} from "../memory/matters/matters";
+import { type MoveEnded, shownMoveEndsOf } from "../memory/matters/move-ended";
+import { deletionsNow, readCorrections } from "../memory/memory-files";
+import {
+  isInboxDecision,
   type OpeningPart,
   openingPartOf,
 } from "../memory/opening-part";
 import { readPeople } from "../memory/who";
 import { dayNow, readEventZone } from "../memory/zones";
+import { answerIconOf } from "../records/answer-icon";
+import type { Correction } from "../records/observation";
 import { undoOf } from "./answer-undo";
 import { shownAskFilesOf } from "./ask-files";
 import { quietLineOf, quietLineRefOf, readDesk } from "./desk-read";
@@ -35,7 +45,7 @@ import { estimateOf, HANDED_END, type HandedKind } from "./desk-turn-reads";
 import { decisionAnswerEventMatchOf } from "./events";
 import {
   checkWithEventZones,
-  openChecksNow,
+  openDecisionsNow,
   unchangedOf,
   versionOf,
 } from "./inbox";
@@ -66,7 +76,7 @@ export type ItemState = (typeof ITEM_STATES)[number];
  * matter is (`matterStatus`), else settled; a withdrawn or lapsed card is outdated. Pure.
  */
 export function itemStateOf(x: {
-  decision?: Pick<Decision, "state">;
+  decision?: Pick<AgentQuestion, "state">;
   isOpen: boolean;
   later?: string;
   matterStatus?: MatterView["status"];
@@ -225,12 +235,12 @@ export const withMatterIcons = <
 };
 
 /** When his answer's send ended with the draft sent; null when it sent nothing. */
-const sentAtOf = (d: Decision) =>
+const sentAtOf = (d: AgentQuestion) =>
   actOutcomeOf(d, "send")?.kind === "sent" ? { at: d.send?.at } : null;
 
 /** A card he no longer needs to answer, as the thread shows it: what was asked, his answer and what came of it, and his Undo while there is one. */
 const closedCardOf = (
-  d: Decision,
+  d: AgentQuestion,
   offers: ReturnType<typeof rateOffersOf>
 ) => ({
   answer: d.answer
@@ -241,7 +251,11 @@ const closedCardOf = (
       }
     : null,
   ask: d.ask ?? null,
-  options: d.options.map(({ id, label }) => ({ id, label })),
+  options: d.options.map((o) => ({
+    icon: answerIconOf(o),
+    id: o.id,
+    label: o.label,
+  })),
   question: d.question,
   /** "How am I doing?" on it (`rateOffersOf`): his mark so far, null when none; null when not asked. */
   rate: offers.has(d.id) ? { mark: offers.get(d.id)?.mark ?? null } : null,
@@ -272,11 +286,11 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
   });
   const { entries, isOlder } =
     desk.state === "ok" ? desk.value : { entries: [], isOlder: false };
-  const all = decisionsNow(now);
+  const all = agentQuestionsNow(now);
   const offers = rateOffersOf(all);
-  // An ending check shows on its matter's page, never in the thread or its count (`isInboxCheck`).
-  const checks = await openChecksNow();
-  const open = new Map(checks.filter(isInboxCheck).map((c) => [c.ref, c]));
+  // An ending check shows on its matter's page, never in the thread or its count (`isInboxDecision`).
+  const checks = await openDecisionsNow();
+  const open = new Map(checks.filter(isInboxDecision).map((c) => [c.ref, c]));
   // Every card still open belongs to the first page, however old: what waits on him is never a page away.
   const cards = all.filter(
     (d) =>
@@ -320,7 +334,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
       const later = laterUntil(d.id);
       return {
         at: d.at,
-        card: check
+        decision: check
           ? withMatterIcons(checkWithEventZones(check), looks)
           : closedCardOf(d, offers),
         isOpen: Boolean(check),
@@ -351,7 +365,8 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
         checks,
         new Set(items.flatMap((i) => (i.kind === "ask" ? [i.ref] : []))),
         (c) => !laterUntil(c.ref),
-        (c) => lifesCheckItemOf(c, c.at ?? to, laterUntil, looks)
+        (c) => lifesCheckItemOf(c, c.at ?? to, laterUntil, looks),
+        endedMoveItemsOf(readCorrections(), now, gone)
       );
   const version = versionOf(JSON.stringify({ items, opening }));
   if (o.ifNot === version) {
@@ -366,13 +381,62 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
   };
 }
 
+/** His your move cards he ended, settled on his opening screen while their Undo shows (`shownMoveEndsOf`). */
+function endedMoveItemsOf(
+  corrections: readonly Correction[],
+  now: Date,
+  gone: ReadonlySet<string>
+) {
+  // ponytail: any deletion from when its words were read hides its stored words (`said`, `context`); match its refs if that hides too much.
+  const lastDeleted = Date.parse(
+    corrections.findLast((c) => c.kind === "deleted")?.at ?? ""
+  );
+  return shownMoveEndsOf(corrections, now, isStoreBack, gone).map((e) =>
+    endedMoveItemOf(
+      lastDeleted >= Date.parse(e.wordsReadAt ?? e.at)
+        ? { ...e, context: null, said: null }
+        : e
+    )
+  );
+}
+
+/** His your move card he ended (`move-ended`), settled: its title, context and the line that raised it as he saw them. */
+const endedMoveItemOf = (e: MoveEnded) => ({
+  at: e.at,
+  decision: {
+    answer: {
+      at: e.at,
+      note: e.note ?? null,
+      options: [e.dropped ? "drop" : "done"],
+    },
+    ask: null,
+    context: e.context ?? null,
+    options: LIFE_DECISIONS["your move"].options
+      .filter((o) => "ends" in o)
+      .map((o) => ({ icon: answerIconOf(o), id: o.id, label: o.label })),
+    question: e.title,
+    rate: null,
+    said: e.said ?? null,
+    sent: null,
+    title: e.title,
+    undo: { line: null },
+    withdrawn: null,
+  },
+  isOpen: false,
+  kind: "ask" as const,
+  later: null,
+  ref: e.ref,
+  state: "settled" as const,
+  timeZone: readEventZone(e.at),
+});
+
 /** Life's own check that shows in his thread: every one but an agent's decision (its card is placed by its delivery) and his your move card. */
-const isLifesThreadCheck = (c: Check) =>
-  c.group !== "decision" && c.group !== "your move";
+const isLifesThreadCheck = (c: Decision) =>
+  c.group !== "agent question" && c.group !== "your move";
 
 /** Life's own open check `c` as a thread item placed at `at`. */
 const lifesCheckItemOf = (
-  c: Check,
+  c: Decision,
   at: string,
   laterUntil: ReturnType<typeof readLaterUntil>,
   looks: Awaited<ReturnType<typeof matterLooks>>
@@ -380,7 +444,7 @@ const lifesCheckItemOf = (
   const later = laterUntil(c.ref);
   return {
     at,
-    card: withMatterIcons(checkWithEventZones(c), looks),
+    decision: withMatterIcons(checkWithEventZones(c), looks),
     isOpen: true,
     kind: "ask" as const,
     later: later ?? null,
@@ -404,19 +468,22 @@ const OPENING_PARTS: readonly { part: OpeningPart; says: string }[] = [
  * What his phone's opening screen shows (his ask of 4 Dec 2026), as Life says it: `greeting` ("Hi", his pick of 5 Dec 2026);
  * `parts`, each of `OPENING_PARTS` with its line and the refs of the open checks in it (`openingPartOf`), in his inbox's
  * order (`inboxOrderOf`), an empty one left out; `asks`, the item (`itemOf`) of each of those refs `inThread` lacks (a
- * your move card, an ending check), so the phone draws every row from this read. An agent's decision shows only once
+ * your move card, an ending check), so the phone draws every row from this read, then his your move cards he ended
+ * still to undo (`ended`, settled, on no part). An agent's decision shows only once
  * delivered (in the thread): the gate may hold it; an ask his Later holds (`isWaiting` false) shows on no part, so
  * with every ask held he hears that nothing waits. Pure.
  */
-const openingOf = <I>(
-  checks: readonly Check[],
+const openingOf = <I, E>(
+  checks: readonly Decision[],
   inThread: ReadonlySet<string>,
-  isWaiting: (c: Check) => boolean,
-  itemOf: (c: Check) => I
+  isWaiting: (c: Decision) => boolean,
+  itemOf: (c: Decision) => I,
+  ended: readonly E[] = []
 ) => {
   const byPart = Map.groupBy(
     checks.filter(
-      (c) => isWaiting(c) && (c.group !== "decision" || inThread.has(c.ref))
+      (c) =>
+        isWaiting(c) && (c.group !== "agent question" || inThread.has(c.ref))
     ),
     (c) => openingPartOf(c)
   );
@@ -432,7 +499,8 @@ const openingOf = <I>(
   return {
     asks: OPENING_PARTS.flatMap(({ part }) => inPart(part))
       .filter((c) => !inThread.has(c.ref))
-      .map(itemOf),
+      .map((c): I | E => itemOf(c))
+      .concat(ended),
     greeting: parts.length ? "Hi" : "Hi. Nothing's waiting on you.",
     parts,
   };
@@ -497,12 +565,12 @@ export function conversationAroundOf(db: Database, entry: number) {
  * his thread). Each: its title, his answer (its options' labels and his note), whether its draft went, and its draft (where, and the
  * words), so "send it there too" finds what he just sent (4 Dec 2026).
  */
-export function cardsAroundOf(at: string) {
+export function decisionsAroundOf(at: string) {
   const now = clock();
   const from = new Date(Date.parse(at) - DAY).toISOString();
   const gone = deletionsNow().refs;
-  const lastOf = (d: Decision) => d.answer?.at ?? d.at;
-  return decisionsNow(now)
+  const lastOf = (d: AgentQuestion) => d.answer?.at ?? d.at;
+  return agentQuestionsNow(now)
     .filter(
       (d) =>
         d.at <= at &&

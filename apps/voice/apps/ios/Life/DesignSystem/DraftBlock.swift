@@ -10,8 +10,8 @@ import UIKit
 /// each line is (`chatLines`, `textRuns`, `DraftDelivery`); a reply, a reaction, mentions or a file show only when the
 /// draft carries them, never by network. The look alone is the network's (`ChatLook`).
 struct DraftBlock: View {
-    let check: Check
-    let draft: Check.Draft
+    let check: Decision
+    let draft: Decision.Draft
     /// Where the send stands: the ticks spring in and the shadow fades as its steps pass.
     var delivery = DraftDelivery.notSent
     /// A send he tried that went nowhere: only then does the chat say "Not sent". A draft still waiting for his answer
@@ -21,7 +21,7 @@ struct DraftBlock: View {
 
     @Environment(\.calendar) private var calendar
 
-    init?(check: Check, delivery: DraftDelivery = .notSent, isBoxed: Bool = true) {
+    init?(check: Decision, delivery: DraftDelivery = .notSent, isBoxed: Bool = true) {
         guard let draft = check.draft else { return nil }
         (self.check, self.draft, self.delivery, self.isBoxed) = (
             check, draft, delivery, isBoxed
@@ -106,7 +106,7 @@ struct DraftBlock: View {
         }
     }
 
-    @ViewBuilder private func line(_ line: Check.Draft.ChatLine) -> some View {
+    @ViewBuilder private func line(_ line: Decision.Draft.ChatLine) -> some View {
         if let day = line.newDay {
             Text(SaidWords.day(day, timeZone: calendar.atZone(line.timeZone).timeZone))
                 .font(.line).foregroundStyle(Palette.muted).frame(maxWidth: .infinity)
@@ -137,7 +137,7 @@ struct DraftBlock: View {
     }
 
     /// One bubble of his per file, in order.
-    @ViewBuilder private func fileBubbles(_ files: some Collection<Check.Draft.File>) -> some View {
+    @ViewBuilder private func fileBubbles(_ files: some Collection<Decision.Draft.File>) -> some View {
         ForEach(Array(files.enumerated()), id: \.offset) { _, file in
             side(isMine: true) { drafted(fileRow(file.name, size: file.size, glyph: file.glyph)) }
         }
@@ -155,7 +155,7 @@ struct DraftBlock: View {
 
     /// The message a reply or a reaction is on, as Life stamped it: its sender as the network named them, and its
     /// whole text, in the platform's quote (WhatsApp's with its bar).
-    private func quote(_ quoted: Check.Draft.Quoted) -> some View {
+    private func quote(_ quoted: Decision.Draft.Quoted) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(quoted.sender).font(.heading).foregroundStyle(look.bar)
             Text(quoted.text).font(.line).fixedSize(horizontal: false, vertical: true).opacity(0.9)
@@ -260,8 +260,8 @@ struct DraftBlock: View {
 /// A draft card's head: the network's mark, the chat's name (Life's guess of who with a "~", no more), and, when the
 /// chat has a link of its network's, the arrow that opens it there.
 private struct ChatHead: View {
-    let check: Check
-    let draft: Check.Draft
+    let check: Decision
+    let draft: Decision.Draft
     let look: ChatLook
 
     @Environment(\.openURL) private var openURL
@@ -414,7 +414,7 @@ extension FileKind {
     }
 }
 
-extension Check.Draft.File {
+extension Decision.Draft.File {
     fileprivate var glyph: String { isPhoto ? "photo" : "doc" }
 }
 

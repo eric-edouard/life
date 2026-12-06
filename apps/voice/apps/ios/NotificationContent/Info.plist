@@ -26,8 +26,8 @@
 		<dict>
 			<key>UNNotificationExtensionCategory</key>
 			<array>
-				<string>life.card</string>
-				<string>life.card.send</string>
+				<string>life.decision</string>
+				<string>life.decision.send</string>
 			</array>
 			<key>UNNotificationExtensionDefaultContentHidden</key>
 			<true/>

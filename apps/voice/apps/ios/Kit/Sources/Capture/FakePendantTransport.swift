@@ -269,7 +269,8 @@
 
         public func start() { continuation.yield(.availability(availability)) }
 
-        public func scan() {
+        public func scan(for kind: DeviceKind?) {
+            guard kind != .omi else { return }
             isScanning = true
             reachIfPossible()
         }

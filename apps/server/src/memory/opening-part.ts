@@ -1,5 +1,5 @@
 import { clock, daysBefore } from "../core/clock";
-import type { CheckGroup } from "../core/names";
+import type { DecisionGroup } from "../core/names";
 import { wall, zoneNow } from "./zones";
 
 /**
@@ -19,13 +19,18 @@ interface Rankable {
   /** His complaint on it at work with the caretaker: it then leaves his opening screen. */
   beingFixed?: unknown;
   deadline: string | null;
-  group: CheckGroup;
+  group: DecisionGroup;
   /** A your move card's: whether it is due (`now`) and whether it is on its matter's page only (`askOfStep`). */
   [HOW_ASKED]?: HowAsked;
 }
 
 /** What waits on him right now: something broken (`fix`), an agent's decision, what Life cannot answer at all (a name with no person, an ambiguous Contacts card). */
-const NOW = new Set<CheckGroup>(["fix", "decision", "name", "contacts card"]);
+const NOW = new Set<DecisionGroup>([
+  "fix",
+  "agent question",
+  "name",
+  "contacts card",
+]);
 
 const isMove = (c: Pick<Rankable, "group">) => c.group === "your move";
 
@@ -68,8 +73,9 @@ export const askOfStep = (due: string | undefined, today: string) => ({
 export type HowAsked = ReturnType<typeof askOfStep> & { isQuiet?: boolean };
 
 /** Whether a check shows in his inbox: every kind but an ending check, which his opening screen (`done`) and its matter's page ask (the cognitive-load rule of 22 Nov 2026), nor a your move card the matter gate hides (on its matter's page only). */
-export const isInboxCheck = (c: Pick<Rankable, "group" | typeof HOW_ASKED>) =>
-  c.group !== "ending" && !c[HOW_ASKED]?.isMoveHidden;
+export const isInboxDecision = (
+  c: Pick<Rankable, "group" | typeof HOW_ASKED>
+) => c.group !== "ending" && !c[HOW_ASKED]?.isMoveHidden;
 
 /** Important: the gate read it high, or he marked its matter. */
 const isImportant = (c: Orderable) =>
@@ -97,7 +103,7 @@ const before = (a: Orderable, b: Orderable) =>
   Number(Boolean(a.beingFixed)) - Number(Boolean(b.beingFixed)) ||
   Number(isQuiet(a)) - Number(isQuiet(b)) ||
   Number(b.group === "fix") - Number(a.group === "fix") ||
-  Number(b.group === "decision") - Number(a.group === "decision") ||
+  Number(b.group === "agent question") - Number(a.group === "agent question") ||
   matterRankOf(a) - matterRankOf(b) ||
   Number(b.deadline !== null) - Number(a.deadline !== null) ||
   (a.deadline ?? "").localeCompare(b.deadline ?? "") ||

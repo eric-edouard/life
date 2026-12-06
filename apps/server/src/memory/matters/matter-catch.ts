@@ -10,7 +10,7 @@ import {
   matterRulesNow,
   type OwnerInstruction,
 } from "../instructions";
-import { deletionsNow, MATTER_VERSIONS } from "../memory-files";
+import { deletionsNow, MATTER_LOG } from "../memory-files";
 import type { SourceLine } from "../quote-check";
 import type { Truth } from "../read-truth";
 import { kindOf, quietly } from "../sources";
@@ -29,7 +29,7 @@ import {
 } from "./matter-arrival";
 import type { FilterAsk, MatterBatchItem } from "./matter-filter";
 import type { ObserverAsk, ObserverReaders } from "./matter-observer";
-import { readMatters } from "./matter-store";
+import { readMattersNow } from "./matter-store";
 
 // His `catch` rule ("tell me about X", Nod's "catch this next time") reaches what Life already screened: when he
 // records one, the last `CATCH_DAYS` days of chats and mail in its scope go through the arrival's two stages again
@@ -70,7 +70,7 @@ export async function catchUpOnRule(
   } = {}
 ) {
   const now = opts.now ?? clock();
-  const file = opts.file ?? MATTER_VERSIONS;
+  const file = opts.file ?? MATTER_LOG;
   const built = UNIT_BLIND.test(line.scope)
     ? evidence.built
     : evidence.built.filter(
@@ -107,7 +107,7 @@ export async function catchUpOnRule(
     (spoken.get(b.unit.id) ?? []).map((l) => chatItemOf(b, l, people, l.ref))
   );
   const chars = chunkCharsOf(
-    readMatters(deletionsNow(), people.refOf, file),
+    readMattersNow(deletionsNow(), people.refOf, file),
     matterRulesNow(now)
   );
   const all = chunksOf(

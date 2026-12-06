@@ -12,7 +12,7 @@ import {
   pickMatterIcons,
   readLifeIcons,
 } from "./matter-icons";
-import type { MatterView } from "./matter-view";
+import type { MatterView } from "./matters";
 
 // Life's pick of a matter's icon, on a made-up model: each matter's name says the key it means ("Matter n: key"), a
 // name naming none gets null.

@@ -1,5 +1,5 @@
 import { log } from "../../core/log";
-import { openChecksNow } from "../../host/inbox";
+import { openDecisionsNow } from "../../host/inbox";
 import { readPeopleAndOrganizations } from "../../host/matter-rows";
 import {
   readsOnce,
@@ -24,8 +24,8 @@ import type { Desk } from "../store/desk-store";
 // What a main session's turn shows his phone beside its words (`main-session.ts`): a step for each tool call, written by
 // code from the tool and its arguments, and each block once it passed its checks.
 
-/** The kinds a block's `items` may name besides his inbox's asks: cards, matters and their steps. */
-const ITEM_KINDS = new Set(["card", "matter", "observation"]);
+/** The kinds a block's `items` may name that a read opens: matters and their steps. A card opens only as one of his inbox's asks. */
+const ITEM_KINDS = new Set(["matter", "observation"]);
 
 const SETTINGS_FENCE = /```life:settings\n(.*?)\n```/gs;
 /** The settings offered in the answers so far, per store: read once from them, then kept as each offer is drawn. */
@@ -107,15 +107,15 @@ export async function checkedBlockOf(
     keys.add(offer.key);
   }
   const all = blockRefsOf(b);
-  // An `items` ref may be any ask his inbox holds (a fix, a your move, a voice…), by the ref `read_inbox` gives it and
-  // his phone draws it by: open now, so nothing more to find. Read only when a ref is of no other item kind.
+  // An `items` ref may be any ask his inbox holds (a card, a fix, a your move, a voice…), by the ref `read_inbox` gives
+  // it and his phone draws it by: open now, so nothing more to find. Read only when a ref is of no kind a read opens.
   const isOther = (r: string) => {
     const ref = parseRef(r);
     return "error" in ref || !ITEM_KINDS.has(ref.kind);
   };
   const asks =
     b.kind === "items" && all.some(isOther)
-      ? new Set((await openChecksNow()).map((c) => c.ref))
+      ? new Set((await openDecisionsNow()).map((c) => c.ref))
       : new Set<string>();
   const isBad = async (r: string) => {
     if (asks.has(r)) {

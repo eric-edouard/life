@@ -8,7 +8,7 @@ import SwiftUI
 /// Who a person check is about, as their network shows them: their face, the name it shows, the network and handle,
 /// and a chip that opens their chat there when the network has a link for it.
 struct NetworkIdentityRow: View {
-    let identity: Check.NetworkIdentity
+    let identity: Decision.NetworkIdentity
 
     @Environment(\.openURL) private var openURL
     /// The system took no app for the chat's link: said under the row.
@@ -136,11 +136,13 @@ struct PersonPickList: View {
 }
 
 /// The people an answer may be, as face tiles side by side (v3's `.a-jfaces`): a face, the name, their line; a tap
-/// answers once: the picked one stays lit while the others fade, and no second tap goes.
+/// answers once: the picked one stays lit while the others fade, and no second tap goes. Disabled (an earlier turn),
+/// every tile but the picked one fades.
 struct PersonCards: View {
     let people: [Party]
     var pick: (Party) -> Void = { _ in }
     @State private var picked: String?
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.s + 2) {
@@ -161,7 +163,7 @@ struct PersonCards: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, Metrics.Spacing.m).padding(.horizontal, Metrics.Spacing.xs + 2)
                     .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
-                    .opacity(picked == nil || picked == party.ref ? 1 : Metrics.Opacity.earlier)
+                    .opacity(picked == party.ref || (picked == nil && isEnabled) ? 1 : Metrics.Opacity.earlier)
                 }
                 .buttonStyle(.plain).disabled(picked != nil)
                 .accessibilityAddTraits(picked == party.ref ? .isSelected : [])

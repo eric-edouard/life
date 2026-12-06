@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { DAY, daysBefore, iso } from "../core/clock";
 import { readAppended, readJson } from "../core/files";
-import { digest } from "../core/hash";
 import { log } from "../core/log";
 import { isOn } from "../core/outputs";
 import { settings } from "../core/settings";
@@ -48,7 +47,7 @@ import { dayNow, dayStart, readEventZone, wall, zoneNow } from "./zones";
 // reads what holds now. Rewritten whole when its inputs change. `host/appointments-calendar.ts` puts them in his
 // calendar.
 
-const APPOINTMENTS_PROMPT = "memory-appointments.v1";
+const APPOINTMENTS_PROMPT = "memory-appointments.v2";
 /** An undated plan counts this many days after it was said. */
 const UNDATED_DAYS = 30;
 
@@ -246,7 +245,6 @@ const Reply = z.object({
   facts: z.array(ObservationId).min(1),
   place: Appointment.shape.place.catch(null),
   start: Appointment.shape.start,
-  timeGuessed: z.boolean().default(false),
   title: Appointment.shape.title,
   zone: Appointment.shape.zone.default(null),
 });
@@ -593,20 +591,6 @@ export function checkedAppointments(
       ...arrivals.map((a) => ({ ...a, eligible: atStart(a.id) })),
     ]
   );
-  // A new id is its facts' hash, hashed again while another appointment has it (a held one first read from them).
-  const used = new Set([
-    ...ctx.held.map((h) => h.id),
-    ...arrivalIds,
-    ...ids.filter(Boolean),
-  ]);
-  const newId = (facts: readonly string[]) => {
-    let id = `apt_${digest("sha1", observationIdsKeyOf(facts), 12)}`;
-    while (used.has(id)) {
-      id = `apt_${digest("sha1", id, 12)}`;
-    }
-    used.add(id);
-    return id;
-  };
   // A new reading of an arrival's meeting takes its id, so the id holds once the arrival is past its window.
   const taken = new Set(ids.filter((id) => id !== undefined));
   const arrivalOf = (
@@ -621,16 +605,15 @@ export function checkedAppointments(
     }
     return id;
   };
-  const kept = entries.map(
-    ({ facts, ...a }, i): Appointment => ({
-      ...a,
-      id:
-        (ids[i] && ctx.hasEvent?.(ids[i]) !== false
-          ? ids[i]
-          : (arrivalOf(a, ids[i], missing[i]) ?? ids[i])) ?? newId(facts),
-      observations: facts,
-    })
-  );
+  // night-never-creates (his answer 4): a reading is one Life holds or found from messages, moved or kept; one that is
+  // neither goes. The time is never guessed: a day the facts give alone is a whole day.
+  const kept = entries.flatMap(({ facts, ...a }, i): Appointment[] => {
+    const id =
+      ids[i] && ctx.hasEvent?.(ids[i]) !== false
+        ? ids[i]
+        : (arrivalOf(a, ids[i], missing[i]) ?? ids[i]);
+    return id ? [{ ...a, id, observations: facts, timeGuessed: false }] : [];
+  });
   const keptIds = new Set(kept.map((a) => a.id));
   const cited = new Set(kept.flatMap((a) => a.observations));
   // A held one kept as it was takes an arrival's id the same way, so its id holds past the arrival's window too.
@@ -698,6 +681,8 @@ export async function appointments() {
     here: zoneNow() ?? null,
     observations: ahead.map((o) => ({
       id: o.id,
+      modality: o.modality ?? null,
+      quote: o.quote,
       said: o.date,
       text: o.text,
       when: o.when,

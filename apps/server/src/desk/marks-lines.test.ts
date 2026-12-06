@@ -4,9 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY } from "../core/clock";
 import type { AssignmentRow } from "../host/desk-read";
-import { rateDecision } from "../memory/decision-after-answer";
-import { DECISIONS } from "../memory/decision-lines";
-import { answerDecision, requestDecision } from "../memory/decisions";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
+import {
+  answerAgentQuestion,
+  requestDecision,
+} from "../memory/decisions/agent-questions";
+import { rateDecision } from "../memory/decisions/decision-after-answer";
 import { openDesk } from "./store/desk-store";
 import { marksLinesOf } from "./store/packet-records";
 
@@ -43,10 +46,14 @@ test("his mark on an assignment's card reaches its next turn once, and a mark ta
     },
     NOW
   );
-  db.run("insert into card (decision_id, assignment_id) values (?, 'asg_a')", [
-    id,
-  ]);
-  await answerDecision(id, ["tue"], undefined, { now: NOW, via: "connector" });
+  db.run(
+    "insert into decision_owner (decision_id, assignment_id) values (?, 'asg_a')",
+    [id]
+  );
+  await answerAgentQuestion(id, ["tue"], undefined, {
+    now: NOW,
+    via: "connector",
+  });
   const turn = (n: number, ended: Date) =>
     db.run(
       "insert into turn (id, agent_id, assignment_id, cause, started_at, ended_at) values (?, 'agt_0123456789ab', 'asg_a', 'test', ?, ?)",

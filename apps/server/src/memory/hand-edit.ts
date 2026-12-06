@@ -9,9 +9,9 @@ import {
   DECISIONS_VERSION,
   Line,
   withdrawnOf,
-} from "./decision-lines";
-import { readAll } from "./decision-state";
-import { decisionsNow } from "./decisions";
+} from "./decisions/agent-question-lines";
+import { readAll } from "./decisions/agent-question-state";
+import { agentQuestionsNow } from "./decisions/agent-questions";
 import { StoredDraft } from "./draft";
 import { recordMatterControl } from "./matters/matter-controls";
 
@@ -38,8 +38,8 @@ export const EDITED_BY_HAND =
  * (`take`): Life starts nothing on it until he sends, asks or hands it back. The new card's id.
  */
 /** Card `id`, open now, for his gesture on it; refused otherwise. */
-export function openCardOf(id: string, now: Date) {
-  const d = decisionsNow(now).find((x) => x.id === id);
+export function openAgentQuestionOf(id: string, now: Date) {
+  const d = agentQuestionsNow(now).find((x) => x.id === id);
   if (d?.state !== "open") {
     throw new Error(`Not done: ${id} is ${d ? d.state : "no card"}.`);
   }
@@ -47,16 +47,16 @@ export function openCardOf(id: string, now: Date) {
 }
 
 export function editDraftByHand(id: string, text: string, now = clock()) {
-  const d = openCardOf(id, now);
+  const d = openAgentQuestionOf(id, now);
   const { draft } = d;
   if (!(draft?.text && text.trim()) || draft.files || draft.reaction) {
     throw new Error(
-      "Not done: only a card with one text draft is edited by hand, into words."
+      "Not done: only one text draft can be edited by hand, into words."
     );
   }
   const stored = readAll().get(id);
   if (!stored) {
-    throw new Error(`Not done: no card ${id}.`);
+    throw new Error(`Not done: no decision ${id}.`);
   }
   // Only the `asked` line's own fields: never its contest, merge or old drafts.
   const asked = Object.fromEntries(

@@ -116,17 +116,20 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
         Set(T.allCases.map(\.rawValue)).subtracting(["unknown"])
     }
 
-    #expect(try quoted("core/names.ts", /CheckGroup = z\.enum\(\[([^\]]*)\]/) == client(CheckGroup.self))
-    #expect(try quoted("memory/life-checks.ts", /takes: ([^;]*);/) == client(Check.Option.Takes.self))
+    #expect(try quoted("core/names.ts", /DecisionGroup = z\.enum\(\[([^\]]*)\]/) == client(DecisionGroup.self))
+    #expect(try quoted("memory/decisions/life-decisions.ts", /takes: ([^;]*);/) == client(Decision.Option.Takes.self))
     #expect(try quoted("memory/opening-part.ts", /export type OpeningPart = ([^;]*);/) == client(OpeningPart.self))
     #expect(
-        try quoted("memory/checks.ts", /isRevisingOf\(d, clock\(\)\) \? ([^,]*),/) == client(Check.Revision.State.self))
+        try quoted("memory/decisions/decisions.ts", /isRevisingOf\(d, clock\(\)\) \? ([^,]*),/)
+            == client(Decision.Revision.State.self))
     // A recent message's file: `KINDS`' kinds, else a document.
     #expect(
         try quoted("memory/message-files.ts", /const KINDS([^;]*);/).union(["document"]) == client(FileKind.self))
-    // On Life's own checks and on a decision's options alike.
-    #expect(try quoted("memory/life-checks.ts", /ends\?: ([^;]*);/) == client(Check.Option.Ends.self))
-    #expect(try quoted("memory/card-request.ts", /ends: z\.enum\(\[([^\]]*)\]/) == client(Check.Option.Ends.self))
+    // On Life's own decisions and on a decision's options alike.
+    #expect(try quoted("memory/decisions/life-decisions.ts", /ends\?: ([^;]*);/) == client(Decision.Option.Ends.self))
+    #expect(
+        try quoted("memory/decisions/decision-request.ts", /ends: z\.enum\(\[([^\]]*)\]/)
+            == client(Decision.Option.Ends.self))
     // The answer icons: Life's acts and the rest, one set.
     #expect(
         try quoted("records/answer-icon.ts", /(?s)LIFE_ACT_ICONS = \[(.*?)\] as const/)
@@ -134,23 +137,24 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
             == client(AnswerIcon.self))
     let needs = try source("memory/needs.ts")
     let kinds = Set(needs.matches(of: /kind: z\.literal\("([a-z]+)"\)/).map { String($0.output.1) })
-    #expect(kinds == client(Check.Need.Kind.self))
-    #expect(try quoted("memory/needs.ts", /scheme: z\s*\.enum\(\[([^\]]*)\]/) == client(Check.Need.Scheme.self))
-    #expect(try quoted("memory/life-checks.ts", /doneSeenBy\?: ([^;]*);/) == client(Check.DoneSeenBy.self))
-    // Life's stored outcome; `looking` is the phone's while `answer_check` runs (its live step).
+    #expect(kinds == client(Decision.Need.Kind.self))
+    #expect(try quoted("memory/needs.ts", /scheme: z\s*\.enum\(\[([^\]]*)\]/) == client(Decision.Need.Scheme.self))
     #expect(
-        try quoted("memory/decision-lines.ts", /state: z\.enum\(\[([^\]]*)\]/).union(["looking"])
-            == client(Check.DoneSeen.State.self))
+        try quoted("memory/decisions/life-decisions.ts", /doneSeenBy\?: ([^;]*);/) == client(Decision.DoneSeenBy.self))
+    // Life's stored outcome; `looking` is the phone's while `answer_decision` runs (its live step).
+    #expect(
+        try quoted("memory/decisions/agent-question-lines.ts", /state: z\.enum\(\[([^\]]*)\]/).union(["looking"])
+            == client(Decision.DoneSeen.State.self))
     // Ask Life's wire: the kinds the session sends; the phone reads `MainSessionLine` and `MainSessionResult`, and drops any other.
     let wire = try source("records/main-session-wire.ts")
     let sent = Set(wire.matches(of: /kind: "([a-z]+)"/).map { String($0.output.1) })
     #expect(
         sent == [
-            "reply", "thinking", "words", "reaction", "block", "answer", "error", "step", "done", "card", "fix",
+            "reply", "thinking", "words", "reaction", "block", "answer", "error", "step", "done", "decision", "fix",
             "agent", "aura", "setting", "status",
         ])
     #expect(try quoted("records/main-session-wire.ts", /code\?: ([^;]*);/) == client(MainSessionErrorCode.self))
-    #expect(try quoted("memory/matters/matter-view.ts", /const STATUSES = \[([^\]]*)\]/) == client(MatterStatus.self))
+    #expect(try quoted("memory/matters/matter-steps.ts", /const STATUSES = \[([^\]]*)\]/) == client(MatterStatus.self))
     #expect(
         try quoted("host/appointments-calendar.ts", /(?s)type Changed =(.*?)\};/)
             == client(AppointmentChange.Result.self))
@@ -164,10 +168,11 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
         try quoted("records/matter.ts", /NextStepKind = z\.enum\(\[([^\]]*)\]/).union(["wait_decision"])
             == client(MatterRow.StepKind.self))
     #expect(
-        try quoted("memory/matters/matter-view.ts", /(?s)type StepEnding = (.*?)\n\);/) == client(MatterStep.Ended.self)
+        try quoted("memory/matters/matter-steps.ts", /(?s)type StepEnding = (.*?)\n\);/)
+            == client(MatterStep.Ended.self)
     )
     #expect(
-        try quoted("memory/matters/matter-view.ts", /export type ByWhom<T> = T & \{([^}]*)\}/) == client(Author.self))
+        try quoted("memory/matters/matters.ts", /export type ByWhom<T> = T & \{([^}]*)\}/) == client(Author.self))
     // An agent as read: the stored statuses, with `active` read as running or waiting.
     let stored = try quoted("records/registered-agent.ts", /export type AgentStatus = ([^;]*);/)
     #expect(stored.subtracting(["active"]).union(["running", "waiting"]) == client(AgentStatus.self))
@@ -176,9 +181,21 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
     // `open` is an undone answer's `changed.state`, not a send's.
     #expect(try states("host/answer-result.ts").subtracting(["open"]) == client(AnswerResult.SendState.self))
     #expect(try states("host/change-registered-agent.ts") == client(AgentChangeResult.State.self))
-    // A move's phase, worked out when read (`movePhaseOf`).
-    let phases = try source("host/move-read.ts").matches(of: /phase: "([a-z]+)" as const/).map { String($0.output.1) }
-    #expect(Set(phases) == client(MovePhase.self))
+    // A matter as its events read (#2443).
+    #expect(
+        try quoted("records/matter-event.ts", /MatterLifecycle = z\.enum\(\[([^\]]*)\]/)
+            == client(Matter.Lifecycle.self))
+    #expect(
+        try quoted("records/matter-event.ts", /MatterControlAxis = z\.enum\(\[([^\]]*)\]/)
+            == client(Matter.Control.self))
+    #expect(try quoted("records/matter-event.ts", /MatterMode = z\.enum\(\[([^\]]*)\]/) == client(Matter.Mode.self))
+    #expect(
+        try quoted("records/matter-event.ts", /MatterEnding = z\.enum\(\[([^\]]*)\]/)
+            == client(Matter.Closed.Ending.self))
+    #expect(
+        try quoted("records/matter-event.ts", /MatterEventBy = z\.enum\(\[([^\]]*)\]/).union(["legacy"])
+            == client(Matter.Closed.Proof.self))
+    #expect(try quoted("host/move-read.ts", /MatterWorkLease = ([^;]*);/) == client(Matter.Work.Lease.self))
     #expect(
         try quoted("host/desk-read.ts", /(?s)export type DeskRead<T> =(.*?value: T \});/)
             == client(RegisteredAgents.Desk.self))
@@ -196,7 +213,7 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
     let labels = try #require(try source("memory/details.ts").firstMatch(of: /(?s)const LABELS = \{(.*?)\};/)).output.1
     #expect(Set(labels.matches(of: /(\w+):/).map { String($0.output.1) }) == client(PersonNow.Detail.Kind.self))
     #expect(try quoted("memory/person-now.ts", /by: ([^;]*);/) == client(LatestPage.Item.Said.By.self))
-    #expect(try quoted("memory/refs.ts", /(?s)export type Ref = (.*?)\n\);/) == client(Check.LifeLink.Kind.self))
+    #expect(try quoted("memory/refs.ts", /(?s)export type Ref = (.*?)\n\);/) == client(Decision.LifeLink.Kind.self))
     // The heading a `life:` link's page leaves out (`LifeLinkRead`).
     #expect(try source("memory/words.ts").contains(#"const HEADER = "\#(LifeLinkRead.heading)";"#))
     // An integration as the onboarding reads it: where it stands, and what it is for.

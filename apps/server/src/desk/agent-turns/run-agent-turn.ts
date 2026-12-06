@@ -3,6 +3,8 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import {
   type AgentRow,
+  agentOf,
+  assignmentOf,
   openTurn,
   type TurnRow,
   turnModelOf,
@@ -15,7 +17,12 @@ import {
   type RunEnd,
   SessionLive,
 } from "../runtimes/contract";
-import { type Desk, recordSession } from "../store/desk-store";
+import {
+  type Desk,
+  recordSession,
+  setMatterWorkLease,
+  upsertMatterWork,
+} from "../store/desk-store";
 import {
   type SelectedEvent,
   trackActiveTurn,
@@ -124,6 +131,15 @@ export function claimAgentTurn(
         input.threadEntryId,
       ]);
     }
+    const matterId = assignmentOf(db, input.assignmentId)?.matter_id;
+    if (matterId) {
+      upsertMatterWork(db, {
+        agentId: input.agent.id,
+        lease: "running",
+        matterId,
+        session: input.agent.session,
+      });
+    }
     return id;
   })();
   if (turn !== null) {
@@ -141,6 +157,7 @@ export function claimAgentTurn(
  */
 export function rollbackUnstartedTurn(db: Desk["db"], turn: number): boolean {
   return db.transaction(() => {
+    const row = turnOf(db, turn);
     const { changes } = db.run(
       "delete from turn where id = ? and begun_at is null and ended_at is null",
       [turn]
@@ -150,6 +167,17 @@ export function rollbackUnstartedTurn(db: Desk["db"], turn: number): boolean {
         turn,
       ]);
       db.run("delete from turn_input where turn_id = ?", [turn]);
+      const matterId = row
+        ? assignmentOf(db, row.assignment_id)?.matter_id
+        : null;
+      if (matterId && row) {
+        const status = agentOf(db, row.agent_id)?.status;
+        setMatterWorkLease(
+          db,
+          matterId,
+          status === "stopped" ? "parked" : "idle"
+        );
+      }
       unwatchTurn(db, turn);
       return true;
     }

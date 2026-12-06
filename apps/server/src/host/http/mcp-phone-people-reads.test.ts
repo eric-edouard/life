@@ -3,7 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeJson } from "../../core/files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as checks from "../../memory/checks";
+import * as checks from "../../memory/decisions/decisions";
 import { buildIndex, reindexUnits } from "../../memory/index-writer";
 import { INDEX, situationPath, UNITS } from "../../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -49,7 +49,7 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
   writeJson(situationPath(ANA), {
     built: "2026-11-15T00:00:00.000Z",
     inputs: "0123456789abcdef",
-    madeBy: { ...madeBy, prompt: promptNameNow("memory-situation.v4") },
+    madeBy: { ...madeBy, prompt: promptNameNow("memory-situation.v5") },
     parts: [
       {
         cites: [ANA],
@@ -71,7 +71,7 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     source: "whatsapp",
     text,
   });
-  // An open ask about her on no matter, made by Life's own builder (`checksOf`) over a made-up kept line.
+  // An open ask about her on no matter, made by Life's own builder (`decisionsOf`) over a made-up kept line.
   const directory = await readPeople();
   const atBakery = {
     ...madeUpInbox,
@@ -115,9 +115,9 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
         { id: "00000000000000000000000000000a02", source: "whatsapp" },
       ],
     }),
-    spyOn(checks, "checksAndKeyNow").mockImplementation(async () => ({
-      checks: checks.inboxChecksOf(
-        checks.checksOf(atBakery).filter((c) => c.ref.startsWith("at:")),
+    spyOn(checks, "decisionsAndKeyNow").mockImplementation(async () => ({
+      checks: checks.inboxDecisionsOf(
+        checks.decisionsOf(atBakery).filter((c) => c.ref.startsWith("at:")),
         "0".repeat(64)
       ),
       key: "the phone's people reads",

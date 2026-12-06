@@ -5,8 +5,8 @@ import { ClosenessLevel } from "../records/observation";
 import type { SituationPart } from "../records/situation";
 import type { Unit } from "../records/unit";
 import { contactKeyOf } from "../sources/contacts";
-import type { InboxCheck } from "./checks";
 import { closerOf } from "./closeness";
+import type { InboxDecision } from "./decisions/decisions";
 import { type DetailLine, nextBirthday } from "./details";
 import { exchangesOf } from "./exchanges";
 import type { MatterRow } from "./matters/matter-list";
@@ -31,13 +31,13 @@ import { localDate } from "./zones";
 /** A matter row as the readers give it now (`matterRowsNowOf`, host): with its open checks that block him and `needsYou`. */
 export type MatterRowNow = MatterRow & {
   agent?: string;
-  nowChecks: number;
+  nowDecisions: number;
   needsYou: boolean;
 };
 
 /** What a person read is handed, read now by host: the matter rows and his open checks as `read_inbox` gives them, each read once. */
 export interface OpenNow {
-  checks: InboxCheck[];
+  decisions: InboxDecision[];
   matters: MatterRowNow[];
 }
 
@@ -62,7 +62,7 @@ export interface Standing {
   ) => { personal: ClosenessLevel; work: ClosenessLevel } | undefined;
 }
 
-/** A party as a list row: its closer level, its last exchange, and whether anything with them needs him: a running matter of theirs that does, or an open check about them on no matter (`hasAsk`, `noMatterChecksByPartyOf`). Pure. */
+/** A party as a list row: its closer level, its last exchange, and whether anything with them needs him: a running matter of theirs that does, or an open check about them on no matter (`hasAsk`, `noMatterDecisionsByPartyOf`). Pure. */
 export const rowOf = (
   party: Party,
   standing: Standing,
@@ -190,9 +190,9 @@ export interface Member {
 
 /** What `personNowOf` is made from, read by `person()`. */
 export interface NowInputs {
-  /** His open checks about them on no matter (`noMatterChecksByPartyOf`), as `read_inbox` gives them, in its order. */
-  checks: InboxCheck[];
   communicationStyle: CommunicationStyleLine[];
+  /** His open checks about them on no matter (`noMatterDecisionsByPartyOf`), as `read_inbox` gives them, in its order. */
+  decisions: InboxDecision[];
   details: DetailLine[];
   episodes: { month: string; titles: string[] }[];
   knows: KnownPart[];
@@ -209,13 +209,13 @@ export interface NowInputs {
 
 /**
  * `now`'s lists in the order they keep their room: what doesn't fit is cut from each one's end (episodes the oldest
- * months, matters the least pressing), and `more` counts what each lost (`checks`: `read_inbox`; `open`: `read_matters`
+ * months, matters the least pressing), and `more` counts what each lost (`decisions`: `read_inbox`; `open`: `read_matters`
  * with them; `episodes`: the `evidence` part). Reach is not among them: it keeps to its own room (`reachWithin`), the accounts it
  * has no room for given in `details`.
  */
 const KEPT_FIRST = [
   "details",
-  "checks",
+  "decisions",
   "knows",
   "situation",
   "open",
@@ -255,8 +255,8 @@ export function personNowOf(i: NowInputs, chars = PART_CHARS) {
   );
   const full = {
     ...i.row,
-    checks: i.checks,
     communicationStyle: i.communicationStyle,
+    decisions: i.decisions,
     details,
     episodes: i.episodes,
     knows: i.knows,

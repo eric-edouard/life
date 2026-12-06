@@ -11,7 +11,7 @@ import { setSettings, settings } from "../../core/settings";
 import { ask as recordAsk } from "../../host/asks";
 import { currentAssignmentOf, eventHeard } from "../../host/desk-read";
 import { ASK_SPOKEN } from "../../host/events";
-import { decisionsNow } from "../../memory/decisions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { AgentWait } from "../../records/registered-agent";
 import { fakeRuntime } from "../runtimes/fake-runtime";
 import { type Desk, openDesk } from "../store/desk-store";
@@ -158,7 +158,7 @@ test("request_decision asks as the desk, stamped with the agent and its link; ca
   const { key } = doorOf(id);
   const first = await askCard(id, key, planAsk("Test: bake?"));
   const dec = JSON.parse(first.text ?? "{}").id as string;
-  const asked = decisionsNow().find((d) => d.id === dec);
+  const asked = agentQuestionsNow().find((d) => d.id === dec);
   expect(asked).toMatchObject({
     agent: id,
     asker: "desk",
@@ -172,7 +172,9 @@ test("request_decision asks as the desk, stamped with the agent and its link; ca
   });
   expect(stolen.text).toContain("is not a card of this turn's assignment");
   await call(id, key, "request_decision", { why: "done", withdraw: dec });
-  expect(decisionsNow().find((d) => d.id === dec)?.state).toBe("withdrawn");
+  expect(agentQuestionsNow().find((d) => d.id === dec)?.state).toBe(
+    "withdrawn"
+  );
 });
 
 // Cards that added to his load (22 Nov 2026): an agent reads each card as his phone shows it before it is asked.
@@ -180,7 +182,7 @@ test("an agent's card comes back as its preview, asked only when repeated unchan
   const id = agent();
   const { key } = doorOf(id);
   const card = planAsk("Test: bake the cake?");
-  const before = decisionsNow().length;
+  const before = agentQuestionsNow().length;
   const first = await call(id, key, "request_decision", card);
   const shown = JSON.parse(first.text ?? "{}");
   expect(shown.asked).toBe(false);
@@ -188,13 +190,13 @@ test("an agent's card comes back as its preview, asked only when repeated unchan
   expect(shown.preview).toContain("Card: Test: bake the cake?");
   expect(shown.preview).toContain("[Tell the agent…]");
   expect(shown.preview).toContain("Before any card, read it as he will");
-  expect(decisionsNow()).toHaveLength(before);
+  expect(agentQuestionsNow()).toHaveLength(before);
   const changed = await call(id, key, "request_decision", {
     ...planAsk("Test: bake the pie?"),
     previewed: shown.previewed,
   });
   expect(JSON.parse(changed.text ?? "{}").asked).toBe(false);
-  expect(decisionsNow()).toHaveLength(before);
+  expect(agentQuestionsNow()).toHaveLength(before);
   const done = await call(id, key, "request_decision", {
     ...card,
     previewed: shown.previewed,
@@ -356,17 +358,24 @@ test("the spending stop inside a turn: under it nothing; at it the line, the tur
 
 test("a project's cap is its latest budget: at it the line offers one more step; his answer gives it; a budget recorded after a stop is its own number", async () => {
   const { recordInstruction } = await import("../../memory/instructions");
-  const { answerDecision } = await import("../../memory/decisions");
-  const { recordDelivered } = await import("../../memory/decision-delivery");
+  const { answerAgentQuestion } = await import(
+    "../../memory/decisions/agent-questions"
+  );
+  const { recordDelivered } = await import(
+    "../../memory/decisions/decision-delivery"
+  );
   const { askDecision } = await import("./agent-actions");
   setSettings({ budget: { monthlyUsd: 100 } });
   try {
     const id = register(desk, {
       brief: "Test brief: a made-up bakery's site",
       folder: dir,
-      project: "test-bakery-site",
       runtime: "fake",
     });
+    // Legacy project column on a standing row still honors project budgets until retired; matters honor project budgets via matter.projects.
+    desk.db.run("update agent set project = 'test-bakery-site' where id = ?", [
+      id,
+    ]);
     const s = on(desk, id);
     const cap = (text: string) =>
       recordInstruction({
@@ -429,7 +438,7 @@ test("a project's cap is its latest budget: at it the line offers one more step;
     );
     recordDelivered(asked.id, { rules: ["test"], verdict: "deliver" });
     end(first, 6);
-    await answerDecision(asked.id, ["keep_going"]);
+    await answerAgentQuestion(asked.id, ["keep_going"]);
     // His approval gives one more step: 6 + 3 is under 10.
     const answer = turn("answer");
     expect(await spent(3)).toBeNull();

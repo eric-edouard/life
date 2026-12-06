@@ -15,8 +15,8 @@ import {
   decisionAnswerEventIdOf,
   decisionAnswerEventMatchOf,
 } from "../../host/events";
-import { answerRevisionOf } from "../../memory/decision-lines";
-import { decisionsNow } from "../../memory/decisions";
+import { answerRevisionOf } from "../../memory/decisions/agent-question-lines";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { closeWithdrawing, stopOpenRun } from "../door/agent-actions";
 import {
   BEGIN_WITHIN_MS,
@@ -278,7 +278,7 @@ export function deleteStaleDecisionAnswers(
  * launched on it that has not begun is cancelled/stopped. Returns the cards it reached.
  */
 export async function stopWithdrawn(desk: Desk, at = clock()) {
-  const candidates = decisionsNow(at).filter((d) =>
+  const candidates = agentQuestionsNow(at).filter((d) =>
     d.answer || d.state === "seen"
       ? answerRevisionOf(d) > 0
       : Boolean(d.voided?.at(-1)?.undone)

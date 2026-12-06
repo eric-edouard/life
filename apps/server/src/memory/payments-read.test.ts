@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, mock, spyOn, test } from "bun:test";
 import { PAYMENTS_FIXTURE } from "../payments/backend-fixture";
 import type { Payment } from "../payments/contract";
 import {
@@ -8,6 +8,7 @@ import {
   valueProblemOf,
 } from "../records/answer-blocks";
 import { paymentsOf } from "./payments-read";
+import { stayChunksOf } from "./places";
 
 // `read_payments` on a made-up money app: its ref and its per-category lines hold the catalog's example table.
 
@@ -48,4 +49,36 @@ test("unnarrowed, it names its ref, and its per-category lines hold a spending t
     String(await paymentsOf({ from: "2026-11-01", to: "2026-11-30", who: "x" }))
   ).not.toContain("its ref");
   spy.mockRestore();
+});
+
+test("unknown who returns without reading payments or stays", async () => {
+  const backend = await import("../payments/backend");
+  const between = mock(() => Promise.resolve([]));
+  const spy = spyOn(backend, "payments").mockReturnValue({
+    ...PAYMENTS_FIXTURE,
+    between,
+  });
+  try {
+    const text = String(
+      await paymentsOf({
+        from: "2025-01-01",
+        to: "2026-12-06",
+        who: "NobodyKnownAnywhere",
+      })
+    );
+    expect(text).not.toContain("Payments ");
+    expect(between).not.toHaveBeenCalled();
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+test("stayChunksOf batches sorted days into at most 7-day spans", () => {
+  expect(stayChunksOf([])).toEqual([]);
+  expect(
+    stayChunksOf(["2026-01-01", "2026-01-05", "2026-01-07", "2026-01-08"])
+  ).toEqual([
+    ["2026-01-01", "2026-01-07"],
+    ["2026-01-08", "2026-01-08"],
+  ]);
 });

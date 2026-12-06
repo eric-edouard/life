@@ -46,7 +46,12 @@ import type { SourceEvent } from "../records/source";
 // Off until the `histories` add-on, whose `from` names the month to start from.
 
 const MONTH_PROMPT = "memory-history-month.v1";
-const STORY_PROMPT = "memory-history-story.v1";
+const STORY_PROMPT = "memory-history-story.v2";
+/**
+ * A month's words in the story's input: its parts joined reached 2,298 words (prompts audit, 5 Dec 2026). ponytail: a
+ * month of 4 parts loses its tail; fold its parts into one only if a story misses it.
+ */
+const MONTH_IN_STORY_WORDS = 300;
 /** The story's words, as its prompt caps them (12 of 47 ran over on 5 Dec 2026). */
 const STORY_WORDS_MAX = 600;
 /** The most month calls one night makes: a first build of many years takes several nights, newest months first. */
@@ -366,7 +371,10 @@ export function storyInputOf(history: History, name: string, today: string) {
       .filter((m) => m.month.slice(0, 4) <= through)
       .map((m) => ({
         month: m.month,
-        summary: m.parts.map((p) => p.summary).join(" "),
+        summary: clipWords(
+          m.parts.map((p) => p.summary).join(" "),
+          MONTH_IN_STORY_WORDS
+        ),
       })),
     through,
     with: name,

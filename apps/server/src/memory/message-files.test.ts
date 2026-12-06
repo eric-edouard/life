@@ -31,7 +31,7 @@ import { locate } from "./quote-check";
 const madeBy = {
   engine: "codex" as const,
   model: "m",
-  prompt: "message-file-description.v1",
+  prompt: "message-file-description.v2",
   run: "r",
 };
 const hashOf = (s: string) => digest("sha256", s, 16);
@@ -305,7 +305,7 @@ const lineCount = (ref: string) =>
     .filter((l) => l.includes(`"ref":"${ref}"`)).length;
 
 test.skipIf(!Bun.which("sips"))(
-  "arrival: one line per ref and prompt version, offline marks nothing, a second pass makes no call and logs no run, a failed file is tried once",
+  "arrival: one line per ref, whatever later version, offline marks nothing, a second pass makes no call and logs no run, a failed file is tried once",
   async () => {
     const dir = mkdtempSync(join(tmpdir(), "arrival-"));
     const files = [
@@ -356,7 +356,7 @@ test.skipIf(!Bun.which("sips"))(
       const before = runs();
       expect(await describeFilesOnArrival(events)).toBeUndefined();
       expect([calls, runs()]).toEqual([1, before]);
-      // A line of an older prompt version is replaced by the new one: latest wins.
+      // bump-keeps-stored-replies: a line of an older prompt version holds its file; a bump describes new files only.
       const newer = [photo("t:d", image(dir, "d.png", "d"))];
       writeFileSync(
         FILES,
@@ -371,8 +371,10 @@ test.skipIf(!Bun.which("sips"))(
       );
       during = undefined;
       await describeFilesOnArrival([event(...newer)]);
-      expect(lineCount("t:d")).toBe(2);
-      expect(readFiles().get("t:d")?.madeBy?.prompt).toBe(madeBy.prompt);
+      expect(lineCount("t:d")).toBe(1);
+      expect(readFiles().get("t:d")?.madeBy?.prompt).toBe(
+        "message-file-description.v0"
+      );
       // A call that fails: the file is tried once by this process, not on every tick.
       ask.mockRejectedValue(new Error("provider down"));
       const bad = [event(photo("t:e", image(dir, "e.png", "e")))];

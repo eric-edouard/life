@@ -84,6 +84,7 @@ export interface ModelCall {
   input: unknown;
   llm: Llm;
   system: string;
+  timeoutMs?: number;
 }
 /**
  * A runner's reply: its text, and what the log records of the call besides the time. `refusal`: it answered, but the
@@ -95,4 +96,20 @@ export interface Answer {
   fields?: Record<string, unknown>;
   refusal?: string;
   text: string;
+}
+
+/** One model request as the run submits it. */
+export interface AskOnceOptions {
+  /** The call parts it has on (`models/prompt-parts.ts`): their paragraphs are shown and its name says so. */
+  callParts?: readonly string[];
+  context?: unknown;
+  dir: string;
+  images?: string[];
+  input: unknown;
+  llm: Llm;
+  prompt: string;
+  /** The units it is shown, counted by source (`readsOf`, memory/run.ts). */
+  reads: CallReads;
+  run: string;
+  timeoutMs?: number;
 }

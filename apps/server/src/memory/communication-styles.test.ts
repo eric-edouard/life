@@ -12,7 +12,7 @@ import {
   styleLines,
   styleSampleOf,
 } from "./communication-styles";
-import type { Decision } from "./decision-lines";
+import type { AgentQuestion } from "./decisions/agent-question-lines";
 import { communicationStylePath } from "./memory-files";
 import { lifeChat } from "./units";
 
@@ -69,7 +69,7 @@ test("a draft Life sent for him is his message but never a sample: the same word
         to: "Ana",
       },
       send: { eventId: "$e" },
-    } as unknown as Decision,
+    } as unknown as AgentQuestion,
   ]);
   const { chat } = styleSampleOf(
     [
@@ -130,10 +130,7 @@ test("a quote stays only as that writer's own chat words; a source not shown or 
 
 test("the call is shown who wrote each message", () => {
   const sample = styleSampleOf([msg(1, true), msg(2, false)]);
-  expect(inputOf("Ana", sample).chat.map((m) => m.who)).toEqual([
-    "him",
-    "them",
-  ]);
+  expect(inputOf("Ana", sample).chat.map((m) => m.who)).toEqual(["me", "them"]);
 });
 
 test("a file of the 6 Nov shape reads as none; one of this shape is read and shown in `now`", async () => {

@@ -8,15 +8,14 @@ struct ProfilePresentation: Identifiable {
     let name: String?
     var origin: String? = nil
     var client: String? = nil
-    let sourceID: String?
 }
 
-/// Full-screen Person profile wrapped in `ZoomPageShell`.
+/// Full-screen Person profile wrapped in `PageShell`.
 struct ProfileFullScreenView: View {
     let presentation: ProfilePresentation
 
     var body: some View {
-        ZoomPageShell(sourceID: presentation.sourceID) {
+        PageShell {
             ProfileView(ref: presentation.ref, origin: presentation.origin, client: presentation.client)
         }
     }
@@ -31,6 +30,7 @@ struct ProfileView: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.openURL) private var openURL
+    @State private var zoomScope = UUID()
 
     private var read: PersonNow? { life.person[ref]?.value }
 
@@ -70,17 +70,18 @@ struct ProfileView: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 ForEach(open, id: \.id) { matter in
                     ChatLinkRow(
-                        title: matter.name,
-                        marker: matter.needsYou == true ? .urgent : .bullet
-                    ) { zoomID in
+                        title: matter.name
+                    ) {
                         door?.open(
                             .matter(
                                 MatterPresentation(
                                     matterId: matter.id, title: matter.name,
                                     origin: origin ?? life.pairedOrigin?.absoluteString,
                                     client: client ?? life.pairedClientID,
-                                    pairing: life.asks.pairing, sourceID: zoomID)))
+                                    pairing: life.asks.pairing)),
+                            zoomFrom: zoomID(zoomScope, matter.id))
                     }
+                    .pageZoomSource(zoomID(zoomScope, matter.id))
                 }
             }
         }

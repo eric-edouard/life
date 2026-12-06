@@ -173,10 +173,10 @@
           }
         },
         {
-          "card": "Book the shop?",
-          "check": "dec_000000000001",
           "deadline": "2026-10-15T09:00:00.000Z",
-          "kind": "answer"
+          "decision": "dec_000000000001",
+          "kind": "answer",
+          "question": "Book the shop?"
         },
         {
           "kind": "wide_net"
@@ -232,10 +232,38 @@
     }
   ],
   "needsYou": true,
-  "nowChecks": 1,
-  "holder": null,
+  "nowDecisions": 1,
+  "control": "life",
+  "history": [
+    {
+      "at": "2026-10-02T10:00:00.000Z",
+      "kind": "opened",
+      "ref": "msg:whatsapp|g1",
+      "text": "Gran has her watch back"
+    },
+    {
+      "at": "2026-10-12T10:00:00.000Z",
+      "kind": "watch",
+      "text": "The shop's quote"
+    }
+  ],
+  "lifecycle": "open",
+  "mode": "handle",
+  "work": {
+    "lease": "idle"
+  },
+  "watch": {
+    "expects": "The shop's quote",
+    "until": "2026-10-17T09:00:00.000Z"
+  },
+  "sources": [
+    {
+      "at": "2026-10-02T10:00:00.000Z",
+      "sourceRef": "msg:whatsapp|g1"
+    }
+  ],
   "told": [],
-  "checks": [
+  "decisions": [
     {
       "said": null,
       "since": null,
@@ -292,9 +320,9 @@
         "to": "Kit"
       },
       "goal": null,
-      "group": "decision",
+      "group": "agent question",
       "isPlan": false,
-      "kind": "decision",
+      "kind": "agent question",
       "likelyPeople": [],
       "links": ["https://agents.example.test/s/1"],
       "session": "https://agents.example.test/s/1",

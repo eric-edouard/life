@@ -3644,7 +3644,7 @@
                     "properties": {
                       "kind": {
                         "type": "string",
-                        "enum": ["card.new"]
+                        "enum": ["decision.new"]
                       },
                       "level": {
                         "type": "string",
@@ -3750,7 +3750,7 @@
                     "properties": {
                       "kind": {
                         "type": "string",
-                        "enum": ["cards.removed"]
+                        "enum": ["decisions.removed"]
                       },
                       "removed": {
                         "type": "array",

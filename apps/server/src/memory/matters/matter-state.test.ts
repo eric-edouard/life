@@ -9,10 +9,8 @@ import {
 import { matterConfirmedUnitIds, toExtract } from "../extract";
 import { ledger, unit, verdict } from "../record-fixtures";
 import type { Built } from "../units";
-import { matterBookOf } from "./matter-book";
 import { markOffered, shouldInterrupt } from "./matter-delivery";
 import {
-  applyControl,
   applyResolve,
   applyUpsert,
   recheckOf,
@@ -21,6 +19,8 @@ import {
   upsertKeepingOf,
   verifySources,
 } from "./matter-state";
+import { matterBookOf } from "./matters";
+import { afterHisControl } from "./test-matters";
 
 const POLICY = "0123456789abcdef";
 const T0 = "2026-12-01T10:00:00Z";
@@ -147,10 +147,10 @@ test("delivery gate interrupts only on offer + strong + medium/high, respects sn
   ).toBe(true);
 
   // Snooze blocks until snoozedUntil, then re-interrupts once snooze ends.
-  const snoozed = applyControl(
+  const snoozed = afterHisControl(
     offered,
     MatterControl.parse({ kind: "snooze", until: T2 }),
-    { at: T1, policyHash: POLICY }
+    T1
   );
   expect(shouldInterrupt(snoozed, new Date(T1))).toBe(false);
   expect(shouldInterrupt(snoozed, new Date(T2))).toBe(true);
@@ -266,10 +266,10 @@ test("resolve requires fresh-read verification, enforces two-tier closure, and s
   expect(closed.matter.closingRefs).toEqual(["msg:gmail|m_paid"]);
 
   // Owner rejects that specific closure -> reopens and blocks ONLY (matterId, msg:gmail|m_paid).
-  const reopened = applyControl(
+  const reopened = afterHisControl(
     closed.matter,
     MatterControl.parse({ kind: "reopen" }),
-    { at: T2, policyHash: POLICY }
+    T2
   );
   expect(reopened.state).toBe("open");
   expect(reopened.rejectedClosures).toEqual(["msg:gmail|m_paid"]);
@@ -312,15 +312,15 @@ test("safe reopen blocks done/dismissed without strictly newer source and allowe
   if (!created.ok) {
     throw new Error("expected ok");
   }
-  const done = applyControl(
+  const done = afterHisControl(
     created.matter,
     MatterControl.parse({ kind: "handled" }),
-    { at: T1, policyHash: POLICY }
+    T1
   );
-  const dismissed = applyControl(
+  const dismissed = afterHisControl(
     created.matter,
     MatterControl.parse({ kind: "dismiss" }),
-    { at: T1, policyHash: POLICY }
+    T1
   );
 
   // Old source or wrong materialChange -> blocked on done.
@@ -773,6 +773,8 @@ test("a quiet matter's recheck backs off: 14 days, 30 once quiet a month, 90 for
           ...made.matter,
           id,
           sources: made.matter.sources.map((s) => ({ ...s, at })),
+          // No step he owes: an open one keeps it within 14 days (case quiet-step-never-looked-at).
+          steps: [],
         };
         const resolve = MatterResolve.parse({
           ending: "ending_unconfirmed",

@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
 import type { Observation } from "../records/observation";
-import { checksOf } from "./checks";
-import { holdOn, inputs } from "./checks-test-inputs";
+import { decisionsOf } from "./decisions/decisions";
+import { holdOn, inputs } from "./decisions/decisions-test-inputs";
 import {
   type MatterRecords,
-  matterViewsOf,
+  matterReadingsOf,
   OWED_BY_HIM,
-} from "./matters/matter-view";
+  ownerStepsOf,
+} from "./matters/matter-steps";
 import { HOW_ASKED } from "./opening-part";
 import { inheritEndings, succeedsOf } from "./re-read-succession";
 import { OWNER } from "./read-truth";
@@ -52,7 +53,7 @@ const quiet = step(4, { at: "2026-08-01T09:00:00.000Z", date: "2026-08-01" });
 const mailer = step(5, { speaker: "unknown:no-reply@shop.test" });
 const overNoProof = step(6);
 const byStopped = step(7, { type: "promise" });
-// A lone step no matter holds, at the lowest importance: a matter of one all the same.
+// A step of his no matter holds, at the lowest importance: an owner step, asked all the same (case owner-step-not-a-matter).
 const lone = step(8, { importance: 1 });
 const ITEM = "entry_000000000009";
 
@@ -79,8 +80,8 @@ const records: MatterRecords = {
   ],
 };
 
-test("every open step of his is asked, or has a recorded ending", () => {
-  const book = matterViewsOf(
+test("every open step of his is asked, or has a recorded ending; an owner step by a card on no matter, with no Start (case owner-step-not-a-matter)", () => {
+  const readings = matterReadingsOf(
     [
       matter(1, [first.id]),
       matter(3, [missed.id]),
@@ -92,31 +93,44 @@ test("every open step of his is asked, or has a recorded ending", () => {
     records,
     TODAY
   );
-  const checks = checksOf(
+  const book = readings.map((v) => ({ ...v, important: false }));
+  const held = new Set(book.flatMap((v) => v.steps.map((s) => s.ref)));
+  const ownerSteps = ownerStepsOf(records, held, TODAY);
+  const checks = decisionsOf(
     inputs([], {
       heldByAgents: [holdOn(byStopped.id, { status: "stopped" })],
       matterGateOf: (id) =>
         id === matter(4, [quiet.id]).id ? "hidden" : undefined,
       matters: book,
+      ownerSteps,
       today: TODAY,
     })
   );
   expect(
     checks.find((c) => c.subject === quiet.id)?.[HOW_ASKED]?.isMoveHidden
   ).toBe(true);
-  const asked = new Set(checks.flatMap((c) => c.ridesOn.matterIds));
-  const his = book.flatMap((v) =>
+  // A matter's card rides on it; an owner step's card is on no matter and asks its step.
+  const asked = new Set(
+    checks.flatMap((c) => (c.matter ? c.ridesOn.matterIds : [c.subject ?? ""]))
+  );
+  const his = [...book, ...ownerSteps].flatMap((v) =>
     v.steps
       .filter((s) => OWED_BY_HIM.includes(s.kind) && !s.ending)
       .map((s) => [s.ref, asked.has(v.id)] as const)
   );
-  // Each step of his the records hold is in the book, open, and its matter asked.
+  // Each step of his the records hold is open and asked: in the book by its matter, else as an owner step.
   expect(his.toSorted()).toEqual(
     [reread, missed, quiet, mailer, overNoProof, byStopped, lone]
       .map((o) => [o.id, true] as const)
       .concat([[ITEM, true]])
       .toSorted()
   );
+  expect(ownerSteps.map((v) => v.id)).toEqual([lone.id, ITEM]);
+  for (const id of [lone.id, ITEM]) {
+    const card = checks.find((c) => c.subject === id);
+    expect(card?.ridesOn.matterIds).toEqual([]);
+    expect(card?.options.some((o) => o.id === "start")).toBe(false);
+  }
   // A missed day asks with it as the deadline.
   expect(
     checks.find((c) => c.subject === missed.id)?.deadline?.slice(0, 10)
@@ -129,7 +143,7 @@ test("his word on an earlier reading ends its re-read: a re-read never reopens a
   ]);
   const observations = succeedsOf([reread], [first]);
   inheritEndings(retired, observations);
-  const [v] = matterViewsOf(
+  const [v] = matterReadingsOf(
     [matter(1, [first.id])],
     { ...records, observations, retired },
     TODAY

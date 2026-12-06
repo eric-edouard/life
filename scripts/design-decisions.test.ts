@@ -29,10 +29,6 @@ const checks: Record<string, () => void> = {
   "chat-first-links": () => {
     const linkRow = app("DesignSystem/ChatLinkRow");
     expect(linkRow).toContain("struct ChatLinkRow");
-    expect(linkRow).toContain(".zoomSource(");
-    expect(app("DesignSystem/ZoomPageShell")).toContain(
-      "final class ZoomSourceRegistry"
-    );
     const item = app("Items/ItemRow");
     expect(item).toContain("ChatLinkRow(");
     expect(item).toContain("door?.open(.ask(");
@@ -86,6 +82,16 @@ const checks: Record<string, () => void> = {
       ?.split("case .question")[0];
     expect(place).toContain('maps(place, at: "https://maps.apple.com/"');
     expect(place).toContain("openURL(url)");
+  },
+  "faces-stay": () => {
+    const which = app("Thread/BlockViews")
+      .split("case .whichPerson(let people):")[1]
+      ?.split("case .settings")[0];
+    expect(which).not.toContain("if let say");
+    expect(which).toContain(".disabled(actions.say == nil)");
+    expect(app("DesignSystem/AskParts")).toContain(
+      "picked == party.ref || (picked == nil && isEnabled)"
+    );
   },
   "first-design-variants": () => {
     const items = read("docs/design/2026-12-01-thread-items/index.html");
@@ -161,7 +167,7 @@ const checks: Record<string, () => void> = {
     expect(view).toContain("AirySetupRow(");
     expect(view).toContain("AllSetInlineCard(");
     expect(view).toContain("isOpen: whyOpen == access");
-    expect(app("DesignSystem/ZoomPageShell")).toContain("struct ZoomPageShell");
+    expect(app("DesignSystem/PageShell")).toContain("struct PageShell");
   },
   "later-asks-when": () => {
     const pills = app("DesignSystem/AskComponents");
@@ -182,6 +188,18 @@ const checks: Record<string, () => void> = {
       expect(app(`DesignSystem/${block}`)).not.toContain("CatalogComponent");
     }
     expect(read(`${ios}project.yml`)).not.toContain("a2ui");
+  },
+  "native-push-pages": () => {
+    const rootView = app("RootView");
+    expect(rootView).toContain(
+      "NavigationStack(path: Bindable(door).overlayPath)"
+    );
+    expect(rootView).toContain(
+      ".navigationDestination(for: OutsideThreadDoor.Shown.self)"
+    );
+    const door = app("Root/OutsideThread");
+    expect(door).toContain("struct OverlayPage");
+    expect(door).not.toContain("zoomOverlayStage");
   },
   "native-settings-screen": () => {
     const screen = app("Settings/SettingsScreen");
@@ -210,14 +228,7 @@ const checks: Record<string, () => void> = {
     );
   },
   "persistent-input-and-zoom-blur": () => {
-    const door = app("Root/OutsideThread");
-    expect(door).toContain("struct InChatOverlayStack");
-    expect(door).toContain(".zoomOverlayStage(");
-    const shell = app("DesignSystem/ZoomPageShell");
-    expect(shell).toContain("Rectangle().fill(.thinMaterial)");
-    expect(shell).toContain(".opacity(blur)");
     const rootView = app("RootView");
-    expect(rootView).toContain("InChatOverlayStack(door: door)");
     expect(rootView).toContain(
       ".safeAreaBar(edge: .bottom, spacing: 0) { askField }"
     );
@@ -257,6 +268,9 @@ const checks: Record<string, () => void> = {
       );
     }
   },
+  "plain-bullets": () => {
+    expect(app("DesignSystem/ChatLinkRow")).not.toContain("Palette.flag");
+  },
   "sage-brand-green": () => {
     expect(read("assets/brand/tokens.css")).toContain(
       "--ok: light-dark(#2c7a4b, #78b88a)"
@@ -280,6 +294,13 @@ const checks: Record<string, () => void> = {
     expect(app("DesignSystem/SentLine")).toContain("if canUndo {");
     expect(app("DesignSystem/SentLine")).toContain(
       "case .confirming(let warning):"
+    );
+  },
+  "send-flies-to-bubble": () => {
+    expect(app("RootView")).toContain("SendFlightCopy(flight: sendFlight)");
+    expect(app("DesignSystem/QuestionBlock")).toContain("flight.leaving(from:");
+    expect(app("Thread/ThreadView")).toContain(
+      "sendFlight?.launch(entryID: sent)"
     );
   },
   "step-titled-asks-and-selection": () => {
@@ -335,6 +356,13 @@ const checks: Record<string, () => void> = {
     expect(read("docs/design/system/system.css")).toContain(
       "margin:0 0 var(--thread-speaker-gap)"
     );
+  },
+  "zoom-from-row": () => {
+    // A page opened from a row grows from it: the system's zoom, never a drawn one.
+    expect(app("Root/OutsideThread")).toContain(
+      ".navigationTransition(.zoom(sourceID:"
+    );
+    expect(app("Items/ItemRow")).toContain("zoomFrom: zoomID(row)");
   },
 };
 

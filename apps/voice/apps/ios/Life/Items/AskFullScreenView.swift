@@ -15,29 +15,22 @@ struct AskPresentation: Identifiable {
 
     let id = UUID()
     let kind: Kind
-    /// Non-nil when opened from a chat link (enables smooth source-frame zoom + progressive backdrop blur).
-    /// Nil when opened from a push notification (opens immediately with zero chat flash).
-    let sourceID: String?
 
-    static func ref(_ ref: String, origin: String? = nil, client: String? = nil, sourceID: String? = nil) -> Self {
-        Self(kind: .ref(ref, origin: origin, client: client), sourceID: sourceID)
+    static func ref(_ ref: String, origin: String? = nil, client: String? = nil) -> Self {
+        Self(kind: .ref(ref, origin: origin, client: client))
     }
 
-    static func evidence(_ ref: String, origin: String? = nil, client: String? = nil, sourceID: String? = nil) -> Self {
-        Self(kind: .evidence(ref, origin: origin, client: client), sourceID: sourceID)
+    static func evidence(_ ref: String, origin: String? = nil, client: String? = nil) -> Self {
+        Self(kind: .evidence(ref, origin: origin, client: client))
     }
 
     static func notification(pushId: String, kept: String?, origin: String?, client: String? = nil) -> Self {
-        Self(kind: .notification(pushId: pushId, kept: kept, origin: origin, client: client), sourceID: nil)
+        Self(kind: .notification(pushId: pushId, kept: kept, origin: origin, client: client))
     }
 
-    static func people(_ refs: [String], sourceID: String? = nil) -> Self {
-        Self(kind: .people(refs), sourceID: sourceID)
-    }
+    static func people(_ refs: [String]) -> Self { Self(kind: .people(refs)) }
 
-    static func voices(selectedRef: String? = nil, sourceID: String? = nil) -> Self {
-        Self(kind: .voices(selectedRef: selectedRef), sourceID: sourceID)
-    }
+    static func voices(selectedRef: String? = nil) -> Self { Self(kind: .voices(selectedRef: selectedRef)) }
 }
 
 /// Full-screen Ask view: clean editorial hierarchy with zero duplicated lines and zero generic icon-disc clutter.
@@ -47,7 +40,7 @@ struct AskFullScreenView: View {
     let presentation: AskPresentation
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @Environment(\.closeOverlay) private var closeOverlay
+    @Environment(\.dismiss) private var dismiss
 
     @State private var resolvedRef: String?
     @State private var isLoading = false
@@ -65,10 +58,8 @@ struct AskFullScreenView: View {
     @State private var rated: Reaction?
     @State private var isRatingClosed = false
     @State private var earlierDraft: String?
-    @State private var keptCheck: Check?
+    @State private var keptCheck: Decision?
     @State private var keptTo: String?
-    /// His "Change something…" on its way, until Life's card carries it as `revision`.
-    @State private var sentChange: String?
     @State private var quickEdits = DraftChangeSection.QuickEdits()
     /// Going through guessed people: where he is in the list he opened.
     @State private var walk: PeopleWalk?
@@ -94,11 +85,11 @@ struct AskFullScreenView: View {
 
     private var isOriginAllowed: Bool {
         if let client = notificationClient {
-            return CardNotification.isOf(
+            return DecisionNotification.isOf(
                 life: notificationOrigin, client: client, pairedWith: life.pairedOrigin, clientID: life.pairedClientID)
         }
         guard let origin = notificationOrigin else { return true }
-        return CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin)
+        return DecisionNotification.isOf(life: origin, pairedWith: life.pairedOrigin)
     }
 
     private var activeRef: String? {
@@ -131,7 +122,7 @@ struct AskFullScreenView: View {
     var body: some View {
         switch presentation.kind {
         case .voices(let selectedRef):
-            ZoomPageShell(sourceID: presentation.sourceID, trailingLabel: "Voices") {
+            PageShell(trailingLabel: "Voices") {
                 VoicesFullScreenContent(presentationID: presentation.id, initialRef: selectedRef)
             }
             .onAppear { resignKeyboard() }
@@ -153,15 +144,15 @@ struct AskFullScreenView: View {
                     try? await Task.sleep(for: .seconds(1))
                     guard !Task.isCancelled, !isConfirmingUndo, !isEditingThisDraft else { return }
                     if let next = walk?.next(isOpen: isOpen) {
-                        (walk, tapped, sentChange) = (next, nil, nil)
+                        (walk, tapped) = (next, nil)
                         Motion.animate { open(next.ref) }
                     } else {
-                        closeOverlay()
+                        dismiss()
                     }
                 }
                 .onChange(of: activeRef.map(life.asks.latestRef(from:)), initial: true) { _, latest in
                     guard let latest, latest != resolvedRef else { return }
-                    (tapped, sentChange) = (nil, nil)
+                    tapped = nil
                     open(latest)
                 }
                 // A new draft on the same card or on the card that replaced it: the one before stays above it.
@@ -196,8 +187,7 @@ struct AskFullScreenView: View {
     }
 
     private var askShell: some View {
-        ZoomPageShell(
-            sourceID: presentation.sourceID,
+        PageShell(
             trailingLabel: topRightMeta
         ) {
             if !isOriginAllowed {
@@ -208,7 +198,7 @@ struct AskFullScreenView: View {
                         isSettled: true,
                         mark: .tick
                     )
-                    Button("Back to chat") { closeOverlay() }
+                    Button("Back to chat") { dismiss() }
                         .buttonStyle(.pill(.quiet))
                 }
                 .padding(.top, Metrics.Spacing.xl)
@@ -258,15 +248,15 @@ struct AskFullScreenView: View {
                         isSettled: true,
                         mark: .tick
                     )
-                    Button("Back to chat") { closeOverlay() }
+                    Button("Back to chat") { dismiss() }
                         .buttonStyle(.pill(.quiet))
                 }
                 .padding(.top, Metrics.Spacing.xl)
             } else {
                 // The card's shape while Life reads it: title, what it says, its answers.
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    Text("A card from Life is opening").font(.profileName)
-                    Text("What it asks and why, in a few lines of text, while Life reads the card.").font(.threadBody)
+                    Text("Life's question is opening").font(.profileName)
+                    Text("What it asks and why, in a few lines of text, while Life reads it.").font(.threadBody)
                     TintPill(title: "Answer")
                 }
                 .redacted(reason: .placeholder)
@@ -421,7 +411,8 @@ struct AskFullScreenView: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             AskHeader(
                 check: check, keptCheck: keptCheck, look: look, title: title, state: state,
-                line: stateBadgeLine(of: ask, look: look, outcome: outcome))
+                line: stateBadgeLine(of: ask, look: look, outcome: outcome),
+                ended: endedBlock(of: ask, outcome: outcome))
 
             // What and why first: a draft's reason sits under its title, then the chat, all one scroll.
             if let check, check.draft != nil,
@@ -437,7 +428,7 @@ struct AskFullScreenView: View {
             if let check, check.draft != nil {
                 DraftChangeSection(
                     ask: ask, check: check, action: action, isEditingThisDraft: isEditingThisDraft,
-                    isAnswered: isAnswered, sentChange: $sentChange, tapped: $tapped, quickEdits: $quickEdits)
+                    isAnswered: isAnswered, tapped: $tapped, quickEdits: $quickEdits)
                 if isShown {
                     askExtras(ask: ask, check: check, look: look)
                         .disabled(isAnswered || action.isRunning)
@@ -446,11 +437,21 @@ struct AskFullScreenView: View {
                 nonDraftLead(check: check, title: title)
                 askExtras(ask: ask, check: check, look: look)
                     .disabled(isAnswered || action.isRunning)
-            } else if !ask.question.isEmpty, ask.question != title {
-                Text(ask.question)
-                    .font(.threadBody)
-                    .foregroundStyle(Palette.fg)
-                    .textSelection(.enabled)
+            } else if let check = check ?? keptCheck, check.draft == nil, ask.state == .settled {
+                // A step he ended: what it was and what raised it, as the card showed it, its answers gone.
+                nonDraftLead(check: check, title: title)
+                AskLook(check: check).body { _ in }.disabled(true)
+            } else {
+                if !ask.question.isEmpty, ask.question != title {
+                    Text(ask.question)
+                        .font(.threadBody)
+                        .foregroundStyle(Palette.fg)
+                        .textSelection(.enabled)
+                }
+                // A closed card read fresh: what raised it, as he saw it when he tapped.
+                if let context = Decision.context(ask.closed?.context, beyond: [title, ask.question]) {
+                    MarkdownView(text: context, paragraph: .threadBody, tone: Palette.fg)
+                }
             }
 
             // Option A: primary Ask actions sit inline right beneath the draft / card, above the persistent AskField;
@@ -461,7 +462,7 @@ struct AskFullScreenView: View {
                 // Keyed by the card: going through people, the next one starts fresh (no Later menu left open).
                 AskActionsSection(
                     ask: ask, check: check ?? keptCheck, action: action, tapped: tapped, words: words,
-                    isRedoing: (check ?? keptCheck)?.change(sent: sentChange)?.state == .redoing,
+                    isRedoing: (check ?? keptCheck)?.change(sent: life.asks.sentChange(ask.ref))?.state == .redoing,
                     isEditingThisDraft: isEditingThisDraft, isConfirmingUndo: $isConfirmingUndo,
                     answer: { id in answer(id, ask: ask) },
                     later: { until in later(ask, until: until) },
@@ -497,7 +498,7 @@ struct AskFullScreenView: View {
     }
 
     /// Lead question and supporting context for non-draft asks (never duplicates `AskLook`'s person-picker prompt).
-    @ViewBuilder private func nonDraftLead(check: Check, title: String) -> some View {
+    @ViewBuilder private func nonDraftLead(check: Decision, title: String) -> some View {
         let questionText = check.question.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasPersonPicker = check.options.contains { $0.takes == .person }
         let showsLeadQuestion =
@@ -516,7 +517,7 @@ struct AskFullScreenView: View {
     }
 
     /// The card's own body (its plan, needs, clips, people to pick) and, for an answer that takes his words, their field.
-    @ViewBuilder private func askExtras(ask: ThreadAsk, check: Check, look: AskLook?) -> some View {
+    @ViewBuilder private func askExtras(ask: ThreadAsk, check: Decision, look: AskLook?) -> some View {
         if let look {
             look.body { party in
                 guard let request = check.answer(naming: .person(party.ref)) else { return }
@@ -539,7 +540,7 @@ struct AskFullScreenView: View {
     // MARK: Actions & Helpers
 
     /// The people he may name instead of Life's guess, and Back to its answers.
-    private func naming(_ check: Check) -> some View {
+    private func naming(_ check: Decision) -> some View {
         let (suggested, others, newName) = life.asks.namingPeople(for: check, among: life.people.value)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             Button("Back") {
@@ -652,6 +653,15 @@ struct AskFullScreenView: View {
         if let outcome { return outcome.line }
         let waitingOn = look?.face.flatMap { face in if case .party(let party) = face { party.name } else { nil } }
         return ask.standingLine(now: life.now(), recipient: ask.check?.draft?.to ?? keptTo, waitingOn: waitingOn)
+    }
+
+    /// A step he ended, as its own block once his tap's pill is gone: what he picked, then what came of it, else when.
+    private func endedBlock(of ask: ThreadAsk, outcome: AnswerOutcome?) -> ThreadAsk.Ended? {
+        guard tapped == nil, outcome.map({ $0.state == .settled }) ?? true, !life.asks.isQueued(ask.ref),
+            var ended = ask.ended(now: life.now(), card: keptCheck)
+        else { return nil }
+        ended.when = outcome?.line ?? ended.when
+        return ended
     }
 
     private func hasRating(_ ask: ThreadAsk) -> Bool {

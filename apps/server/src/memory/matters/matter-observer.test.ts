@@ -1,10 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY } from "../../core/clock";
-import { LIFE_CODE_DIR } from "../../core/paths";
-import { MatterResolve, MatterUpsert } from "../../records/matter-version";
+import { MatterUpsert } from "../../records/matter-version";
 import { NO_DELETIONS } from "../deletions";
 import { matterPolicyHash, matterRulesNow } from "../instructions";
 import {
@@ -20,19 +19,20 @@ import {
   observeMatter,
 } from "./matter-observer";
 import { applyUpsert, matterIdOf } from "./matter-state";
-import { appendMatter, readMatters } from "./matter-store";
+import { readMattersNow } from "./matter-store";
 import {
   dueMatters,
   MIN_SWEEP_MATTERS,
   SWEEP_NIGHTS,
   sweepMatters,
 } from "./matter-sweep";
+import { seedMatters } from "./test-matters";
 
 const dirs: string[] = [];
 const tempFile = () => {
   const dir = mkdtempSync(join(tmpdir(), "life-matter-obs-"));
   dirs.push(dir);
-  return join(dir, "matter-versions.jsonl");
+  return join(dir, "matter-log.jsonl");
 };
 
 afterEach(() => {
@@ -41,6 +41,10 @@ afterEach(() => {
   }
 });
 
+const paymentWait = {
+  events: [{ person: "person:p-one" }],
+  expects: "Payment confirmation",
+};
 const POLICY = "0123456789abcdef";
 const NOW = new Date("2026-12-02T10:00:00Z");
 
@@ -93,7 +97,7 @@ const fakeReaders = (
     request: req,
     status: "ok",
   }),
-  projectSituations: async (ids) => ids.map(() => ""),
+  projects: async () => [],
   search: async (req) => ({
     fresh: {},
     payload: "",
@@ -337,8 +341,8 @@ test("sweepMatters orders due matters deterministically, enforces cap, and isola
     { nextLook: "2026-12-02T09:30:00Z" },
     "2026-12-01T10:00:00Z"
   );
-  appendMatter(m1, file);
-  appendMatter(m2, file);
+  seedMatters([m1], file);
+  seedMatters([m2], file);
 
   // Ordering puts the oldest due matter first (it never starves) and respects cap.
   const ordered = dueMatters([m2, m1], {
@@ -382,7 +386,7 @@ test("sweepMatters orders due matters deterministically, enforces cap, and isola
   expect(sweep.failed).toEqual([m2.id]);
   // The rejected resolve pushed m1's next look a day on: not due again the same night.
   expect(
-    readMatters(NO_DELETIONS, undefined, file).find((x) => x.id === m1.id)
+    readMattersNow(NO_DELETIONS, undefined, file).find((x) => x.id === m1.id)
       ?.nextLook
   ).toBe(new Date(NOW.getTime() + DAY).toISOString());
 
@@ -419,9 +423,9 @@ test("sweepMatters orders due matters deterministically, enforces cap, and isola
     }),
   });
   expect(sweep2.failed).toEqual([m2.id]);
-  expect(sweep2.applied).toHaveLength(1);
-  expect(sweep2.applied[0]?.state).toBe("done");
-  const stored = readMatters(NO_DELETIONS, undefined, file);
+  expect(sweep2.applied).toHaveLength(2);
+  expect(sweep2.applied.find((m) => m.id === m1.id)?.state).toBe("done");
+  const stored = readMattersNow(NO_DELETIONS, undefined, file);
   expect(stored.find((x) => x.id === m1.id)?.state).toBe("done");
 });
 
@@ -495,6 +499,7 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
                 },
               ],
               title: "Pay invoice 42",
+              wait: paymentWait,
             },
           ],
         }),
@@ -536,6 +541,7 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
               matterKey: created.matterKey,
               sources: created.sources,
               title: created.title,
+              wait: paymentWait,
             },
           ],
         }),
@@ -563,6 +569,7 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
                 { at: "2026-12-02T00:00:00Z", sourceRef: "msg:whatsapp|m1" },
               ],
               title: created.title,
+              wait: paymentWait,
             },
           ],
         }),
@@ -595,6 +602,7 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
                 },
               ],
               title: created.title,
+              wait: paymentWait,
             },
           ],
         }),
@@ -634,6 +642,7 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
               matterKey: created.matterKey,
               sources: created.sources,
               title: created.title,
+              wait: paymentWait,
             },
           ],
         }),
@@ -646,23 +655,35 @@ test("Stage 2 observer: parse failure clears prior round, per-item validation, c
   expect(sameTurn.applied[1]?.state).toBe("dismissed");
 });
 
-test("memory-matter-observer.v9 prompt JSON examples validate against strict Zod schemas", () => {
-  const prompt = readFileSync(
-    join(LIFE_CODE_DIR, "prompts", "memory-matter-observer.v9.md"),
-    "utf8"
-  );
-  const blocks = [...prompt.matchAll(/```json\n([\s\S]*?)```/g)].map(
-    (m) => m[1]
-  );
-  expect(blocks.length).toBeGreaterThanOrEqual(2);
-  const mutations = JSON.parse(blocks[1] ?? "{}") as {
-    resolves: unknown[];
-    upserts: unknown[];
-  };
-  expect(mutations.upserts).toHaveLength(1);
-  expect(mutations.resolves).toHaveLength(1);
-  expect(() => MatterUpsert.parse(mutations.upserts[0])).not.toThrow();
-  expect(() => MatterResolve.parse(mutations.resolves[0])).not.toThrow();
+test("an observer upsert reads a null waitsOn as left out and, with no delivery, stays private (case observer-null-waits-on)", () => {
+  const upsert = MatterUpsert.parse({
+    evidence: "strong",
+    goal: "The deposit is paid",
+    impact: "high",
+    matterKey: "deposit",
+    nextStep: { kind: "do", text: "Pay the deposit", waitsOn: null },
+    sources: [{ at: "2026-12-02T08:00:00Z", sourceRef: "msg:whatsapp|1" }],
+    title: "Pay the deposit",
+  });
+  expect(upsert.nextStep).toEqual({ kind: "do", text: "Pay the deposit" });
+  expect(upsert.delivery).toBe("private");
+});
+
+test("the observer writes only owed steps: an episode or news step is dropped, its upsert kept (case observer-steps-owed-only)", () => {
+  const upsert = MatterUpsert.parse({
+    evidence: "strong",
+    goal: "The plumber has come",
+    impact: "low",
+    matterKey: "plumber",
+    sources: [{ at: "2026-12-02T08:00:00Z", sourceRef: "msg:whatsapp|1" }],
+    steps: [
+      { kind: "episode", ref: "ep_1" },
+      { kind: "news", ref: "obs_aaaaaaaaaaaa" },
+      { kind: "promise", ref: "obs_bbbbbbbbbbbb" },
+    ],
+    title: "Plumber visit",
+  });
+  expect(upsert.steps).toEqual([{ kind: "promise", ref: "obs_bbbbbbbbbbbb" }]);
 });
 
 test("a matter made before 3 Dec (no primarySource) matches by its first source, never any primary", async () => {
@@ -683,6 +704,7 @@ test("a matter made before 3 Dec (no primarySource) matches by its first source,
           },
         ],
         title: "Pay December rent",
+        wait: paymentWait,
       },
     ],
   });
@@ -750,6 +772,7 @@ test("the observer sees the open steps his card shows, and a step it ends stores
               sources: matter.sources,
               steps: [{ ...order, ending: "done" }],
               title: matter.title,
+              wait: paymentWait,
             },
           ],
         });

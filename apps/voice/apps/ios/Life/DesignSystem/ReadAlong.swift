@@ -6,7 +6,7 @@ import SwiftUI
 /// While it plays, the words said so far are `fg` and the ones to come `muted`: colour only, so no line moves. A tap on
 /// a word plays from it. Without word timings the words show whole; without audio there is no Play.
 struct ReadAlong: View {
-    let clip: Check.Clip
+    let clip: Decision.Clip
 
     @Environment(PlaybackStore.self) private var playback
     @State private var isFetching = false

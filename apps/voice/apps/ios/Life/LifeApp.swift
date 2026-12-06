@@ -156,7 +156,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         capture.notifier.canOpenAppointment = { [weak self] origin, client in
             guard let self else { return false }
-            return CardNotification.isOf(
+            return DecisionNotification.isOf(
                 life: origin, client: client, pairedWith: self.life.pairedOrigin, clientID: self.life.pairedClientID)
         }
         let sync = sync

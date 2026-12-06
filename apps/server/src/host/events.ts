@@ -15,18 +15,18 @@ import {
 } from "../memory/changes";
 import { directChats } from "../memory/closeness";
 import {
+  type AgentQuestion,
   answerRevisionOf,
-  type Decision,
   eventIdsOf,
   sentIdsOf,
-} from "../memory/decision-lines";
+} from "../memory/decisions/agent-question-lines";
 import {
-  isPaidCardOf,
+  isPaidDecisionOf,
   settledAtOf,
   settledBetween,
-} from "../memory/decision-state";
-import { decisionsNow } from "../memory/decisions";
-import { cardsHearingOf } from "../memory/draft-contest";
+} from "../memory/decisions/agent-question-state";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import { decisionsHearingOf } from "../memory/draft-contest";
 import { hearVoiceNotes, readFiles, showFiles } from "../memory/message-files";
 import { slipRefOf } from "../memory/payment-slip";
 import { OWNER } from "../memory/read-truth";
@@ -53,7 +53,7 @@ import { windowRefusalOf } from "./wait-filters";
 
 // Events: what an agent can wait for, MCP's Events extension (SEP-3415, a draft; `io.modelcontextprotocol/events`),
 // served by poll only. The agent picks its own arguments and Life matches them by code. An event is computed when it
-// is polled, from each source's own order (`incoming`), or from the decisions as they stand (`decisionsNow`): Life
+// is polled, from each source's own order (`incoming`), or from the decisions as they stand (`agentQuestionsNow`): Life
 // stores nothing for it, and the agent keeps its cursor.
 
 export const EVENTS = "io.modelcontextprotocol/events";
@@ -98,7 +98,7 @@ export const REPLY_REACTED = "reply.reacted";
 /** Each decision event: the state it reports and what it tells its asker. */
 const DECISION_EVENT_OF: Record<
   string,
-  { about: string; states: readonly Decision["state"][] }
+  { about: string; states: readonly AgentQuestion["state"][] }
 > = {
   [DECISION_ANSWERED]: {
     about:
@@ -268,7 +268,7 @@ const DecisionPayload = z.object({
     .string()
     .optional()
     .describe(
-      "Withdrawn because another card took its place: the newer card he sent, or the holder's card that merged yours"
+      "Withdrawn because another decision took its place: the newer one he sent, or the holder's that merged yours"
     ),
   revision: z
     .object({ at: z.iso.datetime(), words: z.string() })
@@ -290,17 +290,17 @@ const DecisionPayload = z.object({
 });
 
 /** A draft's send as its asker hears it: the event, or why not. */
-const sentShownOf = (s: NonNullable<Decision["send"]>) =>
+const sentShownOf = (s: NonNullable<AgentQuestion["send"]>) =>
   s.kind === "sent" ? sentIdsOf(eventIdsOf(s)) : { error: s.error };
 
 /** What came of a settled decision besides his answer: Life saw its step done (`doneSeen`), its end, its send. */
 const outcomesOf = (
-  d: Decision
+  d: AgentQuestion
 ): Pick<
   z.infer<typeof DecisionPayload>,
   "added" | "doneSeen" | "end" | "ran" | "send" | "slip"
 > => ({
-  ...(isPaidCardOf(d) ? { slip: slipRefOf(d.id) } : {}),
+  ...(isPaidDecisionOf(d) ? { slip: slipRefOf(d.id) } : {}),
   ...(d.ran
     ? { ran: d.ran.error ? { error: d.ran.error } : { runId: d.ran.runId } }
     : {}),
@@ -331,7 +331,9 @@ export const decisionCursorOf = (at: Date) => encode({ at: at.getTime() });
  * so undoing and re-answering before the next desk tick delivers the new answer instead of colliding with an earlier
  * row). Revision 0 keeps `${d.id}.answered` for compatibility with existing rows.
  */
-export const decisionAnswerEventIdOf = (d: Pick<Decision, "id" | "voided">) => {
+export const decisionAnswerEventIdOf = (
+  d: Pick<AgentQuestion, "id" | "voided">
+) => {
   const rev = answerRevisionOf(d);
   return rev === 0 ? `${d.id}.answered` : `${d.id}.answered#v${rev}`;
 };
@@ -346,7 +348,7 @@ export const decisionAnswerEventMatchOf = (id: string) => ({
 });
 
 /**
- * The decisions `agent` asked, or that merged one it asked (`cardsHearingOf`), that got his answer (`decision.answered`), lapsed (`decision.lapsed`) or were withdrawn
+ * The decisions `agent` asked, or that merged one it asked (`decisionsHearingOf`), that got his answer (`decision.answered`), lapsed (`decision.lapsed`) or were withdrawn
  * because he answered in the chat (`decision.withdrawn`) since `cursor`
  * (none: from now), all of them: an agent has few, so one page. The new cursor is now, the window half-open, so an
  * answer recorded in the same instant comes on the next poll.
@@ -368,12 +370,12 @@ export function pollDecisions(
       at: now.getTime(),
     }).at
   );
-  const states: readonly Decision["state"][] =
+  const states: readonly AgentQuestion["state"][] =
     DECISION_EVENT_OF[name]?.states ?? [];
-  const all = decisionsNow(now);
+  const all = agentQuestionsNow(now);
   // Its own cards, and the cards that merged one of its own: their answer is its too.
   const isRevision = name === DECISION_REVISION_ASKED;
-  const revisedAt = (d: Decision) => Date.parse(d.revision?.at ?? "");
+  const revisedAt = (d: AgentQuestion) => Date.parse(d.revision?.at ?? "");
   const settled = (
     isRevision
       ? all.filter((d) => revisedAt(d) >= +from && revisedAt(d) < +now)
@@ -384,7 +386,7 @@ export function pollDecisions(
       // His change is for the card's own asker alone: a merged card's asker never hears the holder's words.
       (isRevision
         ? d.asker === agent
-        : cardsHearingOf(d, all).some((c) => c.asker === agent))
+        : decisionsHearingOf(d, all).some((c) => c.asker === agent))
   );
   return {
     cursor: decisionCursorOf(now),

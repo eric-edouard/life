@@ -58,7 +58,7 @@ final class LifeStore {
         guard case .focus(let ref) = thread.scroll.target else { return nil }
         return FocusRequest(id: thread.scroll.request, ref: ref)
     }
-    /// A pairing link he opened (the Camera, a paste): the pairing turn asks it, then checks it (`PairingCard`). A link
+    /// A pairing link he opened (the Camera, a paste): the pairing turn asks it, then decisions it (`PairingCard`). A link
     /// could come from anywhere, so nothing is kept until he says so there.
     var pairOffer: PairOffer?
 
@@ -255,7 +255,7 @@ final class LifeStore {
         let gone = await center.deliveredNotifications().filter {
             let info = $0.request.content.userInfo
             guard $0.date < asked, !(sparingResults && info[IncidentNotifier.resultKey] != nil),
-                case .card(let pushId, _, _, _)? = NotificationRoute(userInfo: info)
+                case .decision(let pushId, _, _, _)? = NotificationRoute(userInfo: info)
             else {
                 return false
             }
@@ -374,7 +374,7 @@ final class LifeStore {
         guard
             let paired = pairedOrigin,
             let currentClient = pairedClientID,
-            CardNotification.isOf(life: life, client: client, pairedWith: paired, clientID: currentClient)
+            DecisionNotification.isOf(life: life, client: client, pairedWith: paired, clientID: currentClient)
         else {
             return .failed(ActionFailure(.notPaired), steps: [])
         }
@@ -600,7 +600,7 @@ final class LifeStore {
     func resolveNotifiedAsk(
         pushId: String, kept: String?, origin: String?, client: String? = nil
     ) async -> LifeLinkRead.Resolution {
-        if CardNotification.isMismatchedStamp(
+        if DecisionNotification.isMismatchedStamp(
             life: origin, client: client, pairedWith: pairedOrigin, clientID: pairedClientID)
         {
             return .notFound
@@ -609,10 +609,10 @@ final class LifeStore {
         let startPairing = asks.pairing
         // The card's own read (one card) and the whole thread's go side by side: the card shows as soon as its read lands.
         let whole = Task { await refreshItemsChecked() }
-        let targeted: CardNotification.Lookup
+        let targeted: DecisionNotification.Lookup
         if let paired = pairedLife {
             let currentClient = pairedClientID
-            targeted = await CardNotification.lookup(
+            targeted = await DecisionNotification.lookup(
                 pushId: pushId, kept: kept, life: origin, client: client,
                 pairedWith: paired.origin, clientID: currentClient,
                 readPush: { [api] in try await api.readInbox(pushId: pushId, at: $0, clientID: currentClient) })
@@ -708,13 +708,13 @@ final class LifeStore {
         // The button shows its done for a moment; then, as the card closes, its row is settled at once, before Life's read.
         if let shown, ThreadAsks.settles(shown, by: request, as: state(of: .answer(ref: request.ref))) {
             if shouldQueue { try? await Task.sleep(for: .seconds(1)) }
-            asks.keepAnswered(shown, pairing: pairing)
+            asks.keepAnswered(shown, by: request, at: now(), pairing: pairing)
         }
         await refreshItems()
     }
 
     /// His answer naming who an ask is about: who it is (`who`) or no one (`who` nil).
-    func answerNaming(_ check: Check, _ request: AnswerRequest?, who: String?, for target: PairedLife? = nil) async {
+    func answerNaming(_ check: Decision, _ request: AnswerRequest?, who: String?, for target: PairedLife? = nil) async {
         guard let request else { return }
         let life = target ?? pairedLife
         guard let life, life.generation == parties.generation.current else { return }
@@ -723,7 +723,7 @@ final class LifeStore {
     }
 
     /// Starts naming who `check` is about: his directory is read for the Ask Life field's search.
-    func startNaming(_ check: Check) {
+    func startNaming(_ check: Decision) {
         asks.startNaming(check)
         Task { await refreshPeople() }
     }
@@ -734,11 +734,11 @@ final class LifeStore {
         await answerNaming(check, request, who: who, for: target)
     }
 
-    /// His edited draft sent: Life replaces the card with his exact text.
+    /// His change of a draft sent: by hand, Life replaces the card with his exact text; by words, its agent redoes it.
     func commitDraftEdit(_ text: String, for target: PairedLife? = nil) async {
-        if let request = asks.commitDraftEdit(text) {
-            await answer(request, for: target, queueIfOutOfReach: true)
-        }
+        guard let request = asks.commitDraftEdit(text) else { return }
+        await answer(request, for: target, queueIfOutOfReach: true)
+        asks.changeSettled(request.ref)
     }
 
     /// His Later on an ask: until his own time, or (none) Life picks until when.
@@ -746,7 +746,7 @@ final class LifeStore {
         await answer(.later(ref, until: until), for: target, queueIfOutOfReach: true)
     }
 
-    /// His Undo of an answer or a send (`answer_check`'s `undo`): an attempt; the ask says how it went.
+    /// His Undo of an answer or a send (`answer_decision`'s `undo`): an attempt; the ask says how it went.
     func undo(_ ref: String, for target: PairedLife? = nil) async {
         await answer(.undoing(ref), for: target, queueIfOutOfReach: false)
     }
@@ -810,15 +810,15 @@ final class LifeStore {
 
     // MARK: Notifications
 
-    /// The card a notification names, as the Life paired now has it (`CardNotification.card`): every answer from a
+    /// The card a notification names, as the Life paired now has it (`DecisionNotification.card`): every answer from a
     /// notification's button asks it first, so none reaches another Life's card.
     func notifiedCard(
         pushId: String, kept: String?, life: String?, client: String? = nil
-    ) async -> (check: Check, life: PairedLife)? {
+    ) async -> (check: Decision, life: PairedLife)? {
         guard let paired = pairedLife else { return nil }
         let currentClient = pairedClientID
         guard
-            let check = await CardNotification.card(
+            let check = await DecisionNotification.card(
                 pushId: pushId, kept: kept, life: life, client: client,
                 pairedWith: paired.origin, clientID: currentClient,
                 readPush: { [api] in try await api.readInbox(pushId: pushId, at: $0, clientID: currentClient) })

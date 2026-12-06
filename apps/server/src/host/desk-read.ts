@@ -9,8 +9,8 @@ import { DESK_STORE, LIFE_STATE_DIR } from "../core/paths";
 import { slashed } from "../core/platform";
 import { settings } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
-import type { Decision } from "../memory/decision-lines";
-import type { BeingFixed } from "../memory/life-checks";
+import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
+import type { BeingFixed } from "../memory/decisions/life-decisions";
 import type { AgentHold, StandingAgent } from "../memory/matters/held-matters";
 import { deletionsNow } from "../memory/memory-files";
 import {
@@ -336,14 +336,14 @@ export function agentHomeOf(
 }
 
 /** Which assignment owns card `d`: the one that asked it, written once when asked (`card`, `askDecision`), never worked out from anchors that move; with no row (the desk stopped before it committed), the assignment its line names; one asked before the desk kept owners (20 Nov 2026), its asker's first assignment (its one then); none for a card no registered agent asked. */
-export const assignmentOfCard = (
+export const assignmentOfDecision = (
   db: Database,
   d: { agent?: string; assignment?: string; id: string }
 ) =>
   d.agent
     ? (db
         .query<{ id: string }, [string]>(
-          "select assignment_id as id from card where decision_id = ?"
+          "select assignment_id as id from decision_owner where decision_id = ?"
         )
         .get(d.id)?.id ??
       d.assignment ??
@@ -357,17 +357,17 @@ export const assignmentOfCard = (
 
 /**
  * Where each of `cards` (his open ones) stands with the desk, by its id: the open assignment that owns it
- * (`assignmentOfCard`, legacy cards included) and that assignment's agent, its holder, whoever asked it; none for a card
+ * (`assignmentOfDecision`, legacy cards included) and that assignment's agent, its holder, whoever asked it; none for a card
  * no open assignment owns. The one read of a card's holder: the inbox shows it, and an agent's read finds its open card
  * by its assignment. One lookup per card, by its key.
  */
-export const cardOwnersOf = (
+export const decisionOwnersOf = (
   db: Database,
   cards: readonly { agent?: string; id: string }[]
 ): Record<string, { assignment: string; holder: string }> =>
   Object.fromEntries(
     cards.flatMap((d) => {
-      const id = assignmentOfCard(db, d);
+      const id = assignmentOfDecision(db, d);
       const s = id ? assignmentOf(db, id) : null;
       return s && s.closed_at === null
         ? [[d.id, { assignment: s.id, holder: s.agent_id }]]
@@ -375,17 +375,23 @@ export const cardOwnersOf = (
     })
   );
 
-/** Another open assignment of `s`'s agent anchored on `step`, if one is: a card on that step is that one's to ask (`askDecision`). */
+/** Another open assignment of `s`'s agent on the same matter or step, if one is: a card on it is that one's to ask (`askDecision`). */
 export const siblingOn = (
   db: Database,
   s: Pick<AssignmentRow, "agent_id" | "id">,
-  step: string
+  step: string,
+  matterId?: string
 ) =>
   db
-    .query<{ id: string }, [string, string, string]>(
-      "select n.assignment_id as id from anchor n join assignment s on s.id = n.assignment_id where s.agent_id = ? and s.closed_at is null and n.step = ? and n.assignment_id <> ? limit 1"
+    .query<{ id: string }, [string, string | null, string, string]>(
+      "select s.id from assignment s left join anchor n on n.assignment_id = s.id where s.agent_id = ?1 and s.closed_at is null and s.id <> ?4 and (s.matter_id = ?2 or n.step = ?3) limit 1"
     )
-    .get(s.agent_id, step, s.id)?.id ?? null;
+    .get(
+      s.agent_id,
+      matterId ?? (step.startsWith("matter_") ? step : null),
+      step,
+      s.id
+    )?.id ?? null;
 
 /** The matter steps assignment `id` was shown, by records and packets of its turns that ended unfailed (`turn_input`). */
 export const handedSteps = (db: Database, id: string) =>
@@ -413,24 +419,30 @@ export const readCursor = (db: Database, name: string) =>
 export const handedCountOf = (e: string) =>
   `(select count(*) from turn_input i join turn t on t.id = i.turn_id where i.source = 'event' and i.ref = ${eventRefOf(e)} and t.assignment_id = ${e}.assignment_id)`;
 
-/** An assignment's anchors: the matter steps it was handed, in order; none for an agent's own. */
+/** An assignment's bound refs: legacy `anchor` rows when present, else `[matter_id]` when bound to a matter, else `[]`. */
 export const anchorsOf = (db: Database, id: string) =>
   db
     .query<{ step: string }, [string]>(
-      "select step from anchor where assignment_id = ? order by rowid"
+      "select step from (select step, rowid as ord from anchor where assignment_id = ?1 union all select matter_id as step, 0 as ord from assignment where id = ?1 and matter_id is not null and not exists (select 1 from anchor where assignment_id = ?1)) order by ord"
     )
     .all(id)
     .map((r) => r.step);
 
-/** The active agent holding any of `steps` by an open assignment's anchor, if one does: a matter has one at most. */
-export const holderOf = (db: Database, steps: string[]) =>
-  steps.length === 0
+/** The active agent holding `matterId` or any of `steps` (direct `matter_id` first, legacy `anchor` fallback). */
+export const holderOf = (
+  db: Database,
+  steps: string[],
+  matterId?: string | null
+) => {
+  const refs = [...new Set([...(matterId ? [matterId] : []), ...steps])];
+  return refs.length === 0
     ? null
     : (db
-        .query<{ id: string }, string[]>(
-          `select a.id from anchor n join assignment s on s.id = n.assignment_id join agent a on a.id = s.agent_id where a.status = 'active' and s.closed_at is null and n.step in (${steps.map(() => "?").join(",")}) limit 1`
+        .query<{ id: string }, [string]>(
+          "select a.id from assignment s join agent a on a.id = s.agent_id left join anchor n on n.assignment_id = s.id where a.status = 'active' and s.closed_at is null and (s.matter_id in (select value from json_each(?1)) or n.step in (select value from json_each(?1))) order by s.matter_id is not null desc limit 1"
         )
-        .get(...steps)?.id ?? null);
+        .get(JSON.stringify(refs))?.id ?? null);
+};
 
 /** The open assignment on the matter he chose, by its id (`matter_id`), if one is. */
 export const openAssignmentOfMatter = (db: Database, matter: string) =>
@@ -440,54 +452,57 @@ export const openAssignmentOfMatter = (db: Database, matter: string) =>
     )
     .get(matter);
 
-/** The active agents that take matters (`agentForOf`): a project's or the Personal agent, oldest first. */
+/** Active worker registered agents (runtime profiles, oldest first): excludes standing system roles (`main`, `caretaker`). */
 export const standingAgents = (db: Database): StandingAgent[] =>
   db
     .query<StandingAgent, [number]>(
-      "select id, name, project, role from agent where status = 'active' and (role = 'personal' or project is not null) order by created_at limit ?"
+      "select id, name, project, role, runtime from agent where status = 'active' and (role is null or role not in ('main', 'caretaker')) order by created_at limit ?"
     )
     .all(MAX_ACTIVE);
 
-/**
- * How long an ended agent's subject is read for the hold rule: one ended earlier holds nothing, so a try older than this
- * may be repeated once on a matter nobody moved (accepted: the read stays bounded).
- */
+/** How long an ended agent's subject is read for the hold rule (bounded read). */
 export const HOLD_DAYS = 90;
 
-/** Every anchor of an assignment open, or closed in the last `HOLD_DAYS`, of an agent active, stopped or ended. */
-const HELD_ROWS =
-  "select n.rowid as anchor, a.rowid as agent, a.id as agent_id, a.status, n.step, s.closed_at, s.opened_by, s.outcome, s.why_not_started from anchor n join assignment s on s.id = n.assignment_id join agent a on a.id = s.agent_id where s.closed_at is null or s.closed_at >= ?1";
+/** Direct `matter_id`-bound holds (open or closed in `HOLD_DAYS`) plus legacy `anchor` holds when `matter_id` is null. */
+const HELD_ROWS = `select s.rowid as seq, a.rowid as agent, a.id as agent_id, a.status, s.matter_id, null as step, s.closed_at, s.opened_by, s.outcome, s.why_not_started from assignment s join agent a on a.id = s.agent_id where s.matter_id is not null and (s.closed_at is null or s.closed_at >= ?1)
+  union all
+  select n.rowid as seq, a.rowid as agent, a.id as agent_id, a.status, null as matter_id, n.step, s.closed_at, s.opened_by, s.outcome, s.why_not_started from anchor n join assignment s on s.id = n.assignment_id join agent a on a.id = s.agent_id where s.matter_id is null and (s.closed_at is null or s.closed_at >= ?1)`;
 const heldSince = () =>
   new Date(clock().getTime() - HOLD_DAYS * DAY).toISOString();
 
-/** The steps registered agents hold, as facts (`AgentHold`): what the hold rule (`isHeldOf`) decides "held" from, against the matter book. */
+/** Matters registered agents hold, as facts (`AgentHold`), keyed by `matterId` (legacy `step` when `matter_id` is null). */
 export const heldByAgents = (db: Database): AgentHold[] =>
   db
     .query<
       Pick<AgentRow, "status"> &
         Pick<
           AssignmentRow,
-          "closed_at" | "opened_by" | "outcome" | "why_not_started"
-        > & { agent_id: string; step: string },
+          | "closed_at"
+          | "matter_id"
+          | "opened_by"
+          | "outcome"
+          | "why_not_started"
+        > & { agent_id: string; step: string | null },
       [string]
-    >(`${HELD_ROWS} order by agent, anchor`)
+    >(`${HELD_ROWS} order by agent, seq`)
     .all(heldSince())
     .map((r) => ({
       agent: r.agent_id,
       closedAt: r.closed_at,
+      ...(r.matter_id ? { matterId: r.matter_id } : {}),
       openedBy: r.opened_by,
       outcome: r.outcome,
       status: r.status,
-      step: r.step,
+      ...(r.step ? { step: r.step } : {}),
       whyNotStarted: r.why_not_started,
     }));
 
-/** A stamp of what `heldByAgents` would read, by one cheap query (how many, the newest anchor and agent, the newest close): the inbox's key, never the list. */
+/** Cheap stamp of `heldByAgents` for the inbox's cache key. */
 export const heldStampOf = (db: Database) =>
   JSON.stringify(
     db
       .query<unknown, [string]>(
-        `select count(*), max(anchor), max(agent), max(closed_at) from (${HELD_ROWS})`
+        `select count(*), max(seq), max(agent), max(closed_at) from (${HELD_ROWS})`
       )
       .values(heldSince())
   );
@@ -542,14 +557,14 @@ export const complaintsAtWork = (db: Database) =>
 
 /**
  * His complaints at work (`complaintsAtWork`) as cards show them (`BeingFixed`): each with the newest open card of
- * `cards` its assignment owns (`cardOwnersOf`), its question as the line and its `context`, only when the complaint is
+ * `cards` its assignment owns (`decisionOwnersOf`), its question as the line and its `context`, only when the complaint is
  * all that assignment holds, so a card is never shown on a complaint it may not be about; else both null. The rows and
  * the owners are read in one transaction: one moment of the desk.
  */
 export function beingFixedOf(
   db: Database,
   cards: readonly Pick<
-    Decision,
+    AgentQuestion,
     "agent" | "assignment" | "context" | "id" | "question" | "state"
   >[]
 ): BeingFixed[] {
@@ -558,7 +573,7 @@ export function beingFixedOf(
     const rows = complaintsAtWork(db);
     return [
       rows,
-      rows.some((w) => w.alone) ? cardOwnersOf(db, open) : {},
+      rows.some((w) => w.alone) ? decisionOwnersOf(db, open) : {},
     ] as const;
   })();
   return atWork.map(({ alone, ask, assignment, since }) => {
@@ -595,13 +610,12 @@ export function readStartFacts(
 ) {
   const change = agentChangeOf(db, ask);
   const id = change?.agent_id;
-  // On a matter, its agent's assignment anchored on any of `steps` (an open one first, as Start found it, then the one
-  // on the matter he chose, then newest): a closed one's past never answers today's Start; else its own.
+  // On a matter, match `matter_id` directly first (falling back to legacy `anchor`); else its own assignment.
   const assignment =
     (id &&
       db
         .query<AssignmentRow, [string, string | null, string | null]>(
-          "select * from assignment s where agent_id = ?1 and iif(?2 is null, id not in (select assignment_id from anchor), id in (select assignment_id from anchor where step in (select value from json_each(?2)))) order by closed_at is not null, matter_id is not ?3, opened_at desc limit 1"
+          "select * from assignment s where agent_id = ?1 and iif(?2 is null and ?3 is null, matter_id is null and id not in (select assignment_id from anchor), matter_id = ?3 or (?2 is not null and id in (select assignment_id from anchor where step in (select value from json_each(?2))))) order by closed_at is not null, matter_id is not ?3, opened_at desc limit 1"
         )
         .get(id, steps ? JSON.stringify(steps) : null, matter ?? null)) ||
     null;
@@ -621,17 +635,6 @@ export function readStartFacts(
     ),
   };
 }
-
-/** His changes the desk refused since `since` (`change_registered_agent`), newest first: one past the connector's wait shows here. */
-export const refusedSince = (db: Database, since: string) =>
-  db
-    .query<
-      { agent: string | null; applied_at: string; ask: string; error: string },
-      [string, number]
-    >(
-      "select ask, agent_id as agent, error, applied_at from agent_change where error is not null and applied_at >= ? order by applied_at desc limit ?"
-    )
-    .all(since, MAX_ACTIVE);
 
 /** The runtime a start names, else its role's in the desk's settings (`roleRuntimes`), else the desk's default, else pi (`BUILT_IN_RUNTIME`). */
 export const runtimeOf = (

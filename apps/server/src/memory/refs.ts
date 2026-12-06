@@ -6,8 +6,8 @@ import { LedgerEntry } from "../records/ledger-entry";
 import { MatterId } from "../records/matter";
 import { ObservationId } from "../records/observation";
 import { parseTurnRef } from "../sources/voice-server";
-import { isAskPage } from "./card-request";
-import { DecisionId } from "./decision-lines";
+import { AgentQuestionId } from "./decisions/agent-question-lines";
+import { isAskPage } from "./decisions/decision-request";
 import { parseReadPartRef, type ReadPartRef } from "./read-part";
 import { isDay } from "./zones";
 
@@ -18,7 +18,7 @@ import { isDay } from "./zones";
 export type Ref = { id: string } & (
   | { kind: "appointment" }
   | { kind: "ask" }
-  | { kind: "card" }
+  | { kind: "decision" }
   | { kind: "conversation" }
   | { kind: "episode" }
   | { kind: "file"; file: string }
@@ -54,15 +54,21 @@ const isRealDay = (d: string) => {
 /** The kinds told by their id's form alone. */
 const BY_FORM: {
   is: (id: string) => boolean;
-  kind: "appointment" | "card" | "episode" | "matter" | "observation" | "unit";
+  kind:
+    | "appointment"
+    | "decision"
+    | "episode"
+    | "matter"
+    | "observation"
+    | "unit";
 }[] = [
   { is: (id) => AppointmentId.safeParse(id).success, kind: "appointment" },
-  { is: (id) => DecisionId.safeParse(id).success, kind: "card" },
+  { is: (id) => AgentQuestionId.safeParse(id).success, kind: "decision" },
   { is: (id) => EpisodeId.safeParse(id).success, kind: "episode" },
   {
     is: (id) =>
       MatterId.safeParse(id).success ||
-      // A lone to-do item's matter has its key.
+      // A to-do item's key opens the matter holding it (life#2087).
       LedgerEntry.shape.id.safeParse(id).success,
     kind: "matter",
   },
@@ -105,7 +111,7 @@ export function parseRef(id: string): Ref | { error: string } {
   }
   if (id.startsWith(SLIP)) {
     const card = id.slice(SLIP.length);
-    return DecisionId.safeParse(card).success
+    return AgentQuestionId.safeParse(card).success
       ? { card, id, kind: "slip" }
       : { error: `"${id}" is not a slip ref (payment-slip:<dec_id>)` };
   }
@@ -122,7 +128,7 @@ export function parseRef(id: string): Ref | { error: string } {
     : { error: `"${id}" is not a ref` };
 }
 
-/** A matter's thread ref: its head a matter's id or a step's (a lone matter has its observation's or to-do item's), `before` a day. */
+/** A matter's thread ref: its head a matter's id or a step's, `before` a day. */
 function parseThreadRef(
   id: string,
   matter: string,
@@ -167,19 +173,11 @@ export function lifeRefsOf(markdown: string) {
   return [...refs];
 }
 
-/**
- * A card's `life:` links with their kinds, for the phone; worked out when read, never stored. A malformed one is left
- * out; a matter's id (`isMatter`: a lone observation's matter has the observation's id) is a matter, as `fetch` opens it.
- */
-export const lifeLinksOf = (
-  context: string | null,
-  isMatter: (id: string) => boolean = () => false
-) =>
+/** A card's `life:` links with their kinds, for the phone; worked out when read, never stored. A malformed one is left out. */
+export const lifeLinksOf = (context: string | null) =>
   lifeRefsOf(context ?? "").flatMap((ref) => {
     const r = parseRef(ref);
-    return "error" in r
-      ? []
-      : [{ kind: isMatter(ref) ? "matter" : r.kind, ref }];
+    return "error" in r ? [] : [{ kind: r.kind, ref }];
   });
 
 /** Why a deletion may not name a ref: a person, a project or an area is his directory's, and that has its own door. */
@@ -192,7 +190,7 @@ export const deletionRefusalOf = (id: string) =>
 const DERIVED_KINDS = new Set<RefKind>([
   "appointment",
   "ask",
-  "card",
+  "decision",
   "episode",
   "observation",
   "person",

@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readMatters from "../memory/matters/matter-list";
-import { nextStepNow } from "../memory/matters/matter-view";
+import { nextStepNow } from "../memory/matters/matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as inbox from "./inbox";
 import { matterRowsNowOf, readMatterRowsNow } from "./matter-rows";
@@ -33,7 +33,7 @@ test("a row needs him for his own next step or a check that blocks him, never fo
     ],
     [check("blocked", "name"), check("improved", "ending")]
   );
-  expect(rows.map((r) => [r.id, r.nowChecks, r.needsYou])).toEqual([
+  expect(rows.map((r) => [r.id, r.nowDecisions, r.needsYou])).toEqual([
     ["own", 0, true],
     ["stuck", 0, false],
     ["blocked", 1, true],
@@ -61,7 +61,7 @@ test("a person's read and read_matters take their rows from one reader, read aga
   const open = spyOn(readMatters, "openMatters").mockResolvedValue({
     matters: [],
   } as never);
-  const checks = spyOn(inbox, "openChecksAndKeyNow").mockResolvedValue({
+  const checks = spyOn(inbox, "openDecisionsAndKeyNow").mockResolvedValue({
     checks: [],
     key: "one reader",
   });

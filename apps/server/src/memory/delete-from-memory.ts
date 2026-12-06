@@ -10,7 +10,10 @@ import { LIFE_STATE_DIR } from "../core/paths";
 import type { Correction, Cut } from "../records/observation";
 import type { Unit } from "../records/unit";
 import { openTodoItemKeysOf } from "../todo-list/todo-items-from-ledger";
-import { decisionsNow, withdrawDeletedCards } from "./decisions";
+import {
+  agentQuestionsNow,
+  withdrawDeletedDecisions,
+} from "./decisions/agent-questions";
 import {
   cutOf,
   type DeletionLayers,
@@ -29,11 +32,13 @@ import { findMessage, findTurn } from "./find-refs";
 import { gather } from "./gather";
 import { reindex } from "./index-writer";
 import { instructionsHolding } from "./instructions";
+import { matterEventsReachedOf } from "./matters/matter-events";
+import { readMatterByIdIndexed } from "./matters/matter-index";
 import {
   keptMatterVersionsOf,
   matterDeletionLayers,
   matterShownLayers,
-  readMatters,
+  readMattersNow,
 } from "./matters/matter-store";
 import {
   deletionsNow,
@@ -106,6 +111,8 @@ export interface DeletionPlan {
   days: string[];
   /** The matter versions it reaches that read on without what it drops (`keptMatterVersionsOf`); the rest are hidden. */
   keptMatterVersions: { dropped: string[]; key: string }[];
+  /** The matter log's events it takes (`matterEventsReachedOf`), each alone: written among its refs. */
+  matterEvents: string[];
   named: DeletionNamed[];
   /** The hashes of the units holding the deleted words, as they stand before it: what was read under them is gone, not replaced. */
   oldHashes: string[];
@@ -317,25 +324,31 @@ async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
       }
       return named("file", file.description ?? file.text ?? ref.file);
     }
-    case "matter": {
-      const stored = readMatters().find((m) => m.id === id);
-      if (!stored) {
-        throw new Error(`Not done: no matter ${id}.`);
-      }
-      return named("matter", stored.title);
-    }
-    case "card": {
-      const card = decisionsNow().find((d) => d.id === id);
+    case "matter":
+      return named("matter", matterTitleOf(id));
+    case "decision": {
+      const card = agentQuestionsNow().find((d) => d.id === id);
       if (!card) {
-        throw new Error(`Not done: no card ${id}.`);
+        throw new Error(`Not done: no decision ${id}.`);
       }
-      return named("card", card.title);
+      return named("decision", card.title);
     }
     default:
       throw new Error(
         `Not done: a deletion names no ${ref.kind}: its units, its messages or its turns instead.`
       );
   }
+}
+
+/** Matter `id`'s title as its readers read it (`readMattersNow`), else its goal in the log (a merged one). */
+function matterTitleOf(id: string) {
+  const title =
+    readMattersNow().find((m) => m.id === id)?.title ??
+    readMatterByIdIndexed(id)?.goal;
+  if (title === undefined) {
+    throw new Error(`Not done: no matter ${id}.`);
+  }
+  return title;
 }
 
 /** A line's own words, for the cuts on it: a message's text, a turn's words, as the reads give them. */
@@ -366,7 +379,7 @@ const LINE_ID = /^- (\S+) /;
 
 /** The kinds a deletion names, one by one (`namedOf`); a search's person, conversation or voice lines are none of them. */
 const DELETABLE = new Set([
-  "card",
+  "decision",
   "episode",
   "file",
   "matter",
@@ -498,7 +511,7 @@ export async function planDeletion(
     matterDeletionLayers().map((m) => [m.id, m.steps])
   );
   const layers: DeletionLayers = {
-    cards: [...decisionsNow()].map((d) => ({
+    cards: [...agentQuestionsNow()].map((d) => ({
       id: d.id,
       refs: lifeRefsOf(d.context ?? ""),
       ...(d.subject === undefined ? {} : { subject: d.subject }),
@@ -549,18 +562,18 @@ export async function planDeletion(
   const gone = new Set(
     [...asked, ...reaches.facts, ...reaches.units].map(refKeyOf)
   );
-  const kept = keptMatterVersionsOf(
-    reaches.shown,
-    copyMatchOf(
-      [
-        ...ask.cuts.map((c) => c.quote),
-        ...whole.filter((w) => w !== ""),
-        ...observations.flatMap((o) => (gone.has(o.id) ? [o.quote] : [])),
-      ],
-      []
-    ),
-    (ref) => gone.has(refKeyOf(ref))
+  const holdsWords = copyMatchOf(
+    [
+      ...ask.cuts.map((c) => c.quote),
+      ...whole.filter((w) => w !== ""),
+      ...observations.flatMap((o) => (gone.has(o.id) ? [o.quote] : [])),
+    ],
+    []
   );
+  const isReached = (ref: string) => gone.has(refKeyOf(ref));
+  const kept = keptMatterVersionsOf(reaches.shown, holdsWords, isReached);
+  // A matter event goes alone, never its whole matter (unless it is its opening).
+  const matterEvents = matterEventsReachedOf(isReached, holdsWords);
   const keptKeys = new Set(kept.map((k) => k.key));
   const copies: DeletionCopy[] = [
     ...threadEntriesHolding(holds),
@@ -579,6 +592,7 @@ export async function planDeletion(
         ...reaches.shown.filter(
           (k) => k.startsWith("matter:") && !keptKeys.has(k)
         ),
+        ...matterEvents,
       ],
       named,
       reaches: {
@@ -592,6 +606,7 @@ export async function planDeletion(
     cuts,
     days,
     keptMatterVersions: kept,
+    matterEvents,
     named,
     // A chapter unit is never read again (.claude/rules/memory.md): its hash in `oldHashes` would hide every fact of it for good.
     oldHashes: units
@@ -614,6 +629,7 @@ const previewOf = (plan: DeletionPlan) => ({
   cuts: plan.cuts.map((c) => ({ from: c.from, ref: c.ref, to: c.to })),
   days: plan.days,
   keptMatters: plan.keptMatterVersions.map((k) => k.key),
+  matterEvents: plan.matterEvents,
   reaches: plan.reaches,
   refs: plan.named,
   withSources: plan.withSources,
@@ -715,7 +731,11 @@ export async function deleteFromMemory(
       "Not done: `about` only previews what it finds: name the refs it shows, or the words to cut."
     );
   }
-  const refsToWrite = [...request.refs, ...plan.copies.map((c) => c.id)];
+  const refsToWrite = [
+    ...request.refs,
+    ...plan.copies.map((c) => c.id),
+    ...plan.matterEvents,
+  ];
   const { deleted, withdrawn } = await confirming(async () => {
     const existing = findAlreadyDeleted(
       refsToWrite,
@@ -746,7 +766,7 @@ export async function deleteFromMemory(
       }));
     return {
       deleted: written,
-      withdrawn: withdrawDeletedCards(plan.reaches.cards),
+      withdrawn: withdrawDeletedDecisions(plan.reaches.cards),
     };
   });
   const rebuild = await readDaysAgain(plan.days);
@@ -757,8 +777,8 @@ export async function deleteFromMemory(
           .filter((s): s is string => Boolean(s))
           .join("; ") || undefined;
   log("memory.deleted", {
-    cards: withdrawn.length,
     days: plan.days.length,
+    decisions: withdrawn.length,
     refs: request.refs.length,
     reindexed: rebuild?.reindexed ?? false,
   });

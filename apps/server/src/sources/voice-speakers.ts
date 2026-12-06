@@ -280,7 +280,7 @@ let isDown = false;
 
 /**
  * The queue as the voice server gives it now (`GET /naming-queue`), nothing kept: for an answer, which reads it in its turn
- * (`answerCheck`), never the kept list; throws when the voice server cannot be read.
+ * (`answerDecision`), never the kept list; throws when the voice server cannot be read.
  */
 export const readNamingQueueNow = async () =>
   voiceServerMissing()

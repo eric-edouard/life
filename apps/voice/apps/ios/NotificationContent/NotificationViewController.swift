@@ -5,19 +5,19 @@ import UIKit
 import UserNotifications
 import UserNotificationsUI
 
-/// A card's expanded notification: renders any card richly (`NotificationCardView` — drafts as their full platform
+/// A card's expanded notification: renders any decision richly (`NotificationCardView` — drafts as their full platform
 /// chat strip, plans, payments/QR codes, events, paid runs, links, and questions) with zero duplicated default text
 /// (`UNNotificationExtensionDefaultContentHidden = true`), and sets up to 4 smart per-card action buttons
-/// (`CardNotification.actions`). It reads nothing from Life: the card came with the notification. Links and a draft's
-/// chat header open in their app (`UNNotificationExtensionUserInteractionEnabled`). Send waits for Face ID or passcode
-/// at that tap when enabled; every answer is then given by the app (`IncidentNotifier`).
+/// (`DecisionNotification.actions`). It reads nothing from Life: the decision came with the notification. Links and a
+/// draft's chat header open in their app (`UNNotificationExtensionUserInteractionEnabled`). Send waits for Face ID or
+/// passcode at that tap when enabled; every answer is then given by the app (`IncidentNotifier`).
 final class NotificationViewController: UIViewController, UNNotificationContentExtension {
     /// The hosted card view: iOS calls `didReceive` again when another card of the same thread arrives while it is open.
     private let card = UIHostingController<AnyView?>(rootView: nil)
     private var lastMeasuredWidth: CGFloat = 0
     private var currentLife: String?
     private var currentClient: String?
-    private var currentCheck: Check?
+    private var currentCheck: Decision?
     private static let maxExpandedHeight: CGFloat = 520
 
     override func viewDidLoad() {
@@ -40,11 +40,15 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
     func didReceive(_ notification: UNNotification) {
         let content = notification.request.content
-        currentLife = content.userInfo[CardNotification.lifeKey] as? String
-        currentClient = content.userInfo[CardNotification.pairingKey] as? String
-        let check = CardNotification.card(in: content.userInfo)
+        currentLife =
+            content.userInfo[DecisionNotification.lifeKey] as? String
+            ?? content.userInfo["cardLife"] as? String
+        currentClient =
+            content.userInfo[DecisionNotification.pairingKey] as? String
+            ?? content.userInfo["cardClient"] as? String
+        let check = DecisionNotification.card(in: content.userInfo)
         currentCheck = check
-        extensionContext?.notificationActions = check.map(CardNotification.actions) ?? []
+        extensionContext?.notificationActions = check.map(DecisionNotification.actions) ?? []
         let view = NotificationCardView(
             check: check,
             fallbackTitle: content.title,
@@ -76,7 +80,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         let target: URL
         if let ref = URL.lifeRef(url) {
             guard
-                let deep = CardNotification.deepLink(
+                let deep = DecisionNotification.deepLink(
                     ref: ref, life: currentLife, client: currentClient, kind: currentCheck?.linkKind(for: ref))
             else {
                 extensionContext?.performNotificationDefaultAction()
@@ -96,7 +100,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         completionHandler completion: @escaping (UNNotificationContentExtensionResponseOption) -> Void
     ) {
         Task {
-            let proven = await CardNotification.isAnswerAllowed(response.actionIdentifier) {
+            let proven = await DecisionNotification.isAnswerAllowed(response.actionIdentifier) {
                 await AppGroup.asksFaceIDToSend ? Self.askOwner() : true
             }
             completion(proven ? .dismissAndForwardAction : .doNotDismiss)

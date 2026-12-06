@@ -65,17 +65,17 @@ const CAPS: Record<string, number> = {
  * its split issue. Each cap is its exact length, lowered as it shrinks; once <= 800 it leaves this list.
  */
 const TOTAL_LINE_CAPS: Record<string, number> = {
-  "apps/mac/Sources/LifeApp/SetupWindow.swift": 1065, // #2346
+  "apps/mac/Sources/LifeApp/SetupWindow.swift": 1049, // #2346
   "apps/server/src/memory/memory-files.ts": 825,
   "apps/server/src/memory/units.ts": 852,
   "apps/server/src/memory/words.ts": 853,
   "apps/server/src/sources/voice-server.ts": 842,
-  "apps/voice/apps/ios/Kit/Sources/Capture/DrainCoordinator.swift": 1129, // #2349
+  "apps/voice/apps/ios/Kit/Sources/Capture/DrainCoordinator.swift": 1121, // #2349, #2458
   "apps/voice/apps/ios/Kit/Sources/SourceStore/SourceStore.swift": 825, // #2344
   "apps/voice/apps/ios/Kit/Tests/UploadTests/UploadTests.swift": 1124, // #2348
   "apps/voice/apps/ios/Life/DesignSystem/Pieces.swift": 819, // #2343
-  "apps/voice/apps/ios/Life/Onboarding/OnboardingFlowView.swift": 1040, // #2347
-  "scripts/install-phone-ota.ts": 904, // #2341
+  "apps/voice/apps/ios/Life/Onboarding/OnboardingFlowView.swift": 1022, // #2347
+  "scripts/install-phone-ota.ts": 842, // #2341
 };
 
 let code: Map<string, string> | undefined;
@@ -189,9 +189,9 @@ test("only changeTodoItem writes his to-do list: it alone imports the backend, o
 });
 
 // Life sends only a card's draft, on his answer to its outgoing option (.claude/rules/acts-and-sends.md): one path, from his answer to the bridge.
-test("only his answer to a decision sends: answerDecision alone calls sendDraft, which sends through a source's send path, and only matrixSend, the one Matrix send, is built by the sources", () => {
+test("only his answer to a decision sends: answerAgentQuestion alone calls sendDraft, which sends through a source's send path, and only matrixSend, the one Matrix send, is built by the sources", () => {
   expect(importers(["sendDraft"], "draft-send")).toEqual([
-    "apps/server/src/memory/decisions.ts",
+    "apps/server/src/memory/decisions/agent-questions.ts",
   ]);
   expect(importers(["matrixSend"], "matrix")).toEqual([
     "apps/server/src/memory/sources.ts",
@@ -215,7 +215,7 @@ test("only the payments backend imports money, and only money.ts runs the money 
 // A voice guess stays a guess (docs/glossary.md, "voice guess"): what acts on his word is pinned to its writers, so a
 // file that reads or makes guesses (`voice-naming.ts`, `naming-context.ts`, `voice-guesses.ts`) can never be one of them:
 // only the connector forwards a correction to the voice server, and only his word (the command, the connector and the door, through
-// `recordHisCorrection` or `correctByHisWord`, which checks a next step's context), his answer to a check (`answer-check.ts`) and a start's
+// `recordHisCorrection` or `correctByHisWord`, which checks a next step's context), his answer to a check (`answer-decision.ts`) and a start's
 // goal (`change-registered-agent.ts`) record one.
 test("forward and recordCorrection have only their known importers", () => {
   expect(importers(["forward"], "voice-server")).toEqual([
@@ -224,7 +224,7 @@ test("forward and recordCorrection have only their known importers", () => {
   expect(importers(["recordCorrection"], "memory-files")).toEqual([
     "apps/server/src/host/change-registered-agent.ts",
     "apps/server/src/host/correct-matter.ts",
-    "apps/server/src/memory/answer-check.ts",
+    "apps/server/src/memory/decisions/answer-decision.ts",
     "apps/server/src/memory/delete-from-memory.ts",
   ]);
   expect(importers(["recordHisCorrection"], "correct-matter")).toEqual([
@@ -406,5 +406,47 @@ test("the push relay's modules import only what its container carries", () => {
             : [`${f} imports ${spec}`]
       )
     )
+  ).toEqual([]);
+});
+
+// Data cascades from raw to Life's readings, never back (prompts audit R4): a day-time matter writer never imports a
+// reader of what the night summarizes from its own output (situations, pages, personas, histories, day records). The
+// observer is shown his `truth/` project entries, never the project situation it feeds.
+const SUMMARY_READERS = [
+  "communication-styles",
+  "conversation-summaries",
+  "day-records",
+  "histories",
+  "matter-situations",
+  "pages",
+  "personas",
+  "project-situations",
+  "read-area-page",
+  "read-person-page",
+  "situation-parts",
+  "situations",
+];
+const DAY_WRITERS = [
+  "matter-arrival",
+  "matter-catch",
+  "matter-filter",
+  "matter-candidates",
+  "matter-observer",
+  "matter-reread",
+  "matter-sweep",
+];
+test("case observer-reads-project-entry: no day-time matter writer imports a reader of the night's summaries", () => {
+  const all = texts();
+  expect(
+    DAY_WRITERS.flatMap((w) => {
+      const text = all.get(`apps/server/src/memory/matters/${w}.ts`);
+      if (text === undefined) {
+        return [`${w} is missing`];
+      }
+      return [...text.matchAll(FROM)]
+        .map((m) => basename(m[1] ?? ""))
+        .filter((to) => SUMMARY_READERS.includes(to))
+        .map((to) => `${w} imports ${to}`);
+    })
   ).toEqual([]);
 });

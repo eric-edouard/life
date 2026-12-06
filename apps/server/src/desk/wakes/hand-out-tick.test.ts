@@ -10,13 +10,12 @@ import { rmSync } from "node:fs";
 import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
 import { answerWithResult } from "../../host/answer-result";
-import { agentOf, assignmentOf, readNotes } from "../../host/desk-read";
+import { agentOf, assignmentOf } from "../../host/desk-read";
 import { ASK_SPOKEN, DECISION_ANSWERED } from "../../host/events";
-
+import { DECISIONS } from "../../memory/decisions/agent-question-lines";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as checks from "../../memory/checks";
-import { DECISIONS } from "../../memory/decision-lines";
-import { decisionsNow } from "../../memory/decisions";
+import * as checks from "../../memory/decisions/decisions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as findRefs from "../../memory/find-refs";
 import {
@@ -31,30 +30,25 @@ import {
   openAssignment,
   readPacket,
   register,
-  withdrawOpenCards,
-  writeNotes,
+  withdrawOpenDecisions,
 } from "../door/agent-actions";
-import { recordHandedWork, writeWait } from "../store/desk-store";
+import { recordHandedWork } from "../store/desk-store";
 import {
   asgOf,
-  cardFields as fields,
+  decisionFields as fields,
   markAllHanded,
   matterView,
   on,
-  pastFirstCard,
+  pastFirstDecision,
   setup,
   toDo,
   withBook,
   withMatters,
 } from "../test-desk";
 import { queue } from "./event-queue";
-import { NO_CARD_OUTCOME, WORKING_AT_ONCE } from "./hand-out";
-import { endAgentsWithoutCard, handOutNext } from "./hand-out-tick";
-import {
-  endAgentsOnOverMatters,
-  foldAssignments,
-  MATTER_DONE_OUTCOME,
-} from "./matter-net";
+import { NO_DECISION_OUTCOME, WORKING_AT_ONCE } from "./hand-out";
+import { endAgentsWithoutDecision, handOutNext } from "./hand-out-tick";
+import { endAgentsOnOverMatters, MATTER_DONE_OUTCOME } from "./matter-net";
 
 // The hand-out's step of the tick, over a fake runtime and a made-up book of matters.
 
@@ -68,8 +62,8 @@ beforeEach(() => {
   });
   hidden = new Set();
   // His inbox, made up: the open decisions it shows, as the desk asked them.
-  inbox = spyOn(checks, "checksNow").mockImplementation(async () =>
-    decisionsNow()
+  inbox = spyOn(checks, "decisionsNow").mockImplementation(async () =>
+    agentQuestionsNow()
       .filter((d) => d.state === "open" && !hidden.has(d.id))
       .map(
         (d) =>
@@ -77,8 +71,8 @@ beforeEach(() => {
             about: [],
             asker: d.asker,
             deadline: d.deadline,
-            group: "decision",
-            kind: "decision",
+            group: "agent question",
+            kind: "agent question",
             matter: null,
             pushId: "",
             ref: d.id,
@@ -159,14 +153,19 @@ test("a look gives the top matters to the agent that takes them, as assignments 
   const { read, reads } = book();
   const ids = await handOutNext(desk, read);
   expect(handedOf(desk)).toEqual(ids.map((id) => ({ agent_id: personal, id })));
-  const anchored = (id: string) =>
-    desk.db
-      .query<{ step: string }, [string]>(
-        "select step from anchor where assignment_id = ?"
-      )
-      .all(id)
-      .map((r) => r.step);
-  expect(ids.map(anchored)).toEqual([["obs_a1"], ["obs_b1"]]);
+  expect(ids.map((id) => byId(desk, id).matter_id)).toEqual(["mat_a", "mat_b"]);
+  expect(
+    ids.map((id) =>
+      desk.db
+        .query<{ agent_id: string; lease: string }, [string]>(
+          "select agent_id, lease from matter_work where matter_id = ?"
+        )
+        .get(byId(desk, id).matter_id ?? "")
+    )
+  ).toEqual([
+    { agent_id: personal, lease: "idle" },
+    { agent_id: personal, lease: "idle" },
+  ]);
   setSystemTime(new Date(clock().getTime() + 9 * MIN));
   expect(await handOutNext(desk, read)).toEqual([]);
   expect(reads.n).toBe(1);
@@ -307,7 +306,7 @@ test("Done on an `ends: matter` card closes the matter: off the matters to do; i
   const step = "obs_00000000f001";
   const matterId = "matter_00000000f001";
   // The made-up step a card links opens nothing here: whether its links open is `find-refs.test.ts`'s.
-  const refs = spyOn(findRefs, "cardRefsProblemOf").mockResolvedValue(
+  const refs = spyOn(findRefs, "decisionRefsProblemOf").mockResolvedValue(
     undefined
   );
   await withBook(
@@ -381,8 +380,8 @@ test("a card on a step another agent holds stays with its asker: its slot, and h
         runtime: "claude",
         steps: [theirs],
       });
-      await pastFirstCard(desk, on(desk, asker));
-      await pastFirstCard(desk, on(desk, holder));
+      await pastFirstDecision(desk, on(desk, asker));
+      await pastFirstDecision(desk, on(desk, holder));
       pollAnswers(desk);
       const card = (agent: string, title: string) =>
         askDecision(desk, on(desk, agent), {
@@ -419,44 +418,30 @@ test("a card on a step another agent holds stays with its asker: its slot, and h
         DECISION_ANSWERED,
       ]);
       expect(queued(desk, asgOf(desk, holder))).toEqual([DECISION_ANSWERED]);
-      await withdrawOpenCards(desk.db, on(desk, holder), `test over ${own}`);
+      await withdrawOpenDecisions(
+        desk.db,
+        on(desk, holder),
+        `test over ${own}`
+      );
     }
   );
 });
 
-test("a project agent's `ends: step` card answered Done wakes it and never ends it", async () => {
+test("an agent's `ends: step` card answered Done wakes it and never ends it", async () => {
   const desk = deskOf();
   const step = "obs_00000000f031";
   await withBook(
     [toDo(step, "I'll send the invoice")],
     { id: "matter_00000000f031", projects: ["test-bakery"], steps: [step] },
     async () => {
-      // Its project's matter: the agent takes it, so its own assignment asks on it.
-      const readTruth = await import("../../memory/read-truth");
-      const made = await readTruth.loadTruth();
-      using _truth = spyOn(readTruth, "loadTruth").mockResolvedValue({
-        ...made,
-        projects: [
-          ...made.projects,
-          {
-            chats: [],
-            deadlines: [],
-            id: "test-bakery",
-            name: "Test bakery",
-            notes: "",
-            people: [],
-            // A project's agent takes its matters only while it has a repo.
-            repos: ["test-bakery-app"],
-            status: "active",
-          },
-        ],
-      } as never);
+      desk.db.run("update agent set status = 'stopped' where id = ?", [
+        personal,
+      ]);
       const agent = register(desk, {
         brief: "Test brief: the bakery",
-        project: "test-bakery",
         runtime: "claude",
       });
-      await pastFirstCard(desk, on(desk, agent));
+      await pastFirstDecision(desk, on(desk, agent));
       pollAnswers(desk);
       const { id } = await askDecision(desk, on(desk, agent), {
         ...fields("done"),
@@ -491,96 +476,6 @@ test("a project agent's `ends: step` card answered Done wakes it and never ends 
           )
           .get(agent)
       ).toEqual({ cause: "answer" });
-    }
-  );
-});
-
-// Regression (the agents and matters plan, PR 3; his word of 20 Nov 2026): today's matter agents are folded into the
-// standing agent that takes their matter, never finished under the old rules.
-test("a matter agent with a wait, an open card and notes is folded: the agent that takes it holds them, his answer wakes it, the old agent ends, no turn is cut", async () => {
-  const desk = deskOf();
-  desk.embedder = null;
-  const step = "obs_00000000f051";
-  await withBook(
-    [toDo(step, "I'll book the piano tuner")],
-    { id: "matter_00000000f051", steps: [step] },
-    async () => {
-      const old = register(desk, {
-        brief: "Test brief: the piano",
-        runtime: "claude",
-        steps: [step],
-      });
-      const s = on(desk, old);
-      await pastFirstCard(desk, s);
-      pollAnswers(desk);
-      const { id: card } = await askDecision(desk, s, {
-        ...fields("yes"),
-        context: "A made-up reason to ask.",
-        deadline: iso(clock().getTime() + DAY),
-        onSilence: null,
-        options: [
-          { id: "yes", label: "Yes" },
-          { id: "later", label: "Not now" },
-        ],
-        question: "Book Tuesday?",
-        subject: step,
-        title: "The piano tuner",
-      });
-      const wait = {
-        events: [{ chat: "Test Tuner", from_me: false }],
-        reason: "the tuner's reply",
-        until: iso(clock().getTime() + DAY),
-      };
-      writeWait(desk.db, s.id, wait, false);
-      writeNotes(desk, s, "Test notes: Tuesday suits him");
-      // A turn of the old agent runs: nothing moves until it ends.
-      desk.db.run(
-        "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'event', ?)",
-        [old, s.id, clock().toISOString()]
-      );
-      await foldAssignments(desk, readPeopleOnce());
-      expect(byId(desk, s.id).agent_id).toBe(old);
-      desk.db.run("update turn set ended_at = ?, outcome = 'waited'", [
-        clock().toISOString(),
-      ]);
-      await foldAssignments(desk, readPeopleOnce());
-      const moved = byId(desk, s.id);
-      expect(moved).toMatchObject({
-        agent_id: personal,
-        notes_path: s.notes_path,
-        wait_reason: wait.reason,
-        wait_until: wait.until,
-      });
-      expect(readNotes(moved)).toBe("Test notes: Tuesday suits him");
-      expect(agentOf(desk.db, old)).toMatchObject({
-        outcome: `folded into the ${personal} agent`,
-        status: "ended",
-      });
-      expect(agentOf(desk.db, personal)?.status).toBe("active");
-      // The card stays on its matter: his answer wakes the agent that holds it now.
-      await answerWithResult(
-        card,
-        { options: ["yes"] },
-        {
-          reader: { clientId: "test", kind: "app" as const },
-          report: () => undefined,
-        }
-      );
-      setSystemTime(new Date(clock().getTime() + 1000));
-      pollAnswers(desk);
-      // His plan's answer, then the card's.
-      expect(queued(desk, s.id)).toEqual([
-        DECISION_ANSWERED,
-        DECISION_ANSWERED,
-      ]);
-      await wakeDue(desk);
-      expect(
-        desk.db
-          .query<{ agent_id: string; cause: string }, [string]>(
-            "select agent_id, cause from turn where assignment_id = ? order by id desc limit 1"
-          )
-          .get(s.id)
-      ).toEqual({ agent_id: personal, cause: "answer" });
     }
   );
 });
@@ -641,13 +536,13 @@ test("a card asked in time keeps the assignment; none at 2 hours closes it with 
   // Its first turn began on the agent's session.
   expect(countOf(desk, `turn where assignment_id = '${silent}'`)).toBe(1);
   setSystemTime(new Date(clock().getTime() + 2 * HOUR));
-  await endAgentsWithoutCard(desk);
+  await endAgentsWithoutDecision(desk);
   expect(byId(desk, asked).closed_at).toBeNull();
-  expect(byId(desk, silent).outcome).toBe(NO_CARD_OUTCOME);
+  expect(byId(desk, silent).outcome).toBe(NO_DECISION_OUTCOME);
   const a = agentOf(desk.db, personal);
   expect(a?.status).toBe("active");
   expect(t.fake.stopped).toEqual([a?.session ?? ""]);
-  await withdrawOpenCards(desk.db, byId(desk, asked), "test over");
+  await withdrawOpenDecisions(desk.db, byId(desk, asked), "test over");
 });
 
 test("an agent he started himself is never ended for asking no card", async () => {
@@ -659,7 +554,7 @@ test("an agent he started himself is never ended for asking no card", async () =
     id,
   ]);
   setSystemTime(new Date(clock().getTime() + 3 * HOUR));
-  await endAgentsWithoutCard(desk);
+  await endAgentsWithoutDecision(desk);
   expect(agentOf(desk.db, id)?.status).toBe("active");
 });
 
@@ -676,15 +571,50 @@ test("a hand-out whose first turn never began is not picked again", async () => 
   setSystemTime(new Date(clock().getTime() + 11 * MIN));
   const [second = "", ...more] = await handOutNext(desk, read);
   expect(more).toEqual([]);
-  const steps = (id: string) =>
-    desk.db
-      .query<{ step: string }, [string]>(
-        "select step from anchor where assignment_id = ?"
-      )
-      .all(id)
-      .map((r) => r.step);
-  expect(steps(first)).toEqual(["obs_a1"]);
-  expect(steps(second)).toEqual(["obs_b1"]);
+  expect(byId(desk, first).matter_id).toBe("mat_a");
+  expect(byId(desk, second).matter_id).toBe("mat_b");
+});
+
+// Regression (c1-reply-owed-default-agent, #2443): with zero Personal agent and stopped legacy project agents left
+// stopped, reply-owed matters still hand out to the default registered agent with a live matter_work lease.
+test("c1-reply-owed-default-agent: with zero Personal agent, reply-owed matters hand out to the default registered agent while stopped legacy project agents stay stopped", async () => {
+  const desk = deskOf();
+  desk.db.run("update agent set status = 'ended' where id = ?", [personal]);
+  const stoppedLegacy = register(desk, { brief: "Legacy", runtime: "claude" });
+  desk.db.run(
+    "update agent set project = 'test-legacy', status = 'stopped' where id = ?",
+    [stoppedLegacy]
+  );
+  const defaultAgent = register(desk, {
+    brief: "Default registered agent",
+    name: "Default",
+    runtime: "claude",
+  });
+  MATTERS = [
+    {
+      ...matterOf("mat_reply_owed"),
+      // Reply-owed matter (no project): routes to default registered agent even with zero Personal agent.
+      projects: [],
+    },
+  ];
+  try {
+    const ids = await handOutNext(desk, book().read);
+    expect(ids).toHaveLength(1);
+    expect(byId(desk, ids[0] ?? "")).toMatchObject({
+      agent_id: defaultAgent,
+      matter_id: "mat_reply_owed",
+    });
+    expect(
+      desk.db
+        .query<{ agent_id: string; lease: string }, [string]>(
+          "select agent_id, lease from matter_work where matter_id = ?"
+        )
+        .get("mat_reply_owed")
+    ).toEqual({ agent_id: defaultAgent, lease: "idle" });
+    expect(agentOf(desk.db, stoppedLegacy)?.status).toBe("stopped");
+  } finally {
+    MATTERS = [matterOf("mat_a"), matterOf("mat_b")];
+  }
 });
 
 test("the 2 hours run from the first turn's beginning, not the agent's creation", async () => {
@@ -697,11 +627,11 @@ test("the 2 hours run from the first turn's beginning, not the agent's creation"
     id,
   ]);
   setSystemTime(new Date(clock().getTime() + HOUR + 30 * MIN));
-  await endAgentsWithoutCard(desk);
+  await endAgentsWithoutDecision(desk);
   expect(byId(desk, id).closed_at).toBeNull();
   setSystemTime(new Date(clock().getTime() + 31 * MIN));
-  await endAgentsWithoutCard(desk);
-  expect(byId(desk, id).outcome).toBe(NO_CARD_OUTCOME);
+  await endAgentsWithoutDecision(desk);
+  expect(byId(desk, id).outcome).toBe(NO_DECISION_OUTCOME);
   expect(agentOf(desk.db, personal)?.status).toBe("active");
 });
 
@@ -715,7 +645,7 @@ test("regression case timed-close-swallows-his-words: no tick close while his wo
   ]);
   markAllHanded(desk, id);
   setSystemTime(new Date(clock().getTime() + 3 * HOUR));
-  await endAgentsWithoutCard(desk);
+  await endAgentsWithoutDecision(desk);
   expect(byId(desk, id).closed_at).toBeNull();
   // A turn read them and ended; then the main session handed it more work, not queued yet.
   desk.db.run("update event set consumed_at = ?1 where assignment_id = ?2", [
@@ -728,7 +658,7 @@ test("regression case timed-close-swallows-his-words: no tick close while his wo
   );
   setSystemTime(new Date(clock().getTime() + MIN));
   recordHandedWork(desk.db, 1, id, "research", clock().toISOString());
-  await endAgentsWithoutCard(desk);
+  await endAgentsWithoutDecision(desk);
   expect(byId(desk, id).closed_at).toBeNull();
   // A turn after it ended: nothing of his waits, so the close goes.
   setSystemTime(new Date(clock().getTime() + MIN));
@@ -736,8 +666,8 @@ test("regression case timed-close-swallows-his-words: no tick close while his wo
     "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, outcome) values (?1, ?2, 'answer', ?3, ?3, 'waited')",
     [personal, id, clock().toISOString()]
   );
-  await endAgentsWithoutCard(desk);
-  expect(byId(desk, id).outcome).toBe(NO_CARD_OUTCOME);
+  await endAgentsWithoutDecision(desk);
+  expect(byId(desk, id).outcome).toBe(NO_DECISION_OUTCOME);
 });
 
 test("a worker whose retries are spent holds no close for his words: the close goes", async () => {
@@ -759,6 +689,6 @@ test("a worker whose retries are spent holds no close for his words: the close g
       [personal, id, clock().toISOString()]
     );
   }
-  await endAgentsWithoutCard(desk);
-  expect(byId(desk, id).outcome).toBe(NO_CARD_OUTCOME);
+  await endAgentsWithoutDecision(desk);
+  expect(byId(desk, id).outcome).toBe(NO_DECISION_OUTCOME);
 });

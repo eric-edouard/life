@@ -1,9 +1,9 @@
-import { clock, DAY, iso } from "../core/clock";
+import { clock } from "../core/clock";
 import { DEFAULT_RADIUS_M } from "../core/distance";
 import { holder } from "../core/lock";
 import { capabilitiesOf, type SourceName } from "../core/names";
-import { decisionsNow } from "../memory/decisions";
-import { cardsHearingOf } from "../memory/draft-contest";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import { decisionsHearingOf } from "../memory/draft-contest";
 import {
   lastExchangeAtOf,
   readExchangeCounts,
@@ -13,13 +13,10 @@ import {
   agentForMatterOf,
   readHandOutMatters,
 } from "../memory/matters/matter-list";
+import { matterFinderOf } from "../memory/matters/matter-steps";
 import {
-  isAwaitingHisWord,
   type MatterView,
-  matterFinderOf,
   nextStepNow,
-} from "../memory/matters/matter-view";
-import {
   readMatterBook,
   readMatterBookAndRecords,
 } from "../memory/matters/matters";
@@ -45,22 +42,21 @@ import {
   type AssignmentRow,
   anchorsOf,
   assignmentOf,
-  assignmentOfCard,
-  cardOwnersOf,
+  assignmentOfDecision,
   type DeskRead,
+  decisionOwnersOf,
   handOutsSince,
   heldByAgents,
   openAssignments,
   readDesk,
-  refusedSince,
   reportLinesSince,
   standingAgents,
 } from "./desk-read";
 import { type TurnTokens, tokensSince } from "./desk-turn-reads";
 import { EVENT_CHANNELS, type EventChannel } from "./event-channels";
-import { openChecksNow } from "./inbox";
+import { openDecisionsNow } from "./inbox";
 import { matterRowsNowOf } from "./matter-rows";
-import { agentMoveReadOf, matterMoveReadOf } from "./move-read";
+import { liveMatterWorks } from "./move-read";
 
 // "What are my agents doing?": every registered agent as read now, as one typed answer (`readRegisteredAgents`) that
 // the connector (`read_registered_agents`), the nightly report and his apps (through the connector) share; and the Agents
@@ -100,23 +96,23 @@ interface ListenLine {
   words?: string;
 }
 
-/** His answer to the agent's open card, or the card's deadline (always set). */
+/** His answer to the agent's open decision, or its deadline (always set). */
 interface AnswerLine {
-  card: string;
-  check: string;
   deadline: string;
+  decision: string;
   kind: "answer";
+  question: string;
 }
 
 export type WakeLine = AnswerLine | ListenLine;
 
 /** What `wakesOnOf` reads besides the filters: the event channels, who people are, the chats the agent has heard from, its open card and whether it has a wide net. */
 export interface WakesOnContext {
-  cards: { check: string; deadline: string; question: string }[];
   channels: Pick<
     EventChannel,
     "hasPeople" | "hasPoint" | "name" | "quantities"
   >[];
+  decisions: { decision: string; deadline: string; question: string }[];
   hasNet: boolean;
   people: People;
   seen: AgentRead["chatsSeen"];
@@ -216,45 +212,45 @@ export function wakesOnOf(
   filters: EventFilter[],
   c: WakesOnContext
 ): WakeLine[] {
-  const { cards, hasNet } = c;
+  const { decisions, hasNet } = c;
   const lines = filters.flatMap((f): ListenLine[] => [
     ...messageLineOf(f, c),
     ...eventLinesOf(f, c),
   ]);
   return [
     ...lines,
-    ...cards.map((card) => ({
-      card: card.question,
-      check: card.check,
+    ...decisions.map((card) => ({
       deadline: card.deadline,
+      decision: card.decision,
       kind: "answer" as const,
+      question: card.question,
     })),
     ...(hasNet ? [{ kind: "wide_net" }] : []),
   ];
 }
 
-/** The open cards and the cards they merged (`cardsHearingOf`), whose agents wait on them too: the cards whose owners `withWakesOn` needs. */
-const openCardsHeardOf = (decisions: ReturnType<typeof decisionsNow>) =>
+/** The open cards and the cards they merged (`decisionsHearingOf`), whose agents wait on them too: the cards whose owners `withWakesOn` needs. */
+const openCardsHeardOf = (decisions: ReturnType<typeof agentQuestionsNow>) =>
   decisions
     .filter((d) => d.state === "open")
-    .flatMap((d) => cardsHearingOf(d, decisions));
+    .flatMap((d) => decisionsHearingOf(d, decisions));
 
 /** `agents` without what only `wakesOn` is made of, with it: its lines while it waits, none otherwise (running, stopped, ended). `people` is read once by the caller; the wide net is only for an agent whose matter is found (`hasMatter`, as `netsOf` decides). */
 function withWakesOn(
   {
     agents,
     owners,
-  }: { agents: AgentRead[]; owners: ReturnType<typeof cardOwnersOf> },
+  }: { agents: AgentRead[]; owners: ReturnType<typeof decisionOwnersOf> },
   people: People,
   hasMatter: (steps: string[]) => boolean,
-  decisions: ReturnType<typeof decisionsNow>
+  decisions: ReturnType<typeof agentQuestionsNow>
 ) {
   return agents.map(({ assignment, chatsSeen, filters, ...a }) => {
-    // Its open cards: the one its assignment owns now (`cardOwnersOf`), whoever asked it, and any that merged one of its.
-    const cards = decisions.filter(
+    // Its open cards: the one its assignment owns now (`decisionOwnersOf`), whoever asked it, and any that merged one of its.
+    const open = decisions.filter(
       (x) =>
         x.state === "open" &&
-        cardsHearingOf(x, decisions).some(
+        decisionsHearingOf(x, decisions).some(
           (c) => owners[c.id]?.assignment === assignment
         )
     );
@@ -263,12 +259,12 @@ function withWakesOn(
       wakesOn:
         a.status === "waiting"
           ? wakesOnOf(filters, {
-              cards: cards.map((d) => ({
-                check: d.id,
+              channels: EVENT_CHANNELS,
+              decisions: open.map((d) => ({
                 deadline: d.deadline,
+                decision: d.id,
                 question: d.question,
               })),
-              channels: EVENT_CHANNELS,
               hasNet: hasMatter(a.steps),
               people,
               seen: chatsSeen,
@@ -282,14 +278,12 @@ function withWakesOn(
 export type RegisteredAgent = Omit<
   ReturnType<typeof withWakesOn>[number],
   "matterId"
-> &
-  ReturnType<typeof agentMoveReadOf> & {
-    matter: { id: string; name: string; status: string } | null;
-  };
+> & {
+  matter: { id: string; name: string; status: string } | null;
+};
 
 /**
- * Every registered agent worth showing (`agentsNow`), his changes the desk refused in the last day, whether the desk is
- * on and readable, and whether its helper runs.
+ * Every registered agent worth showing (`agentsNow`), whether the desk is on and readable, and whether its helper runs.
  */
 export interface RegisteredAgents {
   agents: RegisteredAgent[];
@@ -297,7 +291,6 @@ export interface RegisteredAgents {
   /** The desk's own health (`deskHealthOf`): on, its helper, the main session and the caretaker standing, the Life plugin. */
   health: Health;
   helper: "running" | "not running";
-  refused: ReturnType<typeof refusedSince>;
   /** Why its store could not be read. */
   why?: string;
 }
@@ -307,26 +300,18 @@ export async function readRegisteredAgents(
   /** The people, the matter book and the decisions, when the caller read them already (the report reads them once). */
   given?: {
     book: readonly MatterView[];
-    decisions: ReturnType<typeof decisionsNow>;
+    decisions: ReturnType<typeof agentQuestionsNow>;
     people: People;
   }
 ): Promise<RegisteredAgents> {
-  const decisions = given?.decisions ?? decisionsNow();
+  const decisions = given?.decisions ?? agentQuestionsNow();
   const openDecisions = openCardsHeardOf(decisions);
   const read = readDesk(
-    (db) => {
-      const agents = agentsNow(db, now.getTime(), true);
-      return {
-        agents,
-        // Each agent's names and runtime switch (decision 78), by id.
-        moves: Object.fromEntries(
-          agents.map((a) => [a.id, agentMoveReadOf(db, a.id, now.getTime())])
-        ),
-        owners: cardOwnersOf(db, openDecisions),
-        refused: refusedSince(db, iso(now.getTime() - DAY)),
-      };
-    },
-    { agents: [], moves: {}, owners: {}, refused: [] }
+    (db) => ({
+      agents: agentsNow(db, now.getTime(), true),
+      owners: decisionOwnersOf(db, openDecisions),
+    }),
+    { agents: [], owners: {} }
   );
   const helper = holder("desk") ? "running" : "not running";
   if (read.state !== "ok") {
@@ -335,17 +320,16 @@ export async function readRegisteredAgents(
       desk: read.state,
       health: deskHealthOf({ desk: read.state, helper, missingRoles: [] }),
       helper,
-      refused: [],
       ...(read.state === "unreadable" ? { why: read.why } : {}),
     };
   }
-  const { refused } = read.value;
   const people = given?.people ?? (await readPeople());
   const book =
     given?.book ??
-    (read.value.agents.some((a) => a.steps.length > 0)
+    (read.value.agents.some((a) => a.matterId || a.steps.length > 0)
       ? await readMatterBook(people, dayNow())
       : []);
+  const byId = new Map(book.map((v) => [v.id, v]));
   const find = matterFinderOf(book);
   const agents = withWakesOn(
     read.value,
@@ -355,10 +339,11 @@ export async function readRegisteredAgents(
   );
   return {
     agents: agents.map(({ matterId, ...a }) => {
-      const v = find(a.steps, matterId ?? undefined);
+      const v =
+        (matterId ? byId.get(matterId) : undefined) ??
+        find(a.steps, matterId ?? undefined);
       return {
         ...a,
-        ...read.value.moves[a.id],
         matter: v ? { id: v.id, name: v.name, status: v.status } : null,
       };
     }),
@@ -382,7 +367,6 @@ export async function readRegisteredAgents(
       ),
     }),
     helper,
-    refused,
   };
 }
 
@@ -426,47 +410,41 @@ const linesOf = (read: DeskRead<AgentNow[]>) => {
   return read.state === "ok" ? read.value.map((a) => `- ${agentLine(a)}`) : [];
 };
 
-/** The Agents part of a matter's read: the agents ever anchored on its steps, active first; none while the desk is off or unreadable (`read_registered_agents` says which). */
+/** The Agents part of a matter's read: agents bound by `matter_id` or legacy step anchors, active first; none while the desk is off or unreadable. */
 export function readAgentsOnSteps(steps: string[], people: People) {
-  const decisions = decisionsNow();
+  const decisions = agentQuestionsNow();
   const openDecisions = openCardsHeardOf(decisions);
-  const read = readDesk(
-    (db) => ({
-      agents: agentsOnSteps(db, steps, clock().getTime(), true),
-      owners: cardOwnersOf(db, openDecisions),
-    }),
-    null
-  );
-  // The matter is the one read, found: an agent anchored on it has its wide net. The chosen matter stays the desk's.
+  const read = readDesk((db) => {
+    const now = clock().getTime();
+    const legacy = agentsOnSteps(db, steps, now, true);
+    const seen = new Set(legacy.map((a) => a.id));
+    const directIds =
+      steps.length === 0
+        ? []
+        : db
+            .query<{ agent_id: string }, string[]>(
+              `select distinct agent_id from assignment where matter_id in (${steps.map(() => "?").join(",")})`
+            )
+            .all(...steps)
+            .map((r) => r.agent_id);
+    const directSet = new Set(directIds);
+    const direct =
+      directSet.size > 0
+        ? agentsNow(db, now, true).filter(
+            (a) => directSet.has(a.id) && !seen.has(a.id)
+          )
+        : [];
+    return {
+      agents: [...legacy, ...direct],
+      owners: decisionOwnersOf(db, openDecisions),
+    };
+  }, null);
+  // The matter is the one read, found: an agent on it has its wide net. The chosen matter stays the desk's.
   return read.state === "ok" && read.value
     ? withWakesOn(read.value, people, (s) => s.length > 0, decisions).map(
         ({ matterId: _, ...a }) => a
       )
     : [];
-}
-
-/** Who holds a matter's `steps` and its move (`matterMoveReadOf`); while the desk is off or unreadable, no holder. */
-export async function readMatterMove(view: {
-  id: string;
-  steps: { ref: string }[];
-}) {
-  const matter = { id: view.id, steps: view.steps.map((s) => s.ref) };
-  const find = matterFinderOf(
-    (await readMatterBook(await readPeople(), dayNow())).filter(
-      isAwaitingHisWord
-    )
-  );
-  const read = readDesk(
-    (db) =>
-      matterMoveReadOf(
-        db,
-        matter,
-        clock().getTime(),
-        (refs, prefer) => find(refs, prefer)?.id
-      ),
-    null
-  );
-  return (read.state === "ok" && read.value) || { holder: null };
 }
 
 /** The agents on a project (or each project of an area), active first. */
@@ -475,19 +453,22 @@ export const agentLinesOnProjects = (projects: string[]) =>
     readDesk((db) => agentsOnProjects(db, projects, clock().getTime()), [])
   );
 
-/** The active agent holding one of a matter's steps by an open assignment, for `read_matters`: the desk read once for every matter of the call, with a `stamp` of what it read. */
+/** The active agent holding a matter (by `matter_work` / `matter_id` or legacy step anchor), for `read_matters`: the desk read once with a `stamp`. */
 export function readActiveAgentOf() {
   const read = readDesk(
-    (db) =>
-      openAssignments(db).flatMap((s) =>
-        anchorsOf(db, s.id).map((step) => [step, s.agent_id] as const)
-      ),
+    (db) => [
+      ...liveMatterWorks(db).map((w) => [w.matter_id, w.agent_id] as const),
+      ...openAssignments(db).flatMap((s) => [
+        ...(s.matter_id ? ([[s.matter_id, s.agent_id]] as const) : []),
+        ...anchorsOf(db, s.id).map((step) => [step, s.agent_id] as const),
+      ]),
+    ],
     []
   );
   const value = read.state === "ok" ? read.value : null;
-  const byStep = new Map(value);
+  const byKey = new Map(value);
   return Object.assign(
-    (steps: string[]) => steps.map((s) => byStep.get(s)).find(Boolean),
+    (steps: string[]) => steps.map((s) => byKey.get(s)).find(Boolean),
     { stamp: JSON.stringify(value) }
   );
 }
@@ -543,7 +524,7 @@ export async function readAgentSection(since: string, lastNeedsYou?: number) {
     () => undefined
   );
   const book = read?.book ?? [];
-  const decisions = decisionsNow();
+  const decisions = agentQuestionsNow();
   const r = await readRegisteredAgents(clock(), { book, decisions, people });
   const lines = readDesk((db) => reportLinesSince(db, since), []);
   const tokens = readDeskRows(since, book, decisions);
@@ -629,7 +610,7 @@ async function readHealth(
       nextStep: nextStepNow(v, facts.decisions),
       status: v.status,
     })),
-    await openChecksNow()
+    await openDecisionsNow()
   ).filter((row) => row.needsYou).length;
   return {
     needsYou,
@@ -665,7 +646,7 @@ export function handOutRowsOf(
   return [
     {
       name: "Hand-outs",
-      relation: `${handOuts.length} started · ${handOuts.filter((s) => cards.answered.has(s.id)).length} with an answered card`,
+      relation: `${handOuts.length} started · ${handOuts.filter((s) => cards.answered.has(s.id)).length} answered`,
     },
     ...handOuts.flatMap((s) => {
       const why =
@@ -690,7 +671,7 @@ export function handOutRowsOf(
 function readDeskRows(
   since: string,
   book: readonly MatterView[],
-  all: ReturnType<typeof decisionsNow>
+  all: ReturnType<typeof agentQuestionsNow>
 ) {
   const read = readDesk((db) => {
     const turns = tokensSince(db, since);
@@ -704,9 +685,9 @@ function readDeskRows(
         }),
         ...handed.map((s) => [s.id, s, anchorsOf(db, s.id)] as const),
       ],
-      // Each card by the assignment that asked it (`assignmentOfCard`).
+      // Each card by the assignment that asked it (`assignmentOfDecision`).
       cards: all.flatMap((d) => {
-        const s = assignmentOfCard(db, d);
+        const s = assignmentOfDecision(db, d);
         return s ? [{ assignment: s, state: d.state }] : [];
       }),
       handed,
@@ -726,10 +707,14 @@ function readDeskRows(
       { prefer: s?.matter_id ?? undefined, steps },
     ])
   );
+  const byId = new Map(book.map((v) => [v.id, v]));
   const find = matterFinderOf(book);
   const matterOf = (id: string) => {
     const a = anchors.get(id);
-    return find(a?.steps ?? [], a?.prefer);
+    return (
+      (a?.prefer ? byId.get(a.prefer) : undefined) ??
+      find(a?.steps ?? [], a?.prefer)
+    );
   };
   const owned = read.value.cards;
   const cards = {

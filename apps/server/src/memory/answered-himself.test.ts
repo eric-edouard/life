@@ -4,13 +4,18 @@ import { DAY, MIN } from "../core/clock";
 import type { SourceEvent } from "../records/source";
 import type { Descriptor } from "../sources/contract";
 import { withdrawDraftsAnsweredInChat } from "./answered-himself";
-import { DECISIONS } from "./decision-lines";
-import { settledBetween } from "./decision-state";
-import { answerDecision, decisionsNow, requestDecision } from "./decisions";
+import { DECISIONS } from "./decisions/agent-question-lines";
+import { settledBetween } from "./decisions/agent-question-state";
+import {
+  agentQuestionsNow,
+  answerAgentQuestion,
+  requestDecision,
+} from "./decisions/agent-questions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "./draft-send";
-import { appendMatter, findMatter } from "./matters/matter-store";
-import { MATTER_VERSIONS } from "./memory-files";
+import { findMatter } from "./matters/matter-store";
+import { seedMatters } from "./matters/test-matters";
+import { MATTER_LOG } from "./memory-files";
 
 // His own send answers a card (`answered-himself.ts`): his message in its draft's chat, or his mail to its recipients,
 // withdraws it by code, and its matter becomes his. Made-up chats, mail and people.
@@ -41,7 +46,7 @@ const readChat = () =>
     to: "Kit Moreau",
   });
 const stateOf = (id: string, at = NOW) =>
-  decisionsNow(at).find((d) => d.id === id)?.state;
+  agentQuestionsNow(at).find((d) => d.id === id)?.state;
 /** A card whose draft Life resolved to a made-up chat, its sending option first. */
 const draftCard = (over = {}) =>
   requestDecision(
@@ -58,9 +63,46 @@ const draftCard = (over = {}) =>
     readChat
   );
 
+const mailDraft = {
+  channel: "gmail",
+  from: "owner@example.test",
+  subject: "Boiler quote",
+  text: "Friday works for us.",
+  to: "kit@example.test",
+};
+/** A card whose mail draft Life resolved, the thread's last line Kit's, 20 minutes before the ask. */
+const mailCard = (over = {}) =>
+  requestDecision(
+    "planner",
+    ask({
+      draft: mailDraft,
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "wait", label: "Wait" },
+      ],
+      ...over,
+    }),
+    NOW,
+    () =>
+      Promise.resolve({
+        ...mailDraft,
+        recent: [
+          {
+            at: later(-20 * MIN).toISOString(),
+            sender: {
+              kind: "person" as const,
+              name: "Kit Moreau",
+              ref: "person:kit-moreau",
+            },
+            text: "Here is the quote.",
+          },
+        ],
+      })
+  );
+
 beforeEach(() => {
   rmSync(DECISIONS, { force: true });
-  rmSync(MATTER_VERSIONS, { force: true });
+  rmSync(MATTER_LOG, { force: true });
 });
 afterEach(() => setSystemTime());
 
@@ -104,7 +146,7 @@ test("his own message in a draft's chat after the ask withdraws the card, by cod
   const { id } = await draftCard();
   const chat = kitChat([{ fromMe: true, min: 5 }]);
   expect(withdrawAt(6, chat)).toEqual([id]);
-  const [d] = decisionsNow(later(6 * MIN));
+  const [d] = agentQuestionsNow(later(6 * MIN));
   expect(d?.state).toBe("withdrawn");
   expect(d?.withdrawn).toMatchObject({
     answeredInChatAt: later(5 * MIN).toISOString(),
@@ -113,13 +155,13 @@ test("his own message in a draft's chat after the ask withdraws the card, by cod
   });
   expect(withdrawAt(7, chat)).toEqual([]);
   // Settled when withdrawn, not at his message: a poll whose window passed 09:05 still hears it, once.
-  const list = decisionsNow(later(DAY));
+  const list = agentQuestionsNow(later(DAY));
   expect(settledBetween(list, NOW, later(5 * MIN))).toEqual([]);
   expect(settledBetween(list, later(5 * MIN), later(DAY))).toMatchObject([
     { id },
   ]);
   await expect(
-    answerDecision(id, ["send"], undefined, {
+    answerAgentQuestion(id, ["send"], undefined, {
       now: later(8 * MIN),
       via: "connector",
     })
@@ -136,7 +178,7 @@ test("someone else's message leaves the card open and his tap's send refused; hi
   expect(withdrawAt(5, kitChat([{ fromMe: false, min: 3 }]))).toEqual([]);
   expect(stateOf(id, later(5 * MIN))).toBe("open");
   setSystemTime(later(6 * MIN));
-  const [, outcome] = await answerDecision(id, ["send"], undefined, {
+  const [, outcome] = await answerAgentQuestion(id, ["send"], undefined, {
     deliver: (d, txn, steps) => draftSend.sendDraft(d, txn, steps, [chat]),
     now: later(6 * MIN),
     via: "connector",
@@ -178,35 +220,37 @@ test("a card with no draft is untouched, and the same asker's second draft into 
 
 test("his own mail to a mail draft's recipient after the ask withdraws the card, and his send makes its matter his", async () => {
   const matterId = "matter_00000000a601";
-  appendMatter({
-    areas: [],
-    at: NOW.toISOString(),
-    deadline: null,
-    delivery: "offer",
-    evidence: "strong",
-    feedback: null,
-    goal: "The boiler is fixed",
-    id: matterId,
-    impact: "medium",
-    materialChange: "none",
-    matterKey: matterId,
-    nextLook: null,
-    notifiedAt: null,
-    notifiedDeadline: null,
-    notifiedVersions: null,
-    people: [],
-    policyHash: "0123456789abcdef",
-    projects: [],
-    rev: 1,
-    schemaVersion: 1,
-    snoozedUntil: null,
-    sources: [{ at: NOW.toISOString(), sourceRef: "msg:gmail|a601" }],
-    state: "open",
-    steps: [],
-    title: "Boiler",
-    unknowns: [],
-  });
-  const { id } = await draftCard({ subject: matterId });
+  seedMatters([
+    {
+      areas: [],
+      at: NOW.toISOString(),
+      deadline: null,
+      delivery: "offer",
+      evidence: "strong",
+      feedback: null,
+      goal: "The boiler is fixed",
+      id: matterId,
+      impact: "medium",
+      materialChange: "none",
+      matterKey: matterId,
+      nextLook: null,
+      notifiedAt: null,
+      notifiedDeadline: null,
+      notifiedVersions: null,
+      people: [],
+      policyHash: "0123456789abcdef",
+      projects: [],
+      rev: 1,
+      schemaVersion: 1,
+      snoozedUntil: null,
+      sources: [{ at: NOW.toISOString(), sourceRef: "msg:gmail|a601" }],
+      state: "open",
+      steps: [],
+      title: "Boiler",
+      unknowns: [],
+    },
+  ]);
+  const { id } = await mailCard({ subject: matterId });
   const none = () => [];
   const mailAt = (min: number) => () => [
     {
@@ -223,10 +267,56 @@ test("his own mail to a mail draft's recipient after the ask withdraws the card,
   expect(withdrawDraftsAnsweredInChat(later(6 * MIN), none, mailAt(5))).toEqual(
     [id]
   );
-  expect(decisionsNow(later(6 * MIN))[0]?.withdrawn).toMatchObject({
+  expect(agentQuestionsNow(later(6 * MIN))[0]?.withdrawn).toMatchObject({
     answeredInChatAt: later(5 * MIN).toISOString(),
   });
   expect(findMatter(matterId)?.ownerHoldsSince).toBe(
     later(6 * MIN).toISOString()
+  );
+});
+
+test("his reply from another inbox on the draft's thread, sent before the card was asked, withdraws it (case answered-from-another-inbox)", async () => {
+  const { id } = await mailCard();
+  const none = () => [];
+  const sent = (min: number, subject: string) => () => [
+    { at: later(min * MIN).toISOString(), id: "m2", source: "mail", subject },
+  ];
+  // Before Kit's last line, or on another subject: no answer to this thread.
+  expect(
+    withdrawDraftsAnsweredInChat(
+      later(MIN),
+      none,
+      sent(-30, "Re: Boiler quote")
+    )
+  ).toEqual([]);
+  expect(
+    withdrawDraftsAnsweredInChat(later(MIN), none, sent(-10, "Invoice"))
+  ).toEqual([]);
+  expect(stateOf(id, later(MIN))).toBe("open");
+  // After Kit's last line, on the thread's subject (prefix and case aside), from whichever inbox: withdrawn.
+  expect(
+    withdrawDraftsAnsweredInChat(
+      later(2 * MIN),
+      none,
+      sent(-10, "RE:  boiler   QUOTE")
+    )
+  ).toEqual([id]);
+  expect(agentQuestionsNow(later(2 * MIN))[0]?.withdrawn).toMatchObject({
+    answeredInChatAt: later(-10 * MIN).toISOString(),
+  });
+});
+
+test("his mail answers a chat draft never: a chat card's withdrawal is its chat's alone", async () => {
+  await draftCard();
+  const mail = () => [
+    {
+      at: later(5 * MIN).toISOString(),
+      id: "m3",
+      source: "mail",
+      subject: "Friday",
+    },
+  ];
+  expect(withdrawDraftsAnsweredInChat(later(6 * MIN), () => [], mail)).toEqual(
+    []
   );
 });

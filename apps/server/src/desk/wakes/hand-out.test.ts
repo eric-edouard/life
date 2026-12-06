@@ -2,15 +2,15 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock } from "../../core/clock";
 import { heldByAgents } from "../../host/desk-read";
 import { isHeldOf } from "../../memory/matters/held-matters";
-import { dismissedIdsOf } from "../../memory/matters/matter-pins";
-import { matterFinderOf } from "../../memory/matters/matter-view";
+import { matterFinderOf } from "../../memory/matters/matter-steps";
+import { dismissedIdsOf } from "../../memory/matters/matters";
 import { register } from "../door/agent-actions";
 import { setup } from "../test-desk";
 import {
-  CARD_WITHIN_MS,
+  DECISION_WITHIN_MS,
   FIRST_TURN_WAIT,
   handOutOf,
-  isCardOverdue,
+  isDecisionOverdue,
 } from "./hand-out";
 
 // What the desk starts an agent on. Made-up matters, steps and agents.
@@ -129,26 +129,32 @@ test("a handed-out agent whose first turn began 2 hours ago is overdue when it n
   const now = clock().getTime();
   const a = {
     closed_at: null as string | null,
-    first_begun_at: new Date(now - CARD_WITHIN_MS).toISOString(),
+    first_begun_at: new Date(now - DECISION_WITHIN_MS).toISOString(),
     opened_by: "desk" as const,
     wait_is_default: 1,
     wait_reason: "default wait" as string | null,
   };
-  expect(isCardOverdue(a, false, now)).toBe(true);
-  expect(isCardOverdue(a, false, now - 1)).toBe(false);
-  expect(isCardOverdue(a, true, now)).toBe(false);
+  expect(isDecisionOverdue(a, false, now)).toBe(true);
+  expect(isDecisionOverdue(a, false, now - 1)).toBe(false);
+  expect(isDecisionOverdue(a, true, now)).toBe(false);
   // It works, then waits: its own wait keeps it, even once run out (its next turn is due); the desk's default does not.
   const own = { ...a, wait_is_default: 0, wait_reason: "his quote" };
-  expect(isCardOverdue(own, false, now)).toBe(false);
+  expect(isDecisionOverdue(own, false, now)).toBe(false);
   // The wait it opened with is not its own.
   expect(
-    isCardOverdue({ ...own, wait_reason: FIRST_TURN_WAIT }, false, now)
+    isDecisionOverdue({ ...own, wait_reason: FIRST_TURN_WAIT }, false, now)
   ).toBe(true);
-  expect(isCardOverdue({ ...a, first_begun_at: null }, false, now)).toBe(false);
-  expect(isCardOverdue({ ...a, opened_by: "owner" as const }, false, now)).toBe(
+  expect(isDecisionOverdue({ ...a, first_begun_at: null }, false, now)).toBe(
     false
   );
   expect(
-    isCardOverdue({ ...a, closed_at: "2026-11-18T09:00:00.000Z" }, false, now)
+    isDecisionOverdue({ ...a, opened_by: "owner" as const }, false, now)
+  ).toBe(false);
+  expect(
+    isDecisionOverdue(
+      { ...a, closed_at: "2026-11-18T09:00:00.000Z" },
+      false,
+      now
+    )
   ).toBe(false);
 });

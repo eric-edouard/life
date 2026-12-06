@@ -43,6 +43,10 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         public let title: String?
         public let ask: String?
         public let question: String?
+        /// What raised it, as he saw it when he tapped (nil once a deletion reached its words).
+        public let context: String?
+        /// The card's options as offered (with their icon, so a Drop reads Dropped once the card itself is gone).
+        public let options: [Decision.Option]?
         public let answer: Answer?
         public let rate: Rate?
         public let sent: Sent?
@@ -56,19 +60,19 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     /// Until when his Later holds it.
     public let later: Date?
     /// The open card, while it can be answered.
-    public let check: Check?
-    /// Raw `pushId` preserved when an open card's `Check` failed to decode on this build, so notification cleanup never
-    /// removes a delivered notification for an open card it couldn't decode.
+    public let check: Decision?
+    /// Raw `pushId` preserved when an open decision failed to decode on this build, so notification cleanup never
+    /// removes a delivered notification for an open decision it couldn't decode.
     public let rawPushId: String?
-    public let closed: Closed?
+    public private(set) var closed: Closed?
 
     public var id: String { ref }
 
-    private enum CodingKeys: String, CodingKey { case ref, at, state, later, card, isOpen }
+    private enum CodingKeys: String, CodingKey { case ref, at, state, later, decision, isOpen }
     private struct PushIDOnly: Decodable { let pushId: String? }
 
     /// A notification's open card, until the next whole thread read.
-    public init(check: Check) {
+    public init(check: Decision) {
         (ref, at, state, later, self.check, rawPushId, closed) = (
             check.ref, check.at, .needsYou, nil, check, check.pushId, nil
         )
@@ -80,18 +84,18 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         at = try? c.decodeIfPresent(Date.self, forKey: .at)
         state = (try? c.decode(State.self, forKey: .state)) ?? .unknown
         later = try? c.decodeIfPresent(Date.self, forKey: .later)
-        // A read from before 5 Dec 2026 (a kept copy, or a Mac not yet rebuilt) has no `isOpen`: a whole `Check` is open.
+        // A read from before 5 Dec 2026 (a kept copy, or a Mac not yet rebuilt) has no `isOpen`: a whole `Decision` is open.
         let isOpen = try c.decodeIfPresent(Bool.self, forKey: .isOpen)
-        let decodedCheck = isOpen != false ? try? c.decodeIfPresent(Check.self, forKey: .card) : nil
+        let decodedCheck = isOpen != false ? try? c.decodeIfPresent(Decision.self, forKey: .decision) : nil
         check = decodedCheck
         if let id = decodedCheck?.pushId {
             rawPushId = id
         } else if isOpen != false {
-            rawPushId = (try? c.decodeIfPresent(PushIDOnly.self, forKey: .card))?.pushId
+            rawPushId = (try? c.decodeIfPresent(PushIDOnly.self, forKey: .decision))?.pushId
         } else {
             rawPushId = nil
         }
-        closed = isOpen == true || decodedCheck != nil ? nil : try? c.decodeIfPresent(Closed.self, forKey: .card)
+        closed = isOpen == true || decodedCheck != nil ? nil : try? c.decodeIfPresent(Closed.self, forKey: .decision)
     }
 
     /// The words of the ask: the card's title, open or closed.
@@ -99,12 +103,22 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     public var question: String { check?.question ?? closed?.question ?? "" }
     /// Whether he can answer it now.
     public var isAnswerable: Bool { state == .needsYou && check != nil }
-    /// The card's push ID while still open (`needs_you`), preserved even if this build could not decode its full `Check`.
+    /// The card's push ID while still open (`needs_you`), preserved even if this build could not decode its `Decision`.
     public var openPushId: String? { state == .needsYou ? (check?.pushId ?? rawPushId) : nil }
-    /// This ask as he left it once his answer went through: settled, in place.
-    public var answered: Self {
+    /// This ask as he left it once his answer (`request`, at `at`) went through: settled, in place, with what he
+    /// picked and when, until Life's read says otherwise.
+    public func answered(_ request: AnswerRequest, at: Date) -> Self {
         var ask = self
         ask.state = .settled
+        ask.closed =
+            closed
+            ?? Closed(
+                title: title, ask: nil, question: question, context: check?.context, options: check?.options,
+                answer: .init(at: at, note: request.note, options: request.options),
+                rate: nil,
+                sent: check?.options.contains { $0.outgoing == true && request.options.contains($0.id) } == true
+                    ? Closed.Sent(at: at) : nil,
+                undo: nil, withdrawn: nil)
         return ask
     }
     /// The newest card standing in for `ref`: each hand-edit's or redraft's `replacedBy`, followed while `ask` knows it.
@@ -120,23 +134,22 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     public var undoLine: String? { closed?.undo.map { $0.line ?? "" } }
 
     /// How its row's mark reads (`ChatLinkRow`): queued while his answer waits for Life; a tick once settled; a clock
-    /// while put off to later; urgent when it needs him today or tonight, or is a fix.
-    public func marker(now: Date, isQueued: Bool) -> AskMarker {
+    /// while put off to later; a plain dot when it needs him (no colour: it told him nothing, his word of 6 Dec 2026).
+    public func marker(isQueued: Bool) -> AskMarker {
         if isQueued { return .muted }
         switch state {
         case .settled: return .settled
         case .underWay: return .underWay
         case .later: return .later
         case .outdated, .waitingOnSomeone: return .muted
-        case .needsYou, .unknown:
-            return check?.isDeadlineToday(now: now) == true || check?.group == .fix ? .urgent : .bullet
+        case .needsYou, .unknown: return .bullet
         }
     }
 }
 
 /// The mark before an ask's row (`ThreadAsk.marker`).
 public enum AskMarker: Sendable, Equatable {
-    case bullet, urgent, settled, underWay, muted
+    case bullet, settled, underWay, muted
     /// Put off to later: settled's variant, muted with a clock and never struck through.
     case later
 }

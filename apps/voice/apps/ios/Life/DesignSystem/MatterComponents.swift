@@ -16,16 +16,14 @@ struct MatterSectionHeading: View {
     }
 }
 
-/// Compact breadcrumb link at the top of a full-screen Ask view that zooms straight into its full-screen Matter view.
+/// Compact breadcrumb link at the top of a full-screen Ask view that opens its full-screen Matter view.
 struct MatterBreadcrumbLink: View {
     let title: String
-    let open: (_ zoomID: String) -> Void
-
-    @State private var zoomID = UUID().uuidString
+    let open: () -> Void
 
     var body: some View {
         Button {
-            open(zoomID)
+            open()
         } label: {
             HStack(spacing: Metrics.Spacing.xs) {
                 Text(title)
@@ -41,7 +39,6 @@ struct MatterBreadcrumbLink: View {
             .background(Palette.tint, in: .capsule)
         }
         .buttonStyle(.plain)
-        .zoomSource(zoomID)
         .accessibilityLabel("Open matter \(title)")
     }
 }
@@ -51,6 +48,8 @@ struct MatterBreadcrumbLink: View {
 struct MatterControlBar: View {
     let matterId: String
     let mover: Matter.NextMover
+    /// Its line under who moves next: how it closed, else what Life may do on it unasked while Life moves it.
+    let detail: String?
     let isOpen: Bool
     let isBusy: Bool
     let isDisabled: Bool
@@ -70,15 +69,24 @@ struct MatterControlBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             HStack(spacing: Metrics.Spacing.m) {
-                HStack(spacing: Metrics.Spacing.s) {
-                    Circle()
-                        .fill(dotColor)
-                        .frame(width: Metrics.flagDot, height: Metrics.flagDot)
-                        .accessibilityHidden(true)
-                    Text(mover.label)
-                        .font(.bodyStrong)
-                        .foregroundStyle(Palette.fg)
-                        .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: Metrics.Spacing.s) {
+                        Circle()
+                            .fill(dotColor)
+                            .frame(width: Metrics.flagDot, height: Metrics.flagDot)
+                            .accessibilityHidden(true)
+                        Text(mover.label)
+                            .font(.bodyStrong)
+                            .foregroundStyle(Palette.fg)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let detail {
+                        Text(detail)
+                            .font(.line)
+                            .foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.leading, Metrics.flagDot + Metrics.Spacing.s)
+                    }
                 }
                 Spacer(minLength: 0)
                 if isOpen {
@@ -102,11 +110,10 @@ struct MatterControlBar: View {
     }
 }
 
-/// Calm surface showing what a matter waits for and when Life next looks it.
+/// Calm surface showing what a matter waits for, from whom, and when Life looks again.
 struct MatterWaitStrip: View {
     let expects: String
-    let closesOnMatch: Bool
-    let nextCheckLine: String?
+    let detail: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
@@ -119,9 +126,8 @@ struct MatterWaitStrip: View {
                     .foregroundStyle(Palette.fg)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            let details = [closesOnMatch ? "Closes when it arrives" : nil, nextCheckLine].compactMap(\.self)
-            if !details.isEmpty {
-                Text(details.joined(separator: " · "))
+            if !detail.isEmpty {
+                Text(detail)
                     .font(.line)
                     .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -137,6 +143,8 @@ struct MatterWaitStrip: View {
 /// takeover state in Terminal / Claude app, latest notes/outcome, and PR/session link).
 struct MatterCodingStrip: View {
     let agent: RegisteredAgent
+    /// Its lease on the matter and last turn's outcome (`Matter.work`).
+    let work: Matter.Work
     let isOwnerHolding: Bool
     let openLink: ((URL) -> Void)?
 
@@ -150,15 +158,10 @@ struct MatterCodingStrip: View {
             }
         }
         if isOwnerHolding { return "Paused while you're handling it" }
-        switch agent.status {
+        switch work.lease {
         case .running: return "Working now"
-        case .waiting:
-            if let reason = agent.wait?.reason, !reason.isEmpty { return "Waiting · \(reason)" }
-            return "Waiting"
-        case .stopped: return "Stopped"
-        case .ended: return "Finished"
-        case .handedOver: return "Handed over"
-        case .unknown: return "Active"
+        case .parked: return "Stopped"
+        case .idle, .unknown: return "Between turns"
         }
     }
 
@@ -167,7 +170,7 @@ struct MatterCodingStrip: View {
     }
 
     private var detailText: String? {
-        let primary = agent.outcome?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let primary = (work.lastResult ?? agent.outcome)?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let primary, !primary.isEmpty { return primary }
         let notes = agent.notes.trimmingCharacters(in: .whitespacesAndNewlines)
         return notes.isEmpty ? nil : notes
@@ -184,7 +187,7 @@ struct MatterCodingStrip: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             HStack(spacing: Metrics.Spacing.s) {
                 Circle()
-                    .fill(agent.status == .running && !isOwnerHolding ? Palette.ok : Palette.muted)
+                    .fill(work.lease == .running && !isOwnerHolding ? Palette.ok : Palette.muted)
                     .frame(width: Metrics.flagDot, height: Metrics.flagDot)
                     .accessibilityHidden(true)
                 Text(agent.name ?? agent.title)
@@ -238,6 +241,23 @@ struct MatterCodingStrip: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Metrics.Spacing.m)
         .background(Palette.paper, in: .rect(cornerRadius: Metrics.Radius.block))
+    }
+}
+
+/// What proved a closed matter's close, Life's own records unfolding in place; none on his word.
+struct MatterProof: View {
+    let closed: Matter.Closed
+    @State private var isShown = false
+
+    var body: some View {
+        if closed.proof != .owner, !closed.refs.isEmpty {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                QuietChip(isShown ? "Hide what proved it" : "What proved it") { isShown.toggle() }
+                if isShown {
+                    ForEach(closed.refs, id: \.ref) { LinkUnfold(ref: $0.ref) }
+                }
+            }
+        }
     }
 }
 

@@ -88,13 +88,32 @@ test("the tail is mended by bytes, behind rows that hold: after non-ASCII text a
   rmSync(COMPLAINTS, { force: true });
   try {
     const row = `${JSON.stringify({ ask: "entry_00000000000a", at: "2026-11-20T09:00:00.000Z", kind: "name", prompt: null, schemaVersion: 1, stage: "étape nommée" })}\n`;
+    const held = { ...complaint(1, null), id: "entry_00000000000a" };
     writeWhole(COMPLAINTS, `${row}{"ask":"entry_0`);
-    expect(recordComplaints([])).toEqual([]);
+    expect(recordComplaints([held])).toEqual([]);
     expect(readFileSync(COMPLAINTS, "utf8")).toBe(row);
     const bad = row.replace('"schemaVersion":1', '"schemaVersion":2');
     writeWhole(COMPLAINTS, `${bad}{"ask":"entry_0`);
-    expect(() => recordComplaints([])).toThrow("schemaVersion");
+    expect(() => recordComplaints([held])).toThrow("schemaVersion");
     expect(readFileSync(COMPLAINTS, "utf8")).toBe(`${bad}{"ask":"entry_0`);
+  } finally {
+    rmSync(COMPLAINTS, { force: true });
+  }
+});
+
+// Regression (case complaint-record-old-kind): a row of a renamed kind made the desk's complaints fail every tick.
+test("a row it cannot read holds only a complaint to record, named by its file and line; with none, nothing is read", () => {
+  rmSync(COMPLAINTS, { force: true });
+  try {
+    const row = `${JSON.stringify({ ask: "entry_00000000000a", at: "2026-11-20T09:00:00.000Z", kind: "name", prompt: null, schemaVersion: 1, stage: "names" })}\n`;
+    writeWhole(
+      COMPLAINTS,
+      `${row}${row.replace('"kind":"name"', '"kind":"retired kind"')}`
+    );
+    expect(recordComplaints([])).toEqual([]);
+    expect(() => recordComplaints([complaint(1, null)])).toThrow(
+      `${COMPLAINTS} line 2: kind:`
+    );
   } finally {
     rmSync(COMPLAINTS, { force: true });
   }

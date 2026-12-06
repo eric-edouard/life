@@ -1,5 +1,6 @@
 import Library
 import LifeConnector
+import MacLink
 import ServerAPI
 import SwiftUI
 import Upload
@@ -34,6 +35,9 @@ struct ConnectionPage: View {
                     Row(title: "Address") {
                         Text(address?.addressWords ?? "").font(.line).foregroundStyle(Palette.muted)
                     }
+                    if connection == .server, let mac = DeviceToken.macLink {
+                        Row(title: "Link") { Text(mac.fingerprint).font(.line).foregroundStyle(Palette.muted) }
+                    }
                 }
                 if connection == .server { waiting }
             }
@@ -62,7 +66,7 @@ struct ConnectionPage: View {
         }
     }
 
-    /// The three lines: under way while it checks, then what the state says; none until something was checked or failed.
+    /// The three lines: under way while it decisions, then what the state says; none until something was checked or failed.
     private var lines: [CheckLine]? {
         if isChecking { return ConnectionCheck.lines(connection, nil) }
         if outcome != .works || isChecked { return ConnectionCheck.lines(connection, outcome) }

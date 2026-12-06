@@ -10,6 +10,7 @@ import { ownerZoneAt } from "./diagnostics";
 import { parseTranscript, textOf, transcribeNow } from "./elevenlabs";
 import { record } from "./events";
 import {
+  type Route,
   routeIn,
   scribeRanges,
   transcriptOf,
@@ -30,6 +31,9 @@ import {
 export const textFrom = (raw: unknown) =>
   textOf(parseTranscript(raw).transcript.words).trim();
 
+/** How a short recording was heard first: the router's route, or `scribe`, whole, with no speech service set. */
+export type HeardRoute = Route["kind"] | "scribe";
+
 /**
  * A short recording the owner waits for (a chat voice note, a field's dictation), heard first: by the
  * speech service and routed by where the owner was `at` (its words, and the turns Scribe must hear;
@@ -47,7 +51,7 @@ export async function hearFirst(
   }: { at: Date; priority: Priority; signal: AbortSignal }
 ): Promise<
   | Unanswered
-  | { heard: Heard; route: string; routed: Heard["turns"]; text: string }
+  | { heard: Heard; route: HeardRoute; routed: Heard["turns"]; text: string }
 > {
   if (!speechServiceSet(config)) {
     const heard = wholeOf(seconds);

@@ -5,8 +5,9 @@ import SwiftUI
 /// Ask Life's field (`ask-strip-2026-11-22.md`, "Live dictation on nav v3"), inside `AskField`'s glass: one line (the +,
 /// the words, the keys) that grows upward with the words, its foot row never moving; once he is in it or it holds words,
 /// the words take their own full-width row over the + and the keys (as ChatGPT's and Claude's composers do). While he
-/// dictates, the cross, the live words and the sound meter take the + and the words' places. Its dictation is the same
-/// run as every field's (`FieldDictation`); its keys are Kit's rule (`Composer.keys`).
+/// dictates, the cross takes the +'s place, the sound meter the empty middle of the foot row, and the live words fade in
+/// over the field where its words stand: nothing is added or removed, so nothing shifts. Its dictation is the same run
+/// as every field's (`FieldDictation`); its keys are Kit's rule (`Composer.keys`).
 struct AskComposer<Plus: View>: View {
     let prompt: String
     @Binding var text: String
@@ -25,6 +26,9 @@ struct AskComposer<Plus: View>: View {
     /// His focus as the composer shows it: set in one animation on the keyboard's curve, so the glass, the words, the +
     /// and the thread's inset all reshape together, never the inner row alone inside a box that jumped.
     @State private var isFocusShown = false
+    /// Whether he dictates, as the composer shows it: set in one animation too, so on the microphone and on its end the
+    /// glass and every piece in it move together.
+    @State private var isDictationShown = false
 
     var body: some View {
         let dictation = run.dictation
@@ -32,19 +36,11 @@ struct AskComposer<Plus: View>: View {
             if let problem = dictation.problem {
                 run.problemLine(problem) { run.fix(problem, text: text, focused: focused) }.appears()
             }
-            if dictation.phase != .rest {
-                words
-                    .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
-                    .padding(.top, Metrics.Spacing.m)
-                    .padding(.leading, wordsLeadingInset)
-                    .padding(.trailing, Metrics.Spacing.m)
-                    .transition(Motion.appears)
-            }
             // One layout keeps every piece's identity, so a press on the microphone survives the change.
             ComposerLayout(isStacked: isStacked) {
                 ZStack {
                     // The cross belongs to listening: the idle field is one capsule (the prototype's `idleField`).
-                    if dictation.phase != .rest {
+                    if isDictationShown {
                         Button(action: run.cancel) {
                             Glyph(.close, size: 16).foregroundStyle(Palette.muted)
                                 .frame(width: 36, height: Metrics.tapTarget).contentShape(.rect)
@@ -57,17 +53,23 @@ struct AskComposer<Plus: View>: View {
                     }
                 }
                 .padding(.vertical, Metrics.Spacing.xs)
-                ZStack(alignment: .leading) {
-                    if dictation.phase == .rest {
-                        TextField(prompt, text: $text, selection: $run.selection, axis: .vertical).tint(Palette.fg)
-                            .accessibilityLabel(prompt)
-                            .focused(focused)
-                            .lineLimit(isStacked ? 8 : 1)
+                // The field never leaves, so its placeholder and caret glide with the layout; the live words fade in
+                // over it in the same place.
+                ZStack(alignment: .topLeading) {
+                    TextField(prompt, text: $text, selection: $run.selection, axis: .vertical).tint(Palette.fg)
+                        .accessibilityLabel(prompt)
+                        .focused(focused)
+                        .lineLimit(isStacked ? 8 : 1)
+                        .padding(.vertical, Metrics.Spacing.xs)
+                        .frame(minHeight: 36, alignment: .center)
+                        .opacity(run.isLive ? 0 : 1)
+                        .allowsHitTesting(!isDictationShown)
+                    if run.isLive {
+                        let (head, tail) = DictatedText.parts(in: text, at: run.keptCaret)
+                        run.liveWords(head: head, tail: tail).lineLimit(8).truncationMode(.head)
                             .padding(.vertical, Metrics.Spacing.xs)
                             .frame(minHeight: 36, alignment: .center)
-                    } else {
-                        run.stream
-                            .frame(minHeight: 36, alignment: .center)
+                            .transition(.opacity)
                     }
                 }
                 // Stacked, the words sit right on the + row: no gap of their own below.
@@ -88,6 +90,11 @@ struct AskComposer<Plus: View>: View {
                 }
                 .motion(Motion.standard, value: keys == .stop)
                 .padding(.vertical, Metrics.Spacing.xs)
+                // The sound meter, in the foot row between the cross and the keys: always there, seen while he talks.
+                run.stream
+                    .padding(.horizontal, Metrics.Spacing.s)
+                    .opacity(isDictationShown ? 1 : 0)
+                    .allowsHitTesting(false)
             }
             .frame(minHeight: 52)
             .motion(Motion.keyboard, value: isStacked)
@@ -98,27 +105,16 @@ struct AskComposer<Plus: View>: View {
         .onChange(of: focused.wrappedValue) { _, isFocused in
             Motion.animate(Motion.keyboard) { isFocusShown = isFocused }
         }
+        .onChange(of: dictation.phase != .rest) { _, isDictating in
+            Motion.animate(Motion.keyboard) { isDictationShown = isDictating }
+        }
     }
 
     /// Words on their own row line up with the + below; with no +, the field's own leading inset holds them.
     private var wordsLeadingInset: CGFloat { plus != nil ? Metrics.Spacing.m : 0 }
 
     private var isStacked: Bool {
-        Composer.isStacked(isDictating: run.dictation.phase != .rest, isFocused: isFocusShown, text: text)
-    }
-
-    /// While he dictates: his words with the live ones, up to 5 lines, the newest in sight; else the prompt.
-    @ViewBuilder private var words: some View {
-        if run.isLive {
-            let (head, tail) = DictatedText.parts(in: text, at: run.keptCaret)
-            run.liveWords(head: head, tail: tail).lineLimit(5).truncationMode(.head)
-        } else if text.isEmpty {
-            Text(prompt)
-                .foregroundStyle(Palette.muted.opacity(0.45))
-                .lineLimit(1)
-        } else {
-            Text(text).lineLimit(5).truncationMode(.head)
-        }
+        Composer.isStacked(isDictating: isDictationShown, isFocused: isFocusShown, text: text)
     }
 }
 
@@ -137,8 +133,9 @@ private struct StopKey: View {
     }
 }
 
-/// The composer's row, three pieces: before the words (the + or the cross), the words, the keys. In one line, centred;
-/// stacked, the words fill the width on top and the other two sit under them at each end.
+/// The composer's row, four pieces: before the words (the + or the cross), the words, the keys, and the sound meter
+/// between the first and the keys. In one line, centred; stacked, the words fill the width on top and the others sit
+/// under them.
 private struct ComposerLayout: Layout {
     var isStacked: Bool
 
@@ -146,7 +143,7 @@ private struct ComposerLayout: Layout {
         let width = proposal.width ?? 320
         let (lead, keys) = (subviews[0].sizeThatFits(.unspecified), subviews[2].sizeThatFits(.unspecified))
         let words = subviews[1].sizeThatFits(.init(width: wordsWidth(width, lead: lead, keys: keys), height: nil))
-        let foot = max(lead.height, keys.height)
+        let foot = max(lead.height, keys.height, subviews[3].sizeThatFits(.unspecified).height)
         return CGSize(width: width, height: isStacked ? words.height + foot : max(words.height, foot))
     }
 
@@ -159,11 +156,18 @@ private struct ComposerLayout: Layout {
                 at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading, proposal: .unspecified)
             subviews[2].place(
                 at: CGPoint(x: bounds.maxX, y: bounds.maxY), anchor: .bottomTrailing, proposal: .unspecified)
+            let foot = max(lead.height, keys.height)
+            subviews[3].place(
+                at: CGPoint(x: bounds.minX + lead.width, y: bounds.maxY - foot / 2), anchor: .leading,
+                proposal: .init(width: max(0, bounds.width - lead.width - keys.width), height: nil))
         } else {
             subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
             subviews[1].place(
                 at: CGPoint(x: bounds.minX + lead.width, y: bounds.midY), anchor: .leading, proposal: words)
             subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
+            subviews[3].place(
+                at: CGPoint(x: bounds.minX + lead.width, y: bounds.midY), anchor: .leading,
+                proposal: .init(width: max(0, bounds.width - lead.width - keys.width), height: nil))
         }
     }
 

@@ -11,17 +11,17 @@ Three findings sit under every row. (1) **No ask is listed in the thread.** `Thr
 
 | kind | server (apps/server/src) | app decode | app draw | status | flow test | catalog |
 |---|---|---|---|---|---|---|
-| group decision | memory/checks.ts:130 | Models/Check.swift:5 | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69) | drawn+answerable | built C1 C3 C5 C16 O2-O4; test-map C2 C4 C8-C22 | asks page |
-| group fix | memory/checks.ts:208 | Check.swift:5 | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69); steps/context and `beingFixed` not drawn | drawn+answerable | planned F1 F2 F5 | no |
-| group ending ('Is this done?') | memory/checks.ts:180 | Check.swift:5 | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69); `said`/`since` evidence not drawn | drawn+answerable | none | no |
-| group new matter (Start / edit goal / dismiss) | memory/checks.ts:240 | Check.swift:5,:52 (role start/decline), goal | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69); goal and plan not drawn | drawn+answerable | none (Kit decodes answer_check_new_matter_*) | no |
-| group guessed person | memory/checks.ts:287 | Check.swift:5 | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69); `networkIdentity`, `likelyPeople`, `about` not drawn | drawn+answerable | none | no |
-| group contacts card | memory/checks.ts:321 | Check.swift:5,:146 | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69); card not drawn | drawn+answerable | none | no |
-| group name (unplaced name) | memory/checks.ts:338 | Check.swift:5,:462 (personOrName) | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69) (text field); `organization` option is a plain option | drawn+answerable | none | no |
-| group same person | memory/checks.ts:358 | Check.swift:5 | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69) | drawn+answerable | none | no |
-| group at organization | memory/checks.ts:361 | Check.swift:5 | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69) | drawn+answerable | none | no |
-| group voice (name a voice) | memory/checks.ts:365 | Check.swift:5,:63 (clips, audio, words) | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69); clips never played, guesses never shown; the `takes: person` option is hidden on main, a1 opens PersonPicker | drawn+answerable | none | no |
-| group your move | memory/checks.ts:366 | Check.swift:5, needs place | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69); step's place/deadline not drawn | drawn+answerable | none | no |
+| group decision | memory/decisions/decisions.ts:130 | Models/Check.swift:5 | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69) | drawn+answerable | built C1 C3 C5 C16 O2-O4; test-map C2 C4 C8-C22 | asks page |
+| group fix | memory/decisions/decisions.ts:208 | Check.swift:5 | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69); steps/context and `beingFixed` not drawn | drawn+answerable | planned F1 F2 F5 | no |
+| group ending ('Is this done?') | memory/decisions/decisions.ts:180 | Check.swift:5 | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69); `said`/`since` evidence not drawn | drawn+answerable | none | no |
+| group new matter (Start / edit goal / dismiss) | memory/decisions/decisions.ts:240 | Check.swift:5,:52 (role start/decline), goal | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69); goal and plan not drawn | drawn+answerable | none (Kit decodes answer_check_new_matter_*) | no |
+| group guessed person | memory/decisions/decisions.ts:287 | Check.swift:5 | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69); `networkIdentity`, `likelyPeople`, `about` not drawn | drawn+answerable | none | no |
+| group contacts card | memory/decisions/decisions.ts:321 | Check.swift:5,:146 | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69); card not drawn | drawn+answerable | none | no |
+| group name (unplaced name) | memory/decisions/decisions.ts:338 | Check.swift:5,:462 (personOrName) | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69) (text field); `organization` option is a plain option | drawn+answerable | none | no |
+| group same person | memory/decisions/decisions.ts:358 | Check.swift:5 | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69) | drawn+answerable | none | no |
+| group at organization | memory/decisions/decisions.ts:361 | Check.swift:5 | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69) | drawn+answerable | none | no |
+| group voice (name a voice) | memory/decisions/decisions.ts:365 | Check.swift:5,:63 (clips, audio, words) | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69); clips never played, guesses never shown; the `takes: person` option is hidden on main, a1 opens PersonPicker | drawn+answerable | none | no |
+| group your move | memory/decisions/decisions.ts:366 | Check.swift:5, needs place | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69); step's place/deadline not drawn | drawn+answerable | none | no |
 | group unknown (newer server) | core/names.ts:64 | Check.swift:15 (.unknown) | Items/ItemRow.swift (a1: AskCard, AskComponents.swift:69) | drawn+answerable | planned F6 | no |
 
 ## Thread items (read_thread)
@@ -43,7 +43,7 @@ Three findings sit under every row. (1) **No ask is listed in the thread.** `Thr
 | state queued (phone only) | apps/lifelog (phone) | Kit/ActionState.swift, QueuedAnswers (ThreadItem.swift:96) | ItemRow.swift:41 'Goes when Life is back' | drawn+answerable | built O2 O3 O4 O7 | yes |
 | state unknown (newer server) | host/life-thread.ts:36 | ThreadItem.swift:16 | drawn as needs_you on a1, no mark on main | drawn only | planned F6 | no |
 | closed card: answer (his pick, `note`, `at`) | host/life-thread.ts:149 | none (Closed holds title/question/undo/withdrawn only) | none | not decoded | none | no |
-| closed card: `rate` ('How am I doing?': mark bad/okay/good) | host/life-thread.ts:158; memory/decision-lines.ts:167 | none; AnswerRequest has no `rate` | none (RatingRow exists in DS only) | not decoded | planned C20 | rating row |
+| closed card: `rate` ('How am I doing?': mark bad/okay/good) | host/life-thread.ts:158; memory/decisions/agent-question-lines.ts:167 | none; AnswerRequest has no `rate` | none (RatingRow exists in DS only) | not decoded | planned C20 | rating row |
 | closed card: `sent` (at) | host/life-thread.ts:160 | none | none (SentLine driven by `undo`) | not decoded | none | sent line |
 | closed card: undo.line (what the other side sees) | host/answer-result.ts:614 | ThreadItem.swift:19 | ItemRow.swift Undo; a1 SentLine confirm (ThreadComponents.swift:195) | drawn+answerable | built C10 (no Undo on iMessage); planned C9 C11 | sent line |
 
@@ -51,24 +51,24 @@ Three findings sit under every row. (1) **No ask is listed in the thread.** `Thr
 
 | kind | server (apps/server/src) | app decode | app draw | status | flow test | catalog |
 |---|---|---|---|---|---|---|
-| option.outgoing | memory/card-request.ts:32 | Check.swift:40 | not used for drawing; Send is a plain option | drawn+answerable | built C1 C5 | no |
-| option.ends step|matter (Mark as done, Drop) | memory/card-request.ts:24 | Check.swift:44 | plain option; held for Undo comment only | drawn+answerable | none | no |
-| option.looks (I've paid) | memory/card-request.ts:30 | none (flag dropped); `doneSeen` result is decoded | plain option; 'not found' line never drawn | drawn+answerable | none (Kit decodes answer_check_done_seen) | no |
-| option.adds (Add to calendar) | memory/card-request.ts:22 | none (flag dropped) | plain option; the `event` need is not drawn, result `added` dropped | drawn+answerable | planned C15 | no |
-| option.runs (Run it, Apify) | memory/card-request.ts:34 | none (flag dropped) | plain option; `apify` need not drawn, result `ran` dropped | drawn+answerable | none | no |
-| option.takes note | memory/card-request.ts:36 | Check.swift:31 | text field over the answers (ItemRow) | drawn+answerable | planned C12 | no |
-| option.takes person | memory/life-checks.ts:34 | Check.swift:32 | a1: Profile/PersonPicker.swift; main: option hidden, so unanswerable | drawn+answerable | planned C13 | no |
-| option.takes 'person or name' | memory/life-checks.ts:34 | Check.swift:33 | text field (name); no create sheet since P1 | drawn+answerable | none | no |
+| option.outgoing | memory/decisions/decision-request.ts:32 | Check.swift:40 | not used for drawing; Send is a plain option | drawn+answerable | built C1 C5 | no |
+| option.ends step|matter (Mark as done, Drop) | memory/decisions/decision-request.ts:24 | Check.swift:44 | plain option; held for Undo comment only | drawn+answerable | none | no |
+| option.looks (I've paid) | memory/decisions/decision-request.ts:30 | none (flag dropped); `doneSeen` result is decoded | plain option; 'not found' line never drawn | drawn+answerable | none (Kit decodes answer_check_done_seen) | no |
+| option.adds (Add to calendar) | memory/decisions/decision-request.ts:22 | none (flag dropped) | plain option; the `event` need is not drawn, result `added` dropped | drawn+answerable | planned C15 | no |
+| option.runs (Run it, Apify) | memory/decisions/decision-request.ts:34 | none (flag dropped) | plain option; `apify` need not drawn, result `ran` dropped | drawn+answerable | none | no |
+| option.takes note | memory/decisions/decision-request.ts:36 | Check.swift:31 | text field over the answers (ItemRow) | drawn+answerable | planned C12 | no |
+| option.takes person | memory/decisions/life-decisions.ts:34 | Check.swift:32 | a1: Profile/PersonPicker.swift; main: option hidden, so unanswerable | drawn+answerable | planned C13 | no |
+| option.takes 'person or name' | memory/decisions/life-decisions.ts:34 | Check.swift:33 | text field (name); no create sheet since P1 | drawn+answerable | none | no |
 | option.takes unknown | life-checks.ts:34 | Check.swift:34 (.unknown) | drawn as a plain option | drawn+answerable | planned C22 | no |
-| option.role start|decline (plan card) | memory/checks.ts:116 | Check.swift:52-60 | not used | decoded, not drawn | none | no |
-| option.icon (Life's act icons, asker's pick) | memory/card-request.ts:26; records/answer-icon.ts | Check.swift:55 (AnswerIcon) | ItemRow.swift answer(): icon, labels as accessibility only | drawn+answerable | built (ids) | pills |
-| answer: Later (phone-originated `options:[later]`) | memory/answer-check.ts:275 | Kit/LifeAPI.swift:22 | Later pill, ItemRow | drawn+answerable | planned C8 | pills |
+| option.role start|decline (plan card) | memory/decisions/decisions.ts:116 | Check.swift:52-60 | not used | decoded, not drawn | none | no |
+| option.icon (Life's act icons, asker's pick) | memory/decisions/decision-request.ts:26; records/answer-icon.ts | Check.swift:55 (AnswerIcon) | ItemRow.swift answer(): icon, labels as accessibility only | drawn+answerable | built (ids) | pills |
+| answer: Later (phone-originated `options:[later]`) | memory/decisions/answer-decision.ts:275 | Kit/LifeAPI.swift:22 | Later pill, ItemRow | drawn+answerable | planned C8 | pills |
 | answer: Undo (`undo: true`) | host/answer-result.ts:646 | AnswerRequest.undo (ThreadItem.swift:126) | Undo / SentLine | drawn+answerable | planned C9 C11; built C10 | sent line |
 | answer: rate (`rate: bad|okay|good`) | host/answer-result.ts:641 | none | none | not decoded | planned C20 | rating row |
-| answer: note / person / name | memory/answer-check.ts | AnswerRequest (Kit/LifeAPI.swift) | ItemRow field, picker (a1) | drawn+answerable | planned C12 C13 | no |
-| answer: voice 'media' / 'not-relevant' / me | memory/answer-check.ts:584-588 | Check.swift:473-475 | none (the voice card is generic options) | decoded, not drawn | none | no |
+| answer: note / person / name | memory/decisions/answer-decision.ts | AnswerRequest (Kit/LifeAPI.swift) | ItemRow field, picker (a1) | drawn+answerable | planned C12 C13 | no |
+| answer: voice 'media' / 'not-relevant' / me | memory/decisions/answer-decision.ts:584-588 | Check.swift:473-475 | none (the voice card is generic options) | decoded, not drawn | none | no |
 
-## Card parts beyond the question (Ask, memory/card-request.ts)
+## Card parts beyond the question (Ask, memory/decisions/decision-request.ts)
 
 | kind | server (apps/server/src) | app decode | app draw | status | flow test | catalog |
 |---|---|---|---|---|---|---|
@@ -86,13 +86,13 @@ Three findings sit under every row. (1) **No ask is listed in the thread.** `Thr
 | links | card-request.ts:80 | Check.swift:279 | not drawn | decoded, not drawn | none | no |
 | deadline / onSilence | card-request.ts:100 | Check.swift:215-216 | not drawn | decoded, not drawn | none | no |
 | plan (steps) / gathered | card-request.ts:40,88 | Check.swift:236,258 | not drawn (Inbox/ plan card deleted in 14af8475d) | decoded, not drawn | none | no |
-| replaces (older draft) | memory/checks.ts:122 | Check.swift:225 | not drawn | decoded, not drawn | planned D5 | no |
+| replaces (older draft) | memory/decisions/decisions.ts:122 | Check.swift:225 | not drawn | decoded, not drawn | planned D5 | no |
 | merges / keep (draft contest) | card-request.ts:94 | none (server-to-agent only) | n/a | not decoded | none | no |
-| doneSeenBy payment|tap, doneSeen looking|seen|not_found | card-request.ts:81; memory/decisions.ts:69 | Check.swift:298-303; AnswerResult.swift:doneSeen | not drawn | decoded, not drawn | none (answer_check_done_seen decoded in Kit) | no |
-| notSent (last send that did not go) | memory/checks.ts:122 | none on the card; AnswerResult.send.reason is decoded | 'Not sent' on the draft (DraftBlock.swift:200,218) | drawn only | built C3 | draft 'Not sent' |
-| misread / beingFixed (complaint at work) | memory/checks.ts | Check.swift:309,311 | not drawn | decoded, not drawn | none | no |
-| confirm (second check beside a draft) | memory/checks.ts | Check.swift:294 | not drawn | decoded, not drawn | none | no |
-| importance high / urgency blocks|improves | memory/checks.ts:152 | urgency decoded (Check.swift:19); importance none | not drawn | decoded, not drawn | none | no |
+| doneSeenBy payment|tap, doneSeen looking|seen|not_found | card-request.ts:81; memory/decisions/agent-questions.ts:69 | Check.swift:298-303; AnswerResult.swift:doneSeen | not drawn | decoded, not drawn | none (answer_check_done_seen decoded in Kit) | no |
+| notSent (last send that did not go) | memory/decisions/decisions.ts:122 | none on the card; AnswerResult.send.reason is decoded | 'Not sent' on the draft (DraftBlock.swift:200,218) | drawn only | built C3 | draft 'Not sent' |
+| misread / beingFixed (complaint at work) | memory/decisions/decisions.ts | Check.swift:309,311 | not drawn | decoded, not drawn | none | no |
+| confirm (second check beside a draft) | memory/decisions/decisions.ts | Check.swift:294 | not drawn | decoded, not drawn | none | no |
+| importance high / urgency blocks|improves | memory/decisions/decisions.ts:152 | urgency decoded (Check.swift:19); importance none | not drawn | decoded, not drawn | none | no |
 
 ## Needs (what he needs in hand, memory/needs.ts)
 
@@ -119,7 +119,7 @@ Three findings sit under every row. (1) **No ask is listed in the thread.** `Thr
 | draft mentions | memory/draft.ts:30 | Check.swift:125 | DraftBlock.swift (@name runs) | drawn+answerable | none | no |
 | draft mail (from, cc, subject) | memory/draft.ts:24,46 | Check.swift:135-137 | DraftBlock.swift:153 (mail sheet) | drawn+answerable | none | mail |
 | draft GitHub (comment, new issue with subject as title) | memory/draft.ts:111 | Check.swift:137 | DraftBlock.swift:96, default ChatLook (no GitHub look) | drawn+answerable | none | no |
-| draft group (`people`), `recent` strip | memory/checks.ts | Check.swift:140,142 | DraftBlock.swift ChatHead :228 | drawn+answerable | none | recent lines |
+| draft group (`people`), `recent` strip | memory/decisions/decisions.ts | Check.swift:140,142 | DraftBlock.swift ChatHead :228 | drawn+answerable | none | recent lines |
 
 ## Outcomes of an answer
 
@@ -129,7 +129,7 @@ Three findings sit under every row. (1) **No ask is listed in the thread.** `Thr
 | not sent (reason, canRetry, wrote) | memory/draft-send.ts:133,418 | AnswerResult.swift:9,:17-:21 | failure line + retry (ItemRow) | drawn+answerable | built C3; planned D4 | 'Not sent' |
 | may have gone | memory/draft-send.ts | AnswerResult.swift:10 | DraftBlock '?' (:201); no retry | drawn only | planned C4 | state shown in DS only via enum |
 | pending / handed steps (chat_checked, handed, confirmed) | memory/draft-send.ts (sendStepsOf) | Models/ChatStrip.swift:178 | DraftBlock ticks | drawn only | built C1 C5 | sent state |
-| done-seen (looking, seen, not_found) | memory/decisions.ts:69; host/done-seen.ts:124 | AnswerResult.swift:doneSeen | not drawn | decoded, not drawn | none | no |
+| done-seen (looking, seen, not_found) | memory/decisions/agent-questions.ts:69; host/done-seen.ts:124 | AnswerResult.swift:doneSeen | not drawn | decoded, not drawn | none | no |
 | changed.ended (error), changed.until (snoozed) | host/answer-result.ts:497 | AnswerResult.swift:35-45 | not drawn | decoded, not drawn | none | no |
 | start (agent started / not started) | host/answer-result.ts:481 | Models/AgentChangeResult.swift | not drawn | decoded, not drawn | none | no |
 | done lines (`added` calendar id, `ran` run id, `end`) | host/answer-result.ts:500 | none | none | not decoded | planned C15 | no |
@@ -191,7 +191,7 @@ Three findings sit under every row. (1) **No ask is listed in the thread.** `Thr
 
 One test, `scripts/ask-coverage.test.ts`, run by `bun run check` (a bun test, no Simulator), plus one data file it owns, `apps/lifelog/fixtures/ask-coverage.json` (a map from kind to `{fixture, decode, draw, catalog}`, each a file or a named test). It reads:
 
-1. **The server's kinds, from code, never copied.** Import `CheckGroup.options` (`core/names.ts`), `NEED_KINDS` (`memory/needs.ts`), `CHANGES` and `Option.shape` keys (`memory/card-request.ts`), `Object.keys(BLOCKS)` plus the `offer` key of settings (`records/answer-blocks.ts`; export `BLOCKS`), `MARKS` (`memory/decision-lines.ts`), `ItemState` (export a `ITEM_STATES` array beside the type in `host/life-thread.ts`), the `MainSessionLine` and `MainSessionAct` kinds (`records/main-session-wire.ts`: turn the unions into `as const` arrays), the draft keys (`MessageDraft.shape`), and the answer send states.
+1. **The server's kinds, from code, never copied.** Import `CheckGroup.options` (`core/names.ts`), `NEED_KINDS` (`memory/needs.ts`), `CHANGES` and `Option.shape` keys (`memory/decisions/decision-request.ts`), `Object.keys(BLOCKS)` plus the `offer` key of settings (`records/answer-blocks.ts`; export `BLOCKS`), `MARKS` (`memory/decisions/agent-question-lines.ts`), `ItemState` (export a `ITEM_STATES` array beside the type in `host/life-thread.ts`), the `MainSessionLine` and `MainSessionAct` kinds (`records/main-session-wire.ts`: turn the unions into `as const` arrays), the draft keys (`MessageDraft.shape`), and the answer send states.
 2. **A fixture for each kind**: walk every JSON in `apps/lifelog/fixtures/wire/life/` and `fixtures/design/` and collect the groups, need kinds, option flags, states and block kinds that occur. A kind in step 1 with no occurrence fails ('add a fixture written by a server test through `wire-fixture.ts`'); the server's own tests are where the fixture comes from.
 3. **A Kit decode**: scan `Kit/Sources/LifeConnector/**.swift` for each kind's wire name as a string literal or a `case`/CodingKey (`Check.swift`, `Need.swift`, `ThreadItem.swift`, `AnswerBlocks.swift`, `AnswerResult.swift`, `MainSessionWire.swift`). A kind not found is `ND`; the manifest must say so on purpose (`"decode": null, "why": ...`), so a new server kind cannot be dropped silently. This is what would have caught `edits`, `follow`, `changed`, `adds`, `runs`, `rate`, the settings `offer` and the thread's `entry` items.
 4. **A draw and a catalog state**: the manifest names, per kind, a `Lifelog/` file and a `Catalog.swift` call; the test greps that the file exists and holds the symbol, and that `Catalog.swift` mentions the kind. A kind with `"draw": null` must carry `"status": "decoded, not drawn"` and an issue number; the test fails when a status in the manifest disagrees with what step 3 and 4 found (a view added without updating the row also fails, so this file stays the table above).

@@ -17,7 +17,7 @@ import type { VoiceConversation } from "../sources/voice-server";
 import { contextPeopleBy, levelsWith, personallyClose } from "./closeness";
 import { sourceRefOf } from "./deletions";
 import type { Evidence } from "./gather";
-import { readMatters } from "./matters/matter-store";
+import { readMattersNow } from "./matters/matter-store";
 import {
   EXTRACTED,
   episodesNow,
@@ -61,7 +61,7 @@ import { localTime } from "./zones";
 // entity against the candidate list, then appends them to memory/observations/<yyyy-mm>.jsonl, and the earlier facts
 // the episode's lines show are no longer true to memory/supersessions.jsonl. Nothing is sent.
 
-const EXTRACT_PROMPT = "memory-extract.v10";
+const EXTRACT_PROMPT = "memory-extract.v11";
 /** Characters of unit text per call: whole episodes, as many as fit. */
 const BUDGET = 40_000;
 /** Earlier facts shown with an episode: about its people, from the 14 days before it, newest 40 (and the slots of `priorFor`). */
@@ -498,7 +498,7 @@ export async function extract(evidence: Evidence) {
       ...readConfirmedArrivals(
         inWindow.map((b) => b.unit.start).sort()[0] ?? clock().toISOString()
       ).map((a) => a.unit),
-      ...matterConfirmedUnitIds(inWindow, readMatters()),
+      ...matterConfirmedUnitIds(inWindow, readMattersNow()),
     ])
   );
   const unitOf = new Map(known.map((o) => [o.id, o.unit]));

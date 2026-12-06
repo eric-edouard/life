@@ -18,14 +18,14 @@ const LONG = 300;
  * itself is the one rule `promptText` puts first.
  */
 const STILL_IN_CODE: Record<string, number> = {
-  "apps/server/src/desk/door/door-mcp.ts": 9,
+  "apps/server/src/desk/door/door-mcp.ts": 8,
   "apps/server/src/host/events.ts": 2,
   "apps/server/src/host/http/mcp-action-log.ts": 2,
-  "apps/server/src/host/http/mcp-answer-check.ts": 1,
+  "apps/server/src/host/http/mcp-answer-decision.ts": 1,
   "apps/server/src/host/http/mcp-main-session.ts": 2,
   "apps/server/src/host/http/mcp.ts": 8,
   "apps/server/src/host/http/oauth.ts": 1,
-  "apps/server/src/memory/card-request.ts": 6,
+  "apps/server/src/memory/decisions/decision-request.ts": 6,
   "apps/server/src/memory/needs.ts": 4,
   "apps/server/src/models/prompt-parts.ts": 1,
   "apps/server/src/records/answer-blocks.ts": 4,

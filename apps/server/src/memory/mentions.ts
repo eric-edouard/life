@@ -4,7 +4,7 @@ import { clock } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import { isPromptVersion } from "../models/prompt-parts";
+import { isPromptFamily } from "../models/prompt-parts";
 import type { Episode } from "../records/episode";
 import { isoDateTime } from "../records/fields";
 import type { ReadReply } from "../records/read-reply";
@@ -53,13 +53,13 @@ export function mentionsOf(
   events: Map<string, SourceEvent>
 ): Mention[] {
   const current = lines.filter((l) =>
-    isPromptVersion(l.madeBy.prompt, READS.mentions.prompt)
+    isPromptFamily(l.madeBy.prompt, READS.mentions.prompt)
   );
   return [...checkedOf(current, events).values()]
     .flatMap((x) =>
       x.moves.flatMap((m) => {
         const message = x.messages[m.line];
-        return m.code === "mention" && m.who && message
+        return message
           ? [
               {
                 at: message.at,

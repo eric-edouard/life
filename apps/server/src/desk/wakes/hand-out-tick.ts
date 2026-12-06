@@ -6,8 +6,9 @@ import {
   readCursor,
   standingAgents,
 } from "../../host/desk-read";
+import { hasLiveMatterLease } from "../../host/move-read";
 import { monthBudgetOf } from "../../host/spending";
-import { decisionsNow } from "../../memory/decisions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { intentionsNow } from "../../memory/instructions";
 import { isHeldOf } from "../../memory/matters/held-matters";
 import {
@@ -22,9 +23,9 @@ import { hasAsked, openAssignment } from "../door/agent-actions";
 import { type Desk, saveCursor } from "../store/desk-store";
 import {
   handOutOf,
-  isCardOverdue,
+  isDecisionOverdue,
   isWorkingOf,
-  NO_CARD_OUTCOME,
+  NO_DECISION_OUTCOME,
   WORKING_AT_ONCE,
 } from "./hand-out";
 
@@ -102,7 +103,7 @@ export async function handOutNext(
     return [];
   }
   saveCursor(db, CURSOR, clock().toISOString());
-  const decisions = decisionsNow();
+  const decisions = agentQuestionsNow();
   const working = handedOutActive(db).filter((s) =>
     isWorkingOf(s, hasAsked(db, s, decisions))
   ).length;
@@ -119,13 +120,12 @@ export async function handOutNext(
     room: WORKING_AT_ONCE - working,
   }).flatMap((matter) => {
     const agent = agentFor(matter);
-    if (!agent) {
+    if (!agent || hasLiveMatterLease(db, matter.id)) {
       return [];
     }
     const assignment = openAssignment(desk, agent, {
       matter: matter.id,
       openedBy: "desk",
-      steps: matter.steps.map((s) => s.ref),
     });
     log("desk.hand_out", { agent, assignment, matter: matter.id });
     return [assignment];
@@ -133,17 +133,17 @@ export async function handOutNext(
 }
 
 /**
- * Closes each assignment the desk opened that neither asked a card nor waits `CARD_WITHIN_MS` after its first turn's
- * beginning (`isCardOverdue`), by `closeAssignment`: its matter stays held until it has a newer step (`isHeldOf`), so no try of
+ * Closes each assignment the desk opened that neither asked a card nor waits `DECISION_WITHIN_MS` after its first turn's
+ * beginning (`isDecisionOverdue`), by `closeAssignment`: its matter stays held until it has a newer step (`isHeldOf`), so no try of
  * its own is counted.
  */
-export async function endAgentsWithoutCard(desk: Desk) {
+export async function endAgentsWithoutDecision(desk: Desk) {
   const now = clock().getTime();
-  const decisions = decisionsNow();
+  const decisions = agentQuestionsNow();
   for (const s of handedOutActive(desk.db)) {
-    if (isCardOverdue(s, hasAsked(desk.db, s, decisions), now)) {
+    if (isDecisionOverdue(s, hasAsked(desk.db, s, decisions), now)) {
       // biome-ignore lint/performance/noAwaitInLoops: one card withdrawn at a time
-      await closeAssignment(desk, s.id, NO_CARD_OUTCOME);
+      await closeAssignment(desk, s.id, NO_DECISION_OUTCOME);
     }
   }
 }

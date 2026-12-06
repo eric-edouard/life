@@ -1,7 +1,7 @@
 import { expect, onTestFinished, setSystemTime, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { clock, DAY, HOUR, iso } from "../core/clock";
 import {
   agentOf,
@@ -10,10 +10,11 @@ import {
   openTurn,
 } from "../host/desk-read";
 import type { Messaging } from "../host/events";
-import { answerDecision } from "../memory/decisions";
+import { answerAgentQuestion } from "../memory/decisions/agent-questions";
+import { seedMatters } from "../memory/matters/test-matters";
 // biome-ignore lint/performance/noNamespaceImport: a helper spies on its functions
 import * as memoryFiles from "../memory/memory-files";
-import { CORRECTIONS, MATTER_VERSIONS } from "../memory/memory-files";
+import { CORRECTIONS, MATTER_LOG } from "../memory/memory-files";
 import { OWNER } from "../memory/read-truth";
 import { dayNow } from "../memory/zones";
 import type {
@@ -56,7 +57,7 @@ export function waitAssignments(desk: Desk, ...ids: string[]) {
 }
 
 /** The fields every agent's card writes (`ask`, `recommended`: its best option's id). */
-export const cardFields = (recommended: string) => ({
+export const decisionFields = (recommended: string) => ({
   ask: "Decide it",
   recommended,
 });
@@ -226,29 +227,35 @@ export const asgOf = (desk: Desk, id: string) =>
   currentAssignmentOf(desk.db, id)?.id ?? "";
 
 /** Assignment `s` past a first card, asked and answered yes, so a test's own card is a later one; returns its id. Call it outside `withMatters`: the card rides on a made-up matter holding the assignment's anchors. */
-export async function pastFirstCard(desk: Desk, s: ReturnType<typeof on>) {
+export async function pastFirstDecision(desk: Desk, s: ReturnType<typeof on>) {
   const steps = desk.db
     .query<{ step: string }, [string]>(
       "select step from anchor where assignment_id = ?"
     )
     .all(s.id)
     .map((a) => a.step);
-  const { id } = await withMatters(
-    steps.length ? [matterView(`mat_first_${s.id}`, steps)] : [],
-    () =>
-      askDecision(desk, s, {
-        ...cardFields("yes"),
-        context: "A made-up first card.",
-        deadline: ahead(24 * HOUR),
-        options: [
-          { id: "yes", label: "Yes" },
-          { id: "no", label: "No" },
-        ],
-        question: "Go ahead?",
-        title: "a test card",
-      })
+  let mockMatters: ReturnType<typeof matterView>[] = [];
+  if (s.matter_id) {
+    mockMatters = [
+      matterView(s.matter_id, steps.length ? steps : [`obs_${s.matter_id}`]),
+    ];
+  } else if (steps.length > 0) {
+    mockMatters = [matterView(`mat_first_${s.id}`, steps)];
+  }
+  const { id } = await withMatters(mockMatters, () =>
+    askDecision(desk, s, {
+      ...decisionFields("yes"),
+      context: "A made-up first card.",
+      deadline: ahead(24 * HOUR),
+      options: [
+        { id: "yes", label: "Yes" },
+        { id: "no", label: "No" },
+      ],
+      question: "Go ahead?",
+      title: "a test card",
+    })
   );
-  await answerDecision(id, ["yes"]);
+  await answerAgentQuestion(id, ["yes"]);
   return id;
 }
 
@@ -338,42 +345,44 @@ export const toDo = (id: string, quote: string): Observation =>
     when: null,
   }) as Observation;
 
+interface BookLine {
+  id: string;
+  projects?: string[];
+  steps: string[];
+}
+
 /**
- * Runs `f` over the real matter book made of `observations` and, when given, one matter line holding `steps` (its id
- * `matterId`); only the observations' and the live units' reads are faked. Cleans every file it wrote.
+ * Runs `f` over the real matter book made of `observations` and, when given, matter lines each holding `steps` (its id
+ * `id`); only the observations' and the live units' reads are faked. Cleans every file it wrote.
  */
 export async function withBook(
   observations: Observation[],
-  line: { id: string; projects?: string[]; steps: string[] } | null,
+  lines: BookLine | BookLine[] | null,
   f: () => Promise<void>
 ) {
-  mkdirSync(dirname(MATTER_VERSIONS), { recursive: true });
   const at = clock().toISOString();
-  writeFileSync(
-    MATTER_VERSIONS,
-    line
-      ? `${JSON.stringify(
-          Matter.parse({
-            areas: [],
-            at,
-            delivery: "offer",
-            evidence: "strong",
-            goal: "The plumber is paid",
-            id: line.id,
-            impact: "medium",
-            matterKey: "pay-the-plumber",
-            people: [],
-            policyHash: "0000000000000000",
-            projects: line.projects ?? [],
-            rev: 1,
-            schemaVersion: 1,
-            sources: [{ at, sourceRef: "msg:test|plumber" }],
-            state: "open",
-            steps: line.steps.map((ref) => ({ kind: "to_do", ref })),
-            title: "Pay the plumber",
-          })
-        )}\n`
-      : ""
+  seedMatters(
+    [lines ?? []].flat().map((line) =>
+      Matter.parse({
+        areas: [],
+        at,
+        delivery: "offer",
+        evidence: "strong",
+        goal: "The plumber is paid",
+        id: line.id,
+        impact: "medium",
+        matterKey: "pay-the-plumber",
+        people: [],
+        policyHash: "0000000000000000",
+        projects: line.projects ?? [],
+        rev: 1,
+        schemaVersion: 1,
+        sources: [{ at, sourceRef: "msg:whatsapp|plumber" }],
+        state: "open",
+        steps: line.steps.map((ref) => ({ kind: "to_do", ref })),
+        title: "Pay the plumber",
+      })
+    )
   );
   const read = spyOn(memoryFiles, "readObservations").mockResolvedValue(
     observations
@@ -386,7 +395,7 @@ export async function withBook(
   } finally {
     read.mockRestore();
     live.mockRestore();
-    rmSync(MATTER_VERSIONS, { force: true });
+    rmSync(MATTER_LOG, { force: true });
     rmSync(CORRECTIONS, { force: true });
   }
 }

@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { clock, DAY, HOUR } from "../core/clock";
-import { capabilitiesOf, RuntimeName } from "../core/names";
-import type { Decision } from "../memory/decision-lines";
+import { clock, DAY } from "../core/clock";
+import { capabilitiesOf } from "../core/names";
+import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import { isAsked } from "../memory/draft-contest";
 import {
   type AgentRow,
@@ -10,10 +10,9 @@ import {
   agentOf,
   anchorsOf,
   openAssignmentOfMatter,
-  runtimeOf,
   type TurnRow,
 } from "./desk-read";
-import { hasColumn } from "./desk-shape";
+import { hasColumn, hasTable } from "./desk-shape";
 
 // A move's reads of the desk's store (decision 78; its transitions are `desk/door/agent-moves.ts`'s): its row, where it
 // stands (`movePhaseOf`, worked out, never stored), its turns, the sentences the phone shows, and what the fold leaves.
@@ -262,12 +261,12 @@ export function countsAsAskedOf(
   s: Pick<AssignmentRow, "agent_id" | "id">
 ) {
   const since = movedInOf(db, s)?.at;
-  return (d: Decision) =>
+  return (d: AgentQuestion) =>
     isAsked(d) && (!since || d.at >= since || (endedAtOf(d) ?? since) >= since);
 }
 
 /** When card `d` stopped waiting on him: his answer, its withdrawal, its step seen done (`doneSeen`), its lapse (its deadline); none while open. */
-const endedAtOf = (d: Decision) =>
+const endedAtOf = (d: AgentQuestion) =>
   d.answer?.at ??
   d.withdrawn?.at ??
   (d.doneSeen?.state === "seen" ? d.doneSeen.at : undefined) ??
@@ -301,10 +300,64 @@ export type MatterOfRefs = (
   prefer?: string
 ) => string | undefined;
 
+/** A `matter_work` lease state (#2443): `running` during a turn, `idle` waiting between turns, `parked` when stopped. */
+export type MatterWorkLease = "idle" | "parked" | "running";
+
+/** One matter's live desk work binding (`matter_work` table, keyed by `matter_id`). */
+export interface MatterWorkRow {
+  agent_id: string;
+  last_result: string | null;
+  last_turn_at: string | null;
+  lease: MatterWorkLease;
+  matter_id: string;
+  session: string | null;
+}
+
+/** Matter `matterId`'s live work row (`matter_work`), or null when none is bound (or store predates the table). */
+export const matterWorkOf = (db: Database, matterId: string) =>
+  hasTable(db, "matter_work")
+    ? (db
+        .query<MatterWorkRow, [string]>(
+          "select * from matter_work where matter_id = ?"
+        )
+        .get(matterId) ?? null)
+    : null;
+
+/** Every live `matter_work` row (`idle` or `running`, bounded by 50). */
+export const liveMatterWorks = (db: Database): MatterWorkRow[] =>
+  hasTable(db, "matter_work")
+    ? db
+        .query<MatterWorkRow, []>(
+          "select * from matter_work where lease in ('idle', 'running') order by rowid limit 50"
+        )
+        .all()
+    : [];
+
+/** Whether `matterId` carries a live worker lease in `matter_work` (`idle` or `running`, for `uncarriedOpenMattersOf`). */
+export const hasLiveMatterLease = (db: Database, matterId: string) => {
+  const row = matterWorkOf(db, matterId);
+  return row !== null && row.lease !== "parked";
+};
+
+/** The active agent holding `matterId` directly (via `matter_work` or open `assignment.matter_id`), or null. */
+export const holderOfMatter = (db: Database, matterId: string) =>
+  (hasTable(db, "matter_work")
+    ? db
+        .query<{ id: string }, [string]>(
+          "select a.id from matter_work w join agent a on a.id = w.agent_id where w.matter_id = ? and a.status = 'active' limit 1"
+        )
+        .get(matterId)?.id
+    : undefined) ??
+  db
+    .query<{ id: string }, [string]>(
+      "select a.id from assignment s join agent a on a.id = s.agent_id where s.matter_id = ? and s.closed_at is null and a.status = 'active' limit 1"
+    )
+    .get(matterId)?.id ??
+  null;
+
 /**
- * The open assignment on matter `id`: the one he chose it for (`openAssignmentOfMatter`), else one anchored on any of its
- * `steps` whose anchors find that matter (`matterOf`, its own chosen matter taking a tie), so an assignment on another
- * matter sharing a step is never taken; its agent active or stopped. No `id`: the first anchored on its steps.
+ * The open assignment on matter `id`: direct `matter_id` lookup first (`openAssignmentOfMatter`), else legacy `anchor`
+ * fallback when `id` is absent or unmigrated.
  */
 export function assignmentOnMatter(
   db: Database,
@@ -326,99 +379,4 @@ export function assignmentOnMatter(
           !id || matterOf(anchorsOf(db, s.id), s.matter_id ?? undefined) === id
       ) ?? null
   );
-}
-
-/** An agent's names on the wire: `short` (its name, or its brief's first line) and `name` (`short` + " agent"). */
-const namesOf = (a: Pick<AgentRow, "brief" | "name">) => {
-  const short = shortNameOf(a);
-  return { name: `${short} agent`, short };
-};
-
-/**
- * Where an agent on `runtime` can move (`moveTo`), or why not now (`moveBlocked`, from the desk's last look): its home
- * runtime (`runtimeOf`: its role's, else the desk's default, else pi), and from there the first other (one move
- * offered: the phone shows one).
- */
-export function moveTargetOf(runtime: string, defaultRuntime = runtimeOf({})) {
-  return runtime === defaultRuntime
-    ? RuntimeName.options.find((r) => r !== runtime)
-    : defaultRuntime;
-}
-
-function moveToOf(db: Database, a: Pick<AgentRow, "role" | "runtime">) {
-  const to = moveTargetOf(a.runtime, runtimeOf({ role: a.role }));
-  if (!to) {
-    return {};
-  }
-  return runtimeBlocksOf(db)[to]
-    ? { moveBlocked: { reason: MOVE_REASONS.blocked(to), runtime: to } }
-    : { moveTo: to };
-}
-
-/** Move `m` as a read shows it: while unfinished and for an hour after it ended (`movePhaseOf`); none past that. */
-function shownMoveOf(db: Database, m: MoveRow | null | undefined, now: number) {
-  if (!m) {
-    return null;
-  }
-  const { at, phase, ...rest } = movePhaseOf(db, m);
-  return at && now - Date.parse(at) > HOUR
-    ? null
-    : {
-        id: m.ask,
-        phase,
-        ...("reason" in rest ? { reason: rest.reason } : {}),
-      };
-}
-
-/**
- * What a matter's read shows of who holds it and of its move (decision 78): `holder` (the agent of its open
- * assignment, with `movedFrom` when he moved it there), the runtime it can move to (`moveTo`) or why not (`moveBlocked`),
- * and its newest `move`. No assignment holds it: `holder` null.
- */
-export function matterMoveReadOf(
-  db: Database,
-  matter: { id?: string; steps: string[] },
-  now: number,
-  matterOf: MatterOfRefs
-) {
-  const s = assignmentOnMatter(db, matter, matterOf);
-  const a = s && agentOf(db, s.agent_id);
-  if (!(s && a)) {
-    return { holder: null, move: undefined };
-  }
-  const from = movedInOf(db, s)?.from;
-  const move = shownMoveOf(db, latestMoveOf(db, { assignment: s.id }), now);
-  return {
-    holder: {
-      id: a.id,
-      ...namesOf(a),
-      runtime: a.runtime,
-      ...(from
-        ? {
-            movedFrom: { id: from.id, ...namesOf(from), runtime: from.runtime },
-          }
-        : {}),
-    },
-    ...moveToOf(db, a),
-    ...(move ? { move } : {}),
-  };
-}
-
-/** What an agent's read shows of its names and its runtime switch (decision 78): `name`, `short`, `moveTo` or `moveBlocked`, and its newest `switch`. */
-export function agentMoveReadOf(db: Database, id: string, now: number) {
-  const a = agentOf(db, id);
-  if (!a) {
-    return {};
-  }
-  const m = latestMoveOf(db, { agent: id });
-  const shown = shownMoveOf(db, m, now);
-  return {
-    ...namesOf(a),
-    ...moveToOf(db, a),
-    ...(shown
-      ? {
-          switch: shown,
-        }
-      : {}),
-  };
 }

@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import type { AgentHold } from "../memory/matters/held-matters";
 import type { HandOutFacts } from "../memory/matters/matter-list";
-import { type MatterView, matterFinderOf } from "../memory/matters/matter-view";
+import { matterFinderOf } from "../memory/matters/matter-steps";
+import type { MatterView } from "../memory/matters/matters";
 import type { AgentStatus } from "../records/registered-agent";
 import { Organization, Person } from "../records/truth";
 import {
@@ -162,7 +163,7 @@ test("coverage counts the matters to do and those an active agent holds, then na
     },
     { name: "Agent coverage · not one of his", relation: "1: Matter v" },
     {
-      name: "Agent coverage · no agent takes it: no agent of its project, no Personal agent",
+      name: "Agent coverage · no active registered agent takes it",
       relation: "1: Matter n",
     },
     {

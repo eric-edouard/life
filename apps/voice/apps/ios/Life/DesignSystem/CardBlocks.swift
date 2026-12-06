@@ -291,7 +291,7 @@ struct SpendLine: View {
 /// A plan as one sentence: Life's steps in the first person, his own named as his (owner's pick: planned steps C v2).
 /// Rendered as plain text so agent-supplied step text can never inject arbitrary-scheme Markdown links.
 struct PlanSentence: View {
-    let steps: [Check.PlanStep]
+    let steps: [Decision.PlanStep]
 
     var body: some View {
         Text(steps.map(sentence).joined(separator: " "))
@@ -302,7 +302,7 @@ struct PlanSentence: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func sentence(_ step: Check.PlanStep) -> String {
+    private func sentence(_ step: Decision.PlanStep) -> String {
         let text = step.text.prefix(1).lowercased() + step.text.dropFirst()
         let when = step.when.map { ", \($0)" } ?? ""
         return step.by == .owner ? "Your part: \(text)\(when)." : "I \(text)\(when)."
@@ -321,10 +321,10 @@ struct AskFoot: View {
 /// renders QR pay codes, events, paid runs, amounts, and ordinary need rows in one place, delegating link presentation
 /// to the caller (`LinkCard` in the app, `NeedRows` in the extension).
 struct CardNeedsView<LinkContent: View>: View {
-    let check: Check
-    @ViewBuilder let link: (Check.Need) -> LinkContent
+    let check: Decision
+    @ViewBuilder let link: (Decision.Need) -> LinkContent
 
-    private var specials: [Check.Need] {
+    private var specials: [Decision.Need] {
         (check.needs ?? []).filter { [.link, .event, .apify].contains($0.kind) }
     }
 

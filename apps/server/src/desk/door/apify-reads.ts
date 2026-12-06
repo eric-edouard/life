@@ -1,8 +1,8 @@
 import { readRun } from "../../apify/backend";
 import type { AssignmentRow } from "../../host/desk-read";
-import { decisionsNow } from "../../memory/decisions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import type { Desk } from "../store/desk-store";
-import { cardsOf } from "./agent-actions";
+import { assignmentDecisionsOf } from "./agent-actions";
 
 // The door's Apify read (his word of 22 Nov 2026), free: a run his yes started on one of the agent's own cards. No door tool starts a run: only his pick of a card's `runs` option does
 // (`runApifyByHisWord`), so his credits are never spent without him.
@@ -13,9 +13,11 @@ export async function readApifyRun(
   s: Pick<AssignmentRow, "agent_id">,
   card: string
 ) {
-  const d = cardsOf(db, s, decisionsNow()).find((x) => x.id === card);
+  const d = assignmentDecisionsOf(db, s, agentQuestionsNow()).find(
+    (x) => x.id === card
+  );
   if (!d) {
-    throw new Error(`Not done: ${card} is no card of yours.`);
+    throw new Error(`Not done: ${card} is no decision of yours.`);
   }
   if (!d.ran?.runId) {
     throw new Error(

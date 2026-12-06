@@ -72,6 +72,18 @@ test("a permanently mismatched receipt preserves its held row and does not starv
         title: "Held Paris meeting",
         zone: "Europe/Paris",
       },
+      // The night never creates one (his answer 4): the unrelated meeting is one Life holds.
+      {
+        allDay: false,
+        end: `${day} 15:00`,
+        id: "apt_0000000000d2",
+        observations: ["obs_000000000002"],
+        place: null,
+        start: `${day} 14:00`,
+        timeGuessed: false,
+        title: "Unrelated dentist",
+        zone: "Europe/Paris",
+      },
     ]);
     ev.props.lifeAppointment = "apt_0000000000ff";
 
@@ -105,6 +117,20 @@ test("a permanently mismatched receipt preserves its held row and does not starv
 });
 
 test("an invalid calendar date like 2027-02-29 is rejected without starving unrelated meetings", async () => {
+  // The night never creates one (his answer 4): the valid meeting is one Life holds.
+  await writeNightAppointments([
+    {
+      allDay: false,
+      end: "2027-03-02 10:00",
+      id: "apt_0000000000d3",
+      observations: ["obs_000000000002"],
+      place: null,
+      start: "2027-03-02 09:00",
+      timeGuessed: false,
+      title: "Valid meeting",
+      zone: "Europe/Paris",
+    },
+  ]);
   const projected = await runNight(new Date("2027-02-01T09:00:00Z"), [
     {
       allDay: false,
@@ -389,6 +415,18 @@ test("pending Bangkok->Los Angeles cut keeps a still-upcoming Nov 30 afternoon m
         start: "2026-11-30 17:00",
         timeGuessed: false,
         title: "LA afternoon coffee",
+        zone: null,
+      },
+      // The night never creates one (his answer 4): the Dec 1 meeting is one Life holds.
+      {
+        allDay: false,
+        end: "2026-12-01 11:00",
+        id: "apt_000000000031",
+        observations: ["obs_000000000031"],
+        place: null,
+        start: "2026-12-01 10:00",
+        timeGuessed: false,
+        title: "Dec 1 standup",
         zone: null,
       },
     ]);

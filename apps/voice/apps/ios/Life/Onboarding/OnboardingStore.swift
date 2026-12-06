@@ -50,7 +50,12 @@ final class OnboardingStore {
     /// Whether the dedicated screen-by-screen onboarding flow should show after a first pairing.
     /// Existing users who already answered steps before `hasCompletedFlow` existed stay on the thread.
     var shouldShowFlow: Bool {
-        record.isBegun && !record.hasCompletedFlow && record.answered.isEmpty && !pendingAccesses.isEmpty
+        record.showsFlow
+    }
+
+    /// He has no pendant paired and picked "I don't have one": pendant UI and voice-server nags stay hidden.
+    func hasOnlyPhone(hasKnownPendant: Bool) -> Bool {
+        !hasKnownPendant && record.hasNoPendant
     }
 
     /// Marks the dedicated screen-by-screen onboarding flow complete so the user lands cleanly in the thread.

@@ -5,7 +5,7 @@ import { fileAt, onFileChange } from "../core/file-trigger";
 import { DESK_WRITTEN } from "../core/paths";
 import { asksAnswererOf } from "../core/settings";
 import { decode, encode } from "../memory/changes";
-import { DECISIONS } from "../memory/decision-lines";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { hiddenFor, type Reader } from "../memory/visibility";
 import { MESSAGES_ARRIVED } from "../sources/archived";
 import { askFilePathOf, askFilesOf, isAskSqlOf } from "./ask-files";
@@ -25,12 +25,12 @@ import {
   pollDecisions,
   pollMessagesReceived,
 } from "./events";
-import { cardsAroundOf, conversationAroundOf } from "./life-thread";
+import { conversationAroundOf, decisionsAroundOf } from "./life-thread";
 
 // `events/poll`'s one dispatcher (`pollEvents`), and its `ask.received` (his T3 trial, his yes of 4 Dec 2026): his asks to Life, for the one paired agent that answers them
 // (`desk.asksAnsweredBy`; `desk/main-session/main-session-outside.ts`). The event is his ask itself, so it carries his words and the
 // talk just before it (`conversationAroundOf`: his words and Life's answers, deleted ones hidden), as `ask_main_session`
-// hands them to the main session, and the cards in his thread around it (`cardsAroundOf`: what he just answered or sent,
+// hands them to the main session, and the cards in his thread around it (`decisionsAroundOf`: what he just answered or sent,
 // drafts included, his yes of 4 Dec 2026). Computed at poll from the desk's thread entries: every ask still waiting, whatever the cursor.
 // His attached files go as their paths on this Mac, never their bytes (`/files` refuses an agent's token): only an answerer
 // running on this Mac can open them.
@@ -79,7 +79,7 @@ export function pollAsks(agent: string | undefined) {
             data: {
               around: around.filter((e) => e.id !== r.id),
               at: r.asked_at,
-              cards: cardsAroundOf(r.asked_at),
+              decisions: decisionsAroundOf(r.asked_at),
               entry: r.id,
               // The files he attached, in his order, each at its path on this Mac (the answerer runs here).
               files: own

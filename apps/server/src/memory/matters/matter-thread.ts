@@ -15,7 +15,7 @@ import { callSpanOf, speakerOf, textOf } from "../units";
 import { type People, readPeople } from "../who";
 import { asData } from "../words";
 import { dayNow } from "../zones";
-import { episodeAt, type MatterStepNow, matterOfSteps } from "./matter-view";
+import { episodeAt, type MatterStepNow, matterOfSteps } from "./matter-steps";
 import { readMatterBookAndRecords } from "./matters";
 
 // A matter's thread (`<matter id>/thread`, a read part `fetch` opens, as data): its steps as the lines they cite, in
@@ -229,7 +229,9 @@ async function paymentLinesOf(
     return [];
   }
   const ids = new Set(moments.map((m) => m.id));
-  const { list } = await placedOn(from, to, episodes, []);
+  const { list } = await placedOn(from, to, episodes, () =>
+    Promise.resolve([])
+  );
   return list
     .filter((p) => p.episode && ids.has(p.episode.id))
     .map(({ day, episode, payment: p }) => ({
@@ -276,7 +278,7 @@ function lineOf(p: Planned, people: People): ThreadLine {
  * A matter's thread, by its id or a step's (`matterOfSteps`): the newest `THREAD_LINES` lines by whole days, `before`
  * a day pages back (`nextBefore` names the next page), in time order. Only the page's cited messages are opened, by
  * their ids, and only its moments' days' payments read: never a chat or a source whole. Its open asks are
- * `read_matter`'s `checks`.
+ * `read_matter`'s `decisions`.
  */
 export async function readMatterThread(id: string, before?: string) {
   const people = await readPeople();

@@ -22,7 +22,7 @@ import {
 import { sourceRefOf } from "../deletions";
 import type { Evidence } from "../gather";
 import { matterRulesNow } from "../instructions";
-import { deletionsNow, MATTER_VERSIONS, READ_REPLIES } from "../memory-files";
+import { deletionsNow, MATTER_LOG, READ_REPLIES } from "../memory-files";
 import { filesDueOnArrival, readFiles } from "../message-files";
 import type { SourceLine } from "../quote-check";
 import { type Asked, makeReplies } from "../read-replies";
@@ -31,11 +31,11 @@ import { begin, readsOf } from "../run";
 import type { Built, Resolve } from "../units";
 import { chatLines, messageLine, turnLines } from "../words";
 import { dayNow, localDate, time, zoneNow } from "../zones";
+import { openIndexOf } from "./matter-candidates";
 import {
   type FilterAsk,
   filterMatterBatch,
   type MatterBatchItem,
-  openIndexOf,
   relevantMattersOf,
 } from "./matter-filter";
 import {
@@ -43,15 +43,15 @@ import {
   type ObserverReaders,
   observeMatter,
 } from "./matter-observer";
-import { appendAllUnlessMoved, readMatters } from "./matter-store";
+import { appendMatters, readMattersNow } from "./matter-store";
 
 // Real-time arrival entry point for `host/watch.ts`: collects quiet-window-ready chat, mail,
 // and closed-voice items into `MatterBatchItem[]`, cuts them into bounded chunks, runs Stage 1
 // (`filterMatterBatch`) -> Stage 2 (`observeMatter`) on each with only the matters it touches
-// (`relevantMattersOf`), persists validated versions via single-line `appendAllUnlessMoved`
+// (`relevantMattersOf`), persists validated versions via the matter log's writer (`appendMatters`)
 // (never holding `memory-lock.ts`), and preserves real-time `arrival_appointment` calendar sync.
 
-const SEEN_RETENTION_MS = 7 * DAY;
+const SEEN_RETENTION_MS = 32 * DAY;
 const DEFAULT_SEEN_PATH = join(LIFE_STATE_DIR, "watch", "matter-seen.json");
 
 /** Items one call reads, and their words' total (Nod reads at most 96,000 characters per check; the matters share it). */
@@ -154,6 +154,7 @@ export function chatItemOf(
   return {
     at: l.at,
     channel: source,
+    chat: b.unit.key,
     people: [
       ...new Set(
         [l.speaker, ...b.unit.people]
@@ -403,7 +404,7 @@ export async function screenChunk(
   }
 ): Promise<{ applied: number; isSeen: boolean; reviewed: boolean }> {
   // Read again per chunk: the previous chunk's versions are what this one must see.
-  const all = readMatters(deletionsNow(), refOf, file);
+  const all = readMattersNow(deletionsNow(), refOf, file);
   const filter = await filterMatterBatch(chunk, all, {
     ask: opts.filterAsk,
     now: opts.now,
@@ -434,20 +435,18 @@ export async function screenChunk(
   const toWrite = res.applied.filter(
     (r) => !before.has(r.id) || r.sources.some((s) => fresh.has(s.sourceRef))
   );
-  const written = appendAllUnlessMoved(toWrite, file);
+  const { stale, written } = appendMatters(toWrite, file);
   // A stale write leaves the chunk unseen: the next tick screens it again against the matter as it now stands.
-  const isStale = written.length < toWrite.length;
+  const isStale = stale.size > 0;
   const isSeen =
     !isStale &&
     (written.length > 0 ||
       toWrite.length < res.applied.length ||
       res.rejected.length === 0 ||
       isOutOfTries(chunk));
-  const countOf = (revs: readonly Matter[], id: string) =>
-    revs.filter((r) => r.id === id).length;
-  const whole = written
-    .map((r) => r.id)
-    .filter((id) => countOf(written, id) === countOf(toWrite, id));
+  const whole = [...new Set(written.map((r) => r.id))].filter(
+    (id) => !stale.has(id)
+  );
   if (isStale) {
     for (const item of chunk) {
       writtenBeforeStale.set(keyOf(item), new Set([...before, ...whole]));
@@ -524,7 +523,7 @@ export async function runMatterArrival(
     return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
   }
   const seenPath = opts.seenPath ?? DEFAULT_SEEN_PATH;
-  const file = opts.file ?? MATTER_VERSIONS;
+  const file = opts.file ?? MATTER_LOG;
   const rules = matterRulesNow(now);
   const print = rulesPrintOf(rules);
   const { kept, seen } = readSeen(seenPath, now, print);
@@ -552,7 +551,7 @@ export async function runMatterArrival(
   // Only what this pass sees: merged into the file as it is at the end, so another pass's stamps meanwhile stay.
   const nextSeen: SeenMap = {};
   const chars = chunkCharsOf(
-    readMatters(deletionsNow(), people.refOf, file),
+    readMattersNow(deletionsNow(), people.refOf, file),
     rules
   );
   const chunks = chunksOf(items, chars).slice(0, MAX_CHUNKS_PER_TICK);

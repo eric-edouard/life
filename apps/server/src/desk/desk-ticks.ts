@@ -1,12 +1,12 @@
 import { basename } from "node:path";
 import { SECOND } from "../core/clock";
 import { onFileChange } from "../core/file-trigger";
-import { DECISIONS } from "../memory/decision-lines";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { INSTRUCTIONS } from "../memory/instructions";
 import {
   CORRECTIONS,
   LEDGER,
-  MATTER_VERSIONS,
+  MATTER_LOG,
   MEMORY,
 } from "../memory/memory-files";
 
@@ -16,7 +16,7 @@ import {
  * waits for the fallback.
  */
 const DESK_INPUTS = new Set(
-  [MATTER_VERSIONS, CORRECTIONS, DECISIONS, INSTRUCTIONS, LEDGER].map((p) =>
+  [MATTER_LOG, CORRECTIONS, DECISIONS, INSTRUCTIONS, LEDGER].map((p) =>
     basename(p)
   )
 );

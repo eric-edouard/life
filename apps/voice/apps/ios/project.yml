@@ -156,7 +156,7 @@ targets:
         com.apple.security.application-groups: [group.$(PHONE_BUNDLE_ID)]
         # The server's silent push. Builds are development-signed, so APNs is the sandbox (APNS_ENVIRONMENT).
         aps-environment: development
-        # Life's pushes at the level urgent (`levelOf`, card-push.ts): without it iOS lowers them to active.
+        # Life's pushes at the level urgent (`levelOf`, decision-push.ts): without it iOS lowers them to active.
         com.apple.developer.usernotifications.time-sensitive: true
         com.apple.developer.healthkit: true
   # Slim side-by-side dev variant (`scripts/install-phone-ota.ts --dev`): phone app only (no Watch or extensions), isolated
@@ -306,7 +306,7 @@ targets:
           NSExtensionPointIdentifier: com.apple.usernotifications.content-extension
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationViewController
           NSExtensionAttributes:
-            UNNotificationExtensionCategory: [life.card, life.card.send]
+            UNNotificationExtensionCategory: [life.decision, life.decision.send]
             UNNotificationExtensionDefaultContentHidden: true
             UNNotificationExtensionInitialContentSizeRatio: 0.35
             # The chat's head, copy buttons and links are interactive right inside the expanded notification.

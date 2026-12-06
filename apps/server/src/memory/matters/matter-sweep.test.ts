@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY } from "../../core/clock";
@@ -10,17 +10,24 @@ import { deletionsOf } from "../deletions";
 import { matterPolicyHash, matterRulesNow } from "../instructions";
 import { CORRECTIONS } from "../memory-files";
 import { recordMatterControl } from "./matter-controls";
+import { readMatterLog } from "./matter-events";
 import { subjectOfMatter } from "./matter-filter";
 import type { ObserverReaders } from "./matter-observer";
 import { recheckOf } from "./matter-state";
-import { appendMatter, readMatters } from "./matter-store";
-import { dueAtOf, dueMatters, sweepMatters } from "./matter-sweep";
+import { readMattersNow } from "./matter-store";
+import {
+  dueAtOf,
+  dueMatters,
+  SWEEP_NIGHTS,
+  sweepMatters,
+} from "./matter-sweep";
+import { seedMatters } from "./test-matters";
 
 const dirs: string[] = [];
 const tempFile = () => {
   const d = mkdtempSync(join(tmpdir(), "life-attn-sweep-"));
   dirs.push(d);
-  return join(d, "matter-versions.jsonl");
+  return join(d, "matter-log.jsonl");
 };
 
 afterEach(() => {
@@ -37,7 +44,7 @@ const stubReaders: ObserverReaders = {
   }),
   openSteps: async () => new Map(),
   payments: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),
-  projectSituations: async (ids) => ids.map(() => ""),
+  projects: async () => [],
   search: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),
   source: async () => undefined,
   unit: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),
@@ -88,7 +95,7 @@ test("a held matter is due like an open one, after the open ones; a closed one i
     closedAt: "2026-12-01T11:00:00.000Z",
     closedBy: "life" as const,
     id: "matter_000000000002",
-    nextLook: "2026-11-20T08:00:00.000Z",
+    nextLook: "2026-11-30T08:00:00.000Z",
     state: "ending_unconfirmed" as const,
   };
   const lapsed = {
@@ -144,7 +151,7 @@ test("look-1-asked-before-looked: the observer looks the night before his step a
   const routine = Array.from({ length: 3 }, (_, i) => ({
     ...dueMatter(),
     id: `matter_00000000000${i}`,
-    nextLook: "2026-11-25T08:00:00.000Z",
+    nextLook: "2026-11-30T08:00:00.000Z",
   }));
   const tonight = dueMatters([...routine, owed], {
     cap: 1,
@@ -169,11 +176,58 @@ test("look-1-asked-before-looked: the observer looks the night before his step a
   expect(new Date(dueAtOf(ended)).toISOString()).toBe(owed.nextLook);
 });
 
+// Regression case sweep-cap-drains-queue: the cap was recomputed each night from the queue left, so 206 matters due
+// together, no arrivals, got 182 looks in 7 nights at most; the rest waited on. A matter due 6 days ago is owed tonight.
+test("sweep-cap-drains-queue: 206 due at once are all looked at within SWEEP_NIGHTS", () => {
+  const start = Date.parse("2026-12-06T02:00:00.000Z");
+  let pool = Array.from({ length: 206 }, (_, i) => ({
+    ...dueMatter(),
+    id: `matter_${String(i).padStart(12, "0")}`,
+    nextLook: new Date(start).toISOString(),
+  }));
+  const looked = new Set<string>();
+  for (let night = 0; night < SWEEP_NIGHTS; night += 1) {
+    const now = new Date(start + night * DAY);
+    const tonight = new Set(
+      dueMatters(pool, { now, policyHashFor: (m) => m.policyHash }).map(
+        (m) => m.id
+      )
+    );
+    for (const id of tonight) {
+      looked.add(id);
+    }
+    // A look moves its next look past the window.
+    pool = pool.map((m) =>
+      tonight.has(m.id)
+        ? { ...m, at: now.toISOString(), nextLook: "2027-01-01T00:00:00.000Z" }
+        : m
+    );
+  }
+  expect(looked.size).toBe(206);
+});
+
 describe("sweepMatters (#1951)", () => {
+  test("sweep-cap-drains-queue: a look that throws waits a day, never the first slot every night", async () => {
+    const file = tempFile();
+    const now = new Date("2026-12-02T12:00:00.000Z");
+    seedMatters([dueMatter()], file);
+    const res = await sweepMatters({
+      ask: () => Promise.reject(new Error("provider down")),
+      file,
+      now,
+      readers: stubReaders,
+      refOf: (r) => r,
+    });
+    expect(res.failed).toEqual(["matter_111111111111"]);
+    expect(res.applied.map((m) => m.nextLook)).toEqual([
+      new Date(now.getTime() + DAY).toISOString(),
+    ]);
+  });
+
   test("a look asked by hand (look-at) never brings back a matter he snoozed before his snooze ends", async () => {
     const file = tempFile();
     const snoozedUntil = "2026-12-09T08:00:00.000Z";
-    appendMatter({ ...dueMatter(), snoozedUntil }, file);
+    seedMatters([{ ...dueMatter(), snoozedUntil }], file);
     const res = await sweepMatters({
       ask: async () => ({ resolves: [], upserts: [] }),
       file,
@@ -188,7 +242,7 @@ describe("sweepMatters (#1951)", () => {
   test("advances policyHash and moves a due nextLook to its private recheck on clean no-op inspection", async () => {
     const file = tempFile();
     const now = new Date("2026-12-02T12:00:00.000Z");
-    appendMatter(dueMatter(), file);
+    const [seeded] = seedMatters([dueMatter()], file);
 
     const res = await sweepMatters({
       ask: async () => ({ resolves: [], upserts: [] }),
@@ -205,7 +259,7 @@ describe("sweepMatters (#1951)", () => {
       applied && recheckOf({ ...applied, at: now.toISOString() })
     );
     expect(Date.parse(applied?.nextLook ?? "")).toBeGreaterThan(now.getTime());
-    expect(applied?.rev).toBe(2);
+    expect(applied?.rev).toBeGreaterThan(seeded?.rev ?? 0);
 
     // Second sweep sees nothing due.
     const second = await sweepMatters({
@@ -224,7 +278,7 @@ describe("sweepMatters (#1951)", () => {
   test("a rejected inspection pushes nextLook a day on instead of staying due every night", async () => {
     const file = tempFile();
     const now = new Date("2026-12-02T12:00:00.000Z");
-    appendMatter(dueMatter(), file);
+    const [seeded] = seedMatters([dueMatter()], file);
 
     const res = await sweepMatters({
       // Invalid shape triggers rejection in observeMatter.
@@ -236,8 +290,8 @@ describe("sweepMatters (#1951)", () => {
     });
     expect(res.checked).toBe(1);
     expect(res.applied).toHaveLength(1);
-    const [latest] = readMatters(deletionsOf([]), undefined, file);
-    expect(latest?.rev).toBe(2);
+    const [latest] = readMattersNow(deletionsOf([]), undefined, file);
+    expect(latest?.rev).toBeGreaterThan(seeded?.rev ?? 0);
     expect(latest?.nextLook).toBe("2026-12-03T12:00:00.000Z");
   });
 
@@ -255,7 +309,7 @@ describe("sweepMatters (#1951)", () => {
     expect(dueAtOf({ ...unscheduled, id: "matter_222222222222" })).not.toBe(
       dueAt
     );
-    appendMatter(unscheduled, file);
+    seedMatters([unscheduled], file);
 
     const sweepAt = (ms: number) =>
       sweepMatters({
@@ -282,8 +336,8 @@ describe("sweepMatters (#1951)", () => {
       matterKey: "parcel:2",
       title: "Second parcel",
     };
-    appendMatter(first, file);
-    appendMatter(second, file);
+    seedMatters([first], file);
+    seedMatters([second], file);
     const shown: string[] = [];
     const res = await sweepMatters({
       ask: (input) => {
@@ -299,6 +353,10 @@ describe("sweepMatters (#1951)", () => {
               matterKey: second.matterKey,
               sources: second.sources,
               title: "Second parcel, chased",
+              wait: {
+                events: [{ person: "person:p-one" }],
+                expects: "Confirmation from the other party",
+              },
             },
           ],
         });
@@ -317,7 +375,7 @@ describe("sweepMatters (#1951)", () => {
     const file = tempFile();
     const now = new Date("2026-12-02T12:00:00.000Z");
     const m = dueMatter();
-    appendMatter(m, file);
+    seedMatters([m], file);
     const res = await sweepMatters({
       ask: () => {
         recordMatterControl(m.id, { kind: "dismiss" }, { file, now });
@@ -331,6 +389,10 @@ describe("sweepMatters (#1951)", () => {
               matterKey: m.matterKey,
               sources: m.sources,
               title: "Parcel delivery, chased",
+              wait: {
+                events: [{ person: "person:p-one" }],
+                expects: "Confirmation from the other party",
+              },
             },
           ],
         });
@@ -341,7 +403,7 @@ describe("sweepMatters (#1951)", () => {
       refOf: (r) => r,
     });
     expect(res.applied).toEqual([]);
-    const [latest] = readMatters(deletionsOf([]), undefined, file);
+    const [latest] = readMattersNow(deletionsOf([]), undefined, file);
     expect(latest?.state).toBe("dismissed");
     expect(latest?.title).toBe(m.title);
   });
@@ -350,10 +412,13 @@ describe("sweepMatters (#1951)", () => {
     const file = tempFile();
     const now = new Date("2026-12-02T12:00:00.000Z");
     const m = dueMatter();
-    appendMatter(m, file);
+    seedMatters([m], file);
+    let dismissedRev = 0;
     const res = await sweepMatters({
       ask: () => {
-        recordMatterControl(m.id, { kind: "dismiss" }, { file, now });
+        dismissedRev =
+          recordMatterControl(m.id, { kind: "dismiss" }, { file, now })?.matter
+            .rev ?? 0;
         return Promise.resolve({
           resolves: [{ ending: "done", id: m.id, sources: m.sources }],
           upserts: [
@@ -365,6 +430,10 @@ describe("sweepMatters (#1951)", () => {
               matterKey: m.matterKey,
               sources: m.sources,
               title: "Parcel delivery, chased",
+              wait: {
+                events: [{ person: "person:p-one" }],
+                expects: "Confirmation from the other party",
+              },
             },
           ],
         });
@@ -382,9 +451,9 @@ describe("sweepMatters (#1951)", () => {
       refOf: (r) => r,
     });
     expect(res.applied).toEqual([]);
-    const [latest] = readMatters(deletionsOf([]), undefined, file);
+    const [latest] = readMattersNow(deletionsOf([]), undefined, file);
     expect(latest?.state).toBe("dismissed");
-    expect(latest?.rev).toBe(2);
+    expect(latest?.rev).toBe(dismissedRev);
   });
 
   // Regression case attention-closure-on-stored-text: a closure rested on a cited source's stored quote.
@@ -400,7 +469,7 @@ describe("sweepMatters (#1951)", () => {
     const closeOn = (source: ObserverReaders["source"]) => {
       const file = tempFile();
       const m = dueMatter();
-      appendMatter({ ...m, sources: [...m.sources, delivered] }, file);
+      seedMatters([{ ...m, sources: [...m.sources, delivered] }], file);
       return sweepMatters({
         ask: async () => ({
           resolves: [{ ending: "done", id: m.id, sources: [delivered] }],
@@ -409,7 +478,7 @@ describe("sweepMatters (#1951)", () => {
         now,
         readers: { ...stubReaders, source },
         refOf: (r) => r,
-      }).then(() => readMatters(deletionsOf([]), undefined, file)[0]);
+      }).then(() => readMattersNow(deletionsOf([]), undefined, file)[0]);
     };
     const reread: string[] = [];
     const closed = await closeOn(({ sourceRef: ref }) => {
@@ -432,12 +501,13 @@ describe("sweepMatters (#1951)", () => {
     const proof = {
       at: "2026-12-01T21:08:00.000Z",
       quote: "Met Ana at the cafe, we agreed on the plan, then…",
-      sourceRef: "obs_000000000077",
+      // A raw line: the log closes only on raw words, never on Life's reading alone.
+      sourceRef: "msg:whatsapp|m77",
     };
     const closeOn = (text: string | undefined) => {
       const file = tempFile();
       const m = dueMatter();
-      appendMatter(m, file);
+      seedMatters([m], file);
       const reread: string[] = [];
       return sweepMatters({
         ask: async () => ({
@@ -457,7 +527,7 @@ describe("sweepMatters (#1951)", () => {
         refOf: (r) => r,
       }).then(() => ({
         reread,
-        state: readMatters(deletionsOf([]), undefined, file)[0]?.state,
+        state: readMattersNow(deletionsOf([]), undefined, file)[0]?.state,
       }));
     };
     // Across two lines of its unit, the words before the cut.
@@ -476,7 +546,7 @@ test("a hidden closure's private mark is never stored: the sweep's version and h
   const file = tempFile();
   const people = ["person:ana-test"];
   const closed: Matter = { ...dueMatter(), people };
-  appendMatter(closed, file);
+  seedMatters([closed], file);
   recordMatterControl(
     closed.id,
     { kind: "handled" },
@@ -510,7 +580,7 @@ test("a hidden closure's private mark is never stored: the sweep's version and h
     ],
     steps: [{ kind: "waiting_on_someone", ref: "msg:whatsapp|m2" }],
   };
-  appendMatter(echo, file);
+  seedMatters([echo], file);
   try {
     await sweepMatters({
       ask: async () => ({ resolves: [], upserts: [] }),
@@ -525,13 +595,16 @@ test("a hidden closure's private mark is never stored: the sweep's version and h
       { kind: "defer" },
       { file, now: new Date("2026-12-02T13:00:00.000Z") }
     );
-    const stored = readFileSync(file, "utf8")
-      .trim()
-      .split("\n")
-      .map((l) => JSON.parse(l) as Matter)
-      .filter((m) => m.id === echo.id);
-    expect(stored.map((m) => m.rev)).toEqual([1, 2, 3]);
-    expect(stored.every((m) => m.delivery === "offer")).toBe(true);
+    // No event of the log ever stored the read-time `private` mark.
+    const stored = readMatterLog(file).filter((e) => e.matterId === echo.id);
+    expect(
+      stored.some((e) => "delivery" in e && e.delivery === "private")
+    ).toBe(false);
+    expect(
+      readMattersNow(deletionsOf([]), undefined, file).find(
+        (m) => m.id === echo.id
+      )?.delivery
+    ).toBe("offer");
   } finally {
     rmSync(CORRECTIONS, { force: true });
   }

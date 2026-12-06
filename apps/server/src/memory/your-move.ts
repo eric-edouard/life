@@ -5,20 +5,26 @@ import type { PayWith } from "../core/settings";
 import { isoDate } from "../records/fields";
 import { readAppointments } from "./appointments";
 import { locationOf, mapUrlsOf } from "./calendar-events";
-import { literalOf, type Quote } from "./check-quotes";
-import { saidOfLine, saidOfQuote, whereOf } from "./check-sentences";
+import { literalOf, type Quote } from "./decisions/decision-quotes";
+import {
+  saidOfLine,
+  saidOfQuote,
+  whereOf,
+} from "./decisions/decision-sentences";
+import { type Decision, LIFE_DECISIONS } from "./decisions/life-decisions";
 import { plain } from "./doubts";
-import { type Check, LIFE_CHECKS } from "./life-checks";
 import { type AgentHold, isHeldOf } from "./matters/held-matters";
-import { dismissedIdsOf } from "./matters/matter-pins";
 import {
   isRunning,
   type MatterStepNow,
-  type MatterView,
   matterFinderOf,
-  nextStepNow,
   OWED_BY_HIM,
-} from "./matters/matter-view";
+} from "./matters/matter-steps";
+import {
+  dismissedIdsOf,
+  type MatterView,
+  nextStepNow,
+} from "./matters/matters";
 import { amountOf, type Need, needsShownOf, parseAmount } from "./needs";
 import { askOfStep, HOW_ASKED, type HowAsked } from "./opening-part";
 import { parseRef } from "./refs";
@@ -29,7 +35,7 @@ import { dayStart, zoneNow } from "./zones";
 // (its evidence) or his word: done, dropped, his Later on it (`deferred`, any check's), or handed to an agent that can
 // work on it. Its age never hides it; only his words, or its being someone else's or his own work done elsewhere, put it
 // on its matter's page alone, and never a promise, a date or money without his words (`askOfStep`, his words of
-// 28 Nov 2026). A check of Life's like the others (`checks.ts`), worked out when read.
+// 28 Nov 2026). A check of Life's like the others (`decisions.ts`), worked out when read.
 
 /** The day a step is due: its `when` as a whole date (never a yearly one), past or ahead; none otherwise. */
 const dueOf = (when?: string) =>
@@ -150,7 +156,7 @@ type Step = Pick<
   "at" | "day" | "kind" | "quote" | "ref" | "text" | "when" | "with"
 >;
 
-/** What the cards are worked out from: a part of the checks' inputs (`CheckInputs`). */
+/** What the cards are worked out from: a part of the checks' inputs (`DecisionInputs`). */
 export interface YourMoveInputs extends MoveGate {
   decisions: readonly { matter?: string; question: string; subject?: string }[];
   /** The matters he dismissed as new matter offers, as pinned steps: no Start on their card either. */
@@ -170,6 +176,8 @@ export interface YourMoveInputs extends MoveGate {
     openSteps?: Step[];
     steps: Pick<MatterStepNow, "at" | "day" | "ref">[];
   })[];
+  /** His owner steps (`ownerStepsOf`): each asked by a card of its own, on no matter and with no Start. */
+  ownerSteps?: YourMoveInputs["matters"];
   /** Who pays a matter's steps when not him: the project it shows under (`project:<id>`, `projectOf`), else none. */
   payerOf?: (matter: string) => string | undefined;
   /** The apps he pays with (`payments.payWith`): a step naming an amount shows his app for it (`needsShownOf`). */
@@ -191,7 +199,7 @@ export function yourMovesOf(c: YourMoveInputs) {
   const isHeld = isHeldOf(open);
   const isWorkedOn = isHeldOf(open.filter((h) => h.status === "active"));
   return new Map(
-    c.matters.flatMap((v) => {
+    [...c.matters, ...(c.ownerSteps ?? [])].flatMap((v) => {
       const shown = v.open
         ? yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v))
         : undefined;
@@ -222,7 +230,7 @@ function contextOf(
   last: string | null
 ) {
   return [
-    LIFE_CHECKS["your move"].context,
+    LIFE_DECISIONS["your move"].context,
     next?.waitsOn && `Also waiting on: ${literalOf(next.waitsOn)}.`,
     last,
   ]
@@ -268,7 +276,7 @@ const amountNeedOf = (
  * on the matter (only while the desk is readable, no agent holds it, he did not dismiss its offer and the hand-out does
  * not take it), Not now hides it. Ranked by the matter's place in his ranking (`matterRank`), then `since`. Pure.
  */
-export function yourMoveChecksOf(
+export function yourMoveDecisionsOf(
   c: YourMoveInputs & {
     byId: ReadonlyMap<string, SaidLine>;
     people: Pick<People, "nameOf">;
@@ -277,8 +285,17 @@ export function yourMoveChecksOf(
   offered: ReadonlyMap<string, unknown>
 ) {
   const moves = yourMovesOf(c);
-  const dismissed = dismissedIdsOf(matterFinderOf(c.matters), c.dismissed);
-  return c.matters.flatMap((v) => {
+  const ownerSteps = c.ownerSteps ?? [];
+  // No Start on an owner step's card either: no matter to start on.
+  const noStart = new Set([
+    ...dismissedIdsOf(matterFinderOf(c.matters), c.dismissed),
+    ...ownerSteps.map((v) => v.id),
+  ]);
+  return [
+    ...c.matters.map((v) => ({ matterIds: [v.id], v })),
+    // An owner step rides on no matter.
+    ...ownerSteps.map((v) => ({ matterIds: [], v })),
+  ].flatMap(({ matterIds, v }) => {
     const move = moves.get(v.id);
     if (!move || offered.has(v.id)) {
       return [];
@@ -294,9 +311,9 @@ export function yourMoveChecksOf(
       !(isMoveHidden || isQuiet) &&
       c.heldByAgents !== null &&
       !held &&
-      !dismissed.has(v.id) &&
+      !noStart.has(v.id) &&
       !(c.isForHandOut(v.id) && isRunning(v));
-    const check: Omit<Check, "confirm" | "lifeLinks" | "matter"> = {
+    const check: Omit<Decision, "confirm" | "lifeLinks" | "matter"> = {
       about: [],
       asker: LIFE_ASKER,
       at: null,
@@ -340,12 +357,17 @@ export function yourMoveChecksOf(
       notSent: null,
       onMatters: [],
       onSilence: null,
-      options: LIFE_CHECKS["your move"].options.filter(
+      options: LIFE_DECISIONS["your move"].options.filter(
         (o) => o.id !== "start" || canStart
       ),
       question: step.text,
       ref: `move:${v.id}/${step.ref}`,
-      ridesOn: { matterIds: [v.id], matters: 1, observations: 0, pages: 0 },
+      ridesOn: {
+        matterIds,
+        matters: matterIds.length,
+        observations: 0,
+        pages: 0,
+      },
       said: line
         ? saidOfLine(line, c.people, c.titles)
         : saidOfQuote(step.quote, step.day),
@@ -362,7 +384,7 @@ export function yourMoveChecksOf(
       {
         check,
         day: since,
-        matter: v.id,
+        matter: matterIds[0],
         matterRank: c.matterRank?.get(v.id),
         quote,
       },

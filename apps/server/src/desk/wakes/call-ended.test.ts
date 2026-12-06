@@ -38,7 +38,6 @@ import {
   setup,
   T0,
 } from "../test-desk";
-import { handedConversationsOf, queue } from "./event-queue";
 
 // The wait contract's call.ended: a call with an agent's people wakes it once its words are in, by the voice server's signals.
 // Made-up chat, calls and recordings; the watcher's store is a fresh one in a temp folder.
@@ -514,48 +513,20 @@ test("a call the agent's own wait and its matter's both want wakes the matter's,
   ]);
 });
 
-// recorded-call-woke-twice: a recorded call woke its agent as call.ended and again as matter.related.
-test("a recorded call is one conversation: an agent handed its recording (matter.related) gets no call.ended for it, and back", async () => {
-  const { agent, calls, heard, poll, queued, desk } = await calling();
-  const asg = asgOf(desk, agent);
-  // The matter net already handed this agent the recording's words through its last turn, as `relatedRecordings`
-  // stamps it: the last line's start (made-up unit and part).
-  queue(desk.db, "matter.related", [
-    {
-      assignment: asg,
-      eventId: `unit-c1@${at(9)}`,
-      payload: {
-        at: at(9),
-        conversation: "c1",
-        id: "unit-c1",
-        source: "voice",
-      },
-    },
-  ]);
+// recorded-call-woke-twice: a recorded call used to wake its agent as call.ended and again as matter.related.
+// With matter-net retired as a waker (#2443, C2), polling a recorded call queues call.ended once and never matter.related.
+test("recorded-call-woke-twice: a recorded call wakes its agent once as call.ended and never as matter.related", async () => {
+  const { agent, calls, desk, heard, poll } = await calling();
   calls.push(call(5));
   heard({
-    conversations: [conversation("c1")],
-    jobs: [job("j1", 1)],
-    turns: [turn("j1", 0, 6), turn("j1", 1, 9)],
+    conversations: [conversation("c1"), conversation("c2")],
+    jobs: [job("j1", 1), job("j2", 5)],
+    turns: [turn("j1", 0, 6), turn("j1", 1, 9), turn("j2", 0, 30, "c2")],
   });
   advance(60 * MIN);
   await poll();
-  expect(queued()).toHaveLength(0);
-  // The other way: a call handed first names its conversation, which the recordings' poll then skips.
-  queue(desk.db, "call.ended", [
-    {
-      assignment: asg,
-      eventId: "whatsapp:call40.ended",
-      payload: {
-        recordings: [{ conversation: "c9", turn: "j9:0@x", turns: 1 }],
-        until: at(50),
-      },
-    },
-  ]);
-  expect([...handedConversationsOf(desk.db, asg, "call.ended")]).toEqual([
-    ["c9", Date.parse(at(50))],
-  ]);
-  expect([...handedConversationsOf(desk.db, asg, "matter.related")]).toEqual([
-    ["c1", Date.parse(at(9))],
+  await poll();
+  expect(queuedEvents(desk.db, asgOf(desk, agent)).map((e) => e.name)).toEqual([
+    "call.ended",
   ]);
 });

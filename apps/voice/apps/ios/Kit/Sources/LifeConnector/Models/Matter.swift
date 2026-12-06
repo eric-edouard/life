@@ -91,12 +91,6 @@ public struct MatterRow: Decodable, Sendable, Equatable, Identifiable {
     public var isParked: Bool { project.map { !$0.status.isUnderway && $0.status != .unknown } ?? false }
 }
 
-/// `read_matters`: the running matters, most pressing first.
-public struct MatterList: Decodable, Sendable, Equatable {
-    public let matters: [MatterRow]
-    public let version: String?
-}
-
 /// One step of a matter, in time order: an episode, an observation or a to-do item.
 public struct MatterStep: Decodable, Sendable, Equatable, Identifiable {
     public enum Ended: String, UnknownTolerant, Sendable {
@@ -142,24 +136,22 @@ public struct Matter: Decodable, Sendable, Equatable {
     public let situation: [SituationPart]
     public let steps: [MatterStep]
     public let agents: [RegisteredAgent]
-    /// Every open check about it, of every kind (`checksOnMatterOf`, `memory/checks.ts`).
-    public let checks: [Check]
+    /// Every open check about it, of every kind (`checksOnMatterOf`, `memory/decisions/decisions.ts`).
+    public let decisions: [Decision]
     /// What its agents' turns spent of his plans; nil when the desk can't be read.
     public let spending: TokenSpending?
-    /// The agent of its open assignment (none: no agent holds it, or an older Life), where it can move, or why not now,
-    /// and its newest move (decision 78).
-    public let holder: MatterHolder?
-    public let moveTo: String?
-    public let moveBlocked: MoveBlocked?
-    public let move: AgentMove?
-    /// Since when he holds it (his "I'm handling it", his own send, his hand edit): Life moves next when nil.
-    public let ownerHoldsSince: Date?
     /// His words in its conversation, oldest first, as its worker was handed them.
     public let told: [Told]
-    /// What this matter is waiting for (and whether matching it closes the matter).
-    public let wait: Wait?
-    /// When Life next looks this matter.
-    public let nextLook: Date?
+    /// Where it stands (`closing`: Life read it as done, until his word), and how it ended once closed.
+    public let lifecycle: Lifecycle
+    public let closed: Closed?
+    /// Who moves it next, and what Life may do on it unasked.
+    public let control: Control
+    public let mode: Mode
+    /// What it waits for, from whom, until when; nil when it waits for nothing.
+    public let watch: Watch?
+    /// Its worker as the desk leases it.
+    public let work: Work
     /// Hard deadline on the matter, if known.
     public let deadline: Date?
     /// Cited evidence sources anchored to this matter (exact quotes, channels, timestamps).
@@ -178,11 +170,80 @@ public struct Matter: Decodable, Sendable, Equatable {
         }
     }
 
-    /// What a matter waits for (`StoredMatterWait`, `records/matter-version.ts`).
-    public struct Wait: Decodable, Sendable, Equatable {
+    /// `MatterLifecycle` (`records/matter-event.ts`).
+    public enum Lifecycle: String, UnknownTolerant, Sendable {
+        case open, closing, closed
+        case unknown
+    }
+
+    /// `MatterControlAxis`: Life moves it next, or he holds it.
+    public enum Control: String, UnknownTolerant, Sendable {
+        case life, owner
+        case unknown
+    }
+
+    /// `MatterMode`: what Life may do on it unasked.
+    public enum Mode: String, UnknownTolerant, Sendable {
+        case out, tell, prepare, handle
+        case unknown
+
+        /// The line under who moves next, while Life does.
+        public var line: String? {
+            switch self {
+            case .handle: "Life acts on it for you"
+            case .prepare: "Life prepares, you decide"
+            case .tell: "Life only tells you"
+            case .out: "Life stays out of it"
+            case .unknown: nil
+            }
+        }
+    }
+
+    /// How it ended, who proved it (`MatterClosureProof`), and the raw records it rests on.
+    public struct Closed: Decodable, Sendable, Equatable {
+        public enum Ending: String, UnknownTolerant, Sendable {
+            case done, dropped
+            case unknown
+        }
+
+        public enum Proof: String, UnknownTolerant, Sendable {
+            case code, model, owner, legacy
+            case unknown
+        }
+
+        public struct Ref: Decodable, Sendable, Equatable {
+            public let at: Date
+            public let ref: String
+        }
+
+        public let at: Date
+        public let ending: Ending
+        public let proof: Proof
+        public let refs: [Ref]
+
+    }
+
+    /// A matter's one watch: the fact it expects, who can supply it, until when silence is fine.
+    public struct Watch: Decodable, Sendable, Equatable {
         public let expects: String
-        public let ends: Bool
-        public let since: Date
+        public let who: String?
+        public let until: Date?
+    }
+
+    /// Its worker as the desk leases it (`MatterWorkLease`, `host/move-read.ts`); no `agent`: none holds it.
+    public struct Work: Decodable, Sendable, Equatable {
+        public enum Lease: String, UnknownTolerant, Sendable {
+            case running, parked, idle
+            case unknown
+        }
+
+        public let agent: String?
+        public let lease: Lease
+        public let lastResult: String?
+
+        public init(agent: String?, lease: Lease, lastResult: String?) {
+            (self.agent, self.lease, self.lastResult) = (agent, lease, lastResult)
+        }
     }
 
     /// One piece of cited evidence anchored to a source (`MatterSource`, `records/matter-version.ts`).
@@ -214,32 +275,23 @@ public struct Matter: Decodable, Sendable, Equatable {
         }
     }
 
-    /// Whether this matter is still open and can switch control between Life and the owner.
-    public var isOpen: Bool { row.status != .done }
+    /// Whether it is still open, so control can switch between Life and him.
+    public var isOpen: Bool { lifecycle != .closed }
 
     /// Who moves next right now on this matter.
     public var whoMovesNext: NextMover {
-        if row.status == .done || row.status == .probablyDone { return .closed }
-        if ownerHoldsSince != nil { return .owner }
-        if row.status == .waitingOnSomeone || wait != nil || row.nextStep?.kind == .waitEvent {
-            let who = row.nextStep?.waitsOn ?? row.people?.waitingOn?.first?.name
-            return .waitingOnSomeone(who)
-        }
+        if lifecycle == .closed { return .closed }
+        if control == .owner { return .owner }
+        if let watch { return .waitingOnSomeone(watch.who) }
         return .life
     }
 
-    /// The primary active (or most recent) coding/worker agent on this matter, if any.
-    public var primaryAgent: RegisteredAgent? {
-        if let holderId = holder?.agent.id, let match = agents.first(where: { $0.id == holderId }) {
-            return match
-        }
-        if let running = agents.first(where: { !$0.isOver }) { return running }
-        return agents.first { $0.runtimeName == .pi || $0.sessionOpenIn != nil || $0.link != nil }
-    }
+    /// The registered agent its worker lease names, if any.
+    public var worker: RegisteredAgent? { work.agent.flatMap { id in agents.first { $0.id == id } } }
 
     private enum Key: String, CodingKey {
-        case situation, steps, agents, checks, spending, holder, moveTo, moveBlocked, move, ownerHoldsSince, told
-        case wait, nextLook, deadline, sources, unknowns
+        case situation, steps, agents, decisions, spending, told, lifecycle, closed, control, mode, watch, work
+        case deadline, sources, unknowns
     }
 
     public init(from decoder: any Decoder) throws {
@@ -248,16 +300,17 @@ public struct Matter: Decodable, Sendable, Equatable {
         situation = try container.decodeIfPresent([SituationPart].self, forKey: .situation) ?? []
         steps = try container.decode([MatterStep].self, forKey: .steps)
         agents = try container.decode([RegisteredAgent].self, forKey: .agents)
-        checks = try container.decode([Check].self, forKey: .checks)
+        decisions = try container.decode([Decision].self, forKey: .decisions)
         spending = try container.decodeIfPresent(TokenSpending.self, forKey: .spending)
-        holder = try container.decodeIfPresent(MatterHolder.self, forKey: .holder)
-        moveTo = try container.decodeIfPresent(String.self, forKey: .moveTo)
-        moveBlocked = try container.decodeIfPresent(MoveBlocked.self, forKey: .moveBlocked)
-        move = try container.decodeIfPresent(AgentMove.self, forKey: .move)
-        ownerHoldsSince = try container.decodeIfPresent(Date.self, forKey: .ownerHoldsSince)
         told = try container.decodeIfPresent([Told].self, forKey: .told) ?? []
-        wait = try container.decodeIfPresent(Wait.self, forKey: .wait)
-        nextLook = try container.decodeIfPresent(Date.self, forKey: .nextLook)
+        // A matter the server holds no record of (one only a card names) comes without these: open, Life's, no worker.
+        lifecycle = try container.decodeIfPresent(Lifecycle.self, forKey: .lifecycle) ?? .open
+        closed = try container.decodeIfPresent(Closed.self, forKey: .closed)
+        control = try container.decodeIfPresent(Control.self, forKey: .control) ?? .life
+        mode = try container.decodeIfPresent(Mode.self, forKey: .mode) ?? .unknown
+        watch = try container.decodeIfPresent(Watch.self, forKey: .watch)
+        work =
+            try container.decodeIfPresent(Work.self, forKey: .work) ?? Work(agent: nil, lease: .idle, lastResult: nil)
         deadline = try container.decodeIfPresent(Date.self, forKey: .deadline)
         sources = try container.decodeIfPresent([EvidenceSource].self, forKey: .sources) ?? []
         unknowns = try container.decodeIfPresent([String].self, forKey: .unknowns) ?? []
