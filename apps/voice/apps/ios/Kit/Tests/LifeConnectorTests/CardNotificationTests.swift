@@ -387,4 +387,15 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(
         CardNotification.actions(payment).map(\.identifier)
             == ["option:paid", CardNotification.reply, CardNotification.later])
+
+    // Voice cards require audio playback in the app; never offer blind classification buttons from a notification.
+    let voiceJson = check(pushId: "0123456789abcdef")
+        .replacingOccurrences(of: #""group":"decision""#, with: #""group":"voice""#)
+        .replacingOccurrences(
+            of: #""options":[]"#,
+            with:
+                #""options":[{"id":"media","label":"TV, video or music"},{"id":"ambient","label":"Background voice"}]"#
+        )
+    let voice = try #require(CardNotification.card(in: ["card": voiceJson]))
+    #expect(CardNotification.actions(voice).map(\.identifier) == [CardNotification.later])
 }

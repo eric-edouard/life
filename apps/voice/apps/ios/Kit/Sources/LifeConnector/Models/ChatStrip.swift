@@ -152,9 +152,9 @@ extension Check {
         public let fields: [Field]
     }
 
-    /// Its mail sheet; nil for a chat's draft. Prefers the full stamped quote when present (preserving the recent
-    /// message's timestamp and time zone), else falls back to `recent`'s preview; `To` keeps the "~" of a recipient
-    /// Life only guesses; `Cc` shows only when set.
+    /// Its mail sheet; nil for a chat's draft. Prefers the stored quote excerpt (`draft.quoted`) when present
+    /// (preserving the recent message's timestamp and time zone), else falls back to `recent`'s preview; `To` keeps
+    /// the "~" of a recipient Life only guesses; `Cc` shows only when set.
     public var mailSheet: MailSheet? {
         guard let draft, draft.isMail else { return nil }
         let lastRecent = draft.recent?.last
