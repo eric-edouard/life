@@ -364,14 +364,15 @@ final class LifeStore {
     }
 
     /// Who moves next on matter `id`: he (`isHis`, "I'm handling it", or his edit field opened on its draft) or Life
-    /// (his hand-back). Whether Life wrote it, on the Life still paired: false when it was already so (or failed), so an
-    /// edit field hands back only a matter its opening took.
+    /// (his hand-back). Bound to the pairing active at call time (`origin`, `clientID`) so a re-pair never sends an
+    /// old matter ID to the new Mac.
     @discardableResult
     func holdMatter(_ id: String, isHis: Bool) async -> Bool {
+        guard let life = pairedLife else { return false }
         let (api, pairing, isWritten) = (api, actions.pairing, OSAllocatedUnfairLock(initialState: false))
         await perform(.matter(id)) { [runner] in
             await runner.record(emit: $0) { _ in
-                let text = try await api.holdMatter(id, isHis: isHis)
+                let text = try await api.holdMatter(id, isHis: isHis, at: life.origin, clientID: life.clientID)
                 isWritten.withLock { $0 = MatterHolderAnswer.isWritten(text) }
                 return text
             }

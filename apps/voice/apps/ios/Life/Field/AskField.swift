@@ -56,7 +56,8 @@ struct AskField: View {
                 keys: Composer.keys(
                     isWorking: isWorking, isEditingDraft: draftEdit != nil, text: text,
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching),
-                send: send, stop: stop, listening: $isSpeaking, plus: isAttaching ? attachMenu : nil
+                send: send, stop: stop, listening: $isSpeaking, plus: isAttaching ? attachMenu : nil,
+                resetID: life.asks.pairing
             )
             .identified(draftEdit.map { AID.askHandEdit($0.ref) })
             .font(.ownerMessage).foregroundStyle(Palette.fg)
@@ -79,7 +80,11 @@ struct AskField: View {
         Menu {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button {
-                    door.open(.camera { image in add([AskAttachment.photo(image)].compactMap { $0 }) })
+                    let startPairing = life.asks.pairing
+                    door.open(
+                        .camera { image in
+                            add([AskAttachment.photo(image)].compactMap { $0 }, pairing: startPairing)
+                        })
                 } label: {
                     Label {
                         Text("Camera")
@@ -89,10 +94,11 @@ struct AskField: View {
                 }
             }
             Button {
+                let startPairing = life.asks.pairing
                 // The menu closes first, so the picture is the screen he was on, not the menu.
                 Task {
                     try? await Task.sleep(for: .milliseconds(400))
-                    add([AskAttachment.currentScreen()].compactMap { $0 })
+                    add([AskAttachment.currentScreen()].compactMap { $0 }, pairing: startPairing)
                 }
             } label: {
                 Label {
@@ -102,9 +108,10 @@ struct AskField: View {
                 }
             }
             Button {
+                let startPairing = life.asks.pairing
                 door.open(
                     .photos(limit: AskAttachment.most - attachments.count) { items in
-                        Task { add(await AskAttachment.photos(items)) }
+                        Task { add(await AskAttachment.photos(items), pairing: startPairing) }
                     })
             } label: {
                 Label {
@@ -114,9 +121,10 @@ struct AskField: View {
                 }
             }
             Button {
+                let startPairing = life.asks.pairing
                 door.open(
                     .filesPicker(types: [.item]) { result in
-                        add(((try? result.get()) ?? []).compactMap(AskAttachment.file(at:)))
+                        add(((try? result.get()) ?? []).compactMap(AskAttachment.file(at:)), pairing: startPairing)
                     })
             } label: {
                 Label {
@@ -135,8 +143,10 @@ struct AskField: View {
         .accessibilityLabel("Add photos or files")
     }
 
-    /// Takes what he picked, up to the most an ask carries, and starts each upload at once.
-    private func add(_ picked: [AskAttachment]) {
+    /// Takes what he picked, up to the most an ask carries, and starts each upload at once — dropping completions whose
+    /// captured pairing has already expired so an earlier pairing's photo or file never uploads to a new Mac.
+    private func add(_ picked: [AskAttachment], pairing: Int) {
+        guard pairing == life.asks.pairing else { return }
         let taken = picked.prefix(AskAttachment.most - attachments.count)
         attachments.append(contentsOf: taken)
         taken.forEach { upload($0.id) }
@@ -145,6 +155,7 @@ struct AskField: View {
     /// Sends one to Life's Mac; its tile shows how that went.
     private func upload(_ id: AskAttachment.ID) {
         guard let at = attachments.firstIndex(where: { $0.id == id }) else { return }
+        let startPairing = life.asks.pairing
         let attachment = attachments[at]
         guard attachment.data.count <= AskAttachment.largest else {
             attachments[at].failure = "Too large: Life takes files up to 25 MB."
@@ -159,7 +170,9 @@ struct AskField: View {
             } catch {
                 outcome = .failure(MCPError.of(error))
             }
-            guard let at = attachments.firstIndex(where: { $0.id == id }) else { return }
+            guard startPairing == life.asks.pairing, let at = attachments.firstIndex(where: { $0.id == id }) else {
+                return
+            }
             switch outcome {
             case .success(let file): attachments[at].sent = file
             case .failure(let failure): attachments[at].failure = failure.reason

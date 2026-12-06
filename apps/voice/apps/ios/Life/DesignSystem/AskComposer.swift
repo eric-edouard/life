@@ -18,6 +18,8 @@ struct AskComposer<Plus: View>: View {
     @Binding var listening: Bool
     /// The + before the words, when this send takes files: beside them on one line, under them once he writes.
     let plus: Plus?
+    /// Changes (e.g. a re-pair) cancel any in-flight dictation and drop its captured caret.
+    var resetID = 0
 
     @State private var run = FieldDictation()
     /// His focus as the composer shows it: set in one animation on the keyboard's curve, so the glass, the words, the +
@@ -90,7 +92,9 @@ struct AskComposer<Plus: View>: View {
             .frame(minHeight: 52)
             .motion(Motion.keyboard, value: isStacked)
         }
-        .dictating(run, text: $text, listens: false, focused: focused, listening: $listening, send: send)
+        .dictating(
+            run, text: $text, listens: false, focused: focused, listening: $listening, resetID: resetID, send: send
+        )
         .onChange(of: focused.wrappedValue) { _, isFocused in
             Motion.animate(Motion.keyboard) { isFocusShown = isFocused }
         }

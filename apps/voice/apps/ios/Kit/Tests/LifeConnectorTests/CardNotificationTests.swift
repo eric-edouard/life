@@ -1226,4 +1226,50 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         try await Task.sleep(for: .milliseconds(10))
     }
     #expect(releasedMatters.withLock { $0 } == ["m_edit:true", "m_edit:false"])
+
+    // A card retained in `read_thread` as closed (`isOpen: false`) also cancels an active draft edit and hands its
+    // matter back to Life.
+    let closedAsks = ThreadAsks(cache: nil)
+    let closedHoldCalls = Mutex<[String]>([])
+    closedAsks.holdMatter = { matter, isHis in
+        closedHoldCalls.withLock { $0.append("\(matter):\(isHis)") }
+        return true
+    }
+    closedAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(7)))
+    closedAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(7), scroll: &scroll)
+    closedAsks.beginDraftEdit(.init(ref: "dec_live", title: "Live card", matter: "m_closed", originalText: "Original"))
+    let closedRead = try ThreadRead.parsed(
+        #"{"items":[{"kind":"ask","ref":"dec_live","title":"Live card","state":"done","isOpen":false,"card":\#(liveCard)}]}"#
+    )
+    closedAsks.items.apply(.succeeded(closedRead, epoch.addingTimeInterval(8)))
+    closedAsks.reconcile(closedRead, asked: epoch.addingTimeInterval(8), scroll: &scroll)
+    #expect(closedAsks.draftEdit == nil)
+    for _ in 0..<50 where closedHoldCalls.withLock({ $0.count }) < 2 {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(closedHoldCalls.withLock { $0 } == ["m_closed:true", "m_closed:false"])
+
+    // Draft-edit handback is bound to the pairing that acquired the matter: re-pairing while the initial hold is
+    // suspended sends zero handback calls, and `holdMatter` transport rejects a same-origin re-pair with `.notPaired`.
+    let repairAsks = ThreadAsks(cache: nil)
+    let holdGate = gate()
+    let repairHoldCalls = Mutex<[String]>([])
+    repairAsks.holdMatter = { matter, isHis in
+        repairHoldCalls.withLock { $0.append("\(matter):\(isHis)") }
+        if isHis { await holdGate.wait() }
+        return true
+    }
+    repairAsks.beginDraftEdit(.init(ref: "dec_live", title: "Live card", matter: "m_repair", originalText: "Orig"))
+    for _ in 0..<50 where repairHoldCalls.withLock({ $0.isEmpty }) {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    repairAsks.cancelDraftEdit()
+    repairAsks.startOver()
+    holdGate.open()
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(repairHoldCalls.withLock { $0 } == ["m_repair:true"])
+    await #expect(throws: MCPError.notPaired) {
+        _ = try await sharedAPI.holdMatter("m_repair", isHis: false, at: sharedOrigin, clientID: "client-a")
+    }
+    #expect(!Stub.requested(sharedHost))
 }

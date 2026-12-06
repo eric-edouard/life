@@ -99,7 +99,7 @@ public final class ThreadAsks {
     /// Who moves next on a matter, he (`true`) or Life: whether Life wrote it (`LifeStore.holdMatter`).
     @ObservationIgnored public var holdMatter: (String, Bool) async -> Bool = { _, _ in false }
 
-    @ObservationIgnored private var draftEditTake: Task<Bool, Never>?
+    @ObservationIgnored private var draftEditTake: (pairing: Int, task: Task<Bool, Never>)?
     private var pushedCards = PushedCards()
     /// The asks he answered, as he left them: Life's own checks leave its read once answered, and a row keeps its place
     /// settled, like an agent's card Life still lists.
@@ -144,7 +144,7 @@ public final class ThreadAsks {
     /// Another Life, or none: nothing of the last one's asks or answers stays.
     public func startOver() {
         pairing += 1
-        draftEditTake?.cancel()
+        draftEditTake?.task.cancel()
         draftEditTake = nil
         (items, queued, caughtUp, taps, pushedCards, answeredAsks) = (
             ReadState(), QueuedAnswers(), nil, AnswerTaps(), PushedCards(), [:]
@@ -199,7 +199,16 @@ public final class ThreadAsks {
     public func reconcile(_ read: ThreadRead, asked: Date, scroll: inout ThreadScroll) {
         let watching = openedAskStack.filter(\.isCard).compactMap(\.ref).map(latestRef(from:))
         pushedCards.reconcile(read, asked: asked, scroll: &scroll, watching: watching)
-        if let edit = draftEdit, isWithdrawn(edit.ref) { cancelDraftEdit() }
+        if let edit = draftEdit {
+            let original = read.ask(edit.ref)
+            let latest = read.ask(latestRef(from: edit.ref))
+            let isClosed =
+                isWithdrawn(edit.ref)
+                || (original != nil && original?.isAnswerable == false)
+                || (latest != nil && latest?.isAnswerable == false)
+                || (original == nil && latest == nil)
+            if isClosed { cancelDraftEdit() }
+        }
         // ponytail: one Life reopens on its own reads settled until the next pairing; drop answeredAsks with #2224.
         answeredAsks = answeredAsks.filter { read.ask($0.key).map { $0.state == .needsYou } ?? true }
     }
@@ -367,16 +376,20 @@ public final class ThreadAsks {
     /// Opens his edit of a draft: its matter, if any, is held for him (`holdMatter`) while he edits.
     public func beginDraftEdit(_ edit: DraftEdit) {
         draftEdit = edit
-        draftEditTake?.cancel()
-        draftEditTake = edit.matter.map { matter in Task { await holdMatter(matter, true) } }
+        draftEditTake?.task.cancel()
+        let startPairing = pairing
+        draftEditTake = edit.matter.map { matter in (startPairing, Task { await holdMatter(matter, true) }) }
     }
 
-    /// Leaves his edit: a matter its opening held goes back to Life.
+    /// Leaves his edit: a matter its opening held goes back to Life, only if the pairing that acquired it is still active.
     public func cancelDraftEdit() {
         let (matter, take) = (draftEdit?.matter, draftEditTake)
         (draftEdit, draftEditTake) = (nil, nil)
         guard let matter, let take else { return }
-        Task { if await take.value { _ = await holdMatter(matter, false) } }
+        Task {
+            guard await take.task.value, take.pairing == self.pairing else { return }
+            _ = await holdMatter(matter, false)
+        }
     }
 
     /// His edited text sent: the answer replacing the card with it; nil when empty (the edit stays open) or unchanged

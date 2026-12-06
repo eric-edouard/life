@@ -89,8 +89,8 @@ public protocol LifeAPI: Sendable {
     /// His halo settings saved (`change_setting` with `aura`): the settings as they now stand.
     func changeSetting(aura: AuraSetting) async throws -> String
     /// Who moves next on matter `id` (`correct_memory` `matter-holder`): he (`isHis`, his "I'm handling it") or Life
-    /// (his hand-back).
-    func holdMatter(_ id: String, isHis: Bool) async throws -> String
+    /// (his hand-back), bound to the pairing (`origin`, `clientID`) that acquired it.
+    func holdMatter(_ id: String, isHis: Bool, at origin: URL?, clientID: String?) async throws -> String
     /// His word that matter `id` is done, or dropped (`isDropped`: it won't be done): every open step ends
     /// (`correct_memory` `outdated` with `matter`).
     func closeMatter(_ id: String, isDropped: Bool) async throws -> String
@@ -184,9 +184,12 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.call("change_setting", ["aura": aura])
     }
 
-    public func holdMatter(_ id: String, isHis: Bool) async throws -> String {
+    public func holdMatter(
+        _ id: String, isHis: Bool, at origin: URL? = nil, clientID: String? = nil
+    ) async throws -> String {
         let correction = ["kind": "matter-holder", "matter": id, "holder": isHis ? "owner" : "life"]
-        return try await client.call("correct_memory", MatterCorrection(correction: correction))
+        return try await client.call(
+            "correct_memory", MatterCorrection(correction: correction), at: origin, clientID: clientID)
     }
 
     public func closeMatter(_ id: String, isDropped: Bool) async throws -> String {

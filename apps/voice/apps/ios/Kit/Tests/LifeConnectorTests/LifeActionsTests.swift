@@ -55,7 +55,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func changeSetting(aura: AuraSetting) async throws -> String { "{}" }
     /// Each `matter-holder` correction asked: the matter, and whether he takes it.
     let holds = Mutex<[(String, Bool)]>([])
-    func holdMatter(_ id: String, isHis: Bool) async throws -> String {
+    func holdMatter(_ id: String, isHis: Bool, at origin: URL?, clientID: String?) async throws -> String {
         holds.withLock { $0.append((id, isHis)) }
         return #"{"done":[]}"#
     }
