@@ -8,7 +8,7 @@ public enum RatingMark: String, UnknownTolerant, Encodable, Sendable {
 }
 
 /// His answer to one check (`answer_check`'s arguments).
-public struct AnswerRequest: Encodable, Sendable, Equatable {
+public struct AnswerRequest: Codable, Sendable, Equatable {
     public var ref: String
     public var options: [String]
     public var note: String?

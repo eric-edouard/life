@@ -287,24 +287,6 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
     public mutating func clear() { entries = [] }
 }
 
-extension AnswerRequest: Decodable {
-    private enum Key: String, CodingKey { case ref, options, note, person, name, undo, rate, edit, until, revise }
-
-    public init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: Key.self)
-        self.init(
-            ref: try c.decode(String.self, forKey: .ref), options: try c.decode([String].self, forKey: .options),
-            note: try c.decodeIfPresent(String.self, forKey: .note),
-            person: try c.decodeIfPresent(String.self, forKey: .person),
-            name: try c.decodeIfPresent(String.self, forKey: .name),
-            undo: try c.decodeIfPresent(Bool.self, forKey: .undo),
-            rate: try c.decodeIfPresent(RatingMark.self, forKey: .rate),
-            edit: try c.decodeIfPresent(String.self, forKey: .edit))
-        self.until = try c.decodeIfPresent(String.self, forKey: .until)
-        self.revise = try c.decodeIfPresent(String.self, forKey: .revise)
-    }
-}
-
 /// The full-screen page a `life:` ref opens, by its explicit `kind` when carried (e.g. an observation ref labeled
 /// `matter` in `check.lifeLinks`), else by its server grammar (`refs.ts`): evidence paths (`/thread`, `person:<id>/…`,
 /// `msg:`, `file:`, `payments-days:`, `payment-slip:`) open `.evidence` directly via `fetch`, whole matters open

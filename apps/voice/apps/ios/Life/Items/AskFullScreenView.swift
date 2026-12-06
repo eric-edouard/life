@@ -103,9 +103,7 @@ struct AskFullScreenView: View {
 
     private var activeRef: String? {
         guard isOriginAllowed, !isNotFound else { return nil }
-        if let resolvedRef { return resolvedRef }
-        if case .ref(let ref, _, _) = presentation.kind { return ref }
-        return nil
+        return resolvedRef
     }
 
     private var ask: ThreadAsk? { activeRef.flatMap { life.asks.ask(life.asks.latestRef(from: $0)) } }
