@@ -237,7 +237,7 @@ core  ←  records  ←  models, sources, todo-list, payments, web-search, apify
 | `memory/` | The pipeline (units, episodes, observations, pages), the ledger and its readers, people and places, search, the source registry (`sources.ts`, with the agent's own source) and the nightly email's rendering |
 | `personal/` | The add-ons' code (`docs/glossary.md`, "add-on"): personas, histories and the person read's parts they supply (`person-parts.ts`, with `readPerson`, the person read as the connector and the command give it). Imports `memory/`; `memory/` never imports it, so the core runs with every add-on off |
 | `host/` | What runs, and the only layer that knows which host it is on: the jobs (watch, hear, archive, nightly, backup, gateway), the asks (`asks.ts`), `changeTodoItem` and `inbound`, the CLI and its commands (import, export, init, health), `http/` (the connector, the issuer, the brand), `status/` (the status snapshot, Life's status), and the outputs (report, the Past calendar, the appointments) |
-| `desk/` | The desk, which starts and wakes his registered agents: its store, the wait contract, the unified turn lifecycle (`agent-turns/`: `run-agent-turn.ts`, `settle-agent-turn.ts`, `recover-agent-turns.ts`), the clock, Ask Life (`main-session.ts`), the runtimes it drives (`runtimes/contract.ts`), its helper, and the command line's entry (`life-entry.ts`, host's commands and the desk's). Nothing imports it |
+| `desk/` | The desk, which starts and wakes his registered agents: its store (`desk-store.ts`, its shape changed only by `store-step.ts`), the event queue and wait contract, the clock and the helper's tick (`desk-clock.ts`, `desk-helper.ts`), the hand-out and the fold, the gate cards pass (`gate.ts`), the door and its tools (`desk-door.ts`, `door-mcp.ts`) with the send guard (`send-guard.ts`), the turn lifecycle (`agent-turns/`), the standing roles (`role-agents.ts`: Ask Life's main session, `main-session*.ts`; the caretaker, fed by `complaint-intake.ts`), the runtimes it drives (`runtimes/`, one contract), his T3 seat and Life work (`t3-*.ts`, `life-work.ts`), and the command line's entry (`life-entry.ts`, host's commands and the desk's). Nothing imports it |
 | `test-data/` | The made-up data tests read |
 
 What the check enforces is the order: no file imports a layer to its right, fallow's boundary zones (`.fallowrc.json`)
@@ -257,10 +257,14 @@ The repo around it is a Bun workspace:
 |---|---|
 | `apps/server` | The code above, with its runtime dependencies. The helper (`scripts/helper.ts`) compiles it for Life.app |
 | `apps/mac` | Life.app ([its README](../apps/mac/README.md)) |
+| `apps/claude-plugin` | The Life plugin for his Claude app: hooks that give a session he opens himself on an agent its door and the send guard (`hooks/`), and the skills Life ships to it (`skills/`) |
+| `apps/design` | The designs app over `docs/design` (`bun run design`) |
+| `apps/voice` | Voice, the pendant pipeline: the phone app, the voice server, the Mac helper ([its AGENTS.md](../apps/voice/AGENTS.md)) |
 | `apps/edge` | The Cloudflare Worker in front of the owner's public address, a bridge until #137 (deploy steps in `wrangler.jsonc`) |
 | `packages/config` | The shared TypeScript base (`tsconfig.base.json`), which the root `tsconfig.json` extends |
+| `tools/` | The builders' shell tools on his Mac (`heavy.sh`, one heavy job at a time; `build-and-swap.sh` and `swap-life.sh`, Life.app rebuilt from main and swapped with rollback; `sweep.sh`) and his T3 trial (`t3-life-poc/`, never shipped, talking to Life only through the connector) |
 | `scripts/` | The helper, the app build, releases, the check, the benches and evals. Outside the zones; they import the server as the workspace package `@life/server/src/…` |
-| `prompts/`, `assets/` | The model prompts and what the pages, the app and the email show (`LIFE_CODE_DIR`, `docs/operations.md`) |
+| `prompts/`, `assets/` | The model prompts and what the pages, the app and the email show (Life's type, DM Sans, in `assets/fonts` for every app) (`LIFE_CODE_DIR`, `docs/operations.md`) |
 | `derived/` | Generated, gitignored: a checkout's state |
 | root | `bts.jsonc` (so `create-better-t-stack add` works), `bunfig.toml` (a hoisted install, for Codex's binary), the workspace's version catalog |
 
