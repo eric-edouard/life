@@ -53,8 +53,8 @@ step goes backwards. As rules code can check:
 - A lone owed fact reaches the observer as a pointer to its message.
 - A deleted source drops only its own step and evidence from a matter version. It never hides or rolls back the
   whole matter.
-- Cases: `apt_2100fb185ed0`, `apt_dc2b894196be`, `matter_2e41198b315a`, `obs_abec7903b6f7`, `matter_5460ea173e00`,
-  project-loop, and the deleted-source case.
+- Cases: made-up ones for each guard (an appointment, a matter step and an ending resting on a derived record alone, a
+  project loop, a deleted source); the audit's real examples stay in the data repo's cases.
 
 **PR 3. One batch of prompt bumps.**
 - The prompts: observer (from Fix 3A's v9), both appointment prompts, episodes, extract, conversation summary, voice
@@ -69,7 +69,7 @@ and tests. Their stored replies stay.
 
 **PR 5. Data and bigger shape (each proved on a copy first).**
 - Agent reports stop becoming facts. The agent source keeps only his request lines, tagged by origin.
-- The voice chapters never extracted (1,424) are re-weighed on their words, after PR 3's extract fix.
+- The voice chapters never extracted are re-weighed on their words, after PR 3's extract fix.
 - The observer's matters are chosen by meaning, person and source, not the newest 200.
 - Personas keep raw messages as evidence. Monthly histories serve only as context to find them.
 
@@ -77,12 +77,11 @@ Re-measure the matter book on 13 Dec: open count, labels, age.
 
 ## The owner's answers (6 Dec 2026)
 
-1. Delete conflict and connection: yes. Their stored results stay.
-2. Retire the 38 current facts made from his agents' reports: yes, done through `deleteFromMemory`. The 17 records
-   that six live matters cite stay as history, at his word. Agent reports are blocked from becoming facts in PR 5.
+1. Delete the conflict and connection reads: yes. Their stored results stay.
+2. Retire the facts made from his agents' reports: yes, through `deleteFromMemory`; records live matters cite stay as
+   history. Agent reports are blocked from becoming facts in PR 5.
 3. One batch of prompt bumps, each re-checked on its cases: yes.
 4. The night never creates calendar events from facts, and only confirms or moves those the day read found: yes.
-5. Voice chapters: the sample of 50 cost $0.02. Two crossed the bar and made one fact, which was misattributed. The
-   whole backlog (about $0.60) runs after PR 3's extract fix, once the same 50 re-run clean on a copy.
+5. Voice chapters: re-weighed after PR 3's extract fix, once a small sample re-runs clean on a copy.
 6. Photo captions: printed names on documents are fine, never a person shown: yes.
 7. Personas: raw stays the evidence. Monthly histories are context only.

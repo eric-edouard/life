@@ -125,17 +125,26 @@ export function nextNight(tick: ScheduleTime, state: JobState | undefined) {
   if (state?.date !== date) {
     return windowAt(now, "today's night has not run yet");
   }
-  if (state.status === "failed" && !isOutOfTries(state.attempts)) {
+  const tomorrow = daysBefore(date, -1);
+  // A retry falling past midnight is tomorrow's first night, at its first hour (`decide` runs none before).
+  if (
+    state.status === "failed" &&
+    !isOutOfTries(state.attempts) &&
+    retryAt(state) < dayStart(tomorrow, zone).getTime()
+  ) {
     return windowAt(
       new Date(Math.max(now.getTime(), retryAt(state))),
       `retry ${state.attempts + 1} of ${MAX_ATTEMPTS} after a failure`
     );
   }
   return windowAt(
-    dayStart(daysBefore(date, -1), zone, firstHour),
-    state?.status === "ok"
-      ? "today's night succeeded"
-      : `${MAX_ATTEMPTS} failures today: no more tries until tomorrow`
+    dayStart(tomorrow, zone, firstHour),
+    {
+      failed: isOutOfTries(state.attempts)
+        ? `${MAX_ATTEMPTS} failures today: no more tries until tomorrow`
+        : "the retry falls past midnight: tomorrow's night",
+      ok: "today's night succeeded",
+    }[state.status]
   );
 }
 
