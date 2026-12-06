@@ -1,3 +1,4 @@
+import Foundation
 import Synchronization
 import Testing
 
@@ -81,4 +82,42 @@ import Testing
     let conflict = ActionState<ActionProof>.anotherAnswerRunning.notificationOutcome(for: check, request: request)
     #expect(conflict.word == "Not sent.")
     #expect(conflict.line.contains("Another answer is still running"))
+
+    // Calendar addition (`changed.added.error`) or Apify run (`changed.ran.error`) that failed after Life recorded the
+    // answer must report "Not done" with Life's reason, never "Done".
+    let addCheck = try #require(
+        DecisionNotification.check(
+            """
+            {"ref":"dec_cal","pushId":"0123456789abcdef","group":"agent question","title":"Dentist",\
+            "question":"Add to calendar?","asker":"life","clips":[],"likelyPeople":[],"links":[],\
+            "options":[{"id":"add","label":"Add","adds":true}]}
+            """))
+    let addedError = try JSONDecoder().decode(
+        AnswerResult.self,
+        from: Data(
+            (#"{"ref":"dec_cal","kind":"agent question","send":null,"start":null,"changed":"#
+                + #"{"decision":"dec_cal","options":["add"],"state":"answered","added":{"error":"Calendar denied."}}}"#)
+                .utf8))
+    let calOutcome = ActionState<ActionProof>.succeeded(.answered(addedError), steps: [])
+        .notificationOutcome(for: addCheck, request: AnswerRequest(ref: "dec_cal", options: ["add"]))
+    #expect(calOutcome.word == "Not done")
+    #expect(calOutcome.line == "Your answer was recorded. Calendar denied.")
+
+    let runCheck = try #require(
+        DecisionNotification.check(
+            """
+            {"ref":"dec_run","pushId":"0123456789abcdef","group":"agent question","title":"Flight search",\
+            "question":"Run search?","asker":"life","clips":[],"likelyPeople":[],"links":[],\
+            "options":[{"id":"run","label":"Run","runs":true}]}
+            """))
+    let ranError = try JSONDecoder().decode(
+        AnswerResult.self,
+        from: Data(
+            (#"{"ref":"dec_run","kind":"agent question","send":null,"start":null,"changed":"#
+                + #"{"decision":"dec_run","options":["run"],"state":"answered","ran":{"error":"Apify limit reached."}}}"#)
+                .utf8))
+    let runOutcome = ActionState<ActionProof>.succeeded(.answered(ranError), steps: [])
+        .notificationOutcome(for: runCheck, request: AnswerRequest(ref: "dec_run", options: ["run"]))
+    #expect(runOutcome.word == "Not done")
+    #expect(runOutcome.line == "Your answer was recorded. Apify limit reached.")
 }

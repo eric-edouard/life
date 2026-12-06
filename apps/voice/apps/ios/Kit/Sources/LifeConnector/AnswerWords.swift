@@ -6,7 +6,9 @@ extension ActionState where Proof == ActionProof {
         switch self {
         case .failed(let failure, _): return (failure.reason, false)
         case .succeeded(.answered(let result), _):
-            if let error = result.changed?.ended?.error { return ("Your answer was recorded. \(error)", false) }
+            if let error = result.changed?.ended?.error ?? result.changed?.added?.error ?? result.changed?.ran?.error {
+                return ("Your answer was recorded. \(error)", false)
+            }
             return (result.changed?.snoozed() ?? label, true)
         case .succeeded: return (label, true)
         default: return nil
