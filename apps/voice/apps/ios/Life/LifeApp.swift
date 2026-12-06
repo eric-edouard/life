@@ -137,16 +137,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             await self?.life.notifiedCard(pushId: pushId, kept: kept, life: life, client: client)
         }
         capture.notifier.answer = { [weak self] check, request, life in
-            guard let self else { return ("Not answered.", "Open Life and try again.") }
-            await self.life.answer(request, for: life, queueIfOutOfReach: false)
-            guard self.life.pairedLife?.generation == life.generation else {
-                return ("Not answered.", "Open Life and try again.")
+            guard let self else { return ("Not sure.", "Open Life to check \(check.title) before trying again.") }
+            let ended = await self.life.answer(request, for: life, queueIfOutOfReach: false)
+            if self.life.pairedLife?.generation == life.generation {
+                self.life.forget(.answer(ref: request.ref))
             }
-            // Life's own words say how it went; a tap that is still running or never ran says so too.
-            let ended = self.life.state(of: .answer(ref: request.ref))
-            self.life.forget(.answer(ref: request.ref))
+            // Life's own words say how it went; if the pairing changed mid-send before a result landed, never tell him
+            // to retry a send that may already have gone out.
             if let said = ended.heldAnswerWords(as: "Done") { return (said.isDone ? "Done" : "Not done", said.words) }
-            return ("Not answered.", "Open Life to check \(check.title).")
+            return ("Not sure.", "Open Life to check \(check.title) before trying again.")
         }
         capture.notifier.removeAppointment = { [weak self] id, life, client in
             guard case .succeeded? = await self?.life.removeNotifiedAppointment(id, life: life, client: client) else {

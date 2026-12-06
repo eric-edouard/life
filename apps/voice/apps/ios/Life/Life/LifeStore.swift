@@ -686,17 +686,28 @@ final class LifeStore {
 
     /// His answer to an ask: sent now, or kept for when Life is back while it is out of reach (a tap on a screen; an
     /// answer from a notification is tried at once). Validates the tap's captured `PairedLife` before either queueing
-    /// or sending so a re-pair between tap and task execution never queues or sends to the new Mac.
-    func answer(_ request: AnswerRequest, for life: PairedLife? = nil, queueIfOutOfReach: Bool? = nil) async {
+    /// or sending so a re-pair between tap and task execution never queues or sends to the new Mac, and returns the
+    /// pairing-scoped action state captured immediately after send (before any post-send refresh).
+    @discardableResult
+    func answer(_ request: AnswerRequest, for life: PairedLife? = nil, queueIfOutOfReach: Bool? = nil) async
+        -> ActionState<ActionProof>
+    {
+        let key = ActionKey.answer(ref: request.ref)
         // A send in flight is never replaced or queued over: the old and the new would both go out.
-        guard !state(of: .answer(ref: request.ref)).isRunning else { return }
+        guard !state(of: key).isRunning else { return state(of: key) }
         let target = life ?? pairedLife
-        guard let target else { return await refuseUnpaired(.answer(ref: request.ref)) }
-        guard target.generation == parties.generation.current else { return }
+        guard let target else {
+            await refuseUnpaired(key)
+            return state(of: key)
+        }
+        guard target.generation == parties.generation.current else {
+            return .failed(ActionFailure(.notPaired), steps: [])
+        }
         let shouldQueue = queueIfOutOfReach ?? (life == nil)
         if shouldQueue, isOutOfReach, let clientID = target.clientID, !clientID.isEmpty, !request.isUndo {
             asks.queue(request, origin: target.origin, clientID: clientID, at: now())
-            return updateBadge()
+            updateBadge()
+            return .idle
         }
         // Leaving the app mid-request does not stop the send.
         let awake = Awake()
@@ -704,13 +715,15 @@ final class LifeStore {
         if request.isUndo { asks.unsettle(request.ref) }
         let (shown, pairing) = (asks.ask(request.ref), asks.pairing)
         await send(request, for: target)
+        let outcome: ActionState<ActionProof> = target.generation == actions.pairing ? state(of: key) : .idle
         awake.end()
         // The button shows its done for a moment; then, as the card closes, its row is settled at once, before Life's read.
-        if let shown, ThreadAsks.settles(shown, by: request, as: state(of: .answer(ref: request.ref))) {
+        if let shown, ThreadAsks.settles(shown, by: request, as: outcome) {
             if shouldQueue { try? await Task.sleep(for: .seconds(1)) }
             asks.keepAnswered(shown, by: request, at: now(), pairing: pairing)
         }
         await refreshItems()
+        return outcome
     }
 
     /// His answer naming who an ask is about: who it is (`who`) or no one (`who` nil).

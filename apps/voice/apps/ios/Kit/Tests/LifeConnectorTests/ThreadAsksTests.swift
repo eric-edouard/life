@@ -262,6 +262,35 @@ private func cache() -> ReadCache {
     #expect(holds.calls == ["m_1:true", "m_1:false", "m_1:true"])
 }
 
+/// Cancelling a hand edit while its hold is still in flight and then opening "Change something…" (`.byWords`, which
+/// owns no hold) on the same draft still releases the matter once the paused hold finishes.
+@MainActor @Test func cancellingHandEditThenOpeningByWordsStillReleasesMatter() async throws {
+    let asks = ThreadAsks(cache: nil)
+    let holds = Holds()
+    var holdPaused: CheckedContinuation<Bool, Never>?
+    var holdStarted = false
+    asks.holdMatter = { matter, isHis in
+        holds.calls.append("\(matter):\(isHis)")
+        if isHis, !holdStarted {
+            holdStarted = true
+            return await withCheckedContinuation { holdPaused = $0 }
+        }
+        return true
+    }
+    let byHand = ThreadAsks.DraftEdit(
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+    let byWords = ThreadAsks.DraftEdit(ref: "dec_1", title: "Reply", matter: "m_1", kind: .byWords)
+
+    asks.beginDraftEdit(byHand)
+    for _ in 0..<50 where !holdStarted { try await Task.sleep(for: .milliseconds(10)) }
+    asks.cancelDraftEdit()
+    asks.beginDraftEdit(byWords)
+
+    holdPaused?.resume(returning: true)
+    for _ in 0..<50 where holds.calls.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(holds.calls == ["m_1:true", "m_1:false"])
+}
+
 /// "Change something…" goes through the Ask Life field: no matter held, his words go as `revise` and stay shown as on
 /// their way until Life answers.
 @MainActor @Test func aChangeByWordsGoesThroughTheFieldAsARevise() {

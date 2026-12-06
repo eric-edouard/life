@@ -34,6 +34,8 @@ struct ProfileView: View {
 
     private var read: PersonNow? { life.person[ref]?.value }
 
+    private var isUnreachable: Bool { life.person[ref]?.phase == .unreachable }
+
     private var isFailed: Bool {
         if case .failed? = life.person[ref]?.phase { true } else { false }
     }
@@ -54,6 +56,15 @@ struct ProfileView: View {
                 SituationView(parts: read.situation)
                 details(read.details)
                 reach(read.reach)
+            } else if isUnreachable {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                    NoticeBlock(
+                        title: "Can’t reach your Mac",
+                        message: "It’ll open as soon as Life is back."
+                    )
+                    Button("Try again") { Task { await refresh() } }
+                        .buttonStyle(.pill(.quiet))
+                }
             } else if isFailed {
                 NoticeBlock(title: "Life didn't open it.")
             } else {
@@ -61,7 +72,14 @@ struct ProfileView: View {
             }
         }
         .motion(Motion.standard, value: read != nil)
-        .task { await life.refreshPerson(ref, at: origin.flatMap(URL.init(string:)), clientID: client) }
+        .task { await refresh() }
+        .onChange(of: life.isOutOfReach) { _, isOutOfReach in
+            if !isOutOfReach, read == nil { Task { await refresh() } }
+        }
+    }
+
+    private func refresh() async {
+        await life.refreshPerson(ref, at: origin.flatMap(URL.init(string:)), clientID: client)
     }
 
     /// Their running matters, each opening its full-screen Matter view.

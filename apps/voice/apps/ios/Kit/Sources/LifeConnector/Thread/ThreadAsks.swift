@@ -483,7 +483,7 @@ public final class ThreadAsks {
         let task = Task { [weak self] in
             if let priorHandBack {
                 await priorHandBack.value
-                guard let self, startPairing == self.pairing, self.draftEdit?.matter == matter else {
+                guard let self, startPairing == self.pairing, self.draftEditTake?.token == token else {
                     if let self, self.pendingMatterTake?.token == token { self.pendingMatterTake = nil }
                     return false
                 }
@@ -513,7 +513,9 @@ public final class ThreadAsks {
                     self.matterHandBack[matter] = nil
                 }
             }
-            guard await take.task.value, take.pairing == self.pairing, self.draftEdit?.matter != matter else { return }
+            guard await take.task.value, take.pairing == self.pairing, self.draftEditTake?.token != take.token else {
+                return
+            }
             if self.pendingMatterTake?.token == take.token { self.pendingMatterTake = nil }
             _ = await self.holdMatter(matter, false)
         }
