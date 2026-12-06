@@ -12,9 +12,7 @@
       "id": 2,
       "kind": "entry",
       "reactions": [],
-      "refs": [
-        "obs_000000000002"
-      ],
+      "refs": ["obs_000000000002"],
       "timeZone": "Africa/Lagos",
       "words": "When is the dentist?"
     }
