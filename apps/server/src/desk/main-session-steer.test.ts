@@ -4,7 +4,11 @@ import { agentInRole, openTurn } from "../host/desk-read";
 import type { MainSessionLine } from "../records/main-session-wire";
 import { openDesk } from "./desk-store";
 import { askMainSession, stopMainSession } from "./main-session";
-import { hisWordsIn, isSpokenWords } from "./main-session-turn-state";
+import {
+  hisAskRefOf,
+  hisWordsIn,
+  isSpokenWords,
+} from "./main-session-turn-state";
 import { reply, setup, type TestDesk } from "./test-desk";
 
 // Steering (Nod's, 3 Dec 2026; every ask, his ruling of 4 Dec 2026): his ask while the main session's turn opens or runs
@@ -199,4 +203,36 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
     { answer: "Yes. Done.", reactions: [], words: "One" },
     { answer: "Two it is.", reactions: [], words: "Two" },
   ]);
+});
+
+// Regression case `same-words-two-asks-two-acts`: an act's ref was found by its quote, so two asks of his with the same
+// words in one turn shared the first one's act (`hisAskRefOf`), and the second never happened.
+test("two asks with the same words in one turn are two asks: an act on them is credited to the newest, by its key", async () => {
+  const first = askMainSession(
+    t.desk,
+    { key: "k-1", words: "Fix the export button" },
+    () => undefined
+  );
+  await Bun.sleep(5);
+  const turn = openTurn(
+    t.desk.db,
+    agentInRole(t.desk.db, "main")?.id ?? ""
+  )?.id;
+  const ref = t.fake.said[0]?.ref ?? "";
+  const refOf = () =>
+    hisAskRefOf(t.desk, turn, "Fix the export button", "hand_life_work");
+  expect(refOf()).toBe("tell-life:ask:k-1:hand_life_work");
+  const second = askMainSession(
+    t.desk,
+    { key: "k-2", words: "Fix the export button" },
+    () => undefined
+  );
+  await Bun.sleep(5);
+  expect(refOf()).toBe("tell-life:ask:k-2:hand_life_work");
+  expect(hisAskRefOf(t.desk, turn, "the export button", "x")).toBe(
+    "tell-life:ask:k-2:x"
+  );
+  t.fake.hear(ref, { kind: "words", text: "Handed." });
+  t.fake.exit(ref);
+  await Promise.all([first, second]);
 });

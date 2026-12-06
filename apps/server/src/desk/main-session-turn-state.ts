@@ -54,18 +54,20 @@ function hisWordOf(desk: Desk, turn: number | undefined, said: string) {
   if (words === undefined) {
     throw new Error(NOT_HIS);
   }
-  // His whole words of one message (an ask, or one steered into its turn), however short.
+  // The newest of his messages holding `said`: the same words in two asks of one turn are two asks, the later one his
+  // latest. His whole words of one message (an ask, or one steered into its turn) count however short.
   const wanted = folded(said).out.trim();
   const whole = wanted
-    ? words.find((w) => folded(w.text).out.trim() === wanted)
+    ? words.findLast((w) => folded(w.text).out.trim() === wanted)
     : undefined;
   if (whole !== undefined) {
     return { ask: whole.ask, isSpoken: whole.isSpoken, verbatim: whole.text };
   }
-  const found = locate(
-    said,
-    words.map((w) => w.text)
+  const texts = words.map((w) => w.text);
+  const newest = texts.findLastIndex(
+    (_, n) => locate(said, texts, n)?.line === n
   );
+  const found = newest < 0 ? null : locate(said, texts, newest);
   if (!found) {
     throw new Error(NOT_HIS);
   }

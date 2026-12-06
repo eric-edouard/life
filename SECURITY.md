@@ -316,6 +316,9 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   `answer_check` once he approved the exact text in its chat, which sends it (his word of 19 Nov 2026). A page or
   message the client reads could steer it into both: the gate is the client's honesty about his yes, policy not
   enforcement, as for any answer his token records; the card stamps the chat and text, and the send is logged.
+  His phone's Face ID before Send is enforced by his phone app alone: it covers only sends answered there (the app, a
+  notification on the phone or Watch). Any other client with his token can still answer a card's outgoing option, and
+  so send its draft, with no Face ID (his choice of 6 Dec 2026: documented, not enforced by the server).
 - The phone's notification extension reads the app's tokens (Life's and the voice server's: one Keychain group), to read a card
   for its notification (`NotificationService`). A draft sent from a notification, on the phone or the Watch, rests on
   that device being unlocked, and on Face ID at that tap only when his setting asks for it (`NotificationContent`).

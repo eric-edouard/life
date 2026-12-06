@@ -45,7 +45,7 @@ export function hisOwnWordsOf(ask: Pick<MainSessionAsk, "screen" | "words">) {
  * sets (dictation, transcription, the reminder to open the app). One closed list: his phone reports a change to one
  * (`phoneChanges`), and the main session asks his phone to set one on his words (`change_setting`'s `phone`, carried
  * by its answer's `setting` act, which the phone applies on receipt; Face ID before Send turns off only after his
- * Face ID there).
+ * Face ID there, and covers only sends answered from his phone app, never another client with his token).
  */
 export const PHONE_SETTINGS = {
   appearance: ["auto", "dark", "light"],
