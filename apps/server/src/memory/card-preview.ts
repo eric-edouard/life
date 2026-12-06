@@ -8,7 +8,7 @@ import {
   type Option,
 } from "./card-request";
 import { doneSeenByOf } from "./decision-lines";
-import { draftsOf, onlyDraftOf, type StoredDraft, sizeWords } from "./draft";
+import { type StoredDraft, sizeWords } from "./draft";
 import { type HisMail, readHisMailTo } from "./draft-send";
 import { needLineOf } from "./needs";
 
@@ -30,14 +30,14 @@ export class CardPreview extends Error {
   }
 }
 
-/** The digest of a checked card and its drafts as Life resolved them (their chats' last messages included), with his own mail to them (`readHisMailTo`). */
+/** The digest of a checked card and its draft as Life resolved it (its chat's last messages included), with his own mail to them (`readHisMailTo`). */
 export const cardDigestOf = (
   ask: z.infer<typeof Ask>,
-  drafts: StoredDraft[],
+  draft: StoredDraft | undefined,
   hisMail: readonly HisMail[] = []
 ) =>
   createHash("sha256")
-    .update(JSON.stringify([ask, drafts, ...(hisMail.length ? [hisMail] : [])]))
+    .update(JSON.stringify([ask, draft, ...(hisMail.length ? [hisMail] : [])]))
     .digest("hex")
     .slice(0, 12);
 
@@ -150,10 +150,10 @@ function answerLinesOf(ask: z.infer<typeof Ask>) {
   ];
 }
 
-/** Body tile lines in phone order: plan, drafts, quick edits, needs, bank app, and footer. */
+/** Body tile lines in phone order: plan, draft, quick edits, needs, bank app, and footer. */
 function tileLinesOf(
   ask: z.infer<typeof Ask>,
-  drafts: StoredDraft[],
+  draft: StoredDraft | undefined,
   isPaymentLookedFor: boolean
 ) {
   const bankApp = bankAppLineOf(ask);
@@ -163,7 +163,7 @@ function tileLinesOf(
       (p, i) =>
         `${i + 1}. ${p.text} (${p.by === "owner" ? "you" : "Life"})${p.when ? `, ${p.when}` : ""}`
     ),
-    ...drafts.flatMap(draftLinesOf),
+    ...(draft ? draftLinesOf(draft) : []),
     ...(ask.edits?.length
       ? [`Quick edits: ${ask.edits.map((e) => `[${e}]`).join(" ")}`]
       : []),
@@ -176,12 +176,11 @@ function tileLinesOf(
 /** The card as his phone actually renders it, in text (pure when `doneSeenBy` is supplied). */
 export function cardShownOf(
   ask: z.infer<typeof Ask>,
-  drafts: StoredDraft[],
+  draft: StoredDraft | undefined,
   doneSeenBy: (typeof DONE_SEEN_BY)[number] = doneSeenByOf(ask)
 ) {
-  const draft = onlyDraftOf({ drafts });
   const isPaymentLookedFor = doneSeenBy === "payment";
-  const tile = tileLinesOf(ask, drafts, isPaymentLookedFor);
+  const tile = tileLinesOf(ask, draft, isPaymentLookedFor);
   const pushBody = draft
     ? (draft.reaction ?? draft.text ?? draft.files?.[0]?.name ?? ask.question)
     : ask.question;
@@ -201,17 +200,17 @@ export function cardShownOf(
  */
 export function previewOrShown(
   ask: z.infer<typeof Ask>,
-  drafts: StoredDraft[],
+  draft: StoredDraft | undefined,
   seen: string | null | undefined,
   now: Date
 ) {
   if (seen === undefined) {
-    return { shown: cardShownOf(ask, drafts) };
+    return { shown: cardShownOf(ask, draft) };
   }
-  const hisMail = readHisMailTo(draftsOf(ask), now);
-  const digest = cardDigestOf(ask, drafts, hisMail);
+  const hisMail = readHisMailTo(ask.draft, now);
+  const digest = cardDigestOf(ask, draft, hisMail);
   if (digest !== seen) {
-    throw new CardPreview(cardPreviewOf(ask, drafts, digest, hisMail), digest);
+    throw new CardPreview(cardPreviewOf(ask, draft, digest, hisMail), digest);
   }
   return {};
 }
@@ -219,7 +218,7 @@ export function previewOrShown(
 /** The card in text, in his app's order, then the self-check and how to ask it. */
 export function cardPreviewOf(
   ask: z.infer<typeof Ask>,
-  drafts: StoredDraft[],
+  draft: StoredDraft | undefined,
   digest: string,
   hisMail: readonly HisMail[] = [],
   doneSeenBy?: (typeof DONE_SEEN_BY)[number]
@@ -227,7 +226,7 @@ export function cardPreviewOf(
   return [
     ...hisMailLinesOf(hisMail),
     "Here is the card as he will see it. Nothing is asked yet.",
-    cardShownOf(ask, drafts, doneSeenBy),
+    cardShownOf(ask, draft, doneSeenBy),
     CARD_SELF_CHECK,
     `Ask it as it is: call \`request_decision\` again with the same card and \`previewed: "${digest}"\`. Better put another way: change it and call again, and you see it again.`,
   ].join("\n");

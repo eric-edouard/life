@@ -8,13 +8,11 @@ import { previewOrShown } from "./card-preview";
 import {
   cardProblemOf,
   endsProblemOf,
-  notBuiltOf,
   outgoingProblemOf,
   pageHintOf,
 } from "./card-problems";
 import { Ask, Keep, Withdrawal } from "./card-request";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
-import { isRevisingOf, isSendEndedOf, readAll } from "./decision-fold";
 import {
   Added,
   Answered,
@@ -36,15 +34,15 @@ import {
   type Act,
   actDueOf,
   actOfOption,
+  isRevisingOf,
+  readAll,
   stateOf,
   withOutcomeOf,
 } from "./decision-state";
-import { draftsOf, type StoredDraft } from "./draft";
 import {
   contestOf,
   contestOfAskIn,
   heldNowOf,
-  isChatTwiceOf,
   isPending,
   isSameChat,
   mergeWithdrawalsOf,
@@ -58,14 +56,13 @@ import { readMatterNow } from "./matter-folds";
 import { isAwaitingHisWord, matterOfSteps, openStepsOf } from "./matter-read";
 
 // The decisions: a question an agent puts to him, as one card: a title and a question of one line each, the exact
-// draft he approves when there is one (or a batch's drafts, each into its own chat, all sent by his one pick: the
-// owner's decision of 28 Nov 2026), 2 or 3 options (the recommended one first; older lines hold up to 4), its
+// draft he approves when there is one, 2 or 3 options (the recommended one first; older lines hold up to 4), its
 // context folded, a deadline. Append-only, one synchronous line each, outside the lock like a correction: `asked`
 // (`requestDecision`), his `answered` (the first wins; his own words alone are his "something else"), the asker's
 // `withdrawn` (or Life's: he answered in a draft's chat himself, `withdrawDraftsAnsweredInChat`; a redraft took its
 // place), and the outcome of an answer's act: `sent` or `send-failed` (a draft's outgoing option alone, `draft-send.ts`),
-// `ended` (`ends`, `endByHisWord`), `added` (`adds`) and `ran` (`runs`), each written once (a send's once per draft). A
-// send whose every draft ended `not sent:` voids its answer and the card is open again (his yes of 18 Nov 2026); once
+// `ended` (`ends`, `endByHisWord`), `added` (`adds`) and `ran` (`runs`), each written once. A
+// send that ended `not sent:` voids its answer and the card is open again (his yes of 18 Nov 2026); once
 // any went or `may have gone:`, it stays answered; his Undo
 // (`answer-withdrawn`) voids it too. Life's own look for a step done is `done-seen` (`recordDoneSeen`): `not_found`
 // voids his `looks` answer (on an access card, after showing the next missing step on his Mac), `seen` settles the card. The gate's `delivered` (`deliveryOf`) keeps a held card out of
@@ -106,7 +103,7 @@ export function decisionsNow(now = clock()): Decision[] {
 
 /** Whether his answer to `d` started sending its draft and its outcome is not in: its chat is still held. */
 const isSendingOf = (d: Decision) =>
-  d.state === "answered" && actDueOf(d) === "send" && !isSendEndedOf(d);
+  d.state === "answered" && actDueOf(d) === "send" && !d.send;
 
 /** Decision `id` while it is open (`isWaitingToo`: or waiting); throws otherwise. */
 function readOpenDecision(id: string, now: Date, isWaitingToo = false) {
@@ -240,28 +237,19 @@ type Claim = (
   write: (stamps: Pick<Asked, "assignment" | "sourceVersions">) => void
 ) => void;
 
-/** A card's drafts, each with its chat resolved now (`readChat`); refused when two go into one chat, or its options don't fit what Life can send (`outgoingProblemOf`). */
-async function resolveDrafts(
+/** A card's draft with its chat resolved now (`readChat`); refused when its options don't fit what Life can send (`outgoingProblemOf`). */
+async function resolveAskDraft(
   ask: z.infer<typeof Ask>,
   readChat: typeof resolveDraft,
   now: Date
 ) {
-  const drafts = await Promise.all(draftsOf(ask).map((x) => readChat(x, now)));
-  if (isChatTwiceOf(drafts)) {
-    throw new Error(
-      "Not done: two drafts go into one chat: one draft per chat, so write them as one."
-    );
-  }
-  const outgoingProblem = outgoingProblemOf(ask.options, drafts);
+  const draft = ask.draft && (await readChat(ask.draft, now));
+  const outgoingProblem = outgoingProblemOf(ask.options, draft);
   if (outgoingProblem) {
     throw new Error(`Not done: ${outgoingProblem}.`);
   }
-  return drafts;
+  return draft;
 }
-
-/** How a card's drafts are stored: a batch as `drafts`, one as `draft` (as before batches), none as nothing. */
-const storedDraftsOf = (drafts: StoredDraft[]) =>
-  drafts.length > 1 ? { drafts } : { draft: drafts[0] };
 
 /** A new card (`requestDecision`): checked, its draft's chat resolved and its contest found, then written. */
 async function askCard(
@@ -277,10 +265,6 @@ async function askCard(
     seen,
   }: Partial<Held> = {}
 ) {
-  const notBuilt = notBuiltOf(request);
-  if (notBuilt) {
-    throw new Error(`Not done: ${notBuilt} is not built yet.`);
-  }
   const parsed = Ask.safeParse(request);
   if (!parsed.success) {
     throw new Error(
@@ -325,18 +309,18 @@ async function askCard(
     : matter?.steps.at(-1);
   const subject =
     matter && matter.id === ask.subject ? newest?.ref : ask.subject;
-  const drafts = await resolveDrafts(ask, readChat, now);
-  const shown = previewOrShown(ask, drafts, seen, now);
+  const draft = await resolveAskDraft(ask, readChat, now);
+  const shown = previewOrShown(ask, draft, seen, now);
   const { at, claims, contests, merged, replacing, revised } = contestOfAskIn(
     decisionsNow(now),
     ask,
     asker,
-    drafts,
+    draft,
     isSendingOf,
     now
   );
   const id = newId("dec");
-  const { draft: _one, drafts: _batch, ...given } = ask; // Stored as Life resolved them.
+  const { draft: _asked, ...given } = ask; // Stored as Life resolved it.
   const write = (stamps: Pick<Asked, "assignment" | "sourceVersions">) =>
     appendJsonl(DECISIONS, Line, [
       ...mergeWithdrawalsOf(merged, id, now, replacing), // In the same append as its card.
@@ -347,7 +331,7 @@ async function askCard(
         ...(instructions.length > 0 ? { instructions } : {}),
         ...(project ? { project } : {}),
         ...(contests ? { contests } : {}),
-        ...storedDraftsOf(drafts),
+        ...(draft ? { draft } : {}),
         ...(subject ? { subject } : {}),
         asker,
         at,
@@ -360,10 +344,10 @@ async function askCard(
       ...revisionDeliveryOf(revised, id, now),
     ]);
   claim(subject, matter?.id, id, claims, write);
-  logAsked(ask, asker, id, drafts.length > 0, [
+  logAsked(ask, asker, id, draft !== undefined, [
     ...(merged ? [merged.held, merged.waiting] : (replacing ?? [])),
   ]);
-  return { id, ...shown, ...waitsOf(contests, drafts, now) };
+  return { id, ...shown, ...waitsOf(contests, draft, now) };
 }
 
 /** A card's `decision.asked` line, after the `decision.withdrawn` lines of the cards a merge or a redraft withdraws. */
@@ -600,7 +584,8 @@ export async function answerDecision(
       await lookOnAnswer({ ...stored, doneSeen: d.doneSeen }, look, onStep),
     ];
   }
-  if (act !== "send") {
+  const { draft } = stored;
+  if (act !== "send" || !draft) {
     return [line];
   }
   // His Send withdraws every other card into its chats first, open or waiting (the one it `replaces`, any other a contest opened): one draft per chat when it goes.
@@ -614,5 +599,5 @@ export async function answerDecision(
       ),
     "send"
   );
-  return [line, ...(await sendOnAnswer(stored, { deliver, onStep }))];
+  return [line, await sendOnAnswer({ ...stored, draft }, { deliver, onStep })];
 }

@@ -84,7 +84,7 @@ test("his Later reads the instructions the gate reads: the card's agent's projec
       laterOf(on, now, "tonight")
     );
     expect(
-      laterOf({ ...on, drafts: [{ to: "person:ana-example" }] as never }, now)
+      laterOf({ ...on, draft: { to: "person:ana-example" } as never }, now)
     ).toBe(laterOf(on, now, "this afternoon"));
     expect(laterOf(on, now)).toBe(laterOf(on, now, undefined));
   } finally {

@@ -225,7 +225,6 @@ export function draftFilesLineOf(line: string) {
   }
   const d = JSON.parse(line) as {
     draft?: DraftLine;
-    drafts?: DraftLine[];
     kind: string;
   };
   if (d.kind !== "asked") {
@@ -234,7 +233,6 @@ export function draftFilesLineOf(line: string) {
   return JSON.stringify({
     ...d,
     ...(d.draft ? { draft: withFilesOf(d.draft) } : {}),
-    ...(d.drafts ? { drafts: d.drafts.map(withFilesOf) } : {}),
   });
 }
 

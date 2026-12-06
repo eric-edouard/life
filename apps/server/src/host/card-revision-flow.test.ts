@@ -3,8 +3,8 @@ import { rmSync } from "node:fs";
 import { DAY, MIN } from "../core/clock";
 import { askRevision } from "../memory/card-revision";
 import { decisionCardOf } from "../memory/checks";
-import { REVISION_WAIT } from "../memory/decision-fold";
 import { DECISIONS } from "../memory/decision-lines";
+import { REVISION_WAIT } from "../memory/decision-state";
 import {
   answerDecision,
   decisionsNow,

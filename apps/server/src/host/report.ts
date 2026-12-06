@@ -9,7 +9,7 @@ import { notifyArgs } from "../core/platform";
 import { execOk } from "../core/proc";
 import { refuseOutwardInCopy } from "../core/replay";
 import { settings } from "../core/settings";
-import { draftsOf, draftWords } from "../memory/draft";
+import { draftWords } from "../memory/draft";
 import {
   type Digest,
   LIFE_MAIL,
@@ -102,7 +102,7 @@ function waitingRow(c: Check) {
     name: c.title,
     relation: [
       c.question,
-      ...draftsOf(c).flatMap(draftWords),
+      ...(c.draft ? draftWords(c.draft) : []),
       ...(first && c.options.length > 1 ? [`Recommended: ${first.label}`] : []),
       ...(c.deadline ? [`by ${localTime(c.deadline)}`] : []),
       `asked by ${c.asker}`,

@@ -9,7 +9,6 @@ import {
 } from "../records/communication-style";
 import type { SourceEvent } from "../records/source";
 import { directChats, pagedNow, type WithPeople } from "./closeness";
-import { sendOf } from "./decision-fold";
 import type { Decision } from "./decision-lines";
 import { decisionsNow } from "./decisions";
 import { communicationStylePath } from "./memory-files";
@@ -98,12 +97,10 @@ const draftKeyOf = (source: string, chat: string, text: string) =>
 /** The drafts Life sent for him from a card (`answerDecision`), keyed as his messages coming back from the chat are. */
 export const sentDraftsOf = (list: Decision[]) =>
   new Set(
-    list.flatMap((d) =>
-      d.drafts.flatMap((x, i) =>
-        sendOf(d.sends, i) && x.chat && x.channel && x.text
-          ? [draftKeyOf(x.channel, x.chat, x.text)]
-          : []
-      )
+    list.flatMap(({ draft: x, send }) =>
+      send && x?.chat && x.channel && x.text
+        ? [draftKeyOf(x.channel, x.chat, x.text)]
+        : []
     )
   );
 

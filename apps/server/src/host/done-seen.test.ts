@@ -530,17 +530,24 @@ test("a failed read is not found with its error; a look that never finished (a c
   });
 });
 
-test("a card's parts are checked when asked, each refusal pointing at its page; what is not built yet says so", async () => {
+test("a card's parts are checked when asked, each refusal pointing at its page; a part not built is refused", async () => {
   // A plan is an optional body of any card (no plan card since 25 Nov 2026); `gathered` needs `plan`.
   await expect(
     transfer({ gathered: { text: "From the quote" } })
   ).rejects.toThrow("`gathered` goes with `plan`");
   await expect(
     transfer({ options: [{ ...OPTIONS[0], takes: "file" }, OPTIONS[1]] })
-  ).rejects.toThrow('`takes: "file"` (only `note`) is not built yet');
+  ).rejects.toThrow("options[0].takes");
   await expect(transfer({ doneSeenBy: "visit" })).rejects.toThrow(
-    "not built yet"
+    "at doneSeenBy"
   );
+  // Parked parts of the asks contract (a batch's `drafts`, an option's `cost`) are refused like any unknown key.
+  await expect(
+    transfer({ drafts: [{ text: "Paid", to: "Kit" }] })
+  ).rejects.toThrow('Unrecognized key: "drafts"');
+  await expect(
+    transfer({ options: [{ ...OPTIONS[0], cost: 1 }, OPTIONS[1]] })
+  ).rejects.toThrow('Unrecognized key: "cost"');
   await expect(
     transfer({ needs: [{ currency: "baht", kind: "amount", value: 4500 }] })
   ).rejects.toThrow('Read fetch("ask/amount")');

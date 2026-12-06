@@ -192,21 +192,23 @@ const outgoingOf = (d: StoredDraft, bytes: Uint8Array[] = []): Outgoing => ({
 });
 
 /**
- * The steps a send of `drafts` reports, in order, draft after draft, the one place that decides them: a chat is checked
+ * The steps a send of `draft` reports, in order, the one place that decides them: a chat is checked
  * for anyone writing since (`chat_checked`), a mail has no chat; then the network takes it (`handed`) and it is seen
  * (`confirmed`).
  */
 export const sendStepsOf = (
-  drafts: readonly StoredDraft[],
+  draft: StoredDraft | undefined,
   sources = enabledSources()
 ) =>
-  drafts.flatMap((draft) => [
-    ...(isChat(sources.find((x) => x.name === draft.channel))
-      ? [STEP.chatChecked]
-      : []),
-    STEP.handed,
-    STEP.confirmed,
-  ]);
+  draft
+    ? [
+        ...(isChat(sources.find((x) => x.name === draft.channel))
+          ? [STEP.chatChecked]
+          : []),
+        STEP.handed,
+        STEP.confirmed,
+      ]
+    : [];
 
 /** The names of a send's steps, as `onStep` hears them and the progress plan lists them: written here only. */
 const STEP = {
@@ -435,18 +437,17 @@ const HIS_MAIL_DAYS = 14;
  * shop report, 3 Dec 2026), and by the watcher to withdraw an open card he answered himself (`withdrawDraftsAnsweredInChat`). A source that can't read now says nothing.
  */
 export function readHisMailTo(
-  drafts: readonly Pick<MessageDraft, "cc" | "channel" | "to">[],
+  d: Pick<MessageDraft, "cc" | "channel" | "to"> | undefined,
   now = clock(),
   sources = enabledSources()
 ): HisMail[] {
-  const addresses = drafts.flatMap((d) =>
-    sources.some((x) => x.name === d.channel && x.kind === "mail")
+  const addresses =
+    d && sources.some((x) => x.name === d.channel && x.kind === "mail")
       ? [d.to, d.cc ?? ""]
           .flatMap((a) => a.split(","))
           .map((a) => a.trim())
           .filter(isMailAddress)
-      : []
-  );
+      : [];
   if (addresses.length === 0) {
     return [];
   }
@@ -677,20 +678,16 @@ export async function unsendDraft(
   }
 }
 
-/** How long sending this card's drafts may take, at most, one after another (their send paths' own waits), 0 for a source that doesn't send. */
-export function sendLimitMs(
-  drafts: readonly StoredDraft[],
+/** How long sending this card's draft may take, at most (its send path's own waits), 0 for none or a source that doesn't send. */
+export const sendLimitMs = (
+  draft: StoredDraft | undefined,
   sources = enabledSources()
-) {
-  return drafts.reduce(
-    (ms, draft) =>
-      ms +
-      (sources
-        .find((x) => x.name === draft.channel)
-        ?.send?.limitMs(outgoingOf(draft)) ?? 0),
-    0
-  );
-}
+) =>
+  (draft &&
+    sources
+      .find((x) => x.name === draft.channel)
+      ?.send?.limitMs(outgoingOf(draft))) ??
+  0;
 
 /**
  * Who a decision's draft goes to, as a person ref: its stored chat's handle (its source's `handleOf`), or a mail's `to`,

@@ -28,8 +28,6 @@ export const Asked = Ask.extend({
   contests: DecisionId.optional(),
   /** The draft as Life stored it when asked (`resolveDraft`): `to` the chat's name, `chat` and the stamps; a card asked before Life could send has none, and sends nothing. */
   draft: StoredDraft.optional(),
-  /** A batch's drafts as Life stored them, each as `draft` is; never with `draft` (`draftsOf` reads both). */
-  drafts: z.array(StoredDraft).min(2).optional(),
   /** Suggested next asks, written by cards before 3 Dec 2026 and never shown: kept so those lines parse, never read. */
   follow: z.array(z.string()).optional(),
   id: DecisionId,
@@ -82,8 +80,6 @@ export const Kept = Withdrawn.omit({
 export const Sent = z
   .object({
     at: isoDateTime,
-    /** Which of a batch's drafts (`drafts`, in order) it is the outcome of: absent for the first, and on every line before batches. */
-    draftIndex: z.int().min(1).optional(),
     eventId: z.string().min(1),
     id: DecisionId,
     kind: z.literal("sent"),
@@ -280,9 +276,7 @@ export type DecisionState =
   | "seen"
   | "waiting"
   | "withdrawn";
-export type Decision = Omit<Asked, "draft" | "drafts"> & {
-  /** Its drafts in order (`draftsOf`): none, one, or a batch's. */
-  drafts: StoredDraft[];
+export type Decision = Asked & {
   /** His answer's `adds` outcome (`added`). */
   added?: Added;
   answer?: Answered;
@@ -303,8 +297,8 @@ export type Decision = Omit<Asked, "draft" | "drafts"> & {
   notSent?: SendFailed;
   /** The older card this one replaces, once asked after `CONTEST_WAIT` while that one is still open: his Send withdraws it. */
   replaces?: string;
-  /** Its drafts' send outcomes, one line each (`draftIndex`), in the order they ended: the send ended once each draft has one (`isSendEndedOf`). */
-  sends: Send[];
+  /** Its draft's send outcome, once the send ended. */
+  send?: Send;
   state: DecisionState;
   /** Every answer a `not sent:` or `not_found` outcome voided, with that outcome, oldest first: a repeat of any of those taps (its `answerKey`) finds its own here. */
   voided?: {

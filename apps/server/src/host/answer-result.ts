@@ -9,7 +9,6 @@ import {
 import { atOrganizationPairOf } from "../memory/at-organization";
 import { ADD_LIMIT_MS, RUN_LIMIT_MS } from "../memory/decision-add";
 import { notSentOf } from "../memory/decision-after-answer";
-import { sendOf } from "../memory/decision-fold";
 import {
   type Decision,
   doneSeenShownOf,
@@ -23,7 +22,7 @@ import {
   LOOK_LIMIT_MS,
 } from "../memory/decision-state";
 import { decisionsNow, type EndByHisWord } from "../memory/decisions";
-import { isBatchOf, type StoredDraft } from "../memory/draft";
+import type { StoredDraft } from "../memory/draft";
 import { sendLimitMs, sendStepsOf } from "../memory/draft-send";
 import type { Check } from "../memory/life-checks";
 import {
@@ -127,7 +126,7 @@ function tapOf(d: Decision, key?: string) {
       answer: d.answer,
       doneSeen: d.doneSeen,
       notSent: undefined,
-      sends: d.sends,
+      send: d.send,
     };
   }
   const v = key
@@ -137,26 +136,23 @@ function tapOf(d: Decision, key?: string) {
     answer: v?.answer,
     doneSeen: v?.doneSeen,
     notSent: v?.notSent,
-    sends: [] as Decision["sends"],
+    send: undefined,
   };
 }
 
-/** What a tap's send did, as the app shows it: none when it sends nothing; a batch's, each draft's in order (`sends`). */
+/** What a tap's send did, as the app shows it: none when it sends nothing. */
 function sendResultOf(d: Decision, tap: ReturnType<typeof tapOf>) {
   if (tap.notSent) {
     return { send: { ...notSentOf(d, tap.notSent), state: "not_sent" } };
   }
-  if (!(tap.answer && actDueOf(d) === "send")) {
+  if (!(tap.answer && d.draft && actDueOf(d) === "send")) {
     return { send: null };
   }
-  const sends = d.drafts.map((draft, i) =>
-    draftSentOf(draft, sendOf(tap.sends, i))
-  );
-  return isBatchOf(d) ? { send: null, sends } : { send: sends[0] };
+  return { send: draftSentOf(d.draft, tap.send) };
 }
 
-/** One draft's send as the app shows it: sent, may have gone, not sent (a batch's), or pending while it runs. */
-function draftSentOf(draft: StoredDraft, line?: Decision["sends"][number]) {
+/** A draft's send as the app shows it: sent, may have gone, or pending while it runs. */
+function draftSentOf(draft: StoredDraft, line?: Decision["send"]) {
   if (line?.kind === "sent") {
     return {
       at: line.at,
@@ -169,11 +165,13 @@ function draftSentOf(draft: StoredDraft, line?: Decision["sends"][number]) {
   if (!line) {
     return { state: "pending" };
   }
-  // Each state a literal: the phone's contract test reads them (`ContractTests.swift`).
-  const failed = { at: line.at, canRetry: false, reason: line.error };
-  return line.error.startsWith("not sent:")
-    ? { ...failed, state: "not_sent" }
-    : { ...failed, state: "may_have_gone" };
+  // Each state a literal: the phone's contract test reads them (`ContractTests.swift`). A `not sent:` voids the answer (`tap.notSent`).
+  return {
+    at: line.at,
+    canRetry: false,
+    reason: line.error,
+    state: "may_have_gone",
+  };
 }
 
 /** An act's outcome line as the proof shows it: when, and its error or what it made, without its line's bookkeeping. */
@@ -191,7 +189,7 @@ const shownOutcomeOf = <L extends { at: string; error?: string }>(
 async function decisionResult(ref: string, key?: string) {
   let d = decisionsNow().find((x) => x.id === ref) as Decision;
   // A repeat arrives while the first call's send still runs (a dropped stream): wait for its outcome, never send.
-  const end = performance.now() + sendLimitMs(d.drafts);
+  const end = performance.now() + sendLimitMs(d.draft);
   while (
     actDueOf(d) === "send" &&
     !actOutcomeOf(d, "send") &&
@@ -219,7 +217,7 @@ async function decisionResult(ref: string, key?: string) {
     done: [
       tap.answer,
       tap.notSent,
-      ...tap.sends,
+      tap.send,
       tap.doneSeen,
       ended,
       added,
@@ -327,7 +325,7 @@ function planOf(
   if (known) {
     return [
       "recorded",
-      ...(act === "send" ? sendStepsOf(known.drafts) : []),
+      ...(act === "send" ? sendStepsOf(known.draft) : []),
       ...(act === "end" && closing.some((s) => s.kind === "todo_item")
         ? [closedStepOf(false)]
         : []),
@@ -445,7 +443,7 @@ async function decisionActOf(
       closeWhole
     );
   };
-  const sendMs = act === "send" && known ? sendLimitMs(known.drafts) : 0;
+  const sendMs = act === "send" && known ? sendLimitMs(known.draft) : 0;
   const lookMs = act === "look" ? LOOK_LIMIT_MS : 0;
   const addMs = act === "add" ? ADD_LIMIT_MS : 0;
   const runMs = act === "run" ? RUN_LIMIT_MS : 0;
@@ -496,9 +494,7 @@ async function answer(ref: string, a: CheckAnswer, call: ToolCall) {
   }
   // One press is its key when his app gives one (a fresh press on a card that came back is a new answer), else what it says.
   const tapKey = `${ref}|${answerKey ?? saidOf(a)}`;
-  const failedKey = `${ref}|${answerKey}`;
-  const remembered =
-    rememberedTap(tapKey) ?? (answerKey ? rememberedTap(failedKey) : undefined);
+  const remembered = rememberedTap(tapKey);
   if (remembered) {
     return remembered;
   }
@@ -612,10 +608,11 @@ async function answer(ref: string, a: CheckAnswer, call: ToolCall) {
   // A fresh answer ends the earlier ones' memory (A, B, A is three answers). A Start the desk did not start stays
   // open for his next tap, which starts again; only the same tap's retry (same key) gets this result.
   forgetTaps(ref);
-  if ((start as { state?: string } | null)?.state !== "not_started") {
+  if (
+    answerKey ||
+    (start as { state?: string } | null)?.state !== "not_started"
+  ) {
     rememberTap(tapKey, result);
-  } else if (answerKey) {
-    rememberTap(failedKey, result);
   }
   return result;
 }

@@ -122,7 +122,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_check` and `cha
       .sort()
   ).toEqual([
     "answer_ask(entry,follows,partial,step,text)",
-    "answer_check(edit,name,note,options,person,rate,ref,revise,undo,until,value)",
+    "answer_check(edit,name,note,options,person,rate,ref,revise,undo,until)",
     "ask_main_session(catalog,files,matter,phoneChanges,react,screen,stop,tap,words,wroteAt)",
     "change_appointment(action,appointment)",
     "change_directory_entry(action,aliases,area,domains,goal,handles,id,kind,language,name,number,people,pictureFrom,projects,relation,repos,said,status,text)",
@@ -155,7 +155,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_check` and `cha
     "read_resource_samples()",
     "read_spending(month)",
     "read_thread(before,ifNot)",
-    "request_decision(ask,changed,context,deadline,doneSeenBy,draft,drafts,edits,gathered,keep,links,merges,needs,onSilence,options,plan,question,recommended,revises,subject,title,why,withdraw)",
+    "request_decision(ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,needs,onSilence,options,plan,question,recommended,revises,subject,title,why,withdraw)",
     "search(from,query,to)",
     "tell_life(asked,said)",
   ]);
@@ -520,21 +520,21 @@ test("an agent asks a decision; only he answers it, through answer_check; the ag
     question: decision.question,
     ref: id,
   });
-  expect(
-    await call("answer_check", { options: ["yes"], ref: id })
-  ).toMatchObject({ isError: true });
-  // His edit or change comes alone (one check for both): never silently beside a pick.
-  expect(
-    await call("answer_check", { options: ["yes"], ref: id, revise: "Hi" }, his)
-  ).toMatchObject({ isError: true });
+  const yes = { options: ["yes"], ref: id };
+  expect(await call("answer_check", yes)).toMatchObject({ isError: true });
+  // His edit or change comes alone, never beside a pick; an unknown argument (the parked `value`) is refused, never dropped.
+  const refuse = (over: object) =>
+    call("answer_check", { ...yes, ...over }, his);
+  expect(await refuse({ revise: "Hi" })).toMatchObject({ isError: true });
+  expect(await refuse({ value: "go" })).toMatchObject({ isError: true });
   // His edit alone answers with the new card's ref, the shape his phone decodes.
   const hand = await import("../../memory/hand-edit");
   using _edit = spyOn(hand, "editDraftByHand").mockReturnValue("dec_new");
   const edited = await call("answer_check", { edit: "Hi", ref: id }, his);
   expect(edited.content[0].text).toBe('{"kind":"edited","ref":"dec_new"}');
-  expect(
-    await call("answer_check", { note: "go", options: ["yes"], ref: id }, his)
-  ).toMatchObject({ isError: false });
+  expect(await call("answer_check", { ...yes, note: "go" }, his)).toMatchObject(
+    { isError: false }
+  );
   expect(logged().at(-1)).toMatchObject({
     steps: [{ step: "plan" }, { step: "recorded" }],
     tool: "answer_check",

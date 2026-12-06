@@ -1,7 +1,6 @@
 import { MIN } from "../core/clock";
 import { LIBRARY, readSlips, type Slip } from "../sources/photos";
-import { isPaidCardOf } from "./decision-fold";
-import { settledAtOf } from "./decision-state";
+import { isPaidCardOf, settledAtOf } from "./decision-state";
 import { decisionsNow } from "./decisions";
 import { amountOf } from "./needs";
 import { enabledSources } from "./sources";

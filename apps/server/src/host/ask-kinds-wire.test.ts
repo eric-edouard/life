@@ -237,7 +237,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       clips: [],
       context: d.context || null,
       deadline: d.deadline,
-      draft: d.drafts[0] ?? null,
+      draft: d.draft ?? null,
       group: "decision",
       isPlan: false,
       kind: "decision",
