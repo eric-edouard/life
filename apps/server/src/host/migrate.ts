@@ -158,12 +158,25 @@ interface MemoryStep {
  * Rewrites `memory/<file>` in `dir` line for line (same count, same order, `writeWhole`) when a line is old, under
  * memory's lock, committed in his data repo before and after. Only the app does it on his own data: a checkout stops.
  */
+/** A file's whole lines and its unterminated tail (a crash's), its whole JSON tail among the lines, so a rewrite keeps every byte it doesn't own. */
+function linesAndTailOf(path: string) {
+  const lines = linesOf(path);
+  const text = readFileSync(path, "utf8");
+  const tail = text.slice(text.lastIndexOf("\n") + 1);
+  try {
+    JSON.parse(tail);
+    return { lines: [...lines, tail], tail: "", wholeTail: tail !== "" };
+  } catch {
+    return { lines, tail, wholeTail: false };
+  }
+}
+
 async function rewriteMemoryLines(dir: string, step: MemoryStep) {
   const path = join(dir, "memory", step.file);
   const to = join(dir, "memory", step.to ?? step.file);
   const isDue = () =>
     existsSync(path) &&
-    (step.to !== undefined || linesOf(path).some(step.isOld));
+    (step.to !== undefined || linesAndTailOf(path).lines.some(step.isOld));
   if (!isDue()) {
     return;
   }
@@ -181,14 +194,16 @@ async function rewriteMemoryLines(dir: string, step: MemoryStep) {
     if (step.to && existsSync(to)) {
       throw new Error(`${step.what}: memory/${step.to} is already there`);
     }
-    const lines = linesOf(path);
+    const { lines, tail, wholeTail } = linesAndTailOf(path);
     if (isRepo) {
       await commitMemory(["memory"], step.before, dir);
     }
-    // Rewritten in place, then renamed at once: a stop between leaves one file, its lines read again the same.
+    // Rewritten in place, then renamed at once: a stop between leaves one file, its lines read again the same. An
+    // unterminated tail stays unterminated: a whole row rewritten like the others, a torn one byte for byte.
+    const out = lines.map(step.lineOf).join("\n");
     writeWhole(
       path,
-      lines.length ? `${lines.map(step.lineOf).join("\n")}\n` : ""
+      wholeTail ? out : `${lines.length ? `${out}\n` : ""}${tail}`
     );
     if (step.to) {
       renameSync(path, to);

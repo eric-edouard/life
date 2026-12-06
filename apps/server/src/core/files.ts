@@ -299,11 +299,12 @@ export function* readLines(
 
 const reads = new Map<string, Kept<unknown>>();
 
-/** The 1-based line starting at byte `at` of `path`: read whole, only to name a bad line in its error. */
-const lineNumberAt = (path: string, at: number) =>
-  readFileSync(path)
-    .subarray(0, at)
-    .filter((b) => b === 10).length + 1;
+/** The 1-based line starting at byte `at` of open file `fd` (the one being read): only to name a bad line in its error. */
+function lineNumberAt(fd: number, at: number) {
+  const before = Buffer.alloc(at);
+  readSync(fd, before, 0, at, 0);
+  return before.filter((b) => b === 10).length + 1;
+}
 
 /**
  * An append-only file as `add` folds its rows, kept per process (`readFolded`): a read parses only the complete lines
@@ -343,7 +344,7 @@ export function readAppended<T, F>(
               return schema.parse(JSON.parse(text));
             } catch (error) {
               throw new Error(
-                `${path} line ${lineNumberAt(path, at)}: ${
+                `${path} line ${lineNumberAt(fd, at)}: ${
                   error instanceof z.ZodError
                     ? error.issues
                         .map((i) => `${i.path.join(".")}: ${i.message}`)
