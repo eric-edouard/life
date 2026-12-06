@@ -4,15 +4,18 @@
       "kind": "person",
       "line": "baker, Test Bakery",
       "name": "Test Ana",
+      "picture": {
+        "id": "00000000000000000000000000000a01"
+      },
       "ref": "person:test-ana",
-      "needsYou": false
+      "needsYou": true
     },
     {
       "kind": "organization",
       "line": "where Test Ana works",
       "name": "Test Bakery",
       "ref": "person:test-bakery",
-      "needsYou": false
+      "needsYou": true
     }
   ]
 }

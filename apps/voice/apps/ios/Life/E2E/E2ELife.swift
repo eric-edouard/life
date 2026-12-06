@@ -98,7 +98,7 @@
             var progress: [String]?
             /// `before_result`: the connection closes once the progress is sent (the answer was recorded all the same).
             var drop: String?
-            /// The result: a fixture of `wire/`, or a tool error text.
+            /// The result: a fixture under `fixtures/`, or a tool error text.
             var then: String?
             var error: String?
             /// Life's state moves on once it has this answer: the next step begins.
@@ -289,14 +289,15 @@
             return data
         }
 
-        /// A fixture of `wire/`. A `read_thread_*` holds only what differs from `wire/thread/opening.json`: its `items`
-        /// replace the opening's of the same id (the others follow), and its `without` ids leave the opening's items out.
+        /// A fixture under `fixtures/` (`wire/life/`: a server test's; `e2e/`: hand-made). One in `e2e/opening/` holds only
+        /// what differs from `e2e/opening.json`: its `items` replace the opening's of the same id (the others follow), and
+        /// its `without` ids leave the opening's items out.
         private func fixture(_ path: String, in held: Held) -> String {
             func text(_ path: String) -> String? {
-                try? String(contentsOf: held.fixtures.appending(path: "wire/\(path)"), encoding: .utf8)
+                try? String(contentsOf: held.fixtures.appending(path: path), encoding: .utf8)
             }
-            let base = "thread/opening.json"
-            guard path.hasPrefix("thread/read_thread_"), var read = text(path).flatMap(Self.object),
+            let base = "e2e/opening.json"
+            guard path.hasPrefix("e2e/opening/"), var read = text(path).flatMap(Self.object),
                 let opening = text(base).flatMap(Self.object)
             else { return text(path) ?? "{}" }
             let own = read["items"] as? [[String: Any]] ?? []
@@ -378,7 +379,7 @@
                             steps.isEmpty ? [] : [["plan": steps, "limitSeconds": 45]] + steps.map { ["step": $0] }
                         let text =
                             answer.error ?? answer.then.flatMap {
-                                try? String(contentsOf: now.fixtures.appending(path: "wire/\($0)"), encoding: .utf8)
+                                try? String(contentsOf: now.fixtures.appending(path: $0), encoding: .utf8)
                             } ?? "{}"
                         if answer.error == nil, text.contains("\"state\": \"answered\"") { now.answered[ref] = text }
                         return (

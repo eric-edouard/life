@@ -6,9 +6,9 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "life/read_thread_draft.json",
-        "fetch": "life/read_people_and_organizations_now.json",
-        "read_matter": "life/read_matter.json"
+        "read_thread": "wire/life/read_thread_draft.json",
+        "fetch": "wire/life/read_people_and_organizations_now.json",
+        "read_matter": "wire/life/read_matter.json"
       }
     }
   ],

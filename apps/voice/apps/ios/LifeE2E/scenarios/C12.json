@@ -6,7 +6,7 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "thread/read_thread_person.json"
+        "read_thread": "e2e/opening/person.json"
       }
     }
   ],
@@ -16,7 +16,7 @@
       "options": [
         "who"
       ],
-      "then": "life/answer_check_sent.json"
+      "then": "wire/life/answer_check_sent.json"
     }
   ],
   "items": [

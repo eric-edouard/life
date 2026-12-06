@@ -27,17 +27,21 @@ private func row(_ name: String, _ level: String?, kind: String = "person", need
     #expect(now.row.party.ref == "person:test-ana")
     // An ask about her waits on him: its ref, for the thread's live row, and Life's reading of her, as written.
     #expect(now.row.needsYou == true)
-    #expect(now.asks == ["dec_000000000001"])
-    #expect(now.situation.map(\.cites.count) == [2, 2])
+    #expect(now.asks == ["at:person:test-bakery~person:test-ana~babe3050"])
+    #expect(now.situation.map(\.cites) == [["person:test-ana"]])
     #expect(now.parties.map(\.ref) == ["person:test-ana"])
 }
 
 @Test func hisPicturePickReadsOffThePartyLifeSent() throws {
     let now = try decoded(PersonNow.self, wireText("life/read_people_and_organizations_now.json"))
     #expect(now.pictures.map(\.source) == ["contacts", "whatsapp"])
-    // She shows no picture although she has some: his pick is "none".
-    #expect(now.pictureInUse == PersonNow.noPicture)
+    #expect(now.pictureInUse == "contacts")
     #expect(now.picturesFrom == "From Contacts and WhatsApp")
+    // She shows no picture although she has some: his pick is "none".
+    let hidden = try decoded(
+        PersonNow.self,
+        #"{"ref":"person:kim","name":"Kim","kind":"person","pictures":[{"id":"b1","source":"contacts"}]}"#)
+    #expect(hidden.pictureInUse == PersonNow.noPicture)
     let shown = try decoded(
         PersonNow.self,
         #"{"ref":"person:kim","name":"Kim","kind":"person","picture":{"id":"b2"},"pictures":[{"id":"b1","source":"contacts"},{"id":"b2","source":"whatsapp"},{"id":"b3","source":"instagram"}]}"#

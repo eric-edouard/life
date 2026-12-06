@@ -6,12 +6,12 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "life/read_thread_draft.json"
+        "read_thread": "wire/life/read_thread_draft.json"
       }
     },
     {
       "reads": {
-        "read_thread": "life/read_thread_settled_imessage.json"
+        "read_thread": "wire/life/read_thread_settled_imessage.json"
       }
     }
   ],
@@ -25,7 +25,7 @@
         "Sending"
       ],
       "drop": "before_result",
-      "then": "life/answer_check_sent.json"
+      "then": "wire/life/answer_check_sent.json"
     }
   ],
   "items": [
