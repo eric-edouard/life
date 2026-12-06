@@ -302,3 +302,42 @@ struct PlanSentence: View {
         return step.by == .owner ? "Your part: \(text)\(when)." : "I \(text)\(when)."
     }
 }
+
+/// Shared need-selection view for both the main app (`AskLook`) and the expanded notification (`NotificationCardView`):
+/// renders QR pay codes, events, paid runs, amounts, and ordinary need rows in one place, delegating link presentation
+/// to the caller (`LinkCard` in the app, `NeedRows` in the extension).
+struct CardNeedsView<LinkContent: View>: View {
+    let check: Check
+    @ViewBuilder let link: (Check.Need) -> LinkContent
+
+    private var specials: [Check.Need] {
+        (check.needs ?? []).filter { [.link, .event, .apify].contains($0.kind) }
+    }
+
+    var body: some View {
+        if let code = check.payCode {
+            PayCodeBox(code: code)
+            let rows = check.shownNeedRows
+            if !rows.isEmpty { NeedRows(rows: rows) }
+        } else if let needs = check.needs, !needs.isEmpty {
+            ForEach(Array(specials.enumerated()), id: \.offset) { _, need in
+                switch need.kind {
+                case .link: link(need)
+                case .event: EventBox(rows: need.rows)
+                case .apify: SpendLine(line: need.line)
+                default: EmptyView()
+                }
+            }
+            let rows = needs.filter { ![.link, .event, .apify].contains($0.kind) }.flatMap(\.rows)
+            ForEach(Array(rows.filter { $0.glyph == .amount }.enumerated()), id: \.offset) { _, row in
+                if case .copy(let figure, _)? = row.action {
+                    AmountBox(text: row.text, copy: figure)
+                } else {
+                    AmountBox(text: row.text)
+                }
+            }
+            let others = rows.filter { $0.glyph != .amount }
+            if !others.isEmpty { NeedRows(rows: others) }
+        }
+    }
+}

@@ -18,17 +18,11 @@ struct DraftBlock: View {
     /// says nothing under it.
     /// On paper of its own (the notification); in an ask it sits on the thing's `tile` with no box.
     var isBoxed = true
-    /// The chat's own scroll, for a notification that cannot scroll; none on a page, which scrolls once, whole.
-    var maxChatHeight: CGFloat?
 
     @Environment(\.calendar) private var calendar
 
-    init?(
-        check: Check, delivery: DraftDelivery = .notSent, isBoxed: Bool = true,
-        maxChatHeight: CGFloat? = nil
-    ) {
+    init?(check: Check, delivery: DraftDelivery = .notSent, isBoxed: Bool = true) {
         guard let draft = check.draft else { return nil }
-        self.maxChatHeight = maxChatHeight
         (self.check, self.draft, self.delivery, self.isBoxed) = (
             check, draft, delivery, isBoxed
         )
@@ -51,13 +45,6 @@ struct DraftBlock: View {
             }
             if draft.isMail {
                 mail
-            } else if let maxChatHeight {
-                ViewThatFits(in: .vertical) {
-                    chat
-                    ScrollView { chat }.defaultScrollAnchor(.bottom)
-                }
-                .frame(maxHeight: maxChatHeight)
-                .fixedSize(horizontal: false, vertical: true)
             } else {
                 chat
             }
@@ -166,12 +153,12 @@ struct DraftBlock: View {
         }
     }
 
-    /// The message a reply or a reaction is on, as Life stamped it: its sender as the network named them, one line of
-    /// its words, in the platform's quote (WhatsApp's with its bar).
+    /// The message a reply or a reaction is on, as Life stamped it: its sender as the network named them, and its
+    /// whole text, in the platform's quote (WhatsApp's with its bar).
     private func quote(_ quoted: Check.Draft.Quoted) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(quoted.sender).font(.heading).foregroundStyle(look.bar)
-            Text(quoted.text).font(.line).lineLimit(1).opacity(0.9)
+            Text(quoted.text).font(.line).fixedSize(horizontal: false, vertical: true).opacity(0.9)
         }
         .padding(.horizontal, 9).padding(.vertical, 5).frame(maxWidth: .infinity, alignment: .leading)
         .background(look.quoteTint, in: .rect(cornerRadius: Metrics.Radius.control))

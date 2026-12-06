@@ -44,7 +44,7 @@ struct NotificationCardView: View {
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let draftView = DraftBlock(check: check, isBoxed: false, maxChatHeight: nil) {
+            if let draftView = DraftBlock(check: check, isBoxed: false) {
                 draftView
             }
         } else {
@@ -64,7 +64,7 @@ struct NotificationCardView: View {
         let matter = check.shownMatter
         let lead = [who, matter?.name].compactMap { $0 }.joined(separator: " · ")
         let deadline = check.deadline.map { DeadlineWords.when($0) }
-        let isUrgent = check.deadline.map { $0.timeIntervalSinceNow <= 3 * 3600 } ?? false
+        let isUrgent = check.isDeadlineToday()
 
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             HStack(spacing: Metrics.Spacing.s) {
@@ -116,12 +116,8 @@ struct NotificationCardView: View {
             SaidMessage(text: since.text, line: since.line().nilIfEmpty)
         }
 
-        if let code = check.payCode {
-            PayCodeBox(code: code)
-            let rows = check.shownNeedRows
-            if !rows.isEmpty { NeedRows(rows: rows) }
-        } else if let needs = check.needs, !needs.isEmpty {
-            needsView(needs)
+        CardNeedsView(check: check) { need in
+            NeedRows(rows: need.rows)
         }
 
         let hasRichBody =
@@ -136,30 +132,6 @@ struct NotificationCardView: View {
                 .foregroundStyle(Palette.muted)
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    @ViewBuilder private func needsView(_ needs: [Check.Need]) -> some View {
-        let specials = needs.filter { [.link, .event, .apify].contains($0.kind) }
-        ForEach(Array(specials.enumerated()), id: \.offset) { _, need in
-            switch need.kind {
-            case .event: EventBox(rows: need.rows)
-            case .apify: SpendLine(line: need.line)
-            case .link: NeedRows(rows: need.rows)
-            default: EmptyView()
-            }
-        }
-        let standardRows = needs.filter { ![.link, .event, .apify].contains($0.kind) }.flatMap(\.rows)
-        ForEach(Array(standardRows.filter { $0.glyph == .amount }.enumerated()), id: \.offset) { _, row in
-            if case .copy(let figure, _)? = row.action {
-                AmountBox(text: row.text, copy: figure)
-            } else {
-                AmountBox(text: row.text)
-            }
-        }
-        let others = standardRows.filter { $0.glyph != .amount }
-        if !others.isEmpty {
-            NeedRows(rows: others)
         }
     }
 

@@ -136,10 +136,6 @@ private struct AskBody: View {
     let look: AskLook
     var pick: (Party) -> Void = { _ in }
 
-    private var specials: [Check.Need] {
-        (check.needs ?? []).filter { [.link, .event, .apify].contains($0.kind) }
-    }
-
     var body: some View {
         // Nothing to show takes no room: an empty stack would still take its gap on the page.
         Group(subviews: parts) { parts in
@@ -185,39 +181,15 @@ private struct AskBody: View {
     }
 
     @ViewBuilder private var needsPart: some View {
-        if let code = check.payCode {
-            PayCodeBox(code: code)
-            let rows = check.shownNeedRows
-            if !rows.isEmpty { NeedRows(rows: rows) }
-        } else if let needs = check.needs, !needs.isEmpty {
-            ForEach(Array(specials.enumerated()), id: \.offset) { _, need in special(need) }
-            let rows = needs.filter { ![.link, .event, .apify].contains($0.kind) }.flatMap(\.rows)
-            ForEach(Array(rows.filter { $0.glyph == .amount }.enumerated()), id: \.offset) { _, row in
-                if case .copy(let figure, _)? = row.action {
-                    AmountBox(text: row.text, copy: figure)
-                } else {
-                    AmountBox(text: row.text)
-                }
-            }
-            let others = rows.filter { $0.glyph != .amount }
-            if !others.isEmpty { NeedRows(rows: others) }
-        }
-        if let app = check.bankApp { BankAppCard(app: app) }
-        if let foot { AskFoot(text: foot) }
-    }
-
-    @ViewBuilder private func special(_ need: Check.Need) -> some View {
-        switch need.kind {
-        case .link:
+        CardNeedsView(check: check) { need in
             if case .open(let url, _)? = need.rows.first?.action {
                 LinkCard(url: url, line: need.rows.first?.text)
             } else {
                 NeedRows(rows: need.rows)
             }
-        case .event: EventBox(rows: need.rows)
-        case .apify: SpendLine(line: need.line)
-        default: EmptyView()
         }
+        if let app = check.bankApp { BankAppCard(app: app) }
+        if let foot { AskFoot(text: foot) }
     }
 
     /// One muted line on what a tap leads to.

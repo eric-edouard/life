@@ -21,6 +21,12 @@ public enum DeadlineWords {
 }
 
 extension Check {
+    /// Whether the card's deadline falls today or tonight (the shared urgency rule for thread markers and expanded
+    /// notification headers).
+    public func isDeadlineToday(now: Date = .now, calendar: Calendar = .current) -> Bool {
+        deadline.map { ["today", "tonight"].contains(DeadlineWords.day($0, now: now, calendar: calendar)) } ?? false
+    }
+
     /// The one line above an ask's answers: "Answer by Thu 18:00", or, when the agent goes on by itself with one of the
     /// answers, "After Thu 18:00 it goes ahead" (it is the filled one) or "it goes with <that answer>". Nil without a deadline. A draft never goes by itself.
     public func deadlineLine(locale: Locale = .current, timeZone: TimeZone = .current) -> String? {

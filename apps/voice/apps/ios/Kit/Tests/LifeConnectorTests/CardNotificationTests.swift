@@ -339,3 +339,31 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(dropAction.identifier == "option:drop")
     #expect(dropAction.options.contains(.destructive))
 }
+
+@Test func multilineQuotedReactionKeepsEveryLineAndUrgencyMatchesSameDayRule() throws {
+    let reaction =
+        #","draft":{"to":"Maya","channel":"whatsapp","reaction":"👍","quoted":{"sender":"Maya","text":"Line one\nLine two\nLine three"}}"#
+    let json = check(pushId: "0123456789abcdef", extra: reaction).replacingOccurrences(
+        of: #""options":[]"#,
+        with: #""options":[{"id":"send","label":"Send","outgoing":true}]"#
+    )
+    let note = try #require(CardNotification.of(pushId: "0123456789abcdef", inbox: inbox([json]), asksFaceID: false))
+    #expect(note.body.contains("Line one\nLine two\nLine three"))
+    let card = try #require(CardNotification.card(in: ["card": note.card]))
+    #expect(card.draft?.quoted?.text == "Line one\nLine two\nLine three")
+    #expect(
+        CardNotification.actions(card).map(\.identifier) == [
+            CardNotification.send, CardNotification.reply, CardNotification.later,
+        ])
+
+    // Urgency matches the thread's same-day rule (even more than 3 hours away).
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = .gmt
+    let now = Date(timeIntervalSince1970: 1_796_544_000)  // 2026-12-06 08:00:00Z
+    let tonightJson = check(pushId: "0123456789abcdef", extra: #","deadline":"2026-12-06T20:00:00Z""#)
+    let tomorrowJson = check(pushId: "0123456789abcdef", extra: #","deadline":"2026-12-07T09:00:00Z""#)
+    let tonight = try #require(CardNotification.card(in: ["card": tonightJson]))
+    let tomorrow = try #require(CardNotification.card(in: ["card": tomorrowJson]))
+    #expect(tonight.isDeadlineToday(now: now, calendar: cal))
+    #expect(!tomorrow.isDeadlineToday(now: now, calendar: cal))
+}
