@@ -13,6 +13,7 @@ import {
   nextNewsOf,
   type Reads,
   untilNews,
+  untoldOf,
   watchSaved,
 } from "./holds";
 import {
@@ -20,7 +21,6 @@ import {
   liveRefusalsOf,
   type State,
   streamsOf,
-  untoldOf,
   waitReadsOf,
 } from "./poc";
 import { holdChangesOf, readHisMessages } from "./step-ins";

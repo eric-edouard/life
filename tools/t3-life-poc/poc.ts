@@ -31,6 +31,7 @@ import {
   nextNewsOf,
   type Reads,
   untilNews,
+  untoldOf,
   watchSaved,
 } from "./holds";
 import {
@@ -312,12 +313,6 @@ async function wakeOnEvents(
   }
   return missed;
 }
-
-/** The refusals a session has not heard yet: each stream's own, so two refused streams never undo each other. */
-export const untoldOf = (
-  refused: readonly { key: string; why: string }[],
-  ledger: Readonly<Record<string, string>>
-) => refused.filter(({ key, why }) => ledger[key] !== why);
 
 /** A wait's streams, each by its key: its messages are held between ticks, its calls, payments and arrivals not. */
 const waitStreamsOf = (thread: string, wait: Wait) =>

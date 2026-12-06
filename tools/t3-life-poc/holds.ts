@@ -145,3 +145,9 @@ export async function untilNews(
   stop.abort();
   return { ended, news };
 }
+
+/** The refusals a session has not heard yet: each stream's own, so two refused streams never undo each other. */
+export const untoldOf = (
+  refused: readonly { key: string; why: string }[],
+  ledger: Readonly<Record<string, string>>
+) => refused.filter(({ key, why }) => ledger[key] !== why);
