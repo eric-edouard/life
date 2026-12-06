@@ -8,6 +8,7 @@ import {
   answerAsk,
   answerTextOf,
   askMessageOf,
+  nextAskPollOf,
   Refused,
   type Run,
   readRun,
@@ -402,4 +403,21 @@ test("his ask opens with its answer, a card it asked linked after, never retold"
   const message = askMessageOf(asked);
   expect(message).toContain("open with the answer to the question he asked");
   expect(message).toContain("Never restate what a card shows");
+});
+
+// Regression (long-poll-wait, 6 Dec 2026): his asks were polled every second all day. Held past the newest ask taken,
+// unheld while one refused at pick-up still waits (so it is taken again within a second).
+test("long-poll-wait: his asks' next poll is held past the newest taken, unheld while a refused one waits", () => {
+  expect(nextAskPollOf(new Set(), new Set())).toEqual({
+    cursor: undefined,
+    wait: 50_000,
+  });
+  expect(nextAskPollOf(new Set([3, 9, 4]), new Set())).toEqual({
+    cursor: "9",
+    wait: 50_000,
+  });
+  expect(nextAskPollOf(new Set([9]), new Set([4]))).toEqual({
+    cursor: "9",
+    wait: 0,
+  });
 });

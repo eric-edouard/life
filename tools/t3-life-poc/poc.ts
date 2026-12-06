@@ -9,6 +9,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  watch as watchFolder,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
@@ -16,6 +17,7 @@ import { join } from "node:path";
 import { answerArgsOf, Refused, watchAsks } from "./asks";
 import {
   DIR,
+  HOLD_MS,
   isLifeUp,
   type Polled,
   pair,
@@ -49,7 +51,7 @@ const T3_HOME = process.env.T3CODE_HOME ?? join(HOME, ".t3");
 const T3_STORE = join(T3_HOME, "userdata/statev2.sqlite");
 const LABEL = "com.t3-life-poc.watcher";
 const PLIST = join(HOME, "Library/LaunchAgents", `${LABEL}.plist`);
-/** How often waits are polled: an agent of his waking within 15 s is soon enough (the owner, 6 Dec 2026). */
+/** The least time between two ticks, and the wait after an outage: an agent of his waking within 15 s is soon enough (the owner, 6 Dec 2026). */
 const TICK_MS = 15_000;
 const MATTERS_EVERY_MS = 60_000;
 /** How often the matters its waits watch are read for his hold: no event names a hold change, and it only feeds the step-ins log. */
@@ -143,6 +145,7 @@ async function wake(w: Omit<Wake, "at" | "delivery">, message: string) {
   );
 }
 
+
 async function logHisSteps(
   state: State,
   waits: ReturnType<typeof readWaits>,
@@ -158,18 +161,20 @@ async function logHisSteps(
     return;
   }
   holdsReadAt = Date.now();
-  const owned = [...new Set(waits.flatMap((w) => w.wait.matters ?? []))];
-  const now: Record<string, string | undefined> = {};
-  for (const id of owned) {
-    // A matter a re-group retired ("No matter …") is skipped alone; the session's own wake tells it nothing new.
-    // biome-ignore lint/performance/noAwaitInLoops: few matters; one at a time keeps the connector calm
-    const m = (await tool("read_matter", { id }).catch(() => null)) as {
-      ownerHoldsSince?: string;
-    } | null;
-    if (m) {
-      now[id] = m.ownerHoldsSince;
-    }
+  const owned = new Set(waits.flatMap((w) => w.wait.matters ?? []));
+  if (owned.size === 0) {
+    return;
   }
+  // One read of every open matter, never `ifNot`: its version doesn't carry his hold.
+  const { matters } = (await tool("read_matters", { state: "open" })) as {
+    matters: { id: string; ownerHoldsSince?: string }[];
+  };
+  // A matter no longer open (closed, or retired by a re-group) is skipped: the session's own wake tells it nothing new.
+  const now = Object.fromEntries(
+    matters
+      .filter((m) => owned.has(m.id))
+      .map((m) => [m.id, m.ownerHoldsSince])
+  );
   logStepIns(
     DIR,
     holdChangesOf(
@@ -222,8 +227,7 @@ async function wakeOnEvents(
   for (const filter of wait.events ?? []) {
     for (const { args, name } of pollsOf(filter)) {
       if (name === "message.received" || slow) {
-        // A message's key stays as it was, so a running wait keeps its place.
-        const key = `${thread}:${name === "message.received" ? "" : `${name}:`}${JSON.stringify(filter)}`;
+        const key = streamKeyOf(thread, name, filter);
         // biome-ignore lint/performance/noAwaitInLoops: one poll at a time keeps the connector calm
         const read = await pollPast(name, args, state.cursors[key]);
         hits.push(...read.events);
@@ -249,6 +253,76 @@ async function wakeOnEvents(
     );
   }
   Object.assign(state.cursors, next);
+}
+
+/** A wait's stream's cursor key: a message's stays as it was, so a running wait keeps its place. */
+const streamKeyOf = (thread: string, name: string, filter: unknown) =>
+  `${thread}:${name === "message.received" ? "" : `${name}:`}${JSON.stringify(filter)}`;
+
+/**
+ * The streams a tick reads on every tick, each from its cursor: his answers to this POC's decisions, the arrivals
+ * handed it (with a main session) and each wait's messages. Calls, payments and arrivals of a wait are read each minute.
+ */
+const streamsOf = (
+  state: State,
+  waits: ReturnType<typeof readWaits>,
+  main: string | undefined
+) => [
+  ...DECISION_EVENTS.map((name) => ({
+    args: {},
+    cursor: state.cursors[`decision:${name}`],
+    name,
+  })),
+  ...(main
+    ? [{ args: {}, cursor: state.cursors.arrivals, name: "arrival.confirmed" }]
+    : []),
+  ...waits.flatMap(({ thread, wait }) =>
+    (wait.events ?? []).flatMap((filter) =>
+      pollsOf(filter)
+        .filter((p) => p.name === "message.received")
+        .map(({ args, name }) => ({
+          args,
+          cursor: state.cursors[streamKeyOf(thread, name, filter)],
+          name,
+        }))
+    )
+  ),
+];
+
+/**
+ * Until the next tick: a held poll of each stream answers (news, or its deadline), a wait is saved, `untilMs` passes (a
+ * deadline, the minute's reads) or `TICK_MS` after an outage. The polls are signals only: the tick reads past its
+ * cursors. A stream Life refuses never ends the wait (its wait's session heard it).
+ */
+async function untilNews(
+  streams: ReturnType<typeof streamsOf>,
+  untilMs: number
+) {
+  const stop = new AbortController();
+  const saved = new Promise<"news">((done) => {
+    const folder = existsSync(WAITS)
+      ? watchFolder(WAITS, () => done("news"))
+      : undefined;
+    stop.signal.addEventListener("abort", () => folder?.close());
+  });
+  const held = streams.map(({ args, cursor, name }) =>
+    poll(name, args, cursor, { signal: stop.signal, wait: HOLD_MS }).then(
+      () => "news" as const,
+      (e) =>
+        e instanceof Refused
+          ? new Promise<never>(() => undefined)
+          : ("down" as const)
+    )
+  );
+  const ended = await Promise.race([
+    ...held,
+    saved,
+    Bun.sleep(Math.max(0, untilMs)).then(() => "due" as const),
+  ]);
+  stop.abort();
+  if (ended === "down") {
+    await Bun.sleep(TICK_MS);
+  }
 }
 
 /** A wait past its deadline wakes its thread once per deadline. */
@@ -404,14 +478,15 @@ async function watch() {
     call: tool,
     dir: DIR,
     main: () => readMain()?.thread,
-    poll: () => poll("ask.received", {}, undefined),
+    poll: (cursor, wait) => poll("ask.received", {}, cursor, { wait }),
     send,
     store: T3_STORE,
   });
   let lastMatters = 0;
   for (;;) {
+    const started = Date.now();
     const state = readState();
-    const readMatters = Date.now() - lastMatters >= MATTERS_EVERY_MS;
+    const readMatters = started - lastMatters >= MATTERS_EVERY_MS;
     try {
       // biome-ignore lint/performance/noAwaitInLoops: the watcher's loop: one tick, then the next
       await tick(state, readMatters);
@@ -423,7 +498,18 @@ async function watch() {
     }
     // Saved after each tick, even a failed one: what was woken keeps its cursor.
     writeJson(statePath, state);
-    await Bun.sleep(TICK_MS);
+    const waits = readWaits();
+    const deadlines = waits.flatMap(({ thread, wait }) =>
+      wait.until && state.fired[thread] !== wait.until
+        ? [Date.parse(wait.until)]
+        : []
+    );
+    // At least `TICK_MS` apart, whatever woke it.
+    await Bun.sleep(Math.max(0, TICK_MS - (Date.now() - started)));
+    await untilNews(
+      streamsOf(state, waits, readMain()?.thread),
+      Math.min(lastMatters + MATTERS_EVERY_MS, ...deadlines) - Date.now()
+    );
   }
 }
 

@@ -1,9 +1,9 @@
 import { Database } from "bun:sqlite";
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { appendJsonl } from "../core/files";
-import { DESK_STORE } from "../core/paths";
+import { DESK_STORE, DESK_WRITTEN } from "../core/paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../core/platform";
 import { setSettings } from "../core/settings";
@@ -11,7 +11,7 @@ import { recordDelivered } from "../memory/decision-delivery";
 import { DECISIONS, DECISIONS_VERSION, Line } from "../memory/decision-lines";
 import { answerDecision, withdrawDeletedCards } from "../memory/decisions";
 import { askFilePathOf } from "./ask-files";
-import { pollEvents } from "./event-poll";
+import { pollEvents, pollEventsHeld } from "./event-poll";
 
 // `ask.received`: every ask of his still waiting (asked within 30 min), on every poll, for the answerer alone, each with
 // his words, the talk and cards just before, and his screen. A made-up thread.
@@ -235,4 +235,107 @@ test("arrival.confirmed: the answerer alone, from its cursor; a first poll reads
   expect(next.events.map((e) => e.eventId)).toEqual(["arrival:whatsapp:2"]);
   expect((await arrivalPoll(next.cursor)).events).toEqual([]);
   await expect(arrivalPoll(null, "another")).rejects.toThrow("asksAnsweredBy");
+});
+
+// Regression (long-poll-wait, 6 Dec 2026): his T3 trial polled every second (273k polls a day, 0.06% with an event).
+// A held poll answers when the desk writes its signal, at its deadline, or when the caller goes.
+const entryOf = (e: { data: unknown }) => (e.data as { entry: number }).entry;
+const held = (
+  cursor: string | null,
+  wait: number,
+  abort = new AbortController().signal
+) =>
+  pollEventsHeld(
+    { arguments: {}, cursor, name: "ask.received", wait },
+    "t3-test",
+    abort
+  );
+
+test("long-poll-wait: a held ask poll answers as soon as the desk's signal is written, not before", async () => {
+  const started = performance.now();
+  const answer = held(null, 5000);
+  await Bun.sleep(200);
+  const id = entry("Held?");
+  writeFileSync(DESK_WRITTEN, "");
+  const r = await answer;
+  const took = performance.now() - started;
+  expect(r.events.map(entryOf)).toEqual([id]);
+  expect(took).toBeGreaterThan(190);
+  expect(took).toBeLessThan(1000);
+});
+
+test("long-poll-wait: an ask the caller already has holds it to the deadline; a newer one answers with every waiting ask", async () => {
+  const old = entry("Already had");
+  const started = performance.now();
+  const stale = await held(String(old), 300);
+  expect(performance.now() - started).toBeGreaterThan(290);
+  // At the deadline: every ask still waiting, as an unheld poll gives.
+  expect(stale.events.map(entryOf)).toEqual([old]);
+  const answer = held(String(old), 5000);
+  await Bun.sleep(100);
+  const fresh = entry("New");
+  writeFileSync(DESK_WRITTEN, "");
+  expect((await answer).events.map(entryOf)).toEqual([old, fresh]);
+});
+
+test("long-poll-wait: a held poll ends when its caller goes; without `wait` it answers at once", async () => {
+  const gone = new AbortController();
+  const started = performance.now();
+  const answer = held(null, 5000, gone.signal);
+  await Bun.sleep(100);
+  gone.abort();
+  expect((await answer).events).toEqual([]);
+  expect(performance.now() - started).toBeLessThan(1000);
+  const at = performance.now();
+  await pollEventsHeld(
+    { arguments: {}, cursor: null, name: "ask.received" },
+    "t3-test",
+    new AbortController().signal
+  );
+  expect(performance.now() - at).toBeLessThan(500);
+});
+
+test("long-poll-wait: a held decisions poll answers when his answer's line is written, from the cursor it carried", async () => {
+  const id = "dec_0000000000d1";
+  const at = new Date(Date.now() - 60_000);
+  appendJsonl(DECISIONS, Line, [
+    {
+      asker: "t3-test",
+      at: at.toISOString(),
+      context: "",
+      deadline: new Date(Date.now() + 86_400_000).toISOString(),
+      id,
+      kind: "asked",
+      links: [],
+      onSilence: null,
+      options: [
+        { id: "yes", label: "Yes" },
+        { id: "no", label: "No" },
+      ],
+      question: "Go?",
+      schemaVersion: DECISIONS_VERSION,
+      title: "Go",
+    },
+  ]);
+  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, at);
+  const first = await pollEvents(
+    { arguments: {}, cursor: null, name: "decision.answered" },
+    "t3-test"
+  );
+  const started = performance.now();
+  const answer = pollEventsHeld(
+    {
+      arguments: {},
+      cursor: first.cursor,
+      name: "decision.answered",
+      wait: 5000,
+    },
+    "t3-test",
+    new AbortController().signal
+  );
+  await Bun.sleep(200);
+  await answerDecision(id, ["yes"], undefined, { via: "connector" });
+  const r = await answer;
+  expect(r.events.map((e) => e.name)).toEqual(["decision.answered"]);
+  expect(performance.now() - started).toBeLessThan(1500);
 });

@@ -1,8 +1,11 @@
 import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { clock, HOUR, MIN } from "../core/clock";
+import { onFileChange } from "../core/file-trigger";
+import { DESK_WRITTEN } from "../core/paths";
 import { asksAnswererOf } from "../core/settings";
 import { decode, encode } from "../memory/changes";
+import { DECISIONS } from "../memory/decision-lines";
 import { hiddenFor, type Reader } from "../memory/visibility";
 import { askFilePathOf, askFilesOf, isAskSqlOf } from "./ask-files";
 import {
@@ -210,3 +213,95 @@ export const pollEvents = async (
     ? pollDecisions(p.name, p.cursor, agent)
     : await pollMessagesReceived(p);
 };
+
+/** A held poll's look again whatever its signal, and the only one for events with no signal (messages, channels). */
+const HOLD_REPOLL_MS = 10_000;
+
+/** The file each held event is signalled by (written when it happens), if any. `decision.lapsed` happens by time: its re-poll finds it. */
+const signalOf = (name: string) => {
+  if (DECISION_EVENTS.includes(name)) {
+    return DECISIONS;
+  }
+  return name === ASK_RECEIVED || name === ARRIVAL_CONFIRMED
+    ? DESK_WRITTEN
+    : undefined;
+};
+
+type Poll = Awaited<ReturnType<typeof pollEvents>>;
+
+/** Whether a poll has news for its caller: any event, past the newest ask it already has for `ask.received` (its cursor, the client's own). */
+const isNewsOf = (p: z.infer<typeof PollParams>, r: Poll) =>
+  r.hasMore ||
+  (p.name === ASK_RECEIVED
+    ? r.events.some(
+        (e) =>
+          Number((e.data as { entry: number }).entry) > Number(p.cursor ?? -1)
+      )
+    : r.events.length > 0);
+
+/**
+ * `events/poll` held up to `p.wait` ms: answered once there is news (`isNewsOf`), at the deadline, or when the caller
+ * goes (`abort`). Re-polled from the cursor it reached each time its event's file changes (`onFileChange`, whose
+ * fallback re-polls every `HOLD_REPOLL_MS` and counts a change its watch missed) and every `HOLD_REPOLL_MS` for an
+ * event with no file. No `wait`: one poll, as before.
+ */
+export async function pollEventsHeld(
+  p: z.infer<typeof PollParams>,
+  agent: string | undefined,
+  reader: Reader,
+  abort: AbortSignal
+): Promise<Poll> {
+  if (!p.wait) {
+    return await pollEvents(p, agent, reader);
+  }
+  const { wait } = p;
+  // Asks' cursor is the caller's (the newest it has); every other's moves with each re-poll.
+  let { cursor } = p;
+  const repoll = () =>
+    pollEvents(p.name === ASK_RECEIVED ? p : { ...p, cursor }, agent, reader);
+  return await new Promise<Poll>((answer, fail) => {
+    let isOver = false;
+    const end = (last: () => Promise<Poll> | Poll) => {
+      if (isOver) {
+        return;
+      }
+      isOver = true;
+      stop();
+      clearTimeout(deadline);
+      abort.removeEventListener("abort", atEnd);
+      Promise.resolve().then(last).then(answer, fail);
+    };
+    const run = async () => {
+      if (isOver) {
+        return;
+      }
+      try {
+        const r = await repoll();
+        cursor = r.cursor || cursor;
+        if (isNewsOf(p, r)) {
+          end(() => r);
+        }
+      } catch (e) {
+        end(() => Promise.reject(e));
+      }
+    };
+    const atEnd = () => end(repoll);
+    const deadline = setTimeout(atEnd, abort.aborted ? 0 : wait);
+    abort.addEventListener("abort", atEnd);
+    const file = signalOf(p.name);
+    // Armed before the first read (`onFileChange` arms, then runs), so no change falls between them.
+    const stop = file
+      ? onFileChange({
+          debounceMs: 20,
+          fallbackMs: HOLD_REPOLL_MS,
+          job: "events/poll",
+          path: file,
+          run,
+        })
+      : (() => {
+          run();
+          const every = setInterval(run, HOLD_REPOLL_MS);
+          return () => clearInterval(every);
+        })();
+  });
+}

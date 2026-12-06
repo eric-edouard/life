@@ -111,6 +111,9 @@ export async function pair(code: string) {
   console.log(`Paired. Tokens in ${authPath}`);
 }
 
+/** A refresh under way: held polls run side by side, and a refresh token is spent once. */
+let refreshing: Promise<string> | undefined;
+
 async function accessToken() {
   const auth = readJson<Auth | null>(authPath, null);
   if (!auth) {
@@ -121,26 +124,35 @@ async function accessToken() {
   if (auth.access && (auth.expires ?? 0) > Date.now()) {
     return auth.access;
   }
-  const { base } = await issuer();
-  const fresh = await saveTokens(
-    await fetch(`${base}/token`, {
-      body: new URLSearchParams({
-        client_id: auth.client,
-        grant_type: "refresh_token",
-        refresh_token: auth.refresh,
+  refreshing ??= (async () => {
+    const { base } = await issuer();
+    const fresh = await saveTokens(
+      await fetch(`${base}/token`, {
+        body: new URLSearchParams({
+          client_id: auth.client,
+          grant_type: "refresh_token",
+          refresh_token: auth.refresh,
+        }),
+        method: "POST",
       }),
-      method: "POST",
-    }),
-    auth.client,
-    auth.resource
-  );
-  return fresh.access as string;
+      auth.client,
+      auth.resource
+    );
+    return fresh.access as string;
+  })().finally(() => {
+    refreshing = undefined;
+  });
+  return await refreshing;
 }
 
 const INVALID_PARAMS = -32_602;
 
 /** One JSON-RPC request to the connector's /mcp; an SSE answer is read for its one message. */
-export async function rpc(method: string, params: unknown) {
+export async function rpc(
+  method: string,
+  params: unknown,
+  signal?: AbortSignal
+) {
   const res = await fetch(`${LIFE}/mcp`, {
     body: JSON.stringify({ id: 1, jsonrpc: "2.0", method, params }),
     headers: {
@@ -150,6 +162,7 @@ export async function rpc(method: string, params: unknown) {
       "mcp-protocol-version": "2025-06-18",
     },
     method: "POST",
+    signal,
   });
   const body = await res.text();
   const json = body.startsWith("{")
@@ -201,12 +214,26 @@ export interface Polled {
   }[];
   hasMore: boolean;
 }
-export const poll = (name: string, args: unknown, cursor: string | undefined) =>
-  rpc("events/poll", {
-    arguments: args ?? {},
-    cursor: cursor ?? null,
-    name,
-  }) as Promise<Polled>;
+/** How long a held poll waits for news at most (Life's cap). */
+export const HOLD_MS = 50_000;
+
+/** One poll past `cursor`; with `hold`, Life holds it until news, `hold.wait` ms, or `hold.signal` aborts. */
+export const poll = (
+  name: string,
+  args: unknown,
+  cursor: string | undefined,
+  hold?: { signal?: AbortSignal; wait: number }
+) =>
+  rpc(
+    "events/poll",
+    {
+      arguments: args ?? {},
+      cursor: cursor ?? null,
+      name,
+      ...(hold && { wait: hold.wait }),
+    },
+    hold?.signal
+  ) as Promise<Polled>;
 
 /** Whether Life answers at all: its connector's public metadata, no token. */
 export const isLifeUp = () =>

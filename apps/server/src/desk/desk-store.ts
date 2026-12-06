@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock } from "../core/clock";
 import type { Embedder } from "../core/embedder";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import { DESK_STORE } from "../core/paths";
+import { DESK_STORE, DESK_WRITTEN } from "../core/paths";
 import { openWritable } from "../core/sqlite";
 import {
   type AgentRow,
@@ -635,5 +635,14 @@ export function recordSession(
       ok: false,
       what: "session",
     });
+  }
+}
+
+/** Tells a held `events/poll` the desk stored an ask or an arrival it waits on (`DESK_WRITTEN`), once committed. */
+export function markDeskWritten() {
+  try {
+    writeFileSync(DESK_WRITTEN, "");
+  } catch {
+    // Never fails what was stored: the held poll's re-poll finds it.
   }
 }

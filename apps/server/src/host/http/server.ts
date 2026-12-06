@@ -6,6 +6,7 @@ import { LIFE_CODE_DIR } from "../../core/paths";
 import { isOwnLife } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { VOICE_URL } from "../../sources/voice-server-call";
+import { MAX_POLL_WAIT_MS } from "../events";
 import { askFileRoutes } from "./ask-files-routes";
 import { ownerTokens } from "./auth";
 import { connector, HEADERS, LOCAL_PORT, PUBLIC_PORT } from "./http";
@@ -23,6 +24,8 @@ import { forwardToVoice } from "./voice-forward";
 const BODY = 256 * 1024;
 /** First and longest wait before trying a taken `LOCAL_PORT` again. */
 const LOCAL_RETRY_START_MS = 500;
+/** The public port's idle limit: past a held poll's longest wait. */
+const PUBLIC_IDLE_S = MAX_POLL_WAIT_MS / 1000 + 10;
 const LOCAL_RETRY_MAX_MS = 10_000;
 
 /**
@@ -45,9 +48,10 @@ export function serve() {
     console.log(`${why}: /mcp is off`);
     return;
   }
-  // Bun's own cap only: Life's routes keep theirs (`bodyLimit`), and the voice server caps its own.
+  // Bun's own cap only: Life's routes keep theirs (`bodyLimit`), and the voice server caps its own. Idle past a held
+  // `events/poll` (`MAX_POLL_WAIT_MS`), never cut by Bun's 10 s default.
   try {
-    listen(PUBLIC_PORT, publicPortRoutes());
+    listen(PUBLIC_PORT, publicPortRoutes(), undefined, PUBLIC_IDLE_S);
   } catch (e) {
     local.stop();
     throw e;

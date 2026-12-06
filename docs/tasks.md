@@ -267,6 +267,10 @@ permission. Each tool's description says what it is for, within 600 characters (
 - **Events:** MCP's Events extension (`io.modelcontextprotocol/events`, a draft), by poll: `events/list` names
   `message.received` with the arguments an agent filters on (`person`, `channels`, `chat`, `from_me`, `account`, `is_group`, `text_matches`),
   `events/poll` returns what matched past the agent's cursor: who, where and when, never the text (`events.ts`).
+  With `wait` (ms, at most 50 s) Life holds the poll until there is news, its deadline, or the client goes
+  (`pollEventsHeld`): re-polled when its event's file changes (the decisions file; the desk's `written.stamp` for
+  `ask.received` and `arrival.confirmed`), and every 10 s whatever (the only look for messages and channels); an
+  `ask.received` held with a cursor (the newest entry the client took) waits for a newer ask.
   `call.ended`, `payment.booked`, `stay.arrived` and `conversation.recorded` are the desk's own events, for any paired agent (his yes of 4 Dec
   2026; `channel-events-poll.ts`): the same readers, filter check (`filterRefusalOf`, `wait-filters.ts`) and facts as
   a desk wake; a call goes once its words are heard, with its turn refs (`fetch` one with `at`/`until`). Their reads

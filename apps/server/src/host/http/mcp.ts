@@ -56,7 +56,7 @@ import {
   isHisOnly,
   recordHisCorrection,
 } from "../correct-matter";
-import { listEvents, pollEvents } from "../event-poll";
+import { listEvents, pollEvents, pollEventsHeld } from "../event-poll";
 import {
   DECISION_ANSWERED,
   DECISION_LAPSED,
@@ -329,7 +329,7 @@ export function buildServer(readsOnly = false) {
     "read_matters",
     [
       'For what runs in his life (an errand for someone, a purchase, a repair, a trip being arranged): the running matters, most pressing first (JSON): status, whether it needs him, goal, next step, people, icon, dates, agent. `state` `open` adds dormant ones; `closed` lists ended ones, paged by `before`. Of one person, project (with its `situation`) or area. `read_matter` opens one. Fields: `fetch("ask/read_matters")`.',
-      `For what is open in his life as running things (an errand for someone, a purchase, a repair, a trip being arranged): the running matters (open, not dormant), most pressing first (JSON, \`matters\`). \`state\` \`open\` adds the quiet ones (status dormant), after the running ones, parked last; \`state\` \`closed\` lists the ended ones instead, newest ended first, ${CLOSED_PAGE} a page (\`nextBefore\`: pass it as \`before\` for the next). Each: \`id\`, \`name\`, matter \`status\` (waiting_on_someone, moving, stuck; dormant; done, probably_done), \`nowChecks\` (how many open checks about it are in his inbox's \`now\` part; \`read_matter\` lists every one), \`needsYou\` (whether it needs him: its next step is his decision or something only he does, unless it is stuck, or \`nowChecks\` is above 0), \`goal\` and \`nextStep\` (\`kind\` \`do\`, or a wait: \`wait_event\`, \`wait_owner\`, \`wait_decision\`; \`waitsOn\`; \`by\` life: Life's draft, owner: his word), \`people\` by role (\`owedTo\`, \`waitingOn\`, \`with\`: parties, each \`ref\`, \`name\`, \`kind\` person or organization, \`line\` (what they are to him) and \`picture\` (\`id\`, for \`read_person_pictures\`), from its open steps), \`areas\` and \`projects\` (names), \`icon\` (\`key\`, one of the matter icon set; \`by\` life: Life's pick, owner: his; absent: none, show the area's), \`newestOpenStep\`, \`openedAt\` (its first step's instant), \`dueOn\` (the earliest date of its open steps, a day), \`lastStepAt\`, a closed one's \`endedAt\` and \`outcome\` (done; dropped: it won't be done (his Drop, or the item removed from his list); probably_done: Life reads it over until his word), and \`agent\`, the registered agent working on it or on its project. Optionally of one person, project or area (\`noProject\`: only those that sit in no project, with an area); of one project, \`project\` also carries \`situation\`: where it stands now, Markdown parts written to him as "you" (\`markdown\`), each citing the matter steps it rests on (\`cites\`; Life's reading of its matters, empty until it is made).`,
+      `For what is open in his life as running things (an errand for someone, a purchase, a repair, a trip being arranged): the running matters (open, not dormant), most pressing first (JSON, \`matters\`). \`state\` \`open\` adds the quiet ones (status dormant), after the running ones, parked last; \`state\` \`closed\` lists the ended ones instead, newest ended first, ${CLOSED_PAGE} a page (\`nextBefore\`: pass it as \`before\` for the next). Each: \`id\`, \`name\`, matter \`status\` (waiting_on_someone, moving, stuck; dormant; done, probably_done), \`nowChecks\` (how many open checks about it are in his inbox's \`now\` part; \`read_matter\` lists every one), \`needsYou\` (whether it needs him: its next step is his decision or something only he does, unless it is stuck, or \`nowChecks\` is above 0), \`goal\` and \`nextStep\` (\`kind\` \`do\`, or a wait: \`wait_event\`, \`wait_owner\`, \`wait_decision\`; \`waitsOn\`; \`by\` life: Life's draft, owner: his word), \`people\` by role (\`owedTo\`, \`waitingOn\`, \`with\`: parties, each \`ref\`, \`name\`, \`kind\` person or organization, \`line\` (what they are to him) and \`picture\` (\`id\`, for \`read_person_pictures\`), from its open steps), \`areas\` and \`projects\` (names), \`icon\` (\`key\`, one of the matter icon set; \`by\` life: Life's pick, owner: his; absent: none, show the area's), \`newestOpenStep\`, \`openedAt\` (its first step's instant), \`dueOn\` (the earliest date of its open steps, a day), \`lastStepAt\`, a closed one's \`endedAt\` and \`outcome\` (done; dropped: it won't be done (his Drop, or the item removed from his list); probably_done: Life reads it over until his word), \`agent\`, the registered agent working on it or on its project, and \`ownerHoldsSince\` (he holds it, since when; absent while Life does). Optionally of one person, project or area (\`noProject\`: only those that sit in no project, with an area); of one project, \`project\` also carries \`situation\`: where it stands now, Markdown parts written to him as "you" (\`markdown\`), each citing the matter steps it rests on (\`cites\`; Life's reading of its matters, empty until it is made).`,
     ],
     z.object({
       area: z.string().optional().describe("Area id or name"),
@@ -684,7 +684,12 @@ export function buildServer(readsOnly = false) {
       const started = performance.now();
       const auth = ctx.http?.authInfo;
       const reader = readerOf(auth);
-      const result = await pollEvents(params, agentIn(auth), reader);
+      const result = await pollEventsHeld(
+        params,
+        agentIn(auth),
+        reader,
+        ctx.mcpReq.signal
+      );
       log("mcp.call", {
         ...callerOf(auth, reader),
         args: argNamesOf(params),
