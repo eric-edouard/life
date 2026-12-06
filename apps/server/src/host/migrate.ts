@@ -187,21 +187,21 @@ export const migrateCorrections = (dir: string) =>
     what: "his corrections hold `not-worth-naming`",
   });
 
-const HELD = /"(state|ending)":"probably_done"/g;
-
-/** One attention matter line as it reads now: its held state and each step's held ending `ending_unconfirmed`. Pure. */
+/** One attention matter line as it reads now: a held state or ending `ending_unconfirmed` (ran 5 Dec 2026, kept for the replay's older copies), each step of kind `fact` kind `news` (the only `"kind":"fact"` a line holds). Pure. */
 export const attentionLineOf = (line: string) =>
-  line.replace(HELD, '"$1":"ending_unconfirmed"');
+  line
+    .replace(/"(state|ending)":"probably_done"/g, '"$1":"ending_unconfirmed"')
+    .replaceAll('"kind":"fact"', '"kind":"news"');
 
-/** A held matter's `probably_done` becomes `ending_unconfirmed` (`attentionLineOf`). */
-export const migrateAttentionStates = (dir: string) =>
+/** A matter's step of news is kind `news`, as every reader names it (`attentionLineOf`; his yes of 6 Dec 2026). */
+export const migrateStepKinds = (dir: string) =>
   rewriteMemoryLines(dir, {
-    after: "Memory: a held ending is ending_unconfirmed",
-    before: "Memory: before ending_unconfirmed replaces probably_done",
+    after: "Memory: a matter's step of news is kind news",
+    before: "Memory: before news replaces fact as a step kind",
     file: "attention-matters.jsonl",
     isOld: (l) => attentionLineOf(l) !== l,
     lineOf: attentionLineOf,
-    what: "his attention matters hold `probably_done`",
+    what: "his attention matters hold step kind `fact`",
   });
 
 /** A stored draft's one file as it was stamped: `{mime, name, path, sha256, size}`. */
@@ -427,7 +427,7 @@ export async function migrateSettings(
 ) {
   migrateSettingsFile(state);
   await migrateCorrections(dir);
-  await migrateAttentionStates(dir);
+  await migrateStepKinds(dir);
   await migrateDraftFiles(dir);
   const moved = await migrateVoiceDisk({
     canMoveFolders: canMoveVoiceFolders(dir),

@@ -154,9 +154,7 @@ function resolveSteps(
     if (!source || isObservationRef(step.ref)) {
       continue;
     }
-    const kind: MatterStepNow["kind"] =
-      step.kind === "fact" ? "news" : step.kind;
-    byRef.set(step.ref, synthesizeStep(m, step.ref, kind, source, step));
+    byRef.set(step.ref, synthesizeStep(m, step.ref, step.kind, source, step));
   }
   if (byRef.size === 0) {
     for (const s of m.sources.filter((x) => !isObservationRef(x.sourceRef))) {

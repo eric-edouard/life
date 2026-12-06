@@ -117,20 +117,21 @@ test("the corrections step: his I don't care on a name becomes that name's quest
   expect(readFileSync(path, "utf8")).toBe(before);
 });
 
-test("the attention step: a held state and a step's held ending become ending_unconfirmed, line for line; the rest byte for byte", async () => {
+test("the attention step: a step of kind fact becomes news, a held probably_done ending_unconfirmed, line for line; the rest byte for byte", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
   mkdirSync(join(dir, "memory"));
   const path = join(dir, "memory", "attention-matters.jsonl");
   const open =
-    '{"id":"matter_000000000001","state":"open","steps":[{"ending":"done"}]}';
-  const held =
-    '{"id":"matter_000000000002","state":"probably_done","steps":[{"ending":"probably_done"},{"ending":"done"}],"title":"probably_done"}';
-  writeFileSync(path, `${open}\n${held}\n`);
+    '{"id":"matter_000000000001","state":"open","steps":[{"kind":"to_do"}],"title":"fact"}';
+  const news =
+    '{"id":"matter_000000000002","state":"probably_done","steps":[{"ending":"probably_done","kind":"fact"},{"kind":"episode"}]}';
+  writeFileSync(path, `${open}\n${news}\n`);
   await migrateSettings(mkdtempSync(join(tmpdir(), "life-migrate-")), dir);
   expect(readFileSync(path, "utf8")).toBe(
-    `${open}\n{"id":"matter_000000000002","state":"ending_unconfirmed","steps":[{"ending":"ending_unconfirmed"},{"ending":"done"}],"title":"probably_done"}\n`
+    `${open}\n{"id":"matter_000000000002","state":"ending_unconfirmed","steps":[{"ending":"ending_unconfirmed","kind":"news"},{"kind":"episode"}]}\n`
   );
   expect(attentionLineOf(open)).toBe(open);
+  expect(attentionLineOf(attentionLineOf(news))).toBe(attentionLineOf(news));
 });
 
 test("the draft files step: a card's one stamped file becomes its files, a batch's too; a recent message's file and every other line stay byte for byte", async () => {

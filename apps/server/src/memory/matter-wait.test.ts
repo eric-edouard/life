@@ -190,7 +190,7 @@ test("the observer may close on a source the matter already cites once it is rea
   // A step's ref is not a source: unread, it closes nothing.
   const stepped = {
     ...m,
-    steps: [{ kind: "fact" as const, ref: "obs_000000000001" }],
+    steps: [{ kind: "news" as const, ref: "obs_000000000001" }],
   } as AttentionMatter;
   const onStep = applyResolve(
     stepped,
