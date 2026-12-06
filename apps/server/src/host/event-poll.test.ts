@@ -14,6 +14,7 @@ import { DECISIONS, DECISIONS_VERSION, Line } from "../memory/decision-lines";
 import { answerDecision, withdrawDeletedCards } from "../memory/decisions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as visibility from "../memory/visibility";
+import { MESSAGES_ARRIVED } from "../sources/archived";
 import { askFilePathOf } from "./ask-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as channels from "./channel-events-poll";
@@ -481,3 +482,48 @@ test("long-poll-wait: a deletion made while a poll is held hides its words from 
     read.mockRestore();
   }
 });
+
+test(
+  "messages-arrived-stamp: a held message poll answers when the archive marks a message arrived, not at its 10 s re-poll",
+  async () => {
+    let isArrived = false;
+    const read = spyOn(events, "pollMessagesReceived").mockImplementation(
+      async () =>
+        ({
+          cursor: isArrived ? "c2" : "c1",
+          events: isArrived
+            ? [{ eventId: "m1", name: "message.received" }]
+            : [],
+          hasMore: false,
+          nextPollMs: 1000,
+          resultType: "complete",
+          truncated: false,
+        }) as never
+    );
+    try {
+      mkdirSync(dirname(MESSAGES_ARRIVED), { recursive: true });
+      const started = performance.now();
+      const answer = pollEventsHeld(
+        {
+          arguments: {},
+          cursor: null,
+          name: "message.received",
+          wait: LONG_HOLD_MS,
+        },
+        "t3-test",
+        T3_TEST,
+        new AbortController().signal
+      );
+      await Bun.sleep(200);
+      isArrived = true;
+      writeFileSync(MESSAGES_ARRIVED, "");
+      await signalUntil(MESSAGES_ARRIVED, answer);
+      expect((await answer).cursor).toBe("c2");
+      expect(performance.now() - started).toBeLessThan(LONG_HOLD_MS);
+      expect(triggerRuns).not.toContain(true);
+    } finally {
+      read.mockRestore();
+    }
+  },
+  2 * LONG_HOLD_MS
+);

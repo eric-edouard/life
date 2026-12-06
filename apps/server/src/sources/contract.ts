@@ -34,8 +34,8 @@ export interface AppStore {
   /** The app that writes it, kept open; none for a bridge (the bridges' one job keeps it running). */
   app?: string;
   copies: string;
-  /** Copies what is new into the archive (its count, for tests: Life reads none), none for a store Life no longer copies. A copy over the network is async: the archive never waits on it to copy the other stores. */
-  copy?: () => unknown;
+  /** Copies what is new into the archive and counts it (a chat's > 0 marks `MESSAGES_ARRIVED`), none for a store Life no longer copies. A copy over the network is async: the archive never waits on it to copy the other stores. */
+  copy?: () => number | Promise<number>;
   deleted?: { media?: string };
 }
 /**

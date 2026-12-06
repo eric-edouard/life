@@ -14,6 +14,13 @@ import type { Holding, MessageAt, Newest, NewRow } from "./contract";
 
 export const ARCHIVE = join(MACHINE_DIR, "archive");
 
+/**
+ * Touched (empty) when an archive copy of a chat or mail store wrote something new: the trigger for what reads new
+ * messages (`onFileChange`). Never a copy that threw part-way, iMessage or Apple Mail (not archived): their readers' own
+ * timers cover them.
+ */
+export const MESSAGES_ARRIVED = join(ARCHIVE, "messages.stamp");
+
 /** One archive store's database (an archived source's name). */
 export const archiveDb = (name: string, dir = ARCHIVE) =>
   join(dir, `${name}.sqlite`);

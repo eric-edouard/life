@@ -15,7 +15,7 @@ import { HOUR, MIN } from "../core/clock";
 import { log, recentEvents } from "../core/log";
 import { APP_MACHINE_DIR, MACHINE_DIR, WINDOWS } from "../core/platform";
 import { ARCHIVED, keptStores } from "../memory/sources";
-import { ARCHIVE } from "../sources/archived";
+import { ARCHIVE, MESSAGES_ARRIVED } from "../sources/archived";
 import { insertVersions, openBridged, readBridged } from "../sources/bridged";
 import { toAppleS } from "../sources/imessage";
 import { NETWORKS } from "../sources/networks";
@@ -177,8 +177,39 @@ test("an incident opened 10 minutes before a restart is still open at startup, s
 });
 
 /** A made-up kept store: `copy` is what the pass calls. */
-const kept = (name: string, copy: () => unknown) =>
-  ({ name, store: { copy } }) as never;
+const kept = (name: string, copy: () => unknown, kind = "chat") =>
+  ({ kind, name, store: { copy } }) as never;
+
+// messages-arrived-stamp (6 Dec 2026): a message archived wakes its readers (withdrawal, today's units, held polls) at
+// once, instead of their 30 s and 5 min timers.
+test("messages-arrived-stamp: a chat or mail copy that wrote something touches the stamp; nothing new, another kind, or a failure doesn't", async () => {
+  const quiet = spyOn(console, "error").mockImplementation(() => undefined);
+  mkdirSync(ARCHIVE, { recursive: true });
+  rmSync(MESSAGES_ARRIVED, { force: true });
+  const failing = new Set<string>();
+  await copyAll(failing, [
+    kept("quietchat", () => 0),
+    kept("screen", () => 3, "activity"),
+    kept("brokenchat", () => {
+      throw new Error("no access");
+    }),
+    kept("slowmail", () => Promise.resolve(0), "mail"),
+  ]);
+  expect(existsSync(MESSAGES_ARRIVED)).toBe(false);
+  await copyAll(failing, [kept("netmail", () => Promise.resolve(2), "mail")]);
+  expect(existsSync(MESSAGES_ARRIVED)).toBe(true);
+  rmSync(MESSAGES_ARRIVED);
+  copyAll(failing, [kept("chat", () => 1)]);
+  expect(existsSync(MESSAGES_ARRIVED)).toBe(true);
+  // A stamp that can't be written fails no copy.
+  rmSync(MESSAGES_ARRIVED);
+  mkdirSync(MESSAGES_ARRIVED);
+  failing.clear();
+  await copyAll(failing, [kept("chat", () => 1)]);
+  expect(failing.size).toBe(0);
+  rmSync(MESSAGES_ARRIVED, { recursive: true });
+  quiet.mockRestore();
+});
 
 test("copyAll: a copy that never ends holds no other store, and the next pass skips it while it runs", () => {
   let slow = 0;
