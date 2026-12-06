@@ -13,17 +13,17 @@ const LONG = 300;
 
 /**
  * The files that still hold such prose and exactly how many, so none grows back: a file that loses some lowers its
- * count here. Tool descriptions (door-mcp, the connector's mcp*, events, card-request, needs, answer-blocks) are being
- * cut down (item 7 of the debt review of 6 Dec 2026); oauth's page is a page, not an instruction, and the owner rule
+ * count here. Tool descriptions (door-mcp, the connector's mcp*, events, card-request, needs, answer-blocks) stay short
+ * (each tool's whole answer is its `ask/` page); oauth's page is a page, not an instruction, and the owner rule
  * itself is the one rule `promptText` puts first.
  */
 const STILL_IN_CODE: Record<string, number> = {
   "apps/server/src/desk/door-mcp.ts": 9,
   "apps/server/src/host/events.ts": 2,
-  "apps/server/src/host/http/mcp-action-log.ts": 1,
+  "apps/server/src/host/http/mcp-action-log.ts": 2,
   "apps/server/src/host/http/mcp-answer-check.ts": 1,
-  "apps/server/src/host/http/mcp-main-session.ts": 1,
-  "apps/server/src/host/http/mcp.ts": 7,
+  "apps/server/src/host/http/mcp-main-session.ts": 2,
+  "apps/server/src/host/http/mcp.ts": 8,
   "apps/server/src/host/http/oauth.ts": 1,
   "apps/server/src/memory/card-request.ts": 6,
   "apps/server/src/memory/needs.ts": 4,

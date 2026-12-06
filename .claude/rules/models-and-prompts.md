@@ -20,7 +20,7 @@ Moved from the root `AGENTS.md`. `apps/server/src/models/prompt-parts.test.ts` c
   quotes stay as said, topic tags English. A label digested with stored work (`him` in the persona and style inputs) changes
   with its prompt's next version.
 
-- **Desk briefs** (`prompts/desk-brief.vN.md`, `main-session.vN.md`) are an agent's standing instructions, not a model call's: they go through `briefText` (`models/prompt-parts.ts`): no owner rule but its first line (who `{{owner}}` is, `me`/`person:me` in refs), the parts the caller picks on, each `{{slot}}` filled. They name `{{owner}}`, never a pronoun (his ruling of 6 Dec 2026).
+- **Agents' standing texts** (desk briefs: `prompts/desk-brief.vN.md`, `main-session.vN.md`, the caretaker's and Personal agent's briefs, first turns, openings, the steer and spending-stop lines) are not a model call's prompt: they go through `briefText` (`models/prompt-parts.ts`), no owner rule, the parts the caller picks on, each `{{slot}}` filled. They name `{{owner}}`, never a pronoun; the two whole briefs open with who `{{owner}}` is. No instruction to a model or agent is written in code (`scripts/prompts-in-code.test.ts`).
 
 - **Model calls go through the provider the owner chose**: his subscriptions, or with his keys allmodels.io (his decision) and OpenRouter, only on hosts it lists as keeping no data (his decision); never another provider. The bench uses the same providers, on a copy of the data.
   (`docs/operations.md`, "Model engines"). One model runs on the Mac instead of a provider: photo descriptions, Qwen3.5-9B
