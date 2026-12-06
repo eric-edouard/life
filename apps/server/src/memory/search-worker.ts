@@ -3,27 +3,29 @@ import { search } from "./search";
 import { hiddenFor, type Reader } from "./visibility";
 import type { DayRange } from "./zones";
 
-// Only search reads run here; no watcher, connector, or memory writer.
-parentPort?.on(
-  "message",
-  async ({
-    id,
+/** One search the worker answers: `words` over `range`, without what is hidden from `reader` (`hiddenFor`). */
+export const searchFor = (
+  {
     range,
     reader,
     words,
   }: {
-    id: number;
     range: DayRange;
     reader: Reader;
     words: string;
-  }) => {
+  },
+  run = search,
+  hide = hiddenFor
+) => run(words, range, () => hide(reader));
+
+// Only search reads run here; no watcher, connector, or memory writer.
+parentPort?.on(
+  "message",
+  async (asked: Parameters<typeof searchFor>[0] & { id: number }) => {
     try {
-      parentPort?.postMessage({
-        id,
-        result: await search(words, range, () => hiddenFor(reader)),
-      });
+      parentPort?.postMessage({ id: asked.id, result: await searchFor(asked) });
     } catch (e) {
-      parentPort?.postMessage({ error: (e as Error).message, id });
+      parentPort?.postMessage({ error: (e as Error).message, id: asked.id });
     }
   }
 );

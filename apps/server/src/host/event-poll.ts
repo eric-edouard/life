@@ -3,6 +3,7 @@ import { z } from "zod";
 import { clock, HOUR, MIN } from "../core/clock";
 import { asksAnswererOf } from "../core/settings";
 import { decode, encode } from "../memory/changes";
+import { hiddenFor, type Reader } from "../memory/visibility";
 import { askFilePathOf, askFilesOf, isAskSqlOf } from "./ask-files";
 import {
   channelEventTypes,
@@ -190,10 +191,11 @@ export const listEvents = () => {
   return { ...list, events: [...list.events, ...channelEventTypes()] };
 };
 
-/** `events/poll`: the caller's decisions settled since `cursor` (`pollDecisions`), his asks and the arrivals handed to their answerer (`pollAsks`, `pollAnswererArrivals`), calls, payments and arrivals (`pollChannelEvents`), else its messages (`pollMessagesReceived`). */
+/** `events/poll`: the caller's decisions settled since `cursor` (`pollDecisions`), his asks and the arrivals handed to their answerer (`pollAsks`, `pollAnswererArrivals`), calls, payments and arrivals (`pollChannelEvents`, without what is hidden from `reader`), else its messages (`pollMessagesReceived`). `agent` is the grant's claim, which decides what is its own; `reader` who the events are handed to. */
 export const pollEvents = async (
   p: z.infer<typeof PollParams>,
-  agent: string | undefined
+  agent: string | undefined,
+  reader: Reader
 ) => {
   if (p.name === ASK_RECEIVED) {
     return pollAsks(agent);
@@ -202,7 +204,7 @@ export const pollEvents = async (
     return pollAnswererArrivals(agent, p.cursor);
   }
   if (isChannelEvent(p.name)) {
-    return await pollChannelEvents(p);
+    return await pollChannelEvents(p, hiddenFor(reader));
   }
   return DECISION_EVENTS.includes(p.name)
     ? pollDecisions(p.name, p.cursor, agent)

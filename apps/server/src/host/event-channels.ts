@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { DAY, daysBefore, HOUR, iso, MIN } from "../core/clock";
-import { deletedWordsOf } from "../memory/deletions";
+import { type Deletions, deletedWordsOf } from "../memory/deletions";
 import { deletionsNow } from "../memory/memory-files";
 import { paymentDayOf, paymentWordsOf } from "../memory/payments";
 import { enabledSources } from "../memory/sources";
@@ -62,11 +62,12 @@ export interface EventChannel {
   name: string;
   /** The quantities its events hold, by name. */
   quantities: string[];
-  /** Its events over its look-back to `now`, given the open waits' filters that name it and who people are; throws when it cannot be read. */
+  /** Its events over its look-back to `now`, given the open waits' filters that name it, who people are and what its reader must not be handed (`hiddenFor`; his deletions now without one); throws when it cannot be read. */
   read: (
     now: number,
     filters?: EventFilter[],
-    people?: People
+    people?: People,
+    hidden?: Deletions
   ) => Promise<ChannelEvent[]>;
 }
 
@@ -287,11 +288,12 @@ function readClosed(store: Store, from: string, to: string): Closed[] {
 /** Each conversation's turns' words, by `id@end`: fetched once per conversation as it stands (late audio that reopens it is a new key). */
 type WordsRead = Map<string, { text: string; turn: string }[]>;
 
-/** The words of `c`, from the cache or the voice server, with what he deleted since applied again (`deletedWordsOf`). */
+/** The words of `c`, from the cache or the voice server, with what is `hidden` from its reader applied again (`deletedWordsOf`). */
 async function wordsOf(
   c: Closed,
   readWords: typeof transcripts,
-  wordsRead: WordsRead
+  wordsRead: WordsRead,
+  hidden: Deletions
 ) {
   const key = `${c.id}@${c.endAt}`;
   let said = wordsRead.get(key);
@@ -303,9 +305,8 @@ async function wordsOf(
     }));
     wordsRead.set(key, said);
   }
-  const deletions = deletionsNow();
   return said
-    .map((t) => deletedWordsOf(t.turn, t.text, deletions))
+    .map((t) => deletedWordsOf(t.turn, t.text, hidden))
     .filter(Boolean)
     .join("\n");
 }
@@ -384,7 +385,7 @@ export const voiceChannelOf = (
     isBusy: true,
     name: "voice",
     quantities: [],
-    read: async (now, filters, people) => {
+    read: async (now, filters, people, hidden = deletionsNow()) => {
       if (!existsSync(storeFiles(watchDir).file)) {
         return [];
       }
@@ -398,7 +399,7 @@ export const voiceChannelOf = (
       for (const c of closed) {
         // biome-ignore lint/performance/noAwaitInLoops: one conversation's words at a time, each fetched once
         const e = await recordedOf(c, people, texted, (x) =>
-          wordsOf(x, readWords, wordsRead)
+          wordsOf(x, readWords, wordsRead, hidden)
         );
         events.push(e);
       }

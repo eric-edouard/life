@@ -19,13 +19,13 @@ import { proto, whatsappFixture } from "../sources/store-fixtures";
 import { copyWhatsapp, readEndedWhatsappCalls } from "../sources/whatsapp";
 import { callMatchableOf, readEndedCalls } from "./ended-calls";
 import { matcherOf } from "./event-match";
-import { pollEvents } from "./event-poll";
 import {
   DECISION_ANSWERED,
   DECISION_LAPSED,
   DECISION_WITHDRAWN,
   MESSAGE_RECEIVED,
   type Messaging,
+  pollDecisions,
   pollMessagesReceived,
 } from "./events";
 
@@ -283,7 +283,7 @@ test("a decision that lapsed wakes its own asker once, with what it said it take
       title: "Cheapest.",
     });
     const poll = (agent: string | undefined, cursor: string | null) =>
-      pollEvents({ arguments: {}, cursor, name: DECISION_LAPSED }, agent);
+      Promise.try(() => pollDecisions(DECISION_LAPSED, cursor, agent));
     const first = await poll("planner", null);
     expect(first.events).toEqual([]);
     setSystemTime(new Date(start.getTime() + 2 * HOUR));
@@ -328,19 +328,13 @@ test("his answer that sends a card's draft wakes its asker with the send's outco
           to: "Kit",
         })
     );
-    const first = await pollEvents(
-      { arguments: {}, cursor: null, name: DECISION_ANSWERED },
-      "planner"
-    );
+    const first = pollDecisions(DECISION_ANSWERED, null, "planner");
     await answerDecision(id, ["send"], undefined, {
       deliver: () => Promise.resolve(["$event1"]),
       via: "connector",
     });
     setSystemTime(new Date(start.getTime() + 1000));
-    const answered = await pollEvents(
-      { arguments: {}, cursor: first.cursor, name: DECISION_ANSWERED },
-      "planner"
-    );
+    const answered = pollDecisions(DECISION_ANSWERED, first.cursor, "planner");
     expect(answered.events).toMatchObject([
       { data: { id, send: { eventId: "$event1" } } },
     ]);
@@ -398,7 +392,7 @@ test("a draft card withdrawn because he answered in its chat wakes its asker onc
       start
     );
     const poll = (agent: string, cursor: string | null) =>
-      pollEvents({ arguments: {}, cursor, name: DECISION_WITHDRAWN }, agent);
+      pollDecisions(DECISION_WITHDRAWN, cursor, agent);
     const first = await poll("planner", null);
     const atlas = await poll("atlas", null);
     const mine = message("whatsapp", {

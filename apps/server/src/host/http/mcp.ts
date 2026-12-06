@@ -107,6 +107,7 @@ import {
   NOT_HIS,
   READERS,
   REVERSIBLE,
+  readerOf,
   type ToolCall,
   tool,
   WRITES,
@@ -662,10 +663,11 @@ export function buildServer(readsOnly = false) {
         ),
       limit: z.int().min(1).max(MAX_PAGE).optional().describe("Default 50"),
     }),
-    ({ arguments: args = {}, cursor = null, event, limit }, agent) =>
+    ({ arguments: args = {}, cursor = null, event, limit }, agent, call) =>
       pollEvents(
         { arguments: args, cursor, maxEvents: limit, name: event },
-        agent
+        agent,
+        call.reader
       )
   );
   // MCP's Events extension (`events.ts`), by poll: what an agent can wait for, and what happened past its cursor.
@@ -680,9 +682,11 @@ export function buildServer(readsOnly = false) {
     { params: PollParams.loose() },
     async (params, ctx) => {
       const started = performance.now();
-      const result = await pollEvents(params, agentIn(ctx.http?.authInfo));
+      const auth = ctx.http?.authInfo;
+      const reader = readerOf(auth);
+      const result = await pollEvents(params, agentIn(auth), reader);
       log("mcp.call", {
-        ...callerOf(ctx.http?.authInfo),
+        ...callerOf(auth, reader),
         args: argNamesOf(params),
         ids: result.events.map((e) => e.eventId),
         ms: Math.round(performance.now() - started),

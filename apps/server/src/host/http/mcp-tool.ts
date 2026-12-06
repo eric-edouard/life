@@ -177,10 +177,10 @@ export function boundedByClockOf(args: unknown, now: Date, today: string) {
 }
 
 /** Who asked, on every `mcp.call` line: the OAuth client, its grant's agent claim and the reader its answer went to. */
-export const callerOf = (auth?: AuthInfo) => ({
+export const callerOf = (auth?: AuthInfo, reader = readerOf(auth)) => ({
   agent: agentIn(auth),
   client: auth?.clientId,
-  reader: readerOf(auth),
+  reader,
 });
 export const agentIn = (auth?: AuthInfo) =>
   typeof auth?.extra?.agent === "string" ? auth.extra.agent : undefined;
@@ -328,7 +328,7 @@ export function tool<S extends z.ZodObject>(
       await sent;
       const body = result.content.map((c) => c.text).join("");
       log("mcp.call", {
-        ...callerOf(ctx.http?.authInfo),
+        ...callerOf(ctx.http?.authInfo, call.reader),
         args: isMeasuredCopy() ? cut(args) : argNamesOf(args),
         chars: body.length,
         error: result.isError,

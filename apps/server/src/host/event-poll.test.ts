@@ -48,7 +48,10 @@ const entry = (words: string, more = "null, null, null, null") => {
   );
 };
 const poll = (agent = "t3-test") =>
-  pollEvents({ arguments: {}, cursor: null, name: "ask.received" }, agent);
+  pollEvents({ arguments: {}, cursor: null, name: "ask.received" }, agent, {
+    id: agent,
+    kind: "agent",
+  });
 
 // Regression (4 Dec 2026): a restart cut his ask after the answerer's cursor had passed it; asked again under its key,
 // nothing picked it up and it ended "T3 didn't answer". Every ask still waiting is given on every poll.
@@ -203,7 +206,10 @@ test("each ask carries the cards around it: what was asked, his answer and the d
 // watcher's first poll (or after it lost its cursor) was never delivered, its matter already marked offered.
 test("arrival.confirmed: the answerer alone, from its cursor; a first poll reads what was handed within the look-back", async () => {
   const arrivalPoll = (cursor: string | null, agent = "t3-test") =>
-    pollEvents({ arguments: {}, cursor, name: "arrival.confirmed" }, agent);
+    pollEvents({ arguments: {}, cursor, name: "arrival.confirmed" }, agent, {
+      id: agent,
+      kind: "agent",
+    });
   db.run(
     "create table answerer_event (event_id text primary key, name text not null, payload text not null, handed_at text not null)"
   );

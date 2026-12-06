@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOUR, iso, MIN } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
+import { NO_DELETIONS } from "../memory/deletions";
 import { readPeople } from "../memory/who";
 import type { transcripts } from "../memory/words";
 import {
@@ -161,11 +162,17 @@ test("conversation.recorded on the connector: a closed conversation with the wor
           cursor,
           name: "conversation.recorded",
         },
+        NO_DELETIONS,
         [channel]
       );
     await expect(
       pollChannelEvents(
-        { arguments: {}, cursor: null, name: "conversation.recorded" },
+        {
+          arguments: {},
+          cursor: null,
+          name: "conversation.recorded",
+        },
+        NO_DELETIONS,
         [channel]
       )
     ).rejects.toThrow("too wide");

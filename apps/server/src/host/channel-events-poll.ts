@@ -4,6 +4,7 @@ import { clock, iso } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { decode, encode } from "../memory/changes";
+import type { Deletions } from "../memory/deletions";
 import { enabledSources } from "../memory/sources";
 import { type People, readPeople } from "../memory/who";
 import { EventFilter } from "../records/registered-agent";
@@ -211,8 +212,11 @@ function pollOf(
   });
   return {
     filter,
-    read: (now: number, people: People): Promise<ReadEvent[]> =>
-      c.read(now, [filter], people),
+    read: (
+      now: number,
+      people: People,
+      hidden: Deletions
+    ): Promise<ReadEvent[]> => c.read(now, [filter], people, hidden),
   };
 }
 
@@ -227,6 +231,7 @@ export async function pollChannelEvents(
     cursor: string | null;
     name: string;
   },
+  hidden: Deletions,
   channels = EVENT_CHANNELS,
   readCalls = readEndedCalls,
   hear: (calls: ReadEvent[]) => Promise<ReadEvent[]> = hearCalls
@@ -270,7 +275,7 @@ export async function pollChannelEvents(
   let matching: ReadEvent[];
   let handed: ReadEvent[];
   try {
-    matching = (await poll.read(now, people)).filter(
+    matching = (await poll.read(now, people, hidden)).filter(
       (e) => isOnOrAfter(e, iso(since)) && isMatch(e.matchable)
     );
     const isNew = (e: ReadEvent) => !(cursor && e.eventId in cursor.seen);

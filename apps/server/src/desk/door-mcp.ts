@@ -36,7 +36,13 @@ import {
 } from "../host/desk-read";
 import { HANDED_KINDS } from "../host/desk-turn-reads";
 import { EVENT_CHANNELS } from "../host/event-channels";
-import { DOORS, READ_ONLY, tool, WRITES } from "../host/http/mcp-tool";
+import {
+  DOORS,
+  READ_ONLY,
+  type ToolCall,
+  tool,
+  WRITES,
+} from "../host/http/mcp-tool";
 import { shortNameOf } from "../host/move-read";
 import { startCatchUp } from "../memory/attention-catch";
 import { CardPreview } from "../memory/card-preview";
@@ -198,7 +204,8 @@ export function doorServer(desk: Desk, id: string) {
     run: (
       args: z.infer<S>,
       s: AssignmentRow,
-      turn?: ReturnType<typeof openTurn>
+      turn: ReturnType<typeof openTurn> | undefined,
+      call: ToolCall
     ) => unknown
   ) =>
     tool(
@@ -213,7 +220,7 @@ export function doorServer(desk: Desk, id: string) {
             "Only outside a desk turn (he wrote in your session himself): which of your open assignments this is on; with one open, leave it out."
           ),
       }),
-      async ({ assignment, ...args }) => {
+      async ({ assignment, ...args }, _agent, call) => {
         const a = agentOf(desk.db, id);
         if (name !== "read_packet" && a?.status !== "active") {
           throw new Error(`Not done: ${id} is not active.`);
@@ -223,7 +230,7 @@ export function doorServer(desk: Desk, id: string) {
         if (refused) {
           throw new Error(refused);
         }
-        const r = await run(args as z.infer<S>, at.s, at.turn);
+        const r = await run(args as z.infer<S>, at.s, at.turn, call);
         if (typeof r === "object" && r !== null && "error" in r) {
           throw new Error(String(r.error));
         }
@@ -332,7 +339,7 @@ export function doorServer(desk: Desk, id: string) {
     "change_registered_agent",
     "The main session only, on his words (`said`, his own words of this ask, verbatim): his word about his registered agents, as the connector's tool takes it. Start one (on a matter's `step`: it goes to the agent that takes it, his words its goal; on a `project`; or `role` `personal`), `stop`, `resume`, `re_point`, `rename`, `change_model`, or `hand_over` (decision 78: `step` with `agent`, the matter to that agent; `step` with `runtime`, the matter to a new agent of its own there; `agent` with `runtime`, the whole agent there; the new holder is told what the old session did since its notes, and the move's phase is then on `read_matter`). Never on the main session itself. The same change twice in one ask is done once. Returns what the desk did, or why not.",
     RegisteredAgentChange,
-    async ({ said, ...change }, _, turn) => {
+    async ({ said, ...change }, _, turn, { reader }) => {
       if (change.agent === id) {
         return { error: "Not done: the main session never changes itself." };
       }
@@ -342,7 +349,7 @@ export function doorServer(desk: Desk, id: string) {
       const words = hisWordsOf(turn, said);
       const done = await changeRegisteredAgent(
         { ...change, said: words },
-        { reader: { id, kind: "agent" }, report: () => undefined },
+        { reader, report: () => undefined },
         WAIT_MS,
         askLifeRefOf(desk, turn?.id, "change_registered_agent", {
           change,
