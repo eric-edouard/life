@@ -8,10 +8,12 @@ import {
   answerAsk,
   answerTextOf,
   askMessageOf,
+  nextAskPollOf,
   Refused,
   type Run,
   readRun,
   resumedMessageOf,
+  watchAsks,
 } from "./asks";
 import type { Delivery } from "./t3-send";
 
@@ -402,4 +404,66 @@ test("his ask opens with its answer, a card it asked linked after, never retold"
   const message = askMessageOf(asked);
   expect(message).toContain("open with the answer to the question he asked");
   expect(message).toContain("Never restate what a card shows");
+});
+
+// Regression (long-poll-wait, 6 Dec 2026): his asks were polled every second all day. Held past the newest ask taken,
+// unheld while one refused at pick-up still waits (so it is taken again within a second).
+test("long-poll-wait: his asks' next poll is held past the newest taken, unheld while a refused one waits", () => {
+  expect(nextAskPollOf(new Set(), new Set())).toEqual({
+    cursor: undefined,
+    wait: 50_000,
+  });
+  expect(nextAskPollOf(new Set([3, 9, 4]), new Set())).toEqual({
+    cursor: "9",
+    wait: 50_000,
+  });
+  expect(nextAskPollOf(new Set([9]), new Set([4]))).toEqual({
+    cursor: "9",
+    wait: 0,
+  });
+});
+
+test("long-poll-wait: a pick-up refused while the next poll is held ends that poll; the ask is polled again unheld", async () => {
+  const stop = new AbortController();
+  const polls: { cursor: string | undefined; wait: number }[] = [];
+  const ask = { data: { entry: 7, words: "Made-up ask" } };
+  let third: () => void = () => undefined;
+  const thirdPoll = new Promise<void>((done) => {
+    third = done;
+  });
+  watchAsks({
+    // Refused after the next poll is already held.
+    call: async () => {
+      await Bun.sleep(1500);
+      throw new Refused("answer_ask: not waiting yet");
+    },
+    dir: mkdtempSync(join(tmpdir(), "asks-")),
+    main: () => "thread-1",
+    poll: (cursor: string | undefined, wait: number, signal: AbortSignal) => {
+      polls.push({ cursor, wait });
+      if (polls.length === 3) {
+        third();
+      }
+      if (polls.length === 1 || wait === 0) {
+        return Promise.resolve({ events: [ask] });
+      }
+      // Held: only its abort ends it.
+      return new Promise((_, fail) =>
+        signal.addEventListener("abort", () => fail(new Error("aborted")))
+      );
+    },
+    send: () => Promise.resolve({ delivery: "steered" }) as never,
+    stop: stop.signal,
+    store: ":memory:",
+  });
+  const started = Date.now();
+  await thirdPoll;
+  stop.abort();
+  expect(Date.now() - started).toBeLessThan(2500);
+  // First unheld (nothing taken), then held past entry 7, then (refused) unheld again within a second or so.
+  expect(polls.slice(0, 3)).toEqual([
+    { cursor: undefined, wait: 50_000 },
+    { cursor: "7", wait: 50_000 },
+    { cursor: undefined, wait: 0 },
+  ]);
 });

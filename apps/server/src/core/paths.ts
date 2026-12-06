@@ -132,6 +132,8 @@ export const LIFE_STATE_DIR = real(
 );
 /** The desk's store (`apps/server/src/desk/`): his registered agents, their waits, turns and queued events. Host reads it read-only. */
 export const DESK_STORE = join(LIFE_STATE_DIR, "desk", "desk.sqlite");
+/** Rewritten empty by the desk once it stored an ask or an arrival for the asks answerer: a held `events/poll`'s signal (a watch never hears SQLite's WAL). No content. */
+export const DESK_WRITTEN = join(LIFE_STATE_DIR, "desk", "written.stamp");
 /** Agents' acts beyond reading, one line each (`core/agent-acts.ts`). */
 export const AGENT_ACTS = join(LIFE_STATE_DIR, "desk", "agent-acts.jsonl");
 /** Where an agent started with no folder (and no repo of its project on the Mac) runs: a folder of its own, `<agt_…>`, made by the desk. */

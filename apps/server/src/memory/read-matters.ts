@@ -16,6 +16,7 @@ import {
 } from "./held-matters";
 import { instructionsNow, instructionsOn, modeOf } from "./instructions";
 import { matterEndOf } from "./matter-end";
+import { readOpenMatterHolders } from "./matter-folds";
 import { iconNow, readLifeIcons } from "./matter-icons";
 import { dismissedIdsOf } from "./matter-pins";
 import {
@@ -300,6 +301,7 @@ export async function openMatters(
   const { truth } = people;
   const head = truth.projects.find((x) => x.id === project);
   const picks = readLifeIcons();
+  const holders = readOpenMatterHolders();
   return {
     ...(head && {
       project: {
@@ -317,6 +319,8 @@ export async function openMatters(
     matters: ranked.map((v) => ({
       ...rowOf(v, people, decisions, picks),
       agent: agentOf(refsOf(v)),
+      // Since when he holds it (as `read_matter` gives it); absent while Life does.
+      ownerHoldsSince: holders.get(v.id) ?? undefined,
     })),
     ...(nextBefore && { nextBefore }),
   };

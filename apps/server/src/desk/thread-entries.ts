@@ -1,7 +1,7 @@
 import { clock } from "../core/clock";
 import { REPLY_REACTED } from "../host/events";
 import type { MainSessionAsk } from "../records/main-session-wire";
-import type { Desk } from "./desk-store";
+import { type Desk, markDeskWritten } from "./desk-store";
 import { queue } from "./event-queue";
 
 // The thread entries of his asks (`thread_entry`, the desk's store: `desk-store.ts`): the one place that opens one,
@@ -10,8 +10,8 @@ import { queue } from "./event-queue";
 // writes its answers (`main-session.ts`); his deletions have their own writer (`thread-deletions.ts`).
 
 /** His ask as a new thread entry, with its files in his order: its id. */
-export const openEntry = (db: Desk["db"], ask: MainSessionAsk) =>
-  db.transaction(() => {
+export const openEntry = (db: Desk["db"], ask: MainSessionAsk) => {
+  const entry = db.transaction(() => {
     const id = Number(
       db.run(
         "insert into thread_entry (ask_key, asked_at, words, screen) values (?, ?, ?, ?)",
@@ -31,6 +31,9 @@ export const openEntry = (db: Desk["db"], ask: MainSessionAsk) =>
     }
     return id;
   })();
+  markDeskWritten();
+  return entry;
+};
 
 /**
  * An entry with no words of his that follows his ask `entry` while it stands (not deleted): `checked`, its words and

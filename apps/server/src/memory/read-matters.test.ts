@@ -1,6 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
 import { INFERRED_PREFIX } from "../records/observation";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as folds from "./matter-folds";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as icons from "./matter-icons";
 import { dismissedIdsOf } from "./matter-pins";
 import { matterFinderOf } from "./matter-read";
@@ -199,6 +201,17 @@ test("read_matters lists the open matters, of one project when asked; read_matte
         )
       ).matters[0]?.agent
     ).toBe("agt_000000000001");
+    // His hold on each row, as `read_matter` gives it (long-poll-wait: his T3 trial reads holds from the list alone).
+    const holds = spyOn(folds, "readOpenMatterHolders").mockReturnValue(
+      new Map([
+        ["matter_aaaaaaaaaaaa", "2026-12-03T12:00:00Z"],
+        ["matter_bbbbbbbbbbbb", null],
+      ])
+    );
+    expect(
+      (await openMatters({})).matters.map((m) => m.ownerHoldsSince)
+    ).toEqual(["2026-12-03T12:00:00Z", undefined]);
+    holds.mockRestore();
     // Icons, on a project's read too: his pick wins over Life's stored one; Life's shows for the other.
     book.mockResolvedValue([
       { ...errand, ownerIcon: "tools" },

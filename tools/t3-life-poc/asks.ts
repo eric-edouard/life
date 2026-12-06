@@ -372,7 +372,9 @@ export async function answerAsk(a: Asked, thread: string, d: Deps) {
   return true;
 }
 
-/** How often his asks are polled: his phone waits on it. */
+/** How long a poll is held on Life at most (Life's cap, `MAX_POLL_WAIT_MS`). */
+export const HOLD_MS = 50_000;
+/** The least time between two polls of his asks (one refused at pick-up is retried at this pace, unheld). */
 const ASKS_MS = 1000;
 /** How often while refused (`desk.asksAnsweredBy` unset). */
 const REFUSED_MS = 60_000;
@@ -386,15 +388,32 @@ interface Watch {
   call: Deps["call"];
   dir: string;
   main: () => string | undefined;
-  poll: () => Promise<{ events: { data: Record<string, unknown> }[] }>;
+  /** His asks: held up to `wait` ms until one newer than `cursor` (the newest entry taken) waits, or `signal` aborts. */
+  poll: (
+    cursor: string | undefined,
+    wait: number,
+    signal: AbortSignal
+  ) => Promise<{ events: { data: Record<string, unknown> }[] }>;
   send: Deps["send"];
+  /** Ends the watch (tests). */
+  stop?: AbortSignal;
   /** T3's store, read-only. */
   store: string;
 }
 
+/** The next poll of his asks: past the newest entry taken, held unless one refused at pick-up still waits. Pure. */
+export const nextAskPollOf = (
+  taken: ReadonlySet<number>,
+  refused: ReadonlySet<number>
+) => ({
+  cursor: taken.size > 0 ? String(Math.max(...taken)) : undefined,
+  wait: refused.size > 0 ? 0 : HOLD_MS,
+});
+
 /**
- * His asks (`ask.received`, every ask still waiting, on each poll), every `ASKS_MS`: each entry answered once by this
- * process, on its own, none waiting on another. Life down: tried again every `DOWN_MS`.
+ * His asks (`ask.received`, every ask still waiting, on each poll), each poll held on Life until a new one waits (at
+ * least `ASKS_MS` apart): each entry answered once by this process, on its own, none waiting on another. One refused at
+ * pick-up is polled again unheld, every `ASKS_MS`, while it still waits. Life down: tried again every `DOWN_MS`.
  */
 export async function watchAsks(w: Watch) {
   const log = (line: Record<string, unknown>) =>
@@ -404,13 +423,23 @@ export async function watchAsks(w: Watch) {
     );
   /** Entries this process took: an ask Life gives again is never run twice (`answerAsk` sees an outage through). */
   const taken = new Set<number>();
+  /** Entries refused at pick-up, still waiting: polled for again at once, unheld. */
+  let refused = new Set<number>();
   let wait = ASKS_MS;
-  for (;;) {
+  /** The poll held now: a pick-up refused meanwhile ends it, so the refused ask is polled for again within `ASKS_MS`. */
+  let held = new AbortController();
+  while (!w.stop?.aborted) {
+    const started = Date.now();
+    held = new AbortController();
     try {
       const main = w.main();
+      const next = nextAskPollOf(taken, refused);
       // biome-ignore lint/performance/noAwaitInLoops: the asks' loop: one poll, then the next
-      const polled = await w.poll();
+      const polled = await w.poll(next.cursor, next.wait, held.signal);
       wait = ASKS_MS;
+      // A refused one no longer waiting (answered, ended) holds the polls no longer.
+      const waiting = polled.events.map((e) => Number(e.data.entry));
+      refused = new Set(waiting.filter((r) => refused.has(r)));
       for (const e of main ? polled.events : []) {
         const a = e.data as unknown as Asked;
         if (taken.has(a.entry)) {
@@ -426,7 +455,14 @@ export async function watchAsks(w: Watch) {
           retryMs: DOWN_MS,
           send: w.send,
         }).then(
-          (isPickedUp) => isPickedUp || taken.delete(a.entry),
+          (isPickedUp) => {
+            refused.delete(a.entry);
+            if (!isPickedUp) {
+              taken.delete(a.entry);
+              refused.add(a.entry);
+              held.abort();
+            }
+          },
           (err) =>
             console.error(
               new Date().toISOString(),
@@ -436,6 +472,10 @@ export async function watchAsks(w: Watch) {
         );
       }
     } catch (err) {
+      // Ended for a refused pick-up: polled again at once.
+      if (held.signal.aborted) {
+        continue;
+      }
       // Refused (`desk.asksAnsweredBy` unset) or Life down: said once, then tried again.
       if (wait === ASKS_MS) {
         console.error(
@@ -446,6 +486,7 @@ export async function watchAsks(w: Watch) {
       }
       wait = err instanceof Refused ? REFUSED_MS : DOWN_MS;
     }
-    await Bun.sleep(wait);
+    // A poll answered early (news, an unheld retry, a Life that doesn't hold) still keeps `wait` between two.
+    await Bun.sleep(Math.max(0, wait - (Date.now() - started)));
   }
 }

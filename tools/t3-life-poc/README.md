@@ -19,13 +19,14 @@ asks read the same rules as the main session's.
   approved by a 2-minute `t3 auth session issue`; the token in `t3-mcp.json`, 0600, renewed before its 30 days end).
   `wakes.jsonl` logs each wake's `delivery`: a thread T3 is still preparing can come back `queued`, the one case it
   can't steer.
-- **Watcher** (`poc.ts watch`, no model, a LaunchAgent): every 15 s polls the connector's `events/poll` past each
-  wait's own cursor and wakes the session on a match (`t3-send.ts`, facts only: who, where, when, event id); wakes
+- **Watcher** (`poc.ts watch`, no model, a LaunchAgent): holds the connector's `events/poll` (`wait`) on each stream
+  it reads (its cards' answers, arrivals, each wait's messages) until one has news, a wait is saved, a deadline or the
+  minute comes (at least 15 s apart), then polls past each wait's own cursor and wakes the session on a match (`t3-send.ts`, facts only: who, where, when, event id); wakes
   a session once when its deadline passes (a filter on a chat or person also polls `call.ended`, one on `payments` or
   `places` alone `payment.booked` or `stay.arrived`, once a minute: `event-routes.ts`); routes his answers to the cards this POC asked back to the session that
   asked. Matters are Life's desk's (his word of 5 Dec 2026): the watcher hands none to the main session.
 - **Ask Life** (`asks.ts`): with Life's `desk.asksAnsweredBy` set to `t3-life-poc`, his asks from the phone come here
-  instead of Life's main session. Every second the watcher polls `ask.received`, picks each ask up (`answer_ask`), runs
+  instead of Life's main session. The watcher holds a poll of `ask.received` until an ask newer than the last it took waits (unheld, every second, while one it was refused waits), picks each ask up (`answer_ask`), runs
   it in the main thread (`t3-send.ts`, his words, the talk and the cards before) and streams the turn's reply
   text back as it grows (`answer_ask` with `text` and `partial`, read every 300 ms from T3's store, read-only: the CLI
   streams nothing), then whole when the turn completes: it shows in his Ask thread as T3 writes it. Each tool the turn
@@ -46,7 +47,7 @@ asks read the same rules as the main session's.
 - **Where he steps in** (`step-ins.jsonl`, also in `poc.ts summary`): his own messages in the sessions (`typed`: T3's
   `createdBy` user, read-only from T3's store as Life's T3 seat does; the first run logs the ones before it), every
   card event (`decision.answered`, `.lapsed`, `.withdrawn`; `thread` when this POC asked it), and his "I'm handling
-  it" on a matter a session owns (`took`, `handed_back`, from `read_matter`'s `ownerHoldsSince`, read every 5 minutes).
+  it" on a matter a session owns (`took`, `handed_back`, from `read_matters`' `ownerHoldsSince`, one read every 5 minutes).
 
 Everything it keeps (token, cursors, waits, logs) is in `~/Library/Application Support/t3-life-poc/`
 (`T3_LIFE_POC_DIR` to move it), outside the repo.

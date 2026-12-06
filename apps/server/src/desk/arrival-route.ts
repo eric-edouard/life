@@ -22,7 +22,7 @@ import type { AttentionMatter } from "../records/attention";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
 import type { Descriptor } from "../sources/contract";
-import type { Desk } from "./desk-store";
+import { type Desk, markDeskWritten } from "./desk-store";
 import { matterOrPersonalOf, queue, type ReadPeople } from "./event-queue";
 import { netsOf } from "./matter-net";
 import {
@@ -229,6 +229,7 @@ function handToAnswerer(desk: Desk, facts: ArrivalFacts[]) {
       insert.run(f.id, ARRIVAL_CONFIRMED, JSON.stringify(f), at);
     }
   })();
+  markDeskWritten();
   log("desk.arrivals", { answerer: facts.map((f) => f.id) });
 }
 

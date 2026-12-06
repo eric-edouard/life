@@ -1,24 +1,46 @@
 import { Database } from "bun:sqlite";
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as fileTrigger from "../core/file-trigger";
 import { appendJsonl } from "../core/files";
-import { DESK_STORE } from "../core/paths";
+import { DESK_STORE, DESK_WRITTEN } from "../core/paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../core/platform";
 import { setSettings } from "../core/settings";
 import { recordDelivered } from "../memory/decision-delivery";
 import { DECISIONS, DECISIONS_VERSION, Line } from "../memory/decision-lines";
 import { answerDecision, withdrawDeletedCards } from "../memory/decisions";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as visibility from "../memory/visibility";
 import { askFilePathOf } from "./ask-files";
-import { pollEvents } from "./event-poll";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as channels from "./channel-events-poll";
+import { pollEvents, pollEventsHeld } from "./event-poll";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as events from "./events";
 
 // `ask.received`: every ask of his still waiting (asked within 30 min), on every poll, for the answerer alone, each with
 // his words, the talk and cards just before, and his screen. A made-up thread.
 
 const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+const realOnFileChange = fileTrigger.onFileChange;
+/** Every held poll's file-trigger run, `byFallback` each. Its fallback is 10 min off: a hold answered before its deadline was answered by its watch. */
+let triggerRuns: boolean[] = [];
+const watchOnly = spyOn(fileTrigger, "onFileChange").mockImplementation((t) =>
+  realOnFileChange({
+    ...t,
+    fallbackMs: 10 * 60_000,
+    run: (byFallback) => {
+      triggerRuns.push(byFallback);
+      return t.run(byFallback);
+    },
+  })
+);
 let db: Database;
 beforeEach(() => {
+  triggerRuns = [];
   setSettings({ desk: { asksAnsweredBy: "t3-test", runtimes: {} } });
   rmSync(DECISIONS, { force: true });
   rmSync(dirname(DESK_STORE), { force: true, recursive: true });
@@ -33,6 +55,7 @@ beforeEach(() => {
 });
 afterAll(() => {
   own.mockRestore();
+  watchOnly.mockRestore();
   setSettings({ desk: null });
 });
 
@@ -47,6 +70,7 @@ const entry = (words: string, more = "null, null, null, null") => {
     ).lastInsertRowid
   );
 };
+const T3_TEST = { id: "t3-test", kind: "agent" } as const;
 const poll = (agent = "t3-test") =>
   pollEvents({ arguments: {}, cursor: null, name: "ask.received" }, agent, {
     id: agent,
@@ -235,4 +259,225 @@ test("arrival.confirmed: the answerer alone, from its cursor; a first poll reads
   expect(next.events.map((e) => e.eventId)).toEqual(["arrival:whatsapp:2"]);
   expect((await arrivalPoll(next.cursor)).events).toEqual([]);
   await expect(arrivalPoll(null, "another")).rejects.toThrow("asksAnsweredBy");
+});
+
+// Regression (long-poll-wait, 6 Dec 2026): his T3 trial polled every second (273k polls a day, 0.06% with an event).
+// A held poll answers when the desk writes its signal, at its deadline, or when the caller goes.
+const entryOf = (e: { data: unknown }) => (e.data as { entry: number }).entry;
+/** A hold long past any answer its watch brings, even under load: answered before it, the watch answered (the fallback is off). */
+const LONG_HOLD_MS = 60_000;
+/** Touches `file` every 200 ms until `answer` settles: a fresh watch misses a change made before it is live. */
+const signalUntil = async (file: string, answer: Promise<unknown>) => {
+  const touch = () => {
+    const now = new Date();
+    utimesSync(file, now, now);
+  };
+  touch();
+  const every = setInterval(touch, 200);
+  await answer.catch(() => undefined).finally(() => clearInterval(every));
+};
+const held = (
+  cursor: string | null,
+  wait: number,
+  abort = new AbortController().signal
+) =>
+  pollEventsHeld(
+    { arguments: {}, cursor, name: "ask.received", wait },
+    "t3-test",
+    T3_TEST,
+    abort
+  );
+
+test(
+  "long-poll-wait: a held ask poll answers as soon as the desk's signal is written, not before",
+  async () => {
+    const started = performance.now();
+    const answer = held(null, LONG_HOLD_MS);
+    await Bun.sleep(200);
+    const id = entry("Held?");
+    writeFileSync(DESK_WRITTEN, "");
+    await signalUntil(DESK_WRITTEN, answer);
+    const r = await answer;
+    const took = performance.now() - started;
+    expect(r.events.map(entryOf)).toEqual([id]);
+    expect(took).toBeGreaterThan(190);
+    expect(took).toBeLessThan(LONG_HOLD_MS);
+    expect(triggerRuns).not.toContain(true);
+  },
+  2 * LONG_HOLD_MS
+);
+
+test(
+  "long-poll-wait: an ask the caller already has holds it to the deadline; a newer one answers with every waiting ask",
+  async () => {
+    const old = entry("Already had");
+    const started = performance.now();
+    const stale = await held(String(old), 300);
+    expect(performance.now() - started).toBeGreaterThan(290);
+    // At the deadline: every ask still waiting, as an unheld poll gives.
+    expect(stale.events.map(entryOf)).toEqual([old]);
+    const answer = held(String(old), LONG_HOLD_MS);
+    await Bun.sleep(100);
+    const fresh = entry("New");
+    writeFileSync(DESK_WRITTEN, "");
+    await signalUntil(DESK_WRITTEN, answer);
+    expect((await answer).events.map(entryOf)).toEqual([old, fresh]);
+    expect(performance.now() - started).toBeLessThan(LONG_HOLD_MS + 300);
+    expect(triggerRuns).not.toContain(true);
+  },
+  2 * LONG_HOLD_MS
+);
+
+test(
+  "long-poll-wait: a held poll ends when its caller goes; without `wait` it answers at once",
+  async () => {
+    const gone = new AbortController();
+    const started = performance.now();
+    const answer = held(null, LONG_HOLD_MS, gone.signal);
+    await Bun.sleep(100);
+    gone.abort();
+    expect((await answer).events).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(LONG_HOLD_MS);
+    // Unheld: it answers with no signal, deadline or abort to end it.
+    await pollEventsHeld(
+      { arguments: {}, cursor: null, name: "ask.received" },
+      "t3-test",
+      T3_TEST,
+      new AbortController().signal
+    );
+  },
+  2 * LONG_HOLD_MS
+);
+
+test(
+  "long-poll-wait: a held decisions poll answers when his answer's line is written, from the cursor it carried",
+  async () => {
+    const id = "dec_0000000000d1";
+    const at = new Date(Date.now() - 60_000);
+    appendJsonl(DECISIONS, Line, [
+      {
+        asker: "t3-test",
+        at: at.toISOString(),
+        context: "",
+        deadline: new Date(Date.now() + 86_400_000).toISOString(),
+        id,
+        kind: "asked",
+        links: [],
+        onSilence: null,
+        options: [
+          { id: "yes", label: "Yes" },
+          { id: "no", label: "No" },
+        ],
+        question: "Go?",
+        schemaVersion: DECISIONS_VERSION,
+        title: "Go",
+      },
+    ]);
+    recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, at);
+    const first = await pollEvents(
+      { arguments: {}, cursor: null, name: "decision.answered" },
+      "t3-test",
+      T3_TEST
+    );
+    const started = performance.now();
+    const answer = pollEventsHeld(
+      {
+        arguments: {},
+        cursor: first.cursor,
+        name: "decision.answered",
+        wait: LONG_HOLD_MS,
+      },
+      "t3-test",
+      T3_TEST,
+      new AbortController().signal
+    );
+    await Bun.sleep(200);
+    await answerDecision(id, ["yes"], undefined, { via: "connector" });
+    await signalUntil(DECISIONS, answer);
+    const r = await answer;
+    expect(r.events.map((e) => e.name)).toEqual(["decision.answered"]);
+    expect(performance.now() - started).toBeLessThan(LONG_HOLD_MS);
+    expect(triggerRuns).not.toContain(true);
+  },
+  2 * LONG_HOLD_MS
+);
+
+test("long-poll-wait: a hold's reads never overlap; its deadline during a read answers that read", async () => {
+  let busy = 0;
+  let most = 0;
+  const slow = spyOn(events, "pollMessagesReceived").mockImplementation(
+    async () => {
+      busy += 1;
+      most = Math.max(most, busy);
+      await Bun.sleep(400);
+      busy -= 1;
+      return {
+        cursor: "c1",
+        events: [],
+        hasMore: false,
+        nextPollMs: 1000,
+        resultType: "complete",
+        truncated: false,
+      } as never;
+    }
+  );
+  try {
+    const r = await pollEventsHeld(
+      { arguments: {}, cursor: null, name: "message.received", wait: 300 },
+      "t3-test",
+      T3_TEST,
+      new AbortController().signal
+    );
+    // Its deadline came during the one read, and that read answered: no second one began.
+    expect(r.cursor).toBe("c1");
+    expect(slow).toHaveBeenCalledTimes(1);
+    expect(most).toBe(1);
+  } finally {
+    slow.mockRestore();
+  }
+});
+
+// long-poll-wait: a hold reads again and again over up to 50 s; what its reader must not be handed is read fresh at each,
+// never kept from the hold's start.
+test("long-poll-wait: a deletion made while a poll is held hides its words from the hold's next read", async () => {
+  const before = { names: [] } as never;
+  const after = { names: ["the made-up secret"] } as never;
+  let deletions = before;
+  const hidden = spyOn(visibility, "hiddenFor").mockImplementation(
+    () => deletions
+  );
+  let isArrived = false;
+  const read = spyOn(channels, "pollChannelEvents").mockImplementation(
+    // A call about the hidden words, once it arrives, handed only while nothing hides them.
+    async (_p, hiddenOf) =>
+      ({
+        cursor: "c",
+        events:
+          isArrived && hiddenOf() !== after
+            ? [{ eventId: "call_made_up", name: "call.ended" }]
+            : [],
+        hasMore: false,
+        nextPollMs: 1000,
+        resultType: "complete",
+        truncated: false,
+      }) as never
+  );
+  try {
+    const polling = pollEventsHeld(
+      { arguments: {}, cursor: null, name: "call.ended", wait: 300 },
+      "t3-test",
+      T3_TEST,
+      new AbortController().signal
+    );
+    await Bun.sleep(100);
+    // Deleted, then the call arrives: the read at the deadline must not hand it.
+    deletions = after;
+    isArrived = true;
+    expect((await polling).events).toEqual([]);
+    expect(read.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(hidden).toHaveBeenLastCalledWith(T3_TEST);
+  } finally {
+    hidden.mockRestore();
+    read.mockRestore();
+  }
 });
