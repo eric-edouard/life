@@ -8,6 +8,8 @@ import {
   type AssignmentRow,
   agentOf,
   assignmentOf,
+  eventRefOf,
+  handedCountOf,
   isWaiting,
   lastTurns,
   MAIN_ASK,
@@ -28,7 +30,6 @@ import {
 import { codingFolderOf } from "../coding-worktree";
 import { closeAssignmentRow, type Desk, writeWait } from "../desk-store";
 import { doorOf } from "../door-keys";
-import { keepHanded } from "../packet-records";
 import {
   type Run,
   type RunEnd,
@@ -38,6 +39,8 @@ import {
 } from "../runtimes/contract";
 import {
   activeTurnOf,
+  drivenTurnOf,
+  refusedStepAt,
   type SelectedEvent,
   trackActiveTurn,
   unwatchTurn,
@@ -170,10 +173,9 @@ export const sessionAgentFor = (
 ): SessionAgent => sessionAgentOf(a, sessionSpeedOf(db, a, start));
 
 /**
- * Marks turn `turn` under way, once, and increments `handed` ONLY on the exact event rows frozen and dispatched to this
- * turn (`active.selectedEvents`): no timestamp-based acknowledgment. Persists the actually incremented rows in
- * `turn_event` in the same transaction so settlement touches only them — live, across `SessionLive` parks, and after a
- * restart.
+ * Marks turn `turn` under way, once, and hands it the exact event rows frozen and dispatched to it
+ * (`active.selectedEvents`, `handEventsTo`): settlement touches only them, live, across `SessionLive` parks, and after
+ * a restart.
  */
 export const markTurnBegun = (db: Desk["db"], turn: number) =>
   db.transaction(() => {
@@ -192,47 +194,32 @@ export const markTurnBegun = (db: Desk["db"], turn: number) =>
   })();
 
 /**
- * Hands events steered into running turn `turn` (`steerRunningTurns`, `handEventsTo`), and keeps his words among them in
- * `steered_word`, until a refusal applies them.
+ * Hands the event rows `events` still queued to turn `turn` (`turn_input`; call inside a transaction): a wake's own as
+ * its turn begins (`markTurnBegun`), applied at once, or a steer's (`isSteered`), his words among them unapplied until a
+ * refusal makes the worker read them (`applyRefusal`).
  */
-export const handSteeredEventsTo = (
+export function handEventsTo(
   db: Desk["db"],
   turn: number,
-  events: readonly SelectedEvent[]
-) => {
-  for (const e of handEventsTo(db, turn, events)) {
-    if (HIS_WORDS.includes(e.name)) {
-      db.run(
-        "insert or ignore into steered_word (turn_id, event_rowid) values (?, ?)",
-        [turn, e.rowid]
-      );
-    }
-  }
-};
-
-/**
- * Hands the exact event rows `events` to turn `turn` (call inside a transaction): `handed` + 1 on each still queued,
- * and a `turn_event` row, so the turn's settlement consumes or drops only them: a wake's own as its turn begins
- * (`markTurnBegun`), or a steer's (`handSteeredEventsTo`). The ones handed.
- */
-function handEventsTo(
-  db: Desk["db"],
-  turn: number,
-  events: readonly SelectedEvent[]
+  events: readonly SelectedEvent[],
+  isSteered = false
 ) {
-  return events.filter((e) => {
-    const { changes } = db.run(
-      "update event set handed = handed + 1 where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null",
-      [e.assignmentId, e.rowid, e.eventId, e.receivedAt]
+  const at = now();
+  for (const e of events) {
+    db.run(
+      "insert or ignore into turn_input (turn_id, source, ref, handed_at, applied_at) select ?, 'event', ?, ?, ? where exists (select 1 from event where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null)",
+      [
+        turn,
+        `${e.eventId}@${e.receivedAt}`,
+        at,
+        isSteered && HIS_WORDS.includes(e.name) ? null : at,
+        e.assignmentId,
+        e.rowid,
+        e.eventId,
+        e.receivedAt,
+      ]
     );
-    if (changes > 0) {
-      db.run(
-        "insert or ignore into turn_event (turn_id, assignment_id, event_rowid, event_id, received_at) values (?, ?, ?, ?, ?)",
-        [turn, e.assignmentId, e.rowid, e.eventId, e.receivedAt]
-      );
-    }
-    return changes > 0;
-  });
+  }
 }
 
 /** Watches `run` of turn `turn`, marking begun and settling when it ends. */
@@ -301,9 +288,10 @@ export interface SettleOptions {
 }
 
 /**
- * Ends turn `t` once inside the caller's transaction: records usage, settles only the exact `turn_event` rows handed
- * to this turn (legacy rows with no `turn_event` membership stay unresolved on restart), clears `turn_event`, updates
- * `handed_step`, and runs `settleInTx`. Returns true only for the single winning terminal transition.
+ * Ends turn `t` once inside the caller's transaction: records usage, settles only the events handed to this turn
+ * (`turn_input`) that it took in, keeps as shown the matter steps it was shown when it ended unfailed (else forgets
+ * them), and runs `settleInTx`. His steered words a refusal applied in the model step it ended on stay queued: it never
+ * read them. Returns true only for the single winning terminal transition.
  */
 export function closeTurnInTx(
   db: Desk["db"],
@@ -312,40 +300,22 @@ export function closeTurnInTx(
   usage: Usage | undefined,
   options?: SettleOptions
 ) {
+  const refusedAt = refusedStepAt(drivenTurnOf(db, t.id), clock().getTime());
   unwatchTurn(db, t.id);
   const at = now();
   const ended = db.run(
     "update turn set ended_at = ?, outcome = ? where id = ? and ended_at is null",
     [at, outcome, t.id]
   ).changes;
-  keepHanded(db, t, ended > 0 && outcome !== "failed" && outcome !== "cut");
   if (ended === 0) {
     return false;
   }
-  const handed = db
-    .query<
-      {
-        assignment_id: string;
-        event_id: string;
-        event_rowid: number;
-        received_at: string;
-      },
-      [number]
-    >(
-      "select assignment_id, event_rowid, event_id, received_at from turn_event where turn_id = ?"
-    )
-    .all(t.id);
-  // His words steered in that no refusal applied stay queued: never consumed unread.
-  const unread = new Set(
-    db
-      .query<{ event_rowid: number }, [number]>(
-        "select event_rowid from steered_word where turn_id = ?"
-      )
-      .all(t.id)
-      .map((r) => r.event_rowid)
+  db.run(
+    outcome === "failed" || outcome === "cut"
+      ? "delete from turn_input where turn_id = ? and source = 'step'"
+      : "update turn_input set applied_at = ?2 where turn_id = ?1 and source = 'step'",
+    outcome === "failed" || outcome === "cut" ? [t.id] : [t.id, at]
   );
-  db.run("delete from turn_event where turn_id = ?", [t.id]);
-  db.run("delete from steered_word where turn_id = ?", [t.id]);
   applyUsage(db, t, usage);
   log("desk.turn", {
     assignment: t.assignment_id,
@@ -355,20 +325,20 @@ export function closeTurnInTx(
     tokensOut: usage?.tokensOut,
     turn: t.id,
   });
-  if (outcome !== "cut" && handed.length > 0) {
-    const sql =
+  if (outcome !== "cut") {
+    const settles =
       outcome === "waited" || outcome === "finished"
-        ? "update event set consumed_at = ? where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null"
-        : `update event set dropped_at = ? where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and handed >= ${MAX_HANDED} and consumed_at is null and dropped_at is null`;
-    for (const e of handed.filter((h) => !unread.has(h.event_rowid))) {
-      db.run(sql, [
+        ? "consumed_at = ?1 where true"
+        : `dropped_at = ?1 where ${handedCountOf("event")} >= ${MAX_HANDED}`;
+    db.run(
+      `update event set ${settles} and assignment_id = ?2 and consumed_at is null and dropped_at is null and ${eventRefOf("event")} in (select ref from turn_input where turn_id = ?3 and source = 'event' and applied_at is not null and (?4 is null or applied_at < ?4))`,
+      [
         at,
-        e.assignment_id,
-        e.event_rowid,
-        e.event_id,
-        e.received_at,
-      ]);
-    }
+        t.assignment_id,
+        t.id,
+        refusedAt === null ? null : new Date(refusedAt).toISOString(),
+      ]
+    );
   }
   options?.settleInTx?.(db, t, outcome);
   return true;
@@ -474,7 +444,7 @@ async function tryRemind(
           [t.id]
         );
         if (changes > 0) {
-          // `turn_event` persists handed rows across parks and restarts; mark unwatched so `endLostTurns` resumes it.
+          // `turn_input` keeps what it was handed across parks and restarts; mark unwatched so `endLostTurns` resumes it.
           trackActiveTurn(db, t.id, { isReminding: false, isWatched: false });
         } else {
           unwatchTurn(db, t.id);

@@ -18,6 +18,7 @@ import {
   isBeforeMoves,
   isBeforeRoleCheck,
   isBeforeRoles,
+  isBeforeTurnInput,
   isBeforeTurnModel,
   isBeforeTurnSearchCost,
 } from "../host/desk-shape";
@@ -29,6 +30,7 @@ import {
   MOVE_TABLES,
   ONE_AGENT_PER_ROLE,
   SCHEMA,
+  TURN_INPUT_TABLE,
 } from "./desk-store";
 
 // The desk's store steps (.claude/rules/memory.md, "A rename or a new field backfills"), each with its own check and its own dated
@@ -37,7 +39,7 @@ import {
 // caretaker: the Personal agent's flag becomes a role (`personal`, `caretaker`). `stepTurnModel`, of model spending: a
 // turn keeps the model it ran on (`turn.model`; older turns null). `stepMatterIds` (life#826): an assignment keeps the
 // matter he chose. `stepMoves`, of decision 78: a move's tables and `turn.move`. `stepRoleCheck`, of the main session: the
-// agents' role check goes, so a new role needs no step. `stepTurnSearchCost`, of spending: a turn keeps what its web searches cost, apart. `stepFollowsAndStops`, of v4.1: a thread entry keeps the ask a late reply follows, and a turn whether the spending stop ended it inside. `stepGithubWaits`, of GitHub leaving: an assignment's wait keeps every filter but `github_activity`. `stepFallbackModel`, of round 5: a fallback keeps the model and effort it left. Only the desk helper runs them, at its
+// agents' role check goes, so a new role needs no step. `stepTurnSearchCost`, of spending: a turn keeps what its web searches cost, apart. `stepFollowsAndStops`, of v4.1: a thread entry keeps the ask a late reply follows, and a turn whether the spending stop ended it inside. `stepGithubWaits`, of GitHub leaving: an assignment's wait keeps every filter but `github_activity`. `stepFallbackModel`, of round 5: a fallback keeps the model and effort it left. `stepTurnInput`: what each turn was handed moves into one ledger (`turn_input`). Only the desk helper runs them, at its
 // start, in that order (any order ends in one shape); `openDesk` never migrates. Delete each once it has run on his store.
 
 /** The tables rebuilt: renamed aside, made again in the new shape (`SCHEMA`), filled, then dropped. */
@@ -59,8 +61,8 @@ const COPY = [
       case when status in ('ended', 'handed_over') then outcome end, why_not_started from old_agent`,
   `insert into session (agent_id, runtime, ref, link, started_at, ended_at, why_ended, context_at_first_call)
     select agent_id, runtime, ref, link, started_at, ended_at, why_ended, context_at_first_call from old_session`,
-  `insert into event (assignment_id, event_id, name, payload, received_at, handed, consumed_at, dropped_at)
-    select ${asgOf("agent_id")}, event_id, name, payload, received_at, handed, consumed_at, dropped_at from old_event order by rowid`,
+  `insert into event (assignment_id, event_id, name, payload, received_at, consumed_at, dropped_at)
+    select ${asgOf("agent_id")}, event_id, name, payload, received_at, consumed_at, dropped_at from old_event order by rowid`,
   `insert into turn (id, agent_id, assignment_id, session, cause, started_at, begun_at, heard_at, reminded_at, ended_at, outcome, tokens_in, tokens_cached, tokens_out, context_used)
     select id, agent_id, ${asgOf("agent_id")}, session, cause, started_at, begun_at, heard_at, reminded_at, ended_at, outcome, tokens_in, tokens_cached, tokens_out, context_used from old_turn`,
   `insert into anchor (assignment_id, step, added_at)
@@ -354,4 +356,31 @@ export const stepRoleCheck = (path = DESK_STORE, state = LIFE_STATE_DIR) =>
     // Its indexes went with the old table.
     db.run("drop table old_agent");
     db.run(AGENT_INDEXES);
+  });
+
+/**
+ * Moves what each turn was handed into the turn-input ledger (`stepTurnInput`, `TURN_INPUT_TABLE`), losing nothing: an
+ * open turn's events (`turn_event`), his words steered in that no refusal applied (`steered_word`) left unapplied; a
+ * queued event's hand count (`event.handed`) as rows on its assignment's latest turns; each matter step an assignment
+ * was shown (`handed_step`) on its latest turn. Then the three tables and the column go.
+ */
+export const stepTurnInput = (path = DESK_STORE, state = LIFE_STATE_DIR) =>
+  stepOnce(path, state, isBeforeTurnInput, "desk-before-turn-input-", (db) => {
+    db.run(TURN_INPUT_TABLE);
+    db.run(`insert or ignore into turn_input (turn_id, source, ref, handed_at, applied_at)
+      select e.turn_id, 'event', e.event_id || '@' || e.received_at, t.started_at, case when w.turn_id is null then t.started_at end
+      from turn_event e join turn t on t.id = e.turn_id
+      left join steered_word w on w.turn_id = e.turn_id and w.event_rowid = e.event_rowid`);
+    db.run(`insert or ignore into turn_input (turn_id, source, ref, handed_at, applied_at)
+      select t.id, 'event', e.event_id || '@' || e.received_at, t.started_at, t.started_at
+      from event e join (select id, assignment_id, started_at, row_number() over (partition by assignment_id order by id desc) as n from turn) t
+        on t.assignment_id = e.assignment_id and t.n <= e.handed
+      where e.consumed_at is null and e.dropped_at is null`);
+    db.run(`insert or ignore into turn_input (turn_id, source, ref, handed_at, applied_at)
+      select max(t.id), 'step', h.step, max(t.started_at), max(t.started_at)
+      from handed_step h join turn t on t.assignment_id = h.assignment_id group by h.assignment_id, h.step`);
+    for (const table of ["turn_event", "steered_word", "handed_step"]) {
+      db.run(`drop table ${table}`);
+    }
+    db.run("alter table event drop column handed");
   });

@@ -54,7 +54,7 @@ test("atomic claim + link and SessionLive rollback: clears thread_entry.turn_id 
   expect(turn1).not.toBeNull();
   expect(askEntryOf(desk.db, "ask-a")?.turn_id).toBe(turn1);
 
-  expect(rollbackUnstartedTurn(desk.db, turn1 ?? 0, s.id)).toBe(true);
+  expect(rollbackUnstartedTurn(desk.db, turn1 ?? 0)).toBe(true);
   expect(turnOf(desk.db, turn1 ?? 0)).toBeNull();
   expect(askEntryOf(desk.db, "ask-a")?.turn_id).toBeNull();
 

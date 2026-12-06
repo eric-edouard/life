@@ -79,7 +79,7 @@ export function switchRuntime(
     );
   }
   db.run(
-    "delete from handed_step where assignment_id in (select id from assignment where agent_id = ?)",
+    "delete from turn_input where source = 'step' and turn_id in (select id from turn where agent_id = ?)",
     [id]
   );
   db.run("delete from runtime_fallback where agent_id = ?", [id]);
@@ -109,7 +109,11 @@ export async function runnableAgentOf(
   a: AgentRow,
   block = (runtime: string) => blockOf(desk, runtime)
 ): Promise<AgentRow> {
-  if (a.session || a.runtime === BUILT_IN_RUNTIME) {
+  // A move under way (his switch committed, its first turn not begun) is his choice of runtime: the fallback waits for it.
+  const isMoving = unfinishedMoves(desk.db).some(
+    (m) => m.agent_id === a.id || m.to_agent === a.id
+  );
+  if (a.session || a.runtime === BUILT_IN_RUNTIME || isMoving) {
     return a;
   }
   const why = await block(a.runtime);

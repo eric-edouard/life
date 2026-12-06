@@ -12,13 +12,16 @@ import { decisionsNow } from "../memory/decisions";
 import { readIsOwnerHolding } from "../memory/matter-folds";
 import { ATTENTION_MATTERS } from "../memory/memory-files";
 import type { AttentionMatter } from "../records/attention";
-import { askDecision, finish, register } from "./agent-actions";
+import { askDecision, register } from "./agent-actions";
 import { wakeDue } from "./desk-clock";
 import { CHANGE_ASKED, tellAgent } from "./main-session-handed-work";
 import {
   advance,
   asgOf,
+  atDoor,
   cardFields,
+  finishAtDoor,
+  markHanded,
   matterView,
   on,
   setup,
@@ -140,35 +143,32 @@ test("a worker never asks or finishes while his words wait unread; withdraw stay
   };
   const { id: asked } = await askDecision(desk, on(desk, id), card);
   queue(id, "ask_2", ASK_SPOKEN);
-  await expect(askDecision(desk, on(desk, id), card)).rejects.toThrow(
-    "he said more"
-  );
-  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow(
-    "he said more"
-  );
+  await expect(
+    atDoor(desk, id, "request_decision", {}, () =>
+      askDecision(desk, on(desk, id), card)
+    )
+  ).rejects.toThrow("he said more");
+  await expect(finishAtDoor(desk, id)).rejects.toThrow("he said more");
   // Withdrawing what it asked stays open: it takes nothing new to him.
-  await askDecision(desk, on(desk, id), {
-    ...card,
-    why: "he said more",
-    withdraw: asked,
-  } as never);
+  const withdrawal = { ...card, why: "he said more", withdraw: asked };
+  await atDoor(desk, id, "request_decision", withdrawal, () =>
+    askDecision(desk, on(desk, id), withdrawal as never)
+  );
   // Work the main session handed on since the turn began counts, before the intake queues it.
-  desk.db.run("update event set handed = 1 where event_id = 'ask_2'");
+  markHanded(desk, asgOf(desk, id), "ask_2");
   desk.db.run(
     "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (1, ?, 'redraft', ?)",
     [asgOf(desk, id), new Date(clock().getTime() + MIN).toISOString()]
   );
   advance(2 * MIN);
-  await expect(finish(desk, on(desk, id), "done")).rejects.toThrow(
-    "he said more"
-  );
+  await expect(finishAtDoor(desk, id)).rejects.toThrow("he said more");
   // No desk turn running: his own session acts freely.
   desk.db.run("update turn set ended_at = ? where agent_id = ?", [
     clock().toISOString(),
     id,
   ]);
   advance(MIN);
-  await finish(desk, on(desk, id), "done");
+  await finishAtDoor(desk, id);
 });
 
 test("his ask for a change withdraws the matter's pending card at once: the old draft is never sent, the redraft asks afresh", async () => {

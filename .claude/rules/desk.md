@@ -88,7 +88,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   his own words or answer, handed them alone; the rest waits. Only his hand-back returns it: never idle time or
   `takeBackIfLeft`, which frees only a session's process. His hand-back wakes the matter's agent at once
   (`matter.handed_back`, `desk/hand-back.ts`), facts only. A worker never asks a card or finishes while his words
-  wait unread (`refuseWhileHisWordsUnread`), and his ask for a change (`tell_agent` `redraft`) withdraws the matter's
+  wait unread (`refusalOf`, the door's one read-only rule), and his ask for a change (`tell_agent` `redraft`) withdraws the matter's
   pending cards at once. His hand edit of a card also holds the matter, and refuses the worker's ask or finish until
   a turn begun after it (`edit:hand`).
 - A matter's conversation (`tellMatter`, `ask_main_session` with `matter`): his words go by code to its open
@@ -144,8 +144,9 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   session and workers alike. The main session: every ask while its turn opens or runs, written or spoken, however many,
   goes into it (`steeredOf`), its words then the turn's `said`; spoken words never set his phone (`isSpokenWords`). A
   worker (`steerRunningTurns`): its own assignment's waking events, his words included, handed to the turn (his words
-  then refuse the `finish` and card calls of its next step, `steered_word`: the same step by its runtime's
-  `Run.step` (Claude's message id, pi's count), `ONE_STEP_MS` where none is named (Codex); never consumed unread at its end); what is due on its other assignments (`assignmentWakeOf`,
+  then refuse the `finish` and card calls of its next step, applied by that refusal at the door, `applyRefusal`: the
+  same step by its runtime's `Run.step` (Claude's message id, pi's count), `ONE_STEP_MS` where none is named (Codex);
+  never consumed unread at its end, nor when applied in the step it ended on); what is due on its other assignments (`assignmentWakeOf`,
   the clock's one wake rule) as facts, never handed, its door acts staying on this assignment. Only a runtime that
   refuses the steer leaves a wake for the next turn; never add a path that waits behind a running turn instead.
 - Each such act takes `said` from his words of that ask (`hisWordsIn`): proof the words are his, not that the act

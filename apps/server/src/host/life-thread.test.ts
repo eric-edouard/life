@@ -42,10 +42,13 @@ beforeEach(async () => {
     "create table handed_work (entry_id integer, assignment_id text, kind text, handed_at text)"
   );
   db.run(
-    "create table event (assignment_id text, event_id text, name text, payload text, received_at text, handed integer default 0, consumed_at text, dropped_at text)"
+    "create table event (assignment_id text, event_id text, name text, payload text, received_at text, consumed_at text, dropped_at text)"
   );
   db.run(
-    "create table turn (assignment_id text, started_at text, ended_at text, move integer)"
+    "create table turn_input (turn_id integer, source text, ref text, handed_at text, applied_at text)"
+  );
+  db.run(
+    "create table turn (id integer primary key, assignment_id text, started_at text, ended_at text, move integer, model text, search_usd real, stopped_spending integer)"
   );
   db.run(
     "create table assignment (id text primary key, agent_id text, closed_at text, matter_id text)"

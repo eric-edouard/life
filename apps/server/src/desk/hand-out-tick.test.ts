@@ -43,6 +43,7 @@ import {
 import {
   asgOf,
   cardFields as fields,
+  markAllHanded,
   matterView,
   on,
   pastFirstCard,
@@ -709,7 +710,7 @@ test("regression case timed-close-swallows-his-words: no tick close while his wo
   queue(desk.db, ASK_SPOKEN, [
     { assignment: id, eventId: "ask_1", payload: { ask: "ask_1" } },
   ]);
-  desk.db.run("update event set handed = 1 where assignment_id = ?", [id]);
+  markAllHanded(desk, id);
   setSystemTime(new Date(clock().getTime() + 3 * HOUR));
   await endAgentsWithoutCard(desk);
   expect(byId(desk, id).closed_at).toBeNull();

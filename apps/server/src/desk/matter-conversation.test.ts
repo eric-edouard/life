@@ -2,6 +2,7 @@ import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY, MIN } from "../core/clock";
 import { setSettings } from "../core/settings";
+import { openTurn } from "../host/desk-read";
 import { toldOnMatterOf } from "../host/matter-talk-read";
 import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import {
@@ -23,7 +24,6 @@ import type { AttentionMatter } from "../records/attention";
 import type { MainSessionLine } from "../records/main-session-wire";
 import type { Descriptor } from "../sources/contract";
 import { askDecision } from "./agent-actions";
-import { refuseWhileHisWordsUnread } from "./agent-wait";
 import { CHANGE_ASKED, tellMatter } from "./main-session-handed-work";
 import { hisWordsIn } from "./main-session-turn-state";
 import { hisDraftChangesOf } from "./packet-records";
@@ -36,6 +36,7 @@ import {
   started,
   withMatters,
 } from "./test-desk";
+import { refusalOf } from "./turn-refusal";
 
 // The matter's conversation and its draft (plan step 6), replayed on a made-up dispute over a flat's deposit: his words
 // reach the matter's worker by id, his asked-for changes reach every redraft, his hand edit is the draft sent as shown,
@@ -376,9 +377,16 @@ test("no asker writes his hand edit; a worker never proposes past it; only one t
   advance(MIN);
   expect(() => editDraftByHand(card.id, "   ")).toThrow("into words");
   const edited = editDraftByHand(card.id, "Hi Ana, any news on the deposit?");
-  expect(() => refuseWhileHisWordsUnread(desk, on(desk, id))).toThrow(
-    "he said more"
-  );
+  expect(
+    refusalOf(
+      desk,
+      "finish",
+      {},
+      openTurn(desk.db, id) ?? undefined,
+      null,
+      on(desk, id)
+    )
+  ).toContain("he said more");
   expect(() => editDraftByHand(card.id, "again")).toThrow("withdrawn");
   expect(edited).toStartWith("dec_");
   resolved.mockRestore();

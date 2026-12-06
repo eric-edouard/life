@@ -202,6 +202,22 @@ test("a runtime that can't run: a start goes on pi; an agent with no session tak
   });
   const o = agentOf(d.db, other);
   expect(o && (await runnableAgentOf(d, o))).toBe(o);
+  // runtime-fallback-waits-for-move (#1314): his switch committed, its first turn not begun: never re-pointed mid-move.
+  pi.blocked = undefined;
+  const { id: moving } = insertAgent(d.db, {
+    brief: "moved",
+    runtime: "claude",
+  });
+  d.db.run(
+    "insert into move (ask, agent_id, to_runtime, asked_at) values ('ask_move', ?, 'claude', '2026-12-06T10:00:00Z')",
+    [moving]
+  );
+  d.db.run(
+    "insert into agent_change (ask, applied_at) values ('ask_move', '2026-12-06T10:00:00Z')"
+  );
+  const m = agentOf(d.db, moving);
+  expect(m && (await runnableAgentOf(d, m, block))).toBe(m);
+  pi.blocked = "pi needs OPENROUTER_API_KEY";
   expect(await startBlockOf(d, "claude")).toBe(
     "claude is not signed in; pi: pi needs OPENROUTER_API_KEY"
   );

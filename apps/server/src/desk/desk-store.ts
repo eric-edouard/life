@@ -7,7 +7,12 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { DESK_STORE } from "../core/paths";
 import { openWritable } from "../core/sqlite";
-import { type AgentRow, assignmentOfCard, readCursor } from "../host/desk-read";
+import {
+  type AgentRow,
+  assignmentOfCard,
+  handedCountOf,
+  readCursor,
+} from "../host/desk-read";
 import { isOldShape, NOT_MIGRATED } from "../host/desk-shape";
 import { HANDED_KINDS, type HandedKind } from "../host/desk-turn-reads";
 import type { EventChannel } from "../host/event-channels";
@@ -25,7 +30,7 @@ import type { Runtime } from "./runtimes/contract";
 // agents, or one agent's rows. The Life thread's entries are here too (`thread_entry`: one per ask of his to the main
 // session, its words and answer blankable in place, the row, its time and `deleted_at` kept), with the work each handed
 // on (`handed_work`) and each one-off project's handoff (`project_handoff`: the claim on its id, his entry, the notes, the agent that took it): never `memory/`, since Life's own words are never read back as his life. A new table needs no
-// store step: `SCHEMA` makes it on open (as `card` and `handed_step` were, #749).
+// store step: `SCHEMA` makes it on open (as `card` was, #749).
 
 /** At most one active or stopped agent of each role: the fresh schema's, `stepRoles`' and `stepRoleCheck`'s. */
 export const ONE_AGENT_PER_ROLE =
@@ -94,6 +99,24 @@ create index if not exists agent_by_project on agent (project);
 create index if not exists agent_by_status on agent (status, ended_at);
 `;
 
+/**
+ * What each turn was handed, one row a thing (the turn-input ledger): `event`, a queued event (`ref` its
+ * `event_id@received_at` on the turn's assignment), at its wake or steered in (`handEventsTo`); `step`, a matter step its
+ * packet showed (`matterRecordOf`). `applied_at`: when the turn took it in: an event at once, except his words steered
+ * in, applied by the refusal that makes the worker read them (`applyRefusal`); a step once the turn ends unfailed. Kept
+ * once settled: an event's rows are how many turns it was handed (`handedCountOf`), a step's what the assignment was
+ * shown (`handedSteps`).
+ */
+export const TURN_INPUT_TABLE = `create table if not exists turn_input (
+  turn_id integer not null,
+  source text not null check (source in ('event', 'step')),
+  ref text not null,
+  handed_at text not null,
+  applied_at text,
+  primary key (turn_id, source, ref)
+);
+create index if not exists turn_input_by_ref on turn_input (source, ref);`;
+
 export const SCHEMA = `
 ${AGENT_TABLE}
 ${AGENT_INDEXES}
@@ -136,7 +159,6 @@ create table if not exists event (
   name text not null,
   payload text not null,
   received_at text not null,
-  handed integer not null default 0,
   consumed_at text,
   dropped_at text,
   unique (assignment_id, event_id)
@@ -166,21 +188,7 @@ create table if not exists turn (
 create index if not exists turn_by_agent on turn (agent_id, id);
 create index if not exists turn_by_assignment on turn (assignment_id, id);
 create index if not exists turn_by_ended on turn (ended_at);
-create table if not exists turn_event (
-  turn_id integer not null,
-  assignment_id text not null,
-  event_rowid integer not null,
-  event_id text not null,
-  received_at text not null,
-  primary key (turn_id, event_rowid)
-);
--- His words steered into a running turn (\`handSteeredEventsTo\`) that no refusal of its \`finish\` or card has applied yet
--- (\`refuseWhileHisWordsUnread\`): Nod's revision counter. Its settlement never consumes them.
-create table if not exists steered_word (
-  turn_id integer not null,
-  event_rowid integer not null,
-  primary key (turn_id, event_rowid)
-);
+${TURN_INPUT_TABLE}
 create table if not exists cursor (name text primary key, value text not null);
 create table if not exists anchor (
   assignment_id text not null,
@@ -231,11 +239,6 @@ create table if not exists answerer_event (
   name text not null,
   payload text not null,
   handed_at text not null
-);
-create table if not exists handed_step (
-  assignment_id text not null,
-  step text not null,
-  primary key (assignment_id, step)
 );
 create table if not exists thread_entry (
   id integer primary key,
@@ -362,7 +365,7 @@ function giveBack(db: Database, id: string) {
       { event_id: string; name: string },
       [string, string, string, string]
     >(
-      "delete from event where assignment_id = ? and name in (?, ?, ?) and handed = 0 and consumed_at is null and dropped_at is null returning event_id, name"
+      `delete from event where assignment_id = ? and name in (?, ?, ?) and ${handedCountOf("event")} = 0 and consumed_at is null and dropped_at is null returning event_id, name`
     )
     .all(id, COMPLAINT_RECEIVED, ASK_SPOKEN, IMPORT_PAUSED);
   const complaints = back.flatMap((e) =>
@@ -540,7 +543,7 @@ export function closeAssignmentRow(
  * Moves open assignment `id` to agent `to`, with its anchors, wait, times, events, notes file and cards: both agents'
  * cards asked before the desk kept owners are pinned to their owners first (`assignmentOfCard` over `decisions`), since
  * a move changes which assignment is either agent's first. What the old agent's sessions were shown of it is shown
- * again to the new one (`handed_step`). The agent it leaves is the caller's to end (`endWhenIdle`). In the caller's
+ * again to the new one (`forgetShownSteps`). The agent it leaves is the caller's to end (`endWhenIdle`). In the caller's
  * transaction. The agent it left, or null when nothing moved.
  */
 export function moveAssignment(
@@ -568,9 +571,16 @@ export function moveAssignment(
     }
   }
   db.run("update assignment set agent_id = ? where id = ?", [to, id]);
-  db.run("delete from handed_step where assignment_id = ?", [id]);
+  forgetShownSteps(db, id);
   return from;
 }
+
+/** Forgets the matter steps assignment `id`'s turns were shown (`turn_input`): its next turn is shown them again. */
+export const forgetShownSteps = (db: Database, id: string) =>
+  db.run(
+    "delete from turn_input where source = 'step' and turn_id in (select id from turn where assignment_id = ?)",
+    [id]
+  );
 
 /** Posts a line for the report (`life desk report-line`): one per source per day, a second that day replacing it. */
 export const postReportLine = (

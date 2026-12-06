@@ -38,6 +38,7 @@ import { doorOf } from "./door-keys";
 import { fakeRuntime } from "./runtimes/fake-runtime";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as t3Seat from "./t3-seat";
+import { markAllHanded } from "./test-desk";
 
 // His complaint (his words through Ask Life) to the caretaker's door: one ask per key, its row in the complaint record,
 // its receipt on the caretaker's assignment, and only then `reached`. Made-up cards and words.
@@ -193,7 +194,7 @@ test("a stopped caretaker leaves a complaint unreceived, his words kept; it is r
   const third = await tell("key-3");
   expect(received().at(-1)?.event_id).toBe(third.ask);
   // It finished, every complaint handed to its turns: its assignment closed, the caretaker ended.
-  desk.db.run("update event set handed = 1");
+  markAllHanded(desk);
   const asg = currentAssignmentOf(desk.db, caretaker)?.id ?? "";
   desk.db.transaction(() =>
     closeAssignmentRow(desk.db, asg, { outcome: "all three handled" })
@@ -405,7 +406,7 @@ test("on his own Life with his Life work threads set, the caretaker sends a caus
 
 test("a caretaker that finishes while a complaint it never handed waits gives it back: received again for a caretaker that reads it, its receipt never stranded on a closed assignment", async () => {
   // Its turn had every complaint so far: handed.
-  desk.db.run("update event set handed = 1");
+  markAllHanded(desk);
   const b = await tell("key-5");
   const before = complaintReceiptOf(desk.db, b.ask);
   expect(before?.assignment).toBeTruthy();
@@ -467,7 +468,7 @@ test("the caretaker's notes stay out of its row; its packet names Life's data an
 
 test("a caretaker whose first launch fails is not registered again for the same complaint: it waits, unreceived, for his next complaint", async () => {
   // The caretaker so far handled everything and finished.
-  desk.db.run("update event set handed = 1");
+  markAllHanded(desk);
   const done = agentInRole(desk.db, "caretaker");
   desk.db.transaction(() =>
     closeAssignmentRow(

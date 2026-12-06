@@ -6,7 +6,6 @@ import type { Desk } from "../desk-store";
 export interface SelectedEvent {
   assignmentId: string;
   eventId: string;
-  handed: number;
   name: string;
   payload: string;
   receivedAt: string;
@@ -27,7 +26,7 @@ export interface ActiveTurn {
   steeredFacts?: Set<string>;
   /** The model step its run is on (`Run.step`): none on a runtime that names none. */
   step?: () => string | undefined;
-  /** Its run's last steered-word refusal: when, and on which step (`refuseWhileHisWordsUnread`). */
+  /** Its run's last refusal for his steered words: when, and on which step (`applyRefusal`). Each run's own: pi counts its steps from one. */
   stepRefusal?: { at: number; step?: string };
 }
 
@@ -59,10 +58,34 @@ export function trackActiveTurn(
 export const activeTurnOf = (db: Desk["db"], turn: number) =>
   activeByDb.get(db)?.get(turn);
 
-export const isWatchedTurn = (db: Desk["db"], turn: number) => {
+export const isWatchedTurn = (db: Desk["db"], turn: number) =>
+  drivenTurnOf(db, turn) !== undefined;
+
+/** Turn `turn` while a run of this process drives it (watched or reminding): only such a run names its step. */
+export const drivenTurnOf = (db: Desk["db"], turn: number) => {
   const active = activeByDb.get(db)?.get(turn);
-  return Boolean(active?.isWatched || active?.isReminding);
+  return active?.isWatched || active?.isReminding ? active : undefined;
 };
+
+/**
+ * How long the acts after a steered-word refusal count as the same step when its runtime names no step (`Run.step`:
+ * Codex): a model's next step comes only after the refusal's tool result has gone back to it, a model call away.
+ */
+const ONE_STEP_MS = 2000;
+
+/** When the refusal for his steered words of driven turn `active` was, if its run is still on that model step at `nowMs`. */
+export function refusedStepAt(active: ActiveTurn | undefined, nowMs: number) {
+  const refusal = active?.stepRefusal;
+  const step = active?.step?.();
+  if (!refusal) {
+    return null;
+  }
+  const isSameStep =
+    refusal.step !== undefined && step !== undefined
+      ? refusal.step === step
+      : nowMs - refusal.at < ONE_STEP_MS;
+  return isSameStep ? refusal.at : null;
+}
 
 export const unwatchTurn = (db: Desk["db"], turn: number) => {
   activeByDb.get(db)?.delete(turn);

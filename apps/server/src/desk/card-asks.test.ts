@@ -29,7 +29,7 @@ import {
   withMatters,
 } from "./test-desk";
 import { react } from "./thread-entries";
-import { turnRefusalOf } from "./turn-refusal";
+import { refusalOf } from "./turn-refusal";
 
 // An agent's cards (bundle A of v4): no plan card; every card writes `ask` and `recommended`; a plan is an
 // optional body; his instructions refuse a draft; the same subject is never asked twice unanswered
@@ -405,7 +405,9 @@ test("an assignment woken on an arrival that needs nothing finishes with no card
   }
   const before = decisionsNow().length;
   for (const name of ["finish", "set_wait"]) {
-    expect(turnRefusalOf(desk, name, "event", null, s)).toBeNull();
+    expect(
+      refusalOf(desk, name, {}, { cause: "event" } as never, null, s)
+    ).toBeNull();
   }
   await finish(desk, s, "a thanks: nothing to do");
   expect(assignmentOf(desk.db, id)?.closed_at).not.toBeNull();
@@ -421,16 +423,18 @@ test("the main session's question wakes its agent at once; its turn ends only on
   if ("error" in asked) {
     throw new Error(asked.error);
   }
-  expect(turnRefusalOf(desk, "finish", "main_question", null, s)).toContain(
-    "read it (`read_question`)"
-  );
+  expect(
+    refusalOf(desk, "finish", {}, { cause: "main_question" } as never, null, s)
+  ).toContain("read it (`read_question`)");
   expect(() => readQuestion(desk, { id: "asg_other" }, asked.id)).toThrow(
     "is no question to asg_other"
   );
   expect(readQuestion(desk, s, asked.id)).toEqual({
     words: "Where are we with the plumber?",
   });
-  expect(turnRefusalOf(desk, "finish", "main_question", null, s)).toBeNull();
+  expect(
+    refusalOf(desk, "finish", {}, { cause: "main_question" } as never, null, s)
+  ).toBeNull();
   answerQuestion(desk, s, asked.id, "Waiting on his quote, due Thursday.");
   expect(await asked.reply).toBe("Waiting on his quote, due Thursday.");
   // Unanswered, a question goes once a turn of its assignment that began after it ends: its agent is never held by it.
@@ -439,14 +443,16 @@ test("the main session's question wakes its agent at once; its turn ends only on
     throw new Error(late.error);
   }
   setSystemTime(new Date(Date.now() + QUESTION_WAIT + 1000));
-  expect(turnRefusalOf(desk, "finish", "main_question", null, s)).toContain(
-    "read it"
-  );
+  expect(
+    refusalOf(desk, "finish", {}, { cause: "main_question" } as never, null, s)
+  ).toContain("read it");
   desk.db.run(
     "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome) values (?1, ?2, 'main_question', ?3, ?3, ?3, 'waited')",
     [agent, s.id, new Date().toISOString()]
   );
-  expect(turnRefusalOf(desk, "finish", "main_question", null, s)).toBeNull();
+  expect(
+    refusalOf(desk, "finish", {}, { cause: "main_question" } as never, null, s)
+  ).toBeNull();
   expect(() => readQuestion(desk, s, late.id)).toThrow("is no question");
   // A reply after the main session stopped waiting lands as an entry of its own that follows his ask.
   setSystemTime(new Date(Date.now() + 1000));
@@ -525,7 +531,14 @@ test("the main session's question outlives a restart of the desk; its reply then
   const restarted = { ...desk, db: openDesk(path) };
   endTurnsCutByRestart(restarted);
   expect(
-    turnRefusalOf(restarted, "finish", "main_question", null, s)
+    refusalOf(
+      restarted,
+      "finish",
+      {},
+      { cause: "main_question" } as never,
+      null,
+      s
+    )
   ).toContain("read it");
   expect(readQuestion(restarted, s, asked.id)).toEqual({
     words: "And the roof?",

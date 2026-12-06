@@ -22,7 +22,7 @@ import {
   receiveSpokenAsks,
   TOO_OLD,
 } from "./spoken-ask-intake";
-import { asgOf, callDoorOf, setup } from "./test-desk";
+import { asgOf, callDoorOf, markHanded, setup } from "./test-desk";
 
 // His spoken asks ("hey Life") from the ledger: each one ask of the main session, which always ends with something he
 // sees (his decisions of 27 Nov 2026: "The main session", "Yes, always reply"); his words the main session told one
@@ -255,15 +255,19 @@ test("a spoken ask from over an hour ago, or one an agent was handed before, nev
       new Date(Date.now() - 2 * HOUR).toISOString()
     );
     // Queued for an agent before the upgrade: one it was handed is settled; one never handed is taken back, asked here.
-    const event = (id: string, times: number) =>
+    const event = (id: string, isHanded: boolean) => {
       d.s.desk.db.run(
-        "insert into event (assignment_id, event_id, name, payload, received_at, handed) values ('asg_old', ?, ?, '{}', ?, ?)",
-        [id, ASK_SPOKEN, new Date().toISOString(), times]
+        "insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_old', ?, ?, '{}', ?)",
+        [id, ASK_SPOKEN, new Date().toISOString()]
       );
+      if (isHanded) {
+        markHanded(d.s.desk, "asg_old", id);
+      }
+    };
     const handed = spoken("book the test dentist");
-    event(handed, 1);
+    event(handed, true);
     const unhanded = spoken("call the test plumber");
-    event(unhanded, 0);
+    event(unhanded, false);
     await d.receive();
     await settle();
     expect(

@@ -18,7 +18,7 @@ import { BEGIN_WITHIN_MS, MAX_HANDED, nextWakeOf } from "../agent-wait";
 import { wakeDue } from "../desk-clock";
 import { openDesk, recordHandedWork } from "../desk-store";
 import { SessionLive } from "../runtimes/contract";
-import { advance, ahead, on, setup } from "../test-desk";
+import { advance, ahead, asgOf, markHanded, on, setup } from "../test-desk";
 import {
   endLostTurns,
   endTurnsCutByRestart,
@@ -79,7 +79,7 @@ async function heldAtTheEnd() {
   const turn = openTurn(desk.db, agent)?.id ?? 0;
   queue(agent, "evt_test");
   // Handed to its last try: a turn closed now would drop it.
-  desk.db.run("update event set handed = ?", [MAX_HANDED]);
+  markHanded(desk, asgOf(desk, agent), "evt_test", MAX_HANDED);
   // The run ends; his app holds the session (it reads as running).
   await settleAgentTurn(desk, turn, { ok: true, usage: usageOf(5) });
   const session = fake.sessions.get(agentOf(desk.db, agent)?.session ?? "");
@@ -123,8 +123,9 @@ test("a run that begins after its turn was closed counts no event as handed", as
   begin();
   await Bun.sleep(0);
   expect(
-    desk.db.query<{ handed: number }, []>("select handed from event").get()
-      ?.handed
+    desk.db
+      .query<{ n: number }, []>("select count(*) as n from turn_input")
+      .get()?.n
   ).toBe(0);
 });
 
@@ -247,9 +248,10 @@ test("at the helper's start, the turns a restart cut are closed and their wake i
   const unbegun = withTurn(desk);
   const waited = withTurn(desk);
   desk.db.run(
-    "insert into event (assignment_id, event_id, name, payload, received_at, handed) values (?, 'evt_test', 'decision.answered', '{}', ?, 1)",
+    "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'evt_test', 'decision.answered', '{}', ?)",
     [begun.s, clock().toISOString()]
   );
+  markHanded(desk, begun.s, "evt_test");
   const cut = begun.open();
   desk.db.run("update turn set begun_at = started_at where id = ?", [cut]);
   desk.db.run("update agent set status = 'stopped' where id = ?", [
@@ -266,7 +268,7 @@ test("at the helper's start, the turns a restart cut are closed and their wake i
   }
   expect(assignmentOf(restarted.db, unbegun.s)?.closed_at).toBeNull();
   expect(queuedEvents(restarted.db, begun.s)).toMatchObject([
-    { event_id: "evt_test", handed: 1 },
+    { event_id: "evt_test" },
   ]);
   const s = assignmentOf(restarted.db, begun.s);
   if (!s) {

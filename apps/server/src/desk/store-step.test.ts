@@ -18,6 +18,8 @@ import {
   agentWaitOf,
   anchorsOf,
   currentAssignmentOf,
+  handedCountOf,
+  handedSteps,
   heldByAgents,
 } from "../host/desk-read";
 import { isOldShape, NOT_MIGRATED } from "../host/desk-shape";
@@ -37,6 +39,7 @@ import {
   stepRoleCheck,
   stepRoles,
   stepStore,
+  stepTurnInput,
   stepTurnModel,
   stepTurnSearchCost,
 } from "./store-step";
@@ -720,4 +723,86 @@ test("the later steps, run in any order on a store from before all of them, end 
       );
     }
   }
+});
+
+test("a store from before the turn-input ledger is refused by openDesk; the step moves every hand into `turn_input` behind its own copy, once, losing no count, his unapplied words left unapplied", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-step-"));
+  const path = join(dir, "desk.sqlite");
+  const db = new Database(path);
+  db.run(SCHEMA);
+  db.run("drop table turn_input");
+  db.run("alter table event add column handed integer not null default 0");
+  db.run(
+    "create table turn_event (turn_id integer not null, assignment_id text not null, event_rowid integer not null, event_id text not null, received_at text not null, primary key (turn_id, event_rowid))"
+  );
+  db.run(
+    "create table steered_word (turn_id integer not null, event_rowid integer not null, primary key (turn_id, event_rowid))"
+  );
+  db.run(
+    "create table handed_step (assignment_id text not null, step text not null, primary key (assignment_id, step))"
+  );
+  db.run(
+    "insert into turn (id, agent_id, assignment_id, cause, started_at, begun_at, ended_at) values (1, 'agt_000000000001', 'asg_1', 'event', ?1, ?1, ?1), (2, 'agt_000000000001', 'asg_1', 'event', ?1, ?1, ?1), (3, 'agt_000000000001', 'asg_1', 'event', ?1, ?1, null)",
+    [T]
+  );
+  for (const [event, handed, consumed] of [
+    ["e_open", 3, null],
+    ["e_word", 1, null],
+    ["e_old", 2, null],
+    ["e_done", 1, T],
+  ] as const) {
+    db.run(
+      "insert into event (assignment_id, event_id, name, payload, received_at, handed, consumed_at) values ('asg_1', ?, 'message.received', '{}', ?, ?, ?)",
+      [event, T, handed, consumed]
+    );
+  }
+  db.run(
+    "insert into turn_event select 3, assignment_id, rowid, event_id, received_at from event where event_id in ('e_open', 'e_word')"
+  );
+  db.run(
+    "insert into steered_word select 3, rowid from event where event_id = 'e_word'"
+  );
+  db.run("insert into handed_step values ('asg_1', 'obs_s1')");
+  db.close();
+  expect(() => openDesk(path)).toThrow(NOT_MIGRATED);
+  expect(stepTurnInput(path, APP_FOLDERS.state)).toBe("skipped");
+  expect(stepTurnInput(path, dir)).toBe("migrated");
+  expect(stepTurnInput(path, dir)).toBe("in shape");
+  expect(
+    readdirSync(dir).filter((f) => f.startsWith("desk-before-turn-input-"))
+  ).toHaveLength(1);
+  const after = openDesk(path);
+  expect(
+    after
+      .query(
+        `select event_id, ${handedCountOf("event")} as n from event order by rowid`
+      )
+      .all()
+  ).toEqual([
+    { event_id: "e_open", n: 3 },
+    { event_id: "e_word", n: 1 },
+    { event_id: "e_old", n: 2 },
+    { event_id: "e_done", n: 0 },
+  ]);
+  expect(
+    after
+      .query(
+        "select source, ref, applied_at is not null as applied from turn_input where turn_id = 3 order by source, ref"
+      )
+      .all()
+  ).toEqual([
+    { applied: 1, ref: `e_old@${T}`, source: "event" },
+    { applied: 1, ref: `e_open@${T}`, source: "event" },
+    { applied: 0, ref: `e_word@${T}`, source: "event" },
+    { applied: 1, ref: "obs_s1", source: "step" },
+  ]);
+  expect([...handedSteps(after, "asg_1")]).toEqual(["obs_s1"]);
+  expect(
+    after
+      .query(
+        "select name from sqlite_master where name in ('turn_event', 'steered_word', 'handed_step')"
+      )
+      .all()
+  ).toEqual([]);
+  after.close();
 });

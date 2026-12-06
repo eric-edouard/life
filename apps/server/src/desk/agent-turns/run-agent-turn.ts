@@ -10,7 +10,6 @@ import {
 } from "../../host/desk-read";
 import type { TurnOutcome } from "../../records/registered-agent";
 import { type Desk, recordSession } from "../desk-store";
-import { pendingHandedOf } from "../packet-records";
 import {
   PrePromptCancelled,
   type Run,
@@ -44,7 +43,6 @@ export const selectQueuedEvents = (
     .query<
       {
         event_id: string;
-        handed: number;
         name: string;
         payload: string;
         received_at: string;
@@ -52,13 +50,12 @@ export const selectQueuedEvents = (
       },
       [string]
     >(
-      "select rowid, event_id, handed, name, payload, received_at from event where assignment_id = ? and consumed_at is null and dropped_at is null order by rowid"
+      "select rowid, event_id, name, payload, received_at from event where assignment_id = ? and consumed_at is null and dropped_at is null order by rowid"
     )
     .all(assignmentId)
     .map((r) => ({
       assignmentId,
       eventId: r.event_id,
-      handed: r.handed,
       name: r.name,
       payload: r.payload,
       receivedAt: r.received_at,
@@ -139,13 +136,10 @@ export function claimAgentTurn(
 
 /**
  * Rolls back a turn claim ONLY on a proven pre-prompt refusal (`SessionLive` or `PrePromptCancelled`): deletes the
- * unbegun open turn row and clears `thread_entry.turn_id` in the same transaction only if the delete removed a row.
+ * unbegun open turn row, what it was handed (`turn_input`), and `thread_entry.turn_id` in the same transaction only if
+ * the delete removed a row.
  */
-export function rollbackUnstartedTurn(
-  db: Desk["db"],
-  turn: number,
-  assignmentId: string
-): boolean {
+export function rollbackUnstartedTurn(db: Desk["db"], turn: number): boolean {
   return db.transaction(() => {
     const { changes } = db.run(
       "delete from turn where id = ? and begun_at is null and ended_at is null",
@@ -155,11 +149,8 @@ export function rollbackUnstartedTurn(
       db.run("update thread_entry set turn_id = null where turn_id = ?", [
         turn,
       ]);
+      db.run("delete from turn_input where turn_id = ?", [turn]);
       unwatchTurn(db, turn);
-      const pending = pendingHandedOf(db);
-      if (pending.get(assignmentId)?.turn === turn) {
-        pending.delete(assignmentId);
-      }
       return true;
     }
     return false;
@@ -329,7 +320,7 @@ export async function runAgentTurn(
   try {
     options.beforeDispatch?.(turn);
     if (controller.signal.aborted) {
-      rollbackUnstartedTurn(db, turn, options.assignmentId);
+      rollbackUnstartedTurn(db, turn);
       return { kind: "refused", reason: "cancelled", why: "cancelled" };
     }
     const events = revalidateSelectedEvents(db, options.selectedEvents ?? []);
@@ -357,7 +348,7 @@ export async function runAgentTurn(
     );
   } catch (error) {
     if (error instanceof SessionLive || error instanceof PrePromptCancelled) {
-      rollbackUnstartedTurn(db, turn, options.assignmentId);
+      rollbackUnstartedTurn(db, turn);
       return {
         kind: "refused",
         reason: error instanceof SessionLive ? "session_live" : "cancelled",

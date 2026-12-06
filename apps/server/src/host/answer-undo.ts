@@ -8,7 +8,7 @@ import { decisionsNow } from "../memory/decisions";
 import { isBatchOf } from "../memory/draft";
 import { unsendDraft, unsendLineOf } from "../memory/draft-send";
 import { forgetTaps, oneAnswerAtATime } from "./answer-result";
-import { readDesk } from "./desk-read";
+import { handedCountOf, readDesk } from "./desk-read";
 import { decisionAnswerEventIdOf } from "./events";
 
 // After his answer to a card (`answer_check`'s `undo` and `rate`): his Undo, which takes the answer back while it did
@@ -20,7 +20,7 @@ const isTakenOf = (d: Decision) => {
     (db) =>
       db
         .query<{ n: number }, [string]>(
-          "select count(*) as n from event where event_id = ? and handed > 0"
+          `select count(*) as n from event where event_id = ? and ${handedCountOf("event")} > 0`
         )
         .get(decisionAnswerEventIdOf(d))?.n ?? 0,
     0

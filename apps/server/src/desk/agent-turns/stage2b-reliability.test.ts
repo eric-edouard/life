@@ -35,7 +35,7 @@ import { askLifeRefOf } from "../main-session-turn-state";
 import { type Connection, sessionRuntime } from "../runtimes/session-runtime";
 import { spendingStopInTurn } from "../spending-stop";
 import { advance, on, setup } from "../test-desk";
-import { turnRefusalOf } from "../turn-refusal";
+import { refusalOf } from "../turn-refusal";
 import { trackActiveTurn } from "./active-turns";
 import {
   closeAssignment,
@@ -48,7 +48,7 @@ import {
 import { claimAgentTurn, selectQueuedEvents } from "./run-agent-turn";
 import { markTurnBegun, settleAgentTurn } from "./settle-agent-turn";
 
-// Stage 2B execution reliability regressions (#1976): durable ask/handoff receipts, durable turn_event membership
+// Stage 2B execution reliability regressions (#1976): durable ask/handoff receipts, durable turn-input membership
 // across restart, versioned card re-answers behind the public event ID, question lifetime across failed unbegun turns,
 // spend-approval wait binding, and wedged begun-turn recovery. Made-up fixtures only.
 
@@ -150,7 +150,7 @@ test("durable askLifeRefOf keys handoffs by durable ask key rather than numeric 
   expect(t.fake.said).toHaveLength(1);
 });
 
-test("durable turn_event membership settles exact handed events after restart while leaving late events untouched", async () => {
+test("durable turn-input membership settles exact handed events after restart while leaving late events untouched", async () => {
   const { desk, path } = setup();
   const agent = register(desk, { brief: "Test brief", runtime: "fake" });
   const a = agentOf(desk.db, agent);
@@ -199,13 +199,14 @@ test("durable turn_event membership settles exact handed events after restart wh
   expect(rows[1]?.consumed_at).toBeNull();
   expect(
     restarted.db
-      .query<{ n: number }, [number]>(
-        "select count(*) as n from turn_event where turn_id = ?"
+      .query<{ ref: string }, [number]>(
+        "select ref from turn_input where turn_id = ?"
       )
-      .get(turn)?.n
-  ).toBe(0);
+      .all(turn)
+      .map((r) => r.ref.split("@")[0])
+  ).toEqual(["evt_handed"]);
 
-  // Cut turn clears turn_event and leaves its event unsettled for retry.
+  // A cut turn leaves its event unsettled for retry.
   const selected2 = selectQueuedEvents(restarted.db, s.id);
   const turn2 = claimAgentTurn(restarted.db, {
     agent: a,
@@ -218,13 +219,6 @@ test("durable turn_event membership settles exact handed events after restart wh
   }
   expect(markTurnBegun(restarted.db, turn2)).toBe(true);
   endTurnsCutByRestart(restarted);
-  expect(
-    restarted.db
-      .query<{ n: number }, [number]>(
-        "select count(*) as n from turn_event where turn_id = ?"
-      )
-      .get(turn2)?.n
-  ).toBe(0);
   expect(
     restarted.db
       .query<{ consumed_at: string | null }, [string]>(
@@ -324,9 +318,9 @@ test("question lifetime: failed unbegun turn retains main_question row for retry
     "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, outcome) values (?, ?, 'main_question', ?, ?, 'failed')",
     [agent, s.id, at, at]
   );
-  expect(turnRefusalOf(desk, "finish", "main_question", null, s)).toContain(
-    "read it"
-  );
+  expect(
+    refusalOf(desk, "finish", {}, { cause: "main_question" } as never, null, s)
+  ).toContain("read it");
   expect(readQuestion(desk, s, asked.id)).toEqual({
     words: "Did the bakery confirm?",
   });
@@ -342,15 +336,17 @@ test("question lifetime: failed unbegun turn retains main_question row for retry
     "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome) values (?, ?, 'main_question', ?, ?, ?, 'failed')",
     [agent, s.id, at2, at2, at2]
   );
-  expect(turnRefusalOf(desk, "finish", "main_question", null, s)).toContain(
-    "read it"
-  );
+  expect(
+    refusalOf(desk, "finish", {}, { cause: "main_question" } as never, null, s)
+  ).toContain("read it");
   // Once its event is dropped (retries exhausted), dropExpired removes it.
   desk.db.run("update event set dropped_at = ? where event_id = ?", [
     at2,
     q2.id,
   ]);
-  expect(turnRefusalOf(desk, "finish", "main_question", null, s)).toBeNull();
+  expect(
+    refusalOf(desk, "finish", {}, { cause: "main_question" } as never, null, s)
+  ).toBeNull();
   expect(() => readQuestion(desk, s, q2.id)).toThrow("is no question");
 });
 
