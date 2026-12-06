@@ -10,11 +10,11 @@ import {
   readPromptFiles,
 } from "./prompts-doc";
 
-test("every prompt has a catalog entry, and the code calls each one's latest file", () => {
+test("every prompt has a catalog entry, and the code names each one's latest file", () => {
   expect(catalogProblemsOf(readPromptFiles(), readPromptCalls())).toEqual([]);
 });
 
-test("a call naming no file, a file with no entry, and an older version called are each a problem", () => {
+test("a name with no file, a file with no entry, and only an older version named are each a problem", () => {
   const files = [
     { file: "memory-a.v1.md", name: "memory-a", version: 1 },
     { file: "memory-a.v2.md", name: "memory-a", version: 2 },
@@ -29,9 +29,9 @@ test("a call naming no file, a file with no entry, and an older version called a
     "prompts/memory-new: no catalog entry in scripts/prompts-doc.ts"
   );
   expect(problems).toContain(
-    "y.ts:9 calls memory-gone v4: no such file in prompts/"
+    "y.ts:9 names memory-gone v4: no such file in prompts/"
   );
-  expect(problems).toContain("memory-a v2: no code calls the latest version");
+  expect(problems).toContain("memory-a v2: no code names the latest version");
 });
 
 test("docs/prompts.md is current (regenerate with bun scripts/prompts-doc.ts)", () => {
