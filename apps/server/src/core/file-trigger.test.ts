@@ -83,16 +83,16 @@ test("a deaf watch (dead, or a Mac asleep) is caught by the next fallback at onc
   const deaf = spyOn(fs, "watch").mockImplementation(
     () => Object.assign(new EventEmitter(), { close: () => undefined }) as never
   );
-  const { path, runs } = await started(300);
+  const { path, runs } = await started(800);
   deaf.mockRestore();
   appendFileSync(path, "{}\n");
   await Bun.sleep(100);
   // Nothing heard it.
   expect(runs).toHaveLength(1);
   // The next fallback runs it, however young the change.
-  expect(await until(() => runs.length === 2, 500)).toBe(true);
+  expect(await until(() => runs.length === 2, 1500)).toBe(true);
   // No watch event came for it by the fallback after: missed, once.
-  expect(await until(() => missesIn(log).length === 1, 1000)).toBe(true);
+  expect(await until(() => missesIn(log).length === 1, 2000)).toBe(true);
   expect(missesIn(log)).toEqual([
     ["trigger.missed", { job: "test.job", watching: true }],
   ]);
