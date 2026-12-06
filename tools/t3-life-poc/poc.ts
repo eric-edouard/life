@@ -366,43 +366,46 @@ const streamKeyOf = (thread: string, name: string, filter: unknown) =>
 /**
  * The streams held between ticks, each from its cursor and by its key: his answers to this POC's decisions, the
  * arrivals handed it (with a main session) and each wait's messages. A tick reads those that brought news (`Reads`).
- * Calls, payments and arrivals of a wait are not held: read each minute.
+ * Calls, payments and arrivals of a wait are not held: read each minute. Nor is a stream with no cursor yet: a hold
+ * with none starts at its own now, and the first read after it would start past what it brought. The tick reads a new
+ * one at once, a refused one on the fallback, which gives it its cursor once Life accepts it.
  */
-const streamsOf = (
+export const streamsOf = (
   state: State,
   waits: ReturnType<typeof readWaits>,
   main: string | undefined
-) => [
-  ...DECISION_EVENTS.map((name) => ({
-    args: {},
-    cursor: state.cursors[`decision:${name}`],
-    isNewRefusal: () => false,
-    key: `decision:${name}`,
-    name,
-  })),
-  ...(main
-    ? [
-        {
-          args: {},
-          cursor: state.cursors.arrivals,
-          isNewRefusal: () => false,
-          key: "arrivals",
-          name: "arrival.confirmed",
-        },
-      ]
-    : []),
-  ...waits.flatMap(({ thread, wait }) =>
-    waitStreamsOf(thread, wait)
-      .filter((s) => s.isHeld)
-      .map(({ args, key, name }) => ({
-        args,
-        cursor: state.cursors[key],
-        isNewRefusal: (why: string) => state.refused[key] !== why,
-        key,
-        name,
-      }))
-  ),
-];
+) =>
+  [
+    ...DECISION_EVENTS.map((name) => ({
+      args: {},
+      cursor: state.cursors[`decision:${name}`],
+      isNewRefusal: () => false,
+      key: `decision:${name}`,
+      name,
+    })),
+    ...(main
+      ? [
+          {
+            args: {},
+            cursor: state.cursors.arrivals,
+            isNewRefusal: () => false,
+            key: "arrivals",
+            name: "arrival.confirmed",
+          },
+        ]
+      : []),
+    ...waits.flatMap(({ thread, wait }) =>
+      waitStreamsOf(thread, wait)
+        .filter((s) => s.isHeld)
+        .map(({ args, key, name }) => ({
+          args,
+          cursor: state.cursors[key],
+          isNewRefusal: (why: string) => state.refused[key] !== why,
+          key,
+          name,
+        }))
+    ),
+  ].filter((s) => s.cursor !== undefined);
 
 /** A wait past its deadline wakes its thread once per deadline. */
 export const isDue = (wait: Wait, fired: string | undefined, now: number) =>
@@ -507,7 +510,7 @@ async function wakeOnArrivals(
   return missed;
 }
 
-/** One tick: whether it read (false while Life is down, so the watcher's clocks wait for a tick that did). */
+/** One tick: whether it read all it meant to (false while Life is down or a read failed: the clocks wait, it retries). */
 async function tick(
   state: State,
   readMatters: boolean,
@@ -534,6 +537,7 @@ async function tick(
     reads = { ...reads, news: "all" };
   }
   let missed = 0;
+  let isRead = true;
   const waits = readWaits();
   state.refused = liveRefusalsOf(state.refused, waits);
   // The seen ledger, read once a tick: a wake is logged right after its send.
@@ -552,6 +556,7 @@ async function tick(
     } catch (e) {
       // An outage (Life restarting) is retried on the next tick, never told as a refusal.
       console.error(new Date().toISOString(), (e as Error).message);
+      isRead = false;
     }
     if (isDue(wait, state.fired[thread], now)) {
       await wake(
@@ -567,6 +572,7 @@ async function tick(
   missed += await wakeOnArrivals(state, main, woken, reads).catch(
     (e: Error) => {
       console.error(new Date().toISOString(), "arrivals:", e.message);
+      isRead &&= e instanceof Refused;
       return 0;
     }
   );
@@ -584,7 +590,7 @@ async function tick(
     // The log never stalls a wake: a T3 store of another shape, or a read refused, is only noted.
     console.error(new Date().toISOString(), "step-ins:", (e as Error).message);
   }
-  return true;
+  return isRead;
 }
 
 async function watch() {
@@ -630,8 +636,8 @@ async function watch() {
       writeJson(statePath, state);
       const waits = readWaits();
       const deadlines = waits.flatMap(({ thread, wait }) =>
-        wait.until && state.fired[thread] !== wait.until
-          ? [Date.parse(wait.until)]
+        isDue(wait, state.fired[thread], Number.POSITIVE_INFINITY)
+          ? [Date.parse(wait.until ?? "")]
           : []
       );
       // At least `TICK_MS` apart, whatever woke it.

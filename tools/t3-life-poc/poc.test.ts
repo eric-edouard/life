@@ -12,6 +12,7 @@ import {
   isDue,
   liveRefusalsOf,
   type State,
+  streamsOf,
   untoldOf,
   waitReadsOf,
 } from "./poc";
@@ -385,4 +386,32 @@ test("tick-reads-news: a wait's streams a tick reads: news, new ones, the slow o
       { thread: "t1", wait },
     ])
   ).toEqual(state.refused);
+});
+
+// tick-reads-news: a refused stream has no cursor; held from none, a hold starts at its own now and the first read
+// after it starts past what it brought, losing the very message. Only a stream with a cursor is held; the fallback
+// reads a refused one, which gives it its cursor once Life accepts it.
+test("tick-reads-news: only a stream with a cursor is held; a refused one recovers through the fallback's read", () => {
+  const wait = { events: [{ chat: "a" }, { person: "b" }] };
+  const all: Reads = { heldUntil: undefined, isFull: true, news: "all" };
+  const [chat, person] = waitReadsOf(fresh(), "t1", wait, all, false).map(
+    (s) => s.key
+  );
+  if (!(chat && person)) {
+    throw new Error("a wait on a chat and a person holds two message streams");
+  }
+  const state: State = {
+    ...fresh(),
+    cursors: { "decision:decision.answered": "d1", [chat]: "c1" },
+    refused: { [person]: "no such person" },
+  };
+  const held = streamsOf(state, [{ thread: "t1", wait }], undefined).map(
+    (s) => s.key
+  );
+  expect(held).toEqual(["decision:decision.answered", chat]);
+  expect(
+    waitReadsOf(state, "t1", wait, { ...all, news: new Set() }, false).map(
+      (s) => s.key
+    )
+  ).toContain(person);
 });
