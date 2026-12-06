@@ -17,6 +17,7 @@ export const LOG_DIR = join(LIFE_STATE_DIR, "log");
 type LogKind =
   | "matter.catch"
   | "matter.stale_write"
+  | "matter.look"
   | "matter.sweep"
   | "calendar.write"
   | "card.push_accepted"
