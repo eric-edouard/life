@@ -8,6 +8,7 @@ import { $ } from "bun";
 import project from "../apps/voice/apps/ios/project.yml";
 import { archive as archiveDsyms } from "../apps/voice/scripts/dsyms";
 import { inHeavyLane } from "./heavy-lane";
+import type { OtaBuild } from "./ota-server";
 
 // Fast remote Ad Hoc OTA install over private tailnet HTTPS (`tailscale serve --bg --https=<port>`):
 //   bun run install:phone:ota [--notes "what changed"] [--port 8445] [--debug] [--refresh-profile] [--no-serve]
@@ -222,52 +223,122 @@ export function otaInstallLink(manifestUrl: string): string {
   return `itms-services://?action=download-manifest&url=${encodeURIComponent(manifestUrl)}`;
 }
 
-export function otaLandingHtml(opts: {
-  branch: string;
-  build: string;
-  builtAt: string;
-  commit: string;
-  hint: string;
-  installUrl: string;
-  ipaBytes: number;
-  notes?: string;
-  title: string;
-}): string {
-  const mb = (opts.ipaBytes / (1024 * 1024)).toFixed(1);
-  const noteBlock = opts.notes
-    ? `<p class="notes">${escapeXml(opts.notes)}</p>`
-    : "";
+/** The install page: a shell whose script reads `status.json` each time it shows, so a page kept on the home screen
+ * always tells the latest build, whether his phone has it, what changed since, and how an install is going. */
+export function otaLandingHtml(opts: { hint: string; title: string }): string {
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Cache-Control" content="no-store">
-  <title>${escapeXml(opts.title)} · ${escapeXml(opts.build)}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="${escapeXml(opts.title)}">
+  <title>${escapeXml(opts.title)}</title>
   <style>
     :root { color-scheme: light dark; }
-    body { font-family: -apple-system, system-ui, sans-serif; margin: 0; padding: 32px 20px; display: grid; place-items: center; min-height: 100svh; box-sizing: border-box; }
-    main { max-width: 360px; width: 100%; text-align: center; }
-    h1 { font-size: 24px; margin: 0 0 8px; }
-    .meta { opacity: 0.7; font-size: 14px; line-height: 1.5; margin: 0 0 24px; font-variant-numeric: tabular-nums; }
-    .notes { background: color-mix(in srgb, currentColor 8%, transparent); border-radius: 12px; padding: 12px 14px; font-size: 14px; margin: 0 0 24px; text-align: left; }
-    a.install { display: block; padding: 15px 20px; border-radius: 14px; background: #111; color: #fff; text-decoration: none; font-weight: 600; font-size: 17px; }
+    body { font-family: -apple-system, system-ui, sans-serif; margin: 0; padding: max(32px, env(safe-area-inset-top)) 20px 32px; }
+    main { max-width: 400px; margin: 0 auto; }
+    h1 { font-size: 24px; margin: 0 0 4px; }
+    .state { font-weight: 600; margin: 0 0 4px; }
+    .state.fresh { color: #1a7f37; } .state.stale { color: #bf8700; }
+    .meta { opacity: 0.65; font-size: 13px; line-height: 1.5; margin: 0 0 20px; font-variant-numeric: tabular-nums; }
+    .notes { background: color-mix(in srgb, currentColor 8%, transparent); border-radius: 12px; padding: 12px 14px; font-size: 14px; margin: 0 0 20px; }
+    a.install { display: block; text-align: center; padding: 15px 20px; border-radius: 14px; background: #111; color: #fff; text-decoration: none; font-weight: 600; font-size: 17px; }
+    a.install.busy { opacity: 0.6; }
     @media (prefers-color-scheme: dark) { a.install { background: #fff; color: #111; } }
-    .hint { opacity: 0.55; font-size: 12px; margin-top: 16px; }
+    .progress { font-size: 14px; min-height: 20px; margin: 10px 0 24px; text-align: center; }
+    h2 { font-size: 15px; margin: 0 0 8px; }
+    ul { list-style: none; padding: 0; margin: 0; font-size: 14px; line-height: 1.4; }
+    li { padding: 8px 0; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+    li small { display: block; opacity: 0.55; font-variant-numeric: tabular-nums; }
+    .hint { opacity: 0.55; font-size: 12px; margin-top: 20px; }
   </style>
 </head>
 <body>
   <main>
     <h1>${escapeXml(opts.title)}</h1>
-    <p class="meta">Build ${escapeXml(opts.build)} · ${escapeXml(opts.commit)}<br>${escapeXml(opts.branch)} · ${mb} MB · ${escapeXml(opts.builtAt)}</p>
-    ${noteBlock}
-    <a class="install" href="${escapeXml(opts.installUrl)}">Install ${escapeXml(opts.title)}</a>
+    <p class="state" id="state">Checking…</p>
+    <p class="meta" id="meta"></p>
+    <p class="notes" id="notes" hidden></p>
+    <a class="install" id="install" href="#">Install ${escapeXml(opts.title)}</a>
+    <p class="progress" id="progress"></p>
+    <h2 id="changesTitle"></h2>
+    <ul id="changes"></ul>
     <p class="hint">${escapeXml(opts.hint)}</p>
   </main>
+  <script>${OTA_PAGE_SCRIPT}</script>
 </body>
 </html>
 `;
 }
+
+/** The page's script: plain text into the page (never HTML), the poll fast while an install runs, slow otherwise. */
+const OTA_PAGE_SCRIPT = `
+const $ = (id) => document.getElementById(id);
+let tappedAt = 0;
+let timer = 0;
+const ago = (at) => {
+  const s = Math.round((Date.now() - Date.parse(at)) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.round(s / 60) + " min ago";
+  if (s < 86400) return Math.round(s / 3600) + " h ago";
+  return Math.round(s / 86400) + " d ago";
+};
+const plain = (sha) => (sha || "").replace("+", "");
+function render(status) {
+  const latest = status.latest;
+  const installed = status.installed;
+  if (!latest) { $("state").textContent = "No build yet"; return; }
+  const isFresh = installed && installed.build === latest.build;
+  $("state").textContent = isFresh ? "Up to date" : installed ? "Update available" : "Not installed from here yet";
+  $("state").className = "state " + (isFresh ? "fresh" : "stale");
+  $("meta").textContent = "Latest: build " + latest.build + " · " + latest.commit + " · " + (latest.bytes / 1048576).toFixed(1) + " MB · built " + ago(latest.builtAt)
+    + (installed ? "\\nOn your phone: build " + installed.build + ", downloaded " + ago(installed.at) : "");
+  $("meta").style.whiteSpace = "pre-line";
+  $("notes").hidden = !latest.notes;
+  $("notes").textContent = latest.notes || "";
+  $("install").href = latest.installUrl;
+  const seen = installed ? latest.changes.findIndex((c) => c.sha === plain(installed.commit)) : -1;
+  const changes = isFresh ? latest.changes.slice(0, 10) : seen > 0 ? latest.changes.slice(0, seen) : latest.changes.slice(0, 10);
+  $("changesTitle").textContent = isFresh || seen < 0 ? "Latest changes" : changes.length + " new since your build";
+  $("changes").replaceChildren(...changes.map((c) => {
+    const li = document.createElement("li");
+    li.textContent = c.subject;
+    const when = document.createElement("small");
+    when.textContent = c.sha + " · " + ago(c.at);
+    li.append(when);
+    return li;
+  }));
+  const p = status.progress;
+  const isJustDone = installed && installed.build === latest.build && Date.now() - Date.parse(installed.at) < 120000;
+  if (p || isJustDone) tappedAt = 0;
+  let line = "";
+  if (p && p.kind === "asked") line = "Your iPhone is asking for it…";
+  else if (p && p.kind === "downloading") line = "Downloading" + (p.total ? " " + Math.floor((100 * (p.sent || 0)) / p.total) + "%" : "…");
+  else if (p && p.kind === "cut") line = "The download stopped. Tap Install again.";
+  else if (isJustDone) line = "Downloaded. Installing: check your home screen.";
+  else if (tappedAt && Date.now() - tappedAt > 45000) { line = "Nothing reached the Mac. Tap Install again."; tappedAt = 0; }
+  else if (tappedAt) line = "Waiting for your iPhone to confirm…";
+  $("progress").textContent = line;
+  $("install").classList.toggle("busy", Boolean(p && p.kind !== "cut") || Boolean(tappedAt));
+  return Boolean(p) || Boolean(tappedAt) || isJustDone;
+}
+async function refresh() {
+  clearTimeout(timer);
+  let isBusy = Boolean(tappedAt);
+  try {
+    const res = await fetch("/status.json", { cache: "no-store" });
+    isBusy = render(await res.json());
+  } catch {
+    $("state").textContent = "Can't reach the Mac";
+  }
+  timer = setTimeout(refresh, isBusy ? 1500 : 30000);
+}
+$("install").addEventListener("click", () => { tappedAt = Date.now(); $("progress").textContent = "Waiting for your iPhone to confirm…"; refresh(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
+addEventListener("pageshow", refresh);
+refresh();
+`;
 
 export function parseTailscaleHost(statusJson: string): string {
   const parsed = JSON.parse(statusJson) as {
@@ -288,42 +359,15 @@ export function normalizeHexSerial(raw: string): string {
   return raw.replaceAll(NON_HEX, "").replace(LEADING_ZEROES, "").toUpperCase();
 }
 
-export function otaServerScript(
-  publicDir: string,
-  port: number,
-  ipaPrefix: string
-): string {
-  return `import { join } from "node:path";
-const DIR = ${JSON.stringify(publicDir)};
-const IPA = /^\\/${ipaPrefix}-[0-9.]+\\.ipa$/;
-Bun.serve({
-  hostname: "127.0.0.1",
-  port: ${port},
-  fetch: async (req) => {
-    const path = new URL(req.url).pathname;
-    if (path === "/health") return new Response("ok\\n");
-    if (path === "/" || path === "/index.html") {
-      return new Response(Bun.file(join(DIR, "index.html")), {
-        headers: { "cache-control": "no-store", "content-type": "text/html; charset=utf-8" },
-      });
-    }
-    if (path === "/manifest.plist") {
-      return new Response(Bun.file(join(DIR, "manifest.plist")), {
-        headers: { "cache-control": "no-store", "content-type": "application/xml; charset=utf-8" },
-      });
-    }
-    if (IPA.test(path)) {
-      const file = Bun.file(join(DIR, path.slice(1)));
-      if (await file.exists()) {
-        return new Response(file, {
-          headers: { "cache-control": "no-store", "content-type": "application/octet-stream" },
-        });
-      }
-    }
-    return new Response("not found\\n", { status: 404 });
-  },
-});
-`;
+/** `git log --format=%h%x09%cI%x09%s` lines, newest first: the merges the page lists. */
+export function parseChanges(log: string): OtaBuild["changes"] {
+  return log
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [sha = "", at = "", ...subject] = line.split("\t");
+      return { at, sha, subject: subject.join("\t") };
+    });
 }
 
 export function otaLaunchAgentPlist(opts: {
@@ -379,11 +423,16 @@ async function ensureLocalOtaServer(opts: {
   publicDir: string;
 }): Promise<void> {
   const scriptPath = join(opts.otaDir, "serve.ts");
-  const expectedScript = otaServerScript(
-    opts.publicDir,
-    opts.localPort,
-    opts.ipaPrefix
-  );
+  const configPath = join(opts.otaDir, "config.json");
+  const expectedScript = await Bun.file(
+    join(import.meta.dir, "ota-server.ts")
+  ).text();
+  const expectedConfig = `${JSON.stringify({
+    eventsPath: join(opts.otaDir, "events.jsonl"),
+    ipaPrefix: opts.ipaPrefix,
+    port: opts.localPort,
+    publicDir: opts.publicDir,
+  })}\n`;
   const logPath = join(homedir(), "Library/Logs", `${opts.launchLabel}.log`);
   const launchPlist = join(
     homedir(),
@@ -408,7 +457,9 @@ async function ensureLocalOtaServer(opts: {
 
   const scriptChanged =
     !existsSync(scriptPath) ||
-    (await Bun.file(scriptPath).text()) !== expectedScript;
+    (await Bun.file(scriptPath).text()) !== expectedScript ||
+    !existsSync(configPath) ||
+    (await Bun.file(configPath).text()) !== expectedConfig;
   const plistChanged =
     !existsSync(launchPlist) ||
     (await Bun.file(launchPlist).text()) !== expectedPlist;
@@ -420,6 +471,7 @@ async function ensureLocalOtaServer(opts: {
   await mkdir(dirname(launchPlist), { recursive: true });
   await mkdir(opts.otaDir, { recursive: true });
   await Bun.write(scriptPath, expectedScript);
+  await Bun.write(configPath, expectedConfig);
   await Bun.write(launchPlist, expectedPlist);
 
   const uid = process.getuid?.() ?? 501;
@@ -771,9 +823,6 @@ async function main() {
     (await $`git diff --quiet HEAD`.cwd(ROOT).nothrow()).exitCode !== 0;
   const sha = (await $`git rev-parse --short HEAD`.cwd(ROOT).text()).trim();
   const commit = `${sha}${dirty ? "+" : ""}`;
-  const branch = (
-    await $`git rev-parse --abbrev-ref HEAD`.cwd(ROOT).text()
-  ).trim();
 
   await step("xcodegen", () =>
     $`xcodegen generate --use-cache --quiet`.cwd(IOS)
@@ -854,18 +903,22 @@ async function main() {
   );
   await Bun.write(
     join(publicDir, "index.html"),
-    otaLandingHtml({
-      branch,
-      build,
-      builtAt: `${clock().toISOString().slice(0, 16).replace("T", " ")} UTC`,
-      commit,
-      hint: variant.hint,
-      installUrl,
-      ipaBytes,
-      notes: opts.notes,
-      title: variant.title,
-    })
+    otaLandingHtml({ hint: variant.hint, title: variant.title })
   );
+  const latest: OtaBuild = {
+    build,
+    builtAt: clock().toISOString(),
+    bytes: ipaBytes,
+    changes: parseChanges(
+      await $`git log --first-parent --format=%h%x09%cI%x09%s -n 40 HEAD`
+        .cwd(ROOT)
+        .text()
+    ),
+    commit,
+    installUrl,
+    notes: opts.notes,
+  };
+  await Bun.write(join(publicDir, "build.json"), JSON.stringify(latest));
 
   const oldIpas = (await readdir(publicDir)).filter(
     (name) =>
