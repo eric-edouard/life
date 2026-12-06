@@ -49,6 +49,7 @@ const entry = (words: string, more = "null, null, null, null") => {
     ).lastInsertRowid
   );
 };
+const T3_TEST = { id: "t3-test", kind: "agent" } as const;
 const poll = (agent = "t3-test") =>
   pollEvents({ arguments: {}, cursor: null, name: "ask.received" }, agent, {
     id: agent,
@@ -250,6 +251,7 @@ const held = (
   pollEventsHeld(
     { arguments: {}, cursor, name: "ask.received", wait },
     "t3-test",
+    T3_TEST,
     abort
   );
 
@@ -292,6 +294,7 @@ test("long-poll-wait: a held poll ends when its caller goes; without `wait` it a
   await pollEventsHeld(
     { arguments: {}, cursor: null, name: "ask.received" },
     "t3-test",
+    T3_TEST,
     new AbortController().signal
   );
   expect(performance.now() - at).toBeLessThan(500);
@@ -322,7 +325,8 @@ test("long-poll-wait: a held decisions poll answers when his answer's line is wr
   recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, at);
   const first = await pollEvents(
     { arguments: {}, cursor: null, name: "decision.answered" },
-    "t3-test"
+    "t3-test",
+    T3_TEST
   );
   const started = performance.now();
   const answer = pollEventsHeld(
@@ -333,6 +337,7 @@ test("long-poll-wait: a held decisions poll answers when his answer's line is wr
       wait: 5000,
     },
     "t3-test",
+    T3_TEST,
     new AbortController().signal
   );
   await Bun.sleep(200);
@@ -366,6 +371,7 @@ test("long-poll-wait: a hold's reads never overlap; its deadline during a read a
     const r = await pollEventsHeld(
       { arguments: {}, cursor: null, name: "message.received", wait: 300 },
       "t3-test",
+      T3_TEST,
       new AbortController().signal
     );
     expect(r.cursor).toBe("c1");
