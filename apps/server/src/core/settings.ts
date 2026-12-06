@@ -363,7 +363,8 @@ export type Settings = z.infer<typeof Settings>;
  * hand-out's pace, `desk.handOut` (4 Dec 2026: the desk on is the hand-out on), and the connection and conflict reads'
  * add-on, `personal.relationshipReads` (6 Dec 2026: both reads deleted).
  */
-const isObject = (v: unknown): v is Record<string, unknown> =>
+/** A JSON object: not null, not an array. */
+export const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 /** `v` without `key` when it is an object; anything else as it was, for the schema to refuse. */
 const withoutKeyOf = (v: unknown, key: string) => {
