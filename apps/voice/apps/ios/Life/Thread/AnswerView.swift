@@ -72,7 +72,12 @@ struct LinkUnfold: View {
             switch read.value {
             case .person(let name, let line)?: Text([name, line].compactMap { $0 }.joined(separator: "\n"))
             case .text(let text)?: MarkdownView(text: text)
-            case nil: Spinner().frame(maxWidth: .infinity)
+            case nil:
+                if case .failed = read.phase {
+                    Text("Life didn't open it.").font(.line).foregroundStyle(Palette.muted)
+                } else {
+                    Spinner().frame(maxWidth: .infinity)
+                }
             }
         }
         .task {
