@@ -44,6 +44,8 @@ export function onFileChange(t: FileTrigger): () => void {
   let again = false;
   let watcher: FSWatcher | undefined;
   let stopped = false;
+  /** A fallback that came during a run: it judges the file once the run ends. */
+  let fallbackDue = false;
   /** A change a fallback found too young to call missed: the watch's event for it clears it, else the next fallback counts it. */
   let unheard = false;
 
@@ -67,7 +69,11 @@ export function onFileChange(t: FileTrigger): () => void {
       log("run.error", { ...errorOf(e), step: t.job });
     } finally {
       running = false;
-      if (again) {
+      if (fallbackDue) {
+        fallbackDue = false;
+        again = false;
+        fallback();
+      } else if (again) {
         again = false;
         runNow();
       }
@@ -116,8 +122,8 @@ export function onFileChange(t: FileTrigger): () => void {
       return;
     }
     if (running) {
-      // Kept, not dropped: it runs once the current run ends, and the next fallback judges what it missed.
-      again = true;
+      // Kept, not dropped: it judges and runs once the current run ends.
+      fallbackDue = true;
       return;
     }
     const now = statOf(t.path);
