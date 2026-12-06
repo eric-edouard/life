@@ -1,13 +1,23 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendJsonl } from "@life/server/src/core/files";
 import { deletionsOf } from "@life/server/src/memory/deletions";
 import { OwnerInstruction } from "@life/server/src/memory/instructions";
+import { projectMatterLog } from "@life/server/src/memory/matters/matter-events";
+import { readOpenMattersIndexed } from "@life/server/src/memory/matters/matter-index";
 import { readMatters } from "@life/server/src/memory/matters/matter-store";
 import { Matter } from "@life/server/src/records/matter-version";
 import { Correction, Observation } from "@life/server/src/records/observation";
+import { envOf } from "./replay";
 import {
   hasPendingMatterMigration,
   MATTERS_PROMPT,
@@ -284,4 +294,75 @@ describe("attention migration", () => {
     expect(restored?.nextLook).toBe("2026-12-19T12:00:00.000Z");
     expect(hasPendingMatterMigration(dir, now)).toBe(false);
   });
+});
+
+test("replay-upgrade-writes-matter-log", async () => {
+  const dir = tempDir();
+  const env = envOf(dir);
+  const memory = join(env.LIFE_OWNER_DATA_DIR, "memory");
+  mkdirSync(memory, { recursive: true });
+  const at = "2026-12-01T12:00:00.000Z";
+  writeFileSync(env.LIFE_REPLAY_CLOCK, at);
+  const source = { at, sourceRef: "msg:whatsapp|form" };
+  const open = Matter.parse({
+    areas: [],
+    at,
+    delivery: "offer",
+    evidence: "strong",
+    goal: "File the form",
+    id: "matter_aaaaaaaaaaaa",
+    impact: "medium",
+    matterKey: "file-form",
+    nextStep: { kind: "do", text: "Send the form" },
+    people: [],
+    policyHash: "0123456789abcdef",
+    projects: [],
+    rev: 1,
+    schemaVersion: 1,
+    sources: [source],
+    state: "open",
+    steps: [{ kind: "promise", ref: "obs_111111111111" }],
+    title: "Form",
+  });
+  const closed = Matter.parse({
+    ...open,
+    closedAt: at,
+    closedBy: "life",
+    closingRefs: ["msg:whatsapp|receipt"],
+    id: "matter_bbbbbbbbbbbb",
+    matterKey: "sent-form",
+    sources: [source, { at, sourceRef: "msg:whatsapp|receipt" }],
+    state: "done",
+    steps: [],
+  });
+  appendJsonl(join(memory, "matter-versions.jsonl"), Matter, [open, closed]);
+  const upgrade = () =>
+    Bun.$`bun scripts/replay-upgrade.ts`
+      .env({
+        ...process.env,
+        ...env,
+        NODE_ENV: "development",
+      })
+      .quiet();
+  await upgrade();
+  const log = join(memory, "matter-log.jsonl");
+  const index = join(dir, "matter-index.json");
+  const d = deletionsOf([]);
+  expect(
+    projectMatterLog(d, undefined, log).matters.map((m) => [
+      m.id,
+      m.lifecycle,
+      m.matterKey,
+    ])
+  ).toEqual([
+    [open.id, "open", open.matterKey],
+    [closed.id, "closed", closed.matterKey],
+  ]);
+  expect(readOpenMattersIndexed(d, log, index).map((m) => m.id)).toEqual([
+    open.id,
+  ]);
+  expect(existsSync(index)).toBe(true);
+  const before = readFileSync(log);
+  await upgrade();
+  expect(readFileSync(log)).toEqual(before);
 });
