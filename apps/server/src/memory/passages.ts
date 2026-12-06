@@ -5,6 +5,7 @@ import { clock, DAY, iso, MIN } from "../core/clock";
 import { CANDIDATES, EMBEDDER_MODEL, textHashOf } from "../core/embedder";
 import { openReadOnly, openWritable } from "../core/sqlite";
 import { chatGroups, eventKey, type SourceEvent } from "../records/source";
+import { parseTurnRef } from "../sources/voice-server";
 import { type Deletions, deletedEventsOf, isGone } from "./deletions";
 import { deletionsNow, PASSAGES } from "./memory-files";
 import {
@@ -442,6 +443,32 @@ function visiblePassageOf(
   return { changed, events, text };
 }
 
+const NON_MESSAGE_REF =
+  /^(?:ep_|obs_|unit_|matter_|apt_|dec_|file:|person:|project:|org:)/;
+
+/** Whether `d` holds any message-level deletion or cut that could touch one of `sources`. */
+function hasMessageDeletionFor(sources: readonly string[], d: Deletions) {
+  const sourceSet = new Set(sources);
+  const touches = (ref: string) => {
+    if (ref.startsWith("msg:")) {
+      const bar = ref.indexOf("|", 4);
+      return bar > 4 && sourceSet.has(ref.slice(4, bar));
+    }
+    return !(NON_MESSAGE_REF.test(ref) || parseTurnRef(ref));
+  };
+  for (const ref of d.refs) {
+    if (touches(ref)) {
+      return true;
+    }
+  }
+  for (const ref of d.cuts.keys()) {
+    if (touches(ref)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Filters cached passage candidates against live deletions/cuts so deleted text never matches before rebuild. */
 function filteredPassageCandidates(
   db: Database,
@@ -453,31 +480,40 @@ function filteredPassageCandidates(
   hasVector: boolean,
   d: Deletions
 ) {
-  const matching = db
-    .query<
-      {
-        events: string;
-        id: string;
-        source: string;
-        text: string;
-        unit: string;
-      },
-      string[]
-    >(
-      `select id, unit, source, text, events from passages where ${where} order by end desc`
-    )
-    .all(...args)
-    .filter((row) => {
-      const visible = visiblePassageOf(
-        { ...row, events: JSON.parse(row.events) as SourceEvent[] },
-        d
-      );
-      if (!visible) {
-        return false;
-      }
-      const norm = normalize(visible.text);
-      return terms.length > 0 && terms.every((t) => norm.includes(t));
-    });
+  const sources = JSON.parse(f.args[1] ?? "[]") as string[];
+  const needsEvents = hasMessageDeletionFor(sources, d);
+  const matching = needsEvents
+    ? db
+        .query<
+          {
+            events: string;
+            id: string;
+            source: string;
+            text: string;
+            unit: string;
+          },
+          string[]
+        >(
+          `select id, unit, source, text, events from passages where ${where} order by end desc`
+        )
+        .all(...args)
+        .filter((row) => {
+          const visible = visiblePassageOf(
+            { ...row, events: JSON.parse(row.events) as SourceEvent[] },
+            d
+          );
+          if (!visible) {
+            return false;
+          }
+          const norm = normalize(visible.text);
+          return terms.length > 0 && terms.every((t) => norm.includes(t));
+        })
+    : db
+        .query<{ id: string; unit: string }, string[]>(
+          `select id, unit from passages where ${where} order by end desc`
+        )
+        .all(...args)
+        .filter((row) => !isGone(row.unit, d));
   const heldUnits = new Set<string>();
   const held: string[] = [];
   for (const row of matching) {
@@ -491,33 +527,42 @@ function filteredPassageCandidates(
       held.push(row.id);
     }
   }
-  const hashes = hasVector
-    ? db
-        .query<
-          {
-            events: string;
-            hash: string;
-            id: string;
-            source: string;
-            text: string;
-            unit: string;
-          },
-          string[]
-        >(
-          `select id, unit, source, hash, text, events from passages where ${f.sql}`
-        )
-        .all(...f.args)
-        .flatMap((row) => {
-          const visible = visiblePassageOf(
-            { ...row, events: JSON.parse(row.events) as SourceEvent[] },
-            d
-          );
-          // Exclude stale pre-deletion embeddings so deleted words cannot match semantically before rebuild.
-          return visible && !visible.changed
-            ? [{ hash: row.hash, id: row.id }]
-            : [];
-        })
-    : [];
+  let hashes: { hash: string; id: string }[] = [];
+  if (hasVector) {
+    hashes = needsEvents
+      ? db
+          .query<
+            {
+              events: string;
+              hash: string;
+              id: string;
+              source: string;
+              text: string;
+              unit: string;
+            },
+            string[]
+          >(
+            `select id, unit, source, hash, text, events from passages where ${f.sql}`
+          )
+          .all(...f.args)
+          .flatMap((row) => {
+            const visible = visiblePassageOf(
+              { ...row, events: JSON.parse(row.events) as SourceEvent[] },
+              d
+            );
+            // Exclude stale pre-deletion embeddings so deleted words cannot match semantically before rebuild.
+            return visible && !visible.changed
+              ? [{ hash: row.hash, id: row.id }]
+              : [];
+          })
+      : db
+          .query<{ hash: string; id: string; unit: string }, string[]>(
+            `select id, unit, hash from passages where ${f.sql}`
+          )
+          .all(...f.args)
+          .filter((row) => !isGone(row.unit, d))
+          .map(({ hash, id }) => ({ hash, id }));
+  }
   return { count: mail ? heldUnits.size : matching.length, hashes, held };
 }
 

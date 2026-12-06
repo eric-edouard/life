@@ -1,29 +1,45 @@
 import { daysBefore } from "../core/clock";
 import type { Episode } from "../records/episode";
+import { visits } from "../sources/voice-server";
 import { voiceServerMissing } from "../sources/voice-server-call";
 import { episodesWhere } from "./memory-files";
 import { byTime, euros, paid, paymentLine, placedOn } from "./payments";
-import { staysOf } from "./places";
 import { meant, who as named, nameRefusalOf, readPeople } from "./who";
 import { asData } from "./words";
+import { dayRanges, inDays } from "./zones";
 
 // `read_payments`, and the payments ref `fetch` opens (`payments-days:<from>/<to>`): his payments placed in his days
 // (`payments.ts`), summed per category, per episode and per person he was with.
 
-/** His stays on each day `from` to `to` (none without the voice server, or when it cannot be read). */
-async function staysOn(from: string, to: string) {
-  if (voiceServerMissing()) {
+/** Maximum calendar days per voice-server `visits` request (stays well below its 200-stay cap). */
+const STAY_CHUNK_DAYS = 14;
+
+/** Groups sorted local days into `[from, to]` chunks spanning at most `STAY_CHUNK_DAYS` days each. */
+export function stayChunksOf(days: readonly string[]): [string, string][] {
+  const chunks: [string, string][] = [];
+  for (const day of days) {
+    const last = chunks.at(-1);
+    if (last && day <= daysBefore(last[0], -(STAY_CHUNK_DAYS - 1))) {
+      last[1] = day;
+    } else {
+      chunks.push([day, day]);
+    }
+  }
+  return chunks;
+}
+
+/** His stays on the given sorted days (none without the voice server, or when it cannot be read). */
+async function staysOn(days: readonly string[]) {
+  if (days.length === 0 || voiceServerMissing()) {
     return [];
   }
-  const days: string[] = [];
-  for (let d = from; d <= to; d = daysBefore(d, -1)) {
-    days.push(d);
-  }
-  // One read of the voice server per day: its `visits` stops at 200 stays (the voice server's `location.ts`), fewer than a month holds.
-  const each = await Promise.all(
-    days.map((d) => staysOf({ at: d }).catch(() => null))
+  const ranges = stayChunksOf(days).flatMap(([from, to]) =>
+    dayRanges(from, to)
   );
-  return each.flatMap((s) => s ?? []);
+  const each = await Promise.all(
+    ranges.map((range) => visits({ ...range }).catch(() => []))
+  );
+  return each.flat();
 }
 
 /**
@@ -37,18 +53,17 @@ export async function paymentsOf(q: {
   who?: string;
 }) {
   const to = q.to ?? q.from;
-  const [episodes, stays, folks] = await Promise.all([
-    episodesWhere(() => true),
-    staysOn(q.from, to),
-    readPeople(),
-  ]);
-  const ofDays = await placedOn(q.from, to, episodes, stays);
-  if (ofDays.error) {
-    return `Payments unknown: ${ofDays.error}`;
-  }
+  const folks = await readPeople();
   const ref = q.who && meant(q.who, folks).known;
   if (q.who && !ref) {
     return `${nameRefusalOf(q.who, folks)}.`;
+  }
+  const episodes = await episodesWhere(
+    inDays({ from: daysBefore(q.from, 1), to: daysBefore(to, -1) })
+  );
+  const ofDays = await placedOn(q.from, to, episodes, staysOn);
+  if (ofDays.error) {
+    return `Payments unknown: ${ofDays.error}`;
   }
   const list = ofDays.list.filter(
     (p) =>

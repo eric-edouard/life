@@ -1,3 +1,5 @@
+import { readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { z } from "zod";
 import { DAY } from "../core/clock";
 import { newestWithin } from "../core/lists";
@@ -10,13 +12,15 @@ import { SUMMARY_READ } from "../records/read-reply";
 import {
   openStore,
   parseTurnRef,
+  readStore,
+  storeFiles,
   turnRef,
   withStore,
 } from "../sources/voice-server";
 import { readSpokenTurns } from "../sources/voice-server-conversations";
 import { type Deletions, deletedAtOf, isCut, isGone } from "./deletions";
 import { exchangesOf } from "./exchanges";
-import { deletionsNow, READ_REPLIES } from "./memory-files";
+import { CORRECTIONS, deletionsNow, READ_REPLIES } from "./memory-files";
 import { locate } from "./quote-check";
 import { type Asked, makeReplies, READS, readReplies } from "./read-replies";
 import { begin, chunks, readsOf, type Step } from "./run";
@@ -172,6 +176,48 @@ function talkTaintedOf(
   return tainted;
 }
 
+const fileStampOf = (path: string) => {
+  try {
+    const s = statSync(path);
+    return `${s.size}:${s.mtimeMs}`;
+  } catch {
+    return "-";
+  }
+};
+
+const dirStampOf = (dir: string) => {
+  try {
+    return readdirSync(dir)
+      .filter((f) => f.endsWith(".jsonl"))
+      .sort()
+      .map((f) => `${f}=${fileStampOf(join(dir, f))}`)
+      .join("|");
+  } catch {
+    return "-";
+  }
+};
+
+let heldCache:
+  | {
+      key: string;
+      value: { current: HeldSummary[]; stale: Set<string> };
+    }
+  | undefined;
+
+function heldCacheKeyOf(open: typeof openStore, where: string) {
+  if (open !== openStore && open !== readStore) {
+    return;
+  }
+  const voiceFile = storeFiles().file;
+  return [
+    where,
+    dirStampOf(where),
+    fileStampOf(voiceFile),
+    fileStampOf(`${voiceFile}-wal`),
+    fileStampOf(CORRECTIONS),
+  ].join("\n");
+}
+
 /**
  * The stored summaries of the current prompt, sorted by when they start: `current` the ones that show (the newest line
  * for each of its turns, every key still equal to its turn's key in the voice server's store and unaffected by live
@@ -179,6 +225,10 @@ function talkTaintedOf(
  * reads those conversations again.
  */
 async function heldSummaries(open = openStore, where = READ_REPLIES) {
+  const cacheKey = heldCacheKeyOf(open, where);
+  if (cacheKey && heldCache?.key === cacheKey) {
+    return heldCache.value;
+  }
   const lines = readReplies(where)
     .flat()
     .filter(
@@ -186,7 +236,11 @@ async function heldSummaries(open = openStore, where = READ_REPLIES) {
         l.read === SUMMARY_READ && isPromptFamily(l.madeBy.prompt, PROMPT)
     );
   if (lines.length === 0) {
-    return { current: [], stale: new Set<string>() };
+    const empty = { current: [], stale: new Set<string>() };
+    if (cacheKey) {
+      heldCache = { key: cacheKey, value: empty };
+    }
+    return empty;
   }
   const turns = await withStore(
     (store) => readSpokenTurns(store, new Map()),
@@ -240,10 +294,14 @@ async function heldSummaries(open = openStore, where = READ_REPLIES) {
       )
       .toSorted((a, b) => startOf(a) - startOf(b))[0]?.ref;
   }
-  return {
+  const result = {
     current: current.toSorted((a, b) => a.at.localeCompare(b.at)),
     stale,
   };
+  if (cacheKey) {
+    heldCache = { key: cacheKey, value: result };
+  }
+  return result;
 }
 
 /** The summaries that show now, oldest first. */
