@@ -523,7 +523,7 @@ export const isRunning = (
 
 /**
  * What a lone observation is: his own promise or to-do at any importance (his decision of 27 Nov 2026: every open one
- * gets a row), or a wait at the top importance; never a conditional one ("if you go abroad, I'll join you"): nothing is
+ * gets a row), or a wait at the top importance; never a conditional one ("if the printer arrives, I'll print the posters"): nothing is
  * owed until its condition happens (case conditional-promise-no-matter).
  */
 const isOpenKind = (o: StepObservation) =>

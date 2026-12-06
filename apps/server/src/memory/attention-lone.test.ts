@@ -99,14 +99,14 @@ test("look-2-lone-step-never-read: a lone step he owes joins the store, once, as
   expect(loneStepMattersOf(book, all, deleted, hash)).toEqual([]);
 });
 
-// conditional-promise-no-matter: "if you go abroad, I'll join you for the first week" became a step he owed on his
+// conditional-promise-no-matter: "if the printer arrives, I'll print the posters" became a step he owed on his
 // cards; nothing is owed until its condition happens.
 test("conditional-promise-no-matter: a conditional promise of his is no lone step", () => {
   const promise = obs(1, {});
   const conditional = obs(2, {
     modality: "conditional",
-    quote: "If you go abroad, I'll join you for the first week",
-    text: "Join P-one abroad for the first week",
+    quote: "If the printer arrives, I'll print the posters",
+    text: "Print the posters for P-one",
     when: null,
   });
   const all = [promise, conditional];
