@@ -565,11 +565,8 @@ extension Check {
         }
     }
 
-    /// A voice's answers that are no option of the card: "Me", his own person; and "TV or video" (`media`: Life accepts it
-    /// though the card no longer lists it). Nothing is ever pre-selected; each is one tap.
+    /// "Me": his own person, a voice's answer that is no option of the card. Nothing is ever pre-selected; it is one tap.
     public var answerMe: AnswerRequest? { answer(naming: .person("person:me")) }
-    public var answerMedia: AnswerRequest { AnswerRequest(ref: ref, options: ["media"]) }
-    public var answerDontName: AnswerRequest { AnswerRequest(ref: ref, options: ["not-relevant"]) }
 
     /// The people a voice may be, never him (he is "Me", always first), `recent` (named earlier in the run) first.
     public func voiceGuesses(recent: [Party]) -> [Party] {

@@ -168,13 +168,29 @@ struct VoicesFullScreenContent: View {
             } else {
                 pill("Say who it is", .filled, id: "else") { startNaming(check) }
             }
-            PillRow {
-                if guess != nil { pill("Someone else", .quiet, id: "else") { startNaming(check) } }
-                pill("Not a person", .quiet, id: "media") {
-                    Task { await life.answerNaming(check, check.answerMedia, who: nil) }
+            // Life's own options, its labels as written, then Later: two to a line, an odd last one the full width.
+            let rest = check.options.filter { $0.id != "is-them" && (guess != nil || $0.id != "this-is") }
+            let quiet = rest.map { ($0.label, $0.id) } + [(UICopy.later, "later")]
+            Grid(horizontalSpacing: Metrics.Spacing.s, verticalSpacing: Metrics.Spacing.s) {
+                ForEach(Array(stride(from: 0, to: quiet.count, by: 2)), id: \.self) { i in
+                    GridRow {
+                        ForEach(quiet[i..<min(i + 2, quiet.count)], id: \.1) { label, id in
+                            pill(label, .quiet, id: id) { answer(check, id) }
+                                .gridCellColumns(i + 1 == quiet.count ? 2 : 1)
+                        }
+                    }
                 }
-                pill(UICopy.later, .quiet, id: "later") { Task { await life.later(check.ref) } }
             }
+        }
+    }
+
+    private func answer(_ check: Check, _ id: String) {
+        switch id {
+        case "this-is": startNaming(check)
+        case "later": Task { await life.later(check.ref) }
+        default:
+            let option = check.options.first { $0.id == id }
+            Task { await life.answerNaming(check, option.flatMap(check.answer), who: nil) }
         }
     }
 
@@ -185,7 +201,7 @@ struct VoicesFullScreenContent: View {
     private func pill(
         _ title: String, _ kind: PillStyle.Kind, id: String, action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) { Text(title).font(.heading).minimumScaleFactor(0.8) }
+        Button(action: action) { Text(title).font(.heading).lineLimit(1).minimumScaleFactor(0.7) }
             .buttonStyle(.pill(kind, size: .row))
             .identified(AID.voicesAnswer(id))
     }
@@ -198,12 +214,7 @@ struct VoicesFullScreenContent: View {
     private func naming(_ check: Check) -> some View {
         let (suggested, others, newName) = life.namingPeople(for: check)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            PillRow {
-                pill("Back", .quiet, id: "back") { life.naming = nil }
-                pill("Leave unnamed", .quiet, id: "unnamed") {
-                    Task { await life.answerNaming(check, check.answerDontName, who: nil) }
-                }
-            }
+            pill("Back", .quiet, id: "back") { life.naming = nil }
             PersonPickList(
                 suggested: suggested, others: others, newName: newName,
                 pick: { party in

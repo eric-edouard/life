@@ -444,12 +444,12 @@
           },
           {
             "id": "media",
-            "label": "TV or video",
+            "label": "TV, video or music",
             "takes": null
           },
           {
             "id": "not-relevant",
-            "label": "Don't name",
+            "label": "Background voice",
             "takes": null,
             "icon": "hide"
           }
@@ -528,12 +528,12 @@
           },
           {
             "id": "media",
-            "label": "TV or video",
+            "label": "TV, video or music",
             "takes": null
           },
           {
             "id": "not-relevant",
-            "label": "Don't name",
+            "label": "Background voice",
             "takes": null,
             "icon": "hide"
           }
@@ -611,12 +611,12 @@
           },
           {
             "id": "media",
-            "label": "TV or video",
+            "label": "TV, video or music",
             "takes": null
           },
           {
             "id": "not-relevant",
-            "label": "Don't name",
+            "label": "Background voice",
             "takes": null,
             "icon": "hide"
           }
@@ -698,12 +698,12 @@
           },
           {
             "id": "media",
-            "label": "TV or video",
+            "label": "TV, video or music",
             "takes": null
           },
           {
             "id": "not-relevant",
-            "label": "Don't name",
+            "label": "Background voice",
             "takes": null,
             "icon": "hide"
           }
