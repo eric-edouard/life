@@ -10,7 +10,7 @@ import type { InboxCheck } from "../memory/checks";
 import { deliveryOf } from "../memory/decision-delivery";
 import { DECISIONS } from "../memory/decision-lines";
 import { decisionsNow } from "../memory/decisions";
-import { draftsOf, type StoredDraft } from "../memory/draft";
+import type { StoredDraft } from "../memory/draft";
 import { effectOf } from "../memory/instructions";
 import { isLocked } from "../memory/memory-lock";
 import { cardSubjectOf } from "../memory/voice-guesses";
@@ -46,7 +46,6 @@ interface Seen {
 
 type Open = Pick<InboxCheck, "deadline" | "group" | "pushId" | "ref"> & {
   draft?: StoredDraft | null;
-  drafts?: StoredDraft[];
   matter?: { id: string } | null;
 };
 
@@ -153,7 +152,7 @@ async function pushNew(open: Open[], whole: boolean, now = clock()) {
             level: pushLevelOf(
               c,
               cardInstructionsOf({
-                drafts: draftsOf(c),
+                draft: c.draft,
                 matter: c.matter?.id,
                 project: projects.get(c.ref),
               }),
@@ -194,7 +193,7 @@ const pushNewDecisions = () =>
       .filter((d) => d.state === "open" && deliveryOf(d).state !== "pending")
       .map((d) => ({
         deadline: d.deadline,
-        drafts: d.drafts,
+        draft: d.draft,
         group: "decision" as const,
         matter: d.matter ? { id: d.matter } : null,
         pushId: pushIdOf(d.id),

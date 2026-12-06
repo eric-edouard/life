@@ -46,7 +46,6 @@ import { monthBudgetOf } from "../host/spending";
 import { MAX_PAGE } from "../memory/changes";
 import { answerRevisionOf, eventIdsOf } from "../memory/decision-lines";
 import { decisionsNow } from "../memory/decisions";
-import { onlyDraftOf } from "../memory/draft";
 import { CONTEST_WAIT, cardsHearingOf } from "../memory/draft-contest";
 import { readIsOwnerHolding } from "../memory/matter-folds";
 import { type People, readPeople } from "../memory/who";
@@ -139,14 +138,10 @@ function sentByAssignmentOf(
   const all = decisionsNow();
   for (const d of all) {
     // A half-sent draft's line keeps the ids of the parts that went too.
-    const sentLines = d.sends.filter((s) => s.eventId);
-    if (
-      sentLines.length === 0 ||
-      sentLines.every((s) => s.at < oldestOpenedAt)
-    ) {
+    if (!d.send?.eventId || d.send.at < oldestOpenedAt) {
       continue;
     }
-    const ids = sentLines.flatMap(eventIdsOf);
+    const ids = eventIdsOf(d.send);
     for (const c of cardsHearingOf(d, all)) {
       const assignment = assignmentOfCard(db, c);
       if (assignment && openIds.has(assignment)) {
@@ -399,8 +394,8 @@ export function pollAnswers({ db }: Desk) {
           ? []
           : wakesOf([d.contests], `${d.id}.${DRAFT_CONTESTED}`, {
               asker: d.agent ?? d.asker,
-              channel: onlyDraftOf(d)?.channel,
-              chat: onlyDraftOf(d)?.chat,
+              channel: d.draft?.channel,
+              chat: d.draft?.chat,
               held: d.contests,
               id: d.id,
               until: new Date(Date.parse(d.at) + CONTEST_WAIT).toISOString(),

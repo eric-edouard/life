@@ -224,13 +224,9 @@ export const withMatterIcons = <
   };
 };
 
-/** When his answer's send ended with every draft sent (the last one's line); null when it sent nothing, or not all. */
-const sentAtOf = (d: Decision) => {
-  const last = actOutcomeOf(d, "send");
-  return last && d.sends.every((s) => s.kind === "sent")
-    ? { at: last.at }
-    : null;
-};
+/** When his answer's send ended with the draft sent; null when it sent nothing. */
+const sentAtOf = (d: Decision) =>
+  actOutcomeOf(d, "send")?.kind === "sent" ? { at: d.send?.at } : null;
 
 /** A card he no longer needs to answer, as the thread shows it: what was asked, his answer and what came of it, and his Undo while there is one. */
 const closedCardOf = (
@@ -492,7 +488,7 @@ export function conversationAroundOf(db: Database, entry: number) {
 /**
  * The cards in his thread around his ask at `at` (`ask.received`'s `cards`): delivered, asked before it, asked or
  * answered within `DAY` before it, up to `AROUND` by latest, oldest first; none he deleted, withdrawn or lapsed (gone from
- * his thread). Each: its title, his answer (its options' labels and his note), whether every draft went, and its drafts (where, and the
+ * his thread). Each: its title, his answer (its options' labels and his note), whether its draft went, and its draft (where, and the
  * words), so "send it there too" finds what he just sent (4 Dec 2026).
  */
 export function cardsAroundOf(at: string) {
@@ -523,11 +519,13 @@ export function cardsAroundOf(at: string) {
           }
         : null,
       at: d.at,
-      drafts: d.drafts.map((x) => ({
-        channel: x.channel ?? null,
-        text: x.text ?? null,
-        to: x.to,
-      })),
+      draft: d.draft
+        ? {
+            channel: d.draft.channel ?? null,
+            text: d.draft.text ?? null,
+            to: d.draft.to,
+          }
+        : null,
       ref: d.id,
       sent: sentAtOf(d) !== null,
       title: d.title,

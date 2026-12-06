@@ -158,28 +158,16 @@ test("the draft files step: a card's one stamped file becomes its files, a batch
     id: "dec_000000000002",
     kind: "asked",
   });
-  const batch = JSON.stringify({
-    drafts: [
-      { file: stamp, to: "Kit" },
-      { text: "Hi", to: "Ana" },
-    ],
-    id: "dec_000000000003",
-    kind: "asked",
-  });
-  writeFileSync(path, `${textOnly}\n${one}\n${sent}\n${batch}\n`);
+  writeFileSync(path, `${textOnly}\n${one}\n${sent}\n`);
   await migrateSettings(mkdtempSync(join(tmpdir(), "life-migrate-")), dir);
   const lines = readFileSync(path, "utf8").split("\n");
-  expect(lines).toHaveLength(5);
+  expect(lines).toHaveLength(4);
   expect([lines[0], lines[2]]).toEqual([textOnly, sent]);
   expect(JSON.parse(lines[1] ?? "")).toEqual({
     draft: { files: [stamp], recent, text: "Here", to: "Kit" },
     id: "dec_000000000002",
     kind: "asked",
   });
-  expect(JSON.parse(lines[3] ?? "").drafts).toEqual([
-    { files: [stamp], to: "Kit" },
-    { text: "Hi", to: "Ana" },
-  ]);
   // Run again, nothing changes.
   const before = readFileSync(path, "utf8");
   await migrateSettings(mkdtempSync(join(tmpdir(), "life-migrate-")), dir);

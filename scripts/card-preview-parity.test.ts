@@ -66,7 +66,7 @@ test("cardShownOf stays aligned with iOS option hiding, footers, and bank apps",
   ]) {
     const shown = cardShownOf(
       { ...base, options: [{ id: "go", label: "Go" }, opt] },
-      [],
+      undefined,
       "tap"
     );
     expect(shown).toContain(`Hidden on phone: [${opt.label}]`);
@@ -103,7 +103,9 @@ test("cardShownOf stays aligned with iOS option hiding, footers, and bank apps",
   ];
   for (const [line, ask, doneSeenBy] of footers) {
     expect(askLook).toContain(line);
-    expect(cardShownOf(ask, [], doneSeenBy)).toContain(`Footer: ${line}`);
+    expect(cardShownOf(ask, undefined, doneSeenBy)).toContain(
+      `Footer: ${line}`
+    );
   }
 
   // Bank app scheme mapping and gating guard in `Payment.swift` match `cardShownOf`.
@@ -124,7 +126,7 @@ test("cardShownOf stays aligned with iOS option hiding, footers, and bank apps",
         needs: [{ kind: "account", number: "123", scheme }],
         options: [{ id: "go", label: "Go" }],
       },
-      [],
+      undefined,
       "tap"
     );
     expect(shown).toContain(`Bank app: ${app}`);

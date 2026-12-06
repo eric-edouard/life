@@ -124,7 +124,7 @@ test("his own mail to a draft: mail drafts only, from every mail source, one mai
     { kind: "chat", name: "whatsapp" },
   ] as never;
   const ids = (d: object) =>
-    readHisMailTo([d as never], NOW, sources).map((m) => m.id);
+    readHisMailTo(d as never, NOW, sources).map((m) => m.id);
   expect(
     ids({ cc: "bo@example.test", channel: "mail", to: "ana@example.test" })
   ).toEqual(["gmail:t2/d@x.test", "gmail:t3/b@x.test", "gmail:t1/c@x.test"]);
@@ -168,7 +168,7 @@ test("payment card preview shows looks option, auto-watch footer, and bank app w
     ],
     recommended: "paid",
   });
-  const watched = cardShownOf(payment, [], "payment");
+  const watched = cardShownOf(payment, undefined, "payment");
   expect(watched).toContain(
     "Footer: I watch your bank and close this when the transfer shows."
   );
@@ -179,7 +179,7 @@ test("payment card preview shows looks option, auto-watch footer, and bank app w
   expect(watched).not.toContain("Hidden on phone:");
 
   // When payments are off (`doneSeenBy === "tap"`), no auto-watch footer is shown.
-  const unwatched = cardShownOf(payment, [], "tap");
+  const unwatched = cardShownOf(payment, undefined, "tap");
   expect(unwatched).toContain(
     "Answers: [I've paid] [Later] [Drop it] [Tell the agent…]"
   );
@@ -195,7 +195,7 @@ test("cardShownOf mirrors phone hiding of put-off options, recommended ordering,
     ],
     recommended: "send",
   });
-  const rendered = cardShownOf(putOff, [], "tap");
+  const rendered = cardShownOf(putOff, undefined, "tap");
   expect(rendered).toContain(
     "Answers: [Send now] [Later] [Drop it] [Tell the agent…]"
   );
@@ -224,7 +224,7 @@ test("cardShownOf mirrors phone hiding of put-off options, recommended ordering,
   };
   const withDraft = cardShownOf(
     baseAsk({ edits: ["Shorter", "Warmer"] }),
-    [fileDraft],
+    fileDraft,
     "tap"
   );
   expect(withDraft).toContain("From: me@example.test");
@@ -248,7 +248,7 @@ test("cardShownOf mirrors phone hiding of put-off options, recommended ordering,
     ],
     to: "Kit",
   };
-  const shownFileOnly = cardShownOf(baseAsk(), [fileOnly], "tap");
+  const shownFileOnly = cardShownOf(baseAsk(), fileOnly, "tap");
   expect(shownFileOnly).toContain("Push: Test card / lease.pdf");
   expect(shownFileOnly).toContain("File: lease.pdf (2.5 MB)");
   expect(shownFileOnly).not.toContain("  > ");
@@ -262,12 +262,14 @@ test("cardShownOf mirrors phone hiding of put-off options, recommended ordering,
     ],
     plan: [{ by: "agent", text: "Send the transfer details" }],
   });
-  expect(cardShownOf(planWithAccount, [], "tap")).not.toContain("Bank app:");
+  expect(cardShownOf(planWithAccount, undefined, "tap")).not.toContain(
+    "Bank app:"
+  );
   const planWithoutStart = baseAsk({
     needs: [{ kind: "account", number: "FR76...", scheme: "iban" }],
     plan: [{ by: "agent", text: "Send the transfer details" }],
   });
-  expect(cardShownOf(planWithoutStart, [], "tap")).toContain(
+  expect(cardShownOf(planWithoutStart, undefined, "tap")).toContain(
     "Bank app: Revolut"
   );
 
@@ -275,14 +277,14 @@ test("cardShownOf mirrors phone hiding of put-off options, recommended ordering,
   expect(
     cardShownOf(
       baseAsk({ options: [{ adds: true, id: "add", label: "Add" }] }),
-      [],
+      undefined,
       "tap"
     )
   ).toContain("Footer: Add: it goes in your calendar with these reminders.");
   expect(
     cardShownOf(
       baseAsk({ options: [{ id: "run", label: "Run", runs: true }] }),
-      [],
+      undefined,
       "tap"
     )
   ).toContain("Footer: I search once and stop at the limit.");

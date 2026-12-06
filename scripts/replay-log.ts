@@ -189,15 +189,14 @@ export function whyOf(i: Intent, own: readonly ReadWake[]) {
 export function intentLineOf(i: Intent) {
   const a = (i.args ?? {}) as {
     draft?: { channel?: string; text?: string; to?: unknown };
-    drafts?: { channel?: string; text?: string; to?: unknown }[];
     question?: string;
     title?: string;
   };
-  const drafts = a.drafts ?? (a.draft ? [a.draft] : []);
+  const d = a.draft;
   if (i.tool === "request_decision") {
     const card = `card "${a.title ?? ""}": ${a.question ?? ""}`;
-    return drafts.length
-      ? `${card}\n${drafts.map((d) => `  - draft (${d.channel ?? "?"} to ${JSON.stringify(d.to)}):\n\n    > ${(d.text ?? "").replaceAll("\n", "\n    > ")}`).join("\n")}`
+    return d
+      ? `${card}\n  - draft (${d.channel ?? "?"} to ${JSON.stringify(d.to)}):\n\n    > ${(d.text ?? "").replaceAll("\n", "\n    > ")}`
       : card;
   }
   return `${i.tool} ${JSON.stringify(i.args)}`;

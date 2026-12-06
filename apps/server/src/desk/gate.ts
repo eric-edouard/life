@@ -11,7 +11,7 @@ import { cardInstructionsOf } from "../memory/card-problems";
 import { deliveryOf, recordDelivered } from "../memory/decision-delivery";
 import type { Decision } from "../memory/decision-lines";
 import { decisionsNow } from "../memory/decisions";
-import { draftWords, onlyDraftOf, type StoredDraft } from "../memory/draft";
+import { draftWords, type StoredDraft } from "../memory/draft";
 import { readExchangeCounts, replyHourOf } from "../memory/exchange-counts";
 import {
   decidingOf,
@@ -336,14 +336,8 @@ const gateCardOf = (d: Decision): GateCard => ({
   ask: d.ask,
   context: d.context,
   deadline: d.deadline,
-  // A batch's drafts read as one: every text, every chat.
-  ...(d.drafts.length > 0
-    ? {
-        draft: {
-          text: d.drafts.map((x) => draftWords(x).join("\n")).join("\n\n"),
-          to: d.drafts.map((x) => x.to).join(", "),
-        },
-      }
+  ...(d.draft
+    ? { draft: { text: draftWords(d.draft).join("\n"), to: d.draft.to } }
     : {}),
   id: d.id,
   options: d.options,
@@ -412,7 +406,7 @@ async function gateCard(
     return;
   }
   const instructions = cardInstructionsOf({
-    drafts: d.drafts,
+    draft: d.draft,
     matter: d.matter,
     project: d.project,
   });
@@ -432,7 +426,7 @@ async function gateCard(
       assignmentOfCard(desk.db, o) === assignment &&
       deliveryOf(o, now).state === "sent_back"
   );
-  const replyAt = isReadAgain ? undefined : replyAtOf(onlyDraftOf(d), now);
+  const replyAt = isReadAgain ? undefined : replyAtOf(d.draft, now);
   const v = gateVerdictOf({
     ...(moment.badUntil === undefined ? {} : { badUntil: moment.badUntil }),
     askedAt: Date.parse(d.at),

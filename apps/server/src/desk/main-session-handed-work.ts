@@ -139,7 +139,7 @@ export async function tellMatter(
   }
   const entry = stored?.entry ?? openEntry(desk.db, ask);
   const isDrafting = pendingCardsOf(desk.db, s).some(
-    (d) => d.drafts.length > 0
+    (d) => d.draft !== undefined
   );
   await handOn(desk, s.id, ask.words, isDrafting ? "redraft" : "other", {
     entry,

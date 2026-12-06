@@ -25,9 +25,8 @@ export function withdrawDraftsAnsweredInChat(
   readHisMail = readHisMailTo
 ) {
   const open = decisionsNow(now).filter((d) => d.state === "open");
-  // Each draft's chat: his message in any one of a batch's withdraws the whole card.
   const inChats = open.flatMap((d) =>
-    d.drafts.flatMap((draft) => (draft.chat ? [{ d, draft }] : []))
+    d.draft?.chat ? [{ d, draft: d.draft }] : []
   );
   const found = wrote(
     inChats.map(({ d, draft }) => ({ draft, since: sinceOf(d) }))
@@ -35,7 +34,7 @@ export function withdrawDraftsAnsweredInChat(
   const his = new Map<string, string>();
   inChats.forEach(({ d }, i) => {
     const at = found[i]?.find((e) => e.fromMe)?.at;
-    if (at && !his.has(d.id)) {
+    if (at) {
       his.set(d.id, at);
     }
   });
@@ -43,7 +42,7 @@ export function withdrawDraftsAnsweredInChat(
     const since = sinceOf(d).toISOString();
     const mail = his.has(d.id)
       ? undefined
-      : readHisMail(d.drafts, now).find((m) => m.at > since);
+      : readHisMail(d.draft, now).find((m) => m.at > since);
     if (mail) {
       his.set(d.id, mail.at);
     }

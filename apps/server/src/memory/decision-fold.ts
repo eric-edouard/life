@@ -13,11 +13,9 @@ import {
   type SendFailed,
   Stored,
 } from "./decision-lines";
-import { draftsOf } from "./draft";
 
 // A decision as stored, read: its lines folded in order into `Decision`s (the first answer, withdrawal and end
-// stand; a `not sent:` of every draft, or a `not_found`, voids the answer; an old or one-draft `asked` line reads as
-// `drafts` of one).
+// stand; a `not sent:` or a `not_found` voids the answer).
 
 /** `d` with its answer voided by the `not sent:` or `not_found` outcome `l`, or his Undo: the card is open again, the answer kept in `voided`. */
 export const voidedBy = (
@@ -34,7 +32,7 @@ export const voidedBy = (
     ...d,
     ...outcome,
     answer: undefined,
-    sends: [],
+    send: undefined,
     voided: [
       ...(d.voided ?? []),
       ...(d.answer
@@ -56,21 +54,6 @@ export const REVISION_WAIT = 10 * MIN;
 export const isRevisingOf = (d: Pick<Decision, "revision">, now: Date) =>
   d.revision !== undefined &&
   now.getTime() < Date.parse(d.revision.at) + REVISION_WAIT;
-
-/** Draft `i`'s send outcome among `sends` (`draftIndex`, absent for the first), if it has one. */
-export const sendOf = (sends: Decision["sends"], i: number) =>
-  sends.find((s) => (s.draftIndex ?? 0) === i);
-
-/** Whether every draft of `d` has its send outcome (one line each, `draftIndex`): its send ended. */
-export const isSendEndedOf = (d: Pick<Decision, "drafts" | "sends">) =>
-  d.drafts.every((_, i) => sendOf(d.sends, i));
-
-/** Whether nothing of `d`'s send went: every draft ended `not sent:`. Then his answer is voided and the card open again; once any draft went, or may have, it stays answered and nothing is sent twice (the owner's decision of 28 Nov 2026). */
-const isNothingSentOf = (d: Pick<Decision, "drafts" | "sends">) =>
-  isSendEndedOf(d) &&
-  d.sends.every(
-    (s) => s.kind === "send-failed" && s.error.startsWith("not sent:")
-  );
 
 /** His answer is one `looks` option alone, with no words: the answer whose look writes the next `done-seen`. */
 const isLookAnswerOf = (d: Pick<Decision, "answer" | "options">) =>
@@ -136,12 +119,14 @@ function withLine(
     case "done-seen":
       return withDoneSeen(d, l);
     case "send-failed":
-    case "sent": {
-      const sent = { ...d, sends: [...d.sends, l] };
-      return isNothingSentOf(sent)
-        ? voidedBy(sent, sent.sends[0] as SendFailed)
-        : sent;
-    }
+    case "sent":
+      // Nothing went (`not sent:`): his answer is voided and the card open again; once it went, or may have, it stays answered.
+      if (d.send) {
+        return d;
+      }
+      return l.kind === "send-failed" && l.error.startsWith("not sent:")
+        ? voidedBy(d, l)
+        : { ...d, send: l };
     case "answer-withdrawn":
       return d.answer ? voidedBy(d, l) : d;
     default:
@@ -162,8 +147,7 @@ export const readAll = () =>
       }
       const d = all.get(l.id);
       if (l.kind === "asked") {
-        const { draft: _one, drafts: _batch, ...asked } = l;
-        all.set(l.id, { ...asked, drafts: draftsOf(l), sends: [] });
+        all.set(l.id, l);
       } else if (d) {
         all.set(l.id, withLine(d, l));
       }

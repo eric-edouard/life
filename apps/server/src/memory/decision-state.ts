@@ -8,7 +8,7 @@ import {
   ranNeverEndedOf,
 } from "./decision-add";
 import { deliveryOf } from "./decision-delivery";
-import { isSendEndedOf, voidedBy } from "./decision-fold";
+import { voidedBy } from "./decision-fold";
 import {
   DECISIONS_VERSION,
   type Decision,
@@ -17,7 +17,7 @@ import {
   type Ended,
   type Withdrawn,
 } from "./decision-lines";
-import { sendsNeverEndedOf } from "./decision-send";
+import { sendNeverEndedOf } from "./decision-send";
 import { isSendable } from "./draft";
 import { CHANGED_DRAFT } from "./draft-contest";
 import { sendLimitMs } from "./draft-send";
@@ -50,7 +50,7 @@ export type Act = "add" | "end" | "look" | "run" | "send";
 
 /** What an option does when he picks it alone with no words: `send` the card's draft (its `outgoing` option), `look` for its step done (`looks`, while Life can), `end` its step or matter (`ends`), else nothing. */
 export const actOfOption = (
-  d: Pick<Decision, "doneSeenBy" | "drafts" | "needs">,
+  d: Pick<Decision, "doneSeenBy" | "draft" | "needs">,
   o?: z.infer<typeof Option>
 ) => {
   if (o?.adds && eventOf(d.needs)) {
@@ -59,7 +59,7 @@ export const actOfOption = (
   if (o?.runs && apifyRunOf(d.needs)) {
     return "run";
   }
-  if (o?.outgoing && d.drafts.length > 0 && d.drafts.every(isSendable)) {
+  if (o?.outgoing && isSendable(d.draft)) {
     return "send";
   }
   if (o?.looks && doneSeenByOf(d) !== "tap") {
@@ -70,7 +70,7 @@ export const actOfOption = (
 
 /** What an answer does besides being recorded: its one option picked alone, with no words of his changing it (`actOfOption`). */
 export const actOf = (
-  d: Pick<Decision, "doneSeenBy" | "drafts" | "needs" | "options">,
+  d: Pick<Decision, "doneSeenBy" | "draft" | "needs" | "options">,
   options: string[],
   note?: string
 ): Act | undefined =>
@@ -85,9 +85,9 @@ export const actOf = (
 export const actDueOf = (d: Omit<Decision, "state">) =>
   d.answer ? actOf(d, d.answer.options, d.answer.note) : undefined;
 
-/** The outcome of his answer's act, as stored: the send's (its last draft's line, once every draft has one), the look's, or the end's. */
+/** The outcome of his answer's act, as stored: the send's, the look's, or the end's. */
 export const actOutcomeOf = (
-  d: Pick<Decision, "added" | "doneSeen" | "drafts" | "end" | "ran" | "sends">,
+  d: Pick<Decision, "added" | "doneSeen" | "end" | "ran" | "send">,
   act: Act
 ) =>
   ({
@@ -95,7 +95,7 @@ export const actOutcomeOf = (
     end: d.end,
     look: d.doneSeen,
     run: d.ran,
-    send: isSendEndedOf(d) ? d.sends.at(-1) : undefined,
+    send: d.send,
   })[act];
 
 /** An act with no outcome this long past its own limit never ended (a crash): the reads before it and the line's write. */
@@ -119,7 +119,7 @@ export function withOutcomeOf(
     end: END_LIMIT_MS,
     look: LOOK_LIMIT_MS,
     run: RUN_LIMIT_MS,
-    send: sendLimitMs(d.drafts),
+    send: sendLimitMs(d.draft),
   };
   const end = Date.parse(d.answer.at) + limits[act] + ACT_GRACE;
   if (now.getTime() < end) {
@@ -146,7 +146,7 @@ export function withOutcomeOf(
     return { ...d, ran: ranNeverEndedOf(d, line.at) };
   }
   return act === "send"
-    ? { ...d, sends: sendsNeverEndedOf(d, line.at) }
+    ? { ...d, send: sendNeverEndedOf(d.id, line.at) }
     : {
         ...d,
         end: {

@@ -2,7 +2,7 @@ import { clock, daysBefore } from "../core/clock";
 import { HOME_LATER_FOR, isHomeLaterOf } from "./arrival-home";
 import { cardInstructionsOf } from "./card-problems";
 import { decisionsNow } from "./decisions";
-import { draftsOf, type StoredDraft } from "./draft";
+import type { StoredDraft } from "./draft";
 import { decidingOf } from "./instructions";
 import type { Check } from "./life-checks";
 import { dayStart, wall, zoneNow } from "./zones";
@@ -34,17 +34,17 @@ export function laterTimeOf(text: string) {
   return TIMES_OF_DAY.find(([re]) => re.test(text))?.[1];
 }
 
-/** What his Later's timing reads of a check: its deadline, matter, drafts and asking agent's project. */
+/** What his Later's timing reads of a check: its deadline, matter, draft and asking agent's project. */
 export type LaterOn = Pick<Check, "deadline"> & {
-  drafts?: readonly StoredDraft[];
+  draft?: StoredDraft | null;
   matter: { id: string } | null;
   project?: string | null;
 };
 
-/** Check `c` as his Later reads it: its matter (a new matter's is its ref), its drafts, its decision's agent's project. */
+/** Check `c` as his Later reads it: its matter (a new matter's is its ref), its draft, its decision's agent's project. */
 export const laterOnOf = (c: Check): LaterOn => ({
   deadline: c.deadline,
-  drafts: draftsOf(c),
+  draft: c.draft,
   matter: c.matter ?? (c.group === "new matter" ? { id: c.ref } : null),
   project:
     c.kind === "decision"
@@ -54,13 +54,13 @@ export const laterOnOf = (c: Check): LaterOn => ({
 
 /**
  * His `later` instruction in force on check `c` (`decidingOf`), its words, read as the gate reads his instructions
- * (`cardInstructionsOf`: its matter's people and projects, its drafts' chats and people, its agent's project): the
+ * (`cardInstructionsOf`: its matter's people and projects, its draft's chat and person, its agent's project): the
  * narrower one when both it and an older or newer one on everything stand.
  */
 export function laterInstructionOf(c: LaterOn, now = clock()) {
   const lines = decidingOf(
     cardInstructionsOf(
-      { drafts: c.drafts ?? [], matter: c.matter?.id, project: c.project },
+      { draft: c.draft, matter: c.matter?.id, project: c.project },
       now
     ),
     ["later"]

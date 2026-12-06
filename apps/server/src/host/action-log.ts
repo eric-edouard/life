@@ -169,17 +169,16 @@ const cardActs = (): Act[] =>
       (id) => d.options.find((o) => o.id === id)?.label ?? id
     );
     const allowedBy = `his answer ${picked.map((l) => `"${l}"`).join(", ") || "in words"} to "${d.question}"${d.answer.note ? `: ${d.answer.note}` : ""}`;
-    const sent = d.sends.flatMap((s) =>
-      s.kind === "sent"
+    const sent =
+      d.send?.kind === "sent"
         ? [
             {
               act: "sent",
-              at: s.at,
-              what: `to ${d.drafts[s.draftIndex ?? 0]?.to ?? "?"}: ${d.drafts[s.draftIndex ?? 0]?.text ?? "(a file)"}`,
+              at: d.send.at,
+              what: `to ${d.draft?.to ?? "?"}: ${d.draft?.text ?? "(a file)"}`,
             },
           ]
-        : []
-    );
+        : [];
     const added =
       d.added && !d.added.error
         ? [{ act: "calendar event", at: d.added.at, what: d.title }]

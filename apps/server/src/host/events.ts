@@ -14,7 +14,7 @@ import {
   type Source,
 } from "../memory/changes";
 import { directChats } from "../memory/closeness";
-import { isPaidCardOf, sendOf } from "../memory/decision-fold";
+import { isPaidCardOf } from "../memory/decision-fold";
 import {
   answerRevisionOf,
   type Decision,
@@ -23,7 +23,6 @@ import {
 } from "../memory/decision-lines";
 import { settledAtOf, settledBetween } from "../memory/decision-state";
 import { decisionsNow } from "../memory/decisions";
-import { isBatchOf } from "../memory/draft";
 import { cardsHearingOf } from "../memory/draft-contest";
 import { hearVoiceNotes, readFiles, showFiles } from "../memory/message-files";
 import { slipRefOf } from "../memory/payment-slip";
@@ -275,12 +274,6 @@ const DecisionPayload = z.object({
   send: SentShown.optional().describe(
     "Its draft, sent on his answer: the event, or why not"
   ),
-  sends: z
-    .array(SentShown)
-    .optional()
-    .describe(
-      "A batch's drafts, sent on his answer, in order: each one's event, or why not; ask a new card for those that did not go"
-    ),
   slip: z
     .string()
     .optional()
@@ -293,16 +286,16 @@ const DecisionPayload = z.object({
     .describe("Why Life withdrew it: he answered in the chat himself"),
 });
 
-/** One draft's send as its asker hears it: the event, or why not (none while it runs). */
-const sentShownOf = (s?: Decision["sends"][number]) =>
-  s?.kind === "sent" ? sentIdsOf(eventIdsOf(s)) : { error: s?.error };
+/** A draft's send as its asker hears it: the event, or why not. */
+const sentShownOf = (s: NonNullable<Decision["send"]>) =>
+  s.kind === "sent" ? sentIdsOf(eventIdsOf(s)) : { error: s.error };
 
 /** What came of a settled decision besides his answer: Life saw its step done (`doneSeen`), its end, its send. */
 const outcomesOf = (
   d: Decision
 ): Pick<
   z.infer<typeof DecisionPayload>,
-  "added" | "doneSeen" | "end" | "ran" | "send" | "sends" | "slip"
+  "added" | "doneSeen" | "end" | "ran" | "send" | "slip"
 > => ({
   ...(isPaidCardOf(d) ? { slip: slipRefOf(d.id) } : {}),
   ...(d.ran
@@ -324,12 +317,7 @@ const outcomesOf = (
       }
     : {}),
   ...(d.end ? { end: d.end.error ? { error: d.end.error } : {} } : {}),
-  ...(d.sends.length > 0 && !isBatchOf(d)
-    ? { send: sentShownOf(d.sends[0]) }
-    : {}),
-  ...(d.sends.length > 0 && isBatchOf(d)
-    ? { sends: d.drafts.map((_, i) => sentShownOf(sendOf(d.sends, i))) }
-    : {}),
+  ...(d.send ? { send: sentShownOf(d.send) } : {}),
 });
 
 /** A decision events cursor: the instant the next window starts at (`request_decision` returns one at the asking instant). */

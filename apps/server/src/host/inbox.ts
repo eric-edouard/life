@@ -119,7 +119,6 @@ export function checkWithEventZones<C extends Partial<Check>>(c: C): C {
     ...(c.said && { said: stamped(c.said) }),
     ...(c.since && { since: stamped(c.since) }),
     ...(c.draft && { draft: draftOf(c.draft) }),
-    ...(c.drafts && { drafts: c.drafts.map(draftOf) }),
     ...(c.confirm?.length && { confirm: c.confirm.map(checkWithEventZones) }),
   };
 }

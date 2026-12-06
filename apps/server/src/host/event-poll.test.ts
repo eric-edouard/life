@@ -136,7 +136,7 @@ test("only the answerer the setting names polls his asks", async () => {
 
 // Regression (4 Dec 2026): he answered a card, then asked "send it on WhatsApp too"; the answerer saw only the talk,
 // not the card, so it could not know what "it" was.
-test("each ask carries the cards around it: what was asked, his answer and the drafts; none withdrawn", async () => {
+test("each ask carries the cards around it: what was asked, his answer and its draft; none withdrawn", async () => {
   const cardAt = new Date(Date.now() - 60_000);
   const id = "dec_0000000000c1";
   // Regression (PR review, 4 Dec): a withdrawn card read "not answered yet" though gone from his thread.
@@ -187,9 +187,11 @@ test("each ask carries the cards around it: what was asked, his answer and the d
     {
       answer: { at: expect.any(String), note: null, options: ["Skip"] },
       at: cardAt.toISOString(),
-      drafts: [
-        { channel: "line", text: "Quick update: all green.", to: "Team" },
-      ],
+      draft: {
+        channel: "line",
+        text: "Quick update: all green.",
+        to: "Team",
+      },
       ref: id,
       sent: false,
       title: "Send the status update in LINE",

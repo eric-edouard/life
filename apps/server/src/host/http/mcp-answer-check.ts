@@ -13,38 +13,40 @@ export function answerCheckTool(server: McpServer) {
     server,
     "answer_check",
     "Record the owner's answer to a check `read_inbox` lists, only as he gave it in this chat: `ref`, `options` (the ids of the options he picked, matched by their `label`: one for Life's own checks; a decision may take several, or none when he answered in his own words, which go to its agent), `note` (his words, verbatim; on a new matter's or a your move's `start`, the goal he saw, so leave it out unless he restated the goal), and what the option `takes`: `person` (`person:<id>`, or a name Life knows), `name` (a new person's or organization's name), or `note`. Life acts on it at once and returns the lines written. A decision's asker is told; his pick of a draft's one `outgoing` option alone sends that draft, exactly, into its chat (only on his own answer in this chat); what the other option marks do: `fetch(\"ask/options\")`. Each alone: `options: [\"later\"]`, his Later (with `until`, his own time; without, Life picks; it shows as `later` in `read_thread`); a draft card's `edit: \"<his text>\"` (his own text for its draft: the card is replaced by its copy with it; returns `kind` `edited` and the new card's `ref`) or `revise: \"<his words>\"` (his \"Change something…\", to its agent; returns `kind` `revising`); on an answered card, `rate` or `undo` as `read_thread` offers them (`undo` first deletes a sent message for everyone where its chat allows it now: `changed.deleted`).",
-    z.object({
-      name: z
-        .string()
-        .min(1)
-        .max(200)
-        .optional()
-        .describe(
-          "A new person's (or organization's) name, where the option takes a name"
-        ),
-      note: z.string().min(1).max(4000).optional(),
-      options: z.array(z.string()).default([]),
-      person: z
-        .string()
-        .min(1)
-        .max(200)
-        .optional()
-        .describe("person:<id>, or a name Life knows"),
-      ref: z.string().describe("The check's `ref`"),
-      until: isoDateTime
-        .optional()
-        .describe("With `later`: his own time, in the future"),
-      ...AFTER_ANSWER,
-      edit: z.string().min(1).max(4000).optional(),
-      revise: z.string().trim().min(1).max(2000).optional(),
-      value: z.looseObject({ kind: z.string() }).optional(),
-    }),
-    ({ edit, rate, ref, revise, undo, value, ...a }, agent, call) => {
+    z
+      .object({
+        name: z
+          .string()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe(
+            "A new person's (or organization's) name, where the option takes a name"
+          ),
+        note: z.string().min(1).max(4000).optional(),
+        options: z.array(z.string()).default([]),
+        person: z
+          .string()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe("person:<id>, or a name Life knows"),
+        ref: z.string().describe("The check's `ref`"),
+        until: isoDateTime
+          .optional()
+          .describe("With `later`: his own time, in the future"),
+        ...AFTER_ANSWER,
+        edit: z.string().min(1).max(4000).optional(),
+        revise: z.string().trim().min(1).max(2000).optional(),
+      })
+      // An argument it doesn't know is refused, never dropped.
+      .strict(),
+    ({ edit, rate, ref, revise, undo, ...a }, agent, call) => {
       if (agent) {
         throw new Error(NOT_HIS);
       }
       if (edit || revise) {
-        // His edit or change comes alone: never silently beside a pick, an undo, a mark or a value.
+        // His edit or change comes alone: never silently beside a pick, an undo or a mark.
         if (
           (edit && revise) ||
           a.options.length > 0 ||
@@ -53,8 +55,7 @@ export function answerCheckTool(server: McpServer) {
           a.name ||
           a.until ||
           undo ||
-          rate !== undefined ||
-          value
+          rate !== undefined
         ) {
           throw new Error("Not done: `edit` or `revise` comes alone.");
         }
@@ -66,12 +67,6 @@ export function answerCheckTool(server: McpServer) {
       }
       if (undo || rate !== undefined) {
         return afterAnswer(ref, { rate, undo });
-      }
-      // Declared once with the asks contract, so a typed answer (a person, a channel switch) never changes the arguments.
-      if (value) {
-        throw new Error(
-          `Not done: \`value\` (${value.kind}) is not built yet.`
-        );
       }
       return answerWithResult(ref, a, call);
     },

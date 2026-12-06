@@ -261,7 +261,7 @@ test("the turn names the cards just before his ask, by time among the talk, with
           options: ["Send"],
         },
         at: "2026-12-04T09:50:00.000Z",
-        drafts: [{ channel: "line", text: "All green.", to: "Team" }],
+        draft: { channel: "line", text: "All green.", to: "Team" },
         ref: "dec_0000000000c1",
         sent: true,
         title: "Send the update in LINE",
