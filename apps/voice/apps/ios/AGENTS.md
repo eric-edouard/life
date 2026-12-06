@@ -11,7 +11,7 @@ What the phone shows and how it behaves is in `docs/product.md` ("The phone") an
 `RootView` keeps `NavigationStack` at the root (iPhone Duo's vertical rail stays native) and hosts `ThreadView` and
 `InChatOverlayStack` in one `ZStack` under the one persistent `AskField` (`.safeAreaBar(edge: .bottom)`).
 
-Everything over the thread (in-chat Asks/Matters/Profiles, native `SettingsScreen` sheet, Pendant and its sheets, confirmations, Files picker) is a case of `Root/OutsideThread.swift`, opened through `OutsideThreadDoor` and presented there alone. The thread and every overlay stay mounted together, so a screen-wide event (the keyboard opening) acts only where `\.isTopLayer` is true.
+Everything over the thread (in-chat Asks/Matters/Profiles, native `SettingsScreen` sheet, Pendant and its sheets, confirmations, Files picker) is a case of `Root/OutsideThread.swift`, opened through `OutsideThreadDoor` and presented there alone. The thread and every overlay stay mounted together, so a screen-wide event (the keyboard opening) acts only where `\.isTopLayer` is true. Rows like `ItemRow` draw in both; a thread-only effect checks `\.isInThread`, and new `ThreadAsks` state resets in `startOver()`.
 
 Sending in `AskField` while an Ask, Matter or Profile is open goes through `LifeThread.tell` (that matter's worker when
 it has one, else Ask Life with the item), then `door.closeOverlays()`. A draft's Edit chip uses the same field
