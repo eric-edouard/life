@@ -1,11 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AttentionMatter } from "../records/attention";
-import {
-  attentionBookOf,
-  attentionMoveHiddenOf,
-  isAttentionMoveHidden,
-} from "./attention-book";
-import { sourceVersionsOf } from "./attention-state";
+import { attentionBookOf, attentionMoveHiddenOf } from "./attention-book";
+import { isAttentionMoveHidden, sourceVersionsOf } from "./attention-state";
 import { matterEndOf } from "./matter-end";
 import type { MatterRecords } from "./matter-read";
 import { threadPlanOf } from "./matter-thread";

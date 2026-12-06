@@ -3,20 +3,16 @@ import type {
   AttentionSource,
   AttentionStep,
 } from "../records/attention";
-import { hasChangedSinceShown } from "./attention-state";
+import { isAttentionMoveHidden } from "./attention-state";
 import { readAttentionMatters } from "./attention-store";
-import {
-  chosenIconsOf,
-  chosenProjectsOf,
-  importantIdsOf,
-  pinnedOf,
-} from "./matter-pins";
+import { chosenIconsOf, chosenProjectsOf, importantIdsOf } from "./matter-pins";
 import type { MatterRecords, MatterStepNow, MatterView } from "./matter-read";
 import {
+  directionsOf,
   isActionable,
   isOpenStep,
-  matterBookOf,
   matterFinderOf,
+  matterViewsOf,
   rolesOf,
   statusOf,
 } from "./matter-read";
@@ -38,9 +34,8 @@ import {
 import { OWNER, TRUTH } from "./read-truth";
 import { localDate } from "./zones";
 
-// Projects `AttentionMatter` records from `memory/attention-matters.jsonl` into `MatterView`
-// so every `readMatterBook` consumer (Desk, inbox checks, situations, icons, thread views)
-// reads from one source of truth while preserving owner pins and Reminders/Tasks step state.
+// The one matter book (`attentionBookOf`): `memory/attention-matters.jsonl` read through the records as they stand, with
+// his pins, for every `readMatterBook` reader (the desk, checks, situations, icons, thread views).
 
 const uniq = <T>(list: readonly T[]) => [...new Set(list)];
 
@@ -68,37 +63,6 @@ export const liveMatterBook = (records: MatterRecords, today: string) =>
     records,
     today
   );
-
-/**
- * Whether `m` is hidden from inbox interruptions (matter page only: private, uncertain, low impact, snoozed, or deferred
- * by his Later while nothing about it changed since, `hasChangedSinceShown`, whoever is told of the change).
- */
-export function isAttentionMoveHidden(
-  m: Pick<
-    AttentionMatter,
-    | "deadline"
-    | "deferredAt"
-    | "delivery"
-    | "evidence"
-    | "impact"
-    | "materialChange"
-    | "notifiedDeadline"
-    | "notifiedVersions"
-    | "snoozedUntil"
-    | "sources"
-  >,
-  now: Date
-): boolean {
-  if (
-    m.delivery === "private" ||
-    m.evidence === "uncertain" ||
-    m.impact === "low" ||
-    (m.deferredAt && !hasChangedSinceShown(m))
-  ) {
-    return true;
-  }
-  return m.snoozedUntil !== null && Date.parse(m.snoozedUntil) > now.getTime();
-}
 
 /** Shared move-hiding predicate for `checks.ts` and `read-matters.ts` (one gate, no split-brain). */
 export function attentionMoveHiddenOf(
@@ -293,26 +257,28 @@ function projectAttentionMatter(
 }
 
 /**
- * Projects `attentionMatters` plus any unheld lone open observations / to-do items into `MatterView[]`,
- * folding owner pins (`matter-direction`, `matter-important`, `matter-icon`, `matter-project`) on top.
- * Pure.
+ * The one matter book: `attentionMatters` read through their records (`matterViewsOf`), then the open observations and
+ * to-do items no matter holds as matters of one, his pins on top, once: his goal, his next step unless Life's is newer
+ * (`directionsOf`), his important mark, icon and project. The newest step first. Pure.
  */
 export function attentionBookOf(
   attentionMatters: readonly AttentionMatter[],
   rec: MatterRecords,
   today: string
 ): MatterView[] {
-  // Reuse `matterBookOf` for step resolution and lone matters, then overlay `AttentionMatter` state.
-  const seedLines = attentionMatters.map((m) => ({
-    areas: m.areas,
-    id: m.id,
-    name: m.title,
-    projects: m.projects,
-    steps: m.steps.map((s) => ({ ref: s.ref })),
-  }));
-  const legacyBook = matterBookOf(seedLines, rec, today);
+  const views = matterViewsOf(
+    attentionMatters.map((m) => ({
+      areas: m.areas,
+      id: m.id,
+      name: m.title,
+      projects: m.projects,
+      steps: m.steps.map((s) => ({ ref: s.ref })),
+    })),
+    rec,
+    today
+  );
   const resolvedById = new Map(
-    legacyBook.filter((v) => !v.lone).map((v) => [v.id, v])
+    views.filter((v) => !v.lone).map((v) => [v.id, v])
   );
   const speakers = {
     refOf: rec.refOf,
@@ -322,57 +288,35 @@ export function attentionBookOf(
     projectAttentionMatter(m, resolvedById.get(m.id) ?? null, speakers, today)
   );
   const held = new Set(projected.flatMap((v) => v.steps.map((s) => s.ref)));
-  const lones = legacyBook.filter(
-    (v) => v.lone && !v.steps.some((s) => held.has(s.ref))
-  );
-  const book = [...projected, ...lones];
+  const book = [
+    ...projected,
+    ...views.filter((v) => v.lone && !v.steps.some((s) => held.has(s.ref))),
+  ];
   const find = matterFinderOf(book);
-
-  // Fold owner pins on top of AttentionMatter defaults (owner word wins over model output).
-  const ownerDirs = rec.directions;
-  const ownerDirByMatter = new Map<
-    string,
-    { goal?: MatterView["goal"]; nextStep?: MatterView["nextStep"] }
-  >();
-  for (const [v, p] of pinnedOf(find, ownerDirs)) {
-    const cur = ownerDirByMatter.get(v.id) ?? {};
-    ownerDirByMatter.set(v.id, {
-      goal: p.goal ? { at: p.at, by: "owner", text: p.goal } : cur.goal,
-      nextStep: p.nextStep
-        ? { ...p.nextStep, at: p.at, by: "owner" }
-        : cur.nextStep,
-    });
-  }
-  const pins = {
-    icons: chosenIconsOf(find, rec.icons),
-    marked: importantIdsOf(find, rec.important),
-    projects: chosenProjectsOf(find, rec.projects),
-  };
-
-  const withPins = book.map((v): MatterView => {
-    const dir = ownerDirByMatter.get(v.id);
-    const ownerIcon = pins.icons.get(v.id);
-    const project = pins.projects.get(v.id);
-    const important = v.open && pins.marked.has(v.id);
-    const nextStep =
-      dir?.nextStep && (!v.nextStep || dir.nextStep.at >= v.nextStep.at)
-        ? dir.nextStep
-        : v.nextStep;
-    const out: MatterView = { ...v, important };
-    if (project) {
-      out.projects = [project];
-    }
-    if (dir?.goal) {
-      out.goal = dir.goal;
-    }
-    if (nextStep) {
-      out.nextStep = nextStep;
-    }
-    if (ownerIcon) {
-      out.ownerIcon = ownerIcon;
-    }
-    return out;
-  });
-  const newestDay = (v: MatterView) => v.steps.at(-1)?.day ?? "";
-  return withPins.toSorted((a, b) => newestDay(b).localeCompare(newestDay(a)));
+  const directions = directionsOf(find, rec.directions);
+  const marked = importantIdsOf(find, rec.important);
+  const icons = chosenIconsOf(find, rec.icons);
+  const projects = chosenProjectsOf(find, rec.projects);
+  return book
+    .map((v): MatterView => {
+      const d = directions.get(v);
+      const ownerIcon = icons.get(v.id);
+      const project = projects.get(v.id);
+      const nextStep =
+        d?.nextStep && !(v.nextStep && v.nextStep.at > d.nextStep.at)
+          ? d.nextStep
+          : v.nextStep;
+      return {
+        ...v,
+        important: v.open && marked.has(v.id),
+        // His word of its project is its one project: what it shows under and the agent that takes it follow.
+        ...(project ? { projects: [project] } : {}),
+        ...(d?.goal ? { goal: d.goal } : {}),
+        ...(nextStep ? { nextStep } : {}),
+        ...(ownerIcon ? { ownerIcon } : {}),
+      };
+    })
+    .toSorted((a, b) =>
+      (b.steps.at(-1)?.day ?? "").localeCompare(a.steps.at(-1)?.day ?? "")
+    );
 }

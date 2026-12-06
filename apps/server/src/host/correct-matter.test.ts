@@ -614,7 +614,7 @@ test("his matter-later word snoozes a matter to his time or defers it until some
   const { appendAttentionMatter, findAttentionMatter } = await import(
     "../memory/attention-store"
   );
-  const { isAttentionMoveHidden } = await import("../memory/attention-book");
+  const { isAttentionMoveHidden } = await import("../memory/attention-state");
   const { ATTENTION_MATTERS } = await import("../memory/memory-files");
   rmSync(ATTENTION_MATTERS, { force: true });
   const at = "2026-11-18T10:00:00.000Z";

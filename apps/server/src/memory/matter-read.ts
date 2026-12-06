@@ -21,14 +21,7 @@ import {
   isOpenTodoItem,
   type LedgerTodoItem,
 } from "../todo-list/todo-items-from-ledger";
-import {
-  chosenIconsOf,
-  chosenProjectsOf,
-  type Finder,
-  type Found,
-  importantIdsOf,
-  pinnedOf,
-} from "./matter-pins";
+import { type Finder, type Found, pinnedOf } from "./matter-pins";
 import { successorsOf } from "./re-read-succession";
 import { OWNER } from "./read-truth";
 import { dayStart, localDate } from "./zones";
@@ -464,7 +457,7 @@ export function matterOf(
     ]),
     ...rolesOf(steps, (ref) => ix.byId.get(ref)?.speaker, rec.refOf),
     id: line.id,
-    // Only the book reads his marks (`matterBookOf`).
+    // Only the book reads his marks (`attentionBookOf`).
     important: false,
     lone,
     name: line.name,
@@ -712,10 +705,11 @@ export function nextStepNow(
 }
 
 /**
- * Every matter as it reads on `today`, the newest step first: the stored ones (the attention book's), then a matter of one for each
- * open observation and open to-do item no matter holds (a to-do item made from an observation joins it). Pure.
+ * Every matter `lines` name as its records read on `today` (`matterOf`), then a matter of one for each open observation
+ * and open to-do item no matter holds (a to-do item made from an observation joins it); his pins not applied: the
+ * attention book's step reading (`attentionBookOf`, the one book). Pure.
  */
-export function matterBookOf(
+export function matterViewsOf(
   lines: readonly Line[],
   rec: MatterRecords,
   today: string
@@ -747,28 +741,5 @@ export function matterBookOf(
   const loneItems = rec.todoItems
     .filter((t) => isOpenTodoItem(t) && !held.has(t.key))
     .flatMap((t) => lone(t.key, String(t.fields.title ?? "")));
-  const book = [...views, ...loneObservations, ...loneItems];
-  const find = matterFinderOf(book);
-  const directions = directionsOf(find, rec.directions);
-  const marked = importantIdsOf(find, rec.important);
-  const icons = chosenIconsOf(find, rec.icons);
-  const projects = chosenProjectsOf(find, rec.projects);
-  return book
-    .map((v) => {
-      const d = directions.get(v);
-      const ownerIcon = icons.get(v.id);
-      const project = projects.get(v.id);
-      return {
-        ...v,
-        important: v.open && marked.has(v.id),
-        // His word of its project is its one project: what it shows under and the agent that takes it follow.
-        ...(project ? { projects: [project] } : {}),
-        ...(d?.goal ? { goal: d.goal } : {}),
-        ...(d?.nextStep ? { nextStep: d.nextStep } : {}),
-        ...(ownerIcon ? { ownerIcon } : {}),
-      };
-    })
-    .toSorted((a, b) =>
-      (b.steps.at(-1)?.day ?? "").localeCompare(a.steps.at(-1)?.day ?? "")
-    );
+  return [...views, ...loneObservations, ...loneItems];
 }

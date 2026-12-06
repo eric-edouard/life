@@ -16,6 +16,7 @@ import {
   type OpenItem,
   OVERDUE_DAYS,
   openItems,
+  RECENT_DAYS,
   rankedItems,
 } from "./open-items";
 import { goalProjects } from "./read-truth";
@@ -57,7 +58,7 @@ function lineOf(
 /**
  * The open matters as open items (`matterOf`: one rule of what is open), one candidate for each open step, which the
  * rank reads as one item, its most pressing step (`rankedItems`): due on the matter's earliest open date not more than
- * `OVERDUE_DAYS` before `date`, else said on the day of its newest open step. Who a step is with is its person, else
+ * `RECENT_DAYS` before `date`, else said on the day of its newest open step. Who a step is with is its person, else
  * who the matter is owed to, waited on, or with.
  */
 export const matterItems = (
@@ -72,7 +73,7 @@ export const matterItems = (
       return [];
     }
     const open = v.openSteps;
-    const since = daysBefore(date, OVERDUE_DAYS);
+    const since = daysBefore(date, RECENT_DAYS);
     const dates = open.flatMap((s) => (s.when ? [s.when] : [])).toSorted();
     // A date too old to list stays its date (never said again as undated).
     const due = dates.find((d) => d >= since) ?? dates.at(0);

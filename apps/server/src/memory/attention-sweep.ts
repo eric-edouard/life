@@ -4,7 +4,6 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { Engine } from "../core/names";
 import type { AttentionMatter } from "../records/attention";
-import { isAttentionMoveHidden } from "./attention-book";
 import { recordAttentionControl } from "./attention-controls";
 import { isPolicyStale, subjectOfMatter } from "./attention-filter";
 import {
@@ -15,6 +14,8 @@ import {
   observeAttention,
 } from "./attention-observer";
 import {
+  isAttentionMoveHidden,
+  isWatched,
   recheckOf,
   resolveAttentionPeople,
   shouldInterrupt,
@@ -67,12 +68,6 @@ export const dueAtOf = (m: AttentionMatter) =>
     Date.parse(m.nextCheck ?? recheckOf(m)),
     askLookOf(m) ?? Number.POSITIVE_INFINITY
   );
-
-/** Whether the sweep looks at `m`: open, offered, or held `ending_unconfirmed` (the observer confirms, reopens, lets it lapse or asks him). */
-const isWatched = (m: AttentionMatter) =>
-  m.state === "open" ||
-  m.state === "offered" ||
-  m.state === "ending_unconfirmed";
 
 /**
  * Pure selector of due watched matters (`isWatched`):

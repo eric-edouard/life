@@ -2,10 +2,11 @@ import { clock } from "../core/clock";
 import type { AttentionMatter } from "../records/attention";
 import { PersonRef, slug } from "../records/fields";
 import type { Observation } from "../records/observation";
-import { isAttentionMoveHidden, liveMatterBook } from "./attention-book";
+import { liveMatterBook } from "./attention-book";
 import { subjectOfMatter } from "./attention-filter";
 import {
   attentionMatterIdOf,
+  isAttentionMoveHidden,
   recheckOf,
   sourceVersionsOf,
 } from "./attention-state";

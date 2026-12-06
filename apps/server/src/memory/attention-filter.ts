@@ -2,6 +2,7 @@ import { z } from "zod";
 import { clock, DAY } from "../core/clock";
 import { type Engine, SourceName } from "../core/names";
 import type { AttentionMatter } from "../records/attention";
+import { isWatched } from "./attention-state";
 import { sourceRefOf } from "./deletions";
 import { attentionRulesNow, type InstructionSubject } from "./instructions";
 import { begin, readsOf } from "./run";
@@ -88,11 +89,6 @@ export const MAX_MATTERS_PER_CALL = 60;
 /** How long after closing a matter an item touching it may still reopen it. */
 const REOPEN_WINDOW_MS = 30 * DAY;
 
-const isActive = (m: AttentionMatter) =>
-  m.state === "open" ||
-  m.state === "offered" ||
-  m.state === "ending_unconfirmed";
-
 /** A word worth matching between items and a matter: four letters or digits and more, any script. */
 const WORD = /[\p{L}\p{N}]{4,}/gu;
 const wordsOf = (text: string) => new Set(text.toLowerCase().match(WORD));
@@ -126,7 +122,7 @@ export function relevantMattersOf(
     // sender): similar new items are judged by it (Nod keeps matters with feedback in its 30).
     const isMarked = m.feedback !== null;
     const isShown =
-      isActive(m) ||
+      isWatched(m) ||
       isMarked ||
       nowMs - Date.parse(m.closedAt ?? m.at) <= REOPEN_WINDOW_MS;
     if (!(isShown && (touch || isMarked))) {
@@ -145,8 +141,8 @@ export function relevantMattersOf(
 }
 
 /**
- * Pure deterministic bypass before calling Stage 1: skips the classifier straight to Stage 2 when the items touch an
- * open matter (`touchOf`). A matter merely due or under changed rules elsewhere never skips it: the sweep inspects
+ * Pure deterministic bypass before calling Stage 1: skips the classifier straight to Stage 2 when the items touch a
+ * watched matter (`isWatched`, `touchOf`). A matter merely due or under changed rules elsewhere never skips it: the sweep inspects
  * those, and an item seen under other rules is screened again on arrival.
  */
 export function shouldBypassFilter(
@@ -155,22 +151,19 @@ export function shouldBypassFilter(
   refOf?: (ref: string) => string
 ): boolean {
   const touches = touchOf(items, refOf);
-  return openMatters.some(
-    (m) =>
-      (m.state === "open" || m.state === "offered") && touches(m) !== undefined
-  );
+  return openMatters.some((m) => isWatched(m) && touches(m) !== undefined);
 }
 
 /** Open matters indexed at most, newest first: enough to know a reply to one when it lands. */
 const MAX_OPEN_INDEX = 200;
 
 /**
- * The index of open matters both stages see beside the batch: id, key and title only, newest first, at most
+ * The index of watched matters (`isWatched`: open or held) both stages see beside the batch: id, key and title only, newest first, at most
  * `MAX_OPEN_INDEX`. How a receipt or a reply reaches a matter it doesn't cite or share a person with.
  */
 export const openIndexOf = (matters: readonly AttentionMatter[]) =>
   matters
-    .filter((m) => m.state === "open" || m.state === "offered")
+    .filter(isWatched)
     .toSorted((a, b) => b.at.localeCompare(a.at))
     .slice(0, MAX_OPEN_INDEX)
     .map((m) => ({ id: m.id, matterKey: m.matterKey, title: m.title }));

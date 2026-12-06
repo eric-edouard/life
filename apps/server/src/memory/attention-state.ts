@@ -27,6 +27,10 @@ type Recheckable = Pick<AttentionMatter, "at" | "id" | "sources">;
 export const isOpen = (m: Pick<AttentionMatter, "state">) =>
   m.state === "open" || m.state === "offered";
 
+/** Open, or held `ending_unconfirmed`: what the sweep looks at, an arrival touching it skips the filter for, and the open index lists. */
+export const isWatched = (m: Pick<AttentionMatter, "state">) =>
+  isOpen(m) || m.state === "ending_unconfirmed";
+
 /** `m` without what only an open matter holds: its wait and his deferral. */
 const openPartsDropped = <T extends Partial<AttentionMatter>>(m: T) => {
   const { deferredAt: _d, ownerHoldsSince: _o, wait: _w, ...rest } = m;
@@ -232,32 +236,51 @@ function resolveNextCheck(
 }
 
 /**
- * Server-enforced delivery gate: returns true iff `m` should interrupt the inbox or wake an agent at `now`.
- * Requires `delivery === "offer"`, `evidence === "strong"`, `impact !== "low"`, not snoozed, not his to move
- * (`ownerHoldsSince`), and either
- * never offered before, snooze just ended, or a real material change with new source versions.
+ * Whether `m` is hidden from inbox interruptions (matter page only: private, uncertain, low impact, snoozed, or deferred
+ * by his Later while nothing about it changed since, `hasChangedSinceShown`, whoever is told of the change).
+ */
+export function isAttentionMoveHidden(
+  m: Pick<
+    AttentionMatter,
+    | "deadline"
+    | "deferredAt"
+    | "delivery"
+    | "evidence"
+    | "impact"
+    | "materialChange"
+    | "notifiedDeadline"
+    | "notifiedVersions"
+    | "snoozedUntil"
+    | "sources"
+  >,
+  now: Date
+): boolean {
+  if (
+    m.delivery === "private" ||
+    m.evidence === "uncertain" ||
+    m.impact === "low" ||
+    (m.deferredAt && !hasChangedSinceShown(m))
+  ) {
+    return true;
+  }
+  return m.snoozedUntil !== null && Date.parse(m.snoozedUntil) > now.getTime();
+}
+
+/**
+ * Server-enforced delivery gate: whether `m` interrupts the inbox or wakes an agent at `now`: open, not his to move
+ * (`ownerHoldsSince`), not hidden (`isAttentionMoveHidden`), and never offered before, its snooze just ended, or a
+ * material change with new source versions (deferred: only that, never time alone).
  */
 export function shouldInterrupt(m: AttentionMatter, now: Date): boolean {
-  if (
-    !isOpen(m) ||
-    m.ownerHoldsSince ||
-    m.delivery !== "offer" ||
-    m.evidence !== "strong" ||
-    m.impact === "low"
-  ) {
+  if (!isOpen(m) || m.ownerHoldsSince || isAttentionMoveHidden(m, now)) {
     return false;
   }
-  const nowMs = now.getTime();
-  const snoozedMs = m.snoozedUntil ? Date.parse(m.snoozedUntil) : null;
-  if (snoozedMs !== null && snoozedMs > nowMs) {
-    return false;
-  }
-  // Deferred by his Not now: only new evidence that changed something brings it back, never time alone.
-  if (m.deferredAt) {
-    return hasChangedSinceShown(m);
-  }
-  const snoozeEnded = snoozedMs !== null;
-  return m.notifiedAt === null || snoozeEnded || hasChangedSinceShown(m);
+  return (
+    m.deferredAt !== undefined ||
+    m.notifiedAt === null ||
+    m.snoozedUntil !== null ||
+    hasChangedSinceShown(m)
+  );
 }
 
 /** New source versions since it was last shown, with a material change (a deadline only when it moved earlier). Pure. */
