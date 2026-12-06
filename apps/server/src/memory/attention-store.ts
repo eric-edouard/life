@@ -2,12 +2,8 @@ import { clock, DAY } from "../core/clock";
 import { appendJsonl, readAppended } from "../core/files";
 import { log } from "../core/log";
 import { AttentionMatter } from "../records/attention";
-import {
-  markOffered,
-  resolveAttentionPeople,
-  shouldInterrupt,
-  withNextCheck,
-} from "./attention-state";
+import { markOffered, shouldInterrupt } from "./attention-delivery";
+import { resolveAttentionPeople, withNextCheck } from "./attention-state";
 import {
   type Deletions,
   isCut,

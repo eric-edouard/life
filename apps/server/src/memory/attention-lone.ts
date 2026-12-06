@@ -2,7 +2,8 @@ import { clock } from "../core/clock";
 import type { AttentionMatter } from "../records/attention";
 import { PersonRef, slug } from "../records/fields";
 import type { Observation } from "../records/observation";
-import { isAttentionMoveHidden, liveMatterBook } from "./attention-book";
+import { liveMatterBook } from "./attention-book";
+import { isAttentionMoveHidden } from "./attention-delivery";
 import { subjectOfMatter } from "./attention-filter";
 import {
   attentionMatterIdOf,
@@ -62,7 +63,7 @@ export function loneStepMatterOf(
     impact: "medium",
     materialChange: "none",
     matterKey,
-    nextCheck: recheckOf({ at: o.at, id }),
+    nextCheck: recheckOf({ at: o.at, id, sources }),
     notifiedAt: o.at,
     notifiedDeadline: null,
     notifiedVersions: sourceVersionsOf(sources),

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { DAY, iso } from "../core/clock";
 import {
   AttentionControl,
   type AttentionMatter,
@@ -6,13 +7,13 @@ import {
   AttentionUpsert,
 } from "../records/attention";
 import { attentionBookOf } from "./attention-book";
+import { markOffered, shouldInterrupt } from "./attention-delivery";
 import {
   applyControl,
   applyResolve,
   applyUpsert,
-  markOffered,
+  recheckOf,
   resolveAttentionPeople,
-  shouldInterrupt,
   sourceVersionsOf,
   upsertKeepingOf,
   verifySources,
@@ -751,4 +752,43 @@ test("an update keeps every source, person and area the matter holds and adds th
     "person:decking-supplier",
   ]);
   expect(joined.matter.areas).toEqual(["admin"]);
+});
+
+test("a quiet matter's recheck backs off: 14 days, 30 once quiet a month, 90 for three, counted from the source that held it (case held-check-from-new-source)", () => {
+  const made = applyUpsert(undefined, baseUpsert(), {
+    at: T1,
+    policyHash: POLICY,
+  });
+  if (!made.ok) {
+    throw new Error("expected ok");
+  }
+  const sources = [{ at: T1, sourceRef: "pay_001" }];
+  const readInRun = new Map([["pay_001", { verifiedRecord: true }]]);
+  const latest = (quiet: number, isHeld = false) =>
+    Math.max(
+      ...Array.from({ length: 30 }, (_, i) => {
+        const id = `matter_${String(i).padStart(12, "0")}`;
+        const at = iso(Date.parse(T1) - quiet * DAY);
+        const m = {
+          ...made.matter,
+          id,
+          sources: made.matter.sources.map((s) => ({ ...s, at })),
+        };
+        const resolve = AttentionResolve.parse({
+          ending: "ending_unconfirmed",
+          id,
+          sources,
+        });
+        const held =
+          isHeld &&
+          applyResolve(m, resolve, { at: T1, policyHash: POLICY, readInRun });
+        const next = held ? held.ok && held.matter.nextCheck : recheckOf(m);
+        return (Date.parse(next || "") - Date.parse(T1)) / DAY;
+      })
+    );
+  // The latest of 30 spread checks reaches past the shorter wait, never past its own.
+  const spreads = [latest(2), latest(40), latest(100), latest(100, true)];
+  expect(spreads.map((d) => [14, 30, 90].find((w) => d <= w))).toEqual([
+    14, 30, 90, 14,
+  ]);
 });

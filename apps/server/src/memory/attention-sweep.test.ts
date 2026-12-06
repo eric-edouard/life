@@ -206,7 +206,7 @@ describe("sweepAttentionMatters (#1951)", () => {
     expect(res.applied).toHaveLength(1);
     const [applied] = res.applied;
     expect(applied?.nextCheck).toBe(
-      applied && recheckOf({ at: now.toISOString(), id: applied.id })
+      applied && recheckOf({ ...applied, at: now.toISOString() })
     );
     expect(Date.parse(applied?.nextCheck ?? "")).toBeGreaterThan(now.getTime());
     expect(applied?.rev).toBe(2);

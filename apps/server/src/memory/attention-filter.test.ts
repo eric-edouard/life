@@ -10,7 +10,9 @@ import {
 import {
   type AttentionBatchItem,
   MAX_MATTERS_PER_CALL,
+  openIndexOf,
   relevantMattersOf,
+  shouldBypassFilter,
 } from "./attention-filter";
 
 const NOW = new Date("2026-12-03T12:00:00.000Z");
@@ -168,4 +170,15 @@ test("a chunk's words leave room for the open index and the rules, never under 8
     text: "x".repeat(5000),
   };
   expect(chunksOf([big, big], 8000).map((c) => c.length)).toEqual([1, 1]);
+});
+
+test("held-matter-missed-on-arrival (#2298): an item citing a held matter skips the filter, and the open index lists it", () => {
+  const held = matterOf(1, {
+    sources: [{ at: item.at, sourceRef: item.sourceRef }],
+    state: "ending_unconfirmed",
+  });
+  const done = matterOf(2, { ...held, id: matterOf(2).id, state: "done" });
+  expect(shouldBypassFilter([item], [held])).toBe(true);
+  expect(shouldBypassFilter([item], [done])).toBe(false);
+  expect(openIndexOf([held, done]).map((x) => x.id)).toEqual([held.id]);
 });

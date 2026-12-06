@@ -2,13 +2,10 @@ import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { appendJsonl } from "../core/files";
 import { Correction, type Observation } from "../records/observation";
+import { attentionBookOf } from "./attention-book";
+import { loneStepMatterOf } from "./attention-lone";
 import { chosenIconsOf } from "./matter-pins";
-import {
-  isRunning,
-  type MatterRecords,
-  matterBookOf,
-  matterFinderOf,
-} from "./matter-read";
+import { isRunning, type MatterRecords, matterFinderOf } from "./matter-read";
 import { readMatterPins } from "./matters";
 import { CORRECTIONS } from "./memory-files";
 import { OWNER } from "./read-truth";
@@ -23,6 +20,7 @@ const promise = {
   id: "obs_000000000005",
   importance: 3,
   quote: "I'll call the shop",
+  source: { channel: "whatsapp", ref: "chat-1/m1" },
   speaker: OWNER,
   subjects: [OWNER, "person:gran"],
   text: "Call the shop",
@@ -37,6 +35,11 @@ const line = {
   projects: [],
   steps: [{ ref: promise.id }],
 };
+/** `o` as the stored matter `id` holding it alone. */
+const storedOf = (o: Observation, id: string) => ({
+  ...loneStepMatterOf(o, () => "0000000000000000"),
+  id,
+});
 const pin = (day: string, important: boolean) => ({
   at: `2026-10-${day}T09:00:00.000Z`,
   important,
@@ -53,8 +56,8 @@ const bookOf = (
     today = "2026-10-20",
   } = {}
 ) =>
-  matterBookOf(
-    [{ ...line, id }],
+  attentionBookOf(
+    [storedOf(promise, id)],
     {
       directions,
       episodeOf: new Map(),
@@ -144,8 +147,8 @@ test("his project for a matter is its one project, the latest by instant; a re-g
   });
   const filed = { ...promise, subjects: [...promise.subjects, "project:shop"] };
   const of = (projects: MatterRecords["projects"], id = line.id) =>
-    matterBookOf(
-      [{ ...line, id }],
+    attentionBookOf(
+      [storedOf(filed, id)],
       {
         directions: [],
         episodeOf: new Map(),

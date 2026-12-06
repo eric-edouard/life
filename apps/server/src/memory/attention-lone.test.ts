@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { AttentionMatter } from "../records/attention";
 import type { Observation } from "../records/observation";
-import { attentionBookOf, isAttentionMoveHidden } from "./attention-book";
+import { attentionBookOf } from "./attention-book";
+import { isAttentionMoveHidden, shouldInterrupt } from "./attention-delivery";
 import { loneStepMattersOf } from "./attention-lone";
-import { shouldInterrupt } from "./attention-state";
 import { dueAtOf } from "./attention-sweep";
 import { NO_DELETIONS } from "./deletions";
 import type { MatterRecords } from "./matter-read";

@@ -4,6 +4,7 @@ import type { Engine } from "../core/names";
 import { readOwnerName } from "../models/prompt-parts";
 import { AttentionMatter } from "../records/attention";
 import { firstNameOf } from "../records/truth";
+import { markOffered, shouldInterrupt } from "./attention-delivery";
 import {
   type AttentionBatchItem,
   type FilterAsk,
@@ -16,12 +17,7 @@ import {
   type ObserverReaders,
   observeAttention,
 } from "./attention-observer";
-import {
-  type FreshRead,
-  isOpen,
-  markOffered,
-  shouldInterrupt,
-} from "./attention-state";
+import { type FreshRead, isOpen } from "./attention-state";
 
 // Population Precision/Recall evaluation harness for the Unified Attention vertical,
 // modeled on Nod's `evals/src/proactivity.ts` (`summarizePopulation`) with Life's closure

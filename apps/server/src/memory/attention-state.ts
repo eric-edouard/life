@@ -12,8 +12,7 @@ import type {
 import type { MadeBy } from "../records/fields";
 import { locate } from "./quote-check";
 
-// Pure state machine and server-enforced guards for unified attention matters.
-// Zero disk I/O, zero network, zero model calls: code enforces delivery, freshness,
+// Pure state machine and server-enforced guards for attention matters (no disk, network or model): delivery, freshness,
 // closure, safe reopen, snooze, deadline/nextCheck clamping, and dynamic person folding.
 
 /** Minimum gap before a scheduled re-check runs. */
@@ -22,11 +21,15 @@ const MINIMUM_CHECK_MS = 15 * MIN;
 const HORIZON_MS = 30 * DAY;
 /** Lead time before a deadline when an unnotified matter auto-schedules its check. */
 const DEADLINE_LEAD_MS = 24 * HOUR;
-/** An open matter given no check is looked at again within this many days of its version, spread by id. */
-const RECHECK_SPREAD_DAYS = 14;
+/** What a matter's private recheck reads (`recheckOf`). */
+type Recheckable = Pick<AttentionMatter, "at" | "id" | "sources">;
 
 export const isOpen = (m: Pick<AttentionMatter, "state">) =>
   m.state === "open" || m.state === "offered";
+
+/** Open, or held `ending_unconfirmed`: what the sweep looks at, an arrival touching it skips the filter for, and the open index lists. */
+export const isWatched = (m: Pick<AttentionMatter, "state">) =>
+  isOpen(m) || m.state === "ending_unconfirmed";
 
 /** `m` without what only an open matter holds: its wait and his deferral. */
 const openPartsDropped = <T extends Partial<AttentionMatter>>(m: T) => {
@@ -41,13 +44,16 @@ export const hisCloseOf = (m: AttentionMatter) => {
 };
 
 /**
- * The private recheck of an open matter given no check of its own: 1 to `RECHECK_SPREAD_DAYS` days after its version,
- * the day fixed by its id, so unscheduled matters spread over the nights. Never itself a reason to interrupt. Pure.
+ * The private recheck of a matter given no check of its own: 1 to 14 days after its version, 30 once nothing new came
+ * for 30 days, 90 for 90 (fewer looks a night as quiet matters add up), the day fixed by its id so they spread over the
+ * nights. Never itself a reason to interrupt. Pure.
  */
-export function recheckOf(m: Pick<AttentionMatter, "at" | "id">): string {
-  const offset =
-    1 + (Number.parseInt(digest("sha256", m.id, 8), 16) % RECHECK_SPREAD_DAYS);
-  return iso(Date.parse(m.at) + offset * DAY);
+export function recheckOf(m: Recheckable): string {
+  const atMs = Date.parse(m.at);
+  const quietMs = atMs - Math.max(...m.sources.map((s) => Date.parse(s.at)), 0);
+  const spread = [90, 30].find((days) => quietMs >= days * DAY) ?? 14;
+  const offset = 1 + (Number.parseInt(digest("sha256", m.id, 8), 16) % spread);
+  return iso(atMs + offset * DAY);
 }
 
 /**
@@ -227,81 +233,6 @@ function resolveNextCheck(
     return { nextCheck: iso(deadlineMs - DEADLINE_LEAD_MS) };
   }
   return { nextCheck: null };
-}
-
-/**
- * Server-enforced delivery gate: returns true iff `m` should interrupt the inbox or wake an agent at `now`.
- * Requires `delivery === "offer"`, `evidence === "strong"`, `impact !== "low"`, not snoozed, not his to move
- * (`ownerHoldsSince`), and either
- * never offered before, snooze just ended, or a real material change with new source versions.
- */
-export function shouldInterrupt(m: AttentionMatter, now: Date): boolean {
-  if (
-    !isOpen(m) ||
-    m.ownerHoldsSince ||
-    m.delivery !== "offer" ||
-    m.evidence !== "strong" ||
-    m.impact === "low"
-  ) {
-    return false;
-  }
-  const nowMs = now.getTime();
-  const snoozedMs = m.snoozedUntil ? Date.parse(m.snoozedUntil) : null;
-  if (snoozedMs !== null && snoozedMs > nowMs) {
-    return false;
-  }
-  // Deferred by his Not now: only new evidence that changed something brings it back, never time alone.
-  if (m.deferredAt) {
-    return hasChangedSinceShown(m);
-  }
-  const snoozeEnded = snoozedMs !== null;
-  return m.notifiedAt === null || snoozeEnded || hasChangedSinceShown(m);
-}
-
-/** New source versions since it was last shown, with a material change (a deadline only when it moved earlier). Pure. */
-export function hasChangedSinceShown(
-  m: Pick<
-    AttentionMatter,
-    | "deadline"
-    | "materialChange"
-    | "notifiedDeadline"
-    | "notifiedVersions"
-    | "sources"
-  >
-): boolean {
-  if (
-    m.notifiedVersions === sourceVersionsOf(m.sources) ||
-    m.materialChange === "none"
-  ) {
-    return false;
-  }
-  if (m.materialChange !== "deadline_advanced") {
-    return true;
-  }
-  const deadlineMs = m.deadline ? Date.parse(m.deadline) : null;
-  const prevDeadlineMs = m.notifiedDeadline
-    ? Date.parse(m.notifiedDeadline)
-    : null;
-  return (
-    deadlineMs !== null &&
-    prevDeadlineMs !== null &&
-    deadlineMs < prevDeadlineMs
-  );
-}
-
-/** Marks an attention matter as offered/notified at `at`, recording `notifiedVersions` and clearing `snoozedUntil`. */
-export function markOffered(m: AttentionMatter, at: string): AttentionMatter {
-  const { deferredAt: _d, ...rest } = m;
-  return {
-    ...rest,
-    at,
-    notifiedAt: at,
-    notifiedDeadline: m.deadline,
-    notifiedVersions: sourceVersionsOf(m.sources),
-    rev: m.rev + 1,
-    snoozedUntil: null,
-    state: "offered",
-  };
 }
 
 /** Every source in `cited`, then the new ones in `added`, one per version (`sourceRef`, `at`). Pure. */
@@ -524,12 +455,12 @@ export function sourcesCheckedOf(
 }
 
 /** A held matter's next look: the one the model asked for, within `MINIMUM_CHECK_MS` to `HORIZON_MS` of `at`, else its private recheck. Pure. */
-const heldCheckOf = (at: string, id: string, requested?: string) => {
-  const atMs = Date.parse(at);
+const heldCheckOf = (m: Recheckable, requested?: string) => {
+  const atMs = Date.parse(m.at);
   const ms = requested ? Date.parse(requested) : Number.NaN;
   return ms >= atMs + MINIMUM_CHECK_MS && ms <= atMs + HORIZON_MS
     ? iso(ms)
-    : recheckOf({ at, id });
+    : recheckOf(m);
 };
 
 /** The evidence a close by Life records: a lapse (`dismissed`) keeps the matter's own. */
@@ -551,6 +482,7 @@ function closedVersionOf(
   }
 ): AttentionMatter {
   const { ending } = opts;
+  const merged = sourcesMergedOf(current.sources, sources);
   return {
     ...hisCloseOf(current),
     at: opts.at,
@@ -561,12 +493,15 @@ function closedVersionOf(
     ...(opts.madeBy ? { madeBy: opts.madeBy } : {}),
     nextCheck:
       ending === "ending_unconfirmed"
-        ? heldCheckOf(opts.at, current.id, opts.nextCheck)
+        ? heldCheckOf(
+            { ...current, at: opts.at, sources: merged },
+            opts.nextCheck
+          )
         : null,
     policyHash: opts.policyHash,
     rev: current.rev + 1,
     snoozedUntil: null,
-    sources: sourcesMergedOf(current.sources, sources),
+    sources: merged,
     state: ending,
     steps: current.steps.map((step) => ({ ...step, ending })),
   };
@@ -593,15 +528,19 @@ const heldAgainOf = (
   opts: { at: string; madeBy?: MadeBy; policyHash: string }
 ): AttentionMatter => {
   const askedAt = current.endingAskedAt ?? (resolve.ask ? opts.at : undefined);
+  const merged = sourcesMergedOf(current.sources, sources);
   return {
     ...current,
     at: opts.at,
     ...(askedAt ? { endingAskedAt: askedAt } : {}),
     ...(opts.madeBy ? { madeBy: opts.madeBy } : {}),
-    nextCheck: heldCheckOf(opts.at, current.id, resolve.nextCheck),
+    nextCheck: heldCheckOf(
+      { ...current, at: opts.at, sources: merged },
+      resolve.nextCheck
+    ),
     policyHash: opts.policyHash,
     rev: current.rev + 1,
-    sources: sourcesMergedOf(current.sources, sources),
+    sources: merged,
   };
 };
 

@@ -11,7 +11,8 @@ import {
   recordAttentionControl,
   reopenAttentionMatter,
 } from "./attention-controls";
-import { applyUpsert, shouldInterrupt } from "./attention-state";
+import { shouldInterrupt } from "./attention-delivery";
+import { applyUpsert } from "./attention-state";
 import {
   appendAllUnlessMoved,
   appendAttentionMatter,

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { Observation } from "../records/observation";
 import { checksOf } from "./checks";
 import { holdOn, inputs } from "./checks-test-inputs";
-import { type MatterRecords, matterBookOf, OWED_BY_HIM } from "./matter-read";
+import { type MatterRecords, matterViewsOf, OWED_BY_HIM } from "./matter-read";
 import { HOW_ASKED } from "./opening-part";
 import { inheritEndings, succeedsOf } from "./re-read-succession";
 import { OWNER } from "./read-truth";
@@ -76,7 +76,7 @@ const records: MatterRecords = {
 };
 
 test("every open step of his is asked, or has a recorded ending", () => {
-  const book = matterBookOf(
+  const book = matterViewsOf(
     [
       matter(1, [first.id]),
       matter(3, [missed.id]),
@@ -124,7 +124,7 @@ test("his word on an earlier reading ends its re-read: a re-read never reopens a
   ]);
   const observations = succeedsOf([reread], [first]);
   inheritEndings(retired, observations);
-  const [v] = matterBookOf(
+  const [v] = matterViewsOf(
     [matter(1, [first.id])],
     { ...records, observations, retired },
     TODAY

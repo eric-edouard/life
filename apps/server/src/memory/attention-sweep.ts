@@ -4,8 +4,8 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { Engine } from "../core/names";
 import type { AttentionMatter } from "../records/attention";
-import { isAttentionMoveHidden } from "./attention-book";
 import { recordAttentionControl } from "./attention-controls";
+import { isAttentionMoveHidden, shouldInterrupt } from "./attention-delivery";
 import { isPolicyStale, subjectOfMatter } from "./attention-filter";
 import {
   defaultObserverReaders,
@@ -15,9 +15,9 @@ import {
   observeAttention,
 } from "./attention-observer";
 import {
+  isWatched,
   recheckOf,
   resolveAttentionPeople,
-  shouldInterrupt,
 } from "./attention-state";
 import {
   appendAllUnlessMoved,
@@ -67,12 +67,6 @@ export const dueAtOf = (m: AttentionMatter) =>
     Date.parse(m.nextCheck ?? recheckOf(m)),
     askLookOf(m) ?? Number.POSITIVE_INFINITY
   );
-
-/** Whether the sweep looks at `m`: open, offered, or held `ending_unconfirmed` (the observer confirms, reopens, lets it lapse or asks him). */
-const isWatched = (m: AttentionMatter) =>
-  m.state === "open" ||
-  m.state === "offered" ||
-  m.state === "ending_unconfirmed";
 
 /**
  * Pure selector of due watched matters (`isWatched`):
@@ -139,11 +133,6 @@ export interface SweepResult {
 }
 
 /**
- * Runs a bounded periodic sweep over due attention matters, isolating per-matter failures
- * so one bad matter never blocks the remaining due matters, and persists validated versions
- * via single-line `appendAllUnlessMoved` (never holding `memory-lock.ts` across LLM calls).
- */
-/**
  * The version after an inspection that changed nothing: advances `policyHash` and moves a due matter on, its
  * `nextCheck` its next private recheck on a clean no-op (#1951; never itself a reason to interrupt) or pushed
  * `RETRY_AFTER` on a rejected one, so a matter the model keeps getting wrong is never due again every night.
@@ -164,7 +153,7 @@ function inspectedVersionOf(
     m.snoozedUntil !== null && Date.parse(m.snoozedUntil) > now.getTime();
   const afterLook = isRejected
     ? iso(now.getTime() + RETRY_AFTER)
-    : recheckOf({ at, id: m.id });
+    : recheckOf({ ...m, at });
   const nextCheck = isSnoozed ? m.snoozedUntil : afterLook;
   return {
     ...m,
@@ -175,6 +164,11 @@ function inspectedVersionOf(
   };
 }
 
+/**
+ * Runs a bounded periodic sweep over due attention matters, isolating per-matter failures
+ * so one bad matter never blocks the remaining due matters, and persists validated versions
+ * via single-line `appendAllUnlessMoved` (never holding `memory-lock.ts` across LLM calls).
+ */
 export async function sweepAttentionMatters(
   opts: {
     ask?: ObserverAsk;

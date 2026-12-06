@@ -1,10 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AttentionMatter } from "../records/attention";
-import {
-  attentionBookOf,
-  attentionMoveHiddenOf,
-  isAttentionMoveHidden,
-} from "./attention-book";
+import { attentionBookOf, attentionMoveHiddenOf } from "./attention-book";
+import { isAttentionMoveHidden } from "./attention-delivery";
 import { sourceVersionsOf } from "./attention-state";
 import { matterEndOf } from "./matter-end";
 import type { MatterRecords } from "./matter-read";
@@ -219,7 +216,7 @@ describe("attentionBookOf", () => {
     expect(ended?.hasOwnOpenStep).toBe(false);
   });
 
-  test("maps done, dismissed, and probably_done states cleanly", () => {
+  test("maps done, dismissed, probably_done and every step ended cleanly (case matter-open-after-steps-ended)", () => {
     const done = baseAttention({
       closedAt: "2026-12-02T08:00:00.000Z",
       id: "matter_222222222222",
@@ -231,8 +228,31 @@ describe("attentionBookOf", () => {
       id: "matter_333333333333",
       state: "ending_unconfirmed",
     });
-    const book = attentionBookOf([done, prob], baseRecords(), "2026-12-02");
+    // matter-open-after-steps-ended: a matter whose every step ended reads closed before its next look.
+    const stepsEnded = (id: string, ending: "done" | "ending_unconfirmed") =>
+      baseAttention({
+        id,
+        steps: [{ ending, kind: "to_do", ref: "msg:whatsapp|m1" }],
+      });
+    const book = attentionBookOf(
+      [
+        done,
+        prob,
+        stepsEnded("matter_444444444444", "done"),
+        stepsEnded("matter_666666666666", "ending_unconfirmed"),
+      ],
+      baseRecords(),
+      "2026-12-02"
+    );
     const byId = new Map(book.map((v) => [v.id, v]));
+    expect(
+      [byId.get("matter_444444444444"), byId.get("matter_666666666666")].map(
+        (v) => [v?.open, v?.status, v?.openSteps.length]
+      )
+    ).toEqual([
+      [false, "done", 0],
+      [false, "probably_done", 0],
+    ]);
     expect(byId.get("matter_222222222222")?.open).toBe(false);
     expect(byId.get("matter_222222222222")?.status).toBe("done");
     expect(byId.get("matter_333333333333")?.open).toBe(false);
@@ -242,9 +262,34 @@ describe("attentionBookOf", () => {
     ]);
   });
 
-  test("owner pins override model goal, important, project, and icon", () => {
+  test("life-dismissal-read-as-his-drop: only his dismissal reads as his Drop", () => {
+    const closed = {
+      closedAt: "2026-12-02T08:00:00.000Z",
+      state: "dismissed" as const,
+    };
+    const his = baseAttention(closed);
+    const life = baseAttention({
+      ...closed,
+      closedBy: "life",
+      id: "matter_555555555555",
+    });
+    const book = attentionBookOf([his, life], baseRecords(), "2026-12-02");
+    expect(book.map((v) => [v.id, v.steps[0]?.ending])).toEqual([
+      [
+        "matter_111111111111",
+        { at: closed.closedAt, by: "record", dropped: true, why: "Dismissed." },
+      ],
+      [
+        "matter_555555555555",
+        { at: closed.closedAt, by: "record", why: "Dismissed." },
+      ],
+    ]);
+  });
+
+  test("owner pins override model goal, important, project, and icon; important is his mark alone", () => {
     const m = baseAttention({ impact: "high" });
     const rec = baseRecords();
+    expect(attentionBookOf([m], rec, "2026-12-02")[0]?.important).toBe(false);
     rec.directions = [
       {
         at: "2026-12-02T11:00:00.000Z",
@@ -257,7 +302,7 @@ describe("attentionBookOf", () => {
     rec.important = [
       {
         at: "2026-12-02T11:00:00.000Z",
-        important: false,
+        important: true,
         matter: m.id,
         steps: ["msg:whatsapp|m1"],
       },
@@ -276,7 +321,7 @@ describe("attentionBookOf", () => {
       by: "owner",
       text: "Owner goal",
     });
-    expect(v?.important).toBe(false);
+    expect(v?.important).toBe(true);
     expect(v?.projects).toEqual(["custom-proj"]);
   });
 

@@ -37,6 +37,8 @@ export const AGAIN_DAYS = 3;
 
 /** How many days late a dated item is still listed, labelled, so a missed daily review is caught up. */
 export const OVERDUE_DAYS = 7;
+/** Said in this many days or less: recent, ranked before an older item (#2141), and read as said this week. */
+export const RECENT_DAYS = 7;
 
 /** Owed to him (he can only chase it); every other open item is his to do, a promise included (decision 11b). */
 export const isOwedToHim = (c: Candidate) => c.kind === "waiting_on_someone";
@@ -87,7 +89,7 @@ const KIND = {
 
 /**
  * Every open item, ranked: his urgent flag or important mark, then his priority; one due now (`isDueNow`) before one
- * that is not; one said in the last `OVERDUE_DAYS` (its newest step) before an older one (#2141: recency over age); who owes whom; the first of his goals it
+ * that is not; one said in the last `RECENT_DAYS` (its newest step) before an older one (#2141: recency over age); who owes whom; the first of his goals it
  * serves (`goals`: each goal's project ids, his order); closeness to whoever it is with (`levels`: 0 inner); newer
  * first. Candidates sharing an id (a matter's open steps) are one item, ranked as the most pressing of them.
  */
@@ -118,7 +120,7 @@ export function rankedItems(
       ? PRIORITY.indexOf(c.priority)
       : PRIORITY.length,
     isDueNow(c.when, date) ? 0 : 1,
-    daysFrom((newest.get(c.id) ?? c.at).slice(0, 10), date) <= OVERDUE_DAYS
+    daysFrom((newest.get(c.id) ?? c.at).slice(0, 10), date) <= RECENT_DAYS
       ? 0
       : 1,
     KIND[c.kind],
