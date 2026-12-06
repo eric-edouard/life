@@ -71,7 +71,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     }
 
     func uploadFile(_ data: Data, type: String, at origin: URL?, clientID: String?) async throws -> String { "file_1" }
-    func readFile(_ id: String) async throws -> Data { Data() }
+    func readFile(_ id: String, at origin: URL?, clientID: String?) async throws -> Data { Data() }
 
     func answerCheck(
         _ answer: AnswerRequest, answerKey: String, at origin: URL, clientID: String?,

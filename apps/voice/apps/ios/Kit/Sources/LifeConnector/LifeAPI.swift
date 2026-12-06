@@ -102,8 +102,8 @@ public protocol LifeAPI: Sendable {
     /// A photo's or file's bytes kept on Life's Mac for his next ask (`POST /files`), bound to `(origin, clientID)`:
     /// Life's id for them.
     func uploadFile(_ data: Data, type: String, at origin: URL?, clientID: String?) async throws -> String
-    /// The bytes of a file an entry of his thread shows (`GET /files/<id>`).
-    func readFile(_ id: String) async throws -> Data
+    /// The bytes of a file an entry of his thread shows (`GET /files/<id>`), bound to `(origin, clientID)`.
+    func readFile(_ id: String, at origin: URL?, clientID: String?) async throws -> Data
 }
 
 /// How `read_appointments` names one: by its push's id, or its own.
@@ -215,7 +215,9 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.uploadFile(data, type: type, at: origin, clientID: clientID)
     }
 
-    public func readFile(_ id: String) async throws -> Data { try await client.readFile(id) }
+    public func readFile(_ id: String, at origin: URL? = nil, clientID: String? = nil) async throws -> Data {
+        try await client.readFile(id, at: origin, clientID: clientID)
+    }
 }
 
 /// `correct_memory`'s arguments for a correction on a whole matter.

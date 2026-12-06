@@ -1278,6 +1278,9 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     await #expect(throws: MCPError.notPaired) {
         _ = try await sharedAPI.closeMatter("m_repair", isDropped: true, at: sharedOrigin, clientID: "client-a")
     }
+    await #expect(throws: MCPError.notPaired) {
+        _ = try await sharedAPI.readFile("file_old", at: sharedOrigin, clientID: "client-a")
+    }
     #expect(!Stub.requested(sharedHost))
 
     // An older thread read (`asked < tap`) that omits a newly pushed draft must NOT cancel an active draft edit;
@@ -1325,23 +1328,29 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(13), scroll: &scroll)
     #expect(namingAsks.naming == nil && namingAsks.namingWords.isEmpty)
 
-    // A read-only fallback notification lookup (`clearNaming: false`) does not cancel an active naming session on
-    // another card.
+    // Pure read-only fallback lookup (`cachedNotifiedAskRef`) does not mutate `pushedCards` with a fresh hold or clear
+    // another card's active naming session.
     namingAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(14)))
     namingAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(14), scroll: &scroll)
     namingAsks.startNaming(lateCheck)
     namingAsks.namingWords = "Bo"
-    _ = namingAsks.notifiedAsk(
-        pushId: "other-push", kept: nil, origin: sharedOrigin.absoluteString, client: "client-b",
-        pairedWith: sharedOrigin, clientID: "client-b", at: epoch.addingTimeInterval(14), clearNaming: false)
+    let pureRef = namingAsks.cachedNotifiedAskRef(
+        pushId: "live", kept: liveCard, origin: sharedOrigin.absoluteString, client: "client-b",
+        pairedWith: sharedOrigin, clientID: "client-b")
+    #expect(pureRef == "dec_live")
     #expect(namingAsks.naming == "dec_live" && namingAsks.namingWords == "Bo")
+    namingAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(14)))
+    namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(14), scroll: &scroll)
+    #expect(namingAsks.ask("dec_live") == nil)
 
     // An untyped `obs_…` link opened as a card overlay, marked withdrawn by an inbox refresh, and then resolved via
-    // `.fetched` retains its composer target once promoted via `markOpenedAsEvidence`.
+    // `.fetched` retains its composer target only after a successful fetch; a failed fetch leaves it cleared.
     let obsOverlayID = UUID()
     namingAsks.registerOpenedAsk(id: obsOverlayID, isCard: true)
     namingAsks.setOpenedAsk(id: obsOverlayID, ref: "obs_1")
     namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(15), scroll: &scroll)
+    #expect(namingAsks.openedAsk(for: obsOverlayID) == nil && namingAsks.isOpenedAskSettled(id: obsOverlayID))
+    namingAsks.clearOpenedAsk(id: obsOverlayID)
     #expect(namingAsks.openedAsk(for: obsOverlayID) == nil && namingAsks.isOpenedAskSettled(id: obsOverlayID))
     namingAsks.markOpenedAsEvidence(id: obsOverlayID, ref: "obs_1")
     #expect(namingAsks.openedAsk(for: obsOverlayID) == "obs_1" && !namingAsks.isOpenedAskSettled(id: obsOverlayID))

@@ -497,11 +497,16 @@ final class LifeStore {
         return file
     }
 
-    /// A file of his thread on the phone: the copy kept, else Life's bytes, then kept. Nil when Life no longer has it.
+    /// A file of his thread on the phone: the copy kept, else Life's bytes bound to the current pairing, then kept only
+    /// if that pairing is still active. Nil when Life no longer has it or pairing changed mid-download.
     func fileOnPhone(_ file: ThreadFile) async -> URL? {
+        guard let life = pairedLife else { return nil }
         let url = Self.keptFile(file)
         if FileManager.default.fileExists(atPath: url.path) { return url }
-        guard let data = try? await api.readFile(file.id) else { return nil }
+        guard
+            let data = try? await api.readFile(file.id, at: life.origin, clientID: life.clientID),
+            life.generation == parties.generation.current
+        else { return nil }
         keep(data, as: file)
         return url
     }
@@ -582,8 +587,12 @@ final class LifeStore {
         let cachedRef: String? =
             if case .notFound = targeted {
                 nil
+            } else if case .succeeded = outcome {
+                nil
             } else {
-                cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client, clearNaming: false)?.ref
+                asks.cachedNotifiedAskRef(
+                    pushId: pushId, kept: kept, origin: origin, client: client,
+                    pairedWith: pairedOrigin, clientID: pairedClientID)
             }
         return LifeLinkRead.finalizeNotificationMiss(
             targeted: targeted, thread: outcome, threadRef: threadRef, cachedRef: cachedRef)

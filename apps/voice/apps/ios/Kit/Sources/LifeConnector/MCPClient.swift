@@ -92,9 +92,10 @@ public struct MCPClient: Sendable {
         return kept.id
     }
 
-    /// A file's bytes (`GET /files/<id>`), while an entry of his thread shows it.
-    func readFile(_ id: String) async throws -> Data {
-        try await files(method: "GET", path: "files/\(id)", body: nil, type: nil)
+    /// A file's bytes (`GET /files/<id>`), bound to `(origin, clientID)` when provided, while an entry of his thread
+    /// shows it.
+    func readFile(_ id: String, at origin: URL? = nil, clientID: String? = nil) async throws -> Data {
+        try await files(method: "GET", path: "files/\(id)", body: nil, type: nil, at: origin, clientID: clientID)
     }
 
     /// One exchange with Life's file door, with the pairing's bearer, again once with a fresh one after a 401.

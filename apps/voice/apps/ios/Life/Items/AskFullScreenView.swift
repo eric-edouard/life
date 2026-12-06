@@ -364,10 +364,14 @@ struct AskFullScreenView: View {
             resolveError = nil
             isNotFound = false
         case .fetched:
-            if case .ref(let ref, _, _) = presentation.kind {
-                life.asks.markOpenedAsEvidence(id: presentation.id, ref: ref)
-            } else if case .evidence(let ref, _, _) = presentation.kind {
-                life.asks.markOpenedAsEvidence(id: presentation.id, ref: ref)
+            if fetchedLink.value != nil {
+                if case .ref(let ref, _, _) = presentation.kind {
+                    life.asks.markOpenedAsEvidence(id: presentation.id, ref: ref)
+                } else if case .evidence(let ref, _, _) = presentation.kind {
+                    life.asks.markOpenedAsEvidence(id: presentation.id, ref: ref)
+                }
+            } else {
+                life.asks.clearOpenedAsk(id: presentation.id)
             }
             isUnreachable = false
             resolveError = nil
