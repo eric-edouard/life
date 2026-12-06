@@ -7,6 +7,7 @@ import {
   type Answer,
   add,
   extractJson,
+  failureOf,
   imageBlock,
   MODEL_TIMEOUT_MS,
   type ModelCall,
@@ -253,10 +254,6 @@ async function* sseData(body: ReadableStream<Uint8Array>) {
     }
   }
 }
-
-/** A failure named by its kind (`Answer.failure`): what the log keeps of it, never its words. */
-const failureOf = (failure: string, message: string) =>
-  Object.assign(new Error(message), { name: failure });
 
 /** An error another host may not have: a stall, a cut connection, a 429 or a 5xx. */
 const forAnother = (failure: string, message: string) =>

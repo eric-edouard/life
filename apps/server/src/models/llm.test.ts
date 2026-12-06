@@ -220,6 +220,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     await expect(ask()).rejects.toThrow(
       "refuseless: allmodels: stopped (cut before it finished); hopper: allmodels: stopped (cut before it finished)"
     );
+    expect(lastLine()).toContain('"errorType":"stopped"');
     hostsAsked();
     // A finished reply that is not JSON goes to the next host too.
     reply = { ...reply, cut: [], garbled: ["refuseless"] };
@@ -230,6 +231,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     );
     reply = { ...reply, garbled: ["refuseless", "hopper"] };
     await expect(ask()).rejects.toThrow("hopper: allmodels: not JSON");
+    expect(lastLine()).toContain('"errorType":"not_json"');
     hostsAsked();
     reply = { ...reply, garbled: [], provider: "Experiential Labs" };
     await expect(ask()).rejects.toThrow("served by Experiential Labs");
@@ -335,6 +337,34 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     fetched.mockRestore();
     delete process.env.ALLMODELS_API_KEY;
   }
+});
+
+test("a CLI that fails logs its kind, never its words", async () => {
+  const spawned = spyOn(Bun, "spawn").mockImplementation((() => ({
+    exited: Promise.resolve(1),
+    signalCode: null,
+    stderr: new Response("the words of the call").body,
+    stdout: new Response("").body,
+  })) as unknown as typeof Bun.spawn);
+  try {
+    await expect(
+      askOnce({
+        dir: mkdtempSync(join(tmpdir(), "life-cli-")),
+        input: {},
+        llm: { engine: "claude", model: "m" },
+        prompt: "eval-judge.v3",
+        reads: { memory: 1 } as CallReads,
+        run: "r",
+      })
+    ).rejects.toThrow("claude exited 1");
+  } finally {
+    spawned.mockRestore();
+  }
+  const line = logEvents(logFileOf(new Date().toISOString()), "model.run").at(
+    -1
+  );
+  expect(line).toMatchObject({ error: "cli_error", errorType: "cli_error" });
+  expect(JSON.stringify(line)).not.toContain("the words of the call");
 });
 
 /** What one model CLI was started with. */

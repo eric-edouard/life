@@ -5,6 +5,10 @@ import type { Engine, SourceName } from "../core/names";
 const FENCED = /```(?:json)?\s*\n(\{[\s\S]*?\})\s*\n```/g;
 export const MODEL_TIMEOUT_MS = 60 * MIN;
 
+/** A failure named by its kind (`Answer.failure`): its error's name, what the log keeps of it, never its words. */
+export const failureOf = (failure: string, message: string) =>
+  Object.assign(new Error(message), { name: failure });
+
 /**
  * The model's reply is meant to be bare JSON; tolerate a fence or a stray line around it, and a reply that corrects
  * itself with a second fenced object (the last one wins).

@@ -18,6 +18,7 @@ import {
   add,
   type CallReads,
   extractJson,
+  failureOf,
   imageBlock,
   type Llm,
   MODEL_TIMEOUT_MS,
@@ -292,7 +293,8 @@ async function cli(
       .map((t) => t.trim().slice(-300))
       .filter(Boolean)
       .join(" | ");
-    throw new Error(
+    throw failureOf(
+      killed ? "timed_out" : "cli_error",
       `${name} ${killed ? `timed out after ${MODEL_TIMEOUT_MS / 1000} s` : `exited ${code}`}: ${detail}`
     );
   }
@@ -757,9 +759,7 @@ export async function askOnce(opts: {
     });
     ({ fields } = answer);
     if (answer.refusal) {
-      throw Object.assign(new Error(answer.refusal), {
-        name: answer.failure ?? "refused",
-      });
+      throw failureOf(answer.failure ?? "refused", answer.refusal);
     }
     const json = extractJson(answer.text);
     log("model.run", { ...made, ...fields, ms: ms(), ok: true });
