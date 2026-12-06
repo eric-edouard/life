@@ -7,7 +7,14 @@ import { join } from "node:path";
 import { Refused } from "./asks";
 import { type Polled, readJson, writeJson } from "./connector";
 import { pollsOf } from "./event-routes";
-import { isDue, isReadOf, type State, untilNews, watchSaved } from "./poc";
+import {
+  isMissedOf,
+  isReadOf,
+  type Reads,
+  untilNews,
+  watchSaved,
+} from "./holds";
+import { isDue, type State } from "./poc";
 import { holdChangesOf, readHisMessages } from "./step-ins";
 import { summaryOf, unwokenOf, type Wake, wakesOfDay } from "./wakes";
 
@@ -237,7 +244,13 @@ test("long-poll-wait: the wait ends on the first held poll's news, aborting the 
   });
   expect(holds).toBe(3);
   expect(aborted).toEqual([true]);
-  // Only refused: the deadline ends it.
+  // A refusal its session has not heard is news: the tick reads that stream and tells it.
+  const newlyRefused = { ...refused, isNewRefusal: () => true };
+  expect(await untilNews([held, newlyRefused], 5000, never)).toEqual({
+    ended: "news",
+    news: ["refused"],
+  });
+  // Only one it has heard (no `isNewRefusal`, or false): the deadline ends it.
   const started = Date.now();
   expect((await untilNews([refused], 200, never)).ended).toBe("due");
   expect(Date.now() - started).toBeGreaterThanOrEqual(190);
@@ -270,11 +283,21 @@ test("long-poll-wait: the wait ends on the first held poll's news, aborting the 
 // fallback (or after Life was down).
 test("tick-reads-news: a tick reads the streams with news, a new one, and all on the fallback", () => {
   const news = new Set(["decision:decision.answered"]);
-  expect(isReadOf(news, "decision:decision.answered", "c1")).toBe(true);
-  expect(isReadOf(news, "arrivals", "c2")).toBe(false);
-  expect(isReadOf(news, "arrivals", undefined)).toBe(true);
-  expect(isReadOf("fallback", "arrivals", "c2")).toBe(true);
-  expect(isReadOf("all", "arrivals", "c2")).toBe(true);
+  const held: Reads = { isFull: false, news };
+  expect(isReadOf(held, "decision:decision.answered", "c1")).toBe(true);
+  expect(isReadOf(held, "arrivals", "c2")).toBe(false);
+  expect(isReadOf(held, "arrivals", undefined)).toBe(true);
+  expect(isReadOf({ isFull: false, news: "all" }, "arrivals", "c2")).toBe(true);
+  // The fallback reads every stream; only what it finds where no hold brought news is a miss.
+  const fallback: Reads = { isFull: true, news };
+  expect(isReadOf(fallback, "arrivals", "c2")).toBe(true);
+  expect(isMissedOf(fallback, "arrivals", "c2")).toBe(true);
+  expect(isMissedOf(fallback, "decision:decision.answered", "c1")).toBe(false);
+  expect(isMissedOf(fallback, "arrivals", undefined)).toBe(false);
+  expect(isMissedOf(held, "arrivals", "c2")).toBe(false);
+  expect(isMissedOf({ isFull: true, news: "all" }, "arrivals", "c2")).toBe(
+    false
+  );
 });
 
 // long-poll-wait (6 Dec 2026): the watcher reads the waits outside its tick; a wait saved in place by another process

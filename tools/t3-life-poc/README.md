@@ -22,7 +22,7 @@ asks read the same rules as the main session's.
 - **Watcher** (`poc.ts watch`, no model, a LaunchAgent): holds the connector's `events/poll` (`wait`) on each stream
   it reads (its cards' answers, arrivals, each wait's messages) until one has news, a wait is saved, a deadline or the
   minute comes (at least 15 s apart; a hold that ends empty holds again), then reads past its cursor only each stream
-  whose hold brought news (every stream every 10 minutes, its finds logged as `trigger.missed` counts) and wakes the session on a match (`t3-send.ts`, facts only: who, where, when, event id); wakes
+  whose hold brought news (`holds.ts`; every stream every 10 minutes, what it finds where no hold named news logged as `trigger.missed` counts; a newly refused wait is news, so its session hears it at once) and wakes the session on a match (`t3-send.ts`, facts only: who, where, when, event id); wakes
   a session once when its deadline passes (a filter on a chat or person also polls `call.ended`, one on `payments` or
   `places` alone `payment.booked` or `stay.arrived`, once a minute: `event-routes.ts`); routes his answers to the cards this POC asked back to the session that
   asked. Matters are Life's desk's (his word of 5 Dec 2026): the watcher hands none to the main session.
