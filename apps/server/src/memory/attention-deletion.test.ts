@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AttentionResolve, AttentionUpsert } from "../records/attention";
 import type { Correction } from "../records/observation";
-import { applyResolve, applyUpsert } from "./attention-state";
+import { applyControl, applyResolve, applyUpsert } from "./attention-state";
 import {
   appendAttentionMatter,
   attentionShownLayers,
@@ -243,4 +243,32 @@ test("case wait-match-holds-deleted-words-hidden: a matter whose wait matches on
       file
     )
   ).toEqual([]);
+});
+
+test("case deleted-rejected-closure-dropped: his reopen reads on, the refusal of a closure that goes goes with it", () => {
+  const { file, matter } = closedOnGone("Fix the roof", {
+    channel: "whatsapp",
+    sourceRef: "w-done",
+  });
+  const [closed] = readAttentionMatters(NO_DELETIONS, undefined, file);
+  if (!closed) {
+    throw new Error("expected the closed matter");
+  }
+  appendAttentionMatter(
+    applyControl(
+      closed,
+      { kind: "reopen" },
+      { at: "2026-12-01T13:00:00Z", policyHash: "abcdef0123456789" }
+    ),
+    file
+  );
+  const [read] = readAttentionMatters(
+    deletionOf(file, ["All done, roof fixed"], true, [CLOSE]),
+    undefined,
+    file
+  );
+  expect(read?.id).toBe(matter.id);
+  expect(read?.state).toBe("open");
+  expect(read?.rejectedClosures ?? []).toEqual([]);
+  expect(read?.sources.map((s) => s.sourceRef)).not.toContain("w-done");
 });

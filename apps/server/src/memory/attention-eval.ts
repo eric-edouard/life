@@ -192,7 +192,11 @@ export function readersFromFixture(data: EvalReaderData): ObserverReaders {
         : data.payments;
       const fresh: Record<string, FreshRead> = {};
       for (const p of matched) {
-        fresh[p.id] = { record: "raw" };
+        // Its own record's words, as production reads it (`paymentLineOf`): the fixture has no currency.
+        fresh[p.id] = {
+          record: "raw",
+          text: `${p.at} ${p.merchant} ${p.amount ?? ""}`,
+        };
       }
       return Promise.resolve({
         fresh,
@@ -221,7 +225,7 @@ export function readersFromFixture(data: EvalReaderData): ObserverReaders {
       const entry = Object.values(data.units).find((u) =>
         u.sourceRefs.includes(ref)
       );
-      return Promise.resolve(entry && { record: "raw", text: entry.text });
+      return Promise.resolve(entry && { text: entry.text });
     },
     unit: (req) => {
       const entry = data.units[req.unitId];
