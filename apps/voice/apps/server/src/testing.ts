@@ -377,6 +377,12 @@ export const speechServices = (
     }),
     db
   );
+// No speech service to ask (Windows, or a Mac with speaker recognition off): `speechServices`'
+// overrides, so the whole recording goes to Scribe.
+export const NO_SPEECH_SERVICE = {
+  IDENTITY_SECRET: undefined,
+  IDENTITY_URL: undefined,
+};
 export const heardInBangkok = (db: Db) =>
   db
     .insert(heartbeats)

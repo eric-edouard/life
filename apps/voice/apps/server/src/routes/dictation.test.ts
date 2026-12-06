@@ -6,6 +6,7 @@ import {
   fakeSpeechService,
   heardInBangkok,
   MIXED_HEARD,
+  NO_SPEECH_SERVICE,
   OWNER_TOKEN,
   pendantOgg,
   scribeThai,
@@ -221,11 +222,6 @@ test("the speech service busy or its answer cut off: 503; not Ogg Opus: 400", as
   expect(sends()).toHaveLength(0);
 });
 
-// No speech service to ask: Windows, or a Mac with speaker recognition off.
-const NO_SPEECH_SERVICE = {
-  IDENTITY_SECRET: undefined,
-  IDENTITY_URL: undefined,
-};
 const heardEvents = () =>
   env.db.$client
     .query(`select fields from events where name = 'dictation.heard'`)

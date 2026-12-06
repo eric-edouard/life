@@ -16,6 +16,7 @@ import {
   fakeSpeechService,
   heardInBangkok,
   MIXED_HEARD,
+  NO_SPEECH_SERVICE,
   OWNER_TOKEN,
   pendantOgg,
   scribeThai,
@@ -231,11 +232,6 @@ test("a note whose caller left while the speech service heard it is never sent t
   expect(env.db.select().from(voiceNoteHearings).all()).toHaveLength(0);
 });
 
-// No speech service to ask: Windows, or a Mac with speaker recognition off.
-const NO_SPEECH_SERVICE = {
-  IDENTITY_SECRET: undefined,
-  IDENTITY_URL: undefined,
-};
 const withoutSpeechService = () =>
   createApp(speechServices(scribe, speech, env.db, NO_SPEECH_SERVICE));
 

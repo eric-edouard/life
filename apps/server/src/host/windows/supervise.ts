@@ -15,6 +15,7 @@ import {
   startChild,
   stopChild,
 } from "./children";
+import { supervisorJob } from "./job-object";
 import { writeRunKey } from "./launch-at-login";
 import { type SetupServer, serveSetup } from "./setup-server";
 import {
@@ -35,6 +36,9 @@ import { updateLoopOf } from "./update";
 
 /** Where PowerShell reads its script and icons from: Life's own folder, beside the supervisor's other files, never the source tree. */
 const TRAY_DIR = join(APP_MACHINE_DIR, "tray");
+
+/** How long Quit lets a running nightly end on its own before stopping it: it may be writing memory. */
+export const QUIT_WAITS_FOR_NIGHTLY_MS = 30 * MIN;
 
 /** `life app`'s answer as the supervisor needs it: what to keep running, and how often to run the nightly and restart a child. */
 export interface SupervisorAnswer {
@@ -78,6 +82,8 @@ export function supervisorOf(machine: SupervisorMachine) {
   let nightly: Child | null = null;
   let minutes = 0;
   let queue: Promise<unknown> = Promise.resolve();
+  /** Quit began: no read of `life app` starts anything again. */
+  let isQuitting = false;
 
   const nameOf = (args: string[]) => args.join(" ");
 
@@ -101,12 +107,23 @@ export function supervisorOf(machine: SupervisorMachine) {
     });
   }
 
+  /** Whether `name`'s launch changed: both fingerprints known and different (one not read this turn never restarts it). */
+  const isRelaunchDue = (name: string, next: string | undefined) => {
+    const prev = childFingerprints.get(name);
+    return next !== undefined && prev !== undefined && next !== prev;
+  };
+
   /** The set of children as `life app` answers it now: what went is stopped, what changed config is restarted, what came is started. */
   async function reconcileNow(): Promise<SupervisorAnswer> {
     // Setup commands run in separate processes: always reread settings inside the serialized turn.
     rereadSettings();
-    answer = await machine.app();
+    const next = await machine.app();
     const nextFingerprints = (await machine.fingerprints?.()) ?? {};
+    // A read that was under way when Quit began: what it answers is no longer wanted.
+    if (isQuitting) {
+      return answer;
+    }
+    answer = next;
     wanted = new Map(
       (answer.started ? answer.supervised : []).map((args) => [
         nameOf(args),
@@ -114,14 +131,7 @@ export function supervisorOf(machine: SupervisorMachine) {
       ])
     );
     for (const [name, child] of children) {
-      const nextFp = nextFingerprints[name];
-      const prevFp = childFingerprints.get(name);
-      const configChanged =
-        wanted.has(name) &&
-        nextFp !== undefined &&
-        prevFp !== undefined &&
-        nextFp !== prevFp;
-      if (!wanted.has(name) || configChanged) {
+      if (!wanted.has(name) || isRelaunchDue(name, nextFingerprints[name])) {
         children.delete(name);
         childFingerprints.delete(name);
         machine.stop(child);
@@ -177,19 +187,32 @@ export function supervisorOf(machine: SupervisorMachine) {
     return answer.started ? await machine.menu() : { broken: false, rows: [] };
   }
 
-  /** The supervisor quits: every child of its own goes with it. */
-  function stop() {
+  /**
+   * The supervisor quits: every child of its own stops at once, but a running nightly, which may be writing memory, is
+   * left `QUIT_WAITS_FOR_NIGHTLY_MS` to end on its own (as an update waits for it); past that it is stopped too, and
+   * the next run resumes (every step caches). Resolves once no child of its own runs.
+   */
+  async function stop() {
+    isQuitting = true;
     for (const child of children.values()) {
       machine.stop(child);
     }
     children.clear();
     childFingerprints.clear();
     wanted = new Map();
-    if (nightly) {
-      machine.stop(nightly);
-      nightly = null;
-    }
     answer = { ...answer, started: false, supervised: [] };
+    const running = nightly;
+    if (!running) {
+      return;
+    }
+    const hasEnded = await Promise.race([
+      running.exited.then(() => true),
+      machine.wait(QUIT_WAITS_FOR_NIGHTLY_MS).then(() => false),
+    ]);
+    if (!hasEnded) {
+      machine.stop(running);
+    }
+    nightly = null;
   }
 
   /** Whether a nightly still runs: an update waits for it (`update.ts`'s own loop). */
@@ -203,6 +226,40 @@ export function supervisorOf(machine: SupervisorMachine) {
     nightly: nightlyNow,
     reconcile,
     stop,
+  };
+}
+
+/** What Quit does, in its order (`quitOf`): the computer's parts, a test's fakes. */
+export interface QuitSteps {
+  exit: () => void;
+  /** The tray gone from his screen (and the minute stopped). */
+  hideTray: () => void;
+  /** The page closed and its address removed: what tells a second start this supervisor runs (`isAnotherSupervisorRunning`). */
+  release: () => void;
+  /** Every child stopped, a running nightly let end (`supervisorOf`'s `stop`). */
+  stopChildren: () => Promise<void>;
+}
+
+/**
+ * Quit, once however often asked: the tray goes at once, then the children stop, and only once none runs is the page
+ * released: a start while a nightly ends finds this supervisor still running and only opens its page, never a second
+ * supervisor beside the nightly.
+ */
+export function quitOf(steps: QuitSteps) {
+  let isQuitting = false;
+  return () => {
+    if (isQuitting) {
+      return;
+    }
+    isQuitting = true;
+    steps.hideTray();
+    steps
+      .stopChildren()
+      .catch(() => undefined)
+      .then(() => {
+        steps.release();
+        steps.exit();
+      });
   };
 }
 
@@ -324,17 +381,25 @@ export async function superviseCommand(): Promise<number> {
     ],
     { stderr: "ignore", stdin: "pipe", stdout: "pipe", windowsHide: true }
   );
+  // In the job like the children: a supervisor that crashed leaves no tray icon behind. The one process a refusal
+  // leaves running (never `containOrEnd`): ended, Life would have no Quit, and a tray outside the job only leaves a dead
+  // icon after a crash, never a second set of children.
+  supervisorJob.add(tray.pid);
   const tell = (menu: TrayMenu) => tray.stdin.write(`${trayMessageOf(menu)}\n`);
 
   let timer: Timer | undefined;
-  const quit = () => {
-    clearInterval(timer);
-    supervisor.stop();
-    page?.close();
-    tray.kill();
-    rmSync(PAGE_FILE, { force: true });
-    process.exit(0);
-  };
+  const quit = quitOf({
+    exit: () => process.exit(0),
+    hideTray: () => {
+      clearInterval(timer);
+      tray.kill();
+    },
+    release: () => {
+      page?.close();
+      rmSync(PAGE_FILE, { force: true });
+    },
+    stopChildren: () => supervisor.stop(),
+  });
 
   const clicking = readClicks(tray.stdout, (click) => {
     if (click === "quit") {

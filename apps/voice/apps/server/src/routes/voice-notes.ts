@@ -9,7 +9,12 @@ import { eq } from "drizzle-orm";
 import { oggOpusSeconds } from "../audio";
 import { Sha256 } from "../config";
 import { record } from "../events";
-import { hearFirst, hearRouted, textFrom } from "../hear-routed";
+import {
+  type HeardRoute,
+  hearFirst,
+  hearRouted,
+  textFrom,
+} from "../hear-routed";
 import type { Services } from "../services";
 import { blockKeyterms } from "../vocabulary";
 import { ApiError, json, router, sizeLimit } from "./common";
@@ -36,7 +41,7 @@ export function voiceNoteRoutes({
     text: string,
     spent: Partial<{
       billableSeconds: number | null;
-      route: string;
+      route: HeardRoute;
       seconds: number;
     }> = {}
   ) => {

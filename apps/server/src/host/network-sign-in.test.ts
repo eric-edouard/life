@@ -9,6 +9,7 @@ import {
 import { join } from "node:path";
 import { readSettings, setSettings } from "../core/settings";
 import { BRIDGES, readLogins } from "../sources/matrix";
+import { refuseBridgesOn } from "./bridges";
 import { HOLD, NetworkSignIn, signInToNetwork } from "./network-sign-in";
 
 // Local host messaging sign-in (`host/network-sign-in.ts`): auto-adds missing bridges, handles Telegram app_keys
@@ -376,4 +377,11 @@ test('a whoami JSON whose logins is not a list is a failed read, never "never li
   } finally {
     whoamiWithoutList = false;
   }
+});
+
+test("on Windows a sign-in is refused in one clear line, before any bridge is asked; on the Mac it goes on", () => {
+  expect(() => refuseBridgesOn(true)).toThrow(
+    "Not done: messaging bridges don't run on Windows yet."
+  );
+  expect(() => refuseBridgesOn(false)).not.toThrow();
 });
