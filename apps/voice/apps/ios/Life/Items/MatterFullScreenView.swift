@@ -79,9 +79,9 @@ struct MatterFullScreenView: View {
             matterId: id, mover: matter.whoMovesNext, isOpen: matter.isOpen, isBusy: state.isRunning,
             isDisabled: life.isOutOfReach, failureReason: failure
         ) {
-            let startPairing = life.asks.pairing
+            let (startPairing, target) = (life.asks.pairing, life.pairedLife)
             Task {
-                await life.holdMatter(id, isHis: matter.ownerHoldsSince == nil)
+                await life.holdMatter(id, isHis: matter.ownerHoldsSince == nil, for: target)
                 guard startPairing == life.asks.pairing else { return }
                 await reread()
             }

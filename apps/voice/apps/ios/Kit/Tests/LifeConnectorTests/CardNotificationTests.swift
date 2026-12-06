@@ -1324,4 +1324,22 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     namingAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(13)))
     namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(13), scroll: &scroll)
     #expect(namingAsks.naming == nil && namingAsks.namingWords.isEmpty)
+
+    // Capturing `PairedLife` synchronously at tap time and re-pairing to another client at the same origin before the
+    // scheduled task executes refuses the answer with `.notPaired` and sends zero requests to the new Mac.
+    let gen = PairingGeneration()
+    let tapTarget = PairedLife(origin: sharedOrigin, clientID: "client-a", generation: gen.current)
+    gen.next()
+    let preTaskState = Mutex<ActionState<ActionProof>>(.idle)
+    await runner.answer(
+        AnswerRequest(ref: "dec_tap", options: ["yes"]), key: "tap-pre", at: tapTarget.origin,
+        clientID: tapTarget.clientID,
+        whilePaired: { gen.current == tapTarget.generation },
+        emit: { event in preTaskState.withLock { $0.apply(event) } })
+    if case .failed(let failure, _) = preTaskState.withLock({ $0 }) {
+        #expect(failure.reason == MCPError.notPaired.reason)
+    } else {
+        Issue.record("Expected .failed(.notPaired) when re-paired between tap and task execution")
+    }
+    #expect(!Stub.requested(sharedHost))
 }

@@ -160,10 +160,13 @@ struct VoicesFullScreenContent: View {
                 Text(" · ").foregroundStyle(Palette.muted)
                 // Undo says it is working until Life has taken it back.
                 let isUndoing = life.state(of: .answer(ref: last.ref)).isRunning
-                Button(isUndoing ? UICopy.undoing : "Undo") { Task { await life.undo(last.ref) } }
-                    .foregroundStyle(isUndoing ? Palette.muted : Palette.fg)
-                    .disabled(isUndoing)
-                    .accessibilityIdentifier(AID.voicesUndo)
+                Button(isUndoing ? UICopy.undoing : "Undo") {
+                    let target = life.pairedLife
+                    Task { await life.undo(last.ref, for: target) }
+                }
+                .foregroundStyle(isUndoing ? Palette.muted : Palette.fg)
+                .disabled(isUndoing)
+                .accessibilityIdentifier(AID.voicesUndo)
             }
         }
         .font(.line)
@@ -193,7 +196,8 @@ struct VoicesFullScreenContent: View {
                 pill("It’s \(name)", .filled, id: "is-them") {
                     tapped = "is-them"
                     let option = check.options.first { $0.id == "is-them" }
-                    Task { await life.answerNaming(check, option.flatMap(check.answer), who: guess.name) }
+                    let target = life.pairedLife
+                    Task { await life.answerNaming(check, option.flatMap(check.answer), who: guess.name, for: target) }
                 }
             } else {
                 pill("Say who it is", .filled, id: "else") { startNaming(check) }
@@ -218,10 +222,13 @@ struct VoicesFullScreenContent: View {
         if id != "this-is" { tapped = id }
         switch id {
         case "this-is": startNaming(check)
-        case "later": Task { await life.later(check.ref) }
+        case "later":
+            let target = life.pairedLife
+            Task { await life.later(check.ref, for: target) }
         default:
             let option = check.options.first { $0.id == id }
-            Task { await life.answerNaming(check, option.flatMap(check.answer), who: nil) }
+            let target = life.pairedLife
+            Task { await life.answerNaming(check, option.flatMap(check.answer), who: nil, for: target) }
         }
     }
 
@@ -264,10 +271,15 @@ struct VoicesFullScreenContent: View {
             PersonPickList(
                 suggested: suggested, others: others, newName: newName,
                 pick: { party in
-                    Task { await life.answerNaming(check, check.answer(naming: .person(party.ref)), who: party.name) }
+                    let target = life.pairedLife
+                    Task {
+                        await life.answerNaming(
+                            check, check.answer(naming: .person(party.ref)), who: party.name, for: target)
+                    }
                 },
                 create: { name in
-                    Task { await life.answerNaming(check, check.answer(naming: .name(name)), who: name) }
+                    let target = life.pairedLife
+                    Task { await life.answerNaming(check, check.answer(naming: .name(name)), who: name, for: target) }
                 }
             )
         }

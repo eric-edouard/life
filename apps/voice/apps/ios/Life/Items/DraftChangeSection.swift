@@ -134,8 +134,9 @@ struct DraftChangeSection: View {
         let words = changeWords.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty else { return }
         (changeWords, isAskingChange, sentChange, tapped) = ("", false, words, nil)
+        let target = life.pairedLife
         Task {
-            await life.answer(.revising(ask.ref, words))
+            await life.answer(.revising(ask.ref, words), for: target, queueIfOutOfReach: true)
             sentChange = nil
         }
     }

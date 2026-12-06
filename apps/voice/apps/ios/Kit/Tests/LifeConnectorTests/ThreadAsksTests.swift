@@ -165,4 +165,21 @@ private func cache() -> ReadCache {
     #expect(legacySent.isEmpty)
     #expect(legacyLaunch.queued.entries.isEmpty)
     #expect(legacyLaunch.caughtUp == ThreadAsks.Catchup(sent: 0, dropped: 1))
+
+    // Queued Later (with custom `until`) and draft revision (`revise`) round-trip cleanly across cold start without
+    // losing their payload fields.
+    let roundTripCache = cache()
+    let laterRequest = AnswerRequest.later("later_card", until: at.addingTimeInterval(3600))
+    let reviseRequest = AnswerRequest.revising("revise_card", "Make it warmer")
+    let beforeCrash = ThreadAsks(cache: roundTripCache)
+    beforeCrash.queue(laterRequest, origin: loopback, clientID: "client-b", at: at)
+    beforeCrash.queue(reviseRequest, origin: loopback, clientID: "client-b", at: at)
+
+    let afterCrash = ThreadAsks(cache: roundTripCache)
+    var replayed: [AnswerRequest] = []
+    await afterCrash.flush(origin: loopback, clientID: "client-b") { entry in
+        replayed.append(entry.request)
+        return .succeeded(.recorded, steps: [])
+    }
+    #expect(replayed == [laterRequest, reviseRequest])
 }

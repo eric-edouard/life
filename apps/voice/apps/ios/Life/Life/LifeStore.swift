@@ -364,11 +364,11 @@ final class LifeStore {
     }
 
     /// Who moves next on matter `id`: he (`isHis`, "I'm handling it", or his edit field opened on its draft) or Life
-    /// (his hand-back). Bound to the pairing active at call time (`origin`, `clientID`) so a re-pair never sends an
-    /// old matter ID to the new Mac.
+    /// (his hand-back). Bound to the pairing active at tap time (`target`) so a re-pair never sends an old matter ID
+    /// to the new Mac.
     @discardableResult
-    func holdMatter(_ id: String, isHis: Bool) async -> Bool {
-        guard let life = pairedLife else { return false }
+    func holdMatter(_ id: String, isHis: Bool, for target: PairedLife? = nil) async -> Bool {
+        guard let life = target ?? pairedLife, life.generation == parties.generation.current else { return false }
         let (api, pairing, isWritten) = (api, actions.pairing, OSAllocatedUnfairLock(initialState: false))
         await perform(.matter(id)) { [runner] in
             await runner.record(emit: $0) { _ in
@@ -625,17 +625,18 @@ final class LifeStore {
     }
 
     /// His answer to an ask: sent now, or kept for when Life is back while it is out of reach (a tap on a screen; an
-    /// answer from a notification is tried at once). A call that failed on the connection is repeated as the same tap;
-    /// a result Life gave (a send that was not sent included) makes the next tap a new one.
-    /// `life`: the Life it was decided for, when his tap was not on the screen now (a notification's button); else the
-    /// one paired at this tap.
-    func answer(_ request: AnswerRequest, for life: PairedLife? = nil) async {
+    /// answer from a notification is tried at once). Validates the tap's captured `PairedLife` before either queueing
+    /// or sending so a re-pair between tap and task execution never queues or sends to the new Mac.
+    func answer(_ request: AnswerRequest, for life: PairedLife? = nil, queueIfOutOfReach: Bool? = nil) async {
         // A send in flight is never replaced or queued over: the old and the new would both go out.
         guard !state(of: .answer(ref: request.ref)).isRunning else { return }
-        if life == nil, isOutOfReach, let origin = pairedOrigin, let clientID = pairedClientID, !clientID.isEmpty,
-            !request.isUndo
-        {
-            asks.queue(request, origin: origin, clientID: clientID, at: now())
+        let target = life ?? pairedLife
+        guard let target, target.generation == parties.generation.current else {
+            return await refuseUnpaired(.answer(ref: request.ref))
+        }
+        let shouldQueue = queueIfOutOfReach ?? (life == nil)
+        if shouldQueue, isOutOfReach, let clientID = target.clientID, !clientID.isEmpty, !request.isUndo {
+            asks.queue(request, origin: target.origin, clientID: clientID, at: now())
             return updateBadge()
         }
         // Leaving the app mid-request does not stop the send.
@@ -643,21 +644,23 @@ final class LifeStore {
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "answer") { awake.end() }
         if request.isUndo { asks.unsettle(request.ref) }
         let (shown, pairing) = (asks.ask(request.ref), asks.pairing)
-        await send(request, for: life ?? pairedLife)
+        await send(request, for: target)
         awake.end()
         // The button shows its done for a moment; then, as the card closes, its row is settled at once, before Life's read.
         if let shown, ThreadAsks.settles(shown, by: request, as: state(of: .answer(ref: request.ref))) {
-            if life == nil { try? await Task.sleep(for: .seconds(1)) }
+            if shouldQueue { try? await Task.sleep(for: .seconds(1)) }
             asks.keepAnswered(shown, pairing: pairing)
         }
         await refreshItems()
     }
 
     /// His answer naming who an ask is about: who it is (`who`) or no one (`who` nil).
-    func answerNaming(_ check: Check, _ request: AnswerRequest?, who: String?) async {
+    func answerNaming(_ check: Check, _ request: AnswerRequest?, who: String?, for target: PairedLife? = nil) async {
         guard let request else { return }
+        let life = target ?? pairedLife
+        guard let life, life.generation == parties.generation.current else { return }
         asks.named(check, who: who)
-        await answer(request)
+        await answer(request, for: life, queueIfOutOfReach: true)
     }
 
     /// Starts naming who `check` is about: his directory is read for the Ask Life field's search.
@@ -667,21 +670,27 @@ final class LifeStore {
     }
 
     /// The field's Send while naming.
-    func nameTyped() async {
+    func nameTyped(for target: PairedLife? = nil) async {
         guard let (check, request, who) = asks.typedName(among: people.value) else { return }
-        await answerNaming(check, request, who: who)
+        await answerNaming(check, request, who: who, for: target)
     }
 
     /// His edited draft sent: Life replaces the card with his exact text.
-    func commitDraftEdit(_ text: String) async {
-        if let request = asks.commitDraftEdit(text) { await answer(request) }
+    func commitDraftEdit(_ text: String, for target: PairedLife? = nil) async {
+        if let request = asks.commitDraftEdit(text) {
+            await answer(request, for: target, queueIfOutOfReach: true)
+        }
     }
 
     /// His Later on an ask: until his own time, or (none) Life picks until when.
-    func later(_ ref: String, until: Date? = nil) async { await answer(.later(ref, until: until)) }
+    func later(_ ref: String, until: Date? = nil, for target: PairedLife? = nil) async {
+        await answer(.later(ref, until: until), for: target, queueIfOutOfReach: true)
+    }
 
     /// His Undo of an answer or a send (`answer_check`'s `undo`): an attempt; the ask says how it went.
-    func undo(_ ref: String) async { await answer(.undoing(ref)) }
+    func undo(_ ref: String, for target: PairedLife? = nil) async {
+        await answer(.undoing(ref), for: target, queueIfOutOfReach: false)
+    }
 
     /// The Life the phone is paired with now, as an answer decided now captures it (`PairedLife`).
     var pairedLife: PairedLife? {

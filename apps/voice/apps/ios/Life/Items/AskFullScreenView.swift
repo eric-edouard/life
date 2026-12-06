@@ -466,8 +466,10 @@ struct AskFullScreenView: View {
                 RatingRow(
                     picked: rated,
                     pick: { reaction in
+                        let target = life.pairedLife
                         Task {
-                            await life.answer(.rating(ask.ref, RatingMark.of(reaction)))
+                            await life.answer(
+                                .rating(ask.ref, RatingMark.of(reaction)), for: target, queueIfOutOfReach: true)
                             if case .succeeded = life.state(of: .answer(ref: ask.ref)) {
                                 rated = reaction
                             } else if life.asks.isQueued(ask.ref) {
@@ -511,7 +513,8 @@ struct AskFullScreenView: View {
             look.body { party in
                 guard let request = check.answer(naming: .person(party.ref)) else { return }
                 tapped = request.options.first
-                Task { await life.answer(request) }
+                let target = life.pairedLife
+                Task { await life.answer(request, for: target, queueIfOutOfReach: true) }
             }
         }
 
@@ -539,9 +542,15 @@ struct AskFullScreenView: View {
             PersonPickList(
                 suggested: suggested, others: others, newName: newName,
                 pick: { party in
-                    Task { await life.answerNaming(check, check.answer(naming: .person(party.ref)), who: party.name) }
+                    let target = life.pairedLife
+                    Task {
+                        await life.answerNaming(
+                            check, check.answer(naming: .person(party.ref)), who: party.name, for: target)
+                    }
                 },
-                create: { name in Task { await life.answerNaming(check, check.answer(naming: .name(name)), who: name) }
+                create: { name in
+                    let target = life.pairedLife
+                    Task { await life.answerNaming(check, check.answer(naming: .name(name)), who: name, for: target) }
                 }
             )
         }
@@ -556,7 +565,8 @@ struct AskFullScreenView: View {
             guard let guess = AskLook(check: check).guess, let request = check.answer(naming: .person(guess.ref))
             else { return }
             tapped = request.options.first
-            Task { await life.answer(request) }
+            let target = life.pairedLife
+            Task { await life.answer(request, for: target, queueIfOutOfReach: true) }
             return
         }
         guard let option = check.options.first(where: { $0.id == id }) else { return }
@@ -567,13 +577,16 @@ struct AskFullScreenView: View {
             return
         }
         tapped = option.id
+        let target = life.pairedLife
         Task {
             await life.answer(
                 AnswerRequest(
                     ref: ask.ref,
                     options: [option.id],
                     note: option.takes == .note ? words : nil
-                )
+                ),
+                for: target,
+                queueIfOutOfReach: true
             )
         }
     }
@@ -581,7 +594,8 @@ struct AskFullScreenView: View {
     /// His Later until `until` (none: Life picks); the ask stays open on its new state with Undo, never closed under him.
     private func later(_ ask: ThreadAsk, until: Date?) {
         tapped = AnswerPills.later
-        Task { await life.later(ask.ref, until: until) }
+        let target = life.pairedLife
+        Task { await life.later(ask.ref, until: until, for: target) }
     }
 
     private func undoTapped(_ ask: ThreadAsk) {
@@ -590,7 +604,8 @@ struct AskFullScreenView: View {
         } else {
             isConfirmingUndo = false
             tapped = nil
-            Task { await life.undo(ask.ref) }
+            let target = life.pairedLife
+            Task { await life.undo(ask.ref, for: target) }
         }
     }
 

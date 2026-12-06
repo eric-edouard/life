@@ -325,7 +325,11 @@ struct RootView: View {
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
             contextTarget: isNaming ? "naming:\(life.asks.naming ?? "")" : activeOverlayContext?.ref,
             draftEdit: life.asks.draftEdit,
-            send: isNaming ? { Task { await life.nameTyped() } } : send,
+            send: isNaming
+                ? {
+                    let target = life.pairedLife
+                    Task { await life.nameTyped(for: target) }
+                } : send,
             stop: { Task { await thread.stop() } },
             cancelDraftEdit: { life.asks.cancelDraftEdit() }
         )
@@ -393,7 +397,8 @@ struct RootView: View {
             guard !trimmed.isEmpty else { return }
             isAsking = false
             text = ""
-            Task { await life.commitDraftEdit(trimmed) }
+            let target = life.pairedLife
+            Task { await life.commitDraftEdit(trimmed, for: target) }
             return
         }
         // His photos and files go once Life's Mac holds every one (Send is off until then); with files, words about a
