@@ -193,7 +193,7 @@
       "issue": 1411
     },
     {
-      "kind": "main-session act: card",
+      "kind": "main-session act: decision",
       "lacks": ["view"],
       "reason": "decoded and dropped: the reply's acts are not drawn; awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
