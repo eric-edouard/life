@@ -470,6 +470,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(!CardNotification.isOf(life: decodedLife, pairedWith: URL(string: "https://b.invalid")))
     #expect(LifeRefPage(decodedRef) == .evidence)
     #expect(LifeRefPage("person:maya") == .profile)
+    #expect(LifeRefPage("person:maya", hasHeldAsk: true) == .ask)
     #expect(LifeRefPage("matter_lease") == .matter)
     // Slash-containing server ask refs stay `.ask`, while paginated evidence paths route directly to `.evidence`.
     #expect(LifeRefPage("fix:signed-out/line") == .ask)
@@ -556,6 +557,42 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(LifeLinkRead(#"{"thread":[]}"#) == .entries([], empty: "Nothing recorded here yet.", next: nil))
     #expect(LifeLinkRead(#"{"latest":[]}"#) == .entries([], empty: "No exchanges recorded yet.", next: nil))
     #expect(LifeLinkRead(#"{"reach":[]}"#) == .entries([], empty: "No accounts listed.", next: nil))
+
+    // Direct msg: and file: evidence reads stay literal `.entries` (never Markdown-parsed).
+    let directMsg = LifeLinkRead(
+        "\(LifeLinkRead.heading)\n\nCheck [receipt](https://evil.invalid)",
+        ref: "msg:whatsapp#42"
+    )
+    #expect(
+        directMsg
+            == .entries(
+                [LifeLinkRead.Entry(heading: nil, body: "Check [receipt](https://evil.invalid)")],
+                empty: "Nothing here.",
+                next: nil
+            ))
+    let directFile = LifeLinkRead("See [invoice](https://evil.invalid)", ref: "file:doc_1")
+    #expect(
+        directFile
+            == .entries(
+                [LifeLinkRead.Entry(heading: nil, body: "See [invoice](https://evil.invalid)")],
+                empty: "Nothing here.",
+                next: nil
+            ))
+
+    // Payment-slip responses decode empty `why` and populated slips without leaking raw JSON.
+    let emptySlip = LifeLinkRead(#"{"slips":[],"why":"the Photos source is off"}"#, ref: "payment-slip:dec_1")
+    #expect(emptySlip == .entries([], empty: "the Photos source is off", next: nil))
+    let foundSlip = LifeLinkRead(
+        #"{"slips":[{"amount":"seen","at":"2026-12-06T10:00:00Z","path":"/tmp/slip-42.png","savedBy":"K PLUS"}]}"#,
+        ref: "payment-slip:dec_1"
+    )
+    #expect(
+        foundSlip
+            == .entries(
+                [LifeLinkRead.Entry(heading: "2026-12-06T10:00:00Z · K PLUS", body: "slip-42.png · Amount: seen")],
+                empty: "No payment slips found.",
+                next: nil
+            ))
     // Shared `Check.linkKind(for:)` resolves `lifeLinks` identically for both in-app and notification links.
     let linkedJson = check(
         pushId: "0123456789abcdef",
@@ -625,11 +662,13 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     await reconnectViewA.value
     await reconnectViewB.value
 
+    let delivered = LifeLinkRead.entries(
+        [LifeLinkRead.Entry(heading: nil, body: "Delivered")], empty: "Nothing here.", next: nil)
     #expect(calls.withLock { $0 } == 2)
     #expect(firstView.hasFailed)
-    #expect(secondView.value == .text("Delivered"))
+    #expect(secondView.value == delivered)
     #expect(secondView.phase != .loading && !secondView.hasFailed)
-    #expect(thirdView.value == .text("Delivered"))
+    #expect(thirdView.value == delivered)
     #expect(thirdView.phase != .loading && !thirdView.hasFailed)
 
     // A pairing change while a retry is queued drops the queued pass so the old ref never hits the new Life.
@@ -648,19 +687,32 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         }
     }
     while calls.withLock({ $0 }) < 3 { await Task.yield() }
-    let queuedOld = Task {
-        await fanout.run("fetch-msg:1", deliver: { thirdView.apply($0) }) {
-            await LifeLinkRead.read("msg:1", api: life, generation: generation, now: { now })
+    final class WaiterToken {}
+    weak var weakToken: WaiterToken?
+    let queuedOld: Task<Void, Never> = {
+        let token = WaiterToken()
+        weakToken = token
+        return Task {
+            await fanout.run(
+                "fetch-msg:1",
+                deliver: {
+                    _ = token
+                    thirdView.apply($0)
+                }
+            ) {
+                await LifeLinkRead.read("msg:1", api: life, generation: generation, now: { now })
+            }
         }
-    }
+    }()
     while fanout.queuedCount("fetch-msg:1") < 1 { await Task.yield() }
     generation.next()
     releaseThird()
     await beforeSwitch.value
     await queuedOld.value
     #expect(calls.withLock { $0 } == 3)
-    #expect(secondView.value == .text("Delivered"))
-    #expect(thirdView.value == .text("Delivered"))
+    #expect(secondView.value == delivered)
+    #expect(thirdView.value == delivered)
+    #expect(weakToken == nil)
 }
 
 @MainActor @Test func returningFromEvidenceOverlayRestoresPushedCardContext() async {

@@ -302,8 +302,10 @@ extension AnswerRequest: Decodable {
 public enum LifeRefPage: Sendable, Equatable {
     case matter, profile, ask, evidence
 
-    public init(_ ref: String, kind: String? = nil) {
-        if Self.isEvidencePath(ref) {
+    public init(_ ref: String, kind: String? = nil, hasHeldAsk: Bool = false) {
+        if hasHeldAsk {
+            self = .ask
+        } else if Self.isEvidencePath(ref) {
             self = .evidence
         } else if !ref.contains("/"), kind == "matter" || ref.hasPrefix("matter_") {
             self = .matter

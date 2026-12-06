@@ -50,6 +50,21 @@ public enum LifeLinkRead: Sendable, Equatable {
         let thread: [Entry]
     }
 
+    private struct PaymentSlips: Decodable {
+        struct Slip: Decodable {
+            let amount: String?
+            let at: String?
+            let path: String
+            let savedBy: String?
+        }
+        let slips: [Slip]
+        let why: String?
+    }
+
+    private struct Refused: Decodable {
+        let refused: String
+    }
+
     /// The page of `ref` as one read's event: nil when another pairing began while it ran, which applies nothing to
     /// the new Life, not even its failure (`PairingGeneration`).
     @MainActor public static func read(
@@ -140,7 +155,27 @@ public enum LifeLinkRead: Sendable, Equatable {
             self = .entries(entries, empty: "No accounts listed.", next: next)
             return
         }
-        let body = text.hasPrefix(Self.heading) ? String(text.dropFirst(Self.heading.count)) : text
-        self = .text(body.trimmingCharacters(in: .whitespacesAndNewlines))
+        if let slips = try? JSONDecoder().decode(PaymentSlips.self, from: Data(text.utf8)) {
+            let entries = slips.slips.map { slip -> Entry in
+                let head = [slip.at, slip.savedBy].compactMap { $0 }.joined(separator: " · ")
+                let file = URL(fileURLWithPath: slip.path).lastPathComponent
+                let detail = [file, slip.amount.map { "Amount: \($0)" }].compactMap { $0 }.joined(separator: " · ")
+                return Entry(heading: head.isEmpty ? nil : head, body: detail)
+            }
+            let why = slips.why?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            self = .entries(entries, empty: why.isEmpty ? "No payment slips found." : why, next: nil)
+            return
+        }
+        if let refused = try? JSONDecoder().decode(Refused.self, from: Data(text.utf8)) {
+            self = .entries([], empty: refused.refused, next: nil)
+            return
+        }
+        let stripped = text.hasPrefix(Self.heading) ? String(text.dropFirst(Self.heading.count)) : text
+        let body = stripped.trimmingCharacters(in: .whitespacesAndNewlines)
+        if ref?.hasPrefix("msg:") == true || ref?.hasPrefix("file:") == true {
+            self = .entries(body.isEmpty ? [] : [Entry(heading: nil, body: body)], empty: "Nothing here.", next: nil)
+            return
+        }
+        self = .text(body)
     }
 }

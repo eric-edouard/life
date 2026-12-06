@@ -207,6 +207,11 @@ public final class ReadFanout<Value: Sendable> {
             guard let event = await read() else { return }
             for waiter in waiters { waiter(event) }
         }
+        // If `flights.run` skipped the pass (pairing changed before it started), drop stale waiters immediately
+        // instead of retaining captured closures until another fetch runs.
+        if generation.current != current {
+            queuedWaiters.removeValue(forKey: flight)
+        }
     }
 }
 
