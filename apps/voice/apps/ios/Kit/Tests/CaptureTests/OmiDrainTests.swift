@@ -234,7 +234,8 @@ private struct OmiHarness {
         var codec = OmiCodec()
         func info(_ ringID: UInt64) -> Data {
             OmiNotification.info(
-                OmiRingInfo(read: 0, write: 9, capacity: 99, custody: OmiCustody(caps: 0x0F, version: 1, ringID: ringID))
+                OmiRingInfo(
+                    read: 0, write: 9, capacity: 99, custody: OmiCustody(caps: 0x0F, version: 1, ringID: ringID))
             ).encoded
         }
         _ = codec.encode(.getDeviceStatus)

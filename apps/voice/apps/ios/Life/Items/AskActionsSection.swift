@@ -97,7 +97,8 @@ struct AskActionsSection: View {
             busy: action.isRunning ? tappedPill : nil,
             busyLabel: isSend && action.isRunning ? (handedPassed ? "Confirming…" : UICopy.sending) : nil,
             confirmed: isConfirmed && tappedPill != AnswerPills.later
-                ? tappedPill.map { id in (id: id, label: check.options.first { $0.id == id }?.doneLabel ?? "Done") } : nil,
+                ? tappedPill.map { id in (id: id, label: check.options.first { $0.id == id }?.doneLabel ?? "Done") }
+                : nil,
             disabled: disabled,
             identify: { id in options.contains { $0.id == id } ? AID.askAnswer(ask.ref, id) : nil },
             say: answer,

@@ -65,7 +65,8 @@ extension View {
 }
 
 /// A zoom source's id: the view's own scope (a `@State` UUID) and what it opens.
-func zoomID(_ scope: UUID, _ what: String = "") -> String { "\(scope)/\(what)"
+func zoomID(_ scope: UUID, _ what: String = "") -> String {
+    "\(scope)/\(what)"
 }
 
 private struct PageZoomSource: ViewModifier {

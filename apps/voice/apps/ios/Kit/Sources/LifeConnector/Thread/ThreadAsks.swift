@@ -212,7 +212,9 @@ public final class ThreadAsks {
             let state = await send(entry)
             // Another Life, or none, since this one went: nothing of the old queue touches the new one.
             guard pairing == self.pairing else { return }
-            if let shown, Self.settles(shown, by: entry.request, as: state) { keepAnswered(shown, by: entry.request, at: entry.at, pairing: pairing) }
+            if let shown, Self.settles(shown, by: entry.request, as: state) {
+                keepAnswered(shown, by: entry.request, at: entry.at, pairing: pairing)
+            }
             switch state {
             case .succeeded: sent += 1
             case .failed(let failure, _) where failure.retry == .allowed && failure.mayHaveHappened == false: continue

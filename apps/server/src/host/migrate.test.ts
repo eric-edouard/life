@@ -193,7 +193,7 @@ test("the matter names step refuses when both the old and the new matters file a
   ).toBe("{}\n{}\n");
 });
 
-test("the decision names step: a dismissed check reads decision-dismissed and a complaint's card its decision, in place; words quoting them and every other line stay byte for byte; run again, nothing changes", async () => {
+test("the decision names step: a dismissed check reads decision-dismissed, a complaint's card its decision and a complaint row kind decision agent question, in place; words quoting them and every other line stay byte for byte; run again, nothing changes", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
   mkdirSync(join(dir, "memory"));
   const corrections = join(dir, "memory", "corrections.jsonl");
@@ -210,6 +210,13 @@ test("the decision names step: a dismissed check reads decision-dismissed and a 
     ledger,
     `{"after":{"agent":"desk","complaint":{"card":{"ref":"name:dre"},"kind":"name","ref":"name:dre","report":false}},"at":"2026-11-15T09:00:00.000Z","kind":"ask"}\n${other}\n{"after":{"complaint":{"decision":{"ref":"dec_000000000001"},"kind":"decision","ref":"dec_000000000001"}},"at":"2026-11-15T09:00:00.000Z","kind":"ask"}\n`
   );
+  const record = join(dir, "memory", "complaints.jsonl");
+  const unknownRow =
+    '{"ask":"entry_000000000002","at":"2026-11-15T09:00:00.000Z","kind":"unknown","prompt":null,"schemaVersion":1,"stage":"unknown"}';
+  writeFileSync(
+    record,
+    `{"ask":"entry_000000000001","at":"2026-11-15T09:00:00.000Z","kind":"decision","prompt":null,"schemaVersion":1,"stage":"unknown"}\n${unknownRow}\n`
+  );
   await migrateDecisionNames(dir);
   expect(readFileSync(corrections, "utf8")).toBe(
     `{"at":"2026-11-15T09:00:00.000Z","kind":"decision-dismissed","note":"no","ref":"name:dre"}\n${quoting}\n`
@@ -217,12 +224,20 @@ test("the decision names step: a dismissed check reads decision-dismissed and a 
   expect(readFileSync(ledger, "utf8")).toBe(
     `{"after":{"agent":"desk","complaint":{"decision":{"ref":"name:dre"},"kind":"name","ref":"name:dre","report":false}},"at":"2026-11-15T09:00:00.000Z","kind":"ask"}\n${other}\n{"after":{"complaint":{"decision":{"ref":"dec_000000000001"},"kind":"agent question","ref":"dec_000000000001"}},"at":"2026-11-15T09:00:00.000Z","kind":"ask"}\n`
   );
-  const before =
-    readFileSync(ledger, "utf8") + readFileSync(corrections, "utf8");
-  await migrateDecisionNames(dir);
-  expect(readFileSync(ledger, "utf8") + readFileSync(corrections, "utf8")).toBe(
-    before
+  // Regression (case complaint-record-old-kind): the complaint record's rows follow, others byte for byte.
+  expect(readFileSync(record, "utf8")).toBe(
+    `{"ask":"entry_000000000001","at":"2026-11-15T09:00:00.000Z","kind":"agent question","prompt":null,"schemaVersion":1,"stage":"unknown"}\n${unknownRow}\n`
   );
+  const before =
+    readFileSync(ledger, "utf8") +
+    readFileSync(corrections, "utf8") +
+    readFileSync(record, "utf8");
+  await migrateDecisionNames(dir);
+  expect(
+    readFileSync(ledger, "utf8") +
+      readFileSync(corrections, "utf8") +
+      readFileSync(record, "utf8")
+  ).toBe(before);
 });
 
 test("the seen marks move to seen-decisions.json only in the app on his own Life, and never over a newer one", () => {
@@ -244,6 +259,40 @@ test("the seen marks move to seen-decisions.json only in the app on his own Life
     '{"left":1}',
     '{"old":1}',
   ]);
+});
+
+test("a memory rewrite keeps a crash's unterminated tail: a whole row rewritten and left unterminated, a torn one byte for byte", async () => {
+  const row = (kind: string) =>
+    `{"ask":"entry_000000000001","at":"2026-11-15T09:00:00.000Z","kind":"${kind}","prompt":null,"schemaVersion":1,"stage":"unknown"}`;
+  const cases = [
+    [row("decision"), row("agent question")],
+    ['{"ask":"entry_0', '{"ask":"entry_0'],
+  ];
+  // A torn tail cut inside a character keeps its raw bytes.
+  const tornDir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
+  mkdirSync(join(tornDir, "memory"));
+  const torn = Buffer.from([0x7b, 0x22, 0xe0, 0xb8]);
+  const tornPath = join(tornDir, "memory", "complaints.jsonl");
+  writeFileSync(
+    tornPath,
+    Buffer.concat([Buffer.from(`${row("decision")}\n`), torn])
+  );
+  await migrateDecisionNames(tornDir);
+  expect(readFileSync(tornPath)).toEqual(
+    Buffer.concat([Buffer.from(`${row("agent question")}\n`), torn])
+  );
+  await Promise.all(
+    cases.map(async ([tail, after]) => {
+      const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
+      mkdirSync(join(dir, "memory"));
+      const record = join(dir, "memory", "complaints.jsonl");
+      writeFileSync(record, `${row("decision")}\n${tail}`);
+      await migrateDecisionNames(dir);
+      expect(readFileSync(record, "utf8")).toBe(
+        `${row("agent question")}\n${after}`
+      );
+    })
+  );
 });
 
 test("the draft files step: a card's one stamped file becomes its files, a batch's too; a recent message's file and every other line stay byte for byte", async () => {
