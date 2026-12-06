@@ -49,15 +49,53 @@ public enum LifeLinkRead: Sendable, Equatable {
             let lines = matter.thread.compactMap { entry -> String? in
                 let words = entry.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 let money: String? = entry.amount.map { amount in
-                    let figure =
-                        amount.truncatingRemainder(dividingBy: 1) == 0
-                        ? String(Int(amount)) : String(amount)
-                    return [figure, entry.currency].compactMap { $0 }.joined(separator: " ")
+                    if let currency = entry.currency { return Check.amountWords(amount, currency: currency) }
+                    let cents = amount.rounded() == amount ? 0 : 2
+                    return amount.formatted(
+                        .number.precision(.fractionLength(cents)).locale(Locale(identifier: "en_US")))
                 }
                 let detail = [words.isEmpty ? nil : words, money].compactMap { $0 }.joined(separator: " · ")
                 guard !detail.isEmpty else { return nil }
                 let head = [entry.start ?? entry.day, entry.speaker?.name].compactMap { $0 }.joined(separator: " · ")
                 return head.isEmpty ? detail : "**\(head)**\n\(detail)"
+            }
+            self = .text(lines.joined(separator: "\n\n"))
+            return
+        }
+        if let latest = try? LatestPage.parsed(text) {
+            let lines = latest.latest.compactMap { item -> String? in
+                let day = item.at.formatted(.iso8601.year().month().day().dateSeparator(.dash))
+                let head = "**\(day) · \(item.channel)**"
+                let body: String
+                if let summary = item.summary?.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty {
+                    body = summary
+                } else if let said = item.lines, !said.isEmpty {
+                    body = said.compactMap { line -> String? in
+                        let trimmed = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !trimmed.isEmpty else { return nil }
+                        switch line.by {
+                        case .him: return "You: \(trimmed)"
+                        case .them, .unknown: return trimmed
+                        }
+                    }.joined(separator: "\n")
+                } else {
+                    return nil
+                }
+                return "\(head)\n\(body)"
+            }
+            self = .text(lines.joined(separator: "\n\n"))
+            return
+        }
+        if let page = try? ReachPage.parsed(text) {
+            let lines = page.reach.compactMap { channel -> String? in
+                let accounts = channel.accounts.map { account -> String in
+                    if let title = account.title, !title.isEmpty, title != account.handle {
+                        return "\(title) (\(account.handle))"
+                    }
+                    return account.handle
+                }
+                guard !accounts.isEmpty else { return nil }
+                return "**\(channel.label)**\n" + accounts.joined(separator: "\n")
             }
             self = .text(lines.joined(separator: "\n\n"))
             return

@@ -481,7 +481,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(LifeRefPage("person:test-ana/year/2024", kind: "person") == .ask)
     #expect(LifeRefPage("person:test-ana/year/2024") == .ask)
 
-    // Structured matter-thread wire response decodes into readable entries including payment amounts and event starts.
+    // Structured matter-thread wire response decodes into readable entries using Check.amountWords for money.
     let threadRead = try LifeLinkRead(wireText("life/fetch_matter_thread.json"))
     if case .text(let formatted) = threadRead {
         #expect(formatted.contains("2026-10-03 · Gran"))
@@ -492,6 +492,24 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     } else {
         Issue.record("Expected formatted thread text, got \(threadRead)")
     }
+    let decimalPayment = LifeLinkRead(
+        #"{"thread":[{"day":"2026-10-04","text":"Cafe","amount":12.5,"currency":"EUR"}]}"#)
+    #expect(decimalPayment == .text("**2026-10-04**\nCafe · 12.50 EUR"))
+
+    // Structured person subpaths (/latest and /reach) decode into readable Markdown, never raw JSON.
+    let latestRead = try LifeLinkRead(wireText("life/read_people_and_organizations_latest.json"))
+    if case .text(let formatted) = latestRead {
+        #expect(formatted.contains("2026-11-17 · whatsapp"))
+        #expect(formatted.contains("Bread for Sunday?"))
+        #expect(formatted.contains("You: Two loaves, thanks"))
+        #expect(!formatted.contains("\"latest\""))
+    } else {
+        Issue.record("Expected formatted latest text, got \(latestRead)")
+    }
+    let reachRead = LifeLinkRead(
+        #"{"reach":[{"network":"whatsapp","label":"WhatsApp","accounts":[{"handle":"+33600000004","title":"Mobile","open":{"url":"https://wa.me/33600000004"}}]}]}"#
+    )
+    #expect(reachRead == .text("**WhatsApp**\nMobile (+33600000004)"))
     // Shared `Check.linkKind(for:)` resolves `lifeLinks` identically for both in-app and notification links.
     let linkedJson = check(
         pushId: "0123456789abcdef",

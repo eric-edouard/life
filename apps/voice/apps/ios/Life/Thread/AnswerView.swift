@@ -23,7 +23,7 @@ struct AnswerView: View {
                     case .markdown(let text):
                         MarkdownView(text: text, isAnswer: true)
                             .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
-                        if let ref = unfolded[i] { LinkUnfold(ref: ref).transition(Motion.appears) }
+                        if let ref = unfolded[i] { LinkUnfold(ref: ref).id(ref).transition(Motion.appears) }
                     case .block(let block): BlockView(block: block, actions: actions)
                     }
                 }
@@ -88,12 +88,30 @@ struct LinkUnfold: View {
         Group {
             if let value = read.value {
                 FetchedLinkBody(read: value)
+            } else if read.hasFailed {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    Text(read.phase == .unreachable ? "Can’t reach your Mac" : "Couldn’t open")
+                        .font(.body15)
+                        .foregroundStyle(Palette.muted)
+                    Button("Try again") { Task { await load() } }
+                        .buttonStyle(.pill(.quiet))
+                }
             } else {
                 Spinner().frame(maxWidth: .infinity)
             }
         }
-        .task {
-            await life.fetch(ref) { read.apply($0) }
+        .task(id: ref) {
+            read = ReadState()
+            await load()
         }
+        .onChange(of: life.isOutOfReach) { wasOut, isOut in
+            if wasOut && !isOut && read.hasFailed {
+                Task { await load() }
+            }
+        }
+    }
+
+    private func load() async {
+        await life.fetch(ref) { read.apply($0) }
     }
 }

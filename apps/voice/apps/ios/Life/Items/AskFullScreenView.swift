@@ -71,7 +71,18 @@ struct AskFullScreenView: View {
         return life.asks.draftEdit?.ref == ref
     }
 
+    private var notificationOrigin: String? {
+        if case .ref(_, let origin) = presentation.kind { return origin }
+        return nil
+    }
+
+    private var isOriginAllowed: Bool {
+        guard let origin = notificationOrigin else { return true }
+        return CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin)
+    }
+
     private var activeRef: String? {
+        guard isOriginAllowed else { return nil }
         if let resolvedRef { return resolvedRef }
         if case .ref(let ref, _) = presentation.kind { return ref }
         return nil
@@ -187,7 +198,7 @@ struct AskFullScreenView: View {
                         .buttonStyle(.pill(.quiet))
                 }
                 .padding(.top, Metrics.Spacing.xl)
-            } else if isNotFound {
+            } else if isNotFound || !isOriginAllowed {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     NoticeBlock(
                         title: "Already handled",
@@ -218,8 +229,12 @@ struct AskFullScreenView: View {
 
     private func seedInitialAsk() {
         switch presentation.kind {
-        case .ref(let ref, _):
-            open(ref)
+        case .ref(let ref, let origin):
+            if let origin, !CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
+                isNotFound = true
+            } else {
+                open(ref)
+            }
         case .notification(let pushId, let kept, let origin):
             if let cached = life.cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin) {
                 open(cached.ref)
@@ -241,14 +256,18 @@ struct AskFullScreenView: View {
     private func resolveIfNeeded() async {
         switch presentation.kind {
         case .ref(let ref, let origin):
+            if let origin, !CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
+                isNotFound = true
+                return
+            }
             open(ref)
             if life.asks.ask(ref) == nil {
                 isLoading = true
                 await life.refreshItems()
-                if life.asks.ask(ref) != nil {
-                    open(ref)
-                } else if let origin, !CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
+                if let origin, !CardNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
                     isNotFound = true
+                } else if life.asks.ask(ref) != nil {
+                    open(ref)
                 } else {
                     await life.fetch(ref) { fetchedLink.apply($0) }
                     isNotFound = fetchedLink.value == nil && !fetchedLink.hasFailed
