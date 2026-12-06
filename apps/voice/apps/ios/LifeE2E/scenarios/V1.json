@@ -1,0 +1,23 @@
+{
+  "name": "Naming a voice: the next one comes up, a failure says why",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_thread": "thread/opening.json"
+      }
+    }
+  ],
+  "answers": [
+    {
+      "ref": "dec_000000000041",
+      "options": [
+        "media"
+      ],
+      "then": "life/answer_check_ran.json"
+    }
+  ],
+  "items": []
+}

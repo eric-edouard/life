@@ -553,11 +553,17 @@ final class LifeStore {
 
     var voiceAsks: [ThreadAsk] {
         let voices = items.value?.voices ?? []
-        return voices
+        // One he answered leaves at once, as Life took it (`answeredAsks`) or as it waits in the queue while Life is out
+        // of reach: the next voice comes up meanwhile, never the same card again.
+        return
+            (voices
             + pushedCards.asks.filter { ask in
                 ask.isAnswerable && ask.check?.group == .voice && items.value?.ask(ask.ref) == nil
-            }
+            }).filter { answeredAsks[$0.ref] == nil && !isQueued($0.ref) }
     }
+
+    /// How many voices he named while Life was out of reach: their answers go when it is back.
+    var heldVoices: Int { (items.value?.voices ?? []).count { isQueued($0.ref) } }
 
     /// Whether his answer to `ref` waits for Life to be back.
     func isQueued(_ ref: String) -> Bool { queued.holds(ref) }

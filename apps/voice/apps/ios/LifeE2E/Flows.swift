@@ -384,3 +384,16 @@ import XCTest
         poll("the composer, one row after the drag", isOneRow)
     }
 }
+
+/// V1: an answer on the voice card leaves it for the next voice at once; one Life refused says why on the card.
+@MainActor final class V1NamingAVoiceTests: FlowTest {
+    func testNamingAVoice() {
+        launch("V1")
+        tap(AID.voicesRow)
+        tap(AID.voicesAnswer("media"))
+        // The next voice has no guess: its first answer is "Say who it is".
+        appears(element(AID.voicesAnswer("else")), "the next voice")
+        tap(AID.voicesAnswer("not-relevant"))
+        appears(element(AID.askFailure("dec_000000000042")), "the reason it did not go")
+    }
+}

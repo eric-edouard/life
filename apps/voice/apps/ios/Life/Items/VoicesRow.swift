@@ -48,6 +48,8 @@ struct VoicesFullScreenContent: View {
     var initialRef: String?
     @State private var selectedRef: String?
     @State private var clip = 0
+    /// The answer he tapped last: its pill spins while Life takes it.
+    @State private var tapped: String?
     @Environment(LifeStore.self) private var life
     @Environment(\.calendar) private var calendar
     @Environment(\.closeOverlay) private var closeOverlay
@@ -56,7 +58,8 @@ struct VoicesFullScreenContent: View {
     private var current: Check? {
         asks.first { $0.ref == (selectedRef ?? initialRef) }?.check ?? asks.first?.check
     }
-    private var isRunning: Bool { current.map { life.state(of: .answer(ref: $0.ref)).isRunning } ?? false }
+    private var action: ActionState<ActionProof> { current.map { life.state(of: .answer(ref: $0.ref)) } ?? .idle }
+    private var isRunning: Bool { action.isRunning }
 
     var body: some View {
         if let check = current {
@@ -71,6 +74,7 @@ struct VoicesFullScreenContent: View {
                 }
 
                 if let last = life.namedVoice, last.ref != check.ref { lastLine(last) }
+                if life.heldVoices > 0 { heldLine }
                 if !check.clips.isEmpty { moment(check) }
 
                 let isNaming = life.naming == check.ref
@@ -89,13 +93,21 @@ struct VoicesFullScreenContent: View {
                 } else {
                     answers(check)
                 }
+                // His last tap that did not go through, until he taps again.
+                if case .failed(let failure, _) = action {
+                    Text(failure.line(checking: nil))
+                        .font(.line)
+                        .foregroundStyle(Palette.flag)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier(AID.askFailure(check.ref))
+                }
             }
-            .opacity(isRunning ? Metrics.Opacity.dim : 1)
             .allowsHitTesting(!isRunning)
             .motion(Motion.standard, value: life.naming)
             .motion(Motion.standard, value: check.ref)
             .onChange(of: check.ref) { previous, _ in
                 clip = 0
+                tapped = nil
                 if life.naming == previous { life.naming = nil }
             }
             .onDisappear {
@@ -103,6 +115,7 @@ struct VoicesFullScreenContent: View {
             }
         } else {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                if life.heldVoices > 0 { heldLine }
                 NoticeBlock(
                     title: "All voices named",
                     message: "Nothing left to name right now.",
@@ -127,13 +140,23 @@ struct VoicesFullScreenContent: View {
         return "Heard " + day + " at " + at.clock(in: zone)
     }
 
+    /// His answers taken while Life is out of reach, said so he knows they were kept.
+    private var heldLine: some View {
+        let count = life.heldVoices
+        return Text("\(count == 1 ? "1 answer" : "\(count) answers"): \(UICopy.queued.lowercased())")
+            .font(.line).foregroundStyle(Palette.muted)
+    }
+
     private func lastLine(_ last: LifeStore.NamedVoice) -> some View {
         HStack(spacing: 0) {
             Text("\(last.who): named").foregroundStyle(Palette.muted)
             if life.ask(last.ref)?.undoLine != nil {
                 Text(" · ").foregroundStyle(Palette.muted)
-                Button("Undo") { Task { await life.undo(last.ref) } }
-                    .foregroundStyle(Palette.fg)
+                // Undo says it is working until Life has taken it back.
+                let isUndoing = life.state(of: .answer(ref: last.ref)).isRunning
+                Button(isUndoing ? "Undoing…" : "Undo") { Task { await life.undo(last.ref) } }
+                    .foregroundStyle(isUndoing ? Palette.muted : Palette.fg)
+                    .disabled(isUndoing)
                     .accessibilityIdentifier(AID.voicesUndo)
             }
         }
@@ -162,6 +185,7 @@ struct VoicesFullScreenContent: View {
             if let guess {
                 let name = guess.isOwner ? "me" : String(guess.name.split(separator: " ").first ?? "")
                 pill("It’s \(name)", .filled, id: "is-them") {
+                    tapped = "is-them"
                     let option = check.options.first { $0.id == "is-them" }
                     Task { await life.answerNaming(check, option.flatMap(check.answer), who: guess.name) }
                 }
@@ -185,6 +209,7 @@ struct VoicesFullScreenContent: View {
     }
 
     private func answer(_ check: Check, _ id: String) {
+        if id != "this-is" { tapped = id }
         switch id {
         case "this-is": startNaming(check)
         case "later": Task { await life.later(check.ref) }
@@ -201,10 +226,25 @@ struct VoicesFullScreenContent: View {
     private func pill(
         _ title: String, _ kind: PillStyle.Kind, id: String, action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) { Text(title).font(.heading).lineLimit(1).minimumScaleFactor(0.7) }
-            .buttonStyle(.pill(kind, size: .row))
-            .identified(AID.voicesAnswer(id))
+        // The tapped pill spins while Life takes it, then turns done for the moment before the next voice; the others
+        // fade and wait.
+        let isMine = tapped == id
+        let isDone: Bool = if case .succeeded = self.action { isMine } else { false }
+        let isWaiting = (isRunning || isDone) && !isMine
+        return Button(action: action) {
+            HStack(spacing: Metrics.Spacing.s) {
+                if isDone { Glyph(.tick, size: 14).accessibilityHidden(true) }
+                Text(title).font(.heading).lineLimit(1).minimumScaleFactor(0.7)
+            }
+        }
+        .buttonStyle(.pill(isDone ? .done : kind, size: .row, isBusy: isRunning && isMine))
+        .opacity(isWaiting ? Metrics.Opacity.dim : 1)
+        .animation(Motion.standard, value: isWaiting)
+        .identified(AID.voicesAnswer(id))
     }
+
+    /// The pill that opened the people to pick: it spins while the name he picked goes to Life.
+    private func namingPill(_ check: Check) -> String { suggestion(check) == nil ? "else" : "this-is" }
 
     private func startNaming(_ check: Check) {
         life.startNaming(check)
@@ -218,9 +258,12 @@ struct VoicesFullScreenContent: View {
             PersonPickList(
                 suggested: suggested, others: others, newName: newName,
                 pick: { party in
+                    tapped = namingPill(check)
                     Task { await life.answerNaming(check, check.answer(naming: .person(party.ref)), who: party.name) }
                 },
-                create: { name in Task { await life.answerNaming(check, check.answer(naming: .name(name)), who: name) }
+                create: { name in
+                    tapped = namingPill(check)
+                    Task { await life.answerNaming(check, check.answer(naming: .name(name)), who: name) }
                 }
             )
         }
