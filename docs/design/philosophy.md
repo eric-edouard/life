@@ -526,6 +526,7 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 
 ### 6 Dec 2026
 
+- **His words fly into his bubble:** on send, his bubble lifts from the composer, over its glass, and springs into its place in the thread; a tapped quick answer ("Yes") flies from its button the same way, its label becoming his bubble. Reduce Motion skips the flight ("proper animation from composer to bubble", owner, 6 Dec 2026). <!-- picks: send-flies-to-bubble -->
 - **Plain bullets:** an ask's or matter's dot is never coloured, whatever its day or kind ("no color on the bullet
   points, they don't mean anything", owner, 6 Dec 2026); a settled row keeps its tick, a later one its clock. Supersedes
   the coral dot for today, tonight and fixes. <!-- picks: plain-bullets -->
@@ -603,6 +604,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | Decision ID | Status | Picked behavior | Scene |
 |---|---|---|---|
 | `later-asks-when` | approved | Later opens a when-menu (hour, evening, tomorrow 9:00, next week, something changes on a matter, Pick a time…); pending spinner, then "Back <when>" with Undo, the ask kept open. | [AskComponents](../../apps/voice/apps/ios/Life/DesignSystem/AskComponents.swift) |
+| `send-flies-to-bubble` | approved | A copy of his bubble flies over the composer from where he sent (the composer, or the tapped quick answer) to its place in the thread; the bubble shows once it lands. | [SendFlight](../../apps/voice/apps/ios/Life/Field/SendFlight.swift) |
 | `persistent-input-and-zoom-blur` | approved | One persistent context-aware `AskField` over the thread and its pages (their zoom, blur and custom swipe superseded by `native-push-pages`), native Duo vertical rail, inline Option A Ask actions, live send progress (`Sending…` / `Confirming…` → calm sage `✓ Sent` → 1 s auto-return, his 4 Dec 2026 pick; the row then stays settled in place), and truthful `Not sent:` / `May have gone` errors. | [OutsideThread](../../apps/voice/apps/ios/Life/Root/OutsideThread.swift) |
 | `step-titled-asks-and-selection` | approved | A your move ask titled by its step (Mark as done ends that step; the whole matter closes on the Matter page), no who-moves-next bar on the Ask screen, Life's words selectable in place with native menus, Life's reaction on his bubble's corner. | [SelectableText](../../apps/voice/apps/ios/Life/DesignSystem/SelectableText.swift) |
 | `native-answer-blocks` | approved | Every answer block, place and question included, is its own SwiftUI view with Life's tokens; the app has no A2UI renderer. | [PlaceBlock](../../apps/voice/apps/ios/Life/DesignSystem/PlaceBlock.swift) |

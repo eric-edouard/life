@@ -151,6 +151,7 @@ struct RootView: View {
         }
         // The ring is round the whole screen; a sheet covers it. Off until he turns it on.
         .overlay { if aura.isOn { halo } }
+        .sendFlightCopy(sendFlight)
         .environment(\.designCatalog, life.designCatalog)
         .environment(\.sendFlight, sendFlight)
         #if DEV_VARIANT

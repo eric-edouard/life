@@ -15,11 +15,19 @@ struct ThreadView: View {
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.calendar) private var calendar
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.sendFlight) private var sendFlight
     @Environment(LifeStore.self) private var life
     @Environment(OnboardingStore.self) private var onboarding
 
     private var opening: OpeningScreen { thread.opening }
-    private var actions: BlockActions { BlockActions(say: { thread.ask($0, screen: life.asks.threadScreen) != nil }) }
+    /// A quick answer is sent as his words, flying from the tapped answer into his bubble.
+    private var actions: BlockActions {
+        BlockActions(say: { words in
+            guard let sent = thread.ask(words, screen: life.asks.threadScreen) else { return false }
+            sendFlight?.launch(entryID: sent)
+            return true
+        })
+    }
 
     private static var greeting: String { "greeting" }
     nonisolated private struct TargetFrame: Equatable, Sendable {
@@ -131,7 +139,7 @@ struct ThreadView: View {
                         reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:))
                     ) { thread.askAgain(entry.id, screen: life.asks.threadScreen) }
                     .id(entry.id)
-                    .sendFlightLanding(id: entry.id)
+                    .sendFlightLanding(id: entry.id, words: entry.words, files: entry.files ?? [])
                 }
                 measure(
                     Group {

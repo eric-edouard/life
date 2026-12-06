@@ -1,48 +1,68 @@
+import LifeConnector
 import SwiftUI
 
-/// Encapsulated send-to-bubble launch motion: tracks the input pill's screen frame and springs each newly sent
-/// message bubble cleanly from the input bar into its final slot, regardless of thread layout mode (threaded,
-/// turn-by-turn, or mixed).
+/// His sent words fly into his new bubble, as a message does in Messages: from the composer, or from the quick answer
+/// he tapped. A copy of the bubble flies over everything (the composer's glass included) from where he sent to the
+/// bubble's live place in the thread; the bubble itself shows once the copy lands.
 @Observable
 final class SendFlight {
-    private struct Pending {
+    struct Flight: Equatable {
         let entryID: UUID
         let source: CGRect
-        let launchedAt: Date
+        var words = ""
+        var files: [ThreadFile] = []
+        /// The bubble's live frame, once the thread has laid it out.
+        var target: CGRect?
+        var hasLeft = false
     }
 
     private static let ttl: TimeInterval = 1.0
 
-    /// Last measured global frame of the input field.
-    private(set) var sourceFrame: CGRect = .zero
-    private var pending: Pending?
+    /// The composer's last global frame.
+    private var fieldFrame: CGRect = .zero
+    /// A tapped quick answer's frame, used by the next launch instead of the composer's.
+    private var tappedFrame: CGRect?
+    private var launchedAt = Date.distantPast
+    private(set) var flight: Flight?
 
-    /// Arms a flight for a newly appended thread entry from the input field's current frame.
+    func recordField(_ frame: CGRect) {
+        if !frame.isEmpty { fieldFrame = frame }
+    }
+
+    /// The next send leaves from this tapped control rather than the composer.
+    func leaveFrom(_ frame: CGRect) { tappedFrame = frame }
+
+    /// Arms a flight for a newly appended thread entry, from the tapped control or else the composer.
     func launch(entryID: UUID) {
-        guard !sourceFrame.isEmpty else { return }
-        pending = Pending(entryID: entryID, source: sourceFrame, launchedAt: .now)
+        let source = tappedFrame ?? fieldFrame
+        tappedFrame = nil
+        guard !source.isEmpty else { return }
+        flight = Flight(entryID: entryID, source: source)
+        launchedAt = .now
     }
 
-    /// Updates the input field's live global frame from `SendFlightSource`.
-    func recordSource(_ frame: CGRect) {
-        if !frame.isEmpty { sourceFrame = frame }
+    /// Whether `entryID`'s bubble waits for its copy to land.
+    func isFlying(_ entryID: UUID) -> Bool {
+        guard let flight, flight.entryID == entryID else { return false }
+        return flight.target != nil || Date.now.timeIntervalSince(launchedAt) < Self.ttl
     }
 
-    private func livePending(for entryID: UUID) -> Pending? {
-        guard let pending, pending.entryID == entryID,
-            Date.now.timeIntervalSince(pending.launchedAt) < Self.ttl
-        else { return nil }
-        return pending
-    }
-
-    /// Whether `entryID` is waiting to animate in from the input field.
-    func isPending(_ entryID: UUID) -> Bool { livePending(for: entryID) != nil }
-
-    /// Consumes the armed flight for `entryID` once, returning the source frame it should lift from.
-    func take(for entryID: UUID) -> CGRect? {
-        guard let match = livePending(for: entryID) else { return nil }
-        pending = nil
-        return match.source
+    /// The bubble reports where it is; the first report starts the copy's flight.
+    func land(_ entryID: UUID, at target: CGRect, words: String, files: [ThreadFile]) {
+        guard var flight, flight.entryID == entryID, !target.isEmpty else { return }
+        let isFirst = flight.target == nil
+        guard isFirst || Date.now.timeIntervalSince(launchedAt) < Self.ttl else { return }
+        flight.target = target
+        (flight.words, flight.files) = (words, files)
+        self.flight = flight
+        guard isFirst else { return }
+        DispatchQueue.main.async {
+            withAnimation(Motion.sendFlight) {
+                self.flight?.hasLeft = true
+            } completion: {
+                if self.flight?.entryID == entryID { self.flight = nil }
+            }
+        }
     }
 }
 
@@ -51,69 +71,65 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Marks the input pill as the launch origin for `SendFlight`.
+    /// Marks the composer as where a typed send leaves from.
     func sendFlightSource(_ flight: SendFlight) -> some View {
-        modifier(SendFlightSource(flight: flight))
-    }
-
-    /// Springs a newly sent bubble from the input pill into its settled position in any layout.
-    func sendFlightLanding(id: UUID) -> some View {
-        modifier(SendFlightLanding(entryID: id))
-    }
-}
-
-private struct SendFlightSource: ViewModifier {
-    let flight: SendFlight
-
-    func body(content: Content) -> some View {
-        content.onGeometryChange(for: CGRect.self) {
+        onGeometryChange(for: CGRect.self) {
             $0.frame(in: .global)
-        } action: { frame in
-            flight.recordSource(frame)
+        } action: {
+            flight.recordField($0)
         }
+    }
+
+    /// His bubble: hidden while its copy flies in, and telling the copy where to land.
+    func sendFlightLanding(id: UUID, words: String, files: [ThreadFile]) -> some View {
+        modifier(SendFlightLanding(entryID: id, words: words, files: files))
+    }
+
+    /// The copy of his bubble in flight, drawn over the whole screen.
+    func sendFlightCopy(_ flight: SendFlight) -> some View {
+        overlay(alignment: .topLeading) { SendFlightCopy(flight: flight) }
     }
 }
 
 private struct SendFlightLanding: ViewModifier {
     let entryID: UUID
+    let words: String
+    let files: [ThreadFile]
     @Environment(\.sendFlight) private var flight
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var offset: CGSize = .zero
-    @State private var scale: CGFloat = 1
-    @State private var opacity: Double = 1
-    @State private var hasLanded = false
-
-    private var awaitsLaunch: Bool { !hasLanded && (flight?.isPending(entryID) == true) }
 
     func body(content: Content) -> some View {
         content
-            .scaleEffect(scale, anchor: .bottomLeading)
-            .offset(offset)
-            .opacity(awaitsLaunch ? 0 : opacity)
+            .opacity(!reduceMotion && flight?.isFlying(entryID) == true ? 0 : 1)
             .onGeometryChange(for: CGRect.self) {
                 $0.frame(in: .global)
             } action: { target in
-                guard !hasLanded, !target.isEmpty, let source = flight?.take(for: entryID) else { return }
-                hasLanded = true
-                if reduceMotion {
-                    opacity = 0
-                    DispatchQueue.main.async {
-                        withAnimation(Motion.standard) { opacity = 1 }
-                    }
-                    return
-                }
-                let dx = min(max((source.minX + 20) - target.minX, -360), 360)
-                let dy = min(max(source.midY - target.midY, 0), 700)
-                offset = CGSize(width: dx, height: dy)
-                scale = 0.92
-                opacity = 0.35
-                DispatchQueue.main.async {
-                    withAnimation(Motion.sendFlight) {
-                        offset = .zero
-                        scale = 1
-                        opacity = 1
-                    }
-                }
+                guard !reduceMotion else { return }
+                flight?.land(entryID, at: target, words: words, files: files)
             }
+    }
+}
+
+/// The copy: his bubble's row at the thread's width, its trailing edge and middle starting on the control he sent from,
+/// scaled to that control's height, then springing to the bubble's place.
+private struct SendFlightCopy: View {
+    let flight: SendFlight
+
+    var body: some View {
+        GeometryReader { space in
+            if let f = flight.flight, let target = f.target {
+                let origin = space.frame(in: .global).origin
+                let scale = min(1, max(0.6, f.source.height / max(target.height, 1)))
+                let from = CGPoint(x: f.source.maxX - target.width * scale / 2, y: f.source.midY)
+                let at = f.hasLeft ? CGPoint(x: target.midX, y: target.midY) : from
+                ThreadTurnQuestion(words: f.words, files: f.files)
+                    .frame(width: target.width, height: target.height)
+                    .scaleEffect(f.hasLeft ? 1 : scale)
+                    .position(x: at.x - origin.x, y: at.y - origin.y)
+                    .animation(Motion.sendFlight, value: target)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 }

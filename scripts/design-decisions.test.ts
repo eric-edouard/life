@@ -296,6 +296,13 @@ const checks: Record<string, () => void> = {
       "case .confirming(let warning):"
     );
   },
+  "send-flies-to-bubble": () => {
+    expect(app("RootView")).toContain(".sendFlightCopy(sendFlight)");
+    expect(app("DesignSystem/QuestionBlock")).toContain("flight?.leaveFrom(");
+    expect(app("Thread/ThreadView")).toContain(
+      "sendFlight?.launch(entryID: sent)"
+    );
+  },
   "step-titled-asks-and-selection": () => {
     expect(askScreen()).not.toContain("MatterControlBar(");
     expect(app("Items/MatterFullScreenView")).toContain("closeMatter(");
