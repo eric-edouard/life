@@ -255,9 +255,11 @@ enabled source is available and the passages' collected windows are complete.
   (`closed`); never a timing rule of Life's. Only an ask whose wake has no speaker yet waits longer (`NAMING_MS`,
   40 s) for the voice server to name the owner; a `low` ask stays low. A turn with no speaker yet that holds the misheard wake
   becomes an ask only once the voice server names the owner.
-- The minute pass (`tick`, `watch.ts`) runs on its own one-minute timer beside the hearing loop, never awaited by it
-  (a voice server outage never stops it): Reminders read back (the read takes about 10 s, `sync.pull` in the
-  log). The report's Actions section lists every ask.
+- The to-do list read (`host/todo-list-read.ts`) runs beside the hearing loop, never awaited by it (a voice server outage never
+  stops it): Reminders read back when their store's stat changes (checked every 5 s; remindd holds it open, so no watch
+  hears it), hourly besides, and again once Life's own write leaves its 30 s lag; Google Tasks each minute. The read
+  takes about 10 s (`sync.pull` in the log, with the lines it recorded); the hourly read that finds his change logs
+  `trigger.missed`. The report's Actions section lists every ask.
 - When `apple-health` is ready, the minute timer syncs the voice server's measurements into `watch/apple-health.sqlite`, one pass at a time. It is derived: a lost copy is fetched again from sequence zero; a failed page waits for the next minute.
 - With `describePhotos` on and the photos source ready, every 10 minutes it describes the newest photos not yet handled, taken from the setting's day on (`{"from": "YYYY-MM-DD"}`; older ones wait for a backfill) (60 a pass,
   newest first) with a local model: Qwen3.5-9B under llama.cpp, started for the pass and stopped after, downloaded once to `MACHINE_DIR/models`

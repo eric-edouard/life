@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY } from "../core/clock";
-import { onFileChange } from "../core/file-trigger";
+import { fileAt, onFileChange } from "../core/file-trigger";
 import { appendAttentionMatter } from "../memory/attention-store";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../memory/checks";
@@ -291,7 +291,7 @@ test("a new decision line pushes at once through its trigger, once", async () =>
     debounceMs: 50,
     fallbackMs: 60_000,
     job: "watch.cards",
-    path: DECISIONS,
+    ...fileAt(DECISIONS),
     run: pushNewCardsIfChanged,
   });
   try {

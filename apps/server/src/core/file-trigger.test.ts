@@ -1,4 +1,5 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { EventEmitter } from "node:events";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as fs from "node:fs";
@@ -6,25 +7,31 @@ import {
   appendFileSync,
   mkdtempSync,
   renameSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { onFileChange } from "./file-trigger";
+import { fileAt, onFileChange } from "./file-trigger";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as logs from "./log";
 
 // Regression case: trigger-reliability. The real trigger path: a real watch on a temp folder, real writes.
 
 const stops: (() => void)[] = [];
+// A test that fails midway still stops its triggers and restores its spies: a live one would log into the next test.
 afterEach(() => {
   for (const stop of stops.splice(0)) {
     stop();
   }
+  mock.restore();
 });
 
 /** A trigger on a fresh file, counting its runs, once the run at start and the file's own creation went through. */
-async function started(fallbackMs = 60_000) {
+async function started(
+  fallbackMs = 60_000,
+  ran: () => { againInMs?: number } | undefined = () => undefined
+) {
   const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
   writeFileSync(path, "");
   const runs: number[] = [];
@@ -34,8 +41,11 @@ async function started(fallbackMs = 60_000) {
       debounceMs: 100,
       fallbackMs,
       job: "test.job",
-      path,
-      run: () => runs.push(Date.now()),
+      ...fileAt(path),
+      run: () => {
+        runs.push(Date.now());
+        return ran();
+      },
     })
   );
   await Bun.sleep(150);
@@ -127,36 +137,44 @@ test("a watch that errors is armed again by the fallback", async () => {
   const ran = runs.length;
   const at = Date.now();
   appendFileSync(path, "{}\n");
-  expect(await until(() => runs.length === ran + 1)).toBe(true);
+  // `>`: a fallback (every 200 ms, it always runs the job) may add one of its own.
+  expect(await until(() => runs.length > ran)).toBe(true);
   expect((runs[ran] ?? Number.POSITIVE_INFINITY) - at).toBeLessThan(150);
 });
 
-test("a fallback during a run is kept: it runs once that run ends", async () => {
+test("a fallback during a run is kept: it runs once that run ends, still the fallback's", async () => {
   const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
   writeFileSync(path, "");
   let runs = 0;
+  const byFallbacks: boolean[] = [];
   let release: () => void = () => undefined;
   stops.push(
     onFileChange({
       debounceMs: 20,
-      fallbackMs: 100,
+      fallbackMs: 400,
       job: "test.job",
-      path,
-      run: async () => {
+      ...fileAt(path),
+      run: async (byFallback) => {
         runs += 1;
+        byFallbacks.push(byFallback);
         if (runs === 1) {
           await new Promise<void>((done) => {
             release = done;
           });
         }
       },
+      // No watch: a late event for the file's creation would rightly make the next run a heard one.
+      statEveryMs: 60_000,
     })
   );
-  // The run at start holds past a fallback.
-  await Bun.sleep(150);
+  // The run at start holds past one fallback (at 0.4 s); the next is at 0.8 s.
+  await Bun.sleep(550);
   expect(runs).toBe(1);
   release();
-  expect(await until(() => runs === 2, 50)).toBe(true);
+  // The kept fallback runs as the run ends, not at the next fallback's tick.
+  await Bun.sleep(1);
+  expect(runs).toBe(2);
+  expect(byFallbacks).toEqual([false, true]);
 });
 
 test("a change a deaf watch missed during a long run is still counted missed once the run ends", async () => {
@@ -173,7 +191,7 @@ test("a change a deaf watch missed during a long run is still counted missed onc
       debounceMs: 20,
       fallbackMs: 100,
       job: "test.job",
-      path,
+      ...fileAt(path),
       run: async () => {
         runs += 1;
         if (runs === 1) {
@@ -190,7 +208,10 @@ test("a change a deaf watch missed during a long run is still counted missed onc
   await Bun.sleep(1100);
   expect(runs).toBe(1);
   release();
-  expect(await until(() => runs === 2, 100)).toBe(true);
+  expect(await until(() => runs >= 2)).toBe(true);
+  // Counted by a fallback past its 1 s grace: waited for, not sampled (a loaded Mac's timers run late).
+  expect(await until(() => missesIn(log).length > 0)).toBe(true);
+  await Bun.sleep(300);
   expect(missesIn(log)).toHaveLength(1);
   deaf.mockRestore();
   log.mockRestore();
@@ -206,7 +227,7 @@ test("a change a live watch heard during a long run is no miss, though a fallbac
     debounceMs: 20,
     fallbackMs: 100,
     job: "test.job",
-    path,
+    ...fileAt(path),
     run: async () => {
       runs += 1;
       if (runs === 1) {
@@ -216,11 +237,12 @@ test("a change a live watch heard during a long run is no miss, though a fallbac
       }
     },
   });
+  stops.push(stop);
   await Bun.sleep(150);
   appendFileSync(path, "{}\n");
   await Bun.sleep(1100);
   release();
-  expect(await until(() => runs === 2, 100)).toBe(true);
+  expect(await until(() => runs >= 2)).toBe(true);
   await Bun.sleep(300);
   expect(missesIn(log)).toHaveLength(0);
   // Stopped during a run with a fallback due: nothing judged or run after.
@@ -255,7 +277,7 @@ test("a change heard during a run, then one a watch gone deaf missed, is counted
       debounceMs: 20,
       fallbackMs: 100,
       job: "test.job",
-      path,
+      ...fileAt(path),
       run: () =>
         new Promise<void>((done) => {
           release = done;
@@ -286,11 +308,12 @@ test("a change found by a fallback is never counted missed after its stop", asyn
     debounceMs: 20,
     fallbackMs: 300,
     job: "test.job",
-    path,
+    ...fileAt(path),
     run: () => {
       runs += 1;
     },
   });
+  stops.push(stop);
   deaf.mockRestore();
   appendFileSync(path, "{}\n");
   // Found (and run) by the first fallback; stopped before the one that would count it.
@@ -313,7 +336,7 @@ test("runs never overlap, a change during one runs it once more, and none runs a
     debounceMs: 20,
     fallbackMs: 60_000,
     job: "test.job",
-    path,
+    ...fileAt(path),
     run: async () => {
       runs += 1;
       busy += 1;
@@ -324,6 +347,7 @@ test("runs never overlap, a change during one runs it once more, and none runs a
       busy -= 1;
     },
   });
+  stops.push(stop);
   // The run at start holds; two changes meanwhile, far enough apart to be two timers.
   await Bun.sleep(50);
   appendFileSync(path, "{}\n");
@@ -338,4 +362,216 @@ test("runs never overlap, a change during one runs it once more, and none runs a
   await Bun.sleep(150);
   expect(runs).toBe(2);
   expect(most).toBe(1);
+});
+
+/** A trigger on a fresh folder's `*.jsonl` files, counting its runs, once the run at start went through. */
+async function startedOnFolder() {
+  const dir = mkdtempSync(join(tmpdir(), "trigger-"));
+  const runs: number[] = [];
+  stops.push(
+    onFileChange({
+      debounceMs: 100,
+      dir,
+      fallbackMs: 60_000,
+      job: "test.folder",
+      named: (n) => n.endsWith(".jsonl"),
+      run: () => {
+        runs.push(Date.now());
+      },
+    })
+  );
+  await Bun.sleep(150);
+  return { dir, runs };
+}
+
+test("a new matching file in the folder counts, and a file not named never runs it", async () => {
+  const { dir, runs } = await startedOnFolder();
+  const before = runs.length;
+  writeFileSync(join(dir, "other.txt"), "x");
+  await Bun.sleep(300);
+  expect(runs).toHaveLength(before);
+  writeFileSync(join(dir, "more.jsonl"), "{}\n");
+  expect(await until(() => runs.length > before)).toBe(true);
+});
+
+test("a file deleted and made again still triggers", async () => {
+  const { path, runs } = await started();
+  const before = runs.length;
+  unlinkSync(path);
+  expect(await until(() => runs.length > before)).toBe(true);
+  await Bun.sleep(200);
+  const between = runs.length;
+  writeFileSync(path, "{}\n");
+  expect(await until(() => runs.length > between)).toBe(true);
+});
+
+test("a run that leaves work for later runs once more after the time it asks, and no more", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
+  writeFileSync(path, "");
+  const runs: number[] = [];
+  stops.push(
+    onFileChange({
+      debounceMs: 20,
+      fallbackMs: 60_000,
+      job: "test.job",
+      ...fileAt(path),
+      run: () => {
+        runs.push(Date.now());
+        return runs.length === 1 ? { againInMs: 300 } : undefined;
+      },
+      // No watch: a late event for the file's creation would run it early.
+      statEveryMs: 60_000,
+    })
+  );
+  expect(await until(() => runs.length >= 2)).toBe(true);
+  expect((runs[1] ?? 0) - (runs[0] ?? 0)).toBeGreaterThanOrEqual(290);
+  await Bun.sleep(500);
+  expect(runs).toHaveLength(2);
+});
+
+test("a run asked for later that a change runs first is not run twice", async () => {
+  let asks = 0;
+  const { path, runs } = await started(60_000, () => {
+    asks -= 1;
+    return asks >= 0 ? { againInMs: 600 } : undefined;
+  });
+  asks = 1;
+  appendFileSync(path, "{}\n");
+  expect(await until(() => asks === 0)).toBe(true);
+  const asked = runs.length;
+  // A change before the run asked for: it runs, and covers it; nothing runs at the 600 ms mark.
+  appendFileSync(path, "{}\n");
+  expect(await until(() => runs.length > asked)).toBe(true);
+  const after = runs.length;
+  await Bun.sleep(900);
+  expect(runs).toHaveLength(after);
+});
+
+// Regression case: todo-pull-on-store-change. Reminders' store is SQLite a long-lived process writes: no watch hears it.
+test("a store a writer holds open (SQLite's WAL), read by stat: each write runs the job, the fallback says it ran it, and nothing is missed", async () => {
+  const log = spyOn(logs, "log");
+  const dir = mkdtempSync(join(tmpdir(), "trigger-"));
+  const db = new Database(join(dir, "Data-1.sqlite"));
+  db.exec("PRAGMA journal_mode=WAL; CREATE TABLE t (x)");
+  const runs: boolean[] = [];
+  stops.push(
+    onFileChange({
+      debounceMs: 50,
+      dir,
+      fallbackMs: 1500,
+      job: "test.store",
+      named: (n) => n.startsWith("Data-") && !n.endsWith("-shm"),
+      run: (byFallback) => {
+        runs.push(byFallback);
+      },
+      statEveryMs: 100,
+    })
+  );
+  await Bun.sleep(300);
+  const before = runs.length;
+  db.run("INSERT INTO t VALUES (1)");
+  expect(await until(() => runs.length === before + 1, 1000)).toBe(true);
+  await Bun.sleep(300);
+  db.run("INSERT INTO t VALUES (2)");
+  expect(await until(() => runs.length === before + 2, 1000)).toBe(true);
+  expect(runs.slice(before)).toEqual([false, false]);
+  expect(await until(() => runs.includes(true), 3000)).toBe(true);
+  expect(log.mock.calls.filter(([kind]) => kind === "trigger.missed")).toEqual(
+    []
+  );
+  db.close();
+  log.mockRestore();
+});
+
+test("a store read by stat, changed just before a fallback that comes first: heard, never the fallback's find", async () => {
+  const log = spyOn(logs, "log");
+  const dir = mkdtempSync(join(tmpdir(), "trigger-"));
+  writeFileSync(join(dir, "Data-1.sqlite"), "");
+  const byFallbacks: boolean[] = [];
+  stops.push(
+    onFileChange({
+      debounceMs: 2000,
+      dir,
+      fallbackMs: 800,
+      job: "test.store",
+      named: (n) => n.startsWith("Data-"),
+      run: (byFallback) => {
+        byFallbacks.push(byFallback);
+      },
+      // Its stat never comes before the fallback.
+      statEveryMs: 60_000,
+    })
+  );
+  await Bun.sleep(150);
+  const at = Date.now();
+  appendFileSync(join(dir, "Data-1.sqlite"), "x");
+  expect(await until(() => byFallbacks.length === 2, 4000)).toBe(true);
+  expect(Date.now() - at).toBeGreaterThanOrEqual(1900);
+  expect(byFallbacks.slice(0, 2)).toEqual([false, false]);
+  expect(log.mock.calls.filter(([kind]) => kind === "trigger.missed")).toEqual(
+    []
+  );
+});
+
+test("a fallback before a run asked for later leaves it its wait: the later run comes on time, not the fallback's", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
+  writeFileSync(path, "");
+  const runs: [number, boolean][] = [];
+  const at = Date.now();
+  stops.push(
+    onFileChange({
+      debounceMs: 20,
+      fallbackMs: 500,
+      job: "test.job",
+      ...fileAt(path),
+      run: (byFallback) => {
+        runs.push([Date.now() - at, byFallback]);
+        return runs.length === 1 ? { againInMs: 1500 } : undefined;
+      },
+      // No watch: a late event for the file's creation would run it early.
+      statEveryMs: 60_000,
+    })
+  );
+  // A fallback may land with it (both at 1.5 s): it runs right after, as its own.
+  expect(await until(() => runs.length >= 2)).toBe(true);
+  expect(runs[1]?.[1]).toBe(false);
+  expect(runs[1]?.[0]).toBeGreaterThanOrEqual(1400);
+});
+
+test("a heard change settles its full wait: a run asked for later, or a fallback queued behind a run, never reads it early", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "trigger-"));
+  const file = join(dir, "Data-1.sqlite");
+  writeFileSync(file, "");
+  const runs: [number, boolean][] = [];
+  let release: () => void = () => undefined;
+  let changedAt = Number.POSITIVE_INFINITY;
+  stops.push(
+    onFileChange({
+      debounceMs: 1000,
+      dir,
+      fallbackMs: 300,
+      job: "test.store",
+      named: (n) => n.startsWith("Data-"),
+      run: async (byFallback) => {
+        runs.push([Date.now(), byFallback]);
+        if (runs.length === 1) {
+          // Holds past a fallback (queued behind it), and asks for a run soon after it ends.
+          await new Promise<void>((done) => {
+            release = done;
+          });
+          return { againInMs: 100 };
+        }
+      },
+      statEveryMs: 50,
+    })
+  );
+  await Bun.sleep(400);
+  appendFileSync(file, "x");
+  changedAt = Date.now();
+  await Bun.sleep(150);
+  release();
+  expect(await until(() => runs.length >= 2)).toBe(true);
+  // Heard at most one stat after the change: no run before its 1 s settle ends.
+  expect((runs[1]?.[0] ?? 0) - changedAt).toBeGreaterThanOrEqual(950);
+  expect(runs[1]?.[1]).toBe(false);
 });

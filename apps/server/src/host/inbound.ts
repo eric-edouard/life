@@ -113,6 +113,22 @@ function linesOf(
   ];
 }
 
+/**
+ * How long until Life's newest write to this backend leaves the lag window (the items a pass leaves alone), for one
+ * more pass then; none when no write is in it.
+ */
+export function lagLeftOf(
+  prefix: string,
+  ledger: readonly LedgerEntry[],
+  at: string
+) {
+  const newest = ledger.findLast(
+    (a) => a.via !== "todo_list" && a.target.startsWith(`${prefix}:`)
+  );
+  const left = newest ? Date.parse(newest.at) + LAG_MS - Date.parse(at) : 0;
+  return left > 0 ? left : undefined;
+}
+
 /** The lines this pass adds: his changes and his new to-do items (`add`), and imports, which change nothing. */
 export function inbound(
   s: Snapshot,

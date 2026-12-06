@@ -31,6 +31,10 @@ export function backend(): TodoListBackend {
 export const backendPrefix = () =>
   isOn("todoList") ? backend().prefix : undefined;
 
+/** The files whose change shows his list changed (`watched`), or nothing when his list has none here or is off. */
+export const watchedTodoListFiles = () =>
+  isOn("todoList") ? backend().watched : undefined;
+
 /** A change's `target` as the contract's id (a string; Reminders' numbers come as numbers too). */
 export const idOf = (target: number | string | undefined) =>
   target === undefined ? undefined : String(target);
